@@ -15,17 +15,46 @@
     "storage",
     "cookies",
     "nativeMessaging",
-    "contextualIdentities"
+    "contextualIdentities",
+    "clipboardWrite"
   ],
   "incognito": "not_allowed",
   "background": {
     "scripts": [
       "import.js",
+      "move.js",
+      "undo.js",
       "background.js"
     ]
   },
   "sidebar_action": {
     "default_title": "Context Tree",
     "default_panel": "sidebar.html"
+  },
+  "browser_action": {
+    "default_title": "Contexts",
+    "default_icon": "contexts.svg",
+    "default_area": "navbar",
+    "default_popup": "contexts.html",
+    "browser_style": false
+  },
+  "commands": {
+    "_execute_browser_action": {
+      "suggested_key": {
+        "default": "Ctrl+Shift+Period"
+      },
+      "description": "Open Contexts"
+    },
+    "open-command-palette": {
+      "suggested_key": {
+        "default": "Ctrl+Shift+Comma",
+        "mac": "Command+Shift+P"
+      },
+      "description": "Open command palette"
+    }
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
   }
 }

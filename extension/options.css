@@ -1,0 +1,24 @@
+:root {
+  color-scheme: light dark;
+  font: 14px system-ui, sans-serif;
+  color: CanvasText;
+  background: Canvas;
+  --line: color-mix(in srgb, CanvasText 16%, Canvas);
+  --surface: color-mix(in srgb, CanvasText 5%, Canvas);
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { max-width: 640px; margin: 32px auto; padding: 0 16px; }
+h1 { margin: 0 0 20px; font-size: 24px; }
+h2 { margin: 0 0 14px; font-size: 16px; }
+section { border: 1px solid var(--line); border-radius: 8px; padding: 16px; }
+.shortcut, .actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.shortcut { justify-content: space-between; margin-bottom: 12px; }
+output { padding: 4px 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 5px; }
+button { font: inherit; color: inherit; background: Canvas; border: 1px solid var(--line); border-radius: 5px; padding: 6px 9px; cursor: pointer; }
+button:hover:not(:disabled) { background: var(--surface); }
+button:disabled { opacity: .5; cursor: default; }
+:focus-visible { outline: 2px solid Highlight; outline-offset: 1px; }
+#status { margin: 12px 0 0; }
+#status:empty { display: none; }
+.shortcut-settings { margin-bottom: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }

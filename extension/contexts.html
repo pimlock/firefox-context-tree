@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Contexts</title>
+  <link rel="stylesheet" href="contexts.css">
+  <script src="contexts.js" defer></script>
+</head>
+<body>
+  <header class="search-header">
+    <h1 id="panel-title">Contexts</h1>
+    <div class="search-field">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="10.5" cy="10.5" r="5.5"/>
+        <path d="m15 15 4 4"/>
+      </svg>
+      <input id="search" type="search" role="combobox" aria-label="Search contexts"
+        aria-controls="results" aria-expanded="false" aria-autocomplete="list" placeholder="Search contexts" autofocus>
+    </div>
+  </header>
+  <ul id="results" role="listbox" aria-label="Contexts" hidden></ul>
+  <div id="actions" hidden>
+    <button id="open" type="button">Open separately</button>
+    <button id="replace" type="button" title="Save and close the current context. Save in-page drafts first.">Save &amp; replace</button>
+  </div>
+  <p id="status" role="status">Loading contexts…</p>
+  <footer>
+    <button id="commands" type="button" disabled>Commands</button>
+    <div class="key-hints">
+      <span><kbd>↑</kbd> <kbd>↓</kbd> Navigate</span>
+      <span><kbd>↵</kbd> Select</span>
+    </div>
+    <button id="settings" type="button">Settings</button>
+  </footer>
+</body>
+</html>

@@ -42,6 +42,14 @@ def json_bytes(value):
     return json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode()
 
 
+def send_native(message):
+    payload = json_bytes(message)
+    if len(payload) > MAX_MESSAGE:
+        raise ValueError("Message exceeds the Firefox message limit")
+    sys.stdout.buffer.write(FRAME.pack(len(payload)) + payload)
+    sys.stdout.buffer.flush()
+
+
 def receive_native(stream):
     header = stream.read(FRAME.size)
     if not header:
@@ -70,11 +78,7 @@ class RequestHandler(socketserver.StreamRequestHandler):
             if not isinstance(request, dict):
                 raise ValueError("Expected a JSON object")
             ticket = secrets.token_hex(16)
-            payload = json_bytes({"id": ticket, "request": request})
-            if len(payload) > MAX_MESSAGE:
-                raise ValueError("Request exceeds the Firefox message limit")
-            sys.stdout.buffer.write(FRAME.pack(len(payload)) + payload)
-            sys.stdout.buffer.flush()
+            send_native({"id": ticket, "request": request})
             deadline = time.monotonic() + TIMEOUT
             while True:
                 message = self.server.messages.get(timeout=max(0, deadline - time.monotonic()))
@@ -102,8 +106,9 @@ def serve():
         with UnixServer(SOCKET, messages) as server:
             SOCKET.chmod(0o600)
             thread = threading.Thread(target=server.serve_forever, daemon=True)
-            thread.start()
             try:
+                send_native({"type": "ready"})
+                thread.start()
                 while (message := receive_native(sys.stdin.buffer)) is not None:
                     if isinstance(message, dict):
                         messages.put(message)
@@ -114,18 +119,10 @@ def serve():
 def install():
     if sys.platform != "darwin":
         raise ValueError("The installer currently supports Firefox on macOS")
-    uv = shutil.which("uv")
-    if not uv:
-        raise ValueError("uv must be on PATH")
     private_directory(ROOT)
     installed = ROOT / "bridge.py"
     launcher = ROOT / "launch"
-    shutil.copyfile(Path(__file__).resolve(), installed)
-    launcher.write_text(
-        "#!/bin/sh\n"
-        f"exec {shlex.quote(uv)} run --offline --no-project python {shlex.quote(str(installed))} host\n"
-    )
-    launcher.chmod(0o700)
+    interpreter = Path(sys.executable).resolve(strict=True)
     directory = Path.home() / "Library" / "Application Support" / "Mozilla" / "NativeMessagingHosts"
     directory.mkdir(parents=True, exist_ok=True)
     manifest = directory / f"{HOST}.json"
@@ -138,6 +135,14 @@ def install():
     }
     if manifest.exists() and json.loads(manifest.read_bytes()) != value:
         raise ValueError(f"{manifest} is in use by a different host")
+    source = Path(__file__).resolve()
+    if source != installed:
+        shutil.copyfile(source, installed)
+    launcher.write_text(
+        "#!/bin/sh\n"
+        f"exec {shlex.quote(str(interpreter))} {shlex.quote(str(installed))} host\n"
+    )
+    launcher.chmod(0o700)
     manifest.write_text(json.dumps(value, indent=2) + "\n")
     print(f"Registered {manifest}")
 
@@ -149,7 +154,7 @@ def request_api(method, params):
         try:
             client.connect(str(SOCKET))
         except (FileNotFoundError, ConnectionRefusedError):
-            raise ValueError("Start Firefox and click Connect CLI in the Context Tree sidebar") from None
+            raise ValueError("CLI host is unavailable. Load Context Tree in Firefox and click Connect CLI for details.") from None
         client.sendall(request + b"\n")
         with client.makefile("rb") as response:
             return read_line(response)

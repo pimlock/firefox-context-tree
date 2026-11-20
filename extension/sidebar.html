@@ -11,25 +11,67 @@
   <header>
     <form id="name-form">
       <label for="name">Current context</label>
-      <div class="controls">
+      <div class="controls context-controls">
         <input id="name" maxlength="80" placeholder="Name this window" required>
-        <button type="submit">Name</button>
+        <button id="save" type="submit" aria-label="Save" title="Save" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h12l4 4v12a2 2 0 0 1-2 2ZM7 21v-8h10v8M7 3v5h9V3"/>
+          </svg>
+        </button>
+        <button id="park" type="submit" aria-label="Save and close" title="Save and close" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M3 8h18V4H3Zm2 0v12h14V8m-9 4h4"/>
+          </svg>
+        </button>
       </div>
     </form>
-    <div class="controls actions">
-      <button id="save" type="button" disabled>Save</button>
-      <button id="park" type="button" disabled>Save and close</button>
+    <div class="tabs-heading">
+      <label for="filter">Tabs</label>
+      <div class="controls">
+        <button id="select-mode" type="button" aria-pressed="false">Select</button>
+        <button id="open-contexts" type="button">Contexts</button>
+      </div>
     </div>
-    <label for="filter">Tabs</label>
     <input id="filter" type="search" placeholder="Search this window">
+    <div id="selection-actions" hidden>
+      <div class="selection-summary">
+        <span id="selection-count" aria-live="polite"></span>
+        <button id="select-visible" type="button">Select visible</button>
+      </div>
+      <div class="controls">
+        <button id="copy-selected" type="button" disabled>Copy Markdown</button>
+        <button id="move-selected" type="button" disabled>Move to…</button>
+        <button id="close-selected" type="button" title="Close selected tabs and their collapsed branches" disabled>Close selected</button>
+      </div>
+    </div>
   </header>
   <main>
     <ul id="tree" aria-label="Tabs"></ul>
-    <details>
-      <summary>Contexts</summary>
-      <ul id="contexts" aria-label="Saved contexts"></ul>
-    </details>
   </main>
+  <dialog id="move-dialog" aria-labelledby="move-title">
+    <form id="move-form">
+      <h2 id="move-title">Move tabs</h2>
+      <label for="move-context">Destination context</label>
+      <select id="move-context" required></select>
+      <label class="move-option"><input id="move-children" type="checkbox"> Include descendants</label>
+      <div class="controls">
+        <button id="cancel-move" type="button">Cancel</button>
+        <button type="submit">Move</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="note-dialog" aria-labelledby="note-title">
+    <form id="note-form">
+      <h2 id="note-title">Tab note</h2>
+      <textarea id="tab-note" aria-labelledby="note-title" maxlength="10000" rows="6"></textarea>
+      <p id="note-status" role="status"></p>
+      <div class="controls">
+        <button id="cancel-note" type="button">Cancel</button>
+        <button id="save-note" type="submit">Save note</button>
+      </div>
+    </form>
+  </dialog>
+  <div id="tab-menu" role="menu" aria-label="Tab actions" hidden></div>
   <footer>
     <span id="status" role="status"></span>
     <button id="bridge" type="button">Connect CLI</button>

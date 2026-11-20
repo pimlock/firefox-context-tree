@@ -6,6 +6,9 @@ const DATA_KEY = "contexts.v1";
 const HOST = "context_tree";
 let pending = Promise.resolve();
 let nativePort;
+let nativeConnection;
+const openingTimes = new Map();
+const paletteRequests = new Map();
 
 function serialize(action) {
   const work = pending.then(action);
@@ -35,7 +38,11 @@ async function openWindows() {
   })));
 }
 
-async function windowTree(windowId) {
+function tabMetadata({id, parentId, folded, label, openedAt, lastUsedAt, note}) {
+  return {id, parentId, folded, label: label ?? null, openedAt: openedAt ?? null, lastUsedAt: lastUsedAt ?? null, note: note ?? ""};
+}
+
+async function windowTree(windowId, appearance = false) {
   const win = await browser.windows.get(windowId);
   invariant(!win.incognito, "Private windows are unavailable.");
   const tabs = await browser.tabs.query({windowId});
@@ -46,9 +53,16 @@ async function windowTree(windowId) {
     const value = stored[index];
     const id = value?.id && !allIds.has(value.id) ? value.id : crypto.randomUUID();
     allIds.add(id);
-    return {
-      id, parentId: value?.parentId ?? null, folded: value?.folded ?? false, label: value?.label ?? null,
-    };
+    return tabMetadata({
+      id,
+      parentId: value?.parentId ?? null,
+      folded: value?.folded ?? false,
+      label: value?.label,
+      note: value?.note,
+      openedAt: Object.hasOwn(value ?? {}, "openedAt") ? value.openedAt : openingTimes.get(tab.id),
+      lastUsedAt: Object.hasOwn(value ?? {}, "lastUsedAt") ? value.lastUsedAt :
+        tab.active || !openingTimes.has(tab.id) ? tab.lastAccessed : null,
+    });
   });
   const byNativeId = new Map(tabs.map((tab, i) => [tab.id, nodes[i]]));
   const byId = new Map(nodes.map(node => [node.id, node]));
@@ -66,7 +80,9 @@ async function windowTree(windowId) {
     if (!stored[i]) node.parentId = byNativeId.get(tab.openerTabId)?.id ?? null;
     if (!byId.has(node.parentId) || wouldCycle(node.id, node.parentId)) node.parentId = null;
     const previous = stored[i];
-    if (previous?.id !== node.id || previous.parentId !== node.parentId || previous.folded !== node.folded) {
+    if (previous?.id !== node.id || previous.parentId !== node.parentId ||
+        previous.folded !== node.folded || previous.openedAt !== node.openedAt ||
+        previous.lastUsedAt !== node.lastUsedAt || previous.note !== node.note) {
       await browser.sessions.setTabValue(tab.id, TAB_KEY, node);
     }
   }
@@ -76,6 +92,11 @@ async function windowTree(windowId) {
     title: nodes[index].label || tab.title || tab.url || "New tab",
     url: tab.url,
     pinned: tab.pinned,
+    ...(appearance && {
+      favIconUrl: tab.favIconUrl ?? null,
+      discarded: tab.discarded,
+      group: tab.url?.startsWith(groupUrl() + "#") ?? false,
+    }),
     active: tab.active,
     cookieStoreId: tab.cookieStoreId,
   }));
@@ -87,9 +108,10 @@ function groupUrl() {
 
 function canReopen(url) {
   if (typeof url !== "string") return false;
-  if (url === "about:blank" || url === "about:newtab" || url.startsWith(groupUrl() + "#")) return true;
+  if (url === "about:blank" || url === "about:newtab") return true;
   try {
-    return ["http:", "https:"].includes(new URL(url).protocol);
+    const {protocol, hostname} = new URL(url);
+    return !!hostname && ["http:", "https:", "moz-extension:"].includes(protocol);
   } catch {
     return false;
   }
@@ -100,10 +122,18 @@ function contextById(items, id) {
   return items[id];
 }
 
+function ensureReopenable(tree) {
+  const unsupported = tree.filter(tab => !canReopen(tab.url));
+  if (unsupported.length) {
+    const names = unsupported.slice(0, 3).map(tab => `"${tab.title}"`);
+    if (unsupported.length > names.length) names.push(`and ${unsupported.length - names.length} more`);
+    throw new Error(`Move or close ${names.join(", ")} before saving. Firefox cannot reopen these pages from Context Tree.`);
+  }
+}
+
 async function capture(context, windowId) {
   const tree = await windowTree(windowId);
-  const unsupported = tree.filter(tab => !canReopen(tab.url));
-  invariant(!unsupported.length, "Close or move Firefox settings and other unsupported pages before saving this context.");
+  ensureReopenable(tree);
   const snapshot = {
     ...context,
     savedAt: new Date().toISOString(),
@@ -128,8 +158,31 @@ function boundWindow(windows, windowId) {
   return window;
 }
 
+async function createContextTab(node, windowId, index) {
+  const options = {
+    windowId,
+    index,
+    active: false,
+    pinned: node.pinned,
+  };
+  if (node.url !== "about:newtab") options.url = node.url;
+  if (!node.active && !node.pinned && /^https?:/.test(node.url)) {
+    options.discarded = true;
+    options.title = node.title;
+  }
+  if (node.cookieStoreId) options.cookieStoreId = node.cookieStoreId;
+  const tab = await browser.tabs.create(options);
+  try {
+    await browser.sessions.setTabValue(tab.id, TAB_KEY, tabMetadata(node));
+    return tab;
+  } catch (error) {
+    await browser.tabs.remove(tab.id).catch(() => {});
+    throw error;
+  }
+}
+
 async function openContext(context, windows, focus = true) {
-  const existing = windows.find(win => win.contextId === context.id);
+  const existing = context.id && windows.find(win => win.contextId === context.id);
   if (existing) {
     if (focus) await browser.windows.update(existing.id, {focused: true});
     return existing.id;
@@ -144,27 +197,12 @@ async function openContext(context, windows, focus = true) {
     const [placeholder] = await browser.tabs.query({windowId: created.id});
     let selected;
     for (const [index, node] of context.tabs.entries()) {
-      const options = {
-        windowId: created.id,
-        index: index + 1,
-        active: false,
-        pinned: node.pinned,
-      };
-      if (node.url !== "about:newtab") options.url = node.url;
-      if (!node.active && !node.pinned && /^https?:/.test(node.url)) {
-        options.discarded = true;
-        options.title = node.title;
-      }
-      if (node.cookieStoreId) options.cookieStoreId = node.cookieStoreId;
-      const tab = await browser.tabs.create(options);
-      await browser.sessions.setTabValue(tab.id, TAB_KEY, {
-        id: node.id, parentId: node.parentId, folded: node.folded, label: node.label ?? null,
-      });
+      const tab = await createContextTab(node, created.id, index + 1);
       if (node.active) selected = tab.id;
     }
     if (selected !== undefined) await browser.tabs.update(selected, {active: true});
     await browser.tabs.remove(placeholder.id);
-    await browser.sessions.setWindowValue(created.id, WINDOW_KEY, context.id);
+    if (context.id) await browser.sessions.setWindowValue(created.id, WINDOW_KEY, context.id);
     return created.id;
   } catch (error) {
     await browser.windows.remove(created.id).catch(() => {});
@@ -172,9 +210,20 @@ async function openContext(context, windows, focus = true) {
   }
 }
 
+function namedContext(items, window, input) {
+  const name = typeof input === "string" ? input.trim() : "";
+  invariant(name && name.length <= 80, "Use a name between 1 and 80 characters.");
+  invariant(!Object.values(items).some(item => item.id !== window.contextId &&
+    item.name.toLowerCase() === name.toLowerCase()), "That context name is already in use.");
+  return {...items[window.contextId], id: window.contextId ?? crypto.randomUUID(), name};
+}
+
 async function park(context, window, items) {
   const {snapshot, browserTabs} = await capture(context, window.id);
   await save(items, snapshot);
+  if (window.contextId !== context.id) {
+    await browser.sessions.setWindowValue(window.id, WINDOW_KEY, context.id);
+  }
   if ((await openWindows()).length === 1) {
     await browser.windows.create({url: "about:blank"});
   }
@@ -186,16 +235,172 @@ async function modifyTab(params, changes) {
   const tree = await windowTree(params.windowId);
   const node = tree.find(tab => tab.id === params.tabId);
   invariant(node, "Tab no longer exists.");
-  await browser.sessions.setTabValue(node.tabId, TAB_KEY, {
-    id: node.id, parentId: node.parentId, folded: node.folded, label: node.label, ...changes(tree, node),
-  });
+  await browser.sessions.setTabValue(node.tabId, TAB_KEY, tabMetadata({...node, ...changes(tree, node)}));
+}
+
+function validateParent(byId, tabId, parentId) {
+  invariant(parentId === null || byId.has(parentId), "Parent tab not found in this window.");
+  for (let parent = parentId; parent; parent = byId.get(parent)?.parentId) {
+    invariant(parent !== tabId, "A tab cannot be placed under its own branch.");
+  }
+}
+
+async function placeTab({windowId, tabId, targetId, position}) {
+  invariant(["before", "after", "inside"].includes(position), "Invalid tab placement.");
+  const tree = await windowTree(windowId);
+  const byId = new Map(tree.map(tab => [tab.id, tab]));
+  const node = byId.get(tabId);
+  const target = byId.get(targetId);
+  invariant(node && target, "A tab is no longer in this window.");
+  validateParent(byId, tabId, targetId);
+  const parentId = position === "inside" ? targetId : target.parentId;
+
+  if (position !== "inside") {
+    const from = tree.indexOf(node);
+    const anchor = tree.indexOf(target);
+    const index = anchor + Number(position === "after") - Number(from < anchor);
+    if (index !== from) await moveNativeTab(node, windowId, index);
+  }
+  if (node.parentId !== parentId) {
+    await browser.sessions.setTabValue(node.tabId, TAB_KEY, tabMetadata({...node, parentId}));
+  }
+  if (position === "inside" && target.folded) {
+    await browser.sessions.setTabValue(target.tabId, TAB_KEY, tabMetadata({...target, folded: false}));
+  }
+  return {};
+}
+
+async function closeTabs(params) {
+  invariant(Array.isArray(params.tabIds) && params.tabIds.every(id => typeof id === "string"),
+    "Expected a list of tab IDs.");
+  const ids = new Set(params.tabIds);
+  const tree = await windowTree(params.windowId);
+  const parents = new Map(tree.map(tab => [tab.id, tab.parentId]));
+  const descendants = new Set();
+  const branchRoots = params.includeDescendants === true ? new Set(ids) :
+    new Set(tree.filter(tab => params.includeFoldedBranches === true && tab.folded && ids.has(tab.id))
+      .map(tab => tab.id));
+  if (branchRoots.size) {
+    for (const tab of tree) {
+      for (let parent = tab.parentId; parent; parent = parents.get(parent)) {
+        if (branchRoots.has(parent)) {
+          ids.add(tab.id);
+          descendants.add(tab.id);
+          break;
+        }
+      }
+    }
+  }
+  const targets = tree.filter(tab => ids.has(tab.id));
+  if (!targets.length) return {closed: 0};
+
+  const branchTabs = targets.filter(tab => branchRoots.has(tab.id) || descendants.has(tab.id));
+  const canUndo = descendants.size && branchTabs.every(tab => canReopen(tab.url));
+  const contextId = canUndo && (await browser.sessions.getWindowValue(params.windowId, WINDOW_KEY));
+
+  await browser.tabs.remove(targets.map(tab => tab.tabId));
+  const live = await browser.windows.get(params.windowId).catch(() => null);
+  const remaining = new Set(live ? (await browser.tabs.query({windowId: params.windowId})).map(tab => tab.id) : []);
+  const closed = new Set(targets.filter(tab => !remaining.has(tab.tabId)).map(tab => tab.id));
+  if (canUndo) {
+    const tabs = branchTabs.filter(tab => closed.has(tab.id));
+    if (tabs.length) await saveBranchUndo(params.windowId, contextId, tree, tabs, closed);
+  }
+  for (const tab of tree) {
+    if (!remaining.has(tab.tabId) || !closed.has(tab.parentId)) continue;
+    let parentId = tab.parentId;
+    while (closed.has(parentId)) parentId = parents.get(parentId);
+    await browser.sessions.setTabValue(tab.tabId, TAB_KEY, tabMetadata({...tab, parentId}));
+  }
+  return {closed: closed.size};
+}
+
+async function unloadTabs({windowId, tabIds}) {
+  invariant(Array.isArray(tabIds) && tabIds.every(id => typeof id === "string"), "Expected a list of tab IDs.");
+  const selection = new Set(tabIds);
+  const tree = await windowTree(windowId, true);
+  const targets = tree.filter(tab => selection.has(tab.id) && !tab.active && !tab.discarded);
+  if (!targets.length) return {unloaded: 0, skipped: selection.size};
+
+  await browser.tabs.discard(targets.map(tab => tab.tabId));
+  const discarded = new Set((await browser.tabs.query({windowId, discarded: true})).map(tab => tab.id));
+  const unloaded = targets.filter(tab => discarded.has(tab.tabId)).length;
+  return {unloaded, skipped: selection.size - unloaded};
+}
+
+async function paletteTabs(windowId, all, recent) {
+  const windows = await openWindows();
+  const current = windows.find(win => win.id === windowId);
+  invariant(current, "Window not found.");
+  const items = await contexts();
+  const sources = all
+    ? [
+      ...windows.filter(win => win.contextId || win === current),
+      ...Object.values(items).filter(context => !windows.some(win => win.contextId === context.id))
+        .map(context => ({contextId: context.id, id: null})),
+    ]
+    : [current];
+  const groups = await Promise.all(sources.map(async ({id, contextId}) => {
+    const context = items[contextId];
+    const tabs = id === null ? context.tabs : await windowTree(id);
+    return tabs.map(({id: tabId, title, url, active, lastUsedAt}) => ({
+      tabId, title, url, active, lastUsedAt, windowId: id, contextId, contextName: context?.name ?? "Current window",
+    }));
+  }));
+  const tabs = groups.flat();
+  if (!recent) return tabs;
+  return tabs.filter(tab => tab.lastUsedAt > 0).sort((a, b) => b.lastUsedAt - a.lastUsedAt);
+}
+
+async function revealTab({windowId, contextId, tabId}) {
+  const windows = await openWindows();
+  const context = contextId ? contextById(await contexts(), contextId) : null;
+  const existing = windows.find(win => context ? win.contextId === contextId : win.id === windowId);
+  if (!existing) {
+    invariant(context?.tabs.some(tab => tab.id === tabId), "Tab no longer exists.");
+  }
+  const id = existing?.id ?? await openContext(context, windows, false);
+  const tab = (await windowTree(id)).find(item => item.id === tabId);
+  invariant(tab, "Tab no longer exists.");
+  await browser.tabs.update(tab.tabId, {active: true});
+  await browser.windows.update(id, {focused: true});
+  return {windowId: id};
+}
+
+async function tabNote({windowId, contextId, tabId, note}, writing) {
+  if (writing) {
+    invariant(typeof note === "string" && note.length <= 10000, "Use a note of at most 10,000 characters.");
+  }
+  const items = contextId ? await contexts() : null;
+  const context = contextId ? contextById(items, contextId) : null;
+  const liveId = context ? (await openWindows()).find(win => win.contextId === contextId)?.id : windowId;
+  const tabs = liveId === undefined && context ? context.tabs : await windowTree(liveId);
+  const tab = tabs.find(node => node.id === tabId);
+  invariant(tab, "Tab no longer exists.");
+  if (!writing) return {note: tab.note ?? ""};
+  if (liveId === undefined) {
+    await save(items, {...context, tabs: tabs.map(node => node === tab ? {...node, note} : node)});
+  } else {
+    await browser.sessions.setTabValue(tab.tabId, TAB_KEY, tabMetadata({...tab, note}));
+  }
+  return {note};
 }
 
 async function dispatch({v, method, params = {}} = {}) {
   invariant(v === 1, "Expected API version 1.");
   switch (method) {
+    case "palette.tabs":
+      return await paletteTabs(params.windowId, params.all === true || params.recent === true, params.recent === true);
+    case "tab.note.get":
+    case "tab.note.set":
+      invariant(params.contextId || Number.isInteger(params.windowId), "Specify a context or window.");
+      return await tabNote(params, method === "tab.note.set");
+    case "branch.undo":
+      return await undoClosedBranch();
+    case "tab.reveal":
+      return await revealTab(params);
     case "tree.get":
-      return await windowTree(params.windowId);
+      return await windowTree(params.windowId, params.appearance === true);
     case "context.get": {
       return contextById(await contexts(), params.contextId);
     }
@@ -212,40 +417,47 @@ async function dispatch({v, method, params = {}} = {}) {
     case "context.import":
       return await importContext(params);
     case "context.bind": {
-      const name = typeof params.name === "string" ? params.name.trim() : "";
-      invariant(name && name.length <= 80, "Use a name between 1 and 80 characters.");
       const items = await contexts();
       const windows = await openWindows();
       const win = windows.find(item => item.id === params.windowId);
       invariant(win, "Window not found.");
-      invariant(!Object.values(items).some(item => item.id !== win.contextId &&
-        item.name.toLowerCase() === name.toLowerCase()), "That context name is already in use.");
-      const {snapshot} = await capture({id: win.contextId ?? crypto.randomUUID(), name}, win.id);
+      const context = namedContext(items, win, params.name);
+      const {snapshot} = await capture(context, win.id);
       await save(items, snapshot);
       await browser.sessions.setWindowValue(win.id, WINDOW_KEY, snapshot.id);
-      return {id: snapshot.id, name};
+      return {id: snapshot.id, name: snapshot.name};
+    }
+    case "context.park": {
+      const items = await contexts();
+      const windows = await openWindows();
+      const win = windows.find(item => item.id === params.windowId);
+      invariant(win, "Window not found.");
+      if (params.name === undefined) boundWindow(windows, win.id);
+      const context = params.name === undefined
+        ? contextById(items, win.contextId)
+        : namedContext(items, win, params.name);
+      return {id: (await park(context, win, items)).id};
     }
     case "context.save":
-    case "context.park":
     case "context.switch": {
       const items = await contexts();
       const windows = await openWindows();
-      const win = boundWindow(windows, params.windowId);
+      const windowId = params.windowId ?? (method === "context.switch"
+        ? (await browser.windows.getLastFocused({windowTypes: ["normal"]})).id
+        : undefined);
+      const win = boundWindow(windows, windowId);
       const context = contextById(items, win.contextId);
-      if (method === "context.park") {
-        return {id: (await park(context, win, items)).id};
-      }
       if (method === "context.save") {
         const {snapshot} = await capture(context, win.id);
         await save(items, snapshot);
         return {id: context.id, tabs: snapshot.tabs.length};
       }
       const target = contextById(items, params.contextId);
-      const windowId = await openContext(target, windows);
       const {snapshot, browserTabs} = await capture(context, win.id);
+      const targetWindowId = await openContext(target, windows);
       await save(items, snapshot);
-      if (windowId !== win.id) await closeCapturedWindow(win.id, browserTabs);
-      return {windowId};
+      if (targetWindowId !== win.id) await closeCapturedWindow(win.id, browserTabs);
+      return {windowId: targetWindowId};
     }
     case "context.open": {
       const context = contextById(await contexts(), params.contextId);
@@ -253,7 +465,7 @@ async function dispatch({v, method, params = {}} = {}) {
     }
     case "tab.open": {
       const tree = await windowTree(params.windowId);
-      invariant(canReopen(params.url), "Use an HTTP, HTTPS or blank tab URL.");
+      invariant(canReopen(params.url), "Use a web page, Firefox extension page, or blank tab URL.");
       const parent = tree.find(node => node.id === params.parentId);
       invariant(!params.parentId || parent, "Parent tab not found in this window.");
       const options = {windowId: params.windowId, active: params.active !== false};
@@ -261,9 +473,17 @@ async function dispatch({v, method, params = {}} = {}) {
       if (parent) options.openerTabId = parent.tabId;
       const tab = await browser.tabs.create(options);
       const id = crypto.randomUUID();
-      await browser.sessions.setTabValue(tab.id, TAB_KEY, {id, parentId: parent?.id ?? null, folded: false});
+      await browser.sessions.setTabValue(tab.id, TAB_KEY, tabMetadata({
+        id, parentId: parent?.id ?? null, folded: false, openedAt: openingTimes.get(tab.id) ?? Date.now(),
+      }));
       return {id, tabId: tab.id};
     }
+    case "tab.close":
+      return await closeTabs(params);
+    case "tab.unload":
+      return await unloadTabs(params);
+    case "tab.move":
+      return await moveTabs(params);
     case "tab.focus": {
       const node = (await windowTree(params.windowId)).find(tab => tab.id === params.tabId);
       invariant(node, "Tab no longer exists.");
@@ -274,14 +494,13 @@ async function dispatch({v, method, params = {}} = {}) {
       invariant(typeof params.folded === "boolean", "Expected a boolean folded value.");
       await modifyTab(params, () => ({folded: params.folded}));
       return {};
+    case "tab.place":
+      return await placeTab(params);
     case "tab.reparent":
       await modifyTab(params, (tree, node) => {
         const parentId = params.parentId ?? null;
         const byId = new Map(tree.map(tab => [tab.id, tab]));
-        invariant(parentId === null || byId.has(parentId), "Parent tab not found in this window.");
-        for (let parent = parentId; parent; parent = byId.get(parent)?.parentId) {
-          invariant(parent !== node.id, "A tab cannot be placed under its own branch.");
-        }
+        validateParent(byId, node.id, parentId);
         return {parentId};
       });
       return {};
@@ -301,23 +520,103 @@ function request(message) {
 }
 
 function connectBridge() {
-  if (nativePort) return;
-  const port = browser.runtime.connectNative(HOST);
+  if (nativePort) return nativeConnection;
+
+  let port;
+  try {
+    port = browser.runtime.connectNative(HOST);
+  } catch (error) {
+    return Promise.resolve({ok: false, error: error.message});
+  }
+
   nativePort = port;
-  port.onDisconnect.addListener(() => {
-    if (nativePort === port) nativePort = undefined;
+  nativeConnection = new Promise(resolve => {
+    const timeout = setTimeout(() => {
+      resolve({ok: false, error: "CLI host did not start. Re-run the CLI installer."});
+      disconnected();
+      port.disconnect();
+    }, 6000);
+
+    function disconnected() {
+      clearTimeout(timeout);
+      if (nativePort === port) {
+        nativePort = undefined;
+        nativeConnection = undefined;
+      }
+    }
+
+    port.onDisconnect.addListener(() => {
+      const error = port.error?.message ?? "CLI host disconnected.";
+      disconnected();
+      resolve({ok: false, error});
+    });
+    port.onMessage.addListener(async message => {
+      if (message?.type === "ready") {
+        clearTimeout(timeout);
+        resolve({ok: true});
+        return;
+      }
+      if (typeof message?.id !== "string") return;
+      const reply = await request(message.request);
+      if (nativePort === port) port.postMessage({id: message.id, ...reply});
+    });
   });
-  port.onMessage.addListener(async ({id, request: message}) => {
-    const reply = await request(message);
-    if (nativePort === port) port.postMessage({id, ...reply});
-  });
+  return nativeConnection;
 }
 
+browser.tabs.onCreated.addListener(tab => {
+  if (tab.incognito || tab.discarded) return;
+  openingTimes.set(tab.id, Date.now());
+  void serialize(async () => {
+    try {
+      const current = await browser.tabs.get(tab.id);
+      const stored = await browser.sessions.getTabValue(tab.id, TAB_KEY);
+      if (!Object.hasOwn(stored ?? {}, "openedAt")) await windowTree(current.windowId);
+    } finally {
+      openingTimes.delete(tab.id);
+    }
+  }).catch(() => {});
+});
+
+function recordTabUse(windowId, tabId) {
+  if (windowId === browser.windows.WINDOW_ID_NONE) return;
+  const lastUsedAt = Date.now();
+  void serialize(async () => {
+    const window = await browser.windows.get(windowId);
+    if (window.incognito || !window.focused) return;
+    const tab = tabId === undefined ? (await browser.tabs.query({windowId, active: true}))[0] :
+      await browser.tabs.get(tabId);
+    if (!tab || tab.windowId !== windowId) return;
+    let node = await browser.sessions.getTabValue(tab.id, TAB_KEY);
+    if (!node?.id) node = (await windowTree(windowId)).find(item => item.tabId === tab.id);
+    if (node && lastUsedAt > (node.lastUsedAt ?? 0)) {
+      await browser.sessions.setTabValue(tab.id, TAB_KEY, tabMetadata({...node, lastUsedAt}));
+    }
+  }).catch(() => {});
+}
+
+browser.tabs.onActivated.addListener(({windowId, tabId}) => recordTabUse(windowId, tabId));
+browser.windows.onFocusChanged.addListener(windowId => recordTabUse(windowId));
+
+browser.commands.onCommand.addListener((command, tab) => {
+  if (command !== "open-command-palette" || tab?.windowId === undefined) return;
+  const windowId = tab.windowId;
+  const request = Date.now();
+  paletteRequests.set(windowId, request);
+  browser.browserAction.openPopup({windowId}).catch(() => {
+    if (paletteRequests.get(windowId) === request) paletteRequests.delete(windowId);
+  });
+});
+
+browser.windows.onRemoved.addListener(windowId => paletteRequests.delete(windowId));
+
 browser.runtime.onMessage.addListener(message => {
-  if (message?.bridge === "connect") {
-    connectBridge();
-    return Promise.resolve({ok: true});
+  if (message?.palette === "initial-mode") {
+    const timestamp = paletteRequests.get(message.windowId);
+    paletteRequests.delete(message.windowId);
+    return Promise.resolve(Date.now() - timestamp < 4000);
   }
+  if (message?.bridge === "connect") return connectBridge();
   return request(message);
 });
-connectBridge();
+void connectBridge();

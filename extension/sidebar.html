@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Context Tree</title>
+  <link rel="stylesheet" href="sidebar.css">
+  <script src="sidebar.js" defer></script>
+</head>
+<body>
+  <header>
+    <form id="name-form">
+      <label for="name">Current context</label>
+      <div class="controls">
+        <input id="name" maxlength="80" placeholder="Name this window" required>
+        <button type="submit">Name</button>
+      </div>
+    </form>
+    <div class="controls actions">
+      <button id="save" type="button" disabled>Save</button>
+      <button id="park" type="button" disabled>Save and close</button>
+    </div>
+    <label for="filter">Tabs</label>
+    <input id="filter" type="search" placeholder="Search this window">
+  </header>
+  <main>
+    <ul id="tree" aria-label="Tabs"></ul>
+    <details>
+      <summary>Contexts</summary>
+      <ul id="contexts" aria-label="Saved contexts"></ul>
+    </details>
+  </main>
+  <footer>
+    <span id="status" role="status"></span>
+    <button id="bridge" type="button">Connect CLI</button>
+  </footer>
+</body>
+</html>

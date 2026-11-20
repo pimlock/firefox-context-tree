@@ -1,0 +1,31 @@
+{
+  "manifest_version": 2,
+  "name": "Context Tree",
+  "version": "0.2.0",
+  "description": "Named browser contexts, tree tabs, and a local API.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "context-tree@local.invalid",
+      "strict_min_version": "140.0"
+    }
+  },
+  "permissions": [
+    "tabs",
+    "sessions",
+    "storage",
+    "cookies",
+    "nativeMessaging",
+    "contextualIdentities"
+  ],
+  "incognito": "not_allowed",
+  "background": {
+    "scripts": [
+      "import.js",
+      "background.js"
+    ]
+  },
+  "sidebar_action": {
+    "default_title": "Context Tree",
+    "default_panel": "sidebar.html"
+  }
+}

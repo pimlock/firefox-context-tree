@@ -30,6 +30,8 @@ let visibleTabs = [];
 let moveTargets = [];
 let requestedMove = [];
 const selection = new Set();
+const expandedNotes = new Set();
+const collapsedSearchNotes = new Set();
 let menuAnchor;
 let draggedTabId;
 let dropTargetRow;
@@ -387,6 +389,9 @@ function renderTree(tabs) {
   for (const id of selection) {
     if (!byId.has(id)) selection.delete(id);
   }
+  for (const id of expandedNotes) {
+    if (!byId.get(id)?.note) expandedNotes.delete(id);
+  }
   const children = new Map();
   for (const tab of tabs) {
     const siblings = children.get(tab.parentId) ?? [];
@@ -410,7 +415,7 @@ function renderTree(tabs) {
   const activePath = new Set();
   for (const tab of tabs) {
     if (tab.active) includeBranch(activePath, tab.id);
-    if (filter && `${tab.title} ${tab.url}`.toLowerCase().includes(filter)) {
+    if (filter && `${tab.title} ${tab.url} ${tab.note ?? ""}`.toLowerCase().includes(filter)) {
       includeBranch(matches, tab.id);
     }
   }
@@ -476,17 +481,6 @@ function renderTree(tabs) {
     title.textContent = tab.title;
     focus.append(siteIcon(tab), title);
 
-    if (tab.note) {
-      const marker = document.createElement("span");
-      marker.className = "note-marker";
-      marker.textContent = "▤";
-      marker.title = "Has a note";
-      marker.setAttribute("aria-hidden", "true");
-      focus.title += " · Has a note";
-      focus.setAttribute("aria-label", focus.title);
-      focus.append(marker);
-    }
-
     if (tab.pinned) {
       const pin = document.createElement("span");
       pin.className = "pin-icon";
@@ -514,6 +508,37 @@ function renderTree(tabs) {
 
     if (hasAge) focus.append(tabAge(tab, now));
     row.append(focus);
+    entry.append(row);
+    if (tab.note) {
+      const marker = control("note-marker", `${tab.id}/note`);
+      marker.textContent = "▤";
+      const preview = document.createElement("div");
+      preview.id = `note-${tab.id}`;
+      preview.className = "note-preview";
+      preview.textContent = tab.note;
+      marker.setAttribute("aria-controls", preview.id);
+      function showNote(expanded) {
+        preview.hidden = !expanded;
+        marker.setAttribute("aria-expanded", String(expanded));
+        marker.title = expanded ? "Hide note" : "Show note";
+        marker.setAttribute("aria-label", marker.title);
+      }
+      marker.onclick = () => {
+        const expanded = preview.hidden;
+        if (expanded) {
+          expandedNotes.add(tab.id);
+          collapsedSearchNotes.delete(tab.id);
+        } else {
+          expandedNotes.delete(tab.id);
+          if (filter) collapsedSearchNotes.add(tab.id);
+        }
+        showNote(expanded);
+      };
+      const noteMatch = filter && tab.note.toLowerCase().includes(filter);
+      showNote(expandedNotes.has(tab.id) || (noteMatch && !collapsedSearchNotes.has(tab.id)));
+      row.append(marker);
+      entry.append(preview);
+    }
     if (!selectionMode) {
       const close = control("close-tab", `${tab.id}/close`);
       const closesBranch = tab.folded && branchChildren.length > 0;
@@ -522,7 +547,6 @@ function renderTree(tabs) {
       close.onclick = () => action(() => closeTabs([tab]));
       row.append(close);
     }
-    entry.append(row);
     if (descendants.length && expanded) {
       const list = document.createElement("ul");
       list.className = "tree-branch";
@@ -580,16 +604,22 @@ $("name-form").onsubmit = async event => {
   const closing = event.submitter?.id === "park";
   if (closing && !window.confirm("Save this tree and close its window? Save in-page drafts first.")) return;
   savingContext = true;
+  $("save-warning").textContent = "";
   updateSaveButtons();
   await action(async () => {
-    await call(closing ? "context.park" : "context.bind", {name});
-    if (field.value === draft) field.value = name;
-    $("status").textContent = `Saved ${name}.`;
+    const {saved, warning} = await call(closing ? "context.park" : "context.bind", {name});
+    if (saved && field.value === draft) field.value = closing && warning ? "" : name;
+    const message = saved ? `Saved ${name}.` : "";
+    if (warning) $("save-warning").textContent = [message, warning].filter(Boolean).join(" ");
+    else $("status").textContent = message;
   });
   savingContext = false;
   updateSaveButtons();
 };
-$("filter").oninput = scheduleRender;
+$("filter").oninput = () => {
+  collapsedSearchNotes.clear();
+  scheduleRender();
+};
 $("open-contexts").onclick = () => {
   browser.browserAction.openPopup({windowId}).catch(error => {
     $("status").textContent = error.message;

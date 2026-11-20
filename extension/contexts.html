@@ -24,6 +24,11 @@
     <button id="open" type="button">Open separately</button>
     <button id="replace" type="button" title="Save and close the current context. Save in-page drafts first.">Save &amp; replace</button>
   </div>
+  <form id="note-form" hidden>
+    <label id="note-label" for="note">Tab note</label>
+    <textarea id="note" rows="6" maxlength="10000"></textarea>
+    <button id="save-note" type="submit">Save note</button>
+  </form>
   <p id="status" role="status">Loading contexts…</p>
   <footer>
     <button id="commands" type="button" disabled>Commands</button>

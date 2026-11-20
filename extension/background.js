@@ -4,6 +4,7 @@ const TAB_KEY = "node";
 const WINDOW_KEY = "context";
 const DATA_KEY = "contexts.v1";
 const HOST = "context_tree";
+const CLOSED_TAB_LIMIT = 50;
 let pending = Promise.resolve();
 let nativePort;
 let nativeConnection;
@@ -131,25 +132,58 @@ function ensureReopenable(tree) {
   }
 }
 
-async function capture(context, windowId) {
-  const tree = await windowTree(windowId);
-  ensureReopenable(tree);
-  const snapshot = {
-    ...context,
-    savedAt: new Date().toISOString(),
-    tabs: tree.map(({tabId, ...node}) => node),
-  };
-  return {snapshot, browserTabs: tree};
+function saveWarning(skipped, saved) {
+  if (!skipped.length) return "";
+  if (!saved) return "No tabs to save. Firefox cannot reopen any page in this window. The tabs stay open.";
+  const names = skipped.slice(0, 3).map(tab => `“${tab.title}”`).join(", ");
+  const more = skipped.length > 3 ? ` and ${skipped.length - 3} more` : "";
+  return `Firefox cannot reopen ${names}${more}. These tabs stay open and are skipped when saving.`;
 }
 
-async function closeCapturedWindow(windowId, original) {
+async function capture(context, windowId, skipUnsupported = false) {
+  const tree = await windowTree(windowId);
+  if (!skipUnsupported) ensureReopenable(tree);
+  const skipped = tree.filter(tab => !canReopen(tab.url));
+  const excluded = new Set(skipped.map(tab => tab.id));
+  const keptIds = tree.filter(tab => !excluded.has(tab.id)).map(tab => tab.id);
+  const {transferred: kept, remaining} = skipped.length
+    ? partitionTree(tree, keptIds, false)
+    : {transferred: tree, remaining: []};
+  const activeIndex = tree.findIndex(tab => tab.active);
+  const selected = tree.slice(Math.max(0, activeIndex)).find(tab => !excluded.has(tab.id)) ??
+    tree.slice(0, activeIndex).findLast(tab => !excluded.has(tab.id));
+  const snapshot = kept.length ? {
+    ...context,
+    savedAt: new Date().toISOString(),
+    tabs: kept.map(({tabId, ...node}) => ({...node, active: node.id === selected.id})),
+  } : null;
+  return {
+    snapshot, browserTabs: tree, skipped: remaining,
+    summary: {saved: !!snapshot, tabs: kept.length, skipped: skipped.map(({id, title}) => ({id, title})),
+      warning: saveWarning(skipped, kept.length)},
+  };
+}
+
+async function closeCapturedWindow(windowId, original, skipped = [], bound = true) {
   const current = await browser.tabs.query({windowId});
   const same = current.length === original.length && current.every((tab, i) =>
     tab.id === original[i].tabId && tab.url === original[i].url &&
     tab.pinned === original[i].pinned && tab.active === original[i].active &&
     tab.cookieStoreId === original[i].cookieStoreId);
   invariant(same, "Tabs changed while saving. Both windows are still available. Try again.");
-  await browser.windows.remove(windowId);
+  if (!skipped.length) {
+    await browser.windows.remove(windowId);
+    return;
+  }
+
+  const keep = new Set(skipped.map(tab => tab.tabId));
+  await browser.tabs.remove(original.filter(tab => !keep.has(tab.tabId)).map(tab => tab.tabId));
+  const remaining = await browser.tabs.query({windowId});
+  invariant(remaining.every(tab => keep.has(tab.id)), "Context saved, but some tabs stayed open. Check the source window.");
+  const originalParents = new Map(original.map(tab => [tab.id, tab.parentId]));
+  const openIds = new Set(remaining.map(tab => tab.id));
+  await applyTreeLinks(skipped.filter(tab => openIds.has(tab.tabId) && originalParents.get(tab.id) !== tab.parentId));
+  if (bound) await browser.sessions.removeWindowValue(windowId, WINDOW_KEY);
 }
 
 function boundWindow(windows, windowId) {
@@ -219,16 +253,21 @@ function namedContext(items, window, input) {
 }
 
 async function park(context, window, items) {
-  const {snapshot, browserTabs} = await capture(context, window.id);
+  const {snapshot, browserTabs, skipped, summary} = await capture(context, window.id, true);
+  if (!snapshot) return {id: window.contextId, ...summary};
   await save(items, snapshot);
-  if (window.contextId !== context.id) {
-    await browser.sessions.setWindowValue(window.id, WINDOW_KEY, context.id);
+  if (skipped.length) {
+    await closeCapturedWindow(window.id, browserTabs, skipped, !!window.contextId);
+  } else {
+    if (window.contextId !== context.id) {
+      await browser.sessions.setWindowValue(window.id, WINDOW_KEY, context.id);
+    }
+    if ((await openWindows()).length === 1) {
+      await browser.windows.create({url: "about:blank"});
+    }
+    await closeCapturedWindow(window.id, browserTabs);
   }
-  if ((await openWindows()).length === 1) {
-    await browser.windows.create({url: "about:blank"});
-  }
-  await closeCapturedWindow(window.id, browserTabs);
-  return snapshot;
+  return {id: snapshot.id, ...summary};
 }
 
 async function modifyTab(params, changes) {
@@ -328,7 +367,7 @@ async function unloadTabs({windowId, tabIds}) {
   return {unloaded, skipped: selection.size - unloaded};
 }
 
-async function paletteTabs(windowId, all, recent) {
+async function paletteTabs(windowId, all, recent, includeNotes) {
   const windows = await openWindows();
   const current = windows.find(win => win.id === windowId);
   invariant(current, "Window not found.");
@@ -343,13 +382,36 @@ async function paletteTabs(windowId, all, recent) {
   const groups = await Promise.all(sources.map(async ({id, contextId}) => {
     const context = items[contextId];
     const tabs = id === null ? context.tabs : await windowTree(id);
-    return tabs.map(({id: tabId, title, url, active, lastUsedAt}) => ({
+    return tabs.map(({id: tabId, title, url, active, lastUsedAt, note}) => ({
       tabId, title, url, active, lastUsedAt, windowId: id, contextId, contextName: context?.name ?? "Current window",
+      ...(includeNotes ? {note: note ?? ""} : {}),
     }));
   }));
   const tabs = groups.flat();
   if (!recent) return tabs;
   return tabs.filter(tab => tab.lastUsedAt > 0).sort((a, b) => b.lastUsedAt - a.lastUsedAt);
+}
+
+async function recentlyClosedTabs() {
+  const sessions = await browser.sessions.getRecentlyClosed({});
+  return sessions
+    .filter(({tab}) => tab?.sessionId && !tab.incognito)
+    .sort((a, b) => b.lastModified - a.lastModified)
+    .slice(0, CLOSED_TAB_LIMIT)
+    .map(({lastModified, tab: {sessionId, title, url}}) => ({
+      sessionId, title: title || url || "Untitled tab", url: url ?? null, closedAt: lastModified,
+    }));
+}
+
+async function restoreClosedTab(sessionId) {
+  invariant(typeof sessionId === "string" && sessionId, "Specify a closed tab session ID.");
+  const sessions = await browser.sessions.getRecentlyClosed({});
+  const matches = sessions.filter(({tab, window}) => tab?.sessionId === sessionId || window?.sessionId === sessionId);
+  invariant(matches.length === 1 && matches[0].tab && !matches[0].tab.incognito,
+    "This tab is no longer available to restore. Refresh the closed tabs list.");
+  const {tab} = await browser.sessions.restore(sessionId);
+  await browser.windows.update(tab.windowId, {focused: true});
+  return {windowId: tab.windowId};
 }
 
 async function revealTab({windowId, contextId, tabId}) {
@@ -390,11 +452,16 @@ async function dispatch({v, method, params = {}} = {}) {
   invariant(v === 1, "Expected API version 1.");
   switch (method) {
     case "palette.tabs":
-      return await paletteTabs(params.windowId, params.all === true || params.recent === true, params.recent === true);
+      return await paletteTabs(params.windowId, params.all === true || params.recent === true,
+        params.recent === true, params.includeNotes === true);
     case "tab.note.get":
     case "tab.note.set":
       invariant(params.contextId || Number.isInteger(params.windowId), "Specify a context or window.");
       return await tabNote(params, method === "tab.note.set");
+    case "tab.closed.list":
+      return await recentlyClosedTabs();
+    case "tab.closed.restore":
+      return await restoreClosedTab(params.sessionId);
     case "branch.undo":
       return await undoClosedBranch();
     case "tab.reveal":
@@ -416,16 +483,23 @@ async function dispatch({v, method, params = {}} = {}) {
     }
     case "context.import":
       return await importContext(params);
+    case "context.save-preview": {
+      const tree = await windowTree(params.windowId);
+      const skipped = tree.filter(tab => !canReopen(tab.url));
+      return {warning: saveWarning(skipped, tree.length - skipped.length)};
+    }
     case "context.bind": {
       const items = await contexts();
       const windows = await openWindows();
       const win = windows.find(item => item.id === params.windowId);
       invariant(win, "Window not found.");
       const context = namedContext(items, win, params.name);
-      const {snapshot} = await capture(context, win.id);
-      await save(items, snapshot);
-      await browser.sessions.setWindowValue(win.id, WINDOW_KEY, snapshot.id);
-      return {id: snapshot.id, name: snapshot.name};
+      const {snapshot, summary} = await capture(context, win.id, true);
+      if (snapshot) {
+        await save(items, snapshot);
+        await browser.sessions.setWindowValue(win.id, WINDOW_KEY, snapshot.id);
+      }
+      return {id: snapshot?.id ?? win.contextId, name: snapshot?.name ?? items[win.contextId]?.name, ...summary};
     }
     case "context.park": {
       const items = await contexts();
@@ -436,7 +510,7 @@ async function dispatch({v, method, params = {}} = {}) {
       const context = params.name === undefined
         ? contextById(items, win.contextId)
         : namedContext(items, win, params.name);
-      return {id: (await park(context, win, items)).id};
+      return await park(context, win, items);
     }
     case "context.save":
     case "context.switch": {
@@ -447,17 +521,18 @@ async function dispatch({v, method, params = {}} = {}) {
         : undefined);
       const win = boundWindow(windows, windowId);
       const context = contextById(items, win.contextId);
+      const {snapshot, browserTabs, skipped, summary} = await capture(context, win.id, true);
       if (method === "context.save") {
-        const {snapshot} = await capture(context, win.id);
-        await save(items, snapshot);
-        return {id: context.id, tabs: snapshot.tabs.length};
+        if (snapshot) await save(items, snapshot);
+        return {id: context.id, ...summary};
       }
       const target = contextById(items, params.contextId);
-      const {snapshot, browserTabs} = await capture(context, win.id);
       const targetWindowId = await openContext(target, windows);
-      await save(items, snapshot);
-      if (targetWindowId !== win.id) await closeCapturedWindow(win.id, browserTabs);
-      return {windowId: targetWindowId};
+      if (snapshot) {
+        await save(items, snapshot);
+        if (targetWindowId !== win.id) await closeCapturedWindow(win.id, browserTabs, skipped);
+      }
+      return {windowId: targetWindowId, ...summary};
     }
     case "context.open": {
       const context = contextById(await contexts(), params.contextId);

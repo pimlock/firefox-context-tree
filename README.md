@@ -13,15 +13,17 @@ A standalone Firefox extension for tree tabs and named windows. The sidebar and 
 
 A temporary add-on runs for the current Firefox process. Use a test profile until the extension has a signed build and a tested migration. The extension has its own storage. Importing a window adds a parked context to that storage.
 
-**Save** saves the tabs under the name you entered and leaves the window open. Edit the name and save again to rename the context. **Save and close** saves the name and tabs, then parks the window. Reopen it from the **Contexts** panel.
+**Save** saves the tabs under the name you entered and leaves the window open. Edit the name and save again to rename the context. **Save and close** saves the name and tabs, then parks the window. Reopen it from the **Contexts** panel. If Firefox cannot reopen a page, Context Tree saves the other tabs and shows a warning. **Save and close** and **Save & replace** leave skipped tabs open in the source window. If every tab is unsupported, Context Tree keeps the previous saved copy.
 
 Press **Command+Shift+.** on macOS or **Ctrl+Shift+.** elsewhere to open Contexts. Press **Command+Shift+P** on macOS or **Ctrl+Shift+,** elsewhere to open the command palette. You can also click **Commands** in the Contexts panel. If Firefox still uses **Command+Shift+P** for a private window, assign another key in **Settings**.
 
-Use the command palette to switch contexts, move the active tab, or search by tab title or URL. Search all contexts includes saved contexts. Selecting one of their tabs reopens that context and focuses the tab.
+Use the command palette to switch contexts, move the active tab, or search by tab title, URL, or note. Matching tabs show a note preview. Search all contexts includes saved contexts. Selecting one of their tabs reopens that context and focuses the tab.
 
 **Recent tabs** lists previously used tabs across open and saved contexts, newest first. **Undo close branch** restores the latest branch with reopenable pages closed through Context Tree to its original context and position. It recreates tabs from their saved URLs and tree metadata. Firefox navigation history and drafts are outside that restore.
 
-Right-click a tab and choose **Add note** or **Edit note**. Save an empty note to clear it. Notes stay with tabs when you move them or park and reopen their context.
+**Search recently closed tabs** filters up to 50 entries from Firefox’s recently closed tab list. Pick a tab to restore its back and forward history. Firefox decides which tabs it retains.
+
+Right-click a tab and choose **Add note** or **Edit note**. For the active tab, use **Add note to the current tab** in the command palette. Click a tab's note icon to show or hide the note beneath its row. Save an empty note to clear it. Notes stay with tabs when you move them or park and reopen their context.
 
 Click **Settings** to see both shortcuts. Use **Edit in Firefox** to change them, **Clear shortcut** to disable one, or **Reset to default** to restore it.
 
@@ -61,7 +63,7 @@ uv run bridge/bridge.py call context.switch '{"windowId":3,"contextId":"destinat
 
 `window.list` returns live Firefox window IDs. `context.list` returns stable context IDs and the current window ID, if any. `tree.get` returns stable node IDs and parent IDs. Use the IDs returned by your browser.
 
-The request is a versioned JSON object. Send one newline-terminated request per connection to `~/.context-tree/api.sock`. The response contains either `{"ok":true,"result":...}` or `{"ok":false,"error":"..."}`. The socket is private to your macOS account. Firefox starts the host through native messaging.
+The request is a versioned JSON object. Send one newline-terminated request per connection to `~/.context-tree/api.sock`. The response contains either `{"ok":true,"result":...}` or `{"ok":false,"error":"..."}`. The Unix socket has mode `0600` in a directory with mode `0700`. Firefox starts the host through native messaging and permits only the Context Tree extension ID. Processes running as your macOS user can access the full local API, including tab notes and actions that close windows.
 
 | Method | Parameters |
 | --- | --- |
@@ -70,10 +72,13 @@ The request is a versioned JSON object. Send one newline-terminated request per 
 | `context.import` | `name`, `tabs`, optional `containers` and `createContainers` |
 | `context.bind` | `windowId`, `name` |
 | `context.save`, `tree.get` | `windowId` |
+| `context.save-preview` | `windowId`. Returns a warning if the save would skip tabs. |
 | `context.park` | `windowId`, optional `name` to name or rename the context |
 | `context.open` | `contextId` |
 | `context.switch` | Destination `contextId`, optional source `windowId`. Defaults to the last focused Firefox window. |
-| `palette.tabs` | `windowId`, optional `all` or `recent` |
+| `palette.tabs` | `windowId`, optional `all`, `recent`, and `includeNotes` |
+| `tab.closed.list` | None |
+| `tab.closed.restore` | `sessionId` from `tab.closed.list` |
 | `branch.undo` | None |
 | `tab.note.get` | `tabId` and `windowId` or `contextId` |
 | `tab.note.set` | `tabId`, `note` (empty string clears it), and `windowId` or `contextId` |
@@ -93,6 +98,7 @@ For an agent workflow, see the [manage-context-tree skill](.agents/skills/manage
 The Firefox Contexts workflow calls the same local API as the CLI. Keep Firefox running, load Context Tree, and click **Connect CLI**.
 
 - Type `bw` to find a named context. Press **Return** to open or focus it. Press **Tab** to browse its tabs, then **Return** to focus a tab.
+- Type `bwt` to search tab titles, URLs, and notes across open and saved contexts. Press **Return** to open the matching tab.
 - Type `bws` to save and park the last focused Firefox context while opening another named context. Focus the context you want to park before opening Alfred.
 
 Alfred lists contexts known to Context Tree. Import an older Firefox archive with the Sidebery importer above to make its contexts available.

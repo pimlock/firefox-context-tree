@@ -68,7 +68,22 @@ h1 { margin: 0; font-size: 15px; font-weight: 680; }
   box-shadow: inset 3px 0 Highlight;
 }
 .context-name, .context-state, .context-note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.context-name { font-weight: 610; }
+.context-option-heading { display: flex; align-items: center; gap: 6px; }
+.context-name { flex: 1; min-width: 0; font-weight: 610; }
+.tab-state-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+  padding: 1px 4px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--muted);
+  font-size: 10px;
+  white-space: nowrap;
+}
+.tab-state-icon { font-size: 12px; line-height: 1; }
+.context-option[data-discarded="true"] .context-name { color: var(--muted); }
 .context-state, .context-note { color: var(--muted); font-size: 12px; }
 .context-note { padding-inline-start: 6px; border-inline-start: 2px solid var(--line); }
 #actions:not([hidden]) {

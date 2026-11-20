@@ -25,6 +25,9 @@ async function action(callback) {
 
 let selectionMode = false;
 let lastTree = [];
+let renderedFilter;
+const renderedRows = new Map();
+const siteIcons = new Map();
 let orderedTabs = [];
 let visibleTabs = [];
 let moveTargets = [];
@@ -242,7 +245,18 @@ $("close-selected").onclick = () => action(() =>
 $("move-selected").onclick = () => showMoveDialog(orderedTabs.filter(tab => selection.has(tab.id)));
 
 function siteIcon(tab) {
+  let hostname = "";
+  try {
+    hostname = new URL(tab.url).hostname.replace(/^www\./, "");
+  } catch {
+    // A new tab may not have a URL yet.
+  }
+  const cached = siteIcons.get(tab.id);
+  if (cached?.hostname === hostname && cached.group === tab.group && cached.url === tab.favIconUrl) {
+    return cached.icon;
+  }
   const icon = document.createElement("span");
+  siteIcons.set(tab.id, {icon, hostname, group: tab.group, url: tab.favIconUrl});
   icon.className = "site-icon";
   icon.setAttribute("aria-hidden", "true");
   if (tab.group) {
@@ -250,12 +264,6 @@ function siteIcon(tab) {
     return icon;
   }
 
-  let hostname = "";
-  try {
-    hostname = new URL(tab.url).hostname.replace(/^www\./, "");
-  } catch {
-    // A new tab may not have a URL yet.
-  }
   if (hostname) {
     icon.textContent = hostname[0].toUpperCase();
     icon.classList.add("site-initial");
@@ -279,33 +287,6 @@ function siteIcon(tab) {
     image.src = tab.favIconUrl;
   }
   return icon;
-}
-
-const openedDate = new Intl.DateTimeFormat(undefined, {dateStyle: "medium", timeStyle: "short"});
-
-function ageLabel(openedAt, now) {
-  const minutes = Math.max(0, Math.floor((now - openedAt) / 60000));
-  if (minutes < 1) return "now";
-  if (minutes < 60) return `${minutes}m`;
-  if (minutes < 1440) return `${Math.floor(minutes / 60)}h`;
-  return `${Math.floor(minutes / 1440)}d`;
-}
-
-function updateAge(badge, now) {
-  const openedAt = Number(badge.dataset.openedAt);
-  const days = (now - openedAt) / 86400000;
-  badge.textContent = ageLabel(openedAt, now);
-  badge.dataset.age = days < 1 ? "recent" : days < 7 ? "week" : "older";
-}
-
-function tabAge(tab, now) {
-  const badge = document.createElement("time");
-  badge.className = "tab-age";
-  badge.dateTime = new Date(tab.openedAt).toISOString();
-  badge.dataset.openedAt = tab.openedAt;
-  badge.setAttribute("aria-hidden", "true");
-  updateAge(badge, now);
-  return badge;
 }
 
 setInterval(() => {
@@ -375,17 +356,61 @@ function bindTabDrag(button, row, tab, byId, firstUnpinned, lastPinned) {
   };
 }
 
+function includeBranch(set, id, byId) {
+  for (let node = byId.get(id); node && !set.has(node.id); node = byId.get(node.parentId)) {
+    set.add(node.id);
+  }
+}
+
+function updateActiveRows(tabs) {
+  const active = tabs.find(tab => tab.active)?.id;
+  const byId = new Map(tabs.map(tab => [tab.id, tab]));
+  const activePath = new Set();
+  includeBranch(activePath, active, byId);
+  for (const [id, {row, branch}] of renderedRows) {
+    if (id === active) {
+      if (!row.hasAttribute("aria-current")) row.setAttribute("aria-current", "true");
+    } else {
+      row.removeAttribute("aria-current");
+    }
+    const onPath = String(activePath.has(id));
+    if (row.dataset.activePath !== onPath) row.dataset.activePath = onPath;
+    if (branch && branch.dataset.activePath !== onPath) branch.dataset.activePath = onPath;
+  }
+}
+
+const rowFields = ["id", "parentId", "folded", "title", "url", "pinned", "discarded", "group", "openedAt",
+  "favIconUrl", "note"];
+
+function refreshTree(tabs) {
+  if (draggedTabId !== undefined) return;
+  const sameRows = $("filter").value.trim().toLowerCase() === renderedFilter &&
+    tabs.length === lastTree.length &&
+    tabs.every((tab, index) => rowFields.every(field => tab[field] === lastTree[index][field]));
+  if (!sameRows) {
+    renderTree(tabs);
+    return;
+  }
+  if (tabs.some((tab, index) => tab.active !== lastTree[index].active)) updateActiveRows(tabs);
+  lastTree = tabs;
+  selectionChanged();
+}
+
 function renderTree(tabs) {
   if (draggedTabId !== undefined) return;
   const tree = $("tree");
   const now = Date.now();
   lastTree = tabs;
+  renderedRows.clear();
   visibleTabs = [];
   orderedTabs = [];
   const byId = new Map(tabs.map(tab => [tab.id, tab]));
   const firstUnpinnedIndex = tabs.findIndex(tab => !tab.pinned);
   const firstUnpinned = tabs[firstUnpinnedIndex];
   const lastPinned = firstUnpinned ? tabs[firstUnpinnedIndex - 1] : tabs.at(-1);
+  for (const id of siteIcons.keys()) {
+    if (!byId.has(id)) siteIcons.delete(id);
+  }
   for (const id of selection) {
     if (!byId.has(id)) selection.delete(id);
   }
@@ -399,24 +424,17 @@ function renderTree(tabs) {
     children.set(tab.parentId, siblings);
   }
 
-  function includeBranch(set, id) {
-    for (let node = byId.get(id); node && !set.has(node.id); node = byId.get(node.parentId)) {
-      set.add(node.id);
-    }
-  }
-
   function descendantCount(id) {
     const nodes = children.get(id) ?? [];
     return nodes.reduce((count, node) => count + 1 + descendantCount(node.id), 0);
   }
 
   const filter = $("filter").value.trim().toLowerCase();
+  renderedFilter = filter;
   const matches = new Set();
-  const activePath = new Set();
-  for (const tab of tabs) {
-    if (tab.active) includeBranch(activePath, tab.id);
-    if (filter && `${tab.title} ${tab.url} ${tab.note ?? ""}`.toLowerCase().includes(filter)) {
-      includeBranch(matches, tab.id);
+  if (filter) {
+    for (const tab of tabs) {
+      if (`${tab.title} ${tab.url} ${tab.note ?? ""}`.toLowerCase().includes(filter)) includeBranch(matches, tab.id, byId);
     }
   }
 
@@ -441,10 +459,10 @@ function renderTree(tabs) {
     const row = document.createElement("div");
     row.className = "row";
     row.dataset.branch = String(descendants.length > 0);
-    row.dataset.activePath = String(activePath.has(tab.id));
     row.dataset.discarded = String(tab.discarded);
     row.dataset.group = String(tab.group);
-    if (tab.active) row.setAttribute("aria-current", "true");
+    const rendered = {row};
+    renderedRows.set(tab.id, rendered);
 
     if (descendants.length) {
       const branch = control("twist", `${tab.id}/branch`);
@@ -458,7 +476,7 @@ function renderTree(tabs) {
     const focus = control("tab", tab.id);
     const name = tab.pinned ? `Pinned: ${tab.title}` : tab.title;
     const tabName = tab.discarded ? `${name} (unloaded)` : name;
-    const hasAge = Number.isFinite(tab.openedAt) && tab.openedAt > 0;
+    const hasAge = hasTabAge(tab);
     const age = hasAge ? `Opened ${openedDate.format(tab.openedAt)}` : "Opening time unknown";
     focus.title = `${tabName} · ${age}`;
     if (tab.pinned || tab.discarded || hasAge) focus.setAttribute("aria-label", focus.title);
@@ -506,7 +524,11 @@ function renderTree(tabs) {
       focus.append(badge);
     }
 
-    if (hasAge) focus.append(tabAge(tab, now));
+    if (hasAge) {
+      const badge = tabAge(tab, now);
+      badge.setAttribute("aria-hidden", "true");
+      focus.append(badge);
+    }
     row.append(focus);
     entry.append(row);
     if (tab.note) {
@@ -550,7 +572,7 @@ function renderTree(tabs) {
     if (descendants.length && expanded) {
       const list = document.createElement("ul");
       list.className = "tree-branch";
-      list.dataset.activePath = String(activePath.has(tab.id));
+      rendered.branch = list;
       list.append(...descendants.map(item));
       entry.append(list);
     }
@@ -564,6 +586,7 @@ function renderTree(tabs) {
   }
   roots.forEach(collect);
   tree.replaceChildren(...roots.filter(tab => !filter || matches.has(tab.id)).map(item));
+  updateActiveRows(tabs);
   selectionChanged();
   if (focused) buttons.get(focused)?.focus({preventScroll: true});
 }
@@ -579,7 +602,7 @@ async function render() {
   if (name.value === (savedContextName ?? "")) name.value = current?.name ?? "";
   savedContextName = current?.name ?? "";
   updateSaveButtons();
-  renderTree(tree);
+  refreshTree(tree);
 }
 
 function scheduleRender() {

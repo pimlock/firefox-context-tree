@@ -6,6 +6,8 @@
   <title>Context Tree Settings</title>
   <link rel="stylesheet" href="options.css">
   <script src="options.js" defer></script>
+  <script src="review-settings.js" defer></script>
+  <script src="action-settings.js" defer></script>
 </head>
 <body>
   <main>
@@ -34,6 +36,39 @@
       </div>
       <button id="edit" type="button">Edit in Firefox</button>
       <p id="status" role="status"></p>
+    </section>
+    <section aria-labelledby="action-heading">
+      <h2 id="action-heading">One-time actions</h2>
+      <p>CLI requests can move or close tabs, edit notes, and change parents. Review each exact batch here before approving.</p>
+      <p id="action-state" role="status">No actions awaiting approval.</p>
+      <div id="action-details" hidden></div>
+      <div class="actions">
+        <button id="action-approve" type="button" hidden>Approve this batch once</button>
+        <button id="action-reject" type="button" hidden>Reject request</button>
+      </div>
+      <p id="action-status" role="status"></p>
+    </section>
+    <section aria-labelledby="review-heading">
+      <h2 id="review-heading">Scheduled review access</h2>
+      <p id="review-state"></p>
+      <p id="review-fingerprint" hidden></p>
+      <form id="review-form" hidden>
+        <label class="review-check"><input id="review-all-contexts" type="checkbox"> Allow all contexts</label>
+        <p>Includes contexts created later. The review reads open tabs only.</p>
+        <fieldset id="review-context-selection">
+          <legend>Work contexts the review can read</legend>
+          <div class="actions">
+            <button id="review-select-all" type="button">Select all</button>
+            <button id="review-deselect-all" type="button">Deselect all</button>
+          </div>
+          <div id="review-contexts"></div>
+        </fieldset>
+        <label class="review-check"><input id="review-tags" type="checkbox"> Include work issue tags from tab notes</label>
+        <button id="review-approve" type="submit">Approve read-only access</button>
+      </form>
+      <button id="review-cancel" type="button" hidden>Cancel pairing</button>
+      <button id="review-revoke" type="button" hidden>Revoke access</button>
+      <p id="review-status" role="status"></p>
     </section>
   </main>
 </body>

@@ -3,6 +3,8 @@
 const TAB_KEY = "node";
 const WINDOW_KEY = "context";
 const DATA_KEY = "contexts.v1";
+const COMMAND_USAGE_KEY = "paletteCommandUsage.v1";
+const CONTEXT_USAGE_KEY = "contextUsage.v1";
 const HOST = "context_tree";
 const CLOSED_TAB_LIMIT = 50;
 let pending = Promise.resolve();
@@ -30,6 +32,26 @@ async function save(items, context) {
   await browser.storage.local.set({[DATA_KEY]: {...items, [context.id]: context}});
 }
 
+async function usageFor(key) {
+  return (await browser.storage.local.get(key))[key] ?? {};
+}
+
+async function rememberContextUse(contextId, time) {
+  if (!contextId) return;
+  const usage = await usageFor(CONTEXT_USAGE_KEY);
+  if (time > (usage[contextId] ?? 0)) {
+    await browser.storage.local.set({[CONTEXT_USAGE_KEY]: {...usage, [contextId]: time}});
+  }
+}
+
+async function rememberPaletteCommand(id) {
+  invariant(typeof id === "string" && /^[a-z-]{1,32}$/.test(id), "Invalid command ID.");
+  const usage = await usageFor(COMMAND_USAGE_KEY);
+  const usageEntry = {count: (usage[id]?.count ?? 0) + 1, lastUsedAt: Date.now()};
+  await browser.storage.local.set({[COMMAND_USAGE_KEY]: {...usage, [id]: usageEntry}});
+  return usageEntry;
+}
+
 async function openWindows() {
   const windows = await browser.windows.getAll({windowTypes: ["normal"]});
   return Promise.all(windows.filter(win => !win.incognito).map(async win => ({
@@ -43,7 +65,7 @@ function tabMetadata({id, parentId, folded, label, openedAt, lastUsedAt, note}) 
   return {id, parentId, folded, label: label ?? null, openedAt: openedAt ?? null, lastUsedAt: lastUsedAt ?? null, note: note ?? ""};
 }
 
-async function windowTree(windowId, appearance = false) {
+async function windowTree(windowId, appearance = false, persist = true) {
   const win = await browser.windows.get(windowId);
   invariant(!win.incognito, "Private windows are unavailable.");
   const tabs = await browser.tabs.query({windowId});
@@ -81,9 +103,9 @@ async function windowTree(windowId, appearance = false) {
     if (!stored[i]) node.parentId = byNativeId.get(tab.openerTabId)?.id ?? null;
     if (!byId.has(node.parentId) || wouldCycle(node.id, node.parentId)) node.parentId = null;
     const previous = stored[i];
-    if (previous?.id !== node.id || previous.parentId !== node.parentId ||
+    if (persist && (previous?.id !== node.id || previous.parentId !== node.parentId ||
         previous.folded !== node.folded || previous.openedAt !== node.openedAt ||
-        previous.lastUsedAt !== node.lastUsedAt || previous.note !== node.note) {
+        previous.lastUsedAt !== node.lastUsedAt || previous.note !== node.note)) {
       await browser.sessions.setTabValue(tab.id, TAB_KEY, node);
     }
   }
@@ -381,9 +403,10 @@ async function paletteTabs(windowId, all, recent, includeNotes) {
     : [current];
   const groups = await Promise.all(sources.map(async ({id, contextId}) => {
     const context = items[contextId];
-    const tabs = id === null ? context.tabs : await windowTree(id);
-    return tabs.map(({id: tabId, title, url, active, lastUsedAt, note}) => ({
-      tabId, title, url, active, lastUsedAt, windowId: id, contextId, contextName: context?.name ?? "Current window",
+    const tabs = id === null ? context.tabs : await windowTree(id, true);
+    return tabs.map(({id: tabId, title, url, active, lastUsedAt, note, openedAt, discarded}) => ({
+      tabId, title, url, active, lastUsedAt, openedAt, discarded: id !== null && discarded,
+      windowId: id, contextId, contextName: context?.name ?? "Current window",
       ...(includeNotes ? {note: note ?? ""} : {}),
     }));
   }));
@@ -451,6 +474,10 @@ async function tabNote({windowId, contextId, tabId, note}, writing) {
 async function dispatch({v, method, params = {}} = {}) {
   invariant(v === 1, "Expected API version 1.");
   switch (method) {
+    case "palette.usage":
+      return await usageFor(COMMAND_USAGE_KEY);
+    case "palette.command-used":
+      return await rememberPaletteCommand(params.commandId);
     case "palette.tabs":
       return await paletteTabs(params.windowId, params.all === true || params.recent === true,
         params.recent === true, params.includeNotes === true);
@@ -474,11 +501,14 @@ async function dispatch({v, method, params = {}} = {}) {
     case "window.list":
       return await openWindows();
     case "context.list": {
-      const windows = await openWindows();
-      return Object.values(await contexts()).map(({tabs, ...context}) => ({
+      const [windows, items, usage] = await Promise.all([
+        openWindows(), contexts(), usageFor(CONTEXT_USAGE_KEY),
+      ]);
+      return Object.values(items).map(({tabs, ...context}) => ({
         ...context,
         tabs: tabs.length,
         windowId: windows.find(win => win.contextId === context.id)?.id ?? null,
+        lastUsedAt: usage[context.id] ?? tabs.reduce((latest, tab) => Math.max(latest, tab.lastUsedAt ?? 0), 0),
       }));
     }
     case "context.import":
@@ -498,6 +528,7 @@ async function dispatch({v, method, params = {}} = {}) {
       if (snapshot) {
         await save(items, snapshot);
         await browser.sessions.setWindowValue(win.id, WINDOW_KEY, snapshot.id);
+        if (win.focused) await rememberContextUse(snapshot.id, Date.now());
       }
       return {id: snapshot?.id ?? win.contextId, name: snapshot?.name ?? items[win.contextId]?.name, ...summary};
     }
@@ -625,14 +656,26 @@ function connectBridge() {
       disconnected();
       resolve({ok: false, error});
     });
+    let ready = false;
     port.onMessage.addListener(async message => {
+      if (message?.type === "hello" && message.protocol === REVIEW_BRIDGE_PROTOCOL) {
+        port.postMessage({type: "review-ready", protocol: REVIEW_BRIDGE_PROTOCOL});
+        return;
+      }
       if (message?.type === "ready") {
+        if (message.protocol !== REVIEW_BRIDGE_PROTOCOL) {
+          disconnected();
+          resolve({ok: false, error: "The CLI host must be updated before connecting."});
+          port.disconnect();
+          return;
+        }
         clearTimeout(timeout);
+        ready = true;
         resolve({ok: true});
         return;
       }
-      if (typeof message?.id !== "string") return;
-      const reply = await request(message.request);
+      if (!ready || typeof message?.id !== "string") return;
+      const reply = await reviewRequest(message.request);
       if (nativePort === port) port.postMessage({id: message.id, ...reply});
     });
   });
@@ -658,7 +701,11 @@ function recordTabUse(windowId, tabId) {
   const lastUsedAt = Date.now();
   void serialize(async () => {
     const window = await browser.windows.get(windowId);
-    if (window.incognito || !window.focused) return;
+    if (window.incognito) return;
+    if (tabId === undefined && window.type === "normal") {
+      await rememberContextUse(await browser.sessions.getWindowValue(windowId, WINDOW_KEY), lastUsedAt);
+    }
+    if (!window.focused) return;
     const tab = tabId === undefined ? (await browser.tabs.query({windowId, active: true}))[0] :
       await browser.tabs.get(tabId);
     if (!tab || tab.windowId !== windowId) return;
@@ -685,7 +732,19 @@ browser.commands.onCommand.addListener((command, tab) => {
 
 browser.windows.onRemoved.addListener(windowId => paletteRequests.delete(windowId));
 
-browser.runtime.onMessage.addListener(message => {
+browser.runtime.onMessage.addListener((message, sender) => {
+  if (message?.actionSettings) {
+    if (sender.id !== browser.runtime.id || sender.url?.split("#")[0] !== browser.runtime.getURL("options.html")) {
+      return Promise.resolve({ok: false, error: "Actions can only be approved in Firefox settings."});
+    }
+    return reviewResult(() => actionSettings(message));
+  }
+  if (message?.reviewSettings) {
+    if (sender.id !== browser.runtime.id || sender.url?.split("#")[0] !== browser.runtime.getURL("options.html")) {
+      return Promise.resolve({ok: false, error: "Review access can only be managed in Firefox settings."});
+    }
+    return reviewResult(() => reviewSettings(message));
+  }
   if (message?.palette === "initial-mode") {
     const timestamp = paletteRequests.get(message.windowId);
     paletteRequests.delete(message.windowId);
@@ -694,4 +753,4 @@ browser.runtime.onMessage.addListener(message => {
   if (message?.bridge === "connect") return connectBridge();
   return request(message);
 });
-void connectBridge();
+void serialize(recoverActions).then(connectBridge).catch(() => {});

@@ -16,6 +16,7 @@ let active = -1;
 let chosen;
 let busy = false;
 let viewRevision = 0;
+let commandUsage = {};
 
 async function call(method, params = {}) {
   const reply = await browser.runtime.sendMessage({v: 1, method, params: {windowId, ...params}});
@@ -96,7 +97,8 @@ function render() {
     const text = `${label} ${detail} ${note ?? ""}`.toLowerCase();
     return terms.every(term => text.includes(term));
   });
-  results.replaceChildren(...matches.map(({label, detail, note}, index) => {
+  const now = Date.now();
+  results.replaceChildren(...matches.map(({label, detail, note, tab}, index) => {
     const row = document.createElement("li");
     row.className = "context-option";
     row.id = `result-${index}`;
@@ -106,10 +108,29 @@ function render() {
     const name = document.createElement("span");
     name.className = "context-name";
     name.textContent = name.title = label;
+    const heading = document.createElement("div");
+    heading.className = "context-option-heading";
+    heading.append(name);
+    if (tab && hasTabAge(tab)) heading.append(tabAge(tab, now));
+    if (tab?.windowId === null || tab?.discarded) {
+      const badge = document.createElement("span");
+      badge.className = "tab-state-badge";
+      if (tab.windowId === null) {
+        badge.textContent = "Saved";
+      } else {
+        row.dataset.discarded = "true";
+        const moon = document.createElement("span");
+        moon.className = "tab-state-icon";
+        moon.textContent = "☾";
+        moon.setAttribute("aria-hidden", "true");
+        badge.append(moon, "Unloaded");
+      }
+      heading.append(badge);
+    }
     const state = document.createElement("span");
     state.className = "context-state";
     state.textContent = state.title = detail;
-    row.append(name, state);
+    row.append(heading, state);
     if (note?.trim()) {
       const preview = document.createElement("span");
       preview.className = "context-note";
@@ -161,6 +182,36 @@ async function showNoteEditor(revision) {
   noteInput.focus();
 }
 
+function commandEntries() {
+  const commands = [
+    ["contexts", "Switch contexts", "Choose an open or saved context"],
+    ["move", "Move current tab to…", "Send the active tab to another context"],
+    ["note", "Add note to the current tab", "Write or edit the active tab’s note"],
+    ["all", "Search tabs in all contexts", "Find tabs in open and saved contexts"],
+    ["current", "Search tabs in this context", "Find tabs in the current window"],
+    ["recent", "Recent tabs", "Find recently used tabs across contexts"],
+    ["closed", "Search recently closed tabs", "Restore a tab from Firefox’s closed tabs list"],
+    ["undo", "Undo close branch", "Restore the most recently closed branch"],
+    ["approve-action", "Approve action", "Review and approve a pending one-time action"],
+  ];
+  return commands.sort(([a], [b]) => {
+    const first = commandUsage[a];
+    const second = commandUsage[b];
+    return (second?.count ?? 0) - (first?.count ?? 0) ||
+      (second?.lastUsedAt ?? 0) - (first?.lastUsedAt ?? 0);
+  }).map(([id, label, detail]) => ({
+    label,
+    detail,
+    run: () => {
+      commandUsage[id] = {count: (commandUsage[id]?.count ?? 0) + 1, lastUsedAt: Date.now()};
+      void call("palette.command-used", {commandId: id}).catch(() => {});
+      if (id === "undo") return finish(() => call("branch.undo"));
+      if (id === "approve-action") return finish(() => browser.tabs.create({url: browser.runtime.getURL("options.html#action-heading")}));
+      return setMode(id);
+    },
+  }));
+}
+
 async function setMode(next) {
   if (busy) return;
   const revision = ++viewRevision;
@@ -181,20 +232,7 @@ async function setMode(next) {
   let items;
   try {
     if (next === "commands") {
-      items = [
-        ["Switch contexts", "Choose an open or saved context", "contexts"],
-        ["Move current tab to…", "Send the active tab to another context", "move"],
-        ["Add note to the current tab", "Write or edit the active tab’s note", "note"],
-        ["Search tabs in all contexts", "Find tabs in open and saved contexts", "all"],
-        ["Search tabs in this context", "Find tabs in the current window", "current"],
-        ["Recent tabs", "Find recently used tabs across contexts", "recent"],
-        ["Search recently closed tabs", "Restore a tab from Firefox’s closed tabs list", "closed"],
-      ].map(([label, detail, destination]) => ({label, detail, run: () => setMode(destination)}));
-      items.push({
-        label: "Undo close branch",
-        detail: "Restore the most recently closed branch",
-        run: () => finish(() => call("branch.undo")),
-      });
+      items = commandEntries();
     } else if (next === "contexts") {
       items = contexts.map(context => ({
         label: context.name, detail: contextDetails(context), run: () => pickContext(context),
@@ -222,9 +260,9 @@ async function setMode(next) {
     } else {
       status.textContent = "Loading tabs…";
       const tabs = await call("palette.tabs", {all: next === "all", recent: next === "recent", includeNotes: true});
-      items = tabs.map(({tabId, title, url, note, contextId, windowId: targetWindowId, contextName}) => ({
-        label: title, detail: [contextName, url].filter(Boolean).join(" · "), note,
-        run: () => finish(() => call("tab.reveal", {tabId, contextId, windowId: targetWindowId})),
+      items = tabs.map(tab => ({
+        label: tab.title, detail: [tab.contextName, tab.url].filter(Boolean).join(" · "), note: tab.note, tab,
+        run: () => finish(() => call("tab.reveal", {tabId: tab.tabId, contextId: tab.contextId, windowId: tab.windowId})),
       }));
     }
     if (revision !== viewRevision) return;
@@ -240,6 +278,11 @@ window.addEventListener("focus", () => {
   if (!noteForm.hidden) noteInput.focus();
   else if (mode !== "note") search.focus();
 });
+setInterval(() => {
+  const now = Date.now();
+  for (const badge of results.querySelectorAll(".tab-age")) updateAge(badge, now);
+}, 60000);
+
 search.oninput = render;
 search.onkeydown = event => {
   if (event.isComposing) return;
@@ -272,11 +315,15 @@ $("settings").onclick = () => finish(() => browser.runtime.openOptionsPage());
 
 async function initialize() {
   windowId = (await browser.windows.getCurrent()).id;
-  const [items, showCommands] = await Promise.all([
+  const [items, showCommands, usage] = await Promise.all([
     call("context.list"),
     browser.runtime.sendMessage({palette: "initial-mode", windowId}),
+    call("palette.usage").catch(() => ({})),
   ]);
-  contexts = items;
+  commandUsage = usage;
+  contexts = items.sort((a, b) =>
+    Number(b.windowId === windowId) - Number(a.windowId === windowId) ||
+    (b.lastUsedAt ?? 0) - (a.lastUsedAt ?? 0));
   $("replace").hidden = !contexts.some(context => context.windowId === windowId);
   $("commands").disabled = false;
   await setMode(showCommands ? "commands" : "contexts");

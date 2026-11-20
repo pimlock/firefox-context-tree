@@ -24,6 +24,8 @@
       "import.js",
       "move.js",
       "undo.js",
+      "review-access.js",
+      "action-access.js",
       "background.js"
     ]
   },

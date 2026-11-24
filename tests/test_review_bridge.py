@@ -13,6 +13,7 @@ class ReviewRequestTests(unittest.TestCase):
     def test_action_envelopes_allow_only_proposals_receipts_and_execution(self):
         operations = [{"type": "move", "source": "Hosting and previews", "destination": "Documentation", "all": True}]
         validate_review_request({"v": 2, "method": "action.prepare", "digest": "a" * 64, "operations": operations})
+        validate_review_request({"v": 2, "method": "action.prepare", "digest": "a" * 64, "operations": operations, "windowToken": "b" * 64})
         for method in ("action.status", "action.execute"):
             validate_review_request({"v": 2, "method": method, "id": "a" * 32, "token": "b" * 64})
         for request in (
@@ -22,6 +23,8 @@ class ReviewRequestTests(unittest.TestCase):
             {"v": 2, "method": "action.prepare", "digest": "a" * 64, "operations": operations * 101},
             {"v": 2, "method": "action.execute", "id": "../review", "token": "b" * 64},
             {"v": 2, "method": "action.execute", "id": "a" * 32, "token": True},
+            {"v": 2, "method": "action.approve-window", "token": "a" * 64},
+            {"v": 2, "method": "action.prepare", "digest": "a" * 64, "operations": operations, "windowToken": True},
         ):
             with self.subTest(request=request), self.assertRaises(ValueError):
                 validate_review_request(request)
@@ -60,16 +63,58 @@ class ReviewRequestTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 bridge.action_credential_path("../review")
 
+    def test_cli_caches_window_credential_then_sends_it_only_when_preparing(self):
+        request_id = "a" * 32
+        first_token = "b" * 64
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            root.chmod(0o700)
+            credential = root / f"action-{request_id}.token"
+            credential.write_text(first_token + "\n")
+            credential.chmod(0o600)
+            receipt = {"ok": True, "result": {"id": request_id, "state": "succeeded", "approvalWindow": {"id": "window", "expiresAt": 9999999999999}}}
+            with patch.object(bridge, "SOCKET", root / "api.sock"), patch.object(bridge, "request_review", return_value=receipt) as request, patch("builtins.print") as output:
+                self.assertEqual(bridge.run_action_command("action.execute", request_id), 0)
+                self.assertEqual(request.call_args.args[0]["token"], first_token)
+                self.assertNotIn("windowToken", request.call_args.args[0])
+                self.assertNotIn(first_token, str(output.call_args_list))
+            window = root / "action-window.token"
+            self.assertEqual(window.read_text().strip(), first_token)
+            self.assertEqual(window.stat().st_mode & 0o777, 0o600)
+            plan = root / "plan.json"
+            plan.write_text(json.dumps([{"type": "close", "context": "Work", "tabIds": ["tab"]}]))
+            response = {"ok": True, "result": {"id": "c" * 32, "state": "approved"}}
+            with patch.object(bridge, "SOCKET", root / "api.sock"), patch.object(bridge, "request_review", return_value=response) as request, patch("builtins.print"):
+                self.assertEqual(bridge.propose_actions(plan), 0)
+                self.assertEqual(request.call_args.args[0]["windowToken"], first_token)
+                fresh = root / ("action-" + "c" * 32 + ".token")
+                self.assertNotEqual(fresh.read_text().strip(), first_token)
+
     def test_review_messages_have_exact_fields(self):
         validate_review_request({"v": 2, "method": "review.pair", "digest": "a" * 64})
         validate_review_request({"v": 2, "method": "review.tabs", "token": "b" * 64})
         for request in (
             {"v": 2, "method": "review.tabs", "token": "short"},
             {"v": 2, "method": "review.tabs", "token": "b" * 64, "params": {"all": True}},
+            {"v": 2, "method": "review.tabs", "token": "b" * 64, "includeNotes": True},
             {"v": 2, "method": "review.pair", "digest": "a" * 64, "contextIds": ["all"]},
         ):
             with self.subTest(request=request), self.assertRaisesRegex(ValueError, "Invalid review request"):
                 validate_review_request(request)
+
+    def test_window_cache_failure_does_not_hide_a_successful_execution_receipt(self):
+        request_id = "a" * 32
+        receipt = {"ok": True, "result": {"state": "succeeded", "approvalWindow": {"id": "window"}}}
+        with patch.object(bridge, "load_review_token", return_value="b" * 64), patch.object(bridge, "request_review", return_value=receipt), patch.object(bridge, "private_directory", side_effect=OSError("disk unavailable")), patch("builtins.print") as output:
+            self.assertEqual(bridge.run_action_command("action.execute", request_id), 0)
+            self.assertIn('"succeeded"', output.call_args_list[0].args[0])
+            self.assertIn("could not be cached", output.call_args_list[1].args[0])
+
+    def test_all_client_window_needs_no_cached_window_credential(self):
+        receipt = {"ok": True, "result": {"state": "succeeded", "approvalWindow": {"id": "window", "scope": "all-clients"}}}
+        with patch.object(bridge, "load_review_token", return_value="b" * 64), patch.object(bridge, "request_review", return_value=receipt), patch.object(bridge, "private_directory") as private, patch("builtins.print"):
+            self.assertEqual(bridge.run_action_command("action.execute", "a" * 32), 0)
+            private.assert_not_called()
 
     def test_raw_legacy_and_write_requests_never_reach_native_port(self):
         for request in (
@@ -78,6 +123,7 @@ class ReviewRequestTests(unittest.TestCase):
             {"v": 2, "method": "context.get", "token": "b" * 64},
             {"v": 2, "method": "tab.close", "token": "b" * 64},
             {"v": 2, "method": "reviewSettings", "token": "b" * 64},
+            {"v": 2, "method": "action.set-policy", "enabled": True},
         ):
             with self.subTest(request=request):
                 handler = object.__new__(RequestHandler)

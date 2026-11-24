@@ -19,13 +19,17 @@ Press **Command+Shift+.** on macOS or **Ctrl+Shift+.** elsewhere to open Context
 
 Use the command palette to switch contexts, move the active tab, or search by tab title, URL, or note. Matching tabs show a note preview. Commands you choose most often rise to the top. The context picker shows the current window first, followed by recently used contexts. Search all contexts includes saved contexts. Selecting one of their tabs reopens that context and focuses the tab.
 
+Click the close button beside a tab result to close that tab while keeping the search open. For saved contexts, this removes the saved tab without opening the context. Closing a parent keeps its children and attaches them to the nearest remaining ancestor. Removing a saved tab has no undo.
+
+Enable **Settings → General → Search → Include bookmarks in tab search** to search bookmark titles, URLs, and folders alongside tabs. This option is off by default. Firefox asks for bookmark access when you first enable it. In current-context, all-context, or recent tab search, press **Ctrl+B** or click the bookmarks toggle to change the saved preference without clearing your query. This uses the Control key on macOS too. Bookmark results have a **Bookmark** label. Selecting one opens it in a new tab in the current window.
+
 **Recent tabs** lists previously used tabs across open and saved contexts, newest first. **Undo close branch** restores the latest branch with reopenable pages closed through Context Tree to its original context and position. It recreates tabs from their saved URLs and tree metadata. Firefox navigation history and drafts are outside that restore.
 
 **Search recently closed tabs** filters up to 50 entries from Firefox’s recently closed tab list. Pick a tab to restore its back and forward history. Firefox decides which tabs it retains.
 
 Right-click a tab and choose **Add note** or **Edit note**. For the active tab, use **Add note to the current tab** in the command palette. Click a tab's note icon to show or hide the note beneath its row. Save an empty note to clear it. Notes stay with tabs when you move them or park and reopen their context.
 
-Click **Settings** to see both shortcuts. Use **Edit in Firefox** to change them, **Clear shortcut** to disable one, or **Reset to default** to restore it.
+Open **Settings → General** to see both shortcuts. Use **Edit in Firefox** to change or remove them.
 
 Links opened in new tabs appear under their opener when Firefox exposes that relationship. Use the branch arrow to fold the tree. Right-click a row to move the tab or its branch to another named context. Use **Select** to move, close, or copy several tabs. Context Tree transfers the live tabs and opens a parked destination in the background. Drag a tab to the top or bottom edge of another row to place it before or after that branch. Drop in the middle to make it a child. Its children move with it. Closing a collapsed branch closes its parent and all descendants. Right-click any parent and choose **Close branch** to close the entire branch. The sidebar can also save, close and reopen a named context while Firefox is running.
 
@@ -48,23 +52,27 @@ A `bw` archive uses its accompanying `containers.json`. For a standalone session
 
 Use `--output /path/to/import.json` to convert without opening or changing Firefox. The output contains private tab URLs and titles. The importer reads Firefox’s saved session data. Sidebery’s standalone snapshot JSON is a different format.
 
-## Pair the scheduled review on macOS
+## Pair a read-only client on macOS
 
 1. Run `uv run bridge/bridge.py install` to update the native messaging host.
 2. Reload Context Tree in Firefox. Click **Connect CLI** in the sidebar if the host is disconnected.
-3. Run `uv run bridge/bridge.py pair-review`. Compare the displayed code in **Context Tree Settings → Scheduled review access**.
-4. Select the work contexts and click **Approve read-only access**. Optionally include the issue numbers from `work#22`-style tags in tab notes.
+3. Run `uv run bridge/bridge.py pair-review`. Compare the displayed code in **Context Tree Settings → Security → Read-only access**.
+4. Select the named contexts and click **Approve read-only access**. Optionally enable **Allow reading tab notes** to share complete note text.
 5. Run `uv run bridge/bridge.py review` to read the open tabs in the approved contexts.
 
 Use **Save access** to edit the scope or **Revoke access** to invalidate the credential. Pair again after revoking or when rotating the credential. The credential is an owner-only file at `~/.context-tree/review.token`. Keep it out of source control, logs, and prompts.
 
 Select **Allow all contexts** to include all current and future named contexts. This hides the individual context choices. Clear it to choose specific contexts, using **Select all** or **Deselect all** as needed. **Select all** selects the current list only. Existing grants keep their selected contexts until you save a different scope. Both modes read open tabs only.
 
-The review returns open HTTP and HTTPS tabs from the selected named contexts. It omits URL credentials, query strings and fragments, and full notes. Its credential cannot approve or execute changes. The socket rejects unrestricted API calls, even if a caller bypasses the CLI. The host requires the matching Firefox protocol before it starts listening.
+Read-only access returns context names, stable IDs, tab titles, sanitized HTTP and HTTPS URLs, and parent relationships for open web tabs in approved named contexts. It omits URL credentials, query strings, and fragments. Saved contexts and private windows are excluded. Page contents, cookies, passwords, and browsing history are not exposed. Its credential cannot approve or execute changes. The socket rejects unrestricted API calls, even if a caller bypasses the CLI. The host requires the matching Firefox protocol before it starts listening.
+
+Full tab notes are excluded unless the user enables **Allow reading tab notes** in Firefox. With that permission, included tabs have a `note` field containing their complete note text. Notes may contain sensitive information. Clients cannot expand this permission through a request parameter. If an export is too large for native messaging, select fewer contexts or disable note access.
+
+Older grants may permit only issue-number tags extracted from notes. These grants continue returning `workIssues` without exposing full notes. The settings page identifies this older permission and leaves full-note access unchecked. Saving the new settings replaces the tag-only permission with the user's explicit note choice. Full-note exports also retain derived `workIssues` for compatibility with existing clients. The CLI command names `pair-review` and `review` remain unchanged for compatibility and can serve any read-only client.
 
 ## Approve a one-time action
 
-Update the host with `uv run bridge/bridge.py install`, then reload the extension in Firefox. Existing scheduled review grants remain read-only.
+Update the host with `uv run bridge/bridge.py install`, then reload the extension in Firefox. Existing read-only grants remain read-only.
 
 Write a JSON array containing the requested operations. This example moves every tab and branch from one named context to another:
 
@@ -80,15 +88,33 @@ Write a JSON array containing the requested operations. This example moves every
 ```
 
 1. Run `uv run bridge/bridge.py propose /path/to/plan.json`.
-2. Open **Context Tree Settings → One-time actions**.
+2. Open **Context Tree Settings → Security → Write access**.
 3. Compare the code with the CLI output. Inspect each operation and its tab list.
 4. Click **Approve this batch once**.
 5. Run `uv run bridge/bridge.py execute REQUEST_ID`, using the ID from the proposal.
 6. Use `uv run bridge/bridge.py action-status REQUEST_ID` to check the receipt after a timeout or interruption.
 
-The command palette's **Approve action** command opens the one-time action section directly. Inspect the batch there before clicking its approval button.
+The command palette's **Approve action** command opens the write access section directly. Inspect the batch there before clicking its approval button.
 
 The approval panel shows only requests awaiting approval. Requests disappear after approval, rejection, or expiry. Their execution state and CLI receipts remain available.
+
+For bulk changes, choose **Approve any actions for 5 minutes** under **Write access → Automatic approvals**. It works directly from Settings, even before any CLI request. The window authorizes any local client with socket access to perform supported actions in all named contexts. The five-minute deadline starts immediately and never extends automatically. Settings shows the scope, deadline, and a **Stop automatic approval** button. The start button is disabled while a window or persistent automatic approval is already active.
+
+No window credential is required. During the window, each client's `propose` returns `state: "approved"` and `approvalMode: "window"`. Each batch still has a fresh request credential and requires `execute`. The existing snapshot checks and single-execution rule still apply. The event log identifies batches approved during a window for all local clients.
+
+Expiry or revocation stops remaining steps after the current operation finishes. Completed changes stay in place. A request approved during the window must execute within that same window. Stop automatic approval before switching to work that should require individual confirmation. This setting does not grant read-only clients additional access.
+
+### Disable approval prompts
+
+Settings also offers **Approve all automatically**. This option is off by default. Enabling it automatically authorizes supported action batches from any client that can access the local socket. It covers all current and future named contexts, including parked contexts. The setting has no expiry and persists across Firefox restarts until switched off.
+
+The CLI can move tabs and branches, close any or all tabs, replace or clear notes, and change tree parents. No five-minute credential is required in this mode. `propose` returns `state: "approved"` and `approvalMode: "unrestricted"`. The client still uses `execute` with its request's credential. Individual requests retain a ten-minute execution deadline, snapshot checks, and one execution attempt. The event log identifies actions allowed while approval prompts were disabled.
+
+Any local program running as your OS user with access to the socket can make these changes without another confirmation. Agent mistakes, compromised tools, or malicious instructions can therefore cause unwanted bulk changes. Closures may lose unsaved work, removing parked tabs may leave no restore path, and note replacements can discard previous text. Undo and batch rollback are not guaranteed. Moving between parked and live contexts can load saved pages using your existing Firefox sessions.
+
+This mode does not expose page contents, cookies, or passwords, or allow arbitrary JavaScript or shell execution. It does not expose unrestricted internal Firefox API methods or grant additional read-only access. Only Firefox Settings can change the approval policy. Restoring approval prompts invalidates waiting requests authorized by this mode and stops subsequent steps of a running batch after its current operation finishes. Switching this mode on or off also clears five-minute approvals.
+
+Open **Action event log** from the command palette or the link under **Security → Write access** in Settings. This separate page shows approved actions, newest first, with operation summaries, approval and execution times, completed step counts, and errors. It updates as execution progresses. Receipts cover the current request and the latest 50 previous requests. Older receipts may lack approval timestamps or operation summaries; the log shows the details that were retained.
 
 Requests expire after ten minutes. Approval starts a fresh ten-minute execution window. Firefox checks the affected context names, open windows, tab order, URLs, parents, notes, folding, pins, labels, and containers before approval and execution. If these values differ, reject the request and propose a fresh batch. Switching the active tab or changing a page title does not invalidate approval.
 
@@ -105,7 +131,64 @@ Each operation also requires `type`. Context references accept exact names or st
 
 The Firefox approval panel shows exact selected tabs, replacement notes, and parent changes. It permits one outstanding request and at most 100 operations per batch. Large requests must be split into smaller batches. Changes between parked contexts update their saved trees. Moves involving an open context can temporarily open parked contexts, then park them again. Empty source contexts remain saved with no tabs; their windows close.
 
-The CLI keeps each request's credential in an owner-only `~/.context-tree/action-REQUEST_ID.token` file. Firefox stores its digest and retains the latest 50 previous receipts. Do not copy credentials into logs, prompts, or source control. Approval is available only through Firefox settings; neither the action token nor the scheduled review token can approve a request.
+The CLI keeps each request's credential in an owner-only `~/.context-tree/action-REQUEST_ID.token` file. Firefox stores credential digests and retains the latest 50 previous receipts. Do not copy credentials into logs, prompts, or source control. Only Firefox Settings can start an approval window. New windows allow all local clients without a shared window credential. Older client-specific windows and their cached `~/.context-tree/action-window.token` credentials remain supported until their original deadline; an update does not broaden those grants automatically. Read-only access remains a separate permission.
+
+## Action API flow
+
+The local socket accepts one newline-terminated protocol v2 JSON request per connection. Replies use `{"ok":true,"result":...}` or `{"ok":false,"error":"..."}`. This is a local socket protocol, not an HTTP API. The examples below use placeholders for random tokens, SHA-256 digests, and request IDs. Real tokens and digests contain 64 hexadecimal characters.
+
+```mermaid
+sequenceDiagram
+    participant C as CLI client
+    participant B as Local socket bridge
+    participant F as Firefox extension
+    participant U as Firefox Settings
+    C->>B: action.prepare(digest, operations)
+    B->>F: Validate and forward protocol v2
+    F-->>C: Request ID, comparison code, pending
+    U->>F: approve this batch
+    C->>B: action.execute(id, requestToken)
+    B->>F: Authenticate and execute once
+    F-->>C: Execution receipt
+    U->>F: approve-window(scope=all-clients)
+    Note over F: Can also start before the first CLI request
+    C->>B: action.prepare(newDigest, operations)
+    B->>F: Check active window and fixed deadline
+    F-->>C: New request, approved automatically
+    C->>B: action.execute(newId, newRequestToken)
+    B->>F: Authenticate and execute once
+    F-->>C: Separate execution receipt
+```
+
+The client generates a fresh random request token and submits its SHA-256 digest with the operations. Firefox resolves the targets and captures the exact starting state without changing tabs:
+
+```json
+{"v":2,"method":"action.prepare","digest":"<SHA-256 of request token>","operations":[{"type":"note","context":"Documentation","tabId":"<stable tab ID>","note":"Reference guide"}]}
+```
+
+Approval uses an internal Firefox message from the trusted settings page. These messages are not accepted through the socket:
+
+```json
+{"actionSettings":"approve","id":"<request ID>"}
+{"actionSettings":"approve-window","scope":"all-clients"}
+{"actionSettings":"revoke-window","windowId":"<approval window ID>"}
+```
+
+The client authenticates execution with the original request token. `action.status` takes the same `id` and `token` fields. Repeating execution returns the receipt without repeating mutations:
+
+```json
+{"v":2,"method":"action.execute","id":"<request ID>","token":"<request token>"}
+```
+
+Settings can start five-minute approval without a pending request. It reads the active window independently of action history. Status or execution responses for batches authorized by that window may include `approvalWindow: {"id":"...","expiresAt":...,"scope":"all-clients"}`. This is metadata, not a credential.
+
+Any client can propose a batch using its own fresh request digest. Firefox approves it automatically only while the window remains active:
+
+```json
+{"v":2,"method":"action.prepare","digest":"<SHA-256 of new request token>","operations":[{"type":"close","context":"Documentation","tabIds":["<stable tab ID>"]}]}
+```
+
+The client executes each new request with its own token. Window approval changes the approval decision, not the prepare, execute, or receipt stages. Failures can leave partial changes, and the receipt reports only verified completed steps.
 
 ## Internal Firefox API
 
@@ -131,7 +214,7 @@ These methods are available to Context Tree's own Firefox pages.
 | `tab.open` | `windowId`, `url`, optional `parentId` and `active` |
 | `tab.move` | Source `windowId`, destination `contextId`, `tabIds`, optional `includeDescendants` |
 | `tab.unload` | `windowId`, `tabIds` |
-| `tab.close` | `windowId`, `tabIds`, optional `includeFoldedBranches` or `includeDescendants` |
+| `tab.close` | `windowId` or `contextId`, `tabIds`, optional `includeFoldedBranches` or `includeDescendants`. A saved context stays closed. |
 | `tab.focus` | `windowId`, `tabId` |
 | `tab.fold` | `windowId`, `tabId`, `folded` |
 | `tab.place` | `windowId`, `tabId`, `targetId`, `position` (`before`, `after`, or `inside`) |

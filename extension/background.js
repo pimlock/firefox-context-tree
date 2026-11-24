@@ -335,7 +335,11 @@ async function closeTabs(params) {
   invariant(Array.isArray(params.tabIds) && params.tabIds.every(id => typeof id === "string"),
     "Expected a list of tab IDs.");
   const ids = new Set(params.tabIds);
-  const tree = await windowTree(params.windowId);
+  const items = params.contextId ? await contexts() : null;
+  const context = items ? contextById(items, params.contextId) : null;
+  const liveId = context ? (await openWindows()).find(win => win.contextId === context.id)?.id : params.windowId;
+  const parked = context && liveId === undefined;
+  const tree = parked ? context.tabs : await windowTree(liveId);
   const parents = new Map(tree.map(tab => [tab.id, tab.parentId]));
   const descendants = new Set();
   const branchRoots = params.includeDescendants === true ? new Set(ids) :
@@ -355,23 +359,34 @@ async function closeTabs(params) {
   const targets = tree.filter(tab => ids.has(tab.id));
   if (!targets.length) return {closed: 0};
 
+  if (parked) {
+    const {remaining} = partitionTree(tree, [...ids], false);
+    const activeId = remaining.find(tab => tab.active)?.id ?? remaining[0]?.id;
+    await save(items, {...context, tabs: remaining.map(tab => ({...tab, active: tab.id === activeId})),
+      savedAt: new Date().toISOString()});
+    return {closed: targets.length};
+  }
+
   const branchTabs = targets.filter(tab => branchRoots.has(tab.id) || descendants.has(tab.id));
   const canUndo = descendants.size && branchTabs.every(tab => canReopen(tab.url));
-  const contextId = canUndo && (await browser.sessions.getWindowValue(params.windowId, WINDOW_KEY));
+  const contextId = canUndo && (await browser.sessions.getWindowValue(liveId, WINDOW_KEY));
 
   await browser.tabs.remove(targets.map(tab => tab.tabId));
-  const live = await browser.windows.get(params.windowId).catch(() => null);
-  const remaining = new Set(live ? (await browser.tabs.query({windowId: params.windowId})).map(tab => tab.id) : []);
+  const live = await browser.windows.get(liveId).catch(() => null);
+  const remaining = new Set(live ? (await browser.tabs.query({windowId: liveId})).map(tab => tab.id) : []);
   const closed = new Set(targets.filter(tab => !remaining.has(tab.tabId)).map(tab => tab.id));
   if (canUndo) {
     const tabs = branchTabs.filter(tab => closed.has(tab.id));
-    if (tabs.length) await saveBranchUndo(params.windowId, contextId, tree, tabs, closed);
+    if (tabs.length) await saveBranchUndo(liveId, contextId, tree, tabs, closed);
   }
   for (const tab of tree) {
     if (!remaining.has(tab.tabId) || !closed.has(tab.parentId)) continue;
     let parentId = tab.parentId;
     while (closed.has(parentId)) parentId = parents.get(parentId);
     await browser.sessions.setTabValue(tab.tabId, TAB_KEY, tabMetadata({...tab, parentId}));
+  }
+  if (context && !remaining.size) {
+    await save(await contexts(), {...context, tabs: [], savedAt: new Date().toISOString()});
   }
   return {closed: closed.size};
 }
@@ -733,10 +748,19 @@ browser.commands.onCommand.addListener((command, tab) => {
 browser.windows.onRemoved.addListener(windowId => paletteRequests.delete(windowId));
 
 browser.runtime.onMessage.addListener((message, sender) => {
+  if (sender.url?.split("#")[0] === browser.runtime.getURL("events.html")) {
+    if (sender.id !== browser.runtime.id || message?.actionSettings !== "history") {
+      return Promise.resolve({ok: false, error: "The action event log is read-only."});
+    }
+    return actionSettings({actionSettings: "history"}).then(
+      result => ({ok: true, result}), error => ({ok: false, error: error.message}));
+  }
   if (message?.actionSettings) {
     if (sender.id !== browser.runtime.id || sender.url?.split("#")[0] !== browser.runtime.getURL("options.html")) {
       return Promise.resolve({ok: false, error: "Actions can only be approved in Firefox settings."});
     }
+    if (message.actionSettings === "revoke-window") requestActionWindowRevocation(message.windowId);
+    if (message.actionSettings === "set-policy" && message.enabled === false) requestActionPolicyRevocation(message.policyId);
     return reviewResult(() => actionSettings(message));
   }
   if (message?.reviewSettings) {

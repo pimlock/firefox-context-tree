@@ -16,6 +16,11 @@ function tab(id, parentId = null, extra = {}) {
 }
 
 function harness({live = [], sourceTabs, destinationTabs} = {}) {
+  let now = Date.now();
+  class Clock extends Date {
+    constructor(...args) { super(...(args.length ? args : [now])); }
+    static now() { return now; }
+  }
   const storage = {"contexts.v1": {
     source: {id: "source", name: "Hosting and previews", tabs: sourceTabs ?? [tab("parent", null, {note: "Keep me"}), tab("child", "parent")]},
     destination: {id: "destination", name: "Documentation", tabs: destinationTabs ?? [tab("docs")]},
@@ -40,7 +45,7 @@ function harness({live = [], sourceTabs, destinationTabs} = {}) {
   }
   const browser = {
     storage: {local: {
-      get: async key => ({[key]: clone(storage[key])}),
+      get: async key => Object.fromEntries((Array.isArray(key) ? key : [key]).map(name => [name, clone(storage[name])])),
       set: async values => { Object.assign(storage, clone(values)); },
       remove: async key => { delete storage[key]; },
     }},
@@ -105,7 +110,7 @@ function harness({live = [], sourceTabs, destinationTabs} = {}) {
       tabs.get(native.id).metadata = clone(item);
     }
   }
-  const sandbox = vm.createContext({browser, crypto: webcrypto, TextEncoder, URL, structuredClone, console});
+  const sandbox = vm.createContext({browser, crypto: webcrypto, TextEncoder, URL, structuredClone, console, Date: Clock});
   const root = join(__dirname, "..", "extension");
   const background = readFileSync(join(root, "background.js"), "utf8").split("browser.tabs.onCreated.addListener")[0];
   for (const source of [background, ...["move.js", "review-access.js", "action-access.js"].map(file => readFileSync(join(root, file), "utf8"))]) {
@@ -129,7 +134,8 @@ function harness({live = [], sourceTabs, destinationTabs} = {}) {
     failAfter: count => { remainingWrites = count; },
     failBinding: () => { failBinding = true; },
     execute: id => request("action.execute", {id, token}),
-    expire: () => { storage["actionAccess.v1"].expiresAt = Date.now() - 1; }};
+    expire: () => { storage["actionAccess.v1"].expiresAt = now - 1; },
+    advance: milliseconds => { now += milliseconds; }};
 }
 
 const moveAll = [{type: "move", source: "Hosting and previews", destination: "Documentation", all: true}];
@@ -420,4 +426,437 @@ test("review and legacy credentials cannot grant write access", async () => {
   const id = await h.prepare(moveAll);
   assert.equal((await h.request("action.execute", {id, token, approved: true})).ok, false);
   assert.equal((await h.execute(id)).ok, false);
+});
+
+test("event log retains approved action results across proposals without exposing credentials", async () => {
+  const h = harness();
+  assert.deepEqual(Array.from((await h.settings("history")).result), []);
+  const id = await h.prepare(moveAll);
+  assert.equal((await h.settings("history")).result.length, 0);
+  await h.settings("approve", {id});
+  const approved = (await h.settings("history")).result[0];
+  assert.equal(approved.state, "approved");
+  assert.ok(approved.approvedAt);
+  assert.equal(approved.operations[0].type, "move");
+  assert.equal(approved.operations[0].context, "Hosting and previews");
+  assert.equal(approved.operations[0].destination, "Documentation");
+  assert.equal(approved.operations[0].tabs, 2);
+  await h.execute(id);
+  const next = await h.prepare([{type: "note", context: "destination", tabId: "docs", note: "new"}]);
+  let history = (await h.settings("history")).result;
+  assert.equal(history.length, 1);
+  assert.equal(history[0].id, id);
+  assert.equal(history[0].state, "succeeded");
+  assert.equal(history[0].completed, 1);
+  assert.ok(history[0].finishedAt);
+  assert.equal(history[0].operations[0].destination, "Documentation");
+  await h.settings("approve", {id: next});
+  h.expire();
+  history = (await h.settings("history")).result;
+  assert.deepEqual(Array.from(history, entry => entry.id), [next, id]);
+  assert.equal(history[0].state, "expired");
+  const json = JSON.stringify(history);
+  assert.equal(json.includes(digest), false);
+  assert.equal(json.includes(token), false);
+  assert.equal(json.includes('"snapshots"'), false);
+});
+
+test("event log supports legacy receipts and preserves partial execution errors", async () => {
+  const h = harness({live: ["source"]});
+  h.storage["actionReceipts.v1"] = [{id: "legacy", digest, state: "succeeded", completed: 1, total: 1,
+    startedAt: "2026-11-20T22:24:09.267Z", finishedAt: "2026-11-20T22:24:09.624Z"}];
+  const id = await h.prepare([
+    {type: "note", context: "source", tabId: "parent", note: "first"},
+    {type: "note", context: "source", tabId: "child", note: "second"},
+  ]);
+  await h.settings("approve", {id});
+  h.failAfter(1);
+  await h.execute(id);
+  const history = (await h.settings("history")).result;
+  assert.equal(history[0].state, "failed");
+  assert.equal(history[0].completed, 1);
+  assert.equal(history[0].total, 2);
+  assert.match(history[0].error, /partially completed/);
+  assert.equal(history[1].id, "legacy");
+  assert.equal(history[1].operations.length, 0);
+  assert.equal(history[1].approvedAt, undefined);
+});
+
+test("event log page can read history but cannot approve actions or change review grants", async () => {
+  const h = harness();
+  let listener;
+  h.sandbox.browser.runtime.id = "test-extension";
+  h.sandbox.browser.runtime.onMessage = {addListener: callback => { listener = callback; }};
+  const background = readFileSync(join(__dirname, "..", "extension", "background.js"), "utf8");
+  vm.runInContext(background.slice(background.indexOf("browser.runtime.onMessage.addListener"), background.indexOf("void serialize(recoverActions)")), h.sandbox);
+  const id = await h.prepare(moveAll);
+  const sender = {id: "test-extension", url: "moz-extension://test/events.html"};
+  assert.equal((await listener({actionSettings: "history"}, sender)).ok, true);
+  assert.equal((await listener({actionSettings: "approve", id}, sender)).ok, false);
+  assert.equal((await listener({reviewSettings: "update", allContexts: true}, sender)).ok, false);
+  assert.equal((await listener({actionSettings: "set-policy", enabled: true}, sender)).ok, false);
+  assert.equal((await listener({v: 1, method: "tab.close", params: {windowId: 1, tabIds: ["parent"]}}, sender)).ok, false);
+  assert.equal((await listener({actionSettings: "history"}, {...sender, id: "other-extension"})).ok, false);
+  assert.equal((await h.request("action.history", {token})).ok, false);
+});
+
+test("event log can read progress while action execution holds the mutation queue", async () => {
+  const h = harness();
+  let listener;
+  h.sandbox.browser.runtime.id = "test-extension";
+  h.sandbox.browser.runtime.onMessage = {addListener: callback => { listener = callback; }};
+  const background = readFileSync(join(__dirname, "..", "extension", "background.js"), "utf8");
+  vm.runInContext(background.slice(background.indexOf("browser.runtime.onMessage.addListener"), background.indexOf("void serialize(recoverActions)")), h.sandbox);
+  const id = await h.prepare(moveAll);
+  await h.settings("approve", {id});
+  let release;
+  let started;
+  const gate = new Promise(resolve => { release = resolve; });
+  const running = new Promise(resolve => { started = resolve; });
+  const originalSet = h.sandbox.browser.storage.local.set;
+  h.sandbox.browser.storage.local.set = async values => {
+    await originalSet(values);
+    if (values["actionAccess.v1"]?.state === "running") {
+      started();
+      await gate;
+    }
+  };
+  const execution = h.execute(id);
+  await running;
+  const read = listener({actionSettings: "history"}, {id: "test-extension", url: "moz-extension://test/events.html"});
+  const result = await Promise.race([read, new Promise(resolve => setImmediate(() => resolve("blocked")))]);
+  release();
+  await execution;
+  assert.notEqual(result, "blocked");
+  assert.equal(result.result[0].state, "running");
+});
+
+test("five-minute approval allows any client and retains one execution attempt per request", async () => {
+  const h = harness();
+  const id = await h.prepare(moveAll);
+  await h.settings("approve-window", {scope: "all-clients"});
+  const grant = structuredClone(h.storage["actionWindow.v1"]);
+  const first = await h.execute(id);
+  assert.equal(first.result.state, "succeeded");
+  assert.equal(first.result.approvalWindow.id, grant.id);
+  assert.equal(first.result.approvalScope, "all-clients");
+  assert.equal(first.result.autoApproved, true);
+  h.advance(60000);
+  const nextToken = "b".repeat(64);
+  const nextDigest = require("node:crypto").createHash("sha256").update(nextToken).digest("hex");
+  const operations = [{type: "note", context: "destination", tabId: "docs", note: "Bulk edit"}];
+  const prepared = await h.request("action.prepare", {digest: nextDigest, operations});
+  assert.equal(prepared.result.state, "approved");
+  assert.equal(prepared.result.autoApproved, true);
+  assert.equal(prepared.result.expiresAt, grant.expiresAt);
+  const request = {id: prepared.result.id, token: nextToken};
+  assert.equal((await h.request("action.execute", request)).result.state, "succeeded");
+  assert.equal((await h.request("action.execute", request)).result.state, "succeeded");
+  assert.equal(h.storage["actionWindow.v1"].expiresAt, grant.expiresAt);
+  const other = await h.request("action.prepare", {digest: nextDigest, windowToken: "c".repeat(64), operations});
+  assert.equal(other.result.state, "approved");
+  assert.equal((await h.request("action.execute", {id: other.result.id, token: nextToken})).result.state, "succeeded");
+});
+
+test("a global timed window can start before the first request and does not extend on repeated requests", async () => {
+  const h = harness();
+  assert.equal((await h.settings("window-status")).result, null);
+  assert.equal((await h.settings("approve-window", {scope: "all-clients"})).ok, true);
+  const grant = structuredClone(h.storage["actionWindow.v1"]);
+  assert.equal(grant.scope, "all-clients");
+  assert.equal(grant.digest, undefined);
+  assert.equal((await h.settings("status")).result, null);
+  assert.equal((await h.settings("window-status")).result.id, grant.id);
+  const id = await h.prepare(moveAll);
+  assert.equal((await h.execute(id)).result.state, "succeeded");
+  h.advance(60000);
+  assert.equal((await h.settings("approve-window", {scope: "all-clients"})).ok, false);
+  assert.equal(h.storage["actionWindow.v1"].expiresAt, grant.expiresAt);
+  await h.settings("revoke-window", {windowId: grant.id});
+  const next = await h.prepare([{type: "note", context: "destination", tabId: "docs", note: "Requires approval"}]);
+  assert.equal(h.storage["actionAccess.v1"].state, "pending");
+  assert.equal((await h.execute(next)).ok, false);
+});
+
+test("an all-client window expires even when no request has been submitted", async () => {
+  const h = harness();
+  await h.settings("approve-window", {scope: "all-clients"});
+  h.advance(5 * 60 * 1000);
+  assert.equal((await h.settings("window-status")).result, null);
+  const id = await h.prepare(moveAll);
+  assert.equal(h.storage["actionAccess.v1"].state, "pending");
+  assert.equal((await h.execute(id)).ok, false);
+});
+
+test("legacy client-specific windows are not silently broadened", async () => {
+  const h = harness();
+  h.storage["actionWindow.v1"] = {id: "1".repeat(32), digest, expiresAt: Date.now() + 300000};
+  const reply = await h.request("action.prepare", {digest, operations: moveAll});
+  assert.equal(reply.result.state, "pending");
+  await h.settings("reject", {id: reply.result.id});
+  const valid = await h.request("action.prepare", {digest, windowToken: token, operations: moveAll});
+  assert.equal(valid.result.state, "approved");
+  assert.equal((await h.execute(valid.result.id)).result.state, "succeeded");
+});
+
+test("expiry stops automatic approval and prevents execution after the window", async () => {
+  const h = harness();
+  const id = await h.prepare(moveAll);
+  await h.settings("approve-window", {id});
+  h.advance(5 * 60 * 1000);
+  assert.equal((await h.execute(id)).ok, false);
+  const prepared = await h.request("action.prepare", {digest, windowToken: token, operations: moveAll});
+  assert.equal(prepared.result.state, "pending");
+  assert.equal(h.storage["contexts.v1"].source.tabs.length, 2);
+});
+
+test("revocation invalidates the waiting batch and old window credentials", async () => {
+  const h = harness();
+  const id = await h.prepare(moveAll);
+  await h.settings("approve-window", {id});
+  const grant = h.storage["actionWindow.v1"];
+  await h.settings("revoke-window", {windowId: grant.id});
+  assert.equal((await h.execute(id)).ok, false);
+  assert.equal(h.storage["actionAccess.v1"].state, "rejected");
+  const prepared = await h.request("action.prepare", {digest, windowToken: token, operations: moveAll});
+  assert.equal(prepared.result.state, "pending");
+});
+
+test("automatic approval does not bypass stale snapshots or grant read access", async () => {
+  const h = harness();
+  const id = await h.prepare(moveAll);
+  await h.settings("approve-window", {id});
+  await h.execute(id);
+  const prepared = await h.request("action.prepare", {digest, windowToken: token, operations: [
+    {type: "note", context: "destination", tabId: "docs", note: "Bulk edit"},
+  ]});
+  h.storage["contexts.v1"].destination.tabs[0].note = "Changed externally";
+  assert.equal((await h.execute(prepared.result.id)).ok, false);
+  assert.equal((await h.request("review.tabs", {token})).ok, false);
+});
+
+test("expiry between batch steps preserves verified progress and stops remaining steps", async () => {
+  const h = harness({live: ["source"]});
+  const id = await h.prepare([
+    {type: "note", context: "source", tabId: "parent", note: "First"},
+    {type: "note", context: "source", tabId: "child", note: "Second"},
+  ]);
+  await h.settings("approve-window", {id});
+  const original = h.sandbox.browser.sessions.setTabValue;
+  let changed = false;
+  h.sandbox.browser.sessions.setTabValue = async (...args) => {
+    await original(...args);
+    if (!changed) { changed = true; h.advance(5 * 60 * 1000); }
+  };
+  const result = await h.execute(id);
+  assert.equal(result.result.state, "failed");
+  assert.equal(result.result.completed, 1);
+  assert.match(result.result.error, /expired or was revoked/);
+  assert.equal(h.storage["contexts.v1"].source.tabs[1].note, "");
+});
+
+test("revoke control stops remaining steps while the current operation finishes", async () => {
+  const h = harness({live: ["source"]});
+  let listener;
+  h.sandbox.browser.runtime.id = "test-extension";
+  h.sandbox.browser.runtime.onMessage = {addListener: callback => { listener = callback; }};
+  const background = readFileSync(join(__dirname, "..", "extension", "background.js"), "utf8");
+  vm.runInContext(background.slice(background.indexOf("browser.runtime.onMessage.addListener"), background.indexOf("void serialize(recoverActions)")), h.sandbox);
+  const id = await h.prepare([
+    {type: "note", context: "source", tabId: "parent", note: "First"},
+    {type: "note", context: "source", tabId: "child", note: "Second"},
+  ]);
+  await h.settings("approve-window", {id});
+  let release;
+  let started;
+  const gate = new Promise(resolve => { release = resolve; });
+  const operationStarted = new Promise(resolve => { started = resolve; });
+  const original = h.sandbox.browser.sessions.setTabValue;
+  let blocked = false;
+  h.sandbox.browser.sessions.setTabValue = async (...args) => {
+    await original(...args);
+    if (!blocked) { blocked = true; started(); await gate; }
+  };
+  const execution = h.execute(id);
+  await operationStarted;
+  const revoked = listener({actionSettings: "revoke-window", windowId: h.storage["actionWindow.v1"].id},
+    {id: "test-extension", url: "moz-extension://test/options.html"});
+  release();
+  const result = await execution;
+  assert.equal(result.result.state, "failed");
+  assert.equal(result.result.completed, 1);
+  assert.equal((await revoked).ok, true);
+  assert.equal(h.storage["actionWindow.v1"], undefined);
+});
+
+test("approval-free mode is disabled by default and applies to fresh clients and future contexts until switched off", async () => {
+  const h = harness();
+  assert.equal((await h.settings("policy")).result.enabled, false);
+  await h.settings("set-policy", {enabled: true, policyId: null});
+  assert.equal((await h.settings("policy")).result.enabled, true);
+  const id = await h.prepare(moveAll);
+  assert.equal(h.storage["actionAccess.v1"].approvalMode, "unrestricted");
+  assert.equal((await h.execute(id)).result.state, "succeeded");
+  h.advance(24 * 60 * 60 * 1000);
+  h.storage["contexts.v1"].future = {id: "future", name: "Future context", tabs: [tab("future-tab")]};
+  const otherToken = "c".repeat(64);
+  const otherDigest = require("node:crypto").createHash("sha256").update(otherToken).digest("hex");
+  const next = await h.request("action.prepare", {digest: otherDigest, operations: [
+    {type: "note", context: "Future context", tabId: "future-tab", note: "New client's edit"},
+  ]});
+  assert.equal(next.result.state, "approved");
+  assert.equal(next.result.approvalMode, "unrestricted");
+  assert.equal((await h.execute(next.result.id)).ok, false);
+  assert.equal((await h.request("action.execute", {id: next.result.id, token: otherToken})).result.state, "succeeded");
+  assert.equal(h.storage["contexts.v1"].future.tabs[0].note, "New client's edit");
+});
+
+test("restoring approvals invalidates waiting unrestricted requests even after the mode is enabled again", async () => {
+  const h = harness();
+  await h.settings("set-policy", {enabled: true, policyId: null});
+  const id = await h.prepare(moveAll);
+  const oldPolicy = h.storage["actionPolicy.v1"].id;
+  await h.settings("set-policy", {enabled: false, policyId: oldPolicy});
+  assert.equal((await h.execute(id)).ok, false);
+  assert.equal(h.storage["actionAccess.v1"].state, "rejected");
+  const disabledId = h.storage["actionPolicy.v1"].id;
+  assert.equal((await h.settings("set-policy", {enabled: true, policyId: oldPolicy})).ok, false);
+  await h.settings("set-policy", {enabled: true, policyId: disabledId});
+  assert.equal((await h.execute(id)).ok, false);
+  const next = await h.prepare(moveAll);
+  assert.equal((await h.execute(next)).result.state, "succeeded");
+});
+
+test("switching approval-free mode on and off clears timed approval and does not strand its waiting request", async () => {
+  const h = harness();
+  const id = await h.prepare(moveAll);
+  await h.settings("approve-window", {id});
+  await h.settings("set-policy", {enabled: true, policyId: null});
+  assert.equal(h.storage["actionWindow.v1"], undefined);
+  assert.equal(h.storage["actionAccess.v1"].approvalMode, "unrestricted");
+  assert.equal((await h.execute(id)).result.state, "succeeded");
+  await h.settings("set-policy", {enabled: false, policyId: h.storage["actionPolicy.v1"].id});
+  const next = await h.request("action.prepare", {digest, windowToken: token, operations: [
+    {type: "note", context: "destination", tabId: "docs", note: "Needs approval again"},
+  ]});
+  assert.equal(next.result.state, "pending");
+});
+
+test("approval-free mode preserves snapshot checks, supported operations, and review access boundaries", async () => {
+  const h = harness();
+  await h.settings("set-policy", {enabled: true, policyId: null});
+  assert.equal((await h.request("action.prepare", {digest, operations: [{type: "open", context: "source", url: "https://example.com"}]})).ok, false);
+  const id = await h.prepare(moveAll);
+  h.storage["contexts.v1"].source.tabs[0].note = "External edit";
+  assert.equal((await h.execute(id)).ok, false);
+  assert.equal(h.storage["contexts.v1"].source.tabs.length, 2);
+  assert.equal((await h.request("review.tabs", {token})).ok, false);
+  assert.equal((await h.request("action.set-policy", {enabled: true})).ok, false);
+});
+
+test("restoring approvals during execution stops subsequent steps", async () => {
+  const h = harness({live: ["source"]});
+  let listener;
+  h.sandbox.browser.runtime.id = "test-extension";
+  h.sandbox.browser.runtime.onMessage = {addListener: callback => { listener = callback; }};
+  const background = readFileSync(join(__dirname, "..", "extension", "background.js"), "utf8");
+  vm.runInContext(background.slice(background.indexOf("browser.runtime.onMessage.addListener"), background.indexOf("void serialize(recoverActions)")), h.sandbox);
+  await h.settings("set-policy", {enabled: true, policyId: null});
+  const id = await h.prepare([
+    {type: "note", context: "source", tabId: "parent", note: "First"},
+    {type: "note", context: "source", tabId: "child", note: "Second"},
+  ]);
+  let release;
+  let started;
+  const gate = new Promise(resolve => { release = resolve; });
+  const operationStarted = new Promise(resolve => { started = resolve; });
+  const original = h.sandbox.browser.sessions.setTabValue;
+  let blocked = false;
+  h.sandbox.browser.sessions.setTabValue = async (...args) => {
+    await original(...args);
+    if (!blocked) { blocked = true; started(); await gate; }
+  };
+  const execution = h.execute(id);
+  await operationStarted;
+  const restored = listener({actionSettings: "set-policy", enabled: false, policyId: h.storage["actionPolicy.v1"].id},
+    {id: "test-extension", url: "moz-extension://test/options.html"});
+  release();
+  const result = await execution;
+  assert.equal(result.result.state, "failed");
+  assert.equal(result.result.completed, 1);
+  assert.equal((await restored).ok, true);
+  assert.equal((await h.settings("policy")).result.enabled, false);
+  assert.equal(h.storage["contexts.v1"].source.tabs[1].note, "");
+});
+
+test("read-only note permission is explicit, scoped, and revocable without upgrading legacy tag grants", async () => {
+  const note = "Private reference\nwork#22\nwork#99\nOther note text";
+  const h = harness({live: ["source", "destination"], sourceTabs: [tab("parent", null, {note})]});
+  h.storage["reviewAccess.v1"] = {grant: {digest, contextIds: ["source"], includeTags: true}};
+  let reply = await h.request("review.tabs", {token});
+  assert.equal(reply.result.length, 1);
+  assert.equal(reply.result[0].tabs[0].note, undefined);
+  assert.deepEqual(reply.result[0].tabs[0].workIssues, [22, 99]);
+  h.sandbox.reviewMessage = {reviewSettings: "status"};
+  const status = await vm.runInContext("reviewResult(() => reviewSettings(reviewMessage))", h.sandbox);
+  assert.equal(status.result.grant.includeNotes, false);
+  h.sandbox.reviewMessage = {reviewSettings: "update", contextIds: ["source"], includeNotes: true};
+  assert.equal((await vm.runInContext("reviewResult(() => reviewSettings(reviewMessage))", h.sandbox)).ok, true);
+  reply = await h.request("review.tabs", {token});
+  assert.equal(reply.result.length, 1);
+  assert.equal(reply.result[0].tabs[0].note, note);
+  h.sandbox.reviewMessage.includeNotes = false;
+  await vm.runInContext("reviewResult(() => reviewSettings(reviewMessage))", h.sandbox);
+  reply = await h.request("review.tabs", {token});
+  assert.equal(reply.result[0].tabs[0].note, undefined);
+  assert.equal(reply.result[0].tabs[0].workIssues, undefined);
+  h.sandbox.reviewMessage.includeNotes = "true";
+  assert.equal((await vm.runInContext("reviewResult(() => reviewSettings(reviewMessage))", h.sandbox)).ok, false);
+});
+
+test("large note exports fail clearly before exceeding native message limits", async () => {
+  const h = harness({live: ["source"], sourceTabs: Array.from({length: 100}, (_, index) => tab(`tab-${index}`, null, {note: "n".repeat(10000)}))});
+  h.storage["reviewAccess.v1"] = {grant: {digest, contextIds: ["source"], includeNotes: true}};
+  const reply = await h.request("review.tabs", {token});
+  assert.equal(reply.ok, false);
+  assert.match(reply.error, /Select fewer contexts or turn off note access/);
+});
+
+test("search closes a saved parent without opening its context and preserves its children", async () => {
+  const h = harness({sourceTabs: [tab("root"), tab("parent", "root", {active: true}),
+    tab("child", "parent", {note: "Preserve this", openedAt: 123})]});
+  h.sandbox.params = {contextId: "source", windowId: null, tabIds: ["parent"]};
+  const result = await vm.runInContext('dispatch({v: 1, method: "tab.close", params})', h.sandbox);
+  assert.equal(result.closed, 1);
+  assert.equal(h.windows.size, 0);
+  const saved = h.storage["contexts.v1"].source.tabs;
+  assert.deepEqual(saved.map(t => [t.id, t.parentId, t.active]), [["root", null, true], ["child", "root", false]]);
+  assert.equal(saved[1].note, "Preserve this");
+  assert.equal(saved[1].openedAt, 123);
+});
+
+test("search removes the final saved tab and keeps an empty context", async () => {
+  const h = harness({sourceTabs: [tab("last")]});
+  h.sandbox.params = {contextId: "source", windowId: null, tabIds: ["last"]};
+  await vm.runInContext('dispatch({v: 1, method: "tab.close", params})', h.sandbox);
+  assert.deepEqual(h.storage["contexts.v1"].source.tabs, []);
+  assert.equal(h.windows.size, 0);
+});
+
+test("search resolves the current context window instead of using its stale window ID", async () => {
+  const h = harness({live: ["source"], sourceTabs: [tab("last")]});
+  h.sandbox.params = {contextId: "source", windowId: null, tabIds: ["last"]};
+  const result = await vm.runInContext('dispatch({v: 1, method: "tab.close", params})', h.sandbox);
+  assert.equal(result.closed, 1);
+  assert.equal(h.tabs.size, 0);
+  assert.deepEqual(h.storage["contexts.v1"].source.tabs, []);
+});
+
+test("search can close a context that was parked after the search results loaded", async () => {
+  const h = harness();
+  h.sandbox.params = {contextId: "source", windowId: 999, tabIds: ["parent"]};
+  const result = await vm.runInContext('dispatch({v: 1, method: "tab.close", params})', h.sandbox);
+  assert.equal(result.closed, 1);
+  assert.deepEqual(h.storage["contexts.v1"].source.tabs.map(t => [t.id, t.parentId]), [["child", null]]);
+  assert.equal(h.windows.size, 0);
 });

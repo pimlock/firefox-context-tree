@@ -35,7 +35,12 @@
         <button id="open-contexts" type="button">Contexts</button>
       </div>
     </div>
-    <input id="filter" type="search" placeholder="Search this window">
+    <div class="window-search">
+      <input id="filter" type="search" placeholder="Search this window" aria-label="Search this window">
+      <button id="clear-filter" type="button" aria-label="Clear search" title="Clear search" hidden>
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg>
+      </button>
+    </div>
     <div id="selection-actions" hidden>
       <div class="selection-summary">
         <span id="selection-count" aria-live="polite"></span>

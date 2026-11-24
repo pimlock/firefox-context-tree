@@ -40,7 +40,8 @@ async function reviewSettings(message) {
     const items = await contexts();
     return {
       pending: pending && {code: pairingCode(pending.digest), digest: pending.digest, expiresAt: pending.expiresAt},
-      grant: access.grant && {contextIds: access.grant.contextIds, allContexts: access.grant.allContexts === true, includeTags: access.grant.includeTags},
+      grant: access.grant && {contextIds: access.grant.contextIds, allContexts: access.grant.allContexts === true,
+        includeTags: access.grant.includeTags === true, includeNotes: access.grant.includeNotes === true},
       contexts: Object.values(items).map(({id, name}) => ({id, name})),
     };
   }
@@ -61,6 +62,7 @@ async function reviewSettings(message) {
   const items = await contexts();
   const contextIds = message.contextIds ?? [];
   invariant(message.allContexts === undefined || typeof message.allContexts === "boolean", "Invalid context scope.");
+  invariant(message.includeNotes === undefined || typeof message.includeNotes === "boolean", "Invalid note permission.");
   invariant(Array.isArray(contextIds) && (message.allContexts === true || contextIds.length) &&
     contextIds.every(id => typeof id === "string" && Object.hasOwn(items, id)),
   "Choose at least one saved context.");
@@ -70,6 +72,7 @@ async function reviewSettings(message) {
       contextIds: [...new Set(contextIds)],
       allContexts: message.allContexts === true,
       includeTags: message.includeTags === true,
+      includeNotes: message.includeNotes === true,
     },
   });
   return {};
@@ -99,9 +102,11 @@ async function reviewTabs(token) {
   const {grant} = await reviewAccess();
   invariant(grant && typeof token === "string" && REVIEW_DIGEST.test(token) &&
     await tokenDigest(token) === grant.digest,
-  "Review access is not approved. Pair and approve the scheduled review in Firefox settings.");
+  "Read-only access is not approved. Pair and approve a client in Firefox settings.");
 
   const allowed = new Set(grant.contextIds ?? []);
+  const includeNotes = grant.includeNotes === true;
+  const includeTags = grant.includeTags === true;
   const items = await contexts();
   const windows = (await openWindows()).filter(window => window.contextId &&
     (grant.allContexts === true || allowed.has(window.contextId)));
@@ -119,7 +124,8 @@ async function reviewTabs(token) {
     }
     const tabs = tree.flatMap(({id, parentId, title, url, note}) => {
       const link = reviewUrl(url);
-      return link ? [{id, parentId, title, url: link, ...(grant.includeTags ? {workIssues: issueTags(note)} : {})}] : [];
+      return link ? [{id, parentId, title, url: link, ...(includeNotes ? {note} : {}),
+        ...(includeTags || includeNotes ? {workIssues: issueTags(note)} : {})}] : [];
     });
     const included = new Set(tabs.map(tab => tab.id));
     const parents = new Map(tree.map(tab => [tab.id, tab.parentId]));
@@ -128,6 +134,8 @@ async function reviewTabs(token) {
     }
     result.push({id: context.id, name: context.name, tabs});
   }
+  invariant(new TextEncoder().encode(JSON.stringify({ok: true, result})).length <= 900000,
+    "The read-only result is too large. Select fewer contexts or turn off note access.");
   return result;
 }
 
@@ -147,6 +155,6 @@ function reviewRequest(request) {
     if (request.method === "review.pair") return requestReviewPairing(request.digest);
     if (request.method === "review.tabs") return reviewTabs(request.token);
     if (["action.prepare", "action.status", "action.execute"].includes(request.method)) return actionRequest(request);
-    throw new Error("This socket grants read-only access to the scheduled review.");
+    throw new Error("This socket accepts paired read-only requests and supported action requests only.");
   });
 }

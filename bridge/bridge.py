@@ -25,7 +25,7 @@ SOCKET = Path(os.environ.get("CONTEXT_TREE_SOCKET", ROOT / "api.sock"))
 REVIEW_TOKEN = SOCKET.with_name("review.token")
 REVIEW_PROTOCOL = 2
 HEX_SECRET = re.compile(r"[0-9a-f]{64}")
-READ_ONLY_ERROR = "The socket is restricted to the paired scheduled review. Use Context Tree in Firefox for other actions."
+READ_ONLY_ERROR = "The socket accepts paired read-only requests and supported action requests only."
 MAX_MESSAGE = 1024 * 1024
 TIMEOUT = 30
 FRAME = struct.Struct("=I")
@@ -77,9 +77,11 @@ def validate_review_request(request):
     if not isinstance(method, str):
         raise ValueError(READ_ONLY_ERROR)
     if method == "action.prepare":
-        if (request.keys() != {"v", "method", "digest", "operations"}
+        if (not {"v", "method", "digest", "operations"} <= request.keys()
+                or request.keys() - {"v", "method", "digest", "operations", "windowToken"}
                 or not isinstance(request["digest"], str) or not HEX_SECRET.fullmatch(request["digest"])
-                or not isinstance(request["operations"], list) or not 1 <= len(request["operations"]) <= 100):
+                or not isinstance(request["operations"], list) or not 1 <= len(request["operations"]) <= 100
+                or ("windowToken" in request and (not isinstance(request["windowToken"], str) or not HEX_SECRET.fullmatch(request["windowToken"])))):
             raise ValueError("Invalid action request.")
         return
     if method in {"action.status", "action.execute"}:
@@ -252,9 +254,12 @@ def propose_actions(plan_path):
     try:
         with os.fdopen(fd, "w", encoding="ascii") as output:
             output.write(token + "\n")
-        result = request_review({"v": REVIEW_PROTOCOL, "method": "action.prepare",
-                                 "digest": hashlib.sha256(token.encode("ascii")).hexdigest(),
-                                 "operations": operations})
+        envelope = {"v": REVIEW_PROTOCOL, "method": "action.prepare",
+                    "digest": hashlib.sha256(token.encode("ascii")).hexdigest(), "operations": operations}
+        window_path = SOCKET.with_name("action-window.token")
+        if window_path.exists() or window_path.is_symlink():
+            envelope["windowToken"] = load_review_token(window_path)
+        result = request_review(envelope)
         if not result.get("ok"):
             raise ValueError(result["error"])
         request_id = result["result"]["id"]
@@ -262,7 +267,13 @@ def propose_actions(plan_path):
     finally:
         temporary.unlink(missing_ok=True)
     print(json.dumps(result, indent=2, ensure_ascii=False))
-    print("In Context Tree Settings, compare the code and inspect the exact changes before approving.", file=sys.stderr)
+    if result["result"].get("state") == "approved":
+        if result["result"].get("approvalMode") == "unrestricted":
+            print("Approval prompts are disabled. Execute this request before it expires.", file=sys.stderr)
+        else:
+            print("Approved by the active five-minute window. Execute this request before it expires.", file=sys.stderr)
+    else:
+        print("In Context Tree Settings, compare the code and inspect the exact changes before approving.", file=sys.stderr)
     return 0
 
 
@@ -271,6 +282,20 @@ def run_action_command(method, request_id):
     token = load_review_token(path)
     result = request_review({"v": REVIEW_PROTOCOL, "method": method, "id": request_id, "token": token})
     print(json.dumps(result, indent=2, ensure_ascii=False))
+    if (result.get("ok") and result["result"].get("approvalWindow")
+            and result["result"]["approvalWindow"].get("scope") != "all-clients"):
+        try:
+            private_directory(SOCKET.parent)
+            fd, temporary_path = tempfile.mkstemp(prefix="action-window-", dir=SOCKET.parent)
+            temporary = Path(temporary_path)
+            try:
+                with os.fdopen(fd, "w", encoding="ascii") as output:
+                    output.write(token + "\n")
+                os.replace(temporary, SOCKET.with_name("action-window.token"))
+            finally:
+                temporary.unlink(missing_ok=True)
+        except (OSError, ValueError) as error:
+            print(f"Receipt received, but the automatic approval credential could not be cached: {error}", file=sys.stderr)
     return 0 if result.get("ok") and result["result"].get("state") not in {"failed", "interrupted", "expired", "rejected"} else 1
 
 
@@ -291,8 +316,8 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("install", help="Register the local host with Firefox on macOS")
     commands.add_parser("host", help=argparse.SUPPRESS)
-    commands.add_parser("pair-review", help="Request read-only access for the scheduled review")
-    commands.add_parser("review", help="Read open tabs in approved work contexts")
+    commands.add_parser("pair-review", help="Pair a CLI client for read-only access")
+    commands.add_parser("review", help="Read open web tabs in approved named contexts")
     proposal = commands.add_parser("propose", help="Request one-time Firefox approval for an exact JSON action batch")
     proposal.add_argument("plan", help="Path to a JSON array of operations")
     for command in ("action-status", "execute"):

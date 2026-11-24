@@ -7,11 +7,15 @@
   <link rel="stylesheet" href="contexts.css">
   <link rel="stylesheet" href="tab-age.css">
   <script src="tab-age.js" defer></script>
+  <script src="search-preferences.js" defer></script>
   <script src="contexts.js" defer></script>
 </head>
 <body>
   <header class="search-header">
-    <h1 id="panel-title">Contexts</h1>
+    <div class="panel-heading">
+      <h1 id="panel-title">Contexts</h1>
+      <button id="toggle-bookmarks" type="button" aria-pressed="false" aria-keyshortcuts="Control+b" hidden>Bookmarks off · Ctrl+B</button>
+    </div>
     <div class="search-field">
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <circle cx="10.5" cy="10.5" r="5.5"/>

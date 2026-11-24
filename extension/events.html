@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Action event log - Context Tree</title>
+  <link rel="stylesheet" href="options.css">
+  <link rel="stylesheet" href="events.css">
+  <script src="events.js" defer></script>
+</head>
+<body>
+  <main class="events-page">
+    <nav class="events-navigation" aria-label="Event log navigation">
+      <a href="options.html"><span aria-hidden="true">←</span> Context Tree settings</a>
+      <a href="options.html#action-heading">Review pending actions <span aria-hidden="true">↗</span></a>
+    </nav>
+    <header class="page-header">
+      <p class="eyebrow">Activity</p>
+      <h1>Action event log</h1>
+      <p class="page-description">See what tools were allowed to change and how each request finished.</p>
+    </header>
+    <div class="events-list-heading">
+      <h2>Approved requests <span id="events-count" class="badge badge-neutral"></span></h2>
+      <span>Newest first · Updates automatically</span>
+    </div>
+    <p id="events-status" class="events-status" role="status">Loading actions…</p>
+    <div id="events-list"></div>
+    <p class="events-footnote">Expand a request for its operations, approval method, and execution times. This log shows each request's latest result.</p>
+  </main>
+</body>
+</html>

@@ -18,6 +18,7 @@
     "contextualIdentities",
     "clipboardWrite"
   ],
+  "optional_permissions": ["bookmarks"],
   "incognito": "not_allowed",
   "background": {
     "scripts": [

@@ -640,9 +640,16 @@ $("name-form").onsubmit = async event => {
   updateSaveButtons();
 };
 $("filter").oninput = () => {
+  $("clear-filter").hidden = !$("filter").value;
   collapsedSearchNotes.clear();
   scheduleRender();
 };
+$("clear-filter").onclick = () => {
+  $("filter").value = "";
+  $("filter").oninput();
+  $("filter").focus();
+};
+$("clear-filter").hidden = !$("filter").value;
 $("open-contexts").onclick = () => {
   browser.browserAction.openPopup({windowId}).catch(error => {
     $("status").textContent = error.message;

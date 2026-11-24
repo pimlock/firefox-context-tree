@@ -23,6 +23,40 @@ class Element {
   }
 }
 
+test("shortcut settings show current bindings and delegate editing to Firefox", async () => {
+  const outputs = [new Element("output"), new Element("output")];
+  const rows = ["_execute_browser_action", "open-command-palette"].map((command, index) => ({
+    dataset: {command}, querySelector: selector => selector === "output" ? outputs[index] : null,
+  }));
+  const edit = new Element("button");
+  const status = new Element("p");
+  let onVisibilityChange;
+  let opened = false;
+  let shortcut = "Ctrl+Shift+Period";
+  const document = {
+    hidden: false,
+    querySelectorAll: () => rows,
+    getElementById: id => id === "edit" ? edit : status,
+    addEventListener: (event, callback) => { if (event === "visibilitychange") onVisibilityChange = callback; },
+  };
+  const browser = {commands: {
+    getAll: async () => [{name: "_execute_browser_action", shortcut}, {name: "open-command-palette", shortcut: "Ctrl+Shift+P"}],
+    openShortcutSettings: async () => { opened = true; },
+  }, runtime: {getPlatformInfo: async () => ({os: "mac"})}};
+  const sandbox = vm.createContext({document, browser});
+  vm.runInContext(readFileSync(join(__dirname, "..", "extension", "options.js"), "utf8"), sandbox);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(outputs[0].textContent, "Command+Shift+.");
+  assert.equal(outputs[1].textContent, "Command+Shift+P");
+  await edit.onclick();
+  assert.equal(opened, true);
+  shortcut = "";
+  onVisibilityChange();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(outputs[0].textContent, "Not assigned");
+  assert.equal(status.textContent, "");
+});
+
 test("review settings hide the checklist, preserve choices, and submit the chosen scope", async () => {
   const elements = new Map();
   const document = {
@@ -69,7 +103,7 @@ test("review settings hide the checklist, preserve choices, and submit the chose
   assert.equal(get("review-context-selection").hidden, true);
 });
 
-test("Approve action in the palette opens the approval panel without granting approval", async () => {
+test("palette commands open the approval panel and event log without granting approval", async () => {
   const elements = new Map();
   const document = {getElementById: id => {
     if (!elements.has(id)) elements.set(id, new Element());
@@ -92,6 +126,9 @@ test("Approve action in the palette opens the approval panel without granting ap
   await entry.run();
   assert.deepEqual(opened, ["moz-extension://test/options.html#action-heading"]);
   assert.equal(closed, true);
+  const log = vm.runInContext("commandEntries().find(entry => entry.label === 'Action event log')", sandbox);
+  await log.run();
+  assert.equal(opened[1], "moz-extension://test/events.html");
   assert.equal(messages.some(message => message.actionSettings === "approve"), false);
 });
 
@@ -139,4 +176,295 @@ test("approval panel removes approved requests without losing their execution st
   await vm.runInContext("renderActionSettings()", sandbox);
   assert.equal(get("action-details").hidden, true);
   assert.equal(get("action-state").textContent, "No actions awaiting approval.");
+});
+
+test("event log renders results and errors, updates on execution, and handles older receipts", async () => {
+  const elements = new Map();
+  const get = id => {
+    if (!elements.has(id)) elements.set(id, new Element());
+    return elements.get(id);
+  };
+  const text = element => [element.textContent ?? "", ...element.children.map(text)].join(" ");
+  let entries = [];
+  let onChange;
+  const messages = [];
+  const browser = {
+    runtime: {sendMessage: async message => {
+      messages.push(message);
+      return {ok: true, result: structuredClone(entries)};
+    }},
+    storage: {onChanged: {addListener: callback => { onChange = callback; }}},
+  };
+  const sandbox = vm.createContext({document: {getElementById: get, createElement: tag => new Element(tag)},
+    browser, setTimeout: () => 0, clearTimeout: () => {}});
+  vm.runInContext(readFileSync(join(__dirname, "..", "extension", "events.js"), "utf8"), sandbox);
+  await vm.runInContext("renderEvents()", sandbox);
+  assert.equal(get("events-status").textContent, "No approved actions recorded.");
+  entries = [{id: "action", state: "approved", completed: 0, total: 2,
+    expiresAt: Date.now() + 60000, approvedAt: "2026-11-23T18:00:00Z",
+    operations: [{type: "move", context: '<script>untrusted</script>', destination: "Documentation", tabs: 3}]}];
+  onChange({"actionAccess.v1": {}});
+  await new Promise(resolve => setImmediate(resolve));
+  let rows = get("events-list").children;
+  assert.equal(rows.length, 1);
+  assert.match(text(rows[0]), /Approved, awaiting execution/);
+  assert.match(text(rows[0]), /Move 3 tabs/);
+  assert.match(text(rows[0]), /<script>untrusted<\/script>/);
+  assert.equal(rows[0].children.some(child => child.tagName === "script"), false);
+  rows[0].open = true;
+  entries[0] = {...entries[0], state: "failed", completed: 1, error: "The current step may have partially completed.",
+    startedAt: "2026-11-23T18:01:00Z", finishedAt: "2026-11-23T18:01:01Z"};
+  entries.push({id: "legacy", state: "succeeded", completed: 1, total: 1});
+  onChange({"actionReceipts.v1": {}});
+  await new Promise(resolve => setImmediate(resolve));
+  rows = get("events-list").children;
+  assert.equal(rows[0].open, true);
+  assert.match(text(rows[0]), /Failed/);
+  assert.match(text(rows[0]), /1 of 2 steps verified complete/);
+  assert.match(text(rows[0]), /partially completed/);
+  assert.match(text(rows[0]), /Execution finished/);
+  assert.match(text(rows[1]), /Operation details were not retained/);
+  rows[0].open = false;
+  entries.push({id: "notes", state: "succeeded", completed: 2, total: 2, approvalMode: "unrestricted",
+    operations: [{type: "note", context: "Documentation"}, {type: "note", context: "Egress monitoring"}]});
+  onChange({"actionReceipts.v1": {}});
+  await new Promise(resolve => setImmediate(resolve));
+  rows = get("events-list").children;
+  assert.equal(rows[0].open, false);
+  assert.equal(rows[2].children[0].tagName, "summary");
+  assert.match(text(rows[2].children[0]), /2 tab note edits/);
+  assert.match(text(rows[2]), /prompts disabled/);
+  assert.equal(get("events-count").textContent, "3");
+  assert.equal(messages.every(message => message.actionSettings === "history"), true);
+});
+
+test("settings offer explicit five-minute approval and a revoke control while hiding approved requests", async () => {
+  const elements = new Map();
+  const get = id => {
+    if (!elements.has(id)) elements.set(id, new Element());
+    return elements.get(id);
+  };
+  const record = {id: "request", state: "pending", expiresAt: Date.now() + 60000,
+    code: "comparison", completed: 0, snapshots: [], steps: []};
+  let grant = null;
+  const messages = [];
+  const browser = {
+    runtime: {sendMessage: async message => {
+      messages.push(structuredClone(message));
+      if (message.actionSettings === "approve-window") {
+        assert.equal(message.id, undefined);
+        assert.equal(message.scope, "all-clients");
+        record.state = "approved";
+        grant = {id: "window", expiresAt: Date.now() + 300000, scope: "all-clients"};
+      }
+      if (message.actionSettings === "revoke-window") {
+        assert.equal(message.windowId, "window");
+        grant = null;
+      }
+      return {ok: true, result: message.actionSettings === "window-status" ? grant : message.actionSettings === "status" ? record : {}};
+    }},
+    storage: {onChanged: {addListener: () => {}}},
+  };
+  const sandbox = vm.createContext({document: {getElementById: get, createElement: tag => new Element(tag)},
+    browser, setTimeout: () => 0, clearTimeout: () => {}});
+  vm.runInContext(readFileSync(join(__dirname, "..", "extension", "action-settings.js"), "utf8"), sandbox);
+  await vm.runInContext("renderActionSettings()", sandbox);
+  assert.equal(get("action-approve-window").hidden, false);
+  assert.equal(get("action-window").hidden, true);
+  await get("action-approve-window").onclick();
+  assert.equal(get("action-window").hidden, false);
+  assert.equal(get("action-details").hidden, true);
+  assert.equal(get("action-approve-window").hidden, false);
+  assert.equal(get("action-approve-window").disabled, true);
+  await get("action-window-revoke").onclick();
+  assert.equal(get("action-window").hidden, true);
+  assert.ok(messages.some(message => message.actionSettings === "revoke-window"));
+});
+
+test("approval policy can be changed before any request and reflects the saved state", async () => {
+  const elements = new Map();
+  const get = id => {
+    if (!elements.has(id)) elements.set(id, new Element());
+    return elements.get(id);
+  };
+  let policy = {enabled: false, id: null};
+  const messages = [];
+  const browser = {
+    runtime: {sendMessage: async message => {
+      messages.push(structuredClone(message));
+      if (message.actionSettings === "set-policy") {
+        assert.equal(message.policyId, policy.id);
+        policy = {enabled: message.enabled, id: policy.id === null ? "on" : "off"};
+      }
+      return {ok: true, result: message.actionSettings === "policy" ? {...policy} : null};
+    }},
+    storage: {onChanged: {addListener: () => {}}},
+  };
+  const sandbox = vm.createContext({document: {getElementById: get, createElement: tag => new Element(tag)},
+    browser, setTimeout: () => 0, clearTimeout: () => {}});
+  vm.runInContext(readFileSync(join(__dirname, "..", "extension", "action-settings.js"), "utf8"), sandbox);
+  await vm.runInContext("renderActionSettings()", sandbox);
+  assert.equal(get("action-disable-approvals").checked, false);
+  assert.equal(get("action-badge").textContent, "Approval required");
+  get("action-disable-approvals").checked = true;
+  await get("action-disable-approvals").onchange();
+  assert.equal(policy.enabled, true);
+  assert.equal(get("action-badge").textContent, "Always allowed");
+  assert.match(get("action-state").textContent, /Approval prompts are disabled/);
+  get("action-disable-approvals").checked = false;
+  await get("action-disable-approvals").onchange();
+  assert.equal(policy.enabled, false);
+  assert.equal(get("action-state").textContent, "No actions awaiting approval.");
+  assert.equal(messages.filter(message => message.actionSettings === "set-policy").length, 2);
+});
+
+test("a delayed settings response cannot replace the latest approval policy display", async () => {
+  const elements = new Map();
+  const get = id => {
+    if (!elements.has(id)) elements.set(id, new Element());
+    return elements.get(id);
+  };
+  let first = true;
+  let release;
+  const browser = {
+    runtime: {sendMessage: async message => {
+      if (message.actionSettings !== "policy") return {ok: true, result: null};
+      if (first) {
+        first = false;
+        return new Promise(resolve => { release = () => resolve({ok: true, result: {enabled: false, id: null}}); });
+      }
+      return {ok: true, result: {enabled: true, id: "policy"}};
+    }},
+    storage: {onChanged: {addListener: () => {}}},
+  };
+  const sandbox = vm.createContext({document: {getElementById: get, createElement: tag => new Element(tag)},
+    browser, setTimeout: () => 0, clearTimeout: () => {}});
+  vm.runInContext(readFileSync(join(__dirname, "..", "extension", "action-settings.js"), "utf8"), sandbox);
+  await vm.runInContext("renderActionSettings()", sandbox);
+  assert.equal(get("action-disable-approvals").checked, true);
+  release();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(get("action-disable-approvals").checked, true);
+});
+
+test("five-minute approval starts directly from settings without any request", async () => {
+  const elements = new Map();
+  const get = id => {
+    if (!elements.has(id)) elements.set(id, new Element());
+    return elements.get(id);
+  };
+  let grant = null;
+  const messages = [];
+  const browser = {runtime: {sendMessage: async message => {
+    messages.push(message);
+    if (message.actionSettings === "approve-window") grant = {id: "window", scope: "all-clients", expiresAt: Date.now() + 300000};
+    if (message.actionSettings === "revoke-window") grant = null;
+    return {ok: true, result: message.actionSettings === "policy" ? {enabled: false} : message.actionSettings === "window-status" ? grant : null};
+  }},
+    storage: {onChanged: {addListener: () => {}}}};
+  const sandbox = vm.createContext({document: {getElementById: get, createElement: tag => new Element(tag)},
+    browser, setTimeout: () => 0, clearTimeout: () => {}});
+  vm.runInContext(readFileSync(join(__dirname, "..", "extension", "action-settings.js"), "utf8"), sandbox);
+  await vm.runInContext("renderActionSettings()", sandbox);
+  assert.equal(get("action-approve-window").hidden, false);
+  assert.equal(get("action-approve-window").disabled, false);
+  assert.match(get("action-window-help").textContent, /No pending request is required/);
+  await get("action-approve-window").onclick();
+  assert.equal(get("action-window").hidden, false);
+  assert.equal(get("action-approve-window").disabled, true);
+  assert.equal(get("action-badge").textContent, "Temporarily allowed");
+  assert.match(get("action-window-state").textContent, /all local clients/);
+  assert.equal(messages.find(message => message.actionSettings === "approve-window").id, undefined);
+  assert.equal(messages.find(message => message.actionSettings === "approve-window").scope, "all-clients");
+  await get("action-window-revoke").onclick();
+  assert.equal(get("action-window").hidden, true);
+  assert.equal(get("action-approve-window").disabled, false);
+});
+
+test("legacy tag permission never selects full-note access and saving uses the explicit note choice", async () => {
+  const elements = new Map();
+  const get = id => {
+    if (!elements.has(id)) elements.set(id, new Element());
+    return elements.get(id);
+  };
+  const calls = [];
+  let grant = {contextIds: ["one"], includeTags: true, allContexts: true};
+  const browser = {runtime: {sendMessage: async message => {
+    calls.push(message);
+    if (message.reviewSettings === "update") grant = {...message};
+    return {ok: true, result: {grant, pending: null, contexts: [{id: "one", name: "One"}]}};
+  }}, storage: {onChanged: {addListener: () => {}}}};
+  const sandbox = vm.createContext({document: {getElementById: get, createElement: tag => new Element(tag)},
+    browser, setTimeout: () => 0, clearTimeout: () => {}});
+  vm.runInContext(readFileSync(join(__dirname, "..", "extension", "review-settings.js"), "utf8"), sandbox);
+  await vm.runInContext("renderReviewAccess()", sandbox);
+  assert.equal(get("review-notes").checked, false);
+  assert.equal(get("review-badge").textContent, "Connected");
+  assert.equal(get("read-legacy-tags").hidden, false);
+  get("review-notes").checked = true;
+  get("review-form").onsubmit({preventDefault() {}});
+  await new Promise(resolve => setImmediate(resolve));
+  const saved = calls.find(call => call.reviewSettings === "update");
+  assert.equal(saved.includeNotes, true);
+  assert.equal(saved.includeTags, false);
+  assert.equal(get("read-legacy-tags").hidden, true);
+});
+
+test("search close buttons preserve the query, keep the popup open, and retain failed results", async () => {
+  class SearchElement extends Element {
+    constructor(tag) {
+      super(tag);
+      this.value = "";
+      this.dataset = {};
+      this.attributes = {};
+      this.classList = {add: () => {}};
+    }
+    setAttribute(name, value) { this.attributes[name] = value; }
+    removeAttribute(name) { delete this.attributes[name]; }
+    scrollIntoView() {}
+    focus() { this.focused = true; }
+  }
+  const elements = new Map();
+  const get = id => {
+    if (!elements.has(id)) elements.set(id, new SearchElement());
+    return elements.get(id);
+  };
+  const messages = [];
+  let fail = false;
+  let popupClosed = false;
+  let revealed = false;
+  const sandbox = vm.createContext({
+    document: {getElementById: get, createElement: tag => new SearchElement(tag)},
+    window: {close: () => { popupClosed = true; }},
+    browser: {runtime: {sendMessage: async message => {
+      messages.push(structuredClone(message));
+      return fail ? {ok: false, error: "Cannot close this tab"} : {ok: true, result: {closed: 1}};
+    }}},
+    hasTabAge: () => false,
+    reveal: () => { revealed = true; },
+  });
+  const source = readFileSync(join(__dirname, "..", "extension", "contexts.js"), "utf8");
+  vm.runInContext(source.slice(0, source.indexOf("async function setMode")), sandbox);
+  get("search").value = "matching";
+  vm.runInContext(`mode = "all"; entries = [null, 42].map((windowId, index) => ({
+    label: "matching " + index, detail: "", tab: {tabId: "tab" + index, contextId: "ctx" + index, windowId},
+    run: reveal,
+  })); render();`, sandbox);
+  const button = get("results").children[0].children.at(-1);
+  assert.equal(button.attributes["aria-label"], "Remove tab from saved context: matching 0");
+  let stopped = false;
+  button.onclick({stopPropagation: () => { stopped = true; }});
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(stopped, true);
+  assert.equal(revealed, false);
+  assert.equal(popupClosed, false);
+  assert.equal(get("search").value, "matching");
+  assert.equal(get("search").focused, true);
+  assert.equal(get("results").children.length, 1);
+  assert.deepEqual(messages[0].params, {windowId: null, contextId: "ctx0", tabIds: ["tab0"]});
+  fail = true;
+  await vm.runInContext("closeResult(0)", sandbox);
+  assert.equal(get("results").children.length, 1);
+  assert.equal(get("status").textContent, "Cannot close this tab");
+  assert.equal(popupClosed, false);
 });

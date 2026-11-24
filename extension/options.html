@@ -6,70 +6,185 @@
   <title>Context Tree Settings</title>
   <link rel="stylesheet" href="options.css">
   <script src="options.js" defer></script>
+  <script src="search-preferences.js" defer></script>
+  <script src="search-settings.js" defer></script>
   <script src="review-settings.js" defer></script>
   <script src="action-settings.js" defer></script>
 </head>
 <body>
-  <main>
-    <h1>Context Tree Settings</h1>
-    <section aria-labelledby="shortcuts-heading">
-      <h2 id="shortcuts-heading">Keyboard shortcuts</h2>
-      <div class="shortcut-settings" data-command="_execute_browser_action">
-        <div class="shortcut">
-          <span>Open Contexts</span>
-          <output>Loading…</output>
-        </div>
-        <div class="actions">
-          <button type="button" data-clear disabled>Clear shortcut</button>
-          <button type="button" data-reset disabled>Reset to default</button>
-        </div>
+  <div class="settings-layout">
+    <aside class="settings-sidebar">
+      <a class="brand" href="#top" aria-label="Context Tree settings">
+        <svg viewBox="0 0 32 32" width="32" height="32" fill="none" aria-hidden="true"><rect width="32" height="32" rx="9" fill="currentColor"/><path d="M11 9v11a3 3 0 0 0 3 3h7M11 15h10" stroke="var(--card)" stroke-width="2" stroke-linecap="round"/><circle cx="11" cy="9" r="2" fill="var(--card)"/><circle cx="22" cy="15" r="2" fill="var(--card)"/><circle cx="22" cy="23" r="2" fill="var(--card)"/></svg>
+        <span>Context Tree</span>
+      </a>
+      <nav class="settings-nav" aria-label="Settings sections">
+        <a href="#general-heading">General<span>Shortcuts and preferences</span></a>
+        <p class="nav-label">Security</p>
+        <a href="#review-heading">Read-only access<span>Connections and scope</span></a>
+        <a href="#action-heading">Write access<span>Actions and approvals</span></a>
+      </nav>
+      <a class="sidebar-log" href="events.html" target="_blank" rel="noopener">Action event log <span aria-hidden="true">↗</span></a>
+    </aside>
+    <main id="top">
+      <header class="page-header">
+        <p class="eyebrow">Preferences &amp; permissions</p>
+        <h1>Settings</h1>
+        <p class="page-description">Customize shortcuts and choose what connected tools can read and change.</p>
+      </header>
+    <section class="settings-group" aria-labelledby="general-heading">
+      <div class="group-heading">
+        <h2 id="general-heading">General</h2>
+        <p class="description">Preferences for using Context Tree in Firefox.</p>
       </div>
-      <div class="shortcut-settings" data-command="open-command-palette">
-        <div class="shortcut">
-          <span>Open command palette</span>
-          <output>Loading…</output>
-        </div>
-        <div class="actions">
-          <button type="button" data-clear disabled>Clear shortcut</button>
-          <button type="button" data-reset disabled>Reset to default</button>
-        </div>
-      </div>
-      <button id="edit" type="button">Edit in Firefox</button>
-      <p id="status" role="status"></p>
-    </section>
-    <section aria-labelledby="action-heading">
-      <h2 id="action-heading">One-time actions</h2>
-      <p>CLI requests can move or close tabs, edit notes, and change parents. Review each exact batch here before approving.</p>
-      <p id="action-state" role="status">No actions awaiting approval.</p>
-      <div id="action-details" hidden></div>
-      <div class="actions">
-        <button id="action-approve" type="button" hidden>Approve this batch once</button>
-        <button id="action-reject" type="button" hidden>Reject request</button>
-      </div>
-      <p id="action-status" role="status"></p>
-    </section>
-    <section aria-labelledby="review-heading">
-      <h2 id="review-heading">Scheduled review access</h2>
-      <p id="review-state"></p>
-      <p id="review-fingerprint" hidden></p>
-      <form id="review-form" hidden>
-        <label class="review-check"><input id="review-all-contexts" type="checkbox"> Allow all contexts</label>
-        <p>Includes contexts created later. The review reads open tabs only.</p>
-        <fieldset id="review-context-selection">
-          <legend>Work contexts the review can read</legend>
-          <div class="actions">
-            <button id="review-select-all" type="button">Select all</button>
-            <button id="review-deselect-all" type="button">Deselect all</button>
+      <section aria-labelledby="search-heading">
+        <h3 id="search-heading">Search</h3>
+        <label class="review-check option-row">
+          <input id="search-bookmarks" type="checkbox" aria-describedby="search-bookmarks-description">
+          <span><strong>Include bookmarks in tab search</strong><span id="search-bookmarks-description" class="option-description">Search bookmark titles, URLs, and folders alongside tabs. Press Ctrl+B in tab search to toggle this setting.</span></span>
+        </label>
+        <p id="search-status" role="status"></p>
+      </section>
+      <section aria-labelledby="shortcuts-heading">
+        <div class="section-heading">
+          <div>
+            <h3 id="shortcuts-heading">Keyboard shortcuts</h3>
+            <p class="description">Use Firefox to change or remove a shortcut.</p>
           </div>
-          <div id="review-contexts"></div>
-        </fieldset>
-        <label class="review-check"><input id="review-tags" type="checkbox"> Include work issue tags from tab notes</label>
-        <button id="review-approve" type="submit">Approve read-only access</button>
-      </form>
-      <button id="review-cancel" type="button" hidden>Cancel pairing</button>
-      <button id="review-revoke" type="button" hidden>Revoke access</button>
-      <p id="review-status" role="status"></p>
+          <button id="edit" type="button">Edit in Firefox <span aria-hidden="true">↗</span></button>
+        </div>
+        <div class="shortcut-list">
+          <div class="shortcut-settings shortcut" data-command="_execute_browser_action">
+            <span>Open Contexts</span>
+            <output aria-label="Open Contexts shortcut">Loading…</output>
+          </div>
+          <div class="shortcut-settings shortcut" data-command="open-command-palette">
+            <span>Open command palette</span>
+            <output aria-label="Command palette shortcut">Loading…</output>
+          </div>
+        </div>
+        <p id="status" role="status"></p>
+      </section>
     </section>
-  </main>
+    <section class="settings-group" aria-labelledby="security-heading">
+      <div class="group-heading">
+        <h2 id="security-heading">Security</h2>
+        <p class="description">Reading tab information and changing tabs are separate permissions. Configure each below.</p>
+      </div>
+      <section aria-labelledby="review-heading">
+        <div class="section-heading">
+          <div>
+            <h3 id="review-heading">Read-only access</h3>
+            <p class="description">Let a connected CLI tool inspect the open web tabs in contexts you choose.</p>
+          </div>
+          <span id="review-badge" class="badge">Checking access</span>
+        </div>
+        <div class="permission-grid">
+          <div><span class="permission-label">Shared with the client</span><p>Context names, tab titles, sanitized web addresses, and tree relationships.</p></div>
+          <div><span class="permission-label">Always private</span><p>Page contents, cookies, passwords, and browsing history. Notes need separate permission.</p></div>
+        </div>
+        <details class="access-details">
+          <summary>Which tabs and addresses are included?</summary>
+          <p>Only open web tabs in approved named contexts are included. Saved contexts and private windows are excluded.</p>
+          <p>Web addresses exclude query strings, fragments, and embedded credentials. Read-only access cannot change tabs.</p>
+        </details>
+        <p id="review-state" class="status-panel" role="status"></p>
+        <div id="read-pair-help" class="connection-help"><strong>Connect a CLI tool</strong><p>Run this command from the Context Tree repository. Then compare the code here before approving.</p><code>uv run bridge/bridge.py pair-review</code></div>
+        <p id="review-fingerprint" class="status-panel" hidden></p>
+        <form id="review-form" hidden>
+          <h4>Context scope</h4>
+          <label class="review-check option-row">
+            <input id="review-all-contexts" type="checkbox" aria-describedby="review-scope-description">
+            <span><strong>Allow all contexts</strong><span id="review-scope-description" class="option-description">Include current and future named contexts. Only their open web tabs can be read.</span></span>
+          </label>
+          <fieldset id="review-context-selection">
+            <legend>Contexts this client can read</legend>
+            <div class="actions selection-actions">
+              <button id="review-select-all" class="quiet" type="button">Select all</button>
+              <button id="review-deselect-all" class="quiet" type="button">Deselect all</button>
+            </div>
+            <div id="review-contexts"></div>
+          </fieldset>
+          <h4>Optional information</h4>
+          <label class="review-check option-row">
+            <input id="review-notes" type="checkbox" aria-describedby="review-notes-description">
+            <span><strong>Allow reading tab notes</strong><span id="review-notes-description" class="option-description">Share the complete text of notes on the included tabs. Notes may contain private or sensitive information.</span></span>
+          </label>
+          <p id="read-legacy-tags" class="description" hidden>This connection currently shares issue-number tags only, not full notes. Saving replaces that older permission with your note choice above.</p>
+          <div class="actions review-actions">
+            <button id="review-approve" class="primary" type="submit">Approve read-only access</button>
+            <button id="review-cancel" type="button" hidden>Cancel pairing</button>
+            <button id="review-revoke" class="danger quiet" type="button" hidden>Revoke access</button>
+          </div>
+        </form>
+        <p id="review-status" role="status"></p>
+      </section>
+      <section aria-labelledby="action-heading">
+        <div class="section-heading">
+          <div>
+            <h3 id="action-heading">Write access</h3>
+            <p class="description">Control when CLI tools can change tabs, notes, and trees.</p>
+          </div>
+          <span id="action-badge" class="badge">Checking access</span>
+        </div>
+        <div class="capabilities" aria-label="Supported actions">
+          <span>Move tabs &amp; branches</span><span>Close tabs</span><span>Edit notes</span><span>Change parents</span>
+        </div>
+        <p class="description access-boundary">Actions can change open and saved named contexts. Write access does not grant read-only access, page contents, cookies, or passwords.</p>
+        <div class="approval-heading">
+          <h4>Approval mode</h4>
+          <p id="action-mode" class="description" role="status">Each batch needs your approval by default.</p>
+        </div>
+        <div class="approval-options">
+          <div class="temporary-approval">
+            <span class="mode-label">Temporary access</span>
+            <h5>Allow changes for 5 minutes</h5>
+            <p class="description">Any local client with socket access can perform supported actions in all named contexts.</p>
+            <div class="actions">
+              <button id="action-approve-window" type="button" aria-describedby="action-window-help">Approve any actions for 5 minutes</button>
+            </div>
+            <p id="action-window-help" class="option-description">No pending request is required. Approval ends automatically.</p>
+            <div id="action-window" class="approval-window" hidden>
+              <p id="action-window-state" role="status"></p>
+              <button id="action-window-revoke" class="danger" type="button">Stop automatic approval</button>
+            </div>
+          </div>
+          <div class="persistent-approval">
+            <span class="mode-label">Ongoing access</span>
+            <label class="unrestricted-option" for="action-disable-approvals">
+              <span><strong>Approve all automatically</strong><span id="action-policy-description" class="option-description">Any local client with socket access can change all named contexts. Stays on after restart until you turn it off.</span></span>
+              <input id="action-disable-approvals" type="checkbox" role="switch" aria-describedby="action-policy-description">
+            </label>
+            <p class="persistent-warning">Tools can close tabs and overwrite notes without another confirmation. Undo is not guaranteed.</p>
+          </div>
+        </div>
+        <details class="approval-risks">
+          <summary>Risks of automatic approvals</summary>
+          <ul>
+            <li>Tools can close all tabs, remove saved tabs, or overwrite notes without another confirmation. Undo is not guaranteed.</li>
+            <li>Closures can lose unsaved work. Batches can partially complete, and completed changes are not rolled back automatically.</li>
+            <li>Agent mistakes or malicious instructions can cause unwanted bulk changes.</li>
+            <li>Moves can load saved pages using your existing Firefox sessions.</li>
+          </ul>
+          <p>These permissions cannot execute arbitrary JavaScript or shell commands.</p>
+          <p>Both options allow any local program running as your OS user with socket access. The five-minute option expires automatically; Approve all automatically remains enabled until you turn it off.</p>
+          <p>Restoring approvals stops remaining steps after the current operation finishes. Snapshot checks, execution receipts, and replay protection remain active.</p>
+        </details>
+        <div class="pending-approvals">
+          <div class="pending-heading"><h4>Pending approvals</h4><span class="subtle-label">Review before execution</span></div>
+          <p class="description">Submit a CLI request, compare its code, and review the exact changes here. Approving a batch does not execute it; the client does that next.</p>
+          <p id="action-state" class="status-panel" role="status">No actions awaiting approval.</p>
+          <div id="action-details" hidden></div>
+          <div class="actions">
+            <button id="action-approve" class="primary" type="button" hidden>Approve this batch once</button>
+            <button id="action-reject" class="quiet" type="button" hidden>Reject request</button>
+          </div>
+          <p id="action-status" role="status"></p>
+        </div>
+        <div class="section-footer"><a href="events.html" target="_blank" rel="noopener">View action event log <span aria-hidden="true">↗</span></a><p class="description">Approved actions, execution results, and errors appear in this separate log.</p></div>
+      </section>
+    </section>
+    </main>
+  </div>
 </body>
 </html>

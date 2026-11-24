@@ -29,6 +29,13 @@ button:hover { background: var(--surface); }
 button:disabled { opacity: .5; cursor: default; }
 :focus-visible { outline: 2px solid Highlight; outline-offset: 1px; }
 .controls { display: flex; gap: 5px; align-items: center; }
+.window-search { position: relative; }
+#filter { padding-inline-end: 32px; }
+#filter::-webkit-search-cancel-button { appearance: none; }
+#clear-filter { position: absolute; inset-inline-end: 3px; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; background: transparent; color: var(--muted); }
+#clear-filter[hidden] { display: none; }
+#clear-filter:hover { color: CanvasText; background: var(--surface); }
+#clear-filter svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
 .context-controls { margin-bottom: 8px; }
 #save-warning {
   margin: 0 0 8px;

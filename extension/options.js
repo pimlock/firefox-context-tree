@@ -20,18 +20,15 @@ async function refreshShortcut() {
     row.querySelector("output").textContent = command?.shortcut
       ? command.shortcut.split("+").map(key => labels[key] ?? key).join("+")
       : command ? "Not assigned" : "Unavailable";
-    row.querySelector("[data-clear]").disabled = !command?.shortcut;
-    row.querySelector("[data-reset]").disabled = !command;
   }
 }
 
-async function run(callback, message = "") {
+async function run(callback) {
   if (busy) return;
   busy = true;
   $("status").textContent = "";
   try {
     await callback();
-    $("status").textContent = message;
   } catch (error) {
     $("status").textContent = error.message;
   } finally {
@@ -40,18 +37,6 @@ async function run(callback, message = "") {
 }
 
 $("edit").onclick = () => run(() => browser.commands.openShortcutSettings());
-
-for (const row of shortcutSettings) {
-  const name = row.dataset.command;
-  row.querySelector("[data-clear]").onclick = () => run(async () => {
-    await browser.commands.update({name, shortcut: ""});
-    await refreshShortcut();
-  }, "Shortcut cleared.");
-  row.querySelector("[data-reset]").onclick = () => run(async () => {
-    await browser.commands.reset(name);
-    await refreshShortcut();
-  }, "Default shortcut restored.");
-}
 
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) run(refreshShortcut);

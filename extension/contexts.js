@@ -17,6 +17,80 @@ let chosen;
 let busy = false;
 let viewRevision = 0;
 let commandUsage = {};
+let includeBookmarks = false;
+let bookmarkEntries = [];
+let bookmarkLoad;
+let bookmarkBusy = false;
+
+function isTabSearch() {
+  return ["current", "all", "recent"].includes(mode);
+}
+
+function updateBookmarkToggle() {
+  const button = $("toggle-bookmarks");
+  button.hidden = !isTabSearch();
+  button.disabled = bookmarkBusy;
+  button.setAttribute("aria-pressed", String(includeBookmarks));
+  button.textContent = `Bookmarks ${includeBookmarks ? "on" : "off"} · Ctrl+B`;
+}
+
+async function loadBookmarks() {
+  if (!bookmarkLoad) {
+    bookmarkLoad = browser.bookmarks.getTree().then(roots => {
+      const items = [];
+      function visit(nodes, folders) {
+        for (const node of nodes) {
+          if (node.url) {
+            items.push({
+              label: node.title || node.url,
+              detail: [...folders, node.url].join(" · "),
+              location: folders.join(" / "),
+              url: node.url,
+              bookmark: true,
+              run: () => finish(() => browser.tabs.create({windowId, url: node.url, active: true})),
+            });
+          } else if (node.children) {
+            visit(node.children, node.title ? [...folders, node.title] : folders);
+          }
+        }
+      }
+      visit(roots, []);
+      bookmarkEntries = items;
+    }).catch(error => {
+      bookmarkLoad = undefined;
+      throw error;
+    });
+  }
+  await bookmarkLoad;
+}
+
+async function refreshBookmarks() {
+  if (!includeBookmarks || !isTabSearch()) return;
+  const revision = viewRevision;
+  try {
+    await loadBookmarks();
+    if (revision === viewRevision && includeBookmarks) render();
+  } catch (error) {
+    if (revision === viewRevision && includeBookmarks) status.textContent = `Bookmarks: ${error.message}`;
+  }
+}
+
+async function toggleBookmarks() {
+  if (busy || bookmarkBusy || !isTabSearch()) return;
+  bookmarkBusy = true;
+  updateBookmarkToggle();
+  try {
+    includeBookmarks = await SearchPreferences.set(!includeBookmarks);
+    render();
+    await refreshBookmarks();
+  } catch (error) {
+    status.textContent = error.message;
+  } finally {
+    bookmarkBusy = false;
+    updateBookmarkToggle();
+    search.focus();
+  }
+}
 
 async function call(method, params = {}) {
   const reply = await browser.runtime.sendMessage({v: 1, method, params: {windowId, ...params}});
@@ -81,6 +155,25 @@ function activate(index) {
   matches[index].run();
 }
 
+async function closeResult(index) {
+  const entry = matches[index];
+  if (!entry?.tab || busy) return;
+  busy = true;
+  status.textContent = "";
+  try {
+    const tab = entry.tab;
+    await call("tab.close", {tabIds: [tab.tabId], contextId: tab.contextId, windowId: tab.windowId});
+    entries = entries.filter(item => item !== entry);
+    render();
+    highlight(matches.length ? Math.min(index, matches.length - 1) : -1);
+  } catch (error) {
+    status.textContent = error.message;
+  } finally {
+    busy = false;
+    search.focus();
+  }
+}
+
 function noteExcerpt(note, terms) {
   const text = note.trim().replace(/\s+/g, " ");
   const normalized = text.toLowerCase();
@@ -93,15 +186,18 @@ function noteExcerpt(note, terms) {
 function render() {
   clearChoice();
   const terms = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  matches = entries.filter(({label, detail, note}) => {
+  const candidates = includeBookmarks && isTabSearch() ? [...entries, ...bookmarkEntries] : entries;
+  matches = candidates.filter(({label, detail, note}) => {
     const text = `${label} ${detail} ${note ?? ""}`.toLowerCase();
     return terms.every(term => text.includes(term));
   });
   const now = Date.now();
-  results.replaceChildren(...matches.map(({label, detail, note, tab}, index) => {
+  results.replaceChildren(...matches.map(({label, detail, note, tab, bookmark, location, url}, index) => {
     const row = document.createElement("li");
     row.className = "context-option";
     row.id = `result-${index}`;
+    row.dataset.kind = bookmark ? "bookmark" : tab ?
+      tab.windowId === null ? "saved" : tab.discarded ? "unloaded" : "tab" : mode;
     row.setAttribute("role", "option");
     row.setAttribute("aria-selected", "false");
     row.onclick = () => activate(index);
@@ -112,24 +208,28 @@ function render() {
     heading.className = "context-option-heading";
     heading.append(name);
     if (tab && hasTabAge(tab)) heading.append(tabAge(tab, now));
-    if (tab?.windowId === null || tab?.discarded) {
+    if (bookmark || tab) {
       const badge = document.createElement("span");
       badge.className = "tab-state-badge";
-      if (tab.windowId === null) {
-        badge.textContent = "Saved";
-      } else {
-        row.dataset.discarded = "true";
-        const moon = document.createElement("span");
-        moon.className = "tab-state-icon";
-        moon.textContent = "☾";
-        moon.setAttribute("aria-hidden", "true");
-        badge.append(moon, "Unloaded");
-      }
+      badge.textContent = bookmark ? "Bookmark" : tab.windowId === null ? "Saved tab" :
+        tab.discarded ? "Unloaded tab" : "Open tab";
       heading.append(badge);
     }
     const state = document.createElement("span");
     state.className = "context-state";
-    state.textContent = state.title = detail;
+    state.title = detail;
+    const source = tab?.contextName ?? location;
+    if (source) {
+      const context = document.createElement("span");
+      context.className = "result-context";
+      context.textContent = source;
+      const address = document.createElement("span");
+      address.className = "result-url";
+      address.textContent = tab?.url ?? url ?? "";
+      state.append(context, address);
+    } else {
+      state.textContent = detail;
+    }
     row.append(heading, state);
     if (note?.trim()) {
       const preview = document.createElement("span");
@@ -138,12 +238,26 @@ function render() {
       preview.title = note;
       row.append(preview);
     }
+    if (tab) {
+      row.classList.add("has-close");
+      const close = document.createElement("button");
+      close.type = "button";
+      close.className = "close-tab";
+      close.textContent = "×";
+      close.title = tab.windowId === null ? "Remove tab from saved context" : "Close tab";
+      close.setAttribute("aria-label", `${close.title}: ${label}`);
+      close.onclick = event => {
+        event.stopPropagation();
+        void closeResult(index);
+      };
+      row.append(close);
+    }
     return row;
   }));
   results.hidden = matches.length === 0;
   search.setAttribute("aria-expanded", String(!results.hidden));
   const empty = mode === "closed" ? "Firefox has no recently closed tabs to show." : "No results.";
-  status.textContent = matches.length ? "" : entries.length ? "No matches." : empty;
+  status.textContent = matches.length ? "" : candidates.length ? "No matches." : empty;
   highlight(matches.length ? 0 : -1);
 }
 
@@ -193,6 +307,8 @@ function commandEntries() {
     ["closed", "Search recently closed tabs", "Restore a tab from Firefox’s closed tabs list"],
     ["undo", "Undo close branch", "Restore the most recently closed branch"],
     ["approve-action", "Approve action", "Review and approve a pending one-time action"],
+    ["action-event-log", "Action event log", "See approved actions and their execution results"],
+    ["settings", "Settings", "Manage shortcuts, search preferences, and permissions"],
   ];
   return commands.sort(([a], [b]) => {
     const first = commandUsage[a];
@@ -207,6 +323,8 @@ function commandEntries() {
       void call("palette.command-used", {commandId: id}).catch(() => {});
       if (id === "undo") return finish(() => call("branch.undo"));
       if (id === "approve-action") return finish(() => browser.tabs.create({url: browser.runtime.getURL("options.html#action-heading")}));
+      if (id === "action-event-log") return finish(() => browser.tabs.create({url: browser.runtime.getURL("events.html")}));
+      if (id === "settings") return finish(() => browser.runtime.openOptionsPage());
       return setMode(id);
     },
   }));
@@ -216,9 +334,11 @@ async function setMode(next) {
   if (busy) return;
   const revision = ++viewRevision;
   mode = next;
+  updateBookmarkToggle();
   search.value = "";
   const [title, prompt] = views[next];
   $("panel-title").textContent = title;
+  results.setAttribute("aria-label", title);
   search.placeholder = prompt;
   search.setAttribute("aria-label", prompt);
   $("commands").textContent = next === "contexts" ? "Commands" : next === "commands" ? "Contexts" : "Back to commands";
@@ -268,6 +388,7 @@ async function setMode(next) {
     if (revision !== viewRevision) return;
     entries = items;
     render();
+    await refreshBookmarks();
   } catch (error) {
     if (revision === viewRevision) status.textContent = error.message;
   }
@@ -286,7 +407,11 @@ setInterval(() => {
 search.oninput = render;
 search.onkeydown = event => {
   if (event.isComposing) return;
-  if (event.key === "Escape" && mode !== "contexts" && mode !== "commands") {
+  if (event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "b" && isTabSearch()) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (!event.repeat) void toggleBookmarks();
+  } else if (event.key === "Escape" && mode !== "contexts" && mode !== "commands") {
     event.preventDefault();
     event.stopPropagation();
     setMode("commands");
@@ -312,15 +437,18 @@ $("open").onclick = () => { if (chosen) openContext(chosen); };
 $("replace").onclick = () => { if (chosen) openContext(chosen, true); };
 $("commands").onclick = () => setMode(mode === "commands" ? "contexts" : "commands");
 $("settings").onclick = () => finish(() => browser.runtime.openOptionsPage());
+$("toggle-bookmarks").onclick = toggleBookmarks;
 
 async function initialize() {
   windowId = (await browser.windows.getCurrent()).id;
-  const [items, showCommands, usage] = await Promise.all([
+  const [items, showCommands, usage, bookmarksEnabled] = await Promise.all([
     call("context.list"),
     browser.runtime.sendMessage({palette: "initial-mode", windowId}),
     call("palette.usage").catch(() => ({})),
+    SearchPreferences.load(),
   ]);
   commandUsage = usage;
+  includeBookmarks = bookmarksEnabled;
   contexts = items.sort((a, b) =>
     Number(b.windowId === windowId) - Number(a.windowId === windowId) ||
     (b.lastUsedAt ?? 0) - (a.lastUsedAt ?? 0));

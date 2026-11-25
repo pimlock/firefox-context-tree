@@ -466,6 +466,7 @@ async function actionRequest(request) {
       await applyActionStep(step);
       record.completed++;
       await storeAction(record);
+      await recordAnalytics(TOOL_ANALYTICS_ACTIONS.get(step.operation.type));
     }
     record.state = "succeeded";
   } catch (error) {

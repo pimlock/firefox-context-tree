@@ -446,7 +446,7 @@ test("search close buttons preserve the query, keep the popup open, and retain f
   const source = readFileSync(join(__dirname, "..", "extension", "contexts.js"), "utf8");
   vm.runInContext(source.slice(0, source.indexOf("async function setMode")), sandbox);
   get("search").value = "matching";
-  vm.runInContext(`mode = "all"; entries = [null, 42].map((windowId, index) => ({
+  vm.runInContext(`mode = "search-tabs"; tabSources.saved = true; entries = [null, 42].map((windowId, index) => ({
     label: "matching " + index, detail: "", tab: {tabId: "tab" + index, contextId: "ctx" + index, windowId},
     run: reveal,
   })); render();`, sandbox);

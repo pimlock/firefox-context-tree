@@ -14,14 +14,17 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 /* Firefox measures the body to size toolbar popups. A viewport cap can keep the initial narrow width. */
-body { width: 660px; margin: 0; }
+html { overflow: hidden; }
+body { display: flex; flex-direction: column; width: 660px; max-height: 600px; margin: 0; }
+body > * { flex-shrink: 0; }
 input, button { font: inherit; color: inherit; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .search-header { display: grid; gap: 14px; padding: 18px 20px 16px; }
 .panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 28px; }
 h1 { margin: 0; font-size: 15px; font-weight: 650; letter-spacing: -.2px; }
-#toggle-bookmarks { padding: 5px 9px; font-size: 11px; color: var(--muted); background: var(--surface); border-radius: 20px; white-space: nowrap; }
-#toggle-bookmarks[aria-pressed="true"] { color: var(--bookmark); border-color: color-mix(in srgb, var(--bookmark) 35%, Canvas); background: color-mix(in srgb, var(--bookmark) 8%, Canvas); }
+#search-sources { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+#search-sources button { display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px; font-size: 11px; color: var(--muted); background: var(--surface); border-radius: 20px; }
+#search-sources button[aria-pressed="true"] { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, Canvas); background: color-mix(in srgb, var(--accent) 10%, Canvas); }
 .search-field:not([hidden]) {
   display: flex;
   align-items: center;
@@ -44,7 +47,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 650; letter-spacing: -.2px; }
 }
 #search { flex: 1; min-width: 0; padding: 12px 0; border: 0; outline: 0; background: transparent; font-size: 15px; }
 #search::placeholder { color: var(--muted); opacity: 1; }
-#results { max-height: 416px; overflow-y: auto; margin: 0; padding: 6px 10px 10px; list-style: none; scroll-padding-block: 6px; }
+#results { flex-shrink: 1; min-height: 0; max-height: 416px; overflow-y: auto; margin: 0; padding: 6px 10px 10px; list-style: none; scroll-padding-block: 6px; }
 .context-option {
   position: relative;
   display: grid;
@@ -94,6 +97,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 650; letter-spacing: -.2px; }
 .tab-state-badge { flex: none; color: var(--muted); font-size: 10px; line-height: 1.5; white-space: nowrap; }
 [data-kind="bookmark"] .tab-state-badge { color: var(--bookmark); }
 [data-kind="saved"] .tab-state-badge { color: var(--saved); }
+[data-kind="closed"] .context-name { color: var(--muted); }
 [data-kind="unloaded"] .context-name { color: var(--muted); }
 .context-state, .context-note { color: var(--muted); font-size: 12px; line-height: 1.4; }
 .context-state { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
@@ -107,14 +111,14 @@ h1 { margin: 0; font-size: 15px; font-weight: 650; letter-spacing: -.2px; }
 button { border: 1px solid var(--line); border-radius: 7px; background: Canvas; padding: 6px 10px; cursor: pointer; }
 button:hover:not(:disabled) { background: var(--hover); }
 button:disabled { opacity: .5; cursor: default; }
-#status { margin: 12px 20px 20px; color: var(--muted); }
+#status { max-height: 120px; overflow-y: auto; overflow-wrap: anywhere; margin: 12px 20px 20px; color: var(--muted); }
 #status:empty { display: none; }
 footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; border-top: 1px solid var(--line); background: var(--surface); }
 footer button { padding: 5px 8px; border-color: transparent; background: transparent; color: var(--muted); font-size: 12px; }
 .key-hints:not([hidden]) { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; font-size: 11px; color: var(--muted); }
 .key-hints span { white-space: nowrap; }
 kbd { padding: 1px 4px; font: inherit; color: CanvasText; border: 1px solid var(--line); border-radius: 4px; background: Canvas; }
-#note-form:not([hidden]) { display: grid; justify-items: start; gap: 10px; padding: 16px 20px; }
+#note-form:not([hidden]) { display: grid; flex-shrink: 1; min-height: 0; overflow-y: auto; justify-items: start; gap: 10px; padding: 16px 20px; }
 #note-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #note { width: 100%; resize: vertical; padding: 10px; font: inherit; color: inherit; background: Canvas; border: 1px solid var(--line); border-radius: 8px; }
 @media (max-width: 480px) {

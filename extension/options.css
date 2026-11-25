@@ -55,6 +55,11 @@ section + section { margin-top: 18px; }
 .shortcut { justify-content: space-between; padding: 14px 0; gap: 12px; font-size: 13px; }
 .shortcut + .shortcut { border-top: 1px solid var(--line); }
 .shortcut:last-child { padding-bottom: 0; }
+#search-shortcuts-fields { min-width: 0; margin: 22px 0 0; padding: 0; border: 0; }
+#search-shortcuts-fields legend { padding: 0; font-size: 13px; font-weight: 650; }
+#search-shortcuts-fields input { max-width: 100%; width: 15rem; font: 12px ui-monospace, monospace; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 5px; padding: 6px 8px; }
+#search-shortcuts-status { margin: 8px 0 0; font-size: 12px; }
+#search-shortcuts-status:empty { display: none; }
 output { font: 11px/1.4 ui-monospace, SFMono-Regular, Consolas, monospace; padding: 5px 8px; background: var(--surface); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; }
 button { font: inherit; font-size: 12px; font-weight: 550; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 8px 11px; cursor: pointer; line-height: 1.4; }
 button:hover:not(:disabled) { background: var(--surface); border-color: color-mix(in srgb, var(--muted) 45%, var(--line)); }

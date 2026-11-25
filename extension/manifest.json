@@ -25,6 +25,7 @@
       "import.js",
       "move.js",
       "undo.js",
+      "analytics.js",
       "review-access.js",
       "action-access.js",
       "background.js"

@@ -49,6 +49,7 @@ async function rememberPaletteCommand(id) {
   const usage = await usageFor(COMMAND_USAGE_KEY);
   const usageEntry = {count: (usage[id]?.count ?? 0) + 1, lastUsedAt: Date.now()};
   await browser.storage.local.set({[COMMAND_USAGE_KEY]: {...usage, [id]: usageEntry}});
+  if (id === "search-tabs") await recordAnalytics("search-tabs");
   return usageEntry;
 }
 
@@ -404,14 +405,14 @@ async function unloadTabs({windowId, tabIds}) {
   return {unloaded, skipped: selection.size - unloaded};
 }
 
-async function paletteTabs(windowId, all, recent, includeNotes) {
+async function paletteTabs(windowId, all, recent, includeNotes, includeUnnamed = false) {
   const windows = await openWindows();
   const current = windows.find(win => win.id === windowId);
   invariant(current, "Window not found.");
   const items = await contexts();
   const sources = all
     ? [
-      ...windows.filter(win => win.contextId || win === current),
+      ...windows.filter(win => includeUnnamed || win.contextId || win === current),
       ...Object.values(items).filter(context => !windows.some(win => win.contextId === context.id))
         .map(context => ({contextId: context.id, id: null})),
     ]
@@ -421,7 +422,7 @@ async function paletteTabs(windowId, all, recent, includeNotes) {
     const tabs = id === null ? context.tabs : await windowTree(id, true);
     return tabs.map(({id: tabId, title, url, active, lastUsedAt, note, openedAt, discarded}) => ({
       tabId, title, url, active, lastUsedAt, openedAt, discarded: id !== null && discarded,
-      windowId: id, contextId, contextName: context?.name ?? "Current window",
+      windowId: id, contextId, contextName: context?.name ?? (id === windowId ? "Current window" : "Unnamed window"),
       ...(includeNotes ? {note: note ?? ""} : {}),
     }));
   }));
@@ -495,7 +496,7 @@ async function dispatch({v, method, params = {}} = {}) {
       return await rememberPaletteCommand(params.commandId);
     case "palette.tabs":
       return await paletteTabs(params.windowId, params.all === true || params.recent === true,
-        params.recent === true, params.includeNotes === true);
+        params.recent === true, params.includeNotes === true, params.includeUnnamed === true);
     case "tab.note.get":
     case "tab.note.set":
       invariant(params.contextId || Number.isInteger(params.windowId), "Specify a context or window.");
@@ -633,7 +634,9 @@ async function dispatch({v, method, params = {}} = {}) {
 function request(message) {
   return serialize(async () => {
     try {
-      return {ok: true, result: await dispatch(message)};
+      const result = await dispatch(message);
+      await recordAnalytics(message.method);
+      return {ok: true, result};
     } catch (error) {
       return {ok: false, error: error.message};
     }

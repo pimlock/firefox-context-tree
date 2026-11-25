@@ -14,7 +14,6 @@
   <header class="search-header">
     <div class="panel-heading">
       <h1 id="panel-title">Contexts</h1>
-      <button id="toggle-bookmarks" type="button" aria-pressed="false" aria-keyshortcuts="Control+b" hidden>Bookmarks off · Ctrl+B</button>
     </div>
     <div class="search-field">
       <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -23,6 +22,11 @@
       </svg>
       <input id="search" type="search" role="combobox" aria-label="Search contexts"
         aria-controls="results" aria-expanded="false" aria-autocomplete="list" placeholder="Search contexts" autofocus>
+    </div>
+    <div id="search-sources" role="group" aria-label="Include in tab search" hidden>
+      <button id="toggle-bookmarks" type="button" aria-pressed="false">Bookmarks <kbd id="key-bookmarks" aria-hidden="true" hidden></kbd></button>
+      <button id="toggle-saved" type="button" aria-pressed="false">Closed contexts <kbd id="key-saved" aria-hidden="true" hidden></kbd></button>
+      <button id="toggle-closed" type="button" aria-pressed="false">Recently closed tabs <kbd id="key-closed" aria-hidden="true" hidden></kbd></button>
     </div>
   </header>
   <ul id="results" role="listbox" aria-label="Contexts" hidden></ul>

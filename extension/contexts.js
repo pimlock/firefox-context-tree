@@ -21,17 +21,32 @@ let includeBookmarks = false;
 let bookmarkEntries = [];
 let bookmarkLoad;
 let bookmarkBusy = false;
+const tabSourceKeys = {saved: "searchIncludeSavedContexts.v1", closed: "searchIncludeRecentlyClosed.v1"};
+const tabSources = {saved: false, closed: false};
+let closedEntries = [];
+let closedRevision = 0;
+let searchShortcuts = {};
 
 function isTabSearch() {
-  return ["current", "all", "recent"].includes(mode);
+  return mode === "search-tabs";
 }
 
-function updateBookmarkToggle() {
+function updateSearchToggles() {
+  $("search-sources").hidden = !isTabSearch();
   const button = $("toggle-bookmarks");
-  button.hidden = !isTabSearch();
   button.disabled = bookmarkBusy;
   button.setAttribute("aria-pressed", String(includeBookmarks));
-  button.textContent = `Bookmarks ${includeBookmarks ? "on" : "off"} · Ctrl+B`;
+  for (const [source, enabled] of Object.entries(tabSources)) {
+    $(`toggle-${source}`).setAttribute("aria-pressed", String(enabled));
+  }
+  for (const [source, shortcut] of Object.entries(searchShortcuts)) {
+    const toggle = $(`toggle-${source}`);
+    if (shortcut) toggle.setAttribute("aria-keyshortcuts", shortcut);
+    else toggle.removeAttribute("aria-keyshortcuts");
+    const hint = $(`key-${source}`);
+    hint.textContent = SearchShortcuts.label(shortcut);
+    hint.hidden = !shortcut;
+  }
 }
 
 async function loadBookmarks() {
@@ -77,19 +92,64 @@ async function refreshBookmarks() {
 
 async function toggleBookmarks() {
   if (busy || bookmarkBusy || !isTabSearch()) return;
+  const revision = viewRevision;
   bookmarkBusy = true;
-  updateBookmarkToggle();
+  updateSearchToggles();
   try {
     includeBookmarks = await SearchPreferences.set(!includeBookmarks);
-    render();
+    updateSearchToggles();
+    if (isTabSearch()) render();
     await refreshBookmarks();
   } catch (error) {
-    status.textContent = error.message;
+    if (revision === viewRevision) status.textContent = error.message;
   } finally {
     bookmarkBusy = false;
-    updateBookmarkToggle();
-    search.focus();
+    updateSearchToggles();
+    if (revision === viewRevision) search.focus();
   }
+}
+
+async function refreshRecentlyClosed() {
+  if (!isTabSearch() || !tabSources.closed) return;
+  const revision = viewRevision;
+  const request = ++closedRevision;
+  const current = () => revision === viewRevision && request === closedRevision && tabSources.closed;
+  try {
+    const tabs = await call("tab.closed.list");
+    if (!current()) return;
+    closedEntries = tabs.map(({sessionId, title, url}) => ({
+      label: title, detail: url ?? "", closed: true,
+      run: () => finish(() => call("tab.closed.restore", {sessionId})),
+    }));
+    render();
+  } catch (error) {
+    if (current()) status.textContent = `Recently closed tabs: ${error.message}`;
+  }
+}
+
+async function toggleTabSource(source) {
+  const button = $(`toggle-${source}`);
+  if (busy || button.disabled || !isTabSearch()) return;
+  const revision = viewRevision;
+  const enabled = !tabSources[source];
+  button.disabled = true;
+  try {
+    await browser.storage.local.set({[tabSourceKeys[source]]: enabled});
+    tabSources[source] = enabled;
+    updateSearchToggles();
+    if (source === "closed" && !enabled) {
+      ++closedRevision;
+      closedEntries = [];
+    }
+    if (isTabSearch()) render();
+    if (revision === viewRevision) search.focus();
+  } catch (error) {
+    if (revision === viewRevision) status.textContent = error.message;
+    return;
+  } finally {
+    button.disabled = false;
+  }
+  if (source === "closed" && enabled) await refreshRecentlyClosed();
 }
 
 async function call(method, params = {}) {
@@ -165,6 +225,7 @@ async function closeResult(index) {
     await call("tab.close", {tabIds: [tab.tabId], contextId: tab.contextId, windowId: tab.windowId});
     entries = entries.filter(item => item !== entry);
     render();
+    if (tab.windowId !== null) await refreshRecentlyClosed();
     highlight(matches.length ? Math.min(index, matches.length - 1) : -1);
   } catch (error) {
     status.textContent = error.message;
@@ -186,17 +247,21 @@ function noteExcerpt(note, terms) {
 function render() {
   clearChoice();
   const terms = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const candidates = includeBookmarks && isTabSearch() ? [...entries, ...bookmarkEntries] : entries;
+  const candidates = isTabSearch() ? [
+    ...entries.filter(entry => tabSources.saved || entry.tab.windowId !== null),
+    ...(tabSources.closed ? closedEntries : []),
+    ...(includeBookmarks ? bookmarkEntries : []),
+  ] : entries;
   matches = candidates.filter(({label, detail, note}) => {
     const text = `${label} ${detail} ${note ?? ""}`.toLowerCase();
     return terms.every(term => text.includes(term));
   });
   const now = Date.now();
-  results.replaceChildren(...matches.map(({label, detail, note, tab, bookmark, location, url}, index) => {
+  results.replaceChildren(...matches.map(({label, detail, note, tab, bookmark, closed, location, url}, index) => {
     const row = document.createElement("li");
     row.className = "context-option";
     row.id = `result-${index}`;
-    row.dataset.kind = bookmark ? "bookmark" : tab ?
+    row.dataset.kind = bookmark ? "bookmark" : closed ? "closed" : tab ?
       tab.windowId === null ? "saved" : tab.discarded ? "unloaded" : "tab" : mode;
     row.setAttribute("role", "option");
     row.setAttribute("aria-selected", "false");
@@ -208,10 +273,10 @@ function render() {
     heading.className = "context-option-heading";
     heading.append(name);
     if (tab && hasTabAge(tab)) heading.append(tabAge(tab, now));
-    if (bookmark || tab) {
+    if (bookmark || closed || tab) {
       const badge = document.createElement("span");
       badge.className = "tab-state-badge";
-      badge.textContent = bookmark ? "Bookmark" : tab.windowId === null ? "Saved tab" :
+      badge.textContent = bookmark ? "Bookmark" : closed ? "Recently closed" : tab.windowId === null ? "Saved tab" :
         tab.discarded ? "Unloaded tab" : "Open tab";
       heading.append(badge);
     }
@@ -256,8 +321,7 @@ function render() {
   }));
   results.hidden = matches.length === 0;
   search.setAttribute("aria-expanded", String(!results.hidden));
-  const empty = mode === "closed" ? "Firefox has no recently closed tabs to show." : "No results.";
-  status.textContent = matches.length ? "" : candidates.length ? "No matches." : empty;
+  status.textContent = matches.length ? "" : candidates.length ? "No matches." : "No results.";
   highlight(matches.length ? 0 : -1);
 }
 
@@ -265,10 +329,7 @@ const views = {
   contexts: ["Contexts", "Search contexts"],
   commands: ["Command palette", "Search commands"],
   move: ["Move current tab", "Search destination contexts"],
-  current: ["Tabs in this context", "Search by title, URL, or note"],
-  all: ["Tabs in all contexts", "Search by title, URL, context, or note"],
-  recent: ["Recent tabs", "Search recent tabs"],
-  closed: ["Recently closed tabs", "Search by title or URL"],
+  "search-tabs": ["Search tabs", "Search by title, URL, context, or note"],
   note: ["Note for current tab", ""],
 };
 
@@ -301,13 +362,11 @@ function commandEntries() {
     ["contexts", "Switch contexts", "Choose an open or saved context"],
     ["move", "Move current tab to…", "Send the active tab to another context"],
     ["note", "Add note to the current tab", "Write or edit the active tab’s note"],
-    ["all", "Search tabs in all contexts", "Find tabs in open and saved contexts"],
-    ["current", "Search tabs in this context", "Find tabs in the current window"],
-    ["recent", "Recent tabs", "Find recently used tabs across contexts"],
-    ["closed", "Search recently closed tabs", "Restore a tab from Firefox’s closed tabs list"],
+    ["search-tabs", "Search tabs", "Find tabs across windows"],
     ["undo", "Undo close branch", "Restore the most recently closed branch"],
     ["approve-action", "Approve action", "Review and approve a pending one-time action"],
     ["action-event-log", "Action event log", "See approved actions and their execution results"],
+    ["action-analytics", "Action analytics", "See daily activity and most used actions"],
     ["settings", "Settings", "Manage shortcuts, search preferences, and permissions"],
   ];
   return commands.sort(([a], [b]) => {
@@ -324,6 +383,7 @@ function commandEntries() {
       if (id === "undo") return finish(() => call("branch.undo"));
       if (id === "approve-action") return finish(() => browser.tabs.create({url: browser.runtime.getURL("options.html#action-heading")}));
       if (id === "action-event-log") return finish(() => browser.tabs.create({url: browser.runtime.getURL("events.html")}));
+      if (id === "action-analytics") return finish(() => browser.tabs.create({url: browser.runtime.getURL("analytics.html")}));
       if (id === "settings") return finish(() => browser.runtime.openOptionsPage());
       return setMode(id);
     },
@@ -334,7 +394,7 @@ async function setMode(next) {
   if (busy) return;
   const revision = ++viewRevision;
   mode = next;
-  updateBookmarkToggle();
+  updateSearchToggles();
   search.value = "";
   const [title, prompt] = views[next];
   $("panel-title").textContent = title;
@@ -348,6 +408,7 @@ async function setMode(next) {
   noteForm.hidden = true;
   if (!editingNote) search.focus();
   entries = [];
+  closedEntries = [];
   render();
   let items;
   try {
@@ -369,18 +430,11 @@ async function setMode(next) {
     } else if (next === "note") {
       await showNoteEditor(revision);
       return;
-    } else if (next === "closed") {
-      status.textContent = "Loading recently closed tabs…";
-      const tabs = await call("tab.closed.list");
-      items = tabs.map(({sessionId, title, url}) => ({
-        label: title,
-        detail: url ?? "",
-        run: () => finish(() => call("tab.closed.restore", {sessionId})),
-      }));
     } else {
       status.textContent = "Loading tabs…";
-      const tabs = await call("palette.tabs", {all: next === "all", recent: next === "recent", includeNotes: true});
-      items = tabs.map(tab => ({
+      const tabs = await call("palette.tabs", {all: true, includeNotes: true, includeUnnamed: true});
+      items = tabs.sort((a, b) => Number(a.windowId === null) - Number(b.windowId === null) ||
+        (b.lastUsedAt ?? 0) - (a.lastUsedAt ?? 0)).map(tab => ({
         label: tab.title, detail: [tab.contextName, tab.url].filter(Boolean).join(" · "), note: tab.note, tab,
         run: () => finish(() => call("tab.reveal", {tabId: tab.tabId, contextId: tab.contextId, windowId: tab.windowId})),
       }));
@@ -388,7 +442,7 @@ async function setMode(next) {
     if (revision !== viewRevision) return;
     entries = items;
     render();
-    await refreshBookmarks();
+    await Promise.all([refreshBookmarks(), refreshRecentlyClosed()]);
   } catch (error) {
     if (revision === viewRevision) status.textContent = error.message;
   }
@@ -399,6 +453,16 @@ window.addEventListener("focus", () => {
   if (!noteForm.hidden) noteInput.focus();
   else if (mode !== "note") search.focus();
 });
+window.addEventListener("keydown", event => {
+  if (!isTabSearch()) return;
+  const shortcut = SearchShortcuts.fromEvent(event);
+  if (!shortcut) return;
+  const source = Object.keys(searchShortcuts).find(source => searchShortcuts[source] === shortcut);
+  if (!source) return;
+  event.preventDefault();
+  event.stopPropagation();
+  if (!event.repeat) $(`toggle-${source}`).click();
+});
 setInterval(() => {
   const now = Date.now();
   for (const badge of results.querySelectorAll(".tab-age")) updateAge(badge, now);
@@ -407,11 +471,7 @@ setInterval(() => {
 search.oninput = render;
 search.onkeydown = event => {
   if (event.isComposing) return;
-  if (event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "b" && isTabSearch()) {
-    event.preventDefault();
-    event.stopPropagation();
-    if (!event.repeat) void toggleBookmarks();
-  } else if (event.key === "Escape" && mode !== "contexts" && mode !== "commands") {
+  if (event.key === "Escape" && mode !== "contexts" && mode !== "commands") {
     event.preventDefault();
     event.stopPropagation();
     setMode("commands");
@@ -438,17 +498,23 @@ $("replace").onclick = () => { if (chosen) openContext(chosen, true); };
 $("commands").onclick = () => setMode(mode === "commands" ? "contexts" : "commands");
 $("settings").onclick = () => finish(() => browser.runtime.openOptionsPage());
 $("toggle-bookmarks").onclick = toggleBookmarks;
+$("toggle-saved").onclick = () => toggleTabSource("saved");
+$("toggle-closed").onclick = () => toggleTabSource("closed");
 
 async function initialize() {
   windowId = (await browser.windows.getCurrent()).id;
-  const [items, showCommands, usage, bookmarksEnabled] = await Promise.all([
+  const [items, showCommands, usage, bookmarksEnabled, sources, shortcuts] = await Promise.all([
     call("context.list"),
     browser.runtime.sendMessage({palette: "initial-mode", windowId}),
     call("palette.usage").catch(() => ({})),
     SearchPreferences.load(),
+    browser.storage.local.get(Object.values(tabSourceKeys)),
+    SearchShortcuts.load(),
   ]);
   commandUsage = usage;
   includeBookmarks = bookmarksEnabled;
+  searchShortcuts = shortcuts;
+  for (const [source, key] of Object.entries(tabSourceKeys)) tabSources[source] = sources[key] === true;
   contexts = items.sort((a, b) =>
     Number(b.windowId === windowId) - Number(a.windowId === windowId) ||
     (b.lastUsedAt ?? 0) - (a.lastUsedAt ?? 0));

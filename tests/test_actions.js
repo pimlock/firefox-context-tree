@@ -15,8 +15,8 @@ function tab(id, parentId = null, extra = {}) {
     label: null, openedAt: null, lastUsedAt: null, pinned: false, cookieStoreId: "firefox-default", ...extra};
 }
 
-function harness({live = [], sourceTabs, destinationTabs} = {}) {
-  let now = Date.now();
+function harness({live = [], sourceTabs, destinationTabs, initialTime = Date.now()} = {}) {
+  let now = initialTime;
   class Clock extends Date {
     constructor(...args) { super(...(args.length ? args : [now])); }
     static now() { return now; }
@@ -113,7 +113,7 @@ function harness({live = [], sourceTabs, destinationTabs} = {}) {
   const sandbox = vm.createContext({browser, crypto: webcrypto, TextEncoder, URL, structuredClone, console, Date: Clock});
   const root = join(__dirname, "..", "extension");
   const background = readFileSync(join(root, "background.js"), "utf8").split("browser.tabs.onCreated.addListener")[0];
-  for (const source of [background, ...["move.js", "review-access.js", "action-access.js"].map(file => readFileSync(join(root, file), "utf8"))]) {
+  for (const source of [background, ...["move.js", "analytics.js", "review-access.js", "action-access.js"].map(file => readFileSync(join(root, file), "utf8"))]) {
     vm.runInContext(source, sandbox);
   }
   async function request(method, params = {}) {
@@ -152,6 +152,43 @@ test("a parked move needs explicit approval and preserves the entire tree and no
     [["docs", null, ""], ["parent", null, "Keep me"], ["child", "parent", ""]]);
   assert.equal((await h.execute(id)).result.state, "succeeded");
   assert.equal(h.storage["contexts.v1"].destination.tabs.length, 3);
+  assert.deepEqual(Object.values(h.storage["actionAnalytics.v1"]), [{"tab.move": 1}]);
+});
+
+test("analytics counts concurrent successful commands by local day and drops older counts", async () => {
+  const h = harness({initialTime: new Date(2026, 10, 1, 23, 59).getTime()});
+  const key = "actionAnalytics.v1";
+  h.storage[key] = {"2026-10-02": {"tab.close": 1}, "2026-10-03": {"tab.close": 2}};
+  const edit = {v: 1, method: "tab.note.set", params: {contextId: "source", tabId: "parent", note: "private"}};
+  const send = message => {
+    h.sandbox.message = message;
+    return vm.runInContext("request(message)", h.sandbox);
+  };
+  const replies = await Promise.all([send(edit), send(edit), send({v: 1, method: "context.list"}),
+    send({...edit, params: {...edit.params, tabId: "missing"}})]);
+  assert.deepEqual(replies.map(reply => reply.ok), [true, true, true, false]);
+  assert.deepEqual(h.storage[key], {"2026-10-03": {"tab.close": 2}, "2026-11-01": {"tab.note.set": 2}});
+  h.advance(60000);
+  assert.equal((await send(edit)).ok, true);
+  assert.deepEqual(h.storage[key], {"2026-11-01": {"tab.note.set": 2}, "2026-11-02": {"tab.note.set": 1}});
+});
+
+test("opening Search tabs and switching context count as local activity", async () => {
+  const h = harness({live: ["source", "destination"]});
+  const send = (method, params) => {
+    h.sandbox.message = {v: 1, method, params};
+    return vm.runInContext("request(message)", h.sandbox);
+  };
+  const [windowId, unnamed] = h.windows.keys();
+  h.windows.get(unnamed).contextId = null;
+  assert.equal((await send("palette.command-used", {commandId: "search-tabs"})).ok, true);
+  const {result: tabs} = await send("palette.tabs", {windowId, all: true, includeUnnamed: true});
+  assert.equal(tabs.find(tab => tab.windowId === unnamed).contextName, "Unnamed window");
+  assert.equal(tabs.some(tab => tab.windowId === null), true);
+  const {result: legacyTabs} = await send("palette.tabs", {windowId, all: true});
+  assert.equal(legacyTabs.some(tab => tab.windowId === unnamed), false);
+  assert.equal((await send("context.open", {contextId: "source"})).ok, true);
+  assert.deepEqual(Object.values(h.storage["actionAnalytics.v1"]), [{"search-tabs": 1, "context.open": 1}]);
 });
 
 for (const live of [["source"], ["destination"], ["source", "destination"]]) {
@@ -477,6 +514,7 @@ test("event log supports legacy receipts and preserves partial execution errors"
   assert.equal(history[0].completed, 1);
   assert.equal(history[0].total, 2);
   assert.match(history[0].error, /partially completed/);
+  assert.deepEqual(Object.values(h.storage["actionAnalytics.v1"]), [{"tab.note.set": 1}]);
   assert.equal(history[1].id, "legacy");
   assert.equal(history[1].operations.length, 0);
   assert.equal(history[1].approvedAt, undefined);

@@ -17,15 +17,15 @@ A temporary add-on runs for the current Firefox process. Use a test profile unti
 
 Press **Command+Shift+.** on macOS or **Ctrl+Shift+.** elsewhere to open Contexts. Press **Command+Shift+P** on macOS or **Ctrl+Shift+,** elsewhere to open the command palette. You can also click **Commands** in the Contexts panel. If Firefox still uses **Command+Shift+P** for a private window, assign another key in **Settings**.
 
-Use the command palette to switch contexts, move the active tab, or search by tab title, URL, or note. Matching tabs show a note preview. Commands you choose most often rise to the top. The context picker shows the current window first, followed by recently used contexts. Search all contexts includes saved contexts. Selecting one of their tabs reopens that context and focuses the tab.
+Use the command palette to switch contexts, move the active tab, or choose **Search tabs**. Search finds open tabs across windows by title, URL, context name, or note. Open results appear in order of recent use. Matching tabs show a note preview. Commands you choose most often rise to the top. The context picker shows the current window first, followed by recently used contexts.
 
 Click the close button beside a tab result to close that tab while keeping the search open. For saved contexts, this removes the saved tab without opening the context. Closing a parent keeps its children and attaches them to the nearest remaining ancestor. Removing a saved tab has no undo.
 
-Enable **Settings → General → Search → Include bookmarks in tab search** to search bookmark titles, URLs, and folders alongside tabs. This option is off by default. Firefox asks for bookmark access when you first enable it. In current-context, all-context, or recent tab search, press **Ctrl+B** or click the bookmarks toggle to change the saved preference without clearing your query. This uses the Control key on macOS too. Bookmark results have a **Bookmark** label. Selecting one opens it in a new tab in the current window.
+Use the toggles below the search field to include **Bookmarks**, **Closed contexts**, or **Recently closed tabs**. Each toggle starts off and remembers your choice. You can turn on any combination without clearing your query. Selecting a saved tab reopens its context and focuses the tab. Selecting a recently closed result restores the tab and its navigation history. Firefox supplies up to 50 recently closed tabs.
 
-**Recent tabs** lists previously used tabs across open and saved contexts, newest first. **Undo close branch** restores the latest branch with reopenable pages closed through Context Tree to its original context and position. It recreates tabs from their saved URLs and tree metadata. Firefox navigation history and drafts are outside that restore.
+The default shortcuts in **Search tabs** are **Ctrl+B** for bookmarks, **Ctrl+Shift+1** for closed contexts, and **Ctrl+Shift+2** for recently closed tabs. Use the Control key on macOS too. Change or clear any of them under **Settings → General → Search → Toggle shortcuts**. Firefox asks for permission when you first enable bookmarks. Bookmark search matches titles, URLs, and folders. Selecting a bookmark opens it in a new tab in the current window.
 
-**Search recently closed tabs** filters up to 50 entries from Firefox’s recently closed tab list. Pick a tab to restore its back and forward history. Firefox decides which tabs it retains.
+**Undo close branch** restores the latest branch with reopenable pages closed through Context Tree to its original context and position. It recreates tabs from their saved URLs and tree metadata. Firefox navigation history and drafts are outside that restore.
 
 Right-click a tab and choose **Add note** or **Edit note**. For the active tab, use **Add note to the current tab** in the command palette. Click a tab's note icon to show or hide the note beneath its row. Save an empty note to clear it. Notes stay with tabs when you move them or park and reopen their context.
 
@@ -116,6 +116,8 @@ This mode does not expose page contents, cookies, or passwords, or allow arbitra
 
 Open **Action event log** from the command palette or the link under **Security → Write access** in Settings. This separate page shows approved actions, newest first, with operation summaries, approval and execution times, completed step counts, and errors. It updates as execution progresses. Receipts cover the current request and the latest 50 previous requests. Older receipts may lack approval timestamps or operation summaries; the log shows the details that were retained.
 
+Open **Action analytics** from Settings, the command palette, or the event log. View daily counts and the most used actions over the last 7 or 30 calendar days. Analytics count launches of **Search tabs**, successful context switches and other tab commands, and verified tool steps. Each command or step counts once, including those that affect multiple tabs. Firefox stores daily counts by action type in the local profile. Tracking starts when you install this feature.
+
 Requests expire after ten minutes. Approval starts a fresh ten-minute execution window. Firefox checks the affected context names, open windows, tab order, URLs, parents, notes, folding, pins, labels, and containers before approval and execution. If these values differ, reject the request and propose a fresh batch. Switching the active tab or changing a page title does not invalidate approval.
 
 Firefox permits one execution attempt for each approved batch. Repeating `execute` returns its receipt without running the batch again. Firefox saves the started state before making changes. If execution fails or Firefox restarts, the receipt identifies verified completed steps and warns that the current step may have partially completed. Inspect the contexts before proposing replacement operations. Batches do not provide automatic rollback.
@@ -205,7 +207,7 @@ These methods are available to Context Tree's own Firefox pages.
 | `context.park` | `windowId`, optional `name` to name or rename the context |
 | `context.open` | `contextId` |
 | `context.switch` | Destination `contextId`, optional source `windowId`. Defaults to the last focused Firefox window. |
-| `palette.tabs` | `windowId`, optional `all`, `recent`, and `includeNotes` |
+| `palette.tabs` | `windowId`, optional `all`, `recent`, `includeNotes`, and `includeUnnamed` |
 | `tab.closed.list` | None |
 | `tab.closed.restore` | `sessionId` from `tab.closed.list` |
 | `branch.undo` | None |

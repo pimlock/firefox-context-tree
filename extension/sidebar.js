@@ -33,6 +33,8 @@ let visibleTabs = [];
 let moveTargets = [];
 let requestedMove = [];
 const selection = new Set();
+let selectionAnchor;
+const rangeAdditions = new Set();
 const expandedNotes = new Set();
 const collapsedSearchNotes = new Set();
 let menuAnchor;
@@ -41,7 +43,11 @@ let dropTargetRow;
 
 function setSelectionMode(on) {
   selectionMode = on;
-  if (!on) selection.clear();
+  if (!on) {
+    selection.clear();
+    selectionAnchor = undefined;
+    rangeAdditions.clear();
+  }
   $("select-mode").setAttribute("aria-pressed", String(on));
   $("select-mode").textContent = on ? "Done" : "Select";
   $("selection-actions").hidden = !on;
@@ -59,22 +65,40 @@ function selectionChanged() {
 }
 
 function toggleTab(id) {
+  rangeAdditions.clear();
   if (selection.has(id)) selection.delete(id);
   else selection.add(id);
+  selectionAnchor = [...selection].at(-1);
   renderTree(lastTree);
 }
 
-function markdownLink(tab) {
-  const text = tab.title.replace(/\s+/g, " ").replace(/[\\[\]`*_~<>]/g, match => "\\" + match);
-  const escapes = {" ": "%20", "<": "%3C", ">": "%3E", "\\": "%5C"};
-  const url = tab.url.replace(/[ <>\\]/g, char => escapes[char]).replace(/[\r\n\t]/g, "");
-  return `[${text}](<${url}>)`;
+function selectRange(id) {
+  if (!selectionMode) {
+    setSelectionMode(true);
+    selectionAnchor = lastTree.find(tab => tab.active)?.id;
+  }
+  if (!visibleTabs.includes(selectionAnchor)) {
+    selectionAnchor = id;
+    rangeAdditions.clear();
+  }
+  for (const added of rangeAdditions) selection.delete(added);
+  rangeAdditions.clear();
+  const start = visibleTabs.indexOf(selectionAnchor);
+  const end = visibleTabs.indexOf(id);
+  for (const tabId of visibleTabs.slice(Math.min(start, end), Math.max(start, end) + 1)) {
+    if (!selection.has(tabId)) rangeAdditions.add(tabId);
+    selection.add(tabId);
+  }
+  renderTree(lastTree);
+}
+
+function selectedTabs() {
+  return orderedTabs.filter(tab => selection.has(tab.id));
 }
 
 async function copyTabs(tabs, markdown) {
-  const links = tabs.filter(tab => tab.url);
-  await navigator.clipboard.writeText(links.map(tab => markdown ? markdownLink(tab) : tab.url).join("\n"));
-  $("status").textContent = `Copied ${links.length} ${links.length === 1 ? "link" : "links"}.`;
+  const count = await writeTabLinks(tabs, markdown);
+  $("status").textContent = `Copied ${count} ${count === 1 ? "link" : "links"}.`;
 }
 
 async function closeTabs(tabs, includeDescendants = false) {
@@ -231,18 +255,20 @@ $("select-mode").onclick = () => {
   renderTree(lastTree);
 };
 $("select-visible").onclick = () => {
+  rangeAdditions.clear();
   const allVisible = visibleTabs.every(id => selection.has(id));
   for (const id of visibleTabs) {
     if (allVisible) selection.delete(id);
     else selection.add(id);
   }
+  selectionAnchor = [...selection].at(-1);
   renderTree(lastTree);
 };
 $("copy-selected").onclick = () => action(() =>
-  copyTabs(orderedTabs.filter(tab => selection.has(tab.id)), true));
+  copyTabs(selectedTabs(), true));
 $("close-selected").onclick = () => action(() =>
-  closeTabs(orderedTabs.filter(tab => selection.has(tab.id))));
-$("move-selected").onclick = () => showMoveDialog(orderedTabs.filter(tab => selection.has(tab.id)));
+  closeTabs(selectedTabs()));
+$("move-selected").onclick = () => showMoveDialog(selectedTabs());
 
 function siteIcon(tab) {
   let hostname = "";
@@ -488,11 +514,14 @@ function renderTree(tabs) {
       check.className = "selection-check";
       check.setAttribute("aria-hidden", "true");
       focus.append(check);
-      focus.onclick = () => toggleTab(tab.id);
     } else {
       bindTabDrag(focus, row, tab, byId, firstUnpinned, lastPinned);
-      focus.onclick = () => action(() => call("tab.focus", {tabId: tab.id}));
     }
+    focus.onclick = event => {
+      if (event.shiftKey) selectRange(tab.id);
+      else if (selectionMode) toggleTab(tab.id);
+      else action(() => call("tab.focus", {tabId: tab.id}));
+    };
 
     const title = document.createElement("span");
     title.className = "tab-title";

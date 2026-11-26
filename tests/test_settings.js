@@ -30,16 +30,19 @@ test("shortcut settings show current bindings and delegate editing to Firefox", 
   }));
   const edit = new Element("button");
   const status = new Element("p");
+  const follow = new Element("input");
+  const preferences = {};
   let onVisibilityChange;
   let opened = false;
   let shortcut = "Ctrl+Shift+Period";
   const document = {
     hidden: false,
     querySelectorAll: () => rows,
-    getElementById: id => id === "edit" ? edit : status,
+    getElementById: id => id === "edit" ? edit : id === "follow-moved-tabs" ? follow : status,
     addEventListener: (event, callback) => { if (event === "visibilitychange") onVisibilityChange = callback; },
   };
-  const browser = {commands: {
+  const browser = {storage: {local: {get: async () => preferences, set: async values => Object.assign(preferences, values)},
+    onChanged: {addListener() {}}}, commands: {
     getAll: async () => [{name: "_execute_browser_action", shortcut}, {name: "open-command-palette", shortcut: "Ctrl+Shift+P"}],
     openShortcutSettings: async () => { opened = true; },
   }, runtime: {getPlatformInfo: async () => ({os: "mac"})}};
@@ -48,6 +51,10 @@ test("shortcut settings show current bindings and delegate editing to Firefox", 
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(outputs[0].textContent, "Command+Shift+.");
   assert.equal(outputs[1].textContent, "Command+Shift+P");
+  assert.equal(follow.checked, false);
+  follow.checked = true;
+  await follow.onchange();
+  assert.equal(preferences["followMovedTabs.v1"], true);
   await edit.onclick();
   assert.equal(opened, true);
   shortcut = "";

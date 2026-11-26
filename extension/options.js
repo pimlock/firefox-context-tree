@@ -42,3 +42,34 @@ document.addEventListener("visibilitychange", () => {
   if (!document.hidden) run(refreshShortcut);
 });
 run(refreshShortcut);
+
+const followMoves = $("follow-moved-tabs");
+const followMovesKey = "followMovedTabs.v1";
+const moveSettingsStatus = $("move-settings-status");
+
+async function loadMovePreference() {
+  try {
+    const values = await browser.storage.local.get(followMovesKey);
+    followMoves.checked = values[followMovesKey] === true;
+    followMoves.disabled = false;
+  } catch (error) {
+    moveSettingsStatus.textContent = error.message;
+  }
+}
+
+followMoves.onchange = async () => {
+  followMoves.disabled = true;
+  moveSettingsStatus.textContent = "";
+  try {
+    await browser.storage.local.set({[followMovesKey]: followMoves.checked});
+  } catch (error) {
+    followMoves.checked = !followMoves.checked;
+    moveSettingsStatus.textContent = error.message;
+  } finally {
+    followMoves.disabled = false;
+  }
+};
+browser.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && changes[followMovesKey]) followMoves.checked = changes[followMovesKey].newValue === true;
+});
+void loadMovePreference();

@@ -44,6 +44,7 @@ function harness({enabled = false, granted = false, allow = true, saved = false,
   const messages = [];
   const listeners = new Map();
   const browser = {
+    extension: {getViews: () => []},
     permissions: {
       contains: async () => granted,
       request: async () => { requests++; if (allow) granted = true; return allow; },
@@ -292,4 +293,111 @@ test("search shortcut settings save custom keys, reject duplicates, clear keys, 
   assert.equal(saved.value, "Ctrl+Shift+1");
   await submit();
   assert.equal(h.values["searchShortcuts.v1"].closed, "Control+Shift+2");
+});
+
+test("palette actions use the window's sidebar selection and keep its order", async () => {
+  const h = harness();
+  const selected = [
+    {id: "second", title: "Tab [B]", url: "https://example.com/b"},
+    {id: "first", title: "Tab A", url: "https://example.com/a"},
+  ];
+  h.sandbox.browser.extension.getViews = ({type, windowId}) => {
+    assert.equal(type, "sidebar");
+    assert.equal(windowId, 42);
+    return [{selectedTabs: () => selected}];
+  };
+  let clipboard;
+  h.sandbox.navigator = {clipboard: {writeText: async text => { clipboard = text; }}};
+  vm.runInContext(source("tab-links.js"), h.sandbox);
+  vm.runInContext(source("contexts.js"), h.sandbox);
+  await settle();
+  const run = label => vm.runInContext(`entries.find(entry => entry.label === ${JSON.stringify(label)}).run()`, h.sandbox);
+  await run("Copy selected tabs as Markdown");
+  assert.equal(clipboard, "[Tab \\[B\\]](<https://example.com/b>)\n[Tab A](<https://example.com/a>)");
+  await run("Close selected tabs");
+  assert.deepEqual(structuredClone(h.messages.find(m => m.method === "tab.close").params),
+    {windowId: 42, tabIds: ["second", "first"], includeFoldedBranches: true});
+  vm.runInContext('contexts = [{id: "dest", name: "Destination", windowId: null}]', h.sandbox);
+  await run("Move selected tabs to…");
+  assert.equal(h.get("panel-title").textContent, "Move 2 selected tabs");
+  h.get("move-children").checked = true;
+  await run("Destination");
+  assert.deepEqual(structuredClone(h.messages.find(m => m.method === "tab.move").params),
+    {windowId: 42, contextId: "dest", tabIds: ["second", "first"], includeDescendants: true});
+});
+
+test("closing from the palette with no sidebar uses only the active tab as its root", async () => {
+  const h = harness();
+  const send = h.sandbox.browser.runtime.sendMessage;
+  h.sandbox.browser.runtime.sendMessage = message => message.method === "palette.tabs"
+    ? {ok: true, result: [{tabId: "other"}, {tabId: "current", active: true}]} : send(message);
+  vm.runInContext(source("contexts.js"), h.sandbox);
+  await settle();
+  await vm.runInContext('entries.find(entry => entry.label === "Close current tab").run()', h.sandbox);
+  assert.deepEqual(structuredClone(h.messages.find(m => m.method === "tab.close").params),
+    {windowId: 42, tabIds: ["current"], includeFoldedBranches: true});
+});
+
+test("context picker confirms closing the chosen open context and keeps it in the filtered list", async () => {
+  const h = harness();
+  const send = h.sandbox.browser.runtime.sendMessage;
+  const parks = [];
+  h.sandbox.browser.runtime.sendMessage = async message => {
+    if (message.method === "context.list") return {ok: true, result: [
+      {id: "target", name: "Docs", windowId: 73}, {id: "saved", name: "Saved", windowId: null, tabs: 1},
+    ]};
+    if (message.method === "context.park") {
+      parks.push(structuredClone(message.params));
+      return {ok: true, result: {saved: true, tabs: 2, warning: ""}};
+    }
+    return send(message);
+  };
+  vm.runInContext(source("contexts.js"), h.sandbox);
+  await settle();
+  await vm.runInContext('setMode("contexts")', h.sandbox);
+  assert.equal(h.get("results").children[1].children.length, 2);
+  h.get("search").value = "docs";
+  h.get("search").oninput();
+  const button = h.get("results").children[0].children.at(-1);
+  assert.equal(button.attributes["aria-label"], "Save and close context: Docs");
+  const dialog = h.get("park-dialog");
+  dialog.showModal = () => {};
+  button.onclick({stopPropagation() {}});
+  dialog.returnValue = "cancel";
+  await dialog.onclose();
+  assert.deepEqual(parks, []);
+  button.onclick({stopPropagation() {}});
+  dialog.returnValue = "park";
+  await dialog.onclose();
+  assert.deepEqual(parks, [{windowId: 73, contextId: "target"}]);
+  assert.equal(h.get("search").value, "docs");
+  const [row] = h.get("results").children;
+  assert.equal(row.children.length, 2);
+  assert.equal(row.children[1].textContent, "Saved · 2 tabs");
+});
+
+test("the picker can cancel or confirm permanent deletion of an unloaded empty context", async () => {
+  const h = harness();
+  const send = h.sandbox.browser.runtime.sendMessage;
+  h.sandbox.browser.runtime.sendMessage = message => message.method === "context.list"
+    ? {ok: true, result: [{id: "empty", name: "Empty", windowId: null, tabs: 0}]} : send(message);
+  vm.runInContext(source("contexts.js"), h.sandbox);
+  await settle();
+  await vm.runInContext('setMode("contexts")', h.sandbox);
+  h.get("results").children[0].onclick();
+  const dialog = h.get("park-dialog");
+  dialog.showModal = () => {};
+  h.get("delete-context").onclick();
+  assert.match(h.get("park-title").textContent, /Permanently delete “Empty”/);
+  assert.match(h.get("park-description").textContent, /0 saved tabs/);
+  dialog.returnValue = "cancel";
+  await dialog.onclose();
+  assert.equal(h.messages.some(m => m.method === "context.delete"), false);
+  h.get("delete-context").onclick();
+  dialog.returnValue = "delete";
+  await dialog.onclose();
+  assert.deepEqual(structuredClone(h.messages.find(m => m.method === "context.delete").params),
+    {windowId: 42, contextId: "empty", expectedTabs: 0});
+  assert.equal(h.get("results").children.length, 0);
+  assert.equal(h.get("actions").hidden, true);
 });

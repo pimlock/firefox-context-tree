@@ -18,7 +18,7 @@ For development, load `extension/manifest.json` as a temporary add-on from `abou
 
 Press **Command+Shift+.** on macOS or **Ctrl+Shift+.** elsewhere to open Contexts. Press **Command+Shift+P** on macOS or **Ctrl+Shift+,** elsewhere to open the command palette. You can also click **Commands** in the Contexts panel. If Firefox still uses **Command+Shift+P** for a private window, assign another key in **Settings**.
 
-Use the command palette to switch contexts, move the active tab, or choose **Search tabs**. Search finds open tabs across windows by title, URL, context name, or note. Open results appear in order of recent use. Matching tabs show a note preview. Commands you choose most often rise to the top. The context picker shows the current window first, followed by recently used contexts.
+The command palette can move tabs, close tabs, or copy their links as Markdown. These commands use the sidebar selection in the current window. With no selection, they use the active tab. Choose **Include descendants** when moving a whole branch. Closing a collapsed tab also closes its descendants. Search finds open tabs across windows by title, URL, context name, or note. Open results appear in order of recent use. Matching tabs show a note preview. Commands you choose most often rise to the top. The context picker shows the current window first, followed by recently used contexts. Click **×** beside an open context and confirm **Save and close** to keep its tabs for later. Firefox leaves unsupported pages open. To permanently remove a saved context, select it and choose **Delete permanently…**. The confirmation shows how many saved tabs will be removed.
 
 Click the close button beside a tab result to close that tab while keeping the search open. For saved contexts, this removes the saved tab without opening the context. Closing a parent keeps its children and attaches them to the nearest remaining ancestor. Removing a saved tab has no undo.
 
@@ -32,7 +32,7 @@ Right-click a tab and choose **Add note** or **Edit note**. For the active tab, 
 
 Open **Settings → General** to see both shortcuts. Use **Edit in Firefox** to change or remove them.
 
-Links opened in new tabs appear under their opener when Firefox exposes that relationship. Use the branch arrow to fold the tree. Right-click a row to move the tab or its branch to another named context. Use **Select** to move, close, or copy several tabs. Context Tree transfers the live tabs and opens a parked destination in the background. Drag a tab to the top or bottom edge of another row to place it before or after that branch. Drop in the middle to make it a child. Its children move with it. Closing a collapsed branch closes its parent and all descendants. Right-click any parent and choose **Close branch** to close the entire branch. The sidebar can also save, close and reopen a named context while Firefox is running.
+Links opened in new tabs appear under their opener when Firefox exposes that relationship. Use the branch arrow to fold the tree. Right-click a row to move the tab or its branch to another named context. Use **Select** to move, close, or copy several tabs. Click a tab, then Shift-click another to select both and every visible tab between them. Shift-click again to adjust the range. Outside selection mode, Shift-click starts a range from the active tab. By default, Context Tree moves tabs in the background. Enable **Settings → General → Moving tabs → Switch to the destination after moving tabs** to follow them. If the active tab moves, Firefox shows it. Otherwise, Firefox shows the first selected tab. Drag a tab to the top or bottom edge of another row to place it before or after that branch. Drop in the middle to make it a child. Its children move with it. Closing a collapsed branch closes its parent and all descendants. Right-click any parent and choose **Close branch** to close the entire branch. The sidebar can also save, close and reopen a named context while Firefox is running.
 
 Right-click and choose **Unload tab** to free page memory while keeping the tab in its branch. Select multiple rows to unload them together. Unloaded tabs have a crescent marker and load when you select them. Firefox keeps the active tab loaded.
 
@@ -205,6 +205,7 @@ These methods are available to Context Tree's own Firefox pages.
 | `context.bind` | `windowId`, `name` |
 | `context.save`, `tree.get` | `windowId` |
 | `context.save-preview` | `windowId`. Returns a warning if the save would skip tabs. |
+| `context.delete` | `contextId` and `expectedTabs` (saved tab count). The context must be closed. |
 | `context.park` | `windowId`, optional `name` to name or rename the context |
 | `context.open` | `contextId` |
 | `context.switch` | Destination `contextId`, optional source `windowId`. Defaults to the last focused Firefox window. |

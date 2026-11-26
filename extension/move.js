@@ -36,7 +36,7 @@ async function moveNativeTab(tab, windowId, index) {
   invariant(moved?.id === tab.tabId && moved.windowId === windowId, `Firefox could not move "${tab.title}".`);
 }
 
-async function moveTabs({windowId, contextId, tabIds, includeDescendants = false}) {
+async function moveTabs({windowId, contextId, tabIds, includeDescendants = false}, follow = false) {
   invariant(Array.isArray(tabIds) && tabIds.length && tabIds.every(id => typeof id === "string"),
     "Select at least one tab to move.");
   const items = await contexts();
@@ -49,11 +49,11 @@ async function moveTabs({windowId, contextId, tabIds, includeDescendants = false
   const tree = await windowTree(windowId);
   invariant(tabIds.every(id => tree.some(tab => tab.id === id)), "One of the selected tabs is no longer here.");
   const {transferred, remaining} = partitionTree(tree, tabIds, includeDescendants === true);
-  ensureReopenable(source ? tree : transferred);
+  ensureReopenable(transferred);
 
   const liveDestination = windows.find(win => win.contextId === destination.id);
   const destinationTabs = liveDestination ? await windowTree(liveDestination.id) : destination.tabs;
-  ensureReopenable(destinationTabs);
+  if (!liveDestination) ensureReopenable(destinationTabs);
   const destinationIds = new Set(destinationTabs.map(tab => tab.id));
   invariant(!transferred.some(tab => destinationIds.has(tab.id)),
     "The destination already has one of these tabs. Save both windows before trying again.");
@@ -71,12 +71,16 @@ async function moveTabs({windowId, contextId, tabIds, includeDescendants = false
     await applyTreeLinks(transferred);
     const originalParents = new Map(tree.map(tab => [tab.id, tab.parentId]));
     await applyTreeLinks(remaining.filter(tab => tab.parentId !== originalParents.get(tab.id)));
-    const selected = destinationTree.find(tab => tab.active);
+    const selected = follow ? transferred.find(tab => tab.active) ?? transferred.find(tab => tab.id === tabIds[0])
+      : destinationTree.find(tab => tab.active);
     if (selected) await browser.tabs.update(selected.tabId, {active: true});
 
-    const updated = await capture(destination, targetId);
+    const updated = await capture(destination, targetId, true);
     const next = {...items, [destination.id]: updated.snapshot};
-    if (source) next[source.id] = (await capture(source, windowId)).snapshot;
+    if (source) {
+      const {snapshot} = await capture(source, windowId, true);
+      next[source.id] = snapshot ?? {...source, tabs: [], savedAt: new Date().toISOString()};
+    }
     await browser.storage.local.set({[DATA_KEY]: next});
   } catch (error) {
     try {
@@ -95,6 +99,13 @@ async function moveTabs({windowId, contextId, tabIds, includeDescendants = false
       throw new Error("Firefox could not finish or undo the move. Check both windows before closing them.");
     }
     throw error;
+  }
+  if (follow) {
+    try {
+      await browser.windows.update(targetId, {focused: true});
+    } catch (error) {
+      throw new Error(`Tabs moved to ${destination.name}, but Firefox could not focus its window: ${error.message}`);
+    }
   }
   return {moved: transferred.length, contextId: destination.id, windowId: targetId};
 }

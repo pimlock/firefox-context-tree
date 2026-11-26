@@ -215,6 +215,49 @@ function activate(index) {
   matches[index].run();
 }
 
+function confirmContextClose(context) {
+  if (busy) return;
+  const deleting = context.windowId === null;
+  const dialog = $("park-dialog");
+  $("park-title").textContent = deleting ? `Permanently delete “${context.name}”?` : `Close “${context.name}”?`;
+  $("park-description").textContent = deleting
+    ? `This removes the context and its ${context.tabs} saved ${context.tabs === 1 ? "tab" : "tabs"}. You cannot undo this.`
+    : "Save any in-page drafts first. You can reopen the saved tabs from Contexts.";
+  const confirm = $("park-confirm");
+  confirm.value = deleting ? "delete" : "park";
+  confirm.textContent = deleting ? "Delete permanently" : "Save and close";
+  dialog.returnValue = "";
+  dialog.onclose = async () => {
+    if (dialog.returnValue !== confirm.value) return;
+    busy = true;
+    try {
+      if (deleting) {
+        await call("context.delete", {contextId: context.id, expectedTabs: context.tabs});
+        contexts = contexts.filter(item => item.id !== context.id);
+        entries = contextEntries();
+        render();
+        status.textContent = `Deleted “${context.name}”.`;
+        return;
+      }
+      const result = await call("context.park", {windowId: context.windowId, contextId: context.id});
+      if (result.saved) {
+        context.windowId = null;
+        context.tabs = result.tabs;
+        $("replace").hidden = !contexts.some(item => item.windowId === windowId);
+        entries = contextEntries();
+        render();
+      }
+      status.textContent = result.warning || `Saved and closed “${context.name}”.`;
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      busy = false;
+      search.focus();
+    }
+  };
+  dialog.showModal();
+}
+
 async function closeResult(index) {
   const entry = matches[index];
   if (!entry?.tab || busy) return;
@@ -257,7 +300,7 @@ function render() {
     return terms.every(term => text.includes(term));
   });
   const now = Date.now();
-  results.replaceChildren(...matches.map(({label, detail, note, tab, bookmark, closed, location, url}, index) => {
+  results.replaceChildren(...matches.map(({label, detail, note, tab, context, bookmark, closed, location, url}, index) => {
     const row = document.createElement("li");
     row.className = "context-option";
     row.id = `result-${index}`;
@@ -303,17 +346,18 @@ function render() {
       preview.title = note;
       row.append(preview);
     }
-    if (tab) {
+    if (tab || (context && context.windowId !== null)) {
       row.classList.add("has-close");
       const close = document.createElement("button");
       close.type = "button";
       close.className = "close-tab";
       close.textContent = "×";
-      close.title = tab.windowId === null ? "Remove tab from saved context" : "Close tab";
+      close.title = context ? "Save and close context" : tab.windowId === null ? "Remove tab from saved context" : "Close tab";
       close.setAttribute("aria-label", `${close.title}: ${label}`);
       close.onclick = event => {
         event.stopPropagation();
-        void closeResult(index);
+        if (context) confirmContextClose(context);
+        else void closeResult(index);
       };
       row.append(close);
     }
@@ -339,6 +383,12 @@ function contextDetails(context) {
   return `Saved · ${context.tabs} ${context.tabs === 1 ? "tab" : "tabs"}`;
 }
 
+function contextEntries() {
+  return contexts.map(context => ({
+    label: context.name, detail: contextDetails(context), context, run: () => pickContext(context),
+  }));
+}
+
 async function showNoteEditor(revision) {
   status.textContent = "Loading tab note…";
   const tab = (await call("palette.tabs")).find(item => item.active);
@@ -357,10 +407,20 @@ async function showNoteEditor(revision) {
   noteInput.focus();
 }
 
-function commandEntries() {
+async function actionTabs(selected) {
+  if (selected.length) return selected;
+  const tab = (await call("palette.tabs")).find(item => item.active);
+  if (!tab) throw new Error("No active tab in this window.");
+  return [{id: tab.tabId, title: tab.title, url: tab.url}];
+}
+
+function commandEntries(selected = []) {
+  const target = selected.length ? (selected.length === 1 ? "selected tab" : "selected tabs") : "current tab";
   const commands = [
     ["contexts", "Switch contexts", "Choose an open or saved context"],
-    ["move", "Move current tab to…", "Send the active tab to another context"],
+    ["move", `Move ${target} to…`, "Choose a destination context"],
+    ["copy-markdown", `Copy ${target} as Markdown`, "Copy links in tree order"],
+    ["close", `Close ${target}`, "Also close descendants of collapsed tabs"],
     ["note", "Add note to the current tab", "Write or edit the active tab’s note"],
     ["search-tabs", "Search tabs", "Find tabs across windows"],
     ["undo", "Undo close branch", "Restore the most recently closed branch"],
@@ -380,6 +440,16 @@ function commandEntries() {
     run: () => {
       commandUsage[id] = {count: (commandUsage[id]?.count ?? 0) + 1, lastUsedAt: Date.now()};
       void call("palette.command-used", {commandId: id}).catch(() => {});
+      if (id === "move") return setMode(id, selected);
+      if (id === "copy-markdown") return finish(async () => {
+        const tabs = await actionTabs(selected);
+        if (!tabs.some(tab => tab.url)) throw new Error("No links to copy.");
+        await writeTabLinks(tabs, true);
+      });
+      if (id === "close") return finish(async () => {
+        const tabs = await actionTabs(selected);
+        await call("tab.close", {tabIds: tabs.map(tab => tab.id), includeFoldedBranches: true});
+      });
       if (id === "undo") return finish(() => call("branch.undo"));
       if (id === "approve-action") return finish(() => browser.tabs.create({url: browser.runtime.getURL("options.html#action-heading")}));
       if (id === "action-event-log") return finish(() => browser.tabs.create({url: browser.runtime.getURL("events.html")}));
@@ -390,13 +460,17 @@ function commandEntries() {
   }));
 }
 
-async function setMode(next) {
+async function setMode(next, selected = []) {
   if (busy) return;
   const revision = ++viewRevision;
   mode = next;
   updateSearchToggles();
   search.value = "";
-  const [title, prompt] = views[next];
+  const [defaultTitle, prompt] = views[next];
+  const title = next === "move" && selected.length
+    ? `Move ${selected.length} selected ${selected.length === 1 ? "tab" : "tabs"}` : defaultTitle;
+  $("move-options").hidden = next !== "move";
+  $("move-children").checked = false;
   $("panel-title").textContent = title;
   results.setAttribute("aria-label", title);
   search.placeholder = prompt;
@@ -413,19 +487,16 @@ async function setMode(next) {
   let items;
   try {
     if (next === "commands") {
-      items = commandEntries();
+      const [sidebar] = browser.extension.getViews({type: "sidebar", windowId});
+      const selectedTabs = sidebar?.selectedTabs?.() ?? [];
+      items = commandEntries(Array.from(selectedTabs, ({id, title, url}) => ({id, title, url})));
     } else if (next === "contexts") {
-      items = contexts.map(context => ({
-        label: context.name, detail: contextDetails(context), run: () => pickContext(context),
-      }));
+      items = contextEntries();
     } else if (next === "move") {
-      status.textContent = "Finding the active tab…";
-      const tabs = await call("palette.tabs");
-      const tab = tabs.find(item => item.active);
-      if (!tab) throw new Error("No active tab in this window.");
+      const tabIds = (await actionTabs(selected)).map(tab => tab.id);
       items = contexts.filter(context => context.windowId !== windowId).map(context => ({
         label: context.name, detail: contextDetails(context),
-        run: () => finish(() => call("tab.move", {contextId: context.id, tabIds: [tab.tabId]})),
+        run: () => finish(() => call("tab.move", {contextId: context.id, tabIds, includeDescendants: $("move-children").checked})),
       }));
     } else if (next === "note") {
       await showNoteEditor(revision);
@@ -494,6 +565,7 @@ noteForm.onkeydown = event => {
 };
 
 $("open").onclick = () => { if (chosen) openContext(chosen); };
+$("delete-context").onclick = () => { if (chosen) confirmContextClose(chosen); };
 $("replace").onclick = () => { if (chosen) openContext(chosen, true); };
 $("commands").onclick = () => setMode(mode === "commands" ? "contexts" : "commands");
 $("settings").onclick = () => finish(() => browser.runtime.openOptionsPage());

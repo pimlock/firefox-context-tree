@@ -45,6 +45,7 @@
   },
   "sidebar_action": {
     "default_title": "Context Tree",
+    "default_icon": "contexts.svg",
     "default_panel": "sidebar.html"
   },
   "browser_action": {

@@ -6,6 +6,7 @@
   <title>Contexts</title>
   <link rel="stylesheet" href="contexts.css">
   <link rel="stylesheet" href="tab-age.css">
+  <script src="tab-links.js" defer></script>
   <script src="tab-age.js" defer></script>
   <script src="search-preferences.js" defer></script>
   <script src="contexts.js" defer></script>
@@ -23,6 +24,7 @@
       <input id="search" type="search" role="combobox" aria-label="Search contexts"
         aria-controls="results" aria-expanded="false" aria-autocomplete="list" placeholder="Search contexts" autofocus>
     </div>
+    <label id="move-options" hidden><input id="move-children" type="checkbox"> Include descendants</label>
     <div id="search-sources" role="group" aria-label="Include in tab search" hidden>
       <button id="toggle-bookmarks" type="button" aria-pressed="false">Bookmarks <kbd id="key-bookmarks" aria-hidden="true" hidden></kbd></button>
       <button id="toggle-saved" type="button" aria-pressed="false">Closed contexts <kbd id="key-saved" aria-hidden="true" hidden></kbd></button>
@@ -30,8 +32,17 @@
     </div>
   </header>
   <ul id="results" role="listbox" aria-label="Contexts" hidden></ul>
+  <dialog id="park-dialog" aria-labelledby="park-title">
+    <h2 id="park-title"></h2>
+    <p id="park-description"></p>
+    <form method="dialog">
+      <button value="cancel" autofocus>Cancel</button>
+      <button id="park-confirm" value="park">Save and close</button>
+    </form>
+  </dialog>
   <div id="actions" hidden>
     <button id="open" type="button">Open separately</button>
+    <button id="delete-context" type="button">Delete permanently…</button>
     <button id="replace" type="button" title="Save and close the current context. Save in-page drafts first.">Save &amp; replace</button>
   </div>
   <form id="note-form" hidden>

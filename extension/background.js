@@ -54,12 +54,11 @@ async function rememberPaletteCommand(id) {
 }
 
 async function openWindows() {
-  const windows = await browser.windows.getAll({windowTypes: ["normal"]});
-  return Promise.all(windows.filter(win => !win.incognito).map(async win => ({
-    id: win.id,
-    focused: win.focused,
-    contextId: (await browser.sessions.getWindowValue(win.id, WINDOW_KEY)) ?? null,
-  })));
+  const [windows, items] = await Promise.all([browser.windows.getAll({windowTypes: ["normal"]}), contexts()]);
+  return Promise.all(windows.filter(win => !win.incognito).map(async win => {
+    const id = await browser.sessions.getWindowValue(win.id, WINDOW_KEY);
+    return {id: win.id, focused: win.focused, contextId: id && Object.hasOwn(items, id) ? id : null};
+  }));
 }
 
 function tabMetadata({id, parentId, folded, label, openedAt, lastUsedAt, note}) {
@@ -529,6 +528,16 @@ async function dispatch({v, method, params = {}} = {}) {
     }
     case "context.import":
       return await importContext(params);
+    case "context.delete": {
+      const [items, windows, usage] = await Promise.all([contexts(), openWindows(), usageFor(CONTEXT_USAGE_KEY)]);
+      const context = contextById(items, params.contextId);
+      invariant(!windows.some(win => win.contextId === context.id), "Save and close the context before deleting it.");
+      invariant(context.tabs.length === params.expectedTabs, "The saved tab count changed. Reopen Contexts to review it.");
+      delete items[context.id];
+      delete usage[context.id];
+      await browser.storage.local.set({[DATA_KEY]: items, [CONTEXT_USAGE_KEY]: usage});
+      return {id: context.id};
+    }
     case "context.save-preview": {
       const tree = await windowTree(params.windowId);
       const skipped = tree.filter(tab => !canReopen(tab.url));
@@ -553,6 +562,9 @@ async function dispatch({v, method, params = {}} = {}) {
       const windows = await openWindows();
       const win = windows.find(item => item.id === params.windowId);
       invariant(win, "Window not found.");
+      if (params.contextId !== undefined) {
+        invariant(win.contextId === params.contextId, "This window no longer belongs to the selected context.");
+      }
       if (params.name === undefined) boundWindow(windows, win.id);
       const context = params.name === undefined
         ? contextById(items, win.contextId)
@@ -604,8 +616,10 @@ async function dispatch({v, method, params = {}} = {}) {
       return await closeTabs(params);
     case "tab.unload":
       return await unloadTabs(params);
-    case "tab.move":
-      return await moveTabs(params);
+    case "tab.move": {
+      const preferences = await browser.storage.local.get("followMovedTabs.v1");
+      return await moveTabs(params, preferences["followMovedTabs.v1"] === true);
+    }
     case "tab.focus": {
       const node = (await windowTree(params.windowId)).find(tab => tab.id === params.tabId);
       invariant(node, "Tab no longer exists.");

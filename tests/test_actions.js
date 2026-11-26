@@ -207,6 +207,70 @@ for (const live of [["source"], ["destination"], ["source", "destination"]]) {
   });
 }
 
+for (const live of [["source"], ["source", "destination"]]) {
+  test(`moving a web tab leaves debugging tabs open with live contexts ${live.join(", ")}`, async () => {
+    const h = harness({live, sourceTabs: [
+      tab("debug", null, {url: "about:debugging#/runtime/this-firefox", active: true}),
+      tab("parent", "debug", {note: "Keep me"}),
+      tab("child", "parent"),
+    ]});
+    const sourceWindow = [...h.windows.values()].find(win => win.contextId === "source");
+    const debug = [...h.tabs.values()].find(tab => tab.metadata?.id === "debug");
+    const parent = [...h.tabs.values()].find(tab => tab.metadata?.id === "parent");
+    const result = await vm.runInContext(`moveTabs({windowId: ${sourceWindow.id}, contextId: "destination", tabIds: ["parent"]})`, h.sandbox);
+    assert.equal(result.moved, 1);
+    assert.equal(h.tabs.get(parent.id).windowId, result.windowId);
+    assert.equal(h.tabs.get(parent.id).metadata.parentId, null);
+    assert.equal(h.tabs.get(parent.id).metadata.note, "Keep me");
+    assert.equal(h.tabs.get(debug.id).windowId, sourceWindow.id);
+    assert.equal(h.tabs.get(debug.id).active, true);
+    const child = [...h.tabs.values()].find(tab => tab.metadata?.id === "child");
+    assert.equal(child.metadata.parentId, "debug");
+    assert.deepEqual(h.storage["contexts.v1"].source.tabs.map(tab => [tab.id, tab.parentId, tab.active]), [["child", null, true]]);
+    assert.deepEqual(h.storage["contexts.v1"].destination.tabs.map(tab => tab.id), ["docs", "parent"]);
+  });
+}
+
+test("moving the last web tab keeps an empty saved source when only debugging remains", async () => {
+  const h = harness({live: ["source"], sourceTabs: [
+    tab("debug", null, {url: "about:debugging", active: true}), tab("parent"),
+  ]});
+  const sourceWindow = [...h.windows.values()].find(win => win.contextId === "source");
+  await vm.runInContext(`moveTabs({windowId: ${sourceWindow.id}, contextId: "destination", tabIds: ["parent"]})`, h.sandbox);
+  assert.deepEqual(h.storage["contexts.v1"].source.tabs, []);
+  assert.equal(h.storage["contexts.v1"].source.name, "Hosting and previews");
+  const remaining = [...h.tabs.values()].filter(tab => tab.windowId === sourceWindow.id);
+  assert.equal(remaining.length, 1);
+  assert.equal(remaining[0].url, "about:debugging");
+});
+
+test("moving into a live context skips its debugging page in the saved snapshot", async () => {
+  const h = harness({live: ["source", "destination"], destinationTabs: [
+    tab("debug", null, {url: "about:debugging", active: true}), tab("docs", "debug"),
+  ]});
+  const sourceWindow = [...h.windows.values()].find(win => win.contextId === "source");
+  const debug = [...h.tabs.values()].find(tab => tab.metadata?.id === "debug");
+  const result = await vm.runInContext(`moveTabs({windowId: ${sourceWindow.id}, contextId: "destination", tabIds: ["parent"], includeDescendants: true})`, h.sandbox);
+  assert.equal(result.moved, 2);
+  assert.equal(h.tabs.get(debug.id).windowId, result.windowId);
+  assert.equal(h.tabs.get(debug.id).active, true);
+  assert.deepEqual(h.storage["contexts.v1"].destination.tabs.map(tab => [tab.id, tab.parentId]),
+    [["docs", null], ["parent", null], ["child", "parent"]]);
+  const docs = [...h.tabs.values()].find(tab => tab.metadata?.id === "docs");
+  assert.equal(docs.metadata.parentId, "debug");
+});
+
+test("selecting a debugging tab still rejects the move before opening a destination", async () => {
+  const h = harness({live: ["source"], sourceTabs: [tab("debug", null, {url: "about:debugging"})]});
+  const sourceWindow = [...h.windows.values()][0];
+  const before = structuredClone(h.storage["contexts.v1"]);
+  await assert.rejects(vm.runInContext(`moveTabs({windowId: ${sourceWindow.id}, contextId: "destination", tabIds: ["debug"]})`, h.sandbox),
+    /Firefox cannot reopen/);
+  assert.equal(h.windows.size, 1);
+  assert.equal(h.tabs.size, 1);
+  assert.deepEqual(h.storage["contexts.v1"], before);
+});
+
 test("moving live tabs into an empty parked destination preserves tabs and removes temporary placeholders", async () => {
   const h = harness({live: ["source"], destinationTabs: []});
   const id = await h.prepare(moveAll);
@@ -897,4 +961,42 @@ test("search can close a context that was parked after the search results loaded
   assert.equal(result.closed, 1);
   assert.deepEqual(h.storage["contexts.v1"].source.tabs.map(t => [t.id, t.parentId]), [["child", null]]);
   assert.equal(h.windows.size, 0);
+});
+
+for (const {follow, parked, active, expected} of [
+  {parked: false, active: "child", expected: "docs"},
+  {follow: true, parked: false, active: "child", expected: "child"},
+  {follow: true, parked: true, active: "other", expected: "parent"},
+]) {
+  test(`interactive move follows preference ${follow ?? "unset"} with active tab ${active}`, async () => {
+    const h = harness({live: parked ? ["source"] : ["source", "destination"],
+      sourceTabs: ["parent", "child", "other"].map(id => tab(id, null, {active: id === active})),
+      destinationTabs: [tab("docs", null, {active: true})]});
+    if (follow !== undefined) h.storage["followMovedTabs.v1"] = follow;
+    const focused = [];
+    h.sandbox.browser.windows.update = async (id, options) => { if (options.focused) focused.push(id); };
+    const source = [...h.windows.values()].find(win => win.contextId === "source");
+    h.sandbox.params = {windowId: source.id, contextId: "destination", tabIds: ["parent", "child"]};
+    const result = await vm.runInContext('dispatch({v: 1, method: "tab.move", params})', h.sandbox);
+    assert.equal(result.moved, 2);
+    assert.deepEqual(focused, follow ? [result.windowId] : []);
+    assert.equal(h.storage["contexts.v1"].destination.tabs.find(tab => tab.active).id, expected);
+  });
+}
+
+test("permanent deletion checks the saved count and open windows and forgets empty contexts", async () => {
+  const h = harness({live: ["source"], destinationTabs: []});
+  h.storage["contextUsage.v1"] = {source: 10, destination: 20};
+  const remove = (contextId, expectedTabs) => {
+    h.sandbox.params = {contextId, expectedTabs};
+    return vm.runInContext('dispatch({v: 1, method: "context.delete", params})', h.sandbox);
+  };
+  await assert.rejects(remove("source", 2), /Save and close/);
+  await assert.rejects(remove("destination", 1), /count changed/);
+  await remove("destination", 0);
+  assert.deepEqual(Object.keys(h.storage["contexts.v1"]), ["source"]);
+  assert.deepEqual(h.storage["contextUsage.v1"], {source: 10});
+  h.windows.set(99, {id: 99, contextId: "destination"});
+  const restored = await vm.runInContext("openWindows()", h.sandbox);
+  assert.equal(restored.find(win => win.id === 99).contextId, null);
 });

@@ -2,16 +2,17 @@
 
 A standalone Firefox extension for tree tabs and named windows. The sidebar and a macOS command-line client use the same versioned API.
 
-## Try it in a test profile
+## Install
 
-1. Create a separate Firefox profile at `about:profiles` and launch it.
-2. Open `about:debugging#/runtime/this-firefox` in that profile.
-3. Click **Load Temporary Add-on**. Select `extension/manifest.json`.
-4. Close the debugging tab. Open **Context Tree** from Firefox’s sidebar menu.
-5. Enter a name for the current window and click **Save**. Do the same for a second window.
-6. Click **Contexts** in the sidebar or use the **Contexts** icon in the Firefox toolbar. Type to filter contexts by name. Select an open context to focus its window. Select a saved context to show **Open separately** and **Save & replace**. **Save & replace** saves and closes your current named context while opening the selected one.
+Context Tree is signed by addons.mozilla.org as an unlisted (self-distributed) add-on.
 
-A temporary add-on runs for the current Firefox process. Use a test profile until the extension has a signed build and a tested migration. The extension has its own storage. Importing a window adds a parked context to that storage.
+1. Build a signed package with `WEB_EXT_API_KEY=… WEB_EXT_API_SECRET=… scripts/sign.sh`. Get the credentials at <https://addons.mozilla.org/developers/addon/api/key/>. Bump `version` in `extension/manifest.json` before each new build. The signed `.xpi` is written to `dist/`.
+2. In Firefox, open `about:addons`, click the gear menu, choose **Install Add-on From File…**, and select the `.xpi`. Alternatively, drag the file onto a Firefox window.
+3. Open **Context Tree** from Firefox’s sidebar menu.
+4. Enter a name for the current window and click **Save**. Do the same for a second window.
+5. Click **Contexts** in the sidebar or use the **Contexts** icon in the Firefox toolbar. Type to filter contexts by name. Select an open context to focus its window. Select a saved context to show **Open separately** and **Save & replace**. **Save & replace** saves and closes your current named context while opening the selected one.
+
+For development, load `extension/manifest.json` as a temporary add-on from `about:debugging#/runtime/this-firefox`. The add-on ID is `context-tree@pimlock.github.io`, and its storage belongs to the Firefox profile.
 
 **Save** saves the tabs under the name you entered and leaves the window open. Edit the name and save again to rename the context. **Save and close** saves the name and tabs, then parks the window. Reopen it from the **Contexts** panel. If Firefox cannot reopen a page, Context Tree saves the other tabs and shows a warning. **Save and close** and **Save & replace** leave skipped tabs open in the source window. If every tab is unsupported, Context Tree keeps the previous saved copy.
 

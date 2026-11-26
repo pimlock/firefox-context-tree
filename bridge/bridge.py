@@ -18,7 +18,7 @@ import tempfile
 import threading
 import time
 
-EXTENSION = "context-tree@local.invalid"
+EXTENSION = "context-tree@pimlock.github.io"
 HOST = "context_tree"
 ROOT = Path.home() / ".context-tree"
 SOCKET = Path(os.environ.get("CONTEXT_TREE_SOCKET", ROOT / "api.sock"))

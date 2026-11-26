@@ -2,11 +2,21 @@
   "manifest_version": 2,
   "name": "Context Tree",
   "version": "0.2.0",
-  "description": "Named browser contexts, tree tabs, and a local API.",
+  "description": "Name windows as contexts, park and reopen them, and organize tabs in a tree with notes, a command palette, and a local CLI.",
+  "author": "Piotr Mlocek",
+  "icons": {
+    "48": "icon.svg",
+    "96": "icon.svg"
+  },
   "browser_specific_settings": {
     "gecko": {
-      "id": "context-tree@local.invalid",
-      "strict_min_version": "140.0"
+      "id": "context-tree@pimlock.github.io",
+      "strict_min_version": "140.0",
+      "data_collection_permissions": {
+        "required": [
+          "none"
+        ]
+      }
     }
   },
   "permissions": [
@@ -18,7 +28,9 @@
     "contextualIdentities",
     "clipboardWrite"
   ],
-  "optional_permissions": ["bookmarks"],
+  "optional_permissions": [
+    "bookmarks"
+  ],
   "incognito": "not_allowed",
   "background": {
     "scripts": [

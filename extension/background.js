@@ -144,7 +144,10 @@ function contextById(items, id) {
 // Returns {items, context, windowId, tabs}; windowId is null exactly when the context is parked.
 // persist = false reads the window without writing repaired tab metadata.
 async function contextTabTree({contextId, windowId}, persist = true) {
-  if (!contextId) return {items: null, context: null, windowId, tabs: await windowTree(windowId, false, persist)};
+  if (!contextId) {
+    invariant(Number.isInteger(windowId), "Expected a context ID or a window ID.");
+    return {items: null, context: null, windowId, tabs: await windowTree(windowId, false, persist)};
+  }
   const items = await contexts();
   const context = contextById(items, contextId);
   const live = (await openWindows()).find(win => win.contextId === context.id);

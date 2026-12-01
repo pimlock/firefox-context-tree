@@ -599,7 +599,9 @@ search.onkeydown = event => {
     clearChoice();
     const step = event.key === "PageDown" ? 5 : -5;
     highlight(Math.max(0, Math.min(matches.length - 1, active + step)));
-  } else if (event.key === "Delete" && event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey) {
+  } else if (event.key === "Delete" && event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey &&
+    search.selectionStart === search.selectionEnd) {
+    // With selected text, leave Shift+Delete to the field (Cut on Windows).
     if (closeHighlighted()) event.preventDefault();
   } else if (event.key === "Enter" && matches.length) {
     event.preventDefault();

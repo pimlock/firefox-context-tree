@@ -122,7 +122,7 @@ Regression test: `tests/test_review_bridge.py`, `test_non_json_numbers_never_rea
 | --- | --- | --- | --- | --- |
 | D1 | Low | `bridge.py` `UnixServer` | The server handles one connection at a time, and the 30-second timeout applies to each receive. A slow or idle local client can block other clients. | Add a total per-connection deadline, or use `ThreadingMixIn` with a lock around `send_native`. Threads would otherwise interleave frames on stdout. |
 | D2 | Info | `bridge.py` `serve` | Peers are not verified with `LOCAL_PEERCRED` or `SO_PEERCRED`. Access relies on the 0700 directory and 0600 socket. | Check the peer UID in `RequestHandler.setup`. |
-| D3 | Info | `bridge.py` `receive_native` | An oversized or malformed message from Firefox ends the host instead of being skipped. Socket clients cannot currently trigger this, because Firefox caps its replies. | Drain the oversized frame and continue. |
+| D3 | Info | `bridge.py` `receive_native` | An oversized or malformed message from Firefox ends the host instead of being skipped. Socket clients cannot currently trigger this, because Firefox caps its replies. | **Fixed by the Python tooling work:** `receive_native` drains the oversized frame, and the host loop continues. |
 | D4 | Info | `action-access.js` `resolve` | An unpaired client can learn whether a context name exists from the error text. Names must be guessed. | Use one error for "not found" and "unsupported" before approval. |
 | D5 | Info | `action-access.js` `prepareAction` | Only one pending request is allowed, so any local client can hold the slot for 10 minutes. This is by design. | Per-client queues, or a Settings button to clear the request. Reject already exists. |
 | D6 | Info | `review-access.js` `reviewUrl` | Path segments can hold secrets, such as magic links or share IDs. Only credentials, query strings, and fragments are stripped, as documented. | Optionally strip paths for selected hosts, or return origin only. |
@@ -139,5 +139,7 @@ Regression test: `tests/test_review_bridge.py`, `test_non_json_numbers_never_rea
 node --test tests/*.js                                                    → 86 passed, 0 failed
 PYTHONPATH=bridge uv run --with lz4==4.4.5 python -m unittest discover -s tests → 12 tests OK
 ```
+
+These counts were taken on the security branch. After integration, `scripts/test.sh` runs 190+ JS tests and 45 Python tests.
 
 Each regression test failed before its fix and passes with it.

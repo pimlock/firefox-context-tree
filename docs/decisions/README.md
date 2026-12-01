@@ -26,7 +26,15 @@ The agents worked in separate worktrees, and the orchestrator merged their branc
 2. **Deferred `bridge.py` reformat done.** After the security merge, the ruff exclusions for `bridge.py` were removed and the file was formatted (python-tooling decision 3).
 3. **Python lint and types run in `scripts/test.sh` and CI.** A new `pylint` check runs `ruff check`, `ruff format --check` and `mypy`. The Python test command now uses the `pyproject.toml` dev group instead of `--with lz4`.
 4. **Two web-ext versions left as they are.** `scripts/sign.sh` is pinned to web-ext 8.10.0 (security) and lint uses 10.8.0 (testing). They were not unified, because a signing change across major versions can't be verified without AMO credentials. **Your call.**
-5. **Second wave.** After the merge, a reviewer agent checked the merged branch for cross-stream regressions. A follow-up implemented the per-tab session-data owner and cache, which both the architecture and UI streams had deferred (ADR 0007, if merged).
+5. **Second wave.** After the merge, a reviewer agent checked the merged branch for cross-stream regressions. A follow-up implemented the per-tab session-data owner and cache, which both the architecture and UI streams had deferred ([ADR 0007](../adr/), branch `t3/cee29603`, merged).
+
+6. **Review fixes applied by the orchestrator** (after the reviewer agent ran):
+   - **Critical:** `sidebar.js` passed `openerTabId` in the `tabs.onUpdated` filter. Firefox rejects that name, so the sidebar never rendered and never registered the listener. The property is removed, the first render is requested before `addListener`, and a try/catch falls back to an unfiltered listener. A regression test validates the filter names, loads scripts in `sidebar.html` order and checks the first render. It failed before the fix.
+   - `contextTabTree` rejects calls with neither a context ID nor a window ID.
+   - Shift+Delete in the palette leaves the field alone when it has selected text.
+   - README keyboard table corrected. `scripts/test.sh` uses `uv run --locked`. The report pins mermaid 11.4.1 with `securityLevel: "strict"`.
+   - Stale statements in the decision docs, the security review and ADRs 0001 and 0003 corrected.
+   - Not done: CI job for Python 3.10; reconciling `TreeNav.canPlace` with `tab-tree.js` (noted in ADR 0001); moving the older `test_actions.js` slice-based tests to captured listeners (noted in ADR 0003).
 
 ## Open questions that need you
 

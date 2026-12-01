@@ -67,7 +67,7 @@ In Firefox the gap is wider than these numbers show. The old path also discarded
 ## 4. Fewer and better-batched refreshes
 
 **Decision (implemented).**
-- `tabs.onUpdated` is registered with a filter, `{windowId, properties: [title, url, favIconUrl, pinned, discarded, hidden, openerTabId]}`. Loading-status, audio, attention, and sharing changes, and events from other windows, no longer trigger a refresh.
+- `tabs.onUpdated` is registered with a filter, `{windowId, properties: [title, url, favIconUrl, pinned, discarded, hidden]}`. (`openerTabId` was removed during integration: it is not a valid `tabs.UpdatePropertyName`, and Firefox threw on it, which left the sidebar blank. Opener links arrive with `onCreated`.) Loading-status, audio, attention, and sharing changes, and events from other windows, no longer trigger a refresh.
 - `tabs.onCreated`, `onActivated`, and `onMoved` ignore other windows. `onRemoved`, `onAttached`, `onDetached`, `windows.onRemoved`, and `storage.onChanged` keep refreshing unconditionally, because they can change context names or move targets.
 - The 80 ms trailing debounce now has a 300 ms maximum wait. During a continuous burst, such as reopening a 500-tab context, the sidebar updates at least ~3 times per second instead of staying stale until the burst ends.
 
@@ -98,7 +98,7 @@ In Firefox the gap is wider than these numbers show. The old path also discarded
 **Decision (implemented).** The existing combobox/listbox with `aria-activedescendant` was already correct and is kept. Changes:
 - Results render in batches of 100. More are appended when the highlight comes within 5 of the end or the list is scrolled near the bottom. Every option has `aria-setsize`/`aria-posinset` for the full match count. Search with bookmarks enabled can have thousands of matches, and the old code rebuilt every one of them on every keystroke.
 - The lowercase search text is cached per entry (`entry.haystack`).
-- The × buttons inside options leave the Tab order (`tabindex="-1"`). An option is presentational to assistive technology, and Tab used to walk through every result's ×. **Shift+Delete** closes the highlighted result instead. This follows Firefox's address bar, which removes the highlighted suggestion with Shift+Delete. The option has `aria-keyshortcuts`, and the footer shows a "⇧ Del Close" hint when any result can be closed.
+- The × buttons inside options leave the Tab order (`tabindex="-1"`). An option is presentational to assistive technology, and Tab used to walk through every result's ×. **Shift+Delete** closes the highlighted result instead. This follows Firefox's address bar, which removes the highlighted suggestion with Shift+Delete. When the search field has selected text, Shift+Delete stays with the field (Cut on Windows); this guard was added during integration. The option has `aria-keyshortcuts`, and the footer shows a "⇧ Del Close" hint when any result can be closed.
 - PageUp/PageDown move by five options. Home and End stay with the text field, per APG combobox guidance.
 
 **Alternatives.** (a) Hard cap at N results with "type to narrow". Rejected because it hides matches. (b) Shift+Backspace as on macOS Firefox. Rejected because users often still hold Shift while correcting a capital letter, and closing a live tab has no confirmation.

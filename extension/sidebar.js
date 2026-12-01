@@ -957,10 +957,14 @@ browser.tabs.onActivated.addListener(info => { if (info.windowId === windowId) s
 browser.tabs.onMoved.addListener((tabId, info) => { if (info.windowId === windowId) scheduleRender(); });
 browser.windows.getCurrent().then(win => {
   windowId = win.id;
-  // Only properties the tree displays. Loading status, audio, and attention changes are ignored.
-  browser.tabs.onUpdated.addListener(scheduleRender, {
-    windowId,
-    properties: ["title", "url", "favIconUrl", "pinned", "discarded", "hidden", "openerTabId"],
-  });
   scheduleRender();
+  // Only properties the tree displays. Loading status, audio, and attention changes are ignored.
+  // Firefox rejects unknown property names, so keep this list to tabs.UpdatePropertyName values.
+  const filter = {windowId, properties: ["title", "url", "favIconUrl", "pinned", "discarded", "hidden"]};
+  try {
+    browser.tabs.onUpdated.addListener(scheduleRender, filter);
+  } catch (error) {
+    console.error("Context Tree: falling back to an unfiltered tabs.onUpdated listener", error);
+    browser.tabs.onUpdated.addListener((tabId, change, tab) => { if (tab.windowId === windowId) scheduleRender(); });
+  }
 });

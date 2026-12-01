@@ -65,7 +65,7 @@ The JavaScript suite grows from 83 to 147 tests and runs in about 0.2 s. Spot mu
 
 ## 5. One entry point: `scripts/test.sh`
 
-**Decision.** `scripts/test.sh` runs `js`, `python` and `lint` in order. Name checks as arguments to run a subset (`scripts/test.sh js`). CI calls the same subcommands.
+**Decision.** `scripts/test.sh` runs `js`, `python`, `pylint` (ruff and mypy, added during integration) and `lint` in order. Name checks as arguments to run a subset (`scripts/test.sh js`). CI calls the same subcommands.
 
 **Rationale.** It sits next to the existing `scripts/sign.sh`. It works without npm. Local runs and CI cannot drift apart, because the commands exist in one place.
 
@@ -86,7 +86,7 @@ The JavaScript suite grows from 83 to 147 tests and runs in about 0.2 s. Spot mu
 - A minimal `package.json` with `"devDependencies": {"web-ext": "10.8.0"}`, a lockfile, and `npm test` and `npm run lint`. This gives fully reproducible transitive versions and Dependabot updates. Prefer it if ESLint or jsdom are ever added.
 - Add ESLint now. `web-ext lint` already runs addons-linter's JavaScript checks (unsafe assignments, `eval`, manifest validation). ESLint would mainly enforce style, so it is deferred.
 
-**Follow-up for review.** `scripts/sign.sh` still uses `web-ext@8`. It was not changed, to keep this change set small. Consider moving it to the same pin.
+**Follow-up for review.** `scripts/sign.sh` is pinned to `web-ext@8.10.0` (security review), while lint uses `10.8.0`. Signing therefore lints with a different addons-linter than CI. The versions were not unified because a signing change across major versions can't be verified without AMO credentials. Move `sign.sh` to the same pin after one manual signing run.
 
 **Status.** Proposed – awaiting user review.
 

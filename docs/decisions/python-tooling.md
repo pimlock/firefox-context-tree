@@ -130,7 +130,7 @@ Decisions made while modernising the Python side (`bridge/bridge.py`, `bridge/si
 - an end-to-end host lifecycle over pipes and a real Unix socket: handshake, relay, oversized reply survival, socket removal, an outdated extension, and lock contention;
 - CLI exit codes.
 
-Extend `tests/test_sidebery.py` with session, archive, malformed-input, container, cycle and `--output` cases. Coverage grows from 11 to 44 tests. The recommended command is now `PYTHONPATH=bridge uv run python -m unittest discover -s tests`, which uses the dev group. The old `--with lz4==4.4.5` command still works and is mentioned in the README.
+Extend `tests/test_sidebery.py` with session, archive, malformed-input, container, cycle and `--output` cases. Coverage grows from 11 to 44 tests. The recommended command is now `PYTHONPATH=bridge uv run python -m unittest discover -s tests`, which uses the dev group. The old `--with lz4==4.4.5` command still works. The README no longer mentions it, because the merged README points to `scripts/test.sh`.
 
 **Rationale:** Staying with stdlib `unittest` avoids churning the existing tests. `PYTHONPATH=bridge` is kept because the modules are scripts, not a package.
 

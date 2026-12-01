@@ -1000,3 +1000,8 @@ test("tab notes read and write through the open window or the parked context", a
   assert.equal((await note("destination", "docs")).note, "Parked note");
   await assert.rejects(note("destination", "missing"), /no longer exists/);
 });
+
+test("contextTabTree rejects a request with neither a context ID nor a window ID", async () => {
+  const h = harness();
+  await assert.rejects(vm.runInContext("contextTabTree({windowId: null})", h.sandbox), /context ID or a window ID/);
+});

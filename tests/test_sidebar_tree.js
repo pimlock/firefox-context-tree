@@ -130,14 +130,25 @@ function fakeDocument() {
   return {document, stats};
 }
 
-function sidebar() {
+// Firefox's tabs.UpdatePropertyName values. An unknown name makes addListener throw.
+const UPDATE_PROPERTIES = new Set(["attention", "audible", "autoDiscardable", "discarded", "favIconUrl", "hidden",
+  "isArticle", "mutedInfo", "pinned", "sharingState", "status", "title", "url"]);
+
+function sidebar({currentWindow = null} = {}) {
   const {document, stats} = fakeDocument();
   const messages = [];
-  const events = new Proxy({}, {get: () => ({addListener() {}})});
+  const listeners = [];
+  const events = new Proxy({}, {get: (target, name) => ({addListener(listener, filter) {
+    for (const property of filter?.properties ?? []) {
+      if (!UPDATE_PROPERTIES.has(property)) throw new Error(`Invalid tabs.onUpdated property: ${property}`);
+    }
+    listeners.push({name, filter});
+  }})});
   const browser = {
     tabs: events,
     storage: events,
-    windows: {onRemoved: events.onRemoved, getCurrent: () => new Promise(() => {})},
+    windows: {onRemoved: events.onRemoved,
+      getCurrent: () => currentWindow ? Promise.resolve(currentWindow) : new Promise(() => {})},
     runtime: {sendMessage: async message => {
       messages.push(message);
       return {ok: true, result: message.method === "tree.get" ? [] : {}};
@@ -149,12 +160,13 @@ function sidebar() {
     getComputedStyle: () => ({direction: "ltr"}),
     setInterval() {},
   });
-  for (const file of ["tab-age.js", "tab-links.js", "tree-nav.js", "sidebar.js"]) {
+  const html = readFileSync(join(__dirname, "../extension/sidebar.html"), "utf8");
+  for (const file of [...html.matchAll(/<script src="([^"]+)"/g)].map(match => match[1])) {
     vm.runInContext(readFileSync(join(__dirname, "../extension", file), "utf8"), context, {filename: file});
   }
   const run = code => vm.runInContext(code, context);
   const tree = document.getElementById("tree");
-  return {run, document, stats, messages, tree};
+  return {run, document, stats, messages, tree, listeners};
 }
 
 // Builds `count` tabs as nested branches of five: each root has four children.
@@ -298,4 +310,13 @@ test("rendering 2000 tabs stays within a frame budget on repeat updates", t => {
   // Generous bound for slow CI machines; locally this is a few milliseconds.
   assert.ok(repeat < 250, `repeat render took ${repeat.toFixed(1)} ms (first ${first.toFixed(1)} ms)`);
   t.diagnostic(`2000 tabs: first ${first.toFixed(1)} ms, update ${repeat.toFixed(1)} ms`);
+});
+
+test("startup registers a valid tabs.onUpdated filter and requests the first render", async () => {
+  const {messages, listeners} = sidebar({currentWindow: {id: 7}});
+  await new Promise(resolve => setTimeout(resolve, 120));
+  const updated = listeners.find(item => item.name === "onUpdated");
+  assert.ok(updated, "tabs.onUpdated listener registered");
+  assert.equal(updated.filter.windowId, 7);
+  assert.ok(messages.some(message => message.method === "tree.get"), "first render requested the tree");
 });

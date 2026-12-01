@@ -16,14 +16,14 @@ run_js() {
 
 run_python() {
   echo "==> Python tests (unittest)"
-  PYTHONPATH=bridge uv run python -m unittest discover -s tests
+  PYTHONPATH=bridge uv run --locked python -m unittest discover -s tests
 }
 
 run_pylint() {
   echo "==> Python lint, format and types (ruff, mypy)"
-  uv run ruff check
-  uv run ruff format --check
-  uv run mypy
+  uv run --locked ruff check
+  uv run --locked ruff format --check
+  uv run --locked mypy
 }
 
 run_lint() {

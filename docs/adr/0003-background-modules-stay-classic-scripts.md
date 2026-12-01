@@ -11,7 +11,7 @@ The extension has no build step. `manifest.json` loads the background as an orde
 ## Decision
 
 - New background modules are classic scripts that define plain functions. Each module is added to `background.scripts` in `manifest.json`, before the scripts that call it at load time.
-- The action test harness reads `background.scripts` from `manifest.json` and loads the scripts in that order. It still cuts `background.js` before its listener registrations.
+- The action test harness reads `background.scripts` from `manifest.json` and loads the scripts in that order. Since the testing merge, the shared helper `tests/helpers/firefox.js` (`loadBackground`) loads every script in full, including `background.js` with its listener registrations. A few older tests in `test_actions.js` still re-run a slice of `background.js` on top of that; they should move to the listeners captured by the helper.
 - Pure modules such as `tab-tree.js` must not depend on globals from other scripts, so tests can load them alone.
 
 ## Alternatives considered

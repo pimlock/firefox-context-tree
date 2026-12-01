@@ -48,7 +48,7 @@ The tab tree is a single stop in the Tab order. Press **Down** in the sidebar se
 | **Right** | Expand a folded branch, or move to its first child |
 | **Left** | Fold a branch, or move to the parent |
 | **Enter** or **Space** | Show the tab. In selection mode, select or deselect it |
-| **Shift** with an arrow key, **Home**, or **End** | Select a range of tabs |
+| **Shift** with **Up**, **Down**, **Home**, **End**, **Page Up**, **Page Down**, or **Space** | Select a range of tabs |
 | **Delete** | Close the tab, or the whole branch when it is folded |
 | **Alt+Shift+Up** or **Down** | Move the tab and its branch before or after its sibling |
 | **Alt+Shift+Right** or **Left** | Make the tab a child of the sibling above, or move it out of its parent |

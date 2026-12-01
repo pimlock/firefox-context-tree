@@ -5,8 +5,8 @@ import argparse
 import hashlib
 import json
 import os
-from pathlib import Path
 import sys
+from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 import lz4.block
@@ -24,7 +24,7 @@ def read_session(path, checksum=None):
         raise ValueError("The archive does not match its index checksum")
     if not raw.startswith(MAGIC):
         raise ValueError("Expected a Firefox sessionstore.jsonlz4 file")
-    return json.loads(lz4.block.decompress(raw[len(MAGIC):]))
+    return json.loads(lz4.block.decompress(raw[len(MAGIC) :]))
 
 
 def container_specs(path, ids):
@@ -73,8 +73,7 @@ def convert(window, name, containers_file=None):
         parsed = urlsplit(url)
         group = parsed.scheme == "moz-extension" and parsed.path == "/sidebery/group.html" and "id" in meta
         if not group and not (
-            parsed.scheme in {"http", "https"} and parsed.hostname
-            or url in {"about:blank", "about:newtab"}
+            parsed.scheme in {"http", "https"} and parsed.hostname or url in {"about:blank", "about:newtab"}
         ):
             raise ValueError(f"Tab {position} has an unsupported URL scheme or page. No tabs were imported.")
         parent = meta.get("parentId", -1)
@@ -139,7 +138,9 @@ def main():
     selection.add_argument("--window", type=int, help="One-based window number")
     parser.add_argument("--name", help="Name of the imported context")
     parser.add_argument("--containers", type=Path, help="Source Firefox containers.json")
-    parser.add_argument("--create-containers", action="store_true", help="Create missing identities in the destination profile")
+    parser.add_argument(
+        "--create-containers", action="store_true", help="Create missing identities in the destination profile"
+    )
     parser.add_argument("--output", type=Path, help="Write a private import JSON file instead of sending it to Firefox")
     args = parser.parse_args()
 

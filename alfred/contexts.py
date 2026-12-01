@@ -1,9 +1,9 @@
-from importlib.util import module_from_spec, spec_from_file_location
 import json
 import os
-from pathlib import Path
 import re
 import sys
+from importlib.util import module_from_spec, spec_from_file_location
+from pathlib import Path
 from urllib.parse import urlsplit
 
 ICON = {"type": "fileicon", "path": "/Applications/Firefox.app"}
@@ -30,27 +30,28 @@ def matches(query, text):
 def context_rows(catalog, query, switching):
     items = []
     for number, context in enumerate(catalog, 1):
-        if not matches(query, f'{number} {context["name"]}'):
+        if not matches(query, f"{number} {context['name']}"):
             continue
         live = context["windowId"] is not None
-        status = "Open" if live else f'{context["tabs"]} saved tabs'
+        status = "Open" if live else f"{context['tabs']} saved tabs"
         action = "Return to switch" if switching else "Return to open"
-        items.append({
-            "uid": context["id"],
-            "title": context["name"],
-            "subtitle": f"{status} · Tab to browse · {action}",
-            "arg": context["id"],
-            "autocomplete": f"{number}/",
-            "icon": ICON,
-        })
+        items.append(
+            {
+                "uid": context["id"],
+                "title": context["name"],
+                "subtitle": f"{status} · Tab to browse · {action}",
+                "arg": context["id"],
+                "autocomplete": f"{number}/",
+                "icon": ICON,
+            }
+        )
     return items
 
 
 def note_excerpt(note, query):
     text = " ".join(note.split())
     normalized = text.casefold()
-    first_match = next((position for word in query.casefold().split()
-                        if (position := normalized.find(word)) >= 0), 0)
+    first_match = next((position for word in query.casefold().split() if (position := normalized.find(word)) >= 0), 0)
     start = max(0, first_match - 18)
     end = start + 125
     return ("…" if start else "") + text[start:end] + ("…" if end < len(text) else "")
@@ -79,20 +80,29 @@ def tab_rows(context, query, include_context=False):
         domain = urlsplit(url).hostname or ""
         trail = " › ".join(ancestors)
         note = tab.get("note") or ""
-        if matches(query, f'{name} {url} {trail} {context["name"]} {note}'):
-            details = " · ".join(filter(None, (
-                context["name"] if include_context else "",
-                note_excerpt(note, query), trail, domain,
-            )))
-            prefix = context["id"] or f'window:{context["windowId"]}'
-            argument = f'{prefix}:{tab["id"]}'
-            items.append({
-                "uid": argument,
-                "title": ("↳ " if ancestors else "") + name,
-                "subtitle": details or context["name"],
-                "arg": argument,
-                "icon": ICON,
-            })
+        if matches(query, f"{name} {url} {trail} {context['name']} {note}"):
+            details = " · ".join(
+                filter(
+                    None,
+                    (
+                        context["name"] if include_context else "",
+                        note_excerpt(note, query),
+                        trail,
+                        domain,
+                    ),
+                )
+            )
+            prefix = context["id"] or f"window:{context['windowId']}"
+            argument = f"{prefix}:{tab['id']}"
+            items.append(
+                {
+                    "uid": argument,
+                    "title": ("↳ " if ancestors else "") + name,
+                    "subtitle": details or context["name"],
+                    "arg": argument,
+                    "icon": ICON,
+                }
+            )
         pending.extend((child, (*ancestors, name)) for child in reversed(children.get(tab["id"], [])))
     return items
 
@@ -103,11 +113,18 @@ def context_catalog():
 
 def search_tabs(query):
     if not query.strip():
-        return {"items": [{"title": "Search all Firefox tabs", "subtitle": "Type a title, URL, context, or note.", "valid": False}]}
+        return {
+            "items": [
+                {"title": "Search all Firefox tabs", "subtitle": "Type a title, URL, context, or note.", "valid": False}
+            ]
+        }
     catalog = context_catalog()
     named_windows = {context["windowId"] for context in catalog}
-    catalog.extend({"id": None, "windowId": window["id"], "name": f'Unnamed window {window["id"]}'}
-                   for window in api("window.list") if window["id"] not in named_windows and not window["contextId"])
+    catalog.extend(
+        {"id": None, "windowId": window["id"], "name": f"Unnamed window {window['id']}"}
+        for window in api("window.list")
+        if window["id"] not in named_windows and not window["contextId"]
+    )
     items = [row for context in catalog for row in tab_rows(context, query, include_context=True)]
     return {"skipknowledge": True, "items": items or [{"title": "No matching tabs", "valid": False}]}
 
@@ -115,7 +132,15 @@ def search_tabs(query):
 def list_contexts(query, switching):
     catalog = context_catalog()
     if not catalog:
-        return {"items": [{"title": "No Context Tree contexts yet", "subtitle": "Name a Firefox window or import a saved context.", "valid": False}]}
+        return {
+            "items": [
+                {
+                    "title": "No Context Tree contexts yet",
+                    "subtitle": "Name a Firefox window or import a saved context.",
+                    "valid": False,
+                }
+            ]
+        }
     prefix = re.fullmatch(r"([1-9][0-9]*)/\s*(.*)", query.strip())
     if prefix:
         number = int(prefix[1])
@@ -151,7 +176,9 @@ def main():
     value = sys.argv[2] if len(sys.argv) > 2 else ""
     if mode in {"list", "list-switch", "search-tabs"}:
         try:
-            result = search_tabs(value) if mode == "search-tabs" else list_contexts(value, switching=mode == "list-switch")
+            result = (
+                search_tabs(value) if mode == "search-tabs" else list_contexts(value, switching=mode == "list-switch")
+            )
         except (OSError, ValueError) as error:
             result = {"items": [{"title": "Context Tree unavailable", "subtitle": str(error), "valid": False}]}
         print(json.dumps(result))

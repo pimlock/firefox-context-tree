@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="tab-age.css">
   <script src="tab-links.js" defer></script>
   <script src="tab-age.js" defer></script>
+  <script src="tree-nav.js" defer></script>
   <script src="sidebar.js" defer></script>
 </head>
 <body>
@@ -55,7 +56,7 @@
     </div>
   </header>
   <main>
-    <ul id="tree" aria-label="Tabs"></ul>
+    <ul id="tree" role="tree" aria-label="Tabs" aria-multiselectable="false"></ul>
   </main>
   <dialog id="move-dialog" aria-labelledby="move-title">
     <form id="move-form">

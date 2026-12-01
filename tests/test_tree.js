@@ -21,6 +21,7 @@ async function tree(h, windowId) {
   assert.equal(reply.ok, true, reply.error);
   return reply.result;
 }
+const DAY_MS = 86400000;
 const links = rows => rows.map(row => [row.id, row.parentId]);
 
 test("a new tab opened from a link is placed under its opener and records its opening time", async () => {
@@ -284,4 +285,23 @@ test("unknown methods and API versions are rejected without side effects", async
   const reply = await h.call("request", {v: 2, method: "context.list"});
   assert.deepEqual(JSON.parse(JSON.stringify(reply)), {ok: false, error: "Expected API version 1."});
   assert.equal(h.firefox.storage["actionAnalytics.v1"], undefined);
+});
+
+test("reopening a saved context keeps recorded opening times even though Firefox reports new tabs", async () => {
+  const opened = Date.UTC(2025, 11, 24);
+  const h = setup({contexts: {work: {id: "work", name: "Work", tabs: [
+    tab("w1", null, {active: true, openedAt: opened}), tab("w2", "w1", {openedAt: opened + 1}), tab("legacy", null)]}}});
+  const create = h.firefox.browser.tabs.create;
+  h.firefox.browser.tabs.create = async options => {
+    const created = await create(options);
+    h.firefox.events.tabs.onCreated.fire(created);
+    return created;
+  };
+  h.firefox.clock.advance(DAY_MS);
+  const reply = await h.request("context.open", {contextId: "work"});
+  assert.equal(reply.ok, true, reply.error);
+  await h.idle();
+  const rows = await tree(h, reply.result.windowId);
+  assert.deepEqual(rows.map(row => [row.id, row.parentId, row.openedAt]),
+    [["w1", null, opened], ["w2", "w1", opened + 1], ["legacy", null, null]]);
 });

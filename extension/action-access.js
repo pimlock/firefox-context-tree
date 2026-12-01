@@ -119,7 +119,9 @@ async function prepareAction(operations, digest, windowToken) {
     const {id} = matches[0];
     if (!state[id]) {
       state[id] = await actionContext(id);
-      ensureReopenable(state[id].tabs);
+      // Socket clients may be unpaired, so name the reference they sent instead of tab titles.
+      invariant(state[id].tabs.every(tab => canReopen(tab.url)),
+        `"${reference}" contains pages Firefox cannot reopen from Context Tree. Move or close them in Firefox first.`);
     }
     return id;
   }

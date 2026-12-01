@@ -1021,3 +1021,12 @@ test("read-only titles never repeat the stripped query string or fragment", asyn
   });
   assert.doesNotMatch(JSON.stringify(reply), /SECRET|caf/);
 });
+
+test("unpaired action proposals cannot read titles of unsupported tabs from error messages", async () => {
+  const h = harness({sourceTabs: [tab("parent"), tab("local", null, {url: "file:///Users/me/salary-2025.pdf", title: "salary-2025.pdf"})]});
+  const reply = await h.request("action.prepare", {digest, operations: [{type: "close", context: "source", all: true}]});
+  assert.equal(reply.ok, false);
+  assert.match(reply.error, /"source" contains pages Firefox cannot reopen/);
+  assert.doesNotMatch(reply.error, /salary|Hosting/);
+  assert.equal(h.storage["actionAccess.v1"], undefined);
+});

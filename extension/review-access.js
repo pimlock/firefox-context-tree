@@ -93,6 +93,24 @@ function reviewUrl(url) {
   return parsed.href;
 }
 
+// Firefox titles untitled or loading pages with their URL, so a title can repeat the stripped query or fragment.
+function reviewTitle(title, url, link) {
+  const parsed = new URL(url);
+  const hidden = [parsed.search, parsed.hash].filter(part => part.length > 1).flatMap(part => {
+    try {
+      return [part, decodeURI(part)];
+    } catch {
+      return [part];
+    }
+  });
+  if (!hidden.length) return title;
+  const text = String(title ?? "");
+  const bare = link.replace(/^https?:\/\//i, "");
+  const prefix = text.replace(/^https?:\/\//i, "");
+  return hidden.some(part => text.includes(part)) || prefix.startsWith(bare + "?") || prefix.startsWith(bare + "#")
+    ? link : title;
+}
+
 function issueTags(note) {
   const matches = note.matchAll(/^\s*work#([1-9]\d{0,8})[ \t]*$/gim);
   return [...new Set([...matches].map(match => Number(match[1])))];
@@ -122,16 +140,11 @@ async function reviewTabs(token) {
       if (!(await browser.windows.get(window.id).catch(() => null))) continue;
       throw error;
     }
-    const tabs = tree.flatMap(({id, parentId, title, url, note}) => {
-      const link = reviewUrl(url);
-      return link ? [{id, parentId, title, url: link, ...(includeNotes ? {note} : {}),
-        ...(includeTags || includeNotes ? {workIssues: issueTags(note)} : {})}] : [];
-    });
-    const included = new Set(tabs.map(tab => tab.id));
-    const parents = new Map(tree.map(tab => [tab.id, tab.parentId]));
-    for (const tab of tabs) {
-      while (tab.parentId && !included.has(tab.parentId)) tab.parentId = parents.get(tab.parentId) ?? null;
-    }
+    const links = new Map(tree.map(tab => [tab.id, reviewUrl(tab.url)]));
+    const tabs = pruneTree(tree, id => !!links.get(id)).map(({id, parentId, title, url, note}) => ({
+      id, parentId, title: reviewTitle(title, url, links.get(id)), url: links.get(id), ...(includeNotes ? {note} : {}),
+      ...(includeTags || includeNotes ? {workIssues: issueTags(note)} : {}),
+    }));
     result.push({id: context.id, name: context.name, tabs});
   }
   invariant(new TextEncoder().encode(JSON.stringify({ok: true, result})).length <= 900000,

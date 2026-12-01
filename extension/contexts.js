@@ -161,6 +161,7 @@ async function call(method, params = {}) {
 function highlight(index) {
   results.children[active]?.setAttribute("aria-selected", "false");
   active = index;
+  if (active >= renderedCount - 5) renderMore(active);
   const option = results.children[active];
   if (option) {
     option.setAttribute("aria-selected", "true");
@@ -287,6 +288,104 @@ function noteExcerpt(note, terms) {
   return `${start ? "…" : ""}${text.slice(start, end)}${end < text.length ? "…" : ""}`;
 }
 
+// Long result lists (thousands of tabs or bookmarks) render in batches. More options are appended
+// when the highlight or scroll position nears the end, so every match stays reachable.
+const renderBatch = 100;
+let renderedCount = 0;
+let renderTerms = [];
+
+function renderMore(upTo) {
+  const target = Math.min(matches.length, Math.max(upTo + 6, renderedCount + renderBatch));
+  if (target <= renderedCount) return;
+  const now = Date.now();
+  const start = renderedCount;
+  renderedCount = target;
+  results.append(...matches.slice(start, target).map((entry, offset) => resultOption(entry, start + offset, now)));
+}
+
+function closable(entry) {
+  return !!entry && (!!entry.tab || (!!entry.context && entry.context.windowId !== null));
+}
+
+function closeHighlighted() {
+  const entry = matches[active];
+  if (!closable(entry) || busy) return false;
+  if (entry.context) confirmContextClose(entry.context);
+  else void closeResult(active);
+  return true;
+}
+
+function resultOption({label, detail, note, tab, context, bookmark, closed, location, url}, index, now) {
+  const terms = renderTerms;
+  const row = document.createElement("li");
+  row.className = "context-option";
+  row.id = `result-${index}`;
+  row.dataset.kind = bookmark ? "bookmark" : closed ? "closed" : tab ?
+    tab.windowId === null ? "saved" : tab.discarded ? "unloaded" : "tab" : mode;
+  row.setAttribute("role", "option");
+  row.setAttribute("aria-selected", "false");
+  // Only part of a long list may be in the DOM; tell assistive technology the full size.
+  row.setAttribute("aria-setsize", String(matches.length));
+  row.setAttribute("aria-posinset", String(index + 1));
+  row.onclick = () => activate(index);
+  const name = document.createElement("span");
+  name.className = "context-name";
+  name.textContent = name.title = label;
+  const heading = document.createElement("div");
+  heading.className = "context-option-heading";
+  heading.append(name);
+  if (tab && hasTabAge(tab)) heading.append(tabAge(tab, now));
+  if (bookmark || closed || tab) {
+    const badge = document.createElement("span");
+    badge.className = "tab-state-badge";
+    badge.textContent = bookmark ? "Bookmark" : closed ? "Recently closed" : tab.windowId === null ? "Saved tab" :
+      tab.discarded ? "Unloaded tab" : "Open tab";
+    heading.append(badge);
+  }
+  const state = document.createElement("span");
+  state.className = "context-state";
+  state.title = detail;
+  const source = tab?.contextName ?? location;
+  if (source) {
+    const context = document.createElement("span");
+    context.className = "result-context";
+    context.textContent = source;
+    const address = document.createElement("span");
+    address.className = "result-url";
+    address.textContent = tab?.url ?? url ?? "";
+    state.append(context, address);
+  } else {
+    state.textContent = detail;
+  }
+  row.append(heading, state);
+  if (note?.trim()) {
+    const preview = document.createElement("span");
+    preview.className = "context-note";
+    preview.textContent = noteExcerpt(note, terms);
+    preview.title = note;
+    row.append(preview);
+  }
+  if (tab || (context && context.windowId !== null)) {
+    row.classList.add("has-close");
+    row.setAttribute("aria-keyshortcuts", "Shift+Delete");
+    const close = document.createElement("button");
+    close.type = "button";
+    close.className = "close-tab";
+    // Pointer shortcut. Keyboard users press Shift+Delete on the highlighted option.
+    close.tabIndex = -1;
+    close.textContent = "×";
+    close.title = context ? "Save and close context" : tab.windowId === null ? "Remove tab from saved context" : "Close tab";
+    close.setAttribute("aria-label", `${close.title}: ${label}`);
+    close.onclick = event => {
+      event.stopPropagation();
+      if (context) confirmContextClose(context);
+      else void closeResult(index);
+    };
+    row.append(close);
+  }
+  return row;
+}
+
 function render() {
   clearChoice();
   const terms = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -295,75 +394,16 @@ function render() {
     ...(tabSources.closed ? closedEntries : []),
     ...(includeBookmarks ? bookmarkEntries : []),
   ] : entries;
-  matches = candidates.filter(({label, detail, note}) => {
-    const text = `${label} ${detail} ${note ?? ""}`.toLowerCase();
-    return terms.every(term => text.includes(term));
+  matches = candidates.filter(entry => {
+    entry.haystack ??= `${entry.label} ${entry.detail} ${entry.note ?? ""}`.toLowerCase();
+    return terms.every(term => entry.haystack.includes(term));
   });
-  const now = Date.now();
-  results.replaceChildren(...matches.map(({label, detail, note, tab, context, bookmark, closed, location, url}, index) => {
-    const row = document.createElement("li");
-    row.className = "context-option";
-    row.id = `result-${index}`;
-    row.dataset.kind = bookmark ? "bookmark" : closed ? "closed" : tab ?
-      tab.windowId === null ? "saved" : tab.discarded ? "unloaded" : "tab" : mode;
-    row.setAttribute("role", "option");
-    row.setAttribute("aria-selected", "false");
-    row.onclick = () => activate(index);
-    const name = document.createElement("span");
-    name.className = "context-name";
-    name.textContent = name.title = label;
-    const heading = document.createElement("div");
-    heading.className = "context-option-heading";
-    heading.append(name);
-    if (tab && hasTabAge(tab)) heading.append(tabAge(tab, now));
-    if (bookmark || closed || tab) {
-      const badge = document.createElement("span");
-      badge.className = "tab-state-badge";
-      badge.textContent = bookmark ? "Bookmark" : closed ? "Recently closed" : tab.windowId === null ? "Saved tab" :
-        tab.discarded ? "Unloaded tab" : "Open tab";
-      heading.append(badge);
-    }
-    const state = document.createElement("span");
-    state.className = "context-state";
-    state.title = detail;
-    const source = tab?.contextName ?? location;
-    if (source) {
-      const context = document.createElement("span");
-      context.className = "result-context";
-      context.textContent = source;
-      const address = document.createElement("span");
-      address.className = "result-url";
-      address.textContent = tab?.url ?? url ?? "";
-      state.append(context, address);
-    } else {
-      state.textContent = detail;
-    }
-    row.append(heading, state);
-    if (note?.trim()) {
-      const preview = document.createElement("span");
-      preview.className = "context-note";
-      preview.textContent = noteExcerpt(note, terms);
-      preview.title = note;
-      row.append(preview);
-    }
-    if (tab || (context && context.windowId !== null)) {
-      row.classList.add("has-close");
-      const close = document.createElement("button");
-      close.type = "button";
-      close.className = "close-tab";
-      close.textContent = "×";
-      close.title = context ? "Save and close context" : tab.windowId === null ? "Remove tab from saved context" : "Close tab";
-      close.setAttribute("aria-label", `${close.title}: ${label}`);
-      close.onclick = event => {
-        event.stopPropagation();
-        if (context) confirmContextClose(context);
-        else void closeResult(index);
-      };
-      row.append(close);
-    }
-    return row;
-  }));
+  renderTerms = terms;
+  renderedCount = 0;
+  results.replaceChildren();
+  renderMore(0);
   results.hidden = matches.length === 0;
+  $("close-hint").hidden = !matches.some(closable);
   search.setAttribute("aria-expanded", String(!results.hidden));
   status.textContent = matches.length ? "" : candidates.length ? "No matches." : "No results.";
   highlight(matches.length ? 0 : -1);
@@ -540,6 +580,9 @@ setInterval(() => {
 }, 60000);
 
 search.oninput = render;
+results.onscroll = () => {
+  if (results.scrollTop + results.clientHeight >= results.scrollHeight - 200) renderMore(renderedCount);
+};
 search.onkeydown = event => {
   if (event.isComposing) return;
   if (event.key === "Escape" && mode !== "contexts" && mode !== "commands") {
@@ -551,6 +594,15 @@ search.onkeydown = event => {
     clearChoice();
     const step = event.key === "ArrowDown" ? 1 : -1;
     highlight(Math.max(0, Math.min(matches.length - 1, active + step)));
+  } else if ((event.key === "PageDown" || event.key === "PageUp") && matches.length) {
+    event.preventDefault();
+    clearChoice();
+    const step = event.key === "PageDown" ? 5 : -5;
+    highlight(Math.max(0, Math.min(matches.length - 1, active + step)));
+  } else if (event.key === "Delete" && event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey &&
+    search.selectionStart === search.selectionEnd) {
+    // With selected text, leave Shift+Delete to the field (Cut on Windows).
+    if (closeHighlighted()) event.preventDefault();
   } else if (event.key === "Enter" && matches.length) {
     event.preventDefault();
     activate(active);

@@ -129,3 +129,16 @@ kbd { padding: 1px 4px; font: inherit; color: CanvasText; border: 1px solid var(
   .context-option-heading { flex-wrap: wrap; gap: 3px 7px; }
   .context-name { flex-basis: 100%; }
 }
+@media (prefers-contrast: more) {
+  :root {
+    --line: color-mix(in srgb, CanvasText 45%, Canvas);
+    --muted: color-mix(in srgb, CanvasText 85%, Canvas);
+  }
+  .context-option[aria-selected="true"] { border-color: var(--accent); }
+}
+/* Forced palettes drop the tinted backgrounds that mark the highlighted option and pressed toggles. */
+@media (forced-colors: active) {
+  .context-option[aria-selected="true"] { outline: 2px solid Highlight; outline-offset: -2px; }
+  .search-field:focus-within { outline: 2px solid Highlight; outline-offset: 1px; }
+  #search-sources button[aria-pressed="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+}

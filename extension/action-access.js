@@ -45,10 +45,8 @@ function actionTree(tree) {
 }
 
 async function actionContext(id) {
-  const context = contextById(await contexts(), id);
-  const window = (await openWindows()).find(win => win.contextId === id);
-  const tabs = window ? await windowTree(window.id, false, false) : context.tabs;
-  return {id, name: context.name, windowId: window?.id ?? null, tabs};
+  const {context, windowId, tabs} = await contextTabTree({contextId: id}, false);
+  return {id, name: context.name, windowId, tabs};
 }
 
 function actionSnapshot(context) {
@@ -119,7 +117,9 @@ async function prepareAction(operations, digest, windowToken) {
     const {id} = matches[0];
     if (!state[id]) {
       state[id] = await actionContext(id);
-      ensureReopenable(state[id].tabs);
+      // Socket clients may be unpaired, so name the reference they sent instead of tab titles.
+      invariant(state[id].tabs.every(tab => canReopen(tab.url)),
+        `"${reference}" contains pages Firefox cannot reopen from Context Tree. Move or close them in Firefox first.`);
     }
     return id;
   }

@@ -1,0 +1,322 @@
+"use strict";
+
+// Renders the sidebar tree into a small fake DOM to check ARIA tree semantics, keyboard wiring,
+// and that updates reuse rows instead of rebuilding the whole tree.
+const assert = require("node:assert/strict");
+const {readFileSync} = require("node:fs");
+const {join} = require("node:path");
+const {test} = require("node:test");
+const vm = require("node:vm");
+
+function matches(node, selector) {
+  const parts = selector.trim().split(/\s+/);
+  const own = parts.pop();
+  const simple = (element, part) => {
+    if (part.startsWith("#")) return element.id === part.slice(1);
+    if (part.startsWith(".")) return element.className.split(/\s+/).includes(part.slice(1));
+    const attribute = part.match(/^\[([\w-]+)(?:="([^"]*)")?\]$/);
+    if (attribute) {
+      const value = element.getAttribute(attribute[1]);
+      return attribute[2] === undefined ? value !== null : value === attribute[2];
+    }
+    return element.tagName === part.toUpperCase();
+  };
+  if (!simple(node, own)) return false;
+  let ancestor = node.parentNode;
+  for (const part of parts.reverse()) {
+    while (ancestor && !simple(ancestor, part)) ancestor = ancestor.parentNode;
+    if (!ancestor) return false;
+    ancestor = ancestor.parentNode;
+  }
+  return true;
+}
+
+function fakeDocument() {
+  const stats = {created: 0, inserted: 0, removed: 0};
+  const document = {activeElement: null, addEventListener() {}};
+  class FakeElement {
+    constructor(tag) {
+      this.tagName = tag.toUpperCase();
+      this.childNodes = [];
+      this.parentNode = null;
+      this.attrs = new Map();
+      this.dataset = new Proxy({}, {
+        set: (target, name, value) => {
+          target[name] = String(value);
+          this.attrs.set(`data-${name.replace(/[A-Z]/g, char => "-" + char.toLowerCase())}`, String(value));
+          return true;
+        },
+      });
+      this.style = {};
+      this.className = "";
+      this.classList = {add: name => { this.className += ` ${name}`; }};
+      this.value = "";
+    }
+    get id() { return this.getAttribute("id") ?? ""; }
+    set id(value) { this.attrs.set("id", value); }
+    get firstChild() { return this.childNodes[0] ?? null; }
+    get children() { return this.childNodes; }
+    get firstElementChild() { return this.childNodes[0] ?? null; }
+    get nextSibling() {
+      const siblings = this.parentNode?.childNodes;
+      return siblings ? siblings[siblings.indexOf(this) + 1] ?? null : null;
+    }
+    get isConnected() {
+      let node = this;
+      while (node.parentNode) node = node.parentNode;
+      return node === document.body;
+    }
+    getAttribute(name) { return this.attrs.has(name) ? this.attrs.get(name) : null; }
+    hasAttribute(name) { return this.attrs.has(name); }
+    setAttribute(name, value) { this.attrs.set(name, String(value)); }
+    removeAttribute(name) {
+      this.attrs.delete(name);
+      if (name.startsWith("data-")) delete this.dataset[name.slice(5).replace(/-(\w)/g, (_, c) => c.toUpperCase())];
+    }
+    insertBefore(node, reference) {
+      node.remove();
+      const index = reference ? this.childNodes.indexOf(reference) : this.childNodes.length;
+      this.childNodes.splice(index, 0, node);
+      node.parentNode = this;
+      stats.inserted++;
+      if (document.activeElement && !document.activeElement.isConnected) document.activeElement = document.body;
+      return node;
+    }
+    append(...nodes) { for (const node of nodes) this.insertBefore(node, null); }
+    replaceChildren(...nodes) {
+      for (const node of [...this.childNodes]) node.remove();
+      this.append(...nodes);
+    }
+    remove() {
+      if (!this.parentNode) return;
+      const siblings = this.parentNode.childNodes;
+      siblings.splice(siblings.indexOf(this), 1);
+      this.parentNode = null;
+      stats.removed++;
+      if (document.activeElement && !document.activeElement.isConnected) document.activeElement = document.body;
+    }
+    contains(node) {
+      for (; node; node = node.parentNode) if (node === this) return true;
+      return false;
+    }
+    closest(selector) {
+      for (let node = this; node; node = node.parentNode) if (matches(node, selector)) return node;
+      return null;
+    }
+    querySelectorAll(selector) {
+      return this.childNodes.flatMap(child => [...(matches(child, selector) ? [child] : []), ...child.querySelectorAll(selector)]);
+    }
+    querySelector(selector) { return this.querySelectorAll(selector)[0] ?? null; }
+    focus() { document.activeElement = this; }
+    scrollIntoView() {}
+    getBoundingClientRect() { return {left: 0, top: 0, bottom: 28, height: 28}; }
+  }
+  document.body = new FakeElement("body");
+  document.activeElement = document.body;
+  const ids = new Map();
+  document.getElementById = id => {
+    if (!ids.has(id)) {
+      const element = new FakeElement(id === "tree" ? "ul" : "div");
+      element.id = id;
+      if (id === "tree") document.body.append(element);
+      ids.set(id, element);
+    }
+    return ids.get(id);
+  };
+  document.createElement = tag => {
+    stats.created++;
+    return new FakeElement(tag);
+  };
+  return {document, stats};
+}
+
+// Firefox's tabs.UpdatePropertyName values. An unknown name makes addListener throw.
+const UPDATE_PROPERTIES = new Set(["attention", "audible", "autoDiscardable", "discarded", "favIconUrl", "hidden",
+  "isArticle", "mutedInfo", "pinned", "sharingState", "status", "title", "url"]);
+
+function sidebar({currentWindow = null} = {}) {
+  const {document, stats} = fakeDocument();
+  const messages = [];
+  const listeners = [];
+  const events = new Proxy({}, {get: (target, name) => ({addListener(listener, filter) {
+    for (const property of filter?.properties ?? []) {
+      if (!UPDATE_PROPERTIES.has(property)) throw new Error(`Invalid tabs.onUpdated property: ${property}`);
+    }
+    listeners.push({name, filter});
+  }})});
+  const browser = {
+    tabs: events,
+    storage: events,
+    windows: {onRemoved: events.onRemoved,
+      getCurrent: () => currentWindow ? Promise.resolve(currentWindow) : new Promise(() => {})},
+    runtime: {sendMessage: async message => {
+      messages.push(message);
+      return {ok: true, result: message.method === "tree.get" ? [] : {}};
+    }},
+  };
+  const context = vm.createContext({
+    document, browser, Node: Object, Intl, setTimeout, clearTimeout,
+    window: {addEventListener() {}, innerHeight: 600},
+    getComputedStyle: () => ({direction: "ltr"}),
+    setInterval() {},
+  });
+  const html = readFileSync(join(__dirname, "../extension/sidebar.html"), "utf8");
+  for (const file of [...html.matchAll(/<script src="([^"]+)"/g)].map(match => match[1])) {
+    vm.runInContext(readFileSync(join(__dirname, "../extension", file), "utf8"), context, {filename: file});
+  }
+  const run = code => vm.runInContext(code, context);
+  const tree = document.getElementById("tree");
+  return {run, document, stats, messages, tree, listeners};
+}
+
+// Builds `count` tabs as nested branches of five: each root has four children.
+function makeTabs(count) {
+  return Array.from({length: count}, (_, index) => ({
+    id: `t${index}`,
+    parentId: index % 5 === 0 ? null : `t${index - (index % 5)}`,
+    folded: false,
+    title: `Tab ${index}`,
+    url: `https://example.com/${index}`,
+    pinned: false,
+    discarded: false,
+    group: false,
+    openedAt: null,
+    favIconUrl: null,
+    note: "",
+    active: index === 0,
+  }));
+}
+
+function treeItems(tree) {
+  return tree.querySelectorAll('[role="treeitem"]');
+}
+
+test("the tab list is an ARIA tree with levels, expansion state, and one tab stop", () => {
+  const {run, tree} = sidebar();
+  run(`renderTree(${JSON.stringify(makeTabs(10))})`);
+  const items = treeItems(tree);
+  assert.equal(items.length, 10);
+  assert.equal(items[0].getAttribute("aria-level"), "1");
+  assert.equal(items[1].getAttribute("aria-level"), "2");
+  assert.equal(items[0].getAttribute("aria-expanded"), "true");
+  assert.equal(items[1].getAttribute("aria-expanded"), null);
+  assert.equal(items[0].getAttribute("aria-current"), "true");
+  assert.equal(items[0].getAttribute("aria-label"), "Tab 0");
+  assert.equal(items[0].getAttribute("aria-selected"), null);
+  assert.equal(items[0].parentNode, tree);
+  assert.equal(items[1].parentNode.getAttribute("role"), "group");
+  assert.deepEqual(items.filter(item => item.getAttribute("tabindex") === "0").map(item => item.dataset.tabId), ["t0"]);
+  for (const button of tree.querySelectorAll("button")) {
+    assert.equal(button.tabIndex, -1);
+    assert.equal(button.getAttribute("aria-hidden"), "true");
+  }
+});
+
+test("folded branches announce hidden tabs and selection mode exposes aria-selected", () => {
+  const {run, tree} = sidebar();
+  const tabs = makeTabs(10);
+  tabs[5].folded = true;
+  run(`renderTree(${JSON.stringify(tabs)})`);
+  const folded = treeItems(tree).find(item => item.dataset.tabId === "t5");
+  assert.equal(folded.getAttribute("aria-expanded"), "false");
+  assert.equal(folded.getAttribute("aria-label"), "Tab 5, 4 hidden tabs");
+  assert.equal(treeItems(tree).length, 6);
+  run(`setSelectionMode(true); toggleTab("t1")`);
+  assert.equal(tree.getAttribute("aria-multiselectable"), "true");
+  const items = treeItems(tree);
+  assert.equal(items.find(item => item.dataset.tabId === "t1").getAttribute("aria-selected"), "true");
+  assert.equal(items.find(item => item.dataset.tabId === "t2").getAttribute("aria-selected"), "false");
+});
+
+test("arrow keys move focus, Right expands a folded branch, and Delete closes", async () => {
+  const {run, tree, document, messages} = sidebar();
+  const tabs = makeTabs(10);
+  tabs[5].folded = true;
+  run(`renderTree(${JSON.stringify(tabs)})`);
+  const item = id => treeItems(tree).find(entry => entry.dataset.tabId === id);
+  const press = (target, key, extra = {}) => {
+    let prevented = false;
+    tree.onkeydown({key, target, preventDefault: () => { prevented = true; }, ...extra});
+    return prevented;
+  };
+  item("t0").focus();
+  assert.equal(press(item("t0"), "ArrowDown"), true);
+  assert.equal(document.activeElement, item("t1"));
+  assert.equal(item("t1").getAttribute("tabindex"), "0");
+  assert.equal(item("t0").getAttribute("tabindex"), "-1");
+  press(item("t1"), "End");
+  assert.equal(document.activeElement, item("t5"));
+  press(item("t5"), "ArrowRight");
+  press(item("t5"), "Delete");
+  await new Promise(resolve => setImmediate(resolve));
+  const calls = messages.filter(message => message.v === 1).map(({method, params}) => [method, params.tabId ?? params.tabIds]);
+  assert.equal(JSON.stringify(calls.slice(0, 2)), JSON.stringify([["tab.fold", "t5"], ["tab.close", ["t5"]]]));
+  assert.equal(messages[0].params.folded, false);
+  assert.equal(press(item("t5"), "Tab"), false);
+});
+
+test("a single title change rebuilds one row and keeps focus on the same tree item", () => {
+  const {run, tree, document, stats} = sidebar();
+  const tabs = makeTabs(500);
+  run(`renderTree(${JSON.stringify(tabs)})`);
+  const initial = stats.created;
+  assert.ok(initial >= 500 * 5, `initial render created ${initial} elements`);
+  const focused = treeItems(tree)[42];
+  focused.focus();
+  tabs[42].title = "Renamed";
+  stats.created = stats.inserted = stats.removed = 0;
+  run(`renderTree(${JSON.stringify(tabs)})`);
+  // One row: li content (div.row, div.tab, title span, close button) plus nothing else.
+  assert.ok(stats.created <= 6, `update created ${stats.created} elements`);
+  assert.ok(stats.inserted <= 6, `update inserted ${stats.inserted} nodes`);
+  assert.equal(document.activeElement, focused);
+  assert.equal(focused.getAttribute("aria-label"), "Renamed");
+  assert.equal(treeItems(tree).length, 500);
+
+  // Moving a branch reorders existing rows without creating any.
+  stats.created = 0;
+  tabs.push(...tabs.splice(0, 5));
+  run(`renderTree(${JSON.stringify(tabs)})`);
+  assert.equal(stats.created, 0);
+  assert.equal(tree.childNodes.at(-1).dataset.tabId, "t0");
+});
+
+test("closing the focused row moves focus to its neighbour", () => {
+  const {run, tree, document} = sidebar();
+  const tabs = makeTabs(10);
+  run(`renderTree(${JSON.stringify(tabs)})`);
+  const items = treeItems(tree);
+  items[2].focus();
+  run(`focusedId = "t2"; focusNeighbor("t2")`);
+  run(`renderTree(${JSON.stringify(tabs.filter(tab => tab.id !== "t2"))})`);
+  assert.equal(document.activeElement.dataset.tabId, "t3");
+  assert.equal(document.activeElement.getAttribute("tabindex"), "0");
+});
+
+test("rendering 2000 tabs stays within a frame budget on repeat updates", t => {
+  const {run, stats} = sidebar();
+  const tabs = makeTabs(2000);
+  const source = JSON.stringify(tabs);
+  let started = process.hrtime.bigint();
+  run(`renderTree(${source})`);
+  const first = Number(process.hrtime.bigint() - started) / 1e6;
+  tabs[1000].title = "Changed";
+  const changed = JSON.stringify(tabs);
+  stats.created = 0;
+  started = process.hrtime.bigint();
+  run(`renderTree(${changed})`);
+  const repeat = Number(process.hrtime.bigint() - started) / 1e6;
+  assert.ok(stats.created <= 6);
+  // Generous bound for slow CI machines; locally this is a few milliseconds.
+  assert.ok(repeat < 250, `repeat render took ${repeat.toFixed(1)} ms (first ${first.toFixed(1)} ms)`);
+  t.diagnostic(`2000 tabs: first ${first.toFixed(1)} ms, update ${repeat.toFixed(1)} ms`);
+});
+
+test("startup registers a valid tabs.onUpdated filter and requests the first render", async () => {
+  const {messages, listeners} = sidebar({currentWindow: {id: 7}});
+  await new Promise(resolve => setTimeout(resolve, 120));
+  const updated = listeners.find(item => item.name === "onUpdated");
+  assert.ok(updated, "tabs.onUpdated listener registered");
+  assert.equal(updated.filter.windowId, 7);
+  assert.ok(messages.some(message => message.method === "tree.get"), "first render requested the tree");
+});

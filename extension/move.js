@@ -1,32 +1,8 @@
 "use strict";
 
-function partitionTree(tree, tabIds, includeDescendants) {
-  const moving = new Set(tabIds);
-  const parents = new Map(tree.map(tab => [tab.id, tab.parentId]));
-  if (includeDescendants) {
-    for (const tab of tree) {
-      for (let parent = tab.parentId; parent; parent = parents.get(parent)) {
-        if (moving.has(parent)) {
-          moving.add(tab.id);
-          break;
-        }
-      }
-    }
-  }
-  const transferred = [];
-  const remaining = [];
-  for (const tab of tree) {
-    const transfers = moving.has(tab.id);
-    let parentId = tab.parentId;
-    while (parentId && moving.has(parentId) !== transfers) parentId = parents.get(parentId);
-    (transfers ? transferred : remaining).push({...tab, parentId});
-  }
-  return {transferred, remaining};
-}
-
 async function applyTreeLinks(tree) {
   for (const tab of tree) {
-    await browser.sessions.setTabValue(tab.tabId, TAB_KEY, tabMetadata(tab));
+    await writeTabNode(tab.tabId, tab);
   }
 }
 

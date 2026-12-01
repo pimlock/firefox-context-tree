@@ -102,12 +102,12 @@ ul { margin: 0; padding: 0; list-style: none; }
 .row[data-branch="true"] { background: var(--surface); }
 .row:hover { background: var(--row-hover); }
 .row[data-active-path="true"] { border-color: var(--accent-line); }
-.row[aria-current="true"] {
+[aria-current="true"] > .row {
   background: var(--accent);
   box-shadow: inset 2px 0 Highlight;
   font-weight: 650;
 }
-:dir(rtl) .row[aria-current="true"] { box-shadow: inset -2px 0 Highlight; }
+:dir(rtl) [aria-current="true"] > .row { box-shadow: inset -2px 0 Highlight; }
 .row[data-drop-target="inside"] {
   background: var(--accent);
   outline: 2px solid Highlight;
@@ -160,10 +160,12 @@ ul { margin: 0; padding: 0; list-style: none; }
   border: 0;
   background: transparent;
   text-align: start;
+  cursor: pointer;
+  user-select: none;
 }
 .tab-title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tab:hover { background: transparent; }
-.tab:focus-visible, .twist:focus-visible { outline-offset: -2px; }
+#tree [role="treeitem"]:focus { outline: none; }
+#tree [role="treeitem"]:focus-visible > .row { outline: 2px solid Highlight; outline-offset: -2px; }
 .tabs-heading,
 .selection-summary {
   display: flex;
@@ -192,12 +194,12 @@ ul { margin: 0; padding: 0; list-style: none; }
   border-radius: 3px;
   background: Canvas;
 }
-.tab[aria-pressed="true"] .selection-check {
+[aria-selected="true"] > .row .selection-check {
   border-color: Highlight;
   background: Highlight;
   color: HighlightText;
 }
-.tab[aria-pressed="true"] .selection-check::after {
+[aria-selected="true"] > .row .selection-check::after {
   content: "";
   width: 6px;
   height: 3px;
@@ -232,6 +234,7 @@ ul { margin: 0; padding: 0; list-style: none; }
   z-index: 2;
   min-width: 145px;
   max-width: calc(100vw - 6px);
+  overflow-y: auto;
   padding: 3px;
   border: 1px solid var(--guide);
   border-radius: 6px;
@@ -356,3 +359,33 @@ ul { margin: 0; padding: 0; list-style: none; }
   border-radius: 5px;
 }
 #note-status:empty { display: none; }
+
+@media (prefers-contrast: more) {
+  :root {
+    --line: color-mix(in srgb, CanvasText 45%, Canvas);
+    --guide: color-mix(in srgb, CanvasText 70%, Canvas);
+    --muted: color-mix(in srgb, CanvasText 85%, Canvas);
+    --accent-line: Highlight;
+  }
+}
+/* Windows High Contrast and other forced palettes drop backgrounds and shadows,
+   so state that relied on them gets borders, outlines, or system colors instead. */
+@media (forced-colors: active) {
+  .row { border-color: CanvasText; }
+  [aria-current="true"] > .row { border: 2px solid Highlight; }
+  .row[data-selected="true"],
+  #select-mode[aria-pressed="true"] {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+  .row[data-drop-target="inside"] { outline: 2px solid Highlight; }
+  .row[data-drop-target="before"]::after,
+  .row[data-drop-target="after"]::after { forced-color-adjust: none; background: Highlight; }
+  .tree-branch > li::before, .tree-branch > li::after { border-color: CanvasText; }
+  #tab-menu button:focus-visible,
+  #tab-menu button:hover:enabled { outline: 2px solid Highlight; outline-offset: -2px; }
+  .pin-icon, .folder-icon::before { forced-color-adjust: none; background: CanvasText; }
+  .selection-check { border-color: CanvasText; }
+  [aria-selected="true"] > .row .selection-check { forced-color-adjust: none; background: HighlightText; color: Highlight; }
+}

@@ -1,0 +1,83 @@
+"use strict";
+
+// Owns each tab's session value: the metadata of its Tab node (stable ID, parent, folding,
+// label, note, opening and last-use times). Every read and write of that value goes through
+// this module, which keeps a cache keyed by native tab ID so a tree refresh does not ask
+// Firefox for every tab again.
+//
+// Cache rules:
+// - A read fills the cache only with a stored value, and only if no write or invalidation
+//   for that tab happened while Firefox was answering.
+// - A write updates the cache only after Firefox accepted it. A failed write drops the entry,
+//   so the next read asks Firefox again.
+// - Callers invalidate on tabs.onRemoved, tabs.onAttached/onDetached, and windows.onRemoved.
+
+const TAB_KEY = "node";
+// tabId -> {version, windowId, value?}. "value" is present only when the entry is a cache hit.
+const tabNodeCache = new Map();
+
+function tabMetadata({id, parentId, folded, label, openedAt, lastUsedAt, note}) {
+  return {id, parentId, folded, label: label ?? null, openedAt: openedAt ?? null, lastUsedAt: lastUsedAt ?? null, note: note ?? ""};
+}
+
+// Returns the stored metadata of a native tab ({id, windowId}), or undefined if none is stored.
+async function readTabNode(tab) {
+  let entry = tabNodeCache.get(tab.id);
+  if (entry && Object.hasOwn(entry, "value")) return {...entry.value};
+  if (!entry) {
+    entry = {version: 0, windowId: tab.windowId};
+    tabNodeCache.set(tab.id, entry);
+  }
+  const version = entry.version;
+  const value = await browser.sessions.getTabValue(tab.id, TAB_KEY);
+  if (value && typeof value === "object" && tabNodeCache.get(tab.id) === entry && entry.version === version) {
+    entry.value = {...value};
+    entry.windowId = tab.windowId;
+  }
+  return value;
+}
+
+function readTabNodes(tabs) {
+  return Promise.all(tabs.map(readTabNode));
+}
+
+// Stores tabMetadata(fields) as the tab's session value. Throws, and forgets the tab, if Firefox rejects it.
+async function writeTabNode(tabId, fields) {
+  const value = tabMetadata(fields);
+  let entry = tabNodeCache.get(tabId);
+  if (!entry) {
+    entry = {version: 0};
+    tabNodeCache.set(tabId, entry);
+  }
+  delete entry.value;
+  const version = ++entry.version;
+  let failure;
+  try {
+    await browser.sessions.setTabValue(tabId, TAB_KEY, value);
+  } catch (error) {
+    failure = error;
+  }
+  const latest = tabNodeCache.get(tabId) === entry && entry.version === version;
+  entry.version++;
+  if (failure) {
+    delete entry.value;
+    throw failure;
+  }
+  if (latest) entry.value = {...value};
+}
+
+function forgetTabNode(tabId) {
+  tabNodeCache.delete(tabId);
+}
+
+function forgetWindowTabNodes(windowId) {
+  for (const [tabId, entry] of tabNodeCache) {
+    if (entry.windowId === windowId) tabNodeCache.delete(tabId);
+  }
+}
+
+// Fills the cache from every open non-private tab's session value. Run once at background start.
+async function loadTabNodes() {
+  const tabs = await browser.tabs.query({});
+  await readTabNodes(tabs.filter(tab => !tab.incognito));
+}

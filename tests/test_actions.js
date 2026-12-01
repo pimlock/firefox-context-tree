@@ -2,123 +2,26 @@
 
 const assert = require("node:assert/strict");
 const {readFileSync} = require("node:fs");
-const {webcrypto} = require("node:crypto");
 const {join} = require("node:path");
 const {test} = require("node:test");
 const vm = require("node:vm");
+const {createClock, createFirefox, loadBackground, tab} = require("./helpers/firefox");
 
 const token = "a".repeat(64);
 const digest = require("node:crypto").createHash("sha256").update(token).digest("hex");
 
-function tab(id, parentId = null, extra = {}) {
-  return {id, parentId, url: `https://example.com/${id}`, title: id, note: "", folded: false,
-    label: null, openedAt: null, lastUsedAt: null, pinned: false, cookieStoreId: "firefox-default", ...extra};
-}
-
 function harness({live = [], sourceTabs, destinationTabs, initialTime = Date.now()} = {}) {
-  let now = initialTime;
-  class Clock extends Date {
-    constructor(...args) { super(...(args.length ? args : [now])); }
-    static now() { return now; }
-  }
-  const storage = {"contexts.v1": {
+  const clock = createClock(initialTime);
+  const firefox = createFirefox({clock, live, contexts: {
     source: {id: "source", name: "Hosting and previews", tabs: sourceTabs ?? [tab("parent", null, {note: "Keep me"}), tab("child", "parent")]},
     destination: {id: "destination", name: "Documentation", tabs: destinationTabs ?? [tab("docs")]},
-  }};
-  const windows = new Map();
-  const tabs = new Map();
-  let sequence = 0;
-  let writes = 0;
-  let failMutation = false;
+  }});
+  const {storage, windows, tabs, fault} = firefox;
   let remainingWrites = Infinity;
-  let failBinding = false;
-  const clone = value => structuredClone(value);
-  const windowTabs = id => [...tabs.values()].filter(tab => tab.windowId === id).sort((a, b) => a.index - b.index);
-  function insert(id, options) {
-    const current = windowTabs(id);
-    const index = options.index === undefined || options.index < 0 ? current.length : options.index;
-    for (const tab of current) if (tab.index >= index) tab.index++;
-    const item = {windowId: id, url: "about:blank", title: "Blank", pinned: false,
-      active: false, cookieStoreId: "firefox-default", ...options, id: ++sequence, index};
-    tabs.set(item.id, item);
-    return clone(item);
-  }
-  const browser = {
-    storage: {local: {
-      get: async key => Object.fromEntries((Array.isArray(key) ? key : [key]).map(name => [name, clone(storage[name])])),
-      set: async values => { Object.assign(storage, clone(values)); },
-      remove: async key => { delete storage[key]; },
-    }},
-    sessions: {
-      getWindowValue: async id => windows.get(id)?.contextId,
-      setWindowValue: async (id, key, value) => {
-        if (failBinding) throw new Error("Simulated context binding failure");
-        windows.get(id).contextId = value;
-      },
-      getTabValue: async id => clone(tabs.get(id)?.metadata),
-      setTabValue: async (id, key, value) => {
-        if (failMutation || --remainingWrites < 0) throw new Error("Simulated session write failure");
-        writes++;
-        tabs.get(id).metadata = clone(value);
-      },
-    },
-    windows: {
-      getAll: async () => [...windows.values()].map(clone),
-      get: async id => { if (!windows.has(id)) throw new Error("No window"); return clone(windows.get(id)); },
-      create: async options => {
-        const win = {id: ++sequence, incognito: false, focused: options.focused ?? false};
-        windows.set(win.id, win);
-        insert(win.id, {url: options.url ?? "about:blank", active: true});
-        return clone(win);
-      },
-      remove: async id => { for (const tab of windowTabs(id)) tabs.delete(tab.id); windows.delete(id); },
-      update: async () => {},
-    },
-    tabs: {
-      query: async ({windowId}) => windowTabs(windowId).map(clone),
-      create: async options => insert(options.windowId, options),
-      remove: async ids => {
-        for (const id of Array.isArray(ids) ? ids : [ids]) {
-          const win = tabs.get(id)?.windowId;
-          tabs.delete(id);
-          if (win && !windowTabs(win).length) windows.delete(win);
-          else windowTabs(win).forEach((tab, index) => { tab.index = index; });
-        }
-      },
-      update: async (id, options) => {
-        const t = tabs.get(id);
-        if (options.active) for (const other of windowTabs(t.windowId)) other.active = false;
-        Object.assign(t, options);
-        return clone(t);
-      },
-      move: async (id, {windowId, index}) => {
-        const t = tabs.get(id);
-        tabs.delete(id);
-        const native = insert(windowId, {...t, windowId, index});
-        tabs.delete(native.id);
-        tabs.set(id, {...native, id});
-        return clone(tabs.get(id));
-      },
-    },
-    runtime: {getURL: path => `moz-extension://test/${path}`},
-  };
-  for (const name of live) {
-    const win = {id: ++sequence, incognito: false, contextId: name};
-    windows.set(win.id, win);
-    for (const item of storage["contexts.v1"][name].tabs) {
-      const native = insert(win.id, item);
-      tabs.get(native.id).metadata = clone(item);
-    }
-  }
-  const sandbox = vm.createContext({browser, crypto: webcrypto, TextEncoder, URL, structuredClone, console, Date: Clock});
-  const root = join(__dirname, "..", "extension");
-  const background = readFileSync(join(root, "background.js"), "utf8").split("browser.tabs.onCreated.addListener")[0];
-  for (const source of [background, ...["move.js", "analytics.js", "review-access.js", "action-access.js"].map(file => readFileSync(join(root, file), "utf8"))]) {
-    vm.runInContext(source, sandbox);
-  }
+  fault.setTabValue = () => --remainingWrites < 0;
+  const {sandbox, socket} = loadBackground(firefox);
   async function request(method, params = {}) {
-    sandbox.input = {v: 2, method, ...params};
-    return JSON.parse(JSON.stringify(await vm.runInContext("reviewRequest(input)", sandbox)));
+    return socket(method, params);
   }
   async function settings(action, params = {}) {
     sandbox.input = {actionSettings: action, ...params};
@@ -130,12 +33,12 @@ function harness({live = [], sourceTabs, destinationTabs, initialTime = Date.now
     return reply.result.id;
   }
   return {storage, windows, tabs, sandbox, request, settings, prepare,
-    writes: () => writes, fail: () => { failMutation = true; },
+    writes: firefox.writes, fail: () => { fault.setTabValue = () => true; },
     failAfter: count => { remainingWrites = count; },
-    failBinding: () => { failBinding = true; },
+    failBinding: () => { fault.setWindowValue = () => true; },
     execute: id => request("action.execute", {id, token}),
-    expire: () => { storage["actionAccess.v1"].expiresAt = now - 1; },
-    advance: milliseconds => { now += milliseconds; }};
+    expire: () => { storage["actionAccess.v1"].expiresAt = clock.now() - 1; },
+    advance: clock.advance};
 }
 
 const moveAll = [{type: "move", source: "Hosting and previews", destination: "Documentation", all: true}];
@@ -999,4 +902,106 @@ test("permanent deletion checks the saved count and open windows and forgets emp
   h.windows.set(99, {id: 99, contextId: "destination"});
   const restored = await vm.runInContext("openWindows()", h.sandbox);
   assert.equal(restored.find(win => win.id === 99).contextId, null);
+});
+
+test("read-only titles never repeat the stripped query string or fragment", async () => {
+  const secret = "https://example.com/reset?token=SECRET#frag";
+  const h = harness({live: ["source"], sourceTabs: [
+    tab("echo", null, {url: secret, title: "example.com/reset?token=SECRET#frag"}),
+    tab("decoded", null, {url: "https://example.com/q?name=caf%C3%A9", title: "https://example.com/q?name=café"}),
+    tab("untitled", null, {url: "https://example.com/doc?key=SECRET", title: ""}),
+    tab("truncated", null, {url: "https://example.com/reset?token=SECRET", title: "example.com/reset?tok…"}),
+    tab("fragment", null, {url: "https://example.com/app#access_token=SECRET", title: "App #access_token=SECRET"}),
+    tab("normal", null, {url: "https://example.com/page?utm=1", title: "Normal page"}),
+  ]});
+  h.storage["reviewAccess.v1"] = {grant: {digest, contextIds: ["source"]}};
+  const reply = await h.request("review.tabs", {token});
+  assert.equal(reply.ok, true, reply.error);
+  const titles = Object.fromEntries(reply.result[0].tabs.map(item => [item.id, item.title]));
+  assert.deepEqual(titles, {
+    echo: "https://example.com/reset", decoded: "https://example.com/q", untitled: "https://example.com/doc",
+    truncated: "https://example.com/reset", fragment: "https://example.com/app", normal: "Normal page",
+  });
+  assert.doesNotMatch(JSON.stringify(reply), /SECRET|caf/);
+});
+
+test("unpaired action proposals cannot read titles of unsupported tabs from error messages", async () => {
+  const h = harness({sourceTabs: [tab("parent"), tab("local", null, {url: "file:///Users/me/salary-2025.pdf", title: "salary-2025.pdf"})]});
+  const reply = await h.request("action.prepare", {digest, operations: [{type: "close", context: "source", all: true}]});
+  assert.equal(reply.ok, false);
+  assert.match(reply.error, /"source" contains pages Firefox cannot reopen/);
+  assert.doesNotMatch(reply.error, /salary|Hosting/);
+  assert.equal(h.storage["actionAccess.v1"], undefined);
+});
+
+test("closing a live parent attaches its children to the nearest surviving ancestor", async () => {
+  const h = harness({live: ["source"], sourceTabs: [tab("root", null, {active: true}), tab("parent", "root"),
+    tab("child", "parent"), tab("leaf", "child")]});
+  const source = [...h.windows.values()].find(win => win.contextId === "source");
+  h.sandbox.params = {windowId: source.id, tabIds: ["parent"]};
+  const result = await vm.runInContext('dispatch({v: 1, method: "tab.close", params})', h.sandbox);
+  assert.equal(result.closed, 1);
+  const nodes = [...h.tabs.values()].sort((a, b) => a.index - b.index).map(t => [t.metadata.id, t.metadata.parentId]);
+  assert.deepEqual(nodes, [["root", null], ["child", "root"], ["leaf", "child"]]);
+});
+
+test("a closed live branch can be undone into its original position and parents", async () => {
+  const h = harness({live: ["source"], sourceTabs: [tab("root", null, {active: true}), tab("parent", "root"),
+    tab("child", "parent"), tab("after", "root")]});
+  const source = [...h.windows.values()].find(win => win.contextId === "source");
+  h.sandbox.params = {windowId: source.id, tabIds: ["parent"], includeDescendants: true};
+  assert.equal((await vm.runInContext('dispatch({v: 1, method: "tab.close", params})', h.sandbox)).closed, 2);
+  const restored = await vm.runInContext('dispatch({v: 1, method: "branch.undo"})', h.sandbox);
+  assert.equal(restored.restored, 2);
+  const nodes = [...h.tabs.values()].sort((a, b) => a.index - b.index).map(t => [t.metadata.id, t.metadata.parentId]);
+  assert.deepEqual(nodes, [["root", null], ["parent", "root"], ["child", "parent"], ["after", "root"]]);
+});
+
+test("read-only export attaches web tabs under a hidden page to the nearest exported ancestor", async () => {
+  const h = harness({live: ["source"], sourceTabs: [tab("parent"), tab("local", "parent", {url: "about:blank"}),
+    tab("child", "local")]});
+  h.storage["reviewAccess.v1"] = {grant: {digest, contextIds: ["source"]}};
+  const [context] = (await h.request("review.tabs", {token})).result;
+  assert.deepEqual(context.tabs.map(t => [t.id, t.parentId]), [["parent", null], ["child", "parent"]]);
+});
+
+test("contextTabTree reads open contexts from their window and parked contexts from saved tabs", async () => {
+  const h = harness({live: ["source"]});
+  const source = [...h.windows.values()].find(win => win.contextId === "source");
+  const open = await vm.runInContext('contextTabTree({contextId: "source", windowId: 999})', h.sandbox);
+  assert.equal(open.windowId, source.id);
+  assert.equal(open.context.name, "Hosting and previews");
+  assert.deepEqual(open.tabs.map(t => [t.id, t.parentId, typeof t.tabId]), [["parent", null, "number"], ["child", "parent", "number"]]);
+  const parked = await vm.runInContext('contextTabTree({contextId: "destination"})', h.sandbox);
+  assert.equal(parked.windowId, null);
+  assert.equal(parked.tabs, parked.items.destination.tabs);
+  const unnamed = await h.sandbox.browser.windows.create({url: "https://example.com/loose"});
+  h.sandbox.unnamed = unnamed.id;
+  const loose = await vm.runInContext("contextTabTree({windowId: unnamed}, false)", h.sandbox);
+  assert.equal(loose.context, null);
+  assert.equal(loose.windowId, unnamed.id);
+  assert.equal(loose.tabs[0].url, "https://example.com/loose");
+  assert.equal(h.writes(), 0);
+  await assert.rejects(vm.runInContext('contextTabTree({contextId: "missing"})', h.sandbox), /Context not found/);
+});
+
+test("tab notes read and write through the open window or the parked context", async () => {
+  const h = harness({live: ["source"]});
+  const note = (contextId, tabId, text) => {
+    h.sandbox.params = {contextId, tabId, ...(text === undefined ? {} : {note: text})};
+    return vm.runInContext(`dispatch({v: 1, method: "tab.note.${text === undefined ? "get" : "set"}", params})`, h.sandbox);
+  };
+  assert.equal((await note("source", "parent")).note, "Keep me");
+  await note("source", "child", "Live note");
+  assert.equal([...h.tabs.values()].find(t => t.metadata.id === "child").metadata.note, "Live note");
+  assert.equal(h.storage["contexts.v1"].source.tabs[1].note, "");
+  await note("destination", "docs", "Parked note");
+  assert.equal(h.storage["contexts.v1"].destination.tabs[0].note, "Parked note");
+  assert.equal((await note("destination", "docs")).note, "Parked note");
+  await assert.rejects(note("destination", "missing"), /no longer exists/);
+});
+
+test("contextTabTree rejects a request with neither a context ID nor a window ID", async () => {
+  const h = harness();
+  await assert.rejects(vm.runInContext("contextTabTree({windowId: null})", h.sandbox), /context ID or a window ID/);
 });

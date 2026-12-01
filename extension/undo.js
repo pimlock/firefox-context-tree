@@ -6,14 +6,9 @@ async function saveBranchUndo(windowId, contextId, tree, tabs, closed) {
   const context = contextId ? (await contexts())[contextId] : null;
   const order = tree.map(({id, parentId, pinned}) => ({id, parentId, pinned}));
   const restoredIds = new Set(tabs.map(tab => tab.id));
-  const parents = new Map(order.map(node => [node.id, node.parentId]));
-  const links = [];
-  for (const tab of tree) {
-    if (closed.has(tab.id) || !restoredIds.has(tab.parentId)) continue;
-    let promotedParent = tab.parentId;
-    while (closed.has(promotedParent)) promotedParent = parents.get(promotedParent);
-    links.push({id: tab.id, parentId: tab.parentId, promotedParent});
-  }
+  const promoted = new Map(pruneTree(order, id => !closed.has(id)).map(node => [node.id, node.parentId]));
+  const links = tree.filter(tab => !closed.has(tab.id) && restoredIds.has(tab.parentId))
+    .map(tab => ({id: tab.id, parentId: tab.parentId, promotedParent: promoted.get(tab.id)}));
   await browser.storage.local.set({
     [BRANCH_UNDO_KEY]: {windowId, contextId: contextId ?? null, savedAt: context?.savedAt ?? null,
       order, tabs: tabs.map(({tabId, ...node}) => node), links},
@@ -73,7 +68,7 @@ async function undoClosedBranch() {
           if (selection.id === node.id) await browser.tabs.update(tab.id, {active: true});
         } else if (original.parentId !== node.parentId) {
           changed.push(original);
-          await browser.sessions.setTabValue(node.tabId, TAB_KEY, tabMetadata(node));
+          await writeTabNode(node.tabId, node);
         }
       }
     } else {
@@ -88,7 +83,7 @@ async function undoClosedBranch() {
     } else if (live) {
       for (const id of created.reverse()) await browser.tabs.remove(id).catch(() => {});
       for (const node of changed) {
-        await browser.sessions.setTabValue(node.tabId, TAB_KEY, tabMetadata(node)).catch(() => {});
+        await writeTabNode(node.tabId, node).catch(() => {});
       }
       if (previousSelection) await browser.tabs.update(previousSelection.tabId, {active: true}).catch(() => {});
     }

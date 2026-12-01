@@ -38,6 +38,28 @@ Right-click and choose **Unload tab** to free page memory while keeping the tab 
 
 The sidebar shows a tab's age when Context Tree recorded its opening. Hover over the row for the exact date and time. Moving, unloading, and reopening a saved context preserve the recorded time. Older tabs without a recorded opening time have no age badge.
 
+### Keyboard
+
+The tab tree is a single stop in the Tab order. Press **Down** in the sidebar search field to move into the tree.
+
+| Key | Action |
+| --- | --- |
+| **Up**, **Down**, **Home**, **End**, **Page Up**, **Page Down** | Move between visible tabs |
+| **Right** | Expand a folded branch, or move to its first child |
+| **Left** | Fold a branch, or move to the parent |
+| **Enter** or **Space** | Show the tab. In selection mode, select or deselect it |
+| **Shift** with **Up**, **Down**, **Home**, **End**, **Page Up**, **Page Down**, or **Space** | Select a range of tabs |
+| **Delete** | Close the tab, or the whole branch when it is folded |
+| **Alt+Shift+Up** or **Down** | Move the tab and its branch before or after its sibling |
+| **Alt+Shift+Right** or **Left** | Make the tab a child of the sibling above, or move it out of its parent |
+| **Menu** or **Shift+F10** | Open the tab menu. **Show note** and **Hide note** are also in this menu |
+| **Escape** | Leave selection mode |
+| Letters | Jump to the next tab whose title starts with them |
+
+**Alt+Shift** moves follow the same rules as dragging: pinned tabs stay before unpinned tabs.
+
+In **Contexts** and the command palette, use **Up**, **Down**, **Page Up**, and **Page Down** to move through results and **Enter** to choose one. Press **Shift+Delete** to close the highlighted tab or open context, the same as its **×** button. Long result lists load more rows as you scroll or move down.
+
 ## Import one Sidebery window
 
 Prepare a private import file from a `bw` archive directory or a copy of a Firefox session file.
@@ -240,11 +262,29 @@ Switching opens the destination before closing the source. If Firefox cannot rec
 
 Sidebery stores tree metadata in Firefox’s session values and maps those stable parent links back to live tabs. Its snapshots recreate tabs from portable records. Session Flow keeps a separate tree of open and parked windows. These implementations informed the design. The source here is new. [Sidebery tree restore](https://github.com/mbnuqw/sidebery/blob/v5.6.1/src/services/tabs.fg.ts#L597-L629) · [Session Flow window actions](https://github.com/PaxIgnis/SessionFlow/blob/v0.2.0/src/services/background-tree-window-actions.ts#L472-L655) · [Firefox native messaging](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/Native_messaging)
 
-## Tests
+## Development and tests
+
+Run every check with one command:
 
 ```sh
-PYTHONPATH=bridge uv run --with lz4==4.4.5 python -m unittest discover -s tests
-node --test tests/*.js
+scripts/test.sh
 ```
 
-The tests use synthetic Firefox session records and a simulated WebExtensions browser. They cover approval boundaries, stale requests, replay, partial failures, and moves between open and parked contexts. They do not launch Firefox. Keep real browser archives and converted files outside the repository.
+It runs four checks in order. Run any of them alone by naming it, for example `scripts/test.sh js python`.
+
+| Check | What it runs | Needs |
+| --- | --- | --- |
+| `js` | `node --test tests/*.js` | Node.js 22 or later |
+| `python` | `PYTHONPATH=bridge uv run python -m unittest discover -s tests` | [uv](https://docs.astral.sh/uv/) |
+| `pylint` | `uv run ruff check`, `uv run ruff format --check`, `uv run mypy` | uv |
+| `lint` | `npx web-ext lint --source-dir extension` (pinned version) | Node.js and network access on first run |
+
+GitHub Actions runs the same checks on every push to `main` and on every pull request (`.github/workflows/ci.yml`).
+
+`uv run` installs the `dev` dependency group from `pyproject.toml` (lz4, ruff, mypy) into `.venv`. The runtime scripts keep their dependencies in PEP 723 headers, so `uv run bridge/bridge.py` and `uv run bridge/sidebery.py` run in isolated environments without the dev tools. `bridge.py` must stay a single standard-library file because `install` copies it to `~/.context-tree`.
+
+The CLI exits with 0 on success, 1 when a request fails or Firefox rejects it, 2 for invalid usage, and 3 when Firefox or the Context Tree host is not connected.
+
+The tests use synthetic Firefox session records and a simulated WebExtensions browser. They cover approval boundaries, stale requests, replay, partial failures, moves between open and parked contexts, tree repair and opener links, branch undo, imports, and read-only pairing. They do not launch Firefox. Keep real browser archives and converted files outside the repository.
+
+JavaScript tests load the extension's plain scripts into a Node `vm` context. `tests/helpers/firefox.js` provides the shared simulated browser (`createFirefox`) and loads the background scripts listed in `manifest.json` (`loadBackground`). Test behaviour through the public entry points: `request()` for the internal API, `reviewRequest()` for the local socket, and the captured browser events. Page scripts load with `loadScript` and only the globals they need. To try the extension in a real browser, run `npx web-ext run --source-dir extension`.

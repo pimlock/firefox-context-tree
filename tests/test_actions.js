@@ -112,9 +112,10 @@ function harness({live = [], sourceTabs, destinationTabs, initialTime = Date.now
   }
   const sandbox = vm.createContext({browser, crypto: webcrypto, TextEncoder, URL, structuredClone, console, Date: Clock});
   const root = join(__dirname, "..", "extension");
-  const background = readFileSync(join(root, "background.js"), "utf8").split("browser.tabs.onCreated.addListener")[0];
-  for (const source of [background, ...["move.js", "analytics.js", "review-access.js", "action-access.js"].map(file => readFileSync(join(root, file), "utf8"))]) {
-    vm.runInContext(source, sandbox);
+  const scripts = JSON.parse(readFileSync(join(root, "manifest.json"), "utf8")).background.scripts;
+  for (const file of scripts) {
+    const source = readFileSync(join(root, file), "utf8");
+    vm.runInContext(file === "background.js" ? source.split("browser.tabs.onCreated.addListener")[0] : source, sandbox);
   }
   async function request(method, params = {}) {
     sandbox.input = {v: 2, method, ...params};

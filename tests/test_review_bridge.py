@@ -131,3 +131,16 @@ class ReviewRequestTests(unittest.TestCase):
                 handler.wfile = BytesIO()
                 handler.handle()
                 self.assertEqual(json.loads(handler.wfile.getvalue()), {"ok": False, "error": READ_ONLY_ERROR})
+
+    def test_non_json_numbers_never_reach_native_port(self):
+        for constant in ("NaN", "Infinity", "-Infinity"):
+            with self.subTest(constant=constant):
+                handler = object.__new__(RequestHandler)
+                line = '{"v":2,"method":"action.prepare","digest":"' + "a" * 64 + '","operations":[' + constant + ']}\n'
+                handler.rfile = BytesIO(line.encode())
+                handler.wfile = BytesIO()
+                with patch.object(bridge.sys, "stdout") as stdout:
+                    handler.handle()
+                stdout.buffer.write.assert_not_called()
+                self.assertFalse(json.loads(handler.wfile.getvalue())["ok"])
+

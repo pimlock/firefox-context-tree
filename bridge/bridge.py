@@ -46,7 +46,8 @@ def read_line(stream):
 
 
 def json_bytes(value):
-    return json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode()
+    # Firefox drops the native port on NaN or Infinity, which Python would otherwise emit.
+    return json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode()
 
 
 def send_native(message):

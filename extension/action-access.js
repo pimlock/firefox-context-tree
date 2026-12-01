@@ -45,10 +45,8 @@ function actionTree(tree) {
 }
 
 async function actionContext(id) {
-  const context = contextById(await contexts(), id);
-  const window = (await openWindows()).find(win => win.contextId === id);
-  const tabs = window ? await windowTree(window.id, false, false) : context.tabs;
-  return {id, name: context.name, windowId: window?.id ?? null, tabs};
+  const {context, windowId, tabs} = await contextTabTree({contextId: id}, false);
+  return {id, name: context.name, windowId, tabs};
 }
 
 function actionSnapshot(context) {

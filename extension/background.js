@@ -145,6 +145,19 @@ function contextById(items, id) {
   return items[id];
 }
 
+// Reads a context's tab tree from wherever it lives: an open context from its bound window,
+// a parked context from its saved tabs. Without a context ID, reads the given window, named or not.
+// Returns {items, context, windowId, tabs}; windowId is null exactly when the context is parked.
+// persist = false reads the window without writing repaired tab metadata.
+async function contextTabTree({contextId, windowId}, persist = true) {
+  if (!contextId) return {items: null, context: null, windowId, tabs: await windowTree(windowId, false, persist)};
+  const items = await contexts();
+  const context = contextById(items, contextId);
+  const live = (await openWindows()).find(win => win.contextId === context.id);
+  return {items, context, windowId: live?.id ?? null,
+    tabs: live ? await windowTree(live.id, false, persist) : context.tabs};
+}
+
 function ensureReopenable(tree) {
   const unsupported = tree.filter(tab => !canReopen(tab.url));
   if (unsupported.length) {
@@ -328,11 +341,8 @@ async function closeTabs(params) {
   invariant(Array.isArray(params.tabIds) && params.tabIds.every(id => typeof id === "string"),
     "Expected a list of tab IDs.");
   const ids = new Set(params.tabIds);
-  const items = params.contextId ? await contexts() : null;
-  const context = items ? contextById(items, params.contextId) : null;
-  const liveId = context ? (await openWindows()).find(win => win.contextId === context.id)?.id : params.windowId;
-  const parked = context && liveId === undefined;
-  const tree = parked ? context.tabs : await windowTree(liveId);
+  const {items, context, windowId: liveId, tabs: tree} = await contextTabTree(params);
+  const parked = liveId === null;
   const branchRoots = params.includeDescendants === true ? new Set(ids) :
     new Set(tree.filter(tab => params.includeFoldedBranches === true && tab.folded && ids.has(tab.id))
       .map(tab => tab.id));
@@ -452,14 +462,11 @@ async function tabNote({windowId, contextId, tabId, note}, writing) {
   if (writing) {
     invariant(typeof note === "string" && note.length <= 10000, "Use a note of at most 10,000 characters.");
   }
-  const items = contextId ? await contexts() : null;
-  const context = contextId ? contextById(items, contextId) : null;
-  const liveId = context ? (await openWindows()).find(win => win.contextId === contextId)?.id : windowId;
-  const tabs = liveId === undefined && context ? context.tabs : await windowTree(liveId);
+  const {items, context, windowId: liveId, tabs} = await contextTabTree({contextId, windowId});
   const tab = tabs.find(node => node.id === tabId);
   invariant(tab, "Tab no longer exists.");
   if (!writing) return {note: tab.note ?? ""};
-  if (liveId === undefined) {
+  if (liveId === null) {
     await save(items, {...context, tabs: tabs.map(node => node === tab ? {...node, note} : node)});
   } else {
     await browser.sessions.setTabValue(tab.tabId, TAB_KEY, tabMetadata({...tab, note}));

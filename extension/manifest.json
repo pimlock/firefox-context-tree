@@ -36,6 +36,7 @@
     "scripts": [
       "import.js",
       "tab-tree.js",
+      "tab-node-store.js",
       "move.js",
       "undo.js",
       "analytics.js",

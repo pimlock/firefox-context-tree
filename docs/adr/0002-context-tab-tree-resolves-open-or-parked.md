@@ -21,8 +21,8 @@ Add `contextTabTree({contextId, windowId}, persist = true)` to `background.js`, 
 
 ## Alternatives considered
 
-- **Also own the write side (`writeContextTabTree`).** Deferred: the writers differ in ways the product relies on. For example, closing tabs in a parked context updates `savedAt`, while editing a note does not, and live writes go through each tab's session value. One write interface would need flags for these differences, so the interface would grow about as large as the implementation.
-- **Move it to a new file.** Rejected for now: it depends on `contexts`, `openWindows`, and `windowTree`, which all live in `background.js`. Moving that read path out is a larger change, recorded as the "tab node store" candidate in the architecture review.
+- **Also own the write side (`writeContextTabTree`).** Deferred: the writers differ in ways the product relies on. For example, closing tabs in a parked context updates `savedAt`, while editing a note does not, and live writes go through each tab's session value. One write interface would need flags for these differences, so the interface would grow about as large as the implementation. ADR 0007 has since routed every live per-tab session write through `writeTabNode`, so callers no longer write the session value directly. A single `writeContextTabTree` that also covers parked contexts is still deferred.
+- **Move it to a new file.** Rejected for now: it depends on `contexts`, `openWindows`, and `windowTree`, which all live in `background.js`. Moving that read path out is a larger change, recorded as the "tab node store" candidate in the architecture review. ADR 0007 implements the session metadata part of that candidate in `tab-node-store.js`. `windowTree` and its repair rules stay in `background.js`.
 - **Convert `revealTab`, `moveTabs`, and `undoClosedBranch`.** Not done. Each one already holds the window list for a later `openContext` call, or behaves slightly differently for unnamed windows. Converting them would change the order of Firefox calls without a gain in **Locality**.
 
 ## Consequences

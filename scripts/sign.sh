@@ -4,10 +4,12 @@
 #   WEB_EXT_API_KEY=user:... WEB_EXT_API_SECRET=... scripts/sign.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# Pin an exact release: npx downloads and runs this package with the AMO secret in its environment.
+WEB_EXT_VERSION=8.10.0
 : "${WEB_EXT_API_KEY:?Set WEB_EXT_API_KEY (AMO JWT issuer)}"
 : "${WEB_EXT_API_SECRET:?Set WEB_EXT_API_SECRET (AMO JWT secret)}"
-npx --yes web-ext@8 lint --source-dir extension --warnings-as-errors=false
-npx --yes web-ext@8 sign \
+env -u WEB_EXT_API_KEY -u WEB_EXT_API_SECRET npx --yes "web-ext@$WEB_EXT_VERSION" lint --source-dir extension --warnings-as-errors=false
+npx --yes "web-ext@$WEB_EXT_VERSION" sign \
   --source-dir extension \
   --artifacts-dir dist \
   --channel unlisted \

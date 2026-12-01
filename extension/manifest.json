@@ -35,6 +35,7 @@
   "background": {
     "scripts": [
       "import.js",
+      "tab-tree.js",
       "move.js",
       "undo.js",
       "analytics.js",

@@ -1001,3 +1001,34 @@ test("permanent deletion checks the saved count and open windows and forgets emp
   const restored = await vm.runInContext("openWindows()", h.sandbox);
   assert.equal(restored.find(win => win.id === 99).contextId, null);
 });
+
+test("closing a live parent attaches its children to the nearest surviving ancestor", async () => {
+  const h = harness({live: ["source"], sourceTabs: [tab("root", null, {active: true}), tab("parent", "root"),
+    tab("child", "parent"), tab("leaf", "child")]});
+  const source = [...h.windows.values()].find(win => win.contextId === "source");
+  h.sandbox.params = {windowId: source.id, tabIds: ["parent"]};
+  const result = await vm.runInContext('dispatch({v: 1, method: "tab.close", params})', h.sandbox);
+  assert.equal(result.closed, 1);
+  const nodes = [...h.tabs.values()].sort((a, b) => a.index - b.index).map(t => [t.metadata.id, t.metadata.parentId]);
+  assert.deepEqual(nodes, [["root", null], ["child", "root"], ["leaf", "child"]]);
+});
+
+test("a closed live branch can be undone into its original position and parents", async () => {
+  const h = harness({live: ["source"], sourceTabs: [tab("root", null, {active: true}), tab("parent", "root"),
+    tab("child", "parent"), tab("after", "root")]});
+  const source = [...h.windows.values()].find(win => win.contextId === "source");
+  h.sandbox.params = {windowId: source.id, tabIds: ["parent"], includeDescendants: true};
+  assert.equal((await vm.runInContext('dispatch({v: 1, method: "tab.close", params})', h.sandbox)).closed, 2);
+  const restored = await vm.runInContext('dispatch({v: 1, method: "branch.undo"})', h.sandbox);
+  assert.equal(restored.restored, 2);
+  const nodes = [...h.tabs.values()].sort((a, b) => a.index - b.index).map(t => [t.metadata.id, t.metadata.parentId]);
+  assert.deepEqual(nodes, [["root", null], ["parent", "root"], ["child", "parent"], ["after", "root"]]);
+});
+
+test("read-only export attaches web tabs under a hidden page to the nearest exported ancestor", async () => {
+  const h = harness({live: ["source"], sourceTabs: [tab("parent"), tab("local", "parent", {url: "about:blank"}),
+    tab("child", "local")]});
+  h.storage["reviewAccess.v1"] = {grant: {digest, contextIds: ["source"]}};
+  const [context] = (await h.request("review.tabs", {token})).result;
+  assert.deepEqual(context.tabs.map(t => [t.id, t.parentId]), [["parent", null], ["child", "parent"]]);
+});

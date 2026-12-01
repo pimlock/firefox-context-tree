@@ -122,16 +122,11 @@ async function reviewTabs(token) {
       if (!(await browser.windows.get(window.id).catch(() => null))) continue;
       throw error;
     }
-    const tabs = tree.flatMap(({id, parentId, title, url, note}) => {
-      const link = reviewUrl(url);
-      return link ? [{id, parentId, title, url: link, ...(includeNotes ? {note} : {}),
-        ...(includeTags || includeNotes ? {workIssues: issueTags(note)} : {})}] : [];
-    });
-    const included = new Set(tabs.map(tab => tab.id));
-    const parents = new Map(tree.map(tab => [tab.id, tab.parentId]));
-    for (const tab of tabs) {
-      while (tab.parentId && !included.has(tab.parentId)) tab.parentId = parents.get(tab.parentId) ?? null;
-    }
+    const links = new Map(tree.map(tab => [tab.id, reviewUrl(tab.url)]));
+    const tabs = pruneTree(tree, id => !!links.get(id)).map(({id, parentId, title, note}) => ({
+      id, parentId, title, url: links.get(id), ...(includeNotes ? {note} : {}),
+      ...(includeTags || includeNotes ? {workIssues: issueTags(note)} : {}),
+    }));
     result.push({id: context.id, name: context.name, tabs});
   }
   invariant(new TextEncoder().encode(JSON.stringify({ok: true, result})).length <= 900000,

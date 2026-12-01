@@ -299,13 +299,6 @@ async function modifyTab(params, changes) {
   await browser.sessions.setTabValue(node.tabId, TAB_KEY, tabMetadata({...node, ...changes(tree, node)}));
 }
 
-function validateParent(byId, tabId, parentId) {
-  invariant(parentId === null || byId.has(parentId), "Parent tab not found in this window.");
-  for (let parent = parentId; parent; parent = byId.get(parent)?.parentId) {
-    invariant(parent !== tabId, "A tab cannot be placed under its own branch.");
-  }
-}
-
 async function placeTab({windowId, tabId, targetId, position}) {
   invariant(["before", "after", "inside"].includes(position), "Invalid tab placement.");
   const tree = await windowTree(windowId);
@@ -340,22 +333,11 @@ async function closeTabs(params) {
   const liveId = context ? (await openWindows()).find(win => win.contextId === context.id)?.id : params.windowId;
   const parked = context && liveId === undefined;
   const tree = parked ? context.tabs : await windowTree(liveId);
-  const parents = new Map(tree.map(tab => [tab.id, tab.parentId]));
-  const descendants = new Set();
   const branchRoots = params.includeDescendants === true ? new Set(ids) :
     new Set(tree.filter(tab => params.includeFoldedBranches === true && tab.folded && ids.has(tab.id))
       .map(tab => tab.id));
-  if (branchRoots.size) {
-    for (const tab of tree) {
-      for (let parent = tab.parentId; parent; parent = parents.get(parent)) {
-        if (branchRoots.has(parent)) {
-          ids.add(tab.id);
-          descendants.add(tab.id);
-          break;
-        }
-      }
-    }
-  }
+  const descendants = descendantIds(tree, branchRoots);
+  for (const id of descendants) ids.add(id);
   const targets = tree.filter(tab => ids.has(tab.id));
   if (!targets.length) return {closed: 0};
 
@@ -379,11 +361,10 @@ async function closeTabs(params) {
     const tabs = branchTabs.filter(tab => closed.has(tab.id));
     if (tabs.length) await saveBranchUndo(liveId, contextId, tree, tabs, closed);
   }
-  for (const tab of tree) {
-    if (!remaining.has(tab.tabId) || !closed.has(tab.parentId)) continue;
-    let parentId = tab.parentId;
-    while (closed.has(parentId)) parentId = parents.get(parentId);
-    await browser.sessions.setTabValue(tab.tabId, TAB_KEY, tabMetadata({...tab, parentId}));
+  const parents = new Map(tree.map(tab => [tab.id, tab.parentId]));
+  for (const tab of pruneTree(tree, id => !closed.has(id))) {
+    if (!remaining.has(tab.tabId) || !closed.has(parents.get(tab.id))) continue;
+    await browser.sessions.setTabValue(tab.tabId, TAB_KEY, tabMetadata(tab));
   }
   if (context && !remaining.size) {
     await save(await contexts(), {...context, tabs: [], savedAt: new Date().toISOString()});

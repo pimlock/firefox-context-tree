@@ -38,6 +38,28 @@ Right-click and choose **Unload tab** to free page memory while keeping the tab 
 
 The sidebar shows a tab's age when Context Tree recorded its opening. Hover over the row for the exact date and time. Moving, unloading, and reopening a saved context preserve the recorded time. Older tabs without a recorded opening time have no age badge.
 
+### Keyboard
+
+The tab tree is a single stop in the Tab order. Press **Down** in the sidebar search field to move into the tree.
+
+| Key | Action |
+| --- | --- |
+| **Up**, **Down**, **Home**, **End**, **Page Up**, **Page Down** | Move between visible tabs |
+| **Right** | Expand a folded branch, or move to its first child |
+| **Left** | Fold a branch, or move to the parent |
+| **Enter** or **Space** | Show the tab. In selection mode, select or deselect it |
+| **Shift** with an arrow key, **Home**, or **End** | Select a range of tabs |
+| **Delete** | Close the tab, or the whole branch when it is folded |
+| **Alt+Shift+Up** or **Down** | Move the tab and its branch before or after its sibling |
+| **Alt+Shift+Right** or **Left** | Make the tab a child of the sibling above, or move it out of its parent |
+| **Menu** or **Shift+F10** | Open the tab menu. **Show note** and **Hide note** are also in this menu |
+| **Escape** | Leave selection mode |
+| Letters | Jump to the next tab whose title starts with them |
+
+**Alt+Shift** moves follow the same rules as dragging: pinned tabs stay before unpinned tabs.
+
+In **Contexts** and the command palette, use **Up**, **Down**, **Page Up**, and **Page Down** to move through results and **Enter** to choose one. Press **Shift+Delete** to close the highlighted tab or open context, the same as its **×** button. Long result lists load more rows as you scroll or move down.
+
 ## Import one Sidebery window
 
 Prepare a private import file from a `bw` archive directory or a copy of a Firefox session file.

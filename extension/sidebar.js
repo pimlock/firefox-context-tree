@@ -26,8 +26,18 @@ async function action(callback) {
 let selectionMode = false;
 let lastTree = [];
 let renderedFilter;
-const renderedRows = new Map();
 const siteIcons = new Map();
+// Keyed row cache: tab ID -> {entry, row, preview, group, key}. Rows are rebuilt only when their key changes.
+const rowCache = new Map();
+let tabsById = new Map();
+let firstUnpinnedId;
+let lastPinnedId;
+// Visible rows in display order for keyboard navigation (see tree-nav.js).
+let treeItems = [];
+// The row that owns the tree's roving tabindex.
+let focusedId;
+let typeaheadBuffer = "";
+let typeaheadTimer;
 let orderedTabs = [];
 let visibleTabs = [];
 let moveTargets = [];
@@ -49,6 +59,7 @@ function setSelectionMode(on) {
     rangeAdditions.clear();
   }
   $("select-mode").setAttribute("aria-pressed", String(on));
+  $("tree").setAttribute("aria-multiselectable", String(on));
   $("select-mode").textContent = on ? "Done" : "Select";
   $("selection-actions").hidden = !on;
 }
@@ -175,16 +186,27 @@ $("note-form").onsubmit = async event => {
 function closeTabMenu(restoreFocus = false) {
   const menu = $("tab-menu");
   menu.hidden = true;
-  if (restoreFocus && menuAnchor) {
-    $("tree").querySelector(`[data-focus-key="${CSS.escape(menuAnchor)}"]`)?.focus({preventScroll: true});
-  }
+  if (restoreFocus && menuAnchor) focusRow(menuAnchor);
   menuAnchor = undefined;
+}
+
+function toggleNote(tab) {
+  const entry = rowCache.get(tab.id);
+  const open = entry?.preview ? !entry.preview.hidden : false;
+  if (open) {
+    expandedNotes.delete(tab.id);
+    if (renderedFilter) collapsedSearchNotes.add(tab.id);
+  } else {
+    expandedNotes.add(tab.id);
+    collapsedSearchNotes.delete(tab.id);
+  }
+  renderTree(lastTree);
 }
 
 function openTabMenu(event, tab, anchor) {
   event.preventDefault();
   const menu = $("tab-menu");
-  menuAnchor = anchor.dataset.focusKey;
+  menuAnchor = tab.id;
   const tabs = selection.has(tab.id) ? orderedTabs.filter(item => selection.has(item.id)) : [tab];
   const multiple = tabs.length > 1;
   const hasLinks = tabs.some(item => item.url);
@@ -199,6 +221,12 @@ function openTabMenu(event, tab, anchor) {
   }
   actions.push(
     [tab.note ? "Edit note…" : "Add note…", () => editNote(tab), true],
+  );
+  if (tab.note && !multiple) {
+    const shown = rowCache.get(tab.id)?.preview?.hidden === false;
+    actions.push([shown ? "Hide note" : "Show note", () => toggleNote(tab), true]);
+  }
+  actions.push(
     [multiple ? "Unload selected tabs" : "Unload tab", () => unloadTabs(tabs), canUnload],
     [multiple ? "Copy URLs" : "Copy URL", () => copyTabs(tabs, false), hasLinks],
     [multiple ? "Copy Markdown links" : "Copy Markdown link", () => copyTabs(tabs, true), hasLinks],
@@ -224,11 +252,23 @@ function openTabMenu(event, tab, anchor) {
     return button;
   }));
   menu.hidden = false;
+  menu.style.maxHeight = "";
   const rect = anchor.getBoundingClientRect();
-  const [x, y] = event.clientX || event.clientY ? [event.clientX, event.clientY] : [rect.left, rect.bottom];
-  menu.style.left = Math.max(3, Math.min(x, window.innerWidth - menu.offsetWidth - 3)) + "px";
-  menu.style.top = Math.max(3, Math.min(y, window.innerHeight - menu.offsetHeight - 3)) + "px";
-  menu.querySelector("button").focus();
+  // The ContextMenu key and Shift+F10 report no pointer position; anchor the menu below the row.
+  const fromKeyboard = !(event.clientX || event.clientY);
+  const {left, top, maxHeight} = TreeNav.menuPosition({
+    x: fromKeyboard ? rect.left + 24 : event.clientX,
+    y: fromKeyboard ? rect.bottom : event.clientY,
+    flipTop: fromKeyboard ? rect.top : event.clientY,
+    width: menu.offsetWidth,
+    height: menu.scrollHeight,
+    viewportWidth: document.documentElement.clientWidth || window.innerWidth,
+    viewportHeight: window.innerHeight,
+  });
+  menu.style.left = left + "px";
+  menu.style.top = top + "px";
+  if (maxHeight !== null) menu.style.maxHeight = maxHeight + "px";
+  menu.querySelector("button:not(:disabled)")?.focus();
 }
 
 $("tab-menu").onkeydown = event => {
@@ -237,18 +277,26 @@ $("tab-menu").onkeydown = event => {
     if (event.key === "Escape") event.preventDefault();
     return;
   }
-  const step = {ArrowDown: 1, ArrowUp: -1}[event.key];
-  if (!step) return;
   const items = [...$("tab-menu").querySelectorAll("button:not(:disabled)")];
+  if (!items.length) return;
   const index = items.indexOf(document.activeElement);
-  items[(index + step + items.length) % items.length].focus();
+  const next = {
+    ArrowDown: (index + 1) % items.length,
+    ArrowUp: (index - 1 + items.length) % items.length,
+    Home: 0,
+    End: items.length - 1,
+  }[event.key];
+  if (next === undefined) return;
+  items[next].focus();
   event.preventDefault();
 };
 document.addEventListener("pointerdown", event => {
   if (!$("tab-menu").contains(event.target)) closeTabMenu();
 });
 window.addEventListener("resize", () => closeTabMenu());
-document.addEventListener("scroll", () => closeTabMenu(), true);
+document.addEventListener("scroll", event => {
+  if (!$("tab-menu").contains(event.target)) closeTabMenu();
+}, true);
 
 $("select-mode").onclick = () => {
   setSelectionMode(!selectionMode);
@@ -323,7 +371,7 @@ setInterval(() => {
 function setDropTarget(row, position) {
   if (dropTargetRow !== row) dropTargetRow?.removeAttribute("data-drop-target");
   dropTargetRow = row;
-  if (row) row.dataset.dropTarget = position;
+  if (row && row.dataset.dropTarget !== position) row.dataset.dropTarget = position;
 }
 
 function endTabDrag() {
@@ -333,53 +381,195 @@ function endTabDrag() {
   scheduleRender();
 }
 
-function bindTabDrag(button, row, tab, byId, firstUnpinned, lastPinned) {
-  function dropPosition(event) {
-    const source = byId.get(draggedTabId);
-    if (!source || selectionMode) return null;
-    for (let ancestor = tab; ancestor; ancestor = byId.get(ancestor.parentId)) {
-      if (ancestor.id === source.id) return null;
-    }
-    const {top, height} = row.getBoundingClientRect();
-    const offset = event.clientY - top;
-    const edge = height / 4;
-    const position = offset < edge ? "before" : offset >= height - edge ? "after" : "inside";
-    if (position === "inside" || source.pinned === tab.pinned) return position;
-    if (position === "before" && tab === firstUnpinned) return position;
-    if (position === "after" && tab === lastPinned) return position;
-    return null;
-  }
+// Returns `position` when the current tree allows placing `sourceId` there, otherwise null.
+function placement(sourceId, target, position) {
+  if (selectionMode) return null;
+  const allowed = TreeNav.canPlace(tabsById.get(sourceId), target, position, {
+    parentOf: id => tabsById.get(id)?.parentId ?? null,
+    firstUnpinnedId,
+    lastPinnedId,
+  });
+  return allowed ? position : null;
+}
 
-  button.draggable = true;
-  button.ondragstart = event => {
-    event.dataTransfer.setData("application/x-context-tree-tab", tab.id);
-    event.dataTransfer.effectAllowed = "move";
-    draggedTabId = tab.id;
-  };
-  button.ondragend = endTabDrag;
-  row.ondragover = event => {
-    const position = dropPosition(event);
-    if (!position) {
-      setDropTarget();
-      return;
+function rowEntry(target) {
+  return target?.closest?.('#tree [role="treeitem"]') ?? null;
+}
+
+function dropTarget(event) {
+  const row = event.target?.closest?.("#tree .row");
+  const tab = row && tabsById.get(row.parentElement.dataset.tabId);
+  if (!tab || draggedTabId === undefined) return {};
+  const {top, height} = row.getBoundingClientRect();
+  return {row, tab, position: placement(draggedTabId, tab, TreeNav.dropZone(event.clientY - top, height))};
+}
+
+function setFocusedRow(id) {
+  if (focusedId === id) return;
+  rowCache.get(focusedId)?.entry.setAttribute("tabindex", "-1");
+  focusedId = id;
+  rowCache.get(id)?.entry.setAttribute("tabindex", "0");
+}
+
+function focusRow(id) {
+  setFocusedRow(id);
+  const cached = rowCache.get(id);
+  if (!cached?.entry.isConnected) return;
+  cached.entry.focus({preventScroll: true});
+  cached.row.scrollIntoView({block: "nearest"});
+}
+
+// Moves the roving focus off a row that is about to disappear.
+function focusNeighbor(id) {
+  if (focusedId !== id) return;
+  const index = treeItems.findIndex(item => item.id === id);
+  const neighbor = treeItems[index + 1] ?? treeItems[index - 1];
+  if (neighbor) setFocusedRow(neighbor.id);
+}
+
+const treeElement = $("tree");
+// Rows use delegated handlers so cached rows never hold stale tab objects.
+treeElement.ondragstart = event => {
+  const entry = rowEntry(event.target);
+  if (!entry || selectionMode || !event.target.closest(".tab")) return;
+  event.dataTransfer.setData("application/x-context-tree-tab", entry.dataset.tabId);
+  event.dataTransfer.effectAllowed = "move";
+  draggedTabId = entry.dataset.tabId;
+  closeTabMenu();
+};
+treeElement.ondragend = endTabDrag;
+treeElement.ondragover = event => {
+  const {row, position} = dropTarget(event);
+  if (!position) {
+    setDropTarget();
+    return;
+  }
+  event.preventDefault();
+  event.dataTransfer.dropEffect = "move";
+  setDropTarget(row, position);
+};
+treeElement.ondragleave = event => {
+  if (dropTargetRow && !(event.relatedTarget instanceof Node && dropTargetRow.contains(event.relatedTarget))) {
+    setDropTarget();
+  }
+};
+treeElement.ondrop = event => {
+  const {tab, position} = dropTarget(event);
+  if (!position) return;
+  event.preventDefault();
+  const tabId = draggedTabId;
+  endTabDrag();
+  void action(() => call("tab.place", {tabId, targetId: tab.id, position}));
+};
+treeElement.onmousedown = event => {
+  // Row buttons are pointer shortcuts with keyboard equivalents; keep focus on the tree item.
+  if (event.target.closest?.("[data-action]")) event.preventDefault();
+};
+treeElement.onclick = event => {
+  const entry = rowEntry(event.target);
+  const tab = entry && tabsById.get(entry.dataset.tabId);
+  if (!tab) return;
+  const command = event.target.closest("[data-action]")?.dataset.action;
+  if (command === "fold") {
+    void action(() => call("tab.fold", {tabId: tab.id, folded: !tab.folded}));
+  } else if (command === "note") {
+    toggleNote(tab);
+  } else if (command === "close") {
+    focusNeighbor(tab.id);
+    void action(() => closeTabs([tab]));
+  } else if (event.target.closest(".tab")) {
+    setFocusedRow(tab.id);
+    if (event.shiftKey) selectRange(tab.id);
+    else if (selectionMode) toggleTab(tab.id);
+    else void action(() => call("tab.focus", {tabId: tab.id}));
+  }
+};
+treeElement.oncontextmenu = event => {
+  const entry = rowEntry(event.target);
+  const tab = entry && tabsById.get(entry.dataset.tabId);
+  if (!tab || (event.target !== entry && !event.target.closest(".row"))) return;
+  setFocusedRow(tab.id);
+  openTabMenu(event, tab, rowCache.get(tab.id).row);
+};
+treeElement.onkeydown = event => {
+  if (event.isComposing) return;
+  const entry = rowEntry(event.target);
+  if (!entry || event.target !== entry) return;
+  const index = treeItems.findIndex(item => item.id === entry.dataset.tabId);
+  if (index < 0) return;
+  setFocusedRow(treeItems[index].id);
+  const rowHeight = (rowCache.get(focusedId)?.row.offsetHeight || 28) + 2;
+  const command = TreeNav.keyAction(event, {
+    items: treeItems,
+    index,
+    selectionMode,
+    rtl: getComputedStyle(treeElement).direction === "rtl",
+    pageSize: Math.max(1, Math.floor(window.innerHeight / rowHeight) - 2),
+  });
+  if (!command) return;
+  event.preventDefault();
+  runTreeCommand(command, index);
+};
+
+function runTreeCommand(command, index) {
+  const item = treeItems[command.index ?? index];
+  const tab = tabsById.get(item?.id);
+  if (command.type !== "typeahead" && !tab) return;
+  switch (command.type) {
+    case "focus":
+      focusRow(tab.id);
+      break;
+    case "range":
+      if (!selectionMode) {
+        setSelectionMode(true);
+        selectionAnchor = treeItems[index].id;
+      }
+      setFocusedRow(tab.id);
+      selectRange(tab.id);
+      focusRow(tab.id);
+      break;
+    case "expand":
+    case "collapse":
+      if (renderedFilter) {
+        // Search results stay expanded; move like a plain tree instead.
+        const target = command.type === "expand" ? command.index + 1 : TreeNav.parentIndex(treeItems, command.index);
+        if (treeItems[target]?.level !== undefined) focusRow(treeItems[target].id);
+        break;
+      }
+      void action(() => call("tab.fold", {tabId: tab.id, folded: command.type === "collapse"}));
+      break;
+    case "activate":
+      void action(() => call("tab.focus", {tabId: tab.id}));
+      break;
+    case "toggle":
+      toggleTab(tab.id);
+      break;
+    case "close":
+      focusNeighbor(tab.id);
+      void action(() => closeTabs([tab]));
+      break;
+    case "exit-selection":
+      setSelectionMode(false);
+      renderTree(lastTree);
+      break;
+    case "place": {
+      const target = tabsById.get(treeItems[command.target]?.id);
+      if (!target || !placement(tab.id, target, command.position)) {
+        $("status").textContent = "Pinned and unpinned tabs stay in separate groups.";
+        break;
+      }
+      void action(() => call("tab.place", {tabId: tab.id, targetId: target.id, position: command.position}));
+      break;
     }
-    event.preventDefault();
-    event.dataTransfer.dropEffect = "move";
-    setDropTarget(row, position);
-  };
-  row.ondragleave = event => {
-    if (dropTargetRow === row && !(event.relatedTarget instanceof Node && row.contains(event.relatedTarget))) {
-      setDropTarget();
+    case "typeahead": {
+      clearTimeout(typeaheadTimer);
+      typeaheadBuffer += command.char;
+      typeaheadTimer = setTimeout(() => { typeaheadBuffer = ""; }, 700);
+      const match = TreeNav.typeahead(treeItems, index, typeaheadBuffer);
+      if (match >= 0) focusRow(treeItems[match].id);
+      break;
     }
-  };
-  row.ondrop = event => {
-    const position = dropPosition(event);
-    if (!position) return;
-    event.preventDefault();
-    const tabId = draggedTabId;
-    endTabDrag();
-    void action(() => call("tab.place", {tabId, targetId: tab.id, position}));
-  };
+  }
 }
 
 function includeBranch(set, id, byId) {
@@ -393,15 +583,11 @@ function updateActiveRows(tabs) {
   const byId = new Map(tabs.map(tab => [tab.id, tab]));
   const activePath = new Set();
   includeBranch(activePath, active, byId);
-  for (const [id, {row, branch}] of renderedRows) {
-    if (id === active) {
-      if (!row.hasAttribute("aria-current")) row.setAttribute("aria-current", "true");
-    } else {
-      row.removeAttribute("aria-current");
-    }
+  for (const [id, {entry, row, group}] of rowCache) {
+    setAttr(entry, "aria-current", id === active ? "true" : null);
     const onPath = String(activePath.has(id));
     if (row.dataset.activePath !== onPath) row.dataset.activePath = onPath;
-    if (branch && branch.dataset.activePath !== onPath) branch.dataset.activePath = onPath;
+    if (group && group.dataset.activePath !== onPath) group.dataset.activePath = onPath;
   }
 }
 
@@ -422,18 +608,139 @@ function refreshTree(tabs) {
   selectionChanged();
 }
 
+// Sets or removes an attribute only when it changes, so unchanged rows cause no DOM mutations.
+function setAttr(element, name, value) {
+  if (value === null || value === undefined) {
+    if (element.hasAttribute(name)) element.removeAttribute(name);
+  } else if (element.getAttribute(name) !== String(value)) {
+    element.setAttribute(name, String(value));
+  }
+}
+
+// Reorders `parent`'s children to match `nodes`, moving only nodes that are out of place.
+function syncChildren(parent, nodes) {
+  let current = parent.firstChild;
+  for (const node of nodes) {
+    if (node === current) current = current.nextSibling;
+    else parent.insertBefore(node, current);
+  }
+  while (current) {
+    const next = current.nextSibling;
+    current.remove();
+    current = next;
+  }
+}
+
+function rowButton(className, command) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = className;
+  button.dataset.action = command;
+  // Keyboard users reach these through arrow keys, Delete, and the context menu.
+  button.tabIndex = -1;
+  button.setAttribute("aria-hidden", "true");
+  return button;
+}
+
+function buildRow(tab, view, now) {
+  const row = document.createElement("div");
+  row.className = "row";
+  row.dataset.branch = String(view.branch);
+  row.dataset.discarded = String(tab.discarded);
+  row.dataset.group = String(tab.group);
+  if (view.selectionMode) row.dataset.selected = String(view.selected);
+
+  if (view.branch) {
+    const twist = rowButton("twist", "fold");
+    twist.title = view.expanded ? "Collapse" : "Expand";
+    twist.setAttribute("aria-expanded", String(view.expanded));
+    twist.disabled = view.filtered;
+    row.append(twist);
+  }
+
+  const focus = document.createElement("div");
+  focus.className = "tab";
+  focus.title = `${view.name} · ${view.age}`;
+  focus.draggable = !view.selectionMode;
+  if (view.selectionMode) {
+    const check = document.createElement("span");
+    check.className = "selection-check";
+    check.setAttribute("aria-hidden", "true");
+    focus.append(check);
+  }
+
+  const title = document.createElement("span");
+  title.className = "tab-title";
+  title.textContent = tab.title;
+  focus.append(siteIcon(tab), title);
+
+  if (tab.pinned) {
+    const pin = document.createElement("span");
+    pin.className = "pin-icon";
+    pin.setAttribute("aria-hidden", "true");
+    focus.append(pin);
+  }
+
+  if (tab.discarded) {
+    const unloaded = document.createElement("span");
+    unloaded.className = "unloaded-icon";
+    unloaded.textContent = "☾";
+    unloaded.title = "Unloaded. Select to load.";
+    unloaded.setAttribute("aria-hidden", "true");
+    focus.append(unloaded);
+  }
+
+  if (view.hidden) {
+    const badge = document.createElement("span");
+    badge.className = "branch-count";
+    badge.textContent = view.hidden;
+    badge.title = `${view.hidden} hidden ${view.hidden === 1 ? "tab" : "tabs"}`;
+    badge.setAttribute("aria-hidden", "true");
+    focus.append(badge);
+  }
+
+  if (hasTabAge(tab)) {
+    const badge = tabAge(tab, now);
+    badge.setAttribute("aria-hidden", "true");
+    focus.append(badge);
+  }
+  row.append(focus);
+
+  let preview = null;
+  if (tab.note) {
+    const marker = rowButton("note-marker", "note");
+    marker.textContent = "▤";
+    marker.title = view.noteOpen ? "Hide note" : "Show note";
+    marker.setAttribute("aria-expanded", String(view.noteOpen));
+    preview = document.createElement("div");
+    preview.id = `note-${tab.id}`;
+    preview.className = "note-preview";
+    preview.textContent = tab.note;
+    preview.hidden = !view.noteOpen;
+    row.append(marker);
+  }
+  if (!view.selectionMode) {
+    const close = rowButton("close-tab", "close");
+    close.title = view.closesBranch ? "Close branch" : "Close tab";
+    row.append(close);
+  }
+  return {row, preview};
+}
+
 function renderTree(tabs) {
   if (draggedTabId !== undefined) return;
   const tree = $("tree");
   const now = Date.now();
+  const hadFocus = tree.contains(document.activeElement);
+  const previousById = tabsById;
   lastTree = tabs;
-  renderedRows.clear();
   visibleTabs = [];
   orderedTabs = [];
-  const byId = new Map(tabs.map(tab => [tab.id, tab]));
+  treeItems = [];
+  const byId = tabsById = new Map(tabs.map(tab => [tab.id, tab]));
   const firstUnpinnedIndex = tabs.findIndex(tab => !tab.pinned);
-  const firstUnpinned = tabs[firstUnpinnedIndex];
-  const lastPinned = firstUnpinned ? tabs[firstUnpinnedIndex - 1] : tabs.at(-1);
+  firstUnpinnedId = tabs[firstUnpinnedIndex]?.id;
+  lastPinnedId = (firstUnpinnedIndex >= 0 ? tabs[firstUnpinnedIndex - 1] : tabs.at(-1))?.id;
   for (const id of siteIcons.keys()) {
     if (!byId.has(id)) siteIcons.delete(id);
   }
@@ -443,6 +750,12 @@ function renderTree(tabs) {
   for (const id of expandedNotes) {
     if (!byId.get(id)?.note) expandedNotes.delete(id);
   }
+  for (const [id, cached] of rowCache) {
+    if (!byId.has(id)) {
+      cached.entry.remove();
+      rowCache.delete(id);
+    }
+  }
   const children = new Map();
   for (const tab of tabs) {
     const siblings = children.get(tab.parentId) ?? [];
@@ -450,9 +763,13 @@ function renderTree(tabs) {
     children.set(tab.parentId, siblings);
   }
 
+  const counts = new Map();
   function descendantCount(id) {
-    const nodes = children.get(id) ?? [];
-    return nodes.reduce((count, node) => count + 1 + descendantCount(node.id), 0);
+    if (counts.has(id)) return counts.get(id);
+    let count = 0;
+    for (const node of children.get(id) ?? []) count += 1 + descendantCount(node.id);
+    counts.set(id, count);
+    return count;
   }
 
   const filter = $("filter").value.trim().toLowerCase();
@@ -464,147 +781,62 @@ function renderTree(tabs) {
     }
   }
 
-  const buttons = new Map();
-  const focused = tree.contains(document.activeElement) ? document.activeElement.dataset.focusKey : null;
-
-  function control(className, key) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = className;
-    button.dataset.focusKey = key;
-    buttons.set(key, button);
-    return button;
-  }
-
-  function item(tab) {
+  function item(tab, level) {
     visibleTabs.push(tab.id);
     const branchChildren = children.get(tab.id) ?? [];
     const descendants = branchChildren.filter(child => !filter || matches.has(child.id));
+    const branch = descendants.length > 0;
     const expanded = !tab.folded || !!filter;
-    const entry = document.createElement("li");
-    const row = document.createElement("div");
-    row.className = "row";
-    row.dataset.branch = String(descendants.length > 0);
-    row.dataset.discarded = String(tab.discarded);
-    row.dataset.group = String(tab.group);
-    const rendered = {row};
-    renderedRows.set(tab.id, rendered);
-
-    if (descendants.length) {
-      const branch = control("twist", `${tab.id}/branch`);
-      branch.setAttribute("aria-label", `${expanded ? "Collapse" : "Expand"} ${tab.title}`);
-      branch.setAttribute("aria-expanded", String(expanded));
-      branch.disabled = !!filter;
-      branch.onclick = () => action(() => call("tab.fold", {tabId: tab.id, folded: !tab.folded}));
-      row.append(branch);
-    }
-
-    const focus = control("tab", tab.id);
+    treeItems.push({id: tab.id, level, expandable: branch, expanded, label: tab.title, pinned: tab.pinned});
     const name = tab.pinned ? `Pinned: ${tab.title}` : tab.title;
-    const tabName = tab.discarded ? `${name} (unloaded)` : name;
-    const hasAge = hasTabAge(tab);
-    const age = hasAge ? `Opened ${openedDate.format(tab.openedAt)}` : "Opening time unknown";
-    focus.title = `${tabName} · ${age}`;
-    if (tab.pinned || tab.discarded || hasAge) focus.setAttribute("aria-label", focus.title);
-    row.oncontextmenu = event => openTabMenu(event, tab, focus);
-    if (selectionMode) {
-      focus.setAttribute("aria-pressed", String(selection.has(tab.id)));
-      row.dataset.selected = String(selection.has(tab.id));
-      const check = document.createElement("span");
-      check.className = "selection-check";
-      check.setAttribute("aria-hidden", "true");
-      focus.append(check);
-    } else {
-      bindTabDrag(focus, row, tab, byId, firstUnpinned, lastPinned);
-    }
-    focus.onclick = event => {
-      if (event.shiftKey) selectRange(tab.id);
-      else if (selectionMode) toggleTab(tab.id);
-      else action(() => call("tab.focus", {tabId: tab.id}));
+    const noteMatch = !!filter && !!tab.note && tab.note.toLowerCase().includes(filter);
+    const view = {
+      branch,
+      expanded,
+      filtered: !!filter,
+      hidden: branch && !expanded ? descendantCount(tab.id) : 0,
+      selectionMode,
+      selected: selection.has(tab.id),
+      closesBranch: tab.folded && branchChildren.length > 0,
+      noteOpen: !!tab.note && (expandedNotes.has(tab.id) || (noteMatch && !collapsedSearchNotes.has(tab.id))),
+      name: tab.discarded ? `${name} (unloaded)` : name,
+      age: hasTabAge(tab) ? `Opened ${openedDate.format(tab.openedAt)}` : "Opening time unknown",
     };
-
-    const title = document.createElement("span");
-    title.className = "tab-title";
-    title.textContent = tab.title;
-    focus.append(siteIcon(tab), title);
-
-    if (tab.pinned) {
-      const pin = document.createElement("span");
-      pin.className = "pin-icon";
-      pin.setAttribute("aria-hidden", "true");
-      focus.append(pin);
+    const key = JSON.stringify([tab.title, tab.url, tab.pinned, tab.discarded, tab.group, tab.openedAt,
+      tab.favIconUrl, tab.note, tab.folded, view.branch, view.expanded, view.filtered, view.hidden,
+      view.selectionMode, view.selected, view.closesBranch, view.noteOpen]);
+    let cached = rowCache.get(tab.id);
+    if (!cached) {
+      const entry = document.createElement("li");
+      entry.setAttribute("role", "treeitem");
+      entry.dataset.tabId = tab.id;
+      cached = {entry};
+      rowCache.set(tab.id, cached);
     }
-
-    if (tab.discarded) {
-      const unloaded = document.createElement("span");
-      unloaded.className = "unloaded-icon";
-      unloaded.textContent = "☾";
-      unloaded.title = "Unloaded. Select to load.";
-      unloaded.setAttribute("aria-hidden", "true");
-      focus.append(unloaded);
+    if (cached.key !== key) {
+      Object.assign(cached, buildRow(tab, view, now), {key});
+      const label = view.hidden ? `${view.name}, ${view.hidden} hidden ${view.hidden === 1 ? "tab" : "tabs"}` : view.name;
+      setAttr(cached.entry, "aria-label", label);
+      const description = [hasTabAge(tab) && view.age, tab.note && "Has a note"].filter(Boolean).join(". ");
+      setAttr(cached.entry, "aria-description", description || null);
+      setAttr(cached.entry, "aria-describedby", view.noteOpen ? cached.preview.id : null);
     }
-
-    if (descendants.length && !expanded) {
-      const count = descendantCount(tab.id);
-      const badge = document.createElement("span");
-      badge.className = "branch-count";
-      badge.textContent = count;
-      badge.title = `${count} hidden ${count === 1 ? "tab" : "tabs"}`;
-      focus.append(badge);
-    }
-
-    if (hasAge) {
-      const badge = tabAge(tab, now);
-      badge.setAttribute("aria-hidden", "true");
-      focus.append(badge);
-    }
-    row.append(focus);
-    entry.append(row);
-    if (tab.note) {
-      const marker = control("note-marker", `${tab.id}/note`);
-      marker.textContent = "▤";
-      const preview = document.createElement("div");
-      preview.id = `note-${tab.id}`;
-      preview.className = "note-preview";
-      preview.textContent = tab.note;
-      marker.setAttribute("aria-controls", preview.id);
-      function showNote(expanded) {
-        preview.hidden = !expanded;
-        marker.setAttribute("aria-expanded", String(expanded));
-        marker.title = expanded ? "Hide note" : "Show note";
-        marker.setAttribute("aria-label", marker.title);
+    const {entry} = cached;
+    setAttr(entry, "aria-level", level);
+    setAttr(entry, "aria-expanded", branch ? String(expanded) : null);
+    setAttr(entry, "aria-selected", selectionMode ? String(view.selected) : null);
+    setAttr(entry, "tabindex", tab.id === focusedId ? "0" : "-1");
+    let group = null;
+    if (branch && expanded) {
+      if (!cached.group) {
+        cached.group = document.createElement("ul");
+        cached.group.className = "tree-branch";
+        cached.group.setAttribute("role", "group");
       }
-      marker.onclick = () => {
-        const expanded = preview.hidden;
-        if (expanded) {
-          expandedNotes.add(tab.id);
-          collapsedSearchNotes.delete(tab.id);
-        } else {
-          expandedNotes.delete(tab.id);
-          if (filter) collapsedSearchNotes.add(tab.id);
-        }
-        showNote(expanded);
-      };
-      const noteMatch = filter && tab.note.toLowerCase().includes(filter);
-      showNote(expandedNotes.has(tab.id) || (noteMatch && !collapsedSearchNotes.has(tab.id)));
-      row.append(marker);
-      entry.append(preview);
+      group = cached.group;
+      syncChildren(group, descendants.map(child => item(child, level + 1)));
     }
-    if (!selectionMode) {
-      const close = control("close-tab", `${tab.id}/close`);
-      const closesBranch = tab.folded && branchChildren.length > 0;
-      close.title = closesBranch ? "Close branch" : "Close tab";
-      close.setAttribute("aria-label", closesBranch ? `Close branch: ${tab.title}` : `Close ${tab.title}`);
-      close.onclick = () => action(() => closeTabs([tab]));
-      row.append(close);
-    }
-    if (descendants.length && expanded) {
-      const list = document.createElement("ul");
-      list.className = "tree-branch";
-      rendered.branch = list;
-      list.append(...descendants.map(item));
-      entry.append(list);
-    }
+    syncChildren(entry, [cached.row, cached.preview, group].filter(Boolean));
     return entry;
   }
 
@@ -614,10 +846,22 @@ function renderTree(tabs) {
     (children.get(tab.id) ?? []).forEach(collect);
   }
   roots.forEach(collect);
-  tree.replaceChildren(...roots.filter(tab => !filter || matches.has(tab.id)).map(item));
+  syncChildren(tree, roots.filter(tab => !filter || matches.has(tab.id)).map(tab => item(tab, 1)));
+
+  const visible = new Set(visibleTabs);
+  if (!visible.has(focusedId)) {
+    let fallback;
+    for (let id = focusedId; id && !fallback; id = (byId.get(id) ?? previousById.get(id))?.parentId) {
+      if (visible.has(id)) fallback = id;
+    }
+    const active = tabs.find(tab => tab.active)?.id;
+    setFocusedRow(fallback ?? (visible.has(active) ? active : visibleTabs[0]));
+  }
   updateActiveRows(tabs);
   selectionChanged();
-  if (focused) buttons.get(focused)?.focus({preventScroll: true});
+  if (hadFocus && !tree.contains(document.activeElement)) {
+    rowCache.get(focusedId)?.entry.focus({preventScroll: true});
+  }
 }
 
 async function render() {
@@ -634,11 +878,19 @@ async function render() {
   refreshTree(tree);
 }
 
+// Coalesces bursts of tab events. Each event waits 80 ms for quiet, but a continuous burst
+// (such as restoring hundreds of tabs) still renders at least every 300 ms.
+let refreshDeadline;
 function scheduleRender() {
   clearTimeout(refreshTimer);
-  refreshTimer = setTimeout(() => render().catch(error => {
-    $("status").textContent = error.message;
-  }), 80);
+  const now = Date.now();
+  refreshDeadline ??= now + 300;
+  refreshTimer = setTimeout(() => {
+    refreshDeadline = undefined;
+    render().catch(error => {
+      $("status").textContent = error.message;
+    });
+  }, Math.max(0, Math.min(80, refreshDeadline - now)));
 }
 
 function updateSaveButtons() {
@@ -673,6 +925,11 @@ $("filter").oninput = () => {
   collapsedSearchNotes.clear();
   scheduleRender();
 };
+$("filter").onkeydown = event => {
+  if (event.key !== "ArrowDown" || event.isComposing || !focusedId) return;
+  event.preventDefault();
+  focusRow(focusedId);
+};
 $("clear-filter").onclick = () => {
   $("filter").value = "";
   $("filter").oninput();
@@ -690,12 +947,20 @@ $("bridge").onclick = () => action(async () => {
   if (!result.ok) throw new Error(result.error);
   $("status").textContent = "CLI connected.";
 });
-for (const event of [browser.tabs.onCreated, browser.tabs.onRemoved, browser.tabs.onUpdated,
-  browser.tabs.onMoved, browser.tabs.onAttached, browser.tabs.onDetached, browser.tabs.onActivated,
+for (const event of [browser.tabs.onRemoved, browser.tabs.onAttached, browser.tabs.onDetached,
   browser.windows.onRemoved, browser.storage.onChanged]) {
   event.addListener(scheduleRender);
 }
+// Events from other windows cannot change this window's tree.
+browser.tabs.onCreated.addListener(tab => { if (tab.windowId === windowId) scheduleRender(); });
+browser.tabs.onActivated.addListener(info => { if (info.windowId === windowId) scheduleRender(); });
+browser.tabs.onMoved.addListener((tabId, info) => { if (info.windowId === windowId) scheduleRender(); });
 browser.windows.getCurrent().then(win => {
   windowId = win.id;
+  // Only properties the tree displays. Loading status, audio, and attention changes are ignored.
+  browser.tabs.onUpdated.addListener(scheduleRender, {
+    windowId,
+    properties: ["title", "url", "favIconUrl", "pinned", "discarded", "hidden", "openerTabId"],
+  });
   scheduleRender();
 });

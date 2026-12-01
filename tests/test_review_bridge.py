@@ -1,3 +1,4 @@
+import hashlib
 import json
 import tempfile
 import unittest
@@ -49,7 +50,7 @@ class ReviewRequestTests(unittest.TestCase):
                 token = credential.read_text().strip()
                 self.assertEqual(len(token), 64)
                 self.assertEqual(credential.stat().st_mode & 0o777, 0o600)
-                self.assertEqual(request.call_args.args[0]["digest"], bridge.hashlib.sha256(token.encode()).hexdigest())
+                self.assertEqual(request.call_args.args[0]["digest"], hashlib.sha256(token.encode()).hexdigest())
                 self.assertNotIn(token, str(output.call_args_list))
                 self.assertEqual(bridge.load_review_token(credential), token)
 

@@ -3,3 +3,6 @@ __pycache__/
 .DS_Store
 dist/
 .amo-upload-uuid
+.venv/
+.mypy_cache/
+.ruff_cache/

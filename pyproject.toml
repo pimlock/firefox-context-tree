@@ -1,0 +1,70 @@
+[project]
+name = "context-tree"
+# Not published; extension/manifest.json is the source of truth for releases.
+version = "0.0.0"
+description = "Python tooling for the Context Tree Firefox extension (native host, Sidebery importer, Alfred workflow)"
+requires-python = ">=3.10"
+# Runtime scripts declare their own dependencies with PEP 723 inline metadata.
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "lz4==4.4.5",
+    "mypy>=1.15",
+    "ruff>=0.15",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+target-version = "py310"
+line-length = 120
+src = ["bridge", "alfred", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E",   # pycodestyle errors
+    "W",   # pycodestyle warnings
+    "F",   # pyflakes
+    "I",   # isort
+    "B",   # flake8-bugbear
+    "UP",  # pyupgrade
+    "C4",  # flake8-comprehensions
+    "SIM", # flake8-simplify
+    "RUF", # ruff-specific rules
+]
+
+# The Alfred workflow intentionally renders typographic separators.
+allowed-confusables = ["›"]
+
+[tool.ruff.lint.per-file-ignores]
+# Long lines in bridge.py are left until its deferred reformat (see the decision record).
+"bridge/bridge.py" = ["E501"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["bridge", "sidebery"]
+
+[tool.ruff.format]
+# bridge.py is excluded from formatting until concurrent security work lands;
+# see docs/decisions/python-tooling.md.
+exclude = ["bridge/bridge.py"]
+
+[tool.mypy]
+python_version = "3.10"
+files = ["bridge", "alfred", "tests"]
+mypy_path = "bridge"
+strict = true
+warn_unreachable = true
+pretty = true
+
+[[tool.mypy.overrides]]
+module = ["lz4", "lz4.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = ["test_review_bridge", "test_native_host", "test_sidebery"]
+# Tests exercise private internals through mocks; keep them checked but unannotated.
+disallow_untyped_defs = false
+disallow_incomplete_defs = false
+disallow_untyped_calls = false

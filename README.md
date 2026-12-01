@@ -243,8 +243,22 @@ Sidebery stores tree metadata in Firefox’s session values and maps those stabl
 ## Tests
 
 ```sh
-PYTHONPATH=bridge uv run --with lz4==4.4.5 python -m unittest discover -s tests
+PYTHONPATH=bridge uv run python -m unittest discover -s tests
 node --test tests/*.js
 ```
+
+`uv run` installs the `dev` dependency group from `pyproject.toml` (lz4, ruff, mypy) into `.venv`. The older `PYTHONPATH=bridge uv run --with lz4==4.4.5 python -m unittest discover -s tests` command still works.
+
+Lint, format and type-check the Python code:
+
+```sh
+uv run ruff check
+uv run ruff format --check
+uv run mypy
+```
+
+The runtime scripts keep their dependencies in PEP 723 headers, so `uv run bridge/bridge.py` and `uv run bridge/sidebery.py` run in isolated environments without the dev tools. `bridge.py` must stay a single standard-library file because `install` copies it to `~/.context-tree`.
+
+The CLI exits with 0 on success, 1 when a request fails or Firefox rejects it, 2 for invalid usage, and 3 when Firefox or the Context Tree host is not connected.
 
 The tests use synthetic Firefox session records and a simulated WebExtensions browser. They cover approval boundaries, stale requests, replay, partial failures, and moves between open and parked contexts. They do not launch Firefox. Keep real browser archives and converted files outside the repository.

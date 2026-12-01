@@ -130,3 +130,12 @@ test("a failed fold through the API leaves the next refresh showing the stored s
   const [row] = (await h.request("tree.get", {windowId})).result;
   assert.equal(row.folded, false);
 });
+
+test("only the tab node store calls the sessions tab value API", () => {
+  const {readdirSync} = require("node:fs");
+  const {source} = require("./helpers/firefox");
+  const bypassing = readdirSync(require("node:path").join(__dirname, "..", "extension"))
+    .filter(file => file.endsWith(".js") && file !== "tab-node-store.js")
+    .filter(file => /sessions\.(get|set|remove)TabValue/.test(source(file)));
+  assert.deepEqual(bypassing, []);
+});

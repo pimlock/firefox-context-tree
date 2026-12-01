@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Run Context Tree's checks. With no arguments, runs every check in order.
+#   scripts/test.sh            # js, python, lint
+#   scripts/test.sh js python  # only the named checks
+# CI calls the same subcommands, so local and CI runs stay identical.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+# Pinned so lint results do not change underneath us. Bump deliberately.
+WEB_EXT_VERSION="${WEB_EXT_VERSION:-10.8.0}"
+LZ4_VERSION="4.4.5"
+
+run_js() {
+  echo "==> JavaScript tests (node --test)"
+  node --test tests/*.js
+}
+
+run_python() {
+  echo "==> Python tests (unittest)"
+  PYTHONPATH=bridge uv run --with "lz4==${LZ4_VERSION}" python -m unittest discover -s tests
+}
+
+run_lint() {
+  echo "==> web-ext lint (web-ext ${WEB_EXT_VERSION})"
+  npx --yes "web-ext@${WEB_EXT_VERSION}" lint --source-dir extension
+}
+
+checks=("$@")
+[ ${#checks[@]} -eq 0 ] && checks=(js python lint)
+for check in "${checks[@]}"; do
+  case "$check" in
+    js) run_js ;;
+    python) run_python ;;
+    lint) run_lint ;;
+    *) echo "Unknown check: $check (expected js, python or lint)" >&2; exit 2 ;;
+  esac
+done

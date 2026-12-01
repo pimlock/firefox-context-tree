@@ -1000,3 +1000,24 @@ test("permanent deletion checks the saved count and open windows and forgets emp
   const restored = await vm.runInContext("openWindows()", h.sandbox);
   assert.equal(restored.find(win => win.id === 99).contextId, null);
 });
+
+test("read-only titles never repeat the stripped query string or fragment", async () => {
+  const secret = "https://example.com/reset?token=SECRET#frag";
+  const h = harness({live: ["source"], sourceTabs: [
+    tab("echo", null, {url: secret, title: "example.com/reset?token=SECRET#frag"}),
+    tab("decoded", null, {url: "https://example.com/q?name=caf%C3%A9", title: "https://example.com/q?name=café"}),
+    tab("untitled", null, {url: "https://example.com/doc?key=SECRET", title: ""}),
+    tab("truncated", null, {url: "https://example.com/reset?token=SECRET", title: "example.com/reset?tok…"}),
+    tab("fragment", null, {url: "https://example.com/app#access_token=SECRET", title: "App #access_token=SECRET"}),
+    tab("normal", null, {url: "https://example.com/page?utm=1", title: "Normal page"}),
+  ]});
+  h.storage["reviewAccess.v1"] = {grant: {digest, contextIds: ["source"]}};
+  const reply = await h.request("review.tabs", {token});
+  assert.equal(reply.ok, true, reply.error);
+  const titles = Object.fromEntries(reply.result[0].tabs.map(item => [item.id, item.title]));
+  assert.deepEqual(titles, {
+    echo: "https://example.com/reset", decoded: "https://example.com/q", untitled: "https://example.com/doc",
+    truncated: "https://example.com/reset", fragment: "https://example.com/app", normal: "Normal page",
+  });
+  assert.doesNotMatch(JSON.stringify(reply), /SECRET|caf/);
+});

@@ -47,6 +47,21 @@ test("stored tree links take precedence over Firefox opener IDs", async () => {
   assert.deepEqual(links(await tree(h, windowId)), [["a", null], ["b", null]]);
 });
 
+test("tab.pin changes Firefox's pin state and preserves the tab's parent", async () => {
+  const h = setup();
+  const {windowId} = h.firefox.openWindow([
+    {...page("parent"), metadata: node("parent")},
+    {...page("child"), metadata: node("child", "parent")},
+  ]);
+  const pin = pinned => h.request("tab.pin", {windowId, tabId: "child", pinned});
+  for (const pinned of [true, false]) {
+    assert.equal((await pin(pinned)).ok, true);
+    const child = (await tree(h, windowId)).find(tab => tab.id === "child");
+    assert.equal(child.pinned, pinned);
+    assert.equal(child.parentId, "parent");
+  }
+});
+
 test("damaged tree metadata is repaired: duplicate IDs, missing parents and cycles", async () => {
   const h = setup();
   const {windowId, tabIds} = h.firefox.openWindow([
@@ -142,6 +157,30 @@ test("tab.open links the new tab to its parent and refuses pages Context Tree ca
     assert.equal((await h.request("tab.open", {windowId, url})).ok, false, url);
   }
   assert.match((await h.request("tab.open", {windowId, url: "https://example.com", parentId: "nope"})).error, /Parent tab/);
+});
+
+test("tab.duplicate gives the copy its own ID while preserving the source's parent, note, and label", async () => {
+  const h = setup();
+  const {windowId} = h.firefox.openWindow([
+    {...page("root"), metadata: node("root")},
+    {...page("source"), metadata: node("source", "root", {note: "A note", label: "Label", folded: true, openedAt: 1})},
+    {...page("child"), metadata: node("child", "source")},
+  ]);
+  const duplicate = tabIds => h.request("tab.duplicate", {windowId, tabIds});
+  assert.equal((await duplicate(["source", "missing"])).ok, false);
+  assert.equal((await tree(h, windowId)).length, 3);
+  assert.equal((await duplicate(["source"])).result.duplicated, 1);
+  const rows = await tree(h, windowId);
+  const copy = rows.find(tab => tab.active);
+  assert.equal(rows.length, 4);
+  assert.notEqual(copy.id, "source");
+  assert.equal(copy.url, "https://example.com/source");
+  assert.equal(copy.parentId, "root");
+  assert.equal(copy.note, "A note");
+  assert.equal(copy.label, "Label");
+  assert.equal(copy.folded, false);
+  assert.equal(copy.openedAt, h.firefox.clock.now());
+  assert.equal(rows.find(tab => tab.id === "child").parentId, "source");
 });
 
 test("closing a parent promotes its children to the nearest surviving ancestor", async () => {

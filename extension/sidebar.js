@@ -27,8 +27,10 @@ let selectionMode = false;
 let lastTree = [];
 let renderedFilter;
 const siteIcons = new Map();
+const pinnedSiteIcons = new Map();
 // Keyed row cache: tab ID -> {entry, row, preview, group, key}. Rows are rebuilt only when their key changes.
 const rowCache = new Map();
+const pinnedButtons = new Map();
 let tabsById = new Map();
 let firstUnpinnedId;
 let lastPinnedId;
@@ -47,7 +49,7 @@ let selectionAnchor;
 const rangeAdditions = new Set();
 const expandedNotes = new Set();
 const collapsedSearchNotes = new Set();
-let menuAnchor;
+let restoreMenuFocus;
 let draggedTabId;
 let dropTargetRow;
 
@@ -186,8 +188,8 @@ $("note-form").onsubmit = async event => {
 function closeTabMenu(restoreFocus = false) {
   const menu = $("tab-menu");
   menu.hidden = true;
-  if (restoreFocus && menuAnchor) focusRow(menuAnchor);
-  menuAnchor = undefined;
+  if (restoreFocus) restoreMenuFocus?.();
+  restoreMenuFocus = undefined;
 }
 
 function toggleNote(tab) {
@@ -203,10 +205,10 @@ function toggleNote(tab) {
   renderTree(lastTree);
 }
 
-function openTabMenu(event, tab, anchor) {
+function openTabMenu(event, tab, anchor, restoreFocus = () => focusRow(tab.id)) {
   event.preventDefault();
   const menu = $("tab-menu");
-  menuAnchor = tab.id;
+  restoreMenuFocus = restoreFocus;
   const tabs = selection.has(tab.id) ? orderedTabs.filter(item => selection.has(item.id)) : [tab];
   const multiple = tabs.length > 1;
   const hasLinks = tabs.some(item => item.url);
@@ -220,6 +222,10 @@ function openTabMenu(event, tab, anchor) {
     actions.push(["Close branch", () => closeTabs([tab], true), true]);
   }
   actions.push(
+    [multiple ? "Duplicate selected tabs" : "Duplicate tab", () => call("tab.duplicate", {
+      tabIds: tabs.map(item => item.id),
+    }), true],
+    [tab.pinned ? "Unpin tab" : "Pin tab", () => call("tab.pin", {tabId: tab.id, pinned: !tab.pinned}), true],
     [tab.note ? "Edit note…" : "Add note…", () => editNote(tab), true],
   );
   if (tab.note && !multiple) {
@@ -247,7 +253,7 @@ function openTabMenu(event, tab, anchor) {
     button.disabled = !enabled;
     button.onclick = () => {
       closeTabMenu(true);
-      action(run);
+      return action(run);
     };
     return button;
   }));
@@ -317,20 +323,21 @@ $("copy-selected").onclick = () => action(() =>
 $("close-selected").onclick = () => action(() =>
   closeTabs(selectedTabs()));
 $("move-selected").onclick = () => showMoveDialog(selectedTabs());
+$("new-tab").onclick = () => action(() => call("tab.open", {url: "about:newtab"}));
 
-function siteIcon(tab) {
+function siteIcon(tab, cache = siteIcons) {
   let hostname = "";
   try {
     hostname = new URL(tab.url).hostname.replace(/^www\./, "");
   } catch {
     // A new tab may not have a URL yet.
   }
-  const cached = siteIcons.get(tab.id);
+  const cached = cache.get(tab.id);
   if (cached?.hostname === hostname && cached.group === tab.group && cached.url === tab.favIconUrl) {
     return cached.icon;
   }
   const icon = document.createElement("span");
-  siteIcons.set(tab.id, {icon, hostname, group: tab.group, url: tab.favIconUrl});
+  cache.set(tab.id, {icon, hostname, group: tab.group, url: tab.favIconUrl});
   icon.className = "site-icon";
   icon.setAttribute("aria-hidden", "true");
   if (tab.group) {
@@ -504,7 +511,7 @@ treeElement.onkeydown = event => {
     index,
     selectionMode,
     rtl: getComputedStyle(treeElement).direction === "rtl",
-    pageSize: Math.max(1, Math.floor(window.innerHeight / rowHeight) - 2),
+    pageSize: Math.max(1, Math.floor((treeElement.parentNode.clientHeight || window.innerHeight) / rowHeight) - 2),
   });
   if (!command) return;
   event.preventDefault();
@@ -589,6 +596,9 @@ function updateActiveRows(tabs) {
     if (row.dataset.activePath !== onPath) row.dataset.activePath = onPath;
     if (group && group.dataset.activePath !== onPath) group.dataset.activePath = onPath;
   }
+  for (const [id, {button}] of pinnedButtons) {
+    setAttr(button, "aria-current", id === active ? "true" : null);
+  }
 }
 
 const rowFields = ["id", "parentId", "folded", "title", "url", "pinned", "discarded", "group", "openedAt",
@@ -628,6 +638,54 @@ function syncChildren(parent, nodes) {
     const next = current.nextSibling;
     current.remove();
     current = next;
+  }
+}
+
+function pinIcon() {
+  const icon = document.createElement("span");
+  icon.className = "pin-icon";
+  icon.setAttribute("aria-hidden", "true");
+  return icon;
+}
+
+function renderPinnedTabs(tabs) {
+  const section = $("pinned-tabs");
+  const shortcuts = $("pinned-shortcuts");
+  const pinned = tabs.filter(tab => tab.pinned);
+  const nodes = pinned.map(tab => {
+    const id = tab.id;
+    let shortcut = pinnedButtons.get(id);
+    if (!shortcut) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.onclick = () => action(() => call("tab.focus", {tabId: id}));
+      button.oncontextmenu = event => openTabMenu(event, tabsById.get(id), button, () => button.focus());
+      const label = document.createElement("span");
+      label.className = "tab-title";
+      shortcut = {button, label};
+      pinnedButtons.set(id, shortcut);
+    }
+    const {button, label} = shortcut;
+    if (label.textContent !== tab.title) label.textContent = tab.title;
+    if (button.title !== tab.title) button.title = tab.title;
+    syncChildren(button, [siteIcon(tab, pinnedSiteIcons), label]);
+    return button;
+  });
+  const focused = document.activeElement;
+  const hadFocus = shortcuts.contains(focused);
+  for (const id of pinnedButtons.keys()) {
+    if (!tabsById.get(id)?.pinned) {
+      pinnedButtons.delete(id);
+      pinnedSiteIcons.delete(id);
+    }
+  }
+  syncChildren(shortcuts, nodes);
+  section.hidden = !nodes.length;
+  if (hadFocus && !shortcuts.contains(document.activeElement)) {
+    if (shortcuts.contains(focused)) focused.focus();
+    else if (nodes.length) nodes[0].focus();
+    else if (focusedId) focusRow(focusedId);
+    else $("new-tab").focus();
   }
 }
 
@@ -672,14 +730,8 @@ function buildRow(tab, view, now) {
   const title = document.createElement("span");
   title.className = "tab-title";
   title.textContent = tab.title;
+  if (tab.pinned) focus.append(pinIcon());
   focus.append(siteIcon(tab), title);
-
-  if (tab.pinned) {
-    const pin = document.createElement("span");
-    pin.className = "pin-icon";
-    pin.setAttribute("aria-hidden", "true");
-    focus.append(pin);
-  }
 
   if (tab.discarded) {
     const unloaded = document.createElement("span");
@@ -857,6 +909,7 @@ function renderTree(tabs) {
     const active = tabs.find(tab => tab.active)?.id;
     setFocusedRow(fallback ?? (visible.has(active) ? active : visibleTabs[0]));
   }
+  renderPinnedTabs(tabs);
   updateActiveRows(tabs);
   selectionChanged();
   if (hadFocus && !tree.contains(document.activeElement)) {
@@ -872,8 +925,14 @@ async function render() {
   const current = contexts.find(context => context.windowId === windowId);
   moveTargets = contexts.filter(context => context.id !== current?.id);
   const name = $("name");
-  if (name.value === (savedContextName ?? "")) name.value = current?.name ?? "";
-  savedContextName = current?.name ?? "";
+  const contextName = current?.name ?? "";
+  if (name.value === (savedContextName ?? "")) name.value = contextName;
+  if (savedContextName !== contextName) {
+    savedContextName = contextName;
+    browser.sidebarAction.setTitle({windowId, title: contextName || null}).catch(error => {
+      console.error("Context Tree: could not update the sidebar title", error);
+    });
+  }
   updateSaveButtons();
   refreshTree(tree);
 }
@@ -957,6 +1016,7 @@ browser.tabs.onActivated.addListener(info => { if (info.windowId === windowId) s
 browser.tabs.onMoved.addListener((tabId, info) => { if (info.windowId === windowId) scheduleRender(); });
 browser.windows.getCurrent().then(win => {
   windowId = win.id;
+  $("new-tab").disabled = false;
   scheduleRender();
   // Only properties the tree displays. Loading status, audio, and attention changes are ignored.
   // Firefox rejects unknown property names, so keep this list to tabs.UpdatePropertyName values.

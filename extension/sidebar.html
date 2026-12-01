@@ -55,8 +55,13 @@
       </div>
     </div>
   </header>
+  <div id="pinned-tabs" role="group" aria-label="Pinned tabs" hidden>
+    <span class="pin-icon" aria-hidden="true"></span>
+    <div id="pinned-shortcuts"></div>
+  </div>
   <main>
     <ul id="tree" role="tree" aria-label="Tabs" aria-multiselectable="false"></ul>
+    <button id="new-tab" type="button" disabled><span aria-hidden="true">+</span> New tab</button>
   </main>
   <dialog id="move-dialog" aria-labelledby="move-title">
     <form id="move-form">

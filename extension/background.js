@@ -309,6 +309,32 @@ async function modifyTab(params, changes) {
   await writeTabNode(node.tabId, {...node, ...changes(tree, node)});
 }
 
+async function liveTabTargets(windowId, tabIds) {
+  invariant(Array.isArray(tabIds) && tabIds.length && tabIds.every(id => typeof id === "string"),
+    "Expected a list of tab IDs.");
+  const byId = new Map((await windowTree(windowId)).map(tab => [tab.id, tab]));
+  const targets = [...new Set(tabIds)].map(id => byId.get(id));
+  invariant(targets.every(Boolean), "A selected tab no longer exists in this window.");
+  return targets;
+}
+
+async function duplicateTabs({windowId, tabIds}) {
+  const targets = await liveTabTargets(windowId, tabIds);
+  for (const [index, source] of targets.entries()) {
+    const copy = await browser.tabs.duplicate(source.tabId, {active: index === targets.length - 1});
+    try {
+      await writeTabNode(copy.id, {
+        ...source, id: crypto.randomUUID(), folded: false, lastUsedAt: null,
+        openedAt: openingTimes.get(copy.id) ?? Date.now(),
+      });
+    } catch (error) {
+      await browser.tabs.remove(copy.id).catch(() => {});
+      throw error;
+    }
+  }
+  return {duplicated: targets.length};
+}
+
 async function placeTab({windowId, tabId, targetId, position}) {
   invariant(["before", "after", "inside"].includes(position), "Invalid tab placement.");
   const tree = await windowTree(windowId);
@@ -599,6 +625,8 @@ async function dispatch({v, method, params = {}} = {}) {
     }
     case "tab.close":
       return await closeTabs(params);
+    case "tab.duplicate":
+      return await duplicateTabs(params);
     case "tab.unload":
       return await unloadTabs(params);
     case "tab.move": {
@@ -609,6 +637,14 @@ async function dispatch({v, method, params = {}} = {}) {
       const node = (await windowTree(params.windowId)).find(tab => tab.id === params.tabId);
       invariant(node, "Tab no longer exists.");
       await browser.tabs.update(node.tabId, {active: true});
+      return {};
+    }
+    case "tab.pin": {
+      invariant(typeof params.pinned === "boolean", "Expected a boolean pinned value.");
+      const targets = await liveTabTargets(params.windowId, params.tabIds ?? [params.tabId]);
+      for (const tab of targets) {
+        if (tab.pinned !== params.pinned) await browser.tabs.update(tab.tabId, {pinned: params.pinned});
+      }
       return {};
     }
     case "tab.fold":

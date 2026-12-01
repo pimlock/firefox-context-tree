@@ -33,7 +33,7 @@ function matches(node, selector) {
 
 function fakeDocument() {
   const stats = {created: 0, inserted: 0, removed: 0};
-  const document = {activeElement: null, addEventListener() {}};
+  const document = {activeElement: null, documentElement: {clientWidth: 240}, addEventListener() {}};
   class FakeElement {
     constructor(tag) {
       this.tagName = tag.toUpperCase();
@@ -55,6 +55,8 @@ function fakeDocument() {
     get id() { return this.getAttribute("id") ?? ""; }
     set id(value) { this.attrs.set("id", value); }
     get firstChild() { return this.childNodes[0] ?? null; }
+    get offsetWidth() { return 160; }
+    get scrollHeight() { return 200; }
     get children() { return this.childNodes; }
     get firstElementChild() { return this.childNodes[0] ?? null; }
     get nextSibling() {
@@ -134,10 +136,11 @@ function fakeDocument() {
 const UPDATE_PROPERTIES = new Set(["attention", "audible", "autoDiscardable", "discarded", "favIconUrl", "hidden",
   "isArticle", "mutedInfo", "pinned", "sharingState", "status", "title", "url"]);
 
-function sidebar({currentWindow = null} = {}) {
+function sidebar({currentWindow = null, contexts = []} = {}) {
   const {document, stats} = fakeDocument();
   const messages = [];
   const listeners = [];
+  const sidebarTitles = [];
   const events = new Proxy({}, {get: (target, name) => ({addListener(listener, filter) {
     for (const property of filter?.properties ?? []) {
       if (!UPDATE_PROPERTIES.has(property)) throw new Error(`Invalid tabs.onUpdated property: ${property}`);
@@ -149,9 +152,10 @@ function sidebar({currentWindow = null} = {}) {
     storage: events,
     windows: {onRemoved: events.onRemoved,
       getCurrent: () => currentWindow ? Promise.resolve(currentWindow) : new Promise(() => {})},
+    sidebarAction: {setTitle: async ({windowId, title}) => sidebarTitles.push({windowId, title})},
     runtime: {sendMessage: async message => {
       messages.push(message);
-      return {ok: true, result: message.method === "tree.get" ? [] : {}};
+      return {ok: true, result: message.method === "context.list" ? contexts : []};
     }},
   };
   const context = vm.createContext({
@@ -166,8 +170,89 @@ function sidebar({currentWindow = null} = {}) {
   }
   const run = code => vm.runInContext(code, context);
   const tree = document.getElementById("tree");
-  return {run, document, stats, messages, tree, listeners};
+  return {run, document, stats, messages, tree, listeners, sidebarTitles};
 }
+
+test("pinned shortcuts include collapsed descendants and track the active tab", () => {
+  const {run, document, tree} = sidebar();
+  const tabs = makeTabs(5);
+  tabs[0].folded = true;
+  tabs[1].pinned = true;
+  tabs[1].favIconUrl = "https://example.com/favicon.ico";
+  run(`renderTree(${JSON.stringify(tabs)})`);
+  const section = document.getElementById("pinned-tabs");
+  const shortcuts = document.getElementById("pinned-shortcuts");
+  const button = shortcuts.firstChild;
+  assert.equal(section.hidden, false);
+  assert.equal(button.querySelector(".tab-title").textContent, "Tab 1");
+  assert.equal(button.querySelector(".pin-icon"), null);
+  assert.equal(button.querySelector("img").src, tabs[1].favIconUrl);
+  assert.equal(treeItems(tree).length, 1);
+  tabs[0].active = false;
+  tabs[1].active = true;
+  run(`refreshTree(${JSON.stringify(tabs)})`);
+  assert.equal(shortcuts.firstChild, button);
+  assert.equal(button.getAttribute("aria-current"), "true");
+  tabs[0].folded = false;
+  tabs[1].favIconUrl = "https://example.com/updated.ico";
+  run(`refreshTree(${JSON.stringify(tabs)})`);
+  const pinnedRow = treeItems(tree)[1].querySelector(".tab");
+  assert.equal(pinnedRow.firstChild.className, "pin-icon");
+  assert.equal(pinnedRow.querySelector("img").src, tabs[1].favIconUrl);
+  assert.equal(button.querySelector("img").src, tabs[1].favIconUrl);
+  assert.notEqual(button.querySelector("img"), pinnedRow.querySelector("img"));
+  tabs[1].pinned = false;
+  run(`refreshTree(${JSON.stringify(tabs)})`);
+  assert.equal(section.hidden, true);
+});
+
+test("the row menu pins and duplicates, the pinned shortcut menu unpins, and New tab opens Firefox's new tab page", async () => {
+  const {run, document, messages} = sidebar();
+  const tabs = makeTabs(2);
+  run(`windowId = 7; renderTree(${JSON.stringify(tabs)})`);
+  const menu = document.getElementById("tab-menu");
+  run('openTabMenu({preventDefault() {}}, tabsById.get("t0"), rowCache.get("t0").row)');
+  await menu.children.find(button => button.textContent === "Pin tab").onclick();
+  run(`renderTree(${JSON.stringify(tabs)})`);
+  run('openTabMenu({preventDefault() {}}, tabsById.get("t0"), rowCache.get("t0").row)');
+  await menu.children.find(button => button.textContent === "Duplicate tab").onclick();
+  tabs[0].pinned = true;
+  run(`renderTree(${JSON.stringify(tabs)})`);
+  const shortcut = document.getElementById("pinned-shortcuts").firstChild;
+  shortcut.oncontextmenu({preventDefault() {}});
+  await menu.children.find(button => button.textContent === "Unpin tab").onclick();
+  await document.getElementById("new-tab").onclick();
+  const duplicate = messages.find(({method}) => method === "tab.duplicate");
+  assert.deepEqual(Array.from(duplicate.params.tabIds), ["t0"]);
+  assert.deepEqual(messages.filter(({method}) => method === "tab.pin" || method === "tab.open")
+    .map(({method, params}) => [method, params.windowId, params.tabId, params.pinned, params.url]), [
+    ["tab.pin", 7, "t0", true, undefined],
+    ["tab.pin", 7, "t0", false, undefined],
+    ["tab.open", 7, undefined, undefined, "about:newtab"],
+  ]);
+});
+
+test("the sidebar title follows the current window's saved context name", async () => {
+  const current = {id: "work", windowId: 7, name: "Work"};
+  const contexts = [{id: "other", windowId: 8, name: "Other"}, current];
+  const {run, document, sidebarTitles} = sidebar({contexts});
+  run("windowId = 7");
+  await run("render()");
+  const name = document.getElementById("name");
+  assert.equal(name.value, "Work");
+  name.value = "Unsaved draft";
+  await run("render()");
+  current.name = "Renamed";
+  await run("render()");
+  assert.equal(name.value, "Unsaved draft");
+  contexts.pop();
+  await run("render()");
+  assert.deepEqual(sidebarTitles, [
+    {windowId: 7, title: "Work"},
+    {windowId: 7, title: "Renamed"},
+    {windowId: 7, title: null},
+  ]);
+});
 
 // Builds `count` tabs as nested branches of five: each root has four children.
 function makeTabs(count) {

@@ -169,6 +169,12 @@ function createFirefox({contexts = {}, live = [], storage: seed = {}, clock = cr
         return clone(tabs.get(id));
       },
       create: async options => insert(options.windowId, options),
+      duplicate: async (id, {active = true} = {}) => {
+        const source = tabs.get(id);
+        if (!source) throw new Error(`Invalid tab ID: ${id}`);
+        if (active) for (const tab of windowTabs(source.windowId)) tab.active = false;
+        return insert(source.windowId, {...clone(source), index: source.index + 1, active});
+      },
       remove: async ids => {
         for (const id of Array.isArray(ids) ? ids : [ids]) {
           const win = tabs.get(id)?.windowId;

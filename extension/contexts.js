@@ -398,6 +398,10 @@ function render() {
     entry.haystack ??= `${entry.label} ${entry.detail} ${entry.note ?? ""}`.toLowerCase();
     return terms.every(term => entry.haystack.includes(term));
   });
+  if (mode === "commands" && terms.length) {
+    const startsWithQuery = entry => Number(entry.label.toLowerCase().startsWith(terms[0]));
+    matches.sort((a, b) => startsWithQuery(b) - startsWithQuery(a));
+  }
   renderTerms = terms;
   renderedCount = 0;
   results.replaceChildren();
@@ -456,8 +460,21 @@ async function actionTabs(selected) {
 
 function commandEntries(selected = []) {
   const target = selected.length ? (selected.length === 1 ? "selected tab" : "selected tabs") : "current tab";
+  const tabTargets = selected.length > 1 ? "selected tabs" : "tab";
+  const tabAction = async (method, params = {}) => {
+    const tabs = await actionTabs(selected);
+    await call(method, {tabIds: tabs.map(tab => tab.id), ...params});
+  };
   const commands = [
     ["contexts", "Switch contexts", "Choose an open or saved context"],
+    ["new-tab", "New tab", "Open a Firefox new tab in this window",
+      () => finish(() => call("tab.open", {url: "about:newtab"}))],
+    ["duplicate-tab", `Duplicate ${tabTargets}`, `Make a copy of the ${target}`,
+      () => finish(() => tabAction("tab.duplicate"))],
+    ["pin-tab", `Pin ${tabTargets}`, `Pin the ${target} in Firefox`,
+      () => finish(() => tabAction("tab.pin", {pinned: true}))],
+    ["unpin-tab", `Unpin ${tabTargets}`, `Unpin the ${target} in Firefox`,
+      () => finish(() => tabAction("tab.pin", {pinned: false}))],
     ["move", `Move ${target} to…`, "Choose a destination context"],
     ["copy-markdown", `Copy ${target} as Markdown`, "Copy links in tree order"],
     ["close", `Close ${target}`, "Also close descendants of collapsed tabs"],
@@ -474,12 +491,13 @@ function commandEntries(selected = []) {
     const second = commandUsage[b];
     return (second?.count ?? 0) - (first?.count ?? 0) ||
       (second?.lastUsedAt ?? 0) - (first?.lastUsedAt ?? 0);
-  }).map(([id, label, detail]) => ({
+  }).map(([id, label, detail, runCommand]) => ({
     label,
     detail,
     run: () => {
       commandUsage[id] = {count: (commandUsage[id]?.count ?? 0) + 1, lastUsedAt: Date.now()};
       void call("palette.command-used", {commandId: id}).catch(() => {});
+      if (runCommand) return runCommand();
       if (id === "move") return setMode(id, selected);
       if (id === "copy-markdown") return finish(async () => {
         const tabs = await actionTabs(selected);

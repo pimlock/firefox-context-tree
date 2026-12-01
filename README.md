@@ -12,7 +12,7 @@ Context Tree is signed by addons.mozilla.org as an unlisted (self-distributed) a
 4. Enter a name for the current window and click **Save**. Do the same for a second window.
 5. Click **Contexts** in the sidebar or use the **Contexts** icon in the Firefox toolbar. Type to filter contexts by name. Select an open context to focus its window. Select a saved context to show **Open separately** and **Save & replace**. **Save & replace** saves and closes your current named context while opening the selected one.
 
-For development, load `extension/manifest.json` as a temporary add-on from `about:debugging#/runtime/this-firefox`. The add-on ID is `context-tree@pimlock.github.io`, and its storage belongs to the Firefox profile.
+To try local changes alongside a signed installation, see [Test in a temporary Firefox profile](#test-in-a-temporary-firefox-profile). The add-on ID is `context-tree@pimlock.github.io`, and its storage belongs to the Firefox profile.
 
 **Save** saves the tabs under the name you entered and leaves the window open. Edit the name and save again to rename the context. **Save and close** saves the name and tabs, then parks the window. Reopen it from the **Contexts** panel. If Firefox cannot reopen a page, Context Tree saves the other tabs and shows a warning. **Save and close** and **Save & replace** leave skipped tabs open in the source window. If every tab is unsupported, Context Tree keeps the previous saved copy.
 
@@ -35,6 +35,10 @@ Open **Settings → General** to see both shortcuts. Use **Edit in Firefox** to 
 Links opened in new tabs appear under their opener when Firefox exposes that relationship. Use the branch arrow to fold the tree. Right-click a row to move the tab or its branch to another named context. Use **Select** to move, close, or copy several tabs. Click a tab, then Shift-click another to select both and every visible tab between them. Shift-click again to adjust the range. Outside selection mode, Shift-click starts a range from the active tab. By default, Context Tree moves tabs in the background. Enable **Settings → General → Moving tabs → Switch to the destination after moving tabs** to follow them. If the active tab moves, Firefox shows it. Otherwise, Firefox shows the first selected tab. Drag a tab to the top or bottom edge of another row to place it before or after that branch. Drop in the middle to make it a child. Its children move with it. Closing a collapsed branch closes its parent and all descendants. Right-click any parent and choose **Close branch** to close the entire branch. The sidebar can also save, close and reopen a named context while Firefox is running.
 
 Right-click and choose **Unload tab** to free page memory while keeping the tab in its branch. Select multiple rows to unload them together. Unloaded tabs have a crescent marker and load when you select them. Firefox keeps the active tab loaded.
+
+Right-click a tab and choose **Pin tab**, **Unpin tab**, or **Duplicate tab**. A duplicate keeps the tab's history, label, and note. It appears as a sibling in the tree. Pinned shortcuts stay below the sidebar controls while you scroll.
+
+Click **New tab** after the last row to open a Firefox new tab in this window. The command palette also offers **New tab**, **Duplicate tab**, **Pin tab**, and **Unpin tab**. The last three use the sidebar selection or the active tab if nothing is selected.
 
 The sidebar shows a tab's age when Context Tree recorded its opening. Hover over the row for the exact date and time. Moving, unloading, and reopening a saved context preserve the recorded time. Older tabs without a recorded opening time have no age badge.
 
@@ -238,10 +242,12 @@ These methods are available to Context Tree's own Firefox pages.
 | `tab.note.get` | `tabId` and `windowId` or `contextId` |
 | `tab.note.set` | `tabId`, `note` (empty string clears it), and `windowId` or `contextId` |
 | `tab.open` | `windowId`, `url`, optional `parentId` and `active` |
+| `tab.duplicate` | `windowId`, `tabIds` |
 | `tab.move` | Source `windowId`, destination `contextId`, `tabIds`, optional `includeDescendants` |
 | `tab.unload` | `windowId`, `tabIds` |
 | `tab.close` | `windowId` or `contextId`, `tabIds`, optional `includeFoldedBranches` or `includeDescendants`. A saved context stays closed. |
 | `tab.focus` | `windowId`, `tabId` |
+| `tab.pin` | `windowId`, `tabId` or `tabIds`, `pinned` |
 | `tab.fold` | `windowId`, `tabId`, `folded` |
 | `tab.place` | `windowId`, `tabId`, `targetId`, `position` (`before`, `after`, or `inside`) |
 | `tab.reparent` | `windowId`, `tabId`, `parentId` or `null` |
@@ -263,6 +269,28 @@ Switching opens the destination before closing the source. If Firefox cannot rec
 Sidebery stores tree metadata in Firefox’s session values and maps those stable parent links back to live tabs. Its snapshots recreate tabs from portable records. Session Flow keeps a separate tree of open and parked windows. These implementations informed the design. The source here is new. [Sidebery tree restore](https://github.com/mbnuqw/sidebery/blob/v5.6.1/src/services/tabs.fg.ts#L597-L629) · [Session Flow window actions](https://github.com/PaxIgnis/SessionFlow/blob/v0.2.0/src/services/background-tree-window-actions.ts#L472-L655) · [Firefox native messaging](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/Native_messaging)
 
 ## Development and tests
+
+### Test in a temporary Firefox profile
+
+With Firefox and Node.js 22 or later installed, run this command from the repository root.
+
+```sh
+npx --yes web-ext@10.8.0 run --source-dir extension
+```
+
+`web-ext` opens a separate Firefox window and loads the local extension into a fresh profile. Keep your signed installation open in your usual profile. Leave the terminal command running during testing. Saving a source file under `extension/` reloads the add-on. Press **R** in that terminal to reload it manually. Press **Ctrl+C** to end the test session.
+
+If you already have a separate test profile, you can load the extension from Firefox. Open `about:debugging#/runtime/this-firefox` in that profile, click **Load Temporary Add-on**, and select `extension/manifest.json`.
+
+In the test window, open **Context Tree** from Firefox's sidebar menu if it is closed. Use these checks for changes to the sidebar and palette.
+
+1. Save a context name. Check that the sidebar header shows it.
+2. Open enough tabs to make the list scroll. Right-click a tab and choose **Pin tab**. Scroll down and check that its shortcut stays below the header. Right-click the shortcut and choose **Unpin tab**.
+3. Visit two pages in the same tab. Right-click its sidebar row and choose **Duplicate tab**. Use **Back** in the copy to verify its history.
+4. Click **+ New tab** after the last row. Check that it opens and selects a new tab in the test window.
+5. Open **Contexts**, then **Commands**. Try **New tab**, **Duplicate tab**, **Pin tab**, and **Unpin tab**. Test the tab commands with a sidebar selection and again with the active tab alone.
+
+### Automated checks
 
 Run every check with one command:
 
@@ -287,4 +315,4 @@ The CLI exits with 0 on success, 1 when a request fails or Firefox rejects it, 2
 
 The tests use synthetic Firefox session records and a simulated WebExtensions browser. They cover approval boundaries, stale requests, replay, partial failures, moves between open and parked contexts, tree repair and opener links, branch undo, imports, and read-only pairing. They do not launch Firefox. Keep real browser archives and converted files outside the repository.
 
-JavaScript tests load the extension's plain scripts into a Node `vm` context. `tests/helpers/firefox.js` provides the shared simulated browser (`createFirefox`) and loads the background scripts listed in `manifest.json` (`loadBackground`). Test behaviour through the public entry points: `request()` for the internal API, `reviewRequest()` for the local socket, and the captured browser events. Page scripts load with `loadScript` and only the globals they need. To try the extension in a real browser, run `npx web-ext run --source-dir extension`.
+JavaScript tests load the extension's plain scripts into a Node `vm` context. `tests/helpers/firefox.js` provides the shared simulated browser (`createFirefox`) and loads the background scripts listed in `manifest.json` (`loadBackground`). Test behaviour through the public entry points: `request()` for the internal API, `reviewRequest()` for the local socket, and the captured browser events. Page scripts load with `loadScript` and only the globals they need.

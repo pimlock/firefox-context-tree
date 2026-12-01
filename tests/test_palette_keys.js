@@ -39,6 +39,7 @@ function palette(count) {
       windows: {getCurrent: () => new Promise(() => {})},
       runtime: {sendMessage: async message => {
         messages.push(message);
+        if (message.method === "palette.tabs") return {ok: true, result: [{tabId: "active", active: true}]};
         return {ok: true, result: {closed: 1}};
       }},
     },
@@ -75,6 +76,27 @@ test("long result lists render in batches but every option stays reachable", () 
   assert.equal(get("search").attributes["aria-activedescendant"], "result-999");
   key("PageUp");
   assert.equal(run("active"), 994);
+});
+
+test("new, duplicate, pin and unpin commands use the current window and the expected tab targets", async () => {
+  const {run, messages, get} = palette(0);
+  run('windowId = 7; mode = "commands"; commandUsage = {"unpin-tab": {count: 20}}; entries = commandEntries()');
+  get("search").value = "pin tab";
+  run("render()");
+  assert.equal(run("matches[0].label"), "Pin tab");
+  await run("matches[0].run()");
+  await run('entries.find(item => item.label === "New tab").run()');
+  const selected = '[{id: "a"}, {id: "b"}]';
+  await run(`commandEntries(${selected}).find(item => item.label === "Duplicate selected tabs").run()`);
+  await run(`commandEntries(${selected}).find(item => item.label === "Unpin selected tabs").run()`);
+  const actions = messages.filter(({method}) => method.startsWith("tab."));
+  assert.deepEqual(actions.map(({method, params}) => [method, params.windowId,
+    [...(params.tabIds ?? [])], params.pinned, params.url]), [
+    ["tab.pin", 7, ["active"], true, undefined],
+    ["tab.open", 7, [], undefined, "about:newtab"],
+    ["tab.duplicate", 7, ["a", "b"], undefined, undefined],
+    ["tab.pin", 7, ["a", "b"], false, undefined],
+  ]);
 });
 
 test("filtering caches search text and re-renders from the first batch", () => {

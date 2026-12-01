@@ -16,11 +16,51 @@
   --indent: 18px;
 }
 * { box-sizing: border-box; }
-body { margin: 0; min-width: 170px; }
+body {
+  margin: 0;
+  min-width: 170px;
+  height: 100vh;
+  display: grid;
+  grid-template-rows: auto auto minmax(3rem, 1fr) auto;
+}
+body > header { grid-row: 1; }
+body > main { grid-row: 3; }
+body > footer { grid-row: 4; }
 header, footer { padding: 10px; background: var(--surface); }
 header { border-bottom: 1px solid var(--line); }
 footer { border-top: 1px solid var(--line); }
-main { padding: 6px; }
+main { padding: 6px; overflow: auto; }
+#pinned-tabs:not([hidden]) {
+  grid-row: 2;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px;
+  padding: 6px;
+  max-height: 25vh;
+  overflow: auto;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+#pinned-tabs > .pin-icon { margin-block-start: 8px; }
+#pinned-shortcuts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 8rem), 1fr));
+  gap: 4px;
+}
+#pinned-tabs button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  text-align: start;
+}
+#pinned-tabs [aria-current="true"] {
+  border-color: var(--accent-line);
+  background: var(--accent);
+  font-weight: 650;
+}
+#new-tab { width: 100%; margin-block-start: 6px; text-align: start; }
+#new-tab span { margin-inline-end: 4px; }
 label { display: block; font-weight: 650; margin-bottom: 5px; }
 input, button { font: inherit; color: inherit; border: 1px solid var(--line); border-radius: 5px; background: Canvas; padding: 5px 8px; }
 input { width: 100%; min-width: 0; }
@@ -372,7 +412,8 @@ ul { margin: 0; padding: 0; list-style: none; }
    so state that relied on them gets borders, outlines, or system colors instead. */
 @media (forced-colors: active) {
   .row { border-color: CanvasText; }
-  [aria-current="true"] > .row { border: 2px solid Highlight; }
+  [aria-current="true"] > .row,
+  #pinned-tabs [aria-current="true"] { border: 2px solid Highlight; }
   .row[data-selected="true"],
   #select-mode[aria-pressed="true"] {
     forced-color-adjust: none;

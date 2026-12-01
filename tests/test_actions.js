@@ -112,9 +112,10 @@ function harness({live = [], sourceTabs, destinationTabs, initialTime = Date.now
   }
   const sandbox = vm.createContext({browser, crypto: webcrypto, TextEncoder, URL, structuredClone, console, Date: Clock});
   const root = join(__dirname, "..", "extension");
-  const background = readFileSync(join(root, "background.js"), "utf8").split("browser.tabs.onCreated.addListener")[0];
-  for (const source of [background, ...["move.js", "analytics.js", "review-access.js", "action-access.js"].map(file => readFileSync(join(root, file), "utf8"))]) {
-    vm.runInContext(source, sandbox);
+  const scripts = JSON.parse(readFileSync(join(root, "manifest.json"), "utf8")).background.scripts;
+  for (const file of scripts) {
+    const source = readFileSync(join(root, file), "utf8");
+    vm.runInContext(file === "background.js" ? source.split("browser.tabs.onCreated.addListener")[0] : source, sandbox);
   }
   async function request(method, params = {}) {
     sandbox.input = {v: 2, method, ...params};
@@ -1029,4 +1030,71 @@ test("unpaired action proposals cannot read titles of unsupported tabs from erro
   assert.match(reply.error, /"source" contains pages Firefox cannot reopen/);
   assert.doesNotMatch(reply.error, /salary|Hosting/);
   assert.equal(h.storage["actionAccess.v1"], undefined);
+});
+
+test("closing a live parent attaches its children to the nearest surviving ancestor", async () => {
+  const h = harness({live: ["source"], sourceTabs: [tab("root", null, {active: true}), tab("parent", "root"),
+    tab("child", "parent"), tab("leaf", "child")]});
+  const source = [...h.windows.values()].find(win => win.contextId === "source");
+  h.sandbox.params = {windowId: source.id, tabIds: ["parent"]};
+  const result = await vm.runInContext('dispatch({v: 1, method: "tab.close", params})', h.sandbox);
+  assert.equal(result.closed, 1);
+  const nodes = [...h.tabs.values()].sort((a, b) => a.index - b.index).map(t => [t.metadata.id, t.metadata.parentId]);
+  assert.deepEqual(nodes, [["root", null], ["child", "root"], ["leaf", "child"]]);
+});
+
+test("a closed live branch can be undone into its original position and parents", async () => {
+  const h = harness({live: ["source"], sourceTabs: [tab("root", null, {active: true}), tab("parent", "root"),
+    tab("child", "parent"), tab("after", "root")]});
+  const source = [...h.windows.values()].find(win => win.contextId === "source");
+  h.sandbox.params = {windowId: source.id, tabIds: ["parent"], includeDescendants: true};
+  assert.equal((await vm.runInContext('dispatch({v: 1, method: "tab.close", params})', h.sandbox)).closed, 2);
+  const restored = await vm.runInContext('dispatch({v: 1, method: "branch.undo"})', h.sandbox);
+  assert.equal(restored.restored, 2);
+  const nodes = [...h.tabs.values()].sort((a, b) => a.index - b.index).map(t => [t.metadata.id, t.metadata.parentId]);
+  assert.deepEqual(nodes, [["root", null], ["parent", "root"], ["child", "parent"], ["after", "root"]]);
+});
+
+test("read-only export attaches web tabs under a hidden page to the nearest exported ancestor", async () => {
+  const h = harness({live: ["source"], sourceTabs: [tab("parent"), tab("local", "parent", {url: "about:blank"}),
+    tab("child", "local")]});
+  h.storage["reviewAccess.v1"] = {grant: {digest, contextIds: ["source"]}};
+  const [context] = (await h.request("review.tabs", {token})).result;
+  assert.deepEqual(context.tabs.map(t => [t.id, t.parentId]), [["parent", null], ["child", "parent"]]);
+});
+
+test("contextTabTree reads open contexts from their window and parked contexts from saved tabs", async () => {
+  const h = harness({live: ["source"]});
+  const source = [...h.windows.values()].find(win => win.contextId === "source");
+  const open = await vm.runInContext('contextTabTree({contextId: "source", windowId: 999})', h.sandbox);
+  assert.equal(open.windowId, source.id);
+  assert.equal(open.context.name, "Hosting and previews");
+  assert.deepEqual(open.tabs.map(t => [t.id, t.parentId, typeof t.tabId]), [["parent", null, "number"], ["child", "parent", "number"]]);
+  const parked = await vm.runInContext('contextTabTree({contextId: "destination"})', h.sandbox);
+  assert.equal(parked.windowId, null);
+  assert.equal(parked.tabs, parked.items.destination.tabs);
+  const unnamed = await h.sandbox.browser.windows.create({url: "https://example.com/loose"});
+  h.sandbox.unnamed = unnamed.id;
+  const loose = await vm.runInContext("contextTabTree({windowId: unnamed}, false)", h.sandbox);
+  assert.equal(loose.context, null);
+  assert.equal(loose.windowId, unnamed.id);
+  assert.equal(loose.tabs[0].url, "https://example.com/loose");
+  assert.equal(h.writes(), 0);
+  await assert.rejects(vm.runInContext('contextTabTree({contextId: "missing"})', h.sandbox), /Context not found/);
+});
+
+test("tab notes read and write through the open window or the parked context", async () => {
+  const h = harness({live: ["source"]});
+  const note = (contextId, tabId, text) => {
+    h.sandbox.params = {contextId, tabId, ...(text === undefined ? {} : {note: text})};
+    return vm.runInContext(`dispatch({v: 1, method: "tab.note.${text === undefined ? "get" : "set"}", params})`, h.sandbox);
+  };
+  assert.equal((await note("source", "parent")).note, "Keep me");
+  await note("source", "child", "Live note");
+  assert.equal([...h.tabs.values()].find(t => t.metadata.id === "child").metadata.note, "Live note");
+  assert.equal(h.storage["contexts.v1"].source.tabs[1].note, "");
+  await note("destination", "docs", "Parked note");
+  assert.equal(h.storage["contexts.v1"].destination.tabs[0].note, "Parked note");
+  assert.equal((await note("destination", "docs")).note, "Parked note");
+  await assert.rejects(note("destination", "missing"), /no longer exists/);
 });

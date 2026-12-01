@@ -2,124 +2,26 @@
 
 const assert = require("node:assert/strict");
 const {readFileSync} = require("node:fs");
-const {webcrypto} = require("node:crypto");
 const {join} = require("node:path");
 const {test} = require("node:test");
 const vm = require("node:vm");
+const {createClock, createFirefox, loadBackground, tab} = require("./helpers/firefox");
 
 const token = "a".repeat(64);
 const digest = require("node:crypto").createHash("sha256").update(token).digest("hex");
 
-function tab(id, parentId = null, extra = {}) {
-  return {id, parentId, url: `https://example.com/${id}`, title: id, note: "", folded: false,
-    label: null, openedAt: null, lastUsedAt: null, pinned: false, cookieStoreId: "firefox-default", ...extra};
-}
-
 function harness({live = [], sourceTabs, destinationTabs, initialTime = Date.now()} = {}) {
-  let now = initialTime;
-  class Clock extends Date {
-    constructor(...args) { super(...(args.length ? args : [now])); }
-    static now() { return now; }
-  }
-  const storage = {"contexts.v1": {
+  const clock = createClock(initialTime);
+  const firefox = createFirefox({clock, live, contexts: {
     source: {id: "source", name: "Hosting and previews", tabs: sourceTabs ?? [tab("parent", null, {note: "Keep me"}), tab("child", "parent")]},
     destination: {id: "destination", name: "Documentation", tabs: destinationTabs ?? [tab("docs")]},
-  }};
-  const windows = new Map();
-  const tabs = new Map();
-  let sequence = 0;
-  let writes = 0;
-  let failMutation = false;
+  }});
+  const {storage, windows, tabs, fault} = firefox;
   let remainingWrites = Infinity;
-  let failBinding = false;
-  const clone = value => structuredClone(value);
-  const windowTabs = id => [...tabs.values()].filter(tab => tab.windowId === id).sort((a, b) => a.index - b.index);
-  function insert(id, options) {
-    const current = windowTabs(id);
-    const index = options.index === undefined || options.index < 0 ? current.length : options.index;
-    for (const tab of current) if (tab.index >= index) tab.index++;
-    const item = {windowId: id, url: "about:blank", title: "Blank", pinned: false,
-      active: false, cookieStoreId: "firefox-default", ...options, id: ++sequence, index};
-    tabs.set(item.id, item);
-    return clone(item);
-  }
-  const browser = {
-    storage: {local: {
-      get: async key => Object.fromEntries((Array.isArray(key) ? key : [key]).map(name => [name, clone(storage[name])])),
-      set: async values => { Object.assign(storage, clone(values)); },
-      remove: async key => { delete storage[key]; },
-    }},
-    sessions: {
-      getWindowValue: async id => windows.get(id)?.contextId,
-      setWindowValue: async (id, key, value) => {
-        if (failBinding) throw new Error("Simulated context binding failure");
-        windows.get(id).contextId = value;
-      },
-      getTabValue: async id => clone(tabs.get(id)?.metadata),
-      setTabValue: async (id, key, value) => {
-        if (failMutation || --remainingWrites < 0) throw new Error("Simulated session write failure");
-        writes++;
-        tabs.get(id).metadata = clone(value);
-      },
-    },
-    windows: {
-      getAll: async () => [...windows.values()].map(clone),
-      get: async id => { if (!windows.has(id)) throw new Error("No window"); return clone(windows.get(id)); },
-      create: async options => {
-        const win = {id: ++sequence, incognito: false, focused: options.focused ?? false};
-        windows.set(win.id, win);
-        insert(win.id, {url: options.url ?? "about:blank", active: true});
-        return clone(win);
-      },
-      remove: async id => { for (const tab of windowTabs(id)) tabs.delete(tab.id); windows.delete(id); },
-      update: async () => {},
-    },
-    tabs: {
-      query: async ({windowId}) => windowTabs(windowId).map(clone),
-      create: async options => insert(options.windowId, options),
-      remove: async ids => {
-        for (const id of Array.isArray(ids) ? ids : [ids]) {
-          const win = tabs.get(id)?.windowId;
-          tabs.delete(id);
-          if (win && !windowTabs(win).length) windows.delete(win);
-          else windowTabs(win).forEach((tab, index) => { tab.index = index; });
-        }
-      },
-      update: async (id, options) => {
-        const t = tabs.get(id);
-        if (options.active) for (const other of windowTabs(t.windowId)) other.active = false;
-        Object.assign(t, options);
-        return clone(t);
-      },
-      move: async (id, {windowId, index}) => {
-        const t = tabs.get(id);
-        tabs.delete(id);
-        const native = insert(windowId, {...t, windowId, index});
-        tabs.delete(native.id);
-        tabs.set(id, {...native, id});
-        return clone(tabs.get(id));
-      },
-    },
-    runtime: {getURL: path => `moz-extension://test/${path}`},
-  };
-  for (const name of live) {
-    const win = {id: ++sequence, incognito: false, contextId: name};
-    windows.set(win.id, win);
-    for (const item of storage["contexts.v1"][name].tabs) {
-      const native = insert(win.id, item);
-      tabs.get(native.id).metadata = clone(item);
-    }
-  }
-  const sandbox = vm.createContext({browser, crypto: webcrypto, TextEncoder, URL, structuredClone, console, Date: Clock});
-  const root = join(__dirname, "..", "extension");
-  const scripts = JSON.parse(readFileSync(join(root, "manifest.json"), "utf8")).background.scripts;
-  for (const file of scripts) {
-    const source = readFileSync(join(root, file), "utf8");
-    vm.runInContext(file === "background.js" ? source.split("browser.tabs.onCreated.addListener")[0] : source, sandbox);
-  }
+  fault.setTabValue = () => --remainingWrites < 0;
+  const {sandbox, socket} = loadBackground(firefox);
   async function request(method, params = {}) {
-    sandbox.input = {v: 2, method, ...params};
-    return JSON.parse(JSON.stringify(await vm.runInContext("reviewRequest(input)", sandbox)));
+    return socket(method, params);
   }
   async function settings(action, params = {}) {
     sandbox.input = {actionSettings: action, ...params};
@@ -131,12 +33,12 @@ function harness({live = [], sourceTabs, destinationTabs, initialTime = Date.now
     return reply.result.id;
   }
   return {storage, windows, tabs, sandbox, request, settings, prepare,
-    writes: () => writes, fail: () => { failMutation = true; },
+    writes: firefox.writes, fail: () => { fault.setTabValue = () => true; },
     failAfter: count => { remainingWrites = count; },
-    failBinding: () => { failBinding = true; },
+    failBinding: () => { fault.setWindowValue = () => true; },
     execute: id => request("action.execute", {id, token}),
-    expire: () => { storage["actionAccess.v1"].expiresAt = now - 1; },
-    advance: milliseconds => { now += milliseconds; }};
+    expire: () => { storage["actionAccess.v1"].expiresAt = clock.now() - 1; },
+    advance: clock.advance};
 }
 
 const moveAll = [{type: "move", source: "Hosting and previews", destination: "Documentation", all: true}];

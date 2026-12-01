@@ -1,0 +1,281 @@
+"use strict";
+
+// Shared in-memory simulation of the Firefox WebExtension APIs used by the
+// background scripts. It models windows, tabs, session values and local
+// storage closely enough to exercise behaviour through public entry points
+// (request(), reviewRequest(), event listeners) without launching Firefox.
+
+const {readFileSync} = require("node:fs");
+const {webcrypto} = require("node:crypto");
+const {join} = require("node:path");
+const vm = require("node:vm");
+
+const EXTENSION = join(__dirname, "..", "..", "extension");
+const clone = value => value === undefined ? undefined : structuredClone(value);
+
+function source(file) {
+  return readFileSync(join(EXTENSION, file), "utf8");
+}
+
+function backgroundScripts() {
+  return JSON.parse(source("manifest.json")).background.scripts;
+}
+
+// A saved-tab record in the shape stored in contexts.v1.
+function tab(id, parentId = null, extra = {}) {
+  return {id, parentId, url: `https://example.com/${id}`, title: id, note: "", folded: false,
+    label: null, openedAt: null, lastUsedAt: null, pinned: false, cookieStoreId: "firefox-default", ...extra};
+}
+
+class FakeEvent {
+  constructor() { this.listeners = []; }
+  addListener(listener) { this.listeners.push(listener); }
+  removeListener(listener) { this.listeners = this.listeners.filter(item => item !== listener); }
+  hasListener(listener) { return this.listeners.includes(listener); }
+  fire(...args) { return this.listeners.map(listener => listener(...args)); }
+}
+
+function createClock(initialTime = Date.now()) {
+  let now = initialTime;
+  class Clock extends Date {
+    constructor(...args) { super(...(args.length ? args : [now])); }
+    static now() { return now; }
+  }
+  return {Date: Clock, now: () => now, advance: milliseconds => { now += milliseconds; }, set: time => { now = time; }};
+}
+
+// Creates a simulated browser. `contexts` seeds storage["contexts.v1"]; each
+// id in `live` opens a window bound to that saved context with its tabs.
+function createFirefox({contexts = {}, live = [], storage: seed = {}, clock = createClock()} = {}) {
+  const storage = {"contexts.v1": contexts, ...seed};
+  const windows = new Map();
+  const tabs = new Map();
+  const recentlyClosed = [];
+  const identities = [];
+  const fault = {setTabValue: null, setWindowValue: null, tabsMove: null, storageSet: null};
+  let sequence = 0;
+  let writes = 0;
+  const windowTabs = id => [...tabs.values()].filter(item => item.windowId === id).sort((a, b) => a.index - b.index);
+  const reindex = id => windowTabs(id).forEach((item, index) => { item.index = index; });
+  const failIf = (name, ...args) => {
+    const check = fault[name];
+    if (check && check(...args)) throw new Error(`Simulated ${name} failure`);
+  };
+
+  function insert(windowId, options) {
+    const current = windowTabs(windowId);
+    const index = options.index === undefined || options.index < 0 || options.index > current.length
+      ? current.length : options.index;
+    for (const item of current) if (item.index >= index) item.index++;
+    const {discarded = false, ...rest} = options;
+    const item = {windowId, url: "about:blank", title: "Blank", pinned: false, active: false, discarded,
+      cookieStoreId: "firefox-default", lastAccessed: clock.now(), ...rest, id: ++sequence, index};
+    tabs.set(item.id, item);
+    return clone(item);
+  }
+
+  const events = {
+    tabs: {onCreated: new FakeEvent(), onActivated: new FakeEvent(), onRemoved: new FakeEvent(),
+      onUpdated: new FakeEvent(), onMoved: new FakeEvent(), onAttached: new FakeEvent(), onDetached: new FakeEvent()},
+    windows: {onFocusChanged: new FakeEvent(), onRemoved: new FakeEvent(), onCreated: new FakeEvent()},
+    runtime: {onMessage: new FakeEvent(), onInstalled: new FakeEvent(), onStartup: new FakeEvent()},
+    storage: {onChanged: new FakeEvent()},
+    commands: {onCommand: new FakeEvent()},
+  };
+
+  const browser = {
+    storage: {
+      local: {
+        get: async key => {
+          if (key === null || key === undefined) return clone(storage);
+          return Object.fromEntries((Array.isArray(key) ? key : [key])
+            .filter(name => storage[name] !== undefined).map(name => [name, clone(storage[name])]));
+        },
+        set: async values => { failIf("storageSet", values); Object.assign(storage, clone(values)); },
+        remove: async key => { for (const name of Array.isArray(key) ? key : [key]) delete storage[name]; },
+      },
+      onChanged: events.storage.onChanged,
+    },
+    sessions: {
+      getWindowValue: async (id, key) => key === "context" ? windows.get(id)?.contextId : windows.get(id)?.values[key],
+      setWindowValue: async (id, key, value) => {
+        failIf("setWindowValue", id, key, value);
+        if (key === "context") windows.get(id).contextId = value;
+        else windows.get(id).values[key] = clone(value);
+      },
+      removeWindowValue: async (id, key) => {
+        if (key === "context") windows.get(id).contextId = undefined;
+        else delete windows.get(id).values[key];
+      },
+      getTabValue: async (id, key) => clone(key === "node" ? tabs.get(id)?.metadata : tabs.get(id)?.values?.[key]),
+      setTabValue: async (id, key, value) => {
+        failIf("setTabValue", id, key, value);
+        const item = tabs.get(id);
+        if (!item) throw new Error(`Invalid tab ID: ${id}`);
+        writes++;
+        if (key === "node") item.metadata = clone(value);
+        else item.values = {...item.values, [key]: clone(value)};
+      },
+      removeTabValue: async (id, key) => {
+        if (key === "node") delete tabs.get(id).metadata;
+        else delete tabs.get(id).values?.[key];
+      },
+      getRecentlyClosed: async () => clone(recentlyClosed),
+      restore: async sessionId => {
+        const index = recentlyClosed.findIndex(entry => entry.tab?.sessionId === sessionId);
+        if (index < 0) throw new Error("Session not found");
+        const [{tab: closed}] = recentlyClosed.splice(index, 1);
+        const windowId = closed.windowId ?? [...windows.keys()][0];
+        return {tab: insert(windowId, {url: closed.url, title: closed.title, active: true})};
+      },
+    },
+    windows: {
+      WINDOW_ID_NONE: -1,
+      getAll: async () => [...windows.values()].map(win => clone({...win, values: undefined})),
+      get: async id => {
+        if (!windows.has(id)) throw new Error(`Invalid window ID: ${id}`);
+        return clone({...windows.get(id), values: undefined});
+      },
+      getLastFocused: async () => clone([...windows.values()].find(win => win.focused) ?? [...windows.values()].at(-1)),
+      create: async (options = {}) => {
+        const win = {id: ++sequence, incognito: false, type: "normal", focused: options.focused ?? false, values: {}};
+        windows.set(win.id, win);
+        insert(win.id, {url: options.url ?? "about:blank", active: true});
+        return clone({...win, values: undefined});
+      },
+      remove: async id => {
+        for (const item of windowTabs(id)) tabs.delete(item.id);
+        windows.delete(id);
+      },
+      update: async (id, {focused} = {}) => {
+        if (!windows.has(id)) throw new Error(`Invalid window ID: ${id}`);
+        if (focused) for (const win of windows.values()) win.focused = win.id === id;
+        return clone({...windows.get(id), values: undefined});
+      },
+      ...events.windows,
+    },
+    tabs: {
+      query: async ({windowId, active, discarded} = {}) => [...tabs.values()]
+        .filter(item => windowId === undefined || item.windowId === windowId)
+        .filter(item => active === undefined || item.active === active)
+        .filter(item => discarded === undefined || item.discarded === discarded)
+        .sort((a, b) => a.windowId - b.windowId || a.index - b.index).map(clone),
+      get: async id => {
+        if (!tabs.has(id)) throw new Error(`Invalid tab ID: ${id}`);
+        return clone(tabs.get(id));
+      },
+      create: async options => insert(options.windowId, options),
+      remove: async ids => {
+        for (const id of Array.isArray(ids) ? ids : [ids]) {
+          const win = tabs.get(id)?.windowId;
+          tabs.delete(id);
+          if (win && !windowTabs(win).length) windows.delete(win);
+          else if (win) reindex(win);
+        }
+      },
+      update: async (id, options) => {
+        const item = tabs.get(id);
+        if (options.active) {
+          for (const other of windowTabs(item.windowId)) other.active = false;
+          item.discarded = false;
+        }
+        Object.assign(item, options);
+        return clone(item);
+      },
+      move: async (id, {windowId, index}) => {
+        failIf("tabsMove", id, windowId, index);
+        const item = tabs.get(id);
+        const from = item.windowId;
+        tabs.delete(id);
+        reindex(from);
+        const native = insert(windowId, {...item, windowId, index});
+        tabs.delete(native.id);
+        tabs.set(id, {...native, id});
+        if (from !== windowId && !windowTabs(from).length) windows.delete(from);
+        return clone(tabs.get(id));
+      },
+      discard: async ids => {
+        for (const id of Array.isArray(ids) ? ids : [ids]) {
+          const item = tabs.get(id);
+          if (item && !item.active) item.discarded = true;
+        }
+      },
+      ...events.tabs,
+    },
+    contextualIdentities: {
+      query: async () => clone(identities),
+      create: async details => {
+        const identity = {...details, cookieStoreId: `firefox-container-${identities.length + 1}`};
+        identities.push(identity);
+        return clone(identity);
+      },
+    },
+    runtime: {
+      id: "context-tree@pimlock.github.io",
+      getURL: path => `moz-extension://test/${path}`,
+      connectNative: () => { throw new Error("Native messaging is unavailable in tests."); },
+      sendMessage: async () => undefined,
+      ...events.runtime,
+    },
+    commands: {getAll: async () => [], ...events.commands},
+    browserAction: {openPopup: async () => {}},
+  };
+
+  for (const contextId of live) {
+    const win = {id: ++sequence, incognito: false, type: "normal", focused: false, contextId, values: {}};
+    windows.set(win.id, win);
+    for (const item of storage["contexts.v1"][contextId].tabs) {
+      const native = insert(win.id, item);
+      tabs.get(native.id).metadata = clone(item);
+    }
+  }
+
+  // Adds an unbound window, or one bound to `contextId`, whose tabs carry
+  // optional `metadata` (the session value stored under "node").
+  function openWindow(specs = [], {contextId, incognito = false, focused = false} = {}) {
+    const win = {id: ++sequence, incognito, type: "normal", focused, contextId, values: {}};
+    windows.set(win.id, win);
+    const ids = specs.map(({metadata, ...spec}) => {
+      const native = insert(win.id, spec);
+      if (metadata) tabs.get(native.id).metadata = clone(metadata);
+      return native.id;
+    });
+    return {windowId: win.id, tabIds: ids};
+  }
+
+  return {browser, storage, windows, tabs, events, fault, clock, recentlyClosed, identities, openWindow,
+    windowTabs: id => windowTabs(id).map(clone), writes: () => writes};
+}
+
+// Loads the background scripts listed in manifest.json into a fresh VM context.
+function loadBackground(firefox, {files = backgroundScripts(), globals = {}} = {}) {
+  const sandbox = vm.createContext({browser: firefox.browser, crypto: webcrypto, TextEncoder, TextDecoder, URL,
+    structuredClone, console, Date: firefox.clock.Date, Intl, setTimeout, clearTimeout, ...globals});
+  for (const file of files) vm.runInContext(source(file), sandbox, {filename: file});
+  const run = code => vm.runInContext(code, sandbox);
+  const call = (name, ...args) => {
+    sandbox.__args = clone(args);
+    return vm.runInContext(`${name}(...__args)`, sandbox);
+  };
+  const plain = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
+  return {
+    sandbox, run, call,
+    // Internal API used by the extension's own pages (protocol v1).
+    request: async (method, params = {}) => plain(await call("request", {v: 1, method, params})),
+    // Local socket API (protocol v2) forwarded by the native bridge.
+    socket: async (method, fields = {}) => plain(await call("reviewRequest", {v: 2, method, ...fields})),
+    // Waits until the background mutation queue is idle.
+    idle: () => run("serialize(() => {})"),
+  };
+}
+
+// Loads a page script into a sandbox with only the given globals.
+function loadScript(files, globals = {}) {
+  const sandbox = vm.createContext({console, URL, structuredClone, Intl, ...globals});
+  for (const file of [files].flat()) vm.runInContext(source(file), sandbox, {filename: file});
+  return {sandbox, run: code => vm.runInContext(code, sandbox)};
+}
+
+const settle = () => new Promise(resolve => setImmediate(resolve));
+
+module.exports = {FakeEvent, createClock, createFirefox, loadBackground, loadScript, source, backgroundScripts, tab, settle};

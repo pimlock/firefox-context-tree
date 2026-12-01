@@ -2,7 +2,7 @@
 
 async function applyTreeLinks(tree) {
   for (const tab of tree) {
-    await browser.sessions.setTabValue(tab.tabId, TAB_KEY, tabMetadata(tab));
+    await writeTabNode(tab.tabId, tab);
   }
 }
 

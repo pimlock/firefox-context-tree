@@ -68,7 +68,7 @@ async function undoClosedBranch() {
           if (selection.id === node.id) await browser.tabs.update(tab.id, {active: true});
         } else if (original.parentId !== node.parentId) {
           changed.push(original);
-          await browser.sessions.setTabValue(node.tabId, TAB_KEY, tabMetadata(node));
+          await writeTabNode(node.tabId, node);
         }
       }
     } else {
@@ -83,7 +83,7 @@ async function undoClosedBranch() {
     } else if (live) {
       for (const id of created.reverse()) await browser.tabs.remove(id).catch(() => {});
       for (const node of changed) {
-        await browser.sessions.setTabValue(node.tabId, TAB_KEY, tabMetadata(node)).catch(() => {});
+        await writeTabNode(node.tabId, node).catch(() => {});
       }
       if (previousSelection) await browser.tabs.update(previousSelection.tabId, {active: true}).catch(() => {});
     }

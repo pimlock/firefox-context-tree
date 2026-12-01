@@ -4,15 +4,24 @@ A standalone Firefox extension for tree tabs and named windows. The sidebar and 
 
 ## Install
 
-Context Tree is signed by addons.mozilla.org as an unlisted (self-distributed) add-on.
+Context Tree is signed by addons.mozilla.org as an unlisted (self-distributed) add-on. Firefox checks <https://pimlock.github.io/firefox-context-tree/updates.json> for new versions and installs them automatically.
 
-1. Build a signed package with `WEB_EXT_API_KEY=… WEB_EXT_API_SECRET=… scripts/sign.sh`. Get the credentials at <https://addons.mozilla.org/developers/addon/api/key/>. Bump `version` in `extension/manifest.json` before each new build. The signed `.xpi` is written to `dist/`.
+1. Download the latest `.xpi` from [GitHub Releases](https://github.com/pimlock/firefox-context-tree/releases/latest).
 2. In Firefox, open `about:addons`, click the gear menu, choose **Install Add-on From File…**, and select the `.xpi`. Alternatively, drag the file onto a Firefox window.
 3. Open **Context Tree** from Firefox’s sidebar menu.
 4. Enter a name for the current window and click **Save**. Do the same for a second window.
 5. Click **Contexts** in the sidebar or use the **Contexts** icon in the Firefox toolbar. Type to filter contexts by name. Select an open context to focus its window. Select a saved context to show **Open separately** and **Save & replace**. **Save & replace** saves and closes your current named context while opening the selected one.
 
 To try local changes alongside a signed installation, see [Test in a temporary Firefox profile](#test-in-a-temporary-firefox-profile). The add-on ID is `context-tree@pimlock.github.io`, and its storage belongs to the Firefox profile.
+
+### Release
+
+1. Bump `version` in `extension/manifest.json` and commit it as `chore: release X.Y.Z`.
+2. Sign the package with `WEB_EXT_API_KEY=… WEB_EXT_API_SECRET=… scripts/sign.sh`. Get the credentials at <https://addons.mozilla.org/developers/addon/api/key/>. The signed `.xpi` is written to `dist/`.
+3. Tag the commit `vX.Y.Z`, push it, and attach the `.xpi` to a GitHub release: `gh release create vX.Y.Z dist/context_tree-X.Y.Z.xpi --generate-notes`.
+4. On the `gh-pages` branch, prepend an entry to `updates.json` with `version`, `update_link` (the release asset URL), and `update_hash` (`sha256:` plus the output of `shasum -a 256` on the `.xpi`). Push it. Installed copies pick up the update on Firefox’s next update check.
+
+Every signed build must keep `browser_specific_settings.gecko.update_url` in the manifest. A build without it stops receiving updates.
 
 **Save** saves the tabs under the name you entered and leaves the window open. Edit the name and save again to rename the context. **Save and close** saves the name and tabs, then parks the window. Reopen it from the **Contexts** panel. If Firefox cannot reopen a page, Context Tree saves the other tabs and shows a warning. **Save and close** and **Save & replace** leave skipped tabs open in the source window. If every tab is unsupported, Context Tree keeps the previous saved copy.
 

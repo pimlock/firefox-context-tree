@@ -8,7 +8,7 @@ cd "$(dirname "$0")/.."
 WEB_EXT_VERSION=8.10.0
 : "${WEB_EXT_API_KEY:?Set WEB_EXT_API_KEY (AMO JWT issuer)}"
 : "${WEB_EXT_API_SECRET:?Set WEB_EXT_API_SECRET (AMO JWT secret)}"
-env -u WEB_EXT_API_KEY -u WEB_EXT_API_SECRET npx --yes "web-ext@$WEB_EXT_VERSION" lint --source-dir extension --warnings-as-errors=false
+env -u WEB_EXT_API_KEY -u WEB_EXT_API_SECRET npx --yes "web-ext@$WEB_EXT_VERSION" lint --source-dir extension --self-hosted --warnings-as-errors=false
 npx --yes "web-ext@$WEB_EXT_VERSION" sign \
   --source-dir extension \
   --artifacts-dir dist \

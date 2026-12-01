@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Context Tree",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Name windows as contexts, park and reopen them, and organize tabs in a tree with notes, a command palette, and a local CLI.",
   "author": "Piotr Mlocek",
   "icons": {
@@ -11,6 +11,7 @@
   "browser_specific_settings": {
     "gecko": {
       "id": "context-tree@pimlock.github.io",
+      "update_url": "https://pimlock.github.io/firefox-context-tree/updates.json",
       "strict_min_version": "140.0",
       "data_collection_permissions": {
         "required": [

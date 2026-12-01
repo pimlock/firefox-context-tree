@@ -149,17 +149,28 @@ def validate_review_request(request: object) -> None:
     if not isinstance(method, str):
         raise ValueError(READ_ONLY_ERROR)
     if method == "action.prepare":
-        if (not {"v", "method", "digest", "operations"} <= request.keys()
-                or request.keys() - {"v", "method", "digest", "operations", "windowToken"}
-                or not isinstance(request["digest"], str) or not HEX_SECRET.fullmatch(request["digest"])
-                or not isinstance(request["operations"], list) or not 1 <= len(request["operations"]) <= 100
-                or ("windowToken" in request and (not isinstance(request["windowToken"], str) or not HEX_SECRET.fullmatch(request["windowToken"])))):
+        if (
+            not {"v", "method", "digest", "operations"} <= request.keys()
+            or request.keys() - {"v", "method", "digest", "operations", "windowToken"}
+            or not isinstance(request["digest"], str)
+            or not HEX_SECRET.fullmatch(request["digest"])
+            or not isinstance(request["operations"], list)
+            or not 1 <= len(request["operations"]) <= 100
+            or (
+                "windowToken" in request
+                and (not isinstance(request["windowToken"], str) or not HEX_SECRET.fullmatch(request["windowToken"]))
+            )
+        ):
             raise ValueError("Invalid action request.")
         return
     if method in {"action.status", "action.execute"}:
-        if (request.keys() != {"v", "method", "id", "token"}
-                or not isinstance(request["id"], str) or not re.fullmatch(r"[0-9a-f]{32}", request["id"])
-                or not isinstance(request["token"], str) or not HEX_SECRET.fullmatch(request["token"])):
+        if (
+            request.keys() != {"v", "method", "id", "token"}
+            or not isinstance(request["id"], str)
+            or not re.fullmatch(r"[0-9a-f]{32}", request["id"])
+            or not isinstance(request["token"], str)
+            or not HEX_SECRET.fullmatch(request["token"])
+        ):
             raise ValueError("Invalid action request.")
         return
     field = "digest" if method == "review.pair" else "token" if method == "review.tabs" else None
@@ -262,10 +273,7 @@ def install() -> None:
     source = Path(__file__).resolve()
     if source != installed:
         shutil.copyfile(source, installed)
-    launcher.write_text(
-        "#!/bin/sh\n"
-        f"exec {shlex.quote(str(interpreter))} {shlex.quote(str(installed))} host\n"
-    )
+    launcher.write_text(f"#!/bin/sh\nexec {shlex.quote(str(interpreter))} {shlex.quote(str(installed))} host\n")
     launcher.chmod(0o700)
     manifest.write_text(json.dumps(value, indent=2) + "\n")
     print(f"Registered {manifest}")
@@ -285,7 +293,9 @@ def request_review(envelope: JSONObject) -> JSONObject:
             with client.makefile("rb") as response:
                 reply = read_line(response)
         except TimeoutError:
-            raise HostUnavailableError("Timed out waiting for the Context Tree host. Check that Firefox is responsive.") from None
+            raise HostUnavailableError(
+                "Timed out waiting for the Context Tree host. Check that Firefox is responsive."
+            ) from None
         except (BrokenPipeError, ConnectionResetError):
             raise HostUnavailableError(f"The Context Tree host closed the connection. {UNAVAILABLE_HINT}") from None
     if not isinstance(reply, dict) or not isinstance(reply.get("ok"), bool):
@@ -322,7 +332,7 @@ def pair_review() -> None:
         os.replace(temporary, REVIEW_TOKEN)
     finally:
         temporary.unlink(missing_ok=True)
-    code = "-".join(digest[i:i + 4] for i in range(0, 16, 4))
+    code = "-".join(digest[i : i + 4] for i in range(0, 16, 4))
     print(f"Pairing code: {code}")
     print("In Firefox, open Context Tree Settings and compare the code before approving access.")
 
@@ -371,8 +381,12 @@ def propose_actions(plan_path: str | Path) -> int:
     try:
         with os.fdopen(fd, "w", encoding="ascii") as output:
             output.write(token + "\n")
-        envelope = {"v": REVIEW_PROTOCOL, "method": "action.prepare",
-                    "digest": hashlib.sha256(token.encode("ascii")).hexdigest(), "operations": operations}
+        envelope = {
+            "v": REVIEW_PROTOCOL,
+            "method": "action.prepare",
+            "digest": hashlib.sha256(token.encode("ascii")).hexdigest(),
+            "operations": operations,
+        }
         window_path = SOCKET.with_name("action-window.token")
         if window_path.exists() or window_path.is_symlink():
             envelope["windowToken"] = load_review_token(window_path)
@@ -391,7 +405,10 @@ def propose_actions(plan_path: str | Path) -> int:
         else:
             print("Approved by the active five-minute window. Execute this request before it expires.", file=sys.stderr)
     else:
-        print("In Context Tree Settings, compare the code and inspect the exact changes before approving.", file=sys.stderr)
+        print(
+            "In Context Tree Settings, compare the code and inspect the exact changes before approving.",
+            file=sys.stderr,
+        )
     return 0
 
 
@@ -416,7 +433,9 @@ def run_action_command(method: str, request_id: str) -> int:
             finally:
                 temporary.unlink(missing_ok=True)
         except (OSError, ValueError) as error:
-            print(f"Receipt received, but the automatic approval credential could not be cached: {error}", file=sys.stderr)
+            print(
+                f"Receipt received, but the automatic approval credential could not be cached: {error}", file=sys.stderr
+            )
     return EXIT_FAILURE if receipt.get("state") in {"failed", "interrupted", "expired", "rejected"} else 0
 
 

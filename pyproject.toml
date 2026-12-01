@@ -38,17 +38,8 @@ select = [
 # The Alfred workflow intentionally renders typographic separators.
 allowed-confusables = ["›"]
 
-[tool.ruff.lint.per-file-ignores]
-# Long lines in bridge.py are left until its deferred reformat (see the decision record).
-"bridge/bridge.py" = ["E501"]
-
 [tool.ruff.lint.isort]
 known-first-party = ["bridge", "sidebery"]
-
-[tool.ruff.format]
-# bridge.py is excluded from formatting until concurrent security work lands;
-# see docs/decisions/python-tooling.md.
-exclude = ["bridge/bridge.py"]
 
 [tool.mypy]
 python_version = "3.10"

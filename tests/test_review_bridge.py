@@ -171,11 +171,10 @@ class ReviewRequestTests(unittest.TestCase):
         for constant in ("NaN", "Infinity", "-Infinity"):
             with self.subTest(constant=constant):
                 handler = object.__new__(RequestHandler)
-                line = '{"v":2,"method":"action.prepare","digest":"' + "a" * 64 + '","operations":[' + constant + ']}\n'
+                line = '{"v":2,"method":"action.prepare","digest":"' + "a" * 64 + '","operations":[' + constant + "]}\n"
                 handler.rfile = BytesIO(line.encode())
                 handler.wfile = BytesIO()
-                with patch.object(bridge.sys, "stdout") as stdout:
+                with patch("sys.stdout") as stdout:
                     handler.handle()
                 stdout.buffer.write.assert_not_called()
                 self.assertFalse(json.loads(handler.wfile.getvalue())["ok"])
-

@@ -22,7 +22,7 @@ Decisions made while modernising the Python side (`bridge/bridge.py`, `bridge/si
 
 **Status:** Proposed – awaiting user review
 
-## 3. `bridge/bridge.py` excluded from `ruff format` for now
+## 3. `bridge/bridge.py` excluded from `ruff format` for now (resolved during integration: exclusions removed and file formatted after the security merge)
 
 **Decision:** Format every other Python file, in a separate `style:` commit. Exclude `bridge/bridge.py` from `ruff format`, and ignore `E501` for that file only. Lint rules other than line length still apply to it.
 

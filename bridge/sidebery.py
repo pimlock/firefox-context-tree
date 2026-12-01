@@ -1,4 +1,5 @@
 # /// script
+# requires-python = ">=3.10"
 # dependencies = ["lz4==4.4.5"]
 # ///
 import argparse

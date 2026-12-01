@@ -73,7 +73,7 @@ In Firefox the gap is wider than these numbers show. The old path also discarded
 
 **Rationale.** Each refresh calls `tree.get`, which does one `sessions.getTabValue` per tab in the background, plus `context.list`. Before, a page load in *any* window fired 3–6 `onUpdated` events (status, title, favicon), and every open sidebar re-queried its whole window. The filter removes most of those wake-ups at the source. `requestAnimationFrame` batching was considered, but the refresh is already async (it awaits the background) and coalesced by the debounce, so rAF would add latency without saving work.
 
-**Follow-up for the architecture work (not done here).** The background `tree.get` costs O(tabs) `getTabValue` IPC calls on every refresh. Caching tab metadata in the background and invalidating it on `tabs.*` events and `setTabValue` would make each refresh nearly free. That belongs to `background.js`, which another agent is refactoring.
+**Follow-up for the architecture work (done in ADR 0007, `tab-node-store.js`).** The background `tree.get` costs O(tabs) `getTabValue` IPC calls on every refresh. Caching tab metadata in the background and invalidating it on `tabs.*` events and `setTabValue` would make each refresh nearly free. That belongs to `background.js`, which another agent is refactoring.
 
 **Status: Proposed – awaiting user review**
 

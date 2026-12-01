@@ -15,3 +15,7 @@
 @media (max-width: 660px) {
   .analytics-grid { grid-template-columns: 1fr; }
 }
+@media (forced-colors: active) {
+  .analytics-track { border: 1px solid CanvasText; }
+  .analytics-track > span { forced-color-adjust: none; background: Highlight; }
+}

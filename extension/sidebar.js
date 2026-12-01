@@ -817,7 +817,8 @@ function renderTree(tabs) {
       Object.assign(cached, buildRow(tab, view, now), {key});
       const label = view.hidden ? `${view.name}, ${view.hidden} hidden ${view.hidden === 1 ? "tab" : "tabs"}` : view.name;
       setAttr(cached.entry, "aria-label", label);
-      setAttr(cached.entry, "aria-description", tab.note ? `${view.age}. Has a note.` : view.age);
+      const description = [hasTabAge(tab) && view.age, tab.note && "Has a note"].filter(Boolean).join(". ");
+      setAttr(cached.entry, "aria-description", description || null);
       setAttr(cached.entry, "aria-describedby", view.noteOpen ? cached.preview.id : null);
     }
     const {entry} = cached;

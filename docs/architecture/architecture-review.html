@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Architecture review for Context Tree</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script type="module">
+      import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
+      mermaid.initialize({ startOnLoad: true, theme: "neutral", securityLevel: "loose" });
+    </script>
+    <style>
+      .seam { stroke-dasharray: 4 4; }
+      .leak { stroke: #dc2626; }
+      .deep { background: linear-gradient(135deg, #0f172a, #1e293b); }
+      .seam-border { border-style: dashed; }
+      .diagram { min-height: 320px; }
+    </style>
+  </head>
+  <body class="bg-stone-50 text-slate-900 font-sans">
+    <main class="max-w-5xl mx-auto px-6 py-12 space-y-12">
+      <header class="space-y-4">
+        <p class="text-xs uppercase tracking-wider text-slate-500">Architecture review · branch <span class="font-mono">t3/6f028e4e</span> · 2026-11-30</p>
+        <h1 class="font-serif text-4xl">Context Tree</h1>
+        <p class="text-sm text-slate-600">Scope: hot spots from <span class="font-mono">git log</span>: <span class="font-mono">background.js</span>, <span class="font-mono">sidebar.js</span>, <span class="font-mono">contexts.js</span>, <span class="font-mono">action-access.js</span>, <span class="font-mono">manifest.json</span>. Domain terms from <span class="font-mono">GLOSSARY.md</span>. Decisions in <span class="font-mono">docs/adr/</span>.</p>
+        <div class="flex flex-wrap gap-4 text-xs text-slate-600 items-center">
+          <span class="flex items-center gap-2"><span class="inline-block w-6 h-4 border border-slate-400 bg-white"></span>module</span>
+          <span class="flex items-center gap-2"><svg width="28" height="8"><line x1="0" y1="4" x2="28" y2="4" stroke="#64748b" stroke-width="2" class="seam"/></svg>seam</span>
+          <span class="flex items-center gap-2"><svg width="28" height="8"><line x1="0" y1="4" x2="28" y2="4" stroke-width="2" class="leak"/></svg>leakage</span>
+          <span class="flex items-center gap-2"><span class="inline-block w-6 h-4 deep rounded-sm"></span>deep module</span>
+          <span class="flex items-center gap-2"><span class="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800">Implemented</span>done on this branch</span>
+        </div>
+      </header>
+
+      <section id="candidates" class="space-y-10">
+
+        <!-- 1 -->
+        <article id="tab-tree" class="rounded-xl border border-slate-200 bg-white p-6 space-y-5 shadow-sm">
+          <div class="flex flex-wrap items-center gap-2">
+            <h2 class="font-serif text-2xl mr-2">1. Deepen the Tab tree rules into one module</h2>
+            <span class="px-2 py-0.5 rounded-full text-xs bg-emerald-100 text-emerald-800">Strong</span>
+            <span class="px-2 py-0.5 rounded-full text-xs bg-slate-100 text-slate-700">in-process</span>
+            <span class="px-2 py-0.5 rounded-full text-xs bg-indigo-100 text-indigo-800">Implemented</span>
+          </div>
+          <ul class="font-mono text-sm text-slate-600 grid sm:grid-cols-2 gap-x-6">
+            <li>extension/tab-tree.js <span class="text-emerald-700">(new)</span></li>
+            <li>extension/move.js</li>
+            <li>extension/background.js · closeTabs</li>
+            <li>extension/undo.js · saveBranchUndo</li>
+            <li>extension/review-access.js · reviewTabs</li>
+            <li>extension/action-access.js · actionSelection</li>
+          </ul>
+          <div class="grid md:grid-cols-2 gap-4">
+            <div class="rounded-lg border border-slate-200 bg-stone-50 p-4 diagram">
+              <p class="text-xs uppercase tracking-wider text-slate-500 mb-2">Before: five parent walks</p>
+              <pre class="mermaid">
+flowchart TB
+  M[move.js<br/>partitionTree loop]
+  C[closeTabs<br/>descendants + reattach loops]
+  U[saveBranchUndo<br/>promotedParent loop]
+  R[reviewTabs<br/>parent fix-up loop]
+  A[action-access<br/>simulate]
+  RULE((nearest surviving<br/>ancestor rule))
+  M -.copy.-> RULE
+  C -.copy.-> RULE
+  U -.copy.-> RULE
+  R -.copy.-> RULE
+  A --> M
+  linkStyle 0,1,2,3 stroke:#dc2626,stroke-width:2px;
+              </pre>
+            </div>
+            <div class="rounded-lg border border-slate-200 bg-stone-50 p-4 diagram flex flex-col">
+              <p class="text-xs uppercase tracking-wider text-slate-500 mb-2">After: one deep module</p>
+              <div class="flex-1 flex flex-col justify-center gap-3">
+                <div class="flex flex-wrap gap-2 justify-center text-xs uppercase tracking-wider">
+                  <span class="border border-slate-300 bg-white px-2 py-1">move</span>
+                  <span class="border border-slate-300 bg-white px-2 py-1">close</span>
+                  <span class="border border-slate-300 bg-white px-2 py-1">branch undo</span>
+                  <span class="border border-slate-300 bg-white px-2 py-1">review export</span>
+                  <span class="border border-slate-300 bg-white px-2 py-1">action request</span>
+                </div>
+                <div class="border-t-2 border-slate-400 seam-border mx-6"></div>
+                <div class="deep text-slate-100 rounded-lg p-4 mx-4 space-y-2">
+                  <p class="text-xs uppercase tracking-wider text-slate-400">tab-tree.js</p>
+                  <p class="font-mono text-sm">descendantIds · pruneTree · partitionTree · validateParent</p>
+                  <p class="text-xs text-slate-400">order kept · copies returned · orphans → nearest surviving ancestor · cycles rejected</p>
+                </div>
+              </div>
+            </div>
+          </div>
+          <p><strong>Problem.</strong> The "children attach to the nearest surviving ancestor" rule was written five times, and the copies could drift apart.</p>
+          <p><strong>Solution.</strong> One pure module owns branch expansion, pruning, partitioning, and parent validation. Every caller crosses that one seam.</p>
+          <ul class="list-disc pl-6 text-sm text-slate-700">
+            <li>Locality: reattachment rule in one module</li>
+            <li>Leverage: four functions, nine call sites</li>
+            <li>Tests hit the interface directly</li>
+            <li>Close, undo, and export now covered</li>
+          </ul>
+          <div class="rounded-md bg-amber-50 border border-amber-200 px-3 py-2 text-sm">ADR <span class="font-mono">0001-tab-tree-rules-in-one-pure-module.md</span></div>
+        </article>
+
+        <!-- 2 -->
+        <article id="context-tab-tree" class="rounded-xl border border-slate-200 bg-white p-6 space-y-5 shadow-sm">
+          <div class="flex flex-wrap items-center gap-2">
+            <h2 class="font-serif text-2xl mr-2">2. One interface for an open or parked context's Tab tree</h2>
+            <span class="px-2 py-0.5 rounded-full text-xs bg-emerald-100 text-emerald-800">Strong</span>
+            <span class="px-2 py-0.5 rounded-full text-xs bg-slate-100 text-slate-700">local-substitutable</span>
+            <span class="px-2 py-0.5 rounded-full text-xs bg-indigo-100 text-indigo-800">Implemented</span>
+          </div>
+          <ul class="font-mono text-sm text-slate-600 grid sm:grid-cols-2 gap-x-6">
+            <li>extension/background.js · contextTabTree</li>
+            <li>extension/background.js · closeTabs, tabNote</li>
+            <li>extension/action-access.js · actionContext</li>
+          </ul>
+          <div class="grid md:grid-cols-2 gap-4">
+            <div class="rounded-lg border border-slate-200 bg-stone-50 p-4 diagram">
+              <p class="text-xs uppercase tracking-wider text-slate-500 mb-2">Before: each caller forks</p>
+              <div class="space-y-2 text-xs">
+                <div class="h-12 border-l-4 border-red-500 bg-white px-3 flex items-center justify-between"><span class="uppercase tracking-wider">closeTabs</span><span class="font-mono text-red-700">context &amp;&amp; liveId === undefined</span></div>
+                <div class="h-12 border-l-4 border-red-500 bg-white px-3 flex items-center justify-between"><span class="uppercase tracking-wider">tabNote</span><span class="font-mono text-red-700">liveId === undefined &amp;&amp; context</span></div>
+                <div class="h-12 border-l-4 border-red-500 bg-white px-3 flex items-center justify-between"><span class="uppercase tracking-wider">actionContext</span><span class="font-mono text-red-700">window?.id ?? null</span></div>
+                <div class="h-10 border-l-4 border-slate-300 bg-white px-3 flex items-center text-slate-500">each: contexts() → openWindows() → windowTree() | context.tabs</div>
+                <div class="h-10 border-l-4 border-slate-300 bg-white px-3 flex items-center text-slate-500">each: own choice of persist</div>
+              </div>
+            </div>
+            <div class="rounded-lg border border-slate-200 bg-stone-50 p-4 diagram">
+              <p class="text-xs uppercase tracking-wider text-slate-500 mb-2">After: the fork moves behind a seam</p>
+              <pre class="mermaid">
+flowchart TB
+  CT[closeTabs] --> T
+  TN[tabNote] --> T
+  AC[actionContext] --> T
+  T["contextTabTree({contextId, windowId}, persist)<br/>→ {items, context, windowId, tabs}"]
+  T --> O[Open context<br/>bound window]
+  T --> P[Parked context<br/>saved tabs<br/>windowId = null]
+  classDef deep fill:#0f172a,color:#f1f5f9,stroke:#0f172a;
+  class T deep
+              </pre>
+            </div>
+          </div>
+          <p><strong>Problem.</strong> Every reader re-derived whether a Context was open or parked, using a different "parked" sentinel and its own choice of persist.</p>
+          <p><strong>Solution.</strong> <span class="font-mono">contextTabTree</span> resolves where the Tab tree lives. <span class="font-mono">windowId === null</span> is the only marker for parked.</p>
+          <ul class="list-disc pl-6 text-sm text-slate-700">
+            <li>One parked sentinel, not three</li>
+            <li>Action snapshot checks inherit it</li>
+            <li>In-memory Firefox adapter tests it</li>
+            <li>Write side stays per caller</li>
+          </ul>
+          <div class="rounded-md bg-amber-50 border border-amber-200 px-3 py-2 text-sm">ADR <span class="font-mono">0002-context-tab-tree-resolves-open-or-parked.md</span>. Write side deferred: writers differ on <span class="font-mono">savedAt</span>.</div>
+        </article>
+
+        <!-- 3 -->
+        <article id="approval" class="rounded-xl border border-slate-200 bg-white p-6 space-y-5 shadow-sm">
+          <div class="flex flex-wrap items-center gap-2">
+            <h2 class="font-serif text-2xl mr-2">3. Deepen Action request approval into one module</h2>
+            <span class="px-2 py-0.5 rounded-full text-xs bg-amber-100 text-amber-800">Worth exploring</span>
+            <span class="px-2 py-0.5 rounded-full text-xs bg-slate-100 text-slate-700">local-substitutable</span>
+          </div>
+          <ul class="font-mono text-sm text-slate-600 grid sm:grid-cols-2 gap-x-6">
+            <li>extension/action-access.js · prepareAction</li>
+            <li>extension/action-access.js · actionSettings</li>
+            <li>extension/action-access.js · checkActionAuthorization</li>
+            <li>extension/background.js · onMessage revocation hooks</li>
+          </ul>
+          <div class="grid md:grid-cols-2 gap-4">
+            <div class="rounded-lg border border-slate-200 bg-stone-50 p-4 diagram">
+              <p class="text-xs uppercase tracking-wider text-slate-500 mb-2">Before: approval stamped in five places</p>
+              <pre class="mermaid">
+flowchart LR
+  P[prepareAction<br/>policy / window] -->|state: approved| R[(Action request)]
+  W[approve-window] -->|state: approved| R
+  S[set-policy] -->|state: approved / rejected| R
+  A[approve] -->|state: approved| R
+  V[revoke-window] -->|state: rejected| R
+  X[execute] --> K[checkActionAuthorization]
+  K -.reads.-> R
+  linkStyle 0,1,2,3,4 stroke:#dc2626,stroke-width:2px;
+              </pre>
+            </div>
+            <div class="rounded-lg border border-slate-200 bg-stone-50 p-4 diagram">
+              <p class="text-xs uppercase tracking-wider text-slate-500 mb-2">After: one module owns the Action request lifecycle</p>
+              <pre class="mermaid">
+stateDiagram-v2
+  [*] --> pending
+  pending --> approved: manual / Approval window / Approval policy
+  pending --> rejected
+  approved --> rejected: revoke
+  approved --> running: authorize()
+  running --> succeeded
+  running --> failed
+  running --> interrupted: restart
+  pending --> expired
+  approved --> expired
+              </pre>
+            </div>
+          </div>
+          <p><strong>Problem.</strong> Three approval sources (manual, Approval window, Approval policy) each stamp the record themselves, and authorization is checked in a separate function.</p>
+          <p><strong>Solution.</strong> A module whose interface is <span class="font-mono">approve(record, source)</span>, <span class="font-mono">revoke(source)</span>, and <span class="font-mono">authorize(record)</span>, with all state transitions behind it.</p>
+          <ul class="list-disc pl-6 text-sm text-slate-700">
+            <li>Locality: one state machine</li>
+            <li>Tests per transition, not per message</li>
+            <li>Receipt fields derived in one place</li>
+          </ul>
+          <div class="rounded-md bg-amber-50 border border-amber-200 px-3 py-2 text-sm">Deferred, not rejected. This is security-critical code, and a parallel security review is touching it. Revisit after that review merges.</div>
+        </article>
+
+        <!-- 4 -->
+        <article id="wiring" class="rounded-xl border border-slate-200 bg-white p-6 space-y-5 shadow-sm">
+          <div class="flex flex-wrap items-center gap-2">
+            <h2 class="font-serif text-2xl mr-2">4. Separate background listener wiring from background modules</h2>
+            <span class="px-2 py-0.5 rounded-full text-xs bg-amber-100 text-amber-800">Worth exploring</span>
+            <span class="px-2 py-0.5 rounded-full text-xs bg-slate-100 text-slate-700">in-process</span>
+          </div>
+          <ul class="font-mono text-sm text-slate-600"><li>extension/background.js</li><li>tests/test_actions.js</li></ul>
+          <div class="grid md:grid-cols-2 gap-4">
+            <div class="rounded-lg border border-slate-200 bg-stone-50 p-4 diagram">
+              <p class="text-xs uppercase tracking-wider text-slate-500 mb-2">Before: tests cut the file by string offsets</p>
+              <div class="relative border border-slate-300 bg-white p-3 text-xs font-mono space-y-1">
+                <div class="bg-slate-100 px-2 py-6">module code: windowTree, dispatch, …</div>
+                <div class="border-t-2 border-red-600 seam-border text-red-700 pt-1">split("browser.tabs.onCreated.addListener")</div>
+                <div class="bg-slate-100 px-2 py-3">listeners: onCreated, onActivated, commands</div>
+                <div class="border-t-2 border-red-600 seam-border text-red-700 pt-1">slice(indexOf("onMessage…"), indexOf("void serialize(recoverActions)"))</div>
+                <div class="bg-slate-100 px-2 py-3">onMessage router (sender checks)</div>
+                <div class="bg-slate-100 px-2 py-2">startup</div>
+              </div>
+            </div>
+            <div class="rounded-lg border border-slate-200 bg-stone-50 p-4 diagram flex flex-col justify-center gap-3">
+              <p class="text-xs uppercase tracking-wider text-slate-500">After: two files, with a real seam between them</p>
+              <div class="deep text-slate-100 rounded-lg p-4 text-xs font-mono">background.js: declarations only, loaded whole by tests</div>
+              <div class="border-t-2 border-slate-400 seam-border mx-6"></div>
+              <div class="border border-slate-300 bg-white p-4 text-xs font-mono">background-listeners.js: route(message, sender) + addListener calls</div>
+            </div>
+          </div>
+          <p><strong>Problem.</strong> Tests load parts of <span class="font-mono">background.js</span> by searching for source text. Reordering the file breaks the tests without any change in behaviour.</p>
+          <p><strong>Solution.</strong> Move listener registration and the sender-checking router into a last script that exposes <span class="font-mono">route(message, sender)</span>.</p>
+          <ul class="list-disc pl-6 text-sm text-slate-700">
+            <li>Sender trust rules testable directly</li>
+            <li>No string-offset test seam</li>
+          </ul>
+          <div class="rounded-md bg-amber-50 border border-amber-200 px-3 py-2 text-sm">Deferred because it overlaps the parallel testing and CI work on the same harness. ADR 0003 moves the harness to manifest load order as a first step.</div>
+        </article>
+
+        <!-- 5 -->
+        <article id="tab-node-store" class="rounded-xl border border-slate-200 bg-white p-6 space-y-5 shadow-sm">
+          <div class="flex flex-wrap items-center gap-2">
+            <h2 class="font-serif text-2xl mr-2">5. A Tab node store that owns session metadata</h2>
+            <span class="px-2 py-0.5 rounded-full text-xs bg-amber-100 text-amber-800">Worth exploring</span>
+            <span class="px-2 py-0.5 rounded-full text-xs bg-slate-100 text-slate-700">local-substitutable</span>
+          </div>
+          <ul class="font-mono text-sm text-slate-600"><li>extension/background.js · windowTree, tabMetadata</li><li>extension/move.js · applyTreeLinks</li><li>extension/undo.js</li></ul>
+          <div class="grid md:grid-cols-2 gap-4">
+            <div class="rounded-lg border border-slate-200 bg-stone-50 p-4 diagram">
+              <p class="text-xs uppercase tracking-wider text-slate-500 mb-2">Before: mass diagram</p>
+              <div class="flex items-end gap-10 h-60 justify-center">
+                <div class="text-center">
+                  <div class="w-24 bg-red-200 border border-red-400" style="height: 170px"></div>
+                  <p class="text-xs uppercase tracking-wider mt-1">interface</p>
+                  <p class="text-[10px] text-slate-500">12× setTabValue(TAB_KEY, tabMetadata(…))</p>
+                </div>
+                <div class="text-center">
+                  <div class="w-24 bg-slate-300 border border-slate-400" style="height: 200px"></div>
+                  <p class="text-xs uppercase tracking-wider mt-1">implementation</p>
+                  <p class="text-[10px] text-slate-500">windowTree repair</p>
+                </div>
+              </div>
+            </div>
+            <div class="rounded-lg border border-slate-200 bg-stone-50 p-4 diagram">
+              <p class="text-xs uppercase tracking-wider text-slate-500 mb-2">After</p>
+              <div class="flex items-end gap-10 h-60 justify-center">
+                <div class="text-center">
+                  <div class="w-24 bg-emerald-200 border border-emerald-500" style="height: 40px"></div>
+                  <p class="text-xs uppercase tracking-wider mt-1">interface</p>
+                  <p class="text-[10px] text-slate-500">readTree · writeNodes</p>
+                </div>
+                <div class="text-center">
+                  <div class="w-24 deep" style="height: 200px"></div>
+                  <p class="text-xs uppercase tracking-wider mt-1">implementation</p>
+                  <p class="text-[10px] text-slate-500">IDs, cycle repair, opener links, diffed writes</p>
+                </div>
+              </div>
+            </div>
+          </div>
+          <p><strong>Problem.</strong> The <span class="font-mono">TAB_KEY</span> record shape leaks to twelve writers across three files, and only <span class="font-mono">windowTree</span> knows how to repair it.</p>
+          <p><strong>Solution.</strong> A module that reads repaired trees and writes only the Tab nodes that changed. Callers never see <span class="font-mono">TAB_KEY</span>.</p>
+          <ul class="list-disc pl-6 text-sm text-slate-700"><li>Metadata schema in one module</li><li>Fewer redundant session writes</li></ul>
+          <div class="rounded-md bg-amber-50 border border-amber-200 px-3 py-2 text-sm">Natural follow-up to candidate 2 (ADR 0002 alternatives).</div>
+        </article>
+
+        <!-- 6 -->
+        <article id="selection" class="rounded-xl border border-slate-200 bg-white p-6 space-y-5 shadow-sm">
+          <div class="flex flex-wrap items-center gap-2">
+            <h2 class="font-serif text-2xl mr-2">6. Sidebar selection model behind its own interface</h2>
+            <span class="px-2 py-0.5 rounded-full text-xs bg-slate-200 text-slate-700">Speculative</span>
+            <span class="px-2 py-0.5 rounded-full text-xs bg-slate-100 text-slate-700">in-process</span>
+          </div>
+          <ul class="font-mono text-sm text-slate-600"><li>extension/sidebar.js</li><li>tests/test_sidebar_selection.js</li></ul>
+          <div class="grid md:grid-cols-2 gap-4">
+            <div class="rounded-lg border border-slate-200 bg-stone-50 p-4 diagram">
+              <p class="text-xs uppercase tracking-wider text-slate-500 mb-2">Before: shared globals</p>
+              <pre class="mermaid">
+flowchart TB
+  G[(selection · selectionAnchor · rangeAdditions · visibleTabs · orderedTabs)]
+  T[toggleTab] --> G
+  R[selectRange] --> G
+  V[select-visible handler] --> G
+  RT[renderTree] --> G
+  TEST[test overrides renderTree via vm] -.leak.-> G
+  linkStyle 4 stroke:#dc2626,stroke-width:2px;
+              </pre>
+            </div>
+            <div class="rounded-lg border border-slate-200 bg-stone-50 p-4 diagram flex flex-col justify-center gap-3">
+              <div class="deep text-slate-100 rounded-lg p-4 text-xs font-mono">selection: toggle(id) · range(id, visible, active) · all(visible) · clear() · ids()</div>
+              <div class="border-t-2 border-slate-400 seam-border mx-6"></div>
+              <div class="border border-slate-300 bg-white p-3 text-xs uppercase tracking-wider text-center">renderTree reads ids()</div>
+            </div>
+          </div>
+          <p><strong>Problem.</strong> Range selection is tested by patching sidebar globals inside a <span class="font-mono">vm</span>.</p>
+          <p><strong>Solution.</strong> A small selection module with no DOM access, plus a script tag in <span class="font-mono">sidebar.html</span>.</p>
+          <div class="rounded-md bg-amber-50 border border-amber-200 px-3 py-2 text-sm">Only one caller today, so the seam would be hypothetical. Left to the parallel UI work.</div>
+        </article>
+
+        <!-- Rejected -->
+        <article id="rejected" class="rounded-xl border border-slate-200 bg-stone-100 p-6 space-y-3">
+          <h2 class="font-serif text-xl">Rejected: these fail the deletion test</h2>
+          <ul class="space-y-2 text-sm">
+            <li><span class="px-2 py-0.5 rounded-full text-xs bg-slate-200 text-slate-700">Speculative</span> <strong>Generic storage repository.</strong> It would be a one-line pass-through and would hide no invariant. <span class="font-mono text-xs">ADR 0004</span></li>
+            <li><span class="px-2 py-0.5 rounded-full text-xs bg-slate-200 text-slate-700">Speculative</span> <strong>Shared page <span class="font-mono">call()</span> client.</strong> Each copy is four lines, and the pages send different message shapes. <span class="font-mono text-xs">ADR 0005</span></li>
+            <li><span class="px-2 py-0.5 rounded-full text-xs bg-slate-200 text-slate-700">Speculative</span> <strong>Per-method <span class="font-mono">dispatch</span> handler files.</strong> These would be shallow modules, and the switch already gives the internal API locality. <span class="font-mono text-xs">ADR 0006</span></li>
+          </ul>
+        </article>
+      </section>
+
+      <section id="top-recommendation" class="rounded-2xl deep text-slate-100 p-8 space-y-3">
+        <p class="text-xs uppercase tracking-wider text-slate-400">Top recommendation</p>
+        <h2 class="font-serif text-3xl"><a href="#tab-tree" class="underline decoration-emerald-400 underline-offset-4">Deepen the Tab tree rules into one module</a></h2>
+        <p class="text-slate-300">It has the highest leverage for the least risk. It is pure and in-process, and nine call sites now share one rule that the README promises to users. It is implemented on this branch, together with <a href="#context-tab-tree" class="underline">candidate 2</a>. Next, take <a href="#approval" class="underline">candidate 3</a> once the security review lands.</p>
+      </section>
+    </main>
+  </body>
+</html>

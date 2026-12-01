@@ -55,6 +55,7 @@ function createFirefox({contexts = {}, live = [], storage: seed = {}, clock = cr
   const fault = {setTabValue: null, setWindowValue: null, tabsMove: null, storageSet: null};
   let sequence = 0;
   let writes = 0;
+  let reads = 0;
   const windowTabs = id => [...tabs.values()].filter(item => item.windowId === id).sort((a, b) => a.index - b.index);
   const reindex = id => windowTabs(id).forEach((item, index) => { item.index = index; });
   const failIf = (name, ...args) => {
@@ -107,7 +108,10 @@ function createFirefox({contexts = {}, live = [], storage: seed = {}, clock = cr
         if (key === "context") windows.get(id).contextId = undefined;
         else delete windows.get(id).values[key];
       },
-      getTabValue: async (id, key) => clone(key === "node" ? tabs.get(id)?.metadata : tabs.get(id)?.values?.[key]),
+      getTabValue: async (id, key) => {
+        reads++;
+        return clone(key === "node" ? tabs.get(id)?.metadata : tabs.get(id)?.values?.[key]);
+      },
       setTabValue: async (id, key, value) => {
         failIf("setTabValue", id, key, value);
         const item = tabs.get(id);
@@ -244,7 +248,7 @@ function createFirefox({contexts = {}, live = [], storage: seed = {}, clock = cr
   }
 
   return {browser, storage, windows, tabs, events, fault, clock, recentlyClosed, identities, openWindow,
-    windowTabs: id => windowTabs(id).map(clone), writes: () => writes};
+    windowTabs: id => windowTabs(id).map(clone), writes: () => writes, reads: () => reads};
 }
 
 // Loads the background scripts listed in manifest.json into a fresh VM context.

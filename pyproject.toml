@@ -43,6 +43,8 @@ known-first-party = ["bridge", "sidebery"]
 
 [tool.mypy]
 python_version = "3.10"
+# The bridge and Alfred workflow target macOS only; check as darwin so CI on Linux agrees with local runs.
+platform = "darwin"
 files = ["bridge", "alfred", "tests"]
 mypy_path = "bridge"
 strict = true

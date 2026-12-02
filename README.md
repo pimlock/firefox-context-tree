@@ -16,10 +16,17 @@ To try local changes alongside a signed installation, see [Test in a temporary F
 
 ### Release
 
-Releases are cut from a tag. On `main`, run:
+Releases are cut from a tag. The simplest way is **Actions → Tag release → Run workflow** on `main`. With the default `auto` bump, it picks the next version from the Conventional Commits since the last tag:
+- A breaking change (`feat!:`, or `BREAKING CHANGE:` in the body) bumps the major version, or the minor version before 1.0.0.
+- `feat:` bumps the minor version.
+- Anything else bumps the patch version.
+
+You can also choose `patch`, `minor` or `major` yourself. The workflow runs `scripts/release.sh` and then starts the Release workflow for the new tag. A tag pushed with the workflow token doesn't trigger workflows by itself, so it dispatches the Release workflow explicitly.
+
+To release from your machine instead, run this on `main`:
 
 ```sh
-scripts/release.sh X.Y.Z --push
+scripts/release.sh X.Y.Z --push   # or auto, patch, minor, major
 ```
 
 The script requires a clean `main` that matches `origin/main`. It runs the JavaScript tests, sets `version` in `extension/manifest.json`, commits `chore: release X.Y.Z`, tags `vX.Y.Z`, and pushes both. Without `--push` it stops after tagging and prints the push command. Versions are plain `X.Y.Z` integers: Firefox doesn't accept suffixes such as `-beta`, and AMO refuses to sign a version twice, so each release must be newer than every earlier `v*` tag.

@@ -96,3 +96,31 @@ test("the release workflow keeps AMO secrets and write access in separate jobs",
   for (const use of workflow.match(/uses: \S+/g)) assert.match(use, /@[0-9a-f]{40}$/, use);
   assert.doesNotMatch(workflow, /set -x/);
 });
+
+test("the next version follows Conventional Commits since the last release", () => {
+  assert.equal(release.bumpFromCommits(["fix: a", "chore: b", "Merge things (#3)"], "1.2.3"), "patch");
+  assert.equal(release.bumpFromCommits(["fix: a", "feat(sidebar): b"], "1.2.3"), "minor");
+  assert.equal(release.bumpFromCommits(["feat: a", "refactor!: drop v1 API"], "1.2.3"), "major");
+  assert.equal(release.bumpFromCommits(["fix: a\n\nBREAKING CHANGE: new socket path"], "1.2.3"), "major");
+  // Before 1.0.0, breaking changes bump the minor version.
+  assert.equal(release.bumpFromCommits(["feat(api)!: rename methods"], "0.4.0"), "minor");
+  // "feat" only counts in the subject line.
+  assert.equal(release.bumpFromCommits(["fix: a\n\nfeat: mentioned in the body"], "1.2.3"), "patch");
+  assert.equal(release.nextVersion("0.4.0", "patch"), "0.4.1");
+  assert.equal(release.nextVersion("0.4.7", "minor"), "0.5.0");
+  assert.equal(release.nextVersion("0.4.7", "major"), "1.0.0");
+  assert.throws(() => release.nextVersion("0.4.7", "huge"), /Unknown bump/);
+});
+
+test("the tag workflow runs only on main and dispatches the release with minimal permissions", () => {
+  const workflow = readFileSync(join(ROOT, ".github", "workflows", "tag.yml"), "utf8");
+  assert.match(workflow, /^ {2}workflow_dispatch:/m);
+  assert.doesNotMatch(workflow, /^ {2}(push|schedule|pull_request)/m);
+  assert.match(workflow, /^permissions:\n {2}contents: read$/m);
+  assert.match(workflow, /if: github\.ref == 'refs\/heads\/main'/);
+  assert.match(workflow, /contents: write\n(\s+#.*\n)*\s+actions: write/);
+  assert.doesNotMatch(workflow, /secrets\.|environment:/);
+  assert.match(workflow, /scripts\/release\.sh "\$BUMP" --push/);
+  assert.match(workflow, /gh workflow run release\.yml --ref "v\$version"/);
+  for (const use of workflow.match(/uses: \S+/g)) assert.match(use, /@[0-9a-f]{40}$/, use);
+});

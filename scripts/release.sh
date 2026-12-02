@@ -4,10 +4,12 @@
 # publishes a GitHub Release, and adds the version to updates.json on gh-pages.
 #   scripts/release.sh 0.5.0          # commit and tag locally, then print the push command
 #   scripts/release.sh 0.5.0 --push   # also push main and the tag
+#   scripts/release.sh auto --push    # pick the version from commits since the last tag
+#                                     # (also patch, minor or major)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-version="${1:?Usage: scripts/release.sh X.Y.Z [--push]}"
+version="${1:?Usage: scripts/release.sh X.Y.Z|auto|patch|minor|major [--push]}"
 push="${2:-}"
 if [ -n "$push" ] && [ "$push" != "--push" ]; then
   echo "Unknown option: $push" >&2
@@ -28,6 +30,10 @@ if [ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ]; then
   echo "Local main differs from origin/main. Pull or push first." >&2
   exit 1
 fi
+case "$version" in
+  auto | patch | minor | major) version="$(node scripts/release.js next-version "$version")" ;;
+esac
+echo "Releasing $version"
 
 scripts/test.sh js
 node scripts/release.js bump "$version" >/dev/null

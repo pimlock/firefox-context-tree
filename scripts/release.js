@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // Release helpers shared by scripts/release.sh and .github/workflows/release.yml.
 //   node scripts/release.js bump X.Y.Z               # write the version into extension/manifest.json
+//   node scripts/release.js next-version [auto|patch|minor|major]
+//                                                    # print the next version; auto reads Conventional Commits
 //   node scripts/release.js verify-tag vX.Y.Z        # tag matches the manifest and is newer than every other tag
 //   node scripts/release.js add-update FILE X.Y.Z URL SHA256
 //                                                    # prepend an entry to a Firefox updates.json
@@ -94,6 +96,53 @@ function gitTags() {
   return execFileSync("git", ["tag", "--list", "v*"], {cwd: ROOT, encoding: "utf8"}).split("\n").filter(Boolean);
 }
 
+const BUMPS = ["patch", "minor", "major"];
+
+// Picks the bump from Conventional Commit messages: a breaking change is major, feat is minor,
+// anything else is patch. Before 1.0.0 a breaking change bumps the minor version instead.
+function bumpFromCommits(commits, current) {
+  let bump = "patch";
+  for (const message of commits) {
+    const subject = message.split("\n")[0];
+    if (/^\w+(\([^)]*\))?!:/.test(subject) || /^BREAKING[ -]CHANGE:/m.test(message)) {
+      return parseVersion(current)[0] === 0 ? "minor" : "major";
+    }
+    if (/^feat(\([^)]*\))?:/.test(subject)) bump = "minor";
+  }
+  return bump;
+}
+
+function nextVersion(current, bump) {
+  const [major, minor, patch] = parseVersion(current);
+  switch (bump) {
+    case "major":
+      return `${major + 1}.0.0`;
+    case "minor":
+      return `${major}.${minor + 1}.0`;
+    case "patch":
+      return `${major}.${minor}.${patch + 1}`;
+    default:
+      throw new Error(`Unknown bump "${bump}". Use auto, ${BUMPS.join(", ")}.`);
+  }
+}
+
+// Commit messages since the given tag, or the whole history when there is no tag.
+function commitsSince(tag) {
+  const range = tag ? [`${tag}..HEAD`] : ["HEAD"];
+  const log = execFileSync("git", ["log", "--format=%B%x00", ...range], {cwd: ROOT, encoding: "utf8"});
+  return log.split("\0").map(message => message.trim()).filter(Boolean);
+}
+
+function resolveNext(bump) {
+  if (bump !== "auto" && !BUMPS.includes(bump)) throw new Error(`Unknown bump "${bump}". Use auto, ${BUMPS.join(", ")}.`);
+  const manifestVersion = JSON.parse(readFileSync(MANIFEST, "utf8")).version;
+  const latest = latestReleased(gitTags());
+  const current = latest !== null && compareVersions(latest, manifestVersion) > 0 ? latest : manifestVersion;
+  const commits = commitsSince(latest === null ? null : `v${latest}`);
+  if (latest !== null && commits.length === 0) throw new Error(`No commits since v${latest}.`);
+  return nextVersion(current, bump === "auto" ? bumpFromCommits(commits, current) : bump);
+}
+
 function main([command, ...args]) {
   switch (command) {
     case "bump": {
@@ -129,8 +178,14 @@ function main([command, ...args]) {
       writeFileSync(file, addUpdate(text, {version, link, sha256}));
       return;
     }
+    case "next-version": {
+      console.log(resolveNext(args[0] ?? "auto"));
+      return;
+    }
     default:
-      throw new Error("Usage: release.js bump X.Y.Z | verify-tag vX.Y.Z | add-update FILE X.Y.Z URL SHA256");
+      throw new Error(
+        "Usage: release.js bump X.Y.Z | next-version [auto|patch|minor|major] | verify-tag vX.Y.Z | add-update FILE X.Y.Z URL SHA256",
+      );
   }
 }
 
@@ -143,4 +198,14 @@ if (require.main === module) {
   }
 }
 
-module.exports = {addUpdate, checkNewer, compareVersions, latestReleased, parseVersion, setManifestVersion, versionFromTag};
+module.exports = {
+  addUpdate,
+  bumpFromCommits,
+  checkNewer,
+  compareVersions,
+  latestReleased,
+  nextVersion,
+  parseVersion,
+  setManifestVersion,
+  versionFromTag,
+};

@@ -13,6 +13,7 @@ Branch: `integration/agent-improvements`. It is based on `21f55f7` (main) and no
 | Python bridge, importer, Alfred | `t3/46840349` | [python-tooling.md](python-tooling.md) |
 | Testing and CI | `t3/9d53326e` | [testing-and-ci.md](testing-and-ci.md) |
 | Sidebar UX, accessibility, performance | `t3/f0bd5274` | [ui-accessibility-performance.md](ui-accessibility-performance.md) |
+| Internationalization (issue #4) | `feat/i18n` | [i18n.md](i18n.md) |
 
 The agents worked in separate worktrees, and the orchestrator merged their branches in the order of the table.
 

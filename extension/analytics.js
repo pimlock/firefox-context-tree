@@ -8,6 +8,7 @@ const ANALYTICS_ACTIONS = new Map([
   ["context.import", "Import context"],
   ["context.open", "Switch context"],
   ["context.park", "Save and close context"],
+  ["context.rename", "Rename context"],
   ["context.save", "Save context"],
   ["context.switch", "Save and switch context"],
   ["search-tabs", "Search tabs"],

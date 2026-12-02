@@ -12,26 +12,41 @@
   <script src="contexts.js" defer></script>
 </head>
 <body>
-  <header class="search-header">
-    <div class="panel-heading">
-      <h1 id="panel-title">Contexts</h1>
-    </div>
-    <div class="search-field">
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <circle cx="10.5" cy="10.5" r="5.5"/>
-        <path d="m15 15 4 4"/>
-      </svg>
-      <input id="search" type="search" role="combobox" aria-label="Search contexts"
-        aria-controls="results" aria-expanded="false" aria-autocomplete="list" placeholder="Search contexts" autofocus>
-    </div>
-    <label id="move-options" hidden><input id="move-children" type="checkbox"> Include descendants</label>
-    <div id="search-sources" role="group" aria-label="Include in tab search" hidden>
-      <button id="toggle-bookmarks" type="button" aria-pressed="false">Bookmarks <kbd id="key-bookmarks" aria-hidden="true" hidden></kbd></button>
-      <button id="toggle-saved" type="button" aria-pressed="false">Closed contexts <kbd id="key-saved" aria-hidden="true" hidden></kbd></button>
-      <button id="toggle-closed" type="button" aria-pressed="false">Recently closed tabs <kbd id="key-closed" aria-hidden="true" hidden></kbd></button>
-    </div>
+  <nav id="crumb" aria-label="Palette step" hidden>
+    <button id="back" type="button"></button>
+    <span aria-hidden="true">›</span>
+    <b id="crumb-title"></b>
+  </nav>
+  <header class="search-field">
+    <span id="glyph" aria-hidden="true"></span>
+    <input id="search" type="search" role="combobox" aria-label="Search contexts, tabs, and commands"
+      aria-controls="results" aria-expanded="true" aria-autocomplete="list" autocomplete="off" spellcheck="false"
+      placeholder="Search contexts, tabs, and commands" autofocus>
+    <kbd aria-hidden="true">esc</kbd>
   </header>
-  <ul id="results" role="listbox" aria-label="Contexts" hidden></ul>
+  <div id="scopes" role="tablist" aria-label="Search in">
+    <button id="scope-all" type="button" role="tab" aria-selected="false" data-scope="all">All</button>
+    <button id="scope-contexts" type="button" role="tab" aria-selected="false" data-scope="contexts" aria-keyshortcuts="@">Contexts <kbd aria-hidden="true">@</kbd></button>
+    <button id="scope-commands" type="button" role="tab" aria-selected="false" data-scope="commands" aria-keyshortcuts=">">Commands <kbd aria-hidden="true">&gt;</kbd></button>
+    <button id="scope-tabs" type="button" role="tab" aria-selected="false" data-scope="tabs" aria-keyshortcuts="#">Tabs <kbd aria-hidden="true">#</kbd></button>
+  </div>
+  <div class="panes">
+    <ul id="results" role="listbox" aria-label="Results"></ul>
+    <section id="preview" aria-label="Preview"></section>
+  </div>
+  <footer>
+    <div id="search-sources" role="group" aria-label="Include in tab results">
+      <button id="toggle-bookmarks" class="chip" type="button" aria-pressed="false">Bookmarks <kbd id="key-bookmarks" aria-hidden="true" hidden></kbd></button>
+      <button id="toggle-saved" class="chip" type="button" aria-pressed="false">Closed contexts <kbd id="key-saved" aria-hidden="true" hidden></kbd></button>
+      <button id="toggle-closed" class="chip" type="button" aria-pressed="false">Recently closed <kbd id="key-closed" aria-hidden="true" hidden></kbd></button>
+    </div>
+    <span class="spacer"></span>
+    <p id="status" role="status">Loading…</p>
+    <div id="key-hints" aria-hidden="true"></div>
+    <button id="settings" class="icon" type="button" aria-label="Settings" title="Settings">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg>
+    </button>
+  </footer>
   <dialog id="park-dialog" aria-labelledby="park-title">
     <h2 id="park-title"></h2>
     <p id="park-description"></p>
@@ -40,25 +55,5 @@
       <button id="park-confirm" value="park">Save and close</button>
     </form>
   </dialog>
-  <div id="actions" hidden>
-    <button id="open" type="button">Open separately</button>
-    <button id="delete-context" type="button">Delete permanently…</button>
-    <button id="replace" type="button" title="Save and close the current context. Save in-page drafts first.">Save &amp; replace</button>
-  </div>
-  <form id="note-form" hidden>
-    <label id="note-label" for="note">Tab note</label>
-    <textarea id="note" rows="6" maxlength="10000"></textarea>
-    <button id="save-note" type="submit">Save note</button>
-  </form>
-  <p id="status" role="status">Loading contexts…</p>
-  <footer>
-    <button id="commands" type="button" disabled>Commands</button>
-    <div class="key-hints">
-      <span><kbd>↑</kbd> <kbd>↓</kbd> Navigate</span>
-      <span><kbd>↵</kbd> Select</span>
-      <span id="close-hint" hidden><kbd>⇧</kbd> <kbd>Del</kbd> Close</span>
-    </div>
-    <button id="settings" type="button">Settings</button>
-  </footer>
 </body>
 </html>

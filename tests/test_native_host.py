@@ -151,7 +151,7 @@ class ClientTests(unittest.TestCase):
 
     def test_missing_socket_reports_how_to_connect(self):
         with private_root() as root, patch.object(bridge, "SOCKET", root / "api.sock"):
-            with self.assertRaisesRegex(HostUnavailableError, "Connect CLI") as caught:
+            with self.assertRaisesRegex(HostUnavailableError, "Connect local clients") as caught:
                 bridge.request_review({"v": 2, "method": "review.tabs", "token": "a" * 64})
             self.assertIn(str(root / "api.sock"), str(caught.exception))
 

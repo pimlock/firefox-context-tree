@@ -116,12 +116,16 @@ function issueTags(note) {
   return [...new Set([...matches].map(match => Number(match[1])))];
 }
 
-async function reviewTabs(token) {
+async function approvedGrant(token) {
   const {grant} = await reviewAccess();
   invariant(grant && typeof token === "string" && REVIEW_DIGEST.test(token) &&
     await tokenDigest(token) === grant.digest,
   "Read-only access is not approved. Pair and approve a client in Firefox settings.");
+  return grant;
+}
 
+async function reviewTabs(token) {
+  const grant = await approvedGrant(token);
   const allowed = new Set(grant.contextIds ?? []);
   const includeNotes = grant.includeNotes === true;
   const includeTags = grant.includeTags === true;
@@ -152,6 +156,21 @@ async function reviewTabs(token) {
   return result;
 }
 
+// Brings a tab that review.tabs would return to the front. It changes only which tab is active.
+async function reviewFocus(token, contextId, tabId) {
+  const grant = await approvedGrant(token);
+  invariant(typeof contextId === "string" && typeof tabId === "string", "Invalid focus request.");
+  invariant(grant.allContexts === true || (grant.contextIds ?? []).includes(contextId),
+    "This context is not approved for read-only access.");
+  const window = (await openWindows()).find(item => item.contextId === contextId);
+  invariant(window, "This context is not open.");
+  const node = (await windowTree(window.id, false, false)).find(tab => tab.id === tabId);
+  invariant(node && reviewUrl(node.url), "This tab is no longer open.");
+  await browser.tabs.update(node.tabId, {active: true});
+  await browser.windows.update(window.id, {focused: true});
+  return {};
+}
+
 function reviewResult(callback) {
   return serialize(async () => {
     try {
@@ -167,6 +186,7 @@ function reviewRequest(request) {
     invariant(request?.v === REVIEW_BRIDGE_PROTOCOL, "This socket requires the paired review protocol.");
     if (request.method === "review.pair") return requestReviewPairing(request.digest);
     if (request.method === "review.tabs") return reviewTabs(request.token);
+    if (request.method === "review.focus") return reviewFocus(request.token, request.contextId, request.tabId);
     if (["action.prepare", "action.status", "action.execute"].includes(request.method)) return actionRequest(request);
     throw new Error("This socket accepts paired read-only requests and supported action requests only.");
   });

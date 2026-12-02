@@ -9,6 +9,7 @@ const CLOSED_TAB_LIMIT = 50;
 let pending = Promise.resolve();
 let nativePort;
 let nativeConnection;
+let bridgeConnected = false;
 const openingTimes = new Map();
 const paletteRequests = new Map();
 
@@ -60,7 +61,18 @@ async function openWindows() {
   }));
 }
 
+// A tab can close between tabs.query and reading or writing its session value. Retry with a fresh list then.
 async function windowTree(windowId, appearance = false, persist = true) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await readWindowTree(windowId, appearance, persist);
+    } catch (error) {
+      if (attempt >= 3 || !/^Invalid tab ID/.test(error?.message ?? "")) throw error;
+    }
+  }
+}
+
+async function readWindowTree(windowId, appearance, persist) {
   const win = await browser.windows.get(windowId);
   invariant(!win.incognito, "Private windows are unavailable.");
   const tabs = await browser.tabs.query({windowId});
@@ -691,7 +703,7 @@ function connectBridge() {
   nativePort = port;
   nativeConnection = new Promise(resolve => {
     const timeout = setTimeout(() => {
-      resolve({ok: false, error: "CLI host did not start. Re-run the CLI installer."});
+      resolve({ok: false, error: "The local host did not start. Run `uv run bridge/bridge.py install` again."});
       disconnected();
       port.disconnect();
     }, 6000);
@@ -701,11 +713,12 @@ function connectBridge() {
       if (nativePort === port) {
         nativePort = undefined;
         nativeConnection = undefined;
+        bridgeConnected = false;
       }
     }
 
     port.onDisconnect.addListener(() => {
-      const error = port.error?.message ?? "CLI host disconnected.";
+      const error = port.error?.message ?? "The local host disconnected.";
       disconnected();
       resolve({ok: false, error});
     });
@@ -718,12 +731,13 @@ function connectBridge() {
       if (message?.type === "ready") {
         if (message.protocol !== REVIEW_BRIDGE_PROTOCOL) {
           disconnected();
-          resolve({ok: false, error: "The CLI host must be updated before connecting."});
+          resolve({ok: false, error: "Update the local host with `uv run bridge/bridge.py install` before connecting."});
           port.disconnect();
           return;
         }
         clearTimeout(timeout);
         ready = true;
+        bridgeConnected = true;
         resolve({ok: true});
         return;
       }
@@ -817,6 +831,7 @@ browser.runtime.onMessage.addListener((message, sender) => {
     return Promise.resolve(Date.now() - timestamp < 4000);
   }
   if (message?.bridge === "connect") return connectBridge();
+  if (message?.bridge === "status") return Promise.resolve({ok: true, connected: bridgeConnected});
   return request(message);
 });
 void serialize(recoverActions).then(connectBridge).catch(() => {});

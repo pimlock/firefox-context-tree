@@ -485,6 +485,11 @@ function commandEntries(selected = []) {
     ["action-event-log", "Action event log", "See approved actions and their execution results"],
     ["action-analytics", "Action analytics", "See daily activity and most used actions"],
     ["settings", "Settings", "Manage shortcuts, search preferences, and permissions"],
+    ["connect-local-clients", "Connect local clients", "Let the CLI, agents, and Alfred reach Context Tree",
+      () => finish(async () => {
+        const result = await browser.runtime.sendMessage({bridge: "connect"});
+        if (!result.ok) throw new Error(result.error);
+      })],
   ];
   return commands.sort(([a], [b]) => {
     const first = commandUsage[a];

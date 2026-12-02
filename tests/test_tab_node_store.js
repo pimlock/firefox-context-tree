@@ -139,3 +139,24 @@ test("only the tab node store calls the sessions tab value API", () => {
     .filter(file => /sessions\.(get|set|remove)TabValue/.test(source(file)));
   assert.deepEqual(bypassing, []);
 });
+
+test("a tree refresh retries when a tab closes while its node is being read", async () => {
+  const firefox = createFirefox();
+  const {windowId, tabIds: [, closing]} = firefox.openWindow([
+    {url: "https://example.com/a", metadata: node("a")},
+    {url: "https://example.com/b"},
+  ]);
+  const h = loadBackground(firefox);
+  await h.idle();
+  h.call("forgetTabNode", closing);
+  const getTabValue = firefox.browser.sessions.getTabValue;
+  firefox.browser.sessions.getTabValue = async (tabId, ...rest) => {
+    if (tabId === closing) {
+      await firefox.browser.tabs.remove(closing);
+      throw new Error(`Invalid tab ID: ${tabId}`);
+    }
+    return getTabValue(tabId, ...rest);
+  };
+  const tree = plain(await h.call("windowTree", windowId));
+  assert.deepEqual(tree.map(tab => tab.id), ["a"]);
+});

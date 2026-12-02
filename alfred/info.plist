@@ -4,252 +4,9 @@
 <dict>
 	<key>bundleid</key>
 	<string>com.pimlock.firefox-contexts</string>
-	<key>name</key>
-	<string>Firefox Contexts</string>
-	<key>description</key>
-	<string>Browse, open and switch named Firefox windows using Context Tree.</string>
-	<key>readme</key>
-	<string>Keep Firefox running with the Context Tree add-on and connect its CLI. Use bw to find a context and open or focus it. Press Tab on a result to browse its tabs. Use bws to save and close the last focused Firefox context while opening the one you choose. Use bwt to search tab titles, URLs, and notes across open and saved contexts.</string>
-	<key>version</key>
-	<string>2.0.0</string>
-	<key>disabled</key>
-	<false/>
-	<key>objects</key>
-	<array>
-		<dict>
-			<key>uid</key>
-			<string>A92C161E-B786-491E-9E54-0A76776E88A6</string>
-			<key>type</key>
-			<string>alfred.workflow.input.scriptfilter</string>
-			<key>version</key>
-			<integer>3</integer>
-			<key>config</key>
-			<dict>
-				<key>escaping</key>
-				<integer>102</integer>
-				<key>scriptargtype</key>
-				<integer>1</integer>
-				<key>type</key>
-				<integer>11</integer>
-				<key>argumenttype</key>
-				<integer>1</integer>
-				<key>keyword</key>
-				<string>bw</string>
-				<key>withspace</key>
-				<true/>
-				<key>alfredfiltersresults</key>
-				<false/>
-				<key>argumenttrimmode</key>
-				<integer>0</integer>
-				<key>argumenttreatemptyqueryasnil</key>
-				<true/>
-				<key>queuedelaymode</key>
-				<integer>0</integer>
-				<key>queuedelayimmediatelyinitially</key>
-				<true/>
-				<key>queuedelaycustom</key>
-				<integer>0</integer>
-				<key>queuemode</key>
-				<integer>1</integer>
-				<key>title</key>
-				<string>Firefox contexts</string>
-				<key>subtext</key>
-				<string>Browse Context Tree windows and tabs</string>
-				<key>script</key>
-				<string>exec "$HOME/.local/bin/uv" run --no-project python ./contexts.py list "$@"</string>
-				<key>runningsubtext</key>
-				<string>Reading Context Tree…</string>
-				<key>skipuniversalaction</key>
-				<true/>
-			</dict>
-		</dict>
-		<dict>
-			<key>uid</key>
-			<string>3E33F306-53D7-442D-BF8F-04AA360C0CB4</string>
-			<key>type</key>
-			<string>alfred.workflow.action.script</string>
-			<key>version</key>
-			<integer>2</integer>
-			<key>config</key>
-			<dict>
-				<key>escaping</key>
-				<integer>102</integer>
-				<key>scriptargtype</key>
-				<integer>1</integer>
-				<key>type</key>
-				<integer>11</integer>
-				<key>concurrently</key>
-				<false/>
-				<key>script</key>
-				<string>exec "$HOME/.local/bin/uv" run --no-project python ./contexts.py restore "$@"</string>
-			</dict>
-		</dict>
-		<dict>
-			<key>uid</key>
-			<string>BB9F31BC-1BAB-40F1-A765-5F5F8270EB87</string>
-			<key>type</key>
-			<string>alfred.workflow.output.notification</string>
-			<key>version</key>
-			<integer>1</integer>
-			<key>config</key>
-			<dict>
-				<key>title</key>
-				<string>Firefox contexts</string>
-				<key>text</key>
-				<string>{query}</string>
-				<key>onlyshowifquerypopulated</key>
-				<true/>
-				<key>lastpathcomponent</key>
-				<false/>
-				<key>removeextension</key>
-				<false/>
-			</dict>
-		</dict>
-		<dict>
-			<key>uid</key>
-			<string>75843A17-2F16-4B2B-861A-81CAD73A714D</string>
-			<key>type</key>
-			<string>alfred.workflow.input.scriptfilter</string>
-			<key>version</key>
-			<integer>3</integer>
-			<key>config</key>
-			<dict>
-				<key>escaping</key>
-				<integer>102</integer>
-				<key>scriptargtype</key>
-				<integer>1</integer>
-				<key>type</key>
-				<integer>11</integer>
-				<key>argumenttype</key>
-				<integer>1</integer>
-				<key>keyword</key>
-				<string>bws</string>
-				<key>withspace</key>
-				<true/>
-				<key>alfredfiltersresults</key>
-				<false/>
-				<key>argumenttrimmode</key>
-				<integer>0</integer>
-				<key>argumenttreatemptyqueryasnil</key>
-				<true/>
-				<key>queuedelaymode</key>
-				<integer>0</integer>
-				<key>queuedelayimmediatelyinitially</key>
-				<true/>
-				<key>queuedelaycustom</key>
-				<integer>0</integer>
-				<key>queuemode</key>
-				<integer>1</integer>
-				<key>title</key>
-				<string>Save current context and switch</string>
-				<key>subtext</key>
-				<string>Pick a destination in Context Tree</string>
-				<key>script</key>
-				<string>exec "$HOME/.local/bin/uv" run --no-project python ./contexts.py list-switch "$@"</string>
-				<key>runningsubtext</key>
-				<string>Reading Context Tree…</string>
-				<key>skipuniversalaction</key>
-				<true/>
-			</dict>
-		</dict>
-		<dict>
-			<key>uid</key>
-			<string>5B9A963B-E24B-4E4C-A202-FF6B51687B36</string>
-			<key>type</key>
-			<string>alfred.workflow.action.script</string>
-			<key>version</key>
-			<integer>2</integer>
-			<key>config</key>
-			<dict>
-				<key>escaping</key>
-				<integer>102</integer>
-				<key>scriptargtype</key>
-				<integer>1</integer>
-				<key>type</key>
-				<integer>11</integer>
-				<key>concurrently</key>
-				<false/>
-				<key>script</key>
-				<string>exec "$HOME/.local/bin/uv" run --no-project python ./contexts.py switch "$@"</string>
-			</dict>
-		</dict>
-		<dict>
-			<key>uid</key>
-			<string>E0220DAD-AE48-4EDC-B3AF-E4D1AFDB2F21</string>
-			<key>type</key>
-			<string>alfred.workflow.input.scriptfilter</string>
-			<key>version</key>
-			<integer>3</integer>
-			<key>config</key>
-			<dict>
-				<key>escaping</key>
-				<integer>102</integer>
-				<key>scriptargtype</key>
-				<integer>1</integer>
-				<key>type</key>
-				<integer>11</integer>
-				<key>argumenttype</key>
-				<integer>1</integer>
-				<key>keyword</key>
-				<string>bwt</string>
-				<key>withspace</key>
-				<true/>
-				<key>alfredfiltersresults</key>
-				<false/>
-				<key>argumenttrimmode</key>
-				<integer>0</integer>
-				<key>argumenttreatemptyqueryasnil</key>
-				<true/>
-				<key>queuedelaymode</key>
-				<integer>0</integer>
-				<key>queuedelayimmediatelyinitially</key>
-				<true/>
-				<key>queuedelaycustom</key>
-				<integer>0</integer>
-				<key>queuemode</key>
-				<integer>1</integer>
-				<key>title</key>
-				<string>Search all Firefox tabs</string>
-				<key>subtext</key>
-				<string>Search titles, URLs, and notes across contexts</string>
-				<key>script</key>
-				<string>exec "$HOME/.local/bin/uv" run --no-project python ./contexts.py search-tabs "$@"</string>
-				<key>runningsubtext</key>
-				<string>Reading Context Tree…</string>
-				<key>skipuniversalaction</key>
-				<true/>
-			</dict>
-		</dict>
-	</array>
 	<key>connections</key>
 	<dict>
-		<key>A92C161E-B786-491E-9E54-0A76776E88A6</key>
-		<array>
-			<dict>
-				<key>destinationuid</key>
-				<string>3E33F306-53D7-442D-BF8F-04AA360C0CB4</string>
-				<key>modifiers</key>
-				<integer>0</integer>
-				<key>modifiersubtext</key>
-				<string></string>
-				<key>vitoclose</key>
-				<true/>
-			</dict>
-		</array>
 		<key>3E33F306-53D7-442D-BF8F-04AA360C0CB4</key>
-		<array>
-			<dict>
-				<key>destinationuid</key>
-				<string>BB9F31BC-1BAB-40F1-A765-5F5F8270EB87</string>
-				<key>modifiers</key>
-				<integer>0</integer>
-				<key>modifiersubtext</key>
-				<string></string>
-				<key>vitoclose</key>
-				<true/>
-			</dict>
-		</array>
-		<key>75843A17-2F16-4B2B-861A-81CAD73A714D</key>
 		<array>
 			<dict>
 				<key>destinationuid</key>
@@ -259,20 +16,30 @@
 				<key>modifiersubtext</key>
 				<string></string>
 				<key>vitoclose</key>
-				<true/>
+				<false/>
 			</dict>
 		</array>
-		<key>5B9A963B-E24B-4E4C-A202-FF6B51687B36</key>
+		<key>A92C161E-B786-491E-9E54-0A76776E88A6</key>
 		<array>
 			<dict>
 				<key>destinationuid</key>
-				<string>BB9F31BC-1BAB-40F1-A765-5F5F8270EB87</string>
+				<string>3E33F306-53D7-442D-BF8F-04AA360C0CB4</string>
 				<key>modifiers</key>
 				<integer>0</integer>
 				<key>modifiersubtext</key>
 				<string></string>
 				<key>vitoclose</key>
-				<true/>
+				<false/>
+			</dict>
+			<dict>
+				<key>destinationuid</key>
+				<string>BB9F31BC-1BAB-40F1-A765-5F5F8270EB87</string>
+				<key>modifiers</key>
+				<integer>1048576</integer>
+				<key>modifiersubtext</key>
+				<string></string>
+				<key>vitoclose</key>
+				<false/>
 			</dict>
 		</array>
 		<key>E0220DAD-AE48-4EDC-B3AF-E4D1AFDB2F21</key>
@@ -285,12 +52,205 @@
 				<key>modifiersubtext</key>
 				<string></string>
 				<key>vitoclose</key>
-				<true/>
+				<false/>
+			</dict>
+			<dict>
+				<key>destinationuid</key>
+				<string>BB9F31BC-1BAB-40F1-A765-5F5F8270EB87</string>
+				<key>modifiers</key>
+				<integer>1048576</integer>
+				<key>modifiersubtext</key>
+				<string></string>
+				<key>vitoclose</key>
+				<false/>
 			</dict>
 		</array>
 	</dict>
+	<key>description</key>
+	<string>Search tabs in approved Firefox contexts using Context Tree’s read-only pairing.</string>
+	<key>disabled</key>
+	<false/>
+	<key>name</key>
+	<string>Firefox Contexts</string>
+	<key>objects</key>
+	<array>
+		<dict>
+			<key>config</key>
+			<dict>
+				<key>alfredfiltersresults</key>
+				<false/>
+				<key>argumenttreatemptyqueryasnil</key>
+				<true/>
+				<key>argumenttrimmode</key>
+				<integer>0</integer>
+				<key>argumenttype</key>
+				<integer>1</integer>
+				<key>escaping</key>
+				<integer>102</integer>
+				<key>keyword</key>
+				<string>bw</string>
+				<key>queuedelaycustom</key>
+				<integer>0</integer>
+				<key>queuedelayimmediatelyinitially</key>
+				<true/>
+				<key>queuedelaymode</key>
+				<integer>0</integer>
+				<key>queuemode</key>
+				<integer>1</integer>
+				<key>runningsubtext</key>
+				<string>Reading Context Tree…</string>
+				<key>script</key>
+				<string>PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+exec uv run --no-project --quiet python ./contexts.py list "$@"</string>
+				<key>scriptargtype</key>
+				<integer>1</integer>
+				<key>skipuniversalaction</key>
+				<true/>
+				<key>subtext</key>
+				<string>Browse approved Context Tree windows (read-only)</string>
+				<key>title</key>
+				<string>Firefox contexts</string>
+				<key>type</key>
+				<integer>11</integer>
+				<key>withspace</key>
+				<true/>
+			</dict>
+			<key>type</key>
+			<string>alfred.workflow.input.scriptfilter</string>
+			<key>uid</key>
+			<string>A92C161E-B786-491E-9E54-0A76776E88A6</string>
+			<key>version</key>
+			<integer>3</integer>
+		</dict>
+		<dict>
+			<key>config</key>
+			<dict>
+				<key>alfredfiltersresults</key>
+				<false/>
+				<key>argumenttreatemptyqueryasnil</key>
+				<true/>
+				<key>argumenttrimmode</key>
+				<integer>0</integer>
+				<key>argumenttype</key>
+				<integer>1</integer>
+				<key>escaping</key>
+				<integer>102</integer>
+				<key>keyword</key>
+				<string>bwt</string>
+				<key>queuedelaycustom</key>
+				<integer>0</integer>
+				<key>queuedelayimmediatelyinitially</key>
+				<true/>
+				<key>queuedelaymode</key>
+				<integer>0</integer>
+				<key>queuemode</key>
+				<integer>1</integer>
+				<key>runningsubtext</key>
+				<string>Reading Context Tree…</string>
+				<key>script</key>
+				<string>PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+exec uv run --no-project --quiet python ./contexts.py search-tabs "$@"</string>
+				<key>scriptargtype</key>
+				<integer>1</integer>
+				<key>skipuniversalaction</key>
+				<true/>
+				<key>subtext</key>
+				<string>Search titles, URLs, and notes in approved contexts</string>
+				<key>title</key>
+				<string>Search all Firefox tabs</string>
+				<key>type</key>
+				<integer>11</integer>
+				<key>withspace</key>
+				<true/>
+			</dict>
+			<key>type</key>
+			<string>alfred.workflow.input.scriptfilter</string>
+			<key>uid</key>
+			<string>E0220DAD-AE48-4EDC-B3AF-E4D1AFDB2F21</string>
+			<key>version</key>
+			<integer>3</integer>
+		</dict>
+		<dict>
+			<key>config</key>
+			<dict>
+				<key>concurrently</key>
+				<false/>
+				<key>escaping</key>
+				<integer>102</integer>
+				<key>script</key>
+				<string>PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+exec uv run --no-project --quiet python ./contexts.py focus "$@"</string>
+				<key>scriptargtype</key>
+				<integer>1</integer>
+				<key>type</key>
+				<integer>11</integer>
+			</dict>
+			<key>type</key>
+			<string>alfred.workflow.action.script</string>
+			<key>uid</key>
+			<string>3E33F306-53D7-442D-BF8F-04AA360C0CB4</string>
+			<key>version</key>
+			<integer>2</integer>
+		</dict>
+		<dict>
+			<key>config</key>
+			<dict>
+				<key>autopaste</key>
+				<false/>
+				<key>clipboardtext</key>
+				<string>{query}</string>
+				<key>ignoredynamicplaceholders</key>
+				<false/>
+				<key>transient</key>
+				<false/>
+			</dict>
+			<key>type</key>
+			<string>alfred.workflow.output.clipboard</string>
+			<key>uid</key>
+			<string>BB9F31BC-1BAB-40F1-A765-5F5F8270EB87</string>
+			<key>version</key>
+			<integer>3</integer>
+		</dict>
+		<dict>
+			<key>config</key>
+			<dict>
+				<key>lastpathcomponent</key>
+				<false/>
+				<key>onlyshowifquerypopulated</key>
+				<true/>
+				<key>removeextension</key>
+				<false/>
+				<key>text</key>
+				<string>{query}</string>
+				<key>title</key>
+				<string>Firefox Contexts</string>
+			</dict>
+			<key>type</key>
+			<string>alfred.workflow.output.notification</string>
+			<key>uid</key>
+			<string>5B9A963B-E24B-4E4C-A202-FF6B51687B36</string>
+			<key>version</key>
+			<integer>1</integer>
+		</dict>
+	</array>
+	<key>readme</key>
+	<string>Requires uv. Pair the Context Tree host for read-only access (uv run bridge/bridge.py pair-review) and approve it in Context Tree Settings. Use bw to browse approved open contexts; press Return or Tab on a context to list its tabs. Use bwt to search tab titles, URLs, and notes (if allowed) across approved contexts. Return switches to the tab in Firefox; if it has closed, Return opens its URL instead. Cmd+Return copies the URL. URLs come without query strings or fragments. The workflow never changes tabs.</string>
 	<key>uidata</key>
 	<dict>
+		<key>3E33F306-53D7-442D-BF8F-04AA360C0CB4</key>
+		<dict>
+			<key>xpos</key>
+			<integer>300</integer>
+			<key>ypos</key>
+			<integer>60</integer>
+		</dict>
+		<key>5B9A963B-E24B-4E4C-A202-FF6B51687B36</key>
+		<dict>
+			<key>xpos</key>
+			<integer>520</integer>
+			<key>ypos</key>
+			<integer>60</integer>
+		</dict>
 		<key>A92C161E-B786-491E-9E54-0A76776E88A6</key>
 		<dict>
 			<key>xpos</key>
@@ -298,41 +258,22 @@
 			<key>ypos</key>
 			<integer>60</integer>
 		</dict>
-		<key>3E33F306-53D7-442D-BF8F-04AA360C0CB4</key>
-		<dict>
-			<key>xpos</key>
-			<integer>245</integer>
-			<key>ypos</key>
-			<integer>60</integer>
-		</dict>
 		<key>BB9F31BC-1BAB-40F1-A765-5F5F8270EB87</key>
 		<dict>
 			<key>xpos</key>
-			<integer>430</integer>
+			<integer>300</integer>
 			<key>ypos</key>
-			<integer>60</integer>
-		</dict>
-		<key>75843A17-2F16-4B2B-861A-81CAD73A714D</key>
-		<dict>
-			<key>xpos</key>
-			<integer>60</integer>
-			<key>ypos</key>
-			<integer>175</integer>
-		</dict>
-		<key>5B9A963B-E24B-4E4C-A202-FF6B51687B36</key>
-		<dict>
-			<key>xpos</key>
-			<integer>245</integer>
-			<key>ypos</key>
-			<integer>175</integer>
+			<integer>200</integer>
 		</dict>
 		<key>E0220DAD-AE48-4EDC-B3AF-E4D1AFDB2F21</key>
 		<dict>
 			<key>xpos</key>
 			<integer>60</integer>
 			<key>ypos</key>
-			<integer>285</integer>
+			<integer>200</integer>
 		</dict>
 	</dict>
+	<key>version</key>
+	<string>3.1.0</string>
 </dict>
 </plist>

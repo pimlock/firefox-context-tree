@@ -62,7 +62,7 @@ Decisions made while modernising the Python side (`bridge/bridge.py`, `bridge/si
 - `send_native` keeps the 1 MB host→extension limit and serializes writes with a lock.
 - The 4-byte length prefix stays in native byte order (`=I`), as the WebExtensions protocol requires.
 
-**Rationale:** Firefox→host messages may legally exceed 1 MB. Before this change, one oversized reply (for example, a large note export) raised out of `serve()` and killed the host, so every client was disconnected until the user clicked Connect CLI again. Draining the frame keeps the stream aligned. The 1 MB cap on socket clients and on outgoing messages is unchanged, so no larger payloads reach a client. The extension already bounds its own replies, so this is defence in depth.
+**Rationale:** Firefox→host messages may legally exceed 1 MB. Before this change, one oversized reply (for example, a large note export) raised out of `serve()` and killed the host, so every client was disconnected until the user clicked Connect local clients again. Draining the frame keeps the stream aligned. The 1 MB cap on socket clients and on outgoing messages is unchanged, so no larger payloads reach a client. The extension already bounds its own replies, so this is defence in depth.
 
 **Alternatives:** Raise the inbound limit and forward large replies. This was rejected because it changes the client protocol and its limits. A second option was to parse oversized frames to find the ticket ID and send an error immediately. That would mean buffering untrusted data of up to 4 GB.
 
@@ -89,7 +89,7 @@ Decisions made while modernising the Python side (`bridge/bridge.py`, `bridge/si
 - Errors are printed to stderr as `error: …`.
 - `bridge.py` exits with 0 on success, 1 on failure or rejection, 2 on usage errors (argparse), 3 when Firefox or the host is not connected (`HostUnavailableError`, a `ValueError` subclass), and 130 on Ctrl-C.
 - The help text lists exit codes and examples. Hidden commands (`host`, `call`) no longer appear as `==SUPPRESS==`.
-- The client tells apart a missing socket, a stale socket, a timeout, and a host that closed without replying. Each message says how to connect: Firefox running, **Connect CLI**, or `install` plus reload.
+- The client tells apart a missing socket, a stale socket, a timeout, and a host that closed without replying. Each message says how to connect: Firefox running, **Connect local clients**, or `install` plus reload.
 - Replies are shape-checked. Plan files are validated before any credential file is created.
 
 **Rationale:** Scripts and agents (see the manage-context-tree skill) need to distinguish "not connected" from "request rejected". Before this change, malformed replies or plans surfaced as `KeyError` tracebacks.

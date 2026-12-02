@@ -38,6 +38,7 @@ SOCKET = Path(os.environ.get("CONTEXT_TREE_SOCKET", ROOT / "api.sock"))
 REVIEW_TOKEN = SOCKET.with_name("review.token")
 REVIEW_PROTOCOL = 2
 HEX_SECRET = re.compile(r"[0-9a-f]{64}")
+STABLE_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 READ_ONLY_ERROR = "The socket accepts paired read-only requests and supported action requests only."
 MAX_MESSAGE = 1024 * 1024
 TIMEOUT = 30
@@ -66,7 +67,8 @@ EXIT_FAILURE = 1
 EXIT_UNAVAILABLE = 3
 EXIT_INTERRUPTED = 130
 UNAVAILABLE_HINT = (
-    "Check that Firefox is running with Context Tree and click Connect CLI in the Context Tree sidebar. "
+    "Check that Firefox is running with Context Tree, then click Connect local clients "
+    "in Context Tree Settings → Security → Local connection. "
     "If the host is not installed, run `uv run bridge/bridge.py install` and reload the extension."
 )
 _stdout_lock = threading.Lock()
@@ -172,6 +174,17 @@ def validate_review_request(request: object) -> None:
             or not HEX_SECRET.fullmatch(request["token"])
         ):
             raise ValueError("Invalid action request.")
+        return
+    if method == "review.focus":
+        if (
+            request.keys() != {"v", "method", "token", "contextId", "tabId"}
+            or not isinstance(request["token"], str)
+            or not HEX_SECRET.fullmatch(request["token"])
+            or not all(
+                isinstance(request[key], str) and STABLE_ID.fullmatch(request[key]) for key in ("contextId", "tabId")
+            )
+        ):
+            raise ValueError("Invalid review request.")
         return
     field = "digest" if method == "review.pair" else "token" if method == "review.tabs" else None
     if field is None:

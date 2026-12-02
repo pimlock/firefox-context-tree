@@ -16,7 +16,7 @@ To try local changes alongside a signed installation, see [Test in a temporary F
 
 ### Release
 
-Releases are cut from a tag, and the tag is the version. `extension/manifest.json` on `main` keeps the placeholder version `0.0.0`. The release workflow writes the tag's version into its own checkout before testing and signing, so a release never commits to `main`. To find the current release, look at the latest `v*` tag or GitHub Release.
+Releases are cut from a tag, and the tag is the version. `extension/manifest.json` on `main` keeps the placeholder version `0.0.0`. The release workflow writes the tag's version into its own checkout before signing, so a release never commits to `main`. To find the current release, look at the latest `v*` tag or GitHub Release.
 
 The simplest way is **Actions → Tag release → Run workflow** on `main`. With the default `auto` bump, it picks the next version from the Conventional Commits since the last tag:
 - A breaking change (`feat!:`, or `BREAKING CHANGE:` in the body) bumps the major version, or the minor version before 1.0.0.
@@ -35,7 +35,7 @@ The script requires `main` to match `origin/main`. It creates the annotated tag 
 
 The tag starts `.github/workflows/release.yml`:
 
-1. **Checks** confirm that the tag is newer than earlier tags, write its version into the manifest, then run `scripts/test.sh`.
+1. **Checks** confirm that the tag is newer than earlier tags, then run `scripts/test.sh` on the tagged commit.
 2. **Sign on AMO** writes the version into the manifest and runs `scripts/sign.sh` in the `release` environment, which holds `WEB_EXT_API_KEY` and `WEB_EXT_API_SECRET`. The job has read-only repository access, and the lint step inside `sign.sh` runs without the secrets.
 3. **Publish** has write access but no AMO secrets. It creates the GitHub Release with the signed `.xpi`, `SHA256SUMS` and generated notes, then prepends the version to `updates.json` on `gh-pages`. Installed copies pick up the update on Firefox’s next update check.
 

@@ -54,7 +54,8 @@ test("signing refuses the placeholder version, and every release job stamps it f
   const workflow = readFileSync(join(ROOT, ".github", "workflows", "release.yml"), "utf8");
   const stamp = workflow.indexOf('release.js stamp "$TAG"', workflow.indexOf("\n  sign:"));
   assert.ok(stamp > 0 && stamp < workflow.indexOf("run: scripts/sign.sh"));
-  assert.ok(workflow.indexOf('release.js stamp "$TAG"') < workflow.indexOf("run: scripts/test.sh"));
+  // Only the sign job stamps; the checks job tests the tagged commit, which keeps the placeholder.
+  assert.equal(workflow.match(/release\.js stamp/g).length, 1);
 });
 
 test("updates.json gains the newest entry first and stays idempotent", () => {

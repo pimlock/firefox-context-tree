@@ -22,11 +22,11 @@ async function setReviewAccess(access) {
 }
 
 async function requestReviewPairing(digest) {
-  invariant(typeof digest === "string" && REVIEW_DIGEST.test(digest), "Invalid pairing request.");
+  invariant(typeof digest === "string" && REVIEW_DIGEST.test(digest), "invalidPairing");
   const access = await reviewAccess();
   const pending = activePairing(access);
   invariant(!pending || pending.digest === digest,
-    "A pairing request is already waiting. Cancel it in Firefox settings before starting again.");
+    "pairingWaiting");
   if (!pending) {
     await setReviewAccess({...access, pending: {digest, expiresAt: Date.now() + REVIEW_PAIR_MS}});
   }
@@ -56,16 +56,16 @@ async function reviewSettings(message) {
   }
 
   const approve = message.reviewSettings === "approve";
-  invariant(approve || message.reviewSettings === "update", "Unknown review access action.");
+  invariant(approve || message.reviewSettings === "update", "unknownReviewAction");
   invariant(approve ? pending && pending.digest === message.digest : access.grant && !pending,
-    "Review access changed. Refresh the settings and try again.");
+    "reviewChanged");
   const items = await contexts();
   const contextIds = message.contextIds ?? [];
-  invariant(message.allContexts === undefined || typeof message.allContexts === "boolean", "Invalid context scope.");
-  invariant(message.includeNotes === undefined || typeof message.includeNotes === "boolean", "Invalid note permission.");
+  invariant(message.allContexts === undefined || typeof message.allContexts === "boolean", "invalidContextScope");
+  invariant(message.includeNotes === undefined || typeof message.includeNotes === "boolean", "invalidNotePermission");
   invariant(Array.isArray(contextIds) && (message.allContexts === true || contextIds.length) &&
     contextIds.every(id => typeof id === "string" && Object.hasOwn(items, id)),
-  "Choose at least one saved context.");
+  "chooseContext");
   await setReviewAccess({
     grant: {
       digest: approve ? pending.digest : access.grant.digest,
@@ -120,7 +120,7 @@ async function reviewTabs(token) {
   const {grant} = await reviewAccess();
   invariant(grant && typeof token === "string" && REVIEW_DIGEST.test(token) &&
     await tokenDigest(token) === grant.digest,
-  "Read-only access is not approved. Pair and approve a client in Firefox settings.");
+  "reviewNotApproved");
 
   const allowed = new Set(grant.contextIds ?? []);
   const includeNotes = grant.includeNotes === true;
@@ -148,7 +148,7 @@ async function reviewTabs(token) {
     result.push({id: context.id, name: context.name, tabs});
   }
   invariant(new TextEncoder().encode(JSON.stringify({ok: true, result})).length <= 900000,
-    "The read-only result is too large. Select fewer contexts or turn off note access.");
+    "reviewTooLarge");
   return result;
 }
 
@@ -157,17 +157,19 @@ function reviewResult(callback) {
     try {
       return {ok: true, result: await callback()};
     } catch (error) {
-      return {ok: false, error: error.message};
+      return errorReply(error);
     }
   });
 }
 
-function reviewRequest(request) {
-  return reviewResult(() => {
-    invariant(request?.v === REVIEW_BRIDGE_PROTOCOL, "This socket requires the paired review protocol.");
+// Socket replies keep the English-only protocol: {ok, result} or {ok, error}.
+async function reviewRequest(request) {
+  const {code, params, ...reply} = await reviewResult(() => {
+    invariant(request?.v === REVIEW_BRIDGE_PROTOCOL, "reviewProtocol");
     if (request.method === "review.pair") return requestReviewPairing(request.digest);
     if (request.method === "review.tabs") return reviewTabs(request.token);
     if (["action.prepare", "action.status", "action.execute"].includes(request.method)) return actionRequest(request);
-    throw new Error("This socket accepts paired read-only requests and supported action requests only.");
+    throw contextTreeError("socketMethod");
   });
+  return reply;
 }

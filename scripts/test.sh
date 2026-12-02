@@ -28,7 +28,8 @@ run_pylint() {
 
 run_lint() {
   echo "==> web-ext lint (web-ext ${WEB_EXT_VERSION})"
-  npx --yes "web-ext@${WEB_EXT_VERSION}" lint --source-dir extension
+  # --self-hosted: the add-on ships its own update_url (GitHub Pages), which AMO-hosted add-ons may not.
+  npx --yes "web-ext@${WEB_EXT_VERSION}" lint --self-hosted --source-dir extension
 }
 
 checks=("$@")

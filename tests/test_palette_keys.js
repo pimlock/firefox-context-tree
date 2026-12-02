@@ -6,6 +6,7 @@ const {readFileSync} = require("node:fs");
 const {join} = require("node:path");
 const {test} = require("node:test");
 const vm = require("node:vm");
+const {pageContext} = require("./helpers/i18n");
 
 class Element {
   constructor(tag = "div") {
@@ -32,7 +33,7 @@ function palette(count) {
     return elements.get(id);
   };
   const messages = [];
-  const sandbox = vm.createContext({
+  const sandbox = pageContext({
     document: {getElementById: get, createElement: tag => new Element(tag), querySelector: () => new Element()},
     window: {addEventListener() {}, close() {}},
     browser: {

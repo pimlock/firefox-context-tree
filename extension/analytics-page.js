@@ -1,8 +1,7 @@
 "use strict";
 
 const $ = id => document.getElementById(id);
-const dayFormat = new Intl.DateTimeFormat(undefined, {month: "short", day: "numeric"});
-const numberFormat = new Intl.NumberFormat();
+const dayFormat = new Intl.DateTimeFormat(uiLanguage, {month: "short", day: "numeric"});
 let analyticsRevision = 0;
 let midnightRefresh;
 
@@ -17,7 +16,7 @@ function analyticsBar(label, count, max) {
   bar.style.width = `${count / max * 100}%`;
   track.append(bar);
   const value = document.createElement("span");
-  value.textContent = numberFormat.format(count);
+  value.textContent = formatNumber(count);
   value.className = "analytics-value";
   row.append(name, track, value);
   return row;
@@ -39,10 +38,10 @@ async function refreshAnalytics() {
       }
       return [dayFormat.format(date), total];
     });
-    const ranked = Array.from(totals, ([action, count]) => [ANALYTICS_ACTIONS.get(action), count])
-      .sort(([a, aCount], [b, bCount]) => bCount - aCount || a.localeCompare(b));
+    const ranked = Array.from(totals, ([action, count]) => [t(ANALYTICS_ACTIONS.get(action)), count])
+      .sort(([a, aCount], [b, bCount]) => bCount - aCount || a.localeCompare(b, uiLanguage));
     const total = daily.reduce((sum, [, count]) => sum + count, 0);
-    const summary = `${numberFormat.format(total)} ${total === 1 ? "action" : "actions"} recorded`;
+    const summary = tp("analyticsTotal", total);
     if ($("analytics-total").textContent !== summary) $("analytics-total").textContent = summary;
     const busiestDay = Math.max(1, ...daily.map(([, count]) => count));
     $("analytics-daily").replaceChildren(...daily.map(([label, count]) => analyticsBar(label, count, busiestDay)));
@@ -57,7 +56,7 @@ async function refreshAnalytics() {
     if (revision !== analyticsRevision) return;
     $("analytics-total").textContent = "";
     $("analytics-results").hidden = true;
-    $("analytics-status").textContent = "Could not load action analytics.";
+    $("analytics-status").textContent = t("analyticsLoadFailed");
   }
 }
 

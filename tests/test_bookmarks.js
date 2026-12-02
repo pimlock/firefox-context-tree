@@ -5,6 +5,7 @@ const {readFileSync} = require("node:fs");
 const {join} = require("node:path");
 const {test} = require("node:test");
 const vm = require("node:vm");
+const {pageContext} = require("./helpers/i18n");
 
 const root = join(__dirname, "..", "extension");
 const source = file => readFileSync(join(root, file), "utf8");
@@ -77,7 +78,7 @@ function harness({enabled = false, granted = false, allow = true, saved = false,
       return {ok: true, result: {}};
     }},
   };
-  const sandbox = vm.createContext({browser,
+  const sandbox = pageContext({browser,
     document: {getElementById: get, createElement: () => new Element(), querySelector: get},
     window: {addEventListener: (event, listener) => listeners.set(event, listener), close: () => { closed = true; }},
     setInterval: () => {}, hasTabAge: () => false,

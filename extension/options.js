@@ -19,7 +19,7 @@ async function refreshShortcut() {
     const command = commands.find(item => item.name === row.dataset.command);
     row.querySelector("output").textContent = command?.shortcut
       ? command.shortcut.split("+").map(key => labels[key] ?? key).join("+")
-      : command ? "Not assigned" : "Unavailable";
+      : command ? t("optionsNotAssigned") : t("optionsUnavailable");
   }
 }
 

@@ -926,6 +926,40 @@ function actionButtons(item) {
   return box;
 }
 
+// The tab's favicon when Firefox reports a safe one, otherwise a page icon.
+function siteIcon(tab) {
+  const box = element("span", "tree-icon");
+  box.append(icon("tab"));
+  if (typeof tab.favIconUrl === "string" && /^(https?:|data:image\/|moz-extension:)/i.test(tab.favIconUrl)) {
+    const image = element("img");
+    image.alt = "";
+    image.decoding = "async";
+    image.referrerPolicy = "no-referrer";
+    image.onload = () => box.replaceChildren(image);
+    image.onerror = () => image.remove();
+    image.src = tab.favIconUrl;
+  }
+  return box;
+}
+
+// One row of a preview tree, styled like the sidebar. `current` marks the tab being previewed.
+function treeItem(tab, {current = false, hidden = 0} = {}) {
+  const item = element("li");
+  const row = element("div", current ? "tree-row current" : "tree-row");
+  if (current) row.setAttribute("aria-current", "true");
+  const title = element("span", "tree-title", tab.title);
+  title.title = tab.title;
+  row.append(siteIcon(tab), title);
+  if (tab.note) {
+    const note = element("span", "tree-note", "📝");
+    note.title = tab.note;
+    row.append(note);
+  }
+  if (hidden) row.append(element("span", "tree-count", `+${hidden}`));
+  item.append(row);
+  return item;
+}
+
 // A compact outline: every top-level branch with its size, and the active branch opened one level.
 function outline(list, limit = 8) {
   const ids = new Set(list.map(tab => tab.tabId));
@@ -945,12 +979,8 @@ function outline(list, limit = 8) {
   const tree = element("ul", "tree");
   let shown = 0;
   const row = (tab, hidden) => {
-    const item = element("li", tab.active ? "current" : "");
-    item.append(element("span", "tree-title", tab.title));
-    if (tab.note) item.append(element("span", "tree-note", "📝"));
-    if (hidden) item.append(element("span", "tree-count", `+${hidden}`));
     shown++;
-    return item;
+    return treeItem(tab, {current: tab.active, hidden});
   };
   for (const root of ordered) {
     if (shown >= limit) break;
@@ -1014,18 +1044,13 @@ function tabPreview(item, out) {
   const branch = parent ? [parent, ...childrenOf(parent, siblings)] : [tab, ...kids];
   if (branch.length > 1) {
     const tree = element("ul", "tree");
-    const top = element("li", branch[0] === tab ? "current" : "");
-    top.append(element("span", "tree-title", branch[0].title));
+    const top = treeItem(branch[0], {current: branch[0] === tab});
     const nested = element("ul");
-    for (const node of branch.slice(1, 7)) {
-      const li = element("li", node === tab ? "current" : "");
-      li.append(element("span", "tree-title", node.title));
-      nested.append(li);
-    }
+    for (const node of branch.slice(1, 7)) nested.append(treeItem(node, {current: node === tab}));
     if (branch.length > 7) nested.append(element("li", "tree-more", `+ ${branch.length - 7} more`));
     top.append(nested);
     tree.append(top);
-    out.push(element("p", "sub", "In the tree:"), tree);
+    out.push(element("p", "section", "In the tree"), tree);
   }
 }
 

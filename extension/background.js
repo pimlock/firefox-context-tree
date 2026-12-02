@@ -445,8 +445,9 @@ async function paletteTabs(windowId, all, recent, includeNotes, includeUnnamed =
   const groups = await Promise.all(sources.map(async ({id, contextId}) => {
     const context = items[contextId];
     const tabs = id === null ? context.tabs : await windowTree(id, true);
-    return tabs.map(({id: tabId, parentId, title, url, active, pinned, lastUsedAt, note, openedAt, discarded}) => ({
-      tabId, parentId: parentId ?? null, title, url, active, pinned: pinned === true, lastUsedAt, openedAt,
+    return tabs.map(({id: tabId, parentId, title, url, active, pinned, favIconUrl, lastUsedAt, note, openedAt, discarded}) => ({
+      tabId, parentId: parentId ?? null, title, url, active, pinned: pinned === true, favIconUrl: favIconUrl ?? null,
+      lastUsedAt, openedAt,
       discarded: id !== null && discarded,
       windowId: id, contextId, contextName: context?.name ?? (id === windowId ? "Current window" : "Unnamed window"),
       ...(includeNotes ? {note: note ?? ""} : {}),

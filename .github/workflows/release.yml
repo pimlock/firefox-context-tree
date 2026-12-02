@@ -2,7 +2,7 @@ name: Release
 
 # Push a vX.Y.Z tag (scripts/release.sh or the Tag release workflow does this) to sign the add-on on AMO,
 # publish a GitHub Release with the signed .xpi, and list it in updates.json on gh-pages.
-# The tag is the version: each job writes it into its checkout of extension/manifest.json (0.0.0 on main).
+# The tag is the version: the sign job writes it into its checkout of extension/manifest.json (0.0.0 on main).
 # To retry a failed release, run this workflow manually and pick the tag under "Use workflow from".
 on:
   push:
@@ -40,10 +40,10 @@ jobs:
           python-version: "3.13"
           enable-cache: false
       - id: version
-        name: Check the tag against earlier releases and stamp the manifest
-        run: |
-          node scripts/release.js verify-tag "$TAG"
-          echo "version=$(node scripts/release.js stamp "$TAG")" >> "$GITHUB_OUTPUT"
+        name: Check the tag against earlier releases
+        run: echo "version=$(node scripts/release.js verify-tag "$TAG")" >> "$GITHUB_OUTPUT"
+      # Tests run on the commit as tagged; they check that main keeps the placeholder version.
+      # sign.sh lints again after the sign job stamps the version.
       - run: scripts/test.sh
 
   sign:

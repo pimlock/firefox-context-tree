@@ -3,17 +3,26 @@ name: Release
 # Push a vX.Y.Z tag (scripts/release.sh or the Tag release workflow does this) to sign the add-on on AMO,
 # publish a GitHub Release with the signed .xpi, and list it in updates.json on gh-pages.
 # The tag is the version: the sign job writes it into its checkout of extension/manifest.json (0.0.0 on main).
+#
+# AMO usually approves unlisted versions within minutes, so the sign job uploads and waits up to 10 minutes.
+# If AMO holds the version for review, the run ends successfully without publishing, and
+# .github/workflows/collect.yml re-runs this workflow with collect_only until AMO approves or rejects it.
 # To retry a failed release, run this workflow manually and pick the tag under "Use workflow from".
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      collect_only:
+        description: Only collect an already uploaded version from AMO (no tests, no upload)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: release
+  group: release-${{ github.ref }}
   cancel-in-progress: false
 
 env:
@@ -22,11 +31,9 @@ env:
 jobs:
   checks:
     name: Checks
-    if: github.ref_type == 'tag'
+    if: github.ref_type == 'tag' && !inputs.collect_only
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    outputs:
-      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -39,9 +46,8 @@ jobs:
         with:
           python-version: "3.13"
           enable-cache: false
-      - id: version
-        name: Check the tag against earlier releases
-        run: echo "version=$(node scripts/release.js verify-tag "$TAG")" >> "$GITHUB_OUTPUT"
+      - name: Check the tag against earlier releases
+        run: node scripts/release.js verify-tag "$TAG"
       # Tests run on the commit as tagged; they check that main keeps the placeholder version.
       # sign.sh lints again after the sign job stamps the version.
       - run: scripts/test.sh
@@ -49,15 +55,20 @@ jobs:
   sign:
     name: Sign on AMO
     needs: checks
+    # Runs after checks pass, or on its own in collect_only mode.
+    if: >-
+      always() && github.ref_type == 'tag' &&
+      (needs.checks.result == 'success' || (inputs.collect_only && needs.checks.result == 'skipped'))
     runs-on: ubuntu-latest
     # Holds the AMO credentials. Protect it with a tag-only deployment rule in the repository settings.
     environment: release
     permissions:
       contents: read
-    # sign.sh waits up to 15 minutes for AMO approval.
-    timeout-minutes: 25
-    env:
-      VERSION: ${{ needs.checks.outputs.version }}
+    # Upload and validation take a few minutes, then up to 10 minutes of waiting for approval.
+    timeout-minutes: 20
+    outputs:
+      version: ${{ steps.amo.outputs.version }}
+      status: ${{ steps.amo.outputs.status }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -65,36 +76,70 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
-      - name: Stamp the manifest with the tag version
-        run: node scripts/release.js stamp "$TAG"
-      - name: Sign
+      - id: amo
+        name: Upload to AMO and collect the signed file
         env:
           WEB_EXT_API_KEY: ${{ secrets.WEB_EXT_API_KEY }}
           WEB_EXT_API_SECRET: ${{ secrets.WEB_EXT_API_SECRET }}
-        run: scripts/sign.sh
+          COLLECT_ONLY: ${{ inputs.collect_only && 'true' || 'false' }}
+        run: |
+          version="$(node scripts/release.js tag-version "$TAG")"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          out="dist/context_tree-$version.xpi"
+          mkdir -p dist
+          status="$(node scripts/amo.js collect "$version" "$out")"
+          if [ "$status" = missing ]; then
+            if [ "$COLLECT_ONLY" = true ]; then
+              echo "::error::$TAG was never uploaded to AMO. Run Release on the tag without collect_only."
+              exit 1
+            fi
+            node scripts/release.js stamp "$TAG"
+            # Upload only; amo.js does the waiting so a review hold ends the run cleanly.
+            AMO_APPROVAL_TIMEOUT=0 scripts/sign.sh
+            status="$(node scripts/amo.js collect "$version" "$out" --wait 600)"
+            if [ "$status" = missing ]; then
+              echo "::error::AMO does not list $version after the upload."
+              exit 1
+            fi
+          fi
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+          if [ "$status" = unreviewed ]; then
+            echo "::notice::$TAG is awaiting review on AMO. Collect signed release publishes it after approval."
+            {
+              echo "### $TAG is awaiting review on AMO"
+              echo
+              echo "Nothing was published. The **Collect signed release** workflow checks every 6 hours and"
+              echo "publishes the release once AMO approves it. Run that workflow by hand to check sooner."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Checksum
+        if: steps.amo.outputs.status == 'public'
+        env:
+          VERSION: ${{ steps.amo.outputs.version }}
         run: |
           xpi="context_tree-$VERSION.xpi"
           test -f "dist/$xpi"
           (cd dist && sha256sum "$xpi" > SHA256SUMS && cat SHA256SUMS)
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.amo.outputs.status == 'public'
         with:
           name: signed-xpi
           path: |
-            dist/context_tree-${{ needs.checks.outputs.version }}.xpi
+            dist/context_tree-${{ steps.amo.outputs.version }}.xpi
             dist/SHA256SUMS
           if-no-files-found: error
 
   publish:
     name: Publish release and update manifest
-    needs: [checks, sign]
+    needs: sign
+    if: always() && needs.sign.outputs.status == 'public'
     runs-on: ubuntu-latest
     # Writes the release and gh-pages. Never sees the AMO credentials.
     permissions:
       contents: write
     timeout-minutes: 10
     env:
-      VERSION: ${{ needs.checks.outputs.version }}
+      VERSION: ${{ needs.sign.outputs.version }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -119,15 +164,24 @@ jobs:
           xpi="context_tree-$VERSION.xpi"
           sha256="$(sha256sum "dist/$xpi" | cut -d' ' -f1)"
           link="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$TAG/$xpi"
-          git fetch --quiet origin gh-pages
-          git worktree add --detach pages origin/gh-pages
-          node scripts/release.js add-update pages/updates.json "$VERSION" "$link" "$sha256"
-          cd pages
-          if git diff --quiet; then
-            echo "updates.json already lists $VERSION."
-            exit 0
-          fi
-          git add updates.json
-          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-            commit --quiet -m "updates: $VERSION"
-          git push origin HEAD:gh-pages
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # Retry in case another release pushed to gh-pages at the same time.
+          for attempt in 1 2 3; do
+            git fetch --quiet origin gh-pages
+            git worktree remove --force pages 2>/dev/null || true
+            git worktree add --quiet --detach pages origin/gh-pages
+            node scripts/release.js add-update pages/updates.json "$VERSION" "$link" "$sha256"
+            if git -C pages diff --quiet; then
+              echo "updates.json already lists $VERSION."
+              exit 0
+            fi
+            git -C pages commit --quiet -am "updates: $VERSION"
+            if git -C pages push --quiet origin HEAD:gh-pages; then
+              exit 0
+            fi
+            echo "gh-pages moved; retrying ($attempt)."
+            sleep 5
+          done
+          echo "::error::Could not push updates.json."
+          exit 1

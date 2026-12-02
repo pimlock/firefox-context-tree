@@ -53,7 +53,7 @@ test("signing refuses the placeholder version, and every release job stamps it f
   assert.match(sign, /= "0\.0\.0" \]; then/);
   const workflow = readFileSync(join(ROOT, ".github", "workflows", "release.yml"), "utf8");
   const stamp = workflow.indexOf('release.js stamp "$TAG"', workflow.indexOf("\n  sign:"));
-  assert.ok(stamp > 0 && stamp < workflow.indexOf("run: scripts/sign.sh"));
+  assert.ok(stamp > 0 && stamp < workflow.indexOf("AMO_APPROVAL_TIMEOUT=0 scripts/sign.sh"));
   // Only the sign job stamps; the checks job tests the tagged commit, which keeps the placeholder.
   assert.equal(workflow.match(/release\.js stamp/g).length, 1);
 });
@@ -100,7 +100,13 @@ test("the release workflow keeps AMO secrets and write access in separate jobs",
   assert.match(jobs.sign, /environment: release/);
   assert.match(jobs.sign, /contents: read/);
   assert.doesNotMatch(jobs.sign, /write/);
-  assert.match(jobs.sign, /run: scripts\/sign\.sh/);
+  // Upload without waiting inside web-ext; amo.js waits, so a review hold ends the run cleanly.
+  assert.match(jobs.sign, /AMO_APPROVAL_TIMEOUT=0 scripts\/sign\.sh/);
+  assert.match(jobs.sign, /amo\.js collect "\$version" "\$out" --wait 600/);
+  // Only an approved, downloaded file is published.
+  assert.match(jobs.publish, /if: always\(\) && needs\.sign\.outputs\.status == 'public'/);
+  assert.match(jobs.checks, /if: github\.ref_type == 'tag' && !inputs\.collect_only/);
+  assert.match(jobs.sign, /never uploaded to AMO/);
   for (const name of ["checks", "publish"]) assert.doesNotMatch(jobs[name], /secrets\./, name);
   assert.match(jobs.publish, /contents: write/);
   // Third-party code in the release jobs is pinned to a commit.
@@ -138,4 +144,24 @@ test("the tag workflow runs only on main, pushes only a tag, and dispatches the 
   assert.doesNotMatch(script, /git (commit|add)\b/);
   const pushes = script.split("\n").filter(line => /^\s*git push/.test(line));
   assert.deepEqual(pushes.map(line => line.trim()), ['git push origin "refs/tags/v$version"']);
+});
+
+test("only tags newer than the latest GitHub Release await collection", () => {
+  const tags = ["v0.4.0", "v0.5.0", "v0.6.0", "v0.7.0", "v0.6.1", "nightly"];
+  assert.deepEqual(release.unreleasedTags(tags, ["v0.4.0", "v0.6.0"]), ["v0.6.1", "v0.7.0"]);
+  assert.deepEqual(release.unreleasedTags(tags, ["v0.7.0"]), []);
+  assert.deepEqual(release.unreleasedTags(["v0.1.0"], []), ["v0.1.0"]);
+});
+
+test("the collect workflow re-runs Release on held tags without touching AMO secrets", () => {
+  const workflow = readFileSync(join(ROOT, ".github", "workflows", "collect.yml"), "utf8");
+  assert.match(workflow, /^ {2}schedule:\n {4}- cron: "[^"]+"$/m);
+  assert.match(workflow, /^ {2}workflow_dispatch:/m);
+  assert.match(workflow, /^permissions:\n {2}contents: read$/m);
+  assert.doesNotMatch(workflow, /secrets\.|environment:|contents: write/);
+  assert.match(workflow, /actions: write/);
+  assert.match(workflow, /node scripts\/release\.js unreleased-tags/);
+  // Only a run that ended cleanly (awaiting review) is retried; failures need a person.
+  assert.match(workflow, /"completed success"\)\n\s+gh workflow run release\.yml --ref "\$tag" -f collect_only=true/);
+  for (const use of workflow.match(/uses: \S+/g)) assert.match(use, /@[0-9a-f]{40}$/, use);
 });

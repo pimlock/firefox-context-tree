@@ -11,7 +11,7 @@
 #analytics-daily { grid-template-columns: max-content minmax(24px, 1fr) minmax(2ch, max-content); }
 .analytics-track { height: 6px; border-radius: 4px; background: var(--surface); }
 .analytics-track > span { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
-.analytics-value { text-align: right; font-variant-numeric: tabular-nums; }
+.analytics-value { text-align: end; font-variant-numeric: tabular-nums; }
 @media (max-width: 660px) {
   .analytics-grid { grid-template-columns: 1fr; }
 }

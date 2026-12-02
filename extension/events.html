@@ -3,30 +3,31 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Action event log - Context Tree</title>
+  <title data-i18n="eventsPageTitle"></title>
   <link rel="stylesheet" href="options.css">
   <link rel="stylesheet" href="events.css">
+  <script src="i18n.js" defer></script>
   <script src="events.js" defer></script>
 </head>
 <body>
   <main class="events-page">
-    <nav class="events-navigation" aria-label="Event log navigation">
-      <a href="options.html"><span aria-hidden="true">←</span> Context Tree settings</a>
-      <a href="analytics.html">Action analytics</a>
-      <a href="options.html#action-heading">Review pending actions <span aria-hidden="true">↗</span></a>
+    <nav class="events-navigation" data-i18n-aria-label="eventsNavigation">
+      <a href="options.html"><span class="back-arrow" aria-hidden="true">←</span> <span data-i18n="navSettings"></span></a>
+      <a href="analytics.html" data-i18n="commandActionAnalytics"></a>
+      <a href="options.html#action-heading"><span data-i18n="eventsReviewPending"></span> <span aria-hidden="true">↗</span></a>
     </nav>
     <header class="page-header">
-      <p class="eyebrow">Activity</p>
-      <h1>Action event log</h1>
-      <p class="page-description">See what tools were allowed to change and how each request finished.</p>
+      <p class="eyebrow" data-i18n="optionsActivity"></p>
+      <h1 data-i18n="commandActionEventLog"></h1>
+      <p class="page-description" data-i18n="eventsDescription"></p>
     </header>
     <div class="events-list-heading">
-      <h2>Approved requests <span id="events-count" class="badge badge-neutral"></span></h2>
-      <span>Newest first · Updates automatically</span>
+      <h2><span data-i18n="eventsApprovedRequests"></span> <span id="events-count" class="badge badge-neutral"></span></h2>
+      <span data-i18n="eventsNewestFirst"></span>
     </div>
-    <p id="events-status" class="events-status" role="status">Loading actions…</p>
+    <p id="events-status" class="events-status" role="status" data-i18n="eventsLoading"></p>
     <div id="events-list"></div>
-    <p class="events-footnote">Expand a request for its operations, approval method, and execution times. This log shows each request's latest result.</p>
+    <p class="events-footnote" data-i18n="eventsFootnote"></p>
   </main>
 </body>
 </html>

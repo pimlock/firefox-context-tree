@@ -5,6 +5,7 @@ const {readFileSync} = require("node:fs");
 const {join} = require("node:path");
 const {test} = require("node:test");
 const vm = require("node:vm");
+const {pageContext} = require("./helpers/i18n");
 
 function sidebar() {
   const document = {
@@ -15,7 +16,7 @@ function sidebar() {
   const browser = {tabs: events, storage: events, windows: {
     onRemoved: events.onRemoved, getCurrent: () => new Promise(() => {}),
   }};
-  const context = vm.createContext({document, browser, window: {addEventListener() {}}, setInterval() {}});
+  const context = pageContext({document, browser, window: {addEventListener() {}}, setInterval() {}});
   const run = code => vm.runInContext(code, context);
   run(readFileSync(join(__dirname, "../extension/sidebar.js"), "utf8"));
   run(`renderTree = () => {};

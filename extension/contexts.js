@@ -86,7 +86,9 @@ async function refreshBookmarks() {
     await loadBookmarks();
     if (revision === viewRevision && includeBookmarks) render();
   } catch (error) {
-    if (revision === viewRevision && includeBookmarks) status.textContent = `Bookmarks: ${error.message}`;
+    if (revision === viewRevision && includeBookmarks) {
+      status.textContent = t("paletteSourceError", [t("searchSourceBookmarks"), error.message]);
+    }
   }
 }
 
@@ -123,7 +125,7 @@ async function refreshRecentlyClosed() {
     }));
     render();
   } catch (error) {
-    if (current()) status.textContent = `Recently closed tabs: ${error.message}`;
+    if (current()) status.textContent = t("paletteSourceError", [t("searchSourceClosed"), error.message]);
   }
 }
 
@@ -154,7 +156,7 @@ async function toggleTabSource(source) {
 
 async function call(method, params = {}) {
   const reply = await browser.runtime.sendMessage({v: 1, method, params: {windowId, ...params}});
-  if (!reply.ok) throw new Error(reply.error);
+  if (!reply.ok) throw new Error(replyError(reply));
   return reply.result;
 }
 
@@ -203,8 +205,8 @@ function pickContext(context) {
   actions.hidden = false;
   $("open").focus();
   if (!$("replace").hidden) {
-    call("context.save-preview").then(({warning}) => {
-      if (chosen === context && !busy) status.textContent = warning;
+    call("context.save-preview").then(result => {
+      if (chosen === context && !busy) status.textContent = resultWarning(result);
     }).catch(() => {});
   }
 }
@@ -220,13 +222,13 @@ function confirmContextClose(context) {
   if (busy) return;
   const deleting = context.windowId === null;
   const dialog = $("park-dialog");
-  $("park-title").textContent = deleting ? `Permanently delete “${context.name}”?` : `Close “${context.name}”?`;
+  $("park-title").textContent = deleting ? t("paletteDeleteTitle", context.name) : t("paletteCloseTitle", context.name);
   $("park-description").textContent = deleting
-    ? `This removes the context and its ${context.tabs} saved ${context.tabs === 1 ? "tab" : "tabs"}. You cannot undo this.`
-    : "Save any in-page drafts first. You can reopen the saved tabs from Contexts.";
+    ? tp("paletteDeleteDescription", context.tabs)
+    : t("paletteCloseDescription");
   const confirm = $("park-confirm");
   confirm.value = deleting ? "delete" : "park";
-  confirm.textContent = deleting ? "Delete permanently" : "Save and close";
+  confirm.textContent = deleting ? t("paletteDeletePermanently") : t("sidebarSaveAndClose");
   dialog.returnValue = "";
   dialog.onclose = async () => {
     if (dialog.returnValue !== confirm.value) return;
@@ -237,7 +239,7 @@ function confirmContextClose(context) {
         contexts = contexts.filter(item => item.id !== context.id);
         entries = contextEntries();
         render();
-        status.textContent = `Deleted “${context.name}”.`;
+        status.textContent = t("paletteDeleted", context.name);
         return;
       }
       const result = await call("context.park", {windowId: context.windowId, contextId: context.id});
@@ -248,7 +250,7 @@ function confirmContextClose(context) {
         entries = contextEntries();
         render();
       }
-      status.textContent = result.warning || `Saved and closed “${context.name}”.`;
+      status.textContent = resultWarning(result) || t("paletteSavedAndClosed", context.name);
     } catch (error) {
       status.textContent = error.message;
     } finally {
@@ -338,8 +340,8 @@ function resultOption({label, detail, note, tab, context, bookmark, closed, loca
   if (bookmark || closed || tab) {
     const badge = document.createElement("span");
     badge.className = "tab-state-badge";
-    badge.textContent = bookmark ? "Bookmark" : closed ? "Recently closed" : tab.windowId === null ? "Saved tab" :
-      tab.discarded ? "Unloaded tab" : "Open tab";
+    badge.textContent = bookmark ? t("paletteBadgeBookmark") : closed ? t("paletteBadgeClosed")
+      : tab.windowId === null ? t("paletteBadgeSaved") : tab.discarded ? t("paletteBadgeUnloaded") : t("paletteBadgeOpen");
     heading.append(badge);
   }
   const state = document.createElement("span");
@@ -374,8 +376,8 @@ function resultOption({label, detail, note, tab, context, bookmark, closed, loca
     // Pointer shortcut. Keyboard users press Shift+Delete on the highlighted option.
     close.tabIndex = -1;
     close.textContent = "×";
-    close.title = context ? "Save and close context" : tab.windowId === null ? "Remove tab from saved context" : "Close tab";
-    close.setAttribute("aria-label", `${close.title}: ${label}`);
+    close.title = context ? t("paletteCloseContext") : tab.windowId === null ? t("paletteRemoveSavedTab") : t("menuCloseTab");
+    close.setAttribute("aria-label", t("paletteCloseLabel", [close.title, label]));
     close.onclick = event => {
       event.stopPropagation();
       if (context) confirmContextClose(context);
@@ -409,22 +411,22 @@ function render() {
   results.hidden = matches.length === 0;
   $("close-hint").hidden = !matches.some(closable);
   search.setAttribute("aria-expanded", String(!results.hidden));
-  status.textContent = matches.length ? "" : candidates.length ? "No matches." : "No results.";
+  status.textContent = matches.length ? "" : candidates.length ? t("paletteNoMatches") : t("paletteNoResults");
   highlight(matches.length ? 0 : -1);
 }
 
 const views = {
-  contexts: ["Contexts", "Search contexts"],
-  commands: ["Command palette", "Search commands"],
-  move: ["Move current tab", "Search destination contexts"],
-  "search-tabs": ["Search tabs", "Search by title, URL, context, or note"],
-  note: ["Note for current tab", ""],
+  contexts: () => [t("contextsTitle"), t("paletteSearchContexts")],
+  commands: () => [t("paletteTitle"), t("paletteSearchCommands")],
+  move: () => [t("paletteMoveTitle"), t("paletteSearchDestinations")],
+  "search-tabs": () => [t("commandSearchTabs"), t("paletteSearchTabs")],
+  note: () => [t("paletteNoteTitle"), ""],
 };
 
 function contextDetails(context) {
-  if (context.windowId === windowId) return "Current window";
-  if (context.windowId !== null) return "Open";
-  return `Saved · ${context.tabs} ${context.tabs === 1 ? "tab" : "tabs"}`;
+  if (context.windowId === windowId) return t("paletteCurrentWindow");
+  if (context.windowId !== null) return t("paletteOpen");
+  return tp("paletteSavedTabs", context.tabs);
 }
 
 function contextEntries() {
@@ -434,9 +436,9 @@ function contextEntries() {
 }
 
 async function showNoteEditor(revision) {
-  status.textContent = "Loading tab note…";
+  status.textContent = t("paletteLoadingNote");
   const tab = (await call("palette.tabs")).find(item => item.active);
-  if (!tab) throw new Error("No active tab in this window.");
+  if (!tab) throw new Error(t("paletteNoActiveTab"));
   const {note} = await call("tab.note.get", {tabId: tab.tabId});
   if (revision !== viewRevision) return;
   const label = $("note-label");
@@ -454,37 +456,42 @@ async function showNoteEditor(revision) {
 async function actionTabs(selected) {
   if (selected.length) return selected;
   const tab = (await call("palette.tabs")).find(item => item.active);
-  if (!tab) throw new Error("No active tab in this window.");
+  if (!tab) throw new Error(t("paletteNoActiveTab"));
   return [{id: tab.tabId, title: tab.title, url: tab.url}];
 }
 
 function commandEntries(selected = []) {
-  const target = selected.length ? (selected.length === 1 ? "selected tab" : "selected tabs") : "current tab";
-  const tabTargets = selected.length > 1 ? "selected tabs" : "tab";
+  // Labels for the current tab, one selected tab, or several selected tabs.
+  const pick = (current, one, many) => selected.length > 1 ? many : selected.length ? one : current;
   const tabAction = async (method, params = {}) => {
     const tabs = await actionTabs(selected);
     await call(method, {tabIds: tabs.map(tab => tab.id), ...params});
   };
   const commands = [
-    ["contexts", "Switch contexts", "Choose an open or saved context"],
-    ["new-tab", "New tab", "Open a Firefox new tab in this window",
+    ["contexts", t("commandSwitchContexts"), t("commandSwitchContextsDetail")],
+    ["new-tab", t("commandNewTab"), t("commandNewTabDetail"),
       () => finish(() => call("tab.open", {url: "about:newtab"}))],
-    ["duplicate-tab", `Duplicate ${tabTargets}`, `Make a copy of the ${target}`,
+    ["duplicate-tab", selected.length > 1 ? t("menuDuplicateSelected") : t("menuDuplicateTab"),
+      pick(t("commandDuplicateCurrentDetail"), t("commandDuplicateSelectedOneDetail"), t("commandDuplicateSelectedDetail")),
       () => finish(() => tabAction("tab.duplicate"))],
-    ["pin-tab", `Pin ${tabTargets}`, `Pin the ${target} in Firefox`,
+    ["pin-tab", selected.length > 1 ? t("commandPinSelected") : t("menuPinTab"),
+      pick(t("commandPinCurrentDetail"), t("commandPinSelectedOneDetail"), t("commandPinSelectedDetail")),
       () => finish(() => tabAction("tab.pin", {pinned: true}))],
-    ["unpin-tab", `Unpin ${tabTargets}`, `Unpin the ${target} in Firefox`,
+    ["unpin-tab", selected.length > 1 ? t("commandUnpinSelected") : t("menuUnpinTab"),
+      pick(t("commandUnpinCurrentDetail"), t("commandUnpinSelectedOneDetail"), t("commandUnpinSelectedDetail")),
       () => finish(() => tabAction("tab.pin", {pinned: false}))],
-    ["move", `Move ${target} to…`, "Choose a destination context"],
-    ["copy-markdown", `Copy ${target} as Markdown`, "Copy links in tree order"],
-    ["close", `Close ${target}`, "Also close descendants of collapsed tabs"],
-    ["note", "Add note to the current tab", "Write or edit the active tab’s note"],
-    ["search-tabs", "Search tabs", "Find tabs across windows"],
-    ["undo", "Undo close branch", "Restore the most recently closed branch"],
-    ["approve-action", "Approve action", "Review and approve a pending one-time action"],
-    ["action-event-log", "Action event log", "See approved actions and their execution results"],
-    ["action-analytics", "Action analytics", "See daily activity and most used actions"],
-    ["settings", "Settings", "Manage shortcuts, search preferences, and permissions"],
+    ["move", pick(t("commandMoveCurrent"), t("commandMoveSelectedOne"), t("commandMoveSelected")), t("commandMoveDetail")],
+    ["copy-markdown", pick(t("commandCopyCurrent"), t("commandCopySelectedOne"), t("commandCopySelected")),
+      t("commandCopyDetail")],
+    ["close", pick(t("commandCloseCurrent"), t("commandCloseSelectedOne"), t("commandCloseSelected")),
+      t("commandCloseDetail")],
+    ["note", t("commandNote"), t("commandNoteDetail")],
+    ["search-tabs", t("commandSearchTabs"), t("commandSearchTabsDetail")],
+    ["undo", t("commandUndo"), t("commandUndoDetail")],
+    ["approve-action", t("commandApproveAction"), t("commandApproveActionDetail")],
+    ["action-event-log", t("commandActionEventLog"), t("commandActionEventLogDetail")],
+    ["action-analytics", t("commandActionAnalytics"), t("commandActionAnalyticsDetail")],
+    ["settings", t("settingsTitle"), t("commandSettingsDetail")],
   ];
   return commands.sort(([a], [b]) => {
     const first = commandUsage[a];
@@ -501,7 +508,7 @@ function commandEntries(selected = []) {
       if (id === "move") return setMode(id, selected);
       if (id === "copy-markdown") return finish(async () => {
         const tabs = await actionTabs(selected);
-        if (!tabs.some(tab => tab.url)) throw new Error("No links to copy.");
+        if (!tabs.some(tab => tab.url)) throw new Error(t("paletteNoLinks"));
         await writeTabLinks(tabs, true);
       });
       if (id === "close") return finish(async () => {
@@ -524,16 +531,16 @@ async function setMode(next, selected = []) {
   mode = next;
   updateSearchToggles();
   search.value = "";
-  const [defaultTitle, prompt] = views[next];
-  const title = next === "move" && selected.length
-    ? `Move ${selected.length} selected ${selected.length === 1 ? "tab" : "tabs"}` : defaultTitle;
+  const [defaultTitle, prompt] = views[next]();
+  const title = next === "move" && selected.length ? tp("paletteMoveSelectedTitle", selected.length) : defaultTitle;
   $("move-options").hidden = next !== "move";
   $("move-children").checked = false;
   $("panel-title").textContent = title;
   results.setAttribute("aria-label", title);
   search.placeholder = prompt;
   search.setAttribute("aria-label", prompt);
-  $("commands").textContent = next === "contexts" ? "Commands" : next === "commands" ? "Contexts" : "Back to commands";
+  $("commands").textContent = next === "contexts" ? t("paletteCommands")
+    : next === "commands" ? t("contextsTitle") : t("paletteBackToCommands");
   const editingNote = next === "note";
   search.parentElement.hidden = editingNote;
   document.querySelector(".key-hints").hidden = editingNote;
@@ -560,7 +567,7 @@ async function setMode(next, selected = []) {
       await showNoteEditor(revision);
       return;
     } else {
-      status.textContent = "Loading tabs…";
+      status.textContent = t("paletteLoadingTabs");
       const tabs = await call("palette.tabs", {all: true, includeNotes: true, includeUnnamed: true});
       items = tabs.sort((a, b) => Number(a.windowId === null) - Number(b.windowId === null) ||
         (b.lastUsedAt ?? 0) - (a.lastUsedAt ?? 0)).map(tab => ({

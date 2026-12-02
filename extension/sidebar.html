@@ -3,9 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Context Tree</title>
+  <title data-i18n="extensionName"></title>
   <link rel="stylesheet" href="sidebar.css">
   <link rel="stylesheet" href="tab-age.css">
+  <script src="i18n.js" defer></script>
   <script src="tab-links.js" defer></script>
   <script src="tab-age.js" defer></script>
   <script src="tree-nav.js" defer></script>
@@ -14,15 +15,15 @@
 <body>
   <header>
     <form id="name-form">
-      <label for="name">Current context</label>
+      <label for="name" data-i18n="sidebarCurrentContext"></label>
       <div class="controls context-controls">
-        <input id="name" maxlength="80" placeholder="Name this window" required>
-        <button id="save" type="submit" aria-label="Save" title="Save" disabled>
+        <input id="name" maxlength="80" data-i18n-placeholder="sidebarNamePlaceholder" required>
+        <button id="save" type="submit" data-i18n-aria-label="sidebarSave" data-i18n-title="sidebarSave" disabled>
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h12l4 4v12a2 2 0 0 1-2 2ZM7 21v-8h10v8M7 3v5h9V3"/>
           </svg>
         </button>
-        <button id="park" type="submit" aria-label="Save and close" title="Save and close" disabled>
+        <button id="park" type="submit" data-i18n-aria-label="sidebarSaveAndClose" data-i18n-title="sidebarSaveAndClose" disabled>
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M3 8h18V4H3Zm2 0v12h14V8m-9 4h4"/>
           </svg>
@@ -31,65 +32,65 @@
       <p id="save-warning" role="status"></p>
     </form>
     <div class="tabs-heading">
-      <label for="filter">Tabs</label>
+      <label for="filter" data-i18n="sidebarTabs"></label>
       <div class="controls">
-        <button id="select-mode" type="button" aria-pressed="false">Select</button>
-        <button id="open-contexts" type="button">Contexts</button>
+        <button id="select-mode" type="button" aria-pressed="false" data-i18n="sidebarSelect"></button>
+        <button id="open-contexts" type="button" data-i18n="contextsTitle"></button>
       </div>
     </div>
     <div class="window-search">
-      <input id="filter" type="search" placeholder="Search this window" aria-label="Search this window">
-      <button id="clear-filter" type="button" aria-label="Clear search" title="Clear search" hidden>
+      <input id="filter" type="search" data-i18n-placeholder="sidebarSearch" data-i18n-aria-label="sidebarSearch">
+      <button id="clear-filter" type="button" data-i18n-aria-label="sidebarClearSearch" data-i18n-title="sidebarClearSearch" hidden>
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg>
       </button>
     </div>
     <div id="selection-actions" hidden>
       <div class="selection-summary">
         <span id="selection-count" aria-live="polite"></span>
-        <button id="select-visible" type="button">Select visible</button>
+        <button id="select-visible" type="button" data-i18n="sidebarSelectVisible"></button>
       </div>
       <div class="controls">
-        <button id="copy-selected" type="button" disabled>Copy Markdown</button>
-        <button id="move-selected" type="button" disabled>Move to…</button>
-        <button id="close-selected" type="button" title="Close selected tabs and their collapsed branches" disabled>Close selected</button>
+        <button id="copy-selected" type="button" data-i18n="sidebarCopyMarkdown" disabled></button>
+        <button id="move-selected" type="button" data-i18n="sidebarMoveTo" disabled></button>
+        <button id="close-selected" type="button" data-i18n="sidebarCloseSelected" data-i18n-title="sidebarCloseSelectedTitle" disabled></button>
       </div>
     </div>
   </header>
-  <div id="pinned-tabs" role="group" aria-label="Pinned tabs" hidden>
+  <div id="pinned-tabs" role="group" data-i18n-aria-label="sidebarPinnedTabs" hidden>
     <span class="pin-icon" aria-hidden="true"></span>
     <div id="pinned-shortcuts"></div>
   </div>
   <main>
-    <ul id="tree" role="tree" aria-label="Tabs" aria-multiselectable="false"></ul>
-    <button id="new-tab" type="button" disabled><span aria-hidden="true">+</span> New tab</button>
+    <ul id="tree" role="tree" data-i18n-aria-label="sidebarTabs" aria-multiselectable="false"></ul>
+    <button id="new-tab" type="button" disabled><span aria-hidden="true">+</span> <span data-i18n="commandNewTab"></span></button>
   </main>
   <dialog id="move-dialog" aria-labelledby="move-title">
     <form id="move-form">
-      <h2 id="move-title">Move tabs</h2>
-      <label for="move-context">Destination context</label>
+      <h2 id="move-title"></h2>
+      <label for="move-context" data-i18n="sidebarDestinationContext"></label>
       <select id="move-context" required></select>
-      <label class="move-option"><input id="move-children" type="checkbox"> Include descendants</label>
+      <label class="move-option"><input id="move-children" type="checkbox"> <span data-i18n="includeDescendants"></span></label>
       <div class="controls">
-        <button id="cancel-move" type="button">Cancel</button>
-        <button type="submit">Move</button>
+        <button id="cancel-move" type="button" data-i18n="cancel"></button>
+        <button type="submit" data-i18n="sidebarMove"></button>
       </div>
     </form>
   </dialog>
   <dialog id="note-dialog" aria-labelledby="note-title">
     <form id="note-form">
-      <h2 id="note-title">Tab note</h2>
+      <h2 id="note-title" data-i18n="tabNote"></h2>
       <textarea id="tab-note" aria-labelledby="note-title" maxlength="10000" rows="6"></textarea>
       <p id="note-status" role="status"></p>
       <div class="controls">
-        <button id="cancel-note" type="button">Cancel</button>
-        <button id="save-note" type="submit">Save note</button>
+        <button id="cancel-note" type="button" data-i18n="cancel"></button>
+        <button id="save-note" type="submit" data-i18n="saveNote"></button>
       </div>
     </form>
   </dialog>
-  <div id="tab-menu" role="menu" aria-label="Tab actions" hidden></div>
+  <div id="tab-menu" role="menu" data-i18n-aria-label="sidebarTabActions" hidden></div>
   <footer>
     <span id="status" role="status"></span>
-    <button id="bridge" type="button">Connect CLI</button>
+    <button id="bridge" type="button" data-i18n="sidebarConnectCli"></button>
   </footer>
 </body>
 </html>

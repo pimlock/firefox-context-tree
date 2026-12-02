@@ -1,6 +1,6 @@
 [project]
 name = "context-tree"
-# Not published; extension/manifest.json is the source of truth for releases.
+# Not published. Release versions come from git tags (see scripts/release.js).
 version = "0.0.0"
 description = "Python tooling for the Context Tree Firefox extension (native host, Sidebery importer, Alfred workflow)"
 requires-python = ">=3.10"

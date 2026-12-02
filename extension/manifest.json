@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Context Tree",
-  "version": "0.4.0",
+  "version": "0.0.0",
   "description": "Name windows as contexts, park and reopen them, and organize tabs in a tree with notes, a command palette, and a local CLI.",
   "author": "Piotr Mlocek",
   "icons": {

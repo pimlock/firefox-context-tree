@@ -1,0 +1,58 @@
+name: Tag release
+
+# Tags the head of main with the next version, then starts the Release workflow for it.
+# Nothing is committed to main: the tag is the version.
+# Actions -> Tag release -> Run workflow. "auto" picks the version from Conventional Commits
+# since the last tag: a breaking change (feat!: or BREAKING CHANGE:) is major, or minor before 1.0.0,
+# feat is minor, and anything else is patch.
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Version bump
+        type: choice
+        options: [auto, patch, minor, major]
+        default: auto
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tag-release
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    name: Tag and start the release
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      # Push the tag. Nothing is pushed to main.
+      contents: write
+      # Start release.yml. A tag pushed with GITHUB_TOKEN does not trigger workflows, but a dispatch does.
+      actions: write
+    env:
+      BUMP: ${{ inputs.bump }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - name: Tag and push
+        id: tag
+        run: |
+          version="$(node scripts/release.js next-version "$BUMP")"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          scripts/release.sh "$version" --push
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Start the Release workflow
+        env:
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: |
+          gh workflow run release.yml --ref "v$VERSION"
+          echo "Tagged v$VERSION and started the Release workflow." >> "$GITHUB_STEP_SUMMARY"

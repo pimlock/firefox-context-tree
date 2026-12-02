@@ -28,7 +28,7 @@ run_pylint() {
 
 run_lint() {
   echo "==> web-ext lint (web-ext ${WEB_EXT_VERSION})"
-  npx --yes "web-ext@${WEB_EXT_VERSION}" lint --source-dir extension
+  npx --yes "web-ext@${WEB_EXT_VERSION}" lint --source-dir extension --self-hosted
 }
 
 checks=("$@")

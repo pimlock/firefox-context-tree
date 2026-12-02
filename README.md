@@ -36,14 +36,23 @@ The script requires `main` to match `origin/main`. It creates the annotated tag 
 The tag starts `.github/workflows/release.yml`:
 
 1. **Checks** confirm that the tag is newer than earlier tags, then run `scripts/test.sh` on the tagged commit.
-2. **Sign on AMO** writes the version into the manifest and runs `scripts/sign.sh` in the `release` environment, which holds `WEB_EXT_API_KEY` and `WEB_EXT_API_SECRET`. The job has read-only repository access, and the lint step inside `sign.sh` runs without the secrets.
-3. **Publish** has write access but no AMO secrets. It creates the GitHub Release with the signed `.xpi`, `SHA256SUMS` and generated notes, then prepends the version to `updates.json` on `gh-pages`. Installed copies pick up the update on Firefox’s next update check.
+2. **Sign on AMO** runs in the `release` environment, which holds `WEB_EXT_API_KEY` and `WEB_EXT_API_SECRET`. The job has read-only repository access.
+   - It writes the version into the manifest, then uploads with `scripts/sign.sh`. The lint step inside `sign.sh` runs without the secrets.
+   - It waits up to 10 minutes for AMO to approve the version, then downloads the signed file with `scripts/amo.js` and checks it against AMO's SHA-256.
+   - If the version was already uploaded, for example on a re-run, it skips the upload and collects the existing version.
+3. **Publish** runs only once AMO has approved the version. It has write access but no AMO secrets. It creates the GitHub Release with the signed `.xpi`, `SHA256SUMS` and generated notes, then prepends the version to `updates.json` on `gh-pages`. Installed copies pick up the update on Firefox’s next update check.
 
-To retry a failed run, open **Actions → Release → Run workflow** and choose the tag under **Use workflow from**. Publishing and the `updates.json` entry are safe to repeat. AMO refuses to sign a version it has already signed, so if signing failed after AMO accepted the upload, download the signed file from the AMO Developer Hub and attach it to the release by hand, or release the next version.
+AMO usually approves unlisted versions within minutes. If it holds a version for human review, the Release run ends successfully without publishing and its summary says the version is awaiting review. `.github/workflows/collect.yml` (**Collect signed release**) handles the rest:
+- It runs every 6 hours. Run it by hand after AMO emails that review is done.
+- It looks for release tags newer than the latest GitHub Release whose last Release run succeeded, and re-runs Release on each with `collect_only`, which skips the tests and upload.
+- Once AMO approves, that run downloads the signed file and publishes it. If AMO rejected the version, the run fails. Release a new patch version, because AMO never accepts a version number twice.
+- The collect workflow itself never sees the AMO credentials.
+
+To retry a failed run, open **Actions → Release → Run workflow** and choose the tag under **Use workflow from**. Every step is safe to repeat. A version that AMO already has is collected instead of uploaded again.
 
 One-time setup: create a `release` environment under **Settings → Environments**, limit its deployments to tags matching `v*`, optionally add yourself as a required reviewer, and add `WEB_EXT_API_KEY` and `WEB_EXT_API_SECRET` as environment secrets. Get the credentials at <https://addons.mozilla.org/developers/addon/api/key/>.
 
-To sign by hand instead, check out the tag, run `node scripts/release.js stamp vX.Y.Z`, then run `WEB_EXT_API_KEY=… WEB_EXT_API_SECRET=… scripts/sign.sh`. `sign.sh` refuses the placeholder `0.0.0`. The signed `.xpi` is written to `dist/`. Add it to `updates.json` with `node scripts/release.js add-update updates.json X.Y.Z <release asset URL> <sha256>` on the `gh-pages` branch.
+To sign by hand instead, check out the tag, run `node scripts/release.js stamp vX.Y.Z`, then run `WEB_EXT_API_KEY=… WEB_EXT_API_SECRET=… scripts/sign.sh`. `sign.sh` refuses the placeholder `0.0.0`. It waits up to 15 minutes and writes the signed `.xpi` to `dist/`. If AMO holds the version, fetch it later with `node scripts/amo.js collect X.Y.Z dist/context_tree-X.Y.Z.xpi`, using the same credentials. Add it to `updates.json` with `node scripts/release.js add-update updates.json X.Y.Z <release asset URL> <sha256>` on the `gh-pages` branch.
 
 Every signed build must keep `browser_specific_settings.gecko.update_url` in the manifest. A build without it stops receiving updates. `tests/test_release.js` checks it.
 

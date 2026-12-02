@@ -5,7 +5,11 @@
 //   node scripts/release.js next-version [auto|patch|minor|major]
 //                                                    # print the next version; auto reads Conventional Commits
 //   node scripts/release.js verify-tag vX.Y.Z        # valid, and newer than every other release tag
+//   node scripts/release.js tag-version vX.Y.Z       # print X.Y.Z, or fail if the tag is not a release tag
 //   node scripts/release.js stamp vX.Y.Z             # write the tag's version into extension/manifest.json
+//   TAGS=... RELEASED=... node scripts/release.js unreleased-tags
+//                                                    # newline lists in, release tags newer than every
+//                                                    # GitHub Release out, oldest first
 //   node scripts/release.js add-update FILE X.Y.Z URL SHA256
 //                                                    # prepend an entry to a Firefox updates.json
 // Releases use plain X.Y.Z. Firefox versions cannot carry pre-release suffixes such as -beta,
@@ -75,6 +79,24 @@ function setManifestVersion(text, version) {
   const updated = text.replace(pattern, `$1"${version}"`);
   if (JSON.parse(updated).version !== version) throw new Error("Could not update the manifest version.");
   return updated;
+}
+
+// Release tags newer than the newest published release, oldest first. Older unpublished tags
+// (for example a tag whose release failed and was superseded) are left alone.
+function unreleasedTags(tags, released) {
+  const newest = latestReleased(released);
+  const pending = [];
+  for (const tag of tags) {
+    let version;
+    try {
+      version = versionFromTag(tag);
+    } catch {
+      continue;
+    }
+    if (released.includes(tag) || (newest !== null && compareVersions(version, newest) <= 0)) continue;
+    pending.push({tag, version});
+  }
+  return pending.sort((a, b) => compareVersions(a.version, b.version)).map(entry => entry.tag);
 }
 
 function addUpdate(text, {version, link, sha256, addonId = ADDON_ID}) {
@@ -154,6 +176,10 @@ function main([command, ...args]) {
       console.log(version);
       return;
     }
+    case "tag-version": {
+      console.log(versionFromTag(args[0]));
+      return;
+    }
     case "stamp": {
       const [tag] = args;
       const version = versionFromTag(tag);
@@ -172,13 +198,18 @@ function main([command, ...args]) {
       writeFileSync(file, addUpdate(text, {version, link, sha256}));
       return;
     }
+    case "unreleased-tags": {
+      const lines = value => (value ?? "").split("\n").map(line => line.trim()).filter(Boolean);
+      for (const tag of unreleasedTags(lines(process.env.TAGS), lines(process.env.RELEASED))) console.log(tag);
+      return;
+    }
     case "next-version": {
       console.log(resolveNext(args[0] ?? "auto"));
       return;
     }
     default:
       throw new Error(
-        "Usage: release.js next-version [auto|patch|minor|major] | verify-tag vX.Y.Z | stamp vX.Y.Z | add-update FILE X.Y.Z URL SHA256",
+        "Usage: release.js next-version [auto|patch|minor|major] | verify-tag vX.Y.Z | tag-version vX.Y.Z | stamp vX.Y.Z | unreleased-tags | add-update FILE X.Y.Z URL SHA256",
       );
   }
 }
@@ -202,5 +233,6 @@ module.exports = {
   nextVersion,
   parseVersion,
   setManifestVersion,
+  unreleasedTags,
   versionFromTag,
 };

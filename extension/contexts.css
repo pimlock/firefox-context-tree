@@ -87,14 +87,26 @@ mark { background: none; color: var(--accent); font-weight: 650; }
 .url { color: var(--muted); font: 11.5px ui-monospace, monospace; overflow-wrap: anywhere; }
 .warning { padding: 5px 8px; border-inline-start: 2px solid var(--bookmark); background: Canvas; font-size: 12px; overflow-wrap: anywhere; }
 .note-box { padding: 2px 0 2px 9px; border-inline-start: 2px solid var(--line); white-space: pre-wrap; overflow-wrap: anywhere; }
+.section { margin-top: 4px !important; color: var(--muted); font-size: 10.5px; font-weight: 650; letter-spacing: .05em; text-transform: uppercase; }
+/* Preview trees mirror the sidebar: one row per tab with guide lines from parent to child. */
 .tree, .tree ul { margin: 0; padding: 0; list-style: none; }
-.tree ul { margin-inline-start: 6px; padding-inline-start: 10px; border-inline-start: 1px solid var(--line); }
-.tree li { min-width: 0; padding-block: 2px; }
-.tree li > .tree-title { display: inline-block; max-width: calc(100% - 4em); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
-.tree .current > .tree-title { font-weight: 650; }
-.tree-note { margin-inline-start: 5px; font-size: 11px; }
-.tree-count { margin-inline-start: 6px; color: var(--muted); font-size: 11px; }
+.tree li { position: relative; min-width: 0; padding-block-start: 2px; }
+.tree ul { padding-inline-start: 16px; }
+.tree ul > li::before, .tree ul > li::after { content: ""; position: absolute; inset-inline-start: -9px; pointer-events: none; }
+.tree ul > li::before { inset-block: 0; border-inline-start: 1px solid var(--muted); opacity: .6; }
+.tree ul > li:last-child::before { inset-block-end: auto; height: 15px; }
+.tree ul > li::after { top: 15px; width: 7px; border-block-start: 1px solid var(--muted); opacity: .6; }
+.tree-row { display: flex; align-items: center; gap: 7px; min-width: 0; height: 26px; padding-inline: 6px; border: 1px solid transparent; border-radius: 6px; font-size: 12.5px; }
+.tree-row.current { border-color: color-mix(in srgb, var(--accent) 45%, Canvas); background: var(--active); box-shadow: inset 2px 0 var(--accent); font-weight: 650; }
+.tree-icon { display: grid; place-items: center; flex: 0 0 16px; height: 16px; color: var(--muted); }
+.tree-icon svg { width: 14px; height: 14px; }
+.tree-icon img { width: 16px; height: 16px; object-fit: contain; }
+.tree-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tree-note { flex: none; font-size: 11px; }
+.tree-count { flex: none; padding: 0 5px; border-radius: 4px; background: color-mix(in srgb, CanvasText 8%, Canvas); color: var(--muted); font-size: 10.5px; font-weight: 500; }
+.tree-more { padding: 3px 6px; }
 .tree-more, .more { color: var(--muted); font-size: 12px; }
+:dir(rtl) .tree-row.current { box-shadow: inset -2px 0 var(--accent); }
 .targets { margin: 0; padding-inline-start: 18px; font-size: 12px; }
 .targets li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .actions { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 4px; }
@@ -134,4 +146,5 @@ dialog form { display: flex; justify-content: flex-end; gap: 8px; }
   .option[aria-selected="true"] { outline: 2px solid Highlight; outline-offset: -2px; }
   #scopes button[aria-selected="true"], .chip[aria-pressed="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; }
   .dot { forced-color-adjust: none; background: CanvasText; }
+  .tree-row.current { outline: 2px solid Highlight; outline-offset: -2px; }
 }

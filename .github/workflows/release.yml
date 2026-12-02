@@ -1,0 +1,128 @@
+name: Release
+
+# Push a vX.Y.Z tag (scripts/release.sh does this) to sign the add-on on AMO,
+# publish a GitHub Release with the signed .xpi, and list it in updates.json on gh-pages.
+# To retry a failed release, run this workflow manually and pick the tag under "Use workflow from".
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ github.ref_name }}
+
+jobs:
+  checks:
+    name: Checks
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+        with:
+          python-version: "3.13"
+          enable-cache: false
+      - id: version
+        name: Check the tag against the manifest and earlier releases
+        run: echo "version=$(node scripts/release.js verify-tag "$TAG")" >> "$GITHUB_OUTPUT"
+      - run: scripts/test.sh
+
+  sign:
+    name: Sign on AMO
+    needs: checks
+    runs-on: ubuntu-latest
+    # Holds the AMO credentials. Protect it with a tag-only deployment rule in the repository settings.
+    environment: release
+    permissions:
+      contents: read
+    # sign.sh waits up to 15 minutes for AMO approval.
+    timeout-minutes: 25
+    env:
+      VERSION: ${{ needs.checks.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - name: Sign
+        env:
+          WEB_EXT_API_KEY: ${{ secrets.WEB_EXT_API_KEY }}
+          WEB_EXT_API_SECRET: ${{ secrets.WEB_EXT_API_SECRET }}
+        run: scripts/sign.sh
+      - name: Checksum
+        run: |
+          xpi="context_tree-$VERSION.xpi"
+          test -f "dist/$xpi"
+          (cd dist && sha256sum "$xpi" > SHA256SUMS && cat SHA256SUMS)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed-xpi
+          path: |
+            dist/context_tree-${{ needs.checks.outputs.version }}.xpi
+            dist/SHA256SUMS
+          if-no-files-found: error
+
+  publish:
+    name: Publish release and update manifest
+    needs: [checks, sign]
+    runs-on: ubuntu-latest
+    # Writes the release and gh-pages. Never sees the AMO credentials.
+    permissions:
+      contents: write
+    timeout-minutes: 10
+    env:
+      VERSION: ${{ needs.checks.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: signed-xpi
+          path: dist
+      - name: Publish GitHub Release
+        run: |
+          (cd dist && sha256sum --check SHA256SUMS)
+          files=("dist/context_tree-$VERSION.xpi" dist/SHA256SUMS)
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${files[@]}" --clobber
+          else
+            gh release create "$TAG" "${files[@]}" --verify-tag --generate-notes --title "Context Tree $VERSION"
+          fi
+      - name: Add the version to updates.json
+        run: |
+          xpi="context_tree-$VERSION.xpi"
+          sha256="$(sha256sum "dist/$xpi" | cut -d' ' -f1)"
+          link="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$TAG/$xpi"
+          git fetch --quiet origin gh-pages
+          git worktree add --detach pages origin/gh-pages
+          node scripts/release.js add-update pages/updates.json "$VERSION" "$link" "$sha256"
+          cd pages
+          if git diff --quiet; then
+            echo "updates.json already lists $VERSION."
+            exit 0
+          fi
+          git add updates.json
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit --quiet -m "updates: $VERSION"
+          git push origin HEAD:gh-pages

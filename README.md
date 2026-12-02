@@ -16,12 +16,27 @@ To try local changes alongside a signed installation, see [Test in a temporary F
 
 ### Release
 
-1. Bump `version` in `extension/manifest.json` and commit it as `chore: release X.Y.Z`.
-2. Sign the package with `WEB_EXT_API_KEY=… WEB_EXT_API_SECRET=… scripts/sign.sh`. Get the credentials at <https://addons.mozilla.org/developers/addon/api/key/>. The signed `.xpi` is written to `dist/`.
-3. Tag the commit `vX.Y.Z`, push it, and attach the `.xpi` to a GitHub release: `gh release create vX.Y.Z dist/context_tree-X.Y.Z.xpi --generate-notes`.
-4. On the `gh-pages` branch, prepend an entry to `updates.json` with `version`, `update_link` (the release asset URL), and `update_hash` (`sha256:` plus the output of `shasum -a 256` on the `.xpi`). Push it. Installed copies pick up the update on Firefox’s next update check.
+Releases are cut from a tag. On `main`, run:
 
-Every signed build must keep `browser_specific_settings.gecko.update_url` in the manifest. A build without it stops receiving updates.
+```sh
+scripts/release.sh X.Y.Z --push
+```
+
+The script requires a clean `main` that matches `origin/main`. It runs the JavaScript tests, sets `version` in `extension/manifest.json`, commits `chore: release X.Y.Z`, tags `vX.Y.Z`, and pushes both. Without `--push` it stops after tagging and prints the push command. Versions are plain `X.Y.Z` integers: Firefox doesn't accept suffixes such as `-beta`, and AMO refuses to sign a version twice, so each release must be newer than every earlier `v*` tag.
+
+The tag starts `.github/workflows/release.yml`:
+
+1. **Checks** confirm that the tag matches the manifest and is newer than earlier tags, then run `scripts/test.sh`.
+2. **Sign on AMO** runs `scripts/sign.sh` in the `release` environment, which holds `WEB_EXT_API_KEY` and `WEB_EXT_API_SECRET`. The job has read-only repository access, and the lint step inside `sign.sh` runs without the secrets.
+3. **Publish** has write access but no AMO secrets. It creates the GitHub Release with the signed `.xpi`, `SHA256SUMS` and generated notes, then prepends the version to `updates.json` on `gh-pages`. Installed copies pick up the update on Firefox’s next update check.
+
+To retry a failed run, open **Actions → Release → Run workflow** and choose the tag under **Use workflow from**. Publishing and the `updates.json` entry are safe to repeat. AMO refuses to sign a version it has already signed, so if signing failed after AMO accepted the upload, download the signed file from the AMO Developer Hub and attach it to the release by hand, or release the next version.
+
+One-time setup: create a `release` environment under **Settings → Environments**, limit its deployments to tags matching `v*`, optionally add yourself as a required reviewer, and add `WEB_EXT_API_KEY` and `WEB_EXT_API_SECRET` as environment secrets. Get the credentials at <https://addons.mozilla.org/developers/addon/api/key/>.
+
+To sign by hand instead, run `WEB_EXT_API_KEY=… WEB_EXT_API_SECRET=… scripts/sign.sh`. The signed `.xpi` is written to `dist/`. Add it to `updates.json` with `node scripts/release.js add-update updates.json X.Y.Z <release asset URL> <sha256>` on the `gh-pages` branch.
+
+Every signed build must keep `browser_specific_settings.gecko.update_url` in the manifest. A build without it stops receiving updates. `tests/test_release.js` checks it.
 
 **Save** saves the tabs under the name you entered and leaves the window open. Edit the name and save again to rename the context. **Save and close** saves the name and tabs, then parks the window. Reopen it from the **Contexts** panel. If Firefox cannot reopen a page, Context Tree saves the other tabs and shows a warning. **Save and close** and **Save & replace** leave skipped tabs open in the source window. If every tab is unsupported, Context Tree keeps the previous saved copy.
 

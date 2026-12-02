@@ -25,7 +25,7 @@ The agents worked in separate worktrees, and the orchestrator merged their branc
    - The README "Development and tests" section combines the testing and Python sections.
 2. **Deferred `bridge.py` reformat done.** After the security merge, the ruff exclusions for `bridge.py` were removed and the file was formatted (python-tooling decision 3).
 3. **Python lint and types run in `scripts/test.sh` and CI.** A new `pylint` check runs `ruff check`, `ruff format --check` and `mypy`. The Python test command now uses the `pyproject.toml` dev group instead of `--with lz4`.
-4. **Two web-ext versions left as they are.** `scripts/sign.sh` is pinned to web-ext 8.10.0 (security) and lint uses 10.8.0 (testing). They were not unified, because a signing change across major versions can't be verified without AMO credentials. **Your call.**
+4. **Two web-ext versions left as they are.** `scripts/sign.sh` is pinned to web-ext 8.10.0 (security) and lint uses 10.8.0 (testing). They were not unified, because a signing change across major versions can't be verified without AMO credentials. **Your call.** Update: the CI release workflow (#2) reuses `scripts/sign.sh`, so signing stays on 8.10.0. Move `sign.sh` to the lint pin once a CI signing run has succeeded on 8.10.0 and a test release has been signed on 10.x.
 5. **Second wave.** After the merge, a reviewer agent checked the merged branch for cross-stream regressions. A follow-up implemented the per-tab session-data owner and cache, which both the architecture and UI streams had deferred ([ADR 0007](../adr/), branch `t3/cee29603`, merged).
 
 6. **Review fixes applied by the orchestrator** (after the reviewer agent ran):

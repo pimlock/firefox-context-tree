@@ -37,3 +37,11 @@ Context Tree is distributed as a signed unlisted Firefox add-on with automatic u
 
 - **User docs** ([`docs/`](docs/src/content/docs/)): installation, sidebar & contexts, command palette, keyboard shortcuts, CLI & approvals, Alfred workflow, Sidebery import, and API reference.
 - **Contributing** ([`CONTRIBUTING.md`](CONTRIBUTING.md)): local Firefox testing, automated checks, docs site setup, and releases. Internal engineering docs live in [`contribute/`](contribute/).
+
+## Acknowledgments
+
+Thank you to [Sidebery](https://github.com/mbnuqw/sidebery) and [Tree Style Tab](https://github.com/piroor/treestyletab) for the inspiration and years of daily use.
+
+## License
+
+Licensed under the [Apache License 2.0](LICENSE).

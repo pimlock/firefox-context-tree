@@ -1,0 +1,131 @@
+# Contributing to Context Tree
+
+## Prerequisites
+
+- **Firefox** (for manual testing)
+- **Node.js 22+** (for JavaScript tests, `web-ext`, and the docs site)
+- **[uv](https://docs.astral.sh/uv/)** (for Python tests, linting, type checking, and running bridge scripts)
+
+## Test in a temporary Firefox profile
+
+Run from the repository root:
+
+```sh
+npx --yes web-ext@10.8.0 run --source-dir extension
+```
+
+`web-ext` launches a separate Firefox window with the local extension loaded into a fresh profile, leaving your regular Firefox profile untouched. Saving a file under `extension/` reloads the add-on automatically; press **R** in the terminal to reload manually, or **Ctrl+C** to stop.
+
+If you prefer an existing test profile, open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on**, and select `extension/manifest.json`.
+
+### Manual smoke checklist
+
+Open **Context Tree** from Firefox's sidebar menu and verify:
+
+1. Click the pencil at the top of the sidebar and save a context name. Confirm both the sidebar and Firefox's sidebar header update. Rename it, press **Esc** while editing, and confirm the previous name stays. Click a tab row and press **/** to confirm search receives focus.
+2. Open enough tabs to scroll. Right-click a tab → **Pin tab**, scroll down, and verify its shortcut stays pinned below the header. Right-click the shortcut → **Unpin tab**.
+3. Visit two pages in one tab, right-click it → **Duplicate tab**, and press **Back** in the copy to verify history is preserved.
+4. Click **+ New tab** after the last row and verify it opens and selects a new tab.
+5. Open the command palette (**Command+Shift+P** / **Ctrl+Shift+,**) and try **New tab**, **Duplicate tab**, **Pin tab**, **Unpin tab**, **Rename this context**, and **Select tabs in the sidebar** (both with a sidebar selection and with the active tab alone).
+6. In the palette, type `#` + query, press **→** on a tab, try **Move to…**, and step back with **Esc**. Type `@`, press **→** on another context, and rename it.
+
+> **Command palette rule:** When adding or changing any user-facing action in a menu, button, or other control, add or update an equivalent command in the command palette using the same underlying operation (see [`AGENTS.md`](AGENTS.md)).
+
+## Automated checks
+
+Run the full suite:
+
+```sh
+scripts/test.sh
+```
+
+Or run individual checks by name, e.g. `scripts/test.sh js python`:
+
+| Check | Command | Requirements |
+| --- | --- | --- |
+| `js` | `node --test tests/*.js` | Node.js 22+ |
+| `python` | `PYTHONPATH=bridge uv run python -m unittest discover -s tests` | `uv` |
+| `pylint` | `uv run ruff check`, `uv run ruff format --check`, `uv run mypy` | `uv` |
+| `lint` | `npx web-ext lint --source-dir extension` (pinned version) | Node.js (network on first run) |
+
+GitHub Actions runs these checks on every push to `main` and every pull request (`.github/workflows/ci.yml`).
+
+### Architecture & testing notes
+
+- **Python dependencies**: `uv run` installs the `dev` dependency group from `pyproject.toml` (`lz4`, `ruff`, `mypy`) into `.venv`. Runtime scripts keep their dependencies in PEP 723 headers so `uv run bridge/bridge.py` and `uv run bridge/sidebery.py` run in isolated environments. `bridge/bridge.py` must remain a single standard-library file because `install` copies it to `~/.context-tree`.
+- **JavaScript test harness**: Tests load the extension's plain scripts into a Node `vm` context without launching Firefox. `tests/helpers/firefox.js` provides the simulated WebExtensions browser (`createFirefox`) and loads background scripts in `manifest.json` order (`loadBackground`). Test behavior through the public entry points (`request()` for the internal API, `reviewRequest()` for the local socket, and captured browser events). Page scripts load via `loadScript` with only the globals they need.
+- **Fixtures**: Tests use synthetic Firefox session records. Keep real browser archives and converted files outside the repository.
+- **Terminology & internal docs**: See [`GLOSSARY.md`](GLOSSARY.md) and [`contribute/`](contribute/) (`adr/`, `architecture/`, `decisions/`, `security/`).
+
+## Documentation site
+
+User documentation lives in `docs/src/content/docs/` and is built with [Astro Starlight](https://starlight.astro.build/).
+
+```sh
+npm --prefix docs install
+npm --prefix docs run dev     # local dev server
+npm --prefix docs run build   # production static build -> docs/dist/
+```
+
+## Releases
+
+Releases are cut from annotated `vX.Y.Z` tags. `extension/manifest.json` on `main` keeps the placeholder version `0.0.0`; the release workflow stamps the tag's version into its own checkout before signing, so releases never commit back to `main`.
+
+Every signed build must keep `browser_specific_settings.gecko.update_url` in `extension/manifest.json` (verified by `tests/test_release.js`).
+
+### Tag via GitHub Actions (recommended)
+
+Run **Actions → Tag release → Run workflow** on `main`:
+
+- **`auto`** (default) computes the next version from Conventional Commits since the last tag:
+  - Breaking change (`feat!:` or `BREAKING CHANGE:`) bumps major (or minor before `1.0.0`).
+  - `feat:` bumps minor.
+  - Anything else bumps patch.
+- You can also choose `patch`, `minor`, or `major` explicitly.
+
+The workflow tags `main` via `scripts/release.sh` and explicitly dispatches `.github/workflows/release.yml`.
+
+### Tag locally
+
+On a clean `main` matching `origin/main`:
+
+```sh
+scripts/release.sh X.Y.Z --push   # or auto, patch, minor, major
+```
+
+Without `--push`, the script creates the annotated tag locally and prints the push command. Versions must be plain `X.Y.Z` integers newer than all previous `v*` tags (Firefox rejects suffixes like `-beta`, and AMO refuses to sign a version twice).
+
+### Release pipeline (`.github/workflows/release.yml`)
+
+1. **Checks**: Verifies the tag is newer than earlier tags and runs `scripts/test.sh`.
+2. **Sign on AMO**: Runs in the `release` environment (`WEB_EXT_API_KEY`, `WEB_EXT_API_SECRET`) with read-only repo access. Stamps the version, runs `scripts/sign.sh` (linting without secrets), waits up to 10 minutes for AMO approval, downloads the signed `.xpi` via `scripts/amo.js`, and verifies AMO's SHA-256. Re-runs collect an already-uploaded version instead of re-uploading.
+3. **Publish**: Runs only after AMO approval (write access, no AMO secrets). Publishes the GitHub Release with the signed `.xpi`, `SHA256SUMS`, and generated notes, then prepends the version to `updates.json` on `gh-pages`.
+
+If AMO holds a version for human review, the run finishes cleanly without publishing, and `.github/workflows/collect.yml` (**Collect signed release**) checks every 6 hours (or on manual dispatch) and re-runs `release.yml` with `collect_only: true` once approved. If AMO rejects a version, cut a new patch release.
+
+To retry a failed run, open **Actions → Release → Run workflow** and select the tag under **Use workflow from**.
+
+### One-time repository setup
+
+Under **Settings → Environments**, create a `release` environment restricted to `v*` tags (optionally with required reviewers) and add `WEB_EXT_API_KEY` and `WEB_EXT_API_SECRET` from <https://addons.mozilla.org/developers/addon/api/key/>.
+
+### Manual signing
+
+Check out the tag, stamp the version, export your AMO credentials in your environment (avoiding inline secrets in shell history), and run `scripts/sign.sh`:
+
+```sh
+node scripts/release.js stamp vX.Y.Z
+scripts/sign.sh
+```
+
+`sign.sh` refuses `0.0.0`, waits up to 15 minutes, and writes the signed `.xpi` to `dist/`. If AMO holds the version, collect it later with:
+
+```sh
+node scripts/amo.js collect X.Y.Z dist/context_tree-X.Y.Z.xpi
+```
+
+Then update `updates.json` on `gh-pages`:
+
+```sh
+node scripts/release.js add-update updates.json X.Y.Z <release-asset-url> <sha256>
+```

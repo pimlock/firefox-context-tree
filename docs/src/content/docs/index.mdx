@@ -1,0 +1,34 @@
+---
+title: Context Tree
+description: Tree-style tabs and named windows for Firefox.
+template: splash
+hero:
+  tagline: Tree-style tabs and named windows for Firefox—with a unified command palette and an optional local CLI bridge.
+  image:
+    file: ../../assets/logo.svg
+  actions:
+    - text: Get started
+      link: /firefox-context-tree/getting-started/installation/
+      icon: right-arrow
+    - text: View on GitHub
+      link: https://github.com/pimlock/firefox-context-tree
+      icon: external
+      variant: minimal
+---
+
+import { Card, CardGrid } from '@astrojs/starlight/components';
+
+<CardGrid stagger>
+  <Card title="Sidebar & named contexts" icon="list-format">
+    Organize tabs into collapsible trees, name your windows, and park or reopen entire contexts on demand.
+  </Card>
+  <Card title="Unified command palette" icon="magnifier">
+    Search open tabs, saved contexts, recently closed tabs, bookmarks, and actions from one keyboard-first overlay.
+  </Card>
+  <Card title="Local CLI & Alfred" icon="laptop">
+    Pair macOS clients with explicit read-only access, or search approved contexts directly from Alfred.
+  </Card>
+  <Card title="Explicitly approved actions" icon="approve-check">
+    Propose exact batches of tab moves, closures, notes, or reparenting and approve them inside Firefox.
+  </Card>
+</CardGrid>

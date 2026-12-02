@@ -6,3 +6,6 @@ dist/
 .venv/
 .mypy_cache/
 .ruff_cache/
+docs/node_modules/
+docs/dist/
+docs/.astro/

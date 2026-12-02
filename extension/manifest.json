@@ -35,6 +35,7 @@
   "incognito": "not_allowed",
   "background": {
     "scripts": [
+      "errors.js",
       "import.js",
       "tab-tree.js",
       "tab-node-store.js",

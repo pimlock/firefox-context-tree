@@ -1,0 +1,163 @@
+"use strict";
+
+// Stable codes for errors and warnings that the background reports.
+//
+// The English text is the API contract: CLI clients, the native bridge and the
+// README rely on these exact strings, so `error.message` always stays English.
+// Context Tree's own pages also receive `code` and `params` and translate them
+// with the matching `error_<code>` message in _locales (see i18n.js). `$1`, `$2`
+// … stand for the params, in order. Codes whose message counts something take
+// the count as `$1` and have plural variants in _locales.
+const ERROR_MESSAGES = Object.freeze({
+  // Internal API and tab tree
+  apiVersion: "Expected API version 1.",
+  unknownMethod: "Unknown method.",
+  invalidCommandId: "Invalid command ID.",
+  privateWindow: "Private windows are unavailable.",
+  contextNotFound: "Context not found.",
+  contextOrWindowId: "Expected a context ID or a window ID.",
+  contextOrWindow: "Specify a context or window.",
+  windowNotFound: "Window not found.",
+  unsupportedPages: "Move or close $1 before saving. Firefox cannot reopen these pages from Context Tree.",
+  unsupportedPagesMore: "Move or close $2, and $1 more before saving. Firefox cannot reopen these pages from Context Tree.",
+  tabsChangedWhileSaving: "Tabs changed while saving. Both windows are still available. Try again.",
+  tabsStayedOpen: "Context saved, but some tabs stayed open. Check the source window.",
+  unnamedWindow: "Name this window before saving or switching it.",
+  savedUnsupportedPage: "The saved context contains an unsupported page.",
+  nameLength: "Use a name between 1 and 80 characters.",
+  nameInUse: "That context name is already in use.",
+  tabMissing: "Tab no longer exists.",
+  tabIdList: "Expected a list of tab IDs.",
+  selectedTabMissing: "A selected tab no longer exists in this window.",
+  invalidPlacement: "Invalid tab placement.",
+  placementTabMissing: "A tab is no longer in this window.",
+  parentNotFound: "Parent tab not found in this window.",
+  ownBranch: "A tab cannot be placed under its own branch.",
+  closedSessionId: "Specify a closed tab session ID.",
+  closedTabUnavailable: "This tab is no longer available to restore. Refresh the closed tabs list.",
+  noteLength: "Use a note of at most 10,000 characters.",
+  deleteOpenContext: "Save and close the context before deleting it.",
+  savedTabCountChanged: "The saved tab count changed. Reopen Contexts to review it.",
+  windowContextChanged: "This window no longer belongs to the selected context.",
+  unsupportedUrl: "Use a web page, Firefox extension page, or blank tab URL.",
+  pinnedBoolean: "Expected a boolean pinned value.",
+  foldedBoolean: "Expected a boolean folded value.",
+  noClosedBranch: "No closed branch to restore.",
+  // Moving tabs
+  moveFailed: "Firefox could not move \"$1\".",
+  moveSelection: "Select at least one tab to move.",
+  sourceWindowNotFound: "Source window not found.",
+  moveSameContext: "Choose another context.",
+  moveTabMissing: "One of the selected tabs is no longer here.",
+  moveDuplicateTab: "The destination already has one of these tabs. Save both windows before trying again.",
+  moveRollbackFailed: "Firefox could not finish or undo the move. Check both windows before closing them.",
+  moveFocusFailed: "Tabs moved to $1, but Firefox could not focus its window: $2",
+  // Saving (warnings returned with a successful result)
+  saveSkippedAll: "No tabs to save. Firefox cannot reopen any page in this window. The tabs stay open.",
+  saveSkipped: "Firefox cannot reopen $1. These tabs stay open and are skipped when saving.",
+  saveSkippedMore: "Firefox cannot reopen $2 and $1 more. These tabs stay open and are skipped when saving.",
+  // CLI bridge and settings messages
+  hostDidNotStart: "CLI host did not start. Re-run the CLI installer.",
+  hostDisconnected: "CLI host disconnected.",
+  hostOutdated: "The CLI host must be updated before connecting.",
+  eventLogReadOnly: "The action event log is read-only.",
+  approveInSettings: "Actions can only be approved in Firefox settings.",
+  reviewInSettings: "Review access can only be managed in Firefox settings.",
+  // Read-only access
+  invalidPairing: "Invalid pairing request.",
+  pairingWaiting: "A pairing request is already waiting. Cancel it in Firefox settings before starting again.",
+  unknownReviewAction: "Unknown review access action.",
+  reviewChanged: "Review access changed. Refresh the settings and try again.",
+  invalidContextScope: "Invalid context scope.",
+  invalidNotePermission: "Invalid note permission.",
+  chooseContext: "Choose at least one saved context.",
+  reviewNotApproved: "Read-only access is not approved. Pair and approve a client in Firefox settings.",
+  reviewTooLarge: "The read-only result is too large. Select fewer contexts or turn off note access.",
+  reviewProtocol: "This socket requires the paired review protocol.",
+  socketMethod: "This socket accepts paired read-only requests and supported action requests only.",
+  // Write access
+  invalidActionFields: "Invalid action fields.",
+  actionSelection: "Choose all tabs or explicit tab IDs.",
+  actionAllOrIds: "Use all or tabIds, not both.",
+  actionTabRepeated: "A selected tab is missing or repeated.",
+  actionSameDestination: "Choose a different destination context.",
+  actionDuplicateTab: "The destination already contains a selected tab ID.",
+  actionTabMissing: "The selected tab is missing.",
+  invalidActionCredential: "Invalid action credential.",
+  actionCount: "Submit between one and 100 operations.",
+  actionExists: "An action request already exists. Finish or reject it in Firefox settings.",
+  contextReference: "Specify a context name or ID.",
+  contextAmbiguous: "Context not found or ambiguous. Use its exact name or ID.",
+  actionUnsupportedPages: "\"$1\" contains pages Firefox cannot reopen from Context Tree. Move or close them in Firefox first.",
+  actionType: "Unsupported action type.",
+  actionAll: "all must be true when present.",
+  invalidBranchSelection: "Invalid branch selection.",
+  invalidTabId: "Invalid tab ID.",
+  actionNoteLength: "Notes must contain at most 10000 characters.",
+  invalidParentId: "Invalid parent ID.",
+  invalidWindowCredential: "Invalid approval window credential.",
+  actionTooLarge: "This request is too large. Submit a smaller batch.",
+  policyRestored: "Approval prompts were restored. Request fresh approval.",
+  windowExpired: "Automatic approval expired or was revoked. Request fresh approval.",
+  executionInterrupted: "Firefox interrupted execution. The current step may have partially completed. Inspect the contexts before submitting a new batch.",
+  stepMayBePartial: "The current step may have partially completed. Do not repeat it without inspecting the contexts.",
+  executionStarted: "Execution started. If interrupted, inspect the contexts; this request cannot run again.",
+  tabsChangedIn: "Tabs changed in \"$1\". Submit a new request.",
+  policyActive: "Turn off Approve all automatically before starting a timed window.",
+  windowActive: "A five-minute approval window is already active.",
+  invalidWindowScope: "Invalid approval window scope.",
+  clientWindowRequest: "Submit a request before approving a client-specific window.",
+  invalidPolicy: "Invalid approval policy.",
+  policyChanged: "The approval policy changed. Refresh the settings.",
+  windowChanged: "The approval window changed. Refresh the settings.",
+  requestChanged: "The action request changed. Refresh the settings.",
+  cannotReject: "This request can no longer be rejected.",
+  cannotApprove: "This request cannot be approved.",
+  requestExpired: "This request expired. Submit a new request.",
+  tabsChangedDuringExecution: "Tabs changed during execution. Remaining steps stopped.",
+  tabsChangedWhileOpening: "Tabs changed while opening a context. Submit a new request.",
+  unexpectedSourceTabs: "Unexpected tabs appeared in the source window.",
+  resultDiffers: "The result in \"$1\" differs from the approved plan. Inspect the affected contexts before submitting another request.",
+  actionNotFound: "Action request or credential not found.",
+  unknownActionMethod: "Unknown action method.",
+  approveBeforeExecute: "Approve this exact request in Firefox settings before executing it.",
+  approvalExpired: "This approval expired. Submit a new request.",
+  // Imports
+  importEmpty: "An imported context needs at least one tab.",
+  importContainers: "Container definitions must be an array.",
+  importContainerIds: "Container IDs must be unique.",
+  importContainerFields: "Each imported container needs a name, color, and icon.",
+  importTabIds: "Tab IDs must be unique.",
+  importUnsupportedPage: "An imported tab has an unsupported page.",
+  importLabel: "Invalid tab label.",
+  importContainer: "Invalid container assignment.",
+  importBooleans: "Active, pinned and folded must be booleans.",
+  importPinnedOrder: "Pinned tabs must precede other tabs.",
+  importActive: "An imported context needs exactly one selected tab.",
+  importMissingParent: "An imported tab refers to a missing parent.",
+  importCycle: "The imported tree contains a cycle.",
+  importContainerAmbiguous: "Several destination containers match \"$1\".",
+  importContainerMissing: "Create the missing \"$1\" container or use --create-containers.",
+});
+
+// Fills a template's $1, $2 … with params.
+function formatErrorMessage(code, params = []) {
+  return ERROR_MESSAGES[code].replace(/\$([1-9])/g, (_, index) => params[index - 1] ?? "");
+}
+
+// An Error with the English message plus a stable code and string params.
+function contextTreeError(code, ...params) {
+  if (!Object.hasOwn(ERROR_MESSAGES, code)) throw new Error(`Unknown error code: ${code}`);
+  const values = params.map(String);
+  return Object.assign(new Error(formatErrorMessage(code, values)), {code, params: values});
+}
+
+function invariant(condition, code, ...params) {
+  if (!condition) throw contextTreeError(code, ...params);
+}
+
+// A failed reply for Context Tree's own pages. The local socket omits code and params.
+function errorReply(error) {
+  return {ok: false, error: error.message,
+    ...(typeof error.code === "string" && Object.hasOwn(ERROR_MESSAGES, error.code) && {code: error.code, params: error.params ?? []})};
+}

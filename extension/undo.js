@@ -43,7 +43,7 @@ function restoredTree(undo, current) {
 
 async function undoClosedBranch() {
   const undo = (await browser.storage.local.get(BRANCH_UNDO_KEY))[BRANCH_UNDO_KEY];
-  invariant(undo, "No closed branch to restore.");
+  invariant(undo, "noClosedBranch");
   const windows = await openWindows();
   const live = windows.find(win => undo.contextId ? win.contextId === undo.contextId : win.id === undo.windowId);
   const items = await contexts();

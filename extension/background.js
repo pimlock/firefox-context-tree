@@ -445,8 +445,9 @@ async function paletteTabs(windowId, all, recent, includeNotes, includeUnnamed =
   const groups = await Promise.all(sources.map(async ({id, contextId}) => {
     const context = items[contextId];
     const tabs = id === null ? context.tabs : await windowTree(id, true);
-    return tabs.map(({id: tabId, title, url, active, lastUsedAt, note, openedAt, discarded}) => ({
-      tabId, title, url, active, lastUsedAt, openedAt, discarded: id !== null && discarded,
+    return tabs.map(({id: tabId, parentId, title, url, active, pinned, lastUsedAt, note, openedAt, discarded}) => ({
+      tabId, parentId: parentId ?? null, title, url, active, pinned: pinned === true, lastUsedAt, openedAt,
+      discarded: id !== null && discarded,
       windowId: id, contextId, contextName: context?.name ?? (id === windowId ? "Current window" : "Unnamed window"),
       ...(includeNotes ? {note: note ?? ""} : {}),
     }));
@@ -548,6 +549,13 @@ async function dispatch({v, method, params = {}} = {}) {
         windowId: windows.find(win => win.contextId === context.id)?.id ?? null,
         lastUsedAt: usage[context.id] ?? tabs.reduce((latest, tab) => Math.max(latest, tab.lastUsedAt ?? 0), 0),
       }));
+    }
+    case "context.rename": {
+      const items = await contexts();
+      const context = contextById(items, params.contextId);
+      const {name} = namedContext(items, {contextId: context.id}, params.name);
+      await save(items, {...context, name});
+      return {id: context.id, name};
     }
     case "context.import":
       return await importContext(params);
@@ -790,7 +798,7 @@ browser.windows.onFocusChanged.addListener(windowId => recordTabUse(windowId));
 browser.commands.onCommand.addListener((command, tab) => {
   if (command !== "open-command-palette" || tab?.windowId === undefined) return;
   const windowId = tab.windowId;
-  const request = Date.now();
+  const request = {scope: "commands", at: Date.now()};
   paletteRequests.set(windowId, request);
   browser.browserAction.openPopup({windowId}).catch(() => {
     if (paletteRequests.get(windowId) === request) paletteRequests.delete(windowId);
@@ -825,10 +833,19 @@ browser.runtime.onMessage.addListener((message, sender) => {
     }
     return reviewResult(() => reviewSettings(message));
   }
+  // The sidebar's palette button opens every scope at once.
+  if (message?.palette === "request-all") {
+    if (sender.id !== browser.runtime.id || sender.url?.split("#")[0] !== browser.runtime.getURL("sidebar.html")) {
+      return Promise.resolve(false);
+    }
+    paletteRequests.set(message.windowId, {scope: "all", at: Date.now()});
+    return Promise.resolve(true);
+  }
   if (message?.palette === "initial-mode") {
-    const timestamp = paletteRequests.get(message.windowId);
+    // The scope a shortcut or the sidebar asked for, or null for the toolbar button (contexts).
+    const pending = paletteRequests.get(message.windowId);
     paletteRequests.delete(message.windowId);
-    return Promise.resolve(Date.now() - timestamp < 4000);
+    return Promise.resolve(pending && Date.now() - pending.at < 4000 ? pending.scope : null);
   }
   if (message?.bridge === "connect") return connectBridge();
   if (message?.bridge === "status") return Promise.resolve({ok: true, connected: bridgeConnected});

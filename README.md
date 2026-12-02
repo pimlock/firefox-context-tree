@@ -9,8 +9,8 @@ Context Tree is signed by addons.mozilla.org as an unlisted (self-distributed) a
 1. Download the latest `.xpi` from [GitHub Releases](https://github.com/pimlock/firefox-context-tree/releases/latest).
 2. In Firefox, open `about:addons`, click the gear menu, choose **Install Add-on From File…**, and select the `.xpi`. Alternatively, drag the file onto a Firefox window.
 3. Open **Context Tree** from Firefox’s sidebar menu.
-4. Enter a name for the current window and click **Save**. Do the same for a second window.
-5. Click **Contexts** in the sidebar or use the **Contexts** icon in the Firefox toolbar. Type to filter contexts by name. Select an open context to focus its window. Select a saved context to show **Open separately** and **Save & replace**. **Save & replace** saves and closes your current named context while opening the selected one.
+4. Click the pencil beside **Unnamed window** at the top of the sidebar, enter a name, and press Enter. Do the same for a second window.
+5. Use the **Contexts** icon in the Firefox toolbar or press **Command+Shift+.**. Type to filter contexts by name. Press Enter on an open context to focus its window, or on a saved context to open it in a new window. **Command+Enter** (**Ctrl+Enter** elsewhere) on a saved context chooses **Save & replace**, which saves and closes your current named context while opening the selected one.
 
 To try local changes alongside a signed installation, see [Test in a temporary Firefox profile](#test-in-a-temporary-firefox-profile). The add-on ID is `context-tree@pimlock.github.io`, and its storage belongs to the Firefox profile.
 
@@ -56,17 +56,21 @@ To sign by hand instead, check out the tag, run `node scripts/release.js stamp v
 
 Every signed build must keep `browser_specific_settings.gecko.update_url` in the manifest. A build without it stops receiving updates. `tests/test_release.js` checks it.
 
-**Save** saves the tabs under the name you entered and leaves the window open. Edit the name and save again to rename the context. **Save and close** saves the name and tabs, then parks the window. Reopen it from the **Contexts** panel. If Firefox cannot reopen a page, Context Tree saves the other tabs and shows a warning. **Save and close** and **Save & replace** leave skipped tabs open in the source window. If every tab is unsupported, Context Tree keeps the previous saved copy.
+The top of the sidebar shows the window's context name. Click the pencil, or double-click the name, to edit it. Press Enter to save the tabs under that name and leave the window open, or Esc to cancel. Save a new name to rename the context. The command palette's **Name this window** or **Rename this context** command does the same. The box icon beside the name, **Save and close**, saves the name and tabs, then parks the window. Reopen it from the **Contexts** panel. If Firefox cannot reopen a page, Context Tree saves the other tabs and shows a warning. **Save and close** and **Save & replace** leave skipped tabs open in the source window. If every tab is unsupported, Context Tree keeps the previous saved copy.
 
-Press **Command+Shift+.** on macOS or **Ctrl+Shift+.** elsewhere to open Contexts. Press **Command+Shift+P** on macOS or **Ctrl+Shift+,** elsewhere to open the command palette. You can also click **Commands** in the Contexts panel. If Firefox still uses **Command+Shift+P** for a private window, assign another key in **Settings**.
+Press **Command+Shift+.** on macOS or **Ctrl+Shift+.** elsewhere to open Contexts. Press **Command+Shift+P** on macOS or **Ctrl+Shift+,** elsewhere to open the command palette. You can also click the command palette icon beside the sidebar search, which opens the palette on **All**. Press **/** while the sidebar has focus to search its tabs. If Firefox still uses **Command+Shift+P** for a private window, assign another key in **Settings**.
 
-The command palette can move tabs, close tabs, or copy their links as Markdown. These commands use the sidebar selection in the current window. With no selection, they use the active tab. Choose **Include descendants** when moving a whole branch. Closing a collapsed tab also closes its descendants. Search finds open tabs across windows by title, URL, context name, or note. Open results appear in order of recent use. Matching tabs show a note preview. Commands you choose most often rise to the top. The context picker shows the current window first, followed by recently used contexts. Click **×** beside an open context and confirm **Save and close** to keep its tabs for later. Firefox leaves unsupported pages open. To permanently remove a saved context, select it and choose **Delete permanently…**. The confirmation shows how many saved tabs will be removed.
+The palette searches contexts, tabs, and commands in one place. The tabs along the top choose what it searches: **All**, **Contexts**, **Commands**, or **Tabs**. Type **@**, **>**, or **#** in an empty search field to jump to Contexts, Commands, or Tabs, press **Tab** or **Shift+Tab** to move between them, and press **Backspace** in an empty field to return to All. **All** shows a few results of each kind. Press **Tab** there to see every result of the highlighted kind. The pane on the right previews the highlighted result: a context's branches with their sizes, a tab's place in its tree and its note, or the tabs a command will affect.
+
+Press **→** on a context or tab, with the cursor at the end of your query, to see everything you can do with it. Tabs offer **Go to tab**, **Move to…**, **Copy as Markdown**, notes, pinning, **Duplicate tab**, **Unload tab**, **Close branch**, and **Close tab**. Contexts offer switching or opening, **Save & replace**, moving the current tab or sidebar selection into them, **Rename**, **Copy all tabs as Markdown**, and **Save and close** or **Delete permanently…**. Press **←** or **Esc** to step back. Esc returns to the previous list with your query intact.
+
+The palette's tab commands move tabs, close tabs, or copy their links as Markdown. They use the sidebar selection in the current window. With no selection, they use the active tab. Moving shows the destinations with a preview. Press **Alt+D** or check **Include descendants** to move whole branches. Closing a collapsed tab also closes its descendants. Tab search finds open tabs across windows by title, URL, context name, or note. Open results appear in order of recent use. Commands you choose most often rise to the top. Contexts list the current window first, followed by open and then saved contexts by recent use. Click **×** beside an open context, or press **Shift+Delete** (**Shift+Backspace** on a Mac keyboard), and confirm **Save and close** to keep its tabs for later. Firefox leaves unsupported pages open. To permanently remove a saved context, press **Shift+Delete** on it or choose **Delete permanently…** from its actions. The confirmation shows how many saved tabs will be removed.
 
 Click the close button beside a tab result to close that tab while keeping the search open. For saved contexts, this removes the saved tab without opening the context. Closing a parent keeps its children and attaches them to the nearest remaining ancestor. Removing a saved tab has no undo.
 
-Use the toggles below the search field to include **Bookmarks**, **Closed contexts**, or **Recently closed tabs**. Each toggle starts off and remembers your choice. You can turn on any combination without clearing your query. Selecting a saved tab reopens its context and focuses the tab. Selecting a recently closed result restores the tab and its navigation history. Firefox supplies up to 50 recently closed tabs.
+Use the toggles at the bottom of the palette, in **All** and **Tabs**, to include **Bookmarks**, **Closed contexts**, or **Recently closed tabs**. Each toggle starts off and remembers your choice. You can turn on any combination without clearing your query. Selecting a saved tab reopens its context and focuses the tab. Selecting a recently closed result restores the tab and its navigation history. Firefox supplies up to 50 recently closed tabs.
 
-The default shortcuts in **Search tabs** are **Ctrl+B** for bookmarks, **Ctrl+Shift+1** for closed contexts, and **Ctrl+Shift+2** for recently closed tabs. Use the Control key on macOS too. Change or clear any of them under **Settings → General → Search → Toggle shortcuts**. Firefox asks for permission when you first enable bookmarks. Bookmark search matches titles, URLs, and folders. Selecting a bookmark opens it in a new tab in the current window.
+The default toggle shortcuts are **Ctrl+B** for bookmarks, **Ctrl+Shift+1** for closed contexts, and **Ctrl+Shift+2** for recently closed tabs. Use the Control key on macOS too. Change or clear any of them under **Settings → General → Search → Toggle shortcuts**. Firefox asks for permission when you first enable bookmarks. Bookmark search matches titles, URLs, and folders. Selecting a bookmark opens it in a new tab in the current window.
 
 **Undo close branch** restores the latest branch with reopenable pages closed through Context Tree to its original context and position. It recreates tabs from their saved URLs and tree metadata. Firefox navigation history and drafts are outside that restore.
 
@@ -74,7 +78,7 @@ Right-click a tab and choose **Add note** or **Edit note**. For the active tab, 
 
 Open **Settings → General** to see both shortcuts. Use **Edit in Firefox** to change or remove them.
 
-Links opened in new tabs appear under their opener when Firefox exposes that relationship. Use the branch arrow to fold the tree. Right-click a row to move the tab or its branch to another named context. Use **Select** to move, close, or copy several tabs. Click a tab, then Shift-click another to select both and every visible tab between them. Shift-click again to adjust the range. Outside selection mode, Shift-click starts a range from the active tab. By default, Context Tree moves tabs in the background. Enable **Settings → General → Moving tabs → Switch to the destination after moving tabs** to follow them. If the active tab moves, Firefox shows it. Otherwise, Firefox shows the first selected tab. Drag a tab to the top or bottom edge of another row to place it before or after that branch. Drop in the middle to make it a child. Its children move with it. Closing a collapsed branch closes its parent and all descendants. Right-click any parent and choose **Close branch** to close the entire branch. The sidebar can also save, close and reopen a named context while Firefox is running.
+Links opened in new tabs appear under their opener when Firefox exposes that relationship. Use the branch arrow to fold the tree. Right-click a row to move the tab or its branch to another named context. Click the selection icon beside the search field, or choose **Select tabs in the sidebar** in the command palette, to move, close, or copy several tabs. Click a tab, then Shift-click another to select both and every visible tab between them. Shift-click again to adjust the range. Outside selection mode, Shift-click starts a range from the active tab. By default, Context Tree moves tabs in the background. Enable **Settings → General → Moving tabs → Switch to the destination after moving tabs** to follow them. If the active tab moves, Firefox shows it. Otherwise, Firefox shows the first selected tab. Drag a tab to the top or bottom edge of another row to place it before or after that branch. Drop in the middle to make it a child. Its children move with it. Closing a collapsed branch closes its parent and all descendants. Right-click any parent and choose **Close branch** to close the entire branch. The sidebar can also save, close and reopen a named context while Firefox is running.
 
 Right-click and choose **Unload tab** to free page memory while keeping the tab in its branch. Select multiple rows to unload them together. Unloaded tabs have a crescent marker and load when you select them. Firefox keeps the active tab loaded.
 
@@ -104,7 +108,7 @@ The tab tree is a single stop in the Tab order. Press **Down** in the sidebar se
 
 **Alt+Shift** moves follow the same rules as dragging: pinned tabs stay before unpinned tabs.
 
-In **Contexts** and the command palette, use **Up**, **Down**, **Page Up**, and **Page Down** to move through results and **Enter** to choose one. Press **Shift+Delete** to close the highlighted tab or open context, the same as its **×** button. Long result lists load more rows as you scroll or move down.
+In the palette, use **Up**, **Down**, **Page Up**, and **Page Down** to move through results and **Enter** to choose one. Press **Shift+Delete**, or **Shift+Backspace**, to close the highlighted tab or open context, the same as its **×** button. Long result lists load more rows as you scroll or move down.
 
 ## Import one Sidebery window
 
@@ -271,13 +275,14 @@ These methods are available to Context Tree's own Firefox pages.
 | `context.get` | `contextId` |
 | `context.import` | `name`, `tabs`, optional `containers` and `createContainers` |
 | `context.bind` | `windowId`, `name` |
+| `context.rename` | `contextId`, `name`. Renames an open or saved context without changing its tabs. |
 | `context.save`, `tree.get` | `windowId` |
 | `context.save-preview` | `windowId`. Returns a warning if the save would skip tabs. |
 | `context.delete` | `contextId` and `expectedTabs` (saved tab count). The context must be closed. |
 | `context.park` | `windowId`, optional `name` to name or rename the context |
 | `context.open` | `contextId` |
 | `context.switch` | Destination `contextId`, optional source `windowId`. Defaults to the last focused Firefox window. |
-| `palette.tabs` | `windowId`, optional `all`, `recent`, `includeNotes`, and `includeUnnamed` |
+| `palette.tabs` | `windowId`, optional `all`, `recent`, `includeNotes`, and `includeUnnamed`. Each tab includes its `parentId` and `pinned` state. |
 | `tab.closed.list` | None |
 | `tab.closed.restore` | `sessionId` from `tab.closed.list` |
 | `branch.undo` | None |
@@ -336,11 +341,12 @@ If you already have a separate test profile, you can load the extension from Fir
 
 In the test window, open **Context Tree** from Firefox's sidebar menu if it is closed. Use these checks for changes to the sidebar and palette.
 
-1. Save a context name. Check that the sidebar header shows it.
+1. Click the pencil at the top of the sidebar and save a context name. Check that the sidebar and Firefox's sidebar header show it. Rename it, then press Esc while editing to confirm the old name stays. Click a tab row and press **/** to check that search gets focus.
 2. Open enough tabs to make the list scroll. Right-click a tab and choose **Pin tab**. Scroll down and check that its shortcut stays below the header. Right-click the shortcut and choose **Unpin tab**.
 3. Visit two pages in the same tab. Right-click its sidebar row and choose **Duplicate tab**. Use **Back** in the copy to verify its history.
 4. Click **+ New tab** after the last row. Check that it opens and selects a new tab in the test window.
-5. Open **Contexts**, then **Commands**. Try **New tab**, **Duplicate tab**, **Pin tab**, and **Unpin tab**. Test the tab commands with a sidebar selection and again with the active tab alone.
+5. Open the palette with **Command+Shift+P**. Try **New tab**, **Duplicate tab**, **Pin tab**, **Unpin tab**, **Rename this context**, and **Select tabs in the sidebar**. Test the tab commands with a sidebar selection and again with the active tab alone.
+6. In the palette, type **#** and a query, press **→** on a tab, then try **Move to…** and step back with **Esc**. Type **@**, press **→** on another context, and rename it.
 
 ### Automated checks
 

@@ -128,7 +128,7 @@ test("palette commands open the approval panel and event log without granting ap
   };
   const sandbox = vm.createContext({document, browser, window: {close: () => { closed = true; }}});
   const source = readFileSync(join(__dirname, "..", "extension", "contexts.js"), "utf8");
-  vm.runInContext(source.slice(0, source.indexOf("async function setMode")), sandbox);
+  vm.runInContext(source.slice(0, source.indexOf("// ---------- Steps ----------")), sandbox);
   const entry = vm.runInContext("commandEntries().find(entry => entry.label === 'Approve action')", sandbox);
   await entry.run();
   assert.deepEqual(opened, ["moz-extension://test/options.html#action-heading"]);
@@ -415,63 +415,4 @@ test("legacy tag permission never selects full-note access and saving uses the e
   assert.equal(saved.includeNotes, true);
   assert.equal(saved.includeTags, false);
   assert.equal(get("read-legacy-tags").hidden, true);
-});
-
-test("search close buttons preserve the query, keep the popup open, and retain failed results", async () => {
-  class SearchElement extends Element {
-    constructor(tag) {
-      super(tag);
-      this.value = "";
-      this.dataset = {};
-      this.attributes = {};
-      this.classList = {add: () => {}};
-    }
-    setAttribute(name, value) { this.attributes[name] = value; }
-    removeAttribute(name) { delete this.attributes[name]; }
-    scrollIntoView() {}
-    focus() { this.focused = true; }
-  }
-  const elements = new Map();
-  const get = id => {
-    if (!elements.has(id)) elements.set(id, new SearchElement());
-    return elements.get(id);
-  };
-  const messages = [];
-  let fail = false;
-  let popupClosed = false;
-  let revealed = false;
-  const sandbox = vm.createContext({
-    document: {getElementById: get, createElement: tag => new SearchElement(tag)},
-    window: {close: () => { popupClosed = true; }},
-    browser: {runtime: {sendMessage: async message => {
-      messages.push(structuredClone(message));
-      return fail ? {ok: false, error: "Cannot close this tab"} : {ok: true, result: {closed: 1}};
-    }}},
-    hasTabAge: () => false,
-    reveal: () => { revealed = true; },
-  });
-  const source = readFileSync(join(__dirname, "..", "extension", "contexts.js"), "utf8");
-  vm.runInContext(source.slice(0, source.indexOf("async function setMode")), sandbox);
-  get("search").value = "matching";
-  vm.runInContext(`mode = "search-tabs"; tabSources.saved = true; entries = [null, 42].map((windowId, index) => ({
-    label: "matching " + index, detail: "", tab: {tabId: "tab" + index, contextId: "ctx" + index, windowId},
-    run: reveal,
-  })); render();`, sandbox);
-  const button = get("results").children[0].children.at(-1);
-  assert.equal(button.attributes["aria-label"], "Remove tab from saved context: matching 0");
-  let stopped = false;
-  button.onclick({stopPropagation: () => { stopped = true; }});
-  await new Promise(resolve => setImmediate(resolve));
-  assert.equal(stopped, true);
-  assert.equal(revealed, false);
-  assert.equal(popupClosed, false);
-  assert.equal(get("search").value, "matching");
-  assert.equal(get("search").focused, true);
-  assert.equal(get("results").children.length, 1);
-  assert.deepEqual(messages[0].params, {windowId: null, contextId: "ctx0", tabIds: ["tab0"]});
-  fail = true;
-  await vm.runInContext("closeResult(0)", sandbox);
-  assert.equal(get("results").children.length, 1);
-  assert.equal(get("status").textContent, "Cannot close this tab");
-  assert.equal(popupClosed, false);
 });

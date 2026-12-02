@@ -6,6 +6,7 @@ let refreshTimer;
 let viewRevision = 0;
 let savedContextName;
 let savingContext = false;
+let renaming = false;
 
 async function call(method, params = {}) {
   const reply = await browser.runtime.sendMessage({v: 1, method, params: {windowId, ...params}});
@@ -62,8 +63,14 @@ function setSelectionMode(on) {
   }
   $("select-mode").setAttribute("aria-pressed", String(on));
   $("tree").setAttribute("aria-multiselectable", String(on));
-  $("select-mode").textContent = on ? "Done" : "Select";
+  $("select-mode").title = on ? "Stop selecting tabs" : "Select tabs";
   $("selection-actions").hidden = !on;
+}
+
+// Also called by the command palette through browser.extension.getViews().
+function toggleSelectionMode() {
+  setSelectionMode(!selectionMode);
+  renderTree(lastTree);
 }
 
 function selectionChanged() {
@@ -304,10 +311,7 @@ document.addEventListener("scroll", event => {
   if (!$("tab-menu").contains(event.target)) closeTabMenu();
 }, true);
 
-$("select-mode").onclick = () => {
-  setSelectionMode(!selectionMode);
-  renderTree(lastTree);
-};
+$("select-mode").onclick = toggleSelectionMode;
 $("select-visible").onclick = () => {
   rangeAdditions.clear();
   const allVisible = visibleTabs.every(id => selection.has(id));
@@ -924,11 +928,11 @@ async function render() {
   if (revision !== viewRevision) return;
   const current = contexts.find(context => context.windowId === windowId);
   moveTargets = contexts.filter(context => context.id !== current?.id);
-  const name = $("name");
   const contextName = current?.name ?? "";
-  if (name.value === (savedContextName ?? "")) name.value = contextName;
   if (savedContextName !== contextName) {
     savedContextName = contextName;
+    if (!renaming) $("name").value = contextName;
+    showContextName();
     browser.sidebarAction.setTitle({windowId, title: contextName || null}).catch(error => {
       console.error("Context Tree: could not update the sidebar title", error);
     });
@@ -953,32 +957,75 @@ function scheduleRender() {
 }
 
 function updateSaveButtons() {
-  const disabled = windowId === undefined || savingContext || !$("name").value.trim();
-  $("save").disabled = $("park").disabled = disabled;
+  const unavailable = windowId === undefined || savingContext;
+  $("save").disabled = unavailable || !$("name").value.trim();
+  $("park").disabled = unavailable || !savedContextName;
+  $("rename").disabled = unavailable;
 }
 
-$("name").oninput = updateSaveButtons;
-$("name-form").onsubmit = async event => {
-  event.preventDefault();
-  const field = $("name");
-  const draft = field.value;
-  const name = draft.trim();
+function showContextName() {
+  const heading = $("context-name");
+  heading.textContent = savedContextName || "Unnamed window";
+  heading.title = savedContextName ?? "";
+  heading.classList.toggle("unnamed", !savedContextName);
+  const label = savedContextName ? "Rename context" : "Name this window";
+  $("rename").title = label;
+  $("rename").setAttribute("aria-label", label);
+  updateSaveButtons();
+}
+
+// Switches the header between the context name and its edit field.
+// Also called by the command palette through browser.extension.getViews().
+function setRenaming(on) {
+  if (on && (windowId === undefined || savingContext)) return;
+  const hadFocus = $("name-form").contains(document.activeElement);
+  renaming = on;
+  $("context-view").hidden = on;
+  $("name-form").hidden = !on;
+  $("name").value = savedContextName ?? "";
+  updateSaveButtons();
+  if (on) {
+    $("name").focus();
+    $("name").select();
+  } else if (hadFocus) {
+    $("rename").focus();
+  }
+}
+
+async function saveContext(closing) {
+  const name = closing ? savedContextName : $("name").value.trim();
   if (!name || savingContext) return;
-  const closing = event.submitter?.id === "park";
   if (closing && !window.confirm("Save this tree and close its window? Save in-page drafts first.")) return;
   savingContext = true;
   $("save-warning").textContent = "";
   updateSaveButtons();
+  let saved = false;
   await action(async () => {
-    const {saved, warning} = await call(closing ? "context.park" : "context.bind", {name});
-    if (saved && field.value === draft) field.value = closing && warning ? "" : name;
+    const result = await call(closing ? "context.park" : "context.bind", {name});
+    saved = result.saved;
     const message = saved ? `Saved ${name}.` : "";
-    if (warning) $("save-warning").textContent = [message, warning].filter(Boolean).join(" ");
+    if (result.warning) $("save-warning").textContent = [message, result.warning].filter(Boolean).join(" ");
     else $("status").textContent = message;
   });
   savingContext = false;
+  if (saved && renaming) setRenaming(false);
   updateSaveButtons();
+}
+
+$("name").oninput = updateSaveButtons;
+$("name-form").onsubmit = event => {
+  event.preventDefault();
+  void saveContext(false);
 };
+$("name-form").onkeydown = event => {
+  if (event.key !== "Escape" || event.isComposing) return;
+  event.preventDefault();
+  setRenaming(false);
+};
+$("cancel-rename").onclick = () => setRenaming(false);
+$("rename").onclick = () => setRenaming(true);
+$("context-name").ondblclick = () => setRenaming(true);
+$("park").onclick = () => void saveContext(true);
 $("filter").oninput = () => {
   $("clear-filter").hidden = !$("filter").value;
   collapsedSearchNotes.clear();
@@ -995,7 +1042,19 @@ $("clear-filter").onclick = () => {
   $("filter").focus();
 };
 $("clear-filter").hidden = !$("filter").value;
-$("open-contexts").onclick = () => {
+// "/" focuses the search field unless the user is typing or a dialog or menu is open.
+window.addEventListener("keydown", event => {
+  if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
+  if (event.target?.closest?.("input, textarea, select, [contenteditable], [role='menu']")) return;
+  if (document.querySelector("dialog[open]")) return;
+  event.preventDefault();
+  event.stopPropagation();
+  $("filter").focus();
+  $("filter").select();
+}, true);
+$("open-commands").onclick = () => {
+  // Ask the background to open the palette on every scope. openPopup must run in this click handler.
+  void browser.runtime.sendMessage({palette: "request-all", windowId}).catch(() => {});
   browser.browserAction.openPopup({windowId}).catch(error => {
     $("status").textContent = error.message;
   });

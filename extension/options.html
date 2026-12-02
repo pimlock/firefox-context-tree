@@ -95,6 +95,19 @@
         <h2 id="security-heading">Security</h2>
         <p class="description">Reading tab information and changing tabs are separate permissions. Configure each below.</p>
       </div>
+      <section aria-labelledby="bridge-heading">
+        <div class="section-heading">
+          <div>
+            <h3 id="bridge-heading">Local connection</h3>
+            <p class="description">Lets the CLI, agents, and Alfred reach Context Tree. Each still needs its own access. Firefox connects automatically on startup.</p>
+          </div>
+          <span id="bridge-badge" class="badge badge-neutral">Checking</span>
+        </div>
+        <div class="actions">
+          <button id="bridge-connect" type="button">Connect local clients</button>
+        </div>
+        <p id="bridge-status" role="status"></p>
+      </section>
       <section aria-labelledby="review-heading">
         <div class="section-heading">
           <div>
@@ -110,7 +123,7 @@
         <details class="access-details">
           <summary>Which tabs and addresses are included?</summary>
           <p>Only open web tabs in approved named contexts are included. Saved contexts and private windows are excluded.</p>
-          <p>Web addresses exclude query strings, fragments, and embedded credentials. Read-only access cannot change tabs.</p>
+          <p>Web addresses exclude query strings, fragments, and embedded credentials. Read-only access cannot change tabs, but it can bring an included tab to the front.</p>
         </details>
         <p id="review-state" class="status-panel" role="status"></p>
         <div id="read-pair-help" class="connection-help"><strong>Connect a CLI tool</strong><p>Run this command from the Context Tree repository. Then compare the code here before approving.</p><code>uv run bridge/bridge.py pair-review</code></div>

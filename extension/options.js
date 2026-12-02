@@ -38,6 +38,35 @@ async function run(callback) {
 
 $("edit").onclick = () => run(() => browser.commands.openShortcutSettings());
 
+function showBridge(connected) {
+  $("bridge-badge").textContent = connected ? "Connected" : "Not connected";
+  $("bridge-badge").className = `badge ${connected ? "badge-success" : "badge-neutral"}`;
+  $("bridge-connect").textContent = connected ? "Reconnect local clients" : "Connect local clients";
+}
+
+async function refreshBridge() {
+  const {connected} = await browser.runtime.sendMessage({bridge: "status"});
+  showBridge(connected);
+}
+
+$("bridge-connect").onclick = async () => {
+  const button = $("bridge-connect");
+  if (button.disabled) return;
+  button.disabled = true;
+  $("bridge-status").textContent = "Connecting…";
+  try {
+    const result = await browser.runtime.sendMessage({bridge: "connect"});
+    if (!result.ok) throw new Error(result.error);
+    $("bridge-status").textContent = "Local clients connected.";
+  } catch (error) {
+    $("bridge-status").textContent = error.message;
+  } finally {
+    button.disabled = false;
+    await refreshBridge().catch(() => {});
+  }
+};
+void refreshBridge().catch(() => showBridge(false));
+
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) run(refreshShortcut);
 });

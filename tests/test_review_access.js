@@ -99,3 +99,20 @@ test("the socket rejects internal API methods and other protocol versions", asyn
   const reply = JSON.parse(JSON.stringify(await h.call("reviewRequest", {v: 1, method: "review.tabs", token})));
   assert.match(reply.error, /requires the paired review protocol/);
 });
+
+test("review.focus activates an included web tab and nothing outside the grant", async () => {
+  const h = setup({grant: {}, tabs: [
+    tab("w", null, {active: true}),
+    tab("other", null, {url: "https://example.com/other"}),
+    tab("ext", null, {url: "moz-extension://abc/page.html"}),
+  ]});
+  const focus = fields => h.socket("review.focus", {token, contextId: "work", ...fields});
+  assert.equal((await focus({tabId: "other"})).ok, true);
+  const tabs = await h.firefox.browser.tabs.query({active: true});
+  assert.equal(tabs[0].url, "https://example.com/other");
+  assert.match((await focus({tabId: "ext"})).error, /no longer open/, "non-web tabs are not visible to read-only clients");
+  assert.match((await focus({tabId: "missing"})).error, /no longer open/);
+  assert.match((await h.socket("review.focus", {token, contextId: "home", tabId: "w"})).error, /not approved/);
+  assert.match((await h.socket("review.focus", {token: "e".repeat(64), contextId: "work", tabId: "w"})).error,
+    /not approved/);
+});

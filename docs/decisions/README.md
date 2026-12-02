@@ -40,7 +40,7 @@ The agents worked in separate worktrees, and the orchestrator merged their branc
 
 - Approval-state unification in `action-access.js`: the approved state is written in 5 places. The architecture stream deferred it because the change is security-critical.
 - Behaviour to confirm (testing): moving every tab out of a named window through the sidebar saves an `about:blank` placeholder into the context. The action API saves the context as empty instead.
-- `bridge.request_api` always returns the read-only error, so the importer cannot send directly to Firefox and the Alfred workflow is a no-op. Decide whether to remove them or wire them up (python-tooling, security D-items).
+- `bridge.request_api` always returns the read-only error, so the importer cannot send directly to Firefox. Decide whether to remove it or wire it up (python-tooling, security D-items). The Alfred workflow now uses the read-only pairing (`review.tabs`) and offers search only.
 - The README examples put AMO secrets on the command line, which leaves them in shell history (security, deferred).
 - UI changes are verified only in simulated pages. Check screen-reader output, Shift+F10 and the Menu key, forced colours, and drag-and-drop with 500+ tabs in real Firefox.
 - The CI workflow has never run. Push the branch to check that the action versions resolve.

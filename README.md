@@ -115,7 +115,7 @@ Use `--output /path/to/import.json` to convert without opening or changing Firef
 ## Pair a read-only client on macOS
 
 1. Run `uv run bridge/bridge.py install` to update the native messaging host.
-2. Reload Context Tree in Firefox. Click **Connect CLI** in the sidebar if the host is disconnected.
+2. Reload Context Tree in Firefox. If the host is disconnected, click **Connect local clients** in **Context Tree Settings → Security → Local connection**, or run **Connect local clients** from the command palette.
 3. Run `uv run bridge/bridge.py pair-review`. Compare the displayed code in **Context Tree Settings → Security → Read-only access**.
 4. Select the named contexts and click **Approve read-only access**. Optionally enable **Allow reading tab notes** to share complete note text.
 5. Run `uv run bridge/bridge.py review` to read the open tabs in the approved contexts.
@@ -124,7 +124,7 @@ Use **Save access** to edit the scope or **Revoke access** to invalidate the cre
 
 Select **Allow all contexts** to include all current and future named contexts. This hides the individual context choices. Clear it to choose specific contexts, using **Select all** or **Deselect all** as needed. **Select all** selects the current list only. Existing grants keep their selected contexts until you save a different scope. Both modes read open tabs only.
 
-Read-only access returns context names, stable IDs, tab titles, sanitized HTTP and HTTPS URLs, and parent relationships for open web tabs in approved named contexts. It omits URL credentials, query strings, and fragments. Saved contexts and private windows are excluded. Page contents, cookies, passwords, and browsing history are not exposed. Its credential cannot approve or execute changes. The socket rejects unrestricted API calls, even if a caller bypasses the CLI. The host requires the matching Firefox protocol before it starts listening.
+Read-only access returns context names, stable IDs, tab titles, sanitized HTTP and HTTPS URLs, and parent relationships for open web tabs in approved named contexts. It omits URL credentials, query strings, and fragments. Saved contexts and private windows are excluded. Page contents, cookies, passwords, and browsing history are not exposed. The same credential can bring one of those tabs to the front with `{"v":2,"method":"review.focus","token":"…","contextId":"…","tabId":"…"}`. This changes only which tab and window are active. The credential cannot approve or execute changes. The socket rejects unrestricted API calls, even if a caller bypasses the CLI. The host requires the matching Firefox protocol before it starts listening.
 
 Full tab notes are excluded unless the user enables **Allow reading tab notes** in Firefox. With that permission, included tabs have a `note` field containing their complete note text. Notes may contain sensitive information. Clients cannot expand this permission through a request parameter. If an export is too large for native messaging, select fewer contexts or disable note access.
 
@@ -289,7 +289,17 @@ For an agent workflow, see the [manage-context-tree skill](.agents/skills/manage
 
 ## Alfred
 
-The previous Alfred workflow used unrestricted local access. The review socket rejects those requests. Use the Firefox sidebar and command palette for context actions and note search.
+The workflow in `alfred/` searches approved contexts and switches to their tabs using the read-only pairing. It never changes tabs.
+
+1. Install the host and pair it, as in [Pair a read-only client on macOS](#pair-a-read-only-client-on-macos): `uv run bridge/bridge.py pair-review`, then approve the code in **Context Tree Settings → Security → Read-only access**. Alfred uses the same `~/.context-tree/review.token` as other read-only clients, so it sees the same contexts, and notes only if that pairing allows them.
+2. Run `scripts/alfred.sh --open`. It builds `dist/Firefox-Contexts.alfredworkflow` and opens it, and Alfred offers to import it. The scripts need [uv](https://docs.astral.sh/uv/) in `~/.local/bin`, `/opt/homebrew/bin`, or `/usr/local/bin`. To update, rerun the script and choose to replace the existing workflow.
+
+| Keyword | Action |
+| --- | --- |
+| `bw` | List approved open contexts. Return or Tab lists a context's tabs. |
+| `bwt` | Search tab titles, URLs, context names, and allowed notes across approved contexts. |
+
+On a tab, Return switches to it in Firefox. If the tab has closed, Return opens its URL in a new tab instead; read-only URLs have no query string or fragment, so that page can differ from the original. Cmd+Return copies the URL. Saved (closed) contexts, unnamed windows, and non-web tabs don't appear. Switching or opening contexts isn't supported; use the sidebar or command palette.
 
 ## What a saved window contains
 

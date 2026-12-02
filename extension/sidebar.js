@@ -1000,12 +1000,6 @@ $("open-contexts").onclick = () => {
     $("status").textContent = error.message;
   });
 };
-$("bridge").onclick = () => action(async () => {
-  $("status").textContent = "Connecting CLI…";
-  const result = await browser.runtime.sendMessage({bridge: "connect"});
-  if (!result.ok) throw new Error(result.error);
-  $("status").textContent = "CLI connected.";
-});
 for (const event of [browser.tabs.onRemoved, browser.tabs.onAttached, browser.tabs.onDetached,
   browser.windows.onRemoved, browser.storage.onChanged]) {
   event.addListener(scheduleRender);

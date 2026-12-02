@@ -56,7 +56,7 @@ module = ["lz4", "lz4.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
-module = ["test_review_bridge", "test_native_host", "test_sidebery"]
+module = ["test_review_bridge", "test_native_host", "test_sidebery", "test_alfred"]
 # Tests exercise private internals through mocks; keep them checked but unannotated.
 disallow_untyped_defs = false
 disallow_incomplete_defs = false

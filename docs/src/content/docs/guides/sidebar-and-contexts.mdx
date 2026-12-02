@@ -1,0 +1,48 @@
+---
+title: Sidebar & Contexts
+description: Manage named windows, tab trees, multi-select, notes, pinning, and unloading in the sidebar.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+## Naming and parking contexts
+
+The top of the sidebar shows the current window's context name:
+
+- **Name or rename**: Click the pencil icon, double-click the name, or run **Name this window** / **Rename this context** from the command palette. Press **Enter** to save (leaving the window open) or **Esc** to cancel.
+- **Save and close**: Click the box icon beside the name to save the context's tabs and park (close) the window. Reopen it anytime from the **Contexts** panel.
+
+If Firefox cannot reopen a page, Context Tree saves the supported tabs, shows a warning, and leaves skipped tabs open in the source window. If every tab is unsupported, the previous saved copy is kept.
+
+## Tree tabs and drag-and-drop
+
+- Links opened in new tabs appear as children under their opener when Firefox exposes that relationship.
+- Click a branch arrow to fold or expand a subtree.
+- **Drag and drop**: Drag a tab to the top or bottom edge of another row to place it before or after that branch, or drop it in the middle to make it a child. Its children move with it.
+- **Closing branches**: Closing a collapsed tab closes the parent and all of its descendants. Right-click any parent and choose **Close branch** to close the entire branch even while expanded.
+
+### Undo close branch
+
+Run **Undo close branch** from the command palette to restore the latest branch with reopenable pages closed through Context Tree to its original context and position. It recreates tabs from their saved URLs and tree metadata (Firefox navigation history and in-page drafts are not restored).
+
+## Multi-select and moving tabs
+
+- Click the selection icon beside the sidebar search field, or choose **Select tabs in the sidebar** in the command palette, to select multiple tabs to move, close, unload, or copy.
+- Click a tab, then **Shift+click** another to select both and every visible tab between them. **Shift+click** again to adjust the range. Outside selection mode, **Shift+click** starts a range from the active tab.
+- Right-click any row (or selection) to move the tab or branch to another named context.
+
+By default, Context Tree moves tabs in the background. To follow moved tabs, enable **Settings → General → Moving tabs → Switch to the destination after moving tabs** (focusing the active tab if it moved, or the first selected tab otherwise).
+
+## Pinning, duplicating, and unloading
+
+Right-click a tab (or use the command palette) for common tab operations:
+
+- **Pin tab / Unpin tab**: Pinned shortcuts stay fixed below the sidebar controls while you scroll.
+- **Duplicate tab**: Creates a sibling copy that keeps the tab's navigation history, label, and note.
+- **Unload tab**: Frees page memory while keeping the tab in its branch. Select multiple rows to unload them together. Unloaded tabs show a crescent marker and reload when selected (Firefox keeps the active tab loaded).
+- **New tab**: Click **+ New tab** after the last row (or run **New tab** from the command palette) to open a new tab in the current window.
+
+## Tab notes and age
+
+- **Notes**: Right-click a tab and choose **Add note** or **Edit note**, or run **Add note to the current tab** in the command palette. Click a tab's note icon to toggle showing the note beneath its row. Save an empty note to clear it. Notes stay with tabs when moved or when a context is parked and reopened.
+- **Age**: The sidebar shows a tab's age when Context Tree recorded its opening. Hover over the row for the exact date and time. Moving, unloading, and reopening a saved context preserve the recorded time. Older tabs without a recorded opening time have no age badge.

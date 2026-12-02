@@ -18,7 +18,7 @@ Exit status 3 means Firefox or the Context Tree host is not connected; the user 
 
 ## One-time changes
 
-Read the action schema in the checkout's README before preparing a batch. The supported operations are `move`, `close`, `note`, and `reparent`. Context references accept exact names or stable IDs. Tab references use stable node IDs, not native Firefox tab IDs.
+Read the action schema in `docs/src/content/docs/integrations/actions.mdx` before preparing a batch. The supported operations are `move`, `close`, `note`, and `reparent`. Context references accept exact names or stable IDs. Tab references use stable node IDs, not native Firefox tab IDs.
 
 Write an exact JSON array to a local plan file. A complete context move can use names without reading its tabs first:
 

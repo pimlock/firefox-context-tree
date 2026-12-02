@@ -37,14 +37,24 @@ test("a release must be newer than every earlier release tag", () => {
   assert.doesNotThrow(() => release.checkNewer("0.1.0", []));
 });
 
-test("bumping rewrites only the manifest version and keeps its formatting", () => {
+test("main keeps the placeholder version and stamping rewrites only that line", () => {
   const text = readFileSync(join(ROOT, "extension", "manifest.json"), "utf8");
+  assert.equal(JSON.parse(text).version, release.PLACEHOLDER_VERSION);
   const updated = release.setManifestVersion(text, "9.8.7");
   assert.equal(JSON.parse(updated).version, "9.8.7");
   assert.equal(updated.split("\n").length, text.split("\n").length);
   const changed = updated.split("\n").filter((line, index) => line !== text.split("\n")[index]);
   assert.deepEqual(changed, ['  "version": "9.8.7",']);
   assert.throws(() => release.setManifestVersion(text, "9.8"), /Invalid/);
+});
+
+test("signing refuses the placeholder version, and every release job stamps it first", () => {
+  const sign = readFileSync(join(ROOT, "scripts", "sign.sh"), "utf8");
+  assert.match(sign, /= "0\.0\.0" \]; then/);
+  const workflow = readFileSync(join(ROOT, ".github", "workflows", "release.yml"), "utf8");
+  const stamp = workflow.indexOf('release.js stamp "$TAG"', workflow.indexOf("\n  sign:"));
+  assert.ok(stamp > 0 && stamp < workflow.indexOf("run: scripts/sign.sh"));
+  assert.ok(workflow.indexOf('release.js stamp "$TAG"') < workflow.indexOf("run: scripts/test.sh"));
 });
 
 test("updates.json gains the newest entry first and stays idempotent", () => {
@@ -112,7 +122,7 @@ test("the next version follows Conventional Commits since the last release", () 
   assert.throws(() => release.nextVersion("0.4.7", "huge"), /Unknown bump/);
 });
 
-test("the tag workflow runs only on main and dispatches the release with minimal permissions", () => {
+test("the tag workflow runs only on main, pushes only a tag, and dispatches the release with minimal permissions", () => {
   const workflow = readFileSync(join(ROOT, ".github", "workflows", "tag.yml"), "utf8");
   assert.match(workflow, /^ {2}workflow_dispatch:/m);
   assert.doesNotMatch(workflow, /^ {2}(push|schedule|pull_request)/m);
@@ -120,7 +130,11 @@ test("the tag workflow runs only on main and dispatches the release with minimal
   assert.match(workflow, /if: github\.ref == 'refs\/heads\/main'/);
   assert.match(workflow, /contents: write\n(\s+#.*\n)*\s+actions: write/);
   assert.doesNotMatch(workflow, /secrets\.|environment:/);
-  assert.match(workflow, /scripts\/release\.sh "\$BUMP" --push/);
-  assert.match(workflow, /gh workflow run release\.yml --ref "v\$version"/);
+  assert.match(workflow, /scripts\/release\.sh "\$version" --push/);
+  assert.match(workflow, /gh workflow run release\.yml --ref "v\$VERSION"/);
   for (const use of workflow.match(/uses: \S+/g)) assert.match(use, /@[0-9a-f]{40}$/, use);
+  const script = readFileSync(join(ROOT, "scripts", "release.sh"), "utf8");
+  assert.doesNotMatch(script, /git (commit|add)\b/);
+  const pushes = script.split("\n").filter(line => /^\s*git push/.test(line));
+  assert.deepEqual(pushes.map(line => line.trim()), ['git push origin "refs/tags/v$version"']);
 });

@@ -16,12 +16,14 @@ To try local changes alongside a signed installation, see [Test in a temporary F
 
 ### Release
 
-Releases are cut from a tag. The simplest way is **Actions → Tag release → Run workflow** on `main`. With the default `auto` bump, it picks the next version from the Conventional Commits since the last tag:
+Releases are cut from a tag, and the tag is the version. `extension/manifest.json` on `main` keeps the placeholder version `0.0.0`. The release workflow writes the tag's version into its own checkout before testing and signing, so a release never commits to `main`. To find the current release, look at the latest `v*` tag or GitHub Release.
+
+The simplest way is **Actions → Tag release → Run workflow** on `main`. With the default `auto` bump, it picks the next version from the Conventional Commits since the last tag:
 - A breaking change (`feat!:`, or `BREAKING CHANGE:` in the body) bumps the major version, or the minor version before 1.0.0.
 - `feat:` bumps the minor version.
 - Anything else bumps the patch version.
 
-You can also choose `patch`, `minor` or `major` yourself. The workflow runs `scripts/release.sh` and then starts the Release workflow for the new tag. A tag pushed with the workflow token doesn't trigger workflows by itself, so it dispatches the Release workflow explicitly.
+You can also choose `patch`, `minor` or `major` yourself. The workflow tags the head of `main` with `scripts/release.sh` and then starts the Release workflow for the new tag. A tag pushed with the workflow token doesn't trigger workflows by itself, so it dispatches the Release workflow explicitly.
 
 To release from your machine instead, run this on `main`:
 
@@ -29,19 +31,19 @@ To release from your machine instead, run this on `main`:
 scripts/release.sh X.Y.Z --push   # or auto, patch, minor, major
 ```
 
-The script requires a clean `main` that matches `origin/main`. It runs the JavaScript tests, sets `version` in `extension/manifest.json`, commits `chore: release X.Y.Z`, tags `vX.Y.Z`, and pushes both. Without `--push` it stops after tagging and prints the push command. Versions are plain `X.Y.Z` integers: Firefox doesn't accept suffixes such as `-beta`, and AMO refuses to sign a version twice, so each release must be newer than every earlier `v*` tag.
+The script requires `main` to match `origin/main`. It creates the annotated tag `vX.Y.Z` on that commit and pushes only the tag. Without `--push` it stops after tagging and prints the push command. Versions are plain `X.Y.Z` integers: Firefox doesn't accept suffixes such as `-beta`, and AMO refuses to sign a version twice, so each release must be newer than every earlier `v*` tag.
 
 The tag starts `.github/workflows/release.yml`:
 
-1. **Checks** confirm that the tag matches the manifest and is newer than earlier tags, then run `scripts/test.sh`.
-2. **Sign on AMO** runs `scripts/sign.sh` in the `release` environment, which holds `WEB_EXT_API_KEY` and `WEB_EXT_API_SECRET`. The job has read-only repository access, and the lint step inside `sign.sh` runs without the secrets.
+1. **Checks** confirm that the tag is newer than earlier tags, write its version into the manifest, then run `scripts/test.sh`.
+2. **Sign on AMO** writes the version into the manifest and runs `scripts/sign.sh` in the `release` environment, which holds `WEB_EXT_API_KEY` and `WEB_EXT_API_SECRET`. The job has read-only repository access, and the lint step inside `sign.sh` runs without the secrets.
 3. **Publish** has write access but no AMO secrets. It creates the GitHub Release with the signed `.xpi`, `SHA256SUMS` and generated notes, then prepends the version to `updates.json` on `gh-pages`. Installed copies pick up the update on Firefox’s next update check.
 
 To retry a failed run, open **Actions → Release → Run workflow** and choose the tag under **Use workflow from**. Publishing and the `updates.json` entry are safe to repeat. AMO refuses to sign a version it has already signed, so if signing failed after AMO accepted the upload, download the signed file from the AMO Developer Hub and attach it to the release by hand, or release the next version.
 
 One-time setup: create a `release` environment under **Settings → Environments**, limit its deployments to tags matching `v*`, optionally add yourself as a required reviewer, and add `WEB_EXT_API_KEY` and `WEB_EXT_API_SECRET` as environment secrets. Get the credentials at <https://addons.mozilla.org/developers/addon/api/key/>.
 
-To sign by hand instead, run `WEB_EXT_API_KEY=… WEB_EXT_API_SECRET=… scripts/sign.sh`. The signed `.xpi` is written to `dist/`. Add it to `updates.json` with `node scripts/release.js add-update updates.json X.Y.Z <release asset URL> <sha256>` on the `gh-pages` branch.
+To sign by hand instead, check out the tag, run `node scripts/release.js stamp vX.Y.Z`, then run `WEB_EXT_API_KEY=… WEB_EXT_API_SECRET=… scripts/sign.sh`. `sign.sh` refuses the placeholder `0.0.0`. The signed `.xpi` is written to `dist/`. Add it to `updates.json` with `node scripts/release.js add-update updates.json X.Y.Z <release asset URL> <sha256>` on the `gh-pages` branch.
 
 Every signed build must keep `browser_specific_settings.gecko.update_url` in the manifest. A build without it stops receiving updates. `tests/test_release.js` checks it.
 

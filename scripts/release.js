@@ -1,9 +1,11 @@
 #!/usr/bin/env node
-// Release helpers shared by scripts/release.sh and .github/workflows/release.yml.
-//   node scripts/release.js bump X.Y.Z               # write the version into extension/manifest.json
+// Release helpers shared by scripts/release.sh and the release workflows.
+// The git tag is the only source of the version. extension/manifest.json on main keeps the
+// placeholder 0.0.0; the release workflow writes the tag's version into its own checkout before signing.
 //   node scripts/release.js next-version [auto|patch|minor|major]
 //                                                    # print the next version; auto reads Conventional Commits
-//   node scripts/release.js verify-tag vX.Y.Z        # tag matches the manifest and is newer than every other tag
+//   node scripts/release.js verify-tag vX.Y.Z        # valid, and newer than every other release tag
+//   node scripts/release.js stamp vX.Y.Z             # write the tag's version into extension/manifest.json
 //   node scripts/release.js add-update FILE X.Y.Z URL SHA256
 //                                                    # prepend an entry to a Firefox updates.json
 // Releases use plain X.Y.Z. Firefox versions cannot carry pre-release suffixes such as -beta,
@@ -17,6 +19,7 @@ const {join} = require("node:path");
 const ROOT = join(__dirname, "..");
 const MANIFEST = join(ROOT, "extension", "manifest.json");
 const ADDON_ID = "context-tree@pimlock.github.io";
+const PLACEHOLDER_VERSION = "0.0.0";
 const VERSION_PATTERN = /^(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})$/;
 
 function parseVersion(version) {
@@ -135,35 +138,26 @@ function commitsSince(tag) {
 
 function resolveNext(bump) {
   if (bump !== "auto" && !BUMPS.includes(bump)) throw new Error(`Unknown bump "${bump}". Use auto, ${BUMPS.join(", ")}.`);
-  const manifestVersion = JSON.parse(readFileSync(MANIFEST, "utf8")).version;
   const latest = latestReleased(gitTags());
-  const current = latest !== null && compareVersions(latest, manifestVersion) > 0 ? latest : manifestVersion;
   const commits = commitsSince(latest === null ? null : `v${latest}`);
   if (latest !== null && commits.length === 0) throw new Error(`No commits since v${latest}.`);
+  const current = latest ?? PLACEHOLDER_VERSION;
   return nextVersion(current, bump === "auto" ? bumpFromCommits(commits, current) : bump);
 }
 
 function main([command, ...args]) {
   switch (command) {
-    case "bump": {
-      const [version] = args;
-      checkNewer(version, gitTags());
-      const current = JSON.parse(readFileSync(MANIFEST, "utf8")).version;
-      if (compareVersions(version, current) <= 0) {
-        throw new Error(`Version ${version} must be newer than the manifest version ${current}.`);
-      }
-      writeFileSync(MANIFEST, setManifestVersion(readFileSync(MANIFEST, "utf8"), version));
-      console.log(version);
-      return;
-    }
     case "verify-tag": {
       const [tag] = args;
       const version = versionFromTag(tag);
-      const manifestVersion = JSON.parse(readFileSync(MANIFEST, "utf8")).version;
-      if (manifestVersion !== version) {
-        throw new Error(`Tag ${tag} does not match extension/manifest.json version ${manifestVersion}.`);
-      }
       checkNewer(version, gitTags(), {except: tag});
+      console.log(version);
+      return;
+    }
+    case "stamp": {
+      const [tag] = args;
+      const version = versionFromTag(tag);
+      writeFileSync(MANIFEST, setManifestVersion(readFileSync(MANIFEST, "utf8"), version));
       console.log(version);
       return;
     }
@@ -184,7 +178,7 @@ function main([command, ...args]) {
     }
     default:
       throw new Error(
-        "Usage: release.js bump X.Y.Z | next-version [auto|patch|minor|major] | verify-tag vX.Y.Z | add-update FILE X.Y.Z URL SHA256",
+        "Usage: release.js next-version [auto|patch|minor|major] | verify-tag vX.Y.Z | stamp vX.Y.Z | add-update FILE X.Y.Z URL SHA256",
       );
   }
 }
@@ -199,6 +193,7 @@ if (require.main === module) {
 }
 
 module.exports = {
+  PLACEHOLDER_VERSION,
   addUpdate,
   bumpFromCommits,
   checkNewer,

@@ -3,7 +3,7 @@ import starlight from '@astrojs/starlight';
 
 export default defineConfig({
   site: 'https://pimlock.github.io',
-  base: '/firefox-context-tree',
+  base: process.env.DOCS_BASE || '/firefox-context-tree',
   integrations: [
     starlight({
       title: 'Context Tree',

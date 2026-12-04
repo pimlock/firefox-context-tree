@@ -46,6 +46,7 @@ jobs:
               ! -name .git \
               ! -name updates.json \
               ! -name .nojekyll \
+              ! -name pr-preview \
               -exec rm -rf {} +
             cp -R docs/dist/. pages/
             touch pages/.nojekyll

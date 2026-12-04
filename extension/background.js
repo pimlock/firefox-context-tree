@@ -11,6 +11,10 @@ let nativePort;
 let nativeConnection;
 let bridgeConnected = false;
 const openingTimes = new Map();
+// Native IDs of removed tabs. Firefox fires tabs.onRemoved when a tab starts closing, but
+// tabs.query can still list it until the close finishes, while its session value is already
+// gone ("Invalid tab ID"). Native tab IDs are not reused within a session.
+const removedTabIds = new Set();
 const paletteRequests = new Map();
 
 function serialize(action) {
@@ -61,13 +65,16 @@ async function openWindows() {
   }));
 }
 
-// A tab can close between tabs.query and reading or writing its session value. Retry with a fresh list then.
+// A tab can close between tabs.query and reading or writing its session value, and a closing
+// tab can stay in tabs.query results for a moment. Skip that tab and retry with a fresh list.
 async function windowTree(windowId, appearance = false, persist = true) {
   for (let attempt = 1; ; attempt++) {
     try {
       return await readWindowTree(windowId, appearance, persist);
     } catch (error) {
-      if (attempt >= 3 || !/^Invalid tab ID/.test(error?.message ?? "")) throw error;
+      const match = /^Invalid tab ID: (\d+)/.exec(error?.message ?? "");
+      if (attempt >= 3 || !match) throw error;
+      removedTabIds.add(Number(match[1]));
     }
   }
 }
@@ -75,7 +82,7 @@ async function windowTree(windowId, appearance = false, persist = true) {
 async function readWindowTree(windowId, appearance, persist) {
   const win = await browser.windows.get(windowId);
   invariant(!win.incognito, "Private windows are unavailable.");
-  const tabs = await browser.tabs.query({windowId});
+  const tabs = (await browser.tabs.query({windowId})).filter(tab => !removedTabIds.has(tab.id));
   const stored = await readTabNodes(tabs);
   const allIds = new Set();
   const nodes = tabs.map((tab, index) => {
@@ -808,7 +815,10 @@ browser.commands.onCommand.addListener((command, tab) => {
 
 browser.windows.onRemoved.addListener(windowId => paletteRequests.delete(windowId));
 browser.windows.onRemoved.addListener(forgetWindowTabNodes);
-browser.tabs.onRemoved.addListener(forgetTabNode);
+browser.tabs.onRemoved.addListener(tabId => {
+  removedTabIds.add(tabId);
+  forgetTabNode(tabId);
+});
 browser.tabs.onAttached.addListener(forgetTabNode);
 browser.tabs.onDetached.addListener(forgetTabNode);
 

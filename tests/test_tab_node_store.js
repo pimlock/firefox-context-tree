@@ -160,3 +160,43 @@ test("a tree refresh retries when a tab closes while its node is being read", as
   const tree = plain(await h.call("windowTree", windowId));
   assert.deepEqual(tree.map(tab => tab.id), ["a"]);
 });
+
+// Firefox fires tabs.onRemoved when a tab starts closing, but tabs.query can still list it
+// for a moment while its session value already answers "Invalid tab ID".
+function closingTabFirefox() {
+  const firefox = createFirefox();
+  const {windowId, tabIds: [, closing]} = firefox.openWindow([
+    {url: "https://example.com/a", metadata: node("a")},
+    {url: "https://example.com/b", metadata: node("b")},
+  ]);
+  const getTabValue = firefox.browser.sessions.getTabValue;
+  firefox.browser.sessions.getTabValue = async (tabId, ...rest) => {
+    if (tabId === closing) throw new Error(`Invalid tab ID: ${tabId}`);
+    return getTabValue(tabId, ...rest);
+  };
+  const setTabValue = firefox.browser.sessions.setTabValue;
+  firefox.browser.sessions.setTabValue = async (tabId, ...rest) => {
+    if (tabId === closing) throw new Error(`Invalid tab ID: ${tabId}`);
+    return setTabValue(tabId, ...rest);
+  };
+  return {firefox, windowId, closing};
+}
+
+test("a tree refresh leaves out a removed tab that tabs.query still lists", async () => {
+  const {firefox, windowId, closing} = closingTabFirefox();
+  const h = loadBackground(firefox);
+  await h.idle();
+  firefox.events.tabs.onRemoved.fire(closing, {windowId, isWindowClosing: false});
+  const {ok, result} = await h.request("tree.get", {windowId});
+  assert.equal(ok, true);
+  assert.deepEqual(result.map(tab => tab.id), ["a"]);
+});
+
+test("a tree refresh leaves out a closing tab before its removal event arrives", async () => {
+  const {firefox, windowId} = closingTabFirefox();
+  const h = loadBackground(firefox);
+  await h.idle();
+  const {ok, result} = await h.request("tree.get", {windowId});
+  assert.equal(ok, true);
+  assert.deepEqual(result.map(tab => tab.id), ["a"]);
+});

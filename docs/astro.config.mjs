@@ -12,6 +12,7 @@ export default defineConfig({
         src: './src/assets/logo.svg',
       },
       favicon: '/favicon.svg',
+      customCss: ['./src/styles/custom.css'],
       social: [
         {
           icon: 'github',

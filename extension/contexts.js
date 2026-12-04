@@ -41,7 +41,11 @@ let bookmarkEntries = [];
 let bookmarkLoad;
 let bookmarkBusy = false;
 const tabSourceKeys = {saved: "searchIncludeSavedContexts.v1", closed: "searchIncludeRecentlyClosed.v1"};
+const PREVIEW_HEIGHT_KEY = "palettePreviewHeight.v1";
+const PREVIEW_MIN_HEIGHT = 64;
+const PREVIEW_MAX_HEIGHT = 360;
 const tabSources = {saved: false, closed: false};
+let previewHeight = null;
 let closedEntries = [];
 let closedRevision = 0;
 let searchShortcuts = {};
@@ -301,17 +305,27 @@ function tabItem(tab) {
   };
 }
 
+function linkItemActions(context, ops) {
+  return paletteTabItemActions(context, ops).map(entry =>
+    action(entry.label, entry.icon, entry.detail, entry.run, {shortcut: entry.shortcut, danger: entry.danger}));
+}
+
+function copyLinks(list, markdown) {
+  return finish(async () => {
+    if (!await writeTabLinks(list, markdown)) throw new Error("No links to copy.");
+  });
+}
+
 function bookmarkItem(bookmark) {
+  const open = () => finish(() => browser.tabs.create({windowId, url: bookmark.url, active: true}));
   return {
     kind: "tab", group: "tabs", source: "bookmark", label: bookmark.title, meta: bookmark.location, url: bookmark.url,
     haystack: `${bookmark.title} ${bookmark.location} ${bookmark.url}`.toLowerCase(),
     primaryLabel: "Open in a new tab",
-    run: () => finish(() => browser.tabs.create({windowId, url: bookmark.url, active: true})),
+    run: open,
     actions: () => [
-      action("Open in a new tab", "window", "Open it in this window.",
-        () => finish(() => browser.tabs.create({windowId, url: bookmark.url, active: true})), {shortcut: "↵"}),
-      action("Copy link as Markdown", "copy", bookmark.url,
-        () => finish(() => writeTabLinks([{title: bookmark.title, url: bookmark.url}], true))),
+      action("Open in a new tab", "window", "Open it in this window.", open, {shortcut: "↵"}),
+      ...linkItemActions({source: "bookmark", title: bookmark.title, url: bookmark.url}, {copy: copyLinks}),
     ],
   };
 }
@@ -324,7 +338,7 @@ function closedItem({sessionId, title, url, closedAt}) {
     primaryLabel: "Restore", run: restore,
     actions: () => [
       action("Restore", "undo", "Reopen it with its navigation history.", restore, {shortcut: "↵"}),
-      ...(url ? [action("Copy link as Markdown", "copy", url, () => finish(() => writeTabLinks([{title, url}], true)))] : []),
+      ...linkItemActions({source: "closed", title, url}, {copy: copyLinks}),
     ],
   };
 }
@@ -350,34 +364,28 @@ async function closeTab(tab) {
 
 function tabActions(tab) {
   const reveal = () => finish(() => call("tab.reveal", {tabId: tab.tabId, contextId: tab.contextId, windowId: tab.windowId}));
-  const copy = action("Copy as Markdown", "copy", tab.url ?? "", () => finish(async () => {
-    if (!await writeTabLinks([tab], true)) throw new Error("No links to copy.");
-  }));
-  const note = action(tab.note ? "Edit note" : "Add note", "note", tab.note || "Write a note for this tab.", () => startNote(tab));
-  if (tab.windowId === null) {
-    return [
-      action("Reopen context and show tab", "window", `Open ${tab.contextName} and focus this tab.`, reveal, {shortcut: "↵"}),
-      copy, note,
-      action("Remove from saved context", "close", "Its children move up to the nearest ancestor. You cannot undo this.",
-        () => closeTab(tab), {shortcut: CLOSE_KEY, danger: true}),
-    ];
-  }
+  const saved = tab.windowId === null;
+  const source = saved ? "saved" : tab.discarded ? "unloaded" : "tab";
   const live = {windowId: tab.windowId, tabIds: [tab.tabId]};
-  const kids = childrenOf(tab).length;
+  const primary = saved
+    ? action("Reopen context and show tab", "window", `Open ${tab.contextName} and focus this tab.`, reveal, {shortcut: "↵"})
+    : action("Go to tab", "window", tab.windowId === windowId ? "Select it in this window." : `Switch to ${tab.contextName} and select it.`,
+      reveal, {shortcut: "↵"});
   return [
-    action("Go to tab", "window", tab.windowId === windowId ? "Select it in this window." : `Switch to ${tab.contextName} and select it.`,
-      reveal, {shortcut: "↵"}),
-    action("Move to…", "move", "Choose a destination context.",
-      () => startMove([{id: tab.tabId, title: tab.title, url: tab.url}], tab.windowId)),
-    copy, note,
-    action(tab.pinned ? "Unpin tab" : "Pin tab", "pin", "Pinned tabs stay above the tree in the sidebar.",
-      () => finish(() => call("tab.pin", {...live, pinned: !tab.pinned}))),
-    action("Duplicate tab", "duplicate", "Keep its history, label, and note.", () => finish(() => call("tab.duplicate", live))),
-    ...(tab.active || tab.discarded ? [] : [action("Unload tab", "unloaded", "Free its memory and keep it in its branch.",
-      () => finish(() => call("tab.unload", live)))]),
-    ...(kids ? [action("Close branch", "close", `Close this tab and its ${kids === 1 ? "child" : `${kids} children`}, including their descendants.`,
-      () => finish(() => call("tab.close", {...live, includeDescendants: true})), {danger: true})] : []),
-    action("Close tab", "close", kids ? "Its children move up to its parent." : "Close this tab.", () => closeTab(tab), {shortcut: CLOSE_KEY}),
+    primary,
+    ...linkItemActions(
+      {source, tab, title: tab.title, url: tab.url, childCount: saved ? 0 : childrenOf(tab).length, closeKey: CLOSE_KEY},
+      {
+        move: () => startMove([{id: tab.tabId, title: tab.title, url: tab.url}], tab.windowId),
+        copy: copyLinks,
+        note: target => startNote(target),
+        pin: (_target, pinned) => finish(() => call("tab.pin", {...live, pinned})),
+        duplicate: () => finish(() => call("tab.duplicate", live)),
+        unload: () => finish(() => call("tab.unload", live)),
+        closeBranch: () => finish(() => call("tab.close", {...live, includeDescendants: true})),
+        close: target => closeTab(target),
+      },
+    ),
   ];
 }
 
@@ -390,28 +398,29 @@ function commandEntries() {
     await call(method, {tabIds: targets.map(tab => tab.id), ...params});
   };
   const current = currentContext();
+  const tabCommands = paletteTabCommands(
+    {target, tabTargets, selectionCount: selection.length},
+    {
+      duplicateSelection: () => finish(() => tabAction("tab.duplicate")),
+      pinSelection: pinned => finish(() => tabAction("tab.pin", {pinned})),
+      moveSelection: async () => startMove(await actionTabs(), windowId),
+      copySelection: markdown => finish(async () => {
+        if (!await writeTabLinks(await actionTabs(), markdown)) throw new Error("No links to copy.");
+      }),
+      closeSelection: () => finish(async () => {
+        await call("tab.close", {tabIds: (await actionTabs()).map(tab => tab.id), includeFoldedBranches: true});
+      }),
+      noteActive: async () => {
+        const tab = (await call("palette.tabs")).find(item => item.active);
+        if (!tab) throw new Error("No active tab in this window.");
+        startNote({...tab, windowId});
+      },
+    },
+  ).map(command => [command.id, command.label, command.detail, command.icon, command.run, command.usesTabs]);
   const commands = [
     ["new-tab", "New tab", "Open a Firefox new tab in this window.", "plus",
       () => finish(() => call("tab.open", {url: "about:newtab"}))],
-    ["duplicate-tab", `Duplicate ${tabTargets}`, `Make a copy of the ${target}.`, "duplicate",
-      () => finish(() => tabAction("tab.duplicate")), true],
-    ["pin-tab", `Pin ${tabTargets}`, `Pin the ${target} in Firefox.`, "pin",
-      () => finish(() => tabAction("tab.pin", {pinned: true})), true],
-    ["unpin-tab", `Unpin ${tabTargets}`, `Unpin the ${target} in Firefox.`, "pin",
-      () => finish(() => tabAction("tab.pin", {pinned: false})), true],
-    ["move", `Move ${target} to…`, "Choose a destination context.", "move",
-      async () => startMove(await actionTabs(), windowId), true],
-    ["copy-markdown", `Copy ${target} as Markdown`, "Copy links in tree order.", "copy", () => finish(async () => {
-      if (!await writeTabLinks(await actionTabs(), true)) throw new Error("No links to copy.");
-    }), true],
-    ["close", `Close ${target}`, "Also close descendants of collapsed tabs.", "close", () => finish(async () => {
-      await call("tab.close", {tabIds: (await actionTabs()).map(tab => tab.id), includeFoldedBranches: true});
-    }), true],
-    ["note", "Add note to the current tab", "Write or edit the active tab’s note.", "note", async () => {
-      const tab = (await call("palette.tabs")).find(item => item.active);
-      if (!tab) throw new Error("No active tab in this window.");
-      startNote({...tab, windowId});
-    }],
+    ...tabCommands,
     ["rename", current ? "Rename this context" : "Name this window",
       current ? `Currently “${current.name}”.` : "Save this window as a named context.", "pen", () => startRename(current ?? null)],
     ...(typeof sidebar?.toggleSelectionMode === "function" ? [["select-tabs", "Select tabs in the sidebar",
@@ -837,7 +846,7 @@ function markTerms(node, text) {
 }
 
 function resultOption(item, index, now) {
-  const row = element("li", "option");
+  const row = element("li", item.kind === "tab" && item.url ? "option has-url" : "option");
   row.id = `result-${index}`;
   row.dataset.kind = item.kind === "tab" ? item.source : item.kind;
   if (item.danger) row.dataset.danger = "true";
@@ -852,6 +861,12 @@ function resultOption(item, index, now) {
   label.title = item.label;
   markTerms(label, item.label);
   row.append(lead(item), label);
+  if (item.kind === "tab" && item.url) {
+    const url = element("span", "row-url");
+    url.title = item.url;
+    markTerms(url, item.url);
+    row.append(url);
+  }
   if (item.tab && hasTabAge(item.tab)) row.append(tabAge(item.tab, now));
   const meta = element("span", "meta", item.kind === "action" ? item.shortcut : item.meta ?? "");
   row.append(meta);
@@ -1009,12 +1024,23 @@ function outline(list, limit = 8) {
   return nodes;
 }
 
-function contextPreview(context, out) {
+function previewHead(infoNodes, buttons) {
+  const head = element("div", "preview-head");
+  const info = element("div", "preview-info");
+  info.append(...infoNodes);
+  head.append(info);
+  if (buttons) head.append(buttons);
+  return head;
+}
+
+function contextPreview(context, out, buttons) {
   const current = context.windowId === windowId;
-  out.push(heading(context.name, current ? "Current" : context.windowId !== null ? "Open" : "Saved",
-    context.windowId !== null ? "open" : "saved"));
   const used = ago(context.lastUsedAt);
-  out.push(element("p", "sub", [countLabel(context.tabs), used && `used ${used}`].filter(Boolean).join(" · ")));
+  out.push(previewHead([
+    heading(context.name, current ? "Current" : context.windowId !== null ? "Open" : "Saved",
+      context.windowId !== null ? "open" : "saved"),
+    element("p", "sub", [countLabel(context.tabs), used && `used ${used}`].filter(Boolean).join(" · ")),
+  ], buttons));
   if (!tabs.length && tabsLoad) {
     out.push(element("p", "sub", "Loading tabs…"));
     return;
@@ -1023,23 +1049,24 @@ function contextPreview(context, out) {
   if (list.length) out.push(...outline(list));
 }
 
-function tabPreview(item, out) {
+function tabPreview(item, out, buttons) {
   const tab = item.tab;
   const kind = {bookmark: ["Bookmark", "bookmark"], closed: ["Recently closed", ""], saved: ["Saved tab", "saved"],
     unloaded: ["Unloaded tab", ""], tab: ["Open tab", "open"]}[item.source];
-  out.push(heading(item.label, ...kind));
-  if (item.url) out.push(element("p", "url", item.url));
+  const info = [heading(item.label, ...kind)];
   if (!tab) {
-    if (item.meta) out.push(element("p", "sub", item.meta));
+    if (item.meta) info.push(element("p", "sub", item.meta));
+    out.push(previewHead(info, buttons));
     return;
   }
   const siblings = treeSiblings(tab);
   const parent = siblings.find(other => other.tabId === tab.parentId);
   const kids = childrenOf(tab, siblings);
   const opened = ago(tab.openedAt);
-  out.push(element("p", "sub", [tab.contextName, parent && `under “${parent.title}”`,
+  info.push(element("p", "sub", [tab.contextName, parent && `under “${parent.title}”`,
     kids.length && `${kids.length} ${kids.length === 1 ? "child" : "children"}`, opened && `opened ${opened}`]
     .filter(Boolean).join(" · ")));
+  out.push(previewHead(info, buttons));
   if (tab.note) out.push(element("p", "note-box", tab.note));
   const branch = parent ? [parent, ...childrenOf(parent, siblings)] : [tab, ...kids];
   if (branch.length > 1) {
@@ -1133,17 +1160,17 @@ function renderPreview() {
     option.append(checkbox, " Include descendants ", element("kbd", "", "Alt+D"));
     out.push(option, element("p", "sub", `Into ${item.context.name}:`));
   }
-  if (item.kind === "context" || item.kind === "destination") contextPreview(item.context, out);
-  else if (item.kind === "tab") tabPreview(item, out);
+  const buttons = !step || step.type === "move" ? actionButtons(item) : null;
+  if (item.kind === "context" || item.kind === "destination") contextPreview(item.context, out, buttons);
+  else if (item.kind === "tab") tabPreview(item, out, buttons);
   else if (item.kind === "command") {
-    out.push(heading(item.label), element("p", "sub", item.detail));
+    out.push(previewHead([heading(item.label), element("p", "sub", item.detail)], buttons));
     if (item.usesTabs) {
       const targets = previewTargets();
       out.push(element("p", "sub", selection.length ? "Applies to the sidebar selection:" : "Applies to the active tab:"),
         targetList(targets));
     }
   }
-  if (!step || step.type === "move") out.push(actionButtons(item));
   if (item.kind === "context" && item.altLabel && replaceWarning) out.push(element("p", "warning", replaceWarning));
   preview.replaceChildren(...out);
   if (item.kind === "context" && item.altLabel && replaceWarning === undefined) loadReplaceWarning();
@@ -1315,6 +1342,58 @@ $("toggle-bookmarks").onclick = toggleBookmarks;
 $("toggle-saved").onclick = () => toggleTabSource("saved");
 $("toggle-closed").onclick = () => toggleTabSource("closed");
 
+function clampPreviewHeight(height) {
+  const panes = preview.parentElement;
+  const max = panes?.clientHeight ? Math.min(PREVIEW_MAX_HEIGHT, Math.max(PREVIEW_MIN_HEIGHT, panes.clientHeight - 110)) : PREVIEW_MAX_HEIGHT;
+  return Math.round(Math.max(PREVIEW_MIN_HEIGHT, Math.min(max, height)));
+}
+
+function applyPreviewHeight(height) {
+  if (typeof height === "number" && Number.isFinite(height)) {
+    previewHeight = clampPreviewHeight(height);
+    preview.style.height = `${previewHeight}px`;
+    preview.dataset.resized = "true";
+  } else {
+    previewHeight = null;
+    preview.style.height = "";
+    delete preview.dataset.resized;
+  }
+}
+
+function savePreviewHeight(height) {
+  void browser.storage.local.set({[PREVIEW_HEIGHT_KEY]: height}).catch(() => {});
+}
+
+const previewResizer = $("preview-resizer");
+let resizeDrag = null;
+previewResizer.onpointerdown = event => {
+  if (event.button !== undefined && event.button !== 0) return;
+  event.preventDefault();
+  const rect = preview.getBoundingClientRect?.();
+  resizeDrag = {pointerId: event.pointerId, startY: event.clientY, startHeight: rect?.height ?? previewHeight ?? 140};
+  previewResizer.dataset.dragging = "true";
+  previewResizer.setPointerCapture?.(event.pointerId);
+};
+previewResizer.onpointermove = event => {
+  if (!resizeDrag || event.pointerId !== resizeDrag.pointerId) return;
+  applyPreviewHeight(resizeDrag.startHeight + (resizeDrag.startY - event.clientY));
+};
+const stopPreviewResize = event => {
+  if (!resizeDrag || event.pointerId !== resizeDrag.pointerId) return;
+  resizeDrag = null;
+  delete previewResizer.dataset.dragging;
+  previewResizer.releasePointerCapture?.(event.pointerId);
+  if (previewHeight !== null) savePreviewHeight(previewHeight);
+  search.focus();
+};
+previewResizer.onpointerup = stopPreviewResize;
+previewResizer.onpointercancel = stopPreviewResize;
+previewResizer.ondblclick = () => {
+  applyPreviewHeight(null);
+  savePreviewHeight(null);
+  search.focus();
+};
+
 async function loadTabs() {
   const list = await call("palette.tabs", {all: true, includeNotes: true, includeUnnamed: true});
   tabs = list.sort((a, b) => Number(a.windowId === null) - Number(b.windowId === null) ||
@@ -1323,19 +1402,20 @@ async function loadTabs() {
 
 async function initialize() {
   windowId = (await browser.windows.getCurrent()).id;
-  const [items, requestedScope, usage, bookmarksEnabled, sources, shortcuts] = await Promise.all([
+  const [items, requestedScope, usage, bookmarksEnabled, stored, shortcuts] = await Promise.all([
     call("context.list"),
     browser.runtime.sendMessage({palette: "initial-mode", windowId}),
     call("palette.usage").catch(() => ({})),
     SearchPreferences.load(),
-    browser.storage.local.get(Object.values(tabSourceKeys)),
+    browser.storage.local.get([...Object.values(tabSourceKeys), PREVIEW_HEIGHT_KEY]),
     SearchShortcuts.load(),
   ]);
   contexts = items;
   commandUsage = usage;
   includeBookmarks = bookmarksEnabled;
   searchShortcuts = shortcuts;
-  for (const [source, key] of Object.entries(tabSourceKeys)) tabSources[source] = sources[key] === true;
+  for (const [source, key] of Object.entries(tabSourceKeys)) tabSources[source] = stored[key] === true;
+  if (typeof stored[PREVIEW_HEIGHT_KEY] === "number") applyPreviewHeight(stored[PREVIEW_HEIGHT_KEY]);
   [sidebar] = browser.extension?.getViews?.({type: "sidebar", windowId}) ?? [];
   selection = Array.from(sidebar?.selectedTabs?.() ?? [], ({id, title, url}) => ({id, title, url}));
   scope = SCOPES[requestedScope] ? requestedScope : requestedScope === true ? "commands" : "contexts";

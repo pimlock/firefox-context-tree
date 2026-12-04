@@ -75,8 +75,10 @@ function toggleSelectionMode() {
 
 function selectionChanged() {
   const count = selection.size;
+  const hasLinks = orderedTabs.some(tab => selection.has(tab.id) && tab.url);
   $("selection-count").textContent = count ? `${count} selected` : "No tabs selected";
-  $("copy-selected").disabled = !orderedTabs.some(tab => selection.has(tab.id) && tab.url);
+  $("copy-url-selected").disabled = !hasLinks;
+  $("copy-selected").disabled = !hasLinks;
   $("close-selected").disabled = count === 0;
   $("move-selected").disabled = count === 0 || !moveTargets.length;
   const allVisible = visibleTabs.length && visibleTabs.every(id => selection.has(id));
@@ -218,40 +220,34 @@ function openTabMenu(event, tab, anchor, restoreFocus = () => focusRow(tab.id)) 
   restoreMenuFocus = restoreFocus;
   const tabs = selection.has(tab.id) ? orderedTabs.filter(item => selection.has(item.id)) : [tab];
   const multiple = tabs.length > 1;
-  const hasLinks = tabs.some(item => item.url);
-  const canUnload = tabs.some(item => !item.active && !item.discarded);
   const isBranch = orderedTabs.some(item => item.parentId === tab.id);
+  const items = sidebarTabMenuActions(
+    {tab, tabs, multiple, isBranch, hasMoveTargets: !!moveTargets.length},
+    {
+      close: target => closeTabs(target),
+      closeBranch: target => closeTabs([target], true),
+      duplicate: target => call("tab.duplicate", {tabIds: target.map(item => item.id)}),
+      pin: (target, pinned) => call("tab.pin", {tabId: target.id, pinned}),
+      note: target => editNote(target),
+      unload: target => unloadTabs(target),
+      copy: (target, markdown) => copyTabs(target, markdown),
+      move: (target, includeDescendants) => showMoveDialog(target, includeDescendants),
+    },
+  );
   const actions = [];
-  if (multiple || !tab.folded || !isBranch) {
-    actions.push([multiple ? "Close selected tabs" : "Close tab", () => closeTabs(tabs), true]);
+  for (const item of items) {
+    actions.push([item.label, item.run, item.enabled]);
+    if (item.id === "note" && tab.note && !multiple) {
+      const shown = rowCache.get(tab.id)?.preview?.hidden === false;
+      actions.push([shown ? "Hide note" : "Show note", () => toggleNote(tab), true]);
+    } else if (item.id === "move" && !multiple && isBranch) {
+      actions.push(["Move branch to…", () => showMoveDialog([tab], true), !!moveTargets.length]);
+    }
   }
-  if (isBranch) {
-    actions.push(["Close branch", () => closeTabs([tab], true), true]);
-  }
-  actions.push(
-    [multiple ? "Duplicate selected tabs" : "Duplicate tab", () => call("tab.duplicate", {
-      tabIds: tabs.map(item => item.id),
-    }), true],
-    [tab.pinned ? "Unpin tab" : "Pin tab", () => call("tab.pin", {tabId: tab.id, pinned: !tab.pinned}), true],
-    [tab.note ? "Edit note…" : "Add note…", () => editNote(tab), true],
-  );
-  if (tab.note && !multiple) {
-    const shown = rowCache.get(tab.id)?.preview?.hidden === false;
-    actions.push([shown ? "Hide note" : "Show note", () => toggleNote(tab), true]);
-  }
-  actions.push(
-    [multiple ? "Unload selected tabs" : "Unload tab", () => unloadTabs(tabs), canUnload],
-    [multiple ? "Copy URLs" : "Copy URL", () => copyTabs(tabs, false), hasLinks],
-    [multiple ? "Copy Markdown links" : "Copy Markdown link", () => copyTabs(tabs, true), hasLinks],
-    [multiple ? "Move selected tabs to…" : "Move tab to…", () => showMoveDialog(tabs), !!moveTargets.length],
-    [selection.has(tab.id) ? "Deselect tab" : "Select tab", () => {
-      setSelectionMode(true);
-      toggleTab(tab.id);
-    }, true],
-  );
-  if (!multiple && isBranch) {
-    actions.splice(actions.length - 1, 0, ["Move branch to…", () => showMoveDialog([tab], true), !!moveTargets.length]);
-  }
+  actions.push([selection.has(tab.id) ? "Deselect tab" : "Select tab", () => {
+    setSelectionMode(true);
+    toggleTab(tab.id);
+  }, true]);
   menu.replaceChildren(...actions.map(([label, run, enabled]) => {
     const button = document.createElement("button");
     button.type = "button";
@@ -322,6 +318,8 @@ $("select-visible").onclick = () => {
   selectionAnchor = [...selection].at(-1);
   renderTree(lastTree);
 };
+$("copy-url-selected").onclick = () => action(() =>
+  copyTabs(selectedTabs(), false));
 $("copy-selected").onclick = () => action(() =>
   copyTabs(selectedTabs(), true));
 $("close-selected").onclick = () => action(() =>

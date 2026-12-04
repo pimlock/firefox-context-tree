@@ -1,0 +1,43 @@
+/* Canopy — Botanical Editorial theme for Context Tree docs */
+
+/* Dark mode (Starlight default) */
+:root {
+  --sl-color-accent-low: #132c22;
+  --sl-color-accent: #35a87d;
+  --sl-color-accent-high: #9cefd0;
+  --sl-color-white: #eef4f0;
+  --sl-color-gray-1: #dce6e0;
+  --sl-color-gray-2: #b5c6bc;
+  --sl-color-gray-3: #8ea398;
+  --sl-color-gray-4: #4d6056;
+  --sl-color-gray-5: #28352f;
+  --sl-color-gray-6: #171e1b;
+  --sl-color-black: #121715;
+}
+
+/* Light mode */
+:root[data-theme='light'] {
+  --sl-color-accent-low: #e3f2eb;
+  --sl-color-accent: #1f7a59;
+  --sl-color-accent-high: #144d38;
+  --sl-color-white: #17241e;
+  --sl-color-gray-1: #23332b;
+  --sl-color-gray-2: #384a41;
+  --sl-color-gray-3: #5a6e64;
+  --sl-color-gray-4: #8d9c94;
+  --sl-color-gray-5: #dedbd2;
+  --sl-color-gray-6: #efede6;
+  --sl-color-gray-7: #f7f6f2;
+  --sl-color-black: #fcfbf8;
+  --sl-color-bg: #f7f6f2;
+  --sl-color-bg-nav: #efede6;
+  --sl-color-bg-sidebar: #efede6;
+}
+
+.hero img {
+  filter: drop-shadow(0 14px 28px rgba(15, 40, 31, 0.32));
+}
+
+:root[data-theme='light'] .hero img {
+  filter: drop-shadow(0 12px 24px rgba(22, 56, 44, 0.18));
+}

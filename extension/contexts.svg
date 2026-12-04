@@ -1,5 +1,21 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
-  <rect x="1" y="1" width="22" height="22" rx="6" fill="#3759ad"/>
-  <path d="M7 7v10m0-5h4m-4 5h4m3-5h3m-3 5h3" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/>
-  <circle cx="7" cy="7" r="1.7" fill="#fff"/>
+  <style>
+    .stem { stroke: #16382c; }
+    .leaf-a { fill: #1f7a59; }
+    .leaf-b { fill: #16382c; }
+    .leaf-c { fill: #35a87d; }
+    .root { fill: #c86d4a; }
+    @media (prefers-color-scheme: dark) {
+      .stem { stroke: #f7f6f2; }
+      .leaf-a { fill: #6ee0b3; }
+      .leaf-b { fill: #f7f6f2; }
+      .leaf-c { fill: #35a87d; }
+      .root { fill: #e08460; }
+    }
+  </style>
+  <path class="leaf-c" d="M9.8 15.8 C11.8 13.2 15.4 13 19.2 14.3 C17.8 17.6 14.2 18.8 10.2 17 Z"/>
+  <path class="stem" d="M9.5 19.5 C9.5 15.2 10 12.2 12 9.6" fill="none" stroke-width="2" stroke-linecap="round"/>
+  <path class="leaf-b" d="M10.9 11.4 C7 11.4 4.8 8.6 4.8 4.6 C8.8 4.6 11.4 6.8 11.4 10.8 Z"/>
+  <path class="leaf-a" d="M12 10.2 C11.8 5.6 14.6 3.4 19.8 3.4 C19.8 8.2 17.2 11 12.6 11 Z"/>
+  <circle class="root" cx="9.5" cy="19.5" r="1.7"/>
 </svg>

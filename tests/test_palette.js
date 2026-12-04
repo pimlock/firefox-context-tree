@@ -128,7 +128,7 @@ async function palette({scope = null, contexts = defaultContexts(), tabs = defau
     window: {addEventListener: (event, listener) => listeners.set(event, listener), close: () => { state.closed = true; }},
     setInterval: () => {},
   });
-  for (const file of ["tab-links.js", "tab-age.js", "search-preferences.js", "contexts.js"]) {
+  for (const file of ["tab-links.js", "tab-actions.js", "tab-age.js", "search-preferences.js", "contexts.js"]) {
     vm.runInContext(source(file), sandbox, {filename: file});
   }
   await settle();
@@ -274,7 +274,7 @@ test("→ opens a tab's actions, Esc returns with the query, and actions target 
   h.type("docs index");
   assert.equal(h.key("ArrowRight"), true);
   assert.equal(h.run("step.type"), "actions");
-  assert.deepEqual(h.labels(), ["Go to tab", "Move to…", "Copy as Markdown", "Add note", "Pin tab", "Duplicate tab",
+  assert.deepEqual(h.labels(), ["Go to tab", "Move to…", "Copy URL", "Copy as Markdown", "Add note", "Pin tab", "Duplicate tab",
     "Unload tab", "Close branch", "Close tab"]);
   assert.match(h.get("crumb-title").textContent, /Docs index/);
   h.type("pin");
@@ -504,4 +504,91 @@ test("Shift+Backspace also closes, for Mac keyboards without a Delete key", asyn
   await settle();
   assert.equal(h.run("scope"), "tabs", "Shift+Backspace in an empty field does not leave the scope");
   assert.deepEqual(h.sent("tab.close").map(params => params.tabIds), [["h1"]]);
+});
+
+test("tab rows show a second-line URL with match highlighting, while contexts stay single-line", async () => {
+  const tabs = await palette({scope: "tabs"});
+  const row = tabs.rows()[0];
+  assert.equal(row.className, "option has-url");
+  const url = row.children.find(node => node.className === "row-url");
+  assert.equal(url.textContent, "https://example.com/home");
+  tabs.type("docs.example");
+  const matchedUrl = tabs.rows()[0].children.find(node => node.className === "row-url");
+  assert.equal(matchedUrl.children.some(node => node.tagName === "MARK" && node.textContent === "docs.example"), true);
+  const head = tabs.get("preview").children.find(node => node.className === "preview-head");
+  const info = head.children.find(node => node.className === "preview-info");
+  assert.ok(info);
+  assert.equal(info.children.find(node => node.className === "url"), undefined, "tab preview omits URL already shown in list");
+  assert.ok(head.children.find(node => node.className === "actions"));
+
+  const contexts = await palette({scope: "contexts"});
+  assert.equal(contexts.rows()[0].className, "option");
+  assert.equal(contexts.rows()[0].children.find(node => node.className === "row-url"), undefined);
+});
+
+test("Copy URL is available in tab actions, bookmarks, recently closed tabs, and top-level commands", async () => {
+  const tab = await palette({scope: "tabs"});
+  tab.type("docs index");
+  tab.key("ArrowRight");
+  tab.type("copy url");
+  assert.equal(tab.labels()[0], "Copy URL");
+  tab.key("Enter");
+  await settle();
+  assert.equal(tab.state.clipboard, "https://docs.example.com");
+
+  const bookmark = await palette({scope: "tabs", granted: true, stored: {"searchIncludeBookmarks.v1": true}});
+  bookmark.type("matching bookmark");
+  bookmark.key("ArrowRight");
+  assert.deepEqual(bookmark.labels(), ["Open in a new tab", "Copy URL", "Copy link as Markdown"]);
+  bookmark.type("copy url");
+  bookmark.key("Enter");
+  await settle();
+  assert.equal(bookmark.state.clipboard, "https://example.com/bookmark");
+
+  const closed = await palette({
+    scope: "tabs",
+    stored: {"searchIncludeRecentlyClosed.v1": true},
+    closedTabs: [{title: "Closed page", url: "https://example.com/closed", sessionId: "s1", closedAt: 1}],
+  });
+  closed.type("closed page");
+  closed.key("ArrowRight");
+  assert.deepEqual(closed.labels(), ["Restore", "Copy URL", "Copy link as Markdown"]);
+  closed.type("copy url");
+  closed.key("Enter");
+  await settle();
+  assert.equal(closed.state.clipboard, "https://example.com/closed");
+
+  const command = await palette({
+    scope: "commands",
+    selection: [{id: "b", title: "B", url: "https://example.com/b"}, {id: "a", title: "A", url: "https://example.com/a"}],
+  });
+  command.type("copy selected tabs urls");
+  assert.equal(command.labels()[0], "Copy selected tabs URLs");
+  command.key("Enter");
+  await settle();
+  assert.equal(command.state.clipboard, "https://example.com/b\nhttps://example.com/a");
+});
+
+test("preview panel height can be resized, persists across sessions, and resets on double-click", async () => {
+  const h = await palette({scope: "tabs"});
+  const resizer = h.get("preview-resizer");
+  const preview = h.get("preview");
+  preview.getBoundingClientRect = () => ({height: 120});
+  resizer.onpointerdown({button: 0, pointerId: 1, clientY: 300, preventDefault() {}});
+  resizer.onpointermove({pointerId: 1, clientY: 200});
+  assert.equal(preview.style.height, "220px");
+  assert.equal(preview.dataset.resized, "true");
+  resizer.onpointerup({pointerId: 1});
+  await settle();
+  assert.equal(h.values["palettePreviewHeight.v1"], 220);
+
+  const reopened = await palette({scope: "tabs", stored: {"palettePreviewHeight.v1": 220}});
+  assert.equal(reopened.get("preview").style.height, "220px");
+  assert.equal(reopened.get("preview").dataset.resized, "true");
+
+  reopened.get("preview-resizer").ondblclick();
+  await settle();
+  assert.equal(reopened.get("preview").style.height, "");
+  assert.equal(reopened.get("preview").dataset.resized, undefined);
+  assert.equal(reopened.values["palettePreviewHeight.v1"], null);
 });

@@ -13,9 +13,9 @@
       .root { fill: #e08460; }
     }
   </style>
-  <path class="stem" d="M8.8 20.5 C8.8 15.2 9.4 11.8 12.2 8.8" fill="none" stroke-width="2.2" stroke-linecap="round"/>
-  <path class="leaf-a" d="M11.8 9.2 C12 4.8 15.6 3.2 20.2 3.8 C20.2 8.6 17.6 12.2 12.6 12.2 C12 12.2 11.8 11.6 11.8 9.2 Z"/>
-  <path class="leaf-b" d="M9.4 12.4 C5.4 11.8 3.8 8.6 4.4 4.8 C8.6 4.8 11.2 7.2 11.2 11.2 C11.2 12.1 10.4 12.5 9.4 12.4 Z"/>
-  <path class="leaf-c" d="M9.8 16 C12.4 14 16.2 14 19.2 15.6 C17.6 18.8 14.4 20 10.8 18.8 C10 18.5 9.5 17 9.8 16 Z"/>
-  <circle class="root" cx="8.8" cy="20" r="1.5"/>
+  <path class="leaf-c" d="M9.8 15.8 C11.8 13.2 15.4 13 19.2 14.3 C17.8 17.6 14.2 18.8 10.2 17 Z"/>
+  <path class="stem" d="M9.5 19.5 C9.5 15.2 10 12.2 12 9.6" fill="none" stroke-width="2" stroke-linecap="round"/>
+  <path class="leaf-b" d="M10.9 11.4 C7 11.4 4.8 8.6 4.8 4.6 C8.8 4.6 11.4 6.8 11.4 10.8 Z"/>
+  <path class="leaf-a" d="M12 10.2 C11.8 5.6 14.6 3.4 19.8 3.4 C19.8 8.2 17.2 11 12.6 11 Z"/>
+  <circle class="root" cx="9.5" cy="19.5" r="1.7"/>
 </svg>

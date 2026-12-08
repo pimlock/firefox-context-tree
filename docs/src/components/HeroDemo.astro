@@ -1,9 +1,4 @@
 ---
-interface Props {
-  /** How the demo narrates itself: story-style progress chips, an in-mock callout, or a guided step list. */
-  variant?: 'progress' | 'callout' | 'steps';
-}
-const { variant = 'progress' } = Astro.props;
 const scenes = [
   { id: 'tree', label: 'Tree' },
   { id: 'palette', label: 'Palette' },
@@ -11,13 +6,12 @@ const scenes = [
 ];
 ---
 
-<section class="hd not-content" data-variant={variant} data-scene="tree" aria-label="Context Tree product demo">
+<section class="hd not-content" data-scene="tree" aria-label="Context Tree product demo">
   <div class="hd-bar">
     <div class="hd-chips" role="group" aria-label="Demo scene">
       {scenes.map((scene, index) => (
         <button type="button" class="hd-chip" data-go={index} aria-pressed={index === 0 ? 'true' : 'false'}>
           {scene.label}
-          {variant === 'progress' && <i class="hd-fill" />}
         </button>
       ))}
     </div>
@@ -29,17 +23,8 @@ const scenes = [
     </button>
   </div>
 
-  {variant === 'progress' && (
-    <div class="hd-now" data-el="now" aria-hidden="true">
-      <span class="hd-counter" data-el="counter" /><b data-el="title" /><span class="hd-now-text" data-el="text" />
-    </div>
-  )}
-
-  <div class="hd-main">
-  {variant === 'steps' && <ol class="hd-steps" data-el="steps" aria-hidden="true" />}
   <div class="hd-stage" aria-hidden="true">
     <div class="hd-win">
-      {variant === 'callout' && <i class="hd-line" />}
       <div class="hd-chrome">
         <span class="hd-dots"><i></i><i></i><i></i></span>
         <span class="hd-url" data-el="url"></span>
@@ -62,8 +47,7 @@ const scenes = [
         <div class="hd-term-input" data-el="prompt"></div>
       </div>
     </div>
-    {variant === 'callout' && <div class="hd-bubble" data-el="bubble" />}
-  </div>
+    <div class="hd-bubble" data-el="bubble"></div>
   </div>
 
   <p class="hd-caption" data-el="caption" aria-live="polite"></p>
@@ -318,18 +302,14 @@ const scenes = [
     function narrate() {
       const { marks, total } = PLAN[scene];
       const now = marks[mark];
-      put('counter', `${mark + 1}/${marks.length}`);
-      put('text', now.text);
-      if (put('title', now.title) && !reduced.matches) el('now')!.animate([{ opacity: 0, transform: 'translateY(8px)' }, {}], { duration: 350, easing: 'ease-out' });
-      put('steps', marks.map((item, i) => `<li class="${i < mark ? 'hd-done' : i === mark ? 'hd-cur' : ''}" style="--a:${item.at / total};--b:${(marks[i + 1]?.at ?? total) / total}">`
-        + `<i class="hd-num">${i < mark ? '✓' : i + 1}</i><div><b>${item.title}</b><span>${item.text}</span><i class="hd-fill"></i></div></li>`).join(''));
-      put('bubble', `<b>${now.title}</b>${now.text}`);
+      put('bubble', `<span class="hd-bubble-head"><b>${now.title}</b><i>${mark + 1}/${marks.length}</i></span>${now.text}`
+        + `<i class="hd-track"><i class="hd-fill" style="--a:${now.at / total};--b:${(marks[mark + 1]?.at ?? total) / total}"></i></i>`);
       place();
       clearTimeout(placer);
       placer = window.setTimeout(place, 650);
     }
 
-    // Callout variant: park the bubble next to whatever the current step is about.
+    // Park the bubble next to whatever the current step is about. On narrow screens CSS docks it above the window instead.
     function place() {
       const bubble = el('bubble');
       if (!bubble) return;
@@ -350,7 +330,7 @@ const scenes = [
         below: [x, top + t.height + gap], above: [x, top - gap - h],
         inside: [clamp(cx - w / 2, 4, box.width - w - 4), top + t.height - h - 8],
       };
-      const fits = ([px, py]: [number, number]) => px >= 0 && py >= 0 && px + w <= box.width && py + h <= box.height;
+      const fits = ([px, py]: [number, number]) => px >= 0 && py >= 0 && px + w <= box.width && py + h <= box.height + 12;
       const side = sides.split(' ').find(name => fits(spots[name])) ?? sides.split(' ').pop()!;
       bubble.dataset.side = side;
       bubble.style.transform = `translate(${Math.round(spots[side][0])}px, ${Math.round(spots[side][1])}px)`;
@@ -513,64 +493,12 @@ const scenes = [
   .hd-paused { display: none; padding-inline-end: 4px; font-size: 12px; }
   .hd[data-paused] .hd-paused { display: inline; }
   .hd[data-paused] .hd-toggle { border-color: var(--hd-brand); color: var(--hd-fg); }
-  .hd-fill, .hd-line { transform: scaleX(var(--hd-p)); transform-origin: left; }
-  :dir(rtl) :is(.hd-fill, .hd-line) { transform-origin: right; }
-
-  /* Variant "progress": the active chip fills like a story, and the step is spelled out above the window. */
-  .hd[data-variant='progress'] .hd-chip { isolation: isolate; }
-  .hd[data-variant='progress'] .hd-chip[aria-pressed='true'] { background: color-mix(in srgb, var(--hd-brand) 22%, transparent); color: var(--hd-fg); }
-  .hd-chip .hd-fill { position: absolute; inset: 0; z-index: -1; display: none; background: color-mix(in srgb, var(--hd-brand) 50%, transparent); }
-  .hd-chip[aria-pressed='true'] .hd-fill { display: block; }
-  .hd-now { display: flex; flex-wrap: wrap; align-items: baseline; align-content: center; justify-content: center; gap: 4px 10px; min-height: 3.4em; margin-bottom: 12px; text-align: center; }
-  .hd-counter { padding: 1px 8px; border-radius: 99px; background: var(--hd-active); color: var(--hd-brand); font: 600 12px/1.6 ui-monospace, monospace; }
-  .hd-now b { color: var(--hd-fg); font-size: 17px; font-weight: 700; }
-  .hd-now-text { color: var(--sl-color-gray-2); font-size: 14px; }
-
-  /* Variant "callout": a bubble inside the mock, next to the action, and a progress line on the window. */
-  .hd-line { position: absolute; inset: 0 0 auto; z-index: 3; height: 3px; background: var(--hd-brand); }
-  .hd-bubble { position: absolute; inset: 0 auto auto 0; z-index: 4; width: 230px; max-width: calc(100% - 8px); padding: 9px 12px; border-radius: 10px; background: var(--hd-brand); box-shadow: 0 10px 28px -10px rgba(0, 0, 0, 0.55); color: var(--hd-brand-fg); font-size: 12.5px; line-height: 1.4; transition: transform 0.4s cubic-bezier(0.3, 0.7, 0.2, 1); }
-  .hd-bubble:empty { display: none; }
-  .hd-bubble b { display: block; font-size: 13.5px; }
-  .hd-bubble::before { content: ''; position: absolute; width: 10px; height: 10px; background: inherit; rotate: 45deg; }
-  .hd-bubble[data-side='right']::before { inset: calc(var(--ay) - 5px) auto auto -4px; }
-  .hd-bubble[data-side='left']::before { inset: calc(var(--ay) - 5px) -4px auto auto; }
-  .hd-bubble[data-side='below']::before { inset: -4px auto auto calc(var(--ax) - 5px); }
-  .hd-bubble[data-side='above']::before { inset: auto auto -4px calc(var(--ax) - 5px); }
-  .hd-bubble[data-side='inside']::before { display: none; }
-
-  /* Variant "steps": a guided-tour list beside the window (a row of numbers above it on narrow screens). */
-  .hd-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
-  .hd-stage { position: relative; }
-  .hd-steps { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
-  .hd-steps li { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 10px; padding: 6px 10px; border-radius: 8px; color: var(--hd-muted); }
-  .hd-num { display: grid; place-items: center; width: 22px; height: 22px; border: 1.5px solid var(--hd-line); border-radius: 50%; font: 600 11px/1 system-ui, sans-serif; }
-  .hd-steps div { position: relative; align-self: center; }
-  .hd-steps b { display: block; font-size: 13.5px; font-weight: 600; }
-  .hd-steps span, .hd-steps .hd-fill { display: none; }
-  .hd-steps .hd-done { color: var(--sl-color-gray-2); }
-  .hd-steps .hd-done .hd-num { border-color: var(--hd-brand); color: var(--hd-brand); }
-  .hd-steps .hd-cur { background: var(--hd-active); color: var(--hd-fg); }
-  .hd-steps .hd-cur .hd-num { border-color: var(--hd-brand); background: var(--hd-brand); color: var(--hd-brand-fg); }
-  .hd-steps .hd-cur div { padding-bottom: 9px; }
-  .hd-steps .hd-cur span { display: block; color: var(--sl-color-gray-2); font-size: 12.5px; }
-  .hd-steps .hd-cur .hd-fill { position: absolute; inset: auto 0 0; display: block; height: 3px; border-radius: 2px; background: var(--hd-brand); transform: scaleX(clamp(0, calc((var(--hd-p) - var(--a)) / (var(--b) - var(--a))), 1)); }
-  .hd-steps .hd-cur div::after { content: ''; position: absolute; inset: auto 0 0; height: 3px; border-radius: 2px; background: var(--hd-line); }
-  .hd-steps .hd-cur .hd-fill { z-index: 1; }
-  @media (min-width: 64.01rem) {
-    .hd[data-variant='steps'] .hd-main { grid-template-columns: 220px minmax(0, 1fr); align-items: start; }
-  }
-  @media (max-width: 64rem) {
-    .hd-steps { flex-flow: row wrap; align-content: start; justify-content: center; gap: 6px; min-height: 8.2em; }
-    .hd-steps li { display: contents; }
-    .hd-steps div { display: none; }
-    .hd-steps .hd-cur div { display: block; order: 1; flex: 0 0 100%; max-width: 30rem; margin-inline: auto; text-align: center; }
-  }
   .hd-toggle svg { width: 14px; height: 14px; stroke-width: 2.2; }
   .hd-toggle[aria-pressed='false'] .hd-i-play, .hd-toggle[aria-pressed='true'] .hd-i-pause { display: none; }
   .hd-chip:focus-visible, .hd-toggle:focus-visible { outline: 2px solid var(--hd-brand); outline-offset: 2px; }
 
   /* Stage: browser window plus the agent terminal that slides in */
-  .hd-stage { display: grid; grid-template-columns: minmax(0, 1fr) 0px; height: 470px; transition: grid-template-columns 0.55s cubic-bezier(0.3, 0.7, 0.2, 1); user-select: none; }
+  .hd-stage { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 0px; height: 470px; transition: grid-template-columns 0.55s cubic-bezier(0.3, 0.7, 0.2, 1); user-select: none; }
   .hd[data-scene='agent'] .hd-stage { grid-template-columns: minmax(0, 1fr) 322px; }
   .hd-win { position: relative; display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; overflow: hidden; border: 1px solid var(--hd-line); border-radius: 12px; background: var(--hd-bg); box-shadow: var(--hd-shadow); }
   .hd-chrome { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-bottom: 1px solid var(--hd-line); background: var(--hd-surface); }
@@ -684,6 +612,23 @@ const scenes = [
   .hd-term-input b { color: #4ec297; }
   .hd-term-input .hd-caret { background: #4ec297; }
 
+
+  /* Callout: a bubble next to the action. Its bar fills until the next step (or, on the last step, the next scene). */
+  .hd-bubble { position: absolute; inset: 0 auto auto 0; z-index: 4; width: 240px; max-width: calc(100% - 8px); padding: 9px 12px 15px; border-radius: 10px; background: var(--hd-brand); box-shadow: 0 10px 28px -10px rgba(0, 0, 0, 0.55); color: var(--hd-brand-fg); font-size: 12.5px; line-height: 1.4; transition: transform 0.4s cubic-bezier(0.3, 0.7, 0.2, 1); }
+  .hd-bubble:empty { display: none; }
+  .hd-bubble-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+  .hd-bubble-head b { font-size: 13.5px; }
+  .hd-bubble-head i { flex: none; font: 600 11px/1 ui-monospace, monospace; opacity: 0.8; }
+  .hd-track { position: absolute; inset: auto 12px 7px; height: 3px; overflow: hidden; border-radius: 2px; background: color-mix(in srgb, currentColor 25%, transparent); }
+  .hd-fill { display: block; height: 100%; background: currentColor; transform: scaleX(clamp(0, calc((var(--hd-p) - var(--a)) / (var(--b) - var(--a))), 1)); transform-origin: left; }
+  :dir(rtl) .hd-fill { transform-origin: right; }
+  .hd-bubble::before { content: ''; position: absolute; width: 10px; height: 10px; background: inherit; rotate: 45deg; }
+  .hd-bubble[data-side='right']::before { inset: calc(var(--ay) - 5px) auto auto -4px; }
+  .hd-bubble[data-side='left']::before { inset: calc(var(--ay) - 5px) -4px auto auto; }
+  .hd-bubble[data-side='below']::before { inset: -4px auto auto calc(var(--ax) - 5px); }
+  .hd-bubble[data-side='above']::before { inset: auto auto -4px calc(var(--ax) - 5px); }
+  .hd-bubble[data-side='inside']::before { display: none; }
+
   .hd-caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
   @keyframes hd-in { from { max-height: 0; opacity: 0; transform: translateX(-8px); } to { max-height: 120px; opacity: 1; transform: none; } }
@@ -692,7 +637,9 @@ const scenes = [
   @keyframes hd-blink { 50% { opacity: 0; } }
 
   @media (max-width: 50rem) {
-    .hd-stage, .hd[data-scene='agent'] .hd-stage { display: flex; flex-direction: column; height: 560px; }
+    .hd-stage, .hd[data-scene='agent'] .hd-stage { display: flex; flex-direction: column; height: 656px; }
+    .hd-bubble { position: relative; order: -1; flex: none; width: auto; max-width: none; min-height: 86px; margin-bottom: 10px; transform: none !important; }
+    .hd-bubble::before { display: none; }
     .hd-win { flex: 1 1 0; min-height: 0; }
     .hd-term { flex: 0 0 auto; height: 0; transition: height 0.55s cubic-bezier(0.3, 0.7, 0.2, 1); }
     .hd[data-scene='agent'] .hd-term { height: 232px; }
@@ -712,6 +659,6 @@ const scenes = [
   }
   @media (prefers-reduced-motion: reduce) {
     .hd *, .hd *::before, .hd *::after { animation: none !important; transition: none !important; }
-    .hd-toggle, .hd-fill, .hd-line { display: none !important; }
+    .hd-toggle, .hd-track { display: none !important; }
   }
 </style>

@@ -15,12 +15,20 @@ const scenes = [
         </button>
       ))}
     </div>
-    <button type="button" class="hd-toggle" aria-pressed="false" aria-label="Pause demo" title="Pause demo">
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path class="hd-i-pause" d="M8 5v14M16 5v14" /><path class="hd-i-play" d="M7 4.5v15l12-7.5z" />
-      </svg>
-      <span class="hd-paused" aria-hidden="true">Paused</span>
-    </button>
+    <div class="hd-controls" role="group" aria-label="Demo playback">
+      <button type="button" class="hd-nav" data-step="-1" aria-label="Previous step" title="Previous step">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6" /></svg>
+      </button>
+      <button type="button" class="hd-toggle" aria-pressed="false" aria-label="Pause demo" title="Pause demo">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path class="hd-i-pause" d="M8 5v14M16 5v14" /><path class="hd-i-play" d="M7 4.5v15l12-7.5z" />
+        </svg>
+        <span class="hd-paused" aria-hidden="true">Paused</span>
+      </button>
+      <button type="button" class="hd-nav" data-step="1" aria-label="Next step" title="Next step">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 6 6 6-6 6" /></svg>
+      </button>
+    </div>
   </div>
 
   <div class="hd-stage" aria-hidden="true">
@@ -182,16 +190,29 @@ const scenes = [
     },
   ];
 
+  // Pacing: delays in the scripts are multiplied by SLOW (typing, under 100ms a key, stays brisk), and every
+  // caption stays up at least DWELL(sentence) before the next one replaces it.
+  const SLOW = 1.5;
+  const TAIL = 4800;
+  const DWELL = (text: string) => 2500 + 50 * text.split(' ').length;
+
   // Per scene: when each step fires, the captioned steps ("marks"), and the total running time.
-  const TAIL = 3200;
   const PLAN = SCENES.map(({ steps }) => {
-    let time = 0;
-    const at = steps.map((entry, i) => (time += i ? entry[0] : 0));
-    const marks = steps.flatMap((entry, i) => {
-      const [title, text] = (entry[1] ?? '').split(' | ');
-      return entry[1] ? [{ title, text, at: at[i] }] : [];
+    const wait = steps.map(([delay], i) => (!i ? 0 : delay < 100 ? delay : delay * SLOW));
+    const captioned = steps.flatMap((entry, i) => (entry[1] ? [i] : []));
+    const read = (i: number) => DWELL(steps[i][1]!.split(' | ')[1]);
+    captioned.slice(1).forEach((to, k) => {
+      const gap = wait.slice(captioned[k] + 1, to + 1).reduce((sum, ms) => sum + ms, 0);
+      wait[to] += Math.max(0, read(captioned[k]) - gap);
     });
-    return { at, marks, total: time + TAIL };
+    let time = 0;
+    const at = wait.map(ms => (time += ms));
+    const marks = captioned.map(step => {
+      const [title, text] = steps[step][1]!.split(' | ');
+      return { title, text, step, at: at[step] };
+    });
+    const end = captioned[captioned.length - 1];
+    return { at, marks, total: Math.max(time + TAIL, at[end] + read(end)) };
   });
 
   // ---- Rendering -----------------------------------------------------------
@@ -289,7 +310,7 @@ const scenes = [
     const last: Record<string, string> = {};
     let s: State, scene = 0, step = 0, timer = 0, seen: Set<string> | null = null;
     // `mark` is the current captioned step; `pos` is ms into the scene as of `since` (0 while stopped).
-    let mark = -1, pos = 0, since = 0, running = false, placer = 0;
+    let mark = -1, pos = 0, since = 0, running = false, moved = false, placer = 0;
     let userPaused = false, hovered = false, offscreen = false;
 
     const put = (name: string, html: string) => {
@@ -302,6 +323,7 @@ const scenes = [
     function narrate() {
       const { marks, total } = PLAN[scene];
       const now = marks[mark];
+      if (el('caption')!.textContent !== now.text) el('caption')!.textContent = now.text;
       put('bubble', `<span class="hd-bubble-head"><b>${now.title}</b><i>${mark + 1}/${marks.length}</i></span>${now.text}`
         + `<i class="hd-track"><i class="hd-fill" style="--a:${now.at / total};--b:${(marks[mark + 1]?.at ?? total) / total}"></i></i>`);
       place();
@@ -320,9 +342,15 @@ const scenes = [
         : scene === 2 && !s.leaving.length && s.name === WINDOW_NAME ? [find('.hd-term-input'), 'left above']
         : [find(`.hd-side [data-tab="${s.leaving[0] ?? s.focus ?? s.active}"] > .hd-row`), 'right below'];
       if (!target) return;
-      const box = stage.getBoundingClientRect(), t = target.getBoundingClientRect();
+      // Layout offsets rather than client rects, so a target that is still animating in is measured where it will land.
+      const box = { width: stage.offsetWidth, height: stage.offsetHeight }, t = { width: target.offsetWidth, height: target.offsetHeight };
+      let left = 0, top = 0;
+      for (let node: HTMLElement | null = target; node && node !== stage; node = node.offsetParent as HTMLElement | null) {
+        left += node.offsetLeft;
+        top += node.offsetTop;
+      }
       const w = bubble.offsetWidth, h = bubble.offsetHeight, gap = 12;
-      const left = t.left - box.left, top = t.top - box.top, cx = left + t.width / 2, cy = top + t.height / 2;
+      const cx = left + t.width / 2, cy = top + t.height / 2;
       const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(value, max));
       const x = clamp(left + 12, 4, box.width - w - 4), y = clamp(cy - h / 2, 4, box.height - h - 4);
       const spots: Record<string, [number, number]> = {
@@ -375,7 +403,8 @@ const scenes = [
       since = 0;
       root.toggleAttribute('data-paused', userPaused || hovered || root.matches(':has(:focus-visible)'));
       const run = !paused() && !reduced.matches;
-      if (run !== running) {
+      if (run !== running || moved) {
+        moved = false;
         progress(pos, 0);
         getComputedStyle(root).getPropertyValue('--hd-p');
         if (run) progress(total, total - pos);
@@ -388,9 +417,7 @@ const scenes = [
 
     function apply([, caption, change]: Step) {
       change(s);
-      if (!caption) return;
-      mark += 1;
-      el('caption')!.textContent = PLAN[scene].marks[mark].text;
+      if (caption) mark += 1;
     }
 
     function tick() {
@@ -402,30 +429,53 @@ const scenes = [
       schedule();
     }
 
-    function start(index: number) {
+    // Rebuild a scene from scratch and replay its changes, without delays, up to and including step `upTo`.
+    function jump(index: number, upTo: number) {
       scene = index;
-      step = 0;
-      mark = -1;
-      pos = since = 0;
-      running = false;
       s = SCENES[index].init();
+      mark = -1;
       seen = null;
+      SCENES[index].steps.slice(0, upTo + 1).forEach(apply);
+      step = upTo + 1;
+      pos = PLAN[index].at[upTo];
+      since = 0;
+      moved = true;
       chips.forEach((chip, i) => chip.setAttribute('aria-pressed', String(i === index)));
-      const steps = SCENES[index].steps;
-      const still = steps.findIndex(entry => entry[3] === 'still');
-      if (reduced.matches) steps.slice(0, still < 0 ? steps.length : still + 1).forEach(apply);
-      else apply(steps[step++]);
       render();
       schedule();
     }
 
+    function start(index: number) {
+      const steps = SCENES[index].steps;
+      const still = steps.findIndex(entry => entry[3] === 'still');
+      jump(index, !reduced.matches ? 0 : still < 0 ? steps.length - 1 : still);
+    }
+
+    function setPaused(value: boolean) {
+      userPaused = value;
+      toggle.setAttribute('aria-pressed', String(value));
+      toggle.setAttribute('aria-label', value ? 'Play demo' : 'Pause demo');
+      toggle.title = value ? 'Play demo' : 'Pause demo';
+    }
+
+    // Manual stepping pauses autoplay and moves one captioned step, wrapping across scenes.
+    function stepBy(direction: number) {
+      setPaused(true);
+      const { marks } = PLAN[scene], target = mark + direction, count = SCENES.length;
+      const before = (scene + count - 1) % count;
+      if (target < 0) jump(before, PLAN[before].marks[PLAN[before].marks.length - 1].step);
+      else if (target >= marks.length) jump((scene + 1) % count, 0);
+      else jump(scene, marks[target].step);
+    }
+
     chips.forEach((chip, index) => chip.addEventListener('click', () => start(index)));
-    toggle.addEventListener('click', () => {
-      userPaused = !userPaused;
-      toggle.setAttribute('aria-pressed', String(userPaused));
-      toggle.setAttribute('aria-label', userPaused ? 'Play demo' : 'Pause demo');
-      toggle.title = userPaused ? 'Play demo' : 'Pause demo';
-      schedule();
+    toggle.addEventListener('click', () => { setPaused(!userPaused); schedule(); });
+    root.querySelectorAll<HTMLButtonElement>('.hd-nav').forEach(button => button.addEventListener('click', () => stepBy(Number(button.dataset.step))));
+    root.querySelector('.hd-bar')!.addEventListener('keydown', event => {
+      const direction = { ArrowLeft: -1, ArrowRight: 1 }[(event as KeyboardEvent).key];
+      if (!direction) return;
+      event.preventDefault();
+      stepBy(direction);
     });
     root.addEventListener('pointerenter', () => { hovered = true; schedule(); });
     root.addEventListener('pointerleave', () => { hovered = false; schedule(); });
@@ -457,6 +507,10 @@ const scenes = [
     --hd-active-line: color-mix(in srgb, var(--hd-brand) 40%, transparent);
     --hd-hover: color-mix(in srgb, var(--hd-fg) 6%, transparent);
     --hd-shadow: 0 24px 60px -24px rgba(0, 0, 0, 0.7);
+    /* The narrator bubble is deliberately not a product colour: inverted neutral with an amber timer. */
+    --hd-tip: var(--sl-color-white);
+    --hd-tip-fg: var(--sl-color-black);
+    --hd-tip-bar: #a16207;
     --hd-term-bg: #0c110f;
     --hd-term-fg: #dce6e0;
     --hd-term-muted: #8ea398;
@@ -470,6 +524,7 @@ const scenes = [
     --hd-brand: #1f7a59;
     --hd-brand-fg: #f7f6f2;
     --hd-saved: #b85c38;
+    --hd-tip-bar: #f2b84b;
     --hd-shadow: 0 24px 50px -28px rgba(22, 56, 44, 0.45);
     --hd-term-bg: #17241e;
     --hd-term-line: #2c3d35;
@@ -485,17 +540,20 @@ const scenes = [
   /* Scene switcher */
   .hd-bar { display: flex; justify-content: center; align-items: center; gap: 8px; margin-bottom: 14px; }
   .hd-chips { display: flex; gap: 2px; padding: 3px; border: 1px solid var(--hd-line); border-radius: 99px; background: var(--hd-surface); }
-  .hd-chip, .hd-toggle { border: 0; background: transparent; color: var(--sl-color-gray-2); font: 600 13px/1 system-ui, sans-serif; cursor: pointer; }
+  .hd-controls { display: flex; align-items: center; gap: 4px; }
+  .hd-chip, .hd-toggle, .hd-nav { border: 0; background: transparent; color: var(--sl-color-gray-2); font: 600 13px/1 system-ui, sans-serif; cursor: pointer; }
   .hd-chip { position: relative; overflow: hidden; padding: 8px 16px; border-radius: 99px; }
-  .hd-chip:hover, .hd-toggle:hover { color: var(--hd-fg); background: var(--hd-hover); }
+  .hd-chip:hover, .hd-toggle:hover, .hd-nav:hover { color: var(--hd-fg); background: var(--hd-hover); }
   .hd-chip[aria-pressed='true'] { background: var(--hd-brand); color: var(--hd-brand-fg); }
   .hd-toggle { display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 32px; height: 32px; padding: 0 8px; border: 1px solid var(--hd-line); border-radius: 99px; }
+  .hd-nav { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 1px solid var(--hd-line); border-radius: 50%; }
+  .hd-nav svg { width: 15px; height: 15px; stroke-width: 2.2; }
   .hd-paused { display: none; padding-inline-end: 4px; font-size: 12px; }
   .hd[data-paused] .hd-paused { display: inline; }
   .hd[data-paused] .hd-toggle { border-color: var(--hd-brand); color: var(--hd-fg); }
   .hd-toggle svg { width: 14px; height: 14px; stroke-width: 2.2; }
   .hd-toggle[aria-pressed='false'] .hd-i-play, .hd-toggle[aria-pressed='true'] .hd-i-pause { display: none; }
-  .hd-chip:focus-visible, .hd-toggle:focus-visible { outline: 2px solid var(--hd-brand); outline-offset: 2px; }
+  .hd-chip:focus-visible, .hd-toggle:focus-visible, .hd-nav:focus-visible { outline: 2px solid var(--hd-brand); outline-offset: 2px; }
 
   /* Stage: browser window plus the agent terminal that slides in */
   .hd-stage { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 0px; height: 470px; transition: grid-template-columns 0.55s cubic-bezier(0.3, 0.7, 0.2, 1); user-select: none; }
@@ -614,13 +672,13 @@ const scenes = [
 
 
   /* Callout: a bubble next to the action. Its bar fills until the next step (or, on the last step, the next scene). */
-  .hd-bubble { position: absolute; inset: 0 auto auto 0; z-index: 4; width: 240px; max-width: calc(100% - 8px); padding: 9px 12px 15px; border-radius: 10px; background: var(--hd-brand); box-shadow: 0 10px 28px -10px rgba(0, 0, 0, 0.55); color: var(--hd-brand-fg); font-size: 12.5px; line-height: 1.4; transition: transform 0.4s cubic-bezier(0.3, 0.7, 0.2, 1); }
+  .hd-bubble { position: absolute; inset: 0 auto auto 0; z-index: 4; width: 240px; max-width: calc(100% - 8px); padding: 9px 12px 15px; border-radius: 10px; background: var(--hd-tip); box-shadow: 0 10px 28px -10px rgba(0, 0, 0, 0.55); color: var(--hd-tip-fg); font-size: 12.5px; line-height: 1.4; transition: transform 0.4s cubic-bezier(0.3, 0.7, 0.2, 1); }
   .hd-bubble:empty { display: none; }
   .hd-bubble-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
   .hd-bubble-head b { font-size: 13.5px; }
   .hd-bubble-head i { flex: none; font: 600 11px/1 ui-monospace, monospace; opacity: 0.8; }
   .hd-track { position: absolute; inset: auto 12px 7px; height: 3px; overflow: hidden; border-radius: 2px; background: color-mix(in srgb, currentColor 25%, transparent); }
-  .hd-fill { display: block; height: 100%; background: currentColor; transform: scaleX(clamp(0, calc((var(--hd-p) - var(--a)) / (var(--b) - var(--a))), 1)); transform-origin: left; }
+  .hd-fill { display: block; height: 100%; background: var(--hd-tip-bar); transform: scaleX(clamp(0, calc((var(--hd-p) - var(--a)) / (var(--b) - var(--a))), 1)); transform-origin: left; }
   :dir(rtl) .hd-fill { transform-origin: right; }
   .hd-bubble::before { content: ''; position: absolute; width: 10px; height: 10px; background: inherit; rotate: 45deg; }
   .hd-bubble[data-side='right']::before { inset: calc(var(--ay) - 5px) auto auto -4px; }
@@ -649,6 +707,7 @@ const scenes = [
     .hd-page { padding: 20px; }
   }
   @media (max-width: 36rem) {
+    .hd-bar { flex-direction: column; }
     .hd-body { grid-template-columns: minmax(0, 1fr); }
     .hd-side { border: 0; }
     .hd-page { display: none; }

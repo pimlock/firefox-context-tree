@@ -100,6 +100,10 @@
 <td><code dir="auto">windowId</code>, <code dir="auto">name</code></td>
 </tr>
 <tr>
+<td><code dir="auto">context.create</code></td>
+<td><code dir="auto">name</code> — opens a new focused window saved as a context with that name</td>
+</tr>
+<tr>
 <td><code dir="auto">context.rename</code></td>
 <td><code dir="auto">contextId</code>, <code dir="auto">name</code> — renames an open or saved context without changing its tabs</td>
 </tr>
@@ -157,7 +161,7 @@
 </tr>
 <tr>
 <td><code dir="auto">tab.move</code></td>
-<td>Source <code dir="auto">windowId</code>, destination <code dir="auto">contextId</code>, <code dir="auto">tabIds</code>, optional <code dir="auto">includeDescendants</code></td>
+<td>Source <code dir="auto">windowId</code>, destination <code dir="auto">contextId</code> or <code dir="auto">newContextName</code> (opens a new context in a background window), <code dir="auto">tabIds</code>, optional <code dir="auto">includeDescendants</code></td>
 </tr>
 <tr>
 <td><code dir="auto">tab.unload</code></td>

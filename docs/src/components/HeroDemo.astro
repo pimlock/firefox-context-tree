@@ -201,7 +201,7 @@ const scenes = [
       const sub = folded ? '' : walk(id);
       const twist = size(id) ? (folded ? 'closed' : 'open') : 'none';
       const state = [seen && !seen.has(id) && 'hd-in', s.leaving?.includes(id) && 'hd-out', s.marked?.includes(id) && 'hd-marked'].filter(Boolean).join(' ');
-      return `<li class="${state}"${id === s.active ? ' aria-current="true"' : ''}><div class="hd-row"><i class="hd-twist" data-twist="${twist}"></i>${icon(byId[id].icon)}`
+      return `<li class="${state}"${twist === 'none' ? ' data-leaf' : ''}${id === s.active ? ' aria-current="true"' : ''}><div class="hd-row"><i class="hd-twist" data-twist="${twist}"></i>${icon(byId[id].icon)}`
         + `<span class="hd-title">${byId[id].title}</span>${folded ? `<span class="hd-count">${size(id)}</span>` : ''}</div>${sub ? `<ul>${sub}</ul>` : ''}</li>`;
     }).join('');
     return walk();
@@ -426,10 +426,12 @@ const scenes = [
   .hd-tree { padding: 6px; }
   .hd-tree li { position: relative; padding-block-start: 2px; }
   .hd-tree ul { padding-inline-start: 18px; }
-  .hd-tree ul > li::before, .hd-tree ul > li::after { content: ''; position: absolute; inset-inline-start: -10px; pointer-events: none; }
+  .hd-tree ul > li { --hd-stub: 12px; }
+  .hd-tree ul > li[data-leaf] { --hd-stub: 29px; }
+  .hd-tree ul > li::before, .hd-tree ul > li::after { content: ''; position: absolute; inset-inline-start: -7px; pointer-events: none; }
   .hd-tree ul > li::before { inset-block: 0; border-inline-start: 1.25px solid color-mix(in srgb, var(--hd-muted) 50%, transparent); }
-  .hd-tree ul > li::after { inset-block-start: 16px; width: 10px; border-block-start: 1.25px solid color-mix(in srgb, var(--hd-muted) 50%, transparent); }
-  .hd-tree ul > li:last-child::before { inset-block-end: auto; width: 10px; height: 16px; border-block-end: 1.25px solid color-mix(in srgb, var(--hd-muted) 50%, transparent); border-end-start-radius: 5px; }
+  .hd-tree ul > li::after { inset-block-start: 16px; width: var(--hd-stub); border-block-start: 1.25px solid color-mix(in srgb, var(--hd-muted) 50%, transparent); }
+  .hd-tree ul > li:last-child::before { inset-block-end: auto; width: var(--hd-stub); height: 17.25px; border-block-end: 1.25px solid color-mix(in srgb, var(--hd-muted) 50%, transparent); border-end-start-radius: 5px; }
   .hd-tree ul > li:last-child::after { display: none; }
   .hd-row { display: flex; align-items: center; gap: 7px; height: 28px; min-width: 0; padding-inline: 2px 8px; border: 1px solid transparent; border-radius: 7px; transition: background 0.25s, border-color 0.25s; }
   .hd-tree [aria-current='true'] > .hd-row { border-color: var(--hd-active-line); background: var(--hd-active); font-weight: 650; }

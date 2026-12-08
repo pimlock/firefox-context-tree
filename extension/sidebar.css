@@ -414,17 +414,45 @@ ul { margin: 0; padding: 0; list-style: none; }
 }
 #move-dialog::backdrop, #note-dialog::backdrop { background: color-mix(in srgb, var(--fg) 24%, transparent); }
 #move-title, #note-title { margin: 0 0 10px; font-size: 15px; }
+/* Anchored near the top so the field stays put while the list shrinks under it. */
+#move-dialog { margin-block-start: 12vh; }
+#move-dialog label[for="move-search"] { display: block; margin-bottom: 4px; }
 #move-context {
-  width: 100%;
-  padding: 5px;
-  font: inherit;
-  color: inherit;
+  max-height: min(220px, 45vh);
+  overflow-y: auto;
+  margin: 6px 0 0;
+  padding: 3px;
+  list-style: none;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 6px;
 }
+#move-context:empty { display: none; }
+#move-context li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 4px 6px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  cursor: default;
+}
+#move-context li:hover { background: var(--row-hover); }
+#move-context li[aria-selected="true"] { background: var(--accent); border-color: var(--accent-line); }
+.move-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.move-meta { flex: none; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+#move-empty { margin: 6px 0 0; padding: 6px; color: var(--muted); }
 .move-option { display: flex; align-items: center; gap: 5px; margin: 9px 0; }
 .move-option input { width: auto; }
+.move-option kbd {
+  margin-inline-start: auto;
+  padding: 0 5px;
+  border: 1px solid var(--line);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  font: 11px/16px ui-monospace, monospace;
+  color: var(--muted);
+}
 .note-preview {
   margin: 2px 0 3px;
   padding: 6px 8px;
@@ -477,4 +505,5 @@ ul { margin: 0; padding: 0; list-style: none; }
   .pin-icon, .folder-icon::before { forced-color-adjust: none; background: CanvasText; }
   .selection-check { border-color: CanvasText; }
   [aria-selected="true"] > .row .selection-check { forced-color-adjust: none; background: HighlightText; color: Highlight; }
+  #move-context li[aria-selected="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; }
 }

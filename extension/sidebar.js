@@ -45,6 +45,8 @@ let orderedTabs = [];
 let visibleTabs = [];
 let moveTargets = [];
 let requestedMove = [];
+let moveMatches = [];
+let moveActive = 0;
 const selection = new Set();
 let selectionAnchor;
 const rangeAdditions = new Set();
@@ -139,27 +141,86 @@ function showMoveDialog(tabs, includeDescendants = false) {
   if (!tabs.length || !moveTargets.length) return;
   requestedMove = tabs.map(tab => tab.id);
   $("move-title").textContent = tp("sidebarMoveTabsTitle", tabs.length);
-  $("move-context").replaceChildren(...moveTargets.map(context => {
-    const option = document.createElement("option");
-    option.value = context.id;
-    option.textContent = context.name;
-    return option;
-  }));
+  $("move-search").value = "";
   $("move-children").checked = includeDescendants;
+  renderMoveDestinations();
   $("move-dialog").showModal();
+  $("move-search").focus();
 }
 
-$("cancel-move").onclick = () => $("move-dialog").close();
-$("move-form").onsubmit = event => {
-  event.preventDefault();
-  const contextId = $("move-context").value;
-  const context = moveTargets.find(item => item.id === contextId);
-  const params = {contextId, tabIds: requestedMove, includeDescendants: $("move-children").checked};
+function renderMoveDestinations() {
+  const items = moveTargets.map(context => ({context, label: context.name, haystack: context.name.toLowerCase()}));
+  moveMatches = SearchMatch.filter(items, $("move-search").value, true).map(item => item.context);
+  $("move-context").replaceChildren(...moveMatches.map((context, index) => {
+    const option = document.createElement("li");
+    option.id = `move-option-${index}`;
+    option.setAttribute("role", "option");
+    option.setAttribute("title", context.name);
+    const name = document.createElement("span");
+    name.className = "move-name";
+    name.textContent = context.name;
+    const meta = document.createElement("span");
+    meta.className = "move-meta";
+    meta.textContent = context.windowId !== null ? tp("paletteTabCount", context.tabs) : tp("paletteSavedTabs", context.tabs);
+    option.append(name, meta);
+    option.onmousedown = event => event.preventDefault();
+    option.onclick = () => highlightMove(index);
+    option.ondblclick = () => commitMove();
+    return option;
+  }));
+  $("move-empty").hidden = moveMatches.length > 0;
+  $("move-submit").disabled = !moveMatches.length;
+  highlightMove(0);
+}
+
+function highlightMove(index) {
+  moveActive = index;
+  const options = $("move-context").children;
+  for (let i = 0; i < options.length; i++) options[i].setAttribute("aria-selected", String(i === index));
+  if (options[index]) {
+    $("move-search").setAttribute("aria-activedescendant", options[index].id);
+    options[index].scrollIntoView({block: "nearest"});
+  } else {
+    $("move-search").removeAttribute("aria-activedescendant");
+  }
+}
+
+function commitMove() {
+  const context = moveMatches[moveActive];
+  if (!context) return;
+  const params = {contextId: context.id, tabIds: requestedMove, includeDescendants: $("move-children").checked};
   $("move-dialog").close();
   action(async () => {
     const {moved} = await call("tab.move", params);
-    $("status").textContent = context ? tp("sidebarMovedTabs", moved, context.name) : tp("sidebarMovedTabsUnnamed", moved);
+    $("status").textContent = context.name ? tp("sidebarMovedTabs", moved, context.name) : tp("sidebarMovedTabsUnnamed", moved);
   });
+}
+
+$("move-children-key").textContent = "Alt+D";
+$("move-search").oninput = renderMoveDestinations;
+$("move-search").onkeydown = event => {
+  if ((event.key === "ArrowDown" || event.key === "ArrowUp") && moveMatches.length) {
+    event.preventDefault();
+    const delta = event.key === "ArrowDown" ? 1 : -1;
+    highlightMove(Math.max(0, Math.min(moveMatches.length - 1, moveActive + delta)));
+  } else if (event.key === "Enter") {
+    event.preventDefault();
+    commitMove();
+  } else if (event.key === "Escape") {
+    event.preventDefault();
+    $("move-dialog").close();
+  }
+};
+$("move-dialog").onkeydown = event => {
+  if (event.altKey && !event.ctrlKey && !event.metaKey && event.code === "KeyD") {
+    event.preventDefault();
+    $("move-children").checked = !$("move-children").checked;
+  }
+};
+$("cancel-move").onclick = () => $("move-dialog").close();
+$("move-form").onsubmit = event => {
+  event.preventDefault();
+  commitMove();
 };
 
 let noteTabId;

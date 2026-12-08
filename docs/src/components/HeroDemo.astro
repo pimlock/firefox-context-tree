@@ -152,8 +152,7 @@ const scenes = [
     {
       init: () => base({ active: 'sf' }),
       steps: [
-        [0, 'Keyboard first | Search everything from the keyboard.', () => {}],
-        [900, 'Open the palette | Command+Shift+P opens the command palette.', s => { s.palette = { q: '', sel: 0 }; }],
+        [600, 'Keyboard first | Command+Shift+P opens the command palette. No mouse needed from here.', s => { s.palette = { q: '', sel: 0 }; }],
         ...typing('pr review', (s, v) => { s.palette = { q: v, sel: 0 }; }, 'Search everything | One search covers open tabs, saved contexts, and commands.', 1300),
         [1300, 'Preview the result | The preview shows the highlighted result: a tab in its tree, or a whole context.', s => { s.palette!.sel = 1; }],
         [1100, null, s => { s.palette!.sel = 2; }, 'still'],

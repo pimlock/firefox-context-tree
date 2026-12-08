@@ -1,4 +1,9 @@
 ---
+interface Props {
+  /** How the demo narrates itself: story-style progress chips, an in-mock callout, or a guided step list. */
+  variant?: 'progress' | 'callout' | 'steps';
+}
+const { variant = 'progress' } = Astro.props;
 const scenes = [
   { id: 'tree', label: 'Tree' },
   { id: 'palette', label: 'Palette' },
@@ -6,12 +11,13 @@ const scenes = [
 ];
 ---
 
-<section class="hd not-content" data-scene="tree" aria-label="Context Tree product demo">
+<section class="hd not-content" data-variant={variant} data-scene="tree" aria-label="Context Tree product demo">
   <div class="hd-bar">
     <div class="hd-chips" role="group" aria-label="Demo scene">
       {scenes.map((scene, index) => (
         <button type="button" class="hd-chip" data-go={index} aria-pressed={index === 0 ? 'true' : 'false'}>
           {scene.label}
+          {variant === 'progress' && <i class="hd-fill" />}
         </button>
       ))}
     </div>
@@ -19,11 +25,21 @@ const scenes = [
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path class="hd-i-pause" d="M8 5v14M16 5v14" /><path class="hd-i-play" d="M7 4.5v15l12-7.5z" />
       </svg>
+      <span class="hd-paused" aria-hidden="true">Paused</span>
     </button>
   </div>
 
+  {variant === 'progress' && (
+    <div class="hd-now" data-el="now" aria-hidden="true">
+      <span class="hd-counter" data-el="counter" /><b data-el="title" /><span class="hd-now-text" data-el="text" />
+    </div>
+  )}
+
+  <div class="hd-main">
+  {variant === 'steps' && <ol class="hd-steps" data-el="steps" aria-hidden="true" />}
   <div class="hd-stage" aria-hidden="true">
     <div class="hd-win">
+      {variant === 'callout' && <i class="hd-line" />}
       <div class="hd-chrome">
         <span class="hd-dots"><i></i><i></i><i></i></span>
         <span class="hd-url" data-el="url"></span>
@@ -46,6 +62,8 @@ const scenes = [
         <div class="hd-term-input" data-el="prompt"></div>
       </div>
     </div>
+    {variant === 'callout' && <div class="hd-bubble" data-el="bubble" />}
+  </div>
   </div>
 
   <p class="hd-caption" data-el="caption" aria-live="polite"></p>
@@ -94,9 +112,9 @@ const scenes = [
   type State = {
     name: string; naming: string | null; tabs: string[]; folded: string[]; active: string;
     marked: string[]; leaving: string[]; palette: { q: string; sel: number } | null;
-    log: Line[]; prompt: string; approval: Approval | null;
+    log: Line[]; prompt: string; approval: Approval | null; focus?: string;
   };
-  // The first step of a scene runs immediately. A step is [delay before it in ms, caption or null, state change, optional 'still' marker].
+  // The first step of a scene runs immediately. A step is [delay before it in ms, 'Short title | caption sentence' or null, state change, optional 'still' marker].
   // With reduced motion a scene is shown frozen after its 'still' step (or its last step).
   type Step = [number, string | null, (s: State) => void, 'still'?];
 
@@ -109,19 +127,19 @@ const scenes = [
   const say = (kind: Line[0], text: string) => (s: State) => { s.log.push([kind, text]); };
   const drop = (s: State) => { s.tabs = s.tabs.filter(id => !s.leaving.includes(id)); s.leaving = []; s.marked = []; };
 
-  const agentRun = (prompt: string, found: Line[], ids: string[], approval: Approval, done: string, lead: number): Step[] => [
-    ...typing(prompt, (s, v) => { s.prompt = v; }, 'Ask an agent in your terminal. It reads approved contexts through the local CLI.', lead),
+  const agentRun = (ask: string, prompt: string, found: Line[], ids: string[], approval: Approval, done: string, lead: number): Step[] => [
+    ...typing(prompt, (s, v) => { s.prompt = v; }, `${ask} | Ask an agent in your terminal. It reads approved contexts through the local CLI.`, lead),
     [500, null, s => { s.log = [['you', prompt]]; s.prompt = ''; }],
     [700, null, say('run', 'bridge.py review')],
     ...found.map((line, i): Step => [i ? 500 : 800, null, s => { s.log.push(line); s.marked = ids; }]),
     [900, null, say('run', 'bridge.py propose plan.json')],
-    [600, 'The agent can only propose. Firefox shows the exact batch and a verification code.', s => {
+    [600, 'Review the batch | The agent can only propose. Firefox shows the exact batch and a verification code.', s => {
       s.log.push(['out', `Waiting for approval in Firefox.\nCode ${approval.code}`]);
       s.approval = { ...approval };
     }, 'still'],
-    [2400, 'You click "Approve this batch once".', s => { s.approval!.press = true; }],
+    [2400, 'Approve it once | You click "Approve this batch once".', s => { s.approval!.press = true; }],
     [900, null, s => { s.approval = null; s.log.push(['run', `bridge.py execute ${approval.id}`]); }],
-    [600, 'Only then does the agent execute the approved batch, exactly once.', s => { s.leaving = ids; s.log.push(['ok', done]); }],
+    [600, 'The agent executes | Only then does the agent execute the approved batch, exactly once.', s => { s.leaving = ids; s.log.push(['ok', done]); }],
     [700, null, drop],
   ];
 
@@ -129,33 +147,34 @@ const scenes = [
     {
       init: () => base({ name: '', tabs: ['prs', 'p212', 'p214', 'hand', 'check', 'sf'] }),
       steps: [
-        [300, 'The sidebar shows the tabs of this window as a tree.', () => {}],
-        [1300, 'Open a link from a tab and the new tab nests under its parent.', s => { s.tabs.splice(3, 0, 'p217'); s.active = 'p217'; }],
+        [300, 'The window as a tree | The sidebar shows the tabs of this window as a tree.', () => {}],
+        [1300, 'New tabs nest | Open a link from a tab and the new tab nests under its parent.', s => { s.tabs.splice(3, 0, 'p217'); s.active = 'p217'; }],
         [1300, null, s => { s.tabs.push('loop'); s.active = 'loop'; }],
         [800, null, s => { s.tabs.push('spec'); s.active = 'spec'; }],
-        [1500, 'Fold a branch to tuck it away.', s => { s.folded = ['prs']; }],
-        [1500, 'Unfold it when you need it again.', s => { s.folded = []; }],
-        ...typing(WINDOW_NAME, (s, v) => { s.naming = v; }, 'Name the window and it becomes a context you can park and reopen.', 1300),
+        [1500, 'Fold a branch | Fold a branch to tuck it away.', s => { s.folded = ['prs']; s.focus = 'prs'; }],
+        [1500, 'Unfold it | Unfold it when you need it again.', s => { s.folded = []; }],
+        ...typing(WINDOW_NAME, (s, v) => { s.naming = v; }, 'Name the window | Name the window and it becomes a context you can park and reopen.', 1300),
         [700, null, s => { s.name = s.naming!; s.naming = null; }],
       ],
     },
     {
       init: () => base({ active: 'sf' }),
       steps: [
-        [0, 'Search everything from the keyboard.', () => {}],
-        [900, 'Command+Shift+P opens the command palette.', s => { s.palette = { q: '', sel: 0 }; }],
-        ...typing('pr review', (s, v) => { s.palette = { q: v, sel: 0 }; }, 'One search covers open tabs, saved contexts, and commands.', 1300),
-        [1300, 'The preview shows the highlighted result: a tab in its tree, or a whole context.', s => { s.palette!.sel = 1; }],
+        [0, 'Keyboard first | Search everything from the keyboard.', () => {}],
+        [900, 'Open the palette | Command+Shift+P opens the command palette.', s => { s.palette = { q: '', sel: 0 }; }],
+        ...typing('pr review', (s, v) => { s.palette = { q: v, sel: 0 }; }, 'Search everything | One search covers open tabs, saved contexts, and commands.', 1300),
+        [1300, 'Preview the result | The preview shows the highlighted result: a tab in its tree, or a whole context.', s => { s.palette!.sel = 1; }],
         [1100, null, s => { s.palette!.sel = 2; }, 'still'],
         [1700, null, s => { s.palette!.sel = 0; }],
-        [1100, 'Enter jumps straight to the tab.', s => { s.palette = null; s.active = 'check'; }],
+        [1100, 'Jump to the tab | Enter jumps straight to the tab.', s => { s.palette = null; s.active = 'check'; }],
       ],
     },
     {
       init: () => base({ active: 'p217' }),
       steps: [
-        [0, 'An AI agent can tidy your tabs, but only with your approval.', () => {}],
+        [0, 'Bring an agent | An AI agent can tidy your tabs, but only with your approval.', () => {}],
         ...agentRun(
+          'Ask to close merged PRs',
           PROMPTS[0],
           [['run', 'gh pr list --state merged'], ['out', '2 PR tabs are already merged:\n· #212 resizable palette pane\n· #214 drop closing tabs']],
           ['p212', 'p214'],
@@ -164,6 +183,7 @@ const scenes = [
           900,
         ),
         ...agentRun(
+          'Ask to gather research',
           PROMPTS[1],
           [['out', `3 tabs match, one branch in ${WINDOW_NAME}:\n· Software factories: a field guide\n· 2 child tabs`]],
           ['sf', 'loop', 'spec'],
@@ -171,12 +191,24 @@ const scenes = [
           'Moved 3 tabs. The branch kept its shape.',
           2200,
         ),
-        [1800, `Switch to ${RESEARCH_NAME}: the tabs arrived with their tree intact.`, s => {
+        [1800, `The tree stays intact | Switch to ${RESEARCH_NAME}: the tabs arrived with their tree intact.`, s => {
           s.name = RESEARCH_NAME; s.tabs = ['list', 'sf', 'loop', 'spec']; s.active = 'sf';
         }],
       ],
     },
   ];
+
+  // Per scene: when each step fires, the captioned steps ("marks"), and the total running time.
+  const TAIL = 3200;
+  const PLAN = SCENES.map(({ steps }) => {
+    let time = 0;
+    const at = steps.map((entry, i) => (time += i ? entry[0] : 0));
+    const marks = steps.flatMap((entry, i) => {
+      const [title, text] = (entry[1] ?? '').split(' | ');
+      return entry[1] ? [{ title, text, at: at[i] }] : [];
+    });
+    return { at, marks, total: time + TAIL };
+  });
 
   // ---- Rendering -----------------------------------------------------------
   const byId = Object.fromEntries(TABS.map(tab => [tab.id, tab]));
@@ -201,7 +233,7 @@ const scenes = [
       const sub = folded ? '' : walk(id);
       const twist = size(id) ? (folded ? 'closed' : 'open') : 'none';
       const state = [seen && !seen.has(id) && 'hd-in', s.leaving?.includes(id) && 'hd-out', s.marked?.includes(id) && 'hd-marked'].filter(Boolean).join(' ');
-      return `<li class="${state}"${id === s.active ? ' aria-current="true"' : ''}><div class="hd-row"><i class="hd-twist" data-twist="${twist}"></i>${icon(byId[id].icon)}`
+      return `<li class="${state}" data-tab="${id}"${id === s.active ? ' aria-current="true"' : ''}><div class="hd-row"><i class="hd-twist" data-twist="${twist}"></i>${icon(byId[id].icon)}`
         + `<span class="hd-title">${byId[id].title}</span>${folded ? `<span class="hd-count">${size(id)}</span>` : ''}</div>${sub ? `<ul>${sub}</ul>` : ''}</li>`;
     }).join('');
     return walk();
@@ -265,15 +297,66 @@ const scenes = [
   }
 
   function mount(root: HTMLElement) {
-    const el = (name: string) => root.querySelector<HTMLElement>(`[data-el="${name}"]`)!;
+    const el = (name: string) => root.querySelector<HTMLElement>(`[data-el="${name}"]`);
+    const stage = root.querySelector<HTMLElement>('.hd-stage')!;
     const chips = [...root.querySelectorAll<HTMLButtonElement>('.hd-chip')];
     const toggle = root.querySelector<HTMLButtonElement>('.hd-toggle')!;
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const last: Record<string, string> = {};
     let s: State, scene = 0, step = 0, timer = 0, seen: Set<string> | null = null;
+    // `mark` is the current captioned step; `pos` is ms into the scene as of `since` (0 while stopped).
+    let mark = -1, pos = 0, since = 0, running = false, placer = 0;
     let userPaused = false, hovered = false, offscreen = false;
 
-    const put = (name: string, html: string) => { if (last[name] !== html) el(name).innerHTML = last[name] = html; };
+    const put = (name: string, html: string) => {
+      const node = el(name);
+      if (!node || last[name] === html) return false;
+      node.innerHTML = last[name] = html;
+      return true;
+    };
+
+    function narrate() {
+      const { marks, total } = PLAN[scene];
+      const now = marks[mark];
+      put('counter', `${mark + 1}/${marks.length}`);
+      put('text', now.text);
+      if (put('title', now.title) && !reduced.matches) el('now')!.animate([{ opacity: 0, transform: 'translateY(8px)' }, {}], { duration: 350, easing: 'ease-out' });
+      put('steps', marks.map((item, i) => `<li class="${i < mark ? 'hd-done' : i === mark ? 'hd-cur' : ''}" style="--a:${item.at / total};--b:${(marks[i + 1]?.at ?? total) / total}">`
+        + `<i class="hd-num">${i < mark ? '✓' : i + 1}</i><div><b>${item.title}</b><span>${item.text}</span><i class="hd-fill"></i></div></li>`).join(''));
+      put('bubble', `<b>${now.title}</b>${now.text}`);
+      place();
+      clearTimeout(placer);
+      placer = window.setTimeout(place, 650);
+    }
+
+    // Callout variant: park the bubble next to whatever the current step is about.
+    function place() {
+      const bubble = el('bubble');
+      if (!bubble) return;
+      const find = (selector: string) => stage.querySelector<HTMLElement>(selector);
+      const [target, sides] = s.approval ? [find('.hd-approval'), 'below left']
+        : s.palette ? [find('.hd-palette'), 'right left inside']
+        : s.naming !== null ? [find('.hd-head'), 'below']
+        : scene === 2 && !s.leaving.length && s.name === WINDOW_NAME ? [find('.hd-term-input'), 'left above']
+        : [find(`.hd-side [data-tab="${s.leaving[0] ?? s.focus ?? s.active}"] > .hd-row`), 'right below'];
+      if (!target) return;
+      const box = stage.getBoundingClientRect(), t = target.getBoundingClientRect();
+      const w = bubble.offsetWidth, h = bubble.offsetHeight, gap = 12;
+      const left = t.left - box.left, top = t.top - box.top, cx = left + t.width / 2, cy = top + t.height / 2;
+      const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(value, max));
+      const x = clamp(left + 12, 4, box.width - w - 4), y = clamp(cy - h / 2, 4, box.height - h - 4);
+      const spots: Record<string, [number, number]> = {
+        right: [left + t.width + gap, y], left: [left - gap - w, y],
+        below: [x, top + t.height + gap], above: [x, top - gap - h],
+        inside: [clamp(cx - w / 2, 4, box.width - w - 4), top + t.height - h - 8],
+      };
+      const fits = ([px, py]: [number, number]) => px >= 0 && py >= 0 && px + w <= box.width && py + h <= box.height;
+      const side = sides.split(' ').find(name => fits(spots[name])) ?? sides.split(' ').pop()!;
+      bubble.dataset.side = side;
+      bubble.style.transform = `translate(${Math.round(spots[side][0])}px, ${Math.round(spots[side][1])}px)`;
+      bubble.style.setProperty('--ax', `${clamp(cx - spots[side][0], 16, w - 16)}px`);
+      bubble.style.setProperty('--ay', `${clamp(cy - spots[side][1], 14, h - 14)}px`);
+    }
 
     function render() {
       const active = byId[s.active];
@@ -287,26 +370,47 @@ const scenes = [
       seen = shown;
       put('page', `<p class="hd-crumb">${active.url}</p><h3>${active.title}${active.pr ? `<span class="hd-badge hd-pr-${active.pr.toLowerCase()}">${active.pr}</span>` : ''}</h3>`
         + '<i class="hd-skel" style="width:92%"></i><i class="hd-skel" style="width:78%"></i><i class="hd-skel" style="width:85%"></i><i class="hd-skel hd-skel-box"></i><i class="hd-skel" style="width:64%"></i>');
-      el('palette').toggleAttribute('data-open', !!s.palette);
+      el('palette')!.toggleAttribute('data-open', !!s.palette);
       if (s.palette) put('palette', paletteHtml(s));
-      el('approval').toggleAttribute('data-open', !!s.approval);
-      el('approval').toggleAttribute('data-press', !!s.approval?.press);
+      el('approval')!.toggleAttribute('data-open', !!s.approval);
+      el('approval')!.toggleAttribute('data-press', !!s.approval?.press);
       if (s.approval) put('approval', approvalHtml(s.approval));
       put('log', s.log.map(([kind, text]) => `<p class="hd-l-${kind}">${text}</p>`).join(''));
       put('prompt', `<b>&gt;</b><span>${s.prompt}<i class="hd-caret"></i></span>`);
+      narrate();
+    }
+
+    // Progress is one registered custom property, --hd-p (0..1), that CSS transitions linearly to the end of the scene.
+    function progress(ms: number, duration: number) {
+      root.style.setProperty('--hd-ms', `${duration}ms`);
+      root.style.setProperty('--hd-p', String(ms / PLAN[scene].total));
     }
 
     const paused = () => userPaused || hovered || offscreen || root.matches(':has(:focus-visible)');
 
     function schedule() {
       clearTimeout(timer);
-      if (paused() || reduced.matches) return;
-      timer = window.setTimeout(tick, SCENES[scene].steps[step]?.[0] ?? 3200);
+      const { at, total } = PLAN[scene];
+      if (since) pos = Math.min(pos + performance.now() - since, total);
+      since = 0;
+      root.toggleAttribute('data-paused', userPaused || hovered || root.matches(':has(:focus-visible)'));
+      const run = !paused() && !reduced.matches;
+      if (run !== running) {
+        progress(pos, 0);
+        getComputedStyle(root).getPropertyValue('--hd-p');
+        if (run) progress(total, total - pos);
+        running = run;
+      }
+      if (!run) return;
+      since = performance.now();
+      timer = window.setTimeout(tick, Math.max(0, (at[step] ?? total) - pos));
     }
 
     function apply([, caption, change]: Step) {
       change(s);
-      if (caption) el('caption').textContent = caption;
+      if (!caption) return;
+      mark += 1;
+      el('caption')!.textContent = PLAN[scene].marks[mark].text;
     }
 
     function tick() {
@@ -321,6 +425,9 @@ const scenes = [
     function start(index: number) {
       scene = index;
       step = 0;
+      mark = -1;
+      pos = since = 0;
+      running = false;
       s = SCENES[index].init();
       seen = null;
       chips.forEach((chip, i) => chip.setAttribute('aria-pressed', String(i === index)));
@@ -345,6 +452,7 @@ const scenes = [
     root.addEventListener('focusin', schedule);
     root.addEventListener('focusout', () => setTimeout(schedule));
     reduced.addEventListener('change', () => start(scene));
+    addEventListener('resize', place);
     new IntersectionObserver(([entry]) => { offscreen = !entry.isIntersecting; schedule(); }, { threshold: 0.25 }).observe(root);
 
     start(0);
@@ -354,6 +462,7 @@ const scenes = [
 </script>
 
 <style is:global>
+  @property --hd-p { syntax: '<number>'; inherits: true; initial-value: 0; }
   /* Global on purpose: most of the markup is rendered by the script, so Astro's scoping would miss it. Everything is namespaced with .hd. */
   .hd {
     --hd-bg: var(--sl-color-black);
@@ -375,6 +484,7 @@ const scenes = [
     margin-block: 1.5rem 2.5rem;
     color: var(--hd-fg);
     font: 13px/1.4 system-ui, sans-serif;
+    transition: --hd-p var(--hd-ms, 0ms) linear;
   }
   :root[data-theme='light'] .hd {
     --hd-brand: #1f7a59;
@@ -399,7 +509,62 @@ const scenes = [
   .hd-chip { position: relative; overflow: hidden; padding: 8px 16px; border-radius: 99px; }
   .hd-chip:hover, .hd-toggle:hover { color: var(--hd-fg); background: var(--hd-hover); }
   .hd-chip[aria-pressed='true'] { background: var(--hd-brand); color: var(--hd-brand-fg); }
-  .hd-toggle { display: grid; place-items: center; width: 32px; height: 32px; border: 1px solid var(--hd-line); border-radius: 50%; }
+  .hd-toggle { display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 32px; height: 32px; padding: 0 8px; border: 1px solid var(--hd-line); border-radius: 99px; }
+  .hd-paused { display: none; padding-inline-end: 4px; font-size: 12px; }
+  .hd[data-paused] .hd-paused { display: inline; }
+  .hd[data-paused] .hd-toggle { border-color: var(--hd-brand); color: var(--hd-fg); }
+  .hd-fill, .hd-line { transform: scaleX(var(--hd-p)); transform-origin: left; }
+  :dir(rtl) :is(.hd-fill, .hd-line) { transform-origin: right; }
+
+  /* Variant "progress": the active chip fills like a story, and the step is spelled out above the window. */
+  .hd[data-variant='progress'] .hd-chip { isolation: isolate; }
+  .hd[data-variant='progress'] .hd-chip[aria-pressed='true'] { background: color-mix(in srgb, var(--hd-brand) 22%, transparent); color: var(--hd-fg); }
+  .hd-chip .hd-fill { position: absolute; inset: 0; z-index: -1; display: none; background: color-mix(in srgb, var(--hd-brand) 50%, transparent); }
+  .hd-chip[aria-pressed='true'] .hd-fill { display: block; }
+  .hd-now { display: flex; flex-wrap: wrap; align-items: baseline; align-content: center; justify-content: center; gap: 4px 10px; min-height: 3.4em; margin-bottom: 12px; text-align: center; }
+  .hd-counter { padding: 1px 8px; border-radius: 99px; background: var(--hd-active); color: var(--hd-brand); font: 600 12px/1.6 ui-monospace, monospace; }
+  .hd-now b { color: var(--hd-fg); font-size: 17px; font-weight: 700; }
+  .hd-now-text { color: var(--sl-color-gray-2); font-size: 14px; }
+
+  /* Variant "callout": a bubble inside the mock, next to the action, and a progress line on the window. */
+  .hd-line { position: absolute; inset: 0 0 auto; z-index: 3; height: 3px; background: var(--hd-brand); }
+  .hd-bubble { position: absolute; inset: 0 auto auto 0; z-index: 4; width: 230px; max-width: calc(100% - 8px); padding: 9px 12px; border-radius: 10px; background: var(--hd-brand); box-shadow: 0 10px 28px -10px rgba(0, 0, 0, 0.55); color: var(--hd-brand-fg); font-size: 12.5px; line-height: 1.4; transition: transform 0.4s cubic-bezier(0.3, 0.7, 0.2, 1); }
+  .hd-bubble:empty { display: none; }
+  .hd-bubble b { display: block; font-size: 13.5px; }
+  .hd-bubble::before { content: ''; position: absolute; width: 10px; height: 10px; background: inherit; rotate: 45deg; }
+  .hd-bubble[data-side='right']::before { inset: calc(var(--ay) - 5px) auto auto -4px; }
+  .hd-bubble[data-side='left']::before { inset: calc(var(--ay) - 5px) -4px auto auto; }
+  .hd-bubble[data-side='below']::before { inset: -4px auto auto calc(var(--ax) - 5px); }
+  .hd-bubble[data-side='above']::before { inset: auto auto -4px calc(var(--ax) - 5px); }
+  .hd-bubble[data-side='inside']::before { display: none; }
+
+  /* Variant "steps": a guided-tour list beside the window (a row of numbers above it on narrow screens). */
+  .hd-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .hd-stage { position: relative; }
+  .hd-steps { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
+  .hd-steps li { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 10px; padding: 6px 10px; border-radius: 8px; color: var(--hd-muted); }
+  .hd-num { display: grid; place-items: center; width: 22px; height: 22px; border: 1.5px solid var(--hd-line); border-radius: 50%; font: 600 11px/1 system-ui, sans-serif; }
+  .hd-steps div { position: relative; align-self: center; }
+  .hd-steps b { display: block; font-size: 13.5px; font-weight: 600; }
+  .hd-steps span, .hd-steps .hd-fill { display: none; }
+  .hd-steps .hd-done { color: var(--sl-color-gray-2); }
+  .hd-steps .hd-done .hd-num { border-color: var(--hd-brand); color: var(--hd-brand); }
+  .hd-steps .hd-cur { background: var(--hd-active); color: var(--hd-fg); }
+  .hd-steps .hd-cur .hd-num { border-color: var(--hd-brand); background: var(--hd-brand); color: var(--hd-brand-fg); }
+  .hd-steps .hd-cur div { padding-bottom: 9px; }
+  .hd-steps .hd-cur span { display: block; color: var(--sl-color-gray-2); font-size: 12.5px; }
+  .hd-steps .hd-cur .hd-fill { position: absolute; inset: auto 0 0; display: block; height: 3px; border-radius: 2px; background: var(--hd-brand); transform: scaleX(clamp(0, calc((var(--hd-p) - var(--a)) / (var(--b) - var(--a))), 1)); }
+  .hd-steps .hd-cur div::after { content: ''; position: absolute; inset: auto 0 0; height: 3px; border-radius: 2px; background: var(--hd-line); }
+  .hd-steps .hd-cur .hd-fill { z-index: 1; }
+  @media (min-width: 64.01rem) {
+    .hd[data-variant='steps'] .hd-main { grid-template-columns: 220px minmax(0, 1fr); align-items: start; }
+  }
+  @media (max-width: 64rem) {
+    .hd-steps { flex-flow: row wrap; align-content: start; justify-content: center; gap: 6px; min-height: 8.2em; }
+    .hd-steps li { display: contents; }
+    .hd-steps div { display: none; }
+    .hd-steps .hd-cur div { display: block; order: 1; flex: 0 0 100%; max-width: 30rem; margin-inline: auto; text-align: center; }
+  }
   .hd-toggle svg { width: 14px; height: 14px; stroke-width: 2.2; }
   .hd-toggle[aria-pressed='false'] .hd-i-play, .hd-toggle[aria-pressed='true'] .hd-i-pause { display: none; }
   .hd-chip:focus-visible, .hd-toggle:focus-visible { outline: 2px solid var(--hd-brand); outline-offset: 2px; }
@@ -519,7 +684,7 @@ const scenes = [
   .hd-term-input b { color: #4ec297; }
   .hd-term-input .hd-caret { background: #4ec297; }
 
-  .hd-caption { min-height: 3em; max-width: 44rem; margin: 14px auto 0 !important; color: var(--sl-color-gray-2); font-size: var(--sl-text-sm, 14px); line-height: 1.5; text-align: center; }
+  .hd-caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
   @keyframes hd-in { from { max-height: 0; opacity: 0; transform: translateX(-8px); } to { max-height: 120px; opacity: 1; transform: none; } }
   @keyframes hd-out { 0% { max-height: 120px; opacity: 1; } 55% { max-height: 120px; opacity: 0; transform: translateX(10px); } 100% { max-height: 0; padding-block-start: 0; opacity: 0; } }
@@ -547,6 +712,6 @@ const scenes = [
   }
   @media (prefers-reduced-motion: reduce) {
     .hd *, .hd *::before, .hd *::after { animation: none !important; transition: none !important; }
-    .hd-toggle { display: none; }
+    .hd-toggle, .hd-fill, .hd-line { display: none !important; }
   }
 </style>

@@ -130,7 +130,7 @@ async function palette({scope = null, contexts = defaultContexts(), tabs = defau
     setInterval: () => {},
   });
   loadI18n(sandbox);
-  for (const file of ["tab-links.js", "tab-actions.js", "tab-age.js", "search-preferences.js", "contexts.js"]) {
+  for (const file of ["tab-links.js", "tab-actions.js", "tab-age.js", "search-preferences.js", "search-match.js", "contexts.js"]) {
     vm.runInContext(source(file), sandbox, {filename: file});
   }
   await settle();

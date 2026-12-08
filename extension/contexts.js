@@ -128,7 +128,7 @@ function showsTabSources() {
 }
 
 function terms() {
-  return search.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  return SearchMatch.terms(search.value);
 }
 
 function contextTabs(context) {
@@ -700,12 +700,7 @@ function updateSourceToggles() {
 
 // ---------- Matching ----------
 function filtered(list, sortByStart = false) {
-  const words = terms();
-  if (!words.length) return list;
-  const hits = list.filter(item => words.every(word => item.haystack.includes(word)));
-  if (!sortByStart) return hits;
-  const starts = item => Number(item.label.toLowerCase().startsWith(words[0]));
-  return hits.sort((a, b) => starts(b) - starts(a));
+  return SearchMatch.filter(list, search.value, sortByStart);
 }
 
 function contextItems() {

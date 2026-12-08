@@ -1,0 +1,194 @@
+"use strict";
+
+// The sidebar's Move to… dialog: a filter field over the destination contexts.
+const assert = require("node:assert/strict");
+const {readFileSync} = require("node:fs");
+const {join} = require("node:path");
+const {test} = require("node:test");
+const vm = require("node:vm");
+const {pageContext} = require("./helpers/i18n");
+
+const settle = async () => { for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve)); };
+
+function fakeDocument() {
+  const registry = new Map();
+  const document = {activeElement: null, addEventListener() {}};
+  class Node {
+    constructor(tag = "div") {
+      this.tagName = tag.toUpperCase();
+      this.children = [];
+      this.attributes = {};
+      this.hidden = false;
+      this.disabled = false;
+      this.checked = false;
+      this.value = "";
+      this.text = "";
+      this.open = false;
+    }
+    get id() { return this.attributes.id ?? ""; }
+    set id(value) { this.attributes.id = value; registry.set(value, this); }
+    get textContent() { return this.text + this.children.map(child => child.textContent).join(""); }
+    set textContent(value) { this.text = String(value); this.children = []; }
+    append(...nodes) { this.children.push(...nodes); }
+    replaceChildren(...nodes) { this.text = ""; this.children = [...nodes]; }
+    setAttribute(key, value) { if (key === "id") this.id = String(value); else this.attributes[key] = String(value); }
+    getAttribute(key) { return this.attributes[key] ?? null; }
+    removeAttribute(key) { delete this.attributes[key]; }
+    addEventListener() {}
+    focus() { document.activeElement = this; }
+    scrollIntoView() {}
+    showModal() { this.open = true; }
+    close() { this.open = false; }
+  }
+  document.getElementById = id => {
+    if (!registry.has(id)) new Node().id = id;
+    return registry.get(id);
+  };
+  document.createElement = tag => new Node(tag);
+  return document;
+}
+
+const contexts = [
+  {id: "alpha", name: "Project Alpha", windowId: 7, tabs: 3},
+  {id: "trip", name: "Trip planning", windowId: null, tabs: 1},
+  {id: "research", name: "Alpha research", windowId: null, tabs: 2},
+];
+
+function sidebar() {
+  const document = fakeDocument();
+  const events = new Proxy({}, {get: () => ({addListener() {}})});
+  const browser = {tabs: events, storage: events, windows: {
+    onRemoved: events.onRemoved, getCurrent: () => new Promise(() => {}),
+  }};
+  const context = pageContext({document, browser, window: {addEventListener() {}}, setInterval() {}});
+  const run = code => vm.runInContext(code, context);
+  run(readFileSync(join(__dirname, "../extension/search-match.js"), "utf8"));
+  run(readFileSync(join(__dirname, "../extension/sidebar.js"), "utf8"));
+  const calls = [];
+  context.recordCall = (method, params) => { calls.push(structuredClone({method, params})); return {moved: params.tabIds.length}; };
+  run("call = async (method, params) => recordCall(method, params); render = async () => {};");
+  context.targets = contexts;
+  run("moveTargets = targets");
+  const get = id => document.getElementById(id);
+  const search = get("move-search");
+  const key = (name, extra = {}) => {
+    const event = {key: name, code: extra.code ?? "", altKey: false, ctrlKey: false, metaKey: false, shiftKey: false,
+      defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, stopPropagation() {}, ...extra};
+    search.onkeydown(event);
+    if (!event.defaultPrevented) get("move-dialog").onkeydown?.(event);
+    return event;
+  };
+  const type = text => { search.value = text; search.oninput(); };
+  const options = () => get("move-context").children.map(option => option.children[0].textContent);
+  const highlighted = () => {
+    const index = get("move-context").children.findIndex(option => option.getAttribute("aria-selected") === "true");
+    return index < 0 ? null : options()[index];
+  };
+  return {run, get, search, key, type, options, highlighted, calls, document};
+}
+
+test("opening Move to… focuses an empty filter listing every destination with the first highlighted", () => {
+  const {run, get, search, options, highlighted, document} = sidebar();
+  run('showMoveDialog([{id: "t1"}])');
+  assert.equal(get("move-dialog").open, true);
+  assert.equal(document.activeElement, search);
+  assert.equal(search.value, "");
+  assert.deepEqual(options(), ["Project Alpha", "Trip planning", "Alpha research"]);
+  assert.equal(highlighted(), "Project Alpha");
+  assert.equal(search.getAttribute("aria-activedescendant"), get("move-context").children[0].id);
+  assert.equal(get("move-children").checked, false);
+});
+
+test("typing filters with the palette's rules, arrows move the highlight, and Enter moves there", async () => {
+  const {run, get, key, type, options, highlighted, calls} = sidebar();
+  run('showMoveDialog([{id: "t1"}, {id: "t2"}])');
+  type("alpha");
+  assert.deepEqual(options(), ["Alpha research", "Project Alpha"]);
+  assert.equal(highlighted(), "Alpha research");
+  assert.equal(key("ArrowDown").defaultPrevented, true);
+  assert.equal(highlighted(), "Project Alpha");
+  key("ArrowDown");
+  assert.equal(highlighted(), "Project Alpha");
+  key("ArrowUp");
+  key("ArrowUp");
+  assert.equal(highlighted(), "Alpha research");
+  key("ArrowDown");
+  assert.equal(key("Enter").defaultPrevented, true);
+  await settle();
+  assert.equal(get("move-dialog").open, false);
+  assert.deepEqual(calls, [{method: "tab.move", params: {contextId: "alpha", tabIds: ["t1", "t2"], includeDescendants: false}}]);
+  assert.match(get("status").textContent, /Project Alpha/);
+});
+
+test("no match shows the empty state, disables Move, and Enter does nothing", async () => {
+  const {run, get, key, type, options, highlighted, calls} = sidebar();
+  run('showMoveDialog([{id: "t1"}])');
+  assert.equal(get("move-empty").hidden, true);
+  type("zzz");
+  assert.deepEqual(options(), []);
+  assert.equal(highlighted(), null);
+  assert.equal(get("move-empty").hidden, false);
+  assert.equal(get("move-submit").disabled, true);
+  key("Enter");
+  await settle();
+  assert.equal(get("move-dialog").open, true);
+  assert.deepEqual(calls, []);
+  type("trip");
+  assert.equal(get("move-empty").hidden, true);
+  assert.equal(get("move-submit").disabled, false);
+});
+
+test("Alt+D toggles Include descendants, Move branch pre-checks it, and Esc closes without moving", async () => {
+  const {run, get, key, calls} = sidebar();
+  run('showMoveDialog([{id: "t1"}], true)');
+  assert.equal(get("move-children").checked, true);
+  assert.equal(key("∂", {code: "KeyD", altKey: true}).defaultPrevented, true);
+  assert.equal(get("move-children").checked, false);
+  key("∂", {code: "KeyD", altKey: true});
+  assert.equal(get("move-children").checked, true);
+  key("d", {code: "KeyD"});
+  assert.equal(get("move-children").checked, true);
+  key("Escape");
+  await settle();
+  assert.equal(get("move-dialog").open, false);
+  assert.deepEqual(calls, []);
+});
+
+test("reopening resets the filter, and clicking a destination highlights it for the Move button", async () => {
+  const {run, get, search, type, options, highlighted, calls} = sidebar();
+  run('showMoveDialog([{id: "t1"}])');
+  type("trip");
+  get("move-dialog").close();
+  run('showMoveDialog([{id: "t1"}])');
+  assert.equal(search.value, "");
+  assert.equal(options().length, 3);
+  get("move-context").children[2].onclick();
+  assert.equal(highlighted(), "Alpha research");
+  get("move-form").onsubmit({preventDefault() {}});
+  await settle();
+  assert.deepEqual(calls.map(entry => entry.params.contextId), ["research"]);
+});
+
+test("destinations show whether they are open or saved, with full names available on hover", () => {
+  const {run, get} = sidebar();
+  run('showMoveDialog([{id: "t1"}])');
+  const [open, saved] = get("move-context").children;
+  assert.equal(open.children[1].textContent, "3 tabs");
+  assert.equal(saved.children[1].textContent, "Saved · 1 tab");
+  assert.equal(open.getAttribute("title"), "Project Alpha");
+  assert.equal(open.getAttribute("role"), "option");
+});
+
+test("keys that confirm an IME composition neither move the highlight nor commit the move", async () => {
+  const {run, get, key, type, highlighted, calls} = sidebar();
+  run('showMoveDialog([{id: "t1"}])');
+  type("とうきょう");
+  type("");
+  key("ArrowDown", {isComposing: true});
+  assert.equal(highlighted(), "Project Alpha");
+  assert.equal(key("Enter", {isComposing: true}).defaultPrevented, false);
+  key("Escape", {isComposing: true});
+  await settle();
+  assert.equal(get("move-dialog").open, true);
+  assert.deepEqual(calls, []);
+});

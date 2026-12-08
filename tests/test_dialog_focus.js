@@ -13,7 +13,10 @@ function fakeDocument() {
   const document = {
     activeElement: null,
     addEventListener: (type, listener) => listeners.push({type, listener}),
-    querySelector: selector => selector === "dialog[open]" ? document.dialog : null,
+    querySelector: selector => {
+      if (selector === "dialog:modal") return document.dialog?.modal ? document.dialog : null;
+      return selector === "dialog[open]" ? document.dialog ?? null : null;
+    },
   };
   document.body = {tagName: "BODY"};
   document.activeElement = document.body;
@@ -28,9 +31,10 @@ function fakeDocument() {
     for (const {type, listener} of listeners) if (type === "keydown") listener(event);
     return prevented;
   };
-  const openDialog = controls => {
+  const openDialog = (controls, {modal = true} = {}) => {
     document.dialog = {
       open: true,
+      modal,
       contains: node => controls.includes(node),
       querySelectorAll: () => controls,
     };
@@ -102,6 +106,16 @@ test("without an open dialog, or with modifiers, Tab keeps its default behavior"
   assert.equal(page.press("Tab", {metaKey: true}), false);
   assert.equal(page.press("Enter"), false);
   assert.equal(page.press("Tab", {defaultPrevented: true}), false);
+  assert.equal(page.focused(), "cancel");
+});
+
+test("a non-modal open dialog does not trap Tab", () => {
+  const page = installed();
+  const cancel = page.control("cancel");
+  page.openDialog([cancel, page.control("confirm")], {modal: false});
+  cancel.focus();
+
+  assert.equal(page.press("Tab"), false);
   assert.equal(page.focused(), "cancel");
 });
 

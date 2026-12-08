@@ -131,6 +131,18 @@ async function sidebarDialogs(ctx) {
   const tree = await ctx.call(sidebar, "tree.get", {windowId});
   assert.ok(tree.some(tab => tab.note === "Keyboard note"), "Enter on Save note saves the note");
   await ctx.shot(sidebar, "sidebar-note-saved");
+
+  await sidebar.evaluate(() => {
+    const dialog = document.createElement("dialog");
+    dialog.id = "non-modal";
+    dialog.innerHTML = "<button id='only'>Only</button>";
+    document.body.append(dialog);
+    dialog.show();
+    document.getElementById("only").focus();
+  });
+  await sidebar.keyboard.press("Tab");
+  assert.notEqual(await focused(sidebar), "only", "a non-modal dialog does not trap Tab");
+  await sidebar.evaluate(() => document.getElementById("non-modal").remove());
 }
 
 export default async function dialogKeyboard(ctx) {

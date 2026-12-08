@@ -1,8 +1,7 @@
 "use strict";
 
-// Keeps Tab and Shift+Tab inside an open modal <dialog>. Firefox otherwise lets focus leave the
-// last control for the browser UI, and with macOS's default keyboard settings Tab skips buttons,
-// so a confirmation's buttons could not be reached from the keyboard.
+// Keeps Tab and Shift+Tab inside an open modal <dialog>. Firefox otherwise moves focus past the
+// last control to <body>, after which the page stops responding to the keyboard.
 const DialogFocus = (() => {
   const CONTROLS = "button, input, select, textarea, a[href], [tabindex]";
 
@@ -13,7 +12,7 @@ const DialogFocus = (() => {
 
   function onKeydown(event, document) {
     if (event.key !== "Tab" || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey) return;
-    const dialog = document.querySelector("dialog[open]");
+    const dialog = document.querySelector("dialog:modal");
     if (!dialog) return;
     const items = controls(dialog);
     if (!items.length) return;

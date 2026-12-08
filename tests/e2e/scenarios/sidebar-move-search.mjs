@@ -66,6 +66,23 @@ export default async function sidebarMoveSearch(ctx) {
     await sidebar.keyboard.up("Shift");
     assert.match(await focused(), /id="move-search"/);
 
+    // Pressing on the list's padding or its scrollbar keeps focus in the field, and the scrollbar still drags.
+    const box = await sidebar.$eval("#move-context", list => {
+      const rect = list.getBoundingClientRect();
+      return {left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom, bar: list.offsetWidth - list.clientWidth};
+    });
+    assert.ok(box.bar > 0, "the list shows a scrollbar");
+    await sidebar.mouse.click(box.left + 2, box.bottom - 2);
+    assert.match(await focused(), /id="move-search"/);
+    const barX = box.right - 1 - box.bar / 2;
+    await sidebar.mouse.move(barX, box.top + 12);
+    await sidebar.mouse.down();
+    await sidebar.mouse.move(barX, box.bottom - 12, {steps: 5});
+    await sidebar.mouse.up();
+    assert.ok(await sidebar.$eval("#move-context", list => list.scrollTop) > 0, "dragging the scrollbar scrolls");
+    assert.match(await focused(), /id="move-search"/);
+    await sidebar.$eval("#move-context", list => { list.scrollTop = 0; });
+
     // AC2: typing filters with the palette's rules (any order, prefix matches first).
     await sidebar.keyboard.type("alpha");
     await ctx.settle(100);

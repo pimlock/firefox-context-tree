@@ -163,7 +163,6 @@ function renderMoveDestinations() {
     meta.className = "move-meta";
     meta.textContent = context.windowId !== null ? tp("paletteTabCount", context.tabs) : tp("paletteSavedTabs", context.tabs);
     option.append(name, meta);
-    option.onmousedown = event => event.preventDefault();
     option.onclick = () => highlightMove(index);
     option.ondblclick = () => commitMove();
     return option;
@@ -198,6 +197,7 @@ function commitMove() {
 
 $("move-children-key").textContent = "Alt+D";
 $("move-search").oninput = renderMoveDestinations;
+$("move-context").onmousedown = event => event.preventDefault();
 $("move-search").onkeydown = event => {
   if (event.isComposing) return;
   if ((event.key === "ArrowDown" || event.key === "ArrowUp") && moveMatches.length) {

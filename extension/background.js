@@ -556,6 +556,21 @@ async function dispatch({v, method, params = {}} = {}) {
       if (win.focused) await rememberContextUse(snapshot.id, Date.now());
       return {id: snapshot.id, name: snapshot.name, ...summary};
     }
+    case "context.create": {
+      const items = await contexts();
+      const context = {...namedContext(items, {}, params.name), tabs: []};
+      const created = await browser.windows.create({focused: true});
+      try {
+        await browser.sessions.setWindowValue(created.id, WINDOW_KEY, context.id);
+        const {snapshot} = await capture(context, created.id, true);
+        await save(items, snapshot);
+      } catch (error) {
+        await browser.windows.remove(created.id).catch(() => {});
+        throw error;
+      }
+      await rememberContextUse(context.id, Date.now());
+      return {id: context.id, name: context.name, windowId: created.id};
+    }
     case "context.park": {
       const items = await contexts();
       const windows = await openWindows();

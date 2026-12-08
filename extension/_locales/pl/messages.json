@@ -1298,6 +1298,9 @@
   "analyticsActionContextBind": {
     "message": "Nazwanie lub zapisanie kontekstu"
   },
+  "analyticsActionContextCreate": {
+    "message": "Utworzenie kontekstu"
+  },
   "analyticsActionContextImport": {
     "message": "Import kontekstu"
   },
@@ -3062,6 +3065,40 @@
   },
   "error_reviewTabNotOpen": {
     "message": "Ta karta nie jest już otwarta."
+  },
+  "error_moveDestination": {
+    "message": "Wybierz kontekst docelowy lub nową nazwę."
+  },
+  "commandNewContext": {
+    "message": "Nowy kontekst"
+  },
+  "commandNewContextDetail": {
+    "message": "Otwórz nowe okno jako nazwany kontekst."
+  },
+  "paletteNewContextPreview": {
+    "message": "Otwiera nowe okno zapisane pod tą nazwą."
+  },
+  "paletteCreatesContext": {
+    "message": "Utworzy „$NAME$”.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteMoveToNewContext": {
+    "message": "Nowy kontekst „$NAME$”",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteMoveToNewContextDetail": {
+    "message": "Otwiera nowe okno z przeniesionymi kartami."
+  },
+  "paletteCreateAndMove": {
+    "message": "Utwórz i przenieś"
   },
   "placeholderDefaultTitle": {
     "message": "Zapisana strona"

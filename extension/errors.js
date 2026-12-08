@@ -44,6 +44,7 @@ const ERROR_MESSAGES = Object.freeze({
   moveSelection: "Select at least one tab to move.",
   sourceWindowNotFound: "Source window not found.",
   moveSameContext: "Choose another context.",
+  moveDestination: "Choose a destination context or a new name.",
   moveTabMissing: "One of the selected tabs is no longer here.",
   moveDuplicateTab: "The destination already has one of these tabs. Save both windows before trying again.",
   moveRollbackFailed: "Firefox could not finish or undo the move. Check both windows before closing them.",

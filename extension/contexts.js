@@ -420,6 +420,7 @@ function commandEntries() {
     ["new-tab", t("commandNewTab"), t("commandNewTabDetail"), "plus",
       () => finish(() => call("tab.open", {url: "about:newtab"}))],
     ...tabCommands,
+    ["new-context", t("commandNewContext"), t("commandNewContextDetail"), "plus", () => startCreate()],
     ["rename", current ? t("commandRename") : t("paletteNameWindow"),
       current ? t("commandRenameDetail", current.name) : t("commandNameWindowDetail"), "pen", () => startRename(current ?? null)],
     ...(typeof sidebar?.toggleSelectionMode === "function" ? [["select-tabs", t("paletteSelectInSidebar"),
@@ -524,6 +525,11 @@ function startRename(context) {
   search.select();
 }
 
+// Names a context that opens in a new window. Shares the rename step's field and checks.
+function startCreate() {
+  enter({type: "rename", context: null, create: true});
+}
+
 async function startNote(tab) {
   enter({type: "note", tab, note: null});
   const noteStep = step;
@@ -554,15 +560,35 @@ function commitRename() {
     status.textContent = problem;
     return;
   }
-  const {context} = step;
-  finish(() => context
-    ? call("context.rename", {contextId: context.id, name})
+  const {context, create} = step;
+  finish(() => create ? call("context.create", {name})
+    : context ? call("context.rename", {contextId: context.id, name})
     : call("context.bind", {name}));
 }
 
 function commitNote(text) {
   const {tab} = step;
   finish(() => call("tab.note.set", {tabId: tab.tabId, windowId: tab.windowId, contextId: tab.contextId, note: text}));
+}
+
+function renameTitle() {
+  if (step.create) return t("commandNewContext");
+  return step.context ? t("paletteRenameTitle", step.context.name) : t("paletteNameWindow");
+}
+
+// The typed text as a new destination, when it is a valid name no context uses yet.
+function newContextDestination() {
+  const name = search.value.trim();
+  if (!name || name.length > 80 || contexts.some(context => context.name.toLowerCase() === name.toLowerCase())) return [];
+  return [{
+    kind: "new-destination", icon: "plus", context: {name}, label: t("paletteMoveToNewContext", name),
+    detail: t("paletteMoveToNewContextDetail"), primaryLabel: t("paletteCreateAndMove"),
+    run: () => {
+      const {tabs: targets, sourceWindowId, descendants} = step;
+      finish(() => call("tab.move", {windowId: sourceWindowId, newContextName: name,
+        tabIds: targets.map(tab => tab.id), includeDescendants: descendants}));
+    },
+  }];
 }
 
 function moveDestinations() {
@@ -720,7 +746,7 @@ function tabItems() {
 function computeMatches() {
   groupTotals = {};
   if (step?.type === "actions") return filtered(step.list);
-  if (step?.type === "move") return filtered(moveDestinations(), true);
+  if (step?.type === "move") return [...filtered(moveDestinations(), true), ...newContextDestination()];
   if (step) return [];
   if (scope === "contexts") return filtered(contextItems(), true);
   if (scope === "commands") return filtered(commandEntries(), true);
@@ -783,7 +809,7 @@ function renderChrome() {
     $("back").textContent = `‹ ${origin}`;
     $("crumb-title").textContent = step.type === "actions" ? step.item.label
       : step.type === "move" ? (step.tabs.length === 1 ? t("paletteMoveOneTitle", step.tabs[0].title) : tp("paletteMoveTabsTitle", step.tabs.length))
-      : step.type === "rename" ? (step.context ? t("paletteRenameTitle", step.context.name) : t("paletteNameWindow"))
+      : step.type === "rename" ? renameTitle()
       : t("paletteNoteForTitle", step.tab.title);
   }
   $("scopes").hidden = !!step;
@@ -1085,13 +1111,14 @@ function renderPreview() {
   const out = [];
   if (step?.type === "rename") {
     const context = step.context;
-    out.push(heading(context ? t("paletteRenameTitle", context.name) : t("paletteNameWindow")));
-    out.push(element("p", "sub", context
-      ? context.windowId === windowId ? t("paletteRenameCurrentPreview") : countLabel(context.tabs)
+    out.push(heading(renameTitle()));
+    out.push(element("p", "sub", step.create ? t("paletteNewContextPreview")
+      : context ? context.windowId === windowId ? t("paletteRenameCurrentPreview") : countLabel(context.tabs)
       : t("paletteNameWindowPreview")));
     const name = search.value.trim();
     const problem = renameProblem(name);
-    out.push(element("p", problem ? "warning" : "sub", problem || (name === context?.name ? t("paletteUnchanged") : t("paletteSavesAs", name))));
+    out.push(element("p", problem ? "warning" : "sub", problem || (step.create ? t("paletteCreatesContext", name)
+      : name === context?.name ? t("paletteUnchanged") : t("paletteSavesAs", name))));
     out.push(hintRow([["↵", t("sidebarSave")], ["esc", t("paletteBack")]]));
     preview.replaceChildren(...out);
     return;
@@ -1155,7 +1182,7 @@ function renderPreview() {
   const buttons = !step || step.type === "move" ? actionButtons(item) : null;
   if (item.kind === "context" || item.kind === "destination") contextPreview(item.context, out, buttons);
   else if (item.kind === "tab") tabPreview(item, out, buttons);
-  else if (item.kind === "command") {
+  else if (item.kind === "command" || item.kind === "new-destination") {
     out.push(previewHead([heading(item.label), element("p", "sub", item.detail)], buttons));
     if (item.usesTabs) {
       const targets = previewTargets();

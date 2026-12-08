@@ -3,9 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Contexts</title>
+  <title data-i18n="contextsTitle"></title>
   <link rel="stylesheet" href="contexts.css">
   <link rel="stylesheet" href="tab-age.css">
+  <script src="i18n.js" defer></script>
   <script src="tab-links.js" defer></script>
   <script src="tab-actions.js" defer></script>
   <script src="tab-age.js" defer></script>
@@ -13,39 +14,39 @@
   <script src="contexts.js" defer></script>
 </head>
 <body>
-  <nav id="crumb" aria-label="Palette step" hidden>
+  <nav id="crumb" data-i18n-aria-label="paletteStep" hidden>
     <button id="back" type="button"></button>
     <span aria-hidden="true">›</span>
     <b id="crumb-title"></b>
   </nav>
   <header class="search-field">
     <span id="glyph" aria-hidden="true"></span>
-    <input id="search" type="search" role="combobox" aria-label="Search contexts, tabs, and commands"
+    <input id="search" type="search" role="combobox" data-i18n-aria-label="paletteSearchAll"
       aria-controls="results" aria-expanded="true" aria-autocomplete="list" autocomplete="off" spellcheck="false"
-      placeholder="Search contexts, tabs, and commands" autofocus>
-    <kbd aria-hidden="true">esc</kbd>
+      data-i18n-placeholder="paletteSearchAll" autofocus>
+    <kbd aria-hidden="true" data-i18n="keyEscape"></kbd>
   </header>
-  <div id="scopes" role="tablist" aria-label="Search in">
-    <button id="scope-all" type="button" role="tab" aria-selected="false" data-scope="all">All</button>
-    <button id="scope-contexts" type="button" role="tab" aria-selected="false" data-scope="contexts" aria-keyshortcuts="@">Contexts <kbd aria-hidden="true">@</kbd></button>
-    <button id="scope-commands" type="button" role="tab" aria-selected="false" data-scope="commands" aria-keyshortcuts=">">Commands <kbd aria-hidden="true">&gt;</kbd></button>
-    <button id="scope-tabs" type="button" role="tab" aria-selected="false" data-scope="tabs" aria-keyshortcuts="#">Tabs <kbd aria-hidden="true">#</kbd></button>
+  <div id="scopes" role="tablist" data-i18n-aria-label="paletteSearchIn">
+    <button id="scope-all" type="button" role="tab" aria-selected="false" data-scope="all" data-i18n="paletteScopeAll"></button>
+    <button id="scope-contexts" type="button" role="tab" aria-selected="false" data-scope="contexts" aria-keyshortcuts="@"><span data-i18n="contextsTitle"></span> <kbd aria-hidden="true">@</kbd></button>
+    <button id="scope-commands" type="button" role="tab" aria-selected="false" data-scope="commands" aria-keyshortcuts=">"><span data-i18n="paletteCommands"></span> <kbd aria-hidden="true">&gt;</kbd></button>
+    <button id="scope-tabs" type="button" role="tab" aria-selected="false" data-scope="tabs" aria-keyshortcuts="#"><span data-i18n="paletteScopeTabs"></span> <kbd aria-hidden="true">#</kbd></button>
   </div>
   <div class="panes">
-    <ul id="results" role="listbox" aria-label="Results"></ul>
-    <div id="preview-resizer" role="separator" aria-orientation="horizontal" aria-label="Resize preview panel" title="Drag to resize preview (double-click to reset)" tabindex="-1"></div>
-    <section id="preview" aria-label="Preview"></section>
+    <ul id="results" role="listbox" data-i18n-aria-label="paletteResults"></ul>
+    <div id="preview-resizer" role="separator" aria-orientation="horizontal" data-i18n-aria-label="paletteResizePreview" data-i18n-title="paletteResizePreviewTitle" tabindex="-1"></div>
+    <section id="preview" data-i18n-aria-label="palettePreview"></section>
   </div>
   <footer>
-    <div id="search-sources" role="group" aria-label="Include in tab results">
-      <button id="toggle-bookmarks" class="chip" type="button" aria-pressed="false">Bookmarks <kbd id="key-bookmarks" aria-hidden="true" hidden></kbd></button>
-      <button id="toggle-saved" class="chip" type="button" aria-pressed="false">Closed contexts <kbd id="key-saved" aria-hidden="true" hidden></kbd></button>
-      <button id="toggle-closed" class="chip" type="button" aria-pressed="false">Recently closed <kbd id="key-closed" aria-hidden="true" hidden></kbd></button>
+    <div id="search-sources" role="group" data-i18n-aria-label="paletteIncludeInSearch">
+      <button id="toggle-bookmarks" class="chip" type="button" aria-pressed="false"><span data-i18n="searchSourceBookmarks"></span> <kbd id="key-bookmarks" aria-hidden="true" hidden></kbd></button>
+      <button id="toggle-saved" class="chip" type="button" aria-pressed="false"><span data-i18n="searchSourceSaved"></span> <kbd id="key-saved" aria-hidden="true" hidden></kbd></button>
+      <button id="toggle-closed" class="chip" type="button" aria-pressed="false"><span data-i18n="paletteSourceClosed"></span> <kbd id="key-closed" aria-hidden="true" hidden></kbd></button>
     </div>
     <span class="spacer"></span>
-    <p id="status" role="status">Loading…</p>
+    <p id="status" role="status" data-i18n="loading"></p>
     <div id="key-hints" aria-hidden="true"></div>
-    <button id="settings" class="icon" type="button" aria-label="Settings" title="Settings">
+    <button id="settings" class="icon" type="button" data-i18n-aria-label="settingsTitle" data-i18n-title="settingsTitle">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg>
     </button>
   </footer>
@@ -53,8 +54,8 @@
     <h2 id="park-title"></h2>
     <p id="park-description"></p>
     <form method="dialog">
-      <button value="cancel" autofocus>Cancel</button>
-      <button id="park-confirm" value="park">Save and close</button>
+      <button value="cancel" data-i18n="cancel" autofocus></button>
+      <button id="park-confirm" value="park" data-i18n="sidebarSaveAndClose"></button>
     </form>
   </dialog>
 </body>

@@ -7,6 +7,7 @@ const {readFileSync} = require("node:fs");
 const {join} = require("node:path");
 const {test} = require("node:test");
 const vm = require("node:vm");
+const {fakeI18n} = require("./helpers/i18n");
 
 function matches(node, selector) {
   const parts = selector.trim().split(/\s+/);
@@ -160,6 +161,7 @@ function sidebar({currentWindow = null, contexts = []} = {}) {
     storage: events,
     windows: {onRemoved: events.onRemoved,
       getCurrent: () => currentWindow ? Promise.resolve(currentWindow) : new Promise(() => {})},
+    i18n: fakeI18n(),
     sidebarAction: {setTitle: async ({windowId, title}) => sidebarTitles.push({windowId, title})},
     runtime: {sendMessage: async message => {
       messages.push(message);

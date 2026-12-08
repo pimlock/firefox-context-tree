@@ -11,7 +11,7 @@ const SearchPreferences = {
   },
   async set(enabled) {
     if (enabled && !await browser.permissions.request({permissions: ["bookmarks"]})) {
-      throw new Error("Allow bookmark access to include bookmarks in search.");
+      throw new Error(t("searchBookmarkPermission"));
     }
     await browser.storage.local.set({[this.key]: enabled});
     return enabled;
@@ -28,7 +28,7 @@ const SearchShortcuts = {
   },
   async save(shortcuts) {
     const assigned = Object.values(shortcuts).filter(Boolean);
-    if (assigned.length !== new Set(assigned).size) throw new Error("Assign a different shortcut to each toggle.");
+    if (assigned.length !== new Set(assigned).size) throw new Error(t("searchDuplicateShortcut"));
     await browser.storage.local.set({[this.key]: shortcuts});
   },
   fromEvent(event) {

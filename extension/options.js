@@ -19,7 +19,7 @@ async function refreshShortcut() {
     const command = commands.find(item => item.name === row.dataset.command);
     row.querySelector("output").textContent = command?.shortcut
       ? command.shortcut.split("+").map(key => labels[key] ?? key).join("+")
-      : command ? "Not assigned" : "Unavailable";
+      : command ? t("optionsNotAssigned") : t("optionsUnavailable");
   }
 }
 
@@ -39,9 +39,9 @@ async function run(callback) {
 $("edit").onclick = () => run(() => browser.commands.openShortcutSettings());
 
 function showBridge(connected) {
-  $("bridge-badge").textContent = connected ? "Connected" : "Not connected";
+  $("bridge-badge").textContent = connected ? t("optionsConnected") : t("optionsNotConnected");
   $("bridge-badge").className = `badge ${connected ? "badge-success" : "badge-neutral"}`;
-  $("bridge-connect").textContent = connected ? "Reconnect local clients" : "Connect local clients";
+  $("bridge-connect").textContent = connected ? t("optionsReconnectLocalClients") : t("commandConnectLocalClients");
 }
 
 async function refreshBridge() {
@@ -53,11 +53,11 @@ $("bridge-connect").onclick = async () => {
   const button = $("bridge-connect");
   if (button.disabled) return;
   button.disabled = true;
-  $("bridge-status").textContent = "Connecting…";
+  $("bridge-status").textContent = t("optionsConnecting");
   try {
     const result = await browser.runtime.sendMessage({bridge: "connect"});
-    if (!result.ok) throw new Error(result.error);
-    $("bridge-status").textContent = "Local clients connected.";
+    if (!result.ok) throw new Error(replyError(result));
+    $("bridge-status").textContent = t("optionsLocalClientsConnected");
   } catch (error) {
     $("bridge-status").textContent = error.message;
   } finally {

@@ -29,7 +29,7 @@ body { margin: 0; }
 .brand:hover { text-decoration: none; }
 .settings-nav { display: flex; flex-direction: column; margin: 38px -10px 0; gap: 6px; }
 .settings-nav a { display: block; color: var(--text); padding: 10px 12px; border-radius: 8px; font-size: 13px; }
-.settings-nav a span { display: block; font-size: 11px; color: var(--muted); font-weight: 400; margin-top: 2px; }
+.settings-nav a .nav-detail { display: block; font-size: 11px; color: var(--muted); font-weight: 400; margin-top: 2px; }
 .settings-nav a:hover, .settings-nav a:focus-visible { background: var(--accent-soft); color: var(--accent); text-decoration: none; }
 .nav-label { margin: 20px 12px 2px; color: var(--muted); font-size: 10px; font-weight: 650; letter-spacing: .09em; text-transform: uppercase; }
 .sidebar-log { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--line); padding-top: 18px; margin-top: 30px; font-size: 12px; color: var(--muted); }
@@ -84,7 +84,7 @@ a:hover { text-decoration: underline; }
 .access-details summary { cursor: pointer; }
 .access-details p { margin: 8px 0; }
 .status-panel { margin: 0; padding: 12px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 7px; color: var(--muted); font-size: 12px; }
-.connection-help { margin-top: 16px; padding: 16px; border-left: 2px solid var(--accent); font-size: 12px; }
+.connection-help { margin-top: 16px; padding: 16px; border-inline-start: 2px solid var(--accent); font-size: 12px; }
 .connection-help strong { font-weight: 600; }
 .connection-help p { color: var(--muted); margin: 5px 0 10px; }
 code { font: 11px/1.6 ui-monospace, SFMono-Regular, Consolas, monospace; overflow-wrap: anywhere; }
@@ -107,7 +107,7 @@ input[type="checkbox"] { accent-color: var(--accent); width: 16px; height: 16px;
 #review-contexts { max-height: 240px; overflow-y: auto; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 14px; }
 #review-contexts .review-check { overflow-wrap: anywhere; font-size: 12px; padding: 3px 0; }
 .review-actions { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
-#review-revoke { margin-left: auto; }
+#review-revoke { margin-inline-start: auto; }
 #read-legacy-tags { margin-bottom: 12px; }
 .capabilities { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
 .capabilities span { border-radius: 4px; background: var(--surface); padding: 4px 7px; font-size: 11px; color: var(--muted); }
@@ -123,9 +123,9 @@ input[type="checkbox"] { accent-color: var(--accent); width: 16px; height: 16px;
 .unrestricted-option { display: flex; align-items: flex-start; gap: 20px; justify-content: space-between; margin-top: 7px; cursor: pointer; }
 .unrestricted-option strong { display: block; font-size: 14px; font-weight: 600; }
 input[role="switch"] { appearance: none; width: 34px; height: 20px; border-radius: 20px; border: 1px solid color-mix(in srgb, var(--muted) 30%, var(--line)); background: var(--line); position: relative; margin-top: 2px; }
-input[role="switch"]::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--card); box-shadow: 0 1px 3px #0003; }
+input[role="switch"]::after { content: ""; position: absolute; top: 2px; inset-inline-start: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--card); box-shadow: 0 1px 3px #0003; }
 input[role="switch"]:checked { background: var(--danger); border-color: var(--danger); }
-input[role="switch"]:checked::after { left: 16px; }
+input[role="switch"]:checked::after { inset-inline-start: 16px; }
 input[role="switch"]:disabled { opacity: .5; cursor: default; }
 .persistent-warning { font-size: 11px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 12px; margin: 14px 0 0; }
 .persistent-approval:has(input:checked) { border-color: color-mix(in srgb, var(--danger) 45%, var(--line)); background: color-mix(in srgb, var(--danger) 4%, var(--card)); }
@@ -163,7 +163,7 @@ input[role="switch"]:disabled { opacity: .5; cursor: default; }
   .brand img, .brand svg { width: 27px; height: 27px; }
   .settings-nav { flex-direction: row; flex-wrap: wrap; gap: 6px; margin: 20px 0 0; }
   .settings-nav a { padding: 7px 10px; background: var(--card); border: 1px solid var(--line); font-size: 12px; }
-  .settings-nav a span, .nav-label, .sidebar-log { display: none; }
+  .settings-nav a .nav-detail, .nav-label, .sidebar-log { display: none; }
   .page-header { margin-bottom: 28px; }
   h1 { font-size: 29px; }
 }

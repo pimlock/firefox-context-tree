@@ -14,13 +14,13 @@ const MOD = IS_MAC ? "⌘" : "Ctrl+";
 const CLOSE_KEY = IS_MAC ? "⇧⌫" : "⇧Del";
 
 const SCOPES = {
-  all: {prefix: "", placeholder: "Search contexts, tabs, and commands"},
-  contexts: {prefix: "@", placeholder: "Search contexts"},
-  commands: {prefix: ">", placeholder: "Search commands"},
-  tabs: {prefix: "#", placeholder: "Search tabs by title, URL, context, or note"},
+  all: {prefix: "", placeholder: t("paletteSearchAll")},
+  contexts: {prefix: "@", placeholder: t("paletteSearchContexts")},
+  commands: {prefix: ">", placeholder: t("paletteSearchCommands")},
+  tabs: {prefix: "#", placeholder: t("paletteSearchTabs")},
 };
 const SCOPE_ORDER = ["all", "contexts", "commands", "tabs"];
-const GROUP_LABELS = {contexts: "Contexts", tabs: "Tabs", commands: "Commands"};
+const SCOPE_LABELS = {all: t("paletteScopeAll"), contexts: t("contextsTitle"), tabs: t("paletteScopeTabs"), commands: t("paletteCommands")};
 
 let windowId;
 let scope = "contexts";
@@ -98,21 +98,21 @@ function element(tag, className, text) {
 // ---------- Helpers ----------
 async function call(method, params = {}) {
   const reply = await browser.runtime.sendMessage({v: 1, method, params: {windowId, ...params}});
-  if (!reply.ok) throw new Error(reply.error);
+  if (!reply.ok) throw new Error(replyError(reply));
   return reply.result;
 }
 
-const relativeTime = new Intl.RelativeTimeFormat(undefined, {numeric: "auto"});
+const relativeTime = new Intl.RelativeTimeFormat(uiLanguage, {numeric: "auto"});
 function ago(time) {
   if (!(time > 0)) return "";
   const minutes = (Date.now() - time) / 60000;
-  if (minutes < 1) return "just now";
+  if (minutes < 1) return t("paletteJustNow");
   const [value, unit] = minutes < 60 ? [minutes, "minute"] : minutes < 1440 ? [minutes / 60, "hour"] : [minutes / 1440, "day"];
   return relativeTime.format(-Math.round(value), unit);
 }
 
 function countLabel(count) {
-  return `${count} ${count === 1 ? "tab" : "tabs"}`;
+  return tp("paletteTabCount", count);
 }
 
 function currentContext() {
@@ -147,7 +147,7 @@ function childrenOf(tab, list = treeSiblings(tab)) {
 async function actionTabs() {
   if (selection.length) return selection;
   const tab = (await call("palette.tabs")).find(item => item.active);
-  if (!tab) throw new Error("No active tab in this window.");
+  if (!tab) throw new Error(t("paletteNoActiveTab"));
   return [{id: tab.tabId, title: tab.title, url: tab.url}];
 }
 
@@ -157,8 +157,9 @@ function previewTargets() {
   return tab ? [{id: tab.tabId, title: tab.title, url: tab.url}] : [];
 }
 
-function targetText() {
-  return selection.length ? (selection.length === 1 ? "selected tab" : "selected tabs") : "current tab";
+// Picks the wording for the current tab, one selected tab, or several selected tabs.
+function byTarget(current, one, many) {
+  return selection.length ? (selection.length === 1 ? one : many) : current;
 }
 
 async function finish(callback) {
@@ -190,13 +191,13 @@ function contextItem(context) {
   const open = context.windowId !== null;
   return {
     kind: "context", group: "contexts", context, label: context.name,
-    meta: current ? "Current window" : open ? countLabel(context.tabs) : `Saved · ${countLabel(context.tabs)}`,
+    meta: current ? t("paletteCurrentWindow") : open ? countLabel(context.tabs) : tp("paletteSavedTabs", context.tabs),
     haystack: context.name.toLowerCase(),
-    primaryLabel: current ? "Rename" : open ? "Switch" : "Open",
+    primaryLabel: current ? t("paletteRename") : open ? t("paletteSwitch") : t("paletteOpen"),
     run: () => current ? startRename(context) : openContext(context),
-    altLabel: !open && canReplace() ? `Save & replace ${currentContext().name}` : null,
+    altLabel: !open && canReplace() ? t("paletteReplaceWith", currentContext().name) : null,
     alt: () => openContext(context, true),
-    closeLabel: open ? "Save and close" : "Delete permanently…",
+    closeLabel: open ? t("sidebarSaveAndClose") : t("paletteDeletePermanentlyMenu"),
     close: () => confirmContextClose(context),
     actions: () => contextActions(context),
   };
@@ -205,7 +206,7 @@ function contextItem(context) {
 async function copyContext(context) {
   await tabsLoad;
   const count = await writeTabLinks(contextTabs(context), true);
-  if (!count) throw new Error("No links to copy.");
+  if (!count) throw new Error(t("paletteNoLinks"));
 }
 
 function contextActions(context) {
@@ -213,33 +214,34 @@ function contextActions(context) {
   const open = context.windowId !== null;
   const count = countLabel(context.tabs);
   const list = [];
-  if (current) list.push(action("Rename", "pen", "Change this window’s context name.", () => startRename(context)));
-  else if (open) list.push(action("Switch to window", "window", "Focus this context’s window.", () => openContext(context), {shortcut: "↵"}));
+  if (current) list.push(action(t("paletteRename"), "pen", t("paletteRenameCurrentDetail"), () => startRename(context)));
+  else if (open) list.push(action(t("paletteSwitchToWindow"), "window", t("paletteSwitchToWindowDetail"), () => openContext(context), {shortcut: "↵"}));
   else {
-    list.push(action("Open in a new window", "window", `Reopen all ${count}.`, () => openContext(context), {shortcut: "↵"}));
+    list.push(action(t("paletteOpenInNewWindow"), "window", t("paletteReopenAll", count), () => openContext(context), {shortcut: "↵"}));
     if (canReplace()) {
-      list.push(action(`Save & replace ${currentContext().name}`, "replace",
-        "Save and close the current context, then open this one. Save in-page drafts first.",
+      list.push(action(t("paletteReplaceWith", currentContext().name), "replace",
+        t("paletteReplaceDetail"),
         () => openContext(context, true), {shortcut: `${MOD}↵`}));
     }
   }
   if (!current) {
-    list.push(action(`Move ${targetText()} here`, "move", `Move into ${context.name}.`, () => finish(async () => {
+    const label = byTarget(t("paletteMoveCurrentHere"), t("paletteMoveSelectedOneHere"), t("paletteMoveSelectedHere"));
+    list.push(action(label, "move", t("paletteMoveInto", context.name), () => finish(async () => {
       const targets = await actionTabs();
       await call("tab.move", {contextId: context.id, tabIds: targets.map(tab => tab.id), includeDescendants: false});
     })));
-    list.push(action("Rename", "pen", `Change the name of ${context.name}.`, () => startRename(context)));
+    list.push(action(t("paletteRename"), "pen", t("paletteRenameDetail", context.name), () => startRename(context)));
   }
-  list.push(action("Copy all tabs as Markdown", "copy", `Copy ${count} in tree order.`, () => finish(() => copyContext(context))));
+  list.push(action(t("paletteCopyAllMarkdown"), "copy", t("paletteCopyAllMarkdownDetail", count), () => finish(() => copyContext(context))));
   if (current && typeof sidebar?.toggleSelectionMode === "function") {
-    list.push(action("Select tabs in the sidebar", "select", "Turn selection mode on or off.",
+    list.push(action(t("paletteSelectInSidebar"), "select", t("paletteSelectInSidebarDetail"),
       () => finish(async () => sidebar.toggleSelectionMode())));
   }
   if (open) {
-    list.push(action("Save and close", "close", "Keep the tabs for later and close the window.",
+    list.push(action(t("sidebarSaveAndClose"), "close", t("paletteSaveAndCloseDetail"),
       () => confirmContextClose(context), {shortcut: CLOSE_KEY}));
   } else {
-    list.push(action("Delete permanently…", "close", `Remove ${count}. Asks for confirmation.`,
+    list.push(action(t("paletteDeletePermanentlyMenu"), "close", t("paletteDeleteDetail", count),
       () => confirmContextClose(context), {shortcut: CLOSE_KEY, danger: true}));
   }
   return list;
@@ -249,13 +251,13 @@ function confirmContextClose(context) {
   if (busy) return;
   const deleting = context.windowId === null;
   const dialog = $("park-dialog");
-  $("park-title").textContent = deleting ? `Permanently delete “${context.name}”?` : `Close “${context.name}”?`;
+  $("park-title").textContent = deleting ? t("paletteDeleteTitle", context.name) : t("paletteCloseTitle", context.name);
   $("park-description").textContent = deleting
-    ? `This removes the context and its ${context.tabs} saved ${context.tabs === 1 ? "tab" : "tabs"}. You cannot undo this.`
-    : "Save any in-page drafts first. You can reopen the saved tabs from Contexts.";
+    ? tp("paletteDeleteDescription", context.tabs)
+    : t("paletteCloseDescription");
   const confirm = $("park-confirm");
   confirm.value = deleting ? "delete" : "park";
-  confirm.textContent = deleting ? "Delete permanently" : "Save and close";
+  confirm.textContent = deleting ? t("paletteDeletePermanently") : t("sidebarSaveAndClose");
   dialog.returnValue = "";
   dialog.onclose = async () => {
     if (dialog.returnValue !== confirm.value) {
@@ -268,7 +270,7 @@ function confirmContextClose(context) {
         await call("context.delete", {contextId: context.id, expectedTabs: context.tabs});
         contexts = contexts.filter(item => item.id !== context.id);
         tabs = tabs.filter(tab => tab.contextId !== context.id);
-        status.textContent = `Deleted “${context.name}”.`;
+        status.textContent = t("paletteDeleted", context.name);
       } else {
         const result = await call("context.park", {windowId: context.windowId, contextId: context.id});
         if (result.saved) {
@@ -276,7 +278,7 @@ function confirmContextClose(context) {
           context.tabs = result.tabs;
           for (const tab of tabs) if (tab.contextId === context.id) tab.windowId = null;
         }
-        status.textContent = result.warning || `Saved and closed “${context.name}”.`;
+        status.textContent = resultWarning(result) || t("paletteSavedAndClosed", context.name);
       }
       if (step) leaveSteps();
       render();
@@ -297,9 +299,9 @@ function tabItem(tab) {
     kind: "tab", group: "tabs", source: saved ? "saved" : tab.discarded ? "unloaded" : "tab", tab,
     label: tab.title, meta: tab.contextName ?? "", url: tab.url,
     haystack: `${tab.title} ${tab.url ?? ""} ${tab.contextName ?? ""} ${tab.note ?? ""}`.toLowerCase(),
-    primaryLabel: saved ? "Reopen context" : "Go to tab",
+    primaryLabel: saved ? t("paletteReopenContext") : t("paletteGoToTab"),
     run: () => finish(() => call("tab.reveal", {tabId: tab.tabId, contextId: tab.contextId, windowId: tab.windowId})),
-    closeLabel: saved ? "Remove from saved context" : "Close tab",
+    closeLabel: saved ? t("paletteRemoveSavedTab") : t("menuCloseTab"),
     close: () => closeTab(tab),
     actions: () => tabActions(tab),
   };
@@ -312,7 +314,7 @@ function linkItemActions(context, ops) {
 
 function copyLinks(list, markdown) {
   return finish(async () => {
-    if (!await writeTabLinks(list, markdown)) throw new Error("No links to copy.");
+    if (!await writeTabLinks(list, markdown)) throw new Error(t("paletteNoLinks"));
   });
 }
 
@@ -321,10 +323,10 @@ function bookmarkItem(bookmark) {
   return {
     kind: "tab", group: "tabs", source: "bookmark", label: bookmark.title, meta: bookmark.location, url: bookmark.url,
     haystack: `${bookmark.title} ${bookmark.location} ${bookmark.url}`.toLowerCase(),
-    primaryLabel: "Open in a new tab",
+    primaryLabel: t("paletteOpenInNewTab"),
     run: open,
     actions: () => [
-      action("Open in a new tab", "window", "Open it in this window.", open, {shortcut: "↵"}),
+      action(t("paletteOpenInNewTab"), "window", t("paletteOpenInNewTabDetail"), open, {shortcut: "↵"}),
       ...linkItemActions({source: "bookmark", title: bookmark.title, url: bookmark.url}, {copy: copyLinks}),
     ],
   };
@@ -333,11 +335,11 @@ function bookmarkItem(bookmark) {
 function closedItem({sessionId, title, url, closedAt}) {
   const restore = () => finish(() => call("tab.closed.restore", {sessionId}));
   return {
-    kind: "tab", group: "tabs", source: "closed", label: title, meta: `Closed ${ago(closedAt)}`, url, closedAt,
+    kind: "tab", group: "tabs", source: "closed", label: title, meta: t("paletteClosedAgo", ago(closedAt)), url, closedAt,
     haystack: `${title} ${url ?? ""}`.toLowerCase(),
-    primaryLabel: "Restore", run: restore,
+    primaryLabel: t("paletteRestore"), run: restore,
     actions: () => [
-      action("Restore", "undo", "Reopen it with its navigation history.", restore, {shortcut: "↵"}),
+      action(t("paletteRestore"), "undo", t("paletteRestoreDetail"), restore, {shortcut: "↵"}),
       ...linkItemActions({source: "closed", title, url}, {copy: copyLinks}),
     ],
   };
@@ -368,8 +370,8 @@ function tabActions(tab) {
   const source = saved ? "saved" : tab.discarded ? "unloaded" : "tab";
   const live = {windowId: tab.windowId, tabIds: [tab.tabId]};
   const primary = saved
-    ? action("Reopen context and show tab", "window", `Open ${tab.contextName} and focus this tab.`, reveal, {shortcut: "↵"})
-    : action("Go to tab", "window", tab.windowId === windowId ? "Select it in this window." : `Switch to ${tab.contextName} and select it.`,
+    ? action(t("paletteReopenAndShow"), "window", t("paletteReopenAndShowDetail", tab.contextName), reveal, {shortcut: "↵"})
+    : action(t("paletteGoToTab"), "window", tab.windowId === windowId ? t("paletteGoToTabHere") : t("paletteGoToTabThere", tab.contextName),
       reveal, {shortcut: "↵"});
   return [
     primary,
@@ -391,54 +393,52 @@ function tabActions(tab) {
 
 // ---------- Commands ----------
 function commandEntries() {
-  const target = targetText();
-  const tabTargets = selection.length > 1 ? "selected tabs" : "tab";
   const tabAction = async (method, params = {}) => {
     const targets = await actionTabs();
     await call(method, {tabIds: targets.map(tab => tab.id), ...params});
   };
   const current = currentContext();
   const tabCommands = paletteTabCommands(
-    {target, tabTargets, selectionCount: selection.length},
+    {byTarget},
     {
       duplicateSelection: () => finish(() => tabAction("tab.duplicate")),
       pinSelection: pinned => finish(() => tabAction("tab.pin", {pinned})),
       moveSelection: async () => startMove(await actionTabs(), windowId),
       copySelection: markdown => finish(async () => {
-        if (!await writeTabLinks(await actionTabs(), markdown)) throw new Error("No links to copy.");
+        if (!await writeTabLinks(await actionTabs(), markdown)) throw new Error(t("paletteNoLinks"));
       }),
       closeSelection: () => finish(async () => {
         await call("tab.close", {tabIds: (await actionTabs()).map(tab => tab.id), includeFoldedBranches: true});
       }),
       noteActive: async () => {
         const tab = (await call("palette.tabs")).find(item => item.active);
-        if (!tab) throw new Error("No active tab in this window.");
+        if (!tab) throw new Error(t("paletteNoActiveTab"));
         startNote({...tab, windowId});
       },
     },
   ).map(command => [command.id, command.label, command.detail, command.icon, command.run, command.usesTabs]);
   const commands = [
-    ["new-tab", "New tab", "Open a Firefox new tab in this window.", "plus",
+    ["new-tab", t("commandNewTab"), t("commandNewTabDetail"), "plus",
       () => finish(() => call("tab.open", {url: "about:newtab"}))],
     ...tabCommands,
-    ["rename", current ? "Rename this context" : "Name this window",
-      current ? `Currently “${current.name}”.` : "Save this window as a named context.", "pen", () => startRename(current ?? null)],
-    ...(typeof sidebar?.toggleSelectionMode === "function" ? [["select-tabs", "Select tabs in the sidebar",
-      "Turn selection mode on or off.", "select", () => finish(async () => sidebar.toggleSelectionMode())]] : []),
-    ["search-tabs", "Search tabs", "Find tabs across windows. Type # to jump here.", "search", () => setScope("tabs")],
-    ["undo", "Undo close branch", "Restore the most recently closed branch.", "undo", () => finish(() => call("branch.undo"))],
-    ["approve-action", "Approve action", "Review and approve a pending one-time action.", "check",
+    ["rename", current ? t("commandRename") : t("paletteNameWindow"),
+      current ? t("commandRenameDetail", current.name) : t("commandNameWindowDetail"), "pen", () => startRename(current ?? null)],
+    ...(typeof sidebar?.toggleSelectionMode === "function" ? [["select-tabs", t("paletteSelectInSidebar"),
+      t("paletteSelectInSidebarDetail"), "select", () => finish(async () => sidebar.toggleSelectionMode())]] : []),
+    ["search-tabs", t("commandSearchTabs"), t("commandSearchTabsDetail"), "search", () => setScope("tabs")],
+    ["undo", t("commandUndo"), t("commandUndoDetail"), "undo", () => finish(() => call("branch.undo"))],
+    ["approve-action", t("commandApproveAction"), t("commandApproveActionDetail"), "check",
       () => finish(() => browser.tabs.create({url: browser.runtime.getURL("options.html#action-heading")}))],
-    ["action-event-log", "Action event log", "See approved actions and their execution results.", "log",
+    ["action-event-log", t("commandActionEventLog"), t("commandActionEventLogDetail"), "log",
       () => finish(() => browser.tabs.create({url: browser.runtime.getURL("events.html")}))],
-    ["action-analytics", "Action analytics", "See daily activity and most used actions.", "chart",
+    ["action-analytics", t("commandActionAnalytics"), t("commandActionAnalyticsDetail"), "chart",
       () => finish(() => browser.tabs.create({url: browser.runtime.getURL("analytics.html")}))],
-    ["settings", "Settings", "Manage shortcuts, search preferences, and permissions.", "gear",
+    ["settings", t("settingsTitle"), t("commandSettingsDetail"), "gear",
       () => finish(() => browser.runtime.openOptionsPage())],
-    ["connect-local-clients", "Connect local clients", "Let the CLI, agents, and Alfred reach Context Tree.", "plug",
+    ["connect-local-clients", t("commandConnectLocalClients"), t("commandConnectLocalClientsDetail"), "plug",
       () => finish(async () => {
         const result = await browser.runtime.sendMessage({bridge: "connect"});
-        if (!result.ok) throw new Error(result.error);
+        if (!result.ok) throw new Error(replyError(result));
       })],
   ];
   return commands.sort(([a], [b]) => {
@@ -447,7 +447,7 @@ function commandEntries() {
     return (second?.count ?? 0) - (first?.count ?? 0) || (second?.lastUsedAt ?? 0) - (first?.lastUsedAt ?? 0);
   }).map(([id, label, detail, iconName, runCommand, usesTabs]) => ({
     kind: "command", group: "commands", id, label, detail, icon: iconName, usesTabs: usesTabs === true,
-    haystack: `${label} ${detail}`.toLowerCase(), primaryLabel: "Run",
+    haystack: `${label} ${detail}`.toLowerCase(), primaryLabel: t("paletteRun"),
     run: async () => {
       commandUsage[id] = {count: (commandUsage[id]?.count ?? 0) + 1, lastUsedAt: Date.now()};
       void call("palette.command-used", {commandId: id}).catch(() => {});
@@ -540,10 +540,10 @@ async function startNote(tab) {
 
 function renameProblem(name) {
   const context = step.context;
-  if (!name) return "Enter a name.";
-  if (name.length > 80) return "Use at most 80 characters.";
+  if (!name) return t("paletteEnterName");
+  if (name.length > 80) return t("paletteNameTooLong");
   if (contexts.some(other => other !== context && other.name.toLowerCase() === name.toLowerCase())) {
-    return `“${name}” is already in use.`;
+    return t("paletteNameInUse", name);
   }
   return "";
 }
@@ -569,8 +569,8 @@ function commitNote(text) {
 function moveDestinations() {
   return contexts.filter(context => context.windowId !== step.sourceWindowId).map(context => ({
     kind: "destination", context, label: context.name,
-    meta: context.windowId !== null ? countLabel(context.tabs) : `Saved · ${countLabel(context.tabs)}`,
-    haystack: context.name.toLowerCase(), primaryLabel: "Move here",
+    meta: context.windowId !== null ? countLabel(context.tabs) : tp("paletteSavedTabs", context.tabs),
+    haystack: context.name.toLowerCase(), primaryLabel: t("paletteMoveHere"),
     run: () => {
       const {tabs: targets, sourceWindowId, descendants} = step;
       finish(() => call("tab.move", {windowId: sourceWindowId, contextId: context.id,
@@ -610,7 +610,7 @@ async function refreshBookmarks() {
     await loadBookmarks();
     if (revision === viewRevision && includeBookmarks) render({keepActive: true});
   } catch (error) {
-    if (revision === viewRevision && includeBookmarks) status.textContent = `Bookmarks: ${error.message}`;
+    if (revision === viewRevision && includeBookmarks) status.textContent = t("paletteSourceError", [t("searchSourceBookmarks"), error.message]);
   }
 }
 
@@ -644,7 +644,7 @@ async function refreshRecentlyClosed() {
     closedEntries = closed.map(closedItem);
     render({keepActive: true});
   } catch (error) {
-    if (current()) status.textContent = `Recently closed tabs: ${error.message}`;
+    if (current()) status.textContent = t("paletteSourceError", [t("searchSourceClosed"), error.message]);
   }
 }
 
@@ -693,7 +693,7 @@ function updateSourceToggles() {
     else toggle.removeAttribute("aria-keyshortcuts");
     const hint = $(`key-${source}`);
     hint.textContent = compactShortcut(shortcut);
-    toggle.title = shortcut ? `Shortcut: ${SearchShortcuts.label(shortcut)}` : "";
+    toggle.title = shortcut ? t("paletteShortcutTitle", SearchShortcuts.label(shortcut)) : "";
     hint.hidden = !shortcut;
   }
 }
@@ -760,17 +760,17 @@ function render({keepActive = false} = {}) {
   results.hidden = step?.type === "rename" || step?.type === "note";
   renderMore(Math.max(active, 0));
   if (!matches.length && !results.hidden) {
-    results.append(element("li", "empty", step?.type === "move" ? "No destinations match." :
-      tabsLoad && !tabs.length && scope === "tabs" ? "Loading tabs…" : "No matches."));
+    results.append(element("li", "empty", step?.type === "move" ? t("paletteNoDestinations") :
+      tabsLoad && !tabs.length && scope === "tabs" ? t("paletteLoadingTabs") : t("paletteNoMatches")));
   }
   highlight(active);
 }
 
 function renderChrome() {
-  const placeholder = step?.type === "move" ? "Search destination contexts"
-    : step?.type === "rename" ? "Context name"
-    : step?.type === "actions" ? "Search actions"
-    : step?.type === "note" ? "Note" : SCOPES[scope].placeholder;
+  const placeholder = step?.type === "move" ? t("paletteSearchDestinations")
+    : step?.type === "rename" ? t("paletteContextName")
+    : step?.type === "actions" ? t("paletteSearchActions")
+    : step?.type === "note" ? t("paletteNote") : SCOPES[scope].placeholder;
   search.placeholder = placeholder;
   search.setAttribute("aria-label", placeholder);
   search.readOnly = step?.type === "note";
@@ -785,13 +785,12 @@ function renderChrome() {
 
   $("crumb").hidden = !step;
   if (step) {
-    const origin = step.parent ? "Actions" : step.origin?.scope === "commands" ? "Commands"
-      : {all: "All", contexts: "Contexts", tabs: "Tabs"}[step.origin?.scope] ?? "Back";
+    const origin = step.parent ? t("paletteActions") : SCOPE_LABELS[step.origin?.scope] ?? t("paletteBack");
     $("back").textContent = `‹ ${origin}`;
     $("crumb-title").textContent = step.type === "actions" ? step.item.label
-      : step.type === "move" ? `Move ${step.tabs.length === 1 ? `“${step.tabs[0].title}”` : countLabel(step.tabs.length)} to…`
-      : step.type === "rename" ? (step.context ? `Rename “${step.context.name}”` : "Name this window")
-      : `Note for “${step.tab.title}”`;
+      : step.type === "move" ? (step.tabs.length === 1 ? t("paletteMoveOneTitle", step.tabs[0].title) : tp("paletteMoveTabsTitle", step.tabs.length))
+      : step.type === "rename" ? (step.context ? t("paletteRenameTitle", step.context.name) : t("paletteNameWindow"))
+      : t("paletteNoteForTitle", step.tab.title);
   }
   $("scopes").hidden = !!step;
   for (const id of SCOPE_ORDER) $(`scope-${id}`).setAttribute("aria-selected", String(!step && scope === id));
@@ -817,8 +816,8 @@ function groupHeader(group) {
   const header = element("li", "group");
   header.setAttribute("role", "presentation");
   const shown = matches.filter(item => item.group === group).length;
-  header.append(element("span", "", GROUP_LABELS[group]),
-    element("span", "group-more", groupTotals[group] > shown ? `${groupTotals[group]} · ⇥ all` : ""));
+  header.append(element("span", "", SCOPE_LABELS[group]),
+    element("span", "group-more", groupTotals[group] > shown ? t("paletteGroupMore", formatNumber(groupTotals[group])) : ""));
   return header;
 }
 
@@ -876,7 +875,7 @@ function resultOption(item, index, now) {
     // Pointer shortcut. Keyboard users press Shift+Delete on the highlighted option.
     close.tabIndex = -1;
     close.title = item.closeLabel;
-    close.setAttribute("aria-label", `${item.closeLabel}: ${item.label}`);
+    close.setAttribute("aria-label", t("paletteCloseLabel", [item.closeLabel, item.label]));
     close.onclick = event => {
       event.stopPropagation();
       item.close();
@@ -937,7 +936,7 @@ function actionButtons(item) {
   add("↵", item.primaryLabel, () => activate(active), true);
   if (item.altLabel) add(`${MOD}↵`, item.altLabel, item.alt);
   if (item.close && item.closeLabel) add(CLOSE_KEY, item.closeLabel, item.close);
-  if (item.actions) add("→", "All actions", () => startActions(item));
+  if (item.actions) add("→", t("paletteAllActions"), () => startActions(item));
   return box;
 }
 
@@ -1010,7 +1009,7 @@ function outline(list, limit = 8) {
         listed += 1 + size(kid);
       }
       const rest = size(root) - listed;
-      if (rest > 0) nested.append(element("li", "tree-more", `+ ${rest} more in this branch`));
+      if (rest > 0) nested.append(element("li", "tree-more", tp("paletteMoreInBranch", rest)));
       item.append(nested);
       tree.append(item);
     } else {
@@ -1020,7 +1019,7 @@ function outline(list, limit = 8) {
   const nodes = [tree];
   const listedRoots = Math.min(ordered.length, tree.children.length);
   const remaining = ordered.slice(listedRoots).reduce((sum, root) => sum + 1 + size(root), 0);
-  if (remaining > 0) nodes.push(element("p", "more", `+ ${countLabel(remaining)} in ${ordered.length - listedRoots} more ${ordered.length - listedRoots === 1 ? "branch" : "branches"}`));
+  if (remaining > 0) nodes.push(element("p", "more", tp("paletteMoreBranches", ordered.length - listedRoots, countLabel(remaining))));
   return nodes;
 }
 
@@ -1037,12 +1036,12 @@ function contextPreview(context, out, buttons) {
   const current = context.windowId === windowId;
   const used = ago(context.lastUsedAt);
   out.push(previewHead([
-    heading(context.name, current ? "Current" : context.windowId !== null ? "Open" : "Saved",
+    heading(context.name, current ? t("paletteBadgeCurrent") : context.windowId !== null ? t("paletteBadgeOpenContext") : t("paletteBadgeSavedContext"),
       context.windowId !== null ? "open" : "saved"),
-    element("p", "sub", [countLabel(context.tabs), used && `used ${used}`].filter(Boolean).join(" · ")),
+    element("p", "sub", [countLabel(context.tabs), used && t("paletteUsedAgo", used)].filter(Boolean).join(" · ")),
   ], buttons));
   if (!tabs.length && tabsLoad) {
-    out.push(element("p", "sub", "Loading tabs…"));
+    out.push(element("p", "sub", t("paletteLoadingTabs")));
     return;
   }
   const list = contextTabs(context);
@@ -1051,8 +1050,8 @@ function contextPreview(context, out, buttons) {
 
 function tabPreview(item, out, buttons) {
   const tab = item.tab;
-  const kind = {bookmark: ["Bookmark", "bookmark"], closed: ["Recently closed", ""], saved: ["Saved tab", "saved"],
-    unloaded: ["Unloaded tab", ""], tab: ["Open tab", "open"]}[item.source];
+  const kind = {bookmark: [t("paletteBadgeBookmark"), "bookmark"], closed: [t("paletteBadgeClosed"), ""],
+    saved: [t("paletteBadgeSaved"), "saved"], unloaded: [t("paletteBadgeUnloaded"), ""], tab: [t("paletteBadgeOpen"), "open"]}[item.source];
   const info = [heading(item.label, ...kind)];
   if (!tab) {
     if (item.meta) info.push(element("p", "sub", item.meta));
@@ -1063,8 +1062,8 @@ function tabPreview(item, out, buttons) {
   const parent = siblings.find(other => other.tabId === tab.parentId);
   const kids = childrenOf(tab, siblings);
   const opened = ago(tab.openedAt);
-  info.push(element("p", "sub", [tab.contextName, parent && `under “${parent.title}”`,
-    kids.length && `${kids.length} ${kids.length === 1 ? "child" : "children"}`, opened && `opened ${opened}`]
+  info.push(element("p", "sub", [tab.contextName, parent && t("paletteUnder", parent.title),
+    kids.length && tp("paletteChildCount", kids.length), opened && t("paletteOpenedAgo", opened)]
     .filter(Boolean).join(" · ")));
   out.push(previewHead(info, buttons));
   if (tab.note) out.push(element("p", "note-box", tab.note));
@@ -1074,17 +1073,17 @@ function tabPreview(item, out, buttons) {
     const top = treeItem(branch[0], {current: branch[0] === tab});
     const nested = element("ul");
     for (const node of branch.slice(1, 7)) nested.append(treeItem(node, {current: node === tab}));
-    if (branch.length > 7) nested.append(element("li", "tree-more", `+ ${branch.length - 7} more`));
+    if (branch.length > 7) nested.append(element("li", "tree-more", tp("paletteMore", branch.length - 7)));
     top.append(nested);
     tree.append(top);
-    out.push(element("p", "section", "In the tree"), tree);
+    out.push(element("p", "section", t("paletteInTheTree")), tree);
   }
 }
 
 function targetList(targets) {
   const list = element("ul", "targets");
   for (const tab of targets.slice(0, 6)) list.append(element("li", "", tab.title || tab.url));
-  if (targets.length > 6) list.append(element("li", "more", `+ ${targets.length - 6} more`));
+  if (targets.length > 6) list.append(element("li", "more", tp("paletteMore", targets.length - 6)));
   return list;
 }
 
@@ -1092,14 +1091,14 @@ function renderPreview() {
   const out = [];
   if (step?.type === "rename") {
     const context = step.context;
-    out.push(heading(context ? `Rename “${context.name}”` : "Name this window"));
+    out.push(heading(context ? t("paletteRenameTitle", context.name) : t("paletteNameWindow")));
     out.push(element("p", "sub", context
-      ? context.windowId === windowId ? "This window’s tree is saved under the new name." : countLabel(context.tabs)
-      : "Save this window’s tabs as a named context."));
+      ? context.windowId === windowId ? t("paletteRenameCurrentPreview") : countLabel(context.tabs)
+      : t("paletteNameWindowPreview")));
     const name = search.value.trim();
     const problem = renameProblem(name);
-    out.push(element("p", problem ? "warning" : "sub", problem || (name === context?.name ? "Unchanged." : `Saves as “${name}”.`)));
-    out.push(hintRow([["↵", "Save"], ["esc", "Back"]]));
+    out.push(element("p", problem ? "warning" : "sub", problem || (name === context?.name ? t("paletteUnchanged") : t("paletteSavesAs", name))));
+    out.push(hintRow([["↵", t("sidebarSave")], ["esc", t("paletteBack")]]));
     preview.replaceChildren(...out);
     return;
   }
@@ -1107,7 +1106,7 @@ function renderPreview() {
     const {tab} = step;
     out.push(heading(tab.title), element("p", "url", tab.url ?? ""));
     if (step.note === null) {
-      out.push(element("p", "sub", "Loading note…"));
+      out.push(element("p", "sub", t("paletteLoadingNote")));
       preview.replaceChildren(...out);
       return;
     }
@@ -1116,7 +1115,7 @@ function renderPreview() {
     editor.maxLength = 10000;
     editor.rows = 8;
     editor.value = step.draft ?? step.note;
-    editor.setAttribute("aria-label", `Note for ${tab.title}`);
+    editor.setAttribute("aria-label", t("paletteNoteFor", tab.title));
     editor.oninput = () => { step.draft = editor.value; };
     editor.onkeydown = event => {
       if (event.isComposing) return;
@@ -1129,7 +1128,7 @@ function renderPreview() {
         goBack();
       }
     };
-    out.push(editor, hintRow([[`${MOD}↵`, "Save note"], ["esc", "Back"]]));
+    out.push(editor, hintRow([[`${MOD}↵`, t("saveNote")], ["esc", t("paletteBack")]]));
     preview.replaceChildren(...out);
     editor.focus();
     return;
@@ -1147,18 +1146,18 @@ function renderPreview() {
     }
   }
   if (!item) {
-    preview.replaceChildren(element("p", "sub", "Nothing to preview."));
+    preview.replaceChildren(element("p", "sub", t("paletteNothingToPreview")));
     return;
   }
   if (step?.type === "move") {
-    out.push(element("p", "sub", "Moving:"), targetList(step.tabs));
+    out.push(element("p", "sub", t("paletteMoving")), targetList(step.tabs));
     const option = element("label", "option-row");
     const checkbox = element("input");
     checkbox.type = "checkbox";
     checkbox.checked = step.descendants;
     checkbox.onchange = () => { step.descendants = checkbox.checked; search.focus(); };
-    option.append(checkbox, " Include descendants ", element("kbd", "", "Alt+D"));
-    out.push(option, element("p", "sub", `Into ${item.context.name}:`));
+    option.append(checkbox, ` ${t("includeDescendants")} `, element("kbd", "", "Alt+D"));
+    out.push(option, element("p", "sub", t("paletteInto", item.context.name)));
   }
   const buttons = !step || step.type === "move" ? actionButtons(item) : null;
   if (item.kind === "context" || item.kind === "destination") contextPreview(item.context, out, buttons);
@@ -1167,7 +1166,7 @@ function renderPreview() {
     out.push(previewHead([heading(item.label), element("p", "sub", item.detail)], buttons));
     if (item.usesTabs) {
       const targets = previewTargets();
-      out.push(element("p", "sub", selection.length ? "Applies to the sidebar selection:" : "Applies to the active tab:"),
+      out.push(element("p", "sub", selection.length ? t("paletteAppliesToSelection") : t("paletteAppliesToActive")),
         targetList(targets));
     }
   }
@@ -1196,10 +1195,12 @@ function hintRow(pairs) {
 
 function renderHints() {
   const item = matches[active];
-  const pairs = step?.type === "rename" ? [["↵", "save"], ["esc", "back"]]
-    : step?.type === "note" ? [[`${MOD}↵`, "save"], ["esc", "back"]]
-    : step ? [["↵", item?.primaryLabel?.toLowerCase() ?? "run"], ["←", "back"]]
-    : [["↵", item?.primaryLabel?.toLowerCase() ?? "open"], ...(item?.actions ? [["→", "actions"]] : []), ["⇥", "scope", true]];
+  const lower = label => label.toLocaleLowerCase(messageLanguage);
+  const pairs = step?.type === "rename" ? [["↵", t("hintSave")], ["esc", t("hintBack")]]
+    : step?.type === "note" ? [[`${MOD}↵`, t("hintSave")], ["esc", t("hintBack")]]
+    : step ? [["↵", item?.primaryLabel ? lower(item.primaryLabel) : t("hintRun")], ["←", t("hintBack")]]
+    : [["↵", item?.primaryLabel ? lower(item.primaryLabel) : t("hintOpen")], ...(item?.actions ? [["→", t("hintActions")]] : []),
+      ["⇥", t("hintScope"), true]];
   const box = $("key-hints");
   box.replaceChildren(...pairs.map(([key, label, optional]) => {
     // Optional hints hide while the source filters share the footer.
@@ -1425,7 +1426,7 @@ async function initialize() {
     if (!step || step.type === "actions" || step.type === "move") render({keepActive: true});
   }, error => {
     tabsLoad = null;
-    status.textContent = `Tabs: ${error.message}`;
+    status.textContent = t("paletteSourceError", [t("paletteScopeTabs"), error.message]);
   });
   render();
   search.focus();

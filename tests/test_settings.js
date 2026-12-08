@@ -5,6 +5,7 @@ const {readFileSync} = require("node:fs");
 const {join} = require("node:path");
 const {test} = require("node:test");
 const vm = require("node:vm");
+const {pageContext} = require("./helpers/i18n");
 
 class Element {
   constructor(tag = "div") {
@@ -46,7 +47,7 @@ test("shortcut settings show current bindings and delegate editing to Firefox", 
     getAll: async () => [{name: "_execute_browser_action", shortcut}, {name: "open-command-palette", shortcut: "Ctrl+Shift+P"}],
     openShortcutSettings: async () => { opened = true; },
   }, runtime: {getPlatformInfo: async () => ({os: "mac"})}};
-  const sandbox = vm.createContext({document, browser});
+  const sandbox = pageContext({document, browser});
   vm.runInContext(readFileSync(join(__dirname, "..", "extension", "options.js"), "utf8"), sandbox);
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(outputs[0].textContent, "Command+Shift+.");
@@ -83,7 +84,7 @@ test("review settings hide the checklist, preserve choices, and submit the chose
     }},
     storage: {onChanged: {addListener: () => {}}},
   };
-  const sandbox = vm.createContext({document, browser, setTimeout: () => 0, clearTimeout: () => {}});
+  const sandbox = pageContext({document, browser, setTimeout: () => 0, clearTimeout: () => {}});
   vm.runInContext(readFileSync(join(__dirname, "..", "extension", "review-settings.js"), "utf8"), sandbox);
   await vm.runInContext("renderReviewAccess()", sandbox);
   const get = document.getElementById;
@@ -126,7 +127,7 @@ test("palette commands open the approval panel and event log without granting ap
     },
     tabs: {create: async options => { opened.push(options.url); }},
   };
-  const sandbox = vm.createContext({document, browser, window: {close: () => { closed = true; }}});
+  const sandbox = pageContext({document, browser, window: {close: () => { closed = true; }}});
   vm.runInContext(readFileSync(join(__dirname, "..", "extension", "tab-actions.js"), "utf8"), sandbox);
   const source = readFileSync(join(__dirname, "..", "extension", "contexts.js"), "utf8");
   vm.runInContext(source.slice(0, source.indexOf("// ---------- Steps ----------")), sandbox);
@@ -160,7 +161,7 @@ test("approval panel removes approved requests without losing their execution st
     }},
     storage: {onChanged: {addListener: () => {}}},
   };
-  const sandbox = vm.createContext({document: {getElementById: get, createElement: tag => new Element(tag)},
+  const sandbox = pageContext({document: {getElementById: get, createElement: tag => new Element(tag)},
     browser, setTimeout: () => 0, clearTimeout: () => {}});
   vm.runInContext(readFileSync(join(__dirname, "..", "extension", "action-settings.js"), "utf8"), sandbox);
   await vm.runInContext("renderActionSettings()", sandbox);
@@ -203,7 +204,7 @@ test("event log renders results and errors, updates on execution, and handles ol
     }},
     storage: {onChanged: {addListener: callback => { onChange = callback; }}},
   };
-  const sandbox = vm.createContext({document: {getElementById: get, createElement: tag => new Element(tag)},
+  const sandbox = pageContext({document: {getElementById: get, createElement: tag => new Element(tag)},
     browser, setTimeout: () => 0, clearTimeout: () => {}});
   vm.runInContext(readFileSync(join(__dirname, "..", "extension", "events.js"), "utf8"), sandbox);
   await vm.runInContext("renderEvents()", sandbox);
@@ -273,7 +274,7 @@ test("settings offer explicit five-minute approval and a revoke control while hi
     }},
     storage: {onChanged: {addListener: () => {}}},
   };
-  const sandbox = vm.createContext({document: {getElementById: get, createElement: tag => new Element(tag)},
+  const sandbox = pageContext({document: {getElementById: get, createElement: tag => new Element(tag)},
     browser, setTimeout: () => 0, clearTimeout: () => {}});
   vm.runInContext(readFileSync(join(__dirname, "..", "extension", "action-settings.js"), "utf8"), sandbox);
   await vm.runInContext("renderActionSettings()", sandbox);
@@ -308,7 +309,7 @@ test("approval policy can be changed before any request and reflects the saved s
     }},
     storage: {onChanged: {addListener: () => {}}},
   };
-  const sandbox = vm.createContext({document: {getElementById: get, createElement: tag => new Element(tag)},
+  const sandbox = pageContext({document: {getElementById: get, createElement: tag => new Element(tag)},
     browser, setTimeout: () => 0, clearTimeout: () => {}});
   vm.runInContext(readFileSync(join(__dirname, "..", "extension", "action-settings.js"), "utf8"), sandbox);
   await vm.runInContext("renderActionSettings()", sandbox);
@@ -345,7 +346,7 @@ test("a delayed settings response cannot replace the latest approval policy disp
     }},
     storage: {onChanged: {addListener: () => {}}},
   };
-  const sandbox = vm.createContext({document: {getElementById: get, createElement: tag => new Element(tag)},
+  const sandbox = pageContext({document: {getElementById: get, createElement: tag => new Element(tag)},
     browser, setTimeout: () => 0, clearTimeout: () => {}});
   vm.runInContext(readFileSync(join(__dirname, "..", "extension", "action-settings.js"), "utf8"), sandbox);
   await vm.runInContext("renderActionSettings()", sandbox);
@@ -370,7 +371,7 @@ test("five-minute approval starts directly from settings without any request", a
     return {ok: true, result: message.actionSettings === "policy" ? {enabled: false} : message.actionSettings === "window-status" ? grant : null};
   }},
     storage: {onChanged: {addListener: () => {}}}};
-  const sandbox = vm.createContext({document: {getElementById: get, createElement: tag => new Element(tag)},
+  const sandbox = pageContext({document: {getElementById: get, createElement: tag => new Element(tag)},
     browser, setTimeout: () => 0, clearTimeout: () => {}});
   vm.runInContext(readFileSync(join(__dirname, "..", "extension", "action-settings.js"), "utf8"), sandbox);
   await vm.runInContext("renderActionSettings()", sandbox);
@@ -402,7 +403,7 @@ test("legacy tag permission never selects full-note access and saving uses the e
     if (message.reviewSettings === "update") grant = {...message};
     return {ok: true, result: {grant, pending: null, contexts: [{id: "one", name: "One"}]}};
   }}, storage: {onChanged: {addListener: () => {}}}};
-  const sandbox = vm.createContext({document: {getElementById: get, createElement: tag => new Element(tag)},
+  const sandbox = pageContext({document: {getElementById: get, createElement: tag => new Element(tag)},
     browser, setTimeout: () => 0, clearTimeout: () => {}});
   vm.runInContext(readFileSync(join(__dirname, "..", "extension", "review-settings.js"), "utf8"), sandbox);
   await vm.runInContext("renderReviewAccess()", sandbox);

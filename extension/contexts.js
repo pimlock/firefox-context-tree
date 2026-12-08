@@ -377,10 +377,6 @@ function tabActions(tab) {
       {
         move: () => startMove([{id: tab.tabId, title: tab.title, url: tab.url}], tab.windowId),
         copy: copyLinks,
-        openSavedPage: target => finish(async () => {
-          await writeTabLinks([target], false);
-          await call("tab.open", {windowId: target.windowId, parentId: target.tabId, url: "about:newtab"});
-        }),
         note: target => startNote(target),
         pin: (_target, pinned) => finish(() => call("tab.pin", {...live, pinned})),
         duplicate: () => finish(() => call("tab.duplicate", live)),

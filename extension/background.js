@@ -132,7 +132,6 @@ async function readWindowTree(windowId, appearance, persist) {
       favIconUrl: tab.favIconUrl ?? null,
       discarded: tab.discarded,
       group: tab.url?.startsWith(groupUrl() + "#") ?? false,
-      placeholder: placeholderTarget(tab.url) !== null,
     }),
     active: tab.active,
     cookieStoreId: tab.cookieStoreId,
@@ -424,12 +423,10 @@ async function paletteTabs(windowId, all, recent, includeNotes, includeUnnamed =
   const groups = await Promise.all(sources.map(async ({id, contextId}) => {
     const context = items[contextId];
     const tabs = id === null ? context.tabs : await windowTree(id, true);
-    return tabs.map(({id: tabId, parentId, title, url, active, pinned, favIconUrl, lastUsedAt, note, openedAt, discarded,
-      placeholder}) => ({
+    return tabs.map(({id: tabId, parentId, title, url, active, pinned, favIconUrl, lastUsedAt, note, openedAt, discarded}) => ({
       tabId, parentId: parentId ?? null, title, url, active, pinned: pinned === true, favIconUrl: favIconUrl ?? null,
       lastUsedAt, openedAt,
       discarded: id !== null && discarded,
-      placeholder: id !== null && placeholder === true,
       windowId: id, contextId, contextName: context?.name ?? (id === windowId ? "Current window" : "Unnamed window"),
       ...(includeNotes ? {note: note ?? ""} : {}),
     }));

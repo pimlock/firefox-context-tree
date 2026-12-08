@@ -291,6 +291,38 @@ test("naming a window validates the name and skips pages Firefox cannot reopen",
   assert.match((await h.request("context.save-preview", {windowId})).result.warning, /Debugging/);
 });
 
+test("renaming a context keeps its tabs, validates the name, and works while it is closed", async () => {
+  const h = setup({contexts: {
+    work: {id: "work", name: "Work", tabs: [tab("w1", null, {active: true}), tab("w2", "w1")]},
+    home: {id: "home", name: "Home", tabs: [tab("h1")]},
+  }, live: ["work"]});
+  for (const name of ["", "x".repeat(81), " home "]) {
+    assert.equal((await h.request("context.rename", {contextId: "work", name})).ok, false, JSON.stringify(name));
+  }
+  assert.equal((await h.request("context.rename", {contextId: "missing", name: "X"})).error, "Context not found.");
+  const before = h.firefox.storage["contexts.v1"].work;
+  const reply = await h.request("context.rename", {contextId: "work", name: "  Deep work "});
+  assert.deepEqual(JSON.parse(JSON.stringify(reply.result)), {id: "work", name: "Deep work"});
+  const after = h.firefox.storage["contexts.v1"].work;
+  assert.equal(after.name, "Deep work");
+  assert.deepEqual(after.tabs, before.tabs);
+  assert.equal((await h.request("context.rename", {contextId: "home", name: "Home (saved)"})).ok, true);
+  assert.equal(h.firefox.storage["contexts.v1"].home.name, "Home (saved)");
+  assert.equal((await h.request("context.rename", {contextId: "work", name: "deep WORK"})).ok, true,
+    "a context can change the case of its own name");
+});
+
+test("palette tabs report each tab's parent and pinned state for previews", async () => {
+  const h = setup({contexts: {home: {id: "home", name: "Home", tabs: [tab("h1"), tab("h2", "h1")]}}});
+  const {windowId} = h.firefox.openWindow([
+    {...page("a"), active: true, pinned: true, metadata: node("a")},
+    {...page("b"), metadata: node("b", "a")},
+  ], {focused: true});
+  const tabs = (await h.request("palette.tabs", {windowId, all: true, includeUnnamed: true})).result;
+  assert.deepEqual(tabs.map(item => [item.tabId, item.parentId, item.pinned]),
+    [["a", null, true], ["b", "a", false], ["h1", null, false], ["h2", "h1", false]]);
+});
+
 test("switching contexts saves the source, opens the destination and closes the source window", async () => {
   const h = setup({contexts: {
     work: {id: "work", name: "Work", tabs: [tab("w1", null, {active: true}), tab("w2", "w1")]},

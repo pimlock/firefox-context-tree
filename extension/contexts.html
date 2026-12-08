@@ -8,31 +8,48 @@
   <link rel="stylesheet" href="tab-age.css">
   <script src="i18n.js" defer></script>
   <script src="tab-links.js" defer></script>
+  <script src="tab-actions.js" defer></script>
   <script src="tab-age.js" defer></script>
   <script src="search-preferences.js" defer></script>
   <script src="contexts.js" defer></script>
 </head>
 <body>
-  <header class="search-header">
-    <div class="panel-heading">
-      <h1 id="panel-title" data-i18n="contextsTitle"></h1>
-    </div>
-    <div class="search-field">
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <circle cx="10.5" cy="10.5" r="5.5"/>
-        <path d="m15 15 4 4"/>
-      </svg>
-      <input id="search" type="search" role="combobox" data-i18n-aria-label="paletteSearchContexts"
-        aria-controls="results" aria-expanded="false" aria-autocomplete="list" data-i18n-placeholder="paletteSearchContexts" autofocus>
-    </div>
-    <label id="move-options" hidden><input id="move-children" type="checkbox"> <span data-i18n="includeDescendants"></span></label>
-    <div id="search-sources" role="group" data-i18n-aria-label="paletteIncludeInSearch" hidden>
-      <button id="toggle-bookmarks" type="button" aria-pressed="false"><span data-i18n="searchSourceBookmarks"></span> <kbd id="key-bookmarks" aria-hidden="true" hidden></kbd></button>
-      <button id="toggle-saved" type="button" aria-pressed="false"><span data-i18n="searchSourceSaved"></span> <kbd id="key-saved" aria-hidden="true" hidden></kbd></button>
-      <button id="toggle-closed" type="button" aria-pressed="false"><span data-i18n="searchSourceClosed"></span> <kbd id="key-closed" aria-hidden="true" hidden></kbd></button>
-    </div>
+  <nav id="crumb" data-i18n-aria-label="paletteStep" hidden>
+    <button id="back" type="button"></button>
+    <span aria-hidden="true">›</span>
+    <b id="crumb-title"></b>
+  </nav>
+  <header class="search-field">
+    <span id="glyph" aria-hidden="true"></span>
+    <input id="search" type="search" role="combobox" data-i18n-aria-label="paletteSearchAll"
+      aria-controls="results" aria-expanded="true" aria-autocomplete="list" autocomplete="off" spellcheck="false"
+      data-i18n-placeholder="paletteSearchAll" autofocus>
+    <kbd aria-hidden="true" data-i18n="keyEscape"></kbd>
   </header>
-  <ul id="results" role="listbox" data-i18n-aria-label="contextsTitle" hidden></ul>
+  <div id="scopes" role="tablist" data-i18n-aria-label="paletteSearchIn">
+    <button id="scope-all" type="button" role="tab" aria-selected="false" data-scope="all" data-i18n="paletteScopeAll"></button>
+    <button id="scope-contexts" type="button" role="tab" aria-selected="false" data-scope="contexts" aria-keyshortcuts="@"><span data-i18n="contextsTitle"></span> <kbd aria-hidden="true">@</kbd></button>
+    <button id="scope-commands" type="button" role="tab" aria-selected="false" data-scope="commands" aria-keyshortcuts=">"><span data-i18n="paletteCommands"></span> <kbd aria-hidden="true">&gt;</kbd></button>
+    <button id="scope-tabs" type="button" role="tab" aria-selected="false" data-scope="tabs" aria-keyshortcuts="#"><span data-i18n="paletteScopeTabs"></span> <kbd aria-hidden="true">#</kbd></button>
+  </div>
+  <div class="panes">
+    <ul id="results" role="listbox" data-i18n-aria-label="paletteResults"></ul>
+    <div id="preview-resizer" role="separator" aria-orientation="horizontal" data-i18n-aria-label="paletteResizePreview" data-i18n-title="paletteResizePreviewTitle" tabindex="-1"></div>
+    <section id="preview" data-i18n-aria-label="palettePreview"></section>
+  </div>
+  <footer>
+    <div id="search-sources" role="group" data-i18n-aria-label="paletteIncludeInSearch">
+      <button id="toggle-bookmarks" class="chip" type="button" aria-pressed="false"><span data-i18n="searchSourceBookmarks"></span> <kbd id="key-bookmarks" aria-hidden="true" hidden></kbd></button>
+      <button id="toggle-saved" class="chip" type="button" aria-pressed="false"><span data-i18n="searchSourceSaved"></span> <kbd id="key-saved" aria-hidden="true" hidden></kbd></button>
+      <button id="toggle-closed" class="chip" type="button" aria-pressed="false"><span data-i18n="paletteSourceClosed"></span> <kbd id="key-closed" aria-hidden="true" hidden></kbd></button>
+    </div>
+    <span class="spacer"></span>
+    <p id="status" role="status" data-i18n="loading"></p>
+    <div id="key-hints" aria-hidden="true"></div>
+    <button id="settings" class="icon" type="button" data-i18n-aria-label="settingsTitle" data-i18n-title="settingsTitle">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg>
+    </button>
+  </footer>
   <dialog id="park-dialog" aria-labelledby="park-title">
     <h2 id="park-title"></h2>
     <p id="park-description"></p>
@@ -41,25 +58,5 @@
       <button id="park-confirm" value="park" data-i18n="sidebarSaveAndClose"></button>
     </form>
   </dialog>
-  <div id="actions" hidden>
-    <button id="open" type="button" data-i18n="paletteOpenSeparately"></button>
-    <button id="delete-context" type="button" data-i18n="paletteDeletePermanentlyMenu"></button>
-    <button id="replace" type="button" data-i18n-title="paletteReplaceTitle" data-i18n="paletteReplace"></button>
-  </div>
-  <form id="note-form" hidden>
-    <label id="note-label" for="note" data-i18n="tabNote"></label>
-    <textarea id="note" rows="6" maxlength="10000"></textarea>
-    <button id="save-note" type="submit" data-i18n="saveNote"></button>
-  </form>
-  <p id="status" role="status" data-i18n="paletteLoadingContexts"></p>
-  <footer>
-    <button id="commands" type="button" data-i18n="paletteCommands" disabled></button>
-    <div class="key-hints">
-      <span><kbd>↑</kbd> <kbd>↓</kbd> <span data-i18n="hintNavigate"></span></span>
-      <span><kbd>↵</kbd> <span data-i18n="hintSelect"></span></span>
-      <span id="close-hint" hidden><kbd>⇧</kbd> <kbd data-i18n="keyDelete"></kbd> <span data-i18n="hintClose"></span></span>
-    </div>
-    <button id="settings" type="button" data-i18n="settingsTitle"></button>
-  </footer>
 </body>
 </html>

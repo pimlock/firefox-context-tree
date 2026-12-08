@@ -116,12 +116,16 @@ function issueTags(note) {
   return [...new Set([...matches].map(match => Number(match[1])))];
 }
 
-async function reviewTabs(token) {
+async function approvedGrant(token) {
   const {grant} = await reviewAccess();
   invariant(grant && typeof token === "string" && REVIEW_DIGEST.test(token) &&
     await tokenDigest(token) === grant.digest,
   "reviewNotApproved");
+  return grant;
+}
 
+async function reviewTabs(token) {
+  const grant = await approvedGrant(token);
   const allowed = new Set(grant.contextIds ?? []);
   const includeNotes = grant.includeNotes === true;
   const includeTags = grant.includeTags === true;
@@ -152,6 +156,20 @@ async function reviewTabs(token) {
   return result;
 }
 
+// Brings a tab that review.tabs would return to the front. It changes only which tab is active.
+async function reviewFocus(token, contextId, tabId) {
+  const grant = await approvedGrant(token);
+  invariant(typeof contextId === "string" && typeof tabId === "string", "reviewFocusInvalid");
+  invariant(grant.allContexts === true || (grant.contextIds ?? []).includes(contextId), "reviewContextNotApproved");
+  const window = (await openWindows()).find(item => item.contextId === contextId);
+  invariant(window, "reviewContextNotOpen");
+  const node = (await windowTree(window.id, false, false)).find(tab => tab.id === tabId);
+  invariant(node && reviewUrl(node.url), "reviewTabNotOpen");
+  await browser.tabs.update(node.tabId, {active: true});
+  await browser.windows.update(window.id, {focused: true});
+  return {};
+}
+
 function reviewResult(callback) {
   return serialize(async () => {
     try {
@@ -168,6 +186,7 @@ async function reviewRequest(request) {
     invariant(request?.v === REVIEW_BRIDGE_PROTOCOL, "reviewProtocol");
     if (request.method === "review.pair") return requestReviewPairing(request.digest);
     if (request.method === "review.tabs") return reviewTabs(request.token);
+    if (request.method === "review.focus") return reviewFocus(request.token, request.contextId, request.tabId);
     if (["action.prepare", "action.status", "action.execute"].includes(request.method)) return actionRequest(request);
     throw contextTreeError("socketMethod");
   });

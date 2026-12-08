@@ -81,9 +81,6 @@
       }
     }
   },
-  "sidebarCurrentContext": {
-    "message": "Bieżący kontekst"
-  },
   "sidebarNamePlaceholder": {
     "message": "Nazwij to okno"
   },
@@ -95,12 +92,6 @@
   },
   "sidebarTabs": {
     "message": "Karty"
-  },
-  "sidebarSelect": {
-    "message": "Zaznacz"
-  },
-  "sidebarDone": {
-    "message": "Gotowe"
   },
   "sidebarSearch": {
     "message": "Szukaj w tym oknie"
@@ -137,15 +128,6 @@
   },
   "sidebarTabActions": {
     "message": "Działania na karcie"
-  },
-  "sidebarConnectCli": {
-    "message": "Połącz CLI"
-  },
-  "sidebarConnecting": {
-    "message": "Łączenie z CLI…"
-  },
-  "sidebarConnected": {
-    "message": "Połączono z CLI."
   },
   "sidebarNoneSelected": {
     "message": "Nie zaznaczono kart"
@@ -581,55 +563,14 @@
   "paletteSearchCommands": {
     "message": "Szukaj poleceń"
   },
-  "paletteMoveTitle": {
-    "message": "Przenieś bieżącą kartę"
-  },
-  "paletteMoveSelectedTitle_one": {
-    "message": "Przenieś $COUNT$ zaznaczoną kartę",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      }
-    }
-  },
-  "paletteMoveSelectedTitle_few": {
-    "message": "Przenieś $COUNT$ zaznaczone karty",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      }
-    }
-  },
-  "paletteMoveSelectedTitle_many": {
-    "message": "Przenieś $COUNT$ zaznaczonych kart",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      }
-    }
-  },
-  "paletteMoveSelectedTitle_other": {
-    "message": "Przenieś $COUNT$ zaznaczonej karty",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      }
-    }
-  },
   "paletteSearchDestinations": {
     "message": "Szukaj kontekstów docelowych"
   },
   "paletteSearchTabs": {
-    "message": "Szukaj według tytułu, adresu URL, kontekstu lub notatki"
-  },
-  "paletteNoteTitle": {
-    "message": "Notatka bieżącej karty"
+    "message": "Szukaj kart według tytułu, adresu URL, kontekstu lub notatki"
   },
   "paletteIncludeInSearch": {
-    "message": "Uwzględnij w wyszukiwaniu kart"
-  },
-  "paletteOpenSeparately": {
-    "message": "Otwórz osobno"
+    "message": "Uwzględnij w wynikach kart"
   },
   "paletteDeletePermanentlyMenu": {
     "message": "Usuń trwale…"
@@ -637,38 +578,14 @@
   "paletteDeletePermanently": {
     "message": "Usuń trwale"
   },
-  "paletteReplace": {
-    "message": "Zapisz i zastąp"
-  },
-  "paletteReplaceTitle": {
-    "message": "Zapisz i zamknij bieżący kontekst. Najpierw zapisz wersje robocze na stronach."
-  },
-  "paletteLoadingContexts": {
-    "message": "Wczytywanie kontekstów…"
-  },
   "paletteLoadingTabs": {
     "message": "Wczytywanie kart…"
   },
   "paletteLoadingNote": {
-    "message": "Wczytywanie notatki karty…"
+    "message": "Wczytywanie notatki…"
   },
   "paletteCommands": {
     "message": "Polecenia"
-  },
-  "paletteBackToCommands": {
-    "message": "Wróć do poleceń"
-  },
-  "hintNavigate": {
-    "message": "Nawigacja"
-  },
-  "hintSelect": {
-    "message": "Wybierz"
-  },
-  "hintClose": {
-    "message": "Zamknij"
-  },
-  "keyDelete": {
-    "message": "Del"
   },
   "paletteSourceError": {
     "message": "$SOURCE$: $ERROR$",
@@ -763,11 +680,8 @@
   "paletteBadgeOpen": {
     "message": "Otwarta karta"
   },
-  "paletteCloseContext": {
-    "message": "Zapisz i zamknij kontekst"
-  },
   "paletteRemoveSavedTab": {
-    "message": "Usuń kartę z zapisanego kontekstu"
+    "message": "Usuń z zapisanego kontekstu"
   },
   "paletteCloseLabel": {
     "message": "$ACTION$: $TITLE$",
@@ -782,9 +696,6 @@
   },
   "paletteNoMatches": {
     "message": "Brak dopasowań."
-  },
-  "paletteNoResults": {
-    "message": "Brak wyników."
   },
   "paletteCurrentWindow": {
     "message": "Bieżące okno"
@@ -830,50 +741,44 @@
   "paletteNoLinks": {
     "message": "Brak linków do skopiowania."
   },
-  "commandSwitchContexts": {
-    "message": "Przełącz kontekst"
-  },
-  "commandSwitchContextsDetail": {
-    "message": "Wybierz otwarty lub zapisany kontekst"
-  },
   "commandNewTab": {
     "message": "Nowa karta"
   },
   "commandNewTabDetail": {
-    "message": "Otwórz nową kartę Firefoksa w tym oknie"
+    "message": "Otwórz nową kartę Firefoksa w tym oknie."
   },
   "commandDuplicateCurrentDetail": {
-    "message": "Utwórz kopię bieżącej karty"
+    "message": "Utwórz kopię bieżącej karty."
   },
   "commandDuplicateSelectedOneDetail": {
-    "message": "Utwórz kopię zaznaczonej karty"
+    "message": "Utwórz kopię zaznaczonej karty."
   },
   "commandDuplicateSelectedDetail": {
-    "message": "Utwórz kopie zaznaczonych kart"
+    "message": "Utwórz kopie zaznaczonych kart."
   },
   "commandPinSelected": {
     "message": "Przypnij zaznaczone karty"
   },
   "commandPinCurrentDetail": {
-    "message": "Przypnij bieżącą kartę w Firefoksie"
+    "message": "Przypnij bieżącą kartę w Firefoksie."
   },
   "commandPinSelectedOneDetail": {
-    "message": "Przypnij zaznaczoną kartę w Firefoksie"
+    "message": "Przypnij zaznaczoną kartę w Firefoksie."
   },
   "commandPinSelectedDetail": {
-    "message": "Przypnij zaznaczone karty w Firefoksie"
+    "message": "Przypnij zaznaczone karty w Firefoksie."
   },
   "commandUnpinSelected": {
     "message": "Odepnij zaznaczone karty"
   },
   "commandUnpinCurrentDetail": {
-    "message": "Odepnij bieżącą kartę w Firefoksie"
+    "message": "Odepnij bieżącą kartę w Firefoksie."
   },
   "commandUnpinSelectedOneDetail": {
-    "message": "Odepnij zaznaczoną kartę w Firefoksie"
+    "message": "Odepnij zaznaczoną kartę w Firefoksie."
   },
   "commandUnpinSelectedDetail": {
-    "message": "Odepnij zaznaczone karty w Firefoksie"
+    "message": "Odepnij zaznaczone karty w Firefoksie."
   },
   "commandMoveCurrent": {
     "message": "Przenieś bieżącą kartę do…"
@@ -885,7 +790,7 @@
     "message": "Przenieś zaznaczone karty do…"
   },
   "commandMoveDetail": {
-    "message": "Wybierz kontekst docelowy"
+    "message": "Wybierz kontekst docelowy."
   },
   "commandCopyCurrent": {
     "message": "Kopiuj bieżącą kartę jako Markdown"
@@ -897,7 +802,7 @@
     "message": "Kopiuj zaznaczone karty jako Markdown"
   },
   "commandCopyDetail": {
-    "message": "Kopiuj linki w kolejności drzewa"
+    "message": "Kopiuj linki w kolejności drzewa."
   },
   "commandCloseCurrent": {
     "message": "Zamknij bieżącą kartę"
@@ -909,46 +814,46 @@
     "message": "Zamknij zaznaczone karty"
   },
   "commandCloseDetail": {
-    "message": "Zamyka też karty potomne zwiniętych kart"
+    "message": "Zamyka też karty potomne zwiniętych kart."
   },
   "commandNote": {
     "message": "Dodaj notatkę do bieżącej karty"
   },
   "commandNoteDetail": {
-    "message": "Napisz lub edytuj notatkę aktywnej karty"
+    "message": "Napisz lub edytuj notatkę aktywnej karty."
   },
   "commandSearchTabs": {
     "message": "Szukaj kart"
   },
   "commandSearchTabsDetail": {
-    "message": "Znajdź karty we wszystkich oknach"
+    "message": "Znajdź karty we wszystkich oknach. Wpisz #, aby tu przejść."
   },
   "commandUndo": {
     "message": "Cofnij zamknięcie gałęzi"
   },
   "commandUndoDetail": {
-    "message": "Przywróć ostatnio zamkniętą gałąź"
+    "message": "Przywróć ostatnio zamkniętą gałąź."
   },
   "commandApproveAction": {
     "message": "Zatwierdź działanie"
   },
   "commandApproveActionDetail": {
-    "message": "Przejrzyj i zatwierdź oczekujące jednorazowe działanie"
+    "message": "Przejrzyj i zatwierdź oczekujące jednorazowe działanie."
   },
   "commandActionEventLog": {
     "message": "Dziennik działań"
   },
   "commandActionEventLogDetail": {
-    "message": "Zobacz zatwierdzone działania i wyniki ich wykonania"
+    "message": "Zobacz zatwierdzone działania i wyniki ich wykonania."
   },
   "commandActionAnalytics": {
     "message": "Statystyki działań"
   },
   "commandActionAnalyticsDetail": {
-    "message": "Zobacz dzienną aktywność i najczęściej używane działania"
+    "message": "Zobacz dzienną aktywność i najczęściej używane działania."
   },
   "commandSettingsDetail": {
-    "message": "Zarządzaj skrótami, preferencjami wyszukiwania i uprawnieniami"
+    "message": "Zarządzaj skrótami, preferencjami wyszukiwania i uprawnieniami."
   },
   "groupTitle": {
     "message": "Grupa kart"
@@ -1402,6 +1307,9 @@
   "analyticsActionContextPark": {
     "message": "Zapisanie i zamknięcie kontekstu"
   },
+  "analyticsActionContextRename": {
+    "message": "Zmień nazwę kontekstu"
+  },
   "analyticsActionContextSave": {
     "message": "Zapisanie kontekstu"
   },
@@ -1583,7 +1491,7 @@
     "message": "Uwzględniane są tylko otwarte karty internetowe w zatwierdzonych nazwanych kontekstach. Zapisane konteksty i okna prywatne są wykluczone."
   },
   "reviewIncludedAddresses": {
-    "message": "Adresy stron nie zawierają parametrów zapytania, fragmentów ani osadzonych danych logowania. Dostęp tylko do odczytu nie może zmieniać kart."
+    "message": "Adresy stron nie zawierają parametrów zapytania, fragmentów ani osadzonych danych logowania. Dostęp tylko do odczytu nie może zmieniać kart, ale może przenieść uwzględnioną kartę na wierzch."
   },
   "reviewConnect": {
     "message": "Połącz narzędzie CLI"
@@ -2291,13 +2199,24 @@
     }
   },
   "error_hostDidNotStart": {
-    "message": "Host CLI się nie uruchomił. Uruchom ponownie instalator CLI."
+    "message": "Lokalny host się nie uruchomił. Uruchom ponownie `uv run bridge/bridge.py install`."
   },
   "error_hostDisconnected": {
-    "message": "Host CLI się rozłączył."
+    "message": "Lokalny host się rozłączył."
   },
   "error_hostOutdated": {
-    "message": "Przed połączeniem trzeba zaktualizować host CLI."
+    "message": "Przed połączeniem zaktualizuj lokalny host poleceniem `uv run bridge/bridge.py install`."
+  },
+  "error_hostNotFound": {
+    "message": "Firefox nie znalazł hosta Context Tree dla tego rozszerzenia. Uruchom `uv run bridge/bridge.py install`. Jeśli host jest zainstalowany, $MANIFEST$ musi zawierać „$EXTENSION$” w allowed_extensions; sprawdza to `uv run bridge/bridge.py doctor`.",
+    "placeholders": {
+      "manifest": {
+        "content": "$1"
+      },
+      "extension": {
+        "content": "$2"
+      }
+    }
   },
   "error_eventLogReadOnly": {
     "message": "Dziennik działań jest tylko do odczytu."
@@ -2548,5 +2467,718 @@
         "content": "$1"
       }
     }
+  },
+  "commandConnectLocalClients": {
+    "message": "Połącz lokalnych klientów"
+  },
+  "commandConnectLocalClientsDetail": {
+    "message": "Pozwól CLI, agentom i Alfredowi łączyć się z Context Tree."
+  },
+  "commandCopyUrlCurrent": {
+    "message": "Kopiuj adres URL bieżącej karty"
+  },
+  "commandCopyUrlSelectedOne": {
+    "message": "Kopiuj adres URL zaznaczonej karty"
+  },
+  "commandCopyUrlSelected": {
+    "message": "Kopiuj adresy URL zaznaczonych kart"
+  },
+  "commandCopyUrlDetail": {
+    "message": "Kopiuj adresy URL w kolejności drzewa."
+  },
+  "commandRename": {
+    "message": "Zmień nazwę tego kontekstu"
+  },
+  "commandRenameDetail": {
+    "message": "Obecnie „$NAME$”.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "commandNameWindowDetail": {
+    "message": "Zapisz to okno jako nazwany kontekst."
+  },
+  "hintActions": {
+    "message": "działania"
+  },
+  "hintBack": {
+    "message": "wstecz"
+  },
+  "hintOpen": {
+    "message": "otwórz"
+  },
+  "hintRun": {
+    "message": "uruchom"
+  },
+  "hintSave": {
+    "message": "zapisz"
+  },
+  "hintScope": {
+    "message": "zakres"
+  },
+  "keyEscape": {
+    "message": "esc"
+  },
+  "optionsChecking": {
+    "message": "Sprawdzanie"
+  },
+  "optionsConnected": {
+    "message": "Połączono"
+  },
+  "optionsNotConnected": {
+    "message": "Nie połączono"
+  },
+  "optionsConnecting": {
+    "message": "Łączenie…"
+  },
+  "optionsLocalClientsConnected": {
+    "message": "Połączono lokalnych klientów."
+  },
+  "optionsLocalConnection": {
+    "message": "Połączenie lokalne"
+  },
+  "optionsLocalConnectionDescription": {
+    "message": "Pozwala CLI, agentom i Alfredowi łączyć się z Context Tree. Każdy z nich nadal potrzebuje własnego dostępu. Firefox łączy się automatycznie przy uruchomieniu."
+  },
+  "optionsReconnectLocalClients": {
+    "message": "Połącz ponownie lokalnych klientów"
+  },
+  "paletteActions": {
+    "message": "Działania"
+  },
+  "paletteAddNote": {
+    "message": "Dodaj notatkę"
+  },
+  "paletteAddNoteDetail": {
+    "message": "Napisz notatkę do tej karty."
+  },
+  "paletteAllActions": {
+    "message": "Wszystkie działania"
+  },
+  "paletteAppliesToActive": {
+    "message": "Dotyczy aktywnej karty:"
+  },
+  "paletteAppliesToSelection": {
+    "message": "Dotyczy zaznaczenia w panelu bocznym:"
+  },
+  "paletteBack": {
+    "message": "Wstecz"
+  },
+  "paletteBadgeCurrent": {
+    "message": "Bieżący"
+  },
+  "paletteBadgeOpenContext": {
+    "message": "Otwarty"
+  },
+  "paletteBadgeSavedContext": {
+    "message": "Zapisany"
+  },
+  "paletteCloseTabChildrenDetail": {
+    "message": "Jej karty podrzędne przejdą do jej rodzica."
+  },
+  "paletteCloseTabDetail": {
+    "message": "Zamknij tę kartę."
+  },
+  "paletteClosedAgo": {
+    "message": "Zamknięto $TIME$",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteContextName": {
+    "message": "Nazwa kontekstu"
+  },
+  "paletteCopyAllMarkdown": {
+    "message": "Kopiuj wszystkie karty jako Markdown"
+  },
+  "paletteCopyAllMarkdownDetail": {
+    "message": "Kopiuj w kolejności drzewa: $TABS$.",
+    "placeholders": {
+      "tabs": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteCopyLinkMarkdown": {
+    "message": "Kopiuj link jako Markdown"
+  },
+  "paletteCopyMarkdown": {
+    "message": "Kopiuj jako Markdown"
+  },
+  "paletteDeleteDetail": {
+    "message": "Usuń: $TABS$. Wymaga potwierdzenia.",
+    "placeholders": {
+      "tabs": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteDuplicateDetail": {
+    "message": "Zachowuje historię, etykietę i notatkę."
+  },
+  "paletteEditNote": {
+    "message": "Edytuj notatkę"
+  },
+  "paletteEnterName": {
+    "message": "Wpisz nazwę."
+  },
+  "paletteGoToTab": {
+    "message": "Przejdź do karty"
+  },
+  "paletteGoToTabHere": {
+    "message": "Wybierz ją w tym oknie."
+  },
+  "paletteGoToTabThere": {
+    "message": "Przełącz na $CONTEXT$ i wybierz ją.",
+    "placeholders": {
+      "context": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteGroupMore": {
+    "message": "$COUNT$ · ⇥ wszystkie",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteInTheTree": {
+    "message": "W drzewie"
+  },
+  "paletteInto": {
+    "message": "Do $CONTEXT$:",
+    "placeholders": {
+      "context": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteJustNow": {
+    "message": "przed chwilą"
+  },
+  "paletteMoveCurrentHere": {
+    "message": "Przenieś tu bieżącą kartę"
+  },
+  "paletteMoveSelectedOneHere": {
+    "message": "Przenieś tu zaznaczoną kartę"
+  },
+  "paletteMoveSelectedHere": {
+    "message": "Przenieś tu zaznaczone karty"
+  },
+  "paletteMoveHere": {
+    "message": "Przenieś tutaj"
+  },
+  "paletteMoveInto": {
+    "message": "Przenieś do $CONTEXT$.",
+    "placeholders": {
+      "context": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteMoveOneTitle": {
+    "message": "Przenieś „$TITLE$” do…",
+    "placeholders": {
+      "title": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteMoving": {
+    "message": "Przenoszone:"
+  },
+  "paletteNameInUse": {
+    "message": "Nazwa „$NAME$” jest już używana.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteNameTooLong": {
+    "message": "Użyj najwyżej 80 znaków."
+  },
+  "paletteNameWindow": {
+    "message": "Nazwij to okno"
+  },
+  "paletteNameWindowPreview": {
+    "message": "Zapisz karty tego okna jako nazwany kontekst."
+  },
+  "paletteNoDestinations": {
+    "message": "Brak pasujących kontekstów docelowych."
+  },
+  "paletteNote": {
+    "message": "Notatka"
+  },
+  "paletteNoteFor": {
+    "message": "Notatka do: $TITLE$",
+    "placeholders": {
+      "title": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteNoteForTitle": {
+    "message": "Notatka do „$TITLE$”",
+    "placeholders": {
+      "title": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteNothingToPreview": {
+    "message": "Brak podglądu."
+  },
+  "paletteOpenInNewTab": {
+    "message": "Otwórz w nowej karcie"
+  },
+  "paletteOpenInNewTabDetail": {
+    "message": "Otwórz w tym oknie."
+  },
+  "paletteOpenInNewWindow": {
+    "message": "Otwórz w nowym oknie"
+  },
+  "paletteOpenedAgo": {
+    "message": "otwarto $TIME$",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "palettePinDetail": {
+    "message": "Przypięte karty są nad drzewem w panelu bocznym."
+  },
+  "palettePreview": {
+    "message": "Podgląd"
+  },
+  "paletteRemoveSavedTabDetail": {
+    "message": "Jej karty podrzędne przejdą do najbliższego przodka. Tej operacji nie można cofnąć."
+  },
+  "paletteRename": {
+    "message": "Zmień nazwę"
+  },
+  "paletteRenameCurrentDetail": {
+    "message": "Zmień nazwę kontekstu tego okna."
+  },
+  "paletteRenameCurrentPreview": {
+    "message": "Drzewo tego okna zostanie zapisane pod nową nazwą."
+  },
+  "paletteRenameDetail": {
+    "message": "Zmień nazwę kontekstu $CONTEXT$.",
+    "placeholders": {
+      "context": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteRenameTitle": {
+    "message": "Zmień nazwę „$NAME$”",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteReopenAll": {
+    "message": "Otwórz ponownie wszystko: $TABS$.",
+    "placeholders": {
+      "tabs": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteReopenAndShow": {
+    "message": "Otwórz kontekst i pokaż kartę"
+  },
+  "paletteReopenAndShowDetail": {
+    "message": "Otwórz $CONTEXT$ i przejdź do tej karty.",
+    "placeholders": {
+      "context": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteReopenContext": {
+    "message": "Otwórz kontekst ponownie"
+  },
+  "paletteReplaceDetail": {
+    "message": "Zapisz i zamknij bieżący kontekst, a potem otwórz ten. Najpierw zapisz wersje robocze na stronach."
+  },
+  "paletteReplaceWith": {
+    "message": "Zapisz i zastąp $NAME$",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteResizePreview": {
+    "message": "Zmień rozmiar panelu podglądu"
+  },
+  "paletteResizePreviewTitle": {
+    "message": "Przeciągnij, aby zmienić rozmiar podglądu (dwuklik przywraca domyślny)"
+  },
+  "paletteRestore": {
+    "message": "Przywróć"
+  },
+  "paletteRestoreDetail": {
+    "message": "Otwórz ją ponownie z historią nawigacji."
+  },
+  "paletteResults": {
+    "message": "Wyniki"
+  },
+  "paletteRun": {
+    "message": "Uruchom"
+  },
+  "paletteSaveAndCloseDetail": {
+    "message": "Zachowaj karty na później i zamknij okno."
+  },
+  "paletteSavesAs": {
+    "message": "Zostanie zapisany jako „$NAME$”.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteScopeAll": {
+    "message": "Wszystko"
+  },
+  "paletteScopeTabs": {
+    "message": "Karty"
+  },
+  "paletteSearchActions": {
+    "message": "Szukaj działań"
+  },
+  "paletteSearchAll": {
+    "message": "Szukaj kontekstów, kart i poleceń"
+  },
+  "paletteSearchIn": {
+    "message": "Szukaj w"
+  },
+  "paletteSelectInSidebar": {
+    "message": "Zaznacz karty w panelu bocznym"
+  },
+  "paletteSelectInSidebarDetail": {
+    "message": "Włącz lub wyłącz tryb zaznaczania."
+  },
+  "paletteShortcutTitle": {
+    "message": "Skrót: $SHORTCUT$",
+    "placeholders": {
+      "shortcut": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteSourceClosed": {
+    "message": "Ostatnio zamknięte"
+  },
+  "paletteStep": {
+    "message": "Krok palety"
+  },
+  "paletteSwitch": {
+    "message": "Przełącz"
+  },
+  "paletteSwitchToWindow": {
+    "message": "Przełącz na okno"
+  },
+  "paletteSwitchToWindowDetail": {
+    "message": "Przejdź do okna tego kontekstu."
+  },
+  "paletteUnchanged": {
+    "message": "Bez zmian."
+  },
+  "paletteUnder": {
+    "message": "pod „$TITLE$”",
+    "placeholders": {
+      "title": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteUnloadDetail": {
+    "message": "Zwolnij jej pamięć i zostaw ją w gałęzi."
+  },
+  "paletteUsedAgo": {
+    "message": "używany $TIME$",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "sidebarCancelTitle": {
+    "message": "Anuluj (Esc)"
+  },
+  "sidebarRenameContext": {
+    "message": "Zmień nazwę kontekstu"
+  },
+  "sidebarSaveName": {
+    "message": "Zapisz nazwę"
+  },
+  "sidebarSaveNameTitle": {
+    "message": "Zapisz nazwę (Enter)"
+  },
+  "sidebarSearchKeyTitle": {
+    "message": "Naciśnij /, aby szukać"
+  },
+  "sidebarSelectTabs": {
+    "message": "Zaznacz karty"
+  },
+  "sidebarStopSelecting": {
+    "message": "Zakończ zaznaczanie kart"
+  },
+  "sidebarUnnamedWindow": {
+    "message": "Okno bez nazwy"
+  },
+  "paletteTabCount_one": {
+    "message": "$COUNT$ karta",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteTabCount_few": {
+    "message": "$COUNT$ karty",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteTabCount_many": {
+    "message": "$COUNT$ kart",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteTabCount_other": {
+    "message": "$COUNT$ karty",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteChildCount_one": {
+    "message": "$COUNT$ karta podrzędna",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteChildCount_few": {
+    "message": "$COUNT$ karty podrzędne",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteChildCount_many": {
+    "message": "$COUNT$ kart podrzędnych",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteChildCount_other": {
+    "message": "$COUNT$ karty podrzędnej",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteCloseBranchDetail_one": {
+    "message": "Zamknij tę kartę i jej kartę podrzędną razem z potomkami."
+  },
+  "paletteCloseBranchDetail_few": {
+    "message": "Zamknij tę kartę i jej $COUNT$ karty podrzędne razem z potomkami.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteCloseBranchDetail_many": {
+    "message": "Zamknij tę kartę i jej $COUNT$ kart podrzędnych razem z potomkami.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteCloseBranchDetail_other": {
+    "message": "Zamknij tę kartę i jej $COUNT$ karty podrzędnej razem z potomkami.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteMore_one": {
+    "message": "+ $COUNT$ więcej",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteMore_few": {
+    "message": "+ $COUNT$ więcej",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteMore_many": {
+    "message": "+ $COUNT$ więcej",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteMore_other": {
+    "message": "+ $COUNT$ więcej",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteMoreInBranch_one": {
+    "message": "+ $COUNT$ więcej w tej gałęzi",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteMoreInBranch_few": {
+    "message": "+ $COUNT$ więcej w tej gałęzi",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteMoreInBranch_many": {
+    "message": "+ $COUNT$ więcej w tej gałęzi",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteMoreInBranch_other": {
+    "message": "+ $COUNT$ więcej w tej gałęzi",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteMoreBranches_one": {
+    "message": "+ $TABS$ w $COUNT$ kolejnej gałęzi",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "tabs": {
+        "content": "$2"
+      }
+    }
+  },
+  "paletteMoreBranches_few": {
+    "message": "+ $TABS$ w $COUNT$ kolejnych gałęziach",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "tabs": {
+        "content": "$2"
+      }
+    }
+  },
+  "paletteMoreBranches_many": {
+    "message": "+ $TABS$ w $COUNT$ kolejnych gałęziach",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "tabs": {
+        "content": "$2"
+      }
+    }
+  },
+  "paletteMoreBranches_other": {
+    "message": "+ $TABS$ w $COUNT$ kolejnej gałęzi",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "tabs": {
+        "content": "$2"
+      }
+    }
+  },
+  "paletteMoveTabsTitle_one": {
+    "message": "Przenieś $COUNT$ kartę do…",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteMoveTabsTitle_few": {
+    "message": "Przenieś $COUNT$ karty do…",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteMoveTabsTitle_many": {
+    "message": "Przenieś $COUNT$ kart do…",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteMoveTabsTitle_other": {
+    "message": "Przenieś $COUNT$ karty do…",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "error_reviewFocusInvalid": {
+    "message": "Nieprawidłowe żądanie przejścia do karty."
+  },
+  "error_reviewContextNotApproved": {
+    "message": "Ten kontekst nie jest zatwierdzony do dostępu tylko do odczytu."
+  },
+  "error_reviewContextNotOpen": {
+    "message": "Ten kontekst nie jest otwarty."
+  },
+  "error_reviewTabNotOpen": {
+    "message": "Ta karta nie jest już otwarta."
   }
 }

@@ -9,7 +9,12 @@ const CLOSED_TAB_LIMIT = 50;
 let pending = Promise.resolve();
 let nativePort;
 let nativeConnection;
+let bridgeConnected = false;
 const openingTimes = new Map();
+// Native IDs of removed tabs. Firefox fires tabs.onRemoved when a tab starts closing, but
+// tabs.query can still list it until the close finishes, while its session value is already
+// gone ("Invalid tab ID"). Native tab IDs are not reused within a session.
+const removedTabIds = new Set();
 const paletteRequests = new Map();
 
 function serialize(action) {
@@ -56,10 +61,24 @@ async function openWindows() {
   }));
 }
 
+// A tab can close between tabs.query and reading or writing its session value, and a closing
+// tab can stay in tabs.query results for a moment. Skip that tab and retry with a fresh list.
 async function windowTree(windowId, appearance = false, persist = true) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await readWindowTree(windowId, appearance, persist);
+    } catch (error) {
+      const match = /^Invalid tab ID: (\d+)/.exec(error?.message ?? "");
+      if (attempt >= 3 || !match) throw error;
+      removedTabIds.add(Number(match[1]));
+    }
+  }
+}
+
+async function readWindowTree(windowId, appearance, persist) {
   const win = await browser.windows.get(windowId);
   invariant(!win.incognito, "privateWindow");
-  const tabs = await browser.tabs.query({windowId});
+  const tabs = (await browser.tabs.query({windowId})).filter(tab => !removedTabIds.has(tab.id));
   const stored = await readTabNodes(tabs);
   const allIds = new Set();
   const nodes = tabs.map((tab, index) => {
@@ -431,8 +450,10 @@ async function paletteTabs(windowId, all, recent, includeNotes, includeUnnamed =
   const groups = await Promise.all(sources.map(async ({id, contextId}) => {
     const context = items[contextId];
     const tabs = id === null ? context.tabs : await windowTree(id, true);
-    return tabs.map(({id: tabId, title, url, active, lastUsedAt, note, openedAt, discarded}) => ({
-      tabId, title, url, active, lastUsedAt, openedAt, discarded: id !== null && discarded,
+    return tabs.map(({id: tabId, parentId, title, url, active, pinned, favIconUrl, lastUsedAt, note, openedAt, discarded}) => ({
+      tabId, parentId: parentId ?? null, title, url, active, pinned: pinned === true, favIconUrl: favIconUrl ?? null,
+      lastUsedAt, openedAt,
+      discarded: id !== null && discarded,
       windowId: id, contextId, contextName: context?.name ?? (id === windowId ? "Current window" : "Unnamed window"),
       ...(includeNotes ? {note: note ?? ""} : {}),
     }));
@@ -534,6 +555,13 @@ async function dispatch({v, method, params = {}} = {}) {
         windowId: windows.find(win => win.contextId === context.id)?.id ?? null,
         lastUsedAt: usage[context.id] ?? tabs.reduce((latest, tab) => Math.max(latest, tab.lastUsedAt ?? 0), 0),
       }));
+    }
+    case "context.rename": {
+      const items = await contexts();
+      const context = contextById(items, params.contextId);
+      const {name} = namedContext(items, {contextId: context.id}, params.name);
+      await save(items, {...context, name});
+      return {id: context.id, name};
     }
     case "context.import":
       return await importContext(params);
@@ -676,6 +704,15 @@ function request(message) {
   });
 }
 
+const BRIDGE_MANIFEST = `~/Library/Application Support/Mozilla/NativeMessagingHosts/${HOST}.json`;
+
+// Firefox reports a missing manifest and one that does not list this extension's ID with the same
+// terse error, so spell out both causes and the fix.
+function bridgeErrorReply(message) {
+  if (!message?.includes("No such native application")) return {ok: false, error: message};
+  return errorReply(contextTreeError("hostNotFound", BRIDGE_MANIFEST, browser.runtime.id));
+}
+
 function connectBridge() {
   if (nativePort) return nativeConnection;
 
@@ -683,7 +720,7 @@ function connectBridge() {
   try {
     port = browser.runtime.connectNative(HOST);
   } catch (error) {
-    return Promise.resolve(errorReply(error));
+    return Promise.resolve(bridgeErrorReply(error.message));
   }
 
   nativePort = port;
@@ -699,17 +736,24 @@ function connectBridge() {
       if (nativePort === port) {
         nativePort = undefined;
         nativeConnection = undefined;
+        bridgeConnected = false;
       }
     }
 
     port.onDisconnect.addListener(() => {
       disconnected();
-      resolve(port.error?.message ? {ok: false, error: port.error.message} : errorReply(contextTreeError("hostDisconnected")));
+      resolve(port.error?.message ? bridgeErrorReply(port.error.message) : errorReply(contextTreeError("hostDisconnected")));
     });
     let ready = false;
     port.onMessage.addListener(async message => {
       if (message?.type === "hello" && message.protocol === REVIEW_BRIDGE_PROTOCOL) {
         port.postMessage({type: "review-ready", protocol: REVIEW_BRIDGE_PROTOCOL});
+        return;
+      }
+      if (message?.type === "error" && !ready && typeof message.error === "string") {
+        disconnected();
+        resolve({ok: false, error: message.error});
+        port.disconnect();
         return;
       }
       if (message?.type === "ready") {
@@ -721,6 +765,7 @@ function connectBridge() {
         }
         clearTimeout(timeout);
         ready = true;
+        bridgeConnected = true;
         resolve({ok: true});
         return;
       }
@@ -773,7 +818,7 @@ browser.windows.onFocusChanged.addListener(windowId => recordTabUse(windowId));
 browser.commands.onCommand.addListener((command, tab) => {
   if (command !== "open-command-palette" || tab?.windowId === undefined) return;
   const windowId = tab.windowId;
-  const request = Date.now();
+  const request = {scope: "commands", at: Date.now()};
   paletteRequests.set(windowId, request);
   browser.browserAction.openPopup({windowId}).catch(() => {
     if (paletteRequests.get(windowId) === request) paletteRequests.delete(windowId);
@@ -782,7 +827,10 @@ browser.commands.onCommand.addListener((command, tab) => {
 
 browser.windows.onRemoved.addListener(windowId => paletteRequests.delete(windowId));
 browser.windows.onRemoved.addListener(forgetWindowTabNodes);
-browser.tabs.onRemoved.addListener(forgetTabNode);
+browser.tabs.onRemoved.addListener(tabId => {
+  removedTabIds.add(tabId);
+  forgetTabNode(tabId);
+});
 browser.tabs.onAttached.addListener(forgetTabNode);
 browser.tabs.onDetached.addListener(forgetTabNode);
 
@@ -808,12 +856,22 @@ browser.runtime.onMessage.addListener((message, sender) => {
     }
     return reviewResult(() => reviewSettings(message));
   }
+  // The sidebar's palette button opens every scope at once.
+  if (message?.palette === "request-all") {
+    if (sender.id !== browser.runtime.id || sender.url?.split("#")[0] !== browser.runtime.getURL("sidebar.html")) {
+      return Promise.resolve(false);
+    }
+    paletteRequests.set(message.windowId, {scope: "all", at: Date.now()});
+    return Promise.resolve(true);
+  }
   if (message?.palette === "initial-mode") {
-    const timestamp = paletteRequests.get(message.windowId);
+    // The scope a shortcut or the sidebar asked for, or null for the toolbar button (contexts).
+    const pending = paletteRequests.get(message.windowId);
     paletteRequests.delete(message.windowId);
-    return Promise.resolve(Date.now() - timestamp < 4000);
+    return Promise.resolve(pending && Date.now() - pending.at < 4000 ? pending.scope : null);
   }
   if (message?.bridge === "connect") return connectBridge();
+  if (message?.bridge === "status") return Promise.resolve({ok: true, connected: bridgeConnected});
   return request(message);
 });
 void serialize(recoverActions).then(connectBridge).catch(() => {});

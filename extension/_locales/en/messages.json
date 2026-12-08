@@ -86,9 +86,6 @@
       }
     }
   },
-  "sidebarCurrentContext": {
-    "message": "Current context"
-  },
   "sidebarNamePlaceholder": {
     "message": "Name this window"
   },
@@ -100,12 +97,6 @@
   },
   "sidebarTabs": {
     "message": "Tabs"
-  },
-  "sidebarSelect": {
-    "message": "Select"
-  },
-  "sidebarDone": {
-    "message": "Done"
   },
   "sidebarSearch": {
     "message": "Search this window"
@@ -142,15 +133,6 @@
   },
   "sidebarTabActions": {
     "message": "Tab actions"
-  },
-  "sidebarConnectCli": {
-    "message": "Connect CLI"
-  },
-  "sidebarConnecting": {
-    "message": "Connecting CLI…"
-  },
-  "sidebarConnected": {
-    "message": "CLI connected."
   },
   "sidebarNoneSelected": {
     "message": "No tabs selected"
@@ -437,39 +419,14 @@
   "paletteSearchCommands": {
     "message": "Search commands"
   },
-  "paletteMoveTitle": {
-    "message": "Move current tab"
-  },
-  "paletteMoveSelectedTitle_one": {
-    "message": "Move $COUNT$ selected tab",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      }
-    }
-  },
-  "paletteMoveSelectedTitle_other": {
-    "message": "Move $COUNT$ selected tabs",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      }
-    }
-  },
   "paletteSearchDestinations": {
     "message": "Search destination contexts"
   },
   "paletteSearchTabs": {
-    "message": "Search by title, URL, context, or note"
-  },
-  "paletteNoteTitle": {
-    "message": "Note for current tab"
+    "message": "Search tabs by title, URL, context, or note"
   },
   "paletteIncludeInSearch": {
-    "message": "Include in tab search"
-  },
-  "paletteOpenSeparately": {
-    "message": "Open separately"
+    "message": "Include in tab results"
   },
   "paletteDeletePermanentlyMenu": {
     "message": "Delete permanently…"
@@ -477,39 +434,14 @@
   "paletteDeletePermanently": {
     "message": "Delete permanently"
   },
-  "paletteReplace": {
-    "message": "Save & replace"
-  },
-  "paletteReplaceTitle": {
-    "message": "Save and close the current context. Save in-page drafts first."
-  },
-  "paletteLoadingContexts": {
-    "message": "Loading contexts…"
-  },
   "paletteLoadingTabs": {
     "message": "Loading tabs…"
   },
   "paletteLoadingNote": {
-    "message": "Loading tab note…"
+    "message": "Loading note…"
   },
   "paletteCommands": {
     "message": "Commands"
-  },
-  "paletteBackToCommands": {
-    "message": "Back to commands"
-  },
-  "hintNavigate": {
-    "message": "Navigate"
-  },
-  "hintSelect": {
-    "message": "Select"
-  },
-  "hintClose": {
-    "message": "Close"
-  },
-  "keyDelete": {
-    "message": "Del",
-    "description": "Short label of the Delete key."
   },
   "paletteSourceError": {
     "message": "$SOURCE$: $ERROR$",
@@ -589,11 +521,8 @@
   "paletteBadgeOpen": {
     "message": "Open tab"
   },
-  "paletteCloseContext": {
-    "message": "Save and close context"
-  },
   "paletteRemoveSavedTab": {
-    "message": "Remove tab from saved context"
+    "message": "Remove from saved context"
   },
   "paletteCloseLabel": {
     "message": "$ACTION$: $TITLE$",
@@ -609,9 +538,6 @@
   },
   "paletteNoMatches": {
     "message": "No matches."
-  },
-  "paletteNoResults": {
-    "message": "No results."
   },
   "paletteCurrentWindow": {
     "message": "Current window"
@@ -642,50 +568,44 @@
   "paletteNoLinks": {
     "message": "No links to copy."
   },
-  "commandSwitchContexts": {
-    "message": "Switch contexts"
-  },
-  "commandSwitchContextsDetail": {
-    "message": "Choose an open or saved context"
-  },
   "commandNewTab": {
     "message": "New tab"
   },
   "commandNewTabDetail": {
-    "message": "Open a Firefox new tab in this window"
+    "message": "Open a Firefox new tab in this window."
   },
   "commandDuplicateCurrentDetail": {
-    "message": "Make a copy of the current tab"
+    "message": "Make a copy of the current tab."
   },
   "commandDuplicateSelectedOneDetail": {
-    "message": "Make a copy of the selected tab"
+    "message": "Make a copy of the selected tab."
   },
   "commandDuplicateSelectedDetail": {
-    "message": "Make a copy of the selected tabs"
+    "message": "Make a copy of the selected tabs."
   },
   "commandPinSelected": {
     "message": "Pin selected tabs"
   },
   "commandPinCurrentDetail": {
-    "message": "Pin the current tab in Firefox"
+    "message": "Pin the current tab in Firefox."
   },
   "commandPinSelectedOneDetail": {
-    "message": "Pin the selected tab in Firefox"
+    "message": "Pin the selected tab in Firefox."
   },
   "commandPinSelectedDetail": {
-    "message": "Pin the selected tabs in Firefox"
+    "message": "Pin the selected tabs in Firefox."
   },
   "commandUnpinSelected": {
     "message": "Unpin selected tabs"
   },
   "commandUnpinCurrentDetail": {
-    "message": "Unpin the current tab in Firefox"
+    "message": "Unpin the current tab in Firefox."
   },
   "commandUnpinSelectedOneDetail": {
-    "message": "Unpin the selected tab in Firefox"
+    "message": "Unpin the selected tab in Firefox."
   },
   "commandUnpinSelectedDetail": {
-    "message": "Unpin the selected tabs in Firefox"
+    "message": "Unpin the selected tabs in Firefox."
   },
   "commandMoveCurrent": {
     "message": "Move current tab to…"
@@ -697,7 +617,7 @@
     "message": "Move selected tabs to…"
   },
   "commandMoveDetail": {
-    "message": "Choose a destination context"
+    "message": "Choose a destination context."
   },
   "commandCopyCurrent": {
     "message": "Copy current tab as Markdown"
@@ -709,7 +629,7 @@
     "message": "Copy selected tabs as Markdown"
   },
   "commandCopyDetail": {
-    "message": "Copy links in tree order"
+    "message": "Copy links in tree order."
   },
   "commandCloseCurrent": {
     "message": "Close current tab"
@@ -721,46 +641,46 @@
     "message": "Close selected tabs"
   },
   "commandCloseDetail": {
-    "message": "Also close descendants of collapsed tabs"
+    "message": "Also close descendants of collapsed tabs."
   },
   "commandNote": {
     "message": "Add note to the current tab"
   },
   "commandNoteDetail": {
-    "message": "Write or edit the active tab’s note"
+    "message": "Write or edit the active tab’s note."
   },
   "commandSearchTabs": {
     "message": "Search tabs"
   },
   "commandSearchTabsDetail": {
-    "message": "Find tabs across windows"
+    "message": "Find tabs across windows. Type # to jump here."
   },
   "commandUndo": {
     "message": "Undo close branch"
   },
   "commandUndoDetail": {
-    "message": "Restore the most recently closed branch"
+    "message": "Restore the most recently closed branch."
   },
   "commandApproveAction": {
     "message": "Approve action"
   },
   "commandApproveActionDetail": {
-    "message": "Review and approve a pending one-time action"
+    "message": "Review and approve a pending one-time action."
   },
   "commandActionEventLog": {
     "message": "Action event log"
   },
   "commandActionEventLogDetail": {
-    "message": "See approved actions and their execution results"
+    "message": "See approved actions and their execution results."
   },
   "commandActionAnalytics": {
     "message": "Action analytics"
   },
   "commandActionAnalyticsDetail": {
-    "message": "See daily activity and most used actions"
+    "message": "See daily activity and most used actions."
   },
   "commandSettingsDetail": {
-    "message": "Manage shortcuts, search preferences, and permissions"
+    "message": "Manage shortcuts, search preferences, and permissions."
   },
   "groupTitle": {
     "message": "Tab group"
@@ -1072,6 +992,9 @@
   "analyticsActionContextPark": {
     "message": "Save and close context"
   },
+  "analyticsActionContextRename": {
+    "message": "Rename context"
+  },
   "analyticsActionContextSave": {
     "message": "Save context"
   },
@@ -1253,7 +1176,7 @@
     "message": "Only open web tabs in approved named contexts are included. Saved contexts and private windows are excluded."
   },
   "reviewIncludedAddresses": {
-    "message": "Web addresses exclude query strings, fragments, and embedded credentials. Read-only access cannot change tabs."
+    "message": "Web addresses exclude query strings, fragments, and embedded credentials. Read-only access cannot change tabs, but it can bring an included tab to the front."
   },
   "reviewConnect": {
     "message": "Connect a CLI tool"
@@ -1845,13 +1768,24 @@
     }
   },
   "error_hostDidNotStart": {
-    "message": "CLI host did not start. Re-run the CLI installer."
+    "message": "The local host did not start. Run `uv run bridge/bridge.py install` again."
   },
   "error_hostDisconnected": {
-    "message": "CLI host disconnected."
+    "message": "The local host disconnected."
   },
   "error_hostOutdated": {
-    "message": "The CLI host must be updated before connecting."
+    "message": "Update the local host with `uv run bridge/bridge.py install` before connecting."
+  },
+  "error_hostNotFound": {
+    "message": "Firefox could not find a Context Tree host for this extension. Run `uv run bridge/bridge.py install`. If it is installed, $MANIFEST$ must list \"$EXTENSION$\" in allowed_extensions; `uv run bridge/bridge.py doctor` checks this.",
+    "placeholders": {
+      "manifest": {
+        "content": "$1"
+      },
+      "extension": {
+        "content": "$2"
+      }
+    }
   },
   "error_eventLogReadOnly": {
     "message": "The action event log is read-only."
@@ -2102,5 +2036,600 @@
         "content": "$1"
       }
     }
+  },
+  "commandConnectLocalClients": {
+    "message": "Connect local clients"
+  },
+  "commandConnectLocalClientsDetail": {
+    "message": "Let the CLI, agents, and Alfred reach Context Tree."
+  },
+  "commandCopyUrlCurrent": {
+    "message": "Copy current tab URL"
+  },
+  "commandCopyUrlSelectedOne": {
+    "message": "Copy selected tab URL"
+  },
+  "commandCopyUrlSelected": {
+    "message": "Copy selected tabs URLs"
+  },
+  "commandCopyUrlDetail": {
+    "message": "Copy URLs in tree order."
+  },
+  "commandRename": {
+    "message": "Rename this context"
+  },
+  "commandRenameDetail": {
+    "message": "Currently “$NAME$”.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "commandNameWindowDetail": {
+    "message": "Save this window as a named context."
+  },
+  "hintActions": {
+    "message": "actions"
+  },
+  "hintBack": {
+    "message": "back"
+  },
+  "hintOpen": {
+    "message": "open"
+  },
+  "hintRun": {
+    "message": "run"
+  },
+  "hintSave": {
+    "message": "save"
+  },
+  "hintScope": {
+    "message": "scope"
+  },
+  "keyEscape": {
+    "message": "esc"
+  },
+  "optionsChecking": {
+    "message": "Checking"
+  },
+  "optionsConnected": {
+    "message": "Connected"
+  },
+  "optionsNotConnected": {
+    "message": "Not connected"
+  },
+  "optionsConnecting": {
+    "message": "Connecting…"
+  },
+  "optionsLocalClientsConnected": {
+    "message": "Local clients connected."
+  },
+  "optionsLocalConnection": {
+    "message": "Local connection"
+  },
+  "optionsLocalConnectionDescription": {
+    "message": "Lets the CLI, agents, and Alfred reach Context Tree. Each still needs its own access. Firefox connects automatically on startup."
+  },
+  "optionsReconnectLocalClients": {
+    "message": "Reconnect local clients"
+  },
+  "paletteActions": {
+    "message": "Actions"
+  },
+  "paletteAddNote": {
+    "message": "Add note"
+  },
+  "paletteAddNoteDetail": {
+    "message": "Write a note for this tab."
+  },
+  "paletteAllActions": {
+    "message": "All actions"
+  },
+  "paletteAppliesToActive": {
+    "message": "Applies to the active tab:"
+  },
+  "paletteAppliesToSelection": {
+    "message": "Applies to the sidebar selection:"
+  },
+  "paletteBack": {
+    "message": "Back"
+  },
+  "paletteBadgeCurrent": {
+    "message": "Current"
+  },
+  "paletteBadgeOpenContext": {
+    "message": "Open"
+  },
+  "paletteBadgeSavedContext": {
+    "message": "Saved"
+  },
+  "paletteCloseTabChildrenDetail": {
+    "message": "Its children move up to its parent."
+  },
+  "paletteCloseTabDetail": {
+    "message": "Close this tab."
+  },
+  "paletteClosedAgo": {
+    "message": "Closed $TIME$",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteContextName": {
+    "message": "Context name"
+  },
+  "paletteCopyAllMarkdown": {
+    "message": "Copy all tabs as Markdown"
+  },
+  "paletteCopyAllMarkdownDetail": {
+    "message": "Copy $TABS$ in tree order.",
+    "placeholders": {
+      "tabs": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteCopyLinkMarkdown": {
+    "message": "Copy link as Markdown"
+  },
+  "paletteCopyMarkdown": {
+    "message": "Copy as Markdown"
+  },
+  "paletteDeleteDetail": {
+    "message": "Remove $TABS$. Asks for confirmation.",
+    "placeholders": {
+      "tabs": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteDuplicateDetail": {
+    "message": "Keep its history, label, and note."
+  },
+  "paletteEditNote": {
+    "message": "Edit note"
+  },
+  "paletteEnterName": {
+    "message": "Enter a name."
+  },
+  "paletteGoToTab": {
+    "message": "Go to tab"
+  },
+  "paletteGoToTabHere": {
+    "message": "Select it in this window."
+  },
+  "paletteGoToTabThere": {
+    "message": "Switch to $CONTEXT$ and select it.",
+    "placeholders": {
+      "context": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteGroupMore": {
+    "message": "$COUNT$ · ⇥ all",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteInTheTree": {
+    "message": "In the tree"
+  },
+  "paletteInto": {
+    "message": "Into $CONTEXT$:",
+    "placeholders": {
+      "context": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteJustNow": {
+    "message": "just now"
+  },
+  "paletteMoveCurrentHere": {
+    "message": "Move current tab here"
+  },
+  "paletteMoveSelectedOneHere": {
+    "message": "Move selected tab here"
+  },
+  "paletteMoveSelectedHere": {
+    "message": "Move selected tabs here"
+  },
+  "paletteMoveHere": {
+    "message": "Move here"
+  },
+  "paletteMoveInto": {
+    "message": "Move into $CONTEXT$.",
+    "placeholders": {
+      "context": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteMoveOneTitle": {
+    "message": "Move “$TITLE$” to…",
+    "placeholders": {
+      "title": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteMoving": {
+    "message": "Moving:"
+  },
+  "paletteNameInUse": {
+    "message": "“$NAME$” is already in use.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteNameTooLong": {
+    "message": "Use at most 80 characters."
+  },
+  "paletteNameWindow": {
+    "message": "Name this window"
+  },
+  "paletteNameWindowPreview": {
+    "message": "Save this window’s tabs as a named context."
+  },
+  "paletteNoDestinations": {
+    "message": "No destinations match."
+  },
+  "paletteNote": {
+    "message": "Note"
+  },
+  "paletteNoteFor": {
+    "message": "Note for $TITLE$",
+    "placeholders": {
+      "title": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteNoteForTitle": {
+    "message": "Note for “$TITLE$”",
+    "placeholders": {
+      "title": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteNothingToPreview": {
+    "message": "Nothing to preview."
+  },
+  "paletteOpenInNewTab": {
+    "message": "Open in a new tab"
+  },
+  "paletteOpenInNewTabDetail": {
+    "message": "Open it in this window."
+  },
+  "paletteOpenInNewWindow": {
+    "message": "Open in a new window"
+  },
+  "paletteOpenedAgo": {
+    "message": "opened $TIME$",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "palettePinDetail": {
+    "message": "Pinned tabs stay above the tree in the sidebar."
+  },
+  "palettePreview": {
+    "message": "Preview"
+  },
+  "paletteRemoveSavedTabDetail": {
+    "message": "Its children move up to the nearest ancestor. You cannot undo this."
+  },
+  "paletteRename": {
+    "message": "Rename"
+  },
+  "paletteRenameCurrentDetail": {
+    "message": "Change this window’s context name."
+  },
+  "paletteRenameCurrentPreview": {
+    "message": "This window’s tree is saved under the new name."
+  },
+  "paletteRenameDetail": {
+    "message": "Change the name of $CONTEXT$.",
+    "placeholders": {
+      "context": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteRenameTitle": {
+    "message": "Rename “$NAME$”",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteReopenAll": {
+    "message": "Reopen all $TABS$.",
+    "placeholders": {
+      "tabs": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteReopenAndShow": {
+    "message": "Reopen context and show tab"
+  },
+  "paletteReopenAndShowDetail": {
+    "message": "Open $CONTEXT$ and focus this tab.",
+    "placeholders": {
+      "context": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteReopenContext": {
+    "message": "Reopen context"
+  },
+  "paletteReplaceDetail": {
+    "message": "Save and close the current context, then open this one. Save in-page drafts first."
+  },
+  "paletteReplaceWith": {
+    "message": "Save & replace $NAME$",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteResizePreview": {
+    "message": "Resize preview panel"
+  },
+  "paletteResizePreviewTitle": {
+    "message": "Drag to resize preview (double-click to reset)"
+  },
+  "paletteRestore": {
+    "message": "Restore"
+  },
+  "paletteRestoreDetail": {
+    "message": "Reopen it with its navigation history."
+  },
+  "paletteResults": {
+    "message": "Results"
+  },
+  "paletteRun": {
+    "message": "Run"
+  },
+  "paletteSaveAndCloseDetail": {
+    "message": "Keep the tabs for later and close the window."
+  },
+  "paletteSavesAs": {
+    "message": "Saves as “$NAME$”.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteScopeAll": {
+    "message": "All"
+  },
+  "paletteScopeTabs": {
+    "message": "Tabs"
+  },
+  "paletteSearchActions": {
+    "message": "Search actions"
+  },
+  "paletteSearchAll": {
+    "message": "Search contexts, tabs, and commands"
+  },
+  "paletteSearchIn": {
+    "message": "Search in"
+  },
+  "paletteSelectInSidebar": {
+    "message": "Select tabs in the sidebar"
+  },
+  "paletteSelectInSidebarDetail": {
+    "message": "Turn selection mode on or off."
+  },
+  "paletteShortcutTitle": {
+    "message": "Shortcut: $SHORTCUT$",
+    "placeholders": {
+      "shortcut": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteSourceClosed": {
+    "message": "Recently closed"
+  },
+  "paletteStep": {
+    "message": "Palette step"
+  },
+  "paletteSwitch": {
+    "message": "Switch"
+  },
+  "paletteSwitchToWindow": {
+    "message": "Switch to window"
+  },
+  "paletteSwitchToWindowDetail": {
+    "message": "Focus this context’s window."
+  },
+  "paletteUnchanged": {
+    "message": "Unchanged."
+  },
+  "paletteUnder": {
+    "message": "under “$TITLE$”",
+    "placeholders": {
+      "title": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteUnloadDetail": {
+    "message": "Free its memory and keep it in its branch."
+  },
+  "paletteUsedAgo": {
+    "message": "used $TIME$",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "sidebarCancelTitle": {
+    "message": "Cancel (Esc)"
+  },
+  "sidebarRenameContext": {
+    "message": "Rename context"
+  },
+  "sidebarSaveName": {
+    "message": "Save name"
+  },
+  "sidebarSaveNameTitle": {
+    "message": "Save name (Enter)"
+  },
+  "sidebarSearchKeyTitle": {
+    "message": "Press / to search"
+  },
+  "sidebarSelectTabs": {
+    "message": "Select tabs"
+  },
+  "sidebarStopSelecting": {
+    "message": "Stop selecting tabs"
+  },
+  "sidebarUnnamedWindow": {
+    "message": "Unnamed window"
+  },
+  "paletteTabCount_one": {
+    "message": "$COUNT$ tab",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteTabCount_other": {
+    "message": "$COUNT$ tabs",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteChildCount_one": {
+    "message": "$COUNT$ child",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteChildCount_other": {
+    "message": "$COUNT$ children",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteCloseBranchDetail_one": {
+    "message": "Close this tab and its child, including their descendants."
+  },
+  "paletteCloseBranchDetail_other": {
+    "message": "Close this tab and its $COUNT$ children, including their descendants.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteMore_one": {
+    "message": "+ $COUNT$ more",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteMore_other": {
+    "message": "+ $COUNT$ more",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteMoreInBranch_one": {
+    "message": "+ $COUNT$ more in this branch",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteMoreInBranch_other": {
+    "message": "+ $COUNT$ more in this branch",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteMoreBranches_one": {
+    "message": "+ $TABS$ in $COUNT$ more branch",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "tabs": {
+        "content": "$2"
+      }
+    }
+  },
+  "paletteMoreBranches_other": {
+    "message": "+ $TABS$ in $COUNT$ more branches",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "tabs": {
+        "content": "$2"
+      }
+    }
+  },
+  "paletteMoveTabsTitle_one": {
+    "message": "Move $COUNT$ tab to…",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteMoveTabsTitle_other": {
+    "message": "Move $COUNT$ tabs to…",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "error_reviewFocusInvalid": {
+    "message": "Invalid focus request."
+  },
+  "error_reviewContextNotApproved": {
+    "message": "This context is not approved for read-only access."
+  },
+  "error_reviewContextNotOpen": {
+    "message": "This context is not open."
+  },
+  "error_reviewTabNotOpen": {
+    "message": "This tab is no longer open."
   }
 }

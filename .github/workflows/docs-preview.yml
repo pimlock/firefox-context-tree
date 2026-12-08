@@ -1,0 +1,134 @@
+name: Docs Preview
+
+# Builds the Starlight site in docs/ for pull requests and publishes a preview
+# to gh-pages under pr-preview/pr-<number>/, cleaning it up when the PR closes.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+    paths:
+      - "docs/**"
+      - ".github/workflows/docs-preview.yml"
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: docs-preview-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  preview:
+    name: Build and publish docs preview
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      DOCS_BASE: /firefox-context-tree/pr-preview/pr-${{ github.event.pull_request.number }}
+      PREVIEW_URL: https://pimlock.github.io/firefox-context-tree/pr-preview/pr-${{ github.event.pull_request.number }}/
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: docs/package-lock.json
+      - name: Install dependencies
+        run: npm --prefix docs ci
+      - name: Build Starlight preview
+        run: npm --prefix docs run build
+      - name: Publish preview to gh-pages
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          target="pr-preview/pr-$PR_NUMBER"
+          for attempt in 1 2 3; do
+            git fetch --quiet origin gh-pages
+            git worktree remove --force pages 2>/dev/null || true
+            git worktree add --quiet --detach pages origin/gh-pages
+            rm -rf "pages/$target"
+            mkdir -p "pages/$target"
+            cp -R docs/dist/. "pages/$target/"
+            touch pages/.nojekyll
+            test -f pages/updates.json
+            git -C pages add -A
+            if git -C pages diff --cached --quiet; then
+              echo "Docs preview for PR #$PR_NUMBER is already up to date."
+              exit 0
+            fi
+            git -C pages commit --quiet -m "docs: preview PR #$PR_NUMBER (${GITHUB_SHA::7})"
+            if git -C pages push --quiet origin HEAD:gh-pages; then
+              exit 0
+            fi
+            echo "gh-pages moved; retrying ($attempt)."
+            sleep 5
+          done
+          echo "::error::Could not push docs preview to gh-pages."
+          exit 1
+      - name: Comment preview URL on PR
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          marker="<!-- docs-preview-comment -->"
+          body="$(printf '%s\nDocs preview deployed for commit `%s`:\n\n%s\n' "$marker" "${HEAD_SHA::7}" "$PREVIEW_URL")"
+          comment_id="$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" \
+            --jq ".[] | select(.body | contains(\"$marker\")) | .id" | head -n 1)"
+          if [ -n "$comment_id" ]; then
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$comment_id" -f body="$body" >/dev/null
+          else
+            gh pr comment "$PR_NUMBER" --body "$body"
+          fi
+
+  cleanup:
+    name: Remove docs preview
+    if: github.event.action == 'closed' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Remove preview from gh-pages
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          target="pr-preview/pr-$PR_NUMBER"
+          for attempt in 1 2 3; do
+            git fetch --quiet origin gh-pages
+            git worktree remove --force pages 2>/dev/null || true
+            git worktree add --quiet --detach pages origin/gh-pages
+            if [ ! -d "pages/$target" ]; then
+              echo "No docs preview found for PR #$PR_NUMBER."
+              exit 0
+            fi
+            rm -rf "pages/$target"
+            rmdir pages/pr-preview 2>/dev/null || true
+            test -f pages/updates.json
+            git -C pages add -A
+            if git -C pages diff --cached --quiet; then
+              exit 0
+            fi
+            git -C pages commit --quiet -m "docs: remove preview for PR #$PR_NUMBER"
+            if git -C pages push --quiet origin HEAD:gh-pages; then
+              exit 0
+            fi
+            echo "gh-pages moved; retrying ($attempt)."
+            sleep 5
+          done
+          echo "::error::Could not remove docs preview from gh-pages."
+          exit 1
+      - name: Update preview comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          marker="<!-- docs-preview-comment -->"
+          comment_id="$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" \
+            --jq ".[] | select(.body | contains(\"$marker\")) | .id" | head -n 1)"
+          if [ -n "$comment_id" ]; then
+            body="$(printf '%s\nDocs preview for PR #%s has been removed.\n' "$marker" "$PR_NUMBER")"
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$comment_id" -f body="$body" >/dev/null
+          fi

@@ -32,6 +32,20 @@ class ReviewRequestTests(unittest.TestCase):
             with self.subTest(request=request), self.assertRaises(ValueError):
                 validate_review_request(request)
 
+    def test_focus_requests_need_a_token_and_plain_ids(self):
+        validate_review_request(
+            {"v": 2, "method": "review.focus", "token": "a" * 64, "contextId": "705cea95-58be", "tabId": "t1"}
+        )
+        for request in (
+            {"v": 2, "method": "review.focus", "token": "a" * 64, "contextId": "c"},
+            {"v": 2, "method": "review.focus", "token": "x", "contextId": "c", "tabId": "t"},
+            {"v": 2, "method": "review.focus", "token": "a" * 64, "contextId": "../c", "tabId": "t"},
+            {"v": 2, "method": "review.focus", "token": "a" * 64, "contextId": "c", "tabId": 4},
+            {"v": 2, "method": "review.focus", "token": "a" * 64, "contextId": "c", "tabId": "t", "url": "x"},
+        ):
+            with self.subTest(request=request), self.assertRaises(ValueError):
+                validate_review_request(request)
+
     def test_proposal_keeps_credential_private_and_prints_no_token(self):
         request_id = "a" * 32
         with tempfile.TemporaryDirectory() as directory:

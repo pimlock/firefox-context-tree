@@ -1,0 +1,57 @@
+---
+title: Command Palette
+description: Search contexts, tabs, bookmarks, recently closed tabs, and commands from one unified overlay.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+The command palette searches contexts, tabs, and commands in one place.
+
+- Open **Contexts**: **Command+Shift+.** on macOS (**Ctrl+Shift+.** elsewhere)
+- Open **Command palette**: **Command+Shift+P** on macOS (**Ctrl+Shift+,** elsewhere), or click the palette icon beside the sidebar search field (opens on **All**)
+
+<Aside type="tip">
+  If Firefox still opens a private window on **Command+Shift+P**, reassign the shortcut under **Settings → General → Edit in Firefox**.
+</Aside>
+
+## Modes and prefixes
+
+The tabs along the top choose what the palette searches: **All**, **Contexts**, **Commands**, or **Tabs**.
+
+- Type `@`, `>`, or `#` in an empty search field to jump directly to **Contexts**, **Commands**, or **Tabs**.
+- Press **Tab** or **Shift+Tab** to cycle between modes.
+- Press **Backspace** in an empty search field to return to **All**.
+- In **All**, a few results of each kind appear; press **Tab** to expand every result of the highlighted kind.
+
+The preview pane on the right shows the highlighted result: a context's branches and sizes, a tab's place in its tree and its note, or the tabs a command will affect.
+
+## Result ordering
+
+- **Tabs**: Searches open tabs across windows by title, URL, context name, or note, ordered by recent use.
+- **Commands**: Frequently used commands rise to the top. Tab commands operate on the current sidebar selection, or on the active tab when nothing is selected.
+- **Contexts**: Lists the current window first, followed by open contexts and then saved contexts by recent use.
+
+## Action drill-down
+
+Press **→** on a context or tab (with the cursor at the end of your query) to see everything you can do with it. Press **←** or **Esc** to step back with your query intact.
+
+- **Tabs**: **Go to tab**, **Move to…** (press **Alt+D** or check **Include descendants** to move whole branches), **Copy as Markdown**, notes, pinning, **Duplicate tab**, **Unload tab**, **Close branch**, and **Close tab**.
+- **Contexts**: Switch or open, **Save & replace**, move the current tab or sidebar selection into the context, **Rename**, **Copy all tabs as Markdown**, **Save and close**, or **Delete permanently…**.
+
+### Closing from search
+
+- Click **×** beside a tab result (or press **Shift+Delete** / **Shift+Backspace**) to close it without leaving the palette. On a saved context's tab, this removes the tab without opening the context (with no undo). Closing a parent keeps its children attached to the nearest surviving ancestor.
+- Click **×** beside an open context (or press **Shift+Delete** / **Shift+Backspace**) and confirm **Save and close** to park its tabs.
+- On a saved context, press **Shift+Delete** or choose **Delete permanently…** to remove it after confirming the saved tab count.
+
+## Search toggles
+
+Use the toggles at the bottom of the palette (in **All** and **Tabs**) to include additional sources without clearing your query. Each toggle starts off and remembers your choice.
+
+| Source | Default shortcut | Behavior |
+| --- | --- | --- |
+| **Bookmarks** | **Ctrl+B** | Matches titles, URLs, and folders; opens in a new tab in the current window. Firefox prompts for bookmarks permission on first use. |
+| **Closed contexts** | **Ctrl+Shift+1** | Searches tabs inside parked contexts; selecting one reopens its context and focuses the tab. |
+| **Recently closed tabs** | **Ctrl+Shift+2** | Searches up to 50 recently closed Firefox tabs; selecting one restores the tab and its navigation history. |
+
+Toggle shortcuts use the **Control** key on macOS as well. Change or clear them under **Settings → General → Search → Toggle shortcuts**.

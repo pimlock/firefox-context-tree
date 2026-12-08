@@ -1,0 +1,596 @@
+"use strict";
+
+// The command palette (contexts.html): scopes, prefixes, the preview pane, steps such as
+// Move to… and an item's → actions, and the tab sources in the footer.
+const assert = require("node:assert/strict");
+const {readFileSync} = require("node:fs");
+const {join} = require("node:path");
+const {test} = require("node:test");
+const vm = require("node:vm");
+const {loadI18n} = require("./helpers/i18n");
+
+const root = join(__dirname, "..", "extension");
+const source = file => readFileSync(join(root, file), "utf8");
+const settle = async () => { for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve)); };
+
+function fakeDocument() {
+  const registry = new Map();
+  const document = {activeElement: null};
+  class Node {
+    constructor(tag = "div") {
+      this.tagName = tag.toUpperCase();
+      this.children = [];
+      this.attributes = {};
+      this.dataset = {};
+      this.style = {};
+      this.hidden = false;
+      this.value = "";
+      this.text = "";
+      this.selectionStart = 0;
+      this.selectionEnd = 0;
+    }
+    get id() { return this.attributes.id ?? ""; }
+    set id(value) { this.attributes.id = value; registry.set(value, this); }
+    get textContent() {
+      return this.text + this.children.map(child => typeof child === "string" ? child : child.textContent).join("");
+    }
+    set textContent(value) { this.text = String(value); this.children = []; }
+    append(...nodes) { this.children.push(...nodes.filter(node => node !== undefined && node !== null && node !== "")); }
+    replaceChildren(...nodes) { this.text = ""; this.children = []; this.append(...nodes); }
+    setAttribute(key, value) { if (key === "id") this.id = String(value); else this.attributes[key] = String(value); }
+    getAttribute(key) { return this.attributes[key] ?? null; }
+    removeAttribute(key) { delete this.attributes[key]; }
+    focus() { document.activeElement = this; }
+    select() { this.selectionStart = 0; this.selectionEnd = this.value.length; }
+    scrollIntoView() {}
+    querySelectorAll() { return []; }
+    click() { if (!this.disabled) return this.onclick?.(); }
+  }
+  document.getElementById = id => {
+    if (!registry.has(id)) {
+      if (id.startsWith("result-")) return null;
+      const node = new Node();
+      node.id = id;
+    }
+    return registry.get(id);
+  };
+  document.createElement = tag => new Node(tag);
+  document.createElementNS = (namespace, tag) => new Node(tag);
+  const searchField = new Node("header");
+  document.querySelector = selector => selector === ".search-field" ? searchField : null;
+  document.body = new Node("body");
+  return document;
+}
+
+const WINDOW = 42;
+const defaultContexts = () => [
+  {id: "here", name: "Here", windowId: WINDOW, tabs: 2, lastUsedAt: 3},
+  {id: "docs", name: "Docs", windowId: 73, tabs: 2, lastUsedAt: 2},
+  {id: "trip", name: "Trip", windowId: null, tabs: 1, lastUsedAt: 1},
+];
+const defaultTabs = () => [
+  {tabId: "h1", title: "Home page", url: "https://example.com/home", windowId: WINDOW, contextId: "here",
+    contextName: "Here", active: true, parentId: null, note: ""},
+  {tabId: "h2", title: "Child page", url: "https://example.com/child", windowId: WINDOW, contextId: "here",
+    contextName: "Here", parentId: "h1", note: "Read later"},
+  {tabId: "d1", title: "Docs index", url: "https://docs.example.com", windowId: 73, contextId: "docs",
+    contextName: "Docs", parentId: null, note: ""},
+  {tabId: "d2", title: "Docs child", url: "https://docs.example.com/child", windowId: 73, contextId: "docs",
+    contextName: "Docs", parentId: "d1", note: ""},
+  {tabId: "t1", title: "Saved flight", url: "https://flights.example.com", windowId: null, contextId: "trip",
+    contextName: "Trip", parentId: null, note: ""},
+];
+
+async function palette({scope = null, contexts = defaultContexts(), tabs = defaultTabs(), selection = null,
+  stored = {}, granted = false, allow = true, closedTabs = [], replies = {}} = {}) {
+  const document = fakeDocument();
+  const values = {...stored};
+  const messages = [];
+  const opened = [];
+  const listeners = new Map();
+  const state = {closed: false, granted, requests: 0, reads: 0, clipboard: null};
+  const browser = {
+    extension: {getViews: () => selection ? [{selectedTabs: () => selection, toggleSelectionMode: () => { state.toggled = true; }}] : []},
+    permissions: {
+      contains: async () => state.granted,
+      request: async () => { state.requests++; if (allow) state.granted = true; return allow; },
+    },
+    storage: {local: {get: async () => ({...values}), set: async update => { Object.assign(values, update); }}},
+    bookmarks: {getTree: async () => {
+      state.reads++;
+      return [{children: [{title: "Research", children: [{title: "Matching bookmark", url: "https://example.com/bookmark"}]}]}];
+    }},
+    windows: {getCurrent: async () => ({id: WINDOW})},
+    tabs: {create: async options => { opened.push(options); }},
+    runtime: {
+      getURL: path => `moz-extension://test/${path}`,
+      openOptionsPage: async () => { opened.push("options"); },
+      sendMessage: async message => {
+        messages.push(structuredClone(message));
+        if (message.palette) return scope;
+        const params = message.params;
+        if (message.method in replies) return replies[message.method](params);
+        const result = {
+          "context.list": contexts,
+          "palette.usage": {},
+          "palette.tabs": params.all ? tabs : tabs.filter(tab => tab.windowId === WINDOW),
+          "tab.closed.list": closedTabs,
+          "tab.note.get": {note: "Old note"},
+          "context.save-preview": {warning: ""},
+          "context.park": {saved: true, tabs: 2, warning: ""},
+        }[message.method];
+        return {ok: true, result: result ?? {}};
+      },
+    },
+  };
+  const sandbox = vm.createContext({
+    browser, document, Intl, structuredClone,
+    navigator: {platform: "Linux", clipboard: {writeText: async text => { state.clipboard = text; }}},
+    window: {addEventListener: (event, listener) => listeners.set(event, listener), close: () => { state.closed = true; }},
+    setInterval: () => {},
+  });
+  loadI18n(sandbox);
+  for (const file of ["tab-links.js", "tab-actions.js", "tab-age.js", "search-preferences.js", "contexts.js"]) {
+    vm.runInContext(source(file), sandbox, {filename: file});
+  }
+  await settle();
+  const get = id => document.getElementById(id);
+  const run = code => vm.runInContext(code, sandbox);
+  const search = get("search");
+  const key = (name, extra = {}) => {
+    let prevented = false;
+    search.onkeydown({key: name, preventDefault: () => { prevented = true; }, stopPropagation() {}, ...extra});
+    return prevented;
+  };
+  const type = text => {
+    search.value = text;
+    search.selectionStart = search.selectionEnd = text.length;
+    search.oninput();
+  };
+  const windowKey = event => {
+    let prevented = false;
+    listeners.get("keydown")({ctrlKey: true, ...event, preventDefault: () => { prevented = true; }, stopPropagation() {}});
+    return prevented;
+  };
+  const rows = () => get("results").children.filter(row => row.attributes.role === "option");
+  const labels = () => rows().map(row => row.children[1].textContent);
+  const kinds = () => rows().map(row => row.dataset.kind);
+  const groups = () => get("results").children.filter(row => row.className === "group").map(row => row.children[0].textContent);
+  const sent = method => messages.filter(message => message.method === method).map(message => message.params);
+  return {get, run, key, type, windowKey, rows, labels, kinds, groups, sent, messages, opened, values, state, search, document};
+}
+
+test("each opener starts in its scope, and All groups a few results of each kind", async () => {
+  const contexts = await palette();
+  assert.equal(contexts.run("scope"), "contexts");
+  assert.deepEqual(contexts.labels(), ["Here", "Docs", "Trip"]);
+  assert.equal(contexts.get("scope-contexts").attributes["aria-selected"], "true");
+
+  const commands = await palette({scope: "commands"});
+  assert.equal(commands.run("scope"), "commands");
+  assert.equal(commands.kinds().every(kind => kind === "command"), true);
+
+  const all = await palette({scope: "all"});
+  assert.deepEqual(all.groups(), ["Contexts", "Tabs", "Commands"]);
+  assert.deepEqual(all.kinds(), ["context", "context", "context", "tab", "tab", "tab", "command", "command", "command"]);
+  assert.equal(all.get("search-sources").hidden, false);
+  assert.equal(commands.get("search-sources").hidden, true);
+});
+
+test("prefixes, Tab, and Backspace switch scopes without losing the query", async () => {
+  const h = await palette();
+  h.type("#");
+  assert.equal(h.run("scope"), "tabs");
+  assert.equal(h.search.value, "");
+  h.type("#");
+  assert.equal(h.search.value, "#", "the prefix of the current scope stays literal");
+  h.type("");
+  assert.equal(h.key("Backspace"), true);
+  assert.equal(h.run("scope"), "all");
+  h.type(">pin");
+  assert.equal(h.run("scope"), "commands");
+  assert.equal(h.search.value, "pin");
+  assert.equal(h.labels()[0], "Pin tab");
+  h.key("Tab");
+  assert.equal(h.run("scope"), "tabs");
+  h.key("Tab", {shiftKey: true});
+  assert.equal(h.run("scope"), "commands");
+  h.type("");
+  h.key("Backspace");
+  h.type("docs");
+  h.key("ArrowDown");
+  h.key("ArrowDown");
+  assert.equal(h.run("matches[active].kind"), "tab");
+  h.key("Tab");
+  assert.equal(h.run("scope"), "tabs", "Tab in All opens the highlighted result's group");
+  assert.equal(h.search.value, "docs");
+});
+
+test("long tab lists render in batches but every option stays reachable", async () => {
+  const tabs = Array.from({length: 1000}, (_, index) => ({tabId: `t${index}`, title: `Tab ${index}`,
+    url: `https://example.com/${index}`, windowId: WINDOW, contextId: "here", contextName: "Here", parentId: null}));
+  const h = await palette({scope: "tabs", tabs});
+  assert.equal(h.rows().length, 100);
+  assert.equal(h.rows()[0].attributes["aria-setsize"], "1000");
+  for (let i = 0; i < 200; i++) h.key("PageDown");
+  assert.equal(h.run("active"), 999);
+  assert.equal(h.get("result-999").attributes["aria-selected"], "true");
+  assert.equal(h.search.attributes["aria-activedescendant"], "result-999");
+});
+
+test("contexts switch, open, replace, and confirm closing or deleting", async () => {
+  const h = await palette();
+  h.key("ArrowDown");
+  h.key("Enter");
+  await settle();
+  assert.deepEqual(h.sent("context.open"), [{windowId: WINDOW, contextId: "docs"}]);
+  assert.equal(h.state.closed, true);
+
+  const saved = await palette();
+  saved.type("trip");
+  saved.key("Enter", {ctrlKey: true});
+  await settle();
+  assert.deepEqual(saved.sent("context.switch"), [{windowId: WINDOW, contextId: "trip"}]);
+
+  const closing = await palette();
+  closing.type("docs");
+  const dialog = closing.get("park-dialog");
+  dialog.showModal = () => {};
+  assert.equal(closing.key("Delete", {shiftKey: true}), true);
+  assert.match(closing.get("park-title").textContent, /Close “Docs”/);
+  dialog.returnValue = "cancel";
+  await dialog.onclose();
+  assert.deepEqual(closing.sent("context.park"), []);
+  closing.key("Delete", {shiftKey: true});
+  dialog.returnValue = "park";
+  await dialog.onclose();
+  assert.deepEqual(closing.sent("context.park"), [{windowId: 73, contextId: "docs"}]);
+  assert.equal(closing.rows()[0].children.find(node => node.className === "meta").textContent, "Saved · 2 tabs");
+
+  const deleting = await palette();
+  deleting.type("trip");
+  deleting.get("park-dialog").showModal = () => {};
+  deleting.key("Delete", {shiftKey: true});
+  assert.match(deleting.get("park-description").textContent, /1 saved tab\./);
+  deleting.get("park-dialog").returnValue = "delete";
+  await deleting.get("park-dialog").onclose();
+  assert.deepEqual(deleting.sent("context.delete"), [{windowId: WINDOW, contextId: "trip", expectedTabs: 1}]);
+  assert.equal(deleting.rows().length, 0);
+});
+
+test("the preview outlines a context and a tab's branch", async () => {
+  const h = await palette();
+  h.key("ArrowDown");
+  const preview = h.get("preview").textContent;
+  assert.match(preview, /Docs.*Open/);
+  assert.match(preview, /Docs index/);
+  assert.match(preview, /Switch/);
+  const tabs = await palette({scope: "tabs"});
+  tabs.type("child page");
+  assert.match(tabs.get("preview").textContent, /under “Home page”/);
+  assert.match(tabs.get("preview").textContent, /Read later/);
+});
+
+test("→ opens a tab's actions, Esc returns with the query, and actions target the tab's window", async () => {
+  const h = await palette({scope: "tabs"});
+  h.type("docs index");
+  assert.equal(h.key("ArrowRight"), true);
+  assert.equal(h.run("step.type"), "actions");
+  assert.deepEqual(h.labels(), ["Go to tab", "Move to…", "Copy URL", "Copy as Markdown", "Add note", "Pin tab", "Duplicate tab",
+    "Unload tab", "Close branch", "Close tab"]);
+  assert.match(h.get("crumb-title").textContent, /Docs index/);
+  h.type("pin");
+  h.key("Enter");
+  await settle();
+  assert.deepEqual(h.sent("tab.pin"), [{windowId: 73, tabIds: ["d1"], pinned: true}]);
+
+  const back = await palette({scope: "tabs"});
+  back.type("docs index");
+  back.key("ArrowRight");
+  back.key("Escape");
+  assert.equal(back.run("step"), null);
+  assert.equal(back.search.value, "docs index");
+  back.search.selectionStart = back.search.selectionEnd = 2;
+  back.key("ArrowRight");
+  assert.equal(back.run("step"), null, "→ only opens actions with the caret at the end");
+
+  const branch = await palette({scope: "tabs"});
+  branch.type("docs index");
+  branch.key("ArrowRight");
+  branch.type("close branch");
+  branch.key("Enter");
+  await settle();
+  assert.deepEqual(branch.sent("tab.close"), [{windowId: 73, tabIds: ["d1"], includeDescendants: true}]);
+});
+
+test("Move to… from a tab's actions moves it from its own window and Esc steps back one level", async () => {
+  const h = await palette({scope: "tabs"});
+  h.type("docs index");
+  h.key("ArrowRight");
+  h.type("move");
+  h.key("Enter");
+  assert.equal(h.run("step.type"), "move");
+  assert.deepEqual(h.labels(), ["Here", "Trip"]);
+  h.key("Escape");
+  assert.equal(h.run("step.type"), "actions");
+  assert.equal(h.search.value, "move");
+  h.key("Enter");
+  h.key("ArrowDown");
+  h.key("d", {altKey: true, code: "KeyD"});
+  h.key("Enter");
+  await settle();
+  assert.deepEqual(h.sent("tab.move"), [{windowId: 73, contextId: "trip", tabIds: ["d1"], includeDescendants: true}]);
+});
+
+test("palette commands use the sidebar selection in order, or the active tab alone", async () => {
+  const selection = [
+    {id: "second", title: "Tab [B]", url: "https://example.com/b"},
+    {id: "first", title: "Tab A", url: "https://example.com/a"},
+  ];
+  const h = await palette({scope: "commands", selection});
+  const runLabel = async label => {
+    h.type(label);
+    assert.equal(h.labels()[0], label);
+    h.key("Enter");
+    await settle();
+  };
+  await runLabel("Copy selected tabs as Markdown");
+  assert.equal(h.state.clipboard, "[Tab \\[B\\]](<https://example.com/b>)\n[Tab A](<https://example.com/a>)");
+  await runLabel("Close selected tabs");
+  assert.deepEqual(h.sent("tab.close"), [{windowId: WINDOW, tabIds: ["second", "first"], includeFoldedBranches: true}]);
+  await runLabel("Move selected tabs to…");
+  assert.equal(h.get("crumb-title").textContent, "Move 2 tabs to…");
+  h.type("trip");
+  h.key("Enter");
+  await settle();
+  assert.deepEqual(h.sent("tab.move"), [{windowId: WINDOW, contextId: "trip", tabIds: ["second", "first"], includeDescendants: false}]);
+
+  const toggling = await palette({scope: "commands", selection});
+  toggling.type("Select tabs in the sidebar");
+  toggling.key("Enter");
+  await settle();
+  assert.equal(toggling.state.toggled, true);
+
+  const alone = await palette({scope: "commands"});
+  alone.type("Close current tab");
+  alone.key("Enter");
+  await settle();
+  assert.deepEqual(alone.sent("tab.close"), [{windowId: WINDOW, tabIds: ["h1"], includeFoldedBranches: true}]);
+  assert.equal(alone.labels().includes("Select tabs in the sidebar"), false);
+});
+
+test("rename checks names, renames any context, and names an unnamed window", async () => {
+  const h = await palette();
+  h.type("docs");
+  h.key("ArrowRight");
+  h.type("rename");
+  h.key("Enter");
+  assert.equal(h.run("step.type"), "rename");
+  assert.equal(h.search.value, "Docs");
+  h.type("here");
+  assert.match(h.get("preview").textContent, /already in use/);
+  h.key("Enter");
+  assert.deepEqual(h.sent("context.rename"), []);
+  h.type("  Reference ");
+  h.key("Enter");
+  await settle();
+  assert.deepEqual(h.sent("context.rename"), [{windowId: WINDOW, contextId: "docs", name: "Reference"}]);
+
+  const unnamed = await palette({scope: "commands", contexts: [{id: "trip", name: "Trip", windowId: null, tabs: 1}]});
+  unnamed.type("name this window");
+  unnamed.key("Enter");
+  await settle();
+  unnamed.type("Fresh");
+  unnamed.key("Enter");
+  await settle();
+  assert.deepEqual(unnamed.sent("context.bind"), [{windowId: WINDOW, name: "Fresh"}]);
+});
+
+test("notes load and save for the chosen tab, including saved tabs", async () => {
+  const h = await palette({scope: "tabs", stored: {"searchIncludeSavedContexts.v1": true}});
+  h.type("saved flight");
+  h.key("ArrowRight");
+  h.type("note");
+  h.key("Enter");
+  await settle();
+  assert.deepEqual(h.sent("tab.note.get"), [{windowId: null, tabId: "t1", contextId: "trip"}]);
+  const editor = h.get("note");
+  assert.equal(editor.value, "Old note");
+  editor.onkeydown({key: "Enter", ctrlKey: true, preventDefault() {}});
+  await settle();
+  assert.deepEqual(h.sent("tab.note.set"), [{windowId: null, tabId: "t1", contextId: "trip", note: "Old note"}]);
+});
+
+test("bookmark access is optional and requested only when the footer toggle is used", async () => {
+  const h = await palette({scope: "tabs"});
+  assert.equal(h.state.requests, 0);
+  h.type("matching");
+  assert.equal(h.windowKey({key: "b", code: "KeyB"}), true);
+  await settle();
+  assert.equal(h.state.requests, 1);
+  assert.equal(h.values["searchIncludeBookmarks.v1"], true);
+  assert.equal(h.search.value, "matching");
+  assert.deepEqual(h.kinds(), ["bookmark"]);
+  h.key("Enter");
+  await settle();
+  assert.deepEqual(JSON.parse(JSON.stringify(h.opened)), [{windowId: WINDOW, url: "https://example.com/bookmark", active: true}]);
+
+  const denied = await palette({scope: "tabs", allow: false});
+  await denied.get("toggle-bookmarks").onclick();
+  assert.match(denied.get("status").textContent, /Allow bookmark access/);
+  assert.equal(denied.get("toggle-bookmarks").attributes["aria-pressed"], "false");
+});
+
+test("saved and recently closed sources combine, and late closed-tab replies are ignored", async () => {
+  const closedTabs = [{title: "Matching closed tab", url: "https://example.com/closed", sessionId: "session", closedAt: 1}];
+  const h = await palette({scope: "tabs", closedTabs});
+  h.type("flight");
+  assert.deepEqual(h.kinds(), []);
+  await h.get("toggle-saved").onclick();
+  assert.deepEqual(h.kinds(), ["saved"]);
+  h.type("matching");
+  await h.get("toggle-closed").onclick();
+  assert.deepEqual(h.kinds(), ["closed"]);
+  assert.equal(h.values["searchIncludeRecentlyClosed.v1"], true);
+  h.key("Enter");
+  await settle();
+  assert.deepEqual(h.sent("tab.closed.restore"), [{windowId: WINDOW, sessionId: "session"}]);
+
+  let resolve;
+  const late = await palette({scope: "tabs", replies: {"tab.closed.list": () => new Promise(done => { resolve = done; })}});
+  const pending = late.get("toggle-closed").onclick();
+  await settle();
+  await late.get("toggle-closed").onclick();
+  resolve({ok: true, result: closedTabs});
+  await pending;
+  assert.deepEqual(late.kinds().filter(kind => kind === "closed"), []);
+  assert.equal(late.get("toggle-closed").attributes["aria-pressed"], "false");
+});
+
+test("source shortcuts work in All and Tabs, ignore repeats, and are off elsewhere", async () => {
+  const h = await palette({scope: "all", stored: {"searchShortcuts.v1": {bookmarks: "", saved: "Meta+9", closed: ""}}});
+  assert.equal(h.get("key-saved").textContent, "Meta9");
+  assert.equal(h.get("toggle-saved").attributes["aria-keyshortcuts"], "Meta+9");
+  assert.equal(h.get("key-closed").hidden, true);
+  assert.equal(h.windowKey({key: "@", code: "Digit2", shiftKey: true}), false);
+  assert.equal(h.windowKey({key: "9", code: "Digit9", ctrlKey: false, metaKey: true}), true);
+  await settle();
+  assert.equal(h.values["searchIncludeSavedContexts.v1"], true);
+  assert.equal(h.windowKey({key: "9", code: "Digit9", ctrlKey: false, metaKey: true, repeat: true}), true);
+  await settle();
+  assert.equal(h.values["searchIncludeSavedContexts.v1"], true);
+  h.type(">");
+  assert.equal(h.windowKey({key: "9", code: "Digit9", ctrlKey: false, metaKey: true}), false);
+});
+
+test("Shift+Delete closes a highlighted tab and keeps the palette open", async () => {
+  const h = await palette({scope: "tabs"});
+  h.type("docs child");
+  assert.equal(h.key("Delete", {shiftKey: true}), true);
+  await settle();
+  assert.deepEqual(h.sent("tab.close"), [{windowId: 73, tabIds: ["d2"], contextId: "docs"}]);
+  assert.equal(h.state.closed, false);
+  assert.deepEqual(h.rows(), []);
+  const close = (await palette({scope: "tabs"})).rows()[0].children.find(node => node.className === "close-row");
+  assert.equal(close.tabIndex, -1);
+});
+
+test("close buttons keep the query and the popup open, and failed closes keep the result", async () => {
+  let fail = false;
+  const h = await palette({scope: "tabs", stored: {"searchIncludeSavedContexts.v1": true},
+    replies: {"tab.close": () => fail ? {ok: false, error: "Cannot close this tab"} : {ok: true, result: {closed: 1}}}});
+  h.type("page");
+  const button = () => h.rows()[0].children.find(node => node.className === "close-row");
+  assert.equal(button().attributes["aria-label"], "Close tab: Home page");
+  let stopped = false;
+  button().onclick({stopPropagation: () => { stopped = true; }});
+  await settle();
+  assert.equal(stopped, true);
+  assert.equal(h.state.closed, false);
+  assert.equal(h.search.value, "page");
+  assert.equal(h.document.activeElement, h.search);
+  assert.deepEqual(h.labels(), ["Child page"]);
+  assert.deepEqual(h.sent("tab.close"), [{windowId: WINDOW, tabIds: ["h1"], contextId: "here"}]);
+  fail = true;
+  button().onclick({stopPropagation() {}});
+  await settle();
+  assert.deepEqual(h.labels(), ["Child page"]);
+  assert.equal(h.get("status").textContent, "Cannot close this tab");
+  h.type("saved flight");
+  assert.equal(button().attributes["aria-label"], "Remove from saved context: Saved flight");
+});
+
+test("Shift+Backspace also closes, for Mac keyboards without a Delete key", async () => {
+  const h = await palette({scope: "tabs"});
+  assert.equal(h.key("Backspace", {shiftKey: true}), true);
+  await settle();
+  assert.equal(h.run("scope"), "tabs", "Shift+Backspace in an empty field does not leave the scope");
+  assert.deepEqual(h.sent("tab.close").map(params => params.tabIds), [["h1"]]);
+});
+
+test("tab rows show a second-line URL with match highlighting, while contexts stay single-line", async () => {
+  const tabs = await palette({scope: "tabs"});
+  const row = tabs.rows()[0];
+  assert.equal(row.className, "option has-url");
+  const url = row.children.find(node => node.className === "row-url");
+  assert.equal(url.textContent, "https://example.com/home");
+  tabs.type("docs.example");
+  const matchedUrl = tabs.rows()[0].children.find(node => node.className === "row-url");
+  assert.equal(matchedUrl.children.some(node => node.tagName === "MARK" && node.textContent === "docs.example"), true);
+  const head = tabs.get("preview").children.find(node => node.className === "preview-head");
+  const info = head.children.find(node => node.className === "preview-info");
+  assert.ok(info);
+  assert.equal(info.children.find(node => node.className === "url"), undefined, "tab preview omits URL already shown in list");
+  assert.ok(head.children.find(node => node.className === "actions"));
+
+  const contexts = await palette({scope: "contexts"});
+  assert.equal(contexts.rows()[0].className, "option");
+  assert.equal(contexts.rows()[0].children.find(node => node.className === "row-url"), undefined);
+});
+
+test("Copy URL is available in tab actions, bookmarks, recently closed tabs, and top-level commands", async () => {
+  const tab = await palette({scope: "tabs"});
+  tab.type("docs index");
+  tab.key("ArrowRight");
+  tab.type("copy url");
+  assert.equal(tab.labels()[0], "Copy URL");
+  tab.key("Enter");
+  await settle();
+  assert.equal(tab.state.clipboard, "https://docs.example.com");
+
+  const bookmark = await palette({scope: "tabs", granted: true, stored: {"searchIncludeBookmarks.v1": true}});
+  bookmark.type("matching bookmark");
+  bookmark.key("ArrowRight");
+  assert.deepEqual(bookmark.labels(), ["Open in a new tab", "Copy URL", "Copy link as Markdown"]);
+  bookmark.type("copy url");
+  bookmark.key("Enter");
+  await settle();
+  assert.equal(bookmark.state.clipboard, "https://example.com/bookmark");
+
+  const closed = await palette({
+    scope: "tabs",
+    stored: {"searchIncludeRecentlyClosed.v1": true},
+    closedTabs: [{title: "Closed page", url: "https://example.com/closed", sessionId: "s1", closedAt: 1}],
+  });
+  closed.type("closed page");
+  closed.key("ArrowRight");
+  assert.deepEqual(closed.labels(), ["Restore", "Copy URL", "Copy link as Markdown"]);
+  closed.type("copy url");
+  closed.key("Enter");
+  await settle();
+  assert.equal(closed.state.clipboard, "https://example.com/closed");
+
+  const command = await palette({
+    scope: "commands",
+    selection: [{id: "b", title: "B", url: "https://example.com/b"}, {id: "a", title: "A", url: "https://example.com/a"}],
+  });
+  command.type("copy selected tabs urls");
+  assert.equal(command.labels()[0], "Copy selected tabs URLs");
+  command.key("Enter");
+  await settle();
+  assert.equal(command.state.clipboard, "https://example.com/b\nhttps://example.com/a");
+});
+
+test("preview panel height can be resized, persists across sessions, and resets on double-click", async () => {
+  const h = await palette({scope: "tabs"});
+  const resizer = h.get("preview-resizer");
+  const preview = h.get("preview");
+  preview.getBoundingClientRect = () => ({height: 120});
+  resizer.onpointerdown({button: 0, pointerId: 1, clientY: 300, preventDefault() {}});
+  resizer.onpointermove({pointerId: 1, clientY: 200});
+  assert.equal(preview.style.height, "220px");
+  assert.equal(preview.dataset.resized, "true");
+  resizer.onpointerup({pointerId: 1});
+  await settle();
+  assert.equal(h.values["palettePreviewHeight.v1"], 220);
+
+  const reopened = await palette({scope: "tabs", stored: {"palettePreviewHeight.v1": 220}});
+  assert.equal(reopened.get("preview").style.height, "220px");
+  assert.equal(reopened.get("preview").dataset.resized, "true");
+
+  reopened.get("preview-resizer").ondblclick();
+  await settle();
+  assert.equal(reopened.get("preview").style.height, "");
+  assert.equal(reopened.get("preview").dataset.resized, undefined);
+  assert.equal(reopened.values["palettePreviewHeight.v1"], null);
+});

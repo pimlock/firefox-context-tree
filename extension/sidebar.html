@@ -8,40 +8,46 @@
   <link rel="stylesheet" href="tab-age.css">
   <script src="i18n.js" defer></script>
   <script src="tab-links.js" defer></script>
+  <script src="tab-actions.js" defer></script>
   <script src="tab-age.js" defer></script>
   <script src="tree-nav.js" defer></script>
   <script src="sidebar.js" defer></script>
 </head>
 <body>
   <header>
-    <form id="name-form">
-      <label for="name" data-i18n="sidebarCurrentContext"></label>
-      <div class="controls context-controls">
-        <input id="name" maxlength="80" data-i18n-placeholder="sidebarNamePlaceholder" required>
-        <button id="save" type="submit" data-i18n-aria-label="sidebarSave" data-i18n-title="sidebarSave" disabled>
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h12l4 4v12a2 2 0 0 1-2 2ZM7 21v-8h10v8M7 3v5h9V3"/>
-          </svg>
-        </button>
-        <button id="park" type="submit" data-i18n-aria-label="sidebarSaveAndClose" data-i18n-title="sidebarSaveAndClose" disabled>
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M3 8h18V4H3Zm2 0v12h14V8m-9 4h4"/>
-          </svg>
-        </button>
-      </div>
-      <p id="save-warning" role="status"></p>
-    </form>
-    <div class="tabs-heading">
-      <label for="filter" data-i18n="sidebarTabs"></label>
-      <div class="controls">
-        <button id="select-mode" type="button" aria-pressed="false" data-i18n="sidebarSelect"></button>
-        <button id="open-contexts" type="button" data-i18n="contextsTitle"></button>
-      </div>
+    <div id="context-view" class="context-row">
+      <h1 id="context-name" class="unnamed" data-i18n="sidebarUnnamedWindow"></h1>
+      <button id="rename" class="icon-button quiet" type="button" data-i18n-aria-label="sidebarNamePlaceholder" data-i18n-title="sidebarNamePlaceholder" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4Zm9-13 4 4"/></svg>
+      </button>
+      <button id="park" class="icon-button quiet" type="button" data-i18n-aria-label="sidebarSaveAndClose" data-i18n-title="sidebarSaveAndClose" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h18V4H3Zm2 0v12h14V8m-9 4h4"/></svg>
+      </button>
     </div>
-    <div class="window-search">
-      <input id="filter" type="search" data-i18n-placeholder="sidebarSearch" data-i18n-aria-label="sidebarSearch">
-      <button id="clear-filter" type="button" data-i18n-aria-label="sidebarClearSearch" data-i18n-title="sidebarClearSearch" hidden>
-        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg>
+    <form id="name-form" class="context-row" hidden>
+      <input id="name" maxlength="80" autocomplete="off" data-i18n-placeholder="sidebarNamePlaceholder" data-i18n-aria-label="paletteContextName" required>
+      <button id="save" class="icon-button" type="submit" data-i18n-aria-label="sidebarSaveName" data-i18n-title="sidebarSaveNameTitle" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>
+      </button>
+      <button id="cancel-rename" class="icon-button quiet" type="button" data-i18n-aria-label="cancel" data-i18n-title="sidebarCancelTitle">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </form>
+    <p id="save-warning" role="status"></p>
+    <div class="toolbar">
+      <div class="window-search">
+        <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg>
+        <input id="filter" type="search" autocomplete="off" spellcheck="false" data-i18n-placeholder="commandSearchTabs" data-i18n-aria-label="sidebarSearch" aria-keyshortcuts="/">
+        <kbd id="filter-key" aria-hidden="true" data-i18n-title="sidebarSearchKeyTitle">/</kbd>
+        <button id="clear-filter" type="button" data-i18n-aria-label="sidebarClearSearch" data-i18n-title="sidebarClearSearch" hidden>
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg>
+        </button>
+      </div>
+      <button id="select-mode" class="icon-button" type="button" aria-pressed="false" data-i18n-aria-label="sidebarSelectTabs" data-i18n-title="sidebarSelectTabs">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 6 2 2 3-3M4 13l2 2 3-3M4 20l2 2 3-3M13 6h8M13 13h8M13 20h8"/></svg>
+      </button>
+      <button id="open-commands" class="icon-button" type="button" data-i18n-aria-label="paletteTitle" data-i18n-title="paletteTitle">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3M13 15h4"/></svg>
       </button>
     </div>
     <div id="selection-actions" hidden>
@@ -50,6 +56,7 @@
         <button id="select-visible" type="button" data-i18n="sidebarSelectVisible"></button>
       </div>
       <div class="controls">
+        <button id="copy-url-selected" type="button" data-i18n="menuCopyUrls" disabled></button>
         <button id="copy-selected" type="button" data-i18n="sidebarCopyMarkdown" disabled></button>
         <button id="move-selected" type="button" data-i18n="sidebarMoveTo" disabled></button>
         <button id="close-selected" type="button" data-i18n="sidebarCloseSelected" data-i18n-title="sidebarCloseSelectedTitle" disabled></button>
@@ -90,7 +97,6 @@
   <div id="tab-menu" role="menu" data-i18n-aria-label="sidebarTabActions" hidden></div>
   <footer>
     <span id="status" role="status"></span>
-    <button id="bridge" type="button" data-i18n="sidebarConnectCli"></button>
   </footer>
 </body>
 </html>

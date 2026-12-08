@@ -1,0 +1,67 @@
+name: Docs
+
+# Builds the Starlight site in docs/ and publishes it to the gh-pages branch
+# alongside updates.json (used for Firefox add-on auto-updates).
+on:
+  push:
+    branches: [main]
+    paths:
+      - "docs/**"
+      - ".github/workflows/docs.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: docs-pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Build and publish docs
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: docs/package-lock.json
+      - name: Install dependencies
+        run: npm --prefix docs ci
+      - name: Build Starlight site
+        run: npm --prefix docs run build
+      - name: Publish to gh-pages
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # Retry in case release.yml pushed updates.json to gh-pages concurrently.
+          for attempt in 1 2 3; do
+            git fetch --quiet origin gh-pages
+            git worktree remove --force pages 2>/dev/null || true
+            git worktree add --quiet --detach pages origin/gh-pages
+            find pages -mindepth 1 -maxdepth 1 \
+              ! -name .git \
+              ! -name updates.json \
+              ! -name .nojekyll \
+              ! -name pr-preview \
+              -exec rm -rf {} +
+            cp -R docs/dist/. pages/
+            touch pages/.nojekyll
+            test -f pages/updates.json
+            git -C pages add -A
+            if git -C pages diff --cached --quiet; then
+              echo "Docs site is already up to date."
+              exit 0
+            fi
+            git -C pages commit --quiet -m "docs: publish site (${GITHUB_SHA::7})"
+            if git -C pages push --quiet origin HEAD:gh-pages; then
+              exit 0
+            fi
+            echo "gh-pages moved; retrying ($attempt)."
+            sleep 5
+          done
+          echo "::error::Could not push docs site to gh-pages."
+          exit 1

@@ -9,6 +9,7 @@ const ANALYTICS_ACTIONS = new Map([
   ["context.import", "analyticsActionContextImport"],
   ["context.open", "analyticsActionContextOpen"],
   ["context.park", "analyticsActionContextPark"],
+  ["context.rename", "analyticsActionContextRename"],
   ["context.save", "analyticsActionContextSave"],
   ["context.switch", "analyticsActionContextSwitch"],
   ["search-tabs", "analyticsActionSearchTabs"],

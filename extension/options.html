@@ -16,7 +16,7 @@
   <div class="settings-layout">
     <aside class="settings-sidebar">
       <a class="brand" href="#top" data-i18n-aria-label="navSettings">
-        <svg viewBox="0 0 32 32" width="32" height="32" fill="none" aria-hidden="true"><rect width="32" height="32" rx="9" fill="currentColor"/><path d="M11 9v11a3 3 0 0 0 3 3h7M11 15h10" stroke="var(--card)" stroke-width="2" stroke-linecap="round"/><circle cx="11" cy="9" r="2" fill="var(--card)"/><circle cx="22" cy="15" r="2" fill="var(--card)"/><circle cx="22" cy="23" r="2" fill="var(--card)"/></svg>
+        <img src="icon.svg" width="32" height="32" alt="" aria-hidden="true">
         <span data-i18n="extensionName"></span>
       </a>
       <nav class="settings-nav" data-i18n-aria-label="optionsSections">
@@ -96,6 +96,19 @@
         <h2 id="security-heading" data-i18n="optionsSecurity"></h2>
         <p class="description" data-i18n="optionsSecurityDescription"></p>
       </div>
+      <section aria-labelledby="bridge-heading">
+        <div class="section-heading">
+          <div>
+            <h3 id="bridge-heading" data-i18n="optionsLocalConnection"></h3>
+            <p class="description" data-i18n="optionsLocalConnectionDescription"></p>
+          </div>
+          <span id="bridge-badge" class="badge badge-neutral" data-i18n="optionsChecking"></span>
+        </div>
+        <div class="actions">
+          <button id="bridge-connect" type="button" data-i18n="commandConnectLocalClients"></button>
+        </div>
+        <p id="bridge-status" role="status"></p>
+      </section>
       <section aria-labelledby="review-heading">
         <div class="section-heading">
           <div>

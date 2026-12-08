@@ -50,7 +50,13 @@ function fakeDocument() {
       });
       this.style = {};
       this.className = "";
-      this.classList = {add: name => { this.className += ` ${name}`; }};
+      this.classList = {
+        add: name => { this.className += ` ${name}`; },
+        toggle: (name, force) => {
+          const names = this.className.split(/\s+/).filter(item => item && item !== name);
+          this.className = (force ?? !this.className.split(/\s+/).includes(name) ? [...names, name] : names).join(" ");
+        },
+      };
       this.value = "";
     }
     get id() { return this.getAttribute("id") ?? ""; }
@@ -111,6 +117,7 @@ function fakeDocument() {
     }
     querySelector(selector) { return this.querySelectorAll(selector)[0] ?? null; }
     focus() { document.activeElement = this; }
+    select() {}
     scrollIntoView() {}
     getBoundingClientRect() { return {left: 0, top: 0, bottom: 28, height: 28}; }
   }
@@ -142,6 +149,7 @@ function sidebar({currentWindow = null, contexts = []} = {}) {
   const messages = [];
   const listeners = [];
   const sidebarTitles = [];
+  const windowListeners = [];
   const events = new Proxy({}, {get: (target, name) => ({addListener(listener, filter) {
     for (const property of filter?.properties ?? []) {
       if (!UPDATE_PROPERTIES.has(property)) throw new Error(`Invalid tabs.onUpdated property: ${property}`);
@@ -157,12 +165,13 @@ function sidebar({currentWindow = null, contexts = []} = {}) {
     sidebarAction: {setTitle: async ({windowId, title}) => sidebarTitles.push({windowId, title})},
     runtime: {sendMessage: async message => {
       messages.push(message);
-      return {ok: true, result: message.method === "context.list" ? contexts : []};
+      const result = message.method === "context.list" ? contexts : message.method === "context.bind" ? {saved: true} : [];
+      return {ok: true, result};
     }},
   };
   const context = vm.createContext({
     document, browser, Node: Object, Intl, setTimeout, clearTimeout,
-    window: {addEventListener() {}, innerHeight: 600},
+    window: {addEventListener: (type, listener) => windowListeners.push({type, listener}), innerHeight: 600},
     getComputedStyle: () => ({direction: "ltr"}),
     setInterval() {},
   });
@@ -172,7 +181,7 @@ function sidebar({currentWindow = null, contexts = []} = {}) {
   }
   const run = code => vm.runInContext(code, context);
   const tree = document.getElementById("tree");
-  return {run, document, stats, messages, tree, listeners, sidebarTitles};
+  return {run, document, stats, messages, tree, listeners, sidebarTitles, windowListeners};
 }
 
 test("pinned shortcuts include collapsed descendants and track the active tab", () => {
@@ -240,20 +249,68 @@ test("the sidebar title follows the current window's saved context name", async 
   const {run, document, sidebarTitles} = sidebar({contexts});
   run("windowId = 7");
   await run("render()");
+  const heading = document.getElementById("context-name");
   const name = document.getElementById("name");
+  assert.equal(heading.textContent, "Work");
   assert.equal(name.value, "Work");
+  run("setRenaming(true)");
+  assert.equal(document.getElementById("name-form").hidden, false);
   name.value = "Unsaved draft";
   await run("render()");
   current.name = "Renamed";
   await run("render()");
   assert.equal(name.value, "Unsaved draft");
+  assert.equal(heading.textContent, "Renamed");
+  run("setRenaming(false)");
+  assert.equal(name.value, "Renamed");
+  assert.equal(document.getElementById("context-view").hidden, false);
   contexts.pop();
   await run("render()");
+  assert.equal(heading.textContent, "Unnamed window");
+  assert.equal(document.getElementById("park").disabled, true);
   assert.deepEqual(sidebarTitles, [
     {windowId: 7, title: "Work"},
     {windowId: 7, title: "Renamed"},
     {windowId: 7, title: null},
   ]);
+});
+
+test("saving a name from the edit field binds the context and closes the editor", async () => {
+  const contexts = [];
+  const {run, document, messages} = sidebar({contexts});
+  run("windowId = 7");
+  await run("render()");
+  run("setRenaming(true)");
+  document.getElementById("name").value = "  Research ";
+  contexts.push({id: "r", windowId: 7, name: "Research"});
+  await run("saveContext(false)");
+  const bind = messages.find(message => message.method === "context.bind");
+  assert.deepEqual([bind.params.windowId, bind.params.name], [7, "Research"]);
+  assert.equal(document.getElementById("name-form").hidden, true);
+  assert.equal(document.getElementById("context-name").textContent, "Research");
+});
+
+test("slash focuses the sidebar search unless the user is typing", () => {
+  const {document, windowListeners} = sidebar();
+  const keydown = event => {
+    let prevented = false;
+    for (const {type, listener} of windowListeners) {
+      if (type === "keydown") listener({key: "/", target: event.target, ...event, preventDefault: () => { prevented = true; }, stopPropagation() {}});
+    }
+    return prevented;
+  };
+  const filter = document.getElementById("filter");
+  document.querySelector = () => null;
+  const row = {closest: () => null};
+  const field = {closest: () => ({})};
+  assert.equal(keydown({target: field}), false);
+  assert.notEqual(document.activeElement, filter);
+  assert.equal(keydown({target: row, metaKey: true}), false);
+  assert.equal(keydown({target: row}), true);
+  assert.equal(document.activeElement, filter);
+  document.activeElement = null;
+  document.querySelector = selector => selector === "dialog[open]" ? {} : null;
+  assert.equal(keydown({target: row}), false);
 });
 
 // Builds `count` tabs as nested branches of five: each root has four children.

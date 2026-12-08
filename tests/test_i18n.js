@@ -132,7 +132,7 @@ test("translations are not left in English", () => {
   const same = Object.keys(english).filter(key => readMessages("pl")[key]?.message === english[key].message);
   // Names and key labels that Polish also writes this way, and messages that are only placeholders.
   assert.deepEqual(same.filter(key => /[a-z]{3}/i.test(english[key].message.replace(/\$\w+\$/g, ""))),
-    ["extensionName", "keyDelete"]);
+    ["extensionName", "keyEscape"]);
 });
 
 test("every message the pages and manifest use exists in the default locale", () => {
@@ -168,7 +168,8 @@ test("page markup has no hard-coded visible text or labels", () => {
       .replace(/<(script|style|svg)\b[\s\S]*?<\/\1>/g, "")
       // Commands are typed exactly as shown.
       .replace(/<code\b[^>]*>[\s\S]*?<\/code>/g, "");
-    const texts = [...html.matchAll(/>([^<]*)</g)].map(match => match[1].trim()).filter(text => /\p{L}/u.test(text));
+    const texts = [...html.matchAll(/>([^<]*)</g)].map(match => match[1].replace(/&\w+;/g, "").trim())
+      .filter(text => /\p{L}/u.test(text));
     assert.deepEqual(texts, [], `${page} has untranslated text`);
     const attributes = [...html.matchAll(/\s(title|aria-label|placeholder|alt)="([^"]*)"/g)]
       .filter(([, , value]) => /\p{L}/u.test(value)).map(([attribute]) => attribute.trim());
@@ -258,9 +259,10 @@ test("the command palette is fully translated in Polish and keeps its English la
   const labels = (locale, selected) => {
     const sandbox = pageContext({document: {getElementById: () => ({})}, browser: {}}, locale);
     const source = read("contexts.js");
-    vm.runInContext(source.slice(0, source.indexOf("async function setMode")), sandbox);
+    vm.runInContext(read("tab-actions.js"), sandbox);
+    vm.runInContext(source.slice(0, source.indexOf("// ---------- Steps ----------")), sandbox);
     sandbox.selected = selected;
-    return vm.runInContext("commandEntries(selected).flatMap(entry => [entry.label, entry.detail])", sandbox);
+    return vm.runInContext("selection = selected; commandEntries().flatMap(entry => [entry.label, entry.detail])", sandbox);
   };
   const keyLike = /^[a-z]+[A-Z]\w*$/;
   for (const selected of [[], [{id: "a"}], [{id: "a"}, {id: "b"}]]) {

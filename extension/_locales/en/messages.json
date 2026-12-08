@@ -983,6 +983,9 @@
   "analyticsActionContextBind": {
     "message": "Name or save context"
   },
+  "analyticsActionContextCreate": {
+    "message": "Create context"
+  },
   "analyticsActionContextImport": {
     "message": "Import context"
   },
@@ -2631,5 +2634,39 @@
   },
   "error_reviewTabNotOpen": {
     "message": "This tab is no longer open."
+  },
+  "error_moveDestination": {
+    "message": "Choose a destination context or a new name."
+  },
+  "commandNewContext": {
+    "message": "New context"
+  },
+  "commandNewContextDetail": {
+    "message": "Open a new window as a named context."
+  },
+  "paletteNewContextPreview": {
+    "message": "Opens a new window saved under this name."
+  },
+  "paletteCreatesContext": {
+    "message": "Creates “$NAME$”.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteMoveToNewContext": {
+    "message": "New context “$NAME$”",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteMoveToNewContextDetail": {
+    "message": "Opens a new window with the moved tabs."
+  },
+  "paletteCreateAndMove": {
+    "message": "Create and move"
   }
 }

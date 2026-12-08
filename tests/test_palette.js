@@ -386,6 +386,54 @@ test("rename checks names, renames any context, and names an unnamed window", as
   assert.deepEqual(unnamed.sent("context.bind"), [{windowId: WINDOW, name: "Fresh"}]);
 });
 
+test("New context asks for a name, checks it, and opens a new named window", async () => {
+  const h = await palette({scope: "commands"});
+  h.type("new context");
+  assert.equal(h.labels()[0], "New context");
+  h.key("Enter");
+  await settle();
+  assert.equal(h.run("step.type"), "rename");
+  assert.equal(h.search.value, "");
+  assert.match(h.get("crumb-title").textContent, /New context/);
+  h.key("Enter");
+  assert.deepEqual(h.sent("context.create"), []);
+  assert.match(h.get("status").textContent, /Enter a name/);
+  h.type("DOCS");
+  assert.match(h.get("preview").textContent, /already in use/);
+  h.key("Enter");
+  assert.deepEqual(h.sent("context.create"), []);
+  h.type("  Errands ");
+  assert.match(h.get("preview").textContent, /Creates “Errands”/);
+  h.key("Enter");
+  await settle();
+  assert.deepEqual(h.sent("context.create"), [{windowId: WINDOW, name: "Errands"}]);
+  assert.deepEqual(h.sent("context.bind"), []);
+});
+
+test("Move to… offers a new context named by the typed text and moves the tabs there", async () => {
+  const h = await palette({scope: "tabs"});
+  h.type("docs index");
+  h.key("ArrowRight");
+  h.type("move");
+  h.key("Enter");
+  assert.deepEqual(h.labels(), ["Here", "Trip"], "no new-context row until a name is typed");
+  h.type("tri");
+  assert.deepEqual(h.labels(), ["Trip", "New context “tri”"]);
+  h.type("trip");
+  assert.deepEqual(h.labels(), ["Trip"], "an existing name is not offered as a new context");
+  h.type("docs");
+  assert.deepEqual(h.labels(), [], "the source context's own name is taken too");
+  h.type("n".repeat(81));
+  assert.deepEqual(h.labels(), []);
+  h.type("  Reading list ");
+  assert.deepEqual(h.labels(), ["New context “Reading list”"]);
+  assert.match(h.get("preview").textContent, /new window/);
+  h.key("d", {altKey: true, code: "KeyD"});
+  h.key("Enter");
+  await settle();
+  assert.deepEqual(h.sent("tab.move"), [{windowId: 73, newContextName: "Reading list", tabIds: ["d1"], includeDescendants: true}]);
+});
+
 test("notes load and save for the chosen tab, including saved tabs", async () => {
   const h = await palette({scope: "tabs", stored: {"searchIncludeSavedContexts.v1": true}});
   h.type("saved flight");

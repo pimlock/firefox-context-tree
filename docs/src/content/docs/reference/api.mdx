@@ -65,6 +65,7 @@ These methods are available only to Context Tree's own Firefox pages (sidebar, p
 | `context.get` | `contextId` |
 | `context.import` | `name`, `tabs`, optional `containers` and `createContainers` |
 | `context.bind` | `windowId`, `name` |
+| `context.create` | `name` — opens a new focused window saved as a context with that name |
 | `context.rename` | `contextId`, `name` — renames an open or saved context without changing its tabs |
 | `context.save`, `tree.get` | `windowId` |
 | `context.save-preview` | `windowId` — returns a warning if saving would skip tabs |
@@ -80,7 +81,7 @@ These methods are available only to Context Tree's own Firefox pages (sidebar, p
 | `tab.note.set` | `tabId`, `note` (empty string clears), and `windowId` or `contextId` |
 | `tab.open` | `windowId`, `url`, optional `parentId` and `active` |
 | `tab.duplicate` | `windowId`, `tabIds` |
-| `tab.move` | Source `windowId`, destination `contextId`, `tabIds`, optional `includeDescendants` |
+| `tab.move` | Source `windowId`, destination `contextId` or `newContextName` (opens a new context in a background window), `tabIds`, optional `includeDescendants` |
 | `tab.unload` | `windowId`, `tabIds` |
 | `tab.close` | `windowId` or `contextId`, `tabIds`, optional `includeFoldedBranches` or `includeDescendants` |
 | `tab.focus` | `windowId`, `tabId` |

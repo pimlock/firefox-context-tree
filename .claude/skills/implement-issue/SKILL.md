@@ -27,18 +27,21 @@ Copy into your notes and tick as you go:
 
 ### 1. Understand
 
-`gh issue view N --comments`. Read `AGENTS.md`, `CONTRIBUTING.md`, `GLOSSARY.md`, and the relevant ADRs in
+`gh issue view N --json title,body,comments` (`--comments` alone may print nothing). Read `AGENTS.md`, `CONTRIBUTING.md`, `GLOSSARY.md`, and the relevant ADRs in
 `contribute/adr/`. Find the code with grep; read the tests that already cover it. Issue images are
 GitHub attachments; fetch them with `gh` if the text alone is unclear.
 
 ### 2. Acceptance criteria
 
 Write 3–7 concrete, observable AC (what a user does, what they see). Always include, where relevant:
-keyboard-only operation, empty/no-match state, long names, and palette parity (`AGENTS.md`).
+keyboard-only operation (focus visible, never escapes to `body`), empty/no-match state, long names,
+IME-safe text fields (key handlers return early on `event.isComposing`), translated UI strings, and
+palette parity (`AGENTS.md`).
 
 If the issue leaves a **product decision** open (which surfaces, naming, defaults, destructive
-behavior), do not guess. Return to whoever invoked you with the question and your recommended answer.
-Engineering choices are yours; make them and note them in the PR.
+behavior), do not guess. Return to whoever invoked you **before writing code**, with the question, the
+options with trade-offs (including what the harness can and can't verify for each), and your recommended
+answer. Engineering choices are yours; make them and note them in the PR.
 
 ### 3. Isolation
 
@@ -50,6 +53,9 @@ cd ../ct-<N>-<slug> && npm --prefix tests/e2e ci
 ```
 
 (If you were started with `isolation: worktree`, you are already isolated: just branch from origin/main.)
+Agent worktrees can be cleaned up while you wait for an answer; if yours is gone, recreate it at
+`../ct-<N>-<slug>` from your branch. In agent worktrees, run one command per shell call: chained
+`cd … && …` commands may be refused.
 
 ### 4–5. Test first, then implement
 
@@ -59,6 +65,11 @@ cd ../ct-<N>-<slug> && npm --prefix tests/e2e ci
   (ADR 0001, 0003), and the rejected-abstraction ADRs (0004–0006).
 - User-facing action changed or added → add/update the equivalent command palette entry using the same
   underlying operation.
+- New user-visible text goes through `extension/_locales/{en,pl}/messages.json` (`data-i18n*` in HTML,
+  `t()`/`tp()` in scripts; see CONTRIBUTING "Translations"). `tests/test_i18n.js` enforces it.
+- Comments state only what you proved. A guessed root cause in a comment or PR body is a finding.
+- In `vm`-based tests, `assert.deepEqual` on objects created inside the sandbox fails on prototype
+  identity; compare `structuredClone(value)`.
 - No new runtime dependencies. No unnecessary comments.
 
 ### 6. Checks
@@ -68,7 +79,8 @@ cd ../ct-<N>-<slug> && npm --prefix tests/e2e ci
 ### 7. Prove it in real Firefox
 
 Follow the `verify-extension` skill. Write a scenario that walks every AC through the real UI,
-including the keyboard path, and screenshots each state. Run it, then **open each PNG and look at it**.
+including the keyboard path, and screenshots each state. For a bug, first reproduce it against
+`drive.mjs baseline` (scenario fails), then show it passes with your change. Run it, then **open each PNG and look at it**.
 Fix what looks wrong (clipping, focus ring missing, misalignment, overflow) before moving on.
 If the flow is worth protecting, commit the scenario under `tests/e2e/scenarios/`.
 
@@ -103,9 +115,11 @@ Closes #N
 - Not covered: <anything the harness cannot reach>
 ```
 
-- Attach screenshots in a PR comment: `gh pr comment <PR> --body-file notes.md --attach './01-x.png#alt text'`
+- Attach screenshots in a PR comment, run from inside the checkout:
+  `gh pr comment <PR> --body-file notes.md --attach './01-x.png#alt text'`
   (the repo is public: screenshots must contain only synthetic data from the harness profile).
-- Wait for CI: `gh pr checks <PR> --watch`. Fix failures.
+- Wait for CI on **your** head: right after a push, `gh pr checks --watch` can report the previous
+  commit's results. Wait until `gh run list --commit <sha>` shows the new run, then watch it.
 
 ### Handing back
 

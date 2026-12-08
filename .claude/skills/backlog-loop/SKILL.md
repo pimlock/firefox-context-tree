@@ -17,6 +17,9 @@ git -C <repo> fetch origin && git -C <repo> status --short   # main checkout sta
 gh auth status && node tests/e2e/drive.mjs doctor
 ```
 
+Merging needs `Bash(gh pr merge:*)` allowed in the user's permission settings. Without it, run the loop
+up to merge-ready and ask the user to merge. Never edit permission settings yourself.
+
 If `doctor` fails, stop: a loop that cannot verify only produces unchecked work faster.
 
 ## 1. Pick issues
@@ -37,7 +40,9 @@ If `doctor` fails, stop: a loop that cannot verify only produces unchecked work 
 > recommendation instead of guessing. Hand back: PR URL, head SHA, AC status, scenario path,
 > artifacts dir, anything not verified.
 
-If it returns a product question: ask the user, then resume the same subagent (`SendMessage`).
+If it returns a product question: ask the user (one `AskUserQuestion` with the implementer's options and
+recommendation), then resume the same subagent (`SendMessage`) with the decision. Pass settled decisions
+to every later reviewer as "settled; check they're implemented, don't re-litigate".
 
 **Review.** Launch a **new** `general-purpose` subagent with:
 
@@ -46,11 +51,14 @@ If it returns a product question: ask the user, then resume the same subagent (`
 > body. Post the verdict on the PR with screenshots. Hand back: verdict, SHA, proven findings,
 > artifacts dir.
 
-Do not give the reviewer the implementer's report beyond the PR number and SHA.
+Do not give the reviewer the implementer's report beyond the PR number and SHA. Do give it the known
+harness gotchas and the areas you think are risky (e.g. "main just gained i18n — check new strings").
 
-**Fix round.** On `REQUEST_CHANGES`, send the findings to the **implementer** (resume it with
+**Fix round.** On `REQUEST_CHANGES` — or on `APPROVE` with cheap non-blocking notes worth fixing now,
+such as a disproven claim in a code comment — send the findings to the **implementer** (resume it with
 `SendMessage`; if it is gone, start a new implementer with the PR and the findings). Then start a
-**fresh reviewer** for the new head SHA. Max 3 review rounds; after that, stop and report to the user.
+**fresh reviewer** for the new head SHA, with the previous review's URL and scenario paths so it can
+check the delta first. Max 3 review rounds; after that, stop and report to the user.
 
 On `NEEDS_DECISION`, ask the user, relay the answer to the implementer, and re-review.
 
@@ -68,7 +76,12 @@ Then:
 gh pr merge P --squash --delete-branch --match-head-commit <sha>
 ```
 
-The squash title is the PR's Conventional Commits title. After merging, `git fetch origin` before the
+The squash title is the PR's Conventional Commits title.
+
+**Parallel PRs that conflict** (e.g. both edit `sidebar.html`): merge the first. Have the second's
+implementer merge `origin/main` into its branch (no force-push) and resolve. If the resolution is
+mechanical, you may re-verify it yourself at the new SHA (`scripts/test.sh` plus both PRs' committed
+scenarios) and record that on the PR; otherwise start a fresh reviewer. After merging, `git fetch origin` before the
 next issue so the next worktree starts from the new main. Remove finished worktrees
 (`git worktree remove`).
 
@@ -87,5 +100,7 @@ user to review.
 
 - Never merge without an `APPROVE` at the exact head SHA. Never force-push. Never bypass CI.
 - Never edit the main checkout; all work happens in worktrees.
+- Never edit tools that running subagents use (skills, `tests/e2e/`) in place: a half-written file
+  breaks their runs. Change them in a separate worktree and land them through a PR.
 - Parallel implementers only for issues that touch disjoint files.
 - Screenshots go to a public repo: harness data only, never the user's real profile.

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-import {existsSync, writeFileSync} from "node:fs";
+import {execSync} from "node:child_process";
+import {existsSync, mkdirSync, writeFileSync} from "node:fs";
 import {join, resolve} from "node:path";
 import {pathToFileURL} from "node:url";
 import {parseArgs} from "node:util";
@@ -8,11 +9,16 @@ const USAGE = `Usage:
   node tests/e2e/drive.mjs doctor
   node tests/e2e/drive.mjs run <scenario.mjs> [--out DIR] [--headed]
   node tests/e2e/drive.mjs shot <extension-page> [--out DIR] [--width N --height N] [--headed]
+  node tests/e2e/drive.mjs baseline [git-ref] --out DIR    # extract <ref>'s extension/ (default origin/main)
 
---extension DIR (or CT_EXTENSION_DIR) loads another checkout's extension/ folder, e.g. a PR worktree.
+Options for run/shot:
+  --extension DIR    load another checkout's extension/ folder (or CT_EXTENSION_DIR), e.g. a PR worktree
+  --locale CODE      render the extension in another locale, e.g. pl (headless Firefox is en-US only)
+  --pref KEY=VALUE   extra Firefox pref, repeatable (or CT_EXTRA_PREFS='{"key": value}')
 
 A scenario is an ES module exporting \`default async function (ctx)\`, where ctx is the session from
-firefox.mjs (openExtensionPage, openTab, call, shot, text, settle, consoleErrors) plus \`assert\`.
+firefox.mjs (openExtensionPage, openTab, pageUrl, call, shot, text, focused, tab, contextMenu, refocus,
+colorScheme, settle, consoleErrors) plus \`assert\` and \`log(step, data)\` (written to report.json).
 Throwing fails the run. Screenshots and report.json go to --out (default: tests/e2e/artifacts/<name>).`;
 
 const {values, positionals} = parseArgs({
@@ -23,6 +29,8 @@ const {values, positionals} = parseArgs({
     width: {type: "string"},
     height: {type: "string"},
     extension: {type: "string"},
+    locale: {type: "string"},
+    pref: {type: "string", multiple: true, default: []},
     help: {type: "boolean", short: "h", default: false},
   },
 });
@@ -66,14 +74,51 @@ async function doctor() {
   return 0;
 }
 
+function parsePrefs(pairs) {
+  return Object.fromEntries(pairs.map(pair => {
+    const index = pair.indexOf("=");
+    if (index < 1) throw new Error(`--pref expects KEY=VALUE, got "${pair}"`);
+    const raw = pair.slice(index + 1);
+    let value = raw;
+    try {
+      value = JSON.parse(raw);
+    } catch {
+      // Not JSON: keep it as a string pref.
+    }
+    return [pair.slice(0, index), value];
+  }));
+}
+
+function baseline(ref = "origin/main") {
+  if (!values.out) throw new Error("baseline needs --out DIR");
+  const out = resolve(values.out);
+  mkdirSync(out, {recursive: true});
+  execSync(`git archive ${JSON.stringify(ref)} extension | tar -x -C ${JSON.stringify(out)}`, {cwd: REPO_ROOT});
+  console.log(`${ref} extension extracted; use --extension ${join(out, "extension")}`);
+  return 0;
+}
+
 async function run(scenarioPath, {name, body}) {
   const outDir = resolve(values.out ?? join(REPO_ROOT, "tests/e2e/artifacts", name));
-  const session = await launch({headless: !values.headed, outDir});
+  const session = await launch({
+    headless: !values.headed,
+    outDir,
+    locale: values.locale,
+    prefs: parsePrefs(values.pref),
+  });
   const assert = (await import("node:assert/strict")).default;
-  const report = {scenario: scenarioPath ?? name, firefox: firefoxVersion(session.executablePath), extension: EXTENSION_DIR, outDir};
+  const report = {
+    scenario: scenarioPath ?? name,
+    firefox: firefoxVersion(session.executablePath),
+    extension: EXTENSION_DIR,
+    locale: values.locale ?? null,
+    outDir,
+    steps: [],
+  };
+  const log = (step, data = null) => report.steps.push({step, data});
   let failure = null;
   try {
-    await body({...session, assert});
+    await body({...session, assert, log});
   } catch (error) {
     failure = error;
   } finally {
@@ -95,6 +140,7 @@ async function main() {
     return command ? 0 : 2;
   }
   if (command === "doctor") return doctor();
+  if (command === "baseline") return baseline(target);
   if (command === "run") {
     if (!target) throw new Error("run needs a scenario path");
     const path = resolve(target);

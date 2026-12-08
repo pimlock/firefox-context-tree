@@ -16,14 +16,19 @@ npm --prefix tests/e2e ci                      # once per checkout/worktree
 node tests/e2e/drive.mjs doctor                # Firefox found, extension loads, harness OK
 node tests/e2e/drive.mjs run path/to/scenario.mjs --out DIR   # run a scenario, write PNGs + report.json
 node tests/e2e/drive.mjs shot sidebar.html --out DIR          # quick look at one page
+node tests/e2e/drive.mjs baseline --out DIR    # extract origin/main's extension/ for a before/after run
 scripts/test.sh e2e                            # committed smoke scenario
 ```
 
-`--extension DIR` (or `CT_EXTENSION_DIR`) loads another checkout's `extension/` folder, e.g. a PR
-worktree, while using this checkout's harness. `report.json` records which folder was loaded — check it.
+| Option | Use |
+| --- | --- |
+| `--extension DIR` | Load another checkout's `extension/` (a PR worktree, or a `baseline` dir). `report.json` records which folder was loaded — check it. |
+| `--locale pl` | Render another locale. Headless Firefox is en-US only, so the harness swaps that locale's messages in as the default. |
+| `--pref KEY=VALUE` | Extra Firefox pref, repeatable (values parsed as JSON when possible). |
 
 `--headed` shows the window (only when a human is watching). Default output is
-`tests/e2e/artifacts/<scenario>/` (gitignored). `report.json` holds `ok`, `error`, and `consoleErrors`.
+`tests/e2e/artifacts/<scenario>/` (gitignored). `report.json` holds `ok`, `error`, `consoleErrors`, and
+the `steps` you logged with `ctx.log`.
 
 Each run launches Firefox with a fresh temporary profile, installs `extension/` as a temporary add-on
 over WebDriver BiDi, and pins its UUID, so nothing touches the user's profile.
@@ -34,11 +39,18 @@ A scenario is an ES module whose default export receives `ctx` (see `tests/e2e/f
 
 | `ctx.` | What it does |
 | --- | --- |
-| `openTab(url)` | New web tab in the current window. Use `data:text/html,<title>X</title>` for fake pages (no network). |
+| `openTab(url)` | New web tab in the current window. |
+| `pageUrl(title)` | URL of a local http page titled `title`. Use it for every fake tab: `data:` tabs can't be parked or opened via `windows.create`. |
 | `openExtensionPage(path, {width, height})` | Opens `sidebar.html`, `contexts.html` (palette/popup), `options.html`, … in a tab. Returns a Puppeteer `Page`. |
 | `call(page, method, params)` | Calls the background API the same way the UI does (`{v: 1, method, params}`). Use for **setup** only. |
 | `shot(page, name)` | Saves `NN-name.png` in the out dir; returns the path. |
 | `text(page, selector)` | `innerText`, for assertions. |
+| `focused(page)` | One-line description of `document.activeElement` (`button#save "Save"`, or `body`). |
+| `tab(page, {shift, times})` | Presses Tab / Shift+Tab and returns where focus went after each press. |
+| `contextMenu(page, selector)` | Opens the page's context menu on an element (right-click). |
+| `refocus(page)` | Re-focuses this tab and window after an action focused another window. |
+| `colorScheme(page, "light")` | Forces the light or dark theme. |
+| `log(step, data)` | Records a step in `report.json` — use it for focus traces and before/after values. |
 | `settle(ms)` | Short wait after an action that animates or re-renders. |
 | `consoleErrors` | Collected `console.error` and uncaught errors from every page. |
 | `assert` | `node:assert/strict`. Throw to fail. |
@@ -51,16 +63,22 @@ dir. Commit a scenario under `tests/e2e/scenarios/` only when it protects a flow
 1. **Drive the real user path.** Click the button, press the key, type into the field. Use `ctx.call`
    only to arrange state (create contexts, park windows), never to perform the action under test.
 2. **Keyboard is a first-class path.** For any interactive change, also do it with only the keyboard
-   (`page.keyboard.press("Tab")`, `ArrowDown`, `Enter`, `Escape`) and assert where focus lands:
-   `page.evaluate(() => document.activeElement?.outerHTML.slice(0, 120))`.
-3. **Assert, then screenshot.** An assertion proves the behavior; the screenshot proves the look.
+   (`ctx.tab`, `ArrowDown`, `Enter`, `Escape`) and assert where focus lands after **every** press
+   (`ctx.focused`). Focus that escapes to `body` makes later key presses misbehave in confusing ways.
+3. **Text fields with key handlers get an IME check.** Dispatch `keydown` with `isComposing: true` for
+   Enter/arrows/Escape and assert nothing happens (headless Firefox can't drive a real IME).
+4. **Assert, then screenshot.** An assertion proves the behavior; the screenshot proves the look.
    Take a screenshot of every state an acceptance criterion mentions (before / during / after).
-4. **Check side effects, not just the UI.** After a move or delete, re-read state (reload the page or
+5. **Check side effects, not just the UI.** After a move or delete, re-read state (reload the page or
    `ctx.call(page, "context.list")`) and assert it changed.
-5. **End with `assert.deepEqual(ctx.consoleErrors, [])`** unless an error is expected and explained.
-6. **Never weaken a scenario to make it pass.** If it fails, that is the finding.
-7. **Look at every PNG** with the Read tool before claiming anything about how it looks. Check
-   clipping, overflow, alignment, contrast, empty states, and long text.
+6. **End with `assert.deepEqual(ctx.consoleErrors, [])`** unless an error is expected and explained.
+7. **Compare against main when it matters.** For a bug fix, run the same scenario against
+   `baseline` (must fail) and the change (must pass). Soft-check and `ctx.log` before throwing, so one
+   scenario produces comparable traces for both.
+8. **Never weaken a scenario to make it pass.** If it fails, that is the finding.
+9. **Look at every PNG** with the Read tool before claiming anything about how it looks. Check
+   clipping, overflow, alignment, contrast, empty states, and long text. If UI text changed, also run
+   `--locale pl` (longer strings) and `colorScheme(page, "light")`.
 
 ## Feature map
 
@@ -71,20 +89,41 @@ dir. Commit a scenario under `tests/e2e/scenarios/` only when it protects a flow
 | Settings | `options.html` | `openExtensionPage("options.html")` | Approvals, local connection, search preferences. |
 | Other pages | `events.html`, `analytics.html`, `group.html` | same | |
 
+### Recipes
+
+- **A saved (parked) context:** from an extension page, `browser.windows.create({url: ctx.pageUrl("A")})`
+  via `page.evaluate`, then `ctx.call(page, "context.park", {windowId, name: "Alpha saved"})`.
+  Or create several at once with `context.import`; names are limited to 80 characters.
+- **Sidebar tab menu:** `ctx.contextMenu(sidebar, "#tree [role=treeitem]:nth-child(2)")`; menu items have
+  `role=menuitem`, so find them by `textContent`.
+- **A note was saved:** re-read `ctx.call(page, "tree.get")`. (`tab.note.get` needs the browser tab id,
+  not the row's `dataset.tabId`.)
+- **Many items / scrolling:** create 10+ contexts, then assert `scrollHeight > clientHeight` before
+  testing that the highlighted row stays visible.
+
 ## Gotchas
 
 - `page.goto()` to `moz-extension://` never resolves under Firefox BiDi; `openExtensionPage` works
   around it. Don't call `goto` on extension URLs yourself.
 - Navigation to extension pages needs `MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1`; `launch()` sets it.
 - Not reachable yet: Firefox chrome UI — the real sidebar panel, the toolbar popup itself, the toolbar
-  badge, keyboard shortcuts from `manifest.json` commands, context menus. Test the same page in a tab,
+  badge, keyboard shortcuts from `manifest.json` commands, Firefox's own context menus. Test the same page in a tab,
   and check badge/command behavior through the API (`browser.browserAction.getBadgeText` from an
   extension page via `page.evaluate`). Say explicitly in the report what you could not reach.
 - In a tab, `browser.extension.getViews({type: "sidebar"})` is empty, so the palette sees no sidebar
   selection. Arrange selection-dependent flows from the sidebar page instead.
 - Native `confirm()`/`alert()` dialogs block the page: handle them with `page.on("dialog", d => d.accept())`.
-- Headless Firefox renders the dark theme by default. If a change touches colors, also check light:
-  `await page.emulateMediaFeatures([{name: "prefers-color-scheme", value: "light"}])`.
+- Headless Firefox renders the dark theme by default. `page.emulateMediaFeatures` fails ("CDP support is
+  required"); use `ctx.colorScheme(page, "light")`.
+- `keyboard.press("Shift+Tab")` doesn't work under BiDi; use `ctx.tab(page, {shift: true})`.
+- There is no `ContextMenu` key, and synthetic Shift+F10 doesn't fire `contextmenu`; use `ctx.contextMenu`.
+- After a move or reopen focuses another window, synthetic Enter stops activating buttons and
+  `page.bringToFront()` fails; call `ctx.refocus(page)`.
+- Type-to-find in the sidebar tree joins keystrokes typed within ~1 s into one search; wait 1.2 s
+  between separate searches.
+- `accessibility.tabfocus` does not emulate macOS Full Keyboard Access (Tab still reaches buttons).
+  Don't claim macOS-specific keyboard behavior from harness runs.
+- Some background errors come back in English even under `--locale pl`.
 - Background-script errors are not captured in `consoleErrors`. If something silently does nothing,
   check the reply of `ctx.call` and the page's `#status` / `role=status` text.
 

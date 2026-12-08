@@ -1,7 +1,7 @@
 export default async function smoke(ctx) {
-  const {assert} = ctx;
-  await ctx.openTab("data:text/html,<title>Alpha page</title>alpha");
-  await ctx.openTab("data:text/html,<title>Beta page</title>beta");
+  const {assert, log} = ctx;
+  await ctx.openTab(ctx.pageUrl("Alpha page"));
+  await ctx.openTab(ctx.pageUrl("Beta page"));
 
   const sidebar = await ctx.openExtensionPage("sidebar.html", {width: 360, height: 700});
   await sidebar.waitForSelector("#tree [role=treeitem]");
@@ -14,6 +14,14 @@ export default async function smoke(ctx) {
   await sidebar.keyboard.press("Enter");
   await sidebar.waitForFunction(() => document.querySelector("#context-name").textContent === "Smoke context");
   await ctx.shot(sidebar, "sidebar-named");
+
+  await sidebar.focus("#filter");
+  log("tab from filter", await ctx.tab(sidebar, {times: 2}));
+  log("shift+tab back", await ctx.tab(sidebar, {shift: true, times: 2}));
+  assert.match(await ctx.focused(sidebar), /#filter/);
+
+  await ctx.colorScheme(sidebar, "light");
+  await ctx.shot(sidebar, "sidebar-light");
 
   const palette = await ctx.openExtensionPage("contexts.html", {width: 900, height: 600});
   await palette.waitForFunction(() => document.querySelector("#status").textContent !== "Loading…");

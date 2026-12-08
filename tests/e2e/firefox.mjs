@@ -1,6 +1,8 @@
-import {existsSync, mkdirSync} from "node:fs";
+import {cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync} from "node:fs";
 import {randomUUID} from "node:crypto";
 import {execFileSync} from "node:child_process";
+import {createServer} from "node:http";
+import {tmpdir} from "node:os";
 import {dirname, join, resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 import puppeteer from "puppeteer-core";
@@ -48,7 +50,43 @@ async function gotoExtensionPage(page, url) {
   throw new Error(`Timed out loading ${url}`);
 }
 
-export async function launch({headless = true, outDir, viewport = {width: 1200, height: 800}} = {}) {
+// Firefox picks the extension locale from its UI language, and headless Firefox has only en-US. To render
+// another locale, copy the extension and put that locale's messages in place of the default locale's.
+function localizedExtension(locale) {
+  const manifest = JSON.parse(readFileSync(join(EXTENSION_DIR, "manifest.json"), "utf8"));
+  const source = join(EXTENSION_DIR, "_locales", locale, "messages.json");
+  if (!existsSync(source)) throw new Error(`No messages for locale "${locale}" in ${EXTENSION_DIR}/_locales`);
+  const copy = mkdtempSync(join(tmpdir(), `ct-ext-${locale}-`));
+  cpSync(EXTENSION_DIR, copy, {recursive: true});
+  cpSync(source, join(copy, "_locales", manifest.default_locale ?? "en", "messages.json"));
+  return copy;
+}
+
+/** Serves `/<anything>?title=X` as a tiny page titled X, so tabs are real http pages that can be parked. */
+async function startPageServer() {
+  const server = createServer((request, response) => {
+    const url = new URL(request.url, "http://127.0.0.1");
+    const title = url.searchParams.get("title") || decodeURIComponent(url.pathname.slice(1)) || "Page";
+    const escaped = title.replace(/[&<>"]/g, char => `&#${char.charCodeAt(0)};`);
+    response.writeHead(200, {"content-type": "text/html; charset=utf-8"});
+    response.end(`<!doctype html><title>${escaped}</title><h1>${escaped}</h1>`);
+  });
+  await new Promise(done => server.listen(0, "127.0.0.1", done));
+  const {port} = server.address();
+  return {server, pageUrl: (title, path = title.toLowerCase().replace(/\W+/g, "-")) =>
+    `http://127.0.0.1:${port}/${path}?title=${encodeURIComponent(title)}`};
+}
+
+function extraPrefsFromEnv() {
+  if (!process.env.CT_EXTRA_PREFS) return {};
+  try {
+    return JSON.parse(process.env.CT_EXTRA_PREFS);
+  } catch (error) {
+    throw new Error(`CT_EXTRA_PREFS must be a JSON object of Firefox prefs: ${error.message}`);
+  }
+}
+
+export async function launch({headless = true, outDir, viewport = {width: 1200, height: 800}, prefs = {}, locale} = {}) {
   const uuid = randomUUID();
   const executablePath = findFirefox();
   const browser = await puppeteer.launch({
@@ -62,9 +100,13 @@ export async function launch({headless = true, outDir, viewport = {width: 1200, 
       "extensions.webextensions.uuids": JSON.stringify({[EXTENSION_ID]: uuid}),
       "browser.shell.checkDefaultBrowser": false,
       "datareporting.policy.dataSubmissionEnabled": false,
+      ...extraPrefsFromEnv(),
+      ...prefs,
     },
   });
-  await browser.installExtension(EXTENSION_DIR);
+  const extensionDir = locale ? localizedExtension(locale) : EXTENSION_DIR;
+  await browser.installExtension(extensionDir);
+  const pages = await startPageServer();
   const base = `moz-extension://${uuid}/`;
   const consoleErrors = [];
   let shotIndex = 0;
@@ -84,7 +126,11 @@ export async function launch({headless = true, outDir, viewport = {width: 1200, 
     base,
     consoleErrors,
     executablePath,
+    extensionDir,
     url: path => base + path.replace(/^\//, ""),
+
+    /** URL of a local http page titled `title`. Unlike data: URLs, these tabs can be parked and reopened. */
+    pageUrl: pages.pageUrl,
 
     /** Opens a web page in a new tab of the current window. */
     async openTab(url) {
@@ -134,8 +180,72 @@ export async function launch({headless = true, outDir, viewport = {width: 1200, 
       await sleep(ms);
     },
 
+    /** One-line description of the focused element, e.g. `button#save "Save"`. */
+    async focused(page) {
+      return page.evaluate(() => {
+        const element = document.activeElement;
+        if (!element || element === document.body) return "body";
+        const id = element.id ? `#${element.id}` : "";
+        const role = element.getAttribute("role") ? `[role=${element.getAttribute("role")}]` : "";
+        const label = (element.getAttribute("aria-label") ?? element.textContent ?? element.value ?? "").trim();
+        return `${element.tagName.toLowerCase()}${id}${role} "${label.slice(0, 40)}"`;
+      });
+    },
+
+    /**
+     * Presses Tab (or Shift+Tab) `times` times and returns the focused element after each press.
+     * `keyboard.press("Shift+Tab")` does not work under BiDi, so Shift is held explicitly.
+     */
+    async tab(page, {shift = false, times = 1} = {}) {
+      const trail = [];
+      for (let i = 0; i < times; i += 1) {
+        if (shift) await page.keyboard.down("Shift");
+        await page.keyboard.press("Tab");
+        if (shift) await page.keyboard.up("Shift");
+        trail.push(await session.focused(page));
+      }
+      return trail;
+    },
+
+    /** Opens the page's context menu on an element. There is no ContextMenu key, and Shift+F10 does nothing. */
+    async contextMenu(page, selector) {
+      const element = typeof selector === "string" ? await page.$(selector) : selector;
+      await element.click({button: "right"});
+    },
+
+    /**
+     * Makes this page's tab and window focused again. Needed after actions that focus another window
+     * (moves, reopening contexts): without it, synthetic Enter stops activating buttons.
+     */
+    async refocus(page) {
+      await page.evaluate(async () => {
+        const tab = await browser.tabs.getCurrent();
+        await browser.windows.update(tab.windowId, {focused: true});
+        await browser.tabs.update(tab.id, {active: true});
+      });
+      await sleep(200);
+    },
+
+    /**
+     * Forces the page's color scheme. `page.emulateMediaFeatures` needs CDP and fails on Firefox; the
+     * stylesheets use light-dark(), so overriding `color-scheme` switches the theme.
+     */
+    async colorScheme(page, scheme) {
+      await page.evaluate(value => {
+        let style = document.getElementById("e2e-color-scheme");
+        if (!style) {
+          style = document.createElement("style");
+          style.id = "e2e-color-scheme";
+          document.head.append(style);
+        }
+        style.textContent = `:root { color-scheme: ${value} !important; }`;
+      }, scheme);
+    },
+
     async close() {
       await browser.close().catch(() => {});
+      pages.server.close();
+      if (extensionDir !== EXTENSION_DIR) rmSync(extensionDir, {recursive: true, force: true});
     },
   };
   return session;

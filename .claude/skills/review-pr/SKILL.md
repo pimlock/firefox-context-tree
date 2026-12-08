@@ -35,11 +35,14 @@ safe to merge — not to admire it and not to nitpick it.
 ```sh
 gh pr view <PR> --json number,title,headRefName,headRefOid,body,closingIssuesReferences
 git fetch origin pull/<PR>/head:review-<PR>
-git worktree add ../ct-review-<PR> review-<PR> && cd ../ct-review-<PR>
-npm --prefix tests/e2e ci
+git worktree add ../ct-review-<PR> review-<PR>
+node tests/e2e/drive.mjs baseline --out <scratch>/main   # main's extension, for before/after
 ```
 
-Record `headRefOid` — your verdict applies to that SHA only.
+Run the harness from the main checkout with `--extension ../ct-review-<PR>/extension` (or `npm --prefix
+tests/e2e ci` inside the review worktree). Record `headRefOid` — your verdict applies to that SHA only.
+If this is a re-review after a fix round, read the previous review, check each finding is fixed, focus
+exploration on `git diff <old-sha>..<new-sha>`, and still re-run the full checks at the new SHA.
 
 ### 2. Acceptance criteria
 
@@ -57,7 +60,11 @@ they fail without the change? (Spot-check one: revert the implementation locally
 Follow the `verify-extension` skill. Write **your own** scenario (in the scratchpad) from your AC list;
 don't just re-run the implementer's. Exercise:
 
-- each AC via mouse, then via keyboard only (Tab/arrows/Enter/Esc), asserting focus location;
+- each AC via mouse, then via keyboard only (Tab/arrows/Enter/Esc), asserting focus after every press;
+- for a bug fix: the same scenario against the baseline (must fail) and the PR (must pass);
+- the PR's **explanation**, not just its fix: if the PR or a code comment claims a cause, try to prove
+  it. A disproven claim is a finding (non-blocking unless it misleads future work);
+- text fields: IME composition (`isComposing: true` keydowns do nothing); `--locale pl`; light theme;
 - the state after the action (reload or re-query; side effects, not just UI);
 - edge cases: no matches, many items (scroll), long names, Esc/cancel mid-flow, repeat the action;
 - regressions in neighbours: the smoke scenario (`scripts/test.sh e2e`) and flows sharing the code.

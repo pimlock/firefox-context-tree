@@ -229,12 +229,25 @@ class RequestHandler(socketserver.StreamRequestHandler):
 def serve() -> None:
     private_directory(SOCKET.parent)
     lock_path = SOCKET.with_suffix(".lock")
-    fd = os.open(lock_path, os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600)
-    with os.fdopen(fd, "w") as lock:
+    fd = os.open(lock_path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "r+") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            raise ValueError("Another Context Tree host is already running for this socket.") from None
+            pid = lock.read().strip()
+            owner = f" (PID {pid})" if pid.isdigit() else ""
+            error = (
+                f"Another Context Tree host is already running{owner}. "
+                "Stop it, or run `uv run bridge/bridge.py doctor` for details, then connect again."
+            )
+            # Tell the extension why before exiting; otherwise Firefox only reports a disconnect.
+            with contextlib.suppress(OSError, ValueError):
+                send_native({"type": "error", "error": error})
+            raise ValueError(error) from None
+        # Record the owner so a second host and `doctor` can name it.
+        lock.truncate(0)
+        lock.write(f"{os.getpid()}\n")
+        lock.flush()
         send_native({"type": "hello", "protocol": REVIEW_PROTOCOL})
         if receive_native(sys.stdin.buffer) != {"type": "review-ready", "protocol": REVIEW_PROTOCOL}:
             raise ValueError("Update Context Tree in Firefox before connecting the review socket.")
@@ -264,6 +277,18 @@ def serve() -> None:
                 SOCKET.unlink(missing_ok=True)
 
 
+def native_manifest() -> Path:
+    return Path.home() / "Library" / "Application Support" / "Mozilla" / "NativeMessagingHosts" / f"{HOST}.json"
+
+
+def read_json_file(path: Path) -> Any:
+    """Return the parsed file, or None when it is missing, unreadable, or not JSON."""
+    try:
+        return json.loads(path.read_bytes())
+    except (OSError, ValueError):
+        return None
+
+
 def install() -> None:
     if sys.platform != "darwin":
         raise ValueError("The installer currently supports Firefox on macOS")
@@ -271,9 +296,8 @@ def install() -> None:
     installed = ROOT / "bridge.py"
     launcher = ROOT / "launch"
     interpreter = Path(sys.executable).resolve(strict=True)
-    directory = Path.home() / "Library" / "Application Support" / "Mozilla" / "NativeMessagingHosts"
-    directory.mkdir(parents=True, exist_ok=True)
-    manifest = directory / f"{HOST}.json"
+    manifest = native_manifest()
+    manifest.parent.mkdir(parents=True, exist_ok=True)
     value = {
         "name": HOST,
         "description": "Local Context Tree socket",
@@ -281,15 +305,105 @@ def install() -> None:
         "type": "stdio",
         "allowed_extensions": [EXTENSION],
     }
-    if manifest.exists() and json.loads(manifest.read_bytes()) != value:
-        raise ValueError(f"{manifest} is in use by a different host")
+    existed = manifest.exists()
+    previous = read_json_file(manifest)
+    # A manifest that starts another program belongs to someone else; keep it. One that starts
+    # our launcher is a Context Tree install, possibly for an older or local build, so replace it.
+    if isinstance(previous, dict) and previous.get("path") not in (None, str(launcher)):
+        raise ValueError(
+            f"{manifest} registers a different program ({previous['path']}). "
+            "If it is an old Context Tree install, delete the file and run install again."
+        )
     source = Path(__file__).resolve()
     if source != installed:
         shutil.copyfile(source, installed)
     launcher.write_text(f"#!/bin/sh\nexec {shlex.quote(str(interpreter))} {shlex.quote(str(installed))} host\n")
     launcher.chmod(0o700)
     manifest.write_text(json.dumps(value, indent=2) + "\n")
+    if existed and previous != value:
+        allowed = previous.get("allowed_extensions") if isinstance(previous, dict) else None
+        if isinstance(allowed, list) and allowed != [EXTENSION]:
+            print(f"Updated allowed extension: {', '.join(map(str, allowed)) or '(none)'} → {EXTENSION}")
+        else:
+            print(f"Replaced an outdated registration in {manifest}")
     print(f"Registered {manifest}")
+    print("Reload Context Tree in Firefox or click Connect local clients in its settings.")
+
+
+def running_host() -> str | None:
+    """Return the PID (or "unknown") of the host holding the socket lock, or None when none is running."""
+    lock_path = SOCKET.with_suffix(".lock")
+    try:
+        fd = os.open(lock_path, os.O_RDONLY | os.O_NOFOLLOW)
+    except FileNotFoundError:
+        return None
+    with os.fdopen(fd) as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:
+            pid = lock.read().strip()
+            return pid if pid.isdigit() else "unknown"
+        fcntl.flock(lock, fcntl.LOCK_UN)
+    return None
+
+
+def doctor() -> int:
+    """Check the native messaging setup and print one line per finding."""
+    failures = 0
+
+    def report(level: str, message: str) -> None:
+        nonlocal failures
+        failures += level == "FAIL"
+        print(f"{level:<5}{message}")
+
+    manifest = native_manifest()
+    launcher = ROOT / "launch"
+    fix = "Run `uv run bridge/bridge.py install`."
+    value = read_json_file(manifest)
+    if not manifest.exists():
+        report("FAIL", f"{manifest} is missing. {fix}")
+    elif not isinstance(value, dict):
+        report("FAIL", f"{manifest} is not valid JSON. Delete it, then {fix[0].lower()}{fix[1:]}")
+    else:
+        allowed = value.get("allowed_extensions")
+        if value.get("name") != HOST or value.get("type") != "stdio":
+            report("FAIL", f"{manifest} must have name {HOST!r} and type 'stdio'. {fix}")
+        if value.get("path") != str(launcher):
+            report("FAIL", f"{manifest} starts {value.get('path')!r}, not {launcher}. {fix}")
+        if not isinstance(allowed, list) or EXTENSION not in allowed:
+            report("FAIL", f"{manifest} allows {allowed!r}, not {EXTENSION!r}. {fix}")
+        if failures == 0:
+            report("ok", f"{manifest} allows {EXTENSION}")
+
+    if not launcher.exists():
+        report("FAIL", f"{launcher} is missing. {fix}")
+    elif not os.access(launcher, os.X_OK):
+        report("FAIL", f"{launcher} is not executable. {fix}")
+    else:
+        command = next((line for line in launcher.read_text().splitlines() if line.startswith("exec ")), "")
+        parts = shlex.split(command)[1:]
+        if len(parts) < 2:
+            report("FAIL", f"{launcher} has no exec line. {fix}")
+        else:
+            interpreter, script = Path(parts[0]), Path(parts[1])
+            if not os.access(interpreter, os.X_OK):
+                report("FAIL", f"Python {interpreter} no longer exists (was it upgraded?). {fix}")
+            elif not script.is_file():
+                report("FAIL", f"{script} is missing. {fix}")
+            else:
+                report("ok", f"{launcher} runs {script} with {interpreter}")
+                source = Path(__file__).resolve()
+                if source != script.resolve() and source.read_bytes() != script.read_bytes():
+                    report("warn", f"{script} differs from {source}. Run install to update it.")
+
+    pid = running_host()
+    if pid is None:
+        report("warn", "No host is running. Click Connect local clients in Context Tree settings.")
+    elif not SOCKET.is_socket():
+        report("FAIL", f"A host is running (PID {pid}) but {SOCKET} is missing. Stop it and connect again.")
+    else:
+        report("ok", f"Host is running (PID {pid}) and listening on {SOCKET}")
+    return EXIT_FAILURE if failures else 0
 
 
 def request_review(envelope: JSONObject) -> JSONObject:
@@ -474,6 +588,7 @@ exit status:
 
 examples:
   uv run bridge/bridge.py install
+  uv run bridge/bridge.py doctor
   uv run bridge/bridge.py pair-review
   uv run bridge/bridge.py review
   uv run bridge/bridge.py propose plan.json
@@ -490,6 +605,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     commands = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
     commands.add_parser("install", help="Register the native messaging host with Firefox (macOS)")
+    commands.add_parser("doctor", help="Check the Firefox registration, launcher, and running host")
     commands.add_parser("host")  # Started by Firefox; no help keeps it out of the listing.
     commands.add_parser("pair-review", help="Pair this client for read-only access; approve the code in Firefox")
     commands.add_parser("review", help="Print open web tabs in the approved named contexts as JSON")
@@ -511,6 +627,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.command == "install":
         install()
+    elif args.command == "doctor":
+        return doctor()
     elif args.command == "host":
         signal.signal(signal.SIGTERM, _exit_on_signal)
         serve()

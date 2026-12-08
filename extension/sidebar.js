@@ -199,6 +199,7 @@ function commitMove() {
 $("move-children-key").textContent = "Alt+D";
 $("move-search").oninput = renderMoveDestinations;
 $("move-search").onkeydown = event => {
+  if (event.isComposing) return;
   if ((event.key === "ArrowDown" || event.key === "ArrowUp") && moveMatches.length) {
     event.preventDefault();
     const delta = event.key === "ArrowDown" ? 1 : -1;
@@ -212,6 +213,7 @@ $("move-search").onkeydown = event => {
   }
 };
 $("move-dialog").onkeydown = event => {
+  if (event.isComposing) return;
   if (event.altKey && !event.ctrlKey && !event.metaKey && event.code === "KeyD") {
     event.preventDefault();
     $("move-children").checked = !$("move-children").checked;

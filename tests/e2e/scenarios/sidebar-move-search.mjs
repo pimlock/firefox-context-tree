@@ -2,6 +2,8 @@ import {createServer} from "node:http";
 
 // Sidebar → tab menu → Move to…: filter destinations by typing, keyboard only, then move.
 const LONG_NAME = "Long running research notes about distributed systems and consensus protocols";
+const DESTINATIONS = ["Project Alpha", "Trip planning", "Alpha research", LONG_NAME,
+  ...["Budget", "Garden", "Hiring", "Kitchen remodel", "Music", "Taxes"].map(name => `Errands ${name}`)];
 
 function pageServer() {
   const server = createServer((request, response) => {
@@ -22,7 +24,7 @@ export default async function sidebarMoveSearch(ctx) {
 
     const sidebar = await ctx.openExtensionPage("sidebar.html", {width: 360, height: 700});
     await sidebar.waitForSelector("#tree [role=treeitem]");
-    for (const name of ["Project Alpha", "Trip planning", "Alpha research", LONG_NAME]) {
+    for (const name of DESTINATIONS) {
       await ctx.call(sidebar, "context.import", {name, tabs: [{id: "1", parentId: null, title: `${name} home`,
         url: `${origin}/${encodeURIComponent(name)}`, active: true, pinned: false, folded: false, containerId: null}]});
     }
@@ -50,10 +52,19 @@ export default async function sidebarMoveSearch(ctx) {
     // AC1: the dialog opens with the filter focused and every destination listed.
     await openMoveFromMenu("Beta page");
     assert.match(await focused(), /id="move-search"/);
-    assert.deepEqual(await options(), ["Project Alpha", "Trip planning", "Alpha research", LONG_NAME]);
+    assert.deepEqual(await options(), DESTINATIONS);
     assert.equal(await highlighted(), "Project Alpha");
     assert.equal(await descendants(), false);
     await ctx.shot(sidebar, "move-dialog-open");
+
+    // A scrolling destination list is not a Tab stop: Tab goes from the field to the checkbox.
+    assert.equal(await sidebar.$eval("#move-context", list => list.scrollHeight > list.clientHeight), true);
+    await sidebar.keyboard.press("Tab");
+    assert.match(await focused(), /id="move-children"/);
+    await sidebar.keyboard.down("Shift");
+    await sidebar.keyboard.press("Tab");
+    await sidebar.keyboard.up("Shift");
+    assert.match(await focused(), /id="move-search"/);
 
     // AC2: typing filters with the palette's rules (any order, prefix matches first).
     await sidebar.keyboard.type("alpha");

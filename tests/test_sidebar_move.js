@@ -178,3 +178,17 @@ test("destinations show whether they are open or saved, with full names availabl
   assert.equal(open.getAttribute("title"), "Project Alpha");
   assert.equal(open.getAttribute("role"), "option");
 });
+
+test("keys that confirm an IME composition neither move the highlight nor commit the move", async () => {
+  const {run, get, key, type, highlighted, calls} = sidebar();
+  run('showMoveDialog([{id: "t1"}])');
+  type("とうきょう");
+  type("");
+  key("ArrowDown", {isComposing: true});
+  assert.equal(highlighted(), "Project Alpha");
+  assert.equal(key("Enter", {isComposing: true}).defaultPrevented, false);
+  key("Escape", {isComposing: true});
+  await settle();
+  assert.equal(get("move-dialog").open, true);
+  assert.deepEqual(calls, []);
+});

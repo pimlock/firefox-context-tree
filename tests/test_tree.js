@@ -270,7 +270,7 @@ test("restoring a closed tab focuses its window and rejects stale or window sess
   assert.match((await h.request("tab.closed.restore", {})).error, /session ID/);
 });
 
-test("naming a window validates the name and skips pages Firefox cannot reopen", async () => {
+test("naming a window validates the name and saves every tab, including pages Firefox cannot reopen", async () => {
   const h = setup({contexts: {other: {id: "other", name: "Research", tabs: [tab("r")]}}});
   const {windowId} = h.firefox.openWindow([
     {...page("a"), active: true, metadata: node("a")},
@@ -282,13 +282,41 @@ test("naming a window validates the name and skips pages Firefox cannot reopen",
   }
   const reply = (await h.request("context.bind", {windowId, name: "  Work  "})).result;
   assert.equal(reply.name, "Work");
-  assert.equal(reply.tabs, 2);
-  assert.match(reply.warning, /cannot reopen “Debugging”/);
+  assert.equal(reply.tabs, 3);
   const saved = h.firefox.storage["contexts.v1"][reply.id];
-  assert.deepEqual(links(saved.tabs), [["a", null], ["c", "a"]]);
+  assert.deepEqual(links(saved.tabs), [["a", null], ["debug", "a"], ["c", "debug"]]);
+  assert.equal(saved.tabs[1].url, "about:debugging");
   assert.equal(h.firefox.windows.get(windowId).contextId, reply.id);
   assert.equal(h.firefox.storage["contextUsage.v1"][reply.id], h.firefox.clock.now());
-  assert.match((await h.request("context.save-preview", {windowId})).result.warning, /Debugging/);
+});
+
+test("pages Firefox cannot reopen come back as placeholders that keep their place, URL and title", async () => {
+  const local = "file:///Users/me/notes & plans #1.pdf";
+  const h = setup({contexts: {work: {id: "work", name: "Work", tabs: [
+    tab("a", null, {active: true}),
+    tab("settings", "a", {url: "about:preferences", title: "Settings"}),
+    tab("file", "settings", {url: local, title: "notes & plans #1.pdf", pinned: true}),
+  ]}}});
+  const opened = await h.request("context.open", {contextId: "work"});
+  assert.equal(opened.ok, true, opened.error);
+  const {windowId} = opened.result;
+  const native = h.firefox.windowTabs(windowId);
+  assert.ok(native.slice(1).every(item => item.url.startsWith("moz-extension://test/placeholder.html#")),
+    "Firefox gets an extension page instead of the refused URL");
+  assert.equal(native[2].pinned, true);
+  const rows = await tree(h, windowId);
+  assert.deepEqual(rows.map(row => [row.id, row.parentId, row.url]), [
+    ["a", null, "https://example.com/a"],
+    ["settings", "a", "about:preferences"],
+    ["file", "settings", local],
+  ]);
+  assert.deepEqual(rows.slice(1).map(row => row.title), ["Settings", "notes & plans #1.pdf"]);
+
+  const parked = await h.request("context.park", {windowId});
+  assert.equal(parked.ok, true, parked.error);
+  assert.equal(h.firefox.windows.has(windowId), false, "the whole window closes; nothing is left behind");
+  assert.deepEqual(h.firefox.storage["contexts.v1"].work.tabs.map(row => [row.id, row.url]),
+    [["a", "https://example.com/a"], ["settings", "about:preferences"], ["file", local]]);
 });
 
 test("renaming a context keeps its tabs, validates the name, and works while it is closed", async () => {

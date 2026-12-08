@@ -111,7 +111,7 @@ for (const live of [["source"], ["destination"], ["source", "destination"]]) {
 }
 
 for (const live of [["source"], ["source", "destination"]]) {
-  test(`moving a web tab leaves debugging tabs open with live contexts ${live.join(", ")}`, async () => {
+  test(`moving a web tab leaves debugging tabs open and saved with live contexts ${live.join(", ")}`, async () => {
     const h = harness({live, sourceTabs: [
       tab("debug", null, {url: "about:debugging#/runtime/this-firefox", active: true}),
       tab("parent", "debug", {note: "Keep me"}),
@@ -129,25 +129,26 @@ for (const live of [["source"], ["source", "destination"]]) {
     assert.equal(h.tabs.get(debug.id).active, true);
     const child = [...h.tabs.values()].find(tab => tab.metadata?.id === "child");
     assert.equal(child.metadata.parentId, "debug");
-    assert.deepEqual(h.storage["contexts.v1"].source.tabs.map(tab => [tab.id, tab.parentId, tab.active]), [["child", null, true]]);
+    assert.deepEqual(h.storage["contexts.v1"].source.tabs.map(tab => [tab.id, tab.parentId, tab.active]),
+      [["debug", null, true], ["child", "debug", false]]);
     assert.deepEqual(h.storage["contexts.v1"].destination.tabs.map(tab => tab.id), ["docs", "parent"]);
   });
 }
 
-test("moving the last web tab keeps an empty saved source when only debugging remains", async () => {
+test("moving the last web tab keeps the remaining debugging tab saved in the source", async () => {
   const h = harness({live: ["source"], sourceTabs: [
     tab("debug", null, {url: "about:debugging", active: true}), tab("parent"),
   ]});
   const sourceWindow = [...h.windows.values()].find(win => win.contextId === "source");
   await vm.runInContext(`moveTabs({windowId: ${sourceWindow.id}, contextId: "destination", tabIds: ["parent"]})`, h.sandbox);
-  assert.deepEqual(h.storage["contexts.v1"].source.tabs, []);
+  assert.deepEqual(h.storage["contexts.v1"].source.tabs.map(tab => [tab.id, tab.url]), [["debug", "about:debugging"]]);
   assert.equal(h.storage["contexts.v1"].source.name, "Hosting and previews");
   const remaining = [...h.tabs.values()].filter(tab => tab.windowId === sourceWindow.id);
   assert.equal(remaining.length, 1);
   assert.equal(remaining[0].url, "about:debugging");
 });
 
-test("moving into a live context skips its debugging page in the saved snapshot", async () => {
+test("moving into a live context saves its debugging page in the snapshot", async () => {
   const h = harness({live: ["source", "destination"], destinationTabs: [
     tab("debug", null, {url: "about:debugging", active: true}), tab("docs", "debug"),
   ]});
@@ -158,20 +159,18 @@ test("moving into a live context skips its debugging page in the saved snapshot"
   assert.equal(h.tabs.get(debug.id).windowId, result.windowId);
   assert.equal(h.tabs.get(debug.id).active, true);
   assert.deepEqual(h.storage["contexts.v1"].destination.tabs.map(tab => [tab.id, tab.parentId]),
-    [["docs", null], ["parent", null], ["child", "parent"]]);
-  const docs = [...h.tabs.values()].find(tab => tab.metadata?.id === "docs");
-  assert.equal(docs.metadata.parentId, "debug");
+    [["debug", null], ["docs", "debug"], ["parent", null], ["child", "parent"]]);
 });
 
-test("selecting a debugging tab still rejects the move before opening a destination", async () => {
-  const h = harness({live: ["source"], sourceTabs: [tab("debug", null, {url: "about:debugging"})]});
+test("a debugging tab moves live into a parked destination and is saved there", async () => {
+  const h = harness({live: ["source"], sourceTabs: [tab("keep", null, {active: true}), tab("debug", null, {url: "about:debugging"})]});
   const sourceWindow = [...h.windows.values()][0];
-  const before = structuredClone(h.storage["contexts.v1"]);
-  await assert.rejects(vm.runInContext(`moveTabs({windowId: ${sourceWindow.id}, contextId: "destination", tabIds: ["debug"]})`, h.sandbox),
-    /Firefox cannot reopen/);
-  assert.equal(h.windows.size, 1);
-  assert.equal(h.tabs.size, 1);
-  assert.deepEqual(h.storage["contexts.v1"], before);
+  const debug = [...h.tabs.values()].find(tab => tab.metadata?.id === "debug");
+  const result = await vm.runInContext(`moveTabs({windowId: ${sourceWindow.id}, contextId: "destination", tabIds: ["debug"]})`, h.sandbox);
+  assert.equal(result.moved, 1);
+  assert.equal(h.tabs.get(debug.id).windowId, result.windowId, "the same Firefox tab moves; nothing is reopened");
+  assert.equal(h.tabs.get(debug.id).url, "about:debugging");
+  assert.ok(h.storage["contexts.v1"].destination.tabs.some(tab => tab.id === "debug" && tab.url === "about:debugging"));
 });
 
 test("moving live tabs into an empty parked destination preserves tabs and removes temporary placeholders", async () => {
@@ -925,13 +924,19 @@ test("read-only titles never repeat the stripped query string or fragment", asyn
   assert.doesNotMatch(JSON.stringify(reply), /SECRET|caf/);
 });
 
-test("unpaired action proposals cannot read titles of unsupported tabs from error messages", async () => {
-  const h = harness({sourceTabs: [tab("parent"), tab("local", null, {url: "file:///Users/me/salary-2025.pdf", title: "salary-2025.pdf"})]});
-  const reply = await h.request("action.prepare", {digest, operations: [{type: "close", context: "source", all: true}]});
-  assert.equal(reply.ok, false);
-  assert.match(reply.error, /"source" contains pages Firefox cannot reopen/);
-  assert.doesNotMatch(reply.error, /salary|Hosting/);
-  assert.equal(h.storage["actionAccess.v1"], undefined);
+test("an unrelated local file tab no longer blocks a move, and unpaired clients never see it", async () => {
+  const h = harness({sourceTabs: [tab("parent", null, {active: true}), tab("child", "parent"),
+    tab("local", null, {url: "file:///Users/me/salary-2025.pdf", title: "salary-2025.pdf"})]});
+  const reply = await h.request("action.prepare", {digest, operations: [
+    {type: "move", source: "source", destination: "destination", tabIds: ["parent"], includeDescendants: true}]});
+  assert.equal(reply.ok, true, reply.error);
+  assert.doesNotMatch(JSON.stringify(reply), /salary|file:/);
+  const id = reply.result.id;
+  assert.equal((await h.settings("approve", {id})).ok, true);
+  const executed = await h.execute(id);
+  assert.equal(executed.result?.state, "succeeded", executed.error);
+  assert.deepEqual(h.storage["contexts.v1"].source.tabs.map(tab => [tab.id, tab.url]),
+    [["local", "file:///Users/me/salary-2025.pdf"]]);
 });
 
 test("closing a live parent attaches its children to the nearest surviving ancestor", async () => {

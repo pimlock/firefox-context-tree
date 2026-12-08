@@ -1598,47 +1598,11 @@
   "error_windowNotFound": {
     "message": "Window not found."
   },
-  "error_unsupportedPages": {
-    "message": "Move or close $NAMES$ before saving. Firefox cannot reopen these pages from Context Tree.",
-    "placeholders": {
-      "names": {
-        "content": "$1"
-      }
-    }
-  },
-  "error_unsupportedPagesMore_one": {
-    "message": "Move or close $NAMES$, and $COUNT$ more before saving. Firefox cannot reopen these pages from Context Tree.",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      },
-      "names": {
-        "content": "$2"
-      }
-    }
-  },
-  "error_unsupportedPagesMore_other": {
-    "message": "Move or close $NAMES$, and $COUNT$ more before saving. Firefox cannot reopen these pages from Context Tree.",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      },
-      "names": {
-        "content": "$2"
-      }
-    }
-  },
   "error_tabsChangedWhileSaving": {
     "message": "Tabs changed while saving. Both windows are still available. Try again."
   },
-  "error_tabsStayedOpen": {
-    "message": "Context saved, but some tabs stayed open. Check the source window."
-  },
   "error_unnamedWindow": {
     "message": "Name this window before saving or switching it."
-  },
-  "error_savedUnsupportedPage": {
-    "message": "The saved context contains an unsupported page."
   },
   "error_nameLength": {
     "message": "Use a name between 1 and 80 characters."
@@ -1730,39 +1694,6 @@
         "content": "$1"
       },
       "error": {
-        "content": "$2"
-      }
-    }
-  },
-  "error_saveSkippedAll": {
-    "message": "No tabs to save. Firefox cannot reopen any page in this window. The tabs stay open."
-  },
-  "error_saveSkipped": {
-    "message": "Firefox cannot reopen $NAMES$. These tabs stay open and are skipped when saving.",
-    "placeholders": {
-      "names": {
-        "content": "$1"
-      }
-    }
-  },
-  "error_saveSkippedMore_one": {
-    "message": "Firefox cannot reopen $NAMES$ and $COUNT$ more. These tabs stay open and are skipped when saving.",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      },
-      "names": {
-        "content": "$2"
-      }
-    }
-  },
-  "error_saveSkippedMore_other": {
-    "message": "Firefox cannot reopen $NAMES$ and $COUNT$ more. These tabs stay open and are skipped when saving.",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      },
-      "names": {
         "content": "$2"
       }
     }
@@ -1864,14 +1795,6 @@
   },
   "error_contextAmbiguous": {
     "message": "Context not found or ambiguous. Use its exact name or ID."
-  },
-  "error_actionUnsupportedPages": {
-    "message": "\"$CONTEXT$\" contains pages Firefox cannot reopen from Context Tree. Move or close them in Firefox first.",
-    "placeholders": {
-      "context": {
-        "content": "$1"
-      }
-    }
   },
   "error_actionType": {
     "message": "Unsupported action type."
@@ -1997,8 +1920,11 @@
   "error_importTabIds": {
     "message": "Tab IDs must be unique."
   },
-  "error_importUnsupportedPage": {
-    "message": "An imported tab has an unsupported page."
+  "error_importTitle": {
+    "message": "Each imported tab needs a title."
+  },
+  "error_importUrl": {
+    "message": "An imported tab needs a URL."
   },
   "error_importLabel": {
     "message": "Invalid tab label."
@@ -2631,5 +2557,17 @@
   },
   "error_reviewTabNotOpen": {
     "message": "This tab is no longer open."
+  },
+  "placeholderDefaultTitle": {
+    "message": "Saved page"
+  },
+  "placeholderExplanation": {
+    "message": "Firefox doesn't let extensions reopen this page. Context Tree kept its place in the tree. Copy the URL and paste it into the address bar to open it."
+  },
+  "placeholderCopy": {
+    "message": "Copy URL"
+  },
+  "placeholderCopied": {
+    "message": "URL copied. Paste it into the address bar and press Enter."
   }
 }

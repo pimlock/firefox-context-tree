@@ -141,15 +141,6 @@ button:disabled { opacity: .5; cursor: default; }
 #clear-filter[hidden] { display: none; }
 #clear-filter:hover { color: var(--fg); background: var(--surface); }
 #clear-filter svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
-#save-warning {
-  margin: 6px 0 0;
-  padding: 5px 7px;
-  border-inline-start: 2px solid var(--warning-line);
-  border-radius: 4px;
-  background: var(--bg);
-  overflow-wrap: anywhere;
-}
-#save-warning:empty { display: none; }
 
 ul { margin: 0; padding: 0; list-style: none; }
 #tree li { position: relative; padding-block-start: var(--row-gap); }

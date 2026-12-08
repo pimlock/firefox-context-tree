@@ -33,8 +33,11 @@ To save and park the current **Open context** while opening another **Context** 
 _Avoid_: Replace (UI says "Save & replace")
 
 **Unsupported page**:
-A tab whose URL Firefox cannot reopen from an extension, so it is skipped when saving and stays open.
+A tab whose URL Firefox cannot reopen from an extension, such as `about:preferences` or a `file://` URL. It is saved like any other tab and reopens as a **Placeholder page**.
 _Avoid_: Privileged tab, blocked tab
+
+**Placeholder page**:
+The Context Tree page (`placeholder.html`) that stands in for a reopened **Unsupported page**. It keeps the tab's place in the **Tab tree** and carries the original URL and title in its fragment, which the tab tree reports as the tab's URL and title.
 
 ## Tab trees
 

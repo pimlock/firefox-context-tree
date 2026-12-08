@@ -28,6 +28,13 @@ function tab(id, parentId = null, extra = {}) {
     label: null, openedAt: null, lastUsedAt: null, pinned: false, cookieStoreId: "firefox-default", ...extra};
 }
 
+// Firefox refuses these URLs in tabs.create and windows.create for every extension.
+function assertOpenable(url) {
+  if (url !== undefined && /^(about:(?!blank$|newtab$)|file:|data:|javascript:|chrome:|view-source:)/.test(url)) {
+    throw new Error(`Illegal URL: ${url}`);
+  }
+}
+
 class FakeEvent {
   constructor() { this.listeners = []; }
   addListener(listener) { this.listeners.push(listener); }
@@ -143,6 +150,7 @@ function createFirefox({contexts = {}, live = [], storage: seed = {}, clock = cr
       },
       getLastFocused: async () => clone([...windows.values()].find(win => win.focused) ?? [...windows.values()].at(-1)),
       create: async (options = {}) => {
+        assertOpenable(options.url);
         const win = {id: ++sequence, incognito: false, type: "normal", focused: options.focused ?? false, values: {}};
         windows.set(win.id, win);
         insert(win.id, {url: options.url ?? "about:blank", active: true});
@@ -169,7 +177,10 @@ function createFirefox({contexts = {}, live = [], storage: seed = {}, clock = cr
         if (!tabs.has(id)) throw new Error(`Invalid tab ID: ${id}`);
         return clone(tabs.get(id));
       },
-      create: async options => insert(options.windowId, options),
+      create: async options => {
+        assertOpenable(options.url);
+        return insert(options.windowId, options);
+      },
       duplicate: async (id, {active = true} = {}) => {
         const source = tabs.get(id);
         if (!source) throw new Error(`Invalid tab ID: ${id}`);
@@ -261,7 +272,7 @@ function createFirefox({contexts = {}, live = [], storage: seed = {}, clock = cr
 
 // Loads the background scripts listed in manifest.json into a fresh VM context.
 function loadBackground(firefox, {files = backgroundScripts(), globals = {}} = {}) {
-  const sandbox = vm.createContext({browser: firefox.browser, crypto: webcrypto, TextEncoder, TextDecoder, URL,
+  const sandbox = vm.createContext({browser: firefox.browser, crypto: webcrypto, TextEncoder, TextDecoder, URL, URLSearchParams,
     structuredClone, console, Date: firefox.clock.Date, Intl, setTimeout, clearTimeout, ...globals});
   for (const file of files) vm.runInContext(source(file), sandbox, {filename: file});
   const run = code => vm.runInContext(code, sandbox);

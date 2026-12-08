@@ -25,11 +25,9 @@ async function moveTabs({windowId, contextId, tabIds, includeDescendants = false
   const tree = await windowTree(windowId);
   invariant(tabIds.every(id => tree.some(tab => tab.id === id)), "moveTabMissing");
   const {transferred, remaining} = partitionTree(tree, tabIds, includeDescendants === true);
-  ensureReopenable(transferred);
 
   const liveDestination = windows.find(win => win.contextId === destination.id);
   const destinationTabs = liveDestination ? await windowTree(liveDestination.id) : destination.tabs;
-  if (!liveDestination) ensureReopenable(destinationTabs);
   const destinationIds = new Set(destinationTabs.map(tab => tab.id));
   invariant(!transferred.some(tab => destinationIds.has(tab.id)),
     "moveDuplicateTab");

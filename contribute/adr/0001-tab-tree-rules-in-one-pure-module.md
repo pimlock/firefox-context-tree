@@ -6,7 +6,7 @@ Proposed – awaiting user review
 
 ## Context
 
-A **Tab tree** loses nodes in several flows: closing tabs, moving tabs to another **Context**, saving a window that contains **Unsupported pages**, recording a **Branch undo**, and building the read-only export for a **Review grant**. In every case the product rule is the same: children of a removed node attach to their **Nearest surviving ancestor** (README: "Closing a parent preserves unselected children and attaches them to the nearest surviving ancestor").
+A **Tab tree** loses nodes in several flows: closing tabs, moving tabs to another **Context**, recording a **Branch undo**, and building the read-only export for a **Review grant**. In every case the product rule is the same: children of a removed node attach to their **Nearest surviving ancestor** (README: "Closing a parent preserves unselected children and attaches them to the nearest surviving ancestor").
 
 Before this change the rule was implemented five times, each with its own parent-walk loop (`partitionTree` in `move.js`, `closeTabs` in `background.js`, `saveBranchUndo` in `undo.js`, `reviewTabs` in `review-access.js`), and branch expansion ("this tab plus its descendants") twice. The pure function `partitionTree` was only tested through the action harness, so a fix in one copy did not reach the others.
 

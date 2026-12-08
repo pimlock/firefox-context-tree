@@ -43,7 +43,7 @@ test("an imported context is saved parked with fresh IDs and its tree, selection
 const invalid = {
   "no tabs": [[], [], /at least one tab/],
   "duplicate tab IDs": [[row("a", null, {active: true}), row("a")], [], /Tab IDs must be unique/],
-  "an unsupported page": [[row("a", null, {active: true, url: "file:///etc/passwd"})], [], /unsupported page/],
+  "a tab without a URL": [[row("a", null, {active: true, url: null})], [], /needs a URL/],
   "a missing parent": [[row("a", "ghost", {active: true})], [], /missing parent/],
   "a parent cycle": [[row("a", "b", {active: true}), row("b", "a")], [], /cycle/],
   "pinned after unpinned": [[row("a", null, {active: true}), row("b", null, {pinned: true})], [], /Pinned tabs must precede/],
@@ -54,6 +54,15 @@ const invalid = {
   "duplicate container IDs": [[row("a", null, {active: true})], [container("c"), container("c")], /Container IDs must be unique/],
   "an incomplete container": [[row("a", null, {active: true})], [{id: "c", name: "Work", color: "", icon: "x"}], /needs a name, color, and icon/],
 };
+test("import keeps pages Firefox cannot reopen so they come back as placeholders", async () => {
+  const h = setup();
+  const reply = await h.request("context.import", {name: "Local", containers: [],
+    tabs: [row("a", null, {active: true}), row("f", "a", {url: "file:///Users/me/report.pdf"})]});
+  assert.equal(reply.ok, true, reply.error);
+  const saved = h.firefox.storage["contexts.v1"][reply.result.id];
+  assert.deepEqual(saved.tabs.map(t => t.url), ["https://example.com/a", "file:///Users/me/report.pdf"]);
+});
+
 for (const [label, [tabs, containers, error]] of Object.entries(invalid)) {
   test(`import rejects ${label} without saving anything`, async () => {
     const h = setup({existing: {id: "existing", name: "Existing", tabs: [tab("e")]}});

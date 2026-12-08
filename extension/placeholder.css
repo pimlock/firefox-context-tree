@@ -1,0 +1,26 @@
+body.placeholder-page {
+  display: block;
+  height: auto;
+  min-height: 100vh;
+}
+.placeholder-page main {
+  max-width: 40rem;
+  margin: 12vh auto 0;
+  padding: 24px;
+  font-size: 15px;
+  overflow: visible;
+}
+.placeholder-page h1 { font-size: 1.6rem; margin: 0 0 8px; overflow-wrap: anywhere; }
+.placeholder-url code {
+  display: block;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.placeholder-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.placeholder-actions .primary { background: var(--brand); color: var(--brand-fg); border-color: var(--brand); }
+.placeholder-actions .primary:hover { background: var(--brand); filter: brightness(1.08); }
+.placeholder-status { color: var(--muted); min-height: 1.4em; }

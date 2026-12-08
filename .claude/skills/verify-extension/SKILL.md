@@ -51,6 +51,7 @@ A scenario is an ES module whose default export receives `ctx` (see `tests/e2e/f
 | `refocus(page)` | Re-focuses this tab and window after an action focused another window. |
 | `colorScheme(page, "light")` | Forces the light or dark theme. |
 | `log(step, data)` | Records a step in `report.json` — use it for focus traces and before/after values. |
+| `outDir` | The run's output directory, for extra files (traces, JSON dumps). Don't invent env vars for it. |
 | `settle(ms)` | Short wait after an action that animates or re-renders. |
 | `consoleErrors` | Collected `console.error` and uncaught errors from every page. |
 | `assert` | `node:assert/strict`. Throw to fail. |

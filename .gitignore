@@ -9,3 +9,6 @@ dist/
 docs/node_modules/
 docs/dist/
 docs/.astro/
+tests/e2e/node_modules/
+tests/e2e/artifacts/
+.claude/worktrees/

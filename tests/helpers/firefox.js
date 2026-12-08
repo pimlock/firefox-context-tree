@@ -9,6 +9,7 @@ const {readFileSync} = require("node:fs");
 const {webcrypto} = require("node:crypto");
 const {join} = require("node:path");
 const vm = require("node:vm");
+const {fakeI18n, loadI18n} = require("./i18n");
 
 const EXTENSION = join(__dirname, "..", "..", "extension");
 const clone = value => value === undefined ? undefined : structuredClone(value);
@@ -240,6 +241,7 @@ function createFirefox({contexts = {}, live = [], storage: seed = {}, clock = cr
     },
     commands: {getAll: async () => [], ...events.commands},
     browserAction: {openPopup: async () => {}},
+    i18n: fakeI18n(),
   };
 
   for (const contextId of live) {
@@ -290,9 +292,9 @@ function loadBackground(firefox, {files = backgroundScripts(), globals = {}} = {
   };
 }
 
-// Loads a page script into a sandbox with only the given globals.
+// Loads a page script into a sandbox with only the given globals, after i18n.js as in every page.
 function loadScript(files, globals = {}) {
-  const sandbox = vm.createContext({console, URL, structuredClone, Intl, ...globals});
+  const sandbox = loadI18n(vm.createContext({console, URL, structuredClone, Intl, ...globals}));
   for (const file of [files].flat()) vm.runInContext(source(file), sandbox, {filename: file});
   return {sandbox, run: code => vm.runInContext(code, sandbox)};
 }

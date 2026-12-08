@@ -3,19 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Saved page</title>
+  <title></title>
   <link rel="icon" href="contexts.svg">
   <link rel="stylesheet" href="sidebar.css">
   <link rel="stylesheet" href="placeholder.css">
+  <script src="i18n.js" defer></script>
   <script src="placeholder.js" defer></script>
 </head>
 <body class="placeholder-page">
   <main>
-    <h1 id="placeholder-title">Saved page</h1>
+    <h1 id="placeholder-title"></h1>
     <p class="placeholder-url"><code id="placeholder-url"></code></p>
-    <p>Firefox doesn't let extensions reopen this page. Context Tree kept its place in the tree. Copy the URL and paste it into the address bar to open it.</p>
+    <p data-i18n="placeholderExplanation"></p>
     <div class="placeholder-actions">
-      <button id="placeholder-copy" type="button" class="primary">Copy URL</button>
+      <button id="placeholder-copy" type="button" class="primary" data-i18n="placeholderCopy"></button>
     </div>
     <p id="placeholder-status" class="placeholder-status" role="status"></p>
   </main>

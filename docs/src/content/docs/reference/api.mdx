@@ -57,7 +57,7 @@ Batches authorized during an active 5-minute window may include `approvalWindow:
 
 ## Internal Firefox API
 
-These methods are available only to Context Tree's own Firefox pages (sidebar, palette, settings).
+These methods are available only to Context Tree's own Firefox pages (sidebar, palette, settings). A failed call returns `{ok: false, error, code, params}`: `error` is the English message, and `code` and `params` identify it for translation (see `extension/errors.js`). The local socket returns only `error`.
 
 | Method | Parameters |
 | --- | --- |
@@ -67,7 +67,6 @@ These methods are available only to Context Tree's own Firefox pages (sidebar, p
 | `context.bind` | `windowId`, `name` |
 | `context.rename` | `contextId`, `name` — renames an open or saved context without changing its tabs |
 | `context.save`, `tree.get` | `windowId` |
-| `context.save-preview` | `windowId` — returns a warning if saving would skip tabs |
 | `context.delete` | `contextId`, `expectedTabs` (saved tab count; context must be closed) |
 | `context.park` | `windowId`, optional `name` |
 | `context.open` | `contextId` |

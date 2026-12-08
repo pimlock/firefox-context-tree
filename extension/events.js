@@ -11,46 +11,53 @@ function eventText(tag, text, className) {
 }
 
 function eventOperation(operation) {
-  const tabs = `${operation.tabs} ${operation.tabs === 1 ? "tab" : "tabs"}`;
-  if (operation.type === "move") return `Move ${tabs} from "${operation.context}" to "${operation.destination}"`;
-  if (operation.type === "close") return `Close ${tabs} in "${operation.context}"`;
-  if (operation.type === "note") return `Edit a tab note in "${operation.context}"`;
-  if (operation.type === "reparent") return `Change a tab's parent in "${operation.context}"`;
-  return "Action details unavailable";
+  if (operation.type === "move") return tp("eventsMove", operation.tabs, [operation.context, operation.destination]);
+  if (operation.type === "close") return tp("eventsClose", operation.tabs, operation.context);
+  if (operation.type === "note") return t("eventsNote", operation.context);
+  if (operation.type === "reparent") return t("eventsReparent", operation.context);
+  return t("eventsUnavailable");
 }
 
 function eventDescription(entry) {
   const operations = entry.operations ?? [];
-  if (!operations.length) return "Earlier action request";
+  if (!operations.length) return t("eventsEarlierRequest");
   if (operations.length === 1) return eventOperation(operations[0]);
-  if (operations.every(operation => operation.type === "note")) return `${operations.length} tab note edits`;
-  if (operations.every(operation => operation.type === "reparent")) return `${operations.length} tab parent changes`;
-  return `${eventOperation(operations[0])} + ${operations.length - 1} more ${operations.length === 2 ? "operation" : "operations"}`;
+  if (operations.every(operation => operation.type === "note")) return tp("eventsNoteEdits", operations.length);
+  if (operations.every(operation => operation.type === "reparent")) return tp("eventsParentChanges", operations.length);
+  return tp("eventsMoreOperations", operations.length - 1, eventOperation(operations[0]));
 }
 
 function eventApproval(entry) {
   if (entry.approvalMode === "window") return entry.approvalScope === "all-clients"
-    ? "Five-minute automatic approval for all local clients"
-    : "Five-minute automatic approval for an authorized client";
-  if (entry.approvalMode === "unrestricted") return "Automatic approval, prompts disabled";
-  return entry.approvedAt ? "Approved once in Firefox" : "Approval method unavailable for this older request";
+    ? t("eventsApprovalWindowAll") : t("eventsApprovalWindowClient");
+  if (entry.approvalMode === "unrestricted") return t("eventsApprovalUnrestricted");
+  return entry.approvedAt ? t("eventsApprovalOnce") : t("eventsApprovalUnknown");
+}
+
+// Translates a stored failure when the background recorded its code (see errors.js).
+function eventError(entry) {
+  if (!entry.errorCode) return entry.error;
+  const message = codedMessage(entry.errorCode, entry.errorParams, "");
+  if (!message) return entry.error;
+  return entry.state === "failed" ? `${message} ${codedMessage("stepMayBePartial")}` : message;
 }
 
 async function renderEvents() {
   const revision = ++eventsRevision;
   const reply = await browser.runtime.sendMessage({actionSettings: "history"});
   if (revision !== eventsRevision) return;
-  if (!reply.ok) throw new Error(reply.error);
+  if (!reply.ok) throw new Error(replyError(reply));
   const entries = reply.result;
   clearTimeout(eventsExpiry);
   const expanded = new Map([...document.getElementById("events-list").children].map(row => [row.id, row.open]));
   const labels = {
-    approved: "Approved, awaiting execution", running: "Executing", succeeded: "Succeeded",
-    failed: "Failed", interrupted: "Interrupted", expired: "Approval expired", rejected: "Approval revoked",
+    approved: t("eventsStateApproved"), running: t("eventsStateRunning"), succeeded: t("eventsStateSucceeded"),
+    failed: t("eventsStateFailed"), interrupted: t("eventsStateInterrupted"), expired: t("eventsStateExpired"),
+    rejected: t("eventsStateRejected"),
   };
   const resultClasses = {succeeded: "event-success", failed: "event-failure", interrupted: "event-failure",
     approved: "event-waiting", running: "event-running"};
-  document.getElementById("events-count").textContent = String(entries.length);
+  document.getElementById("events-count").textContent = formatNumber(entries.length);
   document.getElementById("events-list").replaceChildren(...entries.map(entry => {
     const row = document.createElement("details");
     row.className = "event";
@@ -61,36 +68,41 @@ async function renderEvents() {
     const topline = eventText("span", "", "event-topline");
     topline.append(eventText("span", labels[entry.state] ?? entry.state, `event-result ${resultClasses[entry.state] ?? ""}`));
     if (date) {
-      const time = eventText("time", new Date(date).toLocaleString([], {dateStyle: "medium", timeStyle: "short"}));
+      const time = eventText("time", formatDate(new Date(date)));
+      time.title = formatRelativeTime(new Date(date).getTime());
       time.dateTime = date;
       topline.append(time);
     }
     summary.append(topline, eventText("span", eventDescription(entry), "event-title"),
-      eventText("span", `${entry.completed} of ${entry.total} ${entry.total === 1 ? "step" : "steps"} verified complete.`, "event-progress"));
+      eventText("span", tp("eventsProgress", entry.total, formatNumber(entry.completed)), "event-progress"));
     row.append(summary);
     const body = eventText("div", "", "event-body");
-    if (entry.error) body.append(eventText("p", entry.error, "event-error"));
-    if (entry.warning) body.append(eventText("p", entry.warning, "event-error event-warning"));
-    body.append(eventText("h3", "Requested changes"));
+    if (entry.error) body.append(eventText("p", eventError(entry), "event-error"));
+    if (entry.warning) {
+      const warning = entry.state === "running" ? codedMessage("executionStarted", [], entry.warning) : entry.warning;
+      body.append(eventText("p", warning, "event-error event-warning"));
+    }
+    body.append(eventText("h3", t("eventsRequestedChanges")));
     const operations = eventText("ol", "", "event-operations");
     for (const operation of entry.operations ?? []) operations.append(eventText("li", eventOperation(operation)));
     if (operations.children.length) body.append(operations);
-    else body.append(eventText("p", "Operation details were not retained for this older request."));
+    else body.append(eventText("p", t("eventsNoDetails")));
     const metadata = eventText("dl", "", "event-metadata");
     const field = (label, value) => {
       const group = document.createElement("div");
       group.append(eventText("dt", label), eventText("dd", value));
       metadata.append(group);
     };
-    field("Approval method", eventApproval(entry));
-    if (entry.approvedAt) field("Approved", new Date(entry.approvedAt).toLocaleString());
-    if (entry.startedAt) field("Execution started", new Date(entry.startedAt).toLocaleString());
-    if (entry.finishedAt) field("Execution finished", new Date(entry.finishedAt).toLocaleString());
-    body.append(metadata, eventText("p", `Request: ${entry.id}`, "event-id"));
+    const fullDate = value => formatDate(new Date(value), {dateStyle: "medium", timeStyle: "medium"});
+    field(t("eventsApprovalMethod"), eventApproval(entry));
+    if (entry.approvedAt) field(t("eventsApproved"), fullDate(entry.approvedAt));
+    if (entry.startedAt) field(t("eventsStarted"), fullDate(entry.startedAt));
+    if (entry.finishedAt) field(t("eventsFinished"), fullDate(entry.finishedAt));
+    body.append(metadata, eventText("p", t("eventsRequestId", entry.id), "event-id"));
     row.append(body);
     return row;
   }));
-  document.getElementById("events-status").textContent = entries.length ? "" : "No approved actions recorded.";
+  document.getElementById("events-status").textContent = entries.length ? "" : t("eventsEmpty");
   const expiries = entries.filter(entry => entry.state === "approved").map(entry => entry.expiresAt);
   if (expiries.length) eventsExpiry = setTimeout(refreshEvents, Math.max(0, Math.min(...expiries) - Date.now()));
 }

@@ -1,0 +1,82 @@
+"use strict";
+
+// Translation helpers for Context Tree's pages. A classic script with no build
+// step (ADR 0003): load it first in every page. Messages live in
+// _locales/<lang>/messages.json and are read with browser.i18n.getMessage.
+//
+// Markup: data-i18n fills the text, and data-i18n-title, data-i18n-aria-label
+// and data-i18n-placeholder fill those attributes.
+// Script: t(key, subs) returns a message, tp(key, count, subs) picks the plural
+// form, and the format helpers use the browser's UI language.
+
+// Dates and numbers follow the browser's language. Text and plural rules follow the translation
+// Firefox picked, which falls back to English when the browser's language has no translation.
+const uiLanguage = browser.i18n.getUILanguage();
+const messageLanguage = browser.i18n.getMessage("localeCode") || uiLanguage;
+const i18nPluralRules = new Intl.PluralRules(messageLanguage);
+const i18nNumberFormat = new Intl.NumberFormat(uiLanguage);
+const I18N_ATTRIBUTES = {"data-i18n-title": "title", "data-i18n-aria-label": "aria-label", "data-i18n-placeholder": "placeholder"};
+
+function messageSubstitutions(subs) {
+  return (Array.isArray(subs) ? subs : [subs]).map(value => value ?? "").map(String);
+}
+
+// Returns the message for `key`, or the key itself so a missing message is visible.
+function t(key, subs = []) {
+  return browser.i18n.getMessage(key, messageSubstitutions(subs)) || key;
+}
+
+// Plural messages have one key per CLDR category: key_one, key_few, key_many, key_other …
+// The formatted count is $1; `subs` follow as $2, $3 ….
+function tp(key, count, subs = []) {
+  const values = [i18nNumberFormat.format(count), ...messageSubstitutions(subs)];
+  return browser.i18n.getMessage(`${key}_${i18nPluralRules.select(count)}`, values) ||
+    browser.i18n.getMessage(`${key}_other`, values) || key;
+}
+
+// Translates a background error or warning code (see errors.js). Plural codes take the count as $1.
+// Falls back to the English text the background sent.
+function codedMessage(code, params = [], fallback = "") {
+  if (typeof code !== "string" || !/^\w+$/.test(code)) return fallback;
+  const key = `error_${code}`;
+  const values = messageSubstitutions(params);
+  if (browser.i18n.getMessage(`${key}_other`, values)) return tp(key, Number(values[0]), values.slice(1));
+  return browser.i18n.getMessage(key, values) || fallback;
+}
+
+// The message for a failed reply: {ok: false, error, code?, params?}.
+function replyError(reply) {
+  return codedMessage(reply?.code, reply?.params, reply?.error ?? "");
+}
+
+function formatNumber(value) {
+  return i18nNumberFormat.format(value);
+}
+
+function formatDate(value, options = {dateStyle: "medium", timeStyle: "short"}) {
+  return new Intl.DateTimeFormat(uiLanguage, options).format(value);
+}
+
+const i18nRelativeTime = new Intl.RelativeTimeFormat(uiLanguage, {numeric: "auto"});
+
+// "5 minutes ago", "yesterday" … in the UI language.
+function formatRelativeTime(time, now = Date.now()) {
+  const minutes = Math.round((time - now) / 60000);
+  if (Math.abs(minutes) < 60) return i18nRelativeTime.format(minutes, "minute");
+  const hours = Math.round(minutes / 60);
+  if (Math.abs(hours) < 24) return i18nRelativeTime.format(hours, "hour");
+  return i18nRelativeTime.format(Math.round(hours / 24), "day");
+}
+
+function localizePage(root = document) {
+  for (const element of root.querySelectorAll("[data-i18n]")) element.textContent = t(element.dataset.i18n);
+  for (const [data, attribute] of Object.entries(I18N_ATTRIBUTES)) {
+    for (const element of root.querySelectorAll(`[${data}]`)) element.setAttribute(attribute, t(element.getAttribute(data)));
+  }
+}
+
+if (typeof document !== "undefined" && document.documentElement && typeof document.querySelectorAll === "function") {
+  document.documentElement.lang = messageLanguage;
+  document.documentElement.dir = browser.i18n.getMessage("@@bidi_dir") || "ltr";
+  localizePage();
+}

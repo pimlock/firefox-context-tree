@@ -41,8 +41,13 @@ function partitionTree(tree, tabIds, includeDescendants) {
 }
 
 function validateParent(byId, tabId, parentId) {
-  if (!(parentId === null || byId.has(parentId))) throw new Error("Parent tab not found in this window.");
+  // Codes match errors.js; this module stays free of other scripts' globals (ADR 0003).
+  if (!(parentId === null || byId.has(parentId))) {
+    throw Object.assign(new Error("Parent tab not found in this window."), {code: "parentNotFound", params: []});
+  }
   for (let parent = parentId; parent; parent = byId.get(parent)?.parentId) {
-    if (parent === tabId) throw new Error("A tab cannot be placed under its own branch.");
+    if (parent === tabId) {
+      throw Object.assign(new Error("A tab cannot be placed under its own branch."), {code: "ownBranch", params: []});
+    }
   }
 }

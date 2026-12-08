@@ -3,8 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Context Tree Settings</title>
+  <title data-i18n="optionsPageTitle"></title>
   <link rel="stylesheet" href="options.css">
+  <script src="i18n.js" defer></script>
   <script src="options.js" defer></script>
   <script src="search-preferences.js" defer></script>
   <script src="search-settings.js" defer></script>
@@ -14,56 +15,56 @@
 <body>
   <div class="settings-layout">
     <aside class="settings-sidebar">
-      <a class="brand" href="#top" aria-label="Context Tree settings">
+      <a class="brand" href="#top" data-i18n-aria-label="navSettings">
         <img src="icon.svg" width="32" height="32" alt="" aria-hidden="true">
-        <span>Context Tree</span>
+        <span data-i18n="extensionName"></span>
       </a>
-      <nav class="settings-nav" aria-label="Settings sections">
-        <a href="#general-heading">General<span>Shortcuts and preferences</span></a>
-        <p class="nav-label">Security</p>
-        <a href="#review-heading">Read-only access<span>Connections and scope</span></a>
-        <a href="#action-heading">Write access<span>Actions and approvals</span></a>
-        <p class="nav-label">Activity</p>
-        <a href="analytics.html" target="_blank" rel="noopener">Action analytics<span>Daily counts and most used actions</span></a>
+      <nav class="settings-nav" data-i18n-aria-label="optionsSections">
+        <a href="#general-heading"><span data-i18n="optionsGeneral"></span><span class="nav-detail" data-i18n="optionsGeneralNav"></span></a>
+        <p class="nav-label" data-i18n="optionsSecurity"></p>
+        <a href="#review-heading"><span data-i18n="optionsReadOnly"></span><span class="nav-detail" data-i18n="optionsReadOnlyNav"></span></a>
+        <a href="#action-heading"><span data-i18n="optionsWrite"></span><span class="nav-detail" data-i18n="optionsWriteNav"></span></a>
+        <p class="nav-label" data-i18n="optionsActivity"></p>
+        <a href="analytics.html" target="_blank" rel="noopener"><span data-i18n="commandActionAnalytics"></span><span class="nav-detail" data-i18n="optionsAnalyticsNav"></span></a>
       </nav>
-      <a class="sidebar-log" href="events.html" target="_blank" rel="noopener">Action event log <span aria-hidden="true">↗</span></a>
+      <a class="sidebar-log" href="events.html" target="_blank" rel="noopener"><span data-i18n="commandActionEventLog"></span> <span aria-hidden="true">↗</span></a>
     </aside>
     <main id="top">
       <header class="page-header">
-        <p class="eyebrow">Preferences &amp; permissions</p>
-        <h1>Settings</h1>
-        <p class="page-description">Customize shortcuts and choose what connected tools can read and change.</p>
+        <p class="eyebrow" data-i18n="optionsEyebrow"></p>
+        <h1 data-i18n="settingsTitle"></h1>
+        <p class="page-description" data-i18n="optionsDescription"></p>
       </header>
     <section class="settings-group" aria-labelledby="general-heading">
       <div class="group-heading">
-        <h2 id="general-heading">General</h2>
-        <p class="description">Preferences for using Context Tree in Firefox.</p>
+        <h2 id="general-heading" data-i18n="optionsGeneral"></h2>
+        <p class="description" data-i18n="optionsGeneralDescription"></p>
       </div>
       <section aria-labelledby="moving-tabs-heading">
-        <h3 id="moving-tabs-heading">Moving tabs</h3>
+        <h3 id="moving-tabs-heading" data-i18n="optionsMovingTabs"></h3>
         <label class="review-check option-row">
           <input id="follow-moved-tabs" type="checkbox" disabled>
-          <span><strong>Switch to the destination after moving tabs</strong><span class="option-description">Bring the destination window forward and show a moved tab.</span></span>
+          <span><strong data-i18n="optionsFollowMoves"></strong><span class="option-description" data-i18n="optionsFollowMovesDescription"></span></span>
         </label>
         <p id="move-settings-status" role="status"></p>
       </section>
       <section aria-labelledby="search-heading">
-        <h3 id="search-heading">Search</h3>
+        <h3 id="search-heading" data-i18n="optionsSearch"></h3>
         <label class="review-check option-row">
           <input id="search-bookmarks" type="checkbox" aria-describedby="search-bookmarks-description">
-          <span><strong>Include bookmarks in tab search</strong><span id="search-bookmarks-description" class="option-description">Search bookmark titles, URLs, and folders alongside tabs.</span></span>
+          <span><strong data-i18n="optionsSearchBookmarks"></strong><span id="search-bookmarks-description" class="option-description" data-i18n="optionsSearchBookmarksDescription"></span></span>
         </label>
         <p id="search-status" role="status"></p>
         <form id="search-shortcuts-form">
           <fieldset id="search-shortcuts-fields" aria-describedby="search-shortcuts-help" disabled>
-            <legend>Toggle shortcuts</legend>
-            <p id="search-shortcuts-help" class="description">Focus a field and press a letter or number with Ctrl, Alt, or Meta. On macOS, Meta is Command. Press Backspace or Delete to clear a shortcut.</p>
-            <label class="shortcut" for="shortcut-bookmarks">Bookmarks<input id="shortcut-bookmarks" type="text" placeholder="Unassigned" readonly></label>
-            <label class="shortcut" for="shortcut-saved">Closed contexts<input id="shortcut-saved" type="text" placeholder="Unassigned" readonly></label>
-            <label class="shortcut" for="shortcut-closed">Recently closed tabs<input id="shortcut-closed" type="text" placeholder="Unassigned" readonly></label>
+            <legend data-i18n="optionsToggleShortcuts"></legend>
+            <p id="search-shortcuts-help" class="description" data-i18n="optionsToggleShortcutsHelp"></p>
+            <label class="shortcut" for="shortcut-bookmarks"><span data-i18n="searchSourceBookmarks"></span><input id="shortcut-bookmarks" type="text" data-i18n-placeholder="optionsUnassigned" readonly></label>
+            <label class="shortcut" for="shortcut-saved"><span data-i18n="searchSourceSaved"></span><input id="shortcut-saved" type="text" data-i18n-placeholder="optionsUnassigned" readonly></label>
+            <label class="shortcut" for="shortcut-closed"><span data-i18n="searchSourceClosed"></span><input id="shortcut-closed" type="text" data-i18n-placeholder="optionsUnassigned" readonly></label>
             <div class="actions">
-              <button type="submit" class="primary">Save shortcuts</button>
-              <button type="button" id="search-shortcuts-reset">Restore defaults</button>
+              <button type="submit" class="primary" data-i18n="optionsSaveShortcuts"></button>
+              <button type="button" id="search-shortcuts-reset" data-i18n="optionsRestoreDefaults"></button>
             </div>
           </fieldset>
           <p id="search-shortcuts-status" role="status"></p>
@@ -72,19 +73,19 @@
       <section aria-labelledby="shortcuts-heading">
         <div class="section-heading">
           <div>
-            <h3 id="shortcuts-heading">Keyboard shortcuts</h3>
-            <p class="description">Use Firefox to change or remove a shortcut.</p>
+            <h3 id="shortcuts-heading" data-i18n="optionsKeyboardShortcuts"></h3>
+            <p class="description" data-i18n="optionsKeyboardShortcutsDescription"></p>
           </div>
-          <button id="edit" type="button">Edit in Firefox <span aria-hidden="true">↗</span></button>
+          <button id="edit" type="button"><span data-i18n="optionsEditInFirefox"></span> <span aria-hidden="true">↗</span></button>
         </div>
         <div class="shortcut-list">
           <div class="shortcut-settings shortcut" data-command="_execute_browser_action">
-            <span>Open Contexts</span>
-            <output aria-label="Open Contexts shortcut">Loading…</output>
+            <span data-i18n="commandOpenContexts"></span>
+            <output data-i18n-aria-label="optionsOpenContextsShortcut" data-i18n="loading"></output>
           </div>
           <div class="shortcut-settings shortcut" data-command="open-command-palette">
-            <span>Open command palette</span>
-            <output aria-label="Command palette shortcut">Loading…</output>
+            <span data-i18n="commandOpenPalette"></span>
+            <output data-i18n-aria-label="optionsPaletteShortcut" data-i18n="loading"></output>
           </div>
         </div>
         <p id="status" role="status"></p>
@@ -92,66 +93,66 @@
     </section>
     <section class="settings-group" aria-labelledby="security-heading">
       <div class="group-heading">
-        <h2 id="security-heading">Security</h2>
-        <p class="description">Reading tab information and changing tabs are separate permissions. Configure each below.</p>
+        <h2 id="security-heading" data-i18n="optionsSecurity"></h2>
+        <p class="description" data-i18n="optionsSecurityDescription"></p>
       </div>
       <section aria-labelledby="bridge-heading">
         <div class="section-heading">
           <div>
-            <h3 id="bridge-heading">Local connection</h3>
-            <p class="description">Lets the CLI, agents, and Alfred reach Context Tree. Each still needs its own access. Firefox connects automatically on startup.</p>
+            <h3 id="bridge-heading" data-i18n="optionsLocalConnection"></h3>
+            <p class="description" data-i18n="optionsLocalConnectionDescription"></p>
           </div>
-          <span id="bridge-badge" class="badge badge-neutral">Checking</span>
+          <span id="bridge-badge" class="badge badge-neutral" data-i18n="optionsChecking"></span>
         </div>
         <div class="actions">
-          <button id="bridge-connect" type="button">Connect local clients</button>
+          <button id="bridge-connect" type="button" data-i18n="commandConnectLocalClients"></button>
         </div>
         <p id="bridge-status" role="status"></p>
       </section>
       <section aria-labelledby="review-heading">
         <div class="section-heading">
           <div>
-            <h3 id="review-heading">Read-only access</h3>
-            <p class="description">Let a connected CLI tool inspect the open web tabs in contexts you choose.</p>
+            <h3 id="review-heading" data-i18n="optionsReadOnly"></h3>
+            <p class="description" data-i18n="reviewDescription"></p>
           </div>
-          <span id="review-badge" class="badge">Checking access</span>
+          <span id="review-badge" class="badge" data-i18n="checkingAccess"></span>
         </div>
         <div class="permission-grid">
-          <div><span class="permission-label">Shared with the client</span><p>Context names, tab titles, sanitized web addresses, and tree relationships.</p></div>
-          <div><span class="permission-label">Always private</span><p>Page contents, cookies, passwords, and browsing history. Notes need separate permission.</p></div>
+          <div><span class="permission-label" data-i18n="reviewShared"></span><p data-i18n="reviewSharedDescription"></p></div>
+          <div><span class="permission-label" data-i18n="reviewPrivate"></span><p data-i18n="reviewPrivateDescription"></p></div>
         </div>
         <details class="access-details">
-          <summary>Which tabs and addresses are included?</summary>
-          <p>Only open web tabs in approved named contexts are included. Saved contexts and private windows are excluded.</p>
-          <p>Web addresses exclude query strings, fragments, and embedded credentials. Read-only access cannot change tabs, but it can bring an included tab to the front.</p>
+          <summary data-i18n="reviewIncludedSummary"></summary>
+          <p data-i18n="reviewIncludedTabs"></p>
+          <p data-i18n="reviewIncludedAddresses"></p>
         </details>
         <p id="review-state" class="status-panel" role="status"></p>
-        <div id="read-pair-help" class="connection-help"><strong>Connect a CLI tool</strong><p>Run this command from the Context Tree repository. Then compare the code here before approving.</p><code>uv run bridge/bridge.py pair-review</code></div>
+        <div id="read-pair-help" class="connection-help"><strong data-i18n="reviewConnect"></strong><p data-i18n="reviewConnectHelp"></p><code dir="ltr">uv run bridge/bridge.py pair-review</code></div>
         <p id="review-fingerprint" class="status-panel" hidden></p>
         <form id="review-form" hidden>
-          <h4>Context scope</h4>
+          <h4 data-i18n="reviewContextScope"></h4>
           <label class="review-check option-row">
             <input id="review-all-contexts" type="checkbox" aria-describedby="review-scope-description">
-            <span><strong>Allow all contexts</strong><span id="review-scope-description" class="option-description">Include current and future named contexts. Only their open web tabs can be read.</span></span>
+            <span><strong data-i18n="reviewAllContexts"></strong><span id="review-scope-description" class="option-description" data-i18n="reviewAllContextsDescription"></span></span>
           </label>
           <fieldset id="review-context-selection">
-            <legend>Contexts this client can read</legend>
+            <legend data-i18n="reviewContextsLegend"></legend>
             <div class="actions selection-actions">
-              <button id="review-select-all" class="quiet" type="button">Select all</button>
-              <button id="review-deselect-all" class="quiet" type="button">Deselect all</button>
+              <button id="review-select-all" class="quiet" type="button" data-i18n="selectAll"></button>
+              <button id="review-deselect-all" class="quiet" type="button" data-i18n="deselectAll"></button>
             </div>
             <div id="review-contexts"></div>
           </fieldset>
-          <h4>Optional information</h4>
+          <h4 data-i18n="reviewOptional"></h4>
           <label class="review-check option-row">
             <input id="review-notes" type="checkbox" aria-describedby="review-notes-description">
-            <span><strong>Allow reading tab notes</strong><span id="review-notes-description" class="option-description">Share the complete text of notes on the included tabs. Notes may contain private or sensitive information.</span></span>
+            <span><strong data-i18n="reviewNotes"></strong><span id="review-notes-description" class="option-description" data-i18n="reviewNotesDescription"></span></span>
           </label>
-          <p id="read-legacy-tags" class="description" hidden>This connection currently shares issue-number tags only, not full notes. Saving replaces that older permission with your note choice above.</p>
+          <p id="read-legacy-tags" class="description" data-i18n="reviewLegacyTags" hidden></p>
           <div class="actions review-actions">
-            <button id="review-approve" class="primary" type="submit">Approve read-only access</button>
-            <button id="review-cancel" type="button" hidden>Cancel pairing</button>
-            <button id="review-revoke" class="danger quiet" type="button" hidden>Revoke access</button>
+            <button id="review-approve" class="primary" type="submit" data-i18n="reviewApprove"></button>
+            <button id="review-cancel" type="button" data-i18n="reviewCancel" hidden></button>
+            <button id="review-revoke" class="danger quiet" type="button" data-i18n="reviewRevoke" hidden></button>
           </div>
         </form>
         <p id="review-status" role="status"></p>
@@ -159,66 +160,66 @@
       <section aria-labelledby="action-heading">
         <div class="section-heading">
           <div>
-            <h3 id="action-heading">Write access</h3>
-            <p class="description">Control when CLI tools can change tabs, notes, and trees.</p>
+            <h3 id="action-heading" data-i18n="optionsWrite"></h3>
+            <p class="description" data-i18n="actionDescription"></p>
           </div>
-          <span id="action-badge" class="badge">Checking access</span>
+          <span id="action-badge" class="badge" data-i18n="checkingAccess"></span>
         </div>
-        <div class="capabilities" aria-label="Supported actions">
-          <span>Move tabs &amp; branches</span><span>Close tabs</span><span>Edit notes</span><span>Change parents</span>
+        <div class="capabilities" data-i18n-aria-label="actionSupported">
+          <span data-i18n="actionCapabilityMove"></span><span data-i18n="actionCapabilityClose"></span><span data-i18n="actionCapabilityNotes"></span><span data-i18n="actionCapabilityParents"></span>
         </div>
-        <p class="description access-boundary">Actions can change open and saved named contexts. Write access does not grant read-only access, page contents, cookies, or passwords.</p>
+        <p class="description access-boundary" data-i18n="actionBoundary"></p>
         <div class="approval-heading">
-          <h4>Approval mode</h4>
-          <p id="action-mode" class="description" role="status">Each batch needs your approval by default.</p>
+          <h4 data-i18n="actionApprovalMode"></h4>
+          <p id="action-mode" class="description" role="status" data-i18n="actionModeDefault"></p>
         </div>
         <div class="approval-options">
           <div class="temporary-approval">
-            <span class="mode-label">Temporary access</span>
-            <h5>Allow changes for 5 minutes</h5>
-            <p class="description">Any local client with socket access can perform supported actions in all named contexts.</p>
+            <span class="mode-label" data-i18n="actionTemporary"></span>
+            <h5 data-i18n="actionTemporaryHeading"></h5>
+            <p class="description" data-i18n="actionTemporaryDescription"></p>
             <div class="actions">
-              <button id="action-approve-window" type="button" aria-describedby="action-window-help">Approve any actions for 5 minutes</button>
+              <button id="action-approve-window" type="button" aria-describedby="action-window-help" data-i18n="actionApproveWindow"></button>
             </div>
-            <p id="action-window-help" class="option-description">No pending request is required. Approval ends automatically.</p>
+            <p id="action-window-help" class="option-description" data-i18n="actionWindowHelpInitial"></p>
             <div id="action-window" class="approval-window" hidden>
               <p id="action-window-state" role="status"></p>
-              <button id="action-window-revoke" class="danger" type="button">Stop automatic approval</button>
+              <button id="action-window-revoke" class="danger" type="button" data-i18n="actionStopWindow"></button>
             </div>
           </div>
           <div class="persistent-approval">
-            <span class="mode-label">Ongoing access</span>
+            <span class="mode-label" data-i18n="actionOngoing"></span>
             <label class="unrestricted-option" for="action-disable-approvals">
-              <span><strong>Approve all automatically</strong><span id="action-policy-description" class="option-description">Any local client with socket access can change all named contexts. Stays on after restart until you turn it off.</span></span>
+              <span><strong data-i18n="actionApproveAll"></strong><span id="action-policy-description" class="option-description" data-i18n="actionApproveAllDescription"></span></span>
               <input id="action-disable-approvals" type="checkbox" role="switch" aria-describedby="action-policy-description">
             </label>
-            <p class="persistent-warning">Tools can close tabs and overwrite notes without another confirmation. Undo is not guaranteed.</p>
+            <p class="persistent-warning" data-i18n="actionApproveAllWarning"></p>
           </div>
         </div>
         <details class="approval-risks">
-          <summary>Risks of automatic approvals</summary>
+          <summary data-i18n="actionRisks"></summary>
           <ul>
-            <li>Tools can close all tabs, remove saved tabs, or overwrite notes without another confirmation. Undo is not guaranteed.</li>
-            <li>Closures can lose unsaved work. Batches can partially complete, and completed changes are not rolled back automatically.</li>
-            <li>Agent mistakes or malicious instructions can cause unwanted bulk changes.</li>
-            <li>Moves can load saved pages using your existing Firefox sessions.</li>
+            <li data-i18n="actionRiskClose"></li>
+            <li data-i18n="actionRiskPartial"></li>
+            <li data-i18n="actionRiskAgents"></li>
+            <li data-i18n="actionRiskSessions"></li>
           </ul>
-          <p>These permissions cannot execute arbitrary JavaScript or shell commands.</p>
-          <p>Both options allow any local program running as your OS user with socket access. The five-minute option expires automatically; Approve all automatically remains enabled until you turn it off.</p>
-          <p>Restoring approvals stops remaining steps after the current operation finishes. Snapshot checks, execution receipts, and replay protection remain active.</p>
+          <p data-i18n="actionRiskNoCode"></p>
+          <p data-i18n="actionRiskLocal"></p>
+          <p data-i18n="actionRiskRestore"></p>
         </details>
         <div class="pending-approvals">
-          <div class="pending-heading"><h4>Pending approvals</h4><span class="subtle-label">Review before execution</span></div>
-          <p class="description">Submit a CLI request, compare its code, and review the exact changes here. Approving a batch does not execute it; the client does that next.</p>
-          <p id="action-state" class="status-panel" role="status">No actions awaiting approval.</p>
+          <div class="pending-heading"><h4 data-i18n="actionPending"></h4><span class="subtle-label" data-i18n="actionPendingLabel"></span></div>
+          <p class="description" data-i18n="actionPendingDescription"></p>
+          <p id="action-state" class="status-panel" role="status" data-i18n="actionNonePending"></p>
           <div id="action-details" hidden></div>
           <div class="actions">
-            <button id="action-approve" class="primary" type="button" hidden>Approve this batch once</button>
-            <button id="action-reject" class="quiet" type="button" hidden>Reject request</button>
+            <button id="action-approve" class="primary" type="button" data-i18n="actionApprove" hidden></button>
+            <button id="action-reject" class="quiet" type="button" data-i18n="actionReject" hidden></button>
           </div>
           <p id="action-status" role="status"></p>
         </div>
-        <div class="section-footer"><a href="events.html" target="_blank" rel="noopener">View action event log <span aria-hidden="true">↗</span></a><p class="description">Approved actions, execution results, and errors appear in this separate log.</p></div>
+        <div class="section-footer"><a href="events.html" target="_blank" rel="noopener"><span data-i18n="actionViewLog"></span> <span aria-hidden="true">↗</span></a><p class="description" data-i18n="actionViewLogDescription"></p></div>
       </section>
     </section>
     </main>

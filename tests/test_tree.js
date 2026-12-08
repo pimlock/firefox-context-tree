@@ -96,7 +96,7 @@ test("tree.get labels, falls back to URL titles and flags group pages when appea
 test("private windows are never read", async () => {
   const h = setup();
   const {windowId} = h.firefox.openWindow([page("secret")], {incognito: true});
-  assert.deepEqual(await h.request("tree.get", {windowId}), {ok: false, error: "Private windows are unavailable."});
+  assert.deepEqual(await h.request("tree.get", {windowId}), {ok: false, error: "Private windows are unavailable.", code: "privateWindow", params: []});
 });
 
 test("tab.place moves before, after and inside a branch and unfolds the new parent", async () => {
@@ -380,9 +380,9 @@ test("parking the last open window keeps Firefox open with a blank window", asyn
 
 test("unknown methods and API versions are rejected without side effects", async () => {
   const h = setup();
-  assert.deepEqual(await h.request("tab.explode"), {ok: false, error: "Unknown method."});
+  assert.deepEqual(await h.request("tab.explode"), {ok: false, error: "Unknown method.", code: "unknownMethod", params: []});
   const reply = await h.call("request", {v: 2, method: "context.list"});
-  assert.deepEqual(JSON.parse(JSON.stringify(reply)), {ok: false, error: "Expected API version 1."});
+  assert.deepEqual(JSON.parse(JSON.stringify(reply)), {ok: false, error: "Expected API version 1.", code: "apiVersion", params: []});
   assert.equal(h.firefox.storage["actionAnalytics.v1"], undefined);
 });
 

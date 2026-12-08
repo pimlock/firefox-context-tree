@@ -10,7 +10,7 @@ let canApproveWindow = false;
 
 async function callActionSettings(action, params = {}) {
   const reply = await browser.runtime.sendMessage({actionSettings: action, ...params});
-  if (!reply.ok) throw new Error(reply.error);
+  if (!reply.ok) throw new Error(replyError(reply));
   return reply.result;
 }
 
@@ -35,17 +35,16 @@ async function renderActionSettings() {
   clearTimeout(actionExpiry);
   const activeWindow = !approvalsDisabled && grant?.expiresAt > Date.now();
   const badge = document.getElementById("action-badge");
-  badge.textContent = approvalsDisabled ? "Always allowed" : activeWindow ? "Temporarily allowed" : "Approval required";
+  badge.textContent = approvalsDisabled ? t("actionBadgeAlways") : activeWindow ? t("actionBadgeTemporary") : t("actionBadgeRequired");
   badge.className = `badge ${approvalsDisabled || activeWindow ? "badge-warning" : "badge-neutral"}`;
-  document.getElementById("action-mode").textContent = approvalsDisabled
-    ? "Automatic approval is on. Turn it off below to require approval again."
-    : activeWindow ? "Automatic approval is active for a limited time. You can stop it below."
-    : "Each batch waits for your approval. Allow repeated changes with either option below.";
+  document.getElementById("action-mode").textContent = approvalsDisabled ? t("actionModeAlways")
+    : activeWindow ? t("actionModeTemporary") : t("actionModeRequired");
   document.getElementById("action-window").hidden = !activeWindow;
   actionWindowId = activeWindow ? grant.id : undefined;
   if (activeWindow) {
-    const scope = grant.scope === "all-clients" ? "all local clients with socket access" : "the previously authorized CLI client";
-    document.getElementById("action-window-state").textContent = `Automatic approval for ${scope} is enabled until ${new Date(grant.expiresAt).toLocaleTimeString()}.`;
+    const until = formatDate(grant.expiresAt, {timeStyle: "medium"});
+    document.getElementById("action-window-state").textContent = grant.scope === "all-clients"
+      ? t("actionWindowStateAll", until) : t("actionWindowStateClient", until);
   }
   details.replaceChildren();
   const pending = !approvalsDisabled && record?.state === "pending" && record.expiresAt > Date.now();
@@ -55,33 +54,32 @@ async function renderActionSettings() {
   approveWindow.hidden = false;
   approveWindow.disabled = actionUpdating || !canApproveWindow;
   reject.hidden = true;
-  document.getElementById("action-window-help").textContent = approvalsDisabled
-    ? "Turn off Approve all automatically to use a five-minute window."
-    : activeWindow ? "The approval window is active. It ends automatically at the time shown below."
-    : "Ends automatically after five minutes. No pending request is required.";
+  document.getElementById("action-window-help").textContent = approvalsDisabled ? t("actionWindowHelpPolicy")
+    : activeWindow ? t("actionWindowHelpActive") : t("actionWindowHelpIdle");
   actionRequestId = undefined;
   if (!pending) {
-    state.textContent = approvalsDisabled ? "Approval prompts are disabled. Supported CLI actions require no confirmation." : "No actions awaiting approval.";
+    state.textContent = approvalsDisabled ? t("actionPromptsDisabled") : t("actionNonePending");
     if (activeWindow) actionExpiry = setTimeout(refreshActionSettings, Math.max(0, grant.expiresAt - Date.now()));
     return;
   }
   actionRequestId = record.id;
-  state.textContent = `Request ${record.id}: ${record.steps.length} ${record.steps.length === 1 ? "step" : "steps"} awaiting approval.`;
-  details.append(actionText("p", `Compare this code with the CLI: ${record.code}`));
+  state.textContent = tp("actionRequestSteps", record.steps.length, record.id);
+  details.append(actionText("p", t("actionCompareCode", record.code)));
   const contexts = new Map(record.snapshots.map(c => [c.id, c.name]));
   const names = new Map(record.steps.flatMap(step => step.before.flatMap(c => c.tabs.map(t => [t.id, t.title ?? t.url]))));
   for (const [index, step] of record.steps.entries()) {
     const op = step.operation;
     const context = contexts.get(op.contextId);
     const summaries = {
-      move: `Move ${step.tabs.length} tabs from "${context}" to "${contexts.get(op.destinationId)}". Preserve links between selected tabs.`,
-      close: `Close ${step.tabs.length} tabs in "${context}". Keep other tabs, including unselected children.`,
-      note: `Replace the note on "${names.get(op.tabId)}" in "${context}".`,
-      reparent: `Place "${names.get(op.tabId)}" under ${op.parentId === null ? "the context root" : `"${names.get(op.parentId)}"`} in "${context}".`,
+      move: () => tp("actionStepMove", step.tabs.length, [context, contexts.get(op.destinationId)]),
+      close: () => tp("actionStepClose", step.tabs.length, context),
+      note: () => t("actionStepNote", [names.get(op.tabId), context]),
+      reparent: () => op.parentId === null ? t("actionStepReparentRoot", [names.get(op.tabId), context])
+        : t("actionStepReparent", [names.get(op.tabId), names.get(op.parentId), context]),
     };
     const group = document.createElement("details");
     group.open = true;
-    group.append(actionText("summary", `${index + 1}. ${summaries[op.type]}`));
+    group.append(actionText("summary", t("actionStepNumber", [formatNumber(index + 1), summaries[op.type]()])));
     const tabs = document.createElement("ul");
     for (const tab of step.tabs) {
       const row = actionText("li", `${tab.title || tab.url}\n${tab.url}`);
@@ -91,12 +89,12 @@ async function renderActionSettings() {
     group.append(tabs);
     if (op.type === "note") {
       const original = step.before[0].tabs.find(t => t.id === op.tabId)?.note ?? "";
-      group.append(actionText("p", "Current note:"), actionText("pre", original || "(empty)"));
-      group.append(actionText("p", "Replacement note:"), actionText("pre", op.note || "(clear note)"));
+      group.append(actionText("p", t("actionCurrentNote")), actionText("pre", original || t("actionEmptyNote")));
+      group.append(actionText("p", t("actionReplacementNote")), actionText("pre", op.note || t("actionClearNote")));
     }
     details.append(group);
   }
-  details.append(actionText("p", `Expires at ${new Date(record.expiresAt).toLocaleTimeString()}. Changes to the selected contexts invalidate approval. Execution may open parked contexts temporarily. Completed steps cannot be rolled back as a batch.`));
+  details.append(actionText("p", t("actionExpiry", formatDate(record.expiresAt, {timeStyle: "medium"}))));
   approve.hidden = false;
   reject.hidden = false;
   actionExpiry = setTimeout(refreshActionSettings, Math.max(0, Math.min(record.expiresAt, activeWindow ? grant.expiresAt : Infinity) - Date.now()));
@@ -118,10 +116,10 @@ async function changeActionSettings(action) {
       : action === "revoke-window" ? {windowId: actionWindowId} : action === "approve-window" ? {scope: "all-clients"} : {id: actionRequestId};
     await callActionSettings(action, params);
     await renderActionSettings();
-    const messages = {approve: "Action approved.", "approve-window": "Automatic approval enabled for five minutes.",
-      "revoke-window": "Automatic approval stopped.", reject: "Request rejected.",
-      "set-policy": document.getElementById("action-disable-approvals").checked ? "Approval prompts disabled until you turn them back on." : "Approval prompts restored."};
-    status.textContent = messages[action];
+    const messages = {approve: () => t("actionApproved"), "approve-window": () => t("actionWindowEnabled"),
+      "revoke-window": () => t("actionWindowStopped"), reject: () => t("actionRejected"),
+      "set-policy": () => document.getElementById("action-disable-approvals").checked ? t("actionPolicyEnabled") : t("actionPolicyDisabled")};
+    status.textContent = messages[action]();
   } catch (error) {
     await renderActionSettings().catch(() => {});
     status.textContent = error.message;

@@ -3,44 +3,45 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Action analytics - Context Tree</title>
+  <title data-i18n="analyticsPageTitle"></title>
   <link rel="stylesheet" href="options.css">
   <link rel="stylesheet" href="events.css">
   <link rel="stylesheet" href="analytics.css">
+  <script src="i18n.js" defer></script>
   <script src="analytics.js" defer></script>
   <script src="analytics-page.js" defer></script>
 </head>
 <body>
   <main class="events-page">
-    <nav class="events-navigation" aria-label="Activity navigation">
-      <a href="options.html"><span aria-hidden="true">←</span> Context Tree settings</a>
-      <a href="events.html">Action event log</a>
+    <nav class="events-navigation" data-i18n-aria-label="analyticsNavigation">
+      <a href="options.html"><span class="back-arrow" aria-hidden="true">←</span> <span data-i18n="navSettings"></span></a>
+      <a href="events.html" data-i18n="commandActionEventLog"></a>
     </nav>
     <header class="page-header">
-      <h1>Action analytics</h1>
-      <p class="page-description">Counts Search tabs launches, successful tab and context commands, and verified steps from approved tools. Counts stay in this Firefox profile.</p>
+      <h1 data-i18n="commandActionAnalytics"></h1>
+      <p class="page-description" data-i18n="analyticsDescription"></p>
     </header>
     <div class="analytics-controls">
-      <label for="analytics-range">Date range</label>
+      <label for="analytics-range" data-i18n="analyticsDateRange"></label>
       <select id="analytics-range">
-        <option value="7">Last 7 days</option>
-        <option value="30">Last 30 days</option>
+        <option value="7" data-i18n="analyticsLast7Days"></option>
+        <option value="30" data-i18n="analyticsLast30Days"></option>
       </select>
       <p id="analytics-total" role="status"></p>
     </div>
-    <p id="analytics-status" class="events-status" role="status">Loading activity…</p>
+    <p id="analytics-status" class="events-status" role="status" data-i18n="analyticsLoading"></p>
     <div id="analytics-results" class="analytics-grid" hidden>
       <section aria-labelledby="analytics-daily-heading">
-        <h2 id="analytics-daily-heading">Actions per day</h2>
+        <h2 id="analytics-daily-heading" data-i18n="analyticsPerDay"></h2>
         <ul id="analytics-daily" class="analytics-bars" role="list"></ul>
       </section>
       <section aria-labelledby="analytics-actions-heading">
-        <h2 id="analytics-actions-heading">Most used actions</h2>
+        <h2 id="analytics-actions-heading" data-i18n="analyticsMostUsed"></h2>
         <ul id="analytics-actions" class="analytics-bars" role="list"></ul>
-        <p id="analytics-empty" class="description" hidden>No actions recorded in this date range.</p>
+        <p id="analytics-empty" class="description" data-i18n="analyticsEmpty" hidden></p>
       </section>
     </div>
-    <p class="events-footnote">Days use your local time. Each command or tool step counts once, even when it affects multiple tabs. Counts start when this feature is installed.</p>
+    <p class="events-footnote" data-i18n="analyticsFootnote"></p>
   </main>
 </body>
 </html>

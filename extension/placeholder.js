@@ -2,7 +2,7 @@
 
 const placeholder = new URLSearchParams(location.hash.slice(1));
 const placeholderUrl = placeholder.get("url") ?? "";
-const placeholderTitle = placeholder.get("title") || placeholderUrl || "Saved page";
+const placeholderTitle = placeholder.get("title") || placeholderUrl || t("placeholderDefaultTitle");
 
 function showPlaceholderStatus(text) {
   document.getElementById("placeholder-status").textContent = text;
@@ -10,7 +10,7 @@ function showPlaceholderStatus(text) {
 
 async function copyPlaceholderUrl() {
   await navigator.clipboard.writeText(placeholderUrl);
-  showPlaceholderStatus("URL copied. Paste it into the address bar and press Enter.");
+  showPlaceholderStatus(t("placeholderCopied"));
 }
 
 function reportPlaceholderError(error) {

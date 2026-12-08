@@ -1,42 +1,42 @@
 "use strict";
 
 function validateTree(rows, containers) {
-  invariant(Array.isArray(rows) && rows.length, "An imported context needs at least one tab.");
-  invariant(Array.isArray(containers), "Container definitions must be an array.");
+  invariant(Array.isArray(rows) && rows.length, "importEmpty");
+  invariant(Array.isArray(containers), "importContainers");
   const ids = new Set();
   const containerIds = new Set();
   for (const spec of containers) {
     invariant(spec && typeof spec.id === "string" && spec.id && !containerIds.has(spec.id),
-      "Container IDs must be unique.");
+      "importContainerIds");
     invariant([spec.name, spec.color, spec.icon].every(value => typeof value === "string" && value.trim()),
-      "Each imported container needs a name, color, and icon.");
+      "importContainerFields");
     containerIds.add(spec.id);
   }
 
   let unpinned = false;
   let activeCount = 0;
   for (const row of rows) {
-    invariant(row && typeof row.id === "string" && row.id && !ids.has(row.id), "Tab IDs must be unique.");
-    invariant(typeof row.title === "string", "Each imported tab needs a title.");
-    invariant(row.group === true || (typeof row.url === "string" && row.url), "An imported tab needs a URL.");
-    invariant(row.parentId === null || typeof row.parentId === "string", "Invalid parent ID.");
-    invariant(row.label === undefined || typeof row.label === "string", "Invalid tab label.");
-    invariant(row.containerId === null || containerIds.has(row.containerId), "Invalid container assignment.");
+    invariant(row && typeof row.id === "string" && row.id && !ids.has(row.id), "importTabIds");
+    invariant(typeof row.title === "string", "importTitle");
+    invariant(row.group === true || (typeof row.url === "string" && row.url), "importUrl");
+    invariant(row.parentId === null || typeof row.parentId === "string", "invalidParentId");
+    invariant(row.label === undefined || typeof row.label === "string", "importLabel");
+    invariant(row.containerId === null || containerIds.has(row.containerId), "importContainer");
     invariant([row.active, row.pinned, row.folded].every(value => typeof value === "boolean"),
-      "Active, pinned and folded must be booleans.");
-    invariant(!row.pinned || !unpinned, "Pinned tabs must precede other tabs.");
+      "importBooleans");
+    invariant(!row.pinned || !unpinned, "importPinnedOrder");
     unpinned ||= !row.pinned;
     activeCount += Number(row.active);
     ids.add(row.id);
   }
-  invariant(activeCount === 1, "An imported context needs exactly one selected tab.");
+  invariant(activeCount === 1, "importActive");
 
   const parents = new Map(rows.map(row => [row.id, row.parentId]));
   for (const row of rows) {
     const seen = new Set([row.id]);
     for (let parent = row.parentId; parent !== null; parent = parents.get(parent)) {
-      invariant(parents.has(parent), "An imported tab refers to a missing parent.");
-      invariant(!seen.has(parent), "The imported tree contains a cycle.");
+      invariant(parents.has(parent), "importMissingParent");
+      invariant(!seen.has(parent), "importCycle");
       seen.add(parent);
     }
   }
@@ -49,11 +49,11 @@ async function importContainers(specs, create) {
   for (const {id, name, color, icon} of specs) {
     const matches = existing.filter(container =>
       container.name === name && container.color === color && container.icon === icon);
-    invariant(matches.length <= 1, `Several destination containers match "${name}".`);
+    invariant(matches.length <= 1, "importContainerAmbiguous", name);
     if (matches.length === 1) {
       mapped.set(id, matches[0].cookieStoreId);
     } else {
-      invariant(create, `Create the missing "${name}" container or use --create-containers.`);
+      invariant(create, "importContainerMissing", name);
       const container = await browser.contextualIdentities.create({name, color, icon});
       existing.push(container);
       mapped.set(id, container.cookieStoreId);
@@ -64,10 +64,10 @@ async function importContainers(specs, create) {
 
 async function importContext({name, tabs, containers = [], createContainers = false}) {
   name = typeof name === "string" ? name.trim() : "";
-  invariant(name && name.length <= 80, "Use a name between 1 and 80 characters.");
+  invariant(name && name.length <= 80, "nameLength");
   const items = await contexts();
   invariant(!Object.values(items).some(item => item.name.toLowerCase() === name.toLowerCase()),
-    "That context name is already in use.");
+    "nameInUse");
   validateTree(tabs, containers);
   const identities = await importContainers(containers, createContainers === true);
   const ids = new Map(tabs.map(tab => [tab.id, crypto.randomUUID()]));

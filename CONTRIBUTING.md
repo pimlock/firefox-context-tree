@@ -46,7 +46,7 @@ Or run individual checks by name, e.g. `scripts/test.sh js python`:
 | `js` | `node --test tests/*.js` | Node.js 22+ |
 | `python` | `PYTHONPATH=bridge uv run python -m unittest discover -s tests` | `uv` |
 | `pylint` | `uv run ruff check`, `uv run ruff format --check`, `uv run mypy` | `uv` |
-| `lint` | `npx web-ext lint --source-dir extension` (pinned version) | Node.js (network on first run) |
+| `lint` | `npx web-ext lint --self-hosted --source-dir extension` (pinned version) | Node.js (network on first run) |
 
 GitHub Actions runs these checks on every push to `main` and every pull request (`.github/workflows/ci.yml`).
 
@@ -56,6 +56,17 @@ GitHub Actions runs these checks on every push to `main` and every pull request 
 - **JavaScript test harness**: Tests load the extension's plain scripts into a Node `vm` context without launching Firefox. `tests/helpers/firefox.js` provides the simulated WebExtensions browser (`createFirefox`) and loads background scripts in `manifest.json` order (`loadBackground`). Test behavior through the public entry points (`request()` for the internal API, `reviewRequest()` for the local socket, and captured browser events). Page scripts load via `loadScript` with only the globals they need.
 - **Fixtures**: Tests use synthetic Firefox session records. Keep real browser archives and converted files outside the repository.
 - **Terminology & internal docs**: See [`GLOSSARY.md`](GLOSSARY.md) and [`contribute/`](contribute/) (`adr/`, `architecture/`, `decisions/`, `security/`).
+
+## Translations
+
+The extension ships English (`en`, the default) and Polish (`pl`). Firefox picks the language from its own UI language and falls back to English. Messages live in `extension/_locales/<lang>/messages.json` and are edited by hand. The decisions are in [`contribute/decisions/i18n.md`](contribute/decisions/i18n.md).
+
+- Pages load `i18n.js` before their other scripts. In HTML, `data-i18n` sets an element's text, and `data-i18n-title`, `data-i18n-aria-label`, and `data-i18n-placeholder` set those attributes. In scripts, `t("key", subs)` returns a message.
+- Counts use `tp("key", count, subs)`. Each plural message has one key per plural category of the language, such as `key_one` and `key_other` in English or `key_one`, `key_few`, `key_many`, and `key_other` in Polish. The formatted count is `$1`.
+- Dates, times, numbers, and tab ages use `Intl` with the browser's UI language.
+- Background errors keep their English text for the CLI and the local socket. Replies to the extension's own pages also carry a stable `code` and `params`, defined in `extension/errors.js`, and the pages show the matching `error_<code>` message.
+
+To add a language, copy `extension/_locales/en` to `extension/_locales/<lang>`, translate each `message`, and give every plural message the categories that `new Intl.PluralRules("<lang>").resolvedOptions().pluralCategories` lists. Keep the placeholders. `tests/test_i18n.js` checks that every locale has the same messages and placeholders, that pages use only existing messages, and that page markup has no untranslated text.
 
 ## Documentation site
 

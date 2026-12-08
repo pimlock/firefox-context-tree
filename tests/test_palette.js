@@ -7,6 +7,7 @@ const {readFileSync} = require("node:fs");
 const {join} = require("node:path");
 const {test} = require("node:test");
 const vm = require("node:vm");
+const {loadI18n} = require("./helpers/i18n");
 
 const root = join(__dirname, "..", "extension");
 const source = file => readFileSync(join(root, file), "utf8");
@@ -127,6 +128,7 @@ async function palette({scope = null, contexts = defaultContexts(), tabs = defau
     window: {addEventListener: (event, listener) => listeners.set(event, listener), close: () => { state.closed = true; }},
     setInterval: () => {},
   });
+  loadI18n(sandbox);
   for (const file of ["tab-links.js", "tab-actions.js", "tab-age.js", "search-preferences.js", "contexts.js"]) {
     vm.runInContext(source(file), sandbox, {filename: file});
   }

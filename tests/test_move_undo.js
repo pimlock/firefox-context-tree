@@ -121,7 +121,7 @@ test("undo restores a closed branch in place with its tree links", async () => {
   assert.deepEqual(reply.result, {windowId, restored: 2});
   assert.deepEqual(links(await liveTree(h, windowId)), links(branchy()));
   assert.equal(h.firefox.storage["branchUndo.v1"], undefined);
-  assert.deepEqual(await h.request("branch.undo"), {ok: false, error: "No closed branch to restore."});
+  assert.deepEqual(await h.request("branch.undo"), {ok: false, error: "No closed branch to restore.", code: "noClosedBranch", params: []});
 });
 
 test("undo reopens a context that was parked after the branch closed", async () => {

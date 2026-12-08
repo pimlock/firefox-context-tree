@@ -33,7 +33,7 @@ function requestActionWindowRevocation(id) {
 function actionFields(value, required, optional = []) {
   invariant(value && typeof value === "object" && !Array.isArray(value) &&
     required.every(key => Object.hasOwn(value, key)) &&
-    Object.keys(value).every(key => [...required, ...optional].includes(key)), "Invalid action fields.");
+    Object.keys(value).every(key => [...required, ...optional].includes(key)), "invalidActionFields");
 }
 
 function actionTree(tree) {
@@ -59,11 +59,11 @@ function sameActionTree(left, right) {
 
 function actionSelection(operation, tree) {
   invariant(operation.all === true || (Array.isArray(operation.tabIds) && operation.tabIds.length &&
-    operation.tabIds.every(id => typeof id === "string")), "Choose all tabs or explicit tab IDs.");
-  invariant(!(operation.all === true && Object.hasOwn(operation, "tabIds")), "Use all or tabIds, not both.");
+    operation.tabIds.every(id => typeof id === "string")), "actionSelection");
+  invariant(!(operation.all === true && Object.hasOwn(operation, "tabIds")), "actionAllOrIds");
   const ids = operation.all === true ? tree.map(tab => tab.id) : operation.tabIds;
   invariant(ids.length && new Set(ids).size === ids.length && ids.every(id => tree.some(tab => tab.id === id)),
-    "A selected tab is missing or repeated.");
+    "actionTabRepeated");
   return partitionTree(tree, ids, operation.includeDescendants === true);
 }
 
@@ -77,10 +77,10 @@ function simulateAction(operation, state) {
     source.tabs = remaining;
     if (operation.type === "move") {
       const destination = state[operation.destinationId];
-      invariant(destination && destination.id !== source.id, "Choose a different destination context.");
+      invariant(destination && destination.id !== source.id, "actionSameDestination");
       const existing = new Set(destination.tabs.map(tab => tab.id));
       const destinationActive = destination.tabs.find(tab => tab.active)?.id ?? destination.tabs[0]?.id ?? transferred[0]?.id;
-      invariant(!transferred.some(tab => existing.has(tab.id)), "The destination already contains a selected tab ID.");
+      invariant(!transferred.some(tab => existing.has(tab.id)), "actionDuplicateTab");
       destination.tabs = [
         ...destination.tabs.filter(tab => tab.pinned), ...transferred.filter(tab => tab.pinned),
         ...destination.tabs.filter(tab => !tab.pinned), ...transferred.filter(tab => !tab.pinned),
@@ -90,7 +90,7 @@ function simulateAction(operation, state) {
     return transferred;
   }
   const tab = tree.find(tab => tab.id === operation.tabId);
-  invariant(tab, "The selected tab is missing.");
+  invariant(tab, "actionTabMissing");
   if (operation.type === "note") tab.note = operation.note;
   else {
     const byId = new Map(tree.map(tab => [tab.id, tab]));
@@ -101,36 +101,36 @@ function simulateAction(operation, state) {
 }
 
 async function prepareAction(operations, digest, windowToken) {
-  invariant(typeof digest === "string" && REVIEW_DIGEST.test(digest), "Invalid action credential.");
+  invariant(typeof digest === "string" && REVIEW_DIGEST.test(digest), "invalidActionCredential");
   invariant(Array.isArray(operations) && operations.length && operations.length <= 100,
-    "Submit between one and 100 operations.");
+    "actionCount");
   const existing = (await browser.storage.local.get(ACTION_ACCESS_KEY))[ACTION_ACCESS_KEY];
   invariant(!existing || (existing.state !== "running" &&
     (existing.expiresAt <= Date.now() || !["pending", "approved"].includes(existing.state))),
-    "An action request already exists. Finish or reject it in Firefox settings.");
+    "actionExists");
   const items = await contexts();
   const state = {};
   async function resolve(reference) {
-    invariant(typeof reference === "string" && reference.length > 0, "Specify a context name or ID.");
+    invariant(typeof reference === "string" && reference.length > 0, "contextReference");
     const matches = Object.values(items).filter(c => c.id === reference || c.name === reference);
-    invariant(matches.length === 1, "Context not found or ambiguous. Use its exact name or ID.");
+    invariant(matches.length === 1, "contextAmbiguous");
     const {id} = matches[0];
     if (!state[id]) state[id] = await actionContext(id);
     return id;
   }
   const normalized = [];
   for (const input of operations) {
-    invariant(["move", "close", "note", "reparent"].includes(input?.type), "Unsupported action type.");
+    invariant(["move", "close", "note", "reparent"].includes(input?.type), "actionType");
     const selection = ["all", "tabIds", "includeDescendants"];
     if (input.type === "move") actionFields(input, ["type", "source", "destination"], selection);
     if (input.type === "close") actionFields(input, ["type", "context"], selection);
     if (input.type === "note") actionFields(input, ["type", "context", "tabId", "note"]);
     if (input.type === "reparent") actionFields(input, ["type", "context", "tabId", "parentId"]);
-    if (Object.hasOwn(input, "all")) invariant(input.all === true, "all must be true when present.");
-    if (Object.hasOwn(input, "includeDescendants")) invariant(typeof input.includeDescendants === "boolean", "Invalid branch selection.");
-    if (["note", "reparent"].includes(input.type)) invariant(typeof input.tabId === "string", "Invalid tab ID.");
-    if (input.type === "note") invariant(typeof input.note === "string" && input.note.length <= 10000, "Notes must contain at most 10000 characters.");
-    if (input.type === "reparent") invariant(input.parentId === null || typeof input.parentId === "string", "Invalid parent ID.");
+    if (Object.hasOwn(input, "all")) invariant(input.all === true, "actionAll");
+    if (Object.hasOwn(input, "includeDescendants")) invariant(typeof input.includeDescendants === "boolean", "invalidBranchSelection");
+    if (["note", "reparent"].includes(input.type)) invariant(typeof input.tabId === "string", "invalidTabId");
+    if (input.type === "note") invariant(typeof input.note === "string" && input.note.length <= 10000, "actionNoteLength");
+    if (input.type === "reparent") invariant(input.parentId === null || typeof input.parentId === "string", "invalidParentId");
     const contextId = await resolve(input.type === "move" ? input.source : input.context);
     const {source, destination, context, ...params} = input;
     const operation = {...params, contextId};
@@ -162,16 +162,16 @@ async function prepareAction(operations, digest, windowToken) {
     Object.assign(record, {state: "approved", approvedAt: new Date().toISOString(), autoApproved: true,
       approvalMode: "unrestricted", approvalPolicyId: policy.id});
   }
-  if (windowToken !== undefined) invariant(typeof windowToken === "string" && REVIEW_DIGEST.test(windowToken), "Invalid approval window credential.");
+  if (windowToken !== undefined) invariant(typeof windowToken === "string" && REVIEW_DIGEST.test(windowToken), "invalidWindowCredential");
   const grant = await actionWindow();
   if (!activeActionPolicy(policy) && activeActionWindow(grant) &&
       (grant.scope === "all-clients" || (windowToken !== undefined && await tokenDigest(windowToken) === grant.digest)) && activeActionWindow(grant)) {
     Object.assign(record, {state: "approved", approvedAt: new Date().toISOString(), autoApproved: true,
       approvalMode: "window", approvalWindowId: grant.id, approvalScope: grant.scope ?? "client", expiresAt: grant.expiresAt});
   }
-  invariant(JSON.stringify(record).length <= 500000, "This request is too large. Submit a smaller batch.");
+  invariant(JSON.stringify(record).length <= 500000, "actionTooLarge");
   const history = (await browser.storage.local.get(ACTION_HISTORY_KEY))[ACTION_HISTORY_KEY] ?? [];
-  if (existing) history.push({...actionReceipt(existing), digest: existing.digest});
+  if (existing) history.push({...actionReceipt(existing), ...actionErrorCode(existing), digest: existing.digest});
   await browser.storage.local.set({[ACTION_ACCESS_KEY]: record, [ACTION_HISTORY_KEY]: history.slice(-50)});
   return {id: record.id, code: pairingCode(digest), state: record.state, expiresAt: record.expiresAt,
     ...(record.approvalMode && {approvalMode: record.approvalMode, autoApproved: record.autoApproved})};
@@ -185,13 +185,13 @@ async function checkActionAuthorization(record) {
   if (record.approvalMode === "unrestricted") {
     const policy = await actionPolicy();
     invariant(activeActionPolicy(policy) && policy.id === record.approvalPolicyId,
-      "Approval prompts were restored. Request fresh approval.");
+      "policyRestored");
     return;
   }
   if (record.approvalMode !== "window") return;
   const grant = await actionWindow();
   invariant(activeActionWindow(grant) && grant.id === record.approvalWindowId,
-    "Automatic approval expired or was revoked. Request fresh approval.");
+    "windowExpired");
 }
 
 async function actionRecord(id) {
@@ -209,7 +209,7 @@ async function recoverActions() {
   const record = await actionRecord();
   if (record?.state === "running") {
     await storeAction({...record, state: "interrupted", finishedAt: new Date().toISOString(),
-      error: "Firefox interrupted execution. The current step may have partially completed. Inspect the contexts before submitting a new batch."});
+      error: ERROR_MESSAGES.executionInterrupted, errorCode: "executionInterrupted", errorParams: []});
   }
 }
 
@@ -217,7 +217,7 @@ async function checkActionSnapshots(record) {
   for (const expected of record.snapshots) {
     const current = actionSnapshot(await actionContext(expected.id));
     invariant(JSON.stringify(current) === JSON.stringify(expected),
-      `Tabs changed in "${expected.name}". Submit a new request.`);
+      "tabsChangedIn", expected.name);
   }
 }
 
@@ -227,14 +227,14 @@ async function actionSettings(message) {
     return activeActionWindow(grant) ? {id: grant.id, expiresAt: grant.expiresAt, scope: grant.scope ?? "client"} : null;
   }
   if (message.actionSettings === "approve-window") {
-    invariant(!activeActionPolicy(await actionPolicy()), "Turn off Approve all automatically before starting a timed window.");
-    invariant(!activeActionWindow(await actionWindow()), "A five-minute approval window is already active.");
+    invariant(!activeActionPolicy(await actionPolicy()), "policyActive");
+    invariant(!activeActionWindow(await actionWindow()), "windowActive");
     const record = await actionRecord();
     const allClients = message.scope === "all-clients";
-    invariant(message.scope === undefined || allClients, "Invalid approval window scope.");
+    invariant(message.scope === undefined || allClients, "invalidWindowScope");
     if (!allClients) {
       invariant(record && record.id === message.id && record.state === "pending" && record.expiresAt > Date.now(),
-        "Submit a request before approving a client-specific window.");
+        "clientWindowRequest");
       await checkActionSnapshots(record);
     }
     const grant = {id: crypto.randomUUID().replaceAll("-", ""), expiresAt: Date.now() + ACTION_WINDOW_MS,
@@ -253,9 +253,9 @@ async function actionSettings(message) {
     return {enabled: !!activeActionPolicy(policy), id: policy?.id ?? null, enabledAt: policy?.enabledAt ?? null};
   }
   if (message.actionSettings === "set-policy") {
-    invariant(typeof message.enabled === "boolean", "Invalid approval policy.");
+    invariant(typeof message.enabled === "boolean", "invalidPolicy");
     const previous = await actionPolicy();
-    invariant((message.policyId ?? null) === (previous?.id ?? null), "The approval policy changed. Refresh the settings.");
+    invariant((message.policyId ?? null) === (previous?.id ?? null), "policyChanged");
     const policy = {id: crypto.randomUUID().replaceAll("-", ""), enabled: message.enabled,
       ...(message.enabled && {enabledAt: new Date().toISOString()})};
     const record = await actionRecord();
@@ -277,7 +277,7 @@ async function actionSettings(message) {
     const history = stored[ACTION_HISTORY_KEY] ?? [];
     return [...history, ...(record ? [record] : [])]
       .filter(entry => entry.approvedAt || entry.startedAt || ["approved", "running", "succeeded", "failed", "interrupted"].includes(entry.state))
-      .reverse().map(actionReceipt);
+      .reverse().map(entry => ({...actionReceipt(entry), ...actionErrorCode(entry)}));
   }
   const record = await actionRecord();
   if (message.actionSettings === "status") {
@@ -289,7 +289,7 @@ async function actionSettings(message) {
   }
   if (message.actionSettings === "revoke-window") {
     const grant = await actionWindow();
-    invariant(grant && grant.id === message.windowId, "The approval window changed. Refresh the settings.");
+    invariant(grant && grant.id === message.windowId, "windowChanged");
     await browser.storage.local.remove(ACTION_WINDOW_KEY);
     if (record?.state === "approved" && record.approvalWindowId === grant.id) {
       await storeAction({...record, state: "rejected", revokedAt: new Date().toISOString()});
@@ -297,14 +297,14 @@ async function actionSettings(message) {
     revokedActionWindows.delete(grant.id);
     return {};
   }
-  invariant(record && record.id === message.id, "The action request changed. Refresh the settings.");
+  invariant(record && record.id === message.id, "requestChanged");
   if (message.actionSettings === "reject") {
-    invariant(["pending", "approved"].includes(record.state), "This request can no longer be rejected.");
+    invariant(["pending", "approved"].includes(record.state), "cannotReject");
     await storeAction({...record, state: "rejected"});
     return {};
   }
-  invariant(message.actionSettings === "approve" && record.state === "pending", "This request cannot be approved.");
-  invariant(record.expiresAt > Date.now(), "This request expired. Submit a new request.");
+  invariant(message.actionSettings === "approve" && record.state === "pending", "cannotApprove");
+  invariant(record.expiresAt > Date.now(), "requestExpired");
   await checkActionSnapshots(record);
   await storeAction({...record, state: "approved", approvedAt: new Date().toISOString(), expiresAt: Date.now() + ACTION_TTL_MS});
   return {};
@@ -322,7 +322,7 @@ async function applyActionStep(step) {
   const current = {};
   for (const expected of step.before) {
     current[expected.id] = await actionContext(expected.id);
-    invariant(sameActionTree(current[expected.id].tabs, expected.tabs), "Tabs changed during execution. Remaining steps stopped.");
+    invariant(sameActionTree(current[expected.id].tabs, expected.tabs), "tabsChangedDuringExecution");
   }
   const source = current[operation.contextId];
   const destination = current[operation.destinationId];
@@ -354,14 +354,14 @@ async function applyActionStep(step) {
             opened.push(context);
           }
           const actual = (await actionContext(context.id)).tabs.filter(tab => tab.tabId !== destinationPlaceholder);
-          invariant(sameActionTree(actual, context.tabs), "Tabs changed while opening a context. Submit a new request.");
+          invariant(sameActionTree(actual, context.tabs), "tabsChangedWhileOpening");
         }
       }
       await moveTabs({windowId: source.windowId, contextId: destination.id, tabIds: operation.tabIds, includeDescendants: false});
       const expectedSource = step.after.find(c => c.id === source.id);
       if (!expectedSource.tabs.length) {
         const leftover = await windowTree(source.windowId);
-        invariant(leftover.length === 1 && leftover[0].url === "about:blank", "Unexpected tabs appeared in the source window.");
+        invariant(leftover.length === 1 && leftover[0].url === "about:blank", "unexpectedSourceTabs");
         await save(await contexts(), {...contextById(await contexts(), source.id), tabs: [], savedAt: new Date().toISOString()});
         await browser.windows.remove(source.windowId);
       }
@@ -397,7 +397,7 @@ async function applyActionStep(step) {
   }
   for (const expected of step.after) {
     invariant(sameActionTree((await actionContext(expected.id)).tabs, expected.tabs),
-      `The result in "${expected.id}" differs from the approved plan. Inspect the affected contexts before submitting another request.`);
+      "resultDiffers", expected.id);
   }
 }
 
@@ -421,8 +421,13 @@ function actionReceipt(record) {
     ...(record.startedAt && {startedAt: record.startedAt}),
     ...(record.finishedAt && {finishedAt: record.finishedAt}),
     ...(record.error && {error: record.error}),
-    ...(record.state === "running" && {warning: "Execution started. If interrupted, inspect the contexts; this request cannot run again."}),
+    ...(record.state === "running" && {warning: ERROR_MESSAGES.executionStarted}),
   };
+}
+
+// Lets the event log translate a stored failure. Socket receipts keep only the English error.
+function actionErrorCode(record) {
+  return record.errorCode ? {errorCode: record.errorCode, errorParams: record.errorParams ?? []} : {};
 }
 
 async function actionResponse(record) {
@@ -443,15 +448,15 @@ async function actionRequest(request) {
   const record = await actionRecord(request.id);
   invariant(record && typeof request.id === "string" && ACTION_ID.test(request.id) && record.id === request.id &&
     typeof request.token === "string" && REVIEW_DIGEST.test(request.token) && await tokenDigest(request.token) === record.digest,
-  "Action request or credential not found.");
+  "actionNotFound");
   if (request.method === "action.status") return actionResponse(record);
-  invariant(request.method === "action.execute", "Unknown action method.");
+  invariant(request.method === "action.execute", "unknownActionMethod");
   if (["running", "succeeded", "failed", "interrupted"].includes(record.state)) return actionResponse(record);
-  invariant(record.state === "approved", "Approve this exact request in Firefox settings before executing it.");
-  invariant(record.expiresAt > Date.now(), "This approval expired. Submit a new request.");
+  invariant(record.state === "approved", "approveBeforeExecute");
+  invariant(record.expiresAt > Date.now(), "approvalExpired");
   await checkActionAuthorization(record);
   await checkActionSnapshots(record);
-  invariant(record.expiresAt > Date.now(), "This approval expired. Submit a new request.");
+  invariant(record.expiresAt > Date.now(), "approvalExpired");
   record.state = "running";
   record.startedAt = new Date().toISOString();
   await storeAction(record);
@@ -466,7 +471,8 @@ async function actionRequest(request) {
     record.state = "succeeded";
   } catch (error) {
     record.state = "failed";
-    record.error = `${error.message} The current step may have partially completed. Do not repeat it without inspecting the contexts.`;
+    record.error = `${error.message} ${ERROR_MESSAGES.stepMayBePartial}`;
+    if (error.code) Object.assign(record, {errorCode: error.code, errorParams: error.params});
   }
   record.finishedAt = new Date().toISOString();
   await storeAction(record);

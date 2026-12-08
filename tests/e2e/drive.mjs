@@ -3,12 +3,13 @@ import {existsSync, writeFileSync} from "node:fs";
 import {join, resolve} from "node:path";
 import {pathToFileURL} from "node:url";
 import {parseArgs} from "node:util";
-import {EXTENSION_DIR, REPO_ROOT, findFirefox, firefoxVersion, launch} from "./firefox.mjs";
 
 const USAGE = `Usage:
   node tests/e2e/drive.mjs doctor
   node tests/e2e/drive.mjs run <scenario.mjs> [--out DIR] [--headed]
   node tests/e2e/drive.mjs shot <extension-page> [--out DIR] [--width N --height N] [--headed]
+
+--extension DIR (or CT_EXTENSION_DIR) loads another checkout's extension/ folder, e.g. a PR worktree.
 
 A scenario is an ES module exporting \`default async function (ctx)\`, where ctx is the session from
 firefox.mjs (openExtensionPage, openTab, call, shot, text, settle, consoleErrors) plus \`assert\`.
@@ -21,9 +22,13 @@ const {values, positionals} = parseArgs({
     headed: {type: "boolean", default: false},
     width: {type: "string"},
     height: {type: "string"},
+    extension: {type: "string"},
     help: {type: "boolean", short: "h", default: false},
   },
 });
+// firefox.mjs reads CT_EXTENSION_DIR at import time, so it is imported after parsing --extension.
+if (values.extension) process.env.CT_EXTENSION_DIR = resolve(values.extension);
+const {EXTENSION_DIR, REPO_ROOT, findFirefox, firefoxVersion, launch} = await import("./firefox.mjs");
 const [command, target] = positionals;
 
 function check(name, fn) {
@@ -65,7 +70,7 @@ async function run(scenarioPath, {name, body}) {
   const outDir = resolve(values.out ?? join(REPO_ROOT, "tests/e2e/artifacts", name));
   const session = await launch({headless: !values.headed, outDir});
   const assert = (await import("node:assert/strict")).default;
-  const report = {scenario: scenarioPath ?? name, firefox: firefoxVersion(session.executablePath), outDir};
+  const report = {scenario: scenarioPath ?? name, firefox: firefoxVersion(session.executablePath), extension: EXTENSION_DIR, outDir};
   let failure = null;
   try {
     await body({...session, assert});
@@ -80,7 +85,7 @@ async function run(scenarioPath, {name, body}) {
   }
   for (const line of session.consoleErrors) console.log(`console error ${line}`);
   console.log(failure ? `FAIL ${report.scenario}\n${report.error}` : `ok   ${report.scenario}`);
-  console.log(`artifacts: ${outDir}`);
+  console.log(`extension: ${EXTENSION_DIR}\nartifacts: ${outDir}`);
   return failure ? 1 : 0;
 }
 

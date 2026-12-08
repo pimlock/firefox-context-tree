@@ -19,6 +19,9 @@ node tests/e2e/drive.mjs shot sidebar.html --out DIR          # quick look at on
 scripts/test.sh e2e                            # committed smoke scenario
 ```
 
+`--extension DIR` (or `CT_EXTENSION_DIR`) loads another checkout's `extension/` folder, e.g. a PR
+worktree, while using this checkout's harness. `report.json` records which folder was loaded — check it.
+
 `--headed` shows the window (only when a human is watching). Default output is
 `tests/e2e/artifacts/<scenario>/` (gitignored). `report.json` holds `ok`, `error`, and `consoleErrors`.
 

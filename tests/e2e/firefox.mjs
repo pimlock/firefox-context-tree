@@ -6,7 +6,7 @@ import {fileURLToPath} from "node:url";
 import puppeteer from "puppeteer-core";
 
 export const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-export const EXTENSION_DIR = join(REPO_ROOT, "extension");
+export const EXTENSION_DIR = resolve(process.env.CT_EXTENSION_DIR ?? join(REPO_ROOT, "extension"));
 export const EXTENSION_ID = "context-tree@pimlock.github.io";
 
 const FIREFOX_CANDIDATES = [

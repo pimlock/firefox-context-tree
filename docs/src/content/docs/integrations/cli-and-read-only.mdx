@@ -31,6 +31,16 @@ Context Tree includes a local macOS bridge (`bridge/bridge.py`) backed by Firefo
   The read-only credential is stored in an owner-only file at `~/.context-tree/review.token`. Keep it out of source control, logs, and prompts.
 </Aside>
 
+## Troubleshooting the connection
+
+If **Connect local clients** fails, check the setup:
+
+```sh
+uv run bridge/bridge.py doctor
+```
+
+It checks the Firefox registration in `~/Library/Application Support/Mozilla/NativeMessagingHosts/context_tree.json` (including that it allows this extension's ID), the launcher and its Python interpreter, and whether a host is already running (with its PID). Each problem comes with a fix; most are fixed by running `install` again, which also replaces a registration left by an older or locally built version.
+
 ## Managing scope and revoking access
 
 In **Context Tree Settings → Security → Read-only access**:

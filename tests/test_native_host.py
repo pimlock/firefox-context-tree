@@ -276,14 +276,105 @@ class HostLifecycleTests(unittest.TestCase):
             self.assertFalse((root / "api.sock").exists())
 
     def test_second_host_reports_the_running_instance(self):
-        with private_root() as root, patch.object(bridge, "SOCKET", root / "api.sock"):
+        stdout = SimpleNamespace(buffer=io.BytesIO())
+        with (
+            private_root() as root,
+            patch.object(bridge, "SOCKET", root / "api.sock"),
+            patch.object(sys, "stdout", stdout),
+        ):
             lock = os.open(root / "api.lock", os.O_WRONLY | os.O_CREAT, 0o600)
             try:
                 fcntl.flock(lock, fcntl.LOCK_EX)
-                with self.assertRaisesRegex(ValueError, "already running"):
+                os.write(lock, b"4242\n")
+                with self.assertRaisesRegex(ValueError, r"already running \(PID 4242\)"):
                     bridge.serve()
+                self.assertEqual(bridge.running_host(), "4242")
             finally:
                 os.close(lock)
+        # The extension learns the reason instead of a bare disconnect.
+        reply = receive_native(io.BytesIO(stdout.buffer.getvalue()))
+        assert isinstance(reply, dict)
+        self.assertEqual(reply["type"], "error")
+        self.assertIn("PID 4242", reply["error"])
+
+    def test_running_host_records_its_pid(self):
+        with private_root() as root:
+            firefox, thread, _ = self.start_host(root)
+            firefox.receive()
+            firefox.send({"type": "review-ready", "protocol": 2})
+            firefox.receive()
+            self.assertEqual(bridge.running_host(), str(os.getpid()))
+            firefox.close()
+            thread.join(10)
+            self.assertIsNone(bridge.running_host())
+
+
+class InstallTests(unittest.TestCase):
+    def setUp(self) -> None:
+        stack = contextlib.ExitStack()
+        self.addCleanup(stack.close)
+        root = stack.enter_context(private_root())
+        self.root = root / "home" / ".context-tree"
+        self.manifest = root / "NativeMessagingHosts" / "context_tree.json"
+        for target, value in (
+            ("ROOT", self.root),
+            ("SOCKET", self.root / "api.sock"),
+            ("native_manifest", lambda: self.manifest),
+        ):
+            stack.enter_context(patch.object(bridge, target, value))
+        stack.enter_context(patch.object(sys, "platform", "darwin"))
+
+    def install(self) -> str:
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            bridge.install()
+        return out.getvalue()
+
+    def doctor(self) -> tuple[int, str]:
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            code = bridge.doctor()
+        return code, out.getvalue()
+
+    def test_install_replaces_a_registration_for_another_build(self):
+        self.manifest.parent.mkdir(parents=True)
+        old = {"name": "context_tree", "path": str(self.root / "launch"), "allowed_extensions": ["x@local.invalid"]}
+        self.manifest.write_text(json.dumps(old))
+        output = self.install()
+        self.assertIn(f"Updated allowed extension: x@local.invalid → {bridge.EXTENSION}", output)
+        self.assertEqual(json.loads(self.manifest.read_text())["allowed_extensions"], [bridge.EXTENSION])
+
+    def test_install_replaces_an_unreadable_manifest(self):
+        self.manifest.parent.mkdir(parents=True)
+        self.manifest.write_text("{")
+        self.assertIn("Replaced an outdated registration", self.install())
+        self.assertEqual(json.loads(self.manifest.read_text())["path"], str(self.root / "launch"))
+
+    def test_install_keeps_a_manifest_for_another_program(self):
+        self.manifest.parent.mkdir(parents=True)
+        self.manifest.write_text(json.dumps({"name": "context_tree", "path": "/opt/other/host"}))
+        with self.assertRaisesRegex(ValueError, r"registers a different program \(/opt/other/host\)"):
+            bridge.install()
+        self.assertFalse((self.root / "launch").exists())
+
+    def test_doctor_reports_each_problem_and_passes_after_install(self):
+        code, output = self.doctor()
+        self.assertEqual(code, 1)
+        self.assertIn("context_tree.json is missing", output)
+        self.assertIn("launch is missing", output)
+
+        self.install()
+        code, output = self.doctor()
+        self.assertEqual(code, 0, output)
+        self.assertIn(f"allows {bridge.EXTENSION}", output)
+        self.assertIn("No host is running", output)
+
+        value = json.loads(self.manifest.read_text())
+        value["allowed_extensions"] = ["x@local.invalid"]
+        self.manifest.write_text(json.dumps(value))
+        (self.root / "launch").write_text("#!/bin/sh\nexec /missing/python3 /missing/bridge.py host\n")
+        code, output = self.doctor()
+        self.assertEqual(code, 1)
+        self.assertIn("allows ['x@local.invalid'], not 'context-tree@pimlock.github.io'", output)
+        self.assertIn("Python /missing/python3 no longer exists", output)
 
 
 class CommandLineTests(unittest.TestCase):

@@ -706,6 +706,17 @@ function request(message) {
   });
 }
 
+const BRIDGE_MANIFEST = `~/Library/Application Support/Mozilla/NativeMessagingHosts/${HOST}.json`;
+
+// Firefox reports a missing manifest and one that does not list this extension's ID with the same
+// terse error, so spell out both causes and the fix.
+function bridgeError(message) {
+  if (!message?.includes("No such native application")) return message;
+  return "Firefox could not find a Context Tree host for this extension. Run `uv run bridge/bridge.py install`. "
+    + `If it is installed, ${BRIDGE_MANIFEST} must list "${browser.runtime.id}" in allowed_extensions; `
+    + "`uv run bridge/bridge.py doctor` checks this.";
+}
+
 function connectBridge() {
   if (nativePort) return nativeConnection;
 
@@ -713,7 +724,7 @@ function connectBridge() {
   try {
     port = browser.runtime.connectNative(HOST);
   } catch (error) {
-    return Promise.resolve({ok: false, error: error.message});
+    return Promise.resolve({ok: false, error: bridgeError(error.message)});
   }
 
   nativePort = port;
@@ -736,12 +747,18 @@ function connectBridge() {
     port.onDisconnect.addListener(() => {
       const error = port.error?.message ?? "The local host disconnected.";
       disconnected();
-      resolve({ok: false, error});
+      resolve({ok: false, error: bridgeError(error)});
     });
     let ready = false;
     port.onMessage.addListener(async message => {
       if (message?.type === "hello" && message.protocol === REVIEW_BRIDGE_PROTOCOL) {
         port.postMessage({type: "review-ready", protocol: REVIEW_BRIDGE_PROTOCOL});
+        return;
+      }
+      if (message?.type === "error" && !ready && typeof message.error === "string") {
+        disconnected();
+        resolve({ok: false, error: message.error});
+        port.disconnect();
         return;
       }
       if (message?.type === "ready") {

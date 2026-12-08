@@ -2,6 +2,7 @@
 # Run Context Tree's checks. With no arguments, runs every check in order.
 #   scripts/test.sh            # js, python, pylint, lint
 #   scripts/test.sh js python  # only the named checks
+#   scripts/test.sh e2e        # opt-in: drives the extension in a real Firefox (not run by default)
 # CI calls the same subcommands, so local and CI runs stay identical.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -32,6 +33,12 @@ run_lint() {
   npx --yes "web-ext@${WEB_EXT_VERSION}" lint --self-hosted --source-dir extension
 }
 
+run_e2e() {
+  echo "==> End-to-end smoke in real Firefox (tests/e2e)"
+  [ -d tests/e2e/node_modules ] || npm --prefix tests/e2e ci --silent
+  node tests/e2e/drive.mjs run tests/e2e/scenarios/smoke.mjs
+}
+
 checks=("$@")
 [ ${#checks[@]} -eq 0 ] && checks=(js python pylint lint)
 for check in "${checks[@]}"; do
@@ -40,6 +47,7 @@ for check in "${checks[@]}"; do
     python) run_python ;;
     pylint) run_pylint ;;
     lint) run_lint ;;
-    *) echo "Unknown check: $check (expected js, python, pylint or lint)" >&2; exit 2 ;;
+    e2e) run_e2e ;;
+    *) echo "Unknown check: $check (expected js, python, pylint, lint or e2e)" >&2; exit 2 ;;
   esac
 done

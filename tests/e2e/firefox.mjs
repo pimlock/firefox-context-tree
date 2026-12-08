@@ -1,0 +1,252 @@
+import {cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync} from "node:fs";
+import {randomUUID} from "node:crypto";
+import {execFileSync} from "node:child_process";
+import {createServer} from "node:http";
+import {tmpdir} from "node:os";
+import {dirname, join, resolve} from "node:path";
+import {fileURLToPath} from "node:url";
+import puppeteer from "puppeteer-core";
+
+export const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+export const EXTENSION_DIR = resolve(process.env.CT_EXTENSION_DIR ?? join(REPO_ROOT, "extension"));
+export const EXTENSION_ID = "context-tree@pimlock.github.io";
+
+const FIREFOX_CANDIDATES = [
+  "/Applications/Firefox Developer Edition.app/Contents/MacOS/firefox",
+  "/Applications/Firefox Nightly.app/Contents/MacOS/firefox",
+  "/Applications/Firefox.app/Contents/MacOS/firefox",
+  "/usr/bin/firefox",
+  "/usr/local/bin/firefox",
+];
+
+export function findFirefox() {
+  if (process.env.FIREFOX_BIN) return process.env.FIREFOX_BIN;
+  const found = FIREFOX_CANDIDATES.find(path => existsSync(path));
+  if (!found) {
+    throw new Error(`No Firefox found. Install Firefox 140+ or set FIREFOX_BIN. Tried: ${FIREFOX_CANDIDATES.join(", ")}`);
+  }
+  return found;
+}
+
+export function firefoxVersion(path = findFirefox()) {
+  return execFileSync(path, ["--version"], {encoding: "utf8"}).trim();
+}
+
+const sleep = ms => new Promise(done => setTimeout(done, ms));
+
+// Firefox's BiDi never reports the load of a moz-extension:// navigation to Puppeteer, so goto() would
+// hang until timeout. Start the navigation and wait for the document ourselves.
+async function gotoExtensionPage(page, url) {
+  page.goto(url, {timeout: 0}).catch(() => {});
+  const deadline = Date.now() + 15000;
+  while (Date.now() < deadline) {
+    const ready = await page.evaluate(
+      target => location.href === target && document.readyState === "complete",
+      url,
+    ).catch(() => false);
+    if (ready) return;
+    await sleep(100);
+  }
+  throw new Error(`Timed out loading ${url}`);
+}
+
+// Firefox picks the extension locale from its UI language, and headless Firefox has only en-US. To render
+// another locale, copy the extension and put that locale's messages in place of the default locale's.
+function localizedExtension(locale) {
+  const manifest = JSON.parse(readFileSync(join(EXTENSION_DIR, "manifest.json"), "utf8"));
+  const source = join(EXTENSION_DIR, "_locales", locale, "messages.json");
+  if (!existsSync(source)) throw new Error(`No messages for locale "${locale}" in ${EXTENSION_DIR}/_locales`);
+  const copy = mkdtempSync(join(tmpdir(), `ct-ext-${locale}-`));
+  cpSync(EXTENSION_DIR, copy, {recursive: true});
+  cpSync(source, join(copy, "_locales", manifest.default_locale ?? "en", "messages.json"));
+  return copy;
+}
+
+/** Serves `/<anything>?title=X` as a tiny page titled X, so tabs are real http pages that can be parked. */
+async function startPageServer() {
+  const server = createServer((request, response) => {
+    const url = new URL(request.url, "http://127.0.0.1");
+    const title = url.searchParams.get("title") || decodeURIComponent(url.pathname.slice(1)) || "Page";
+    const escaped = title.replace(/[&<>"]/g, char => `&#${char.charCodeAt(0)};`);
+    response.writeHead(200, {"content-type": "text/html; charset=utf-8"});
+    response.end(`<!doctype html><title>${escaped}</title><h1>${escaped}</h1>`);
+  });
+  await new Promise(done => server.listen(0, "127.0.0.1", done));
+  const {port} = server.address();
+  return {server, pageUrl: (title, path = title.toLowerCase().replace(/\W+/g, "-")) =>
+    `http://127.0.0.1:${port}/${path}?title=${encodeURIComponent(title)}`};
+}
+
+function extraPrefsFromEnv() {
+  if (!process.env.CT_EXTRA_PREFS) return {};
+  try {
+    return JSON.parse(process.env.CT_EXTRA_PREFS);
+  } catch (error) {
+    throw new Error(`CT_EXTRA_PREFS must be a JSON object of Firefox prefs: ${error.message}`);
+  }
+}
+
+export async function launch({headless = true, outDir, viewport = {width: 1200, height: 800}, prefs = {}, locale} = {}) {
+  const uuid = randomUUID();
+  const executablePath = findFirefox();
+  const browser = await puppeteer.launch({
+    browser: "firefox",
+    executablePath,
+    headless,
+    defaultViewport: viewport,
+    // Allows BiDi to navigate tabs to moz-extension:// pages.
+    env: {...process.env, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1"},
+    extraPrefsFirefox: {
+      "extensions.webextensions.uuids": JSON.stringify({[EXTENSION_ID]: uuid}),
+      "browser.shell.checkDefaultBrowser": false,
+      "datareporting.policy.dataSubmissionEnabled": false,
+      ...extraPrefsFromEnv(),
+      ...prefs,
+    },
+  });
+  const extensionDir = locale ? localizedExtension(locale) : EXTENSION_DIR;
+  await browser.installExtension(extensionDir);
+  const pages = await startPageServer();
+  const base = `moz-extension://${uuid}/`;
+  const consoleErrors = [];
+  let shotIndex = 0;
+  if (outDir) mkdirSync(outDir, {recursive: true});
+
+  const watch = (page, label) => {
+    page.on("console", message => {
+      if (message.type() === "error") consoleErrors.push(`[${label}] ${message.text()}`);
+    });
+    page.on("pageerror", error => consoleErrors.push(`[${label}] uncaught: ${error.message}`));
+    return page;
+  };
+
+  const session = {
+    browser,
+    uuid,
+    base,
+    consoleErrors,
+    executablePath,
+    extensionDir,
+    url: path => base + path.replace(/^\//, ""),
+
+    /** URL of a local http page titled `title`. Unlike data: URLs, these tabs can be parked and reopened. */
+    pageUrl: pages.pageUrl,
+
+    /** Opens a web page in a new tab of the current window. */
+    async openTab(url) {
+      const page = watch(await browser.newPage(), url);
+      await page.goto(url, {waitUntil: "load"}).catch(() => {});
+      return page;
+    },
+
+    /**
+     * Opens an extension page (e.g. "sidebar.html", "contexts.html") in a new tab.
+     * Pages that ask for the current window see the window this tab is in, so the page itself
+     * shows up as one of that window's tabs.
+     */
+    async openExtensionPage(path, {width, height} = {}) {
+      const page = watch(await browser.newPage(), path);
+      if (width && height) await page.setViewport({width, height});
+      await gotoExtensionPage(page, session.url(path));
+      return page;
+    },
+
+    /** Calls the extension's background API from an extension page (same as the UI does). */
+    async call(page, method, params = {}) {
+      const reply = await page.evaluate(
+        (m, p) => browser.runtime.sendMessage({v: 1, method: m, params: p}),
+        method,
+        params,
+      );
+      if (!reply?.ok) throw new Error(`${method}: ${reply?.error ?? "no reply"}`);
+      return reply.result;
+    },
+
+    /** Saves a PNG under outDir with a sortable numeric prefix and returns its path. */
+    async shot(page, name, options = {}) {
+      if (!outDir) throw new Error("shot() needs launch({outDir})");
+      shotIndex += 1;
+      const path = join(outDir, `${String(shotIndex).padStart(2, "0")}-${name}.png`);
+      await page.screenshot({path, ...options});
+      return path;
+    },
+
+    /** Text of the accessibility-relevant content, for asserting without screenshots. */
+    async text(page, selector = "body") {
+      return page.$eval(selector, element => element.innerText);
+    },
+
+    async settle(ms = 300) {
+      await sleep(ms);
+    },
+
+    /** One-line description of the focused element, e.g. `button#save "Save"`. */
+    async focused(page) {
+      return page.evaluate(() => {
+        const element = document.activeElement;
+        if (!element || element === document.body) return "body";
+        const id = element.id ? `#${element.id}` : "";
+        const role = element.getAttribute("role") ? `[role=${element.getAttribute("role")}]` : "";
+        const label = (element.getAttribute("aria-label") ?? element.textContent ?? element.value ?? "").trim();
+        return `${element.tagName.toLowerCase()}${id}${role} "${label.slice(0, 40)}"`;
+      });
+    },
+
+    /**
+     * Presses Tab (or Shift+Tab) `times` times and returns the focused element after each press.
+     * `keyboard.press("Shift+Tab")` does not work under BiDi, so Shift is held explicitly.
+     */
+    async tab(page, {shift = false, times = 1} = {}) {
+      const trail = [];
+      for (let i = 0; i < times; i += 1) {
+        if (shift) await page.keyboard.down("Shift");
+        await page.keyboard.press("Tab");
+        if (shift) await page.keyboard.up("Shift");
+        trail.push(await session.focused(page));
+      }
+      return trail;
+    },
+
+    /** Opens the page's context menu on an element. There is no ContextMenu key, and Shift+F10 does nothing. */
+    async contextMenu(page, selector) {
+      const element = typeof selector === "string" ? await page.$(selector) : selector;
+      await element.click({button: "right"});
+    },
+
+    /**
+     * Makes this page's tab and window focused again. Needed after actions that focus another window
+     * (moves, reopening contexts): without it, synthetic Enter stops activating buttons.
+     */
+    async refocus(page) {
+      await page.evaluate(async () => {
+        const tab = await browser.tabs.getCurrent();
+        await browser.windows.update(tab.windowId, {focused: true});
+        await browser.tabs.update(tab.id, {active: true});
+      });
+      await sleep(200);
+    },
+
+    /**
+     * Forces the page's color scheme. `page.emulateMediaFeatures` needs CDP and fails on Firefox; the
+     * stylesheets use light-dark(), so overriding `color-scheme` switches the theme.
+     */
+    async colorScheme(page, scheme) {
+      await page.evaluate(value => {
+        let style = document.getElementById("e2e-color-scheme");
+        if (!style) {
+          style = document.createElement("style");
+          style.id = "e2e-color-scheme";
+          document.head.append(style);
+        }
+        style.textContent = `:root { color-scheme: ${value} !important; }`;
+      }, scheme);
+    },
+
+    async close() {
+      await browser.close().catch(() => {});
+      pages.server.close();
+      if (extensionDir !== EXTENSION_DIR) rmSync(extensionDir, {recursive: true, force: true});
+    },
+  };
+  return session;
+}

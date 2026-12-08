@@ -115,12 +115,7 @@ async function prepareAction(operations, digest, windowToken) {
     const matches = Object.values(items).filter(c => c.id === reference || c.name === reference);
     invariant(matches.length === 1, "contextAmbiguous");
     const {id} = matches[0];
-    if (!state[id]) {
-      state[id] = await actionContext(id);
-      // Socket clients may be unpaired, so name the reference they sent instead of tab titles.
-      invariant(state[id].tabs.every(tab => canReopen(tab.url)),
-        "actionUnsupportedPages", reference);
-    }
+    if (!state[id]) state[id] = await actionContext(id);
     return id;
   }
   const normalized = [];

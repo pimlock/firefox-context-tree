@@ -116,7 +116,6 @@ async function palette({scope = null, contexts = defaultContexts(), tabs = defau
           "palette.tabs": params.all ? tabs : tabs.filter(tab => tab.windowId === WINDOW),
           "tab.closed.list": closedTabs,
           "tab.note.get": {note: "Old note"},
-          "context.save-preview": {warning: ""},
           "context.park": {saved: true, tabs: 2, warning: ""},
         }[message.method];
         return {ok: true, result: result ?? {}};
@@ -269,6 +268,18 @@ test("the preview outlines a context and a tab's branch", async () => {
   tabs.type("child page");
   assert.match(tabs.get("preview").textContent, /under “Home page”/);
   assert.match(tabs.get("preview").textContent, /Read later/);
+});
+
+test("Copy URL on a placeholder tab copies the original page's URL", async () => {
+  const tabs = [...defaultTabs(), {tabId: "p1", title: "Settings", url: "about:preferences", windowId: 73,
+    contextId: "docs", contextName: "Docs", parentId: "d1", note: ""}];
+  const h = await palette({scope: "tabs", tabs});
+  h.type("settings");
+  h.key("ArrowRight");
+  h.type("copy url");
+  h.key("Enter");
+  await settle();
+  assert.equal(h.state.clipboard, "about:preferences");
 });
 
 test("→ opens a tab's actions, Esc returns with the query, and actions target the tab's window", async () => {

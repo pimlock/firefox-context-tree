@@ -1058,16 +1058,12 @@ async function saveContext(closing) {
   if (!name || savingContext) return;
   if (closing && !window.confirm(t("sidebarParkConfirm"))) return;
   savingContext = true;
-  $("save-warning").textContent = "";
   updateSaveButtons();
   let saved = false;
   await action(async () => {
     const result = await call(closing ? "context.park" : "context.bind", {name});
     saved = result.saved;
-    const message = saved ? t("sidebarSaved", name) : "";
-    const warning = resultWarning(result);
-    if (warning) $("save-warning").textContent = [message, warning].filter(Boolean).join(" ");
-    else $("status").textContent = message;
+    $("status").textContent = saved ? t("sidebarSaved", name) : "";
   });
   savingContext = false;
   if (saved && renaming) setRenaming(false);

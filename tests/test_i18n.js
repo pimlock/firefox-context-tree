@@ -222,11 +222,6 @@ test("pages translate coded errors and warnings, and fall back to the English te
   assert.equal(run('replyError({ok: false, error: "Odd", code: "<b>", params: []})'), "Odd");
   assert.equal(run('replyError({error: "x", code: "tabsChangedIn", params: ["Praca"]})'),
     "Karty w „Praca” się zmieniły. Wyślij nowe żądanie.");
-  assert.equal(run('resultWarning({warning: "", saved: true})'), "");
-  assert.match(run('resultWarning({warning: "x", warningCode: "saveSkippedMore", warningParams: ["5", "“A”, “B”, “C”"]})'),
-    /^Firefox nie może ponownie otworzyć: “A”, “B”, “C” i jeszcze 5 kart\./);
-  assert.match(run('resultWarning({warning: "x", warningCode: "saveSkippedMore", warningParams: ["2", "“A”"]})'),
-    /i jeszcze 2 kart\./);
 });
 
 test("Polish plurals pick the one, few and many forms", () => {

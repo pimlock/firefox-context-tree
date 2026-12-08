@@ -149,15 +149,20 @@ test("undo after closing a whole named window restores it without duplicating sa
   assert.deepEqual(links(await liveTree(h, reply.result.windowId)), [["r", null], ["c", "r"]]);
 });
 
-test("a branch containing a page Firefox cannot reopen offers no undo", async () => {
+test("undo restores a page Firefox cannot reopen in a branch as a placeholder", async () => {
   const h = setup();
   const {windowId} = h.firefox.openWindow([
+    {url: "https://example.com/stay"},
     {url: "https://example.com/keep", active: true},
     {url: "about:debugging", title: "Debugging"},
   ]);
-  const [keep, debug] = (await liveTree(h, windowId)).map(row => row.id);
+  const [, keep, debug] = (await liveTree(h, windowId)).map(row => row.id);
   await h.request("tab.reparent", {windowId, tabId: debug, parentId: keep});
-  h.firefox.openWindow([{url: "https://example.com/other"}]);
   assert.equal((await h.request("tab.close", {windowId, tabIds: [keep], includeDescendants: true})).ok, true);
-  assert.equal(h.firefox.storage["branchUndo.v1"], undefined);
+  const reply = await h.request("branch.undo");
+  assert.equal(reply.ok, true, reply.error);
+  const rows = await liveTree(h, windowId);
+  assert.deepEqual(rows.slice(1).map(row => [row.id, row.parentId, row.url]),
+    [[keep, null, "https://example.com/keep"], [debug, keep, "about:debugging"]]);
+  assert.match(h.firefox.windowTabs(windowId)[2].url, /^moz-extension:\/\/test\/placeholder\.html#/);
 });

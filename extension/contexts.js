@@ -49,7 +49,6 @@ let previewHeight = null;
 let closedEntries = [];
 let closedRevision = 0;
 let searchShortcuts = {};
-let replaceWarning;
 let lastValue = "";
 
 // ---------- Icons ----------
@@ -278,7 +277,7 @@ function confirmContextClose(context) {
           context.tabs = result.tabs;
           for (const tab of tabs) if (tab.contextId === context.id) tab.windowId = null;
         }
-        status.textContent = resultWarning(result) || t("paletteSavedAndClosed", context.name);
+        status.textContent = t("paletteSavedAndClosed", context.name);
       }
       if (step) leaveSteps();
       render();
@@ -1164,7 +1163,6 @@ function renderPreview() {
       box.append(element("b", "", chosen.label));
       if (chosen.detail) box.append(element("span", "sub", chosen.detail));
       out.push(box);
-      if (chosen.icon === "replace" && replaceWarning) out.push(element("p", "warning", replaceWarning));
     }
   }
   if (!item) {
@@ -1192,17 +1190,7 @@ function renderPreview() {
         targetList(targets));
     }
   }
-  if (item.kind === "context" && item.altLabel && replaceWarning) out.push(element("p", "warning", replaceWarning));
   preview.replaceChildren(...out);
-  if (item.kind === "context" && item.altLabel && replaceWarning === undefined) loadReplaceWarning();
-}
-
-function loadReplaceWarning() {
-  replaceWarning = "";
-  call("context.save-preview").then(({warning}) => {
-    replaceWarning = warning ?? "";
-    if (replaceWarning) renderPreview();
-  }).catch(() => {});
 }
 
 function hintRow(pairs) {

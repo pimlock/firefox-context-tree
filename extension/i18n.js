@@ -49,11 +49,6 @@ function replyError(reply) {
   return codedMessage(reply?.code, reply?.params, reply?.error ?? "");
 }
 
-// The warning on a save result: {warning, warningCode?, warningParams?}.
-function resultWarning(result) {
-  return codedMessage(result?.warningCode, result?.warningParams, result?.warning ?? "");
-}
-
 function formatNumber(value) {
   return i18nNumberFormat.format(value);
 }

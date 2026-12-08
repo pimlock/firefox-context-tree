@@ -1988,69 +1988,11 @@
   "error_windowNotFound": {
     "message": "Nie znaleziono okna."
   },
-  "error_unsupportedPages": {
-    "message": "Przed zapisaniem przenieś lub zamknij: $NAMES$. Firefox nie może ponownie otworzyć tych stron z Context Tree.",
-    "placeholders": {
-      "names": {
-        "content": "$1"
-      }
-    }
-  },
-  "error_unsupportedPagesMore_one": {
-    "message": "Przed zapisaniem przenieś lub zamknij: $NAMES$ i jeszcze $COUNT$ stronę. Firefox nie może ponownie otworzyć tych stron z Context Tree.",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      },
-      "names": {
-        "content": "$2"
-      }
-    }
-  },
-  "error_unsupportedPagesMore_few": {
-    "message": "Przed zapisaniem przenieś lub zamknij: $NAMES$ i jeszcze $COUNT$ strony. Firefox nie może ponownie otworzyć tych stron z Context Tree.",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      },
-      "names": {
-        "content": "$2"
-      }
-    }
-  },
-  "error_unsupportedPagesMore_many": {
-    "message": "Przed zapisaniem przenieś lub zamknij: $NAMES$ i jeszcze $COUNT$ stron. Firefox nie może ponownie otworzyć tych stron z Context Tree.",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      },
-      "names": {
-        "content": "$2"
-      }
-    }
-  },
-  "error_unsupportedPagesMore_other": {
-    "message": "Przed zapisaniem przenieś lub zamknij: $NAMES$ i jeszcze $COUNT$ strony. Firefox nie może ponownie otworzyć tych stron z Context Tree.",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      },
-      "names": {
-        "content": "$2"
-      }
-    }
-  },
   "error_tabsChangedWhileSaving": {
     "message": "Karty zmieniły się podczas zapisywania. Oba okna są nadal dostępne. Spróbuj ponownie."
   },
-  "error_tabsStayedOpen": {
-    "message": "Kontekst zapisano, ale niektóre karty pozostały otwarte. Sprawdź okno źródłowe."
-  },
   "error_unnamedWindow": {
     "message": "Nazwij to okno przed zapisaniem lub przełączeniem."
-  },
-  "error_savedUnsupportedPage": {
-    "message": "Zapisany kontekst zawiera nieobsługiwaną stronę."
   },
   "error_nameLength": {
     "message": "Użyj nazwy o długości od 1 do 80 znaków."
@@ -2142,61 +2084,6 @@
         "content": "$1"
       },
       "error": {
-        "content": "$2"
-      }
-    }
-  },
-  "error_saveSkippedAll": {
-    "message": "Brak kart do zapisania. Firefox nie może ponownie otworzyć żadnej strony z tego okna. Karty pozostają otwarte."
-  },
-  "error_saveSkipped": {
-    "message": "Firefox nie może ponownie otworzyć: $NAMES$. Te karty pozostają otwarte i są pomijane przy zapisywaniu.",
-    "placeholders": {
-      "names": {
-        "content": "$1"
-      }
-    }
-  },
-  "error_saveSkippedMore_one": {
-    "message": "Firefox nie może ponownie otworzyć: $NAMES$ i jeszcze $COUNT$ karty. Te karty pozostają otwarte i są pomijane przy zapisywaniu.",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      },
-      "names": {
-        "content": "$2"
-      }
-    }
-  },
-  "error_saveSkippedMore_few": {
-    "message": "Firefox nie może ponownie otworzyć: $NAMES$ i jeszcze $COUNT$ kart. Te karty pozostają otwarte i są pomijane przy zapisywaniu.",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      },
-      "names": {
-        "content": "$2"
-      }
-    }
-  },
-  "error_saveSkippedMore_many": {
-    "message": "Firefox nie może ponownie otworzyć: $NAMES$ i jeszcze $COUNT$ kart. Te karty pozostają otwarte i są pomijane przy zapisywaniu.",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      },
-      "names": {
-        "content": "$2"
-      }
-    }
-  },
-  "error_saveSkippedMore_other": {
-    "message": "Firefox nie może ponownie otworzyć: $NAMES$ i jeszcze $COUNT$ karty. Te karty pozostają otwarte i są pomijane przy zapisywaniu.",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      },
-      "names": {
         "content": "$2"
       }
     }
@@ -2298,14 +2185,6 @@
   },
   "error_contextAmbiguous": {
     "message": "Nie znaleziono kontekstu lub nazwa jest niejednoznaczna. Użyj dokładnej nazwy lub identyfikatora."
-  },
-  "error_actionUnsupportedPages": {
-    "message": "„$CONTEXT$” zawiera strony, których Firefox nie może ponownie otworzyć z Context Tree. Najpierw przenieś je lub zamknij w Firefoksie.",
-    "placeholders": {
-      "context": {
-        "content": "$1"
-      }
-    }
   },
   "error_actionType": {
     "message": "Nieobsługiwany typ działania."
@@ -2431,8 +2310,11 @@
   "error_importTabIds": {
     "message": "Identyfikatory kart muszą być unikatowe."
   },
-  "error_importUnsupportedPage": {
-    "message": "Importowana karta zawiera nieobsługiwaną stronę."
+  "error_importTitle": {
+    "message": "Każda importowana karta musi mieć tytuł."
+  },
+  "error_importUrl": {
+    "message": "Importowana karta musi mieć adres URL."
   },
   "error_importLabel": {
     "message": "Nieprawidłowa etykieta karty."
@@ -3217,5 +3099,17 @@
   },
   "paletteCreateAndMove": {
     "message": "Utwórz i przenieś"
+  },
+  "placeholderDefaultTitle": {
+    "message": "Zapisana strona"
+  },
+  "placeholderExplanation": {
+    "message": "Firefox nie pozwala rozszerzeniom ponownie otworzyć tej strony. Context Tree zachował jej miejsce w drzewie. Skopiuj adres URL i wklej go w pasek adresu, aby ją otworzyć."
+  },
+  "placeholderCopy": {
+    "message": "Kopiuj URL"
+  },
+  "placeholderCopied": {
+    "message": "Skopiowano URL. Wklej go w pasek adresu i naciśnij Enter."
   }
 }

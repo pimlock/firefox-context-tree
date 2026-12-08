@@ -56,9 +56,9 @@ Regression test: `tests/test_actions.js`, "read-only titles never repeat the str
 
 ### F2: titles in `action.prepare` errors
 
-The action path no longer calls `ensureReopenable`. It checks `canReopen` and reports only the context reference the client sent: `"<reference>" contains pages Firefox cannot reopen from Context Tree. Move or close them in Firefox first.` The sidebar paths in `background.js` and `move.js` keep the detailed message, because those callers are trusted extension pages.
+Superseded: **Unsupported pages** now reopen as **Placeholder pages**, so `action.prepare` no longer rejects contexts that contain them and no error mentions them. Read-only results still list only web tabs (`reviewUrl`), so unpaired and paired clients never see `about:` or `file://` tabs.
 
-Regression test: `tests/test_actions.js`, "unpaired action proposals cannot read titles of unsupported tabs from error messages".
+Regression test: `tests/test_actions.js`, "an unrelated local file tab no longer blocks a move, and unpaired clients never see it".
 
 ### F3: signing supply chain
 

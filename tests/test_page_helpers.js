@@ -170,3 +170,24 @@ test("Markdown links escape title syntax and URL characters that would break the
   assert.equal(await run("writeTabLinks(tabs, true)"), 2);
   assert.deepEqual(clipboard.split("\n"), [run("markdownLink(tabs[0])"), "[Plain](<https://example.com/plain>)"]);
 });
+
+test("the placeholder page shows the saved page and copies its original URL", async () => {
+  const elements = {};
+  const document = {
+    title: "",
+    getElementById: id => elements[id] ??= {textContent: "", addEventListener() {}},
+  };
+  const copied = [];
+  const url = "file:///Users/me/notes & plans #1.pdf";
+  const {run} = loadScript("placeholder.js", {
+    document, URLSearchParams,
+    location: {hash: "#" + new URLSearchParams({url, title: "Notes"})},
+    navigator: {clipboard: {writeText: async text => { copied.push(text); }}},
+  });
+  assert.equal(document.title, "Notes");
+  assert.equal(elements["placeholder-title"].textContent, "Notes");
+  assert.equal(elements["placeholder-url"].textContent, url);
+  await run("copyPlaceholderUrl()");
+  assert.deepEqual(copied, [url]);
+  assert.match(elements["placeholder-status"].textContent, /Paste/);
+});

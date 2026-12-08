@@ -310,7 +310,7 @@ const scenes = [
     let s: State, scene = 0, step = 0, timer = 0, seen: Set<string> | null = null;
     // `mark` is the current captioned step; `pos` is ms into the scene as of `since` (0 while stopped).
     let mark = -1, pos = 0, since = 0, running = false, moved = false, placer = 0;
-    let userPaused = false, hovered = false, offscreen = false;
+    let userPaused = false, offscreen = false;
 
     const put = (name: string, html: string) => {
       const node = el(name);
@@ -393,14 +393,14 @@ const scenes = [
       root.style.setProperty('--hd-p', String(ms / PLAN[scene].total));
     }
 
-    const paused = () => userPaused || hovered || offscreen || root.matches(':has(:focus-visible)');
+    const paused = () => userPaused || offscreen || root.matches(':has(:focus-visible)');
 
     function schedule() {
       clearTimeout(timer);
       const { at, total } = PLAN[scene];
       if (since) pos = Math.min(pos + performance.now() - since, total);
       since = 0;
-      root.toggleAttribute('data-paused', userPaused || hovered || root.matches(':has(:focus-visible)'));
+      root.toggleAttribute('data-paused', userPaused || root.matches(':has(:focus-visible)'));
       const run = !paused() && !reduced.matches;
       if (run !== running || moved) {
         moved = false;
@@ -476,8 +476,6 @@ const scenes = [
       event.preventDefault();
       stepBy(direction);
     });
-    root.addEventListener('pointerenter', () => { hovered = true; schedule(); });
-    root.addEventListener('pointerleave', () => { hovered = false; schedule(); });
     root.addEventListener('focusin', schedule);
     root.addEventListener('focusout', () => setTimeout(schedule));
     reduced.addEventListener('change', () => start(scene));

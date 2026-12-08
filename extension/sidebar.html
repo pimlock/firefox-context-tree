@@ -12,6 +12,7 @@
   <script src="tab-actions.js" defer></script>
   <script src="tab-age.js" defer></script>
   <script src="tree-nav.js" defer></script>
+  <script src="search-match.js" defer></script>
   <script src="sidebar.js" defer></script>
 </head>
 <body>
@@ -75,12 +76,14 @@
   <dialog id="move-dialog" aria-labelledby="move-title">
     <form id="move-form">
       <h2 id="move-title"></h2>
-      <label for="move-context" data-i18n="sidebarDestinationContext"></label>
-      <select id="move-context" required></select>
-      <label class="move-option"><input id="move-children" type="checkbox"> <span data-i18n="includeDescendants"></span></label>
+      <label for="move-search" data-i18n="sidebarDestinationContext"></label>
+      <input id="move-search" type="text" role="combobox" aria-controls="move-context" aria-expanded="true" aria-autocomplete="list" autocomplete="off" spellcheck="false" data-i18n-placeholder="paletteSearchDestinations">
+      <ul id="move-context" role="listbox" tabindex="-1" data-i18n-aria-label="sidebarDestinationContext"></ul>
+      <p id="move-empty" data-i18n="paletteNoDestinations" hidden></p>
+      <label class="move-option"><input id="move-children" type="checkbox" aria-keyshortcuts="Alt+D"> <span data-i18n="includeDescendants"></span> <kbd id="move-children-key" aria-hidden="true"></kbd></label>
       <div class="controls">
         <button id="cancel-move" type="button" data-i18n="cancel"></button>
-        <button type="submit" data-i18n="sidebarMove"></button>
+        <button id="move-submit" type="submit" data-i18n="sidebarMove"></button>
       </div>
     </form>
   </dialog>

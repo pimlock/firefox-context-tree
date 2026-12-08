@@ -6,6 +6,7 @@ const ANALYTICS_DAYS = 30;
 const ANALYTICS_ACTIONS = new Map([
   ["branch.undo", "analyticsActionBranchUndo"],
   ["context.bind", "analyticsActionContextBind"],
+  ["context.create", "analyticsActionContextCreate"],
   ["context.import", "analyticsActionContextImport"],
   ["context.open", "analyticsActionContextOpen"],
   ["context.park", "analyticsActionContextPark"],

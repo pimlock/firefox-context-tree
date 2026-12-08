@@ -8,9 +8,9 @@ const TAB_ACTIONS = [
   {
     id: "move",
     icon: "move",
-    menu: ({tabs, multiple, hasMoveTargets}, ops) => ({
+    menu: ({tabs, multiple}, ops) => ({
       label: multiple ? t("menuMoveSelected") : t("menuMoveTab"),
-      enabled: hasMoveTargets,
+      enabled: true,
       run: () => ops.move(tabs, false),
     }),
     item: ({source, tab}, ops) => (source === "tab" || source === "unloaded") ? ({

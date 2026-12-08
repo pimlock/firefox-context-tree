@@ -103,12 +103,14 @@ test("typing filters with the palette's rules, arrows move the highlight, and En
   const {run, get, key, type, options, highlighted, calls} = sidebar();
   run('showMoveDialog([{id: "t1"}, {id: "t2"}])');
   type("alpha");
-  assert.deepEqual(options(), ["Alpha research", "Project Alpha"]);
+  assert.deepEqual(options(), ["Alpha research", "Project Alpha", "New context “alpha”"]);
   assert.equal(highlighted(), "Alpha research");
   assert.equal(key("ArrowDown").defaultPrevented, true);
   assert.equal(highlighted(), "Project Alpha");
   key("ArrowDown");
-  assert.equal(highlighted(), "Project Alpha");
+  key("ArrowDown");
+  assert.equal(highlighted(), "New context “alpha”");
+  key("ArrowUp");
   key("ArrowUp");
   key("ArrowUp");
   assert.equal(highlighted(), "Alpha research");
@@ -120,11 +122,42 @@ test("typing filters with the palette's rules, arrows move the highlight, and En
   assert.match(get("status").textContent, /Project Alpha/);
 });
 
+test("typed text that names no context is offered as a new context and moves the tabs there", async () => {
+  const {run, get, key, type, options, highlighted, calls} = sidebar();
+  run('savedContextName = "Current"');
+  run('showMoveDialog([{id: "t1"}, {id: "t2"}], true)');
+  assert.deepEqual(options(), ["Project Alpha", "Trip planning", "Alpha research"], "no new-context row until a name is typed");
+  type("alpha");
+  assert.deepEqual(options(), ["Alpha research", "Project Alpha", "New context “alpha”"]);
+  type("trip planning");
+  assert.deepEqual(options(), ["Trip planning"], "an existing name is not offered as a new context");
+  type("current");
+  assert.deepEqual(options(), [], "nor is the current context's name");
+  type("  Reading list ");
+  assert.deepEqual(options(), ["New context “Reading list”"]);
+  assert.equal(highlighted(), "New context “Reading list”");
+  assert.equal(get("move-submit").disabled, false);
+  key("Enter");
+  await settle();
+  assert.equal(get("move-dialog").open, false);
+  assert.deepEqual(calls, [{method: "tab.move", params: {newContextName: "Reading list", tabIds: ["t1", "t2"], includeDescendants: true}}]);
+  assert.match(get("status").textContent, /Reading list/);
+});
+
+test("Move to… opens even when no other context exists, so a new one can be created", () => {
+  const {run, get, type, options} = sidebar();
+  run("moveTargets = []");
+  run('showMoveDialog([{id: "t1"}])');
+  assert.equal(get("move-dialog").open, true);
+  type("Fresh");
+  assert.deepEqual(options(), ["New context “Fresh”"]);
+});
+
 test("no match shows the empty state, disables Move, and Enter does nothing", async () => {
   const {run, get, key, type, options, highlighted, calls} = sidebar();
   run('showMoveDialog([{id: "t1"}])');
   assert.equal(get("move-empty").hidden, true);
-  type("zzz");
+  type("n".repeat(81));
   assert.deepEqual(options(), []);
   assert.equal(highlighted(), null);
   assert.equal(get("move-empty").hidden, false);

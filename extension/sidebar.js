@@ -82,7 +82,7 @@ function selectionChanged() {
   $("copy-url-selected").disabled = !hasLinks;
   $("copy-selected").disabled = !hasLinks;
   $("close-selected").disabled = count === 0;
-  $("move-selected").disabled = count === 0 || !moveTargets.length;
+  $("move-selected").disabled = count === 0;
   const allVisible = visibleTabs.length && visibleTabs.every(id => selection.has(id));
   $("select-visible").textContent = allVisible ? t("sidebarDeselectVisible") : t("sidebarSelectVisible");
   $("select-visible").disabled = !visibleTabs.length;
@@ -138,7 +138,7 @@ async function unloadTabs(tabs) {
 }
 
 function showMoveDialog(tabs, includeDescendants = false) {
-  if (!tabs.length || !moveTargets.length) return;
+  if (!tabs.length) return;
   requestedMove = tabs.map(tab => tab.id);
   $("move-title").textContent = tp("sidebarMoveTabsTitle", tabs.length);
   $("move-search").value = "";
@@ -148,20 +148,31 @@ function showMoveDialog(tabs, includeDescendants = false) {
   $("move-search").focus();
 }
 
+// The typed text as a new destination, when it is a valid name no context uses yet.
+function newMoveContext() {
+  const name = $("move-search").value.trim();
+  if (!name || name.length > 80) return [];
+  const taken = [savedContextName ?? "", ...moveTargets.map(context => context.name)]
+    .some(other => other.toLowerCase() === name.toLowerCase());
+  return taken ? [] : [{newName: name, name}];
+}
+
 function renderMoveDestinations() {
   const items = moveTargets.map(context => ({context, label: context.name, haystack: context.name.toLowerCase()}));
-  moveMatches = SearchMatch.filter(items, $("move-search").value, true).map(item => item.context);
+  moveMatches = [...SearchMatch.filter(items, $("move-search").value, true).map(item => item.context), ...newMoveContext()];
   $("move-context").replaceChildren(...moveMatches.map((context, index) => {
     const option = document.createElement("li");
     option.id = `move-option-${index}`;
     option.setAttribute("role", "option");
-    option.setAttribute("title", context.name);
+    const label = context.newName ? t("paletteMoveToNewContext", context.newName) : context.name;
+    option.setAttribute("title", label);
     const name = document.createElement("span");
     name.className = "move-name";
-    name.textContent = context.name;
+    name.textContent = label;
     const meta = document.createElement("span");
     meta.className = "move-meta";
-    meta.textContent = context.windowId !== null ? tp("paletteTabCount", context.tabs) : tp("paletteSavedTabs", context.tabs);
+    meta.textContent = context.newName ? t("paletteMoveToNewContextDetail")
+      : context.windowId !== null ? tp("paletteTabCount", context.tabs) : tp("paletteSavedTabs", context.tabs);
     option.append(name, meta);
     option.onclick = () => highlightMove(index);
     option.ondblclick = () => commitMove();
@@ -187,7 +198,8 @@ function highlightMove(index) {
 function commitMove() {
   const context = moveMatches[moveActive];
   if (!context) return;
-  const params = {contextId: context.id, tabIds: requestedMove, includeDescendants: $("move-children").checked};
+  const params = {...(context.newName ? {newContextName: context.newName} : {contextId: context.id}),
+    tabIds: requestedMove, includeDescendants: $("move-children").checked};
   $("move-dialog").close();
   action(async () => {
     const {moved} = await call("tab.move", params);
@@ -285,7 +297,7 @@ function openTabMenu(event, tab, anchor, restoreFocus = () => focusRow(tab.id)) 
   const multiple = tabs.length > 1;
   const isBranch = orderedTabs.some(item => item.parentId === tab.id);
   const items = sidebarTabMenuActions(
-    {tab, tabs, multiple, isBranch, hasMoveTargets: !!moveTargets.length},
+    {tab, tabs, multiple, isBranch},
     {
       close: target => closeTabs(target),
       closeBranch: target => closeTabs([target], true),
@@ -304,7 +316,7 @@ function openTabMenu(event, tab, anchor, restoreFocus = () => focusRow(tab.id)) 
       const shown = rowCache.get(tab.id)?.preview?.hidden === false;
       actions.push([shown ? t("hideNote") : t("showNote"), () => toggleNote(tab), true]);
     } else if (item.id === "move" && !multiple && isBranch) {
-      actions.push([t("menuMoveBranch"), () => showMoveDialog([tab], true), !!moveTargets.length]);
+      actions.push([t("menuMoveBranch"), () => showMoveDialog([tab], true), true]);
     }
   }
   actions.push([selection.has(tab.id) ? t("menuDeselectTab") : t("menuSelectTab"), () => {

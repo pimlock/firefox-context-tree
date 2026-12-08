@@ -17,14 +17,16 @@
 
 ## Why Context Tree?
 
-Flat tab bars fall apart as soon as you juggle more than one project. You lose the hierarchy of which tab opened which, windows pile up unnamed, and closing a window means either losing your place or dumping everything into a folder of bookmarks you'll never reopen.
+Ever opened so many tabs that you couldn't find your way back? Ever wished an AI agent could just tidy them up for you?
+
+That was my everyday browser: a code review, three docs pages for a half-fixed bug, last week's research rabbit hole, all flat in one window. Context Tree is what I built to get out of it. It works for me every day, and it may work for you too.
 
 Context Tree treats each Firefox window as a **named context** backed by a collapsible **tab tree**:
 
 - **Organize tabs as trees**: automatic opener hierarchy, folding, drag-and-drop, multi-select, pinning, unloading, per-tab notes, and branch undo.
 - **Park and switch contexts**: name any window, **Save and close** it when you switch tasks, and reopen or **Save & replace** it later.
 - **One unified command palette**: search open tabs, saved contexts, recently closed tabs, bookmarks, and commands from a single keyboard overlay.
-- **Optional macOS CLI, Alfred & agent bridge**: pair read-only access to approved contexts, or propose exact batches of tab changes for explicit approval inside Firefox.
+- **Bring an AI agent (optional, macOS)**: ask your agent to "close all tabs with PRs that are already merged". It reads only the contexts you approve and proposes exact batches of changes, which you approve inside Firefox. The same bridge powers a CLI and an Alfred workflow.
 
 ## Install
 
@@ -35,7 +37,7 @@ Context Tree is distributed as a signed unlisted Firefox add-on with automatic u
 
 ## Documentation & Contributing
 
-- **User docs** ([`docs/`](docs/src/content/docs/)): installation, sidebar & contexts, command palette, keyboard shortcuts, CLI & approvals, Alfred workflow, Sidebery import, and API reference.
+- **[User docs](https://pimlock.github.io/firefox-context-tree/)** (source in [`docs/`](docs/src/content/docs/)): why Context Tree, quick start, core concepts, sidebar & palette guides, working with AI agents, Alfred, Sidebery import, reference, and FAQ.
 - **Contributing** ([`CONTRIBUTING.md`](CONTRIBUTING.md)): local Firefox testing, automated checks, docs site setup, and releases. Internal engineering docs live in [`contribute/`](contribute/).
 
 ## Acknowledgments

@@ -7,7 +7,7 @@ export default defineConfig({
   integrations: [
     starlight({
       title: 'Context Tree',
-      description: 'Tree-style tabs and named windows for Firefox.',
+      description: 'Tree-style tabs, named windows you can park, and a keyboard-first palette for Firefox. Agents welcome, with your approval.',
       logo: {
         src: './src/assets/logo.svg',
       },
@@ -22,32 +22,46 @@ export default defineConfig({
       ],
       sidebar: [
         {
-          label: 'Getting Started',
+          label: 'Start here',
           items: [
-            { label: 'Installation & Quick Start', slug: 'getting-started/installation' },
+            { label: 'Why Context Tree?', slug: 'getting-started/why' },
+            { label: 'Install & quick start', slug: 'getting-started/installation' },
+            { label: 'Core concepts', slug: 'getting-started/concepts' },
           ],
         },
         {
-          label: 'Guides',
+          label: 'Using Context Tree',
           items: [
-            { label: 'Sidebar & Contexts', slug: 'guides/sidebar-and-contexts' },
-            { label: 'Command Palette', slug: 'guides/command-palette' },
-            { label: 'Keyboard Shortcuts', slug: 'guides/keyboard-shortcuts' },
+            { label: 'Sidebar & contexts', slug: 'guides/sidebar-and-contexts' },
+            { label: 'Command palette', slug: 'guides/command-palette' },
+            { label: 'Import from Sidebery', slug: 'integrations/sidebery-import' },
+          ],
+        },
+        {
+          label: 'Work with AI agents',
+          items: [
+            { label: 'Overview & setup', slug: 'integrations/agents' },
+            { label: 'Local CLI & read-only pairing', slug: 'integrations/cli-and-read-only' },
+            { label: 'Approved actions', slug: 'integrations/actions' },
           ],
         },
         {
           label: 'Integrations',
           items: [
-            { label: 'Local CLI & Read-Only Pairing', slug: 'integrations/cli-and-read-only' },
-            { label: 'Approved Actions & Automation', slug: 'integrations/actions' },
-            { label: 'Alfred Workflow', slug: 'integrations/alfred' },
-            { label: 'Import from Sidebery', slug: 'integrations/sidebery-import' },
+            { label: 'Alfred workflow', slug: 'integrations/alfred' },
           ],
         },
         {
           label: 'Reference',
           items: [
-            { label: 'Action & Internal API', slug: 'reference/api' },
+            { label: 'Keyboard shortcuts', slug: 'guides/keyboard-shortcuts' },
+            { label: 'Action & internal API', slug: 'reference/api' },
+          ],
+        },
+        {
+          label: 'Help',
+          items: [
+            { label: 'FAQ & troubleshooting', slug: 'help/faq' },
           ],
         },
       ],

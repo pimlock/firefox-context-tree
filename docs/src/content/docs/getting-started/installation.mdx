@@ -1,9 +1,11 @@
 ---
-title: Installation & Quick Start
-description: Install Context Tree in Firefox and create your first named contexts.
+title: Install & quick start
+description: Install Context Tree in Firefox, name your first window, and switch between contexts in about two minutes.
 ---
 
-import { Steps, Aside } from '@astrojs/starlight/components';
+import { Steps, Aside, LinkCard, CardGrid } from '@astrojs/starlight/components';
+
+By the end of this page you'll have two named windows and you'll be able to jump between them from the keyboard. It takes about two minutes and needs Firefox 140 or newer.
 
 Context Tree is signed by addons.mozilla.org as an unlisted (self-distributed) add-on. Firefox checks `https://pimlock.github.io/firefox-context-tree/updates.json` for new versions and installs them automatically.
 
@@ -37,3 +39,12 @@ Opening a parked context recreates its tabs. It does **not** preserve back/forwa
 Supported page types include HTTP/HTTPS pages, blank pages, the standard new-tab page, and top-level extension pages (such as OneTab, reopened in the same Firefox profile with the owning extension installed). Save in-page drafts before parking a window.
 
 When switching with **Save & replace**, Context Tree opens the destination before closing the source. If Firefox cannot recreate the target window, the source stays open. If Firefox cannot reopen a specific page, Context Tree saves the other tabs, shows a warning, and leaves skipped tabs open in the source window. If every tab is unsupported, the previous saved copy is kept.
+
+## Next steps
+
+<CardGrid>
+  <LinkCard title="Learn the core concepts" description="Contexts, parking, tab trees and branches." href="../concepts/" />
+  <LinkCard title="Master the command palette" description="Search everything, act without leaving the keyboard." href="../../guides/command-palette/" />
+  <LinkCard title="Bring in an AI agent" description="Let an agent tidy your tabs, with your approval." href="../../integrations/agents/" />
+  <LinkCard title="Coming from Sidebery?" description="Import a window as a parked context." href="../../integrations/sidebery-import/" />
+</CardGrid>

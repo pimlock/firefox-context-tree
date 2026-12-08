@@ -995,15 +995,12 @@ async function saveContext(closing) {
   if (!name || savingContext) return;
   if (closing && !window.confirm("Save this tree and close its window? Save in-page drafts first.")) return;
   savingContext = true;
-  $("save-warning").textContent = "";
   updateSaveButtons();
   let saved = false;
   await action(async () => {
     const result = await call(closing ? "context.park" : "context.bind", {name});
     saved = result.saved;
-    const message = saved ? `Saved ${name}.` : "";
-    if (result.warning) $("save-warning").textContent = [message, result.warning].filter(Boolean).join(" ");
-    else $("status").textContent = message;
+    $("status").textContent = saved ? `Saved ${name}.` : "";
   });
   savingContext = false;
   if (saved && renaming) setRenaming(false);

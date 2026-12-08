@@ -115,7 +115,6 @@ async function palette({scope = null, contexts = defaultContexts(), tabs = defau
           "palette.tabs": params.all ? tabs : tabs.filter(tab => tab.windowId === WINDOW),
           "tab.closed.list": closedTabs,
           "tab.note.get": {note: "Old note"},
-          "context.save-preview": {warning: ""},
           "context.park": {saved: true, tabs: 2, warning: ""},
         }[message.method];
         return {ok: true, result: result ?? {}};
@@ -267,6 +266,25 @@ test("the preview outlines a context and a tab's branch", async () => {
   tabs.type("child page");
   assert.match(tabs.get("preview").textContent, /under “Home page”/);
   assert.match(tabs.get("preview").textContent, /Read later/);
+});
+
+test("a placeholder tab offers to copy its URL and open a new child tab, like the placeholder page", async () => {
+  const tabs = [...defaultTabs(), {tabId: "p1", title: "Settings", url: "about:preferences", windowId: 73,
+    contextId: "docs", contextName: "Docs", parentId: "d1", note: "", placeholder: true}];
+  const h = await palette({scope: "tabs", tabs});
+  h.type("settings");
+  h.key("ArrowRight");
+  assert.equal(h.labels()[1], "Copy URL and open a new tab");
+  h.type("open a new tab");
+  h.key("Enter");
+  await settle();
+  assert.equal(h.state.clipboard, "about:preferences");
+  assert.deepEqual(h.sent("tab.open"), [{windowId: 73, parentId: "p1", url: "about:newtab"}]);
+
+  const web = await palette({scope: "tabs"});
+  web.type("docs index");
+  web.key("ArrowRight");
+  assert.equal(web.labels().includes("Copy URL and open a new tab"), false);
 });
 
 test("→ opens a tab's actions, Esc returns with the query, and actions target the tab's window", async () => {

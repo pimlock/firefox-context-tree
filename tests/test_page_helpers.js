@@ -170,3 +170,33 @@ test("Markdown links escape title syntax and URL characters that would break the
   assert.equal(await run("writeTabLinks(tabs, true)"), 2);
   assert.deepEqual(clipboard.split("\n"), [run("markdownLink(tabs[0])"), "[Plain](<https://example.com/plain>)"]);
 });
+
+test("the placeholder page shows the saved page and opens a child tab with its URL on the clipboard", async () => {
+  const elements = {};
+  const document = {
+    title: "",
+    getElementById: id => elements[id] ??= {textContent: "", addEventListener() {}},
+  };
+  const copied = [];
+  const created = [];
+  const url = "file:///Users/me/notes & plans #1.pdf";
+  const {run} = loadScript("placeholder.js", {
+    document, URLSearchParams,
+    location: {hash: "#" + new URLSearchParams({url, title: "Notes"})},
+    navigator: {clipboard: {writeText: async text => { copied.push(text); }}},
+    browser: {tabs: {
+      getCurrent: async () => ({id: 7, windowId: 3, index: 4}),
+      create: async options => { created.push(options); return {id: 8}; },
+    }},
+  });
+  assert.equal(document.title, "Notes");
+  assert.equal(elements["placeholder-url"].textContent, url);
+  await run("openPlaceholderChild()");
+  assert.deepEqual(copied, [url]);
+  assert.deepEqual(JSON.parse(JSON.stringify(created)), [{windowId: 3, index: 5, openerTabId: 7, active: true}],
+    "an empty new tab, so Firefox focuses its address bar, opened as a child of the placeholder");
+  assert.match(elements["placeholder-status"].textContent, /Paste/);
+  await run("copyPlaceholderUrl()");
+  assert.equal(copied.length, 2);
+  assert.equal(created.length, 1);
+});

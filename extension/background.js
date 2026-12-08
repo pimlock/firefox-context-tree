@@ -125,13 +125,14 @@ async function readWindowTree(windowId, appearance, persist) {
   return tabs.map((tab, index) => ({
     ...nodes[index],
     tabId: tab.id,
-    title: nodes[index].label || tab.title || tab.url || "New tab",
-    url: tab.url,
+    title: nodes[index].label || placeholderTarget(tab.url)?.title || tab.title || treeUrl(tab.url) || "New tab",
+    url: treeUrl(tab.url),
     pinned: tab.pinned,
     ...(appearance && {
       favIconUrl: tab.favIconUrl ?? null,
       discarded: tab.discarded,
       group: tab.url?.startsWith(groupUrl() + "#") ?? false,
+      placeholder: placeholderTarget(tab.url) !== null,
     }),
     active: tab.active,
     cookieStoreId: tab.cookieStoreId,
@@ -151,6 +152,28 @@ function canReopen(url) {
   } catch {
     return false;
   }
+}
+
+function placeholderPage() {
+  return browser.runtime.getURL("placeholder.html");
+}
+
+// Firefox refuses to open privileged pages such as about:preferences or file:// URLs from an
+// extension, so those tabs reopen as a placeholder page that carries the original URL and title.
+function openableUrl(node) {
+  if (canReopen(node.url)) return node.url;
+  return `${placeholderPage()}#${new URLSearchParams({url: node.url ?? "", title: node.title ?? ""})}`;
+}
+
+function placeholderTarget(url) {
+  const prefix = placeholderPage() + "#";
+  if (typeof url !== "string" || !url.startsWith(prefix)) return null;
+  const params = new URLSearchParams(url.slice(prefix.length));
+  return {url: params.get("url") ?? "", title: params.get("title") ?? ""};
+}
+
+function treeUrl(url) {
+  return placeholderTarget(url)?.url ?? url;
 }
 
 function contextById(items, id) {
@@ -174,67 +197,25 @@ async function contextTabTree({contextId, windowId}, persist = true) {
     tabs: live ? await windowTree(live.id, false, persist) : context.tabs};
 }
 
-function ensureReopenable(tree) {
-  const unsupported = tree.filter(tab => !canReopen(tab.url));
-  if (unsupported.length) {
-    const names = unsupported.slice(0, 3).map(tab => `"${tab.title}"`);
-    if (unsupported.length > names.length) names.push(`and ${unsupported.length - names.length} more`);
-    throw new Error(`Move or close ${names.join(", ")} before saving. Firefox cannot reopen these pages from Context Tree.`);
-  }
-}
-
-function saveWarning(skipped, saved) {
-  if (!skipped.length) return "";
-  if (!saved) return "No tabs to save. Firefox cannot reopen any page in this window. The tabs stay open.";
-  const names = skipped.slice(0, 3).map(tab => `“${tab.title}”`).join(", ");
-  const more = skipped.length > 3 ? ` and ${skipped.length - 3} more` : "";
-  return `Firefox cannot reopen ${names}${more}. These tabs stay open and are skipped when saving.`;
-}
-
-async function capture(context, windowId, skipUnsupported = false) {
+async function capture(context, windowId) {
   const tree = await windowTree(windowId);
-  if (!skipUnsupported) ensureReopenable(tree);
-  const skipped = tree.filter(tab => !canReopen(tab.url));
-  const excluded = new Set(skipped.map(tab => tab.id));
-  const keptIds = tree.filter(tab => !excluded.has(tab.id)).map(tab => tab.id);
-  const {transferred: kept, remaining} = skipped.length
-    ? partitionTree(tree, keptIds, false)
-    : {transferred: tree, remaining: []};
-  const activeIndex = tree.findIndex(tab => tab.active);
-  const selected = tree.slice(Math.max(0, activeIndex)).find(tab => !excluded.has(tab.id)) ??
-    tree.slice(0, activeIndex).findLast(tab => !excluded.has(tab.id));
-  const snapshot = kept.length ? {
+  const selected = tree.find(tab => tab.active) ?? tree[0];
+  const snapshot = {
     ...context,
     savedAt: new Date().toISOString(),
-    tabs: kept.map(({tabId, ...node}) => ({...node, active: node.id === selected.id})),
-  } : null;
-  return {
-    snapshot, browserTabs: tree, skipped: remaining,
-    summary: {saved: !!snapshot, tabs: kept.length, skipped: skipped.map(({id, title}) => ({id, title})),
-      warning: saveWarning(skipped, kept.length)},
+    tabs: tree.map(({tabId, ...node}) => ({...node, active: node.id === selected.id})),
   };
+  return {snapshot, browserTabs: tree, summary: {saved: true, tabs: tree.length}};
 }
 
-async function closeCapturedWindow(windowId, original, skipped = [], bound = true) {
+async function closeCapturedWindow(windowId, original) {
   const current = await browser.tabs.query({windowId});
   const same = current.length === original.length && current.every((tab, i) =>
-    tab.id === original[i].tabId && tab.url === original[i].url &&
+    tab.id === original[i].tabId && treeUrl(tab.url) === original[i].url &&
     tab.pinned === original[i].pinned && tab.active === original[i].active &&
     tab.cookieStoreId === original[i].cookieStoreId);
   invariant(same, "Tabs changed while saving. Both windows are still available. Try again.");
-  if (!skipped.length) {
-    await browser.windows.remove(windowId);
-    return;
-  }
-
-  const keep = new Set(skipped.map(tab => tab.tabId));
-  await browser.tabs.remove(original.filter(tab => !keep.has(tab.tabId)).map(tab => tab.tabId));
-  const remaining = await browser.tabs.query({windowId});
-  invariant(remaining.every(tab => keep.has(tab.id)), "Context saved, but some tabs stayed open. Check the source window.");
-  const originalParents = new Map(original.map(tab => [tab.id, tab.parentId]));
-  const openIds = new Set(remaining.map(tab => tab.id));
-  await applyTreeLinks(skipped.filter(tab => openIds.has(tab.tabId) && originalParents.get(tab.id) !== tab.parentId));
-  if (bound) await browser.sessions.removeWindowValue(windowId, WINDOW_KEY);
+  await browser.windows.remove(windowId);
 }
 
 function boundWindow(windows, windowId) {
@@ -250,7 +231,7 @@ async function createContextTab(node, windowId, index) {
     active: false,
     pinned: node.pinned,
   };
-  if (node.url !== "about:newtab") options.url = node.url;
+  if (node.url !== "about:newtab") options.url = openableUrl(node);
   if (!node.active && !node.pinned && /^https?:/.test(node.url)) {
     options.discarded = true;
     options.title = node.title;
@@ -271,10 +252,6 @@ async function openContext(context, windows, focus = true) {
   if (existing) {
     if (focus) await browser.windows.update(existing.id, {focused: true});
     return existing.id;
-  }
-
-  for (const tab of context.tabs) {
-    invariant(canReopen(tab.url), "The saved context contains an unsupported page.");
   }
 
   const created = await browser.windows.create({url: "about:blank", focused: focus});
@@ -304,20 +281,15 @@ function namedContext(items, window, input) {
 }
 
 async function park(context, window, items) {
-  const {snapshot, browserTabs, skipped, summary} = await capture(context, window.id, true);
-  if (!snapshot) return {id: window.contextId, ...summary};
+  const {snapshot, browserTabs, summary} = await capture(context, window.id);
   await save(items, snapshot);
-  if (skipped.length) {
-    await closeCapturedWindow(window.id, browserTabs, skipped, !!window.contextId);
-  } else {
-    if (window.contextId !== context.id) {
-      await browser.sessions.setWindowValue(window.id, WINDOW_KEY, context.id);
-    }
-    if ((await openWindows()).length === 1) {
-      await browser.windows.create({url: "about:blank"});
-    }
-    await closeCapturedWindow(window.id, browserTabs);
+  if (window.contextId !== context.id) {
+    await browser.sessions.setWindowValue(window.id, WINDOW_KEY, context.id);
   }
+  if ((await openWindows()).length === 1) {
+    await browser.windows.create({url: "about:blank"});
+  }
+  await closeCapturedWindow(window.id, browserTabs);
   return {id: snapshot.id, ...summary};
 }
 
@@ -402,7 +374,7 @@ async function closeTabs(params) {
   }
 
   const branchTabs = targets.filter(tab => branchRoots.has(tab.id) || descendants.has(tab.id));
-  const canUndo = descendants.size && branchTabs.every(tab => canReopen(tab.url));
+  const canUndo = descendants.size > 0;
   const contextId = canUndo && (await browser.sessions.getWindowValue(liveId, WINDOW_KEY));
 
   await browser.tabs.remove(targets.map(tab => tab.tabId));
@@ -452,10 +424,12 @@ async function paletteTabs(windowId, all, recent, includeNotes, includeUnnamed =
   const groups = await Promise.all(sources.map(async ({id, contextId}) => {
     const context = items[contextId];
     const tabs = id === null ? context.tabs : await windowTree(id, true);
-    return tabs.map(({id: tabId, parentId, title, url, active, pinned, favIconUrl, lastUsedAt, note, openedAt, discarded}) => ({
+    return tabs.map(({id: tabId, parentId, title, url, active, pinned, favIconUrl, lastUsedAt, note, openedAt, discarded,
+      placeholder}) => ({
       tabId, parentId: parentId ?? null, title, url, active, pinned: pinned === true, favIconUrl: favIconUrl ?? null,
       lastUsedAt, openedAt,
       discarded: id !== null && discarded,
+      placeholder: id !== null && placeholder === true,
       windowId: id, contextId, contextName: context?.name ?? (id === windowId ? "Current window" : "Unnamed window"),
       ...(includeNotes ? {note: note ?? ""} : {}),
     }));
@@ -577,24 +551,17 @@ async function dispatch({v, method, params = {}} = {}) {
       await browser.storage.local.set({[DATA_KEY]: items, [CONTEXT_USAGE_KEY]: usage});
       return {id: context.id};
     }
-    case "context.save-preview": {
-      const tree = await windowTree(params.windowId);
-      const skipped = tree.filter(tab => !canReopen(tab.url));
-      return {warning: saveWarning(skipped, tree.length - skipped.length)};
-    }
     case "context.bind": {
       const items = await contexts();
       const windows = await openWindows();
       const win = windows.find(item => item.id === params.windowId);
       invariant(win, "Window not found.");
       const context = namedContext(items, win, params.name);
-      const {snapshot, summary} = await capture(context, win.id, true);
-      if (snapshot) {
-        await save(items, snapshot);
-        await browser.sessions.setWindowValue(win.id, WINDOW_KEY, snapshot.id);
-        if (win.focused) await rememberContextUse(snapshot.id, Date.now());
-      }
-      return {id: snapshot?.id ?? win.contextId, name: snapshot?.name ?? items[win.contextId]?.name, ...summary};
+      const {snapshot, summary} = await capture(context, win.id);
+      await save(items, snapshot);
+      await browser.sessions.setWindowValue(win.id, WINDOW_KEY, snapshot.id);
+      if (win.focused) await rememberContextUse(snapshot.id, Date.now());
+      return {id: snapshot.id, name: snapshot.name, ...summary};
     }
     case "context.park": {
       const items = await contexts();
@@ -619,17 +586,15 @@ async function dispatch({v, method, params = {}} = {}) {
         : undefined);
       const win = boundWindow(windows, windowId);
       const context = contextById(items, win.contextId);
-      const {snapshot, browserTabs, skipped, summary} = await capture(context, win.id, true);
+      const {snapshot, browserTabs, summary} = await capture(context, win.id);
       if (method === "context.save") {
-        if (snapshot) await save(items, snapshot);
+        await save(items, snapshot);
         return {id: context.id, ...summary};
       }
       const target = contextById(items, params.contextId);
       const targetWindowId = await openContext(target, windows);
-      if (snapshot) {
-        await save(items, snapshot);
-        if (targetWindowId !== win.id) await closeCapturedWindow(win.id, browserTabs, skipped);
-      }
+      await save(items, snapshot);
+      if (targetWindowId !== win.id) await closeCapturedWindow(win.id, browserTabs);
       return {windowId: targetWindowId, ...summary};
     }
     case "context.open": {

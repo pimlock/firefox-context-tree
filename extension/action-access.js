@@ -115,12 +115,7 @@ async function prepareAction(operations, digest, windowToken) {
     const matches = Object.values(items).filter(c => c.id === reference || c.name === reference);
     invariant(matches.length === 1, "Context not found or ambiguous. Use its exact name or ID.");
     const {id} = matches[0];
-    if (!state[id]) {
-      state[id] = await actionContext(id);
-      // Socket clients may be unpaired, so name the reference they sent instead of tab titles.
-      invariant(state[id].tabs.every(tab => canReopen(tab.url)),
-        `"${reference}" contains pages Firefox cannot reopen from Context Tree. Move or close them in Firefox first.`);
-    }
+    if (!state[id]) state[id] = await actionContext(id);
     return id;
   }
   const normalized = [];

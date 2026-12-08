@@ -17,8 +17,8 @@ function validateTree(rows, containers) {
   let activeCount = 0;
   for (const row of rows) {
     invariant(row && typeof row.id === "string" && row.id && !ids.has(row.id), "Tab IDs must be unique.");
-    invariant(typeof row.title === "string" && (row.group === true || canReopen(row.url)),
-      "An imported tab has an unsupported page.");
+    invariant(typeof row.title === "string", "Each imported tab needs a title.");
+    invariant(row.group === true || (typeof row.url === "string" && row.url), "An imported tab needs a URL.");
     invariant(row.parentId === null || typeof row.parentId === "string", "Invalid parent ID.");
     invariant(row.label === undefined || typeof row.label === "string", "Invalid tab label.");
     invariant(row.containerId === null || containerIds.has(row.containerId), "Invalid container assignment.");

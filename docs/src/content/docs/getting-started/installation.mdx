@@ -36,4 +36,4 @@ Opening a parked context recreates its tabs. It does **not** preserve back/forwa
 
 Supported page types include HTTP/HTTPS pages, blank pages, the standard new-tab page, and top-level extension pages (such as OneTab, reopened in the same Firefox profile with the owning extension installed). Save in-page drafts before parking a window.
 
-When switching with **Save & replace**, Context Tree opens the destination before closing the source. If Firefox cannot recreate the target window, the source stays open. If Firefox cannot reopen a specific page, Context Tree saves the other tabs, shows a warning, and leaves skipped tabs open in the source window. If every tab is unsupported, the previous saved copy is kept.
+When switching with **Save & replace**, Context Tree opens the destination before closing the source. If Firefox cannot recreate the target window, the source stays open. Pages Firefox doesn't let extensions open, such as `about:` pages and `file://` files, are saved too and come back as placeholder pages.

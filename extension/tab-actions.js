@@ -6,6 +6,15 @@
 
 const TAB_ACTIONS = [
   {
+    id: "open-saved-page",
+    icon: "window",
+    item: ({source, tab}, ops) => source !== "saved" && tab?.placeholder && ops.openSavedPage ? ({
+      label: "Copy URL and open a new tab",
+      detail: "Firefox doesn't let extensions open this page. Paste the URL into the new tab.",
+      run: () => ops.openSavedPage(tab),
+    }) : null,
+  },
+  {
     id: "move",
     icon: "move",
     menu: ({tabs, multiple, hasMoveTargets}, ops) => ({
@@ -206,7 +215,7 @@ const TAB_ACTIONS = [
 ];
 
 const SIDEBAR_MENU_ORDER = ["close", "close-branch", "duplicate", "pin", "note", "unload", "copy-url", "copy-markdown", "move"];
-const PALETTE_ITEM_ORDER = ["move", "copy-url", "copy-markdown", "note", "pin", "duplicate", "unload", "close-branch", "close"];
+const PALETTE_ITEM_ORDER = ["open-saved-page", "move", "copy-url", "copy-markdown", "note", "pin", "duplicate", "unload", "close-branch", "close"];
 const PALETTE_COMMAND_ORDER = ["duplicate", "pin", "move", "copy-url", "copy-markdown", "close", "note"];
 
 function orderedTabActions(order) {

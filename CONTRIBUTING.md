@@ -48,6 +48,19 @@ Or run individual checks by name, e.g. `scripts/test.sh js python`:
 | `pylint` | `uv run ruff check`, `uv run ruff format --check`, `uv run mypy` | `uv` |
 | `lint` | `npx web-ext lint --source-dir extension` (pinned version) | Node.js (network on first run) |
 
+### End-to-end checks in real Firefox
+
+`tests/e2e/` drives the unpacked extension in a headless Firefox (Developer Edition, Nightly, or release 140+; override with `FIREFOX_BIN`) with a fresh profile over WebDriver BiDi, and saves screenshots and console errors:
+
+```sh
+npm --prefix tests/e2e ci
+node tests/e2e/drive.mjs doctor
+scripts/test.sh e2e                                        # smoke scenario
+node tests/e2e/drive.mjs run path/to/scenario.mjs --out DIR
+```
+
+`e2e` is opt-in and not part of the default `scripts/test.sh` run. See `.claude/skills/verify-extension/SKILL.md` for writing scenarios.
+
 GitHub Actions runs these checks on every push to `main` and every pull request (`.github/workflows/ci.yml`).
 
 ### Architecture & testing notes

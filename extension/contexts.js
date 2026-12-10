@@ -429,6 +429,8 @@ function commandEntries() {
     ["undo", t("commandUndo"), t("commandUndoDetail"), "undo", () => finish(() => call("branch.undo"))],
     ["approve-action", t("commandApproveAction"), t("commandApproveActionDetail"), "check",
       () => finish(() => browser.tabs.create({url: browser.runtime.getURL("options.html#action-heading")}))],
+    ["read-only-access", t("commandReadOnlyAccess"), t("commandReadOnlyAccessDetail"), "gear",
+      () => finish(() => browser.tabs.create({url: browser.runtime.getURL("options.html#review-heading")}))],
     ["action-event-log", t("commandActionEventLog"), t("commandActionEventLogDetail"), "log",
       () => finish(() => browser.tabs.create({url: browser.runtime.getURL("events.html")}))],
     ["action-analytics", t("commandActionAnalytics"), t("commandActionAnalyticsDetail"), "chart",

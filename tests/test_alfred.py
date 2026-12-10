@@ -19,7 +19,7 @@ def load_workflow() -> ModuleType:
 
 contexts = load_workflow()
 
-CATALOG = [
+CATALOG: list[dict[str, Any]] = [
     {
         "id": "b",
         "name": "Research",
@@ -63,6 +63,12 @@ class AlfredWorkflowTests(unittest.TestCase):
             catalog = contexts.read_contexts()
         self.assertEqual([context["name"] for context in catalog], ["Admin", "Research"])
         self.assertEqual(bridge.requests, [{"v": 2, "method": "review.tabs", "token": "a" * 64}])
+
+    def test_parked_contexts_are_left_out(self):
+        catalog = [{**CATALOG[0], "state": "parked"}, {**CATALOG[1], "state": "open"}]
+        with patch.object(contexts, "load_bridge", return_value=fake_bridge({"ok": True, "result": catalog})):
+            self.assertEqual([context["name"] for context in contexts.read_contexts()], ["Admin"])
+            self.assertEqual(run("search-tabs", "docs")["items"][0]["title"], "No matching tabs")
 
     def test_contexts_autocomplete_to_their_tabs(self):
         with patch.object(contexts, "read_contexts", return_value=CATALOG):

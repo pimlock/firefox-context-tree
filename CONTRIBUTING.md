@@ -62,7 +62,19 @@ node tests/e2e/drive.mjs run path/to/scenario.mjs --out DIR
 
 `e2e` is opt-in and not part of the default `scripts/test.sh` run. See `.claude/skills/verify-extension/SKILL.md` for writing scenarios.
 
-GitHub Actions runs these checks on every push to `main` and every pull request (`.github/workflows/ci.yml`).
+### Agent desktop
+
+`tests/desktop/` runs Firefox Developer Edition and the extension on a Linux desktop in a disposable container. Agents operate the whole window with real mouse and keyboard input, including the sidebar panel, toolbar popup, shortcuts, and Firefox's own menus, which the end-to-end harness cannot reach. It needs Docker (on macOS, `brew install colima docker` and `colima start`):
+
+```sh
+node tests/desktop/desktop.mjs             # list the commands
+node tests/desktop/desktop.mjs start --view   # also prints a local URL for watching
+scripts/test.sh desktop                    # check that the desktop itself works
+```
+
+It is for agent and exploratory testing, not CI. See `.claude/skills/explore-in-desktop/SKILL.md`. To update Firefox, change `FIREFOX_VERSION` in `tests/desktop/image/Dockerfile`; the next start rebuilds the image.
+
+GitHub Actions runs the default checks on every push to `main` and every pull request (`.github/workflows/ci.yml`).
 
 ### Architecture & testing notes
 

@@ -1065,7 +1065,7 @@ async function render() {
   const [tree, contexts] = await Promise.all([call("tree.get", {appearance: true}), call("context.list")]);
   if (revision !== viewRevision) return;
   const current = contexts.find(context => context.windowId === windowId);
-  moveTargets = contexts.filter(context => context.id !== current?.id);
+  moveTargets = sortContexts(contexts, uiLanguage).filter(context => context.id !== current?.id);
   const contextName = current?.name ?? "";
   if (savedContextName !== contextName) {
     savedContextName = contextName;

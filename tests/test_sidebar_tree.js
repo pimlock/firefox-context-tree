@@ -357,6 +357,46 @@ test("the sidebar title follows the current window's saved context name", async 
   ]);
 });
 
+test("Move to… lists open then parked contexts by recent use, and an update while it is open moves nothing", async () => {
+  const contexts = [
+    {id: "p-old", name: "Plan trip", windowId: null, tabs: 1, lastUsedAt: 10},
+    {id: "o-old", name: "My plan", windowId: 8, tabs: 1, lastUsedAt: 20},
+    {id: "here", name: "Here plan", windowId: 7, tabs: 2, lastUsedAt: 99},
+    {id: "p-new", name: "Plan garden", windowId: null, tabs: 1, lastUsedAt: 90},
+    {id: "o-new", name: "Plan work", windowId: 9, tabs: 1, lastUsedAt: 30},
+  ];
+  const {run, document, messages} = sidebar({contexts});
+  const list = document.getElementById("move-context");
+  const search = document.getElementById("move-search");
+  const dialog = document.getElementById("move-dialog");
+  dialog.showModal = dialog.close = () => {};
+  const names = () => list.children.map(option => option.children[0].textContent);
+  const highlighted = () =>
+    list.children.find(option => option.getAttribute("aria-selected") === "true").children[0].textContent;
+  const key = name => search.onkeydown({key: name, preventDefault() {}});
+  run("windowId = 7");
+  await run("render()");
+  run('showMoveDialog([{id: "t1"}])');
+  assert.deepEqual(names(), ["Plan work", "My plan", "Plan garden", "Plan trip"]);
+  assert.equal(highlighted(), "Plan work");
+
+  search.value = "plan";
+  search.oninput();
+  const found = ["Plan work", "Plan garden", "Plan trip", "My plan", "New context “plan”"];
+  assert.deepEqual(names(), found);
+
+  key("ArrowDown");
+  contexts[0].lastUsedAt = 1000;
+  await run("render()");
+  assert.deepEqual(names(), found);
+  assert.equal(highlighted(), "Plan garden");
+  key("Enter");
+  assert.equal(messages.find(message => message.method === "tab.move").params.contextId, "p-new");
+
+  run('showMoveDialog([{id: "t1"}])');
+  assert.deepEqual(names(), ["Plan work", "My plan", "Plan trip", "Plan garden"], "reopening uses the latest order");
+});
+
 test("saving a name from the edit field binds the context and closes the editor", async () => {
   const contexts = [];
   const {run, document, messages} = sidebar({contexts});

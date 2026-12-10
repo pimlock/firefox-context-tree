@@ -788,7 +788,7 @@ function newContextDestination() {
 }
 
 function moveDestinations() {
-  return contexts
+  return sortContexts(contexts, uiLanguage)
     .filter(context => context.windowId !== step.sourceWindowId)
     .map(context => ({
       kind: "destination",
@@ -947,13 +947,8 @@ function filtered(list, sortByStart = false) {
 }
 
 function contextItems() {
-  return [...contexts]
-    .sort(
-      (a, b) =>
-        Number(b.windowId === windowId) - Number(a.windowId === windowId) ||
-        Number(b.windowId !== null) - Number(a.windowId !== null) ||
-        (b.lastUsedAt ?? 0) - (a.lastUsedAt ?? 0),
-    )
+  return sortContexts(contexts, uiLanguage)
+    .sort((a, b) => Number(b.windowId === windowId) - Number(a.windowId === windowId))
     .map(contextItem);
 }
 

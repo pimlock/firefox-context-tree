@@ -8,6 +8,8 @@ The command palette searches contexts, tabs, and commands in one place.
 - Open **Command palette**: **Command+Shift+P** on macOS (**Ctrl+Shift+,** elsewhere), or click the palette icon beside the sidebar search field (opens on **All**)
 - **Search tabs**: opens the palette on **Tabs**. It has no key until you set one under **Settings → General → Edit in Firefox**
 
+To show or hide the Context Tree sidebar in the current window, run **Toggle sidebar**. You can also [give it a key](https://pimlock.github.io/firefox-context-tree/guides/keyboard-shortcuts.md#global-shortcuts).
+
 > **Tip**
 >
 > If Firefox still opens a private window on **Command+Shift+P**, reassign the shortcut under **Settings → General → Edit in Firefox**.
@@ -27,7 +29,7 @@ The preview pane on the right shows the highlighted result: a context's branches
 
 - **Tabs**: Searches open tabs across windows by title, URL, context name, or note, ordered by recent use.
 - **Commands**: Frequently used commands rise to the top. Tab commands operate on the current sidebar selection, or on the active tab when nothing is selected.
-- **Contexts**: Lists the current window first, followed by open contexts and then saved contexts by recent use.
+- **Contexts**: Lists the current window first, then other open contexts, then parked contexts. Open and parked contexts are each ordered by recent use. **Move to…** uses the same order and leaves out the context the tabs are in. When you search, names that start with your query come first.
 
 ## Action drill-down
 

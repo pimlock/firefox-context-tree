@@ -11,8 +11,11 @@ View or customize these under **Settings → General → Edit in Firefox**.
 | Open **Contexts** | **Command+Shift+.** | **Ctrl+Shift+.** |
 | Open **Command palette** | **Command+Shift+P** | **Ctrl+Shift+,** |
 | **Search tabs** (opens the palette on **Tabs**) | Not assigned | Not assigned |
+| **Toggle sidebar** (shows or hides the Context Tree sidebar) | Not assigned | Not assigned |
 
-To give **Search tabs** a key, click **Edit in Firefox** and press the keys in its field. Once set, the key also appears beside **Search tabs** in the palette's commands.
+To give **Search tabs** or **Toggle sidebar** a key, click **Edit in Firefox** and press the keys in its field. Once set, the key also appears beside the command in the palette.
+
+**Toggle sidebar** changes only the current window. If another sidebar is open, such as Firefox's bookmarks, Context Tree replaces it.
 
 ## Sidebar tab tree
 
@@ -36,7 +39,7 @@ The tab tree is a single stop in the Tab order. Press **/** while the sidebar ha
 
 ### Move to… dialog
 
-The sidebar's **Move to…** dialog opens with its search field focused. Type to filter destination contexts with the same matching as the command palette. When the text isn't the name of an existing context, the list also offers **New context “…”**, which moves the tabs into a new context with that name.
+The sidebar's **Move to…** dialog opens with its search field focused. Type to filter destination contexts with the same matching and [order](https://pimlock.github.io/firefox-context-tree/guides/command-palette.md#result-ordering) as the command palette. When the text isn't the name of an existing context, the list also offers **New context “…”**, which moves the tabs into a new context with that name.
 
 | Key | Action |
 | --- | --- |

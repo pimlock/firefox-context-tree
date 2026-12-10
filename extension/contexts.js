@@ -1717,6 +1717,16 @@ search.onkeydown = event => {
   }
 };
 
+// Text editing keys: select all, copy, paste, cut, undo, redo. Firefox binds no Control+letter keys on macOS,
+// where text fields use them to move the caret.
+function fieldUsesKey(event, shortcut) {
+  if (event.altKey) return false;
+  if (IS_MAC && event.ctrlKey && !event.metaKey) return true;
+  const accel = IS_MAC ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+  const key = shortcut.slice(-1);
+  return accel && (key === "Z" || (!event.shiftKey && "ACVXY".includes(key)));
+}
+
 results.onscroll = () => {
   if (results.scrollTop + results.clientHeight >= results.scrollHeight - 200) renderMore(renderedCount);
 };
@@ -1746,10 +1756,13 @@ window.addEventListener("keydown", event => {
   if (!shortcut) return;
   const source = Object.keys(searchShortcuts).find(key => searchShortcuts[key] === shortcut);
   if (!source) return;
-  // Keep source keys from Firefox on every scope: Ctrl+B is its bookmarks sidebar on Windows and Linux.
+  const toggles = showsTabSources();
+  // Where the key toggles nothing, keep it from Firefox (Ctrl+B is its bookmarks sidebar on Windows and Linux),
+  // unless the focused text field uses it.
+  if (!toggles && fieldUsesKey(event, shortcut)) return;
   event.preventDefault();
   event.stopPropagation();
-  if (!event.repeat && showsTabSources()) $(`toggle-${source}`).click();
+  if (!event.repeat && toggles) $(`toggle-${source}`).click();
 });
 setInterval(() => {
   const now = Date.now();

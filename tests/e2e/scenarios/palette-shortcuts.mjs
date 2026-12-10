@@ -1,6 +1,7 @@
 // The harness cannot press manifest shortcuts. This checks the palette's default key as Firefox installed it and
-// as Settings shows it, and that the palette keeps Ctrl+B from Firefox (its bookmarks sidebar key on Windows and
-// Linux) on every scope while the source keys still toggle sources in All.
+// as Settings shows it. Where a source key toggles nothing, the palette keeps it from Firefox (Ctrl+B is the
+// bookmarks sidebar on Windows and Linux, Command/Ctrl+D bookmarks the page) unless a text field uses it
+// (Control+B moves the caret on macOS). In All, source keys still toggle sources.
 export default async function paletteShortcuts(ctx) {
   const {assert, log} = ctx;
   await ctx.openTab(ctx.pageUrl("Alpha page"));
@@ -23,6 +24,12 @@ export default async function paletteShortcuts(ctx) {
   if (shown !== expectedLabel) failures.push(`Settings shows ${shown}, not ${expectedLabel}`);
   await ctx.shot(options, "settings-palette-key");
 
+  const mac = platform === "mac";
+  await options.evaluate(
+    closed =>
+      browser.storage.local.set({"searchShortcuts.v1": {bookmarks: "Control+B", saved: "Control+Shift+1", closed}}),
+    mac ? "Meta+D" : "Control+D",
+  );
   const page = await ctx.openExtensionPage("contexts.html", {width: 780, height: 580});
   await page.waitForSelector("#scopes [aria-selected=true]");
   await page.evaluate(() => {
@@ -43,7 +50,9 @@ export default async function paletteShortcuts(ctx) {
   assert.equal(await scope(), "contexts");
   const onContexts = await chord("Control", "b");
   log("Ctrl+B on Contexts", onContexts);
-  if (!onContexts.defaultPrevented) failures.push("Ctrl+B on Contexts reaches Firefox");
+  if (onContexts.defaultPrevented === mac) {
+    failures.push(mac ? "Control+B on Contexts doesn't reach the field" : "Ctrl+B on Contexts reaches Firefox");
+  }
   assert.equal(await scope(), "contexts");
   assert.equal(await pressed("bookmarks"), "false");
   log("focus after Ctrl+B", await ctx.focused(page));
@@ -53,10 +62,10 @@ export default async function paletteShortcuts(ctx) {
   await page.keyboard.type(">");
   await ctx.settle();
   assert.equal(await scope(), "commands");
-  const onCommands = await chord("Control", "b");
-  log("Ctrl+B on Commands", onCommands);
-  if (!onCommands.defaultPrevented) failures.push("Ctrl+B on Commands reaches Firefox");
-  assert.equal(await pressed("bookmarks"), "false");
+  const onCommands = await chord(mac ? "Meta" : "Control", "d");
+  log("Command/Ctrl+D (closed tabs key) on Commands", onCommands);
+  if (!onCommands.defaultPrevented) failures.push("Command/Ctrl+D on Commands reaches Firefox");
+  assert.equal(await pressed("closed"), "false");
 
   await page.keyboard.press("Backspace");
   await page.keyboard.press("Backspace");

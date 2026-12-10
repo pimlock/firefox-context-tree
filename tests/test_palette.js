@@ -165,6 +165,7 @@ async function palette({
   allow = true,
   closedTabs = [],
   replies = {},
+  platform = "Linux",
   toggleSidebar = async state => {
     state.sidebarToggles++;
   },
@@ -253,7 +254,7 @@ async function palette({
     structuredClone,
     location: {hash: scope && `#${scope}`},
     navigator: {
-      platform: "Linux",
+      platform,
       clipboard: {
         writeText: async text => {
           state.clipboard = text;
@@ -1170,6 +1171,35 @@ test("Ctrl+B stays in the palette on every scope instead of opening Firefox's bo
   assert.equal(h.windowKey({key: "b", code: "KeyB"}), true, "in an item's actions");
   assert.equal(h.windowKey({key: "b", code: "KeyB", isComposing: true}), false);
   assert.equal(h.windowKey({key: "c", code: "KeyC"}), false, "keys the palette doesn't use pass through");
+});
+
+test("where a source key doesn't toggle, keys a text field uses go to the field", async () => {
+  const rename = async options => {
+    const h = await palette({scope: "contexts", ...options});
+    h.type("docs");
+    h.key("ArrowRight");
+    h.type("rename");
+    h.key("Enter");
+    assert.equal(h.run("step.type"), "rename");
+    return h;
+  };
+  const mac = await rename({platform: "MacIntel"});
+  assert.equal(mac.windowKey({key: "b", code: "KeyB"}), false, "Control+B moves the caret on macOS");
+  const macContexts = await palette({scope: "contexts", platform: "MacIntel"});
+  assert.equal(macContexts.windowKey({key: "b", code: "KeyB"}), false, "also in the Contexts search field");
+
+  const custom = {"searchShortcuts.v1": {bookmarks: "Control+B", saved: "Meta+A", closed: "Control+A"}};
+  const macCustom = await rename({platform: "MacIntel", stored: custom});
+  assert.equal(macCustom.windowKey({key: "a", code: "KeyA", ctrlKey: false, metaKey: true}), false, "Cmd+A selects");
+  const linux = await rename({stored: custom});
+  assert.equal(linux.windowKey({key: "a", code: "KeyA"}), false, "Ctrl+A selects");
+  assert.equal(linux.windowKey({key: "b", code: "KeyB"}), true, "Ctrl+B stays from Firefox's bookmarks sidebar");
+  assert.equal(linux.get("toggle-bookmarks").attributes["aria-pressed"], "false");
+
+  const all = await palette({scope: "all", stored: custom, platform: "MacIntel"});
+  assert.equal(all.windowKey({key: "a", code: "KeyA", ctrlKey: false, metaKey: true}), true, "in All it toggles");
+  await settle();
+  assert.equal(all.values["searchIncludeSavedContexts.v1"], true);
 });
 
 test("Shift+Delete closes a highlighted tab and keeps the palette open", async () => {

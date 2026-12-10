@@ -1,5 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const manifest = require("../extension/manifest.json");
+const {policies} = require("./desktop/image/policies.json");
 
 const load = () => import("./desktop/desktop.mjs");
 const item = (role, name, x = 1) => ({role, name, x, y: 2, width: 3, height: 4, states: []});
@@ -26,6 +28,12 @@ test("session names become valid container names", async () => {
   const {containerName} = await load();
   assert.equal(containerName("feat/my branch"), "ct-desktop-feat-my-branch");
   assert.throws(() => containerName("//"), /Invalid session name/);
+});
+
+test("Firefox may not replace the build under test with the published release", () => {
+  const {id, update_url: updateUrl} = manifest.browser_specific_settings.gecko;
+  assert.ok(updateUrl, "the manifest offers updates, so the desktop has to refuse them");
+  assert.equal(policies.ExtensionSettings[id].updates_disabled, true);
 });
 
 test("bad input is rejected before it reaches the desktop", async () => {

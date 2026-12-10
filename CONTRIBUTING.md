@@ -27,7 +27,7 @@ Open **Context Tree** from Firefox's sidebar menu and verify:
 3. Visit two pages in one tab, right-click it → **Duplicate tab**, and press **Back** in the copy to verify history is preserved.
 4. Click **+ New tab** after the last row and verify it opens and selects a new tab.
 5. Open the command palette (**Command+Shift+P** / **Ctrl+Shift+,**) and try **New tab**, **Duplicate tab**, **Pin tab**, **Unpin tab**, **Rename this context**, **Park context** (in a named and an unnamed window), and **Select tabs in the sidebar** (both with a sidebar selection and with the active tab alone).
-6. Right-click a tab → **Move tab to…**, type part of a context name, pick it with **Down** and **Enter**, and confirm the tab moved. Reopen it, type a name that matches nothing, and confirm **Move** is disabled and **Esc** closes the dialog.
+6. Right-click a tab → **Move tab to…**, type part of a context name, highlight the context with **Up** or **Down** if it is not highlighted already, press **Enter**, and confirm the tab moved. Reopen it, type a name that matches nothing, and confirm the only choice is **New context “…”** with that name. Type this context's own name instead, confirm **Move** is disabled when no other context matches, and close the dialog with **Esc**.
 7. In **Settings → General**, confirm **Search tabs** is **Not assigned**, click **Edit in Firefox**, and set a key for it. Press the key and confirm the palette opens on **Tabs**; close it, click the toolbar button, and confirm it opens on **Contexts**.
 8. In the palette, type `#` + query, press **→** on a tab, try **Move to…**, and step back with **Esc**. Type `@`, press **→** on another context, and rename it.
 
@@ -74,7 +74,7 @@ node tests/desktop/desktop.mjs start --view   # also prints a local URL for watc
 scripts/test.sh desktop                    # check that the desktop itself works
 ```
 
-It is for agent and exploratory testing, not CI. See `.claude/skills/explore-in-desktop/SKILL.md`. To update Firefox, change `FIREFOX_VERSION` in `tests/desktop/image/Dockerfile`; the next start rebuilds the image.
+It is for agent and exploratory testing, not CI. See `.claude/skills/explore-in-desktop/SKILL.md`. `policies.json` turns off updates of the extension; otherwise Firefox replaces the checkout's `0.0.0` with the published release about 30 seconds after it starts. Commands that read the screen fail if the installed files are not the ones the session started with. To update Firefox, change `FIREFOX_VERSION` in `tests/desktop/image/Dockerfile`; the next start rebuilds the image.
 
 GitHub Actions runs the default checks on every push to `main` and every pull request (`.github/workflows/ci.yml`).
 

@@ -6,7 +6,7 @@ ARG FIREFOX_VERSION=163.0b2
 RUN apt-get update && apt-get install -y --no-install-recommends \
       at-spi2-core ca-certificates curl dbus dbus-x11 fonts-dejavu-core fonts-liberation fonts-noto-color-emoji \
       gir1.2-atspi-2.0 libasound2t64 libdbus-glib-1-2 libgtk-3-0t64 libpci3 libxt6t64 maim novnc openbox \
-      python3 python3-gi websockify x11-utils x11vnc xclip xdotool xvfb xz-utils zip \
+      python3 python3-gi websockify x11-utils x11vnc xclip xdotool xvfb xz-utils \
     && rm -rf /var/lib/apt/lists/*
 
 RUN set -eu; \
@@ -21,7 +21,7 @@ RUN set -eu; \
     ln -s /opt/firefox/firefox /usr/local/bin/firefox
 
 RUN useradd --create-home agent && install -d -o agent -g agent /tmp/.X11-unix -m 1777
-COPY user.js policies.json pages.py ui.py entrypoint.sh /opt/desktop/
+COPY user.js policies.json pages.py check_build.py ui.py entrypoint.sh /opt/desktop/
 RUN install -D -m 644 /opt/desktop/policies.json /opt/firefox/distribution/policies.json \
     && chmod 755 /opt/desktop /opt/desktop/entrypoint.sh && chmod 644 /opt/desktop/*.py /opt/desktop/user.js
 

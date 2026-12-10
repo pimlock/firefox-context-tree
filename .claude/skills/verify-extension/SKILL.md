@@ -9,6 +9,10 @@ Unit tests run the scripts in a Node `vm` with a simulated `browser`. They canno
 keyboard flow, dialogs, or real WebExtension API behavior. This skill does. A change is not verified
 until a scenario has run against real Firefox and you have **looked at the screenshots**.
 
+Use this headless harness by default. Also use the `explore-in-desktop` skill for drag and drop, and when the
+behavior depends on Firefox around the page: real presses of `manifest.json` shortcuts, the real toolbar popup
+or sidebar panel, tooltips, native dialogs, or Firefox's own menus.
+
 ## The lever: `tests/e2e/drive.mjs`
 
 ```sh
@@ -59,8 +63,9 @@ A scenario is an ES module whose default export receives `ctx` (see `tests/e2e/f
 | `consoleErrors` | Collected `console.error` and uncaught errors from every page. |
 | `assert` | `node:assert/strict`. Throw to fail. |
 
-Template: copy `tests/e2e/scenarios/smoke.mjs`. Put throwaway scenarios in the scratchpad or the out
-dir. Commit a scenario under `tests/e2e/scenarios/` only when it protects a flow worth re-running.
+Template: copy `tests/e2e/scenarios/smoke.mjs`. Put throwaway scenarios and `--out` dirs in a
+folder of your own in the scratchpad, which other agents may share. Commit a scenario under
+`tests/e2e/scenarios/` only when it protects a flow worth re-running.
 
 ### Rules for a scenario that counts as evidence
 
@@ -117,16 +122,17 @@ dir. Commit a scenario under `tests/e2e/scenarios/` only when it protects a flow
   `browser.extension.getViews({type: "popup"})[0]` in that page. The popup sees the real active tab and the
   sidebar's selection. Drive it by dispatching events from that page (untrusted); `ctx.shot` and
   `page.keyboard` do not target it.
-- Not reachable yet: other Firefox chrome UI — input to the real sidebar panel, the toolbar
-  badge, keyboard shortcuts from `manifest.json` commands, Firefox's own context menus. Test the same page in a tab,
-  and check badge/command behavior through the API (`browser.browserAction.getBadgeText` from an
-  extension page via `page.evaluate`). Use the `explore-in-desktop` skill
-  for these when they matter. Say explicitly in the report what you could not reach.
+- The harness cannot send input to the real sidebar panel, press `manifest.json` shortcuts, or use Firefox's own
+  menus. Test the same page in a tab, and the rest in `explore-in-desktop`. Say in the report what you did not check.
+- Dragging with `page.mouse` silently does nothing: `dragstart` and `dragover` fire, but `drop` and `dragend` never
+  do, and no error is reported. Test drag and drop in `explore-in-desktop`.
+- `page.setViewport` fails once an extension page has loaded ("privileged scope"). Pass the size to
+  `openExtensionPage`, and open a new page for each width.
 - In a tab, `browser.extension.getViews({type: "sidebar"})` is empty, so the palette sees no sidebar
   selection. Arrange selection-dependent flows from the sidebar page instead.
 - Native `confirm()`/`alert()` dialogs block the page. On extension pages `page.on("dialog")` fires, but
   `accept()` and `dismiss()` fail ("privileged scope"), so replace `window.confirm` in the page, record the
-  question, and say so in the report. See `tests/e2e/scenarios/park-context.mjs`.
+  question, and say so in the report. See `tests/e2e/scenarios/park-context.mjs`. The desktop can answer the real one.
 - Headless Firefox renders the dark theme by default. `page.emulateMediaFeatures` fails ("CDP support is
   required"); use `ctx.colorScheme(page, "light")`.
 - `keyboard.press("Shift+Tab")` doesn't work under BiDi; use `ctx.tab(page, {shift: true})`.

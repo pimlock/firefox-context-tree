@@ -39,8 +39,11 @@ safe to merge — not to admire it and not to nitpick it.
 gh pr view <PR> --json number,title,headRefName,headRefOid,body,closingIssuesReferences
 git fetch origin pull/<PR>/head:review-<PR>
 git worktree add ../ct-review-<PR> review-<PR>
-node tests/e2e/drive.mjs baseline --out <scratch>/main   # main's extension, for before/after
+node tests/e2e/drive.mjs baseline --out <your folder>/main   # main's extension, for before/after
 ```
+
+The scratchpad and Docker are shared with other agents. Keep your files (scenarios, `--out` dirs, `review.md`) in a
+new folder of your own in the scratchpad, use your own container names, and stop or remove only what you started.
 
 Run the harness from the main checkout with `--extension ../ct-review-<PR>/extension` (or `npm --prefix
 tests/e2e ci` inside the review worktree). Record `headRefOid` — your verdict applies to that SHA only.
@@ -60,7 +63,7 @@ they fail without the change? (Spot-check one: revert the implementation locally
 
 ### 4. Real Firefox
 
-Follow the `verify-extension` skill. Write **your own** scenario (in the scratchpad) from your AC list;
+Follow the `verify-extension` skill. Write **your own** scenario (in your scratchpad folder) from your AC list;
 don't just re-run the implementer's. Exercise:
 
 - each AC via mouse, then via keyboard only (Tab/arrows/Enter/Esc), asserting focus after every press;

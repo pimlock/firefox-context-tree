@@ -832,7 +832,7 @@
     "message": "Znajdź karty we wszystkich oknach. Wpisz #, aby tu przejść."
   },
   "commandToggleSidebar": {
-    "message": "Przełącz panel boczny"
+    "message": "Pokaż/ukryj panel boczny"
   },
   "commandToggleSidebarDetail": {
     "message": "Pokaż lub ukryj panel boczny Context Tree w tym oknie."
@@ -1470,7 +1470,7 @@
     "message": "Skrót wyszukiwania kart"
   },
   "optionsToggleSidebarShortcut": {
-    "message": "Skrót przełączania panelu bocznego"
+    "message": "Skrót pokazywania/ukrywania panelu bocznego"
   },
   "optionsNotAssigned": {
     "message": "Nieprzypisany"

@@ -22,14 +22,21 @@ async function renderReviewAccess() {
   const {pending, grant, contexts} = await reviewCall("status");
   pairing = pending;
   const badge = document.getElementById("review-badge");
-  badge.textContent = pending ? t("reviewBadgePairing") : grant ? t("reviewBadgeConnected") : t("reviewBadgeDisconnected");
+  badge.textContent = pending
+    ? t("reviewBadgePairing")
+    : grant
+      ? t("reviewBadgeConnected")
+      : t("reviewBadgeDisconnected");
   badge.className = `badge ${pending ? "badge-warning" : grant ? "badge-success" : "badge-neutral"}`;
   const state = document.getElementById("review-state");
   const fingerprint = document.getElementById("review-fingerprint");
-  state.textContent = pending ? t("reviewStatePairing")
-    : grant ? `${grant.allContexts ? t("reviewStateAll") : t("reviewStateSelected")} ${
-      grant.includeSaved ? t("reviewStateSaved") : t("reviewStateOpenOnly")}`
-    : t("reviewStateNone");
+  state.textContent = pending
+    ? t("reviewStatePairing")
+    : grant
+      ? `${grant.allContexts ? t("reviewStateAll") : t("reviewStateSelected")} ${
+          grant.includeSaved ? t("reviewStateSaved") : t("reviewStateOpenOnly")
+        }`
+      : t("reviewStateNone");
   fingerprint.hidden = !pending;
   fingerprint.textContent = pending ? t("reviewFingerprint", pending.code) : "";
   reviewForm.hidden = !pending && !grant;
@@ -39,16 +46,20 @@ async function renderReviewAccess() {
   document.getElementById("review-revoke").hidden = !grant;
   reviewApprove.textContent = pending ? t("reviewApprove") : t("reviewSave");
   const selected = new Set(grant?.contextIds ?? []);
-  reviewContexts.replaceChildren(...contexts.sort((a, b) => a.name.localeCompare(b.name, uiLanguage)).map(context => {
-    const label = document.createElement("label");
-    label.className = "review-check";
-    const checkbox = document.createElement("input");
-    checkbox.type = "checkbox";
-    checkbox.value = context.id;
-    checkbox.checked = selected.has(context.id);
-    label.append(checkbox, context.name);
-    return label;
-  }));
+  reviewContexts.replaceChildren(
+    ...contexts
+      .sort((a, b) => a.name.localeCompare(b.name, uiLanguage))
+      .map(context => {
+        const label = document.createElement("label");
+        label.className = "review-check";
+        const checkbox = document.createElement("input");
+        checkbox.type = "checkbox";
+        checkbox.value = context.id;
+        checkbox.checked = selected.has(context.id);
+        label.append(checkbox, context.name);
+        return label;
+      }),
+  );
   reviewNotes.checked = grant?.includeNotes === true;
   reviewSavedContexts.checked = grant?.includeSaved === true;
   reviewAllContexts.checked = grant?.allContexts ?? false;
@@ -58,7 +69,9 @@ async function renderReviewAccess() {
 }
 
 function refreshReviewAccess() {
-  return renderReviewAccess().catch(error => { reviewStatus.textContent = error.message; });
+  return renderReviewAccess().catch(error => {
+    reviewStatus.textContent = error.message;
+  });
 }
 
 async function changeReviewAccess(action, params, message) {
@@ -83,11 +96,22 @@ async function changeReviewAccess(action, params, message) {
 reviewForm.onsubmit = event => {
   event.preventDefault();
   const contextIds = [...reviewContexts.querySelectorAll("input:checked")].map(input => input.value);
-  changeReviewAccess(pairing ? "approve" : "update",
-    {contextIds, allContexts: reviewAllContexts.checked, digest: pairing?.digest, includeNotes: reviewNotes.checked,
-      includeSaved: reviewSavedContexts.checked, includeTags: false}, t("reviewSaved"));
+  changeReviewAccess(
+    pairing ? "approve" : "update",
+    {
+      contextIds,
+      allContexts: reviewAllContexts.checked,
+      digest: pairing?.digest,
+      includeNotes: reviewNotes.checked,
+      includeSaved: reviewSavedContexts.checked,
+      includeTags: false,
+    },
+    t("reviewSaved"),
+  );
 };
-reviewAllContexts.onchange = () => { reviewContextSelection.hidden = reviewAllContexts.checked; };
+reviewAllContexts.onchange = () => {
+  reviewContextSelection.hidden = reviewAllContexts.checked;
+};
 document.getElementById("review-select-all").onclick = () => {
   for (const input of reviewContexts.querySelectorAll("input")) input.checked = true;
 };

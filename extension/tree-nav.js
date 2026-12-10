@@ -64,15 +64,25 @@ const TreeNav = (() => {
     }
     if (event.altKey || event.ctrlKey || event.metaKey) return null;
 
-    const focus = target => target === index || target < 0 ? {type: "none"} :
-      event.shiftKey ? {type: "range", index: target} : {type: "focus", index: target};
+    const focus = target =>
+      target === index || target < 0
+        ? {type: "none"}
+        : event.shiftKey
+          ? {type: "range", index: target}
+          : {type: "focus", index: target};
     switch (key) {
-      case "ArrowDown": return focus(Math.min(items.length - 1, index + 1));
-      case "ArrowUp": return focus(Math.max(0, index - 1));
-      case "Home": return focus(0);
-      case "End": return focus(items.length - 1);
-      case "PageDown": return focus(Math.min(items.length - 1, index + pageSize));
-      case "PageUp": return focus(Math.max(0, index - pageSize));
+      case "ArrowDown":
+        return focus(Math.min(items.length - 1, index + 1));
+      case "ArrowUp":
+        return focus(Math.max(0, index - 1));
+      case "Home":
+        return focus(0);
+      case "End":
+        return focus(items.length - 1);
+      case "PageDown":
+        return focus(Math.min(items.length - 1, index + pageSize));
+      case "PageUp":
+        return focus(Math.max(0, index - pageSize));
       case "ArrowRight":
         if (event.shiftKey) return null;
         if (item.expandable && !item.expanded) return {type: "expand", index};
@@ -108,7 +118,13 @@ const TreeNav = (() => {
     const start = repeated || text.length === 1 ? index + 1 : index;
     for (let step = 0; step < items.length; step++) {
       const i = (start + step) % items.length;
-      if (String(items[i].label ?? "").trim().toLowerCase().startsWith(prefix)) return i;
+      if (
+        String(items[i].label ?? "")
+          .trim()
+          .toLowerCase()
+          .startsWith(prefix)
+      )
+        return i;
     }
     return -1;
   }

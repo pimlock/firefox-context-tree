@@ -60,7 +60,9 @@ test("signing refuses the placeholder version, and every release job stamps it f
 
 test("updates.json gains the newest entry first and stays idempotent", () => {
   const before = JSON.stringify({
-    addons: {"context-tree@pimlock.github.io": {updates: [{version: "0.4.0", update_link: "x", update_hash: "sha256:b"}]}},
+    addons: {
+      "context-tree@pimlock.github.io": {updates: [{version: "0.4.0", update_link: "x", update_hash: "sha256:b"}]},
+    },
   });
   const after = release.addUpdate(before, {version: "0.5.0", link: LINK, sha256: SHA});
   const updates = JSON.parse(after).addons["context-tree@pimlock.github.io"].updates;
@@ -143,7 +145,10 @@ test("the tag workflow runs only on main, pushes only a tag, and dispatches the 
   const script = readFileSync(join(ROOT, "scripts", "release.sh"), "utf8");
   assert.doesNotMatch(script, /git (commit|add)\b/);
   const pushes = script.split("\n").filter(line => /^\s*git push/.test(line));
-  assert.deepEqual(pushes.map(line => line.trim()), ['git push origin "refs/tags/v$version"']);
+  assert.deepEqual(
+    pushes.map(line => line.trim()),
+    ['git push origin "refs/tags/v$version"'],
+  );
 });
 
 test("only tags newer than the latest GitHub Release await collection", () => {

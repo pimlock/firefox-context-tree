@@ -11,7 +11,12 @@ const revokedActionWindows = new Set();
 const revokedActionPolicies = new Set();
 
 function activeActionPolicy(policy) {
-  return policy?.enabled === true && typeof policy.id === "string" && ACTION_ID.test(policy.id) && !revokedActionPolicies.has(policy.id);
+  return (
+    policy?.enabled === true &&
+    typeof policy.id === "string" &&
+    ACTION_ID.test(policy.id) &&
+    !revokedActionPolicies.has(policy.id)
+  );
 }
 
 function requestActionPolicyRevocation(id) {
@@ -31,16 +36,26 @@ function requestActionWindowRevocation(id) {
 }
 
 function actionFields(value, required, optional = []) {
-  invariant(value && typeof value === "object" && !Array.isArray(value) &&
-    required.every(key => Object.hasOwn(value, key)) &&
-    Object.keys(value).every(key => [...required, ...optional].includes(key)), "invalidActionFields");
+  invariant(
+    value &&
+      typeof value === "object" &&
+      !Array.isArray(value) &&
+      required.every(key => Object.hasOwn(value, key)) &&
+      Object.keys(value).every(key => [...required, ...optional].includes(key)),
+    "invalidActionFields",
+  );
 }
 
 function actionTree(tree) {
   return tree.map(tab => ({
-    id: tab.id, parentId: tab.parentId ?? null, url: tab.url,
-    note: tab.note ?? "", folded: tab.folded ?? false, label: tab.label ?? null,
-    pinned: tab.pinned ?? false, cookieStoreId: tab.cookieStoreId ?? "firefox-default",
+    id: tab.id,
+    parentId: tab.parentId ?? null,
+    url: tab.url,
+    note: tab.note ?? "",
+    folded: tab.folded ?? false,
+    label: tab.label ?? null,
+    pinned: tab.pinned ?? false,
+    cookieStoreId: tab.cookieStoreId ?? "firefox-default",
   }));
 }
 
@@ -58,12 +73,19 @@ function sameActionTree(left, right) {
 }
 
 function actionSelection(operation, tree) {
-  invariant(operation.all === true || (Array.isArray(operation.tabIds) && operation.tabIds.length &&
-    operation.tabIds.every(id => typeof id === "string")), "actionSelection");
+  invariant(
+    operation.all === true ||
+      (Array.isArray(operation.tabIds) &&
+        operation.tabIds.length &&
+        operation.tabIds.every(id => typeof id === "string")),
+    "actionSelection",
+  );
   invariant(!(operation.all === true && Object.hasOwn(operation, "tabIds")), "actionAllOrIds");
   const ids = operation.all === true ? tree.map(tab => tab.id) : operation.tabIds;
-  invariant(ids.length && new Set(ids).size === ids.length && ids.every(id => tree.some(tab => tab.id === id)),
-    "actionTabRepeated");
+  invariant(
+    ids.length && new Set(ids).size === ids.length && ids.every(id => tree.some(tab => tab.id === id)),
+    "actionTabRepeated",
+  );
   return partitionTree(tree, ids, operation.includeDescendants === true);
 }
 
@@ -79,11 +101,14 @@ function simulateAction(operation, state) {
       const destination = state[operation.destinationId];
       invariant(destination && destination.id !== source.id, "actionSameDestination");
       const existing = new Set(destination.tabs.map(tab => tab.id));
-      const destinationActive = destination.tabs.find(tab => tab.active)?.id ?? destination.tabs[0]?.id ?? transferred[0]?.id;
+      const destinationActive =
+        destination.tabs.find(tab => tab.active)?.id ?? destination.tabs[0]?.id ?? transferred[0]?.id;
       invariant(!transferred.some(tab => existing.has(tab.id)), "actionDuplicateTab");
       destination.tabs = [
-        ...destination.tabs.filter(tab => tab.pinned), ...transferred.filter(tab => tab.pinned),
-        ...destination.tabs.filter(tab => !tab.pinned), ...transferred.filter(tab => !tab.pinned),
+        ...destination.tabs.filter(tab => tab.pinned),
+        ...transferred.filter(tab => tab.pinned),
+        ...destination.tabs.filter(tab => !tab.pinned),
+        ...transferred.filter(tab => !tab.pinned),
       ];
       for (const tab of destination.tabs) tab.active = tab.id === destinationActive;
     }
@@ -102,12 +127,14 @@ function simulateAction(operation, state) {
 
 async function prepareAction(operations, digest, windowToken) {
   invariant(typeof digest === "string" && REVIEW_DIGEST.test(digest), "invalidActionCredential");
-  invariant(Array.isArray(operations) && operations.length && operations.length <= 100,
-    "actionCount");
+  invariant(Array.isArray(operations) && operations.length && operations.length <= 100, "actionCount");
   const existing = (await browser.storage.local.get(ACTION_ACCESS_KEY))[ACTION_ACCESS_KEY];
-  invariant(!existing || (existing.state !== "running" &&
-    (existing.expiresAt <= Date.now() || !["pending", "approved"].includes(existing.state))),
-    "actionExists");
+  invariant(
+    !existing ||
+      (existing.state !== "running" &&
+        (existing.expiresAt <= Date.now() || !["pending", "approved"].includes(existing.state))),
+    "actionExists",
+  );
   const items = await contexts();
   const state = {};
   async function resolve(reference) {
@@ -127,10 +154,13 @@ async function prepareAction(operations, digest, windowToken) {
     if (input.type === "note") actionFields(input, ["type", "context", "tabId", "note"]);
     if (input.type === "reparent") actionFields(input, ["type", "context", "tabId", "parentId"]);
     if (Object.hasOwn(input, "all")) invariant(input.all === true, "actionAll");
-    if (Object.hasOwn(input, "includeDescendants")) invariant(typeof input.includeDescendants === "boolean", "invalidBranchSelection");
+    if (Object.hasOwn(input, "includeDescendants"))
+      invariant(typeof input.includeDescendants === "boolean", "invalidBranchSelection");
     if (["note", "reparent"].includes(input.type)) invariant(typeof input.tabId === "string", "invalidTabId");
-    if (input.type === "note") invariant(typeof input.note === "string" && input.note.length <= 10000, "actionNoteLength");
-    if (input.type === "reparent") invariant(input.parentId === null || typeof input.parentId === "string", "invalidParentId");
+    if (input.type === "note")
+      invariant(typeof input.note === "string" && input.note.length <= 10000, "actionNoteLength");
+    if (input.type === "reparent")
+      invariant(input.parentId === null || typeof input.parentId === "string", "invalidParentId");
     const contextId = await resolve(input.type === "move" ? input.source : input.context);
     const {source, destination, context, ...params} = input;
     const operation = {...params, contextId};
@@ -145,36 +175,71 @@ async function prepareAction(operations, digest, windowToken) {
     const selected = simulateAction(operation, model);
     const {all, ...exact} = operation;
     return {
-      operation: {...exact, ...(["move", "close"].includes(operation.type) ? {
-        tabIds: selected.map(tab => tab.id), includeDescendants: false,
-      } : {})},
+      operation: {
+        ...exact,
+        ...(["move", "close"].includes(operation.type)
+          ? {
+              tabIds: selected.map(tab => tab.id),
+              includeDescendants: false,
+            }
+          : {}),
+      },
       tabs: selected.map(({id, title, url}) => ({id, title, url})),
-      before, after: ids.map(id => ({id, tabs: structuredClone(model[id].tabs)})),
+      before,
+      after: ids.map(id => ({id, tabs: structuredClone(model[id].tabs)})),
     };
   });
   const record = {
-    id: crypto.randomUUID().replaceAll("-", ""), digest, state: "pending",
+    id: crypto.randomUUID().replaceAll("-", ""),
+    digest,
+    state: "pending",
     createdAt: new Date().toISOString(),
-    expiresAt: Date.now() + ACTION_TTL_MS, snapshots, steps, completed: 0,
+    expiresAt: Date.now() + ACTION_TTL_MS,
+    snapshots,
+    steps,
+    completed: 0,
   };
   const policy = await actionPolicy();
   if (activeActionPolicy(policy)) {
-    Object.assign(record, {state: "approved", approvedAt: new Date().toISOString(), autoApproved: true,
-      approvalMode: "unrestricted", approvalPolicyId: policy.id});
+    Object.assign(record, {
+      state: "approved",
+      approvedAt: new Date().toISOString(),
+      autoApproved: true,
+      approvalMode: "unrestricted",
+      approvalPolicyId: policy.id,
+    });
   }
-  if (windowToken !== undefined) invariant(typeof windowToken === "string" && REVIEW_DIGEST.test(windowToken), "invalidWindowCredential");
+  if (windowToken !== undefined)
+    invariant(typeof windowToken === "string" && REVIEW_DIGEST.test(windowToken), "invalidWindowCredential");
   const grant = await actionWindow();
-  if (!activeActionPolicy(policy) && activeActionWindow(grant) &&
-      (grant.scope === "all-clients" || (windowToken !== undefined && await tokenDigest(windowToken) === grant.digest)) && activeActionWindow(grant)) {
-    Object.assign(record, {state: "approved", approvedAt: new Date().toISOString(), autoApproved: true,
-      approvalMode: "window", approvalWindowId: grant.id, approvalScope: grant.scope ?? "client", expiresAt: grant.expiresAt});
+  if (
+    !activeActionPolicy(policy) &&
+    activeActionWindow(grant) &&
+    (grant.scope === "all-clients" ||
+      (windowToken !== undefined && (await tokenDigest(windowToken)) === grant.digest)) &&
+    activeActionWindow(grant)
+  ) {
+    Object.assign(record, {
+      state: "approved",
+      approvedAt: new Date().toISOString(),
+      autoApproved: true,
+      approvalMode: "window",
+      approvalWindowId: grant.id,
+      approvalScope: grant.scope ?? "client",
+      expiresAt: grant.expiresAt,
+    });
   }
   invariant(JSON.stringify(record).length <= 500000, "actionTooLarge");
   const history = (await browser.storage.local.get(ACTION_HISTORY_KEY))[ACTION_HISTORY_KEY] ?? [];
   if (existing) history.push({...actionReceipt(existing), ...actionErrorCode(existing), digest: existing.digest});
   await browser.storage.local.set({[ACTION_ACCESS_KEY]: record, [ACTION_HISTORY_KEY]: history.slice(-50)});
-  return {id: record.id, code: pairingCode(digest), state: record.state, expiresAt: record.expiresAt,
-    ...(record.approvalMode && {approvalMode: record.approvalMode, autoApproved: record.autoApproved})};
+  return {
+    id: record.id,
+    code: pairingCode(digest),
+    state: record.state,
+    expiresAt: record.expiresAt,
+    ...(record.approvalMode && {approvalMode: record.approvalMode, autoApproved: record.autoApproved}),
+  };
 }
 
 async function actionWindow() {
@@ -184,14 +249,12 @@ async function actionWindow() {
 async function checkActionAuthorization(record) {
   if (record.approvalMode === "unrestricted") {
     const policy = await actionPolicy();
-    invariant(activeActionPolicy(policy) && policy.id === record.approvalPolicyId,
-      "policyRestored");
+    invariant(activeActionPolicy(policy) && policy.id === record.approvalPolicyId, "policyRestored");
     return;
   }
   if (record.approvalMode !== "window") return;
   const grant = await actionWindow();
-  invariant(activeActionWindow(grant) && grant.id === record.approvalWindowId,
-    "windowExpired");
+  invariant(activeActionWindow(grant) && grant.id === record.approvalWindowId, "windowExpired");
 }
 
 async function actionRecord(id) {
@@ -208,23 +271,30 @@ async function storeAction(record) {
 async function recoverActions() {
   const record = await actionRecord();
   if (record?.state === "running") {
-    await storeAction({...record, state: "interrupted", finishedAt: new Date().toISOString(),
-      error: ERROR_MESSAGES.executionInterrupted, errorCode: "executionInterrupted", errorParams: []});
+    await storeAction({
+      ...record,
+      state: "interrupted",
+      finishedAt: new Date().toISOString(),
+      error: ERROR_MESSAGES.executionInterrupted,
+      errorCode: "executionInterrupted",
+      errorParams: [],
+    });
   }
 }
 
 async function checkActionSnapshots(record) {
   for (const expected of record.snapshots) {
     const current = actionSnapshot(await actionContext(expected.id));
-    invariant(JSON.stringify(current) === JSON.stringify(expected),
-      "tabsChangedIn", expected.name);
+    invariant(JSON.stringify(current) === JSON.stringify(expected), "tabsChangedIn", expected.name);
   }
 }
 
 async function actionSettings(message) {
   if (message.actionSettings === "window-status") {
     const grant = await actionWindow();
-    return activeActionWindow(grant) ? {id: grant.id, expiresAt: grant.expiresAt, scope: grant.scope ?? "client"} : null;
+    return activeActionWindow(grant)
+      ? {id: grant.id, expiresAt: grant.expiresAt, scope: grant.scope ?? "client"}
+      : null;
   }
   if (message.actionSettings === "approve-window") {
     invariant(!activeActionPolicy(await actionPolicy()), "policyActive");
@@ -233,17 +303,29 @@ async function actionSettings(message) {
     const allClients = message.scope === "all-clients";
     invariant(message.scope === undefined || allClients, "invalidWindowScope");
     if (!allClients) {
-      invariant(record && record.id === message.id && record.state === "pending" && record.expiresAt > Date.now(),
-        "clientWindowRequest");
+      invariant(
+        record && record.id === message.id && record.state === "pending" && record.expiresAt > Date.now(),
+        "clientWindowRequest",
+      );
       await checkActionSnapshots(record);
     }
-    const grant = {id: crypto.randomUUID().replaceAll("-", ""), expiresAt: Date.now() + ACTION_WINDOW_MS,
-      ...(allClients ? {scope: "all-clients"} : {digest: record.digest})};
+    const grant = {
+      id: crypto.randomUUID().replaceAll("-", ""),
+      expiresAt: Date.now() + ACTION_WINDOW_MS,
+      ...(allClients ? {scope: "all-clients"} : {digest: record.digest}),
+    };
     const changes = {[ACTION_WINDOW_KEY]: grant};
     if (record?.state === "pending" && record.expiresAt > Date.now()) {
-      changes[ACTION_ACCESS_KEY] = {...record, state: "approved", approvedAt: new Date().toISOString(),
-        expiresAt: Math.min(record.expiresAt, grant.expiresAt), approvalMode: "window", approvalWindowId: grant.id,
-        approvalScope: allClients ? "all-clients" : "client", autoApproved: allClients};
+      changes[ACTION_ACCESS_KEY] = {
+        ...record,
+        state: "approved",
+        approvedAt: new Date().toISOString(),
+        expiresAt: Math.min(record.expiresAt, grant.expiresAt),
+        approvalMode: "window",
+        approvalWindowId: grant.id,
+        approvalScope: allClients ? "all-clients" : "client",
+        autoApproved: allClients,
+      };
     }
     await browser.storage.local.set(changes);
     return {};
@@ -256,13 +338,22 @@ async function actionSettings(message) {
     invariant(typeof message.enabled === "boolean", "invalidPolicy");
     const previous = await actionPolicy();
     invariant((message.policyId ?? null) === (previous?.id ?? null), "policyChanged");
-    const policy = {id: crypto.randomUUID().replaceAll("-", ""), enabled: message.enabled,
-      ...(message.enabled && {enabledAt: new Date().toISOString()})};
+    const policy = {
+      id: crypto.randomUUID().replaceAll("-", ""),
+      enabled: message.enabled,
+      ...(message.enabled && {enabledAt: new Date().toISOString()}),
+    };
     const record = await actionRecord();
     const changes = {[ACTION_POLICY_KEY]: policy};
     if (message.enabled && ["pending", "approved"].includes(record?.state) && record.expiresAt > Date.now()) {
-      changes[ACTION_ACCESS_KEY] = {...record, state: "approved", approvedAt: new Date().toISOString(), autoApproved: true,
-        approvalMode: "unrestricted", approvalPolicyId: policy.id};
+      changes[ACTION_ACCESS_KEY] = {
+        ...record,
+        state: "approved",
+        approvedAt: new Date().toISOString(),
+        autoApproved: true,
+        approvalMode: "unrestricted",
+        approvalPolicyId: policy.id,
+      };
     } else if (record?.state === "approved" && record.approvalMode === "unrestricted") {
       changes[ACTION_ACCESS_KEY] = {...record, state: "rejected", revokedAt: new Date().toISOString()};
     }
@@ -276,16 +367,25 @@ async function actionSettings(message) {
     const record = stored[ACTION_ACCESS_KEY];
     const history = stored[ACTION_HISTORY_KEY] ?? [];
     return [...history, ...(record ? [record] : [])]
-      .filter(entry => entry.approvedAt || entry.startedAt || ["approved", "running", "succeeded", "failed", "interrupted"].includes(entry.state))
-      .reverse().map(entry => ({...actionReceipt(entry), ...actionErrorCode(entry)}));
+      .filter(
+        entry =>
+          entry.approvedAt ||
+          entry.startedAt ||
+          ["approved", "running", "succeeded", "failed", "interrupted"].includes(entry.state),
+      )
+      .reverse()
+      .map(entry => ({...actionReceipt(entry), ...actionErrorCode(entry)}));
   }
   const record = await actionRecord();
   if (message.actionSettings === "status") {
     if (!record) return null;
     const {digest, ...visible} = record;
     const grant = await actionWindow();
-    return {...visible, code: pairingCode(digest),
-      approvalWindow: activeActionWindow(grant) ? {id: grant.id, expiresAt: grant.expiresAt} : null};
+    return {
+      ...visible,
+      code: pairingCode(digest),
+      approvalWindow: activeActionWindow(grant) ? {id: grant.id, expiresAt: grant.expiresAt} : null,
+    };
   }
   if (message.actionSettings === "revoke-window") {
     const grant = await actionWindow();
@@ -306,7 +406,12 @@ async function actionSettings(message) {
   invariant(message.actionSettings === "approve" && record.state === "pending", "cannotApprove");
   invariant(record.expiresAt > Date.now(), "requestExpired");
   await checkActionSnapshots(record);
-  await storeAction({...record, state: "approved", approvedAt: new Date().toISOString(), expiresAt: Date.now() + ACTION_TTL_MS});
+  await storeAction({
+    ...record,
+    state: "approved",
+    approvedAt: new Date().toISOString(),
+    expiresAt: Date.now() + ACTION_TTL_MS,
+  });
   return {};
 }
 
@@ -329,7 +434,11 @@ async function applyActionStep(step) {
   if (Object.values(current).every(c => c.windowId === null)) {
     const items = await contexts();
     for (const expected of step.after) {
-      items[expected.id] = {...items[expected.id], tabs: expected.tabs.map(({tabId, ...tab}) => tab), savedAt: new Date().toISOString()};
+      items[expected.id] = {
+        ...items[expected.id],
+        tabs: expected.tabs.map(({tabId, ...tab}) => tab),
+        savedAt: new Date().toISOString(),
+      };
     }
     await browser.storage.local.set({[DATA_KEY]: items});
   } else if (operation.type === "move") {
@@ -357,12 +466,21 @@ async function applyActionStep(step) {
           invariant(sameActionTree(actual, context.tabs), "tabsChangedWhileOpening");
         }
       }
-      await moveTabs({windowId: source.windowId, contextId: destination.id, tabIds: operation.tabIds, includeDescendants: false});
+      await moveTabs({
+        windowId: source.windowId,
+        contextId: destination.id,
+        tabIds: operation.tabIds,
+        includeDescendants: false,
+      });
       const expectedSource = step.after.find(c => c.id === source.id);
       if (!expectedSource.tabs.length) {
         const leftover = await windowTree(source.windowId);
         invariant(leftover.length === 1 && leftover[0].url === "about:blank", "unexpectedSourceTabs");
-        await save(await contexts(), {...contextById(await contexts(), source.id), tabs: [], savedAt: new Date().toISOString()});
+        await save(await contexts(), {
+          ...contextById(await contexts(), source.id),
+          tabs: [],
+          savedAt: new Date().toISOString(),
+        });
         await browser.windows.remove(source.windowId);
       }
     } finally {
@@ -373,7 +491,12 @@ async function applyActionStep(step) {
           if (tabs.some(tab => tab.id === destinationPlaceholder)) await browser.tabs.remove(destinationPlaceholder);
           const remaining = (await openWindows()).find(w => w.contextId === destination.id);
           if (remaining) await saveActionContext(destination.id);
-          else await save(await contexts(), {...contextById(await contexts(), destination.id), tabs: [], savedAt: new Date().toISOString()});
+          else
+            await save(await contexts(), {
+              ...contextById(await contexts(), destination.id),
+              tabs: [],
+              savedAt: new Date().toISOString(),
+            });
         }
       }
       for (const context of opened) {
@@ -383,7 +506,12 @@ async function applyActionStep(step) {
     }
   } else {
     if (operation.type === "close") {
-      await closeTabs({windowId: source.windowId, tabIds: operation.tabIds, includeDescendants: false, includeFoldedBranches: false});
+      await closeTabs({
+        windowId: source.windowId,
+        tabIds: operation.tabIds,
+        includeDescendants: false,
+        includeFoldedBranches: false,
+      });
       if (!step.after[0].tabs.length) {
         const items = await contexts();
         await save(items, {...items[source.id], tabs: [], savedAt: new Date().toISOString()});
@@ -396,8 +524,7 @@ async function applyActionStep(step) {
     if (step.after[0].tabs.length) await saveActionContext(source.id);
   }
   for (const expected of step.after) {
-    invariant(sameActionTree((await actionContext(expected.id)).tabs, expected.tabs),
-      "resultDiffers", expected.id);
+    invariant(sameActionTree((await actionContext(expected.id)).tabs, expected.tabs), "resultDiffers", expected.id);
   }
 }
 
@@ -405,16 +532,26 @@ function actionReceipt(record) {
   const expired = ["pending", "approved"].includes(record.state) && record.expiresAt <= Date.now();
   const names = new Map((record.snapshots ?? []).map(context => [context.id, context.name]));
   return {
-    id: record.id, state: expired ? "expired" : record.state, expiresAt: record.expiresAt,
-    completed: record.completed, total: record.total ?? record.steps.length,
-    operations: record.operations ?? (record.steps ?? []).map(({operation, tabs}) => ({
-      type: operation.type, context: names.get(operation.contextId) ?? operation.contextId,
-      tabs: tabs.length,
-      ...(operation.destinationId && {destination: names.get(operation.destinationId) ?? operation.destinationId}),
-    })),
+    id: record.id,
+    state: expired ? "expired" : record.state,
+    expiresAt: record.expiresAt,
+    completed: record.completed,
+    total: record.total ?? record.steps.length,
+    operations:
+      record.operations ??
+      (record.steps ?? []).map(({operation, tabs}) => ({
+        type: operation.type,
+        context: names.get(operation.contextId) ?? operation.contextId,
+        tabs: tabs.length,
+        ...(operation.destinationId && {destination: names.get(operation.destinationId) ?? operation.destinationId}),
+      })),
     ...(record.createdAt && {createdAt: record.createdAt}),
     ...(record.approvedAt && {approvedAt: record.approvedAt}),
-    ...(record.approvalMode && {approvalMode: record.approvalMode, approvalWindowId: record.approvalWindowId, autoApproved: record.autoApproved}),
+    ...(record.approvalMode && {
+      approvalMode: record.approvalMode,
+      approvalWindowId: record.approvalWindowId,
+      autoApproved: record.autoApproved,
+    }),
     ...(record.approvalPolicyId && {approvalPolicyId: record.approvalPolicyId}),
     ...(record.approvalScope && {approvalScope: record.approvalScope}),
     ...(record.revokedAt && {revokedAt: record.revokedAt}),
@@ -433,7 +570,10 @@ function actionErrorCode(record) {
 async function actionResponse(record) {
   const receipt = actionReceipt(record);
   const grant = await actionWindow();
-  if (activeActionWindow(grant) && ((grant.scope === "all-clients" && record.approvalWindowId === grant.id) || grant.digest === record.digest)) {
+  if (
+    activeActionWindow(grant) &&
+    ((grant.scope === "all-clients" && record.approvalWindowId === grant.id) || grant.digest === record.digest)
+  ) {
     receipt.approvalWindow = {id: grant.id, expiresAt: grant.expiresAt, scope: grant.scope ?? "client"};
   }
   return receipt;
@@ -446,9 +586,16 @@ async function actionRequest(request) {
   }
   actionFields(request, ["v", "method", "id", "token"]);
   const record = await actionRecord(request.id);
-  invariant(record && typeof request.id === "string" && ACTION_ID.test(request.id) && record.id === request.id &&
-    typeof request.token === "string" && REVIEW_DIGEST.test(request.token) && await tokenDigest(request.token) === record.digest,
-  "actionNotFound");
+  invariant(
+    record &&
+      typeof request.id === "string" &&
+      ACTION_ID.test(request.id) &&
+      record.id === request.id &&
+      typeof request.token === "string" &&
+      REVIEW_DIGEST.test(request.token) &&
+      (await tokenDigest(request.token)) === record.digest,
+    "actionNotFound",
+  );
   if (request.method === "action.status") return actionResponse(record);
   invariant(request.method === "action.execute", "unknownActionMethod");
   if (["running", "succeeded", "failed", "interrupted"].includes(record.state)) return actionResponse(record);

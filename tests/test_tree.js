@@ -12,8 +12,16 @@ function setup({contexts = {}, live = [], time = Date.UTC(2026, 0, 15, 12)} = {}
   return {firefox, ...loadBackground(firefox)};
 }
 
-const node = (id, parentId = null, extra = {}) => ({id, parentId, folded: false, label: null,
-  openedAt: null, lastUsedAt: null, note: "", ...extra});
+const node = (id, parentId = null, extra = {}) => ({
+  id,
+  parentId,
+  folded: false,
+  label: null,
+  openedAt: null,
+  lastUsedAt: null,
+  note: "",
+  ...extra,
+});
 const page = (id, extra = {}) => ({url: `https://example.com/${id}`, title: id, ...extra});
 
 async function tree(h, windowId) {
@@ -26,7 +34,10 @@ const links = rows => rows.map(row => [row.id, row.parentId]);
 
 test("a new tab opened from a link is placed under its opener and records its opening time", async () => {
   const h = setup();
-  const {windowId, tabIds: [openerId]} = h.firefox.openWindow([{...page("a"), active: true, metadata: node("a")}]);
+  const {
+    windowId,
+    tabIds: [openerId],
+  } = h.firefox.openWindow([{...page("a"), active: true, metadata: node("a")}]);
   const created = await h.firefox.browser.tabs.create({windowId, ...page("b"), openerTabId: openerId});
   h.firefox.events.tabs.onCreated.fire(created);
   h.firefox.clock.advance(5000);
@@ -34,17 +45,26 @@ test("a new tab opened from a link is placed under its opener and records its op
   const stored = h.firefox.tabs.get(created.id).metadata;
   assert.equal(stored.parentId, "a");
   assert.equal(stored.openedAt, Date.UTC(2026, 0, 15, 12));
-  assert.deepEqual(links(await tree(h, windowId)), [["a", null], [stored.id, "a"]]);
+  assert.deepEqual(links(await tree(h, windowId)), [
+    ["a", null],
+    [stored.id, "a"],
+  ]);
 });
 
 test("stored tree links take precedence over Firefox opener IDs", async () => {
   const h = setup();
-  const {windowId, tabIds: [first]} = h.firefox.openWindow([
+  const {
+    windowId,
+    tabIds: [first],
+  } = h.firefox.openWindow([
     {...page("a"), metadata: node("a")},
     {...page("b"), metadata: node("b")},
   ]);
   h.firefox.tabs.get(first + 1).openerTabId = first;
-  assert.deepEqual(links(await tree(h, windowId)), [["a", null], ["b", null]]);
+  assert.deepEqual(links(await tree(h, windowId)), [
+    ["a", null],
+    ["b", null],
+  ]);
 });
 
 test("tab.pin changes Firefox's pin state and preserves the tab's parent", async () => {
@@ -72,7 +92,10 @@ test("damaged tree metadata is repaired: duplicate IDs, missing parents and cycl
   ]);
   const rows = await tree(h, windowId);
   assert.equal(new Set(rows.map(row => row.id)).size, 4, "IDs must be unique");
-  assert.deepEqual(links(rows.slice(0, 2)), [["a", null], ["b", "a"]]);
+  assert.deepEqual(links(rows.slice(0, 2)), [
+    ["a", null],
+    ["b", "a"],
+  ]);
   assert.notEqual(rows[2].id, "a");
   assert.equal(rows[3].parentId, null);
   // The repairs are persisted so the sidebar and the CLI agree on the tree.
@@ -88,15 +111,26 @@ test("tree.get labels, falls back to URL titles and flags group pages when appea
     {url: "moz-extension://test/group.html#Work", title: "Work", metadata: node("g")},
   ]);
   const rows = (await h.request("tree.get", {windowId, appearance: true})).result;
-  assert.deepEqual(rows.map(row => row.title), ["Renamed", "https://example.com/untitled", "Work"]);
-  assert.deepEqual(rows.map(row => row.group), [false, false, true]);
+  assert.deepEqual(
+    rows.map(row => row.title),
+    ["Renamed", "https://example.com/untitled", "Work"],
+  );
+  assert.deepEqual(
+    rows.map(row => row.group),
+    [false, false, true],
+  );
   assert.equal((await tree(h, windowId))[0].group, undefined);
 });
 
 test("private windows are never read", async () => {
   const h = setup();
   const {windowId} = h.firefox.openWindow([page("secret")], {incognito: true});
-  assert.deepEqual(await h.request("tree.get", {windowId}), {ok: false, error: "Private windows are unavailable.", code: "privateWindow", params: []});
+  assert.deepEqual(await h.request("tree.get", {windowId}), {
+    ok: false,
+    error: "Private windows are unavailable.",
+    code: "privateWindow",
+    params: [],
+  });
 });
 
 test("tab.place moves before, after and inside a branch and unfolds the new parent", async () => {
@@ -109,9 +143,19 @@ test("tab.place moves before, after and inside a branch and unfolds the new pare
   ]);
   const place = (tabId, targetId, position) => h.request("tab.place", {windowId, tabId, targetId, position});
   assert.equal((await place("c", "a", "before")).ok, true);
-  assert.deepEqual(links(await tree(h, windowId)), [["c", null], ["a", null], ["a1", "a"], ["b", null]]);
+  assert.deepEqual(links(await tree(h, windowId)), [
+    ["c", null],
+    ["a", null],
+    ["a1", "a"],
+    ["b", null],
+  ]);
   assert.equal((await place("c", "a1", "after")).ok, true);
-  assert.deepEqual(links(await tree(h, windowId)), [["a", null], ["a1", "a"], ["c", "a"], ["b", null]]);
+  assert.deepEqual(links(await tree(h, windowId)), [
+    ["a", null],
+    ["a1", "a"],
+    ["c", "a"],
+    ["b", null],
+  ]);
   assert.equal((await place("a1", "b", "inside")).ok, true);
   const rows = await tree(h, windowId);
   assert.equal(rows.find(row => row.id === "a1").parentId, "b");
@@ -132,12 +176,19 @@ test("tab.reparent rejects cycles and unknown parents and can make a root", asyn
   assert.match((await reparent("a", "missing")).error, /Parent tab not found/);
   assert.equal((await reparent("c", null)).ok, true);
   assert.equal((await reparent("b", "c")).ok, true);
-  assert.deepEqual(links(await tree(h, windowId)), [["a", null], ["b", "c"], ["c", null]]);
+  assert.deepEqual(links(await tree(h, windowId)), [
+    ["a", null],
+    ["b", "c"],
+    ["c", null],
+  ]);
 });
 
 test("tab.fold requires a boolean and keeps notes and other metadata", async () => {
   const h = setup();
-  const {windowId, tabIds: [id]} = h.firefox.openWindow([{...page("a"), metadata: node("a", null, {note: "n", openedAt: 1})}]);
+  const {
+    windowId,
+    tabIds: [id],
+  } = h.firefox.openWindow([{...page("a"), metadata: node("a", null, {note: "n", openedAt: 1})}]);
   assert.equal((await h.request("tab.fold", {windowId, tabId: "a", folded: "yes"})).ok, false);
   assert.equal((await h.request("tab.fold", {windowId, tabId: "a", folded: true})).ok, true);
   assert.deepEqual(h.firefox.tabs.get(id).metadata, node("a", null, {folded: true, note: "n", openedAt: 1}));
@@ -145,7 +196,10 @@ test("tab.fold requires a boolean and keeps notes and other metadata", async () 
 
 test("tab.open links the new tab to its parent and refuses pages Context Tree cannot reopen", async () => {
   const h = setup();
-  const {windowId, tabIds: [parentTab]} = h.firefox.openWindow([{...page("a"), active: true, metadata: node("a")}]);
+  const {
+    windowId,
+    tabIds: [parentTab],
+  } = h.firefox.openWindow([{...page("a"), active: true, metadata: node("a")}]);
   const reply = await h.request("tab.open", {windowId, url: "https://example.com/new", parentId: "a", active: false});
   assert.equal(reply.ok, true, reply.error);
   const created = h.firefox.tabs.get(reply.result.tabId);
@@ -156,7 +210,10 @@ test("tab.open links the new tab to its parent and refuses pages Context Tree ca
   for (const url of ["file:///etc/passwd", "javascript:alert(1)", "about:config", "data:text/html,x"]) {
     assert.equal((await h.request("tab.open", {windowId, url})).ok, false, url);
   }
-  assert.match((await h.request("tab.open", {windowId, url: "https://example.com", parentId: "nope"})).error, /Parent tab/);
+  assert.match(
+    (await h.request("tab.open", {windowId, url: "https://example.com", parentId: "nope"})).error,
+    /Parent tab/,
+  );
 });
 
 test("tab.duplicate gives the copy its own ID while preserving the source's parent, note, and label", async () => {
@@ -192,7 +249,11 @@ test("closing a parent promotes its children to the nearest surviving ancestor",
     {...page("leaf2"), metadata: node("leaf2", "mid")},
   ]);
   assert.deepEqual((await h.request("tab.close", {windowId, tabIds: ["mid"]})).result, {closed: 1});
-  assert.deepEqual(links(await tree(h, windowId)), [["root", null], ["leaf", "root"], ["leaf2", "root"]]);
+  assert.deepEqual(links(await tree(h, windowId)), [
+    ["root", null],
+    ["leaf", "root"],
+    ["leaf2", "root"],
+  ]);
   assert.equal(h.firefox.storage["branchUndo.v1"], undefined, "closing a single tab offers no branch undo");
 });
 
@@ -203,8 +264,9 @@ test("closing a folded parent closes its hidden descendants only when requested"
     {...page("folded"), metadata: node("folded", null, {folded: true})},
     {...page("hidden"), metadata: node("hidden", "folded")},
   ]);
-  assert.deepEqual((await h.request("tab.close", {windowId, tabIds: ["folded"], includeFoldedBranches: true})).result,
-    {closed: 2});
+  assert.deepEqual((await h.request("tab.close", {windowId, tabIds: ["folded"], includeFoldedBranches: true})).result, {
+    closed: 2,
+  });
   assert.deepEqual(links(await tree(h, windowId)), [["keep", null]]);
 });
 
@@ -215,7 +277,10 @@ test("tab.unload discards background tabs and reports the active tab as skipped"
     {...page("b"), metadata: node("b")},
     {...page("c"), discarded: true, metadata: node("c")},
   ]);
-  assert.deepEqual((await h.request("tab.unload", {windowId, tabIds: ["a", "b", "c"]})).result, {unloaded: 1, skipped: 2});
+  assert.deepEqual((await h.request("tab.unload", {windowId, tabIds: ["a", "b", "c"]})).result, {
+    unloaded: 1,
+    skipped: 2,
+  });
   assert.deepEqual((await h.request("tab.unload", {windowId, tabIds: ["a"]})).result, {unloaded: 0, skipped: 1});
 });
 
@@ -239,7 +304,10 @@ test("focusing a named window records context use for the context picker", async
   await h.idle();
   assert.deepEqual(h.firefox.storage["contextUsage.v1"], {work: h.firefox.clock.now()});
   const listed = (await h.request("context.list")).result;
-  assert.deepEqual(listed.map(c => [c.id, c.tabs, c.windowId, c.lastUsedAt]), [["work", 1, windowId, h.firefox.clock.now()]]);
+  assert.deepEqual(
+    listed.map(c => [c.id, c.tabs, c.windowId, c.lastUsedAt]),
+    [["work", 1, windowId, h.firefox.clock.now()]],
+  );
 });
 
 test("recently closed tabs exclude windows and private tabs, newest first, capped at 50", async () => {
@@ -253,7 +321,10 @@ test("recently closed tabs exclude windows and private tabs, newest first, cappe
   const list = (await h.request("tab.closed.list")).result;
   assert.equal(list.length, 50);
   assert.equal(list[0].sessionId, "s54");
-  assert.equal(list.some(item => ["private", "window", "old"].includes(item.sessionId)), false);
+  assert.equal(
+    list.some(item => ["private", "window", "old"].includes(item.sessionId)),
+    false,
+  );
   assert.equal(list.at(-1).title, "T5");
   assert.equal(list.at(-1).url, null);
 });
@@ -261,8 +332,10 @@ test("recently closed tabs exclude windows and private tabs, newest first, cappe
 test("restoring a closed tab focuses its window and rejects stale or window sessions", async () => {
   const h = setup();
   const {windowId} = h.firefox.openWindow([page("a")]);
-  h.firefox.recentlyClosed.push({lastModified: 1, tab: {sessionId: "t", url: "https://example.com/t", windowId}},
-    {lastModified: 2, window: {sessionId: "w"}});
+  h.firefox.recentlyClosed.push(
+    {lastModified: 1, tab: {sessionId: "t", url: "https://example.com/t", windowId}},
+    {lastModified: 2, window: {sessionId: "w"}},
+  );
   assert.deepEqual((await h.request("tab.closed.restore", {sessionId: "t"})).result, {windowId});
   assert.equal(h.firefox.windows.get(windowId).focused, true);
   assert.match((await h.request("tab.closed.restore", {sessionId: "t"})).error, /no longer available/);
@@ -272,11 +345,14 @@ test("restoring a closed tab focuses its window and rejects stale or window sess
 
 test("naming a window validates the name and saves every tab, including pages Firefox cannot reopen", async () => {
   const h = setup({contexts: {other: {id: "other", name: "Research", tabs: [tab("r")]}}});
-  const {windowId} = h.firefox.openWindow([
-    {...page("a"), active: true, metadata: node("a")},
-    {url: "about:debugging", title: "Debugging", metadata: node("debug", "a")},
-    {...page("c"), metadata: node("c", "debug")},
-  ], {focused: true});
+  const {windowId} = h.firefox.openWindow(
+    [
+      {...page("a"), active: true, metadata: node("a")},
+      {url: "about:debugging", title: "Debugging", metadata: node("debug", "a")},
+      {...page("c"), metadata: node("c", "debug")},
+    ],
+    {focused: true},
+  );
   for (const name of ["", "   ", "x".repeat(81), "research"]) {
     assert.equal((await h.request("context.bind", {windowId, name})).ok, false, JSON.stringify(name));
   }
@@ -284,7 +360,11 @@ test("naming a window validates the name and saves every tab, including pages Fi
   assert.equal(reply.name, "Work");
   assert.equal(reply.tabs, 3);
   const saved = h.firefox.storage["contexts.v1"][reply.id];
-  assert.deepEqual(links(saved.tabs), [["a", null], ["debug", "a"], ["c", "debug"]]);
+  assert.deepEqual(links(saved.tabs), [
+    ["a", null],
+    ["debug", "a"],
+    ["c", "debug"],
+  ]);
   assert.equal(saved.tabs[1].url, "about:debugging");
   assert.equal(h.firefox.windows.get(windowId).contextId, reply.id);
   assert.equal(h.firefox.storage["contextUsage.v1"][reply.id], h.firefox.clock.now());
@@ -292,38 +372,63 @@ test("naming a window validates the name and saves every tab, including pages Fi
 
 test("pages Firefox cannot reopen come back as placeholders that keep their place, URL and title", async () => {
   const local = "file:///Users/me/notes & plans #1.pdf";
-  const h = setup({contexts: {work: {id: "work", name: "Work", tabs: [
-    tab("a", null, {active: true}),
-    tab("settings", "a", {url: "about:preferences", title: "Settings"}),
-    tab("file", "settings", {url: local, title: "notes & plans #1.pdf", pinned: true}),
-  ]}}});
+  const h = setup({
+    contexts: {
+      work: {
+        id: "work",
+        name: "Work",
+        tabs: [
+          tab("a", null, {active: true}),
+          tab("settings", "a", {url: "about:preferences", title: "Settings"}),
+          tab("file", "settings", {url: local, title: "notes & plans #1.pdf", pinned: true}),
+        ],
+      },
+    },
+  });
   const opened = await h.request("context.open", {contextId: "work"});
   assert.equal(opened.ok, true, opened.error);
   const {windowId} = opened.result;
   const native = h.firefox.windowTabs(windowId);
-  assert.ok(native.slice(1).every(item => item.url.startsWith("moz-extension://test/placeholder.html#")),
-    "Firefox gets an extension page instead of the refused URL");
+  assert.ok(
+    native.slice(1).every(item => item.url.startsWith("moz-extension://test/placeholder.html#")),
+    "Firefox gets an extension page instead of the refused URL",
+  );
   assert.equal(native[2].pinned, true);
   const rows = await tree(h, windowId);
-  assert.deepEqual(rows.map(row => [row.id, row.parentId, row.url]), [
-    ["a", null, "https://example.com/a"],
-    ["settings", "a", "about:preferences"],
-    ["file", "settings", local],
-  ]);
-  assert.deepEqual(rows.slice(1).map(row => row.title), ["Settings", "notes & plans #1.pdf"]);
+  assert.deepEqual(
+    rows.map(row => [row.id, row.parentId, row.url]),
+    [
+      ["a", null, "https://example.com/a"],
+      ["settings", "a", "about:preferences"],
+      ["file", "settings", local],
+    ],
+  );
+  assert.deepEqual(
+    rows.slice(1).map(row => row.title),
+    ["Settings", "notes & plans #1.pdf"],
+  );
 
   const parked = await h.request("context.park", {windowId});
   assert.equal(parked.ok, true, parked.error);
   assert.equal(h.firefox.windows.has(windowId), false, "the whole window closes; nothing is left behind");
-  assert.deepEqual(h.firefox.storage["contexts.v1"].work.tabs.map(row => [row.id, row.url]),
-    [["a", "https://example.com/a"], ["settings", "about:preferences"], ["file", local]]);
+  assert.deepEqual(
+    h.firefox.storage["contexts.v1"].work.tabs.map(row => [row.id, row.url]),
+    [
+      ["a", "https://example.com/a"],
+      ["settings", "about:preferences"],
+      ["file", local],
+    ],
+  );
 });
 
 test("renaming a context keeps its tabs, validates the name, and works while it is closed", async () => {
-  const h = setup({contexts: {
-    work: {id: "work", name: "Work", tabs: [tab("w1", null, {active: true}), tab("w2", "w1")]},
-    home: {id: "home", name: "Home", tabs: [tab("h1")]},
-  }, live: ["work"]});
+  const h = setup({
+    contexts: {
+      work: {id: "work", name: "Work", tabs: [tab("w1", null, {active: true}), tab("w2", "w1")]},
+      home: {id: "home", name: "Home", tabs: [tab("h1")]},
+    },
+    live: ["work"],
+  });
   for (const name of ["", "x".repeat(81), " home "]) {
     assert.equal((await h.request("context.rename", {contextId: "work", name})).ok, false, JSON.stringify(name));
   }
@@ -336,26 +441,42 @@ test("renaming a context keeps its tabs, validates the name, and works while it 
   assert.deepEqual(after.tabs, before.tabs);
   assert.equal((await h.request("context.rename", {contextId: "home", name: "Home (saved)"})).ok, true);
   assert.equal(h.firefox.storage["contexts.v1"].home.name, "Home (saved)");
-  assert.equal((await h.request("context.rename", {contextId: "work", name: "deep WORK"})).ok, true,
-    "a context can change the case of its own name");
+  assert.equal(
+    (await h.request("context.rename", {contextId: "work", name: "deep WORK"})).ok,
+    true,
+    "a context can change the case of its own name",
+  );
 });
 
 test("palette tabs report each tab's parent and pinned state for previews", async () => {
   const h = setup({contexts: {home: {id: "home", name: "Home", tabs: [tab("h1"), tab("h2", "h1")]}}});
-  const {windowId} = h.firefox.openWindow([
-    {...page("a"), active: true, pinned: true, metadata: node("a")},
-    {...page("b"), metadata: node("b", "a")},
-  ], {focused: true});
+  const {windowId} = h.firefox.openWindow(
+    [
+      {...page("a"), active: true, pinned: true, metadata: node("a")},
+      {...page("b"), metadata: node("b", "a")},
+    ],
+    {focused: true},
+  );
   const tabs = (await h.request("palette.tabs", {windowId, all: true, includeUnnamed: true})).result;
-  assert.deepEqual(tabs.map(item => [item.tabId, item.parentId, item.pinned]),
-    [["a", null, true], ["b", "a", false], ["h1", null, false], ["h2", "h1", false]]);
+  assert.deepEqual(
+    tabs.map(item => [item.tabId, item.parentId, item.pinned]),
+    [
+      ["a", null, true],
+      ["b", "a", false],
+      ["h1", null, false],
+      ["h2", "h1", false],
+    ],
+  );
 });
 
 test("switching contexts saves the source, opens the destination and closes the source window", async () => {
-  const h = setup({contexts: {
-    work: {id: "work", name: "Work", tabs: [tab("w1", null, {active: true}), tab("w2", "w1")]},
-    home: {id: "home", name: "Home", tabs: [tab("h1"), tab("h2", null, {active: true})]},
-  }, live: ["work"]});
+  const h = setup({
+    contexts: {
+      work: {id: "work", name: "Work", tabs: [tab("w1", null, {active: true}), tab("w2", "w1")]},
+      home: {id: "home", name: "Home", tabs: [tab("h1"), tab("h2", null, {active: true})]},
+    },
+    live: ["work"],
+  });
   const [source] = h.firefox.windows.keys();
   await h.firefox.browser.tabs.create({windowId: source, url: "https://example.com/new", title: "new"});
   const reply = await h.request("context.switch", {windowId: source, contextId: "home"});
@@ -363,33 +484,65 @@ test("switching contexts saves the source, opens the destination and closes the 
   assert.equal(h.firefox.windows.has(source), false);
   const target = reply.result.windowId;
   assert.equal(h.firefox.windows.get(target).contextId, "home");
-  assert.deepEqual(h.firefox.windowTabs(target).map(t => [t.url, t.active]),
-    [["https://example.com/h1", false], ["https://example.com/h2", true]]);
+  assert.deepEqual(
+    h.firefox.windowTabs(target).map(t => [t.url, t.active]),
+    [
+      ["https://example.com/h1", false],
+      ["https://example.com/h2", true],
+    ],
+  );
   assert.equal(h.firefox.windowTabs(target)[0].discarded, true, "background tabs reopen unloaded");
   assert.equal(h.firefox.storage["contexts.v1"].work.tabs.length, 3);
 });
 
 test("parking the last open window keeps Firefox open with a blank window", async () => {
-  const h = setup({contexts: {work: {id: "work", name: "Work", tabs: [tab("w1", null, {active: true})]}}, live: ["work"]});
+  const h = setup({
+    contexts: {work: {id: "work", name: "Work", tabs: [tab("w1", null, {active: true})]}},
+    live: ["work"],
+  });
   const [windowId] = h.firefox.windows.keys();
   assert.equal((await h.request("context.park", {windowId})).ok, true);
   assert.equal(h.firefox.windows.has(windowId), false);
   assert.equal(h.firefox.windows.size, 1);
-  assert.deepEqual(h.firefox.windowTabs([...h.firefox.windows.keys()][0]).map(t => t.url), ["about:blank"]);
+  assert.deepEqual(
+    h.firefox.windowTabs([...h.firefox.windows.keys()][0]).map(t => t.url),
+    ["about:blank"],
+  );
 });
 
 test("unknown methods and API versions are rejected without side effects", async () => {
   const h = setup();
-  assert.deepEqual(await h.request("tab.explode"), {ok: false, error: "Unknown method.", code: "unknownMethod", params: []});
+  assert.deepEqual(await h.request("tab.explode"), {
+    ok: false,
+    error: "Unknown method.",
+    code: "unknownMethod",
+    params: [],
+  });
   const reply = await h.call("request", {v: 2, method: "context.list"});
-  assert.deepEqual(JSON.parse(JSON.stringify(reply)), {ok: false, error: "Expected API version 1.", code: "apiVersion", params: []});
+  assert.deepEqual(JSON.parse(JSON.stringify(reply)), {
+    ok: false,
+    error: "Expected API version 1.",
+    code: "apiVersion",
+    params: [],
+  });
   assert.equal(h.firefox.storage["actionAnalytics.v1"], undefined);
 });
 
 test("reopening a saved context keeps recorded opening times even though Firefox reports new tabs", async () => {
   const opened = Date.UTC(2025, 11, 24);
-  const h = setup({contexts: {work: {id: "work", name: "Work", tabs: [
-    tab("w1", null, {active: true, openedAt: opened}), tab("w2", "w1", {openedAt: opened + 1}), tab("legacy", null)]}}});
+  const h = setup({
+    contexts: {
+      work: {
+        id: "work",
+        name: "Work",
+        tabs: [
+          tab("w1", null, {active: true, openedAt: opened}),
+          tab("w2", "w1", {openedAt: opened + 1}),
+          tab("legacy", null),
+        ],
+      },
+    },
+  });
   const create = h.firefox.browser.tabs.create;
   h.firefox.browser.tabs.create = async options => {
     const created = await create(options);
@@ -401,6 +554,12 @@ test("reopening a saved context keeps recorded opening times even though Firefox
   assert.equal(reply.ok, true, reply.error);
   await h.idle();
   const rows = await tree(h, reply.result.windowId);
-  assert.deepEqual(rows.map(row => [row.id, row.parentId, row.openedAt]),
-    [["w1", null, opened], ["w2", "w1", opened + 1], ["legacy", null, null]]);
+  assert.deepEqual(
+    rows.map(row => [row.id, row.parentId, row.openedAt]),
+    [
+      ["w1", null, opened],
+      ["w2", "w1", opened + 1],
+      ["legacy", null, null],
+    ],
+  );
 });

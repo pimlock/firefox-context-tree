@@ -23,7 +23,9 @@ export function findFirefox() {
   if (process.env.FIREFOX_BIN) return process.env.FIREFOX_BIN;
   const found = FIREFOX_CANDIDATES.find(path => existsSync(path));
   if (!found) {
-    throw new Error(`No Firefox found. Install Firefox 140+ or set FIREFOX_BIN. Tried: ${FIREFOX_CANDIDATES.join(", ")}`);
+    throw new Error(
+      `No Firefox found. Install Firefox 140+ or set FIREFOX_BIN. Tried: ${FIREFOX_CANDIDATES.join(", ")}`,
+    );
   }
   return found;
 }
@@ -40,10 +42,9 @@ async function gotoExtensionPage(page, url) {
   page.goto(url, {timeout: 0}).catch(() => {});
   const deadline = Date.now() + 15000;
   while (Date.now() < deadline) {
-    const ready = await page.evaluate(
-      target => location.href === target && document.readyState === "complete",
-      url,
-    ).catch(() => false);
+    const ready = await page
+      .evaluate(target => location.href === target && document.readyState === "complete", url)
+      .catch(() => false);
     if (ready) return;
     await sleep(100);
   }
@@ -73,8 +74,11 @@ async function startPageServer() {
   });
   await new Promise(done => server.listen(0, "127.0.0.1", done));
   const {port} = server.address();
-  return {server, pageUrl: (title, path = title.toLowerCase().replace(/\W+/g, "-")) =>
-    `http://127.0.0.1:${port}/${path}?title=${encodeURIComponent(title)}`};
+  return {
+    server,
+    pageUrl: (title, path = title.toLowerCase().replace(/\W+/g, "-")) =>
+      `http://127.0.0.1:${port}/${path}?title=${encodeURIComponent(title)}`,
+  };
 }
 
 /**
@@ -93,14 +97,25 @@ function isolatedNativeHost() {
   mkdirSync(manifests, {recursive: true});
   // If Firefox has to create Downloads, macOS adds a deny-delete ACL and the cleanup fails.
   mkdirSync(join(env.CFFIXED_USER_HOME, "Downloads"));
-  writeFileSync(join(manifests, "context_tree.json"), JSON.stringify({name: "context_tree",
-    description: "Context Tree e2e host", path: launcher, type: "stdio", allowed_extensions: [EXTENSION_ID]}));
-  return {
-    root, env,
-    run: args => new Promise(done => {
-      execFile(python, [bridge, ...args], {env: {...process.env, ...env}}, (error, stdout, stderr) =>
-        done({status: error ? error.code : 0, stdout, stderr}));
+  writeFileSync(
+    join(manifests, "context_tree.json"),
+    JSON.stringify({
+      name: "context_tree",
+      description: "Context Tree e2e host",
+      path: launcher,
+      type: "stdio",
+      allowed_extensions: [EXTENSION_ID],
     }),
+  );
+  return {
+    root,
+    env,
+    run: args =>
+      new Promise(done => {
+        execFile(python, [bridge, ...args], {env: {...process.env, ...env}}, (error, stdout, stderr) =>
+          done({status: error ? error.code : 0, stdout, stderr}),
+        );
+      }),
     // The host can still be exiting when Firefox closes.
     remove: () => rmSync(root, {recursive: true, force: true, maxRetries: 10, retryDelay: 100}),
   };
@@ -115,7 +130,13 @@ function extraPrefsFromEnv() {
   }
 }
 
-export async function launch({headless = true, outDir, viewport = {width: 1200, height: 800}, prefs = {}, locale} = {}) {
+export async function launch({
+  headless = true,
+  outDir,
+  viewport = {width: 1200, height: 800},
+  prefs = {},
+  locale,
+} = {}) {
   const uuid = randomUUID();
   const executablePath = findFirefox();
   const host = isolatedNativeHost();

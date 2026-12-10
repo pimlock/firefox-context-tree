@@ -55,10 +55,14 @@ async function rememberPaletteCommand(id) {
 
 async function openWindows() {
   const [windows, items] = await Promise.all([browser.windows.getAll({windowTypes: ["normal"]}), contexts()]);
-  return Promise.all(windows.filter(win => !win.incognito).map(async win => {
-    const id = await browser.sessions.getWindowValue(win.id, WINDOW_KEY);
-    return {id: win.id, focused: win.focused, contextId: id && Object.hasOwn(items, id) ? id : null};
-  }));
+  return Promise.all(
+    windows
+      .filter(win => !win.incognito)
+      .map(async win => {
+        const id = await browser.sessions.getWindowValue(win.id, WINDOW_KEY);
+        return {id: win.id, focused: win.focused, contextId: id && Object.hasOwn(items, id) ? id : null};
+      }),
+  );
 }
 
 // A tab can close between tabs.query and reading or writing its session value, and a closing
@@ -92,8 +96,11 @@ async function readWindowTree(windowId, appearance, persist) {
       label: value?.label,
       note: value?.note,
       openedAt: Object.hasOwn(value ?? {}, "openedAt") ? value.openedAt : openingTimes.get(tab.id),
-      lastUsedAt: Object.hasOwn(value ?? {}, "lastUsedAt") ? value.lastUsedAt :
-        tab.active || !openingTimes.has(tab.id) ? tab.lastAccessed : null,
+      lastUsedAt: Object.hasOwn(value ?? {}, "lastUsedAt")
+        ? value.lastUsedAt
+        : tab.active || !openingTimes.has(tab.id)
+          ? tab.lastAccessed
+          : null,
     });
   });
   const byNativeId = new Map(tabs.map((tab, i) => [tab.id, nodes[i]]));
@@ -112,9 +119,15 @@ async function readWindowTree(windowId, appearance, persist) {
     if (!stored[i]) node.parentId = byNativeId.get(tab.openerTabId)?.id ?? null;
     if (!byId.has(node.parentId) || wouldCycle(node.id, node.parentId)) node.parentId = null;
     const previous = stored[i];
-    if (persist && (previous?.id !== node.id || previous.parentId !== node.parentId ||
-        previous.folded !== node.folded || previous.openedAt !== node.openedAt ||
-        previous.lastUsedAt !== node.lastUsedAt || previous.note !== node.note)) {
+    if (
+      persist &&
+      (previous?.id !== node.id ||
+        previous.parentId !== node.parentId ||
+        previous.folded !== node.folded ||
+        previous.openedAt !== node.openedAt ||
+        previous.lastUsedAt !== node.lastUsedAt ||
+        previous.note !== node.note)
+    ) {
       await writeTabNode(tab.id, node);
     }
   }
@@ -188,8 +201,12 @@ async function contextTabTree({contextId, windowId}, persist = true) {
   const items = await contexts();
   const context = contextById(items, contextId);
   const live = (await openWindows()).find(win => win.contextId === context.id);
-  return {items, context, windowId: live?.id ?? null,
-    tabs: live ? await windowTree(live.id, false, persist) : context.tabs};
+  return {
+    items,
+    context,
+    windowId: live?.id ?? null,
+    tabs: live ? await windowTree(live.id, false, persist) : context.tabs,
+  };
 }
 
 async function capture(context, windowId) {
@@ -205,10 +222,16 @@ async function capture(context, windowId) {
 
 async function closeCapturedWindow(windowId, original) {
   const current = await browser.tabs.query({windowId});
-  const same = current.length === original.length && current.every((tab, i) =>
-    tab.id === original[i].tabId && treeUrl(tab.url) === original[i].url &&
-    tab.pinned === original[i].pinned && tab.active === original[i].active &&
-    tab.cookieStoreId === original[i].cookieStoreId);
+  const same =
+    current.length === original.length &&
+    current.every(
+      (tab, i) =>
+        tab.id === original[i].tabId &&
+        treeUrl(tab.url) === original[i].url &&
+        tab.pinned === original[i].pinned &&
+        tab.active === original[i].active &&
+        tab.cookieStoreId === original[i].cookieStoreId,
+    );
   invariant(same, "tabsChangedWhileSaving");
   await browser.windows.remove(windowId);
 }
@@ -270,8 +293,10 @@ async function openContext(context, windows, focus = true) {
 function namedContext(items, window, input) {
   const name = typeof input === "string" ? input.trim() : "";
   invariant(name && name.length <= 80, "nameLength");
-  invariant(!Object.values(items).some(item => item.id !== window.contextId &&
-    item.name.toLowerCase() === name.toLowerCase()), "nameInUse");
+  invariant(
+    !Object.values(items).some(item => item.id !== window.contextId && item.name.toLowerCase() === name.toLowerCase()),
+    "nameInUse",
+  );
   return {...items[window.contextId], id: window.contextId ?? crypto.randomUUID(), name};
 }
 
@@ -296,8 +321,7 @@ async function modifyTab(params, changes) {
 }
 
 async function liveTabTargets(windowId, tabIds) {
-  invariant(Array.isArray(tabIds) && tabIds.length && tabIds.every(id => typeof id === "string"),
-    "tabIdList");
+  invariant(Array.isArray(tabIds) && tabIds.length && tabIds.every(id => typeof id === "string"), "tabIdList");
   const byId = new Map((await windowTree(windowId)).map(tab => [tab.id, tab]));
   const targets = [...new Set(tabIds)].map(id => byId.get(id));
   invariant(targets.every(Boolean), "selectedTabMissing");
@@ -310,7 +334,10 @@ async function duplicateTabs({windowId, tabIds}) {
     const copy = await browser.tabs.duplicate(source.tabId, {active: index === targets.length - 1});
     try {
       await writeTabNode(copy.id, {
-        ...source, id: crypto.randomUUID(), folded: false, lastUsedAt: null,
+        ...source,
+        id: crypto.randomUUID(),
+        folded: false,
+        lastUsedAt: null,
         openedAt: openingTimes.get(copy.id) ?? Date.now(),
       });
     } catch (error) {
@@ -347,14 +374,16 @@ async function placeTab({windowId, tabId, targetId, position}) {
 }
 
 async function closeTabs(params) {
-  invariant(Array.isArray(params.tabIds) && params.tabIds.every(id => typeof id === "string"),
-    "tabIdList");
+  invariant(Array.isArray(params.tabIds) && params.tabIds.every(id => typeof id === "string"), "tabIdList");
   const ids = new Set(params.tabIds);
   const {items, context, windowId: liveId, tabs: tree} = await contextTabTree(params);
   const parked = liveId === null;
-  const branchRoots = params.includeDescendants === true ? new Set(ids) :
-    new Set(tree.filter(tab => params.includeFoldedBranches === true && tab.folded && ids.has(tab.id))
-      .map(tab => tab.id));
+  const branchRoots =
+    params.includeDescendants === true
+      ? new Set(ids)
+      : new Set(
+          tree.filter(tab => params.includeFoldedBranches === true && tab.folded && ids.has(tab.id)).map(tab => tab.id),
+        );
   const descendants = descendantIds(tree, branchRoots);
   for (const id of descendants) ids.add(id);
   const targets = tree.filter(tab => ids.has(tab.id));
@@ -363,8 +392,11 @@ async function closeTabs(params) {
   if (parked) {
     const {remaining} = partitionTree(tree, [...ids], false);
     const activeId = remaining.find(tab => tab.active)?.id ?? remaining[0]?.id;
-    await save(items, {...context, tabs: remaining.map(tab => ({...tab, active: tab.id === activeId})),
-      savedAt: new Date().toISOString()});
+    await save(items, {
+      ...context,
+      tabs: remaining.map(tab => ({...tab, active: tab.id === activeId})),
+      savedAt: new Date().toISOString(),
+    });
     return {closed: targets.length};
   }
 
@@ -411,22 +443,36 @@ async function paletteTabs(windowId, all, recent, includeNotes, includeUnnamed =
   const items = await contexts();
   const sources = all
     ? [
-      ...windows.filter(win => includeUnnamed || win.contextId || win === current),
-      ...Object.values(items).filter(context => !windows.some(win => win.contextId === context.id))
-        .map(context => ({contextId: context.id, id: null})),
-    ]
+        ...windows.filter(win => includeUnnamed || win.contextId || win === current),
+        ...Object.values(items)
+          .filter(context => !windows.some(win => win.contextId === context.id))
+          .map(context => ({contextId: context.id, id: null})),
+      ]
     : [current];
-  const groups = await Promise.all(sources.map(async ({id, contextId}) => {
-    const context = items[contextId];
-    const tabs = id === null ? context.tabs : await windowTree(id, true);
-    return tabs.map(({id: tabId, parentId, title, url, active, pinned, favIconUrl, lastUsedAt, note, openedAt, discarded}) => ({
-      tabId, parentId: parentId ?? null, title, url, active, pinned: pinned === true, favIconUrl: favIconUrl ?? null,
-      lastUsedAt, openedAt,
-      discarded: id !== null && discarded,
-      windowId: id, contextId, contextName: context?.name ?? (id === windowId ? "Current window" : "Unnamed window"),
-      ...(includeNotes ? {note: note ?? ""} : {}),
-    }));
-  }));
+  const groups = await Promise.all(
+    sources.map(async ({id, contextId}) => {
+      const context = items[contextId];
+      const tabs = id === null ? context.tabs : await windowTree(id, true);
+      return tabs.map(
+        ({id: tabId, parentId, title, url, active, pinned, favIconUrl, lastUsedAt, note, openedAt, discarded}) => ({
+          tabId,
+          parentId: parentId ?? null,
+          title,
+          url,
+          active,
+          pinned: pinned === true,
+          favIconUrl: favIconUrl ?? null,
+          lastUsedAt,
+          openedAt,
+          discarded: id !== null && discarded,
+          windowId: id,
+          contextId,
+          contextName: context?.name ?? (id === windowId ? "Current window" : "Unnamed window"),
+          ...(includeNotes ? {note: note ?? ""} : {}),
+        }),
+      );
+    }),
+  );
   const tabs = groups.flat();
   if (!recent) return tabs;
   return tabs.filter(tab => tab.lastUsedAt > 0).sort((a, b) => b.lastUsedAt - a.lastUsedAt);
@@ -439,7 +485,10 @@ async function recentlyClosedTabs() {
     .sort((a, b) => b.lastModified - a.lastModified)
     .slice(0, CLOSED_TAB_LIMIT)
     .map(({lastModified, tab: {sessionId, title, url}}) => ({
-      sessionId, title: title || url || "Untitled tab", url: url ?? null, closedAt: lastModified,
+      sessionId,
+      title: title || url || "Untitled tab",
+      url: url ?? null,
+      closedAt: lastModified,
     }));
 }
 
@@ -447,8 +496,7 @@ async function restoreClosedTab(sessionId) {
   invariant(typeof sessionId === "string" && sessionId, "closedSessionId");
   const sessions = await browser.sessions.getRecentlyClosed({});
   const matches = sessions.filter(({tab, window}) => tab?.sessionId === sessionId || window?.sessionId === sessionId);
-  invariant(matches.length === 1 && matches[0].tab && !matches[0].tab.incognito,
-    "closedTabUnavailable");
+  invariant(matches.length === 1 && matches[0].tab && !matches[0].tab.incognito, "closedTabUnavailable");
   const {tab} = await browser.sessions.restore(sessionId);
   await browser.windows.update(tab.windowId, {focused: true});
   return {windowId: tab.windowId};
@@ -457,11 +505,14 @@ async function restoreClosedTab(sessionId) {
 async function revealTab({windowId, contextId, tabId}) {
   const windows = await openWindows();
   const context = contextId ? contextById(await contexts(), contextId) : null;
-  const existing = windows.find(win => context ? win.contextId === contextId : win.id === windowId);
+  const existing = windows.find(win => (context ? win.contextId === contextId : win.id === windowId));
   if (!existing) {
-    invariant(context?.tabs.some(tab => tab.id === tabId), "tabMissing");
+    invariant(
+      context?.tabs.some(tab => tab.id === tabId),
+      "tabMissing",
+    );
   }
-  const id = existing?.id ?? await openContext(context, windows, false);
+  const id = existing?.id ?? (await openContext(context, windows, false));
   const tab = (await windowTree(id)).find(item => item.id === tabId);
   invariant(tab, "tabMissing");
   await browser.tabs.update(tab.tabId, {active: true});
@@ -478,7 +529,7 @@ async function tabNote({windowId, contextId, tabId, note}, writing) {
   invariant(tab, "tabMissing");
   if (!writing) return {note: tab.note ?? ""};
   if (liveId === null) {
-    await save(items, {...context, tabs: tabs.map(node => node === tab ? {...node, note} : node)});
+    await save(items, {...context, tabs: tabs.map(node => (node === tab ? {...node, note} : node))});
   } else {
     await writeTabNode(tab.tabId, {...tab, note});
   }
@@ -493,8 +544,13 @@ async function dispatch({v, method, params = {}} = {}) {
     case "palette.command-used":
       return await rememberPaletteCommand(params.commandId);
     case "palette.tabs":
-      return await paletteTabs(params.windowId, params.all === true || params.recent === true,
-        params.recent === true, params.includeNotes === true, params.includeUnnamed === true);
+      return await paletteTabs(
+        params.windowId,
+        params.all === true || params.recent === true,
+        params.recent === true,
+        params.includeNotes === true,
+        params.includeUnnamed === true,
+      );
     case "tab.note.get":
     case "tab.note.set":
       invariant(params.contextId || Number.isInteger(params.windowId), "contextOrWindow");
@@ -515,9 +571,7 @@ async function dispatch({v, method, params = {}} = {}) {
     case "window.list":
       return await openWindows();
     case "context.list": {
-      const [windows, items, usage] = await Promise.all([
-        openWindows(), contexts(), usageFor(CONTEXT_USAGE_KEY),
-      ]);
+      const [windows, items, usage] = await Promise.all([openWindows(), contexts(), usageFor(CONTEXT_USAGE_KEY)]);
       return Object.values(items).map(({tabs, ...context}) => ({
         ...context,
         tabs: tabs.length,
@@ -580,18 +634,19 @@ async function dispatch({v, method, params = {}} = {}) {
         invariant(win.contextId === params.contextId, "windowContextChanged");
       }
       if (params.name === undefined) boundWindow(windows, win.id);
-      const context = params.name === undefined
-        ? contextById(items, win.contextId)
-        : namedContext(items, win, params.name);
+      const context =
+        params.name === undefined ? contextById(items, win.contextId) : namedContext(items, win, params.name);
       return await park(context, win, items);
     }
     case "context.save":
     case "context.switch": {
       const items = await contexts();
       const windows = await openWindows();
-      const windowId = params.windowId ?? (method === "context.switch"
-        ? (await browser.windows.getLastFocused({windowTypes: ["normal"]})).id
-        : undefined);
+      const windowId =
+        params.windowId ??
+        (method === "context.switch"
+          ? (await browser.windows.getLastFocused({windowTypes: ["normal"]})).id
+          : undefined);
       const win = boundWindow(windows, windowId);
       const context = contextById(items, win.contextId);
       const {snapshot, browserTabs, summary} = await capture(context, win.id);
@@ -620,7 +675,10 @@ async function dispatch({v, method, params = {}} = {}) {
       const tab = await browser.tabs.create(options);
       const id = crypto.randomUUID();
       await writeTabNode(tab.id, {
-        id, parentId: parent?.id ?? null, folded: false, openedAt: openingTimes.get(tab.id) ?? Date.now(),
+        id,
+        parentId: parent?.id ?? null,
+        folded: false,
+        openedAt: openingTimes.get(tab.id) ?? Date.now(),
       });
       return {id, tabId: tab.id};
     }
@@ -717,7 +775,9 @@ function connectBridge() {
 
     port.onDisconnect.addListener(() => {
       disconnected();
-      resolve(port.error?.message ? bridgeErrorReply(port.error.message) : errorReply(contextTreeError("hostDisconnected")));
+      resolve(
+        port.error?.message ? bridgeErrorReply(port.error.message) : errorReply(contextTreeError("hostDisconnected")),
+      );
     });
     let ready = false;
     port.onMessage.addListener(async message => {
@@ -776,8 +836,8 @@ function recordTabUse(windowId, tabId) {
       await rememberContextUse(await browser.sessions.getWindowValue(windowId, WINDOW_KEY), lastUsedAt);
     }
     if (!window.focused) return;
-    const tab = tabId === undefined ? (await browser.tabs.query({windowId, active: true}))[0] :
-      await browser.tabs.get(tabId);
+    const tab =
+      tabId === undefined ? (await browser.tabs.query({windowId, active: true}))[0] : await browser.tabs.get(tabId);
     if (!tab || tab.windowId !== windowId) return;
     let node = await readTabNode(tab);
     if (!node?.id) node = (await windowTree(windowId)).find(item => item.tabId === tab.id);
@@ -814,15 +874,15 @@ browser.runtime.onMessage.addListener((message, sender) => {
     if (sender.id !== browser.runtime.id || message?.actionSettings !== "history") {
       return Promise.resolve(errorReply(contextTreeError("eventLogReadOnly")));
     }
-    return actionSettings({actionSettings: "history"}).then(
-      result => ({ok: true, result}), errorReply);
+    return actionSettings({actionSettings: "history"}).then(result => ({ok: true, result}), errorReply);
   }
   if (message?.actionSettings) {
     if (sender.id !== browser.runtime.id || sender.url?.split("#")[0] !== browser.runtime.getURL("options.html")) {
       return Promise.resolve(errorReply(contextTreeError("approveInSettings")));
     }
     if (message.actionSettings === "revoke-window") requestActionWindowRevocation(message.windowId);
-    if (message.actionSettings === "set-policy" && message.enabled === false) requestActionPolicyRevocation(message.policyId);
+    if (message.actionSettings === "set-policy" && message.enabled === false)
+      requestActionPolicyRevocation(message.policyId);
     return reviewResult(() => actionSettings(message));
   }
   if (message?.reviewSettings) {
@@ -849,5 +909,7 @@ browser.runtime.onMessage.addListener((message, sender) => {
   if (message?.bridge === "status") return Promise.resolve({ok: true, connected: bridgeConnected});
   return request(message);
 });
-void serialize(recoverActions).then(connectBridge).catch(() => {});
+void serialize(recoverActions)
+  .then(connectBridge)
+  .catch(() => {});
 void serialize(loadTabNodes).catch(() => {});

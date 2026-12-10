@@ -13,7 +13,7 @@ function analyticsBar(label, count, max) {
   track.className = "analytics-track";
   track.setAttribute("aria-hidden", "true");
   const bar = document.createElement("span");
-  bar.style.width = `${count / max * 100}%`;
+  bar.style.width = `${(count / max) * 100}%`;
   track.append(bar);
   const value = document.createElement("span");
   value.textContent = formatNumber(count);
@@ -38,8 +38,9 @@ async function refreshAnalytics() {
       }
       return [dayFormat.format(date), total];
     });
-    const ranked = Array.from(totals, ([action, count]) => [t(ANALYTICS_ACTIONS.get(action)), count])
-      .sort(([a, aCount], [b, bCount]) => bCount - aCount || a.localeCompare(b, uiLanguage));
+    const ranked = Array.from(totals, ([action, count]) => [t(ANALYTICS_ACTIONS.get(action)), count]).sort(
+      ([a, aCount], [b, bCount]) => bCount - aCount || a.localeCompare(b, uiLanguage),
+    );
     const total = daily.reduce((sum, [, count]) => sum + count, 0);
     const summary = tp("analyticsTotal", total);
     if ($("analytics-total").textContent !== summary) $("analytics-total").textContent = summary;

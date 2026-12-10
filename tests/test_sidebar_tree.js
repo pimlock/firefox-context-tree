@@ -41,43 +41,70 @@ function fakeDocument() {
       this.childNodes = [];
       this.parentNode = null;
       this.attrs = new Map();
-      this.dataset = new Proxy({}, {
-        set: (target, name, value) => {
-          target[name] = String(value);
-          this.attrs.set(`data-${name.replace(/[A-Z]/g, char => "-" + char.toLowerCase())}`, String(value));
-          return true;
+      this.dataset = new Proxy(
+        {},
+        {
+          set: (target, name, value) => {
+            target[name] = String(value);
+            this.attrs.set(`data-${name.replace(/[A-Z]/g, char => "-" + char.toLowerCase())}`, String(value));
+            return true;
+          },
         },
-      });
+      );
       this.style = {};
       this.className = "";
       this.classList = {
-        add: name => { this.className += ` ${name}`; },
+        add: name => {
+          this.className += ` ${name}`;
+        },
         toggle: (name, force) => {
           const names = this.className.split(/\s+/).filter(item => item && item !== name);
-          this.className = (force ?? !this.className.split(/\s+/).includes(name) ? [...names, name] : names).join(" ");
+          this.className = ((force ?? !this.className.split(/\s+/).includes(name)) ? [...names, name] : names).join(
+            " ",
+          );
         },
       };
       this.value = "";
     }
-    get id() { return this.getAttribute("id") ?? ""; }
-    set id(value) { this.attrs.set("id", value); }
-    get firstChild() { return this.childNodes[0] ?? null; }
-    get offsetWidth() { return 160; }
-    get scrollHeight() { return 200; }
-    get children() { return this.childNodes; }
-    get firstElementChild() { return this.childNodes[0] ?? null; }
+    get id() {
+      return this.getAttribute("id") ?? "";
+    }
+    set id(value) {
+      this.attrs.set("id", value);
+    }
+    get firstChild() {
+      return this.childNodes[0] ?? null;
+    }
+    get offsetWidth() {
+      return 160;
+    }
+    get scrollHeight() {
+      return 200;
+    }
+    get children() {
+      return this.childNodes;
+    }
+    get firstElementChild() {
+      return this.childNodes[0] ?? null;
+    }
     get nextSibling() {
       const siblings = this.parentNode?.childNodes;
-      return siblings ? siblings[siblings.indexOf(this) + 1] ?? null : null;
+      return siblings ? (siblings[siblings.indexOf(this) + 1] ?? null) : null;
     }
     get isConnected() {
       let node = this;
       while (node.parentNode) node = node.parentNode;
       return node === document.body;
     }
-    getAttribute(name) { return this.attrs.has(name) ? this.attrs.get(name) : null; }
-    hasAttribute(name) { return this.attrs.has(name); }
-    setAttribute(name, value) { this.attrs.set(name, String(value)); }
+    getAttribute(name) {
+      return this.attrs.has(name) ? this.attrs.get(name) : null;
+    }
+    hasAttribute(name) {
+      return this.attrs.has(name);
+    }
+    setAttribute(name, value) {
+      this.attrs.set(name, String(value));
+    }
     removeAttribute(name) {
       this.attrs.delete(name);
       if (name.startsWith("data-")) delete this.dataset[name.slice(5).replace(/-(\w)/g, (_, c) => c.toUpperCase())];
@@ -91,7 +118,9 @@ function fakeDocument() {
       if (document.activeElement && !document.activeElement.isConnected) document.activeElement = document.body;
       return node;
     }
-    append(...nodes) { for (const node of nodes) this.insertBefore(node, null); }
+    append(...nodes) {
+      for (const node of nodes) this.insertBefore(node, null);
+    }
     replaceChildren(...nodes) {
       for (const node of [...this.childNodes]) node.remove();
       this.append(...nodes);
@@ -113,13 +142,22 @@ function fakeDocument() {
       return null;
     }
     querySelectorAll(selector) {
-      return this.childNodes.flatMap(child => [...(matches(child, selector) ? [child] : []), ...child.querySelectorAll(selector)]);
+      return this.childNodes.flatMap(child => [
+        ...(matches(child, selector) ? [child] : []),
+        ...child.querySelectorAll(selector),
+      ]);
     }
-    querySelector(selector) { return this.querySelectorAll(selector)[0] ?? null; }
-    focus() { document.activeElement = this; }
+    querySelector(selector) {
+      return this.querySelectorAll(selector)[0] ?? null;
+    }
+    focus() {
+      document.activeElement = this;
+    }
     select() {}
     scrollIntoView() {}
-    getBoundingClientRect() { return {left: 0, top: 0, bottom: 28, height: 28}; }
+    getBoundingClientRect() {
+      return {left: 0, top: 0, bottom: 28, height: 28};
+    }
   }
   document.body = new FakeElement("body");
   document.activeElement = document.body;
@@ -141,8 +179,21 @@ function fakeDocument() {
 }
 
 // Firefox's tabs.UpdatePropertyName values. An unknown name makes addListener throw.
-const UPDATE_PROPERTIES = new Set(["attention", "audible", "autoDiscardable", "discarded", "favIconUrl", "hidden",
-  "isArticle", "mutedInfo", "pinned", "sharingState", "status", "title", "url"]);
+const UPDATE_PROPERTIES = new Set([
+  "attention",
+  "audible",
+  "autoDiscardable",
+  "discarded",
+  "favIconUrl",
+  "hidden",
+  "isArticle",
+  "mutedInfo",
+  "pinned",
+  "sharingState",
+  "status",
+  "title",
+  "url",
+]);
 
 function sidebar({currentWindow = null, contexts = []} = {}) {
   const {document, stats} = fakeDocument();
@@ -150,27 +201,44 @@ function sidebar({currentWindow = null, contexts = []} = {}) {
   const listeners = [];
   const sidebarTitles = [];
   const windowListeners = [];
-  const events = new Proxy({}, {get: (target, name) => ({addListener(listener, filter) {
-    for (const property of filter?.properties ?? []) {
-      if (!UPDATE_PROPERTIES.has(property)) throw new Error(`Invalid tabs.onUpdated property: ${property}`);
-    }
-    listeners.push({name, filter});
-  }})});
+  const events = new Proxy(
+    {},
+    {
+      get: (_target, name) => ({
+        addListener(_listener, filter) {
+          for (const property of filter?.properties ?? []) {
+            if (!UPDATE_PROPERTIES.has(property)) throw new Error(`Invalid tabs.onUpdated property: ${property}`);
+          }
+          listeners.push({name, filter});
+        },
+      }),
+    },
+  );
   const browser = {
     tabs: events,
     storage: events,
-    windows: {onRemoved: events.onRemoved,
-      getCurrent: () => currentWindow ? Promise.resolve(currentWindow) : new Promise(() => {})},
+    windows: {
+      onRemoved: events.onRemoved,
+      getCurrent: () => (currentWindow ? Promise.resolve(currentWindow) : new Promise(() => {})),
+    },
     i18n: fakeI18n(),
     sidebarAction: {setTitle: async ({windowId, title}) => sidebarTitles.push({windowId, title})},
-    runtime: {sendMessage: async message => {
-      messages.push(message);
-      const result = message.method === "context.list" ? contexts : message.method === "context.bind" ? {saved: true} : [];
-      return {ok: true, result};
-    }},
+    runtime: {
+      sendMessage: async message => {
+        messages.push(message);
+        const result =
+          message.method === "context.list" ? contexts : message.method === "context.bind" ? {saved: true} : [];
+        return {ok: true, result};
+      },
+    },
   };
   const context = vm.createContext({
-    document, browser, Node: Object, Intl, setTimeout, clearTimeout,
+    document,
+    browser,
+    Node: Object,
+    Intl,
+    setTimeout,
+    clearTimeout,
     window: {addEventListener: (type, listener) => windowListeners.push({type, listener}), innerHeight: 600},
     getComputedStyle: () => ({direction: "ltr"}),
     setInterval() {},
@@ -235,12 +303,16 @@ test("the row menu pins and duplicates, the pinned shortcut menu unpins, and New
   await document.getElementById("new-tab").onclick();
   const duplicate = messages.find(({method}) => method === "tab.duplicate");
   assert.deepEqual(Array.from(duplicate.params.tabIds), ["t0"]);
-  assert.deepEqual(messages.filter(({method}) => method === "tab.pin" || method === "tab.open")
-    .map(({method, params}) => [method, params.windowId, params.tabId, params.pinned, params.url]), [
-    ["tab.pin", 7, "t0", true, undefined],
-    ["tab.pin", 7, "t0", false, undefined],
-    ["tab.open", 7, undefined, undefined, "about:newtab"],
-  ]);
+  assert.deepEqual(
+    messages
+      .filter(({method}) => method === "tab.pin" || method === "tab.open")
+      .map(({method, params}) => [method, params.windowId, params.tabId, params.pinned, params.url]),
+    [
+      ["tab.pin", 7, "t0", true, undefined],
+      ["tab.pin", 7, "t0", false, undefined],
+      ["tab.open", 7, undefined, undefined, "about:newtab"],
+    ],
+  );
 });
 
 test("the sidebar title follows the current window's saved context name", async () => {
@@ -295,7 +367,16 @@ test("slash focuses the sidebar search unless the user is typing", () => {
   const keydown = event => {
     let prevented = false;
     for (const {type, listener} of windowListeners) {
-      if (type === "keydown") listener({key: "/", target: event.target, ...event, preventDefault: () => { prevented = true; }, stopPropagation() {}});
+      if (type === "keydown")
+        listener({
+          key: "/",
+          target: event.target,
+          ...event,
+          preventDefault: () => {
+            prevented = true;
+          },
+          stopPropagation() {},
+        });
     }
     return prevented;
   };
@@ -309,7 +390,7 @@ test("slash focuses the sidebar search unless the user is typing", () => {
   assert.equal(keydown({target: row}), true);
   assert.equal(document.activeElement, filter);
   document.activeElement = null;
-  document.querySelector = selector => selector === "dialog[open]" ? {} : null;
+  document.querySelector = selector => (selector === "dialog[open]" ? {} : null);
   assert.equal(keydown({target: row}), false);
 });
 
@@ -349,7 +430,10 @@ test("the tab list is an ARIA tree with levels, expansion state, and one tab sto
   assert.equal(items[0].getAttribute("aria-selected"), null);
   assert.equal(items[0].parentNode, tree);
   assert.equal(items[1].parentNode.getAttribute("role"), "group");
-  assert.deepEqual(items.filter(item => item.getAttribute("tabindex") === "0").map(item => item.dataset.tabId), ["t0"]);
+  assert.deepEqual(
+    items.filter(item => item.getAttribute("tabindex") === "0").map(item => item.dataset.tabId),
+    ["t0"],
+  );
   for (const button of tree.querySelectorAll("button")) {
     assert.equal(button.tabIndex, -1);
     assert.equal(button.getAttribute("aria-hidden"), "true");
@@ -380,7 +464,14 @@ test("arrow keys move focus, Right expands a folded branch, and Delete closes", 
   const item = id => treeItems(tree).find(entry => entry.dataset.tabId === id);
   const press = (target, key, extra = {}) => {
     let prevented = false;
-    tree.onkeydown({key, target, preventDefault: () => { prevented = true; }, ...extra});
+    tree.onkeydown({
+      key,
+      target,
+      preventDefault: () => {
+        prevented = true;
+      },
+      ...extra,
+    });
     return prevented;
   };
   item("t0").focus();
@@ -393,8 +484,16 @@ test("arrow keys move focus, Right expands a folded branch, and Delete closes", 
   press(item("t5"), "ArrowRight");
   press(item("t5"), "Delete");
   await new Promise(resolve => setImmediate(resolve));
-  const calls = messages.filter(message => message.v === 1).map(({method, params}) => [method, params.tabId ?? params.tabIds]);
-  assert.equal(JSON.stringify(calls.slice(0, 2)), JSON.stringify([["tab.fold", "t5"], ["tab.close", ["t5"]]]));
+  const calls = messages
+    .filter(message => message.v === 1)
+    .map(({method, params}) => [method, params.tabId ?? params.tabIds]);
+  assert.equal(
+    JSON.stringify(calls.slice(0, 2)),
+    JSON.stringify([
+      ["tab.fold", "t5"],
+      ["tab.close", ["t5"]],
+    ]),
+  );
   assert.equal(messages[0].params.folded, false);
   assert.equal(press(item("t5"), "Tab"), false);
 });
@@ -462,5 +561,8 @@ test("startup registers a valid tabs.onUpdated filter and requests the first ren
   const updated = listeners.find(item => item.name === "onUpdated");
   assert.ok(updated, "tabs.onUpdated listener registered");
   assert.equal(updated.filter.windowId, 7);
-  assert.ok(messages.some(message => message.method === "tree.get"), "first render requested the tree");
+  assert.ok(
+    messages.some(message => message.method === "tree.get"),
+    "first render requested the tree",
+  );
 });

@@ -22,19 +22,25 @@ function readMessages(locale) {
 
 // The message text with named placeholders replaced by their content ($1 …).
 function resolvePlaceholders(entry) {
-  const placeholders = Object.fromEntries(Object.entries(entry.placeholders ?? {})
-    .map(([name, value]) => [name.toLowerCase(), value.content]));
+  const placeholders = Object.fromEntries(
+    Object.entries(entry.placeholders ?? {}).map(([name, value]) => [name.toLowerCase(), value.content]),
+  );
   return entry.message.replace(/\$([A-Za-z0-9_@]+)\$/g, (match, name) => placeholders[name.toLowerCase()] ?? match);
 }
 
 function substitute(text, substitutions) {
-  return text.replace(/\$(?:([1-9])|(\$+))/g, (match, index, dollars) =>
-    index ? substitutions[index - 1] ?? "" : dollars);
+  return text.replace(/\$(?:([1-9])|(\$+))/g, (_match, index, dollars) =>
+    index ? (substitutions[index - 1] ?? "") : dollars,
+  );
 }
 
 function fakeI18n(locale = DEFAULT_LOCALE) {
-  const tables = [locale, DEFAULT_LOCALE].map(name => new Map(Object.entries(readMessages(name))
-    .map(([key, entry]) => [key.toLowerCase(), resolvePlaceholders(entry)])));
+  const tables = [locale, DEFAULT_LOCALE].map(
+    name =>
+      new Map(
+        Object.entries(readMessages(name)).map(([key, entry]) => [key.toLowerCase(), resolvePlaceholders(entry)]),
+      ),
+  );
   return {
     getUILanguage: () => locale,
     getMessage(key, substitutions = []) {

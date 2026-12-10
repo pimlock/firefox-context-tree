@@ -9,6 +9,6 @@ function markdownLink(tab) {
 
 async function writeTabLinks(tabs, markdown) {
   const links = tabs.filter(tab => tab.url);
-  await navigator.clipboard.writeText(links.map(tab => markdown ? markdownLink(tab) : tab.url).join("\n"));
+  await navigator.clipboard.writeText(links.map(tab => (markdown ? markdownLink(tab) : tab.url)).join("\n"));
   return links.length;
 }

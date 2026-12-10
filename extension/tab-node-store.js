@@ -17,7 +17,15 @@ const TAB_KEY = "node";
 const tabNodeCache = new Map();
 
 function tabMetadata({id, parentId, folded, label, openedAt, lastUsedAt, note}) {
-  return {id, parentId, folded, label: label ?? null, openedAt: openedAt ?? null, lastUsedAt: lastUsedAt ?? null, note: note ?? ""};
+  return {
+    id,
+    parentId,
+    folded,
+    label: label ?? null,
+    openedAt: openedAt ?? null,
+    lastUsedAt: lastUsedAt ?? null,
+    note: note ?? "",
+  };
 }
 
 // Returns the stored metadata of a native tab ({id, windowId}), or undefined if none is stored.

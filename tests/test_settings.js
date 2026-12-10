@@ -31,8 +31,8 @@ class Element {
 }
 
 test("shortcut settings show current bindings and delegate editing to Firefox", async () => {
-  const outputs = [new Element("output"), new Element("output")];
-  const rows = ["_execute_browser_action", "open-command-palette"].map((command, index) => ({
+  const outputs = [new Element("output"), new Element("output"), new Element("output")];
+  const rows = ["_execute_browser_action", "open-command-palette", "search-tabs"].map((command, index) => ({
     dataset: {command},
     querySelector: selector => (selector === "output" ? outputs[index] : null),
   }));
@@ -43,6 +43,7 @@ test("shortcut settings show current bindings and delegate editing to Firefox", 
   let onVisibilityChange;
   let opened = false;
   let shortcut = "Ctrl+Shift+Period";
+  let searchTabs = "";
   const document = {
     hidden: false,
     querySelectorAll: () => rows,
@@ -60,6 +61,7 @@ test("shortcut settings show current bindings and delegate editing to Firefox", 
       getAll: async () => [
         {name: "_execute_browser_action", shortcut},
         {name: "open-command-palette", shortcut: "Ctrl+Shift+P"},
+        {name: "search-tabs", shortcut: searchTabs},
       ],
       openShortcutSettings: async () => {
         opened = true;
@@ -68,10 +70,13 @@ test("shortcut settings show current bindings and delegate editing to Firefox", 
     runtime: {getPlatformInfo: async () => ({os: "mac"})},
   };
   const sandbox = pageContext({document, browser});
-  vm.runInContext(readFileSync(join(__dirname, "..", "extension", "options.js"), "utf8"), sandbox);
+  for (const file of ["shortcuts.js", "options.js"]) {
+    vm.runInContext(readFileSync(join(__dirname, "..", "extension", file), "utf8"), sandbox);
+  }
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(outputs[0].textContent, "Command+Shift+.");
   assert.equal(outputs[1].textContent, "Command+Shift+P");
+  assert.equal(outputs[2].textContent, "Not assigned");
   assert.equal(follow.checked, false);
   follow.checked = true;
   await follow.onchange();
@@ -79,9 +84,11 @@ test("shortcut settings show current bindings and delegate editing to Firefox", 
   await edit.onclick();
   assert.equal(opened, true);
   shortcut = "";
+  searchTabs = "MacCtrl+Alt+K";
   onVisibilityChange();
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(outputs[0].textContent, "Not assigned");
+  assert.equal(outputs[2].textContent, "Control+Alt+K");
   assert.equal(status.textContent, "");
 });
 

@@ -315,6 +315,16 @@ test("the row menu pins and duplicates, the pinned shortcut menu unpins, and New
   );
 });
 
+test("the palette button opens every scope in its window and shows why it could not", async () => {
+  const {run, document} = sidebar();
+  run(`windowId = 7; var requested;
+    globalThis.openPalette = async (...args) => { requested = args.join(); throw new Error("Another panel is open"); }`);
+  document.getElementById("open-commands").onclick();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(run("requested"), "7,all");
+  assert.equal(document.getElementById("status").textContent, "Another panel is open");
+});
+
 test("the sidebar title follows the current window's saved context name", async () => {
   const current = {id: "work", windowId: 7, name: "Work"};
   const contexts = [{id: "other", windowId: 8, name: "Other"}, current];

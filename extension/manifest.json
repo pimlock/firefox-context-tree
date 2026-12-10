@@ -45,6 +45,7 @@
       "analytics.js",
       "review-access.js",
       "action-access.js",
+      "shortcuts.js",
       "background.js"
     ]
   },
@@ -73,6 +74,9 @@
         "mac": "Command+Shift+P"
       },
       "description": "__MSG_commandOpenPalette__"
+    },
+    "search-tabs": {
+      "description": "__MSG_commandSearchTabs__"
     }
   },
   "options_ui": {

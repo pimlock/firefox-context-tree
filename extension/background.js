@@ -15,7 +15,10 @@ const openingTimes = new Map();
 // tabs.query can still list it until the close finishes, while its session value is already
 // gone ("Invalid tab ID"). Native tab IDs are not reused within a session.
 const removedTabIds = new Set();
-const paletteRequests = new Map();
+const SHORTCUT_SCOPES = new Map([
+  ["open-command-palette", "commands"],
+  ["search-tabs", "tabs"],
+]);
 
 function serialize(action) {
   const work = pending.then(action);
@@ -851,16 +854,11 @@ browser.tabs.onActivated.addListener(({windowId, tabId}) => recordTabUse(windowI
 browser.windows.onFocusChanged.addListener(windowId => recordTabUse(windowId));
 
 browser.commands.onCommand.addListener((command, tab) => {
-  if (command !== "open-command-palette" || tab?.windowId === undefined) return;
-  const windowId = tab.windowId;
-  const request = {scope: "commands", at: Date.now()};
-  paletteRequests.set(windowId, request);
-  browser.browserAction.openPopup({windowId}).catch(() => {
-    if (paletteRequests.get(windowId) === request) paletteRequests.delete(windowId);
-  });
+  const scope = SHORTCUT_SCOPES.get(command);
+  if (!scope || tab?.windowId === undefined) return;
+  openPalette(tab.windowId, scope).catch(() => {});
 });
 
-browser.windows.onRemoved.addListener(windowId => paletteRequests.delete(windowId));
 browser.windows.onRemoved.addListener(forgetWindowTabNodes);
 browser.tabs.onRemoved.addListener(tabId => {
   removedTabIds.add(tabId);
@@ -890,20 +888,6 @@ browser.runtime.onMessage.addListener((message, sender) => {
       return Promise.resolve(errorReply(contextTreeError("reviewInSettings")));
     }
     return reviewResult(() => reviewSettings(message));
-  }
-  // The sidebar's palette button opens every scope at once.
-  if (message?.palette === "request-all") {
-    if (sender.id !== browser.runtime.id || sender.url?.split("#")[0] !== browser.runtime.getURL("sidebar.html")) {
-      return Promise.resolve(false);
-    }
-    paletteRequests.set(message.windowId, {scope: "all", at: Date.now()});
-    return Promise.resolve(true);
-  }
-  if (message?.palette === "initial-mode") {
-    // The scope a shortcut or the sidebar asked for, or null for the toolbar button (contexts).
-    const pending = paletteRequests.get(message.windowId);
-    paletteRequests.delete(message.windowId);
-    return Promise.resolve(pending && Date.now() - pending.at < 4000 ? pending.scope : null);
   }
   if (message?.bridge === "connect") return connectBridge();
   if (message?.bridge === "status") return Promise.resolve({ok: true, connected: bridgeConnected});

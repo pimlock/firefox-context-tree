@@ -28,7 +28,8 @@ Open **Context Tree** from Firefox's sidebar menu and verify:
 4. Click **+ New tab** after the last row and verify it opens and selects a new tab.
 5. Open the command palette (**Command+Shift+P** / **Ctrl+Shift+,**) and try **New tab**, **Duplicate tab**, **Pin tab**, **Unpin tab**, **Rename this context**, **Park context** (in a named and an unnamed window), and **Select tabs in the sidebar** (both with a sidebar selection and with the active tab alone).
 6. Right-click a tab → **Move tab to…**, type part of a context name, pick it with **Down** and **Enter**, and confirm the tab moved. Reopen it, type a name that matches nothing, and confirm **Move** is disabled and **Esc** closes the dialog.
-7. In the palette, type `#` + query, press **→** on a tab, try **Move to…**, and step back with **Esc**. Type `@`, press **→** on another context, and rename it.
+7. In **Settings → General**, confirm **Search tabs** is **Not assigned**, click **Edit in Firefox**, and set a key for it. Press the key and confirm the palette opens on **Tabs**; close it, click the toolbar button, and confirm it opens on **Contexts**.
+8. In the palette, type `#` + query, press **→** on a tab, try **Move to…**, and step back with **Esc**. Type `@`, press **→** on another context, and rename it.
 
 > **Command palette rule:** When adding or changing any user-facing action in a menu, button, or other control, add or update an equivalent command in the command palette using the same underlying operation (see [`AGENTS.md`](AGENTS.md)).
 

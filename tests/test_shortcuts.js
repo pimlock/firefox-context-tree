@@ -41,7 +41,7 @@ function background() {
   };
 }
 
-test("the tab search shortcut has no default key, and the existing defaults stay", () => {
+test("the tab search and sidebar shortcuts have no default key, and the existing defaults stay", () => {
   assert.deepEqual(manifest.commands, {
     _execute_browser_action: {
       suggested_key: {default: "Ctrl+Shift+Period"},
@@ -52,6 +52,7 @@ test("the tab search shortcut has no default key, and the existing defaults stay
       description: "__MSG_commandOpenPalette__",
     },
     "search-tabs": {description: "__MSG_commandSearchTabs__"},
+    _execute_sidebar_action: {description: "__MSG_commandToggleSidebar__"},
   });
 });
 

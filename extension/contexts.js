@@ -1742,14 +1742,14 @@ window.addEventListener("keydown", event => {
     search.focus();
     return;
   }
-  if (!showsTabSources()) return;
   const shortcut = SearchShortcuts.fromEvent(event);
   if (!shortcut) return;
   const source = Object.keys(searchShortcuts).find(key => searchShortcuts[key] === shortcut);
   if (!source) return;
+  // Keep source keys from Firefox on every scope: Ctrl+B is its bookmarks sidebar on Windows and Linux.
   event.preventDefault();
   event.stopPropagation();
-  if (!event.repeat) $(`toggle-${source}`).click();
+  if (!event.repeat && showsTabSources()) $(`toggle-${source}`).click();
 });
 setInterval(() => {
   const now = Date.now();

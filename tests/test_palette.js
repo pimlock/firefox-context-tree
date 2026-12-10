@@ -1139,7 +1139,7 @@ test("saved and recently closed sources combine, and late closed-tab replies are
   assert.equal(late.get("toggle-closed").attributes["aria-pressed"], "false");
 });
 
-test("source shortcuts work in All and Tabs, ignore repeats, and are off elsewhere", async () => {
+test("source shortcuts work in All and Tabs, ignore repeats, and do nothing elsewhere", async () => {
   const h = await palette({scope: "all", stored: {"searchShortcuts.v1": {bookmarks: "", saved: "Meta+9", closed: ""}}});
   assert.equal(h.get("key-saved").textContent, "Meta9");
   assert.equal(h.get("toggle-saved").attributes["aria-keyshortcuts"], "Meta+9");
@@ -1152,7 +1152,24 @@ test("source shortcuts work in All and Tabs, ignore repeats, and are off elsewhe
   await settle();
   assert.equal(h.values["searchIncludeSavedContexts.v1"], true);
   h.type(">");
-  assert.equal(h.windowKey({key: "9", code: "Digit9", ctrlKey: false, metaKey: true}), false);
+  assert.equal(h.windowKey({key: "9", code: "Digit9", ctrlKey: false, metaKey: true}), true);
+  await h.get("toggle-saved").onclick();
+  assert.equal(h.values["searchIncludeSavedContexts.v1"], true);
+});
+
+test("Ctrl+B stays in the palette on every scope instead of opening Firefox's bookmarks sidebar", async () => {
+  for (const scope of ["contexts", "commands"]) {
+    const h = await palette({scope, stored: {"searchIncludeBookmarks.v1": false}});
+    assert.equal(h.windowKey({key: "b", code: "KeyB"}), true, scope);
+    await settle();
+    assert.equal(h.get("toggle-bookmarks").attributes["aria-pressed"], "false", scope);
+  }
+  const h = await palette({scope: "contexts"});
+  h.key("ArrowRight");
+  assert.equal(h.run("step.type"), "actions");
+  assert.equal(h.windowKey({key: "b", code: "KeyB"}), true, "in an item's actions");
+  assert.equal(h.windowKey({key: "b", code: "KeyB", isComposing: true}), false);
+  assert.equal(h.windowKey({key: "c", code: "KeyC"}), false, "keys the palette doesn't use pass through");
 });
 
 test("Shift+Delete closes a highlighted tab and keeps the palette open", async () => {

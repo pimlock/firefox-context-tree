@@ -41,19 +41,32 @@ function background() {
   };
 }
 
-test("the tab search and sidebar shortcuts have no default key, and the existing defaults stay", () => {
+test("the palette opens with Command+Shift+K on macOS; tab search and the sidebar have no default key", () => {
   assert.deepEqual(manifest.commands, {
     _execute_browser_action: {
       suggested_key: {default: "Ctrl+Shift+Period"},
       description: "__MSG_commandOpenContexts__",
     },
     "open-command-palette": {
-      suggested_key: {default: "Ctrl+Shift+Comma", mac: "Command+Shift+P"},
+      suggested_key: {default: "Ctrl+Shift+Comma", mac: "Command+Shift+K"},
       description: "__MSG_commandOpenPalette__",
     },
     "search-tabs": {description: "__MSG_commandSearchTabs__"},
     _execute_sidebar_action: {description: "__MSG_commandToggleSidebar__"},
   });
+});
+
+// Command+Shift+<letter> keys in Firefox's macOS keyset (browser-sets.inc.xhtml, devtools KeyShortcuts).
+// Command+Shift+P is New Private Window and is reserved, so an extension never receives it.
+const FIREFOX_MAC_COMMAND_SHIFT_LETTERS = new Set("ABCDEFGHJLNOPRSTWXYZ");
+
+test("default shortcuts avoid Firefox's own Command+Shift shortcuts on macOS", () => {
+  for (const [name, command] of Object.entries(manifest.commands)) {
+    const key = command.suggested_key?.mac ?? command.suggested_key?.default;
+    if (!key) continue;
+    const match = /^(?:Command|Ctrl)\+Shift\+([A-Z])$/.exec(key);
+    if (match) assert.ok(!FIREFOX_MAC_COMMAND_SHIFT_LETTERS.has(match[1]), `${name}: ${key} is taken in Firefox`);
+  }
 });
 
 test("each shortcut opens the palette on its scope in the window where it was pressed", async () => {

@@ -2331,6 +2331,9 @@
   "error_approvalExpired": {
     "message": "To zatwierdzenie wygasło. Wyślij nowe żądanie."
   },
+  "error_approvalScreenTimeout": {
+    "message": "Ekran zatwierdzania się nie otworzył. Spróbuj ponownie."
+  },
   "error_importEmpty": {
     "message": "Importowany kontekst musi mieć co najmniej jedną kartę."
   },

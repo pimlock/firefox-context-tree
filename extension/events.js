@@ -133,3 +133,18 @@ browser.storage.onChanged.addListener(changes => {
   if (changes["actionAccess.v1"] || changes["actionReceipts.v1"]) refreshEvents();
 });
 refreshEvents();
+
+// Following the link would change this tab, and with it the context's action snapshot.
+async function reviewPending(event) {
+  if (event.button === 2) return;
+  event.preventDefault();
+  try {
+    const reply = await browser.runtime.sendMessage({approvalScreen: "open"});
+    if (!reply.ok) throw new Error(replyError(reply));
+  } catch (error) {
+    document.getElementById("events-status").textContent = error.message;
+  }
+}
+const reviewLink = document.getElementById("events-review");
+reviewLink.onclick = reviewPending;
+reviewLink.onauxclick = reviewPending;

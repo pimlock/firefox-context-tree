@@ -55,6 +55,7 @@
         "extension/review-access.js",
         "extension/action-access.js",
         "extension/shortcuts.js",
+        "extension/approval-screen.js",
         "extension/background.js"
       ],
       "javascript": {
@@ -73,6 +74,7 @@
           "descendantIds",
           "ERROR_MESSAGES",
           "errorReply",
+          "forgetClosedApprovalScreen",
           "forgetTabNode",
           "forgetWindowTabNodes",
           "groupUrl",
@@ -83,6 +85,7 @@
           "moveNativeTab",
           "moveTabs",
           "namedContext",
+          "openApprovalScreen",
           "openContext",
           "openPalette",
           "openWindows",
@@ -129,6 +132,7 @@
         "!extension/review-access.js",
         "!extension/action-access.js",
         "!extension/shortcuts.js",
+        "!extension/approval-screen.js",
         "!extension/background.js"
       ],
       "javascript": {
@@ -176,6 +180,7 @@
       "includes": [
         "extension/action-access.js",
         "extension/analytics.js",
+        "extension/approval-screen.js",
         "extension/errors.js",
         "extension/i18n.js",
         "extension/import.js",

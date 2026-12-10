@@ -147,6 +147,10 @@ input[role="switch"]:disabled { opacity: .5; cursor: default; }
 #action-details pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--surface); padding: 10px; border-radius: 6px; }
 #action-details:not(:empty) + .actions { margin-top: 16px; }
 .action-tab { white-space: pre-wrap; margin: 7px 0; font-size: 12px; }
+/* The approval screen (options.html#approval-screen) shows only Write access: no links, no unsaved fields. */
+body:has(#approval-screen:target) :is(.settings-sidebar, .page-header, .group-heading, section:not(#approval-screen, :has(#approval-screen)), .section-footer) { display: none; }
+body:has(#approval-screen:target) .settings-layout { display: block; padding: 24px; }
+body:has(#approval-screen:target) .settings-group + .settings-group, #approval-screen:target { margin-top: 0; }
 @media (prefers-color-scheme: dark) {
   :root { --page: #121715; --card: #171e1b; --text: #e8f0eb; --muted: #8ea398; --line: #28352f; --surface: #1d2622; --accent: #4ec297; --accent-hover: #6ad4ac; --accent-soft: #1c362c; --danger: #ef7d72; --warning: #32291c; --warning-text: #e2be79; --success: #4ec297; --success-soft: #1c362c; }
   button.primary { color: #0f241c; }

@@ -68,7 +68,7 @@
 <li>Submit the proposal:
 <div class="expressive-code"><figure class="frame is-terminal not-content"><figcaption class="header"><span class="title"></span><span class="sr-only">Terminal window</span></figcaption><pre data-language="sh"><code><div class="ec-line"><div class="code"><span style="--0:#82AAFF;--1:#3B61B0">uv</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">run</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">bridge/bridge.py</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">propose</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#ECC48D;--1:#3B61B0">/path/to/plan.json</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="uv run bridge/bridge.py propose /path/to/plan.json"><div></div></button></div></figure></div>
 </li>
-<li>Run <strong>Approve action</strong> from the command palette, or open <strong>Context Tree Settings → Security → Write access</strong> from the palette. Settings opens in its own window, so it does not change the tabs in the request.</li>
+<li>Run <strong>Approve action</strong> from the command palette. The approval screen opens in its own window, so it does not change the tabs in the request.</li>
 <li>Compare the verification code with the CLI output and inspect each operation and its exact tab list.</li>
 <li>Click <strong>Approve this batch once</strong>.</li>
 <li>Execute the approved batch using the ID returned by <code dir="auto">propose</code>:
@@ -125,7 +125,7 @@
 <ul>
 <li>Pending requests expire after <strong>10 minutes</strong>; approval starts a fresh <strong>10-minute</strong> execution window.</li>
 <li>Before approval and again before execution, Firefox verifies affected context names, open windows, tab order, URLs, parents, notes, folding, pins, labels, and containers. If anything changed, reject the request and propose a fresh batch. Switching the active tab or changing a page title does not invalidate approval.</li>
-<li>The Settings window is not part of any context. Settings opened from Firefox’s Add-ons Manager is an ordinary tab, so it counts as a change if you open it in an affected context after the request. Close the tabs you added and run <strong>Approve action</strong>.</li>
+<li>You can also approve in <strong>Context Tree Settings → Security → Write access</strong>. Settings and the event log are ordinary tabs, so opening one in an affected context after the request counts as a change. If approval then fails, close the tabs you added and run <strong>Approve action</strong>.</li>
 <li>Each approved batch executes <strong>at most once</strong>. Repeating <code dir="auto">execute</code> returns the existing receipt without re-running mutations.</li>
 <li>Batches do not roll back automatically. If execution fails or Firefox restarts mid-batch, the receipt reports verified completed steps and warns that the current step may have partially completed. Inspect contexts before proposing follow-up operations.</li>
 <li>The CLI stores per-request credentials in owner-only <code dir="auto">~/.context-tree/action-REQUEST_ID.token</code> files; Firefox stores credential digests and keeps the latest 50 receipts. Do not copy tokens into logs, prompts, or source control.</li>

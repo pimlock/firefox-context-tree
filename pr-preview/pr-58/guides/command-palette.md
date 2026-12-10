@@ -6,6 +6,7 @@ The command palette searches contexts, tabs, and commands in one place.
 
 - Open **Contexts**: **Command+Shift+.** on macOS (**Ctrl+Shift+.** elsewhere)
 - Open **Command palette**: **Command+Shift+P** on macOS (**Ctrl+Shift+,** elsewhere), or click the palette icon beside the sidebar search field (opens on **All**)
+- **Search tabs**: opens the palette on **Tabs**. It has no key until you set one under **Settings → General → Edit in Firefox**
 
 > **Tip**
 >

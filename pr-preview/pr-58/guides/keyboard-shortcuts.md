@@ -10,6 +10,9 @@ View or customize these under **Settings → General → Edit in Firefox**.
 | --- | --- | --- |
 | Open **Contexts** | **Command+Shift+.** | **Ctrl+Shift+.** |
 | Open **Command palette** | **Command+Shift+P** | **Ctrl+Shift+,** |
+| **Search tabs** (opens the palette on **Tabs**) | Not assigned | Not assigned |
+
+To give **Search tabs** a key, click **Edit in Firefox** and press the keys in its field. Once set, the key also appears beside **Search tabs** in the palette's commands.
 
 ## Sidebar tab tree
 

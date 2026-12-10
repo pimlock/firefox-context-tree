@@ -229,6 +229,7 @@ The command palette searches contexts, tabs, and commands in one place.
 
 - Open **Contexts**: **Command+Shift+.** on macOS (**Ctrl+Shift+.** elsewhere)
 - Open **Command palette**: **Command+Shift+P** on macOS (**Ctrl+Shift+,** elsewhere), or click the palette icon beside the sidebar search field (opens on **All**)
+- **Search tabs**: opens the palette on **Tabs**. It has no key until you set one under **Settings → General → Edit in Firefox**
 
 > **Tip**
 >
@@ -602,6 +603,9 @@ View or customize these under **Settings → General → Edit in Firefox**.
 | --- | --- | --- |
 | Open **Contexts** | **Command+Shift+.** | **Ctrl+Shift+.** |
 | Open **Command palette** | **Command+Shift+P** | **Ctrl+Shift+,** |
+| **Search tabs** (opens the palette on **Tabs**) | Not assigned | Not assigned |
+
+To give **Search tabs** a key, click **Edit in Firefox** and press the keys in its field. Once set, the key also appears beside **Search tabs** in the palette's commands.
 
 ## Sidebar tab tree
 

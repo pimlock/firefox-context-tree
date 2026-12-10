@@ -2,8 +2,12 @@
 
 // Needs i18n.js.
 const openedDate = new Intl.DateTimeFormat(uiLanguage, {dateStyle: "medium", timeStyle: "short"});
-const ageUnits = Object.fromEntries(["minute", "hour", "day"].map(unit =>
-  [unit, new Intl.NumberFormat(uiLanguage, {style: "unit", unit, unitDisplay: "narrow"})]));
+const ageUnits = Object.fromEntries(
+  ["minute", "hour", "day"].map(unit => [
+    unit,
+    new Intl.NumberFormat(uiLanguage, {style: "unit", unit, unitDisplay: "narrow"}),
+  ]),
+);
 
 // A compact age such as "5m", "3h" or "2d" in the UI language.
 function ageLabel(openedAt, now) {

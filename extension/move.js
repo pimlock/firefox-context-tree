@@ -27,8 +27,7 @@ async function openNewContextWindow(context) {
 }
 
 async function moveTabs({windowId, contextId, newContextName, tabIds, includeDescendants = false}, follow = false) {
-  invariant(Array.isArray(tabIds) && tabIds.length && tabIds.every(id => typeof id === "string"),
-    "moveSelection");
+  invariant(Array.isArray(tabIds) && tabIds.length && tabIds.every(id => typeof id === "string"), "moveSelection");
   const creating = newContextName !== undefined;
   invariant(creating !== (contextId !== undefined), "moveDestination");
   const items = await contexts();
@@ -39,16 +38,19 @@ async function moveTabs({windowId, contextId, newContextName, tabIds, includeDes
   invariant(sourceWindow.contextId !== destination.id, "moveSameContext");
   const source = sourceWindow.contextId ? contextById(items, sourceWindow.contextId) : null;
   const tree = await windowTree(windowId);
-  invariant(tabIds.every(id => tree.some(tab => tab.id === id)), "moveTabMissing");
+  invariant(
+    tabIds.every(id => tree.some(tab => tab.id === id)),
+    "moveTabMissing",
+  );
   const {transferred, remaining} = partitionTree(tree, tabIds, includeDescendants === true);
 
   const liveDestination = !creating && windows.find(win => win.contextId === destination.id);
   const destinationTabs = liveDestination ? await windowTree(liveDestination.id) : destination.tabs;
   const destinationIds = new Set(destinationTabs.map(tab => tab.id));
-  invariant(!transferred.some(tab => destinationIds.has(tab.id)),
-    "moveDuplicateTab");
+  invariant(!transferred.some(tab => destinationIds.has(tab.id)), "moveDuplicateTab");
 
-  const {targetId, blankId} = creating ? await openNewContextWindow(destination)
+  const {targetId, blankId} = creating
+    ? await openNewContextWindow(destination)
     : {targetId: await openContext(destination, windows, false)};
   const destinationTree = creating ? [] : await windowTree(targetId);
   let pinned = destinationTree.filter(tab => tab.pinned).length;
@@ -62,8 +64,10 @@ async function moveTabs({windowId, contextId, newContextName, tabIds, includeDes
     await applyTreeLinks(transferred);
     const originalParents = new Map(tree.map(tab => [tab.id, tab.parentId]));
     await applyTreeLinks(remaining.filter(tab => tab.parentId !== originalParents.get(tab.id)));
-    const selected = follow || creating ? transferred.find(tab => tab.active) ?? transferred.find(tab => tab.id === tabIds[0])
-      : destinationTree.find(tab => tab.active);
+    const selected =
+      follow || creating
+        ? (transferred.find(tab => tab.active) ?? transferred.find(tab => tab.id === tabIds[0]))
+        : destinationTree.find(tab => tab.active);
     if (selected) await browser.tabs.update(selected.tabId, {active: true});
     if (creating) await browser.tabs.remove(blankId);
 

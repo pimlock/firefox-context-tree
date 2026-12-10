@@ -11,7 +11,9 @@ const {loadI18n} = require("./helpers/i18n");
 
 const root = join(__dirname, "..", "extension");
 const source = file => readFileSync(join(root, file), "utf8");
-const settle = async () => { for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve)); };
+const settle = async () => {
+  for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve));
+};
 
 function fakeDocument() {
   const registry = new Map();
@@ -29,22 +31,52 @@ function fakeDocument() {
       this.selectionStart = 0;
       this.selectionEnd = 0;
     }
-    get id() { return this.attributes.id ?? ""; }
-    set id(value) { this.attributes.id = value; registry.set(value, this); }
-    get textContent() {
-      return this.text + this.children.map(child => typeof child === "string" ? child : child.textContent).join("");
+    get id() {
+      return this.attributes.id ?? "";
     }
-    set textContent(value) { this.text = String(value); this.children = []; }
-    append(...nodes) { this.children.push(...nodes.filter(node => node !== undefined && node !== null && node !== "")); }
-    replaceChildren(...nodes) { this.text = ""; this.children = []; this.append(...nodes); }
-    setAttribute(key, value) { if (key === "id") this.id = String(value); else this.attributes[key] = String(value); }
-    getAttribute(key) { return this.attributes[key] ?? null; }
-    removeAttribute(key) { delete this.attributes[key]; }
-    focus() { document.activeElement = this; }
-    select() { this.selectionStart = 0; this.selectionEnd = this.value.length; }
+    set id(value) {
+      this.attributes.id = value;
+      registry.set(value, this);
+    }
+    get textContent() {
+      return this.text + this.children.map(child => (typeof child === "string" ? child : child.textContent)).join("");
+    }
+    set textContent(value) {
+      this.text = String(value);
+      this.children = [];
+    }
+    append(...nodes) {
+      this.children.push(...nodes.filter(node => node !== undefined && node !== null && node !== ""));
+    }
+    replaceChildren(...nodes) {
+      this.text = "";
+      this.children = [];
+      this.append(...nodes);
+    }
+    setAttribute(key, value) {
+      if (key === "id") this.id = String(value);
+      else this.attributes[key] = String(value);
+    }
+    getAttribute(key) {
+      return this.attributes[key] ?? null;
+    }
+    removeAttribute(key) {
+      delete this.attributes[key];
+    }
+    focus() {
+      document.activeElement = this;
+    }
+    select() {
+      this.selectionStart = 0;
+      this.selectionEnd = this.value.length;
+    }
     scrollIntoView() {}
-    querySelectorAll() { return []; }
-    click() { if (!this.disabled) return this.onclick?.(); }
+    querySelectorAll() {
+      return [];
+    }
+    click() {
+      if (!this.disabled) return this.onclick?.();
+    }
   }
   document.getElementById = id => {
     if (!registry.has(id)) {
@@ -57,7 +89,7 @@ function fakeDocument() {
   document.createElement = tag => new Node(tag);
   document.createElementNS = (namespace, tag) => new Node(tag);
   const searchField = new Node("header");
-  document.querySelector = selector => selector === ".search-field" ? searchField : null;
+  document.querySelector = selector => (selector === ".search-field" ? searchField : null);
   document.body = new Node("body");
   return document;
 }
@@ -69,20 +101,70 @@ const defaultContexts = () => [
   {id: "trip", name: "Trip", windowId: null, tabs: 1, lastUsedAt: 1},
 ];
 const defaultTabs = () => [
-  {tabId: "h1", title: "Home page", url: "https://example.com/home", windowId: WINDOW, contextId: "here",
-    contextName: "Here", active: true, parentId: null, note: ""},
-  {tabId: "h2", title: "Child page", url: "https://example.com/child", windowId: WINDOW, contextId: "here",
-    contextName: "Here", parentId: "h1", note: "Read later"},
-  {tabId: "d1", title: "Docs index", url: "https://docs.example.com", windowId: 73, contextId: "docs",
-    contextName: "Docs", parentId: null, note: ""},
-  {tabId: "d2", title: "Docs child", url: "https://docs.example.com/child", windowId: 73, contextId: "docs",
-    contextName: "Docs", parentId: "d1", note: ""},
-  {tabId: "t1", title: "Saved flight", url: "https://flights.example.com", windowId: null, contextId: "trip",
-    contextName: "Trip", parentId: null, note: ""},
+  {
+    tabId: "h1",
+    title: "Home page",
+    url: "https://example.com/home",
+    windowId: WINDOW,
+    contextId: "here",
+    contextName: "Here",
+    active: true,
+    parentId: null,
+    note: "",
+  },
+  {
+    tabId: "h2",
+    title: "Child page",
+    url: "https://example.com/child",
+    windowId: WINDOW,
+    contextId: "here",
+    contextName: "Here",
+    parentId: "h1",
+    note: "Read later",
+  },
+  {
+    tabId: "d1",
+    title: "Docs index",
+    url: "https://docs.example.com",
+    windowId: 73,
+    contextId: "docs",
+    contextName: "Docs",
+    parentId: null,
+    note: "",
+  },
+  {
+    tabId: "d2",
+    title: "Docs child",
+    url: "https://docs.example.com/child",
+    windowId: 73,
+    contextId: "docs",
+    contextName: "Docs",
+    parentId: "d1",
+    note: "",
+  },
+  {
+    tabId: "t1",
+    title: "Saved flight",
+    url: "https://flights.example.com",
+    windowId: null,
+    contextId: "trip",
+    contextName: "Trip",
+    parentId: null,
+    note: "",
+  },
 ];
 
-async function palette({scope = null, contexts = defaultContexts(), tabs = defaultTabs(), selection = null,
-  stored = {}, granted = false, allow = true, closedTabs = [], replies = {}} = {}) {
+async function palette({
+  scope = null,
+  contexts = defaultContexts(),
+  tabs = defaultTabs(),
+  selection = null,
+  stored = {},
+  granted = false,
+  allow = true,
+  closedTabs = [],
+  replies = {},
+} = {}) {
   const document = fakeDocument();
   const values = {...stored};
   const messages = [];
@@ -90,21 +172,58 @@ async function palette({scope = null, contexts = defaultContexts(), tabs = defau
   const listeners = new Map();
   const state = {closed: false, granted, requests: 0, reads: 0, clipboard: null};
   const browser = {
-    extension: {getViews: () => selection ? [{selectedTabs: () => selection, toggleSelectionMode: () => { state.toggled = true; }}] : []},
+    extension: {
+      getViews: () =>
+        selection
+          ? [
+              {
+                selectedTabs: () => selection,
+                toggleSelectionMode: () => {
+                  state.toggled = true;
+                },
+              },
+            ]
+          : [],
+    },
     permissions: {
       contains: async () => state.granted,
-      request: async () => { state.requests++; if (allow) state.granted = true; return allow; },
+      request: async () => {
+        state.requests++;
+        if (allow) state.granted = true;
+        return allow;
+      },
     },
-    storage: {local: {get: async () => ({...values}), set: async update => { Object.assign(values, update); }}},
-    bookmarks: {getTree: async () => {
-      state.reads++;
-      return [{children: [{title: "Research", children: [{title: "Matching bookmark", url: "https://example.com/bookmark"}]}]}];
-    }},
+    storage: {
+      local: {
+        get: async () => ({...values}),
+        set: async update => {
+          Object.assign(values, update);
+        },
+      },
+    },
+    bookmarks: {
+      getTree: async () => {
+        state.reads++;
+        return [
+          {
+            children: [
+              {title: "Research", children: [{title: "Matching bookmark", url: "https://example.com/bookmark"}]},
+            ],
+          },
+        ];
+      },
+    },
     windows: {getCurrent: async () => ({id: WINDOW})},
-    tabs: {create: async options => { opened.push(options); }},
+    tabs: {
+      create: async options => {
+        opened.push(options);
+      },
+    },
     runtime: {
       getURL: path => `moz-extension://test/${path}`,
-      openOptionsPage: async () => { opened.push("options"); },
+      openOptionsPage: async () => {
+        opened.push("options");
+      },
       sendMessage: async message => {
         messages.push(structuredClone(message));
         if (message.palette) return scope;
@@ -123,13 +242,35 @@ async function palette({scope = null, contexts = defaultContexts(), tabs = defau
     },
   };
   const sandbox = vm.createContext({
-    browser, document, Intl, structuredClone,
-    navigator: {platform: "Linux", clipboard: {writeText: async text => { state.clipboard = text; }}},
-    window: {addEventListener: (event, listener) => listeners.set(event, listener), close: () => { state.closed = true; }},
+    browser,
+    document,
+    Intl,
+    structuredClone,
+    navigator: {
+      platform: "Linux",
+      clipboard: {
+        writeText: async text => {
+          state.clipboard = text;
+        },
+      },
+    },
+    window: {
+      addEventListener: (event, listener) => listeners.set(event, listener),
+      close: () => {
+        state.closed = true;
+      },
+    },
     setInterval: () => {},
   });
   loadI18n(sandbox);
-  for (const file of ["tab-links.js", "tab-actions.js", "tab-age.js", "search-preferences.js", "search-match.js", "contexts.js"]) {
+  for (const file of [
+    "tab-links.js",
+    "tab-actions.js",
+    "tab-age.js",
+    "search-preferences.js",
+    "search-match.js",
+    "contexts.js",
+  ]) {
     vm.runInContext(source(file), sandbox, {filename: file});
   }
   await settle();
@@ -139,7 +280,16 @@ async function palette({scope = null, contexts = defaultContexts(), tabs = defau
   const key = (name, extra = {}) => {
     let prevented = false;
     let stopped = false;
-    const event = {key: name, preventDefault: () => { prevented = true; }, stopPropagation: () => { stopped = true; }, ...extra};
+    const event = {
+      key: name,
+      preventDefault: () => {
+        prevented = true;
+      },
+      stopPropagation: () => {
+        stopped = true;
+      },
+      ...extra,
+    };
     search.onkeydown(event);
     if (!stopped) listeners.get("keydown")(event);
     return prevented;
@@ -151,15 +301,42 @@ async function palette({scope = null, contexts = defaultContexts(), tabs = defau
   };
   const windowKey = event => {
     let prevented = false;
-    listeners.get("keydown")({ctrlKey: true, ...event, preventDefault: () => { prevented = true; }, stopPropagation() {}});
+    listeners.get("keydown")({
+      ctrlKey: true,
+      ...event,
+      preventDefault: () => {
+        prevented = true;
+      },
+      stopPropagation() {},
+    });
     return prevented;
   };
   const rows = () => get("results").children.filter(row => row.attributes.role === "option");
   const labels = () => rows().map(row => row.children[1].textContent);
   const kinds = () => rows().map(row => row.dataset.kind);
-  const groups = () => get("results").children.filter(row => row.className === "group").map(row => row.children[0].textContent);
+  const groups = () =>
+    get("results")
+      .children.filter(row => row.className === "group")
+      .map(row => row.children[0].textContent);
   const sent = method => messages.filter(message => message.method === method).map(message => message.params);
-  return {get, run, key, type, windowKey, rows, labels, kinds, groups, sent, messages, opened, values, state, search, document};
+  return {
+    get,
+    run,
+    key,
+    type,
+    windowKey,
+    rows,
+    labels,
+    kinds,
+    groups,
+    sent,
+    messages,
+    opened,
+    values,
+    state,
+    search,
+    document,
+  };
 }
 
 test("each opener starts in its scope, and All groups a few results of each kind", async () => {
@@ -170,11 +347,24 @@ test("each opener starts in its scope, and All groups a few results of each kind
 
   const commands = await palette({scope: "commands"});
   assert.equal(commands.run("scope"), "commands");
-  assert.equal(commands.kinds().every(kind => kind === "command"), true);
+  assert.equal(
+    commands.kinds().every(kind => kind === "command"),
+    true,
+  );
 
   const all = await palette({scope: "all"});
   assert.deepEqual(all.groups(), ["Contexts", "Tabs", "Commands"]);
-  assert.deepEqual(all.kinds(), ["context", "context", "context", "tab", "tab", "tab", "command", "command", "command"]);
+  assert.deepEqual(all.kinds(), [
+    "context",
+    "context",
+    "context",
+    "tab",
+    "tab",
+    "tab",
+    "command",
+    "command",
+    "command",
+  ]);
   assert.equal(all.get("search-sources").hidden, false);
   assert.equal(commands.get("search-sources").hidden, true);
 });
@@ -209,8 +399,15 @@ test("prefixes, Tab, and Backspace switch scopes without losing the query", asyn
 });
 
 test("long tab lists render in batches but every option stays reachable", async () => {
-  const tabs = Array.from({length: 1000}, (_, index) => ({tabId: `t${index}`, title: `Tab ${index}`,
-    url: `https://example.com/${index}`, windowId: WINDOW, contextId: "here", contextName: "Here", parentId: null}));
+  const tabs = Array.from({length: 1000}, (_, index) => ({
+    tabId: `t${index}`,
+    title: `Tab ${index}`,
+    url: `https://example.com/${index}`,
+    windowId: WINDOW,
+    contextId: "here",
+    contextName: "Here",
+    parentId: null,
+  }));
   const h = await palette({scope: "tabs", tabs});
   assert.equal(h.rows().length, 100);
   assert.equal(h.rows()[0].attributes["aria-setsize"], "1000");
@@ -276,8 +473,19 @@ test("the preview outlines a context and a tab's branch", async () => {
 });
 
 test("Copy URL on a placeholder tab copies the original page's URL", async () => {
-  const tabs = [...defaultTabs(), {tabId: "p1", title: "Settings", url: "about:preferences", windowId: 73,
-    contextId: "docs", contextName: "Docs", parentId: "d1", note: ""}];
+  const tabs = [
+    ...defaultTabs(),
+    {
+      tabId: "p1",
+      title: "Settings",
+      url: "about:preferences",
+      windowId: 73,
+      contextId: "docs",
+      contextName: "Docs",
+      parentId: "d1",
+      note: "",
+    },
+  ];
   const h = await palette({scope: "tabs", tabs});
   h.type("settings");
   h.key("ArrowRight");
@@ -292,8 +500,18 @@ test("→ opens a tab's actions, Esc returns with the query, and actions target 
   h.type("docs index");
   assert.equal(h.key("ArrowRight"), true);
   assert.equal(h.run("step.type"), "actions");
-  assert.deepEqual(h.labels(), ["Go to tab", "Move to…", "Copy URL", "Copy as Markdown", "Add note", "Pin tab", "Duplicate tab",
-    "Unload tab", "Close branch", "Close tab"]);
+  assert.deepEqual(h.labels(), [
+    "Go to tab",
+    "Move to…",
+    "Copy URL",
+    "Copy as Markdown",
+    "Add note",
+    "Pin tab",
+    "Duplicate tab",
+    "Unload tab",
+    "Close branch",
+    "Close tab",
+  ]);
   assert.match(h.get("crumb-title").textContent, /Docs index/);
   h.type("pin");
   h.key("Enter");
@@ -397,7 +615,9 @@ test("palette commands use the sidebar selection in order, or the active tab alo
   h.type("trip");
   h.key("Enter");
   await settle();
-  assert.deepEqual(h.sent("tab.move"), [{windowId: WINDOW, contextId: "trip", tabIds: ["second", "first"], includeDescendants: false}]);
+  assert.deepEqual(h.sent("tab.move"), [
+    {windowId: WINDOW, contextId: "trip", tabIds: ["second", "first"], includeDescendants: false},
+  ]);
 
   const toggling = await palette({scope: "commands", selection});
   toggling.type("Select tabs in the sidebar");
@@ -468,7 +688,9 @@ test("Park context parks the current window's context after confirmation", async
   const h = await palette({scope: "commands"});
   const dialog = h.get("park-dialog");
   let shown = 0;
-  dialog.showModal = () => { shown++; };
+  dialog.showModal = () => {
+    shown++;
+  };
   h.type("save close");
   assert.ok(h.labels().includes("Park context"), "the command is found by what it does");
   h.type("park");
@@ -492,16 +714,26 @@ test("Park context parks the current window's context after confirmation", async
 
 test("Park context on an unnamed window asks for a name, and nothing is named until parking is confirmed", async () => {
   let reply = {ok: false, error: "Another context uses this name.", code: "nameInUse", params: []};
-  const h = await palette({scope: "commands", contexts: defaultContexts().slice(1), replies: {"context.park": () => reply}});
+  const h = await palette({
+    scope: "commands",
+    contexts: defaultContexts().slice(1),
+    replies: {"context.park": () => reply},
+  });
   const dialog = h.get("park-dialog");
   let shown = 0;
-  dialog.showModal = () => { shown++; };
+  dialog.showModal = () => {
+    shown++;
+  };
   h.type("park");
   h.key("Enter");
   await settle();
   assert.equal(h.run("step.type"), "rename");
   assert.equal(h.get("crumb-title").textContent, "Park context");
-  for (const [name, problem] of [["", /Enter a name/], ["DOCS", /already in use/], ["x".repeat(81), /80/]]) {
+  for (const [name, problem] of [
+    ["", /Enter a name/],
+    ["DOCS", /already in use/],
+    ["x".repeat(81), /80/],
+  ]) {
     h.type(name);
     h.key("Enter");
     assert.match(h.get("status").textContent, problem);
@@ -563,7 +795,9 @@ test("Move to… offers a new context named by the typed text and moves the tabs
   h.key("d", {altKey: true, code: "KeyD"});
   h.key("Enter");
   await settle();
-  assert.deepEqual(h.sent("tab.move"), [{windowId: 73, newContextName: "Reading list", tabIds: ["d1"], includeDescendants: true}]);
+  assert.deepEqual(h.sent("tab.move"), [
+    {windowId: 73, newContextName: "Reading list", tabIds: ["d1"], includeDescendants: true},
+  ]);
 });
 
 test("notes load and save for the chosen tab, including saved tabs", async () => {
@@ -593,7 +827,9 @@ test("bookmark access is optional and requested only when the footer toggle is u
   assert.deepEqual(h.kinds(), ["bookmark"]);
   h.key("Enter");
   await settle();
-  assert.deepEqual(JSON.parse(JSON.stringify(h.opened)), [{windowId: WINDOW, url: "https://example.com/bookmark", active: true}]);
+  assert.deepEqual(JSON.parse(JSON.stringify(h.opened)), [
+    {windowId: WINDOW, url: "https://example.com/bookmark", active: true},
+  ]);
 
   const denied = await palette({scope: "tabs", allow: false});
   await denied.get("toggle-bookmarks").onclick();
@@ -602,7 +838,9 @@ test("bookmark access is optional and requested only when the footer toggle is u
 });
 
 test("saved and recently closed sources combine, and late closed-tab replies are ignored", async () => {
-  const closedTabs = [{title: "Matching closed tab", url: "https://example.com/closed", sessionId: "session", closedAt: 1}];
+  const closedTabs = [
+    {title: "Matching closed tab", url: "https://example.com/closed", sessionId: "session", closedAt: 1},
+  ];
   const h = await palette({scope: "tabs", closedTabs});
   h.type("flight");
   assert.deepEqual(h.kinds(), []);
@@ -617,13 +855,24 @@ test("saved and recently closed sources combine, and late closed-tab replies are
   assert.deepEqual(h.sent("tab.closed.restore"), [{windowId: WINDOW, sessionId: "session"}]);
 
   let resolve;
-  const late = await palette({scope: "tabs", replies: {"tab.closed.list": () => new Promise(done => { resolve = done; })}});
+  const late = await palette({
+    scope: "tabs",
+    replies: {
+      "tab.closed.list": () =>
+        new Promise(done => {
+          resolve = done;
+        }),
+    },
+  });
   const pending = late.get("toggle-closed").onclick();
   await settle();
   await late.get("toggle-closed").onclick();
   resolve({ok: true, result: closedTabs});
   await pending;
-  assert.deepEqual(late.kinds().filter(kind => kind === "closed"), []);
+  assert.deepEqual(
+    late.kinds().filter(kind => kind === "closed"),
+    [],
+  );
   assert.equal(late.get("toggle-closed").attributes["aria-pressed"], "false");
 });
 
@@ -657,13 +906,22 @@ test("Shift+Delete closes a highlighted tab and keeps the palette open", async (
 
 test("close buttons keep the query and the popup open, and failed closes keep the result", async () => {
   let fail = false;
-  const h = await palette({scope: "tabs", stored: {"searchIncludeSavedContexts.v1": true},
-    replies: {"tab.close": () => fail ? {ok: false, error: "Cannot close this tab"} : {ok: true, result: {closed: 1}}}});
+  const h = await palette({
+    scope: "tabs",
+    stored: {"searchIncludeSavedContexts.v1": true},
+    replies: {
+      "tab.close": () => (fail ? {ok: false, error: "Cannot close this tab"} : {ok: true, result: {closed: 1}}),
+    },
+  });
   h.type("page");
   const button = () => h.rows()[0].children.find(node => node.className === "close-row");
   assert.equal(button().attributes["aria-label"], "Close tab: Home page");
   let stopped = false;
-  button().onclick({stopPropagation: () => { stopped = true; }});
+  button().onclick({
+    stopPropagation: () => {
+      stopped = true;
+    },
+  });
   await settle();
   assert.equal(stopped, true);
   assert.equal(h.state.closed, false);
@@ -685,7 +943,10 @@ test("Shift+Backspace also closes, for Mac keyboards without a Delete key", asyn
   assert.equal(h.key("Backspace", {shiftKey: true}), true);
   await settle();
   assert.equal(h.run("scope"), "tabs", "Shift+Backspace in an empty field does not leave the scope");
-  assert.deepEqual(h.sent("tab.close").map(params => params.tabIds), [["h1"]]);
+  assert.deepEqual(
+    h.sent("tab.close").map(params => params.tabIds),
+    [["h1"]],
+  );
 });
 
 test("tab rows show a second-line URL with match highlighting, while contexts stay single-line", async () => {
@@ -696,16 +957,26 @@ test("tab rows show a second-line URL with match highlighting, while contexts st
   assert.equal(url.textContent, "https://example.com/home");
   tabs.type("docs.example");
   const matchedUrl = tabs.rows()[0].children.find(node => node.className === "row-url");
-  assert.equal(matchedUrl.children.some(node => node.tagName === "MARK" && node.textContent === "docs.example"), true);
+  assert.equal(
+    matchedUrl.children.some(node => node.tagName === "MARK" && node.textContent === "docs.example"),
+    true,
+  );
   const head = tabs.get("preview").children.find(node => node.className === "preview-head");
   const info = head.children.find(node => node.className === "preview-info");
   assert.ok(info);
-  assert.equal(info.children.find(node => node.className === "url"), undefined, "tab preview omits URL already shown in list");
+  assert.equal(
+    info.children.find(node => node.className === "url"),
+    undefined,
+    "tab preview omits URL already shown in list",
+  );
   assert.ok(head.children.find(node => node.className === "actions"));
 
   const contexts = await palette({scope: "contexts"});
   assert.equal(contexts.rows()[0].className, "option");
-  assert.equal(contexts.rows()[0].children.find(node => node.className === "row-url"), undefined);
+  assert.equal(
+    contexts.rows()[0].children.find(node => node.className === "row-url"),
+    undefined,
+  );
 });
 
 test("Copy URL is available in tab actions, bookmarks, recently closed tabs, and top-level commands", async () => {
@@ -742,7 +1013,10 @@ test("Copy URL is available in tab actions, bookmarks, recently closed tabs, and
 
   const command = await palette({
     scope: "commands",
-    selection: [{id: "b", title: "B", url: "https://example.com/b"}, {id: "a", title: "A", url: "https://example.com/a"}],
+    selection: [
+      {id: "b", title: "B", url: "https://example.com/b"},
+      {id: "a", title: "A", url: "https://example.com/a"},
+    ],
   });
   command.type("copy selected tabs urls");
   assert.equal(command.labels()[0], "Copy selected tabs URLs");

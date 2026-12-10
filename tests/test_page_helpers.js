@@ -13,17 +13,28 @@ const DAY = 1440 * MINUTE;
 test("tab ages round down to minutes, hours and days and never go negative", () => {
   const {run} = loadScript("tab-age.js");
   const label = elapsed => run(`ageLabel(0, ${elapsed})`);
-  assert.deepEqual([-5000, 0, 59999, MINUTE, 59 * MINUTE, 60 * MINUTE, DAY - 1, DAY, 9 * DAY + 1].map(label),
-    ["now", "now", "now", "1m", "59m", "1h", "23h", "1d", "9d"]);
+  assert.deepEqual([-5000, 0, 59999, MINUTE, 59 * MINUTE, 60 * MINUTE, DAY - 1, DAY, 9 * DAY + 1].map(label), [
+    "now",
+    "now",
+    "now",
+    "1m",
+    "59m",
+    "1h",
+    "23h",
+    "1d",
+    "9d",
+  ]);
 });
 
 test("age badges classify recent, week-old and older tabs and expose the exact time", () => {
   const created = [];
-  const document = {createElement: tag => {
-    const element = {tagName: tag, dataset: {}};
-    created.push(element);
-    return element;
-  }};
+  const document = {
+    createElement: tag => {
+      const element = {tagName: tag, dataset: {}};
+      created.push(element);
+      return element;
+    },
+  };
   const {run, sandbox} = loadScript("tab-age.js", {document});
   const opened = Date.UTC(2026, 0, 1, 9, 30);
   sandbox.opened = opened;
@@ -38,8 +49,12 @@ test("age badges classify recent, week-old and older tabs and expose the exact t
   assert.deepEqual([badge.textContent, badge.dataset.age], ["3d", "week"]);
   run(`updateAge(badge, opened + ${7 * DAY})`);
   assert.equal(badge.dataset.age, "older");
-  assert.deepEqual(["{openedAt: 1}", "{openedAt: 0}", "{openedAt: null}", "{}", "{openedAt: NaN}"]
-    .map(tab => run(`hasTabAge(${tab})`)), [true, false, false, false, false]);
+  assert.deepEqual(
+    ["{openedAt: 1}", "{openedAt: 0}", "{openedAt: null}", "{}", "{openedAt: NaN}"].map(tab =>
+      run(`hasTabAge(${tab})`),
+    ),
+    [true, false, false, false, false],
+  );
 });
 
 test("analytics day keys use the local calendar and the window spans month and year boundaries", () => {
@@ -76,17 +91,32 @@ test("every tool step type maps to a counted analytics action", () => {
 function preferences({stored = {}, granted = false, allow = true} = {}) {
   const values = {...stored};
   const browser = {
-    storage: {local: {
-      get: async key => ({[key]: structuredClone(values[key])}),
-      set: async update => { Object.assign(values, structuredClone(update)); },
-    }},
-    permissions: {contains: async () => granted, request: async () => { granted ||= allow; return allow; }},
+    storage: {
+      local: {
+        get: async key => ({[key]: structuredClone(values[key])}),
+        set: async update => {
+          Object.assign(values, structuredClone(update));
+        },
+      },
+    },
+    permissions: {
+      contains: async () => granted,
+      request: async () => {
+        granted ||= allow;
+        return allow;
+      },
+    },
   };
   return {values, ...loadScript("search-preferences.js", {browser})};
 }
 
 test("bookmark search is on only when both the preference and the permission are present", async () => {
-  for (const [stored, granted, expected] of [[true, true, true], [true, false, false], [false, true, false], [undefined, true, false]]) {
+  for (const [stored, granted, expected] of [
+    [true, true, true],
+    [true, false, false],
+    [false, true, false],
+    [undefined, true, false],
+  ]) {
     const {run} = preferences({stored: {"searchIncludeBookmarks.v1": stored}, granted});
     assert.equal(await run("SearchPreferences.load()"), expected, `${stored}/${granted}`);
   }
@@ -99,8 +129,14 @@ test("bookmark search is on only when both the preference and the permission are
 
 test("search shortcuts fall back per toggle to defaults and reject duplicate keys", async () => {
   const {run, values} = preferences({stored: {"searchShortcuts.v1": {bookmarks: "", saved: 7, closed: "Alt+X"}}});
-  assert.deepEqual({...await run("SearchShortcuts.load()")}, {bookmarks: "", saved: "Control+Shift+1", closed: "Alt+X"});
-  await assert.rejects(run('SearchShortcuts.save({bookmarks: "Alt+X", saved: "", closed: "Alt+X"})'), /different shortcut/);
+  assert.deepEqual(
+    {...(await run("SearchShortcuts.load()"))},
+    {bookmarks: "", saved: "Control+Shift+1", closed: "Alt+X"},
+  );
+  await assert.rejects(
+    run('SearchShortcuts.save({bookmarks: "Alt+X", saved: "", closed: "Alt+X"})'),
+    /different shortcut/,
+  );
   await run('SearchShortcuts.save({bookmarks: "", saved: "", closed: "Alt+X"})');
   assert.deepEqual(values["searchShortcuts.v1"], {bookmarks: "", saved: "", closed: "Alt+X"});
   assert.equal(run('SearchShortcuts.label("Control+Shift+1")'), "Ctrl+Shift+1");
@@ -109,14 +145,23 @@ test("search shortcuts fall back per toggle to defaults and reject duplicate key
 
 test("shortcut capture needs a modifier, ignores composition and AltGr, and uses the physical digit", () => {
   const {sandbox, run} = preferences();
-  const capture = event => { sandbox.event = event; return run("SearchShortcuts.fromEvent(event)"); };
+  const capture = event => {
+    sandbox.event = event;
+    return run("SearchShortcuts.fromEvent(event)");
+  };
   assert.equal(capture({key: "b", ctrlKey: true}), "Control+B");
   assert.equal(capture({key: "!", code: "Digit1", ctrlKey: true, shiftKey: true}), "Control+Shift+1");
   assert.equal(capture({key: "ß", code: "KeyS", altKey: true}), "Alt+S");
-  assert.equal(capture({key: "k", ctrlKey: true, altKey: true, shiftKey: true, metaKey: true}), "Control+Alt+Shift+Meta+K");
+  assert.equal(
+    capture({key: "k", ctrlKey: true, altKey: true, shiftKey: true, metaKey: true}),
+    "Control+Alt+Shift+Meta+K",
+  );
   assert.equal(capture({key: "b"}), null);
   assert.equal(capture({key: "b", ctrlKey: true, isComposing: true}), null);
-  assert.equal(capture({key: "@", code: "KeyQ", ctrlKey: true, altKey: true, getModifierState: m => m === "AltGraph"}), null);
+  assert.equal(
+    capture({key: "@", code: "KeyQ", ctrlKey: true, altKey: true, getModifierState: m => m === "AltGraph"}),
+    null,
+  );
   assert.equal(capture({key: "Control", code: "ControlLeft", ctrlKey: true}), null);
   assert.equal(capture({key: "ArrowUp", code: "ArrowUp", metaKey: true}), null);
 });
@@ -126,14 +171,18 @@ function eventsPage() {
   return loadScript("events.js", {
     document: {getElementById: element, createElement: element},
     browser: {runtime: {sendMessage: async () => ({ok: true, result: []})}, storage: {onChanged: {addListener() {}}}},
-    setTimeout: () => 0, clearTimeout: () => {},
+    setTimeout: () => 0,
+    clearTimeout: () => {},
   });
 }
 
 test("event log summaries describe single, uniform and mixed batches", async () => {
   const {sandbox, run} = eventsPage();
   await settle();
-  const describe = entry => { sandbox.entry = entry; return run("eventDescription(entry)"); };
+  const describe = entry => {
+    sandbox.entry = entry;
+    return run("eventDescription(entry)");
+  };
   const move = {type: "move", context: "A", destination: "B", tabs: 1};
   const close = {type: "close", context: "A", tabs: 4};
   const reparent = {type: "reparent", context: "A"};
@@ -148,7 +197,10 @@ test("event log summaries describe single, uniform and mixed batches", async () 
 test("event log names how each batch was approved", async () => {
   const {sandbox, run} = eventsPage();
   await settle();
-  const approval = entry => { sandbox.entry = entry; return run("eventApproval(entry)"); };
+  const approval = entry => {
+    sandbox.entry = entry;
+    return run("eventApproval(entry)");
+  };
   assert.match(approval({approvalMode: "window", approvalScope: "all-clients"}), /all local clients/);
   assert.match(approval({approvalMode: "window"}), /an authorized client/);
   assert.match(approval({approvalMode: "unrestricted"}), /prompts disabled/);
@@ -158,13 +210,24 @@ test("event log names how each batch was approved", async () => {
 
 test("Markdown links escape title syntax and URL characters that would break the link", async () => {
   let clipboard;
-  const {sandbox, run} = loadScript("tab-links.js", {navigator: {clipboard: {writeText: async text => { clipboard = text; }}}});
+  const {sandbox, run} = loadScript("tab-links.js", {
+    navigator: {
+      clipboard: {
+        writeText: async text => {
+          clipboard = text;
+        },
+      },
+    },
+  });
   sandbox.tabs = [
     {title: "A [tricky]\n *title* <tag>", url: "https://example.com/a b<c>\\d\n"},
     {title: "No URL", url: ""},
     {title: "Plain", url: "https://example.com/plain"},
   ];
-  assert.equal(run("markdownLink(tabs[0])"), "[A \\[tricky\\] \\*title\\* \\<tag\\>](<https://example.com/a%20b%3Cc%3E%5Cd>)");
+  assert.equal(
+    run("markdownLink(tabs[0])"),
+    "[A \\[tricky\\] \\*title\\* \\<tag\\>](<https://example.com/a%20b%3Cc%3E%5Cd>)",
+  );
   assert.equal(await run("writeTabLinks(tabs.slice(1), false)"), 1, "tabs without a URL are skipped");
   assert.equal(clipboard, "https://example.com/plain");
   assert.equal(await run("writeTabLinks(tabs, true)"), 2);
@@ -175,14 +238,21 @@ test("the placeholder page shows the saved page and copies its original URL", as
   const elements = {};
   const document = {
     title: "",
-    getElementById: id => elements[id] ??= {textContent: "", addEventListener() {}},
+    getElementById: id => (elements[id] ??= {textContent: "", addEventListener() {}}),
   };
   const copied = [];
   const url = "file:///Users/me/notes & plans #1.pdf";
   const {run} = loadScript("placeholder.js", {
-    document, URLSearchParams,
+    document,
+    URLSearchParams,
     location: {hash: "#" + new URLSearchParams({url, title: "Notes"})},
-    navigator: {clipboard: {writeText: async text => { copied.push(text); }}},
+    navigator: {
+      clipboard: {
+        writeText: async text => {
+          copied.push(text);
+        },
+      },
+    },
   });
   assert.equal(document.title, "Notes");
   assert.equal(elements["placeholder-title"].textContent, "Notes");

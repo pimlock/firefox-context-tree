@@ -67,7 +67,9 @@ function latestReleased(tags, {except} = {}) {
 function checkNewer(version, tags, options) {
   const latest = latestReleased(tags, options);
   if (latest !== null && compareVersions(version, latest) <= 0) {
-    throw new Error(`Version ${version} must be newer than the last release ${latest}. AMO refuses to sign a version twice.`);
+    throw new Error(
+      `Version ${version} must be newer than the last release ${latest}. AMO refuses to sign a version twice.`,
+    );
   }
 }
 
@@ -75,7 +77,7 @@ function checkNewer(version, tags, options) {
 function setManifestVersion(text, version) {
   parseVersion(version);
   const pattern = /^( {2}"version": )"[^"]*"/m;
-  if (!pattern.test(text)) throw new Error("manifest.json has no top-level \"version\" field.");
+  if (!pattern.test(text)) throw new Error('manifest.json has no top-level "version" field.');
   const updated = text.replace(pattern, `$1"${version}"`);
   if (JSON.parse(updated).version !== version) throw new Error("Could not update the manifest version.");
   return updated;
@@ -155,11 +157,15 @@ function nextVersion(current, bump) {
 function commitsSince(tag) {
   const range = tag ? [`${tag}..HEAD`] : ["HEAD"];
   const log = execFileSync("git", ["log", "--format=%B%x00", ...range], {cwd: ROOT, encoding: "utf8"});
-  return log.split("\0").map(message => message.trim()).filter(Boolean);
+  return log
+    .split("\0")
+    .map(message => message.trim())
+    .filter(Boolean);
 }
 
 function resolveNext(bump) {
-  if (bump !== "auto" && !BUMPS.includes(bump)) throw new Error(`Unknown bump "${bump}". Use auto, ${BUMPS.join(", ")}.`);
+  if (bump !== "auto" && !BUMPS.includes(bump))
+    throw new Error(`Unknown bump "${bump}". Use auto, ${BUMPS.join(", ")}.`);
   const latest = latestReleased(gitTags());
   const commits = commitsSince(latest === null ? null : `v${latest}`);
   if (latest !== null && commits.length === 0) throw new Error(`No commits since v${latest}.`);
@@ -199,7 +205,11 @@ function main([command, ...args]) {
       return;
     }
     case "unreleased-tags": {
-      const lines = value => (value ?? "").split("\n").map(line => line.trim()).filter(Boolean);
+      const lines = value =>
+        (value ?? "")
+          .split("\n")
+          .map(line => line.trim())
+          .filter(Boolean);
       for (const tag of unreleasedTags(lines(process.env.TAGS), lines(process.env.RELEASED))) console.log(tag);
       return;
     }

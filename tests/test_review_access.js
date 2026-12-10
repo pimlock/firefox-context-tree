@@ -12,9 +12,12 @@ const digest = createHash("sha256").update(token).digest("hex");
 const otherDigest = "d".repeat(64);
 
 function setup({tabs, grant} = {}) {
-  const firefox = createFirefox({clock: createClock(Date.UTC(2026, 4, 1)),
+  const firefox = createFirefox({
+    clock: createClock(Date.UTC(2026, 4, 1)),
     contexts: {work: {id: "work", name: "Work", tabs: tabs ?? [tab("w", null, {active: true})]}},
-    live: ["work"], storage: grant ? {"reviewAccess.v1": {grant: {digest, contextIds: ["work"], ...grant}}} : {}});
+    live: ["work"],
+    storage: grant ? {"reviewAccess.v1": {grant: {digest, contextIds: ["work"], ...grant}}} : {},
+  });
   const h = {firefox, ...loadBackground(firefox)};
   h.settings = async message => {
     h.sandbox.message = message;
@@ -45,12 +48,25 @@ test("only the pending digest can be approved and only for saved contexts", asyn
   }
   await h.socket("review.pair", {digest});
   assert.equal((await h.settings({reviewSettings: "approve", digest: otherDigest, contextIds: ["work"]})).ok, false);
-  assert.match((await h.settings({reviewSettings: "approve", digest, contextIds: ["nope"]})).error, /at least one saved context/);
-  assert.match((await h.settings({reviewSettings: "approve", digest, contextIds: ["work"], allContexts: "yes"})).error,
-    /Invalid context scope/);
+  assert.match(
+    (await h.settings({reviewSettings: "approve", digest, contextIds: ["nope"]})).error,
+    /at least one saved context/,
+  );
+  assert.match(
+    (await h.settings({reviewSettings: "approve", digest, contextIds: ["work"], allContexts: "yes"})).error,
+    /Invalid context scope/,
+  );
   assert.equal((await h.settings({reviewSettings: "approve", digest, contextIds: ["work", "work"]})).ok, true);
-  assert.deepEqual(h.firefox.storage["reviewAccess.v1"], {grant: {digest, contextIds: ["work"], allContexts: false,
-    includeTags: false, includeNotes: false, includeSaved: false}});
+  assert.deepEqual(h.firefox.storage["reviewAccess.v1"], {
+    grant: {
+      digest,
+      contextIds: ["work"],
+      allContexts: false,
+      includeTags: false,
+      includeNotes: false,
+      includeSaved: false,
+    },
+  });
   assert.equal((await h.socket("review.tabs", {token})).ok, true);
   assert.equal((await h.socket("review.tabs", {token: "e".repeat(64)})).ok, false);
 });
@@ -68,17 +84,23 @@ test("cancelling a pairing keeps an existing grant and revoking removes it", asy
 });
 
 test("review output strips credentials, queries and fragments and skips non-web pages", async () => {
-  const h = setup({grant: {}, tabs: [
-    tab("root", null, {active: true, url: "https://user:pw@example.com/secret"}),
-    tab("page", "root", {url: "https://example.com/path?q=private#frag"}),
-    tab("ext", "page", {url: "moz-extension://abc/page.html"}),
-    tab("leaf", "ext", {url: "http://example.org/leaf"}),
-  ]});
+  const h = setup({
+    grant: {},
+    tabs: [
+      tab("root", null, {active: true, url: "https://user:pw@example.com/secret"}),
+      tab("page", "root", {url: "https://example.com/path?q=private#frag"}),
+      tab("ext", "page", {url: "moz-extension://abc/page.html"}),
+      tab("leaf", "ext", {url: "http://example.org/leaf"}),
+    ],
+  });
   const [context] = (await h.socket("review.tabs", {token})).result;
-  assert.deepEqual(context.tabs.map(t => [t.id, t.parentId, t.url]), [
-    ["page", null, "https://example.com/path"],
-    ["leaf", "page", "http://example.org/leaf"],
-  ]);
+  assert.deepEqual(
+    context.tabs.map(t => [t.id, t.parentId, t.url]),
+    [
+      ["page", null, "https://example.com/path"],
+      ["leaf", "page", "http://example.org/leaf"],
+    ],
+  );
   assert.equal("note" in context.tabs[0], false);
   assert.equal("workIssues" in context.tabs[0], false);
 });
@@ -86,7 +108,11 @@ test("review output strips credentials, queries and fragments and skips non-web 
 test("tag-only grants expose issue numbers parsed from whole note lines, never note text", async () => {
   const note = "work#12\n  WORK#7 \nsee work#99 inline\nwork#0\nwork#12";
   const h = setup({grant: {includeTags: true}, tabs: [tab("w", null, {active: true, note})]});
-  const [{tabs: [item]}] = (await h.socket("review.tabs", {token})).result;
+  const [
+    {
+      tabs: [item],
+    },
+  ] = (await h.socket("review.tabs", {token})).result;
   assert.deepEqual(item.workIssues, [12, 7]);
   assert.equal(item.note, undefined);
 });
@@ -101,33 +127,52 @@ test("the socket rejects internal API methods and other protocol versions", asyn
 });
 
 test("review.focus activates an included web tab and nothing outside the grant", async () => {
-  const h = setup({grant: {}, tabs: [
-    tab("w", null, {active: true}),
-    tab("other", null, {url: "https://example.com/other"}),
-    tab("ext", null, {url: "moz-extension://abc/page.html"}),
-  ]});
+  const h = setup({
+    grant: {},
+    tabs: [
+      tab("w", null, {active: true}),
+      tab("other", null, {url: "https://example.com/other"}),
+      tab("ext", null, {url: "moz-extension://abc/page.html"}),
+    ],
+  });
   const focus = fields => h.socket("review.focus", {token, contextId: "work", ...fields});
   assert.equal((await focus({tabId: "other"})).ok, true);
   const tabs = await h.firefox.browser.tabs.query({active: true});
   assert.equal(tabs[0].url, "https://example.com/other");
-  assert.match((await focus({tabId: "ext"})).error, /no longer open/, "non-web tabs are not visible to read-only clients");
+  assert.match(
+    (await focus({tabId: "ext"})).error,
+    /no longer open/,
+    "non-web tabs are not visible to read-only clients",
+  );
   assert.match((await focus({tabId: "missing"})).error, /no longer open/);
   assert.match((await h.socket("review.focus", {token, contextId: "home", tabId: "w"})).error, /not approved/);
-  assert.match((await h.socket("review.focus", {token: "e".repeat(64), contextId: "work", tabId: "w"})).error,
-    /not approved/);
+  assert.match(
+    (await h.socket("review.focus", {token: "e".repeat(64), contextId: "work", tabId: "w"})).error,
+    /not approved/,
+  );
 });
 
 // "open" has a window; "prs" and "secret" are parked.
 function setupSaved(grant, prTabs) {
-  const firefox = createFirefox({clock: createClock(Date.UTC(2026, 4, 1)), contexts: {
-    open: {id: "open", name: "Open work", tabs: [tab("o", null, {active: true})]},
-    prs: {id: "prs", name: "PR reviews", savedAt: "2026-04-01T00:00:00.000Z", tabs: prTabs ?? [
-      tab("list", null, {active: true, url: "https://github.example/acme/app/pulls?q=is%3Apr"}),
-      tab("pr-1", "list", {url: "https://github.example/acme/app/pull/1#discussion", note: "work#1\nmerged"}),
-      tab("pr-2", "pr-1", {url: "https://github.example/acme/app/pull/2"}),
-    ]},
-    secret: {id: "secret", name: "Secret", tabs: [tab("s", null, {url: "https://secret.example/"})]},
-  }, live: ["open"], storage: {"reviewAccess.v1": {grant: {digest, ...grant}}}});
+  const firefox = createFirefox({
+    clock: createClock(Date.UTC(2026, 4, 1)),
+    contexts: {
+      open: {id: "open", name: "Open work", tabs: [tab("o", null, {active: true})]},
+      prs: {
+        id: "prs",
+        name: "PR reviews",
+        savedAt: "2026-04-01T00:00:00.000Z",
+        tabs: prTabs ?? [
+          tab("list", null, {active: true, url: "https://github.example/acme/app/pulls?q=is%3Apr"}),
+          tab("pr-1", "list", {url: "https://github.example/acme/app/pull/1#discussion", note: "work#1\nmerged"}),
+          tab("pr-2", "pr-1", {url: "https://github.example/acme/app/pull/2"}),
+        ],
+      },
+      secret: {id: "secret", name: "Secret", tabs: [tab("s", null, {url: "https://secret.example/"})]},
+    },
+    live: ["open"],
+    storage: {"reviewAccess.v1": {grant: {digest, ...grant}}},
+  });
   const h = {firefox, ...loadBackground(firefox)};
   h.settings = async message => {
     h.sandbox.message = message;
@@ -151,11 +196,16 @@ test("a client finds closed PRs in a parked context and closes only those, leavi
   const storedBefore = structuredClone(h.firefox.storage);
   const [context, ...others] = await h.review();
   assert.deepEqual(others, []);
-  assert.deepEqual(context, {id: "prs", name: "PR reviews", state: "parked", tabs: [
-    {id: "list", parentId: null, title: "list", url: "https://github.example/acme/app/pulls"},
-    {id: "pr-1", parentId: "list", title: "pr-1", url: "https://github.example/acme/app/pull/1"},
-    {id: "pr-2", parentId: "pr-1", title: "pr-2", url: "https://github.example/acme/app/pull/2"},
-  ]});
+  assert.deepEqual(context, {
+    id: "prs",
+    name: "PR reviews",
+    state: "parked",
+    tabs: [
+      {id: "list", parentId: null, title: "list", url: "https://github.example/acme/app/pulls"},
+      {id: "pr-1", parentId: "list", title: "pr-1", url: "https://github.example/acme/app/pull/1"},
+      {id: "pr-2", parentId: "pr-1", title: "pr-2", url: "https://github.example/acme/app/pull/2"},
+    ],
+  });
   assert.deepEqual(structuredClone(h.firefox.storage), storedBefore, "reading changes nothing");
 
   const closed = context.tabs.filter(item => item.url.endsWith("/pull/1")).map(item => item.id);
@@ -169,7 +219,13 @@ test("a client finds closed PRs in a parked context and closes only those, leavi
 
   const [after] = await h.review();
   assert.equal(after.state, "parked");
-  assert.deepEqual(after.tabs.map(item => [item.id, item.parentId]), [["list", null], ["pr-2", "list"]]);
+  assert.deepEqual(
+    after.tabs.map(item => [item.id, item.parentId]),
+    [
+      ["list", null],
+      ["pr-2", "list"],
+    ],
+  );
   assert.deepEqual([...h.firefox.windows.keys()], windowsBefore, "no window was opened or closed");
 });
 
@@ -185,7 +241,12 @@ test("a batch against a parked context is refused once its saved tabs change", a
 
 test("grants without the saved-context opt-in never expose parked contexts", async () => {
   const grants = {
-    "stored before the option existed": {contextIds: ["open", "prs"], allContexts: true, includeTags: true, includeNotes: true},
+    "stored before the option existed": {
+      contextIds: ["open", "prs"],
+      allContexts: true,
+      includeTags: true,
+      includeNotes: true,
+    },
     "opted out": {contextIds: ["open", "prs"], allContexts: true, includeNotes: true, includeSaved: false},
     "selected contexts only": {contextIds: ["open", "prs"]},
     "not a boolean": {contextIds: ["open", "prs"], allContexts: true, includeSaved: "true"},
@@ -193,12 +254,20 @@ test("grants without the saved-context opt-in never expose parked contexts", asy
   for (const [name, grant] of Object.entries(grants)) {
     const h = setupSaved(grant);
     const result = await h.review();
-    assert.deepEqual(result.map(({id, state}) => [id, state]), [["open", "open"]], name);
+    assert.deepEqual(
+      result.map(({id, state}) => [id, state]),
+      [["open", "open"]],
+      name,
+    );
     assert.doesNotMatch(JSON.stringify(result), /PR reviews|github\.example|secret/i, name);
   }
   const h = setupSaved({contextIds: ["open", "prs"], allContexts: true});
   await h.socket("review.tabs", {token, includeSaved: true});
-  assert.deepEqual((await h.review()).map(({id}) => id), ["open"], "a request cannot widen the grant");
+  assert.deepEqual(
+    (await h.review()).map(({id}) => id),
+    ["open"],
+    "a request cannot widen the grant",
+  );
   assert.equal((await h.settings({reviewSettings: "status"})).result.grant.includeSaved, false);
 });
 
@@ -211,19 +280,34 @@ test("the opt-in follows context selection, and saving without it withdraws it",
 
   assert.equal((await update({includeSaved: true})).ok, true);
   assert.equal((await h.settings({reviewSettings: "status"})).result.grant.includeSaved, true);
-  assert.deepEqual((await h.review()).map(({id}) => id), ["prs"], "unselected parked contexts stay hidden");
+  assert.deepEqual(
+    (await h.review()).map(({id}) => id),
+    ["prs"],
+    "unselected parked contexts stay hidden",
+  );
   await update({includeSaved: true, allContexts: true});
-  assert.deepEqual((await h.review()).map(({id, state}) => [id, state]),
-    [["open", "open"], ["prs", "parked"], ["secret", "parked"]], "an open context is listed once, from its window");
+  assert.deepEqual(
+    (await h.review()).map(({id, state}) => [id, state]),
+    [
+      ["open", "open"],
+      ["prs", "parked"],
+      ["secret", "parked"],
+    ],
+    "an open context is listed once, from its window",
+  );
   await update({allContexts: true});
-  assert.deepEqual((await h.review()).map(({id}) => id), ["open"]);
+  assert.deepEqual(
+    (await h.review()).map(({id}) => id),
+    ["open"],
+  );
 
   await h.settings({reviewSettings: "revoke"});
   assert.match((await h.socket("review.tabs", {token})).error, /not approved/);
 });
 
 test("parked tabs follow the note and work-tag permissions", async () => {
-  const read = async grant => (await setupSaved({contextIds: ["prs"], includeSaved: true, ...grant}).review())[0].tabs[1];
+  const read = async grant =>
+    (await setupSaved({contextIds: ["prs"], includeSaved: true, ...grant}).review())[0].tabs[1];
   const plain = await read({});
   assert.equal("note" in plain || "workIssues" in plain, false);
   const tagged = await read({includeTags: true});
@@ -245,27 +329,50 @@ test("parked tabs get the same URL, title, and web-only rules as open tabs", asy
   const [parked] = await setupSaved({contextIds: ["prs"], includeSaved: true}, tabs).review();
   const [open] = (await setup({grant: {}, tabs}).socket("review.tabs", {token})).result;
   assert.deepEqual(parked.tabs, open.tabs);
-  assert.deepEqual(parked.tabs.map(({id, parentId, title, url}) => [id, parentId, title, url]), [
-    ["page", null, "https://example.com/path", "https://example.com/path"],
-    ["leaf", "page", "leaf", "http://example.org/leaf"],
-  ]);
+  assert.deepEqual(
+    parked.tabs.map(({id, parentId, title, url}) => [id, parentId, title, url]),
+    [
+      ["page", null, "https://example.com/path", "https://example.com/path"],
+      ["leaf", "page", "leaf", "http://example.org/leaf"],
+    ],
+  );
 });
 
 test("imported tabs without notes or with unusable addresses do not break the review", async () => {
   const h = setupSaved({contextIds: ["prs"], includeSaved: true, includeNotes: true});
-  const row = (id, fields) => ({id, parentId: null, title: "", url: "https://example.com/", active: false, pinned: false,
-    folded: false, containerId: null, ...fields});
-  const imported = await h.request("context.import", {name: "Imported", tabs: [
-    row("untitled", {active: true, url: "https://example.com/doc?token=hidden"}),
-    row("labelled", {title: "Page title", label: "My label"}),
-    row("broken", {url: "https://"}),
-  ]});
-  await h.settings({reviewSettings: "update", contextIds: [imported.result.id], includeSaved: true, includeNotes: true});
+  const row = (id, fields) => ({
+    id,
+    parentId: null,
+    title: "",
+    url: "https://example.com/",
+    active: false,
+    pinned: false,
+    folded: false,
+    containerId: null,
+    ...fields,
+  });
+  const imported = await h.request("context.import", {
+    name: "Imported",
+    tabs: [
+      row("untitled", {active: true, url: "https://example.com/doc?token=hidden"}),
+      row("labelled", {title: "Page title", label: "My label"}),
+      row("broken", {url: "https://"}),
+    ],
+  });
+  await h.settings({
+    reviewSettings: "update",
+    contextIds: [imported.result.id],
+    includeSaved: true,
+    includeNotes: true,
+  });
   const [context] = await h.review();
-  assert.deepEqual(context.tabs.map(({title, url, note, workIssues}) => [title, url, note, workIssues]), [
-    ["https://example.com/doc", "https://example.com/doc", "", []],
-    ["My label", "https://example.com/", "", []],
-  ]);
+  assert.deepEqual(
+    context.tabs.map(({title, url, note, workIssues}) => [title, url, note, workIssues]),
+    [
+      ["https://example.com/doc", "https://example.com/doc", "", []],
+      ["My label", "https://example.com/", "", []],
+    ],
+  );
 });
 
 test("review.focus does not open a parked context", async () => {

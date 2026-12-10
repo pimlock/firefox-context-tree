@@ -115,7 +115,11 @@ test("menus flip above the pointer, clamp to the viewport, and scroll when too t
   assert.deepEqual(TreeNav.menuPosition({...viewport, x: 20, y: 50}), {left: 20, top: 50, maxHeight: null});
   assert.deepEqual(TreeNav.menuPosition({...viewport, x: 250, y: 350}), {left: 147, top: 150, maxHeight: null});
   // Keyboard menus open below the row and flip above its top edge.
-  assert.deepEqual(TreeNav.menuPosition({...viewport, x: 24, y: 330, flipTop: 302}), {left: 24, top: 102, maxHeight: null});
+  assert.deepEqual(TreeNav.menuPosition({...viewport, x: 24, y: 330, flipTop: 302}), {
+    left: 24,
+    top: 102,
+    maxHeight: null,
+  });
   // Neither side fits: pin to the bottom edge.
   assert.deepEqual(TreeNav.menuPosition({...viewport, x: 0, y: 150, height: 300}), {left: 3, top: 97, maxHeight: null});
   assert.deepEqual(TreeNav.menuPosition({...viewport, x: 10, y: 10, height: 600}), {left: 10, top: 3, maxHeight: 394});

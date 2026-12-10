@@ -49,8 +49,21 @@ export default async function parkContext(ctx) {
   await ctx.openTab(ctx.pageUrl("Alpha page"));
   await ctx.openTab(ctx.pageUrl("Beta page"));
   let palette = await openPalette();
-  await ctx.call(palette, "context.import", {name: "Docs", tabs: [{id: "1", parentId: null, title: "Docs home",
-    url: ctx.pageUrl("Docs home"), active: true, pinned: false, folded: false, containerId: null}]});
+  await ctx.call(palette, "context.import", {
+    name: "Docs",
+    tabs: [
+      {
+        id: "1",
+        parentId: null,
+        title: "Docs home",
+        url: ctx.pageUrl("Docs home"),
+        active: true,
+        pinned: false,
+        folded: false,
+        containerId: null,
+      },
+    ],
+  });
   palette = await openPalette();
   const firstWindow = await currentWindow(palette);
   const parkLabel = await highlightParkCommand(palette);
@@ -75,8 +88,11 @@ export default async function parkContext(ctx) {
   assert.match(await ctx.focused(palette), /^input#search/);
 
   await replaceQuery(palette, LONG_NAME);
-  await palette.$eval("#search", input => input.dispatchEvent(new KeyboardEvent("keydown",
-    {key: "Enter", isComposing: true, bubbles: true, cancelable: true})));
+  await palette.$eval("#search", input =>
+    input.dispatchEvent(
+      new KeyboardEvent("keydown", {key: "Enter", isComposing: true, bubbles: true, cancelable: true}),
+    ),
+  );
   assert.equal(await dialogOpen(palette), false, "Enter that ends an IME composition does nothing");
   await palette.keyboard.press("Enter");
   await ctx.settle();
@@ -95,7 +111,11 @@ export default async function parkContext(ctx) {
   await ctx.settle();
   assert.equal(await palette.$eval("#search", input => input.value), parkLabel, "Esc returns to the command");
   assert.match(await ctx.focused(palette), /^input#search/);
-  assert.deepEqual((await list(palette)).map(context => context.name), ["Docs"], "cancelling names nothing");
+  assert.deepEqual(
+    (await list(palette)).map(context => context.name),
+    ["Docs"],
+    "cancelling names nothing",
+  );
   assert.deepEqual(await windowIds(palette), [firstWindow], "cancelling parks nothing");
 
   await palette.keyboard.press("Enter");
@@ -116,7 +136,8 @@ export default async function parkContext(ctx) {
   const errands = await named(palette, "Errands");
   assert.equal(errands.windowId, null);
   const titles = (await ctx.call(palette, "palette.tabs", {windowId: secondWindow, all: true}))
-    .filter(tab => tab.contextId === errands.id).map(tab => tab.title);
+    .filter(tab => tab.contextId === errands.id)
+    .map(tab => tab.title);
   ctx.log("parked tabs", titles);
   assert.ok(titles.includes("Alpha page") && titles.includes("Beta page"));
 
@@ -142,7 +163,8 @@ export default async function parkContext(ctx) {
   await ctx.settle();
   const switchLabel = await message(palette, "paletteParkAndSwitch");
   const switchButton = await palette.$$eval("#preview .actions button", buttons =>
-    buttons.map(button => ({text: button.innerText, title: button.title})));
+    buttons.map(button => ({text: button.innerText, title: button.title})),
+  );
   ctx.log("saved context buttons", switchButton);
   const parkAndSwitch = switchButton.find(button => button.text.includes(switchLabel));
   assert.equal(parkAndSwitch?.title, await message(palette, "paletteParkAndSwitchDetail", ["Work"]));
@@ -163,7 +185,10 @@ export default async function parkContext(ctx) {
   ctx.log("sidebar button", button);
   assert.deepEqual(button, {name: parkLabel, title: await message(sidebar, "parkContextTooltip")});
   await ctx.shot(sidebar, "sidebar");
-  const spare = await sidebar.evaluate(async url => (await browser.windows.create({url, focused: false})).id, ctx.pageUrl("Spare"));
+  const spare = await sidebar.evaluate(
+    async url => (await browser.windows.create({url, focused: false})).id,
+    ctx.pageUrl("Spare"),
+  );
   await ctx.settle(800);
   await ctx.refocus(sidebar);
 
@@ -180,7 +205,9 @@ export default async function parkContext(ctx) {
   await ctx.settle(800);
   assert.deepEqual(await sidebar.evaluate(() => window.questions), [await message(sidebar, "sidebarParkConfirm")]);
   assert.notEqual((await named(sidebar, "Errands")).windowId, null, "cancelling parks nothing");
-  await sidebar.evaluate(() => { window.answer = true; });
+  await sidebar.evaluate(() => {
+    window.answer = true;
+  });
   await sidebar.click("#park").catch(() => {});
   await ctx.settle(1500);
 

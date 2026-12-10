@@ -2,8 +2,13 @@ import {createServer} from "node:http";
 
 // Sidebar → tab menu → Move to…: filter destinations by typing, keyboard only, then move.
 const LONG_NAME = "Long running research notes about distributed systems and consensus protocols";
-const DESTINATIONS = ["Project Alpha", "Trip planning", "Alpha research", LONG_NAME,
-  ...["Budget", "Garden", "Hiring", "Kitchen remodel", "Music", "Taxes"].map(name => `Errands ${name}`)];
+const DESTINATIONS = [
+  "Project Alpha",
+  "Trip planning",
+  "Alpha research",
+  LONG_NAME,
+  ...["Budget", "Garden", "Hiring", "Kitchen remodel", "Music", "Taxes"].map(name => `Errands ${name}`),
+];
 // A short name, then the longest allowed (80 characters) with and without spaces.
 const LONGEST_NAME = "Quarterly planning and research notes for the autumn release 2026 second draft x";
 const NEW_NAMES = ["Fresh", LONGEST_NAME, LONGEST_NAME.replaceAll(" ", "_")];
@@ -28,15 +33,32 @@ export default async function sidebarMoveSearch(ctx) {
     let sidebar = await ctx.openExtensionPage("sidebar.html", {width: 360, height: 700});
     await sidebar.waitForSelector("#tree [role=treeitem]");
     for (const name of DESTINATIONS) {
-      await ctx.call(sidebar, "context.import", {name, tabs: [{id: "1", parentId: null, title: `${name} home`,
-        url: `${origin}/${encodeURIComponent(name)}`, active: true, pinned: false, folded: false, containerId: null}]});
+      await ctx.call(sidebar, "context.import", {
+        name,
+        tabs: [
+          {
+            id: "1",
+            parentId: null,
+            title: `${name} home`,
+            url: `${origin}/${encodeURIComponent(name)}`,
+            active: true,
+            pinned: false,
+            folded: false,
+            containerId: null,
+          },
+        ],
+      });
     }
     await ctx.settle(500);
 
     const focused = () => sidebar.evaluate(() => document.activeElement?.outerHTML.slice(0, 160) ?? "");
-    const options = () => sidebar.$$eval("#move-context [role=option] .move-name", nodes => nodes.map(node => node.textContent));
-    const highlighted = () => sidebar.$eval("#move-context", list =>
-      list.querySelector("[aria-selected=true] .move-name")?.textContent ?? null);
+    const options = () =>
+      sidebar.$$eval("#move-context [role=option] .move-name", nodes => nodes.map(node => node.textContent));
+    const highlighted = () =>
+      sidebar.$eval(
+        "#move-context",
+        list => list.querySelector("[aria-selected=true] .move-name")?.textContent ?? null,
+      );
     const dialogOpen = () => sidebar.$eval("#move-dialog", dialog => dialog.open);
     const descendants = () => sidebar.$eval("#move-children", box => box.checked);
     const count = async name => (await ctx.call(sidebar, "context.list")).find(context => context.name === name)?.tabs;
@@ -48,23 +70,40 @@ export default async function sidebarMoveSearch(ctx) {
       await ctx.settle(100);
     }
     // Compares where the last row's text is painted with the boxes that clip it.
-    const newContextRow = name => sidebar.$eval("#move-context [role=option]:last-child", (option, text) => {
-      const label = option.querySelector(".move-name");
-      const meta = option.querySelector(".move-meta");
-      const inside = (inner, outer) => inner.left >= outer.left - 1 && inner.right <= outer.right + 1
-        && inner.top >= outer.top - 1 && inner.bottom <= outer.bottom + 1;
-      const visible = (node, start, end) => {
-        const range = document.createRange();
-        range.setStart(node.firstChild, start);
-        range.setEnd(node.firstChild, end);
-        const rects = [...range.getClientRects()];
-        return rects.length > 0 && rects.every(rect => rect.width > 0
-          && [node, option, option.parentElement].every(box => inside(rect, box.getBoundingClientRect())));
-      };
-      const start = label.textContent.indexOf(text);
-      return {label: label.textContent, nameVisible: start >= 0 && visible(label, start, start + text.length),
-        detailVisible: visible(meta, 0, meta.textContent.length)};
-    }, name);
+    const newContextRow = name =>
+      sidebar.$eval(
+        "#move-context [role=option]:last-child",
+        (option, text) => {
+          const label = option.querySelector(".move-name");
+          const meta = option.querySelector(".move-meta");
+          const inside = (inner, outer) =>
+            inner.left >= outer.left - 1 &&
+            inner.right <= outer.right + 1 &&
+            inner.top >= outer.top - 1 &&
+            inner.bottom <= outer.bottom + 1;
+          const visible = (node, start, end) => {
+            const range = document.createRange();
+            range.setStart(node.firstChild, start);
+            range.setEnd(node.firstChild, end);
+            const rects = [...range.getClientRects()];
+            return (
+              rects.length > 0 &&
+              rects.every(
+                rect =>
+                  rect.width > 0 &&
+                  [node, option, option.parentElement].every(box => inside(rect, box.getBoundingClientRect())),
+              )
+            );
+          };
+          const start = label.textContent.indexOf(text);
+          return {
+            label: label.textContent,
+            nameVisible: start >= 0 && visible(label, start, start + text.length),
+            detailVisible: visible(meta, 0, meta.textContent.length),
+          };
+        },
+        name,
+      );
 
     async function openMoveFromMenu(title) {
       // Synthetic Shift+F10 fires no native contextmenu event, so open the row's menu by right-click.
@@ -97,7 +136,13 @@ export default async function sidebarMoveSearch(ctx) {
     // Pressing on the list's padding or its scrollbar keeps focus in the field, and the scrollbar still drags.
     const box = await sidebar.$eval("#move-context", list => {
       const rect = list.getBoundingClientRect();
-      return {left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom, bar: list.offsetWidth - list.clientWidth};
+      return {
+        left: rect.left,
+        top: rect.top,
+        right: rect.right,
+        bottom: rect.bottom,
+        bar: list.offsetWidth - list.clientWidth,
+      };
     });
     assert.ok(box.bar > 0, "the list shows a scrollbar");
     await sidebar.mouse.click(box.left + 2, box.bottom - 2);
@@ -107,9 +152,11 @@ export default async function sidebarMoveSearch(ctx) {
     await sidebar.mouse.down();
     await sidebar.mouse.move(barX, box.bottom - 12, {steps: 5});
     await sidebar.mouse.up();
-    assert.ok(await sidebar.$eval("#move-context", list => list.scrollTop) > 0, "dragging the scrollbar scrolls");
+    assert.ok((await sidebar.$eval("#move-context", list => list.scrollTop)) > 0, "dragging the scrollbar scrolls");
     assert.match(await focused(), /id="move-search"/);
-    await sidebar.$eval("#move-context", list => { list.scrollTop = 0; });
+    await sidebar.$eval("#move-context", list => {
+      list.scrollTop = 0;
+    });
 
     // AC2: typing filters with the palette's rules (any order, prefix matches first).
     await sidebar.keyboard.type("alpha");
@@ -161,8 +208,13 @@ export default async function sidebarMoveSearch(ctx) {
     const long = await sidebar.$eval("#move-context [role=option]", option => {
       const name = option.querySelector(".move-name");
       const style = getComputedStyle(name);
-      return {title: option.title, overflow: name.scrollWidth > name.clientWidth, ellipsis: style.textOverflow,
-        fits: option.getBoundingClientRect().right <= document.querySelector("#move-dialog").getBoundingClientRect().right};
+      return {
+        title: option.title,
+        overflow: name.scrollWidth > name.clientWidth,
+        ellipsis: style.textOverflow,
+        fits:
+          option.getBoundingClientRect().right <= document.querySelector("#move-dialog").getBoundingClientRect().right,
+      };
     });
     assert.deepEqual(long, {title: LONG_NAME, overflow: true, ellipsis: "ellipsis", fits: true});
     await ctx.shot(sidebar, "move-dialog-long-name");
@@ -198,7 +250,9 @@ export default async function sidebarMoveSearch(ctx) {
     assert.deepEqual(await options(), ["Project Alpha", newContext("proj alp")]);
     assert.equal(await highlighted(), "Project Alpha");
     await sidebar.keyboard.press("Enter");
-    await sidebar.waitForFunction(() => /Moved 1 tab to Project Alpha/.test(document.querySelector("#status").textContent));
+    await sidebar.waitForFunction(() =>
+      /Moved 1 tab to Project Alpha/.test(document.querySelector("#status").textContent),
+    );
     assert.equal(await dialogOpen(), false);
     await sidebar.waitForFunction(() => !/Beta page/.test(document.querySelector("#tree").innerText));
     assert.equal(await count("Project Alpha"), 2);
@@ -233,14 +287,16 @@ export default async function sidebarMoveSearch(ctx) {
       await openMoveFromMenu("Alpha page");
       for (const [index, name] of NEW_NAMES.entries()) {
         await search(name);
-        rows.push({width, name, ...await newContextRow(name)});
+        rows.push({width, name, ...(await newContextRow(name))});
         await ctx.shot(sidebar, `move-dialog-new-context-${width}-${index + 1}`);
       }
       await sidebar.keyboard.press("Escape");
     }
     ctx.log("new context rows", rows);
-    assert.deepEqual(rows, rows.map(({width, name}) =>
-      ({width, name, label: newContext(name), nameVisible: true, detailVisible: true})));
+    assert.deepEqual(
+      rows,
+      rows.map(({width, name}) => ({width, name, label: newContext(name), nameVisible: true, detailVisible: true})),
+    );
 
     assert.deepEqual(ctx.consoleErrors, []);
   } finally {

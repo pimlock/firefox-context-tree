@@ -7,20 +7,33 @@ const assert = require("node:assert/strict");
 const {test} = require("node:test");
 const {createFirefox, loadBackground, settle} = require("./helpers/firefox");
 
-const node = (id, extra = {}) => ({id, parentId: null, folded: false, label: null,
-  openedAt: null, lastUsedAt: null, note: "", ...extra});
-const plain = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
+const node = (id, extra = {}) => ({
+  id,
+  parentId: null,
+  folded: false,
+  label: null,
+  openedAt: null,
+  lastUsedAt: null,
+  note: "",
+  ...extra,
+});
+const plain = value => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
 
 function store(specs = [{url: "https://example.com/a", metadata: node("a")}]) {
   const firefox = createFirefox();
   const {windowId, tabIds} = firefox.openWindow(specs);
   const h = loadBackground(firefox, {files: ["tab-node-store.js"]});
-  const read = async tabId => plain(await h.call("readTabNode", {id: tabId, windowId: firefox.tabs.get(tabId).windowId}));
+  const read = async tabId =>
+    plain(await h.call("readTabNode", {id: tabId, windowId: firefox.tabs.get(tabId).windowId}));
   return {firefox, h, windowId, tabIds, read};
 }
 
 test("a read is answered by Firefox once and then from the cache", async () => {
-  const {firefox, tabIds: [id], read} = store();
+  const {
+    firefox,
+    tabIds: [id],
+    read,
+  } = store();
   assert.deepEqual(await read(id), node("a"));
   assert.equal(firefox.reads(), 1);
   assert.deepEqual(await read(id), node("a"));
@@ -28,7 +41,11 @@ test("a read is answered by Firefox once and then from the cache", async () => {
 });
 
 test("callers get copies, so changing a returned node does not change the cache", async () => {
-  const {h, tabIds: [id], read} = store();
+  const {
+    h,
+    tabIds: [id],
+    read,
+  } = store();
   await read(id);
   h.sandbox.tabId = id;
   await h.run("readTabNode({id: tabId}).then(value => { value.note = 'changed'; })");
@@ -36,14 +53,23 @@ test("callers get copies, so changing a returned node does not change the cache"
 });
 
 test("a tab with no stored node is asked again on the next read", async () => {
-  const {firefox, tabIds: [id], read} = store([{url: "https://example.com/new"}]);
+  const {
+    firefox,
+    tabIds: [id],
+    read,
+  } = store([{url: "https://example.com/new"}]);
   assert.equal(await read(id), undefined);
   assert.equal(await read(id), undefined);
   assert.equal(firefox.reads(), 2);
 });
 
 test("a write stores defaults for missing fields and is read back without asking Firefox", async () => {
-  const {firefox, h, tabIds: [id], read} = store([{url: "https://example.com/new"}]);
+  const {
+    firefox,
+    h,
+    tabIds: [id],
+    read,
+  } = store([{url: "https://example.com/new"}]);
   await h.call("writeTabNode", id, {id: "n", parentId: "p", folded: true, extra: "dropped"});
   const expected = {id: "n", parentId: "p", folded: true, label: null, openedAt: null, lastUsedAt: null, note: ""};
   assert.deepEqual(firefox.tabs.get(id).metadata, expected);
@@ -52,7 +78,12 @@ test("a write stores defaults for missing fields and is read back without asking
 });
 
 test("a failed write throws and leaves the cache answering with what Firefox still stores", async () => {
-  const {firefox, h, tabIds: [id], read} = store();
+  const {
+    firefox,
+    h,
+    tabIds: [id],
+    read,
+  } = store();
   await read(id);
   firefox.fault.setTabValue = () => true;
   await assert.rejects(h.call("writeTabNode", id, node("a", {note: "lost"})), /Simulated setTabValue failure/);
@@ -62,10 +93,17 @@ test("a failed write throws and leaves the cache answering with what Firefox sti
 });
 
 test("a read that Firefox answers after a write does not overwrite the written value", async () => {
-  const {firefox, h, tabIds: [id], read} = store();
+  const {
+    firefox,
+    h,
+    tabIds: [id],
+    read,
+  } = store();
   const getTabValue = firefox.browser.sessions.getTabValue;
   let release;
-  const gate = new Promise(resolve => { release = resolve; });
+  const gate = new Promise(resolve => {
+    release = resolve;
+  });
   firefox.browser.sessions.getTabValue = async (...args) => {
     const value = await getTabValue(...args);
     await gate;
@@ -82,7 +120,10 @@ test("a read that Firefox answers after a write does not overwrite the written v
 
 test("removing, attaching, or detaching a tab, or closing its window, forgets its cached node", async () => {
   const firefox = createFirefox();
-  const {windowId, tabIds: [id]} = firefox.openWindow([{url: "https://example.com/a", metadata: node("a")}]);
+  const {
+    windowId,
+    tabIds: [id],
+  } = firefox.openWindow([{url: "https://example.com/a", metadata: node("a")}]);
   const h = loadBackground(firefox);
   await h.idle();
   const read = async () => plain(await h.call("readTabNode", {id, windowId}));
@@ -142,10 +183,10 @@ test("only the tab node store calls the sessions tab value API", () => {
 
 test("a tree refresh retries when a tab closes while its node is being read", async () => {
   const firefox = createFirefox();
-  const {windowId, tabIds: [, closing]} = firefox.openWindow([
-    {url: "https://example.com/a", metadata: node("a")},
-    {url: "https://example.com/b"},
-  ]);
+  const {
+    windowId,
+    tabIds: [, closing],
+  } = firefox.openWindow([{url: "https://example.com/a", metadata: node("a")}, {url: "https://example.com/b"}]);
   const h = loadBackground(firefox);
   await h.idle();
   h.call("forgetTabNode", closing);
@@ -158,14 +199,20 @@ test("a tree refresh retries when a tab closes while its node is being read", as
     return getTabValue(tabId, ...rest);
   };
   const tree = plain(await h.call("windowTree", windowId));
-  assert.deepEqual(tree.map(tab => tab.id), ["a"]);
+  assert.deepEqual(
+    tree.map(tab => tab.id),
+    ["a"],
+  );
 });
 
 // Firefox fires tabs.onRemoved when a tab starts closing, but tabs.query can still list it
 // for a moment while its session value already answers "Invalid tab ID".
 function closingTabFirefox() {
   const firefox = createFirefox();
-  const {windowId, tabIds: [, closing]} = firefox.openWindow([
+  const {
+    windowId,
+    tabIds: [, closing],
+  } = firefox.openWindow([
     {url: "https://example.com/a", metadata: node("a")},
     {url: "https://example.com/b", metadata: node("b")},
   ]);
@@ -189,7 +236,10 @@ test("a tree refresh leaves out a removed tab that tabs.query still lists", asyn
   firefox.events.tabs.onRemoved.fire(closing, {windowId, isWindowClosing: false});
   const {ok, result} = await h.request("tree.get", {windowId});
   assert.equal(ok, true);
-  assert.deepEqual(result.map(tab => tab.id), ["a"]);
+  assert.deepEqual(
+    result.map(tab => tab.id),
+    ["a"],
+  );
 });
 
 test("a tree refresh leaves out a closing tab before its removal event arrives", async () => {
@@ -198,5 +248,8 @@ test("a tree refresh leaves out a closing tab before its removal event arrives",
   await h.idle();
   const {ok, result} = await h.request("tree.get", {windowId});
   assert.equal(ok, true);
-  assert.deepEqual(result.map(tab => tab.id), ["a"]);
+  assert.deepEqual(
+    result.map(tab => tab.id),
+    ["a"],
+  );
 });

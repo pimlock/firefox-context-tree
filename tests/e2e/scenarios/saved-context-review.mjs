@@ -26,19 +26,32 @@ export default async function savedContextReview(ctx) {
     const windowId = await settings.evaluate(async addresses => {
       const win = await browser.windows.create({url: addresses[0], focused: false});
       const [root] = await browser.tabs.query({windowId: win.id});
-      for (const url of addresses.slice(1)) await browser.tabs.create({windowId: win.id, url, openerTabId: root.id, active: false});
+      for (const url of addresses.slice(1))
+        await browser.tabs.create({windowId: win.id, url, openerTabId: root.id, active: false});
       return win.id;
     }, urls);
-    await settings.waitForFunction(async id => (await browser.tabs.query({windowId: id}))
-      .every(tab => tab.status === "complete" && tab.url.startsWith("http")), {}, windowId);
+    await settings.waitForFunction(
+      async id =>
+        (await browser.tabs.query({windowId: id})).every(
+          tab => tab.status === "complete" && tab.url.startsWith("http"),
+        ),
+      {},
+      windowId,
+    );
     if (note) {
       const tabs = await ctx.call(settings, "tree.get", {windowId});
       await ctx.call(settings, "tab.note.set", {windowId, tabId: tabs[1].id, note});
     }
     return (await ctx.call(settings, "context.park", {windowId, name})).id;
   };
-  const prs = await park("PR reviews", [ctx.pageUrl("Pull requests", "acme/app/pulls"),
-    ...Object.keys(PULLS).map(number => ctx.pageUrl(`Pull request ${number}`, `acme/app/pull/${number}`))], "waiting for CI");
+  const prs = await park(
+    "PR reviews",
+    [
+      ctx.pageUrl("Pull requests", "acme/app/pulls"),
+      ...Object.keys(PULLS).map(number => ctx.pageUrl(`Pull request ${number}`, `acme/app/pull/${number}`)),
+    ],
+    "waiting for CI",
+  );
   const plans = await park("Private plans", [ctx.pageUrl("Plans")]);
   const settingsWindow = await settings.evaluate(async () => (await browser.windows.getCurrent()).id);
   await ctx.openTab(ctx.pageUrl("Current work"));
@@ -50,8 +63,11 @@ export default async function savedContextReview(ctx) {
   const pairing = await cli("pair-review");
   assert.equal(pairing.status, 0, pairing.stderr);
   const code = pairing.stdout.match(/Pairing code: (\S+)/)[1];
-  await settings.waitForFunction(expected =>
-    document.querySelector("#review-fingerprint").textContent.includes(expected), {}, code);
+  await settings.waitForFunction(
+    expected => document.querySelector("#review-fingerprint").textContent.includes(expected),
+    {},
+    code,
+  );
   assert.equal((await cli("review")).status, 1, "nothing is readable before approval");
   assert.equal(await settings.$eval("#review-saved", input => input.checked), false);
   await settings.click(`#review-contexts input[value="${prs}"]`);
@@ -63,7 +79,10 @@ export default async function savedContextReview(ctx) {
 
   const withoutOptIn = await review();
   log("review without the opt-in", withoutOptIn);
-  assert.deepEqual(withoutOptIn.map(({id, state}) => [id, state]), [[open, "open"]]);
+  assert.deepEqual(
+    withoutOptIn.map(({id, state}) => [id, state]),
+    [[open, "open"]],
+  );
   assert.doesNotMatch(JSON.stringify(withoutOptIn), /PR reviews|Private plans|acme/);
 
   // Opt in with the keyboard only.
@@ -74,23 +93,39 @@ export default async function savedContextReview(ctx) {
   assert.equal(await settings.$eval("#review-saved", input => input.checked), true);
   await scrollTo("#review-saved");
   await ctx.shot(settings, "saved-contexts-checked-focus");
-  assert.deepEqual((await review()).map(({id}) => id), [open], "checking the box does nothing until it is saved");
-  trail.push(...await ctx.tab(settings, {times: 2}));
+  assert.deepEqual(
+    (await review()).map(({id}) => id),
+    [open],
+    "checking the box does nothing until it is saved",
+  );
+  trail.push(...(await ctx.tab(settings, {times: 2})));
   log("focus trail", trail);
   assert.match(trail[2], /button#review-approve/);
   await settings.keyboard.press("Enter");
   const savedState = await message("reviewStateSaved");
-  await settings.waitForFunction(text => document.querySelector("#review-state").textContent.includes(text), {}, savedState);
+  await settings.waitForFunction(
+    text => document.querySelector("#review-state").textContent.includes(text),
+    {},
+    savedState,
+  );
   await settings.waitForFunction(() => document.activeElement.id === "review-approve");
   await scrollTo("#review-state");
   await ctx.shot(settings, "access-saved");
 
   const listed = await review();
   log("review with the opt-in", listed);
-  assert.deepEqual(listed.map(({id, state}) => [id, state]), [[open, "open"], [prs, "parked"]]);
+  assert.deepEqual(
+    listed.map(({id, state}) => [id, state]),
+    [
+      [open, "open"],
+      [prs, "parked"],
+    ],
+  );
   const parked = listed[1];
-  assert.deepEqual(parked.tabs.map(tab => new URL(tab.url).pathname),
-    ["/acme/app/pulls", ...Object.keys(PULLS).map(number => `/acme/app/pull/${number}`)]);
+  assert.deepEqual(
+    parked.tabs.map(tab => new URL(tab.url).pathname),
+    ["/acme/app/pulls", ...Object.keys(PULLS).map(number => `/acme/app/pull/${number}`)],
+  );
   assert.ok(parked.tabs.every(tab => !/[?#]/.test(tab.url) && !("note" in tab)));
   assert.deepEqual(await windowIds(), windowsBefore, "reading a parked context opens no window");
 
@@ -120,11 +155,19 @@ export default async function savedContextReview(ctx) {
   const [, after] = await review();
   log("review after the batch", after);
   assert.equal(after.state, "parked");
-  assert.deepEqual(after.tabs, parked.tabs.filter(tab => !isFinished(tab)));
+  assert.deepEqual(
+    after.tabs,
+    parked.tabs.filter(tab => !isFinished(tab)),
+  );
   assert.deepEqual(await windowIds(), windowsBefore, "the context was never opened");
   const contexts = await ctx.call(settings, "context.list");
-  assert.deepEqual(contexts.filter(({id}) => id !== open).map(({id, windowId, tabs}) => [id, windowId, tabs]),
-    [[prs, null, 3], [plans, null, 1]]);
+  assert.deepEqual(
+    contexts.filter(({id}) => id !== open).map(({id, windowId, tabs}) => [id, windowId, tabs]),
+    [
+      [prs, null, 3],
+      [plans, null, 1],
+    ],
+  );
 
   await settings.click("#review-notes");
   await settings.click("#review-approve");
@@ -134,7 +177,11 @@ export default async function savedContextReview(ctx) {
   await settings.click("#review-saved");
   await settings.click("#review-approve");
   await ctx.settle();
-  assert.deepEqual((await review()).map(({id}) => id), [open], "opting out hides parked contexts again");
+  assert.deepEqual(
+    (await review()).map(({id}) => id),
+    [open],
+    "opting out hides parked contexts again",
+  );
 
   const palette = await ctx.openExtensionPage("contexts.html", {width: 900, height: 600});
   await palette.waitForSelector("#results [role=option]");
@@ -143,8 +190,9 @@ export default async function savedContextReview(ctx) {
   assert.match(await ctx.text(palette, "#results"), new RegExp(await message("commandReadOnlyAccess")));
   await ctx.shot(palette, "palette-read-only-access");
   await palette.keyboard.press("Enter");
-  await settings.waitForFunction(async () => (await browser.tabs.query({}))
-    .some(tab => tab.url.endsWith("options.html#review-heading")));
+  await settings.waitForFunction(async () =>
+    (await browser.tabs.query({})).some(tab => tab.url.endsWith("options.html#review-heading")),
+  );
 
   assert.deepEqual(ctx.consoleErrors, []);
 }

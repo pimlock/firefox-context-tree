@@ -16,7 +16,10 @@ test("a name picks one element, and a role separates elements that share it", as
 test("a state narrows the match", async () => {
   const {matching} = await load();
   const elements = [item("tree item", "Alpha"), {...item("page tab", "Alpha"), states: ["selected"]}];
-  assert.deepEqual(matching(elements, {on: "Alpha", state: "selected"}).map(found => found.role), ["page tab"]);
+  assert.deepEqual(
+    matching(elements, {on: "Alpha", state: "selected"}).map(found => found.role),
+    ["page tab"],
+  );
 });
 
 test("session names become valid container names", async () => {

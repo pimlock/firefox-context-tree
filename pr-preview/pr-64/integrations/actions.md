@@ -25,7 +25,7 @@ Write a JSON array containing the operations. For example, to move every tab and
    ```sh
    uv run bridge/bridge.py propose /path/to/plan.json
    ```
-2. Open **Context Tree Settings → Security → Write access** (or run **Approve action** from the command palette).
+2. Run **Approve action** from the command palette. The approval screen opens in its own window, so it does not change the tabs in the request.
 3. Compare the verification code with the CLI output and inspect each operation and its exact tab list.
 4. Click **Approve this batch once**.
 5. Execute the approved batch using the ID returned by `propose`:
@@ -62,6 +62,7 @@ Each object in the JSON array requires `type`:
 
 - Pending requests expire after **10 minutes**; approval starts a fresh **10-minute** execution window.
 - Before approval and again before execution, Firefox verifies affected context names, open windows, tab order, URLs, parents, notes, folding, pins, labels, and containers. If anything changed, reject the request and propose a fresh batch. Switching the active tab or changing a page title does not invalidate approval.
+- You can also approve in **Context Tree Settings → Security → Write access**. Settings and the event log are ordinary tabs, so opening one in an affected context after the request counts as a change. If approval then fails, close the tabs you added and run **Approve action**.
 - Each approved batch executes **at most once**. Repeating `execute` returns the existing receipt without re-running mutations.
 - Batches do not roll back automatically. If execution fails or Firefox restarts mid-batch, the receipt reports verified completed steps and warns that the current step may have partially completed. Inspect contexts before proposing follow-up operations.
 - The CLI stores per-request credentials in owner-only `~/.context-tree/action-REQUEST_ID.token` files; Firefox stores credential digests and keeps the latest 50 receipts. Do not copy tokens into logs, prompts, or source control.

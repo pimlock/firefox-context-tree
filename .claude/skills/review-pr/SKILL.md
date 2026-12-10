@@ -16,7 +16,10 @@ safe to merge — not to admire it and not to nitpick it.
   command, a scenario step, a screenshot. If you can't demonstrate it, it is a question, not a block.
 - **Skip style.** Formatting, naming taste, and "could be cleaner" are not findings. Lint owns style.
 - **Base problems don't block.** If a bug also exists on `origin/main`, note it; don't block on it.
-- You may write scratch scenarios, but **do not push commits to the PR branch**.
+- You may write scratch scenarios, but **do not push commits to the PR branch**. Create files with the
+  Write tool rather than shell heredocs (heredoc + loop commands can be refused by the safety check).
+- If the PR changes a committed scenario, compare it with `origin/main`'s version: an updated
+  expectation is fine, a weakened check is a finding.
 
 ## Checklist
 

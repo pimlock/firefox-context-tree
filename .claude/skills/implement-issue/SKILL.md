@@ -130,3 +130,10 @@ could not verify. Be literal — say "not verified" rather than implying it.
 
 Fix only proven findings, push new commits (no force-push), re-run checks and the scenario, and reply
 on the PR with what changed. Every push invalidates the previous review.
+
+### When asked to catch up with main
+
+`git merge origin/main` (no rebase, no force-push), then run `scripts/test.sh` and **every** scenario in
+`tests/e2e/scenarios/`, not just yours: other PRs' scenarios may encode expectations your change
+legitimately alters. Update such an expectation only when the new behavior is the intended one; if the
+other feature and yours really disagree, stop and report it.

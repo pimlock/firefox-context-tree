@@ -157,6 +157,7 @@ export async function launch({headless = true, outDir, viewport = {width: 1200, 
     consoleErrors,
     executablePath,
     extensionDir,
+    outDir,
     url: path => base + path.replace(/^\//, ""),
 
     /** URL of a local http page titled `title`. Unlike data: URLs, these tabs can be parked and reopened. */

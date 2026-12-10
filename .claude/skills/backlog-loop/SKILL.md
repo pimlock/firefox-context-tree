@@ -69,6 +69,12 @@ On `NEEDS_DECISION`, ask the user, relay the answer to the implementer, and re-r
 2. CI green at that SHA (`gh pr checks P`).
 3. You glanced at the reviewer's screenshots yourself (Read the PNGs in its artifacts dir) and they
    match the verdict. Green CI alone never authorizes a merge.
+4. **The PR still works on today's main.** If `origin/main` moved since the PR's base (another loop PR
+   merged), test-merge it in a throwaway worktree (`git worktree add --detach <tmp> <sha>`,
+   `git merge origin/main`) and run `scripts/test.sh` plus **every** committed scenario in
+   `tests/e2e/scenarios/`. GitHub's "clean merge" only means no textual conflict: in the first loop run,
+   two PRs merged cleanly but one's scenario broke against the other's UI. Any failure goes back to the
+   implementer (merge `origin/main` into the branch, fix, push), which voids the verdict as usual.
 
 Then:
 
@@ -78,7 +84,7 @@ gh pr merge P --squash --delete-branch --match-head-commit <sha>
 
 The squash title is the PR's Conventional Commits title.
 
-**Parallel PRs that conflict** (e.g. both edit `sidebar.html`): merge the first. Have the second's
+**Parallel PRs that conflict or overlap** (e.g. both edit `sidebar.html`): merge the first. Have the second's
 implementer merge `origin/main` into its branch (no force-push) and resolve. If the resolution is
 mechanical, you may re-verify it yourself at the new SHA (`scripts/test.sh` plus both PRs' committed
 scenarios) and record that on the PR; otherwise start a fresh reviewer. After merging, `git fetch origin` before the

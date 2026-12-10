@@ -77,6 +77,9 @@
     },
     "search-tabs": {
       "description": "__MSG_commandSearchTabs__"
+    },
+    "_execute_sidebar_action": {
+      "description": "__MSG_commandToggleSidebar__"
     }
   },
   "options_ui": {

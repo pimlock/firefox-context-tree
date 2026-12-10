@@ -30,6 +30,7 @@ Open **Context Tree** from Firefox's sidebar menu and verify:
 6. Right-click a tab → **Move tab to…**, type part of a context name, highlight the context with **Up** or **Down** if it is not highlighted already, press **Enter**, and confirm the tab moved. Reopen it, type a name that matches nothing, and confirm the only choice is **New context “…”** with that name. Type this context's own name instead, confirm **Move** is disabled when no other context matches, and close the dialog with **Esc**.
 7. In **Settings → General**, confirm **Search tabs** is **Not assigned**, click **Edit in Firefox**, and set a key for it. Press the key and confirm the palette opens on **Tabs**; close it, click the toolbar button, and confirm it opens on **Contexts**.
 8. In the palette, type `#` + query, press **→** on a tab, try **Move to…**, and step back with **Esc**. Type `@`, press **→** on another context, and rename it.
+9. Run **Toggle sidebar** from the palette with **Enter** and with the mouse, and confirm the sidebar hides and shows. Set a key for it in Firefox, open Firefox's bookmarks sidebar, press the key, and confirm Context Tree replaces it. Press the key again and confirm the sidebar hides.
 
 > **Command palette rule:** When adding or changing any user-facing action in a menu, button, or other control, add or update an equivalent command in the command palette using the same underlying operation (see [`AGENTS.md`](AGENTS.md)).
 

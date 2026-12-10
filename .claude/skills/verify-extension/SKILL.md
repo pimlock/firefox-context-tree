@@ -55,7 +55,7 @@ A scenario is an ES module whose default export receives `ctx` (see `tests/e2e/f
 | `tab(page, {shift, times})` | Presses Tab / Shift+Tab and returns where focus went after each press. |
 | `contextMenu(page, selector)` | Opens the page's context menu on an element (right-click). |
 | `refocus(page)` | Re-focuses this tab and window after an action focused another window. |
-| `colorScheme(page, "light")` | Forces the light or dark theme. |
+| `colorScheme(page, "light")` | Switches one extension page to `"light"` or `"dark"`; throws if it did not switch. Other pages keep their theme. |
 | `bridge(...args)` | Runs this checkout's `bridge.py` CLI against this Firefox over real native messaging; returns `{status, stdout, stderr}`. Plan files can go in `ctx.bridgeDir`. |
 | `log(step, data)` | Records a step in `report.json` — use it for focus traces and before/after values. |
 | `outDir` | The run's output directory, for extra files (traces, JSON dumps). Don't invent env vars for it. |
@@ -134,7 +134,9 @@ folder of your own in the scratchpad, which other agents may share. Commit a sce
   `accept()` and `dismiss()` fail ("privileged scope"), so replace `window.confirm` in the page, record the
   question, and say so in the report. See `tests/e2e/scenarios/park-context.mjs`. The desktop can answer the real one.
 - Headless Firefox renders the dark theme by default. `page.emulateMediaFeatures` fails ("CDP support is
-  required"); use `ctx.colorScheme(page, "light")`.
+  required"); use `ctx.colorScheme(page, "light")`. Don't inject a `color-scheme` style: it does not affect
+  `prefers-color-scheme`, which Settings uses. For the `shot` command, pass
+  `--pref layout.css.prefers-color-scheme.content-override=1` (0 is dark, 1 is light).
 - `keyboard.press("Shift+Tab")` doesn't work under BiDi; use `ctx.tab(page, {shift: true})`.
 - There is no `ContextMenu` key, and synthetic Shift+F10 doesn't fire `contextmenu`; use `ctx.contextMenu`.
 - After a move or reopen focuses another window, synthetic Enter stops activating buttons and

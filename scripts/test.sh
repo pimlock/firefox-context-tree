@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Run Context Tree's checks. With no arguments, runs every check in order.
-#   scripts/test.sh            # js, python, pylint, lint
+#   scripts/test.sh            # js, jslint, python, pylint, lint
 #   scripts/test.sh js python  # only the named checks
 #   scripts/test.sh e2e        # opt-in: drives the extension in a real Firefox (not run by default)
 #   scripts/test.sh desktop    # opt-in: drives the whole Firefox window in a Linux container (needs Docker)
@@ -10,10 +10,19 @@ cd "$(dirname "$0")/.."
 
 # Pinned so lint results do not change underneath us. Bump deliberately.
 WEB_EXT_VERSION="${WEB_EXT_VERSION:-10.8.0}"
+BIOME_VERSION="${BIOME_VERSION:-2.6.10}"
 
 run_js() {
   echo "==> JavaScript tests (node --test)"
   node --test tests/*.js
+}
+
+run_jslint() {
+  echo "==> JavaScript lint and format (biome ${BIOME_VERSION})"
+  npx --yes "@biomejs/biome@${BIOME_VERSION}" check --error-on-warnings || {
+    echo "To apply formatting and safe fixes: npx @biomejs/biome@${BIOME_VERSION} check --write" >&2
+    return 1
+  }
 }
 
 run_python() {
@@ -46,15 +55,16 @@ run_desktop() {
 }
 
 checks=("$@")
-[ ${#checks[@]} -eq 0 ] && checks=(js python pylint lint)
+[ ${#checks[@]} -eq 0 ] && checks=(js jslint python pylint lint)
 for check in "${checks[@]}"; do
   case "$check" in
     js) run_js ;;
+    jslint) run_jslint ;;
     python) run_python ;;
     pylint) run_pylint ;;
     lint) run_lint ;;
     e2e) run_e2e ;;
     desktop) run_desktop ;;
-    *) echo "Unknown check: $check (expected js, python, pylint, lint, e2e or desktop)" >&2; exit 2 ;;
+    *) echo "Unknown check: $check (expected js, jslint, python, pylint, lint, e2e or desktop)" >&2; exit 2 ;;
   esac
 done

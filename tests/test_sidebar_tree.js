@@ -204,8 +204,8 @@ function sidebar({currentWindow = null, contexts = []} = {}) {
   const events = new Proxy(
     {},
     {
-      get: (target, name) => ({
-        addListener(listener, filter) {
+      get: (_target, name) => ({
+        addListener(_listener, filter) {
           for (const property of filter?.properties ?? []) {
             if (!UPDATE_PROPERTIES.has(property)) throw new Error(`Invalid tabs.onUpdated property: ${property}`);
           }

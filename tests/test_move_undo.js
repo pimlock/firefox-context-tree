@@ -97,7 +97,7 @@ test("moving a branch to a parked context opens it and saves both trees", async 
 const failures = {
   "a native tab move": (h, source) => {
     let moves = 0;
-    h.firefox.fault.tabsMove = (id, windowId) => windowId !== source && ++moves === 2;
+    h.firefox.fault.tabsMove = (_id, windowId) => windowId !== source && ++moves === 2;
     return /Simulated tabsMove failure/;
   },
   "saving the moved trees": h => {

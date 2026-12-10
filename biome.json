@@ -1,6 +1,9 @@
 {
-  "$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
-  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true
+  },
   "files": {
     "includes": [
       "extension/**/*.js",
@@ -11,10 +14,182 @@
       "!tests/desktop/image/user.js"
     ]
   },
-  "formatter": { "indentStyle": "space", "lineWidth": 120 },
-  "javascript": {
-    "formatter": { "arrowParentheses": "asNeeded", "bracketSpacing": false }
+  "formatter": {
+    "indentStyle": "space",
+    "lineWidth": 120
   },
-  "assist": { "enabled": false },
-  "linter": { "enabled": false }
+  "javascript": {
+    "formatter": {
+      "arrowParentheses": "asNeeded",
+      "bracketSpacing": false
+    }
+  },
+  "assist": {
+    "enabled": false
+  },
+  "linter": {
+    "rules": {
+      "preset": "none",
+      "correctness": {
+        "preset": "recommended",
+        "noUndeclaredVariables": "error",
+        "noUnusedVariables": "error",
+        "noUnusedFunctionParameters": "error"
+      },
+      "suspicious": {
+        "preset": "recommended",
+        "noRedundantUseStrict": "off"
+      }
+    }
+  },
+  "overrides": [
+    {
+      "includes": [
+        "extension/errors.js",
+        "extension/import.js",
+        "extension/tab-tree.js",
+        "extension/tab-node-store.js",
+        "extension/move.js",
+        "extension/undo.js",
+        "extension/analytics.js",
+        "extension/review-access.js",
+        "extension/action-access.js",
+        "extension/background.js"
+      ],
+      "javascript": {
+        "globals": [
+          "browser",
+          "actionRequest",
+          "actionSettings",
+          "capture",
+          "closeTabs",
+          "contextById",
+          "contexts",
+          "contextTabTree",
+          "contextTreeError",
+          "createContextTab",
+          "DATA_KEY",
+          "descendantIds",
+          "ERROR_MESSAGES",
+          "errorReply",
+          "forgetTabNode",
+          "forgetWindowTabNodes",
+          "groupUrl",
+          "importContext",
+          "invariant",
+          "loadTabNodes",
+          "modifyTab",
+          "moveNativeTab",
+          "moveTabs",
+          "namedContext",
+          "openContext",
+          "openWindows",
+          "pairingCode",
+          "park",
+          "partitionTree",
+          "pruneTree",
+          "readTabNode",
+          "readTabNodes",
+          "recordAnalytics",
+          "recoverActions",
+          "requestActionPolicyRevocation",
+          "requestActionWindowRevocation",
+          "REVIEW_BRIDGE_PROTOCOL",
+          "REVIEW_DIGEST",
+          "reviewRequest",
+          "reviewResult",
+          "reviewSettings",
+          "save",
+          "saveBranchUndo",
+          "serialize",
+          "tabMetadata",
+          "tabNote",
+          "tokenDigest",
+          "TOOL_ANALYTICS_ACTIONS",
+          "undoClosedBranch",
+          "validateParent",
+          "WINDOW_KEY",
+          "windowTree",
+          "writeTabNode"
+        ]
+      }
+    },
+    {
+      "includes": [
+        "extension/**/*.js",
+        "!extension/errors.js",
+        "!extension/import.js",
+        "!extension/tab-tree.js",
+        "!extension/tab-node-store.js",
+        "!extension/move.js",
+        "!extension/undo.js",
+        "!extension/analytics.js",
+        "!extension/review-access.js",
+        "!extension/action-access.js",
+        "!extension/background.js"
+      ],
+      "javascript": {
+        "globals": [
+          "browser",
+          "ANALYTICS_ACTIONS",
+          "ANALYTICS_KEY",
+          "analyticsDates",
+          "analyticsDayKey",
+          "codedMessage",
+          "formatDate",
+          "formatNumber",
+          "formatRelativeTime",
+          "hasTabAge",
+          "messageLanguage",
+          "openedLabel",
+          "paletteTabCommands",
+          "paletteTabItemActions",
+          "readAnalytics",
+          "replyError",
+          "SearchMatch",
+          "SearchPreferences",
+          "SearchShortcuts",
+          "sidebarTabMenuActions",
+          "t",
+          "tabAge",
+          "tp",
+          "TreeNav",
+          "uiLanguage",
+          "updateAge",
+          "writeTabLinks"
+        ]
+      }
+    },
+    {
+      "includes": ["tests/e2e/**"],
+      "javascript": {
+        "globals": ["browser"]
+      }
+    },
+    {
+      "includes": [
+        "extension/action-access.js",
+        "extension/analytics.js",
+        "extension/errors.js",
+        "extension/i18n.js",
+        "extension/import.js",
+        "extension/move.js",
+        "extension/review-access.js",
+        "extension/search-preferences.js",
+        "extension/tab-actions.js",
+        "extension/tab-age.js",
+        "extension/tab-links.js",
+        "extension/tab-node-store.js",
+        "extension/tab-tree.js",
+        "extension/undo.js"
+      ],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noUnusedVariables": "off"
+          }
+        }
+      }
+    }
+  ]
 }

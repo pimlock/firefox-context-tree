@@ -65,7 +65,7 @@ The JavaScript suite grows from 83 to 147 tests and runs in about 0.2 s. Spot mu
 
 ## 5. One entry point: `scripts/test.sh`
 
-**Decision.** `scripts/test.sh` runs `js`, `python`, `pylint` (ruff and mypy, added during integration) and `lint` in order. Name checks as arguments to run a subset (`scripts/test.sh js`). CI calls the same subcommands.
+**Decision.** `scripts/test.sh` runs `js`, `jslint` (Biome, see 9), `python`, `pylint` (ruff and mypy, added during integration) and `lint` in order. Name checks as arguments to run a subset (`scripts/test.sh js`). CI calls the same subcommands.
 
 **Rationale.** It sits next to the existing `scripts/sign.sh`. It works without npm. Local runs and CI cannot drift apart, because the commands exist in one place.
 
@@ -84,7 +84,7 @@ The JavaScript suite grows from 83 to 147 tests and runs in about 0.2 s. Spot mu
 
 **Alternatives.**
 - A minimal `package.json` with `"devDependencies": {"web-ext": "10.8.0"}`, a lockfile, and `npm test` and `npm run lint`. This gives fully reproducible transitive versions and Dependabot updates. Prefer it if ESLint or jsdom are ever added.
-- Add ESLint now. `web-ext lint` already runs addons-linter's JavaScript checks (unsafe assignments, `eval`, manifest validation). ESLint would mainly enforce style, so it is deferred.
+- Add ESLint now. `web-ext lint` already runs addons-linter's JavaScript checks (unsafe assignments, `eval`, manifest validation). ESLint would mainly enforce style, so it was deferred. Biome now covers JavaScript lint and format (see 9).
 
 **Follow-up for review.** `scripts/sign.sh` is pinned to `web-ext@8.10.0` (security review), while lint uses `10.8.0`. Signing therefore lints with a different addons-linter than CI. The versions were not unified because a signing change across major versions can't be verified without AMO credentials. Move `sign.sh` to the same pin after one manual signing run.
 
@@ -92,7 +92,7 @@ The JavaScript suite grows from 83 to 147 tests and runs in about 0.2 s. Spot mu
 
 ## 7. GitHub Actions workflow
 
-**Decision.** `.github/workflows/ci.yml` runs three parallel jobs on `ubuntu-latest`: `js` (Node 22), `python` (uv with Python 3.13), and `lint` (Node 22 and web-ext). The workflow uses `actions/checkout@v7`, `actions/setup-node@v7` and `astral-sh/setup-uv@v10.4.0`. setup-uv publishes no floating major tag. It triggers on pushes to `main`, on pull requests, and manually. Permissions are read-only, superseded runs are cancelled, and each job has a 10-minute timeout.
+**Decision.** `.github/workflows/ci.yml` runs three parallel jobs on `ubuntu-latest`: `js` (Node 22, tests and Biome), `python` (uv with Python 3.13), and `lint` (Node 22 and web-ext). The workflow uses `actions/checkout@v7`, `actions/setup-node@v7` and `astral-sh/setup-uv@v10.4.0`. setup-uv publishes no floating major tag. It triggers on pushes to `main`, on pull requests, and manually. Permissions are read-only, superseded runs are cancelled, and each job has a 10-minute timeout.
 
 **Rationale.** Separate jobs show which area failed and run in parallel. The default `web-ext lint` exits non-zero only on errors. Today it reports zero errors and one warning: `data_collection_permissions` is newer than the minimum Firefox for Android version. Context Tree is desktop-only, so the warning does not block CI.
 
@@ -111,3 +111,21 @@ The JavaScript suite grows from 83 to 147 tests and runs in about 0.2 s. Spot mu
 **Decision.** No production code was changed. No new test exposed a defect. One behaviour may be surprising and is documented in a test rather than changed. Moving every tab out of a named window through the sidebar leaves an `about:blank` placeholder, and the source context then saves that blank tab. Moves through the action API save the context as empty instead. `test_move_undo.js` asserts the current behaviour so that any future change is a deliberate decision.
 
 **Status.** Proposed – awaiting user review.
+
+## 9. Biome for JavaScript lint and format
+
+**Decision.** `scripts/test.sh jslint` runs a pinned Biome through `npx`, configured in `biome.json`. It replaces the earlier choice to defer ESLint (see 6). It enables the recommended correctness and suspicious rules plus `noUndeclaredVariables`, and checks formatting at width 120. Style rules, HTML and CSS are left out.
+
+**Rationale.** `web-ext lint` does not report undeclared or unused variables, and Python already has the same checks through ruff. Biome is one package with no configuration plugins, so it fits the `npx` pin and needs no `package.json`.
+
+Extension files are classic scripts that share globals (ADR 0003), but Biome analyses one file at a time:
+
+- `biome.json` lists the shared names separately for background scripts and pages, so a page that calls a background function is still reported. `tests/test_biome_config.js` checks the lists against `manifest.json` and the declarations.
+- `noUnusedVariables` is off in the files whose top-level functions are used only by other files. Unused local variables in those files are therefore not reported.
+- `noRedundantUseStrict` is off. Biome assumes modules, but classic scripts need the directive.
+
+**Alternatives.**
+- ESLint with Prettier. ESLint can read `/* exported */` comments, which would keep the unused check in every file. It needs several packages and a `package.json`.
+- A suppression comment on each shared function. This keeps the unused check for local variables, but adds 34 comments and hides a shared function that later becomes unused.
+
+**Status.** Requested by the user.

@@ -87,7 +87,7 @@ function fakeDocument() {
     return registry.get(id);
   };
   document.createElement = tag => new Node(tag);
-  document.createElementNS = (namespace, tag) => new Node(tag);
+  document.createElementNS = (_namespace, tag) => new Node(tag);
   const searchField = new Node("header");
   document.querySelector = selector => (selector === ".search-field" ? searchField : null);
   document.body = new Node("body");

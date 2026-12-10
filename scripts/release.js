@@ -108,7 +108,8 @@ function addUpdate(text, {version, link, sha256, addonId = ADDON_ID}) {
   const data = text.trim() ? JSON.parse(text) : {};
   data.addons ??= {};
   data.addons[addonId] ??= {};
-  const updates = (data.addons[addonId].updates ??= []);
+  data.addons[addonId].updates ??= [];
+  const updates = data.addons[addonId].updates;
   const existing = updates.find(entry => entry.version === version);
   if (existing) {
     // A re-run of the same release is a no-op; a different file under the same version is an error.

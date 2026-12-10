@@ -45,6 +45,7 @@ Or run individual checks by name, e.g. `scripts/test.sh js python`:
 | Check | Command | Requirements |
 | --- | --- | --- |
 | `js` | `node --test tests/*.js` | Node.js 22+ |
+| `jslint` | `npx @biomejs/biome check --error-on-warnings` (pinned version) | Node.js (network on first run) |
 | `python` | `PYTHONPATH=bridge uv run python -m unittest discover -s tests` | `uv` |
 | `pylint` | `uv run ruff check`, `uv run ruff format --check`, `uv run mypy` | `uv` |
 | `lint` | `npx web-ext lint --self-hosted --source-dir extension` (pinned version) | Node.js (network on first run) |
@@ -78,6 +79,7 @@ GitHub Actions runs the default checks on every push to `main` and every pull re
 
 ### Architecture & testing notes
 
+- **JavaScript lint and format**: Biome checks the JavaScript in `extension/`, `scripts/` and `tests/`, using `biome.json`. When `jslint` fails, it prints the command that applies formatting and safe fixes. Extension scripts share globals across files, which Biome cannot see. When a script starts using a function or constant from another file, add the name to `globals` in the background or page override. If Biome reports a shared function as unused in the file that declares it, add that file to the last override. `tests/test_biome_config.js` fails when a listed global no longer exists.
 - **Python dependencies**: `uv run` installs the `dev` dependency group from `pyproject.toml` (`lz4`, `ruff`, `mypy`) into `.venv`. Runtime scripts keep their dependencies in PEP 723 headers so `uv run bridge/bridge.py` and `uv run bridge/sidebery.py` run in isolated environments. `bridge/bridge.py` must remain a single standard-library file because `install` copies it to `~/.context-tree`.
 - **JavaScript test harness**: Tests load the extension's plain scripts into a Node `vm` context without launching Firefox. `tests/helpers/firefox.js` provides the simulated WebExtensions browser (`createFirefox`) and loads background scripts in `manifest.json` order (`loadBackground`). Test behavior through the public entry points (`request()` for the internal API, `reviewRequest()` for the local socket, and captured browser events). Page scripts load via `loadScript` with only the globals they need.
 - **Fixtures**: Tests use synthetic Firefox session records. Keep real browser archives and converted files outside the repository.

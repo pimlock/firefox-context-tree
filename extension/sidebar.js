@@ -905,7 +905,8 @@ function renderTree(tabs) {
   visibleTabs = [];
   orderedTabs = [];
   treeItems = [];
-  const byId = (tabsById = new Map(tabs.map(tab => [tab.id, tab])));
+  const byId = new Map(tabs.map(tab => [tab.id, tab]));
+  tabsById = byId;
   const firstUnpinnedIndex = tabs.findIndex(tab => !tab.pinned);
   firstUnpinnedId = tabs[firstUnpinnedIndex]?.id;
   lastPinnedId = (firstUnpinnedIndex >= 0 ? tabs[firstUnpinnedIndex - 1] : tabs.at(-1))?.id;
@@ -1216,7 +1217,7 @@ browser.tabs.onCreated.addListener(tab => {
 browser.tabs.onActivated.addListener(info => {
   if (info.windowId === windowId) scheduleRender();
 });
-browser.tabs.onMoved.addListener((tabId, info) => {
+browser.tabs.onMoved.addListener((_tabId, info) => {
   if (info.windowId === windowId) scheduleRender();
 });
 browser.windows.getCurrent().then(win => {
@@ -1230,7 +1231,7 @@ browser.windows.getCurrent().then(win => {
     browser.tabs.onUpdated.addListener(scheduleRender, filter);
   } catch (error) {
     console.error("Context Tree: falling back to an unfiltered tabs.onUpdated listener", error);
-    browser.tabs.onUpdated.addListener((tabId, change, tab) => {
+    browser.tabs.onUpdated.addListener((_tabId, _change, tab) => {
       if (tab.windowId === windowId) scheduleRender();
     });
   }

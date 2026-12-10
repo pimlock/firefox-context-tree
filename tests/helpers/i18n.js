@@ -29,7 +29,7 @@ function resolvePlaceholders(entry) {
 }
 
 function substitute(text, substitutions) {
-  return text.replace(/\$(?:([1-9])|(\$+))/g, (match, index, dollars) =>
+  return text.replace(/\$(?:([1-9])|(\$+))/g, (_match, index, dollars) =>
     index ? (substitutions[index - 1] ?? "") : dollars,
   );
 }

@@ -6,7 +6,7 @@
     "message": "Context Tree"
   },
   "extensionDescription": {
-    "message": "Nazywaj okna jako konteksty, odkładaj je i otwieraj ponownie oraz porządkuj karty w drzewie z notatkami, paletą poleceń i lokalnym CLI."
+    "message": "Nazywaj okna jako konteksty, parkuj je i otwieraj ponownie oraz porządkuj karty w drzewie z notatkami, paletą poleceń i lokalnym CLI."
   },
   "commandOpenContexts": {
     "message": "Otwórz konteksty"
@@ -88,10 +88,10 @@
     "message": "Zapisz"
   },
   "parkContext": {
-    "message": "Odłóż kontekst"
+    "message": "Zaparkuj kontekst"
   },
   "parkContextTooltip": {
-    "message": "Odłóż kontekst: zapisz karty i zamknij okno"
+    "message": "Zaparkuj kontekst: zapisz karty i zamknij okno"
   },
   "sidebarTabs": {
     "message": "Karty"
@@ -481,7 +481,7 @@
     "message": "Ma notatkę"
   },
   "sidebarParkConfirm": {
-    "message": "Odłożyć ten kontekst? Jego karty zostaną zapisane, a okno zamknięte. Najpierw zapisz wersje robocze na stronach."
+    "message": "Zaparkować ten kontekst? Jego karty zostaną zapisane, a okno zamknięte. Najpierw zapisz wersje robocze na stronach."
   },
   "sidebarSaved": {
     "message": "Zapisano $NAME$.",
@@ -610,7 +610,7 @@
     }
   },
   "paletteParkTitle": {
-    "message": "Odłożyć „$NAME$”?",
+    "message": "Zaparkować „$NAME$”?",
     "placeholders": {
       "name": {
         "content": "$1"
@@ -661,7 +661,7 @@
     }
   },
   "contextParked": {
-    "message": "Odłożono „$NAME$”.",
+    "message": "Zaparkowano „$NAME$”.",
     "placeholders": {
       "name": {
         "content": "$1"
@@ -1317,7 +1317,7 @@
     "message": "Przełączenie kontekstu"
   },
   "analyticsActionContextPark": {
-    "message": "Odłożenie kontekstu"
+    "message": "Zaparkowanie kontekstu"
   },
   "analyticsActionContextRename": {
     "message": "Zmień nazwę kontekstu"
@@ -1326,7 +1326,7 @@
     "message": "Zapisanie kontekstu"
   },
   "analyticsActionContextSwitch": {
-    "message": "Odłożenie i przełączenie kontekstu"
+    "message": "Zaparkowanie i przełączenie kontekstu"
   },
   "analyticsActionSearchTabs": {
     "message": "Wyszukiwanie kart"
@@ -1960,7 +1960,7 @@
     "message": "(wyczyść notatkę)"
   },
   "actionExpiry": {
-    "message": "Wygasa o $TIME$. Zmiany w wybranych kontekstach unieważniają zatwierdzenie. Wykonanie może tymczasowo otworzyć odłożone konteksty. Ukończonych kroków nie można wycofać jako partii.",
+    "message": "Wygasa o $TIME$. Zmiany w wybranych kontekstach unieważniają zatwierdzenie. Wykonanie może tymczasowo otworzyć zaparkowane konteksty. Ukończonych kroków nie można wycofać jako partii.",
     "placeholders": {
       "time": {
         "content": "$1"
@@ -2013,7 +2013,7 @@
     "message": "Karty zmieniły się podczas zapisywania. Oba okna są nadal dostępne. Spróbuj ponownie."
   },
   "error_unnamedWindow": {
-    "message": "Nazwij to okno przed zapisaniem, odłożeniem lub przełączeniem."
+    "message": "Nazwij to okno przed zapisaniem, zaparkowaniem lub przełączeniem."
   },
   "error_nameLength": {
     "message": "Użyj nazwy o długości od 1 do 80 znaków."
@@ -2052,7 +2052,7 @@
     "message": "Notatka może mieć najwyżej 10 000 znaków."
   },
   "error_deleteOpenContext": {
-    "message": "Odłóż kontekst przed usunięciem."
+    "message": "Zaparkuj kontekst przed usunięciem."
   },
   "error_savedTabCountChanged": {
     "message": "Liczba zapisanych kart się zmieniła. Otwórz ponownie Konteksty, aby to sprawdzić."
@@ -2721,7 +2721,7 @@
     "message": "Otwórz kontekst ponownie"
   },
   "paletteParkAndSwitchDetail": {
-    "message": "Odłóż „$NAME$”, a potem otwórz ten kontekst. Najpierw zapisz wersje robocze na stronach.",
+    "message": "Zaparkuj „$NAME$”, a potem otwórz ten kontekst. Najpierw zapisz wersje robocze na stronach.",
     "placeholders": {
       "name": {
         "content": "$1"
@@ -2729,7 +2729,7 @@
     }
   },
   "paletteParkAndSwitch": {
-    "message": "Odłóż i przełącz"
+    "message": "Zaparkuj i przełącz"
   },
   "paletteResizePreview": {
     "message": "Zmień rozmiar panelu podglądu"
@@ -2761,7 +2761,7 @@
     }
   },
   "paletteParksAs": {
-    "message": "Zostanie odłożony jako „$NAME$”.",
+    "message": "Zostanie zaparkowany jako „$NAME$”.",
     "placeholders": {
       "name": {
         "content": "$1"
@@ -2769,7 +2769,7 @@
     }
   },
   "paletteParkUnnamedPreview": {
-    "message": "Nazwij to okno, aby je odłożyć. Pod tą nazwą otworzysz je ponownie z Kontekstów."
+    "message": "Nazwij to okno, aby je zaparkować. Pod tą nazwą otworzysz je ponownie z Kontekstów."
   },
   "paletteScopeAll": {
     "message": "Wszystko"

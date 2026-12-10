@@ -505,7 +505,7 @@ test("Move to… lists open then parked destinations by recent use, without the 
 });
 
 for (const path of ["its row", "its actions"]) {
-  test(`parking a context from ${path} lists it with the parked ones and keeps it highlighted`, async () => {
+  test(`parking a context from ${path} lists it with the parked ones and highlights the first row`, async () => {
     const h = await palette({contexts: unorderedContexts()});
     const dialog = h.get("park-dialog");
     dialog.showModal = () => {};
@@ -519,10 +519,45 @@ for (const path of ["its row", "its actions"]) {
     dialog.returnValue = "park";
     await dialog.onclose();
     assert.deepEqual(h.labels(), ["Here plan", "My plan", "Plan garden", "Plan work", "Plan trip", "Attic plan"]);
-    assert.equal(h.labels()[h.run("active")], "Plan work");
-    assert.equal(h.search.attributes["aria-activedescendant"], "result-3");
+    assert.equal(h.run("active"), 0);
+    assert.equal(h.search.attributes["aria-activedescendant"], "result-0");
+    h.key("Delete", {shiftKey: true});
+    assert.equal(
+      h.get("park-title").textContent,
+      "Park “Here plan”?",
+      "the park key does not reach the parked context",
+    );
   });
 }
+
+test("parking with a query typed keeps the query and highlights the first match", async () => {
+  const h = await palette({contexts: unorderedContexts()});
+  const dialog = h.get("park-dialog");
+  dialog.showModal = () => {};
+  const park = async () => {
+    h.key("Delete", {shiftKey: true});
+    dialog.returnValue = "park";
+    await dialog.onclose();
+  };
+  h.type("plan");
+  for (let i = 0; i < 4; i++) h.key("ArrowDown");
+  assert.equal(h.labels()[h.run("active")], "My plan");
+  await park();
+  assert.equal(h.search.value, "plan");
+  assert.deepEqual(h.labels(), ["Plan work", "Plan garden", "Plan trip", "Here plan", "My plan", "Attic plan"]);
+  assert.equal(h.run("active"), 0);
+  h.key("Delete", {shiftKey: true});
+  assert.equal(h.get("park-title").textContent, "Park “Plan work”?");
+
+  h.type("plan work");
+  await park();
+  assert.deepEqual(h.labels(), ["Plan work"]);
+  h.key("Delete", {shiftKey: true});
+  assert.equal(h.get("park-confirm").value, "delete", "the only match is the parked context itself");
+  dialog.returnValue = "cancel";
+  await dialog.onclose();
+  assert.deepEqual(h.sent("context.delete"), []);
+});
 
 test("the preview outlines a context and a tab's branch", async () => {
   const h = await palette();

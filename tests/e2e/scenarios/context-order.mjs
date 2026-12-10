@@ -155,7 +155,7 @@ export default async function contextOrder(ctx) {
   await ctx.settle(1500);
   check("sidebar moved to the first row", (await titles(myPlan)).includes("Second page"), true);
 
-  // 4. Parking from the palette moves the context down the open list, and it stays highlighted.
+  // 4. Parking from the palette moves the context down the open list and highlights the first row.
   await focusWindow(work);
   await ctx.refocus(home);
   palette = await openPalette();
@@ -178,10 +178,17 @@ export default async function contextOrder(ctx) {
     "Attic plan",
     "Żagle plan",
   ]);
-  check("parked context stays highlighted", await active(palette), "Plan work");
+  check("first row highlighted after parking", await active(palette), "Here plan");
   assert.match(await ctx.focused(palette), /^input#search/);
   assert.equal((await named("Plan work")).windowId, null);
   await ctx.shot(palette, "palette-after-parking");
+  await palette.keyboard.down("Shift");
+  await palette.keyboard.press("Delete");
+  await palette.keyboard.up("Shift");
+  await palette.waitForFunction(() => document.querySelector("#park-dialog").open);
+  check("Shift+Delete after parking", await ctx.text(palette, "#park-title"), "Park “Here plan”?");
+  await ctx.shot(palette, "shift-delete-after-parking");
+  await palette.keyboard.press("Escape");
 
   assert.deepEqual(failures, []);
   assert.deepEqual(ctx.consoleErrors, []);

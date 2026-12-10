@@ -347,9 +347,6 @@ function confirmContextClose(context) {
       }
       if (step) leaveSteps();
       render();
-      // Parking moves the context down the list. Keep it highlighted there.
-      const parked = deleting ? -1 : matches.findIndex(item => item.kind === "context" && item.context === context);
-      if (parked >= 0) highlight(parked);
     } catch (error) {
       status.textContent = error.message;
     } finally {

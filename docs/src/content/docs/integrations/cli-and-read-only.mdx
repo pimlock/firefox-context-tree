@@ -20,8 +20,8 @@ Context Tree includes a local macOS bridge (`bridge/bridge.py`) backed by Firefo
    uv run bridge/bridge.py pair-review
    ```
    Compare the displayed code in **Context Tree Settings → Security → Read-only access**.
-4. Select the named contexts to share and click **Approve read-only access**. Optionally enable **Allow reading tab notes** to include complete note text.
-5. Read the open tabs in approved contexts:
+4. Select the named contexts to share and click **Approve read-only access**. Optionally enable **Allow reading saved contexts** to include those contexts while they are closed, and **Allow reading tab notes** to include complete note text.
+5. Read the tabs in approved contexts:
    ```sh
    uv run bridge/bridge.py review
    ```
@@ -43,22 +43,36 @@ It checks the Firefox registration in `~/Library/Application Support/Mozilla/Nat
 
 ## Managing scope and revoking access
 
-In **Context Tree Settings → Security → Read-only access**:
+In **Context Tree Settings → Security → Read-only access** (or run **Manage read-only access** from the command palette):
 
-- Click **Save access** to update the approved contexts or note setting.
+- Click **Save access** to update the approved contexts, saved-context setting, or note setting.
 - Click **Revoke access** to invalidate the credential immediately. Pair again after revoking or rotating.
-- Enable **Allow all contexts** to include all current and future named contexts (this hides individual context checkboxes). Clear it to choose specific contexts (**Select all** selects only the current list). Both modes read open tabs only.
+- Enable **Allow all contexts** to include all current and future named contexts (this hides individual context checkboxes). Clear it to choose specific contexts (**Select all** selects only the current list).
+- Enable **Allow reading saved contexts** to also read the approved contexts that are [parked](../../getting-started/concepts/#contexts). It is off by default, and grants approved before this option existed read open contexts only until you enable it and click **Save access**. It never adds a context you have not approved.
 
 ## What read-only access exposes
 
 Read-only access returns:
 
-- Context names and stable IDs
-- Open web tab titles, sanitized HTTP/HTTPS URLs (without credentials, query strings, or fragments), and parent relationships
+- Context names, stable IDs, and `state`: `"open"` for a context with a window, `"parked"` for a saved context without one
+- Stable tab IDs, web tab titles, sanitized HTTP/HTTPS URLs (without credentials, query strings, or fragments), and parent relationships
 
-It **excludes** saved (closed) contexts, private windows, page contents, cookies, passwords, and browsing history.
+```json
+{
+  "id": "<stable context ID>",
+  "name": "PR reviews",
+  "state": "parked",
+  "tabs": [
+    {"id": "<stable tab ID>", "parentId": null, "title": "Fix login", "url": "https://github.com/acme/app/pull/12"}
+  ]
+}
+```
 
-The same credential can also bring an approved tab to the front:
+Parked contexts appear only with **Allow reading saved contexts**. They follow the same URL, title, and note rules as open ones, and reading them does not open them. Use the returned IDs to [propose changes](../actions/) to their tabs.
+
+It **excludes** private windows, unnamed windows, pages that are not HTTP/HTTPS, page contents, cookies, passwords, and browsing history.
+
+The same credential can also bring an approved open tab to the front:
 
 ```json
 {"v":2,"method":"review.focus","token":"…","contextId":"…","tabId":"…"}
@@ -68,7 +82,7 @@ This only changes which tab and window are active. The read-only credential cann
 
 ### Tab notes and `workIssues`
 
-Full tab notes are excluded unless **Allow reading tab notes** is enabled in Firefox. When enabled, tabs include a `note` field with their complete note text (which may contain sensitive information). Clients cannot expand this permission via request parameters. If an export is too large for native messaging, select fewer contexts or disable note access.
+Full tab notes are excluded unless **Allow reading tab notes** is enabled in Firefox. When enabled, tabs include a `note` field with their complete note text (which may contain sensitive information). Clients cannot expand this permission via request parameters. If an export is too large for native messaging, select fewer contexts, or disable saved-context or note access.
 
 Older grants that permitted only issue-number tags continue returning `workIssues` without exposing full notes until you save updated settings. Full-note exports also retain derived `workIssues` for compatibility.
 

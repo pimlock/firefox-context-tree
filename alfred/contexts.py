@@ -52,10 +52,14 @@ def review(method: str, **fields: str) -> Any:
 
 
 def read_contexts() -> list[JSONObject]:
-    """Return the approved open contexts with their web tabs, as sent by ``review.tabs``."""
+    """Return the approved open contexts with their web tabs, as sent by ``review.tabs``.
+
+    Parked contexts are left out: ``review.focus`` cannot switch to a tab that is not open.
+    """
     result = review("review.tabs")
     if not isinstance(result, list):
         raise ValueError("Unexpected reply from the Context Tree host.")
+    result = [context for context in result if context.get("state") != "parked"]
     return sorted(result, key=lambda context: (context["name"].casefold(), context["id"]))
 
 

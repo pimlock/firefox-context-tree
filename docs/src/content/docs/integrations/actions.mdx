@@ -56,12 +56,12 @@ Each object in the JSON array requires `type`:
 | `reparent` | `context`, `tabId`, `parentId` | — |
 
 - **Context references** accept exact context names or stable context IDs.
-- **Tab references** require stable Context Tree node IDs (not native Firefox tab IDs).
+- **Tab references** require stable Context Tree node IDs (not native Firefox tab IDs), as returned by `bridge.py review`. Reading the IDs of tabs in saved contexts needs [**Allow reading saved contexts**](../cli-and-read-only/#managing-scope-and-revoking-access).
 - `parentId: null` makes a tab a top-level root.
 - `note` replaces the full note; `""` clears it.
 - `includeDescendants` defaults to `false`. Moving all tabs preserves parent links. Closing a parent preserves unselected children and attaches them to the nearest surviving ancestor.
 - Limits: one outstanding pending request at a time, and at most **100 operations** per batch.
-- Changes between parked contexts update their saved trees directly. Moves involving an open context may temporarily open and re-park a saved context. Empty source contexts remain saved with no tabs and their windows close.
+- Changes within or between parked contexts update their saved trees directly and leave them parked. Moves involving an open context may temporarily open and re-park a saved context. Empty source contexts remain saved with no tabs and their windows close.
 
 ## Expiry, snapshots, and receipts
 

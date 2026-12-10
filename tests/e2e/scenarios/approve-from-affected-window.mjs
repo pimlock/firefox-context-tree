@@ -53,9 +53,9 @@ export default async function approveFromAffectedWindow(ctx) {
     return JSON.parse(stdout).result.id;
   };
   const execute = async id => JSON.parse((await ctx.bridge("execute", id)).stdout);
-  const runCommand = async key => {
+  const runApproveAction = async () => {
     await ctx.refocus(palette);
-    const label = await message(key);
+    const label = await message("commandApproveAction");
     await palette.$eval("#search", input => input.select());
     await palette.type("#search", label);
     await palette.waitForFunction(
@@ -65,18 +65,19 @@ export default async function approveFromAffectedWindow(ctx) {
     );
     await palette.keyboard.press("Enter");
   };
-  const pageAt = async path => {
-    const url = ctx.url(path);
+  const approvalScreen = async () => {
+    // main opens #action-heading in a tab. Finding either lets this scenario show main's approval error.
+    const urls = [ctx.url("options.html#approval-screen"), ctx.url("options.html#action-heading")];
     for (let attempt = 0; attempt < 50; attempt++) {
       for (const page of await ctx.browser.pages()) {
         const ready = await page
-          .evaluate(target => location.href === target && document.readyState === "complete", url)
+          .evaluate(targets => targets.includes(location.href) && document.readyState === "complete", urls)
           .catch(() => false);
         if (ready) return page;
       }
       await ctx.settle(100);
     }
-    throw new Error(`${path} did not open`);
+    throw new Error("The approval screen did not open");
   };
   const approve = async page => {
     await page.waitForFunction(() => !document.querySelector("#action-approve").hidden);
@@ -86,88 +87,105 @@ export default async function approveFromAffectedWindow(ctx) {
     return ctx.text(page, "#action-status");
   };
 
+  const close = async id => {
+    await palette.evaluate(windowId => browser.windows.remove(windowId), id);
+    await ctx.settle(500);
+  };
+
   const first = await propose("Alpha");
-  await runCommand("commandApproveAction");
-  let approvals = await pageAt("options.html#action-heading");
+  await runApproveAction();
+  let approvals = await approvalScreen();
   await approvals.waitForFunction(() => !document.querySelector("#action-approve").hidden);
   await ctx.shot(approvals, "approval-screen");
-  const opened = await windows();
-  log("windows with the approval screen open", opened);
   const result = await approve(approvals);
   log("approval", result);
   assert.equal(result, await message("actionApproved"));
   await ctx.shot(approvals, "approved");
-  const [popup, ...others] = opened.filter(win => win.type === "popup");
+  const [popup, ...others] = await popups();
+  log("approval screen", popup);
   assert.deepEqual(others, []);
   assert.deepEqual([popup.focused, popup.incognito], [true, false]);
-  assert.deepEqual(popup.urls, [ctx.url("options.html#action-heading")]);
-  const receipt = await execute(first);
-  log("receipt", receipt);
-  assert.equal(receipt.result.state, "succeeded");
+  assert.deepEqual(popup.urls, [ctx.url("options.html#approval-screen")]);
+  const usable = await approvals.$$eval("a, input, button, summary", elements =>
+    elements.filter(element => element.checkVisibility()).map(element => element.id || element.tagName),
+  );
+  assert.deepEqual(usable, ["action-approve-window", "action-disable-approvals", "SUMMARY"], "no links or drafts");
+  assert.equal((await execute(first)).result.state, "succeeded");
   assert.deepEqual(await titles(destinationWindow), ["Paper", "Alpha"]);
-  assert.equal((await popups()).length, 1, "the window stays open with the result");
-
   assert.deepEqual(
     (await ctx.call(palette, "window.list")).map(win => win.id).sort(),
     [sourceWindow, destinationWindow].sort(),
   );
-  const listed = await ctx.call(palette, "palette.tabs", {windowId: sourceWindow, all: true, includeUnnamed: true});
-  assert.equal(
-    listed.some(tab => tab.url.includes("options.html")),
-    false,
-  );
 
-  // Every other way to the approval screen uses the same window.
+  // Running it again focuses the same page. The event log, already a tab of the context, opens it too.
+  await ctx.refocus(palette);
+  const events = await ctx.openExtensionPage("events.html");
+  assert.equal(await events.evaluate(async () => (await browser.windows.getCurrent()).id), sourceWindow);
   const second = await propose("Beta");
   const before = [await titles(sourceWindow), await titles(destinationWindow)];
-  await runCommand("settingsTitle");
-  const settings = await pageAt("options.html");
-  await settings.click('.settings-nav a[href="#action-heading"]');
-  assert.match(await ctx.focused(settings), /^h3#action-heading/);
-  await settings.click(".sidebar-log");
-  let events = await pageAt("events.html");
-  await ctx.shot(events, "event-log");
-  await events.click('a[href="analytics.html"]');
-  const analytics = await pageAt("analytics.html");
-  await analytics.click('a[href="events.html"]');
-  events = await pageAt("events.html");
-  await events.click('a[href="options.html#action-heading"]');
-  await pageAt("options.html#action-heading");
-  await runCommand("commandActionEventLog");
-  await pageAt("events.html");
-  await runCommand("commandActionAnalytics");
-  await pageAt("analytics.html");
-  await runCommand("commandReadOnlyAccess");
-  await pageAt("options.html#review-heading");
-  await ctx.refocus(palette);
-  await palette.click("#settings");
-  await pageAt("options.html");
-  await palette.evaluate(() =>
-    Promise.all([1, 2, 3].map(() => browser.runtime.sendMessage({settingsWindow: "options.html#action-heading"}))),
-  );
-  approvals = await pageAt("options.html#action-heading");
-  assert.deepEqual(
-    (await popups()).map(win => [win.id, win.urls.length, win.focused]),
-    [[popup.id, 1, true]],
-  );
+  await approvals.evaluate(() => {
+    window.sameDocument = true;
+  });
+  await runApproveAction();
+  const focusedAgain = async () => {
+    for (let attempt = 0; attempt < 50 && !(await popups())[0]?.focused; attempt++) await ctx.settle(100);
+    assert.deepEqual(
+      (await popups()).map(win => [win.id, win.focused]),
+      [[popup.id, true]],
+    );
+  };
+  await focusedAgain();
+  for (const options of [{}, {button: "middle"}]) {
+    await ctx.refocus(events);
+    await events.click("#events-review", options);
+    await focusedAgain();
+  }
+  await ctx.refocus(events);
+  await events.focus("#events-review");
+  await events.keyboard.press("Enter");
+  await focusedAgain();
+  assert.equal(await approvals.evaluate(() => window.sameDocument), true);
+  assert.equal(await events.evaluate(() => location.href), ctx.url("events.html"));
   assert.deepEqual([await titles(sourceWindow), await titles(destinationWindow)], before);
 
-  // Closing it loses nothing. Three openings at once make one window.
-  await palette.evaluate(id => browser.windows.remove(id), popup.id);
-  await palette.evaluate(() =>
-    Promise.all([1, 2, 3].map(() => browser.runtime.sendMessage({settingsWindow: "options.html#action-heading"}))),
-  );
-  approvals = await pageAt("options.html#action-heading");
-  assert.equal((await popups()).length, 1);
+  // Closing it keeps the request, is not remembered as a closed window, and can happen while it loads.
+  // Firefox then often never settles windows.create().
+  await close(popup.id);
+  assert.deepEqual(await palette.evaluate(() => browser.sessions.getRecentlyClosed({})), []);
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const replies = await palette.evaluate(async delay => {
+      const open = () =>
+        Promise.race([
+          browser.runtime.sendMessage({approvalScreen: "open"}).then(reply => reply.ok),
+          new Promise(resolve => setTimeout(() => resolve("no reply"), 3000)),
+        ]);
+      const created = new Promise(resolve => {
+        const seen = win => {
+          browser.windows.onCreated.removeListener(seen);
+          resolve(win);
+        };
+        browser.windows.onCreated.addListener(seen);
+      });
+      const opening = open();
+      const {id} = await created;
+      await new Promise(resolve => setTimeout(resolve, delay));
+      await browser.windows.remove(id);
+      return [await opening, ...(await Promise.all([open(), open(), open()]))];
+    }, attempt * 5);
+    assert.deepEqual(replies, [true, true, true, true]);
+    const open = await popups();
+    assert.equal(open.length, 1);
+    if (attempt < 7) await close(open[0].id);
+  }
+  approvals = await approvalScreen();
   assert.equal(await approve(approvals), await message("actionApproved"));
   assert.equal((await execute(second)).result.state, "succeeded");
 
   // A real change is still refused.
   const third = await propose("Gamma");
-  await runCommand("commandApproveAction");
-  approvals = await pageAt("options.html#action-heading");
-  const added = await palette.evaluate(
-    async (windowId, url) => (await browser.tabs.create({windowId, url, active: false})).id,
+  await runApproveAction();
+  await palette.evaluate(
+    (windowId, url) => browser.tabs.create({windowId, url, active: false}),
     destinationWindow,
     ctx.pageUrl("New tab in Research"),
   );
@@ -177,27 +195,9 @@ export default async function approveFromAffectedWindow(ctx) {
   assert.equal(refused, await palette.evaluate(() => browser.i18n.getMessage("error_tabsChangedIn", ["Research"])));
   await approvals.$eval("#action-status", element => element.scrollIntoView({block: "center"}));
   await ctx.shot(approvals, "real-change-refused");
-  await palette.evaluate(id => browser.tabs.remove(id), added);
   await approvals.click("#action-reject");
   await approvals.waitForFunction(() => document.querySelector("#action-reject").hidden);
   assert.equal((await ctx.bridge("execute", third)).status, 1);
-
-  // Settings that was already a tab of the context when the batch was prepared: its links keep the tab as it is.
-  await palette.evaluate(async () => {
-    for (const win of await browser.windows.getAll({windowTypes: ["popup"]})) await browser.windows.remove(win.id);
-  });
-  await ctx.refocus(palette);
-  const settingsTab = await ctx.openExtensionPage("options.html");
-  assert.equal(await settingsTab.evaluate(async () => (await browser.windows.getCurrent()).id), sourceWindow);
-  const fourth = await propose("Gamma");
-  await settingsTab.click('.settings-nav a[href="#action-heading"]');
-  assert.equal(await settingsTab.evaluate(() => location.href), ctx.url("options.html"));
-  assert.equal(await approve(settingsTab), await message("actionApproved"));
-  await settingsTab.click(".section-footer a");
-  await pageAt("events.html");
-  assert.equal((await popups()).length, 1);
-  assert.equal((await execute(fourth)).result.state, "succeeded");
-  assert.deepEqual(await titles(destinationWindow), ["Paper", "Alpha", "Beta", "Gamma"]);
 
   assert.deepEqual(ctx.consoleErrors, []);
 }

@@ -29,13 +29,7 @@ async function run(callback) {
   }
 }
 
-// Firefox opens its shortcut page in a normal window. On Linux the Settings window stays above it, so close it.
-$("edit").onclick = () =>
-  run(async () => {
-    await browser.commands.openShortcutSettings();
-    const {id, type} = await browser.windows.getCurrent();
-    if (type === "popup") await browser.windows.remove(id);
-  });
+$("edit").onclick = () => run(() => browser.commands.openShortcutSettings());
 
 function showBridge(connected) {
   $("bridge-badge").textContent = connected ? t("optionsConnected") : t("optionsNotConnected");

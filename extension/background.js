@@ -867,9 +867,13 @@ browser.tabs.onRemoved.addListener(tabId => {
 browser.tabs.onAttached.addListener(forgetTabNode);
 browser.tabs.onDetached.addListener(forgetTabNode);
 
+browser.sessions.onChanged.addListener(() => {
+  forgetClosedApprovalScreen().catch(() => {});
+});
+
 browser.runtime.onMessage.addListener((message, sender) => {
-  if (message?.settingsWindow && sender.id === browser.runtime.id) {
-    return openSettingsWindow(message.settingsWindow).then(() => ({ok: true}), errorReply);
+  if (message?.approvalScreen === "open" && sender.id === browser.runtime.id) {
+    return openApprovalScreen().then(() => ({ok: true}), errorReply);
   }
   if (sender.url?.split("#")[0] === browser.runtime.getURL("events.html")) {
     if (sender.id !== browser.runtime.id || message?.actionSettings !== "history") {

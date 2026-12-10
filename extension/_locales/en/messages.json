@@ -1944,6 +1944,9 @@
   "error_approvalExpired": {
     "message": "This approval expired. Submit a new request."
   },
+  "error_approvalScreenTimeout": {
+    "message": "The approval screen did not open. Try again."
+  },
   "error_importEmpty": {
     "message": "An imported context needs at least one tab."
   },

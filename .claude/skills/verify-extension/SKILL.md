@@ -95,7 +95,8 @@ folder of your own in the scratchpad, which other agents may share. Commit a sce
 | --- | --- | --- | --- |
 | Sidebar | `sidebar.html` | `openExtensionPage("sidebar.html", {width: 360, height: 700})` | Shows the tab's own window, so the sidebar tab itself appears in the tree. Rename: `#rename` → `#name` → Enter. Selection mode: `#select-mode`. "Move to…" opens `<dialog id="move-dialog">`. |
 | Command palette / Contexts popup | `contexts.html` | `openExtensionPage("contexts.html", {width: 900, height: 600})`, wait until `#status` is not `Loading…` | `#search`, `#results` (listbox). Prefixes: `@` contexts, `>` commands, `#` tabs. `→` opens actions on the active result; `Esc` steps back. |
-| Settings | `options.html` | `openExtensionPage("options.html")` | Approvals, local connection, search preferences. Users get it, `events.html`, and `analytics.html` in one popup window; find that page with `ctx.browser.pages()`, as in `approve-from-affected-window.mjs`. |
+| Settings | `options.html` | `openExtensionPage("options.html")` | Approvals, local connection, search preferences. |
+| Approval screen | `options.html#approval-screen` | Palette → **Approve action** | A popup window with only Write access. Find its page with `ctx.browser.pages()`, as in `approve-from-affected-window.mjs`. |
 | Other pages | `events.html`, `analytics.html`, `group.html` | same | |
 
 ### Recipes

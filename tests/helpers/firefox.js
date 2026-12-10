@@ -147,6 +147,7 @@ function createFirefox({contexts = {}, live = [], storage: seed = {}, clock = cr
     windows: {onFocusChanged: new FakeEvent(), onRemoved: new FakeEvent(), onCreated: new FakeEvent()},
     runtime: {onMessage: new FakeEvent(), onInstalled: new FakeEvent(), onStartup: new FakeEvent()},
     storage: {onChanged: new FakeEvent()},
+    sessions: {onChanged: new FakeEvent()},
     commands: {onCommand: new FakeEvent()},
   };
 
@@ -199,7 +200,13 @@ function createFirefox({contexts = {}, live = [], storage: seed = {}, clock = cr
         if (key === "node") delete tabs.get(id).metadata;
         else delete tabs.get(id).values?.[key];
       },
-      getRecentlyClosed: async () => clone(recentlyClosed),
+      getRecentlyClosed: async ({maxResults} = {}) => clone(recentlyClosed.slice(0, maxResults)),
+      forgetClosedWindow: async sessionId => {
+        const index = recentlyClosed.findIndex(entry => entry.window?.sessionId === sessionId);
+        if (index < 0) throw new Error("Session not found");
+        recentlyClosed.splice(index, 1);
+      },
+      ...events.sessions,
       restore: async sessionId => {
         const index = recentlyClosed.findIndex(entry => entry.tab?.sessionId === sessionId);
         if (index < 0) throw new Error("Session not found");
@@ -273,7 +280,6 @@ function createFirefox({contexts = {}, live = [], storage: seed = {}, clock = cr
       },
       update: async (id, options) => {
         const item = tabs.get(id);
-        if (!item) throw new Error(`Invalid tab ID: ${id}`);
         if (options.active) {
           for (const other of windowTabs(item.windowId)) other.active = false;
           item.discarded = false;

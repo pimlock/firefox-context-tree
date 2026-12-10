@@ -111,11 +111,6 @@ async function call(method, params = {}) {
   return reply.result;
 }
 
-async function openSettingsPage(path) {
-  const reply = await browser.runtime.sendMessage({settingsWindow: path});
-  if (!reply.ok) throw new Error(replyError(reply));
-}
-
 const relativeTime = new Intl.RelativeTimeFormat(uiLanguage, {numeric: "auto"});
 function ago(time) {
   if (!(time > 0)) return "";
@@ -577,35 +572,39 @@ function commandEntries() {
       t("commandApproveAction"),
       t("commandApproveActionDetail"),
       "check",
-      () => finish(() => openSettingsPage("options.html#action-heading")),
+      () =>
+        finish(async () => {
+          const result = await browser.runtime.sendMessage({approvalScreen: "open"});
+          if (!result.ok) throw new Error(replyError(result));
+        }),
     ],
     [
       "read-only-access",
       t("commandReadOnlyAccess"),
       t("commandReadOnlyAccessDetail"),
       "gear",
-      () => finish(() => openSettingsPage("options.html#review-heading")),
+      () => finish(() => browser.tabs.create({url: browser.runtime.getURL("options.html#review-heading")})),
     ],
     [
       "action-event-log",
       t("commandActionEventLog"),
       t("commandActionEventLogDetail"),
       "log",
-      () => finish(() => openSettingsPage("events.html")),
+      () => finish(() => browser.tabs.create({url: browser.runtime.getURL("events.html")})),
     ],
     [
       "action-analytics",
       t("commandActionAnalytics"),
       t("commandActionAnalyticsDetail"),
       "chart",
-      () => finish(() => openSettingsPage("analytics.html")),
+      () => finish(() => browser.tabs.create({url: browser.runtime.getURL("analytics.html")})),
     ],
     [
       "settings",
       t("settingsTitle"),
       t("commandSettingsDetail"),
       "gear",
-      () => finish(() => openSettingsPage("options.html")),
+      () => finish(() => browser.runtime.openOptionsPage()),
     ],
     [
       "connect-local-clients",
@@ -1738,7 +1737,7 @@ setInterval(() => {
 
 for (const id of SCOPE_ORDER) $(`scope-${id}`).onclick = () => setScope(id);
 $("back").onclick = () => goBack();
-$("settings").onclick = () => finish(() => openSettingsPage("options.html"));
+$("settings").onclick = () => finish(() => browser.runtime.openOptionsPage());
 $("toggle-bookmarks").onclick = toggleBookmarks;
 $("toggle-saved").onclick = () => toggleTabSource("saved");
 $("toggle-closed").onclick = () => toggleTabSource("closed");

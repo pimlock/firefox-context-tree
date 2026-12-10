@@ -1449,7 +1449,7 @@
     "message": "Skróty klawiszowe"
   },
   "optionsKeyboardShortcutsDescription": {
-    "message": "Skróty zmienisz lub usuniesz w Firefoksie."
+    "message": "Skróty ustawisz, zmienisz lub usuniesz w Firefoksie."
   },
   "optionsEditInFirefox": {
     "message": "Edytuj w Firefoksie"
@@ -1459,6 +1459,9 @@
   },
   "optionsPaletteShortcut": {
     "message": "Skrót palety poleceń"
+  },
+  "optionsSearchTabsShortcut": {
+    "message": "Skrót wyszukiwania kart"
   },
   "optionsNotAssigned": {
     "message": "Nieprzypisany"

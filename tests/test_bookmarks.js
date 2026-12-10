@@ -103,7 +103,6 @@ function harness({enabled = false, granted = false, allow = true, saved = false,
     runtime: {
       sendMessage: async message => {
         messages.push(message);
-        if (message.palette) return true;
         if (message.method === "context.list") return {ok: true, result: []};
         if (message.method === "palette.usage") return {ok: true, result: {}};
         if (message.method === "palette.tabs")

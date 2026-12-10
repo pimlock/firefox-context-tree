@@ -54,6 +54,7 @@ let previewHeight = null;
 let closedEntries = [];
 let closedRevision = 0;
 let searchShortcuts = {};
+let commandKeys = {};
 let lastValue = "";
 
 // ---------- Icons ----------
@@ -615,6 +616,7 @@ function commandEntries() {
       label,
       detail,
       icon: iconName,
+      meta: commandKeys[id] ?? "",
       usesTabs: usesTabs === true,
       haystack: `${label} ${detail}`.toLowerCase(),
       primaryLabel: t("paletteRun"),
@@ -1793,23 +1795,28 @@ async function loadTabs() {
 
 async function initialize() {
   windowId = (await browser.windows.getCurrent()).id;
-  const [items, requestedScope, usage, bookmarksEnabled, stored, shortcuts] = await Promise.all([
+  const [items, usage, bookmarksEnabled, stored, shortcuts, keys] = await Promise.all([
     call("context.list"),
-    browser.runtime.sendMessage({palette: "initial-mode", windowId}),
     call("palette.usage").catch(() => ({})),
     SearchPreferences.load(),
     browser.storage.local.get([...Object.values(tabSourceKeys), PREVIEW_HEIGHT_KEY]),
     SearchShortcuts.load(),
+    browser.commands.getAll().catch(() => []),
   ]);
   contexts = items;
   commandUsage = usage;
   includeBookmarks = bookmarksEnabled;
   searchShortcuts = shortcuts;
+  commandKeys = Object.fromEntries(
+    keys.filter(({shortcut}) => shortcut).map(({name, shortcut}) => [name, commandKeyLabel(shortcut, IS_MAC)]),
+  );
   for (const [source, key] of Object.entries(tabSourceKeys)) tabSources[source] = stored[key] === true;
   if (typeof stored[PREVIEW_HEIGHT_KEY] === "number") applyPreviewHeight(stored[PREVIEW_HEIGHT_KEY]);
   [sidebar] = browser.extension?.getViews?.({type: "sidebar", windowId}) ?? [];
   selection = Array.from(sidebar?.selectedTabs?.() ?? [], ({id, title, url}) => ({id, title, url}));
-  scope = SCOPES[requestedScope] ? requestedScope : requestedScope === true ? "commands" : "contexts";
+  // openPalette puts the scope in the URL. The toolbar button and Open Contexts have none.
+  const requestedScope = location.hash.slice(1);
+  scope = Object.hasOwn(SCOPES, requestedScope) ? requestedScope : "contexts";
   status.textContent = "";
   tabsLoad = loadTabs().then(
     () => {

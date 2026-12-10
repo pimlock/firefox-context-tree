@@ -1195,9 +1195,7 @@ window.addEventListener(
   true,
 );
 $("open-commands").onclick = () => {
-  // Ask the background to open the palette on every scope. openPopup must run in this click handler.
-  void browser.runtime.sendMessage({palette: "request-all", windowId}).catch(() => {});
-  browser.browserAction.openPopup({windowId}).catch(error => {
+  openPalette(windowId, "all").catch(error => {
     $("status").textContent = error.message;
   });
 };

@@ -104,8 +104,12 @@ User documentation lives in `docs/src/content/docs/` and is built with [Astro St
 ```sh
 npm --prefix docs install
 npm --prefix docs run dev     # local dev server
-npm --prefix docs run build   # production static build -> docs/dist/
+npm --prefix docs run build   # production static build -> docs/dist/, then checks its Markdown output
 ```
+
+The build also publishes every page as Markdown, at the page's URL with `.md` in place of the trailing slash (`/guides/command-palette.md`, and `/index.md` for the landing page). `/llms.txt` lists them in sidebar order, and `/llms-full.txt` contains them all. New pages are included automatically; drafts are not.
+
+A page that uses a component or JSX expression without a Markdown conversion fails the build. Add the component to `COMPONENTS` in `docs/src/markdown/convert.js`, with a case in `docs/tests/convert.test.js`.
 
 ## Releases
 

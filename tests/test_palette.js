@@ -155,7 +155,8 @@ const defaultTabs = () => [
 ];
 
 async function palette({
-  scope = null,
+  scope = "",
+  keys = [],
   contexts = defaultContexts(),
   tabs = defaultTabs(),
   selection = null,
@@ -214,6 +215,7 @@ async function palette({
       },
     },
     windows: {getCurrent: async () => ({id: WINDOW})},
+    commands: {getAll: async () => keys},
     tabs: {
       create: async options => {
         opened.push(options);
@@ -226,7 +228,6 @@ async function palette({
       },
       sendMessage: async message => {
         messages.push(structuredClone(message));
-        if (message.palette) return scope;
         const params = message.params;
         if (message.method in replies) return replies[message.method](params);
         const result = {
@@ -246,6 +247,7 @@ async function palette({
     document,
     Intl,
     structuredClone,
+    location: {hash: scope && `#${scope}`},
     navigator: {
       platform: "Linux",
       clipboard: {
@@ -269,6 +271,7 @@ async function palette({
     "tab-age.js",
     "search-preferences.js",
     "search-match.js",
+    "shortcuts.js",
     "contexts.js",
   ]) {
     vm.runInContext(source(file), sandbox, {filename: file});
@@ -367,6 +370,40 @@ test("each opener starts in its scope, and All groups a few results of each kind
   ]);
   assert.equal(all.get("search-sources").hidden, false);
   assert.equal(commands.get("search-sources").hidden, true);
+});
+
+test("tab search opened by its shortcut behaves like tab search chosen by hand", async () => {
+  const preset = await palette({scope: "tabs"});
+  const byHand = await palette();
+  byHand.type("#");
+  const unknown = await palette({scope: "constructor"});
+  assert.equal(unknown.run("scope"), "contexts");
+  for (const h of [preset, byHand]) {
+    assert.equal(h.run("scope"), "tabs");
+    h.type("docs");
+    assert.equal(h.key("Escape"), true, "the first Esc clears the query");
+    assert.equal(h.search.value, "");
+    assert.equal(h.run("scope"), "tabs");
+    assert.equal(h.key("Escape"), false, "the next Esc is left to Firefox, which closes the popup");
+    assert.equal(h.key("Backspace"), true);
+    assert.equal(h.run("scope"), "all");
+  }
+});
+
+test("the Search tabs command shows its key only when one is set", async () => {
+  const meta = async keys => {
+    const h = await palette({scope: "commands", keys});
+    const entries = h.run("commandEntries().filter(entry => entry.meta).map(({id, meta}) => [id, meta])");
+    return structuredClone(entries);
+  };
+  assert.deepEqual(await meta([{name: "search-tabs", shortcut: ""}]), []);
+  assert.deepEqual(
+    await meta([
+      {name: "open-command-palette", shortcut: "Ctrl+Shift+Comma"},
+      {name: "search-tabs", shortcut: "Ctrl+Alt+Period"},
+    ]),
+    [["search-tabs", "Ctrl+Alt+."]],
+  );
 });
 
 test("prefixes, Tab, and Backspace switch scopes without losing the query", async () => {

@@ -347,6 +347,9 @@ function confirmContextClose(context) {
       }
       if (step) leaveSteps();
       render();
+      // Parking moves the context down the list. Keep it highlighted there.
+      const parked = deleting ? -1 : matches.findIndex(item => item.kind === "context" && item.context === context);
+      if (parked >= 0) highlight(parked);
     } catch (error) {
       status.textContent = error.message;
     } finally {
@@ -786,7 +789,7 @@ function newContextDestination() {
 }
 
 function moveDestinations() {
-  return contexts
+  return sortContexts(contexts, uiLanguage)
     .filter(context => context.windowId !== step.sourceWindowId)
     .map(context => ({
       kind: "destination",
@@ -945,13 +948,8 @@ function filtered(list, sortByStart = false) {
 }
 
 function contextItems() {
-  return [...contexts]
-    .sort(
-      (a, b) =>
-        Number(b.windowId === windowId) - Number(a.windowId === windowId) ||
-        Number(b.windowId !== null) - Number(a.windowId !== null) ||
-        (b.lastUsedAt ?? 0) - (a.lastUsedAt ?? 0),
-    )
+  return sortContexts(contexts, uiLanguage)
+    .sort((a, b) => Number(b.windowId === windowId) - Number(a.windowId === windowId))
     .map(contextItem);
 }
 

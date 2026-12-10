@@ -264,6 +264,7 @@ async function palette({
   });
   loadI18n(sandbox);
   for (const file of [
+    "context-order.js",
     "tab-links.js",
     "tab-actions.js",
     "tab-age.js",
@@ -458,6 +459,70 @@ test("contexts switch, open, replace, and confirm closing or deleting", async ()
   assert.deepEqual(deleting.sent("context.delete"), [{windowId: WINDOW, contextId: "trip", expectedTabs: 1}]);
   assert.equal(deleting.rows().length, 0);
 });
+
+// Storage order, as context.list returns it.
+const unorderedContexts = () => [
+  {id: "p-old", name: "Plan trip", windowId: null, tabs: 1, lastUsedAt: 10},
+  {id: "o-old", name: "My plan", windowId: 71, tabs: 1, lastUsedAt: 20},
+  {id: "here", name: "Here plan", windowId: WINDOW, tabs: 2, lastUsedAt: 5},
+  {id: "p-none", name: "Attic plan", windowId: null, tabs: 1, lastUsedAt: 0},
+  {id: "p-new", name: "Plan garden", windowId: null, tabs: 1, lastUsedAt: 90},
+  {id: "o-new", name: "Plan work", windowId: 72, tabs: 1, lastUsedAt: 30},
+];
+
+test("switching lists the current context, then open and parked ones by recent use, also within search groups", async () => {
+  const h = await palette({contexts: unorderedContexts()});
+  assert.deepEqual(h.labels(), ["Here plan", "Plan work", "My plan", "Plan garden", "Plan trip", "Attic plan"]);
+  assert.equal(h.run("active"), 0);
+  h.type("plan");
+  assert.deepEqual(h.labels(), ["Plan work", "Plan garden", "Plan trip", "Here plan", "My plan", "Attic plan"]);
+  h.key("Enter");
+  await settle();
+  assert.deepEqual(h.sent("context.open"), [{windowId: WINDOW, contextId: "o-new"}]);
+
+  const all = await palette({scope: "all", contexts: unorderedContexts()});
+  assert.deepEqual(all.labels().slice(0, 3), ["Here plan", "Plan work", "My plan"]);
+});
+
+test("Move to… lists open then parked destinations by recent use, without the source, and New context last", async () => {
+  const h = await palette({scope: "tabs", contexts: unorderedContexts()});
+  h.type("child page");
+  h.key("ArrowRight");
+  h.type("move to");
+  h.key("Enter");
+  assert.deepEqual(h.labels(), ["Plan work", "My plan", "Plan garden", "Plan trip", "Attic plan"]);
+  assert.equal(h.run("active"), 0);
+  h.type("plan");
+  const labels = h.labels();
+  assert.deepEqual(labels.slice(0, -1), ["Plan work", "Plan garden", "Plan trip", "My plan", "Attic plan"]);
+  assert.equal(h.kinds().at(-1), "new-destination");
+  h.key("Enter");
+  await settle();
+  assert.deepEqual(
+    h.sent("tab.move").map(params => params.contextId),
+    ["o-new"],
+  );
+});
+
+for (const path of ["its row", "its actions"]) {
+  test(`parking a context from ${path} lists it with the parked ones and keeps it highlighted`, async () => {
+    const h = await palette({contexts: unorderedContexts()});
+    const dialog = h.get("park-dialog");
+    dialog.showModal = () => {};
+    h.key("ArrowDown");
+    if (path === "its row") h.key("Delete", {shiftKey: true});
+    else {
+      h.key("ArrowRight");
+      h.type("park context");
+      h.key("Enter");
+    }
+    dialog.returnValue = "park";
+    await dialog.onclose();
+    assert.deepEqual(h.labels(), ["Here plan", "My plan", "Plan garden", "Plan work", "Plan trip", "Attic plan"]);
+    assert.equal(h.labels()[h.run("active")], "Plan work");
+    assert.equal(h.search.attributes["aria-activedescendant"], "result-3");
+  });
+}
 
 test("the preview outlines a context and a tab's branch", async () => {
   const h = await palette();

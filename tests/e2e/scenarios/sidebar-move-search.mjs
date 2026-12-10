@@ -9,6 +9,8 @@ const DESTINATIONS = [
   LONG_NAME,
   ...["Budget", "Garden", "Hiring", "Kitchen remodel", "Music", "Taxes"].map(name => `Errands ${name}`),
 ];
+// None of them has been used, so they are listed by name.
+const LISTED = [...DESTINATIONS].sort((a, b) => a.localeCompare(b, "en"));
 // A short name, then the longest allowed (80 characters) with and without spaces.
 const LONGEST_NAME = "Quarterly planning and research notes for the autumn release 2026 second draft x";
 const NEW_NAMES = ["Fresh", LONGEST_NAME, LONGEST_NAME.replaceAll(" ", "_")];
@@ -119,8 +121,8 @@ export default async function sidebarMoveSearch(ctx) {
     // AC1: the dialog opens with the filter focused and every destination listed.
     await openMoveFromMenu("Beta page");
     assert.match(await focused(), /id="move-search"/);
-    assert.deepEqual(await options(), DESTINATIONS);
-    assert.equal(await highlighted(), "Project Alpha");
+    assert.deepEqual(await options(), LISTED);
+    assert.equal(await highlighted(), "Alpha research");
     assert.equal(await descendants(), false);
     await ctx.shot(sidebar, "move-dialog-open");
 
@@ -190,7 +192,7 @@ export default async function sidebarMoveSearch(ctx) {
     await search("project ALPHA");
     assert.deepEqual(await options(), ["Project Alpha"]);
     await search("   ");
-    assert.deepEqual(await options(), DESTINATIONS);
+    assert.deepEqual(await options(), LISTED);
 
     // AC3: no match, with text too long for a new name, shows the empty state and disables Move.
     await search("z".repeat(81));

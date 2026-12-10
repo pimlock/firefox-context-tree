@@ -31,7 +31,9 @@ scripts/test.sh e2e                            # committed smoke scenario
 the `steps` you logged with `ctx.log`.
 
 Each run launches Firefox with a fresh temporary profile, installs `extension/` as a temporary add-on
-over WebDriver BiDi, and pins its UUID, so nothing touches the user's profile.
+over WebDriver BiDi, and pins its UUID, so nothing touches the user's profile. On macOS it also registers
+this checkout's `bridge.py` in a temporary home with its own socket, so runs never start the user's
+installed native host. On other systems only the socket is isolated and `ctx.bridge` cannot connect.
 
 ## Writing a scenario
 
@@ -50,6 +52,7 @@ A scenario is an ES module whose default export receives `ctx` (see `tests/e2e/f
 | `contextMenu(page, selector)` | Opens the page's context menu on an element (right-click). |
 | `refocus(page)` | Re-focuses this tab and window after an action focused another window. |
 | `colorScheme(page, "light")` | Forces the light or dark theme. |
+| `bridge(...args)` | Runs this checkout's `bridge.py` CLI against this Firefox over real native messaging; returns `{status, stdout, stderr}`. Plan files can go in `ctx.bridgeDir`. |
 | `log(step, data)` | Records a step in `report.json` — use it for focus traces and before/after values. |
 | `settle(ms)` | Short wait after an action that animates or re-renders. |
 | `consoleErrors` | Collected `console.error` and uncaught errors from every page. |
@@ -98,6 +101,8 @@ dir. Commit a scenario under `tests/e2e/scenarios/` only when it protects a flow
   `role=menuitem`, so find them by `textContent`.
 - **A note was saved:** re-read `ctx.call(page, "tree.get")`. (`tab.note.get` needs the browser tab id,
   not the row's `dataset.tabId`.)
+- **A paired client:** `ctx.bridge("pair-review")`, then approve in `options.html` (`#review-form`). See
+  `tests/e2e/scenarios/saved-context-review.mjs` for pairing, review, propose, approve, and execute.
 - **Many items / scrolling:** create 10+ contexts, then assert `scrollHeight > clientHeight` before
   testing that the highlighted row stays visible.
 

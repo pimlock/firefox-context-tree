@@ -41,7 +41,8 @@ async function reviewSettings(message) {
     return {
       pending: pending && {code: pairingCode(pending.digest), digest: pending.digest, expiresAt: pending.expiresAt},
       grant: access.grant && {contextIds: access.grant.contextIds, allContexts: access.grant.allContexts === true,
-        includeTags: access.grant.includeTags === true, includeNotes: access.grant.includeNotes === true},
+        includeTags: access.grant.includeTags === true, includeNotes: access.grant.includeNotes === true,
+        includeSaved: access.grant.includeSaved === true},
       contexts: Object.values(items).map(({id, name}) => ({id, name})),
     };
   }
@@ -63,6 +64,7 @@ async function reviewSettings(message) {
   const contextIds = message.contextIds ?? [];
   invariant(message.allContexts === undefined || typeof message.allContexts === "boolean", "invalidContextScope");
   invariant(message.includeNotes === undefined || typeof message.includeNotes === "boolean", "invalidNotePermission");
+  invariant(message.includeSaved === undefined || typeof message.includeSaved === "boolean", "invalidSavedPermission");
   invariant(Array.isArray(contextIds) && (message.allContexts === true || contextIds.length) &&
     contextIds.every(id => typeof id === "string" && Object.hasOwn(items, id)),
   "chooseContext");
@@ -73,6 +75,7 @@ async function reviewSettings(message) {
       allContexts: message.allContexts === true,
       includeTags: message.includeTags === true,
       includeNotes: message.includeNotes === true,
+      includeSaved: message.includeSaved === true,
     },
   });
   return {};
@@ -86,7 +89,12 @@ async function tokenDigest(token) {
 
 function reviewUrl(url) {
   if (!/^https?:\/\//i.test(url ?? "")) return null;
-  const parsed = new URL(url);
+  let parsed;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return null; // An imported context can hold an address that no open tab could have.
+  }
   if (parsed.username || parsed.password) return null;
   parsed.search = "";
   parsed.hash = "";
@@ -124,14 +132,24 @@ async function approvedGrant(token) {
   return grant;
 }
 
+// Every context leaves through here, so open and parked ones share the same URL, title, and note rules.
+function reviewContext(grant, {id, name}, state, tree) {
+  const includeNotes = grant.includeNotes === true;
+  const includeTags = grant.includeTags === true;
+  const links = new Map(tree.map(tab => [tab.id, reviewUrl(tab.url)]));
+  const tabs = pruneTree(tree, tabId => !!links.get(tabId)).map(({id, parentId, title, url, note}) => ({
+    id, parentId, title: reviewTitle(title, url, links.get(id)), url: links.get(id), ...(includeNotes ? {note} : {}),
+    ...(includeTags || includeNotes ? {workIssues: issueTags(note)} : {}),
+  }));
+  return {id, name, state, tabs};
+}
+
 async function reviewTabs(token) {
   const grant = await approvedGrant(token);
   const allowed = new Set(grant.contextIds ?? []);
-  const includeNotes = grant.includeNotes === true;
-  const includeTags = grant.includeTags === true;
+  const approved = id => grant.allContexts === true || allowed.has(id);
   const items = await contexts();
-  const windows = (await openWindows()).filter(window => window.contextId &&
-    (grant.allContexts === true || allowed.has(window.contextId)));
+  const windows = (await openWindows()).filter(window => window.contextId && approved(window.contextId));
   const result = [];
   for (const window of windows) {
     const context = items[window.contextId];
@@ -144,12 +162,16 @@ async function reviewTabs(token) {
       if (!(await browser.windows.get(window.id).catch(() => null))) continue;
       throw error;
     }
-    const links = new Map(tree.map(tab => [tab.id, reviewUrl(tab.url)]));
-    const tabs = pruneTree(tree, id => !!links.get(id)).map(({id, parentId, title, url, note}) => ({
-      id, parentId, title: reviewTitle(title, url, links.get(id)), url: links.get(id), ...(includeNotes ? {note} : {}),
-      ...(includeTags || includeNotes ? {workIssues: issueTags(note)} : {}),
-    }));
-    result.push({id: context.id, name: context.name, tabs});
+    result.push(reviewContext(grant, context, "open", tree));
+  }
+  if (grant.includeSaved === true) {
+    const open = new Set(windows.map(window => window.contextId));
+    for (const context of Object.values(items)) {
+      if (open.has(context.id) || !approved(context.id)) continue;
+      // Imported tabs can lack a note or carry their label separately from the title.
+      const tree = context.tabs.map(tab => ({...tab, title: tab.label || tab.title || tab.url, note: tab.note ?? ""}));
+      result.push(reviewContext(grant, context, "parked", tree));
+    }
   }
   invariant(new TextEncoder().encode(JSON.stringify({ok: true, result})).length <= 900000,
     "reviewTooLarge");

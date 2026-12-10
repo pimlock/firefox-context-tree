@@ -76,7 +76,7 @@ _Avoid_: Undo stack, history
 ## Local clients
 
 **Review grant**:
-A user-approved, read-only permission for one paired client to read the open tabs of chosen **Contexts** (or all of them), optionally including **Tab notes**.
+A user-approved, read-only permission for one paired client to read the open tabs of chosen **Contexts** (or all of them), optionally including those that are **Parked contexts** and **Tab notes**.
 _Avoid_: Read token, review session
 
 **Pairing code**:

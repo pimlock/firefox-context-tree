@@ -608,7 +608,7 @@ def build_parser() -> argparse.ArgumentParser:
     commands.add_parser("doctor", help="Check the Firefox registration, launcher, and running host")
     commands.add_parser("host")  # Started by Firefox; no help keeps it out of the listing.
     commands.add_parser("pair-review", help="Pair this client for read-only access; approve the code in Firefox")
-    commands.add_parser("review", help="Print open web tabs in the approved named contexts as JSON")
+    commands.add_parser("review", help="Print web tabs in the approved named contexts as JSON")
     proposal = commands.add_parser("propose", help="Request one-time Firefox approval for an exact JSON action batch")
     proposal.add_argument("plan", help="path to a JSON array of 1 to 100 operations")
     for command, summary in (

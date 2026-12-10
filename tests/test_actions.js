@@ -823,7 +823,7 @@ test("large note exports fail clearly before exceeding native message limits", a
   h.storage["reviewAccess.v1"] = {grant: {digest, contextIds: ["source"], includeNotes: true}};
   const reply = await h.request("review.tabs", {token});
   assert.equal(reply.ok, false);
-  assert.match(reply.error, /Select fewer contexts or turn off note access/);
+  assert.match(reply.error, /Select fewer contexts, or turn off access to saved contexts or notes/);
 });
 
 test("search closes a saved parent without opening its context and preserves its children", async () => {

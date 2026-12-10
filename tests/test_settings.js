@@ -138,7 +138,10 @@ test("palette commands open the approval panel and event log without granting ap
   const log = vm.runInContext("commandEntries().find(entry => entry.label === 'Action event log')", sandbox);
   await log.run();
   assert.equal(opened[1], "moz-extension://test/events.html");
-  assert.equal(messages.some(message => message.actionSettings === "approve"), false);
+  const access = vm.runInContext("commandEntries().find(entry => entry.label === 'Manage read-only access')", sandbox);
+  await access.run();
+  assert.equal(opened[2], "moz-extension://test/options.html#review-heading");
+  assert.equal(messages.some(message => message.actionSettings === "approve" || message.reviewSettings), false);
 });
 
 test("approval panel removes approved requests without losing their execution state", async () => {
@@ -417,4 +420,38 @@ test("legacy tag permission never selects full-note access and saving uses the e
   assert.equal(saved.includeNotes, true);
   assert.equal(saved.includeTags, false);
   assert.equal(get("read-legacy-tags").hidden, true);
+});
+
+test("saved contexts stay off for an existing grant until the user saves the opt-in", async () => {
+  const elements = new Map();
+  const get = id => {
+    if (!elements.has(id)) elements.set(id, new Element());
+    return elements.get(id);
+  };
+  const updates = [];
+  let grant = {contextIds: ["one"], allContexts: true, includeNotes: true};
+  const browser = {runtime: {sendMessage: async message => {
+    if (message.reviewSettings === "update") {
+      updates.push(message);
+      grant = {...message};
+    }
+    return {ok: true, result: {grant, pending: null, contexts: [{id: "one", name: "One"}]}};
+  }}, storage: {onChanged: {addListener: () => {}}}};
+  const sandbox = pageContext({document: {getElementById: get, createElement: tag => new Element(tag)},
+    browser, setTimeout: () => 0, clearTimeout: () => {}});
+  vm.runInContext(readFileSync(join(__dirname, "..", "extension", "review-settings.js"), "utf8"), sandbox);
+  const submit = async () => {
+    get("review-form").onsubmit({preventDefault() {}});
+    await new Promise(resolve => setImmediate(resolve));
+  };
+  await vm.runInContext("renderReviewAccess()", sandbox);
+  assert.equal(get("review-saved").checked, false);
+  assert.match(get("review-state").textContent, /Only open contexts can be read/);
+  await submit();
+  assert.equal(updates[0].includeSaved, false, "saving other choices does not opt in");
+  get("review-saved").checked = true;
+  await submit();
+  assert.equal(updates[1].includeSaved, true);
+  assert.equal(get("review-saved").checked, true);
+  assert.match(get("review-state").textContent, /includes saved contexts/);
 });

@@ -51,13 +51,15 @@ These all map to the [supported operations](../actions/#operation-schema): `move
 
 For the first one, the agent reads your tabs, checks each PR (for example with `gh pr view`), and proposes a single `close` batch. You open **Approve action** from the command palette, compare the code, look over the list, and click **Approve this batch once**.
 
+The agent sees only open contexts by default. To include tabs in saved contexts, enable **Allow reading saved contexts** in **Context Tree Settings → Security → Read-only access**. Reading a saved context, or closing some of its tabs, leaves it closed.
+
 <Aside type="note">
   An agent can't create contexts or open new tabs. Create the destination context yourself first (name a window), then ask the agent to move tabs into it.
 </Aside>
 
 ## Why it's safe to try
 
-- **Reading is scoped.** The agent sees only the contexts you approved, and only titles and sanitized URLs. It never gets page contents, cookies, passwords, history or private windows. Tab notes are hidden unless you allow them.
+- **Reading is scoped.** The agent sees only the contexts you approved, and only titles and sanitized URLs. Saved contexts stay hidden unless you allow them. It never gets page contents, cookies, passwords, history or private windows. Tab notes are hidden unless you allow them.
 - **Writing is exact.** A batch lists specific tab IDs. Before approval, and again before execution, Firefox checks that the tabs haven't changed. If anything moved, the batch is rejected and the agent has to propose a fresh one.
 - **Every batch runs once.** Approvals expire after 10 minutes, and repeating `execute` returns the existing receipt instead of running the batch again.
 - **Everything is logged.** The **Action event log** in the command palette shows what ran, when and how it was approved.

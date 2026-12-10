@@ -21,7 +21,7 @@ RUN set -eu; \
     ln -s /opt/firefox/firefox /usr/local/bin/firefox
 
 RUN useradd --create-home agent && install -d -o agent -g agent /tmp/.X11-unix -m 1777
-COPY user.js policies.json pages.py ui.py entrypoint.sh /opt/desktop/
+COPY user.js policies.json pages.py check_build.py ui.py entrypoint.sh /opt/desktop/
 RUN install -D -m 644 /opt/desktop/policies.json /opt/firefox/distribution/policies.json \
     && chmod 755 /opt/desktop /opt/desktop/entrypoint.sh && chmod 644 /opt/desktop/*.py /opt/desktop/user.js
 

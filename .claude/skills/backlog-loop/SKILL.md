@@ -108,5 +108,6 @@ user to review.
 - Never edit the main checkout; all work happens in worktrees.
 - Never edit tools that running subagents use (skills, `tests/e2e/`) in place: a half-written file
   breaks their runs. Change them in a separate worktree and land them through a PR.
-- Parallel implementers only for issues that touch disjoint files.
+- Parallel implementers only for issues that touch disjoint files. Subagents share the scratchpad and Docker: give
+  each its own scratchpad folder and container name, and have it stop only what it started.
 - Screenshots go to a public repo: harness data only, never the user's real profile.

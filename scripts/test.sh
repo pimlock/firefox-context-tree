@@ -3,6 +3,7 @@
 #   scripts/test.sh            # js, python, pylint, lint
 #   scripts/test.sh js python  # only the named checks
 #   scripts/test.sh e2e        # opt-in: drives the extension in a real Firefox (not run by default)
+#   scripts/test.sh desktop    # opt-in: drives the whole Firefox window in a Linux container (needs Docker)
 # CI calls the same subcommands, so local and CI runs stay identical.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -39,6 +40,11 @@ run_e2e() {
   node tests/e2e/drive.mjs run tests/e2e/scenarios/smoke.mjs
 }
 
+run_desktop() {
+  echo "==> Agent desktop smoke in a Linux container (tests/desktop)"
+  node tests/desktop/smoke.mjs
+}
+
 checks=("$@")
 [ ${#checks[@]} -eq 0 ] && checks=(js python pylint lint)
 for check in "${checks[@]}"; do
@@ -48,6 +54,7 @@ for check in "${checks[@]}"; do
     pylint) run_pylint ;;
     lint) run_lint ;;
     e2e) run_e2e ;;
-    *) echo "Unknown check: $check (expected js, python, pylint, lint or e2e)" >&2; exit 2 ;;
+    desktop) run_desktop ;;
+    *) echo "Unknown check: $check (expected js, python, pylint, lint, e2e or desktop)" >&2; exit 2 ;;
   esac
 done

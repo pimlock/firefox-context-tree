@@ -106,7 +106,12 @@ dir. Commit a scenario under `tests/e2e/scenarios/` only when it protects a flow
 - `page.goto()` to `moz-extension://` never resolves under Firefox BiDi; `openExtensionPage` works
   around it. Don't call `goto` on extension URLs yourself.
 - Navigation to extension pages needs `MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1`; `launch()` sets it.
-- Not reachable yet: Firefox chrome UI — the real sidebar panel, the toolbar popup itself, the toolbar
+- The real toolbar popup opens with `--pref extensions.openPopupWithoutUserGesture.enabled=true`: focus the
+  window, call `browser.browserAction.openPopup({windowId})` from an extension page, then use
+  `browser.extension.getViews({type: "popup"})[0]` in that page. The popup sees the real active tab and the
+  sidebar's selection. Drive it by dispatching events from that page (untrusted); `ctx.shot` and
+  `page.keyboard` do not target it.
+- Not reachable yet: other Firefox chrome UI — input to the real sidebar panel, the toolbar
   badge, keyboard shortcuts from `manifest.json` commands, Firefox's own context menus. Test the same page in a tab,
   and check badge/command behavior through the API (`browser.browserAction.getBadgeText` from an
   extension page via `page.evaluate`). Say explicitly in the report what you could not reach.

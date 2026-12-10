@@ -1196,6 +1196,22 @@ test("where a source key doesn't toggle, keys a text field uses go to the field"
   assert.equal(linux.windowKey({key: "b", code: "KeyB"}), true, "Ctrl+B stays from Firefox's bookmarks sidebar");
   assert.equal(linux.get("toggle-bookmarks").attributes["aria-pressed"], "false");
 
+  for (const letter of "MUXZ") {
+    const firefoxKeys = await rename({
+      platform: "MacIntel",
+      stored: {"searchShortcuts.v1": {bookmarks: `Control+${letter}`, saved: "Meta+Y", closed: ""}},
+    });
+    const key = letter.toLowerCase();
+    assert.equal(firefoxKeys.windowKey({key, code: `Key${letter}`}), true, `Firefox binds Control+${letter} on macOS`);
+    if (letter === "M") {
+      assert.equal(
+        firefoxKeys.windowKey({key: "y", code: "KeyY", ctrlKey: false, metaKey: true}),
+        true,
+        "Cmd+Y is Show All History on macOS",
+      );
+    }
+  }
+
   const all = await palette({scope: "all", stored: custom, platform: "MacIntel"});
   assert.equal(all.windowKey({key: "a", code: "KeyA", ctrlKey: false, metaKey: true}), true, "in All it toggles");
   await settle();

@@ -1717,14 +1717,15 @@ search.onkeydown = event => {
   }
 };
 
-// Text editing keys: select all, copy, paste, cut, undo, redo. Firefox binds no Control+letter keys on macOS,
-// where text fields use them to move the caret.
+// Accel + A/C/V/X/Z is select all, copy, paste, cut and undo; Shift+Z is redo, and so is Ctrl+Y on Windows
+// (Cmd+Y is Show All History on macOS). On macOS, text fields also use Control+letters to move the caret and edit;
+// the list leaves out M, U, X and Z, which Firefox binds there.
 function fieldUsesKey(event, shortcut) {
   if (event.altKey) return false;
-  if (IS_MAC && event.ctrlKey && !event.metaKey) return true;
-  const accel = IS_MAC ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
   const key = shortcut.slice(-1);
-  return accel && (key === "Z" || (!event.shiftKey && "ACVXY".includes(key)));
+  if (IS_MAC && event.ctrlKey && !event.metaKey) return !event.shiftKey && "ABDEFHKNOPTV".includes(key);
+  const accel = IS_MAC ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+  return accel && (key === "Z" || (!event.shiftKey && (IS_MAC ? "ACVX" : "ACVXY").includes(key)));
 }
 
 results.onscroll = () => {

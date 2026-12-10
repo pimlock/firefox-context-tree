@@ -1215,6 +1215,14 @@ $("open-commands").onclick = () => {
     $("status").textContent = error.message;
   });
 };
+async function applyTabAgePreference() {
+  treeElement.classList.toggle("hide-tab-age", !(await TabAgePreference.load()));
+}
+const showTabAgeError = error => console.error("Context Tree: could not read the tab age setting", error);
+applyTabAgePreference().catch(showTabAgeError);
+browser.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && changes[TabAgePreference.key]) applyTabAgePreference().catch(showTabAgeError);
+});
 for (const event of [
   browser.tabs.onRemoved,
   browser.tabs.onAttached,

@@ -430,6 +430,23 @@ test("the palette stays open with the reason when Firefox refuses to toggle the 
   assert.match(h.get("status").textContent, /user input handler/);
 });
 
+test("the tab age command hides or shows the sidebar's tab ages, like the Settings checkbox", async () => {
+  const shown = await palette({scope: "commands"});
+  shown.type("tab ages");
+  assert.deepEqual(shown.labels(), ["Hide tab ages"]);
+  shown.key("Enter");
+  await settle();
+  assert.equal(shown.values["sidebarShowTabAge.v1"], false);
+  assert.equal(shown.state.closed, true);
+
+  const hidden = await palette({scope: "commands", stored: {"sidebarShowTabAge.v1": false}});
+  hidden.type("tab ages");
+  assert.deepEqual(hidden.labels(), ["Show tab ages"]);
+  hidden.key("Enter");
+  await settle();
+  assert.equal(hidden.values["sidebarShowTabAge.v1"], true);
+});
+
 test("commands with a shortcut show its key only when one is set", async () => {
   const meta = async keys => {
     const h = await palette({scope: "commands", keys});

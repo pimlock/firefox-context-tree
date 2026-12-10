@@ -120,7 +120,8 @@ dir. Commit a scenario under `tests/e2e/scenarios/` only when it protects a flow
 - Not reachable yet: other Firefox chrome UI — input to the real sidebar panel, the toolbar
   badge, keyboard shortcuts from `manifest.json` commands, Firefox's own context menus. Test the same page in a tab,
   and check badge/command behavior through the API (`browser.browserAction.getBadgeText` from an
-  extension page via `page.evaluate`). Say explicitly in the report what you could not reach.
+  extension page via `page.evaluate`). Use the `explore-in-desktop` skill
+  for these when they matter. Say explicitly in the report what you could not reach.
 - In a tab, `browser.extension.getViews({type: "sidebar"})` is empty, so the palette sees no sidebar
   selection. Arrange selection-dependent flows from the sidebar page instead.
 - Native `confirm()`/`alert()` dialogs block the page. On extension pages `page.on("dialog")` fires, but

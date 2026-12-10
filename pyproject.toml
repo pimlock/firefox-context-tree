@@ -52,7 +52,7 @@ warn_unreachable = true
 pretty = true
 
 [[tool.mypy.overrides]]
-module = ["lz4", "lz4.*"]
+module = ["lz4", "lz4.*", "gi", "gi.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]

@@ -26,6 +26,8 @@ const SCOPE_LABELS = {
   tabs: t("paletteScopeTabs"),
   commands: t("paletteCommands"),
 };
+// Palette commands whose shortcut has another name in manifest.json, because Firefox runs it itself.
+const BUILT_IN_SHORTCUTS = {"toggle-sidebar": "_execute_sidebar_action"};
 
 let windowId;
 let scope = "contexts";
@@ -73,6 +75,7 @@ const ICONS = {
   duplicate: "M4 4h11v11H4zM9 9h11v11H9z",
   note: "M5 4h14v12l-4 4H5zM15 20v-4h4M9 9h6M9 13h4",
   pen: "M4 20h4L19 9l-4-4L4 16v4Zm9-13 4 4",
+  sidebar: "M4 5h16v14H4zM10 5v14",
   select: "m4 6 2 2 3-3M4 13l2 2 3-3M4 20l2 2 3-3M13 6h8M13 13h8M13 20h8",
   gear: "M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6ZM12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1",
   plus: "M12 5v14M5 12h14",
@@ -543,6 +546,14 @@ function commandEntries() {
       "park",
       () => (current ? confirmContextClose(current) : startParkUnnamed()),
     ],
+    // toggle must run inside the key press or click, so nothing may be awaited before it.
+    [
+      "toggle-sidebar",
+      t("commandToggleSidebar"),
+      t("commandToggleSidebarDetail"),
+      "sidebar",
+      () => finish(() => browser.sidebarAction.toggle()),
+    ],
     ...(typeof sidebar?.toggleSelectionMode === "function"
       ? [
           [
@@ -616,7 +627,7 @@ function commandEntries() {
       label,
       detail,
       icon: iconName,
-      meta: commandKeys[id] ?? "",
+      meta: commandKeys[BUILT_IN_SHORTCUTS[id] ?? id] ?? "",
       usesTabs: usesTabs === true,
       haystack: `${label} ${detail}`.toLowerCase(),
       primaryLabel: t("paletteRun"),

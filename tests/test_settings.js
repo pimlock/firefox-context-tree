@@ -30,12 +30,20 @@ class Element {
   }
 }
 
+test("Settings has a row for every shortcut in the manifest", () => {
+  const read = file => readFileSync(join(__dirname, "..", "extension", file), "utf8");
+  const rows = [...read("options.html").matchAll(/data-command="([^"]+)"/g)].map(([, command]) => command);
+  assert.deepEqual(rows, Object.keys(JSON.parse(read("manifest.json")).commands));
+});
+
 test("shortcut settings show current bindings and delegate editing to Firefox", async () => {
-  const outputs = [new Element("output"), new Element("output"), new Element("output")];
-  const rows = ["_execute_browser_action", "open-command-palette", "search-tabs"].map((command, index) => ({
-    dataset: {command},
-    querySelector: selector => (selector === "output" ? outputs[index] : null),
-  }));
+  const outputs = Array.from({length: 4}, () => new Element("output"));
+  const rows = ["_execute_browser_action", "open-command-palette", "search-tabs", "_execute_sidebar_action"].map(
+    (command, index) => ({
+      dataset: {command},
+      querySelector: selector => (selector === "output" ? outputs[index] : null),
+    }),
+  );
   const edit = new Element("button");
   const status = new Element("p");
   const follow = new Element("input");
@@ -44,6 +52,7 @@ test("shortcut settings show current bindings and delegate editing to Firefox", 
   let opened = false;
   let shortcut = "Ctrl+Shift+Period";
   let searchTabs = "";
+  let toggleSidebar = "";
   const document = {
     hidden: false,
     querySelectorAll: () => rows,
@@ -62,6 +71,7 @@ test("shortcut settings show current bindings and delegate editing to Firefox", 
         {name: "_execute_browser_action", shortcut},
         {name: "open-command-palette", shortcut: "Ctrl+Shift+P"},
         {name: "search-tabs", shortcut: searchTabs},
+        {name: "_execute_sidebar_action", shortcut: toggleSidebar},
       ],
       openShortcutSettings: async () => {
         opened = true;
@@ -77,6 +87,7 @@ test("shortcut settings show current bindings and delegate editing to Firefox", 
   assert.equal(outputs[0].textContent, "Command+Shift+.");
   assert.equal(outputs[1].textContent, "Command+Shift+P");
   assert.equal(outputs[2].textContent, "Not assigned");
+  assert.equal(outputs[3].textContent, "Not assigned");
   assert.equal(follow.checked, false);
   follow.checked = true;
   await follow.onchange();
@@ -85,10 +96,12 @@ test("shortcut settings show current bindings and delegate editing to Firefox", 
   assert.equal(opened, true);
   shortcut = "";
   searchTabs = "MacCtrl+Alt+K";
+  toggleSidebar = "Ctrl+E";
   onVisibilityChange();
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(outputs[0].textContent, "Not assigned");
   assert.equal(outputs[2].textContent, "Control+Alt+K");
+  assert.equal(outputs[3].textContent, "Command+E");
   assert.equal(status.textContent, "");
 });
 

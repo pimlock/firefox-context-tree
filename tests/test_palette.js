@@ -165,13 +165,16 @@ async function palette({
   allow = true,
   closedTabs = [],
   replies = {},
+  toggleSidebar = async state => {
+    state.sidebarToggles++;
+  },
 } = {}) {
   const document = fakeDocument();
   const values = {...stored};
   const messages = [];
   const opened = [];
   const listeners = new Map();
-  const state = {closed: false, granted, requests: 0, reads: 0, clipboard: null};
+  const state = {closed: false, granted, requests: 0, reads: 0, clipboard: null, sidebarToggles: 0};
   const browser = {
     extension: {
       getViews: () =>
@@ -216,6 +219,7 @@ async function palette({
     },
     windows: {getCurrent: async () => ({id: WINDOW})},
     commands: {getAll: async () => keys},
+    sidebarAction: {toggle: () => toggleSidebar(state)},
     tabs: {
       create: async options => {
         opened.push(options);
@@ -390,19 +394,64 @@ test("tab search opened by its shortcut behaves like tab search chosen by hand",
   }
 });
 
-test("the Search tabs command shows its key only when one is set", async () => {
+test("Toggle sidebar runs inside the key press or click, counts as used, and closes the palette", async () => {
+  const choose = {
+    Enter: h => h.key("Enter"),
+    click: h => h.rows()[0].onclick(),
+  };
+  for (const [how, run] of Object.entries(choose)) {
+    const h = await palette({scope: "commands"});
+    h.type("hide sidebar");
+    assert.deepEqual(h.labels(), ["Toggle sidebar"]);
+    run(h);
+    assert.equal(h.state.sidebarToggles, 1, `${how}: Firefox refuses a toggle after anything asynchronous`);
+    await settle();
+    assert.equal(h.state.sidebarToggles, 1, how);
+    assert.equal(h.state.closed, true, how);
+    assert.deepEqual(
+      h.sent("palette.command-used").map(({commandId}) => commandId),
+      ["toggle-sidebar"],
+    );
+  }
+});
+
+test("the palette stays open with the reason when Firefox refuses to toggle the sidebar", async () => {
+  const h = await palette({
+    scope: "commands",
+    toggleSidebar: async () => {
+      throw new Error("sidebarAction.toggle may only be called from a user input handler");
+    },
+  });
+  h.type("toggle sidebar");
+  h.key("Enter");
+  await settle();
+  assert.equal(h.state.closed, false);
+  assert.match(h.get("status").textContent, /user input handler/);
+});
+
+test("commands with a shortcut show its key only when one is set", async () => {
   const meta = async keys => {
     const h = await palette({scope: "commands", keys});
     const entries = h.run("commandEntries().filter(entry => entry.meta).map(({id, meta}) => [id, meta])");
     return structuredClone(entries);
   };
-  assert.deepEqual(await meta([{name: "search-tabs", shortcut: ""}]), []);
+  assert.deepEqual(
+    await meta([
+      {name: "search-tabs", shortcut: ""},
+      {name: "_execute_sidebar_action", shortcut: ""},
+    ]),
+    [],
+  );
   assert.deepEqual(
     await meta([
       {name: "open-command-palette", shortcut: "Ctrl+Shift+Comma"},
       {name: "search-tabs", shortcut: "Ctrl+Alt+Period"},
+      {name: "_execute_sidebar_action", shortcut: "Ctrl+Alt+Comma"},
     ]),
-    [["search-tabs", "Ctrl+Alt+."]],
+    [
+      ["toggle-sidebar", "Ctrl+Alt+,"],
+      ["search-tabs", "Ctrl+Alt+."],
+    ],
   );
 });
 

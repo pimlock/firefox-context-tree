@@ -3,7 +3,11 @@ export default async function lastViewed(ctx) {
   const sidebar = await ctx.openExtensionPage("sidebar.html", {width: 420, height: 500});
   const windowId = await sidebar.evaluate(async () => (await browser.windows.getCurrent()).id);
   const open = title =>
-    sidebar.evaluate(async (url, windowId) => (await browser.tabs.create({url, windowId, active: false})).id, ctx.pageUrl(title), windowId);
+    sidebar.evaluate(
+      async (url, windowId) => (await browser.tabs.create({url, windowId, active: false})).id,
+      ctx.pageUrl(title),
+      windowId,
+    );
   const alpha = await open("Alpha page");
   const beta = await open("Beta page");
   const gamma = await open("Gamma page");
@@ -30,7 +34,9 @@ export default async function lastViewed(ctx) {
 
   await ctx.refocus(sidebar);
   await sidebar.waitForFunction(() =>
-    [...document.querySelectorAll("#tree [role=treeitem] .tab")].some(row => /^Alpha page · .* · Last viewed /.test(row.title)),
+    [...document.querySelectorAll("#tree [role=treeitem] .tab")].some(row =>
+      /^Alpha page · .* · Last viewed /.test(row.title),
+    ),
   );
   const titles = await sidebar.$$eval("#tree [role=treeitem] .tab", rows => rows.map(row => row.title));
   log("row tooltips", titles);
@@ -45,7 +51,10 @@ export default async function lastViewed(ctx) {
   );
   log("tab search order for 'page'", order);
   const rank = title => order.findIndex(text => text.includes(title));
-  assert.ok(rank("Gamma page") < rank("Beta page") && rank("Beta page") < rank("Alpha page"), "most recently viewed first");
+  assert.ok(
+    rank("Gamma page") < rank("Beta page") && rank("Beta page") < rank("Alpha page"),
+    "most recently viewed first",
+  );
   for (let i = 0; i < rank("Beta page"); i++) await palette.keyboard.press("ArrowDown");
   await ctx.settle();
   const preview = await ctx.text(palette, "#preview");

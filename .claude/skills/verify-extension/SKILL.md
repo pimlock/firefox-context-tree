@@ -122,7 +122,9 @@ dir. Commit a scenario under `tests/e2e/scenarios/` only when it protects a flow
   extension page via `page.evaluate`). Say explicitly in the report what you could not reach.
 - In a tab, `browser.extension.getViews({type: "sidebar"})` is empty, so the palette sees no sidebar
   selection. Arrange selection-dependent flows from the sidebar page instead.
-- Native `confirm()`/`alert()` dialogs block the page: handle them with `page.on("dialog", d => d.accept())`.
+- Native `confirm()`/`alert()` dialogs block the page. On extension pages `page.on("dialog")` fires, but
+  `accept()` and `dismiss()` fail ("privileged scope"), so replace `window.confirm` in the page, record the
+  question, and say so in the report. See `tests/e2e/scenarios/park-context.mjs`.
 - Headless Firefox renders the dark theme by default. `page.emulateMediaFeatures` fails ("CDP support is
   required"); use `ctx.colorScheme(page, "light")`.
 - `keyboard.press("Shift+Tab")` doesn't work under BiDi; use `ctx.tab(page, {shift: true})`.

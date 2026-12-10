@@ -893,7 +893,7 @@ test("permanent deletion checks the saved count and open windows and forgets emp
     h.sandbox.params = {contextId, expectedTabs};
     return vm.runInContext('dispatch({v: 1, method: "context.delete", params})', h.sandbox);
   };
-  await assert.rejects(remove("source", 2), /Save and close/);
+  await assert.rejects(remove("source", 2), /Park the context/);
   await assert.rejects(remove("destination", 1), /count changed/);
   await remove("destination", 0);
   assert.deepEqual(Object.keys(h.storage["contexts.v1"]), ["source"]);

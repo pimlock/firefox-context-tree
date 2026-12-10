@@ -233,13 +233,14 @@ test("contexts switch, open, replace, and confirm closing or deleting", async ()
   saved.key("Enter", {ctrlKey: true});
   await settle();
   assert.deepEqual(saved.sent("context.switch"), [{windowId: WINDOW, contextId: "trip"}]);
+  assert.match(saved.get("preview").textContent, /Park & switch/);
 
   const closing = await palette();
   closing.type("docs");
   const dialog = closing.get("park-dialog");
   dialog.showModal = () => {};
   assert.equal(closing.key("Delete", {shiftKey: true}), true);
-  assert.match(closing.get("park-title").textContent, /Close “Docs”/);
+  assert.match(closing.get("park-title").textContent, /Park “Docs”\?/);
   dialog.returnValue = "cancel";
   await dialog.onclose();
   assert.deepEqual(closing.sent("context.park"), []);
@@ -247,6 +248,7 @@ test("contexts switch, open, replace, and confirm closing or deleting", async ()
   dialog.returnValue = "park";
   await dialog.onclose();
   assert.deepEqual(closing.sent("context.park"), [{windowId: 73, contextId: "docs"}]);
+  assert.equal(closing.get("status").textContent, "Parked “Docs”.");
   assert.equal(closing.rows()[0].children.find(node => node.className === "meta").textContent, "Saved · 2 tabs");
 
   const deleting = await palette();
@@ -460,6 +462,84 @@ test("New context asks for a name, checks it, and opens a new named window", asy
   await settle();
   assert.deepEqual(h.sent("context.create"), [{windowId: WINDOW, name: "Errands"}]);
   assert.deepEqual(h.sent("context.bind"), []);
+});
+
+test("Park context parks the current window's context after confirmation", async () => {
+  const h = await palette({scope: "commands"});
+  const dialog = h.get("park-dialog");
+  let shown = 0;
+  dialog.showModal = () => { shown++; };
+  h.type("save close");
+  assert.ok(h.labels().includes("Park context"), "the command is found by what it does");
+  h.type("park");
+  assert.deepEqual(h.labels(), ["Park context"]);
+  h.key("Enter");
+  await settle();
+  assert.equal(shown, 1);
+  assert.equal(h.get("park-title").textContent, "Park “Here”?");
+  assert.equal(h.get("park-confirm").textContent, "Park context");
+  dialog.returnValue = "cancel";
+  await dialog.onclose();
+  assert.deepEqual(h.sent("context.park"), []);
+  assert.equal(h.document.activeElement, h.search);
+
+  h.key("Enter");
+  await settle();
+  dialog.returnValue = "park";
+  await dialog.onclose();
+  assert.deepEqual(h.sent("context.park"), [{windowId: WINDOW, contextId: "here"}]);
+});
+
+test("Park context on an unnamed window asks for a name, and nothing is named until parking is confirmed", async () => {
+  let reply = {ok: false, error: "Another context uses this name.", code: "nameInUse", params: []};
+  const h = await palette({scope: "commands", contexts: defaultContexts().slice(1), replies: {"context.park": () => reply}});
+  const dialog = h.get("park-dialog");
+  let shown = 0;
+  dialog.showModal = () => { shown++; };
+  h.type("park");
+  h.key("Enter");
+  await settle();
+  assert.equal(h.run("step.type"), "rename");
+  assert.equal(h.get("crumb-title").textContent, "Park context");
+  for (const [name, problem] of [["", /Enter a name/], ["DOCS", /already in use/], ["x".repeat(81), /80/]]) {
+    h.type(name);
+    h.key("Enter");
+    assert.match(h.get("status").textContent, problem);
+  }
+  h.type("Errands");
+  h.key("Enter", {isComposing: true});
+  assert.equal(shown, 0);
+  h.key("Escape");
+  assert.equal(h.run("step"), null);
+  assert.equal(h.search.value, "park", "Esc returns to the command");
+
+  h.key("Enter");
+  await settle();
+  h.type("  Errands ");
+  assert.match(h.get("preview").textContent, /Parks as “Errands”/);
+  h.key("Enter");
+  assert.equal(shown, 1);
+  assert.equal(h.get("park-title").textContent, "Park “Errands”?");
+  dialog.returnValue = "";
+  await dialog.onclose();
+  assert.equal(h.run("step.type"), "rename", "cancelling returns to the name");
+  assert.equal(h.document.activeElement, h.search);
+  assert.deepEqual([...h.sent("context.park"), ...h.sent("context.bind")], []);
+
+  h.key("Enter");
+  dialog.returnValue = "park";
+  await dialog.onclose();
+  assert.deepEqual(h.sent("context.park"), [{windowId: WINDOW, name: "Errands"}]);
+  assert.equal(h.run("step.type"), "rename", "a refused name can be corrected");
+  assert.notEqual(h.get("status").textContent, "");
+
+  reply = {ok: true, result: {id: "errands", saved: true, tabs: 2}};
+  h.type("Errands 2");
+  h.key("Enter");
+  dialog.returnValue = "park";
+  await dialog.onclose();
+  assert.deepEqual(h.sent("context.park").at(-1), {windowId: WINDOW, name: "Errands 2"});
+  assert.deepEqual(h.sent("context.bind"), [], "the window is named and parked in one step");
 });
 
 test("Move to… offers a new context named by the typed text and moves the tabs there", async () => {

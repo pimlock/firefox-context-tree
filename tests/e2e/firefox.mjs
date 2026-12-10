@@ -285,19 +285,32 @@ export async function launch({
     },
 
     /**
-     * Forces the page's color scheme. `page.emulateMediaFeatures` needs CDP and fails on Firefox; the
-     * stylesheets use light-dark(), so overriding `color-scheme` switches the theme.
+     * Switches this extension page's tab to "light" or "dark", for prefers-color-scheme and light-dark() alike.
+     * BiDi's own media override refuses extension pages, so this sets the tab's override from Firefox's chrome scope.
      */
     async colorScheme(page, scheme) {
-      await page.evaluate(value => {
-        let style = document.getElementById("e2e-color-scheme");
-        if (!style) {
-          style = document.createElement("style");
-          style.id = "e2e-color-scheme";
-          document.head.append(style);
-        }
-        style.textContent = `:root { color-scheme: ${value} !important; }`;
-      }, scheme);
+      const tabId = await page.evaluate(async () => (await browser.tabs.getCurrent()).id);
+      const {connection} = browser;
+      const {result: tree} = await connection.send("browsingContext.getTree", {"moz:scope": "chrome"});
+      const {result: reply} = await connection.send("script.evaluate", {
+        expression: `{
+          const {ExtensionParent} = ChromeUtils.importESModule("resource://gre/modules/ExtensionParent.sys.mjs");
+          const tab = ExtensionParent.apiManager.global.tabTracker.getTab(${tabId});
+          tab.linkedBrowser.browsingContext.prefersColorSchemeOverride = ${JSON.stringify(scheme)};
+        }`,
+        target: {context: tree.contexts[0].context},
+        awaitPromise: false,
+      });
+      if (reply.type === "exception") throw new Error(`colorScheme: ${reply.exceptionDetails.text}`);
+      await page
+        .waitForFunction(
+          value => matchMedia(`(prefers-color-scheme: ${value})`).matches,
+          {polling: 50, timeout: 5000},
+          scheme,
+        )
+        .catch(cause => {
+          throw new Error(`colorScheme: the page did not switch to "${scheme}"`, {cause});
+        });
     },
 
     async close() {

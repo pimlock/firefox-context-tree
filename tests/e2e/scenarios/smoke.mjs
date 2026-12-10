@@ -20,15 +20,24 @@ export default async function smoke(ctx) {
   log("shift+tab back", await ctx.tab(sidebar, {shift: true, times: 2}));
   assert.match(await ctx.focused(sidebar), /#filter/);
 
-  await ctx.colorScheme(sidebar, "light");
-  await ctx.shot(sidebar, "sidebar-light");
-
   const palette = await ctx.openExtensionPage("contexts.html", {width: 900, height: 600});
   await palette.waitForFunction(() => document.querySelector("#status").textContent !== "Loading…");
   await palette.type("#search", "Smoke");
   await ctx.settle();
   assert.match(await ctx.text(palette, "#results"), /Smoke context/);
   await ctx.shot(palette, "palette-search");
+
+  const settings = await ctx.openExtensionPage("options.html", {width: 1000, height: 800});
+  for (const [name, page] of Object.entries({sidebar, palette, settings})) {
+    await ctx.refocus(page);
+    for (const scheme of ["light", "dark"]) {
+      await ctx.colorScheme(page, scheme);
+      await ctx.shot(page, `${name}-${scheme}`);
+      const text = await page.evaluate(() => getComputedStyle(document.body).color);
+      const [red, green, blue] = text.match(/[\d.]+/g).map(Number);
+      assert.equal(red + green + blue < 384 ? "light" : "dark", scheme, `${name} in ${scheme} has text ${text}`);
+    }
+  }
 
   assert.deepEqual(ctx.consoleErrors, []);
 }

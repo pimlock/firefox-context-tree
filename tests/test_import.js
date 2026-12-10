@@ -11,33 +11,56 @@ function setup(contexts = {}) {
   return {firefox, ...loadBackground(firefox)};
 }
 
-const row = (id, parentId = null, extra = {}) => ({id, parentId, title: id, url: `https://example.com/${id}`,
-  active: false, pinned: false, folded: false, containerId: null, ...extra});
+const row = (id, parentId = null, extra = {}) => ({
+  id,
+  parentId,
+  title: id,
+  url: `https://example.com/${id}`,
+  active: false,
+  pinned: false,
+  folded: false,
+  containerId: null,
+  ...extra,
+});
 const container = (id, name = id) => ({id, name, color: "blue", icon: "briefcase"});
 
 test("an imported context is saved parked with fresh IDs and its tree, selection and group pages intact", async () => {
   const h = setup();
-  const reply = await h.request("context.import", {name: " Research ", tabs: [
-    row("pin", null, {pinned: true}),
-    row("group", null, {group: true, title: "Reading list", url: undefined, folded: true}),
-    row("child", "group", {active: true, label: "Short"}),
-  ]});
+  const reply = await h.request("context.import", {
+    name: " Research ",
+    tabs: [
+      row("pin", null, {pinned: true}),
+      row("group", null, {group: true, title: "Reading list", url: undefined, folded: true}),
+      row("child", "group", {active: true, label: "Short"}),
+    ],
+  });
   assert.equal(reply.ok, true, reply.error);
   assert.deepEqual({...reply.result, id: undefined}, {id: undefined, name: "Research", tabs: 3, containers: 0});
   assert.equal(h.firefox.windows.size, 0, "importing never opens a window");
   const saved = h.firefox.storage["contexts.v1"][reply.result.id];
   const [pin, group, child] = saved.tabs;
   assert.equal(new Set(saved.tabs.map(t => t.id)).size, 3);
-  assert.equal(saved.tabs.some(t => ["pin", "group", "child"].includes(t.id)), false);
+  assert.equal(
+    saved.tabs.some(t => ["pin", "group", "child"].includes(t.id)),
+    false,
+  );
   assert.equal(child.parentId, group.id);
   assert.equal(group.url, "moz-extension://test/group.html#Reading%20list");
   assert.equal(group.label, "Reading list");
   assert.equal(child.label, "Short");
-  assert.deepEqual(saved.tabs.map(t => [t.pinned, t.active, t.folded, t.cookieStoreId]),
-    [[true, false, false, "firefox-default"], [false, false, true, "firefox-default"], [false, true, false, "firefox-default"]]);
+  assert.deepEqual(
+    saved.tabs.map(t => [t.pinned, t.active, t.folded, t.cookieStoreId]),
+    [
+      [true, false, false, "firefox-default"],
+      [false, false, true, "firefox-default"],
+      [false, true, false, "firefox-default"],
+    ],
+  );
   assert.equal(pin.parentId, null);
-  assert.equal((await h.request("context.import", {name: "research", tabs: [row("x", null, {active: true})]})).error,
-    "That context name is already in use.");
+  assert.equal(
+    (await h.request("context.import", {name: "research", tabs: [row("x", null, {active: true})]})).error,
+    "That context name is already in use.",
+  );
 });
 
 const invalid = {
@@ -46,21 +69,43 @@ const invalid = {
   "a tab without a URL": [[row("a", null, {active: true, url: null})], [], /needs a URL/],
   "a missing parent": [[row("a", "ghost", {active: true})], [], /missing parent/],
   "a parent cycle": [[row("a", "b", {active: true}), row("b", "a")], [], /cycle/],
-  "pinned after unpinned": [[row("a", null, {active: true}), row("b", null, {pinned: true})], [], /Pinned tabs must precede/],
+  "pinned after unpinned": [
+    [row("a", null, {active: true}), row("b", null, {pinned: true})],
+    [],
+    /Pinned tabs must precede/,
+  ],
   "no selected tab": [[row("a")], [], /exactly one selected tab/],
-  "two selected tabs": [[row("a", null, {active: true}), row("b", null, {active: true})], [], /exactly one selected tab/],
+  "two selected tabs": [
+    [row("a", null, {active: true}), row("b", null, {active: true})],
+    [],
+    /exactly one selected tab/,
+  ],
   "non-boolean flags": [[row("a", null, {active: "yes"})], [], /must be booleans/],
   "an unknown container": [[row("a", null, {active: true, containerId: "c9"})], [], /Invalid container assignment/],
-  "duplicate container IDs": [[row("a", null, {active: true})], [container("c"), container("c")], /Container IDs must be unique/],
-  "an incomplete container": [[row("a", null, {active: true})], [{id: "c", name: "Work", color: "", icon: "x"}], /needs a name, color, and icon/],
+  "duplicate container IDs": [
+    [row("a", null, {active: true})],
+    [container("c"), container("c")],
+    /Container IDs must be unique/,
+  ],
+  "an incomplete container": [
+    [row("a", null, {active: true})],
+    [{id: "c", name: "Work", color: "", icon: "x"}],
+    /needs a name, color, and icon/,
+  ],
 };
 test("import keeps pages Firefox cannot reopen so they come back as placeholders", async () => {
   const h = setup();
-  const reply = await h.request("context.import", {name: "Local", containers: [],
-    tabs: [row("a", null, {active: true}), row("f", "a", {url: "file:///Users/me/report.pdf"})]});
+  const reply = await h.request("context.import", {
+    name: "Local",
+    containers: [],
+    tabs: [row("a", null, {active: true}), row("f", "a", {url: "file:///Users/me/report.pdf"})],
+  });
   assert.equal(reply.ok, true, reply.error);
   const saved = h.firefox.storage["contexts.v1"][reply.result.id];
-  assert.deepEqual(saved.tabs.map(t => t.url), ["https://example.com/a", "file:///Users/me/report.pdf"]);
+  assert.deepEqual(
+    saved.tabs.map(t => t.url),
+    ["https://example.com/a", "file:///Users/me/report.pdf"],
+  );
 });
 
 for (const [label, [tabs, containers, error]] of Object.entries(invalid)) {
@@ -84,16 +129,26 @@ test("import maps containers by name, color and icon and creates missing ones on
   assert.equal(h.firefox.identities.length, 1);
   const reply = await h.request("context.import", {name: "Mixed", tabs, containers, createContainers: true});
   assert.equal(reply.ok, true, reply.error);
-  assert.deepEqual(h.firefox.identities.map(i => i.name), ["Work", "Personal"]);
+  assert.deepEqual(
+    h.firefox.identities.map(i => i.name),
+    ["Work", "Personal"],
+  );
   const saved = h.firefox.storage["contexts.v1"][reply.result.id];
-  assert.deepEqual(saved.tabs.map(t => t.cookieStoreId), ["firefox-container-7", h.firefox.identities[1].cookieStoreId]);
+  assert.deepEqual(
+    saved.tabs.map(t => t.cookieStoreId),
+    ["firefox-container-7", h.firefox.identities[1].cookieStoreId],
+  );
 });
 
 test("import refuses ambiguous destination containers", async () => {
   const h = setup();
-  for (const id of [1, 2]) h.firefox.identities.push({name: "Work", color: "blue", icon: "briefcase", cookieStoreId: `c${id}`});
-  const reply = await h.request("context.import", {name: "Work tabs",
-    tabs: [row("a", null, {active: true, containerId: "w"})], containers: [container("w", "Work")]});
+  for (const id of [1, 2])
+    h.firefox.identities.push({name: "Work", color: "blue", icon: "briefcase", cookieStoreId: `c${id}`});
+  const reply = await h.request("context.import", {
+    name: "Work tabs",
+    tabs: [row("a", null, {active: true, containerId: "w"})],
+    containers: [container("w", "Work")],
+  });
   assert.match(reply.error, /Several destination containers match "Work"/);
 });
 

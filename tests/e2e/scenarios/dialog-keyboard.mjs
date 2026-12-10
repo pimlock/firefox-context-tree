@@ -1,9 +1,10 @@
 // Modal dialogs are fully keyboard operable (issue #35): focus starts inside, Tab and Shift+Tab stay
 // inside, Enter activates, Esc cancels and returns focus to where it came from.
-const focused = page => page.evaluate(() => {
-  const node = document.activeElement;
-  return node?.id || node?.textContent?.trim() || node?.tagName;
-});
+const focused = page =>
+  page.evaluate(() => {
+    const node = document.activeElement;
+    return node?.id || node?.textContent?.trim() || node?.tagName;
+  });
 const openDialog = page => page.evaluate(() => document.querySelector("dialog[open]")?.id ?? null);
 
 async function tabs(page, count, shift = false) {
@@ -18,8 +19,9 @@ async function tabs(page, count, shift = false) {
 }
 
 async function savedContext(ctx, page, name) {
-  const windowId = await page.evaluate(
-    () => browser.windows.create({url: "https://example.invalid/"}).then(win => win.id));
+  const windowId = await page.evaluate(() =>
+    browser.windows.create({url: "https://example.invalid/"}).then(win => win.id),
+  );
   await ctx.settle(800);
   await ctx.call(page, "context.park", {windowId, name});
 }
@@ -85,8 +87,9 @@ async function paletteDialogs(ctx) {
 async function sidebarMenuItem(ctx, page, label) {
   await page.focus("#tree [role=treeitem]");
   // WebDriver BiDi has no ContextMenu key; dispatch the event that key (or Shift+F10) produces.
-  await page.evaluate(() => document.activeElement.dispatchEvent(
-    new MouseEvent("contextmenu", {bubbles: true, cancelable: true})));
+  await page.evaluate(() =>
+    document.activeElement.dispatchEvent(new MouseEvent("contextmenu", {bubbles: true, cancelable: true})),
+  );
   await ctx.settle();
   for (let i = 0; i < 20 && !(await focused(page)).startsWith(label); i++) await page.keyboard.press("ArrowDown");
   ctx.assert.ok((await focused(page)).startsWith(label), `menu has ${label}`);
@@ -107,8 +110,20 @@ async function sidebarDialogs(ctx) {
   await sidebarMenuItem(ctx, sidebar, "Move tab to");
   assert.equal(await openDialog(sidebar), "move-dialog");
   assert.equal(await focused(sidebar), "move-search");
-  assert.deepEqual(await tabs(sidebar, 5), ["move-children", "cancel-move", "move-submit", "move-search", "move-children"]);
-  assert.deepEqual(await tabs(sidebar, 5, true), ["move-search", "move-submit", "cancel-move", "move-children", "move-search"]);
+  assert.deepEqual(await tabs(sidebar, 5), [
+    "move-children",
+    "cancel-move",
+    "move-submit",
+    "move-search",
+    "move-children",
+  ]);
+  assert.deepEqual(await tabs(sidebar, 5, true), [
+    "move-search",
+    "move-submit",
+    "cancel-move",
+    "move-children",
+    "move-search",
+  ]);
   await ctx.shot(sidebar, "sidebar-move-dialog");
   await sidebar.keyboard.press("Escape");
   await ctx.settle();
@@ -129,7 +144,10 @@ async function sidebarDialogs(ctx) {
   assert.equal(await openDialog(sidebar), null);
   const windowId = await sidebar.evaluate(() => browser.windows.getCurrent().then(win => win.id));
   const tree = await ctx.call(sidebar, "tree.get", {windowId});
-  assert.ok(tree.some(tab => tab.note === "Keyboard note"), "Enter on Save note saves the note");
+  assert.ok(
+    tree.some(tab => tab.note === "Keyboard note"),
+    "Enter on Save note saves the note",
+  );
   await ctx.shot(sidebar, "sidebar-note-saved");
 
   await sidebar.evaluate(() => {

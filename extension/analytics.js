@@ -29,7 +29,10 @@ const ANALYTICS_ACTIONS = new Map([
   ["tab.unload", "analyticsActionTabUnload"],
 ]);
 const TOOL_ANALYTICS_ACTIONS = new Map([
-  ["move", "tab.move"], ["close", "tab.close"], ["note", "tab.note.set"], ["reparent", "tab.reparent"],
+  ["move", "tab.move"],
+  ["close", "tab.close"],
+  ["note", "tab.note.set"],
+  ["reparent", "tab.reparent"],
 ]);
 
 function analyticsDayKey(date) {
@@ -39,8 +42,10 @@ function analyticsDayKey(date) {
 }
 
 function analyticsDates(days, today = new Date()) {
-  return Array.from({length: days}, (_, offset) =>
-    new Date(today.getFullYear(), today.getMonth(), today.getDate() - offset));
+  return Array.from(
+    {length: days},
+    (_, offset) => new Date(today.getFullYear(), today.getMonth(), today.getDate() - offset),
+  );
 }
 
 async function readAnalytics() {

@@ -15,19 +15,31 @@ function fakeDocument() {
     addEventListener: (type, listener) => listeners.push({type, listener}),
     querySelector: selector => {
       if (selector === "dialog:modal") return document.dialog?.modal ? document.dialog : null;
-      return selector === "dialog[open]" ? document.dialog ?? null : null;
+      return selector === "dialog[open]" ? (document.dialog ?? null) : null;
     },
   };
   document.body = {tagName: "BODY"};
   document.activeElement = document.body;
   const control = (name, extra = {}) => ({
-    name, tabIndex: 0, disabled: false, checkVisibility: () => true,
-    focus() { document.activeElement = this; },
+    name,
+    tabIndex: 0,
+    disabled: false,
+    checkVisibility: () => true,
+    focus() {
+      document.activeElement = this;
+    },
     ...extra,
   });
   const press = (key, extra = {}) => {
     let prevented = false;
-    const event = {key, target: document.activeElement, preventDefault: () => { prevented = true; }, ...extra};
+    const event = {
+      key,
+      target: document.activeElement,
+      preventDefault: () => {
+        prevented = true;
+      },
+      ...extra,
+    };
     for (const {type, listener} of listeners) if (type === "keydown") listener(event);
     return prevented;
   };
@@ -121,7 +133,8 @@ test("a non-modal open dialog does not trap Tab", () => {
 
 test("every page with a modal dialog loads the focus trap", () => {
   const extension = join(__dirname, "../extension");
-  const pages = readdirSync(extension).filter(file => file.endsWith(".html"))
+  const pages = readdirSync(extension)
+    .filter(file => file.endsWith(".html"))
     .filter(file => readFileSync(join(extension, file), "utf8").includes("<dialog"));
   assert.ok(pages.includes("contexts.html") && pages.includes("sidebar.html"));
   for (const page of pages) {

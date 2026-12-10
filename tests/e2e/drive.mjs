@@ -52,16 +52,18 @@ function check(name, fn) {
 async function doctor() {
   let ok = check("node", () => process.version);
   ok = check("firefox", () => `${findFirefox()} (${firefoxVersion()})`) && ok;
-  ok = check("extension", () => {
-    if (!existsSync(join(EXTENSION_DIR, "manifest.json"))) throw new Error(`no manifest in ${EXTENSION_DIR}`);
-    return EXTENSION_DIR;
-  }) && ok;
-  ok = check("puppeteer-core", () => {
-    if (!existsSync(join(REPO_ROOT, "tests/e2e/node_modules/puppeteer-core"))) {
-      throw new Error("missing; run: npm --prefix tests/e2e ci");
-    }
-    return "installed";
-  }) && ok;
+  ok =
+    check("extension", () => {
+      if (!existsSync(join(EXTENSION_DIR, "manifest.json"))) throw new Error(`no manifest in ${EXTENSION_DIR}`);
+      return EXTENSION_DIR;
+    }) && ok;
+  ok =
+    check("puppeteer-core", () => {
+      if (!existsSync(join(REPO_ROOT, "tests/e2e/node_modules/puppeteer-core"))) {
+        throw new Error("missing; run: npm --prefix tests/e2e ci");
+      }
+      return "installed";
+    }) && ok;
   if (!ok) return 1;
   const session = await launch();
   try {
@@ -75,18 +77,20 @@ async function doctor() {
 }
 
 function parsePrefs(pairs) {
-  return Object.fromEntries(pairs.map(pair => {
-    const index = pair.indexOf("=");
-    if (index < 1) throw new Error(`--pref expects KEY=VALUE, got "${pair}"`);
-    const raw = pair.slice(index + 1);
-    let value = raw;
-    try {
-      value = JSON.parse(raw);
-    } catch {
-      // Not JSON: keep it as a string pref.
-    }
-    return [pair.slice(0, index), value];
-  }));
+  return Object.fromEntries(
+    pairs.map(pair => {
+      const index = pair.indexOf("=");
+      if (index < 1) throw new Error(`--pref expects KEY=VALUE, got "${pair}"`);
+      const raw = pair.slice(index + 1);
+      let value = raw;
+      try {
+        value = JSON.parse(raw);
+      } catch {
+        // Not JSON: keep it as a string pref.
+      }
+      return [pair.slice(0, index), value];
+    }),
+  );
 }
 
 function baseline(ref = "origin/main") {
@@ -145,7 +149,10 @@ async function main() {
     if (!target) throw new Error("run needs a scenario path");
     const path = resolve(target);
     const {default: body} = await import(pathToFileURL(path).href);
-    const name = path.split("/").pop().replace(/\.m?js$/, "");
+    const name = path
+      .split("/")
+      .pop()
+      .replace(/\.m?js$/, "");
     return run(target, {name, body});
   }
   if (command === "shot") {

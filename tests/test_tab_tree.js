@@ -35,34 +35,72 @@ test("descendantIds returns every node below the roots, excluding the roots them
 
 test("pruneTree keeps order and attaches orphans to their nearest surviving ancestor", () => {
   const kept = pruneTree(tree, id => !["b", "c"].includes(id));
-  assert.deepEqual(shape(kept), [["a", null], ["d", "a"], ["e", "a"], ["f", null]]);
+  assert.deepEqual(shape(kept), [
+    ["a", null],
+    ["d", "a"],
+    ["e", "a"],
+    ["f", null],
+  ]);
   assert.equal(kept[0].note, "root");
 });
 
 test("pruneTree turns nodes without a surviving ancestor into roots and never mutates its input", () => {
   const before = plain(tree);
-  assert.deepEqual(shape(pruneTree(tree, id => id !== "a")),
-    [["b", null], ["c", "b"], ["d", "c"], ["e", null], ["f", null]]);
+  assert.deepEqual(shape(pruneTree(tree, id => id !== "a")), [
+    ["b", null],
+    ["c", "b"],
+    ["d", "c"],
+    ["e", null],
+    ["f", null],
+  ]);
   assert.deepEqual(plain(tree), before);
 });
 
 test("pruneTree turns parents that do not survive into roots, even when they are missing from the tree", () => {
-  assert.deepEqual(shape(pruneTree([{id: "x", parentId: "gone"}, {id: "y"}], id => id !== "gone")),
-    [["x", null], ["y", null]]);
-  assert.deepEqual(shape(pruneTree([{id: "x", parentId: "x2"}, {id: "x2", parentId: "gone"}], id => id === "x")),
-    [["x", null]]);
+  assert.deepEqual(shape(pruneTree([{id: "x", parentId: "gone"}, {id: "y"}], id => id !== "gone")), [
+    ["x", null],
+    ["y", null],
+  ]);
+  assert.deepEqual(
+    shape(
+      pruneTree(
+        [
+          {id: "x", parentId: "x2"},
+          {id: "x2", parentId: "gone"},
+        ],
+        id => id === "x",
+      ),
+    ),
+    [["x", null]],
+  );
 });
 
 test("partitionTree splits a selection into two valid trees", () => {
   const {transferred, remaining} = partitionTree(tree, ["b", "d"], false);
-  assert.deepEqual(shape(transferred), [["b", null], ["d", "b"]]);
-  assert.deepEqual(shape(remaining), [["a", null], ["c", "a"], ["e", "a"], ["f", null]]);
+  assert.deepEqual(shape(transferred), [
+    ["b", null],
+    ["d", "b"],
+  ]);
+  assert.deepEqual(shape(remaining), [
+    ["a", null],
+    ["c", "a"],
+    ["e", "a"],
+    ["f", null],
+  ]);
 });
 
 test("partitionTree can carry whole branches", () => {
   const {transferred, remaining} = partitionTree(tree, ["b"], true);
-  assert.deepEqual(shape(transferred), [["b", null], ["c", "b"], ["d", "c"]]);
-  assert.deepEqual(shape(remaining), [["a", null], ["e", "a"], ["f", null]]);
+  assert.deepEqual(shape(transferred), [
+    ["b", null],
+    ["c", "b"],
+    ["d", "c"],
+  ]);
+  assert.deepEqual(shape(remaining), [
+    ["a", null],
+    ["e", "a"],
+    ["f", null],
+  ]);
 });
 
 test("validateParent rejects missing parents and cycles", () => {

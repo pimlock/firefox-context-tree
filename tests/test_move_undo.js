@@ -26,39 +26,78 @@ test("partitionTree keeps the nearest moving or remaining ancestor on each side"
   };
   assert.deepEqual(split(["a1"], false), {
     transferred: [["a1", null]],
-    remaining: [["a", null], ["a11", "a"], ["a2", "a"], ["b", null]],
+    remaining: [
+      ["a", null],
+      ["a11", "a"],
+      ["a2", "a"],
+      ["b", null],
+    ],
   });
   assert.deepEqual(split(["a1"], true), {
-    transferred: [["a1", null], ["a11", "a1"]],
-    remaining: [["a", null], ["a2", "a"], ["b", null]],
+    transferred: [
+      ["a1", null],
+      ["a11", "a1"],
+    ],
+    remaining: [
+      ["a", null],
+      ["a2", "a"],
+      ["b", null],
+    ],
   });
   assert.deepEqual(split(["a", "a11"], false), {
-    transferred: [["a", null], ["a11", "a"]],
-    remaining: [["a1", null], ["a2", null], ["b", null]],
+    transferred: [
+      ["a", null],
+      ["a11", "a"],
+    ],
+    remaining: [
+      ["a1", null],
+      ["a2", null],
+      ["b", null],
+    ],
   });
   assert.deepEqual(split(["a"], true).remaining, [["b", null]]);
 });
 
 test("moving a branch to a parked context opens it and saves both trees", async () => {
-  const h = setup({contexts: {
-    work: {id: "work", name: "Work", tabs: branchy()},
-    later: {id: "later", name: "Later", tabs: [tab("l", null, {active: true})]},
-  }, live: ["work"]});
+  const h = setup({
+    contexts: {
+      work: {id: "work", name: "Work", tabs: branchy()},
+      later: {id: "later", name: "Later", tabs: [tab("l", null, {active: true})]},
+    },
+    live: ["work"],
+  });
   const source = windowOf(h, "work");
-  const reply = await h.request("tab.move", {windowId: source, contextId: "later", tabIds: ["a1"], includeDescendants: true});
+  const reply = await h.request("tab.move", {
+    windowId: source,
+    contextId: "later",
+    tabIds: ["a1"],
+    includeDescendants: true,
+  });
   assert.equal(reply.ok, true, reply.error);
   assert.equal(reply.result.moved, 2);
   assert.equal(windowOf(h, "later"), reply.result.windowId);
-  assert.deepEqual(links(await liveTree(h, reply.result.windowId)), [["l", null], ["a1", null], ["a11", "a1"]]);
+  assert.deepEqual(links(await liveTree(h, reply.result.windowId)), [
+    ["l", null],
+    ["a1", null],
+    ["a11", "a1"],
+  ]);
   const saved = h.firefox.storage["contexts.v1"];
-  assert.deepEqual(links(saved.later.tabs), [["l", null], ["a1", null], ["a11", "a1"]]);
-  assert.deepEqual(links(saved.work.tabs), [["a", null], ["a2", "a"], ["b", null]]);
+  assert.deepEqual(links(saved.later.tabs), [
+    ["l", null],
+    ["a1", null],
+    ["a11", "a1"],
+  ]);
+  assert.deepEqual(links(saved.work.tabs), [
+    ["a", null],
+    ["a2", "a"],
+    ["b", null],
+  ]);
 });
 
 const failures = {
   "a native tab move": (h, source) => {
     let moves = 0;
-    h.firefox.fault.tabsMove = (id, windowId) => windowId !== source && ++moves === 2;
+    h.firefox.fault.tabsMove = (_id, windowId) => windowId !== source && ++moves === 2;
     return /Simulated tabsMove failure/;
   },
   "saving the moved trees": h => {
@@ -68,39 +107,62 @@ const failures = {
 };
 for (const [step, inject] of Object.entries(failures)) {
   test(`a failure in ${step} puts every tab back in its original place and tree`, async () => {
-    const h = setup({contexts: {
-      work: {id: "work", name: "Work", tabs: branchy()},
-      later: {id: "later", name: "Later", tabs: [tab("l", null, {active: true})]},
-    }, live: ["work", "later"]});
+    const h = setup({
+      contexts: {
+        work: {id: "work", name: "Work", tabs: branchy()},
+        later: {id: "later", name: "Later", tabs: [tab("l", null, {active: true})]},
+      },
+      live: ["work", "later"],
+    });
     const source = windowOf(h, "work");
     const before = h.firefox.windowTabs(source).map(t => [t.id, t.index]);
     const error = inject(h, source);
-    const reply = await h.request("tab.move", {windowId: source, contextId: "later", tabIds: ["a1"], includeDescendants: true});
+    const reply = await h.request("tab.move", {
+      windowId: source,
+      contextId: "later",
+      tabIds: ["a1"],
+      includeDescendants: true,
+    });
     assert.equal(reply.ok, false);
     assert.match(reply.error, error);
-    assert.deepEqual(h.firefox.windowTabs(source).map(t => [t.id, t.index]), before);
+    assert.deepEqual(
+      h.firefox.windowTabs(source).map(t => [t.id, t.index]),
+      before,
+    );
     assert.deepEqual(links(await liveTree(h, source)), links(branchy()));
     assert.deepEqual(links(await liveTree(h, windowOf(h, "later"))), [["l", null]]);
   });
 }
 
 test("moving every tab keeps the source window open on a blank placeholder tab", async () => {
-  const h = setup({contexts: {
-    work: {id: "work", name: "Work", tabs: [tab("w", null, {active: true})]},
-    later: {id: "later", name: "Later", tabs: [tab("l", null, {active: true})]},
-  }, live: ["work"]});
+  const h = setup({
+    contexts: {
+      work: {id: "work", name: "Work", tabs: [tab("w", null, {active: true})]},
+      later: {id: "later", name: "Later", tabs: [tab("l", null, {active: true})]},
+    },
+    live: ["work"],
+  });
   const source = windowOf(h, "work");
   assert.equal((await h.request("tab.move", {windowId: source, contextId: "later", tabIds: ["w"]})).ok, true);
-  assert.deepEqual(h.firefox.windowTabs(source).map(t => t.url), ["about:blank"]);
+  assert.deepEqual(
+    h.firefox.windowTabs(source).map(t => t.url),
+    ["about:blank"],
+  );
   // The placeholder is what the window now shows, so it is what the context saves.
-  assert.deepEqual(h.firefox.storage["contexts.v1"].work.tabs.map(t => t.url), ["about:blank"]);
+  assert.deepEqual(
+    h.firefox.storage["contexts.v1"].work.tabs.map(t => t.url),
+    ["about:blank"],
+  );
 });
 
 test("invalid moves are rejected before any tab changes window", async () => {
-  const h = setup({contexts: {
-    work: {id: "work", name: "Work", tabs: [tab("w", null, {active: true}), tab("shared")]},
-    later: {id: "later", name: "Later", tabs: [tab("shared", null, {active: true})]},
-  }, live: ["work"]});
+  const h = setup({
+    contexts: {
+      work: {id: "work", name: "Work", tabs: [tab("w", null, {active: true}), tab("shared")]},
+      later: {id: "later", name: "Later", tabs: [tab("shared", null, {active: true})]},
+    },
+    live: ["work"],
+  });
   const windowId = windowOf(h, "work");
   const move = params => h.request("tab.move", {windowId, contextId: "later", tabIds: ["w"], ...params});
   assert.match((await move({contextId: "work"})).error, /Choose another context/);
@@ -115,13 +177,24 @@ test("invalid moves are rejected before any tab changes window", async () => {
 test("undo restores a closed branch in place with its tree links", async () => {
   const h = setup({contexts: {work: {id: "work", name: "Work", tabs: branchy()}}, live: ["work"]});
   const windowId = windowOf(h, "work");
-  assert.deepEqual((await h.request("tab.close", {windowId, tabIds: ["a1"], includeDescendants: true})).result, {closed: 2});
-  assert.deepEqual(links(await liveTree(h, windowId)), [["a", null], ["a2", "a"], ["b", null]]);
+  assert.deepEqual((await h.request("tab.close", {windowId, tabIds: ["a1"], includeDescendants: true})).result, {
+    closed: 2,
+  });
+  assert.deepEqual(links(await liveTree(h, windowId)), [
+    ["a", null],
+    ["a2", "a"],
+    ["b", null],
+  ]);
   const reply = await h.request("branch.undo");
   assert.deepEqual(reply.result, {windowId, restored: 2});
   assert.deepEqual(links(await liveTree(h, windowId)), links(branchy()));
   assert.equal(h.firefox.storage["branchUndo.v1"], undefined);
-  assert.deepEqual(await h.request("branch.undo"), {ok: false, error: "No closed branch to restore.", code: "noClosedBranch", params: []});
+  assert.deepEqual(await h.request("branch.undo"), {
+    ok: false,
+    error: "No closed branch to restore.",
+    code: "noClosedBranch",
+    params: [],
+  });
 });
 
 test("undo reopens a context that was parked after the branch closed", async () => {
@@ -146,7 +219,10 @@ test("undo after closing a whole named window restores it without duplicating sa
   assert.equal(h.firefox.windows.has(windowId), false);
   const reply = await h.request("branch.undo");
   assert.equal(reply.ok, true, reply.error);
-  assert.deepEqual(links(await liveTree(h, reply.result.windowId)), [["r", null], ["c", "r"]]);
+  assert.deepEqual(links(await liveTree(h, reply.result.windowId)), [
+    ["r", null],
+    ["c", "r"],
+  ]);
 });
 
 test("undo restores a page Firefox cannot reopen in a branch as a placeholder", async () => {
@@ -162,17 +238,34 @@ test("undo restores a page Firefox cannot reopen in a branch as a placeholder", 
   const reply = await h.request("branch.undo");
   assert.equal(reply.ok, true, reply.error);
   const rows = await liveTree(h, windowId);
-  assert.deepEqual(rows.slice(1).map(row => [row.id, row.parentId, row.url]),
-    [[keep, null, "https://example.com/keep"], [debug, keep, "about:debugging"]]);
+  assert.deepEqual(
+    rows.slice(1).map(row => [row.id, row.parentId, row.url]),
+    [
+      [keep, null, "https://example.com/keep"],
+      [debug, keep, "about:debugging"],
+    ],
+  );
   assert.match(h.firefox.windowTabs(windowId)[2].url, /^moz-extension:\/\/test\/placeholder\.html#/);
 });
 
 test("moving a branch to a new context opens it in a new named window and saves both trees", async () => {
-  const h = setup({contexts: {
-    work: {id: "work", name: "Work", tabs: [tab("a", null, {active: true}), tab("a1", "a", {note: "Keep me"}), tab("a11", "a1"), tab("b")]},
-  }, live: ["work"]});
+  const h = setup({
+    contexts: {
+      work: {
+        id: "work",
+        name: "Work",
+        tabs: [tab("a", null, {active: true}), tab("a1", "a", {note: "Keep me"}), tab("a11", "a1"), tab("b")],
+      },
+    },
+    live: ["work"],
+  });
   const source = windowOf(h, "work");
-  const reply = await h.request("tab.move", {windowId: source, newContextName: "  Reading  ", tabIds: ["a1"], includeDescendants: true});
+  const reply = await h.request("tab.move", {
+    windowId: source,
+    newContextName: "  Reading  ",
+    tabIds: ["a1"],
+    includeDescendants: true,
+  });
   assert.equal(reply.ok, true, reply.error);
   assert.equal(reply.result.moved, 2);
   const saved = h.firefox.storage["contexts.v1"];
@@ -180,30 +273,52 @@ test("moving a branch to a new context opens it in a new named window and saves 
   assert.ok(created, "the new context is saved under the trimmed name");
   assert.equal(reply.result.contextId, created.id);
   assert.equal(windowOf(h, created.id), reply.result.windowId);
-  assert.deepEqual(h.firefox.windowTabs(reply.result.windowId).map(t => t.url),
-    ["https://example.com/a1", "https://example.com/a11"], "no blank tab is left behind");
-  assert.deepEqual(links(created.tabs), [["a1", null], ["a11", "a1"]]);
+  assert.deepEqual(
+    h.firefox.windowTabs(reply.result.windowId).map(t => t.url),
+    ["https://example.com/a1", "https://example.com/a11"],
+    "no blank tab is left behind",
+  );
+  assert.deepEqual(links(created.tabs), [
+    ["a1", null],
+    ["a11", "a1"],
+  ]);
   assert.equal(created.tabs[0].note, "Keep me");
   assert.equal(created.tabs.filter(t => t.active).length, 1);
-  assert.deepEqual(links(saved.work.tabs), [["a", null], ["b", null]]);
-  assert.equal(h.firefox.windows.get(reply.result.windowId).focused, false, "like other moves, it opens in the background");
+  assert.deepEqual(links(saved.work.tabs), [
+    ["a", null],
+    ["b", null],
+  ]);
+  assert.equal(
+    h.firefox.windows.get(reply.result.windowId).focused,
+    false,
+    "like other moves, it opens in the background",
+  );
 });
 
 test("moving to a new context is rejected before anything changes when the name is empty, too long or taken", async () => {
-  const h = setup({contexts: {
-    work: {id: "work", name: "Work", tabs: [tab("w", null, {active: true}), tab("x")]},
-    later: {id: "later", name: "Later", tabs: [tab("l", null, {active: true})]},
-  }, live: ["work"]});
+  const h = setup({
+    contexts: {
+      work: {id: "work", name: "Work", tabs: [tab("w", null, {active: true}), tab("x")]},
+      later: {id: "later", name: "Later", tabs: [tab("l", null, {active: true})]},
+    },
+    live: ["work"],
+  });
   const windowId = windowOf(h, "work");
   const before = structuredClone(h.firefox.storage["contexts.v1"]);
   const move = name => h.request("tab.move", {windowId, newContextName: name, tabIds: ["w"]});
-  for (const name of ["", "   ", "n".repeat(81)]) assert.match((await move(name)).error, /between 1 and 80/, JSON.stringify(name));
+  for (const name of ["", "   ", "n".repeat(81)])
+    assert.match((await move(name)).error, /between 1 and 80/, JSON.stringify(name));
   assert.match((await move("later")).error, /already in use/);
   assert.match((await move("WORK")).error, /already in use/);
-  assert.match((await h.request("tab.move", {windowId, contextId: "later", newContextName: "New", tabIds: ["w"]})).error,
-    /Choose a destination context or a new name/);
+  assert.match(
+    (await h.request("tab.move", {windowId, contextId: "later", newContextName: "New", tabIds: ["w"]})).error,
+    /Choose a destination context or a new name/,
+  );
   assert.equal(h.firefox.windows.size, 1);
-  assert.deepEqual(h.firefox.windowTabs(windowId).map(t => t.url), ["https://example.com/w", "https://example.com/x"]);
+  assert.deepEqual(
+    h.firefox.windowTabs(windowId).map(t => t.url),
+    ["https://example.com/w", "https://example.com/x"],
+  );
   assert.deepEqual(h.firefox.storage["contexts.v1"], before);
 });
 
@@ -212,16 +327,27 @@ test("a failed move to a new context puts the tabs back and removes the new wind
   const source = windowOf(h, "work");
   const before = h.firefox.windowTabs(source).map(t => [t.id, t.index]);
   h.firefox.fault.storageSet = values => "contexts.v1" in values;
-  const reply = await h.request("tab.move", {windowId: source, newContextName: "Reading", tabIds: ["a1"], includeDescendants: true});
+  const reply = await h.request("tab.move", {
+    windowId: source,
+    newContextName: "Reading",
+    tabIds: ["a1"],
+    includeDescendants: true,
+  });
   assert.equal(reply.ok, false);
-  assert.deepEqual(h.firefox.windowTabs(source).map(t => [t.id, t.index]), before);
+  assert.deepEqual(
+    h.firefox.windowTabs(source).map(t => [t.id, t.index]),
+    before,
+  );
   assert.deepEqual(links(await liveTree(h, source)), links(branchy()));
   assert.equal(h.firefox.windows.size, 1);
   assert.deepEqual(Object.keys(h.firefox.storage["contexts.v1"]), ["work"]);
 });
 
 test("context.create opens a focused window under a new name and rejects invalid or taken names", async () => {
-  const h = setup({contexts: {work: {id: "work", name: "Work", tabs: [tab("w", null, {active: true})]}}, live: ["work"]});
+  const h = setup({
+    contexts: {work: {id: "work", name: "Work", tabs: [tab("w", null, {active: true})]}},
+    live: ["work"],
+  });
   const reply = await h.request("context.create", {name: " Errands "});
   assert.equal(reply.ok, true, reply.error);
   const created = h.firefox.storage["contexts.v1"][reply.result.id];
@@ -239,7 +365,10 @@ test("context.create opens a focused window under a new name and rejects invalid
 });
 
 test("a failed context.create removes its window and saves nothing", async () => {
-  const h = setup({contexts: {work: {id: "work", name: "Work", tabs: [tab("w", null, {active: true})]}}, live: ["work"]});
+  const h = setup({
+    contexts: {work: {id: "work", name: "Work", tabs: [tab("w", null, {active: true})]}},
+    live: ["work"],
+  });
   h.firefox.fault.setWindowValue = () => true;
   const reply = await h.request("context.create", {name: "Errands"});
   assert.equal(reply.ok, false);

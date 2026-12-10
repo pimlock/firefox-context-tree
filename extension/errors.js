@@ -40,7 +40,7 @@ const ERROR_MESSAGES = Object.freeze({
   foldedBoolean: "Expected a boolean folded value.",
   noClosedBranch: "No closed branch to restore.",
   // Moving tabs
-  moveFailed: "Firefox could not move \"$1\".",
+  moveFailed: 'Firefox could not move "$1".',
   moveSelection: "Select at least one tab to move.",
   sourceWindowNotFound: "Source window not found.",
   moveSameContext: "Choose another context.",
@@ -54,7 +54,8 @@ const ERROR_MESSAGES = Object.freeze({
   hostDidNotStart: "The local host did not start. Run `uv run bridge/bridge.py install` again.",
   hostDisconnected: "The local host disconnected.",
   hostOutdated: "Update the local host with `uv run bridge/bridge.py install` before connecting.",
-  hostNotFound: "Firefox could not find a Context Tree host for this extension. Run `uv run bridge/bridge.py install`. If it is installed, $1 must list \"$2\" in allowed_extensions; `uv run bridge/bridge.py doctor` checks this.",
+  hostNotFound:
+    'Firefox could not find a Context Tree host for this extension. Run `uv run bridge/bridge.py install`. If it is installed, $1 must list "$2" in allowed_extensions; `uv run bridge/bridge.py doctor` checks this.',
   eventLogReadOnly: "The action event log is read-only.",
   approveInSettings: "Actions can only be approved in Firefox settings.",
   reviewInSettings: "Review access can only be managed in Firefox settings.",
@@ -72,7 +73,8 @@ const ERROR_MESSAGES = Object.freeze({
   reviewContextNotApproved: "This context is not approved for read-only access.",
   reviewContextNotOpen: "This context is not open.",
   reviewTabNotOpen: "This tab is no longer open.",
-  reviewTooLarge: "The read-only result is too large. Select fewer contexts, or turn off access to saved contexts or notes.",
+  reviewTooLarge:
+    "The read-only result is too large. Select fewer contexts, or turn off access to saved contexts or notes.",
   reviewProtocol: "This socket requires the paired review protocol.",
   socketMethod: "This socket accepts paired read-only requests and supported action requests only.",
   // Write access
@@ -98,10 +100,11 @@ const ERROR_MESSAGES = Object.freeze({
   actionTooLarge: "This request is too large. Submit a smaller batch.",
   policyRestored: "Approval prompts were restored. Request fresh approval.",
   windowExpired: "Automatic approval expired or was revoked. Request fresh approval.",
-  executionInterrupted: "Firefox interrupted execution. The current step may have partially completed. Inspect the contexts before submitting a new batch.",
+  executionInterrupted:
+    "Firefox interrupted execution. The current step may have partially completed. Inspect the contexts before submitting a new batch.",
   stepMayBePartial: "The current step may have partially completed. Do not repeat it without inspecting the contexts.",
   executionStarted: "Execution started. If interrupted, inspect the contexts; this request cannot run again.",
-  tabsChangedIn: "Tabs changed in \"$1\". Submit a new request.",
+  tabsChangedIn: 'Tabs changed in "$1". Submit a new request.',
   policyActive: "Turn off Approve all automatically before starting a timed window.",
   windowActive: "A five-minute approval window is already active.",
   invalidWindowScope: "Invalid approval window scope.",
@@ -116,7 +119,8 @@ const ERROR_MESSAGES = Object.freeze({
   tabsChangedDuringExecution: "Tabs changed during execution. Remaining steps stopped.",
   tabsChangedWhileOpening: "Tabs changed while opening a context. Submit a new request.",
   unexpectedSourceTabs: "Unexpected tabs appeared in the source window.",
-  resultDiffers: "The result in \"$1\" differs from the approved plan. Inspect the affected contexts before submitting another request.",
+  resultDiffers:
+    'The result in "$1" differs from the approved plan. Inspect the affected contexts before submitting another request.',
   actionNotFound: "Action request or credential not found.",
   unknownActionMethod: "Unknown action method.",
   approveBeforeExecute: "Approve this exact request in Firefox settings before executing it.",
@@ -136,8 +140,8 @@ const ERROR_MESSAGES = Object.freeze({
   importActive: "An imported context needs exactly one selected tab.",
   importMissingParent: "An imported tab refers to a missing parent.",
   importCycle: "The imported tree contains a cycle.",
-  importContainerAmbiguous: "Several destination containers match \"$1\".",
-  importContainerMissing: "Create the missing \"$1\" container or use --create-containers.",
+  importContainerAmbiguous: 'Several destination containers match "$1".',
+  importContainerMissing: 'Create the missing "$1" container or use --create-containers.',
 });
 
 // Fills a template's $1, $2 … with params.
@@ -158,6 +162,10 @@ function invariant(condition, code, ...params) {
 
 // A failed reply for Context Tree's own pages. The local socket omits code and params.
 function errorReply(error) {
-  return {ok: false, error: error.message,
-    ...(typeof error.code === "string" && Object.hasOwn(ERROR_MESSAGES, error.code) && {code: error.code, params: error.params ?? []})};
+  return {
+    ok: false,
+    error: error.message,
+    ...(typeof error.code === "string" &&
+      Object.hasOwn(ERROR_MESSAGES, error.code) && {code: error.code, params: error.params ?? []}),
+  };
 }

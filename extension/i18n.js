@@ -15,7 +15,11 @@ const uiLanguage = browser.i18n.getUILanguage();
 const messageLanguage = browser.i18n.getMessage("localeCode") || uiLanguage;
 const i18nPluralRules = new Intl.PluralRules(messageLanguage);
 const i18nNumberFormat = new Intl.NumberFormat(uiLanguage);
-const I18N_ATTRIBUTES = {"data-i18n-title": "title", "data-i18n-aria-label": "aria-label", "data-i18n-placeholder": "placeholder"};
+const I18N_ATTRIBUTES = {
+  "data-i18n-title": "title",
+  "data-i18n-aria-label": "aria-label",
+  "data-i18n-placeholder": "placeholder",
+};
 
 function messageSubstitutions(subs) {
   return (Array.isArray(subs) ? subs : [subs]).map(value => value ?? "").map(String);
@@ -30,8 +34,11 @@ function t(key, subs = []) {
 // The formatted count is $1; `subs` follow as $2, $3 ….
 function tp(key, count, subs = []) {
   const values = [i18nNumberFormat.format(count), ...messageSubstitutions(subs)];
-  return browser.i18n.getMessage(`${key}_${i18nPluralRules.select(count)}`, values) ||
-    browser.i18n.getMessage(`${key}_other`, values) || key;
+  return (
+    browser.i18n.getMessage(`${key}_${i18nPluralRules.select(count)}`, values) ||
+    browser.i18n.getMessage(`${key}_other`, values) ||
+    key
+  );
 }
 
 // Translates a background error or warning code (see errors.js). Plural codes take the count as $1.
@@ -71,7 +78,8 @@ function formatRelativeTime(time, now = Date.now()) {
 function localizePage(root = document) {
   for (const element of root.querySelectorAll("[data-i18n]")) element.textContent = t(element.dataset.i18n);
   for (const [data, attribute] of Object.entries(I18N_ATTRIBUTES)) {
-    for (const element of root.querySelectorAll(`[${data}]`)) element.setAttribute(attribute, t(element.getAttribute(data)));
+    for (const element of root.querySelectorAll(`[${data}]`))
+      element.setAttribute(attribute, t(element.getAttribute(data)));
   }
 }
 

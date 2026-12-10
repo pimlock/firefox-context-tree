@@ -74,7 +74,7 @@ Agent worktrees can be cleaned up while you wait for an answer; if yours is gone
 
 ### 6. Checks
 
-`scripts/test.sh` (js, python, pylint, lint). All must pass. Don't skip or weaken tests to get green.
+`scripts/test.sh` (js, jslint, python, pylint, lint). All must pass. Don't skip or weaken tests to get green.
 
 ### 7. Prove it in real Firefox
 

@@ -7,11 +7,18 @@ async function saveBranchUndo(windowId, contextId, tree, tabs, closed) {
   const order = tree.map(({id, parentId, pinned}) => ({id, parentId, pinned}));
   const restoredIds = new Set(tabs.map(tab => tab.id));
   const promoted = new Map(pruneTree(order, id => !closed.has(id)).map(node => [node.id, node.parentId]));
-  const links = tree.filter(tab => !closed.has(tab.id) && restoredIds.has(tab.parentId))
+  const links = tree
+    .filter(tab => !closed.has(tab.id) && restoredIds.has(tab.parentId))
     .map(tab => ({id: tab.id, parentId: tab.parentId, promotedParent: promoted.get(tab.id)}));
   await browser.storage.local.set({
-    [BRANCH_UNDO_KEY]: {windowId, contextId: contextId ?? null, savedAt: context?.savedAt ?? null,
-      order, tabs: tabs.map(({tabId, ...node}) => node), links},
+    [BRANCH_UNDO_KEY]: {
+      windowId,
+      contextId: contextId ?? null,
+      savedAt: context?.savedAt ?? null,
+      order,
+      tabs: tabs.map(({tabId, ...node}) => node),
+      links,
+    },
   });
 }
 
@@ -26,9 +33,13 @@ function restoredTree(undo, current) {
     if (!node || known.has(id)) continue;
     const next = undo.order.slice(index + 1).find(tab => known.get(tab.id) === pinned);
     const previous = undo.order.slice(0, index).findLast(tab => known.get(tab.id) === pinned);
-    const position = next ? tabs.findIndex(tab => tab.id === next.id) :
-      previous ? tabs.findIndex(tab => tab.id === previous.id) + 1 :
-      pinned ? tabs.filter(tab => tab.pinned).length : tabs.length;
+    const position = next
+      ? tabs.findIndex(tab => tab.id === next.id)
+      : previous
+        ? tabs.findIndex(tab => tab.id === previous.id) + 1
+        : pinned
+          ? tabs.filter(tab => tab.pinned).length
+          : tabs.length;
     tabs.splice(position, 0, node);
     known.set(id, pinned);
   }
@@ -45,11 +56,11 @@ async function undoClosedBranch() {
   const undo = (await browser.storage.local.get(BRANCH_UNDO_KEY))[BRANCH_UNDO_KEY];
   invariant(undo, "noClosedBranch");
   const windows = await openWindows();
-  const live = windows.find(win => undo.contextId ? win.contextId === undo.contextId : win.id === undo.windowId);
+  const live = windows.find(win => (undo.contextId ? win.contextId === undo.contextId : win.id === undo.windowId));
   const items = await contexts();
   const context = undo.contextId ? contextById(items, undo.contextId) : null;
   const restoredEntireWindow = undo.tabs.length === undo.order.length && context?.savedAt === undo.savedAt;
-  const current = live ? await windowTree(live.id) : restoredEntireWindow ? [] : context?.tabs ?? [];
+  const current = live ? await windowTree(live.id) : restoredEntireWindow ? [] : (context?.tabs ?? []);
   const merged = restoredTree(undo, current);
   const originals = new Map(current.map(tab => [tab.id, tab]));
   const added = merged.filter(tab => !originals.has(tab.id));

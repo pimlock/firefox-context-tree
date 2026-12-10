@@ -56,8 +56,9 @@ export function containerName(name = basename(REPO_ROOT)) {
 }
 
 export function matching(elements, {on, role, state}) {
-  return elements.filter(item =>
-    item.name === on && (!role || item.role === role) && (!state || item.states.includes(state)));
+  return elements.filter(
+    item => item.name === on && (!role || item.role === role) && (!state || item.states.includes(state)),
+  );
 }
 
 export function onlyMatch(elements, target) {
@@ -91,8 +92,14 @@ function choice(options, value) {
 /** The tag follows the image files, so editing one of them rebuilds the image on the next start. */
 async function ensureImage() {
   const hash = createHash("sha256");
-  for (const file of readdirSync(IMAGE_DIR, {withFileTypes: true}).filter(entry => entry.isFile()).map(entry => entry.name).sort()) {
-    hash.update(`${file}\0`).update(readFileSync(join(IMAGE_DIR, file))).update("\0");
+  for (const file of readdirSync(IMAGE_DIR, {withFileTypes: true})
+    .filter(entry => entry.isFile())
+    .map(entry => entry.name)
+    .sort()) {
+    hash
+      .update(`${file}\0`)
+      .update(readFileSync(join(IMAGE_DIR, file)))
+      .update("\0");
   }
   const tag = `${LABEL}:${hash.digest("hex").slice(0, 12)}`;
   if ((await docker(["images", "--quiet", tag])).trim()) return tag;
@@ -200,8 +207,20 @@ export async function start({name, extension = join(REPO_ROOT, "extension"), siz
   // VNC uses only the first 8 characters of a password.
   const password = view ? randomBytes(4).toString("hex") : "";
   await docker([
-    "create", "--name", container, "--label", `${LABEL}=${source}`, "--init", "--shm-size", "1g",
-    "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--env", `SCREEN_SIZE=${size}`,
+    "create",
+    "--name",
+    container,
+    "--label",
+    `${LABEL}=${source}`,
+    "--init",
+    "--shm-size",
+    "1g",
+    "--cap-drop",
+    "ALL",
+    "--security-opt",
+    "no-new-privileges",
+    "--env",
+    `SCREEN_SIZE=${size}`,
     ...(view ? ["--env", `VIEW_PASSWORD=${password}`, "--publish", "127.0.0.1::6080"] : []),
     image,
   ]);
@@ -232,7 +251,10 @@ export async function start({name, extension = join(REPO_ROOT, "extension"), siz
 }
 
 async function main() {
-  const {values, positionals: [command, ...args]} = parseArgs({
+  const {
+    values,
+    positionals: [command, ...args],
+  } = parseArgs({
     allowPositionals: true,
     options: {
       name: {type: "string"},
@@ -268,8 +290,18 @@ async function main() {
       await desktop.stop();
       break;
     case "list":
-      console.log((await docker(["ps", "--all", "--filter", `label=${LABEL}`, "--format",
-        `{{.Names}}\t{{.Status}}\t{{.Label "${LABEL}"}}`])).trim() || "No sessions");
+      console.log(
+        (
+          await docker([
+            "ps",
+            "--all",
+            "--filter",
+            `label=${LABEL}`,
+            "--format",
+            `{{.Names}}\t{{.Status}}\t{{.Label "${LABEL}"}}`,
+          ])
+        ).trim() || "No sessions",
+      );
       break;
     case "screenshot":
       need(1, "a file name");

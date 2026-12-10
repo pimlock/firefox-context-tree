@@ -13,9 +13,14 @@ function sidebar() {
     addEventListener() {},
   };
   const events = new Proxy({}, {get: () => ({addListener() {}})});
-  const browser = {tabs: events, storage: events, windows: {
-    onRemoved: events.onRemoved, getCurrent: () => new Promise(() => {}),
-  }};
+  const browser = {
+    tabs: events,
+    storage: events,
+    windows: {
+      onRemoved: events.onRemoved,
+      getCurrent: () => new Promise(() => {}),
+    },
+  };
   const context = pageContext({document, browser, window: {addEventListener() {}}, setInterval() {}});
   const run = code => vm.runInContext(code, context);
   run(readFileSync(join(__dirname, "../extension/sidebar.js"), "utf8"));

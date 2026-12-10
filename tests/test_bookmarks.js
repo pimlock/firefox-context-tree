@@ -21,18 +21,31 @@ class Element {
     this.parentElement = {};
     this.classList = {add: () => {}};
   }
-  append(...nodes) { this.children.push(...nodes); }
-  replaceChildren(...nodes) { this.children = nodes; }
-  setAttribute(key, value) { this.attributes[key] = value; }
-  removeAttribute(key) { delete this.attributes[key]; }
+  append(...nodes) {
+    this.children.push(...nodes);
+  }
+  replaceChildren(...nodes) {
+    this.children = nodes;
+  }
+  setAttribute(key, value) {
+    this.attributes[key] = value;
+  }
+  removeAttribute(key) {
+    delete this.attributes[key];
+  }
   scrollIntoView() {}
   focus() {}
-  click() { if (!this.disabled) this.onclick?.(); }
+  click() {
+    if (!this.disabled) this.onclick?.();
+  }
 }
 
 function harness({enabled = false, granted = false, allow = true, saved = false, closedTabs = false} = {}) {
-  const values = {"searchIncludeBookmarks.v1": enabled, "searchIncludeSavedContexts.v1": saved,
-    "searchIncludeRecentlyClosed.v1": closedTabs};
+  const values = {
+    "searchIncludeBookmarks.v1": enabled,
+    "searchIncludeSavedContexts.v1": saved,
+    "searchIncludeRecentlyClosed.v1": closedTabs,
+  };
   const elements = new Map();
   const get = id => {
     if (!elements.has(id)) elements.set(id, new Element());
@@ -48,50 +61,113 @@ function harness({enabled = false, granted = false, allow = true, saved = false,
     extension: {getViews: () => []},
     permissions: {
       contains: async () => granted,
-      request: async () => { requests++; if (allow) granted = true; return allow; },
+      request: async () => {
+        requests++;
+        if (allow) granted = true;
+        return allow;
+      },
     },
     storage: {
-      local: {get: async () => ({...values}), set: async update => { Object.assign(values, update); }},
+      local: {
+        get: async () => ({...values}),
+        set: async update => {
+          Object.assign(values, update);
+        },
+      },
       onChanged: {addListener: () => {}},
     },
-    bookmarks: {getTree: async () => {
-      reads++;
-      return [{children: [{title: "Research", children: [
-        {title: "Matching bookmark", url: "https://example.com/bookmark"},
-        {title: "", url: "https://example.com/untitled"},
-      ]}]}];
-    }},
+    bookmarks: {
+      getTree: async () => {
+        reads++;
+        return [
+          {
+            children: [
+              {
+                title: "Research",
+                children: [
+                  {title: "Matching bookmark", url: "https://example.com/bookmark"},
+                  {title: "", url: "https://example.com/untitled"},
+                ],
+              },
+            ],
+          },
+        ];
+      },
+    },
     windows: {getCurrent: async () => ({id: 42})},
-    tabs: {create: async options => { opened.push(options); }},
-    runtime: {sendMessage: async message => {
-      messages.push(message);
-      if (message.palette) return true;
-      if (message.method === "context.list") return {ok: true, result: []};
-      if (message.method === "palette.usage") return {ok: true, result: {}};
-      if (message.method === "palette.tabs") return {ok: true, result: [
-        {title: "Matching tab", url: "https://example.com/tab", tabId: "live", windowId: 42},
-        {title: "Matching saved tab", url: "https://example.com/saved", tabId: "saved", windowId: null, contextName: "Saved"},
-      ]};
-      if (message.method === "tab.closed.list") return {ok: true, result: [
-        {title: "Matching closed tab", url: "https://example.com/closed", sessionId: "session"},
-      ]};
-      return {ok: true, result: {}};
-    }},
+    tabs: {
+      create: async options => {
+        opened.push(options);
+      },
+    },
+    runtime: {
+      sendMessage: async message => {
+        messages.push(message);
+        if (message.palette) return true;
+        if (message.method === "context.list") return {ok: true, result: []};
+        if (message.method === "palette.usage") return {ok: true, result: {}};
+        if (message.method === "palette.tabs")
+          return {
+            ok: true,
+            result: [
+              {title: "Matching tab", url: "https://example.com/tab", tabId: "live", windowId: 42},
+              {
+                title: "Matching saved tab",
+                url: "https://example.com/saved",
+                tabId: "saved",
+                windowId: null,
+                contextName: "Saved",
+              },
+            ],
+          };
+        if (message.method === "tab.closed.list")
+          return {
+            ok: true,
+            result: [{title: "Matching closed tab", url: "https://example.com/closed", sessionId: "session"}],
+          };
+        return {ok: true, result: {}};
+      },
+    },
   };
-  const sandbox = pageContext({browser,
+  const sandbox = pageContext({
+    browser,
     document: {getElementById: get, createElement: () => new Element(), querySelector: get},
-    window: {addEventListener: (event, listener) => listeners.set(event, listener), close: () => { closed = true; }},
-    setInterval: () => {}, hasTabAge: () => false,
+    window: {
+      addEventListener: (event, listener) => listeners.set(event, listener),
+      close: () => {
+        closed = true;
+      },
+    },
+    setInterval: () => {},
+    hasTabAge: () => false,
   });
   vm.runInContext(source("search-preferences.js"), sandbox);
   const keydown = event => {
     let prevented = false;
     let stopped = false;
-    listeners.get("keydown")({ctrlKey: true, ...event,
-      preventDefault: () => { prevented = true; }, stopPropagation: () => { stopped = true; }});
+    listeners.get("keydown")({
+      ctrlKey: true,
+      ...event,
+      preventDefault: () => {
+        prevented = true;
+      },
+      stopPropagation: () => {
+        stopped = true;
+      },
+    });
     return {prevented, stopped};
   };
-  return {sandbox, get, values, opened, messages, keydown, reads: () => reads, requests: () => requests, closed: () => closed};
+  return {
+    sandbox,
+    get,
+    values,
+    opened,
+    messages,
+    keydown,
+    reads: () => reads,
+    requests: () => requests,
+    closed: () => closed,
+  };
 }
 
 test("settings save the bookmark preference and recover after permission denial", async () => {
@@ -133,7 +209,6 @@ test("search shortcut settings save custom keys, reject duplicates, clear keys, 
   await submit();
   assert.equal(h.values["searchShortcuts.v1"].saved, "Meta+9");
   assert.equal(h.values["searchShortcuts.v1"].closed, "");
-
 
   h.get("search-shortcuts-reset").onclick();
   assert.equal(saved.value, "Ctrl+Shift+1");

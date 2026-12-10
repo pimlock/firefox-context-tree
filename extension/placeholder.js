@@ -20,4 +20,6 @@ function reportPlaceholderError(error) {
 document.title = placeholderTitle;
 document.getElementById("placeholder-title").textContent = placeholderTitle;
 document.getElementById("placeholder-url").textContent = placeholderUrl;
-document.getElementById("placeholder-copy").addEventListener("click", () => copyPlaceholderUrl().catch(reportPlaceholderError));
+document
+  .getElementById("placeholder-copy")
+  .addEventListener("click", () => copyPlaceholderUrl().catch(reportPlaceholderError));

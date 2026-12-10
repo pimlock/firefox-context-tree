@@ -12,7 +12,7 @@ const vm = require("node:vm");
 const {fakeI18n, loadI18n} = require("./i18n");
 
 const EXTENSION = join(__dirname, "..", "..", "extension");
-const clone = value => value === undefined ? undefined : structuredClone(value);
+const clone = value => (value === undefined ? undefined : structuredClone(value));
 
 function source(file) {
   return readFileSync(join(EXTENSION, file), "utf8");
@@ -24,8 +24,20 @@ function backgroundScripts() {
 
 // A saved-tab record in the shape stored in contexts.v1.
 function tab(id, parentId = null, extra = {}) {
-  return {id, parentId, url: `https://example.com/${id}`, title: id, note: "", folded: false,
-    label: null, openedAt: null, lastUsedAt: null, pinned: false, cookieStoreId: "firefox-default", ...extra};
+  return {
+    id,
+    parentId,
+    url: `https://example.com/${id}`,
+    title: id,
+    note: "",
+    folded: false,
+    label: null,
+    openedAt: null,
+    lastUsedAt: null,
+    pinned: false,
+    cookieStoreId: "firefox-default",
+    ...extra,
+  };
 }
 
 // Firefox refuses these URLs in tabs.create and windows.create for every extension.
@@ -36,20 +48,43 @@ function assertOpenable(url) {
 }
 
 class FakeEvent {
-  constructor() { this.listeners = []; }
-  addListener(listener) { this.listeners.push(listener); }
-  removeListener(listener) { this.listeners = this.listeners.filter(item => item !== listener); }
-  hasListener(listener) { return this.listeners.includes(listener); }
-  fire(...args) { return this.listeners.map(listener => listener(...args)); }
+  constructor() {
+    this.listeners = [];
+  }
+  addListener(listener) {
+    this.listeners.push(listener);
+  }
+  removeListener(listener) {
+    this.listeners = this.listeners.filter(item => item !== listener);
+  }
+  hasListener(listener) {
+    return this.listeners.includes(listener);
+  }
+  fire(...args) {
+    return this.listeners.map(listener => listener(...args));
+  }
 }
 
 function createClock(initialTime = Date.now()) {
   let now = initialTime;
   class Clock extends Date {
-    constructor(...args) { super(...(args.length ? args : [now])); }
-    static now() { return now; }
+    constructor(...args) {
+      super(...(args.length ? args : [now]));
+    }
+    static now() {
+      return now;
+    }
   }
-  return {Date: Clock, now: () => now, advance: milliseconds => { now += milliseconds; }, set: time => { now = time; }};
+  return {
+    Date: Clock,
+    now: () => now,
+    advance: milliseconds => {
+      now += milliseconds;
+    },
+    set: time => {
+      now = time;
+    },
+  };
 }
 
 // Creates a simulated browser. `contexts` seeds storage["contexts.v1"]; each
@@ -65,7 +100,10 @@ function createFirefox({contexts = {}, live = [], storage: seed = {}, clock = cr
   let writes = 0;
   let reads = 0;
   const windowTabs = id => [...tabs.values()].filter(item => item.windowId === id).sort((a, b) => a.index - b.index);
-  const reindex = id => windowTabs(id).forEach((item, index) => { item.index = index; });
+  const reindex = id =>
+    windowTabs(id).forEach((item, index) => {
+      item.index = index;
+    });
   const failIf = (name, ...args) => {
     const check = fault[name];
     if (check && check(...args)) throw new Error(`Simulated ${name} failure`);
@@ -73,19 +111,39 @@ function createFirefox({contexts = {}, live = [], storage: seed = {}, clock = cr
 
   function insert(windowId, options) {
     const current = windowTabs(windowId);
-    const index = options.index === undefined || options.index < 0 || options.index > current.length
-      ? current.length : options.index;
+    const index =
+      options.index === undefined || options.index < 0 || options.index > current.length
+        ? current.length
+        : options.index;
     for (const item of current) if (item.index >= index) item.index++;
     const {discarded = false, ...rest} = options;
-    const item = {windowId, url: "about:blank", title: "Blank", pinned: false, active: false, discarded,
-      cookieStoreId: "firefox-default", lastAccessed: clock.now(), ...rest, id: ++sequence, index};
+    const item = {
+      windowId,
+      url: "about:blank",
+      title: "Blank",
+      pinned: false,
+      active: false,
+      discarded,
+      cookieStoreId: "firefox-default",
+      lastAccessed: clock.now(),
+      ...rest,
+      id: ++sequence,
+      index,
+    };
     tabs.set(item.id, item);
     return clone(item);
   }
 
   const events = {
-    tabs: {onCreated: new FakeEvent(), onActivated: new FakeEvent(), onRemoved: new FakeEvent(),
-      onUpdated: new FakeEvent(), onMoved: new FakeEvent(), onAttached: new FakeEvent(), onDetached: new FakeEvent()},
+    tabs: {
+      onCreated: new FakeEvent(),
+      onActivated: new FakeEvent(),
+      onRemoved: new FakeEvent(),
+      onUpdated: new FakeEvent(),
+      onMoved: new FakeEvent(),
+      onAttached: new FakeEvent(),
+      onDetached: new FakeEvent(),
+    },
     windows: {onFocusChanged: new FakeEvent(), onRemoved: new FakeEvent(), onCreated: new FakeEvent()},
     runtime: {onMessage: new FakeEvent(), onInstalled: new FakeEvent(), onStartup: new FakeEvent()},
     storage: {onChanged: new FakeEvent()},
@@ -97,16 +155,25 @@ function createFirefox({contexts = {}, live = [], storage: seed = {}, clock = cr
       local: {
         get: async key => {
           if (key === null || key === undefined) return clone(storage);
-          return Object.fromEntries((Array.isArray(key) ? key : [key])
-            .filter(name => storage[name] !== undefined).map(name => [name, clone(storage[name])]));
+          return Object.fromEntries(
+            (Array.isArray(key) ? key : [key])
+              .filter(name => storage[name] !== undefined)
+              .map(name => [name, clone(storage[name])]),
+          );
         },
-        set: async values => { failIf("storageSet", values); Object.assign(storage, clone(values)); },
-        remove: async key => { for (const name of Array.isArray(key) ? key : [key]) delete storage[name]; },
+        set: async values => {
+          failIf("storageSet", values);
+          Object.assign(storage, clone(values));
+        },
+        remove: async key => {
+          for (const name of Array.isArray(key) ? key : [key]) delete storage[name];
+        },
       },
       onChanged: events.storage.onChanged,
     },
     sessions: {
-      getWindowValue: async (id, key) => key === "context" ? windows.get(id)?.contextId : windows.get(id)?.values[key],
+      getWindowValue: async (id, key) =>
+        key === "context" ? windows.get(id)?.contextId : windows.get(id)?.values[key],
       setWindowValue: async (id, key, value) => {
         failIf("setWindowValue", id, key, value);
         if (key === "context") windows.get(id).contextId = value;
@@ -168,11 +235,13 @@ function createFirefox({contexts = {}, live = [], storage: seed = {}, clock = cr
       ...events.windows,
     },
     tabs: {
-      query: async ({windowId, active, discarded} = {}) => [...tabs.values()]
-        .filter(item => windowId === undefined || item.windowId === windowId)
-        .filter(item => active === undefined || item.active === active)
-        .filter(item => discarded === undefined || item.discarded === discarded)
-        .sort((a, b) => a.windowId - b.windowId || a.index - b.index).map(clone),
+      query: async ({windowId, active, discarded} = {}) =>
+        [...tabs.values()]
+          .filter(item => windowId === undefined || item.windowId === windowId)
+          .filter(item => active === undefined || item.active === active)
+          .filter(item => discarded === undefined || item.discarded === discarded)
+          .sort((a, b) => a.windowId - b.windowId || a.index - b.index)
+          .map(clone),
       get: async id => {
         if (!tabs.has(id)) throw new Error(`Invalid tab ID: ${id}`);
         return clone(tabs.get(id));
@@ -235,7 +304,9 @@ function createFirefox({contexts = {}, live = [], storage: seed = {}, clock = cr
     runtime: {
       id: "context-tree@pimlock.github.io",
       getURL: path => `moz-extension://test/${path}`,
-      connectNative: () => { throw new Error("Native messaging is unavailable in tests."); },
+      connectNative: () => {
+        throw new Error("Native messaging is unavailable in tests.");
+      },
       sendMessage: async () => undefined,
       ...events.runtime,
     },
@@ -266,23 +337,51 @@ function createFirefox({contexts = {}, live = [], storage: seed = {}, clock = cr
     return {windowId: win.id, tabIds: ids};
   }
 
-  return {browser, storage, windows, tabs, events, fault, clock, recentlyClosed, identities, openWindow,
-    windowTabs: id => windowTabs(id).map(clone), writes: () => writes, reads: () => reads};
+  return {
+    browser,
+    storage,
+    windows,
+    tabs,
+    events,
+    fault,
+    clock,
+    recentlyClosed,
+    identities,
+    openWindow,
+    windowTabs: id => windowTabs(id).map(clone),
+    writes: () => writes,
+    reads: () => reads,
+  };
 }
 
 // Loads the background scripts listed in manifest.json into a fresh VM context.
 function loadBackground(firefox, {files = backgroundScripts(), globals = {}} = {}) {
-  const sandbox = vm.createContext({browser: firefox.browser, crypto: webcrypto, TextEncoder, TextDecoder, URL, URLSearchParams,
-    structuredClone, console, Date: firefox.clock.Date, Intl, setTimeout, clearTimeout, ...globals});
+  const sandbox = vm.createContext({
+    browser: firefox.browser,
+    crypto: webcrypto,
+    TextEncoder,
+    TextDecoder,
+    URL,
+    URLSearchParams,
+    structuredClone,
+    console,
+    Date: firefox.clock.Date,
+    Intl,
+    setTimeout,
+    clearTimeout,
+    ...globals,
+  });
   for (const file of files) vm.runInContext(source(file), sandbox, {filename: file});
   const run = code => vm.runInContext(code, sandbox);
   const call = (name, ...args) => {
     sandbox.__args = clone(args);
     return vm.runInContext(`${name}(...__args)`, sandbox);
   };
-  const plain = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
+  const plain = value => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
   return {
-    sandbox, run, call,
+    sandbox,
+    run,
+    call,
     // Internal API used by the extension's own pages (protocol v1).
     request: async (method, params = {}) => plain(await call("request", {v: 1, method, params})),
     // Local socket API (protocol v2) forwarded by the native bridge.
@@ -301,4 +400,14 @@ function loadScript(files, globals = {}) {
 
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
-module.exports = {FakeEvent, createClock, createFirefox, loadBackground, loadScript, source, backgroundScripts, tab, settle};
+module.exports = {
+  FakeEvent,
+  createClock,
+  createFirefox,
+  loadBackground,
+  loadScript,
+  source,
+  backgroundScripts,
+  tab,
+  settle,
+};

@@ -6,10 +6,11 @@ function validateTree(rows, containers) {
   const ids = new Set();
   const containerIds = new Set();
   for (const spec of containers) {
-    invariant(spec && typeof spec.id === "string" && spec.id && !containerIds.has(spec.id),
-      "importContainerIds");
-    invariant([spec.name, spec.color, spec.icon].every(value => typeof value === "string" && value.trim()),
-      "importContainerFields");
+    invariant(spec && typeof spec.id === "string" && spec.id && !containerIds.has(spec.id), "importContainerIds");
+    invariant(
+      [spec.name, spec.color, spec.icon].every(value => typeof value === "string" && value.trim()),
+      "importContainerFields",
+    );
     containerIds.add(spec.id);
   }
 
@@ -22,8 +23,10 @@ function validateTree(rows, containers) {
     invariant(row.parentId === null || typeof row.parentId === "string", "invalidParentId");
     invariant(row.label === undefined || typeof row.label === "string", "importLabel");
     invariant(row.containerId === null || containerIds.has(row.containerId), "importContainer");
-    invariant([row.active, row.pinned, row.folded].every(value => typeof value === "boolean"),
-      "importBooleans");
+    invariant(
+      [row.active, row.pinned, row.folded].every(value => typeof value === "boolean"),
+      "importBooleans",
+    );
     invariant(!row.pinned || !unpinned, "importPinnedOrder");
     unpinned ||= !row.pinned;
     activeCount += Number(row.active);
@@ -47,8 +50,9 @@ async function importContainers(specs, create) {
   if (!specs.length) return mapped;
   const existing = await browser.contextualIdentities.query({});
   for (const {id, name, color, icon} of specs) {
-    const matches = existing.filter(container =>
-      container.name === name && container.color === color && container.icon === icon);
+    const matches = existing.filter(
+      container => container.name === name && container.color === color && container.icon === icon,
+    );
     invariant(matches.length <= 1, "importContainerAmbiguous", name);
     if (matches.length === 1) {
       mapped.set(id, matches[0].cookieStoreId);
@@ -66,8 +70,7 @@ async function importContext({name, tabs, containers = [], createContainers = fa
   name = typeof name === "string" ? name.trim() : "";
   invariant(name && name.length <= 80, "nameLength");
   const items = await contexts();
-  invariant(!Object.values(items).some(item => item.name.toLowerCase() === name.toLowerCase()),
-    "nameInUse");
+  invariant(!Object.values(items).some(item => item.name.toLowerCase() === name.toLowerCase()), "nameInUse");
   validateTree(tabs, containers);
   const identities = await importContainers(containers, createContainers === true);
   const ids = new Map(tabs.map(tab => [tab.id, crypto.randomUUID()]));

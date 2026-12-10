@@ -6,8 +6,9 @@ const DialogFocus = (() => {
   const CONTROLS = "button, input, select, textarea, a[href], [tabindex]";
 
   function controls(dialog) {
-    return [...dialog.querySelectorAll(CONTROLS)].filter(node =>
-      !node.disabled && node.tabIndex >= 0 && node.checkVisibility?.() !== false);
+    return [...dialog.querySelectorAll(CONTROLS)].filter(
+      node => !node.disabled && node.tabIndex >= 0 && node.checkVisibility?.() !== false,
+    );
   }
 
   function onKeydown(event, document) {

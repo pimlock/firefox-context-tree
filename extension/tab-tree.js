@@ -24,11 +24,13 @@ function descendantIds(tree, rootIds) {
 
 function pruneTree(tree, survives) {
   const parents = new Map(tree.map(tab => [tab.id, tab.parentId]));
-  return tree.filter(tab => survives(tab.id)).map(tab => {
-    let parentId = tab.parentId;
-    while (parentId && !survives(parentId)) parentId = parents.get(parentId);
-    return {...tab, parentId: parentId ?? null};
-  });
+  return tree
+    .filter(tab => survives(tab.id))
+    .map(tab => {
+      let parentId = tab.parentId;
+      while (parentId && !survives(parentId)) parentId = parents.get(parentId);
+      return {...tab, parentId: parentId ?? null};
+    });
 }
 
 function partitionTree(tree, tabIds, includeDescendants) {

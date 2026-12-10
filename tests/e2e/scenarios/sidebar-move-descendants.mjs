@@ -7,24 +7,42 @@ export default async function sidebarMoveDescendants(ctx) {
   for (const part of ["Branch root", "Branch child"]) {
     ({id: parentId} = await ctx.call(sidebar, "tab.open", {windowId, parentId, url: ctx.pageUrl(part), active: false}));
   }
-  await ctx.call(sidebar, "context.import", {name: "Reading", tabs: [{id: "1", parentId: null, title: "Reading home",
-    url: ctx.pageUrl("Reading home"), active: true, pinned: false, folded: false, containerId: null}]});
+  await ctx.call(sidebar, "context.import", {
+    name: "Reading",
+    tabs: [
+      {
+        id: "1",
+        parentId: null,
+        title: "Reading home",
+        url: ctx.pageUrl("Reading home"),
+        active: true,
+        pinned: false,
+        folded: false,
+        containerId: null,
+      },
+    ],
+  });
   const row = '#tree [role=treeitem][aria-label="Branch root"] .row';
   await sidebar.waitForSelector(row);
   await ctx.settle(500);
 
   await ctx.contextMenu(sidebar, row);
   await sidebar.waitForSelector("#tab-menu:not([hidden])");
-  for (let i = 0; i < 15 && !/Move tab to/.test(await ctx.focused(sidebar)); i++) await sidebar.keyboard.press("ArrowDown");
+  for (let i = 0; i < 15 && !/Move tab to/.test(await ctx.focused(sidebar)); i++)
+    await sidebar.keyboard.press("ArrowDown");
   await sidebar.keyboard.press("Enter");
   await sidebar.waitForFunction(() => document.querySelector("#move-dialog").open);
   await sidebar.keyboard.type("Reading");
 
   await sidebar.evaluate(() => {
     window.repeatFlags = [];
-    window.addEventListener("keydown", event => {
-      if (event.code === "KeyD") window.repeatFlags.push(event.repeat);
-    }, true);
+    window.addEventListener(
+      "keydown",
+      event => {
+        if (event.code === "KeyD") window.repeatFlags.push(event.repeat);
+      },
+      true,
+    );
   });
   await sidebar.keyboard.down("Alt");
   await sidebar.keyboard.down("KeyD");

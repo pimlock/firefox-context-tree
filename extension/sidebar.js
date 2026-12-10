@@ -134,7 +134,8 @@ async function closeTabs(tabs, includeDescendants = false) {
 async function unloadTabs(tabs) {
   const {unloaded, skipped} = await call("tab.unload", {tabIds: tabs.map(tab => tab.id)});
   $("status").textContent = [tp("sidebarUnloadedTabs", unloaded), skipped && tp("sidebarSkippedTabs", skipped)]
-    .filter(Boolean).join(" ");
+    .filter(Boolean)
+    .join(" ");
 }
 
 function showMoveDialog(tabs, includeDescendants = false) {
@@ -152,33 +153,42 @@ function showMoveDialog(tabs, includeDescendants = false) {
 function newMoveContext() {
   const name = $("move-search").value.trim();
   if (!name || name.length > 80) return [];
-  const taken = [savedContextName ?? "", ...moveTargets.map(context => context.name)]
-    .some(other => other.toLowerCase() === name.toLowerCase());
+  const taken = [savedContextName ?? "", ...moveTargets.map(context => context.name)].some(
+    other => other.toLowerCase() === name.toLowerCase(),
+  );
   return taken ? [] : [{newName: name, name}];
 }
 
 function renderMoveDestinations() {
   const items = moveTargets.map(context => ({context, label: context.name, haystack: context.name.toLowerCase()}));
-  moveMatches = [...SearchMatch.filter(items, $("move-search").value, true).map(item => item.context), ...newMoveContext()];
-  $("move-context").replaceChildren(...moveMatches.map((context, index) => {
-    const option = document.createElement("li");
-    option.id = `move-option-${index}`;
-    option.setAttribute("role", "option");
-    if (context.newName) option.className = "move-new";
-    const label = context.newName ? t("paletteMoveToNewContext", context.newName) : context.name;
-    option.setAttribute("title", label);
-    const name = document.createElement("span");
-    name.className = "move-name";
-    name.textContent = label;
-    const meta = document.createElement("span");
-    meta.className = "move-meta";
-    meta.textContent = context.newName ? t("paletteMoveToNewContextDetail")
-      : context.windowId !== null ? tp("paletteTabCount", context.tabs) : tp("paletteSavedTabs", context.tabs);
-    option.append(name, meta);
-    option.onclick = () => highlightMove(index);
-    option.ondblclick = () => commitMove();
-    return option;
-  }));
+  moveMatches = [
+    ...SearchMatch.filter(items, $("move-search").value, true).map(item => item.context),
+    ...newMoveContext(),
+  ];
+  $("move-context").replaceChildren(
+    ...moveMatches.map((context, index) => {
+      const option = document.createElement("li");
+      option.id = `move-option-${index}`;
+      option.setAttribute("role", "option");
+      if (context.newName) option.className = "move-new";
+      const label = context.newName ? t("paletteMoveToNewContext", context.newName) : context.name;
+      option.setAttribute("title", label);
+      const name = document.createElement("span");
+      name.className = "move-name";
+      name.textContent = label;
+      const meta = document.createElement("span");
+      meta.className = "move-meta";
+      meta.textContent = context.newName
+        ? t("paletteMoveToNewContextDetail")
+        : context.windowId !== null
+          ? tp("paletteTabCount", context.tabs)
+          : tp("paletteSavedTabs", context.tabs);
+      option.append(name, meta);
+      option.onclick = () => highlightMove(index);
+      option.ondblclick = () => commitMove();
+      return option;
+    }),
+  );
   $("move-empty").hidden = moveMatches.length > 0;
   $("move-submit").disabled = !moveMatches.length;
   highlightMove(0);
@@ -199,12 +209,17 @@ function highlightMove(index) {
 function commitMove() {
   const context = moveMatches[moveActive];
   if (!context) return;
-  const params = {...(context.newName ? {newContextName: context.newName} : {contextId: context.id}),
-    tabIds: requestedMove, includeDescendants: $("move-children").checked};
+  const params = {
+    ...(context.newName ? {newContextName: context.newName} : {contextId: context.id}),
+    tabIds: requestedMove,
+    includeDescendants: $("move-children").checked,
+  };
   $("move-dialog").close();
   action(async () => {
     const {moved} = await call("tab.move", params);
-    $("status").textContent = context.name ? tp("sidebarMovedTabs", moved, context.name) : tp("sidebarMovedTabsUnnamed", moved);
+    $("status").textContent = context.name
+      ? tp("sidebarMovedTabs", moved, context.name)
+      : tp("sidebarMovedTabsUnnamed", moved);
   });
 }
 
@@ -262,7 +277,9 @@ $("note-form").onsubmit = async event => {
   try {
     await call("tab.note.set", {tabId: noteTabId, note: $("tab-note").value});
     dialog.close();
-    await action(async () => { $("status").textContent = t("sidebarNoteSaved"); });
+    await action(async () => {
+      $("status").textContent = t("sidebarNoteSaved");
+    });
   } catch (error) {
     $("note-status").textContent = error.message;
   } finally {
@@ -320,22 +337,28 @@ function openTabMenu(event, tab, anchor, restoreFocus = () => focusRow(tab.id)) 
       actions.push([t("menuMoveBranch"), () => showMoveDialog([tab], true), true]);
     }
   }
-  actions.push([selection.has(tab.id) ? t("menuDeselectTab") : t("menuSelectTab"), () => {
-    setSelectionMode(true);
-    toggleTab(tab.id);
-  }, true]);
-  menu.replaceChildren(...actions.map(([label, run, enabled]) => {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.setAttribute("role", "menuitem");
-    button.textContent = label;
-    button.disabled = !enabled;
-    button.onclick = () => {
-      closeTabMenu(true);
-      return action(run);
-    };
-    return button;
-  }));
+  actions.push([
+    selection.has(tab.id) ? t("menuDeselectTab") : t("menuSelectTab"),
+    () => {
+      setSelectionMode(true);
+      toggleTab(tab.id);
+    },
+    true,
+  ]);
+  menu.replaceChildren(
+    ...actions.map(([label, run, enabled]) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.setAttribute("role", "menuitem");
+      button.textContent = label;
+      button.disabled = !enabled;
+      button.onclick = () => {
+        closeTabMenu(true);
+        return action(run);
+      };
+      return button;
+    }),
+  );
   menu.hidden = false;
   menu.style.maxHeight = "";
   const rect = anchor.getBoundingClientRect();
@@ -379,9 +402,13 @@ document.addEventListener("pointerdown", event => {
   if (!$("tab-menu").contains(event.target)) closeTabMenu();
 });
 window.addEventListener("resize", () => closeTabMenu());
-document.addEventListener("scroll", event => {
-  if (!$("tab-menu").contains(event.target)) closeTabMenu();
-}, true);
+document.addEventListener(
+  "scroll",
+  event => {
+    if (!$("tab-menu").contains(event.target)) closeTabMenu();
+  },
+  true,
+);
 
 $("select-mode").onclick = toggleSelectionMode;
 $("select-visible").onclick = () => {
@@ -394,12 +421,9 @@ $("select-visible").onclick = () => {
   selectionAnchor = [...selection].at(-1);
   renderTree(lastTree);
 };
-$("copy-url-selected").onclick = () => action(() =>
-  copyTabs(selectedTabs(), false));
-$("copy-selected").onclick = () => action(() =>
-  copyTabs(selectedTabs(), true));
-$("close-selected").onclick = () => action(() =>
-  closeTabs(selectedTabs()));
+$("copy-url-selected").onclick = () => action(() => copyTabs(selectedTabs(), false));
+$("copy-selected").onclick = () => action(() => copyTabs(selectedTabs(), true));
+$("close-selected").onclick = () => action(() => closeTabs(selectedTabs()));
 $("move-selected").onclick = () => showMoveDialog(selectedTabs());
 $("new-tab").onclick = () => action(() => call("tab.open", {url: "about:newtab"}));
 
@@ -649,7 +673,9 @@ function runTreeCommand(command, index) {
     case "typeahead": {
       clearTimeout(typeaheadTimer);
       typeaheadBuffer += command.char;
-      typeaheadTimer = setTimeout(() => { typeaheadBuffer = ""; }, 700);
+      typeaheadTimer = setTimeout(() => {
+        typeaheadBuffer = "";
+      }, 700);
       const match = TreeNav.typeahead(treeItems, index, typeaheadBuffer);
       if (match >= 0) focusRow(treeItems[match].id);
       break;
@@ -679,12 +705,24 @@ function updateActiveRows(tabs) {
   }
 }
 
-const rowFields = ["id", "parentId", "folded", "title", "url", "pinned", "discarded", "group", "openedAt",
-  "favIconUrl", "note"];
+const rowFields = [
+  "id",
+  "parentId",
+  "folded",
+  "title",
+  "url",
+  "pinned",
+  "discarded",
+  "group",
+  "openedAt",
+  "favIconUrl",
+  "note",
+];
 
 function refreshTree(tabs) {
   if (draggedTabId !== undefined) return;
-  const sameRows = $("filter").value.trim().toLowerCase() === renderedFilter &&
+  const sameRows =
+    $("filter").value.trim().toLowerCase() === renderedFilter &&
     tabs.length === lastTree.length &&
     tabs.every((tab, index) => rowFields.every(field => tab[field] === lastTree[index][field]));
   if (!sameRows) {
@@ -867,7 +905,8 @@ function renderTree(tabs) {
   visibleTabs = [];
   orderedTabs = [];
   treeItems = [];
-  const byId = tabsById = new Map(tabs.map(tab => [tab.id, tab]));
+  const byId = new Map(tabs.map(tab => [tab.id, tab]));
+  tabsById = byId;
   const firstUnpinnedIndex = tabs.findIndex(tab => !tab.pinned);
   firstUnpinnedId = tabs[firstUnpinnedIndex]?.id;
   lastPinnedId = (firstUnpinnedIndex >= 0 ? tabs[firstUnpinnedIndex - 1] : tabs.at(-1))?.id;
@@ -907,7 +946,8 @@ function renderTree(tabs) {
   const matches = new Set();
   if (filter) {
     for (const tab of tabs) {
-      if (`${tab.title} ${tab.url} ${tab.note ?? ""}`.toLowerCase().includes(filter)) includeBranch(matches, tab.id, byId);
+      if (`${tab.title} ${tab.url} ${tab.note ?? ""}`.toLowerCase().includes(filter))
+        includeBranch(matches, tab.id, byId);
     }
   }
 
@@ -932,9 +972,25 @@ function renderTree(tabs) {
       name: tab.discarded ? t("sidebarUnloadedName", name) : name,
       age: hasTabAge(tab) ? openedLabel(tab.openedAt) : t("tabOpeningUnknown"),
     };
-    const key = JSON.stringify([tab.title, tab.url, tab.pinned, tab.discarded, tab.group, tab.openedAt,
-      tab.favIconUrl, tab.note, tab.folded, view.branch, view.expanded, view.filtered, view.hidden,
-      view.selectionMode, view.selected, view.closesBranch, view.noteOpen]);
+    const key = JSON.stringify([
+      tab.title,
+      tab.url,
+      tab.pinned,
+      tab.discarded,
+      tab.group,
+      tab.openedAt,
+      tab.favIconUrl,
+      tab.note,
+      tab.folded,
+      view.branch,
+      view.expanded,
+      view.filtered,
+      view.hidden,
+      view.selectionMode,
+      view.selected,
+      view.closesBranch,
+      view.noteOpen,
+    ]);
     let cached = rowCache.get(tab.id);
     if (!cached) {
       const entry = document.createElement("li");
@@ -945,7 +1001,9 @@ function renderTree(tabs) {
     }
     if (cached.key !== key) {
       Object.assign(cached, buildRow(tab, view, now), {key});
-      const label = view.hidden ? t("sidebarRowWithHidden", [view.name, tp("sidebarHiddenTabs", view.hidden)]) : view.name;
+      const label = view.hidden
+        ? t("sidebarRowWithHidden", [view.name, tp("sidebarHiddenTabs", view.hidden)])
+        : view.name;
       setAttr(cached.entry, "aria-label", label);
       const description = [hasTabAge(tab) && view.age, tab.note && t("sidebarHasNote")].filter(Boolean).join(". ");
       setAttr(cached.entry, "aria-description", description || null);
@@ -964,7 +1022,10 @@ function renderTree(tabs) {
         cached.group.setAttribute("role", "group");
       }
       group = cached.group;
-      syncChildren(group, descendants.map(child => item(child, level + 1)));
+      syncChildren(
+        group,
+        descendants.map(child => item(child, level + 1)),
+      );
     }
     syncChildren(entry, [cached.row, cached.preview, group].filter(Boolean));
     return entry;
@@ -976,7 +1037,10 @@ function renderTree(tabs) {
     (children.get(tab.id) ?? []).forEach(collect);
   }
   roots.forEach(collect);
-  syncChildren(tree, roots.filter(tab => !filter || matches.has(tab.id)).map(tab => item(tab, 1)));
+  syncChildren(
+    tree,
+    roots.filter(tab => !filter || matches.has(tab.id)).map(tab => item(tab, 1)),
+  );
 
   const visible = new Set(visibleTabs);
   if (!visible.has(focusedId)) {
@@ -1022,12 +1086,15 @@ function scheduleRender() {
   clearTimeout(refreshTimer);
   const now = Date.now();
   refreshDeadline ??= now + 300;
-  refreshTimer = setTimeout(() => {
-    refreshDeadline = undefined;
-    render().catch(error => {
-      $("status").textContent = error.message;
-    });
-  }, Math.max(0, Math.min(80, refreshDeadline - now)));
+  refreshTimer = setTimeout(
+    () => {
+      refreshDeadline = undefined;
+      render().catch(error => {
+        $("status").textContent = error.message;
+      });
+    },
+    Math.max(0, Math.min(80, refreshDeadline - now)),
+  );
 }
 
 function updateSaveButtons() {
@@ -1114,15 +1181,19 @@ $("clear-filter").onclick = () => {
 };
 $("clear-filter").hidden = !$("filter").value;
 // "/" focuses the search field unless the user is typing or a dialog or menu is open.
-window.addEventListener("keydown", event => {
-  if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
-  if (event.target?.closest?.("input, textarea, select, [contenteditable], [role='menu']")) return;
-  if (document.querySelector("dialog[open]")) return;
-  event.preventDefault();
-  event.stopPropagation();
-  $("filter").focus();
-  $("filter").select();
-}, true);
+window.addEventListener(
+  "keydown",
+  event => {
+    if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
+    if (event.target?.closest?.("input, textarea, select, [contenteditable], [role='menu']")) return;
+    if (document.querySelector("dialog[open]")) return;
+    event.preventDefault();
+    event.stopPropagation();
+    $("filter").focus();
+    $("filter").select();
+  },
+  true,
+);
 $("open-commands").onclick = () => {
   // Ask the background to open the palette on every scope. openPopup must run in this click handler.
   void browser.runtime.sendMessage({palette: "request-all", windowId}).catch(() => {});
@@ -1130,14 +1201,25 @@ $("open-commands").onclick = () => {
     $("status").textContent = error.message;
   });
 };
-for (const event of [browser.tabs.onRemoved, browser.tabs.onAttached, browser.tabs.onDetached,
-  browser.windows.onRemoved, browser.storage.onChanged]) {
+for (const event of [
+  browser.tabs.onRemoved,
+  browser.tabs.onAttached,
+  browser.tabs.onDetached,
+  browser.windows.onRemoved,
+  browser.storage.onChanged,
+]) {
   event.addListener(scheduleRender);
 }
 // Events from other windows cannot change this window's tree.
-browser.tabs.onCreated.addListener(tab => { if (tab.windowId === windowId) scheduleRender(); });
-browser.tabs.onActivated.addListener(info => { if (info.windowId === windowId) scheduleRender(); });
-browser.tabs.onMoved.addListener((tabId, info) => { if (info.windowId === windowId) scheduleRender(); });
+browser.tabs.onCreated.addListener(tab => {
+  if (tab.windowId === windowId) scheduleRender();
+});
+browser.tabs.onActivated.addListener(info => {
+  if (info.windowId === windowId) scheduleRender();
+});
+browser.tabs.onMoved.addListener((_tabId, info) => {
+  if (info.windowId === windowId) scheduleRender();
+});
 browser.windows.getCurrent().then(win => {
   windowId = win.id;
   $("new-tab").disabled = false;
@@ -1149,6 +1231,8 @@ browser.windows.getCurrent().then(win => {
     browser.tabs.onUpdated.addListener(scheduleRender, filter);
   } catch (error) {
     console.error("Context Tree: falling back to an unfiltered tabs.onUpdated listener", error);
-    browser.tabs.onUpdated.addListener((tabId, change, tab) => { if (tab.windowId === windowId) scheduleRender(); });
+    browser.tabs.onUpdated.addListener((_tabId, _change, tab) => {
+      if (tab.windowId === windowId) scheduleRender();
+    });
   }
 });

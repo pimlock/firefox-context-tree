@@ -19,7 +19,11 @@ function fakeAmo(states, {bytes = SIGNED} = {}) {
   const fetch = async (url, options) => {
     calls.push({url: String(url), auth: options.headers.Authorization});
     if (String(url) === DOWNLOAD) {
-      return {ok: true, status: 200, arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length)};
+      return {
+        ok: true,
+        status: 200,
+        arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length),
+      };
     }
     const state = states.length > 1 ? states.shift() : states[0];
     if (state === "missing") return {ok: false, status: 404, json: async () => ({detail: "Not found."})};

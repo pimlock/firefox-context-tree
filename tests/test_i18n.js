@@ -9,7 +9,14 @@ const {join} = require("node:path");
 const {test} = require("node:test");
 const vm = require("node:vm");
 const {createFirefox, loadBackground} = require("./helpers/firefox");
-const {fakeI18n, localeNames, pageContext, readMessages, resolvePlaceholders, DEFAULT_LOCALE} = require("./helpers/i18n");
+const {
+  fakeI18n,
+  localeNames,
+  pageContext,
+  readMessages,
+  resolvePlaceholders,
+  DEFAULT_LOCALE,
+} = require("./helpers/i18n");
 
 const EXTENSION = join(__dirname, "..", "extension");
 const read = file => readFileSync(join(EXTENSION, file), "utf8");
@@ -36,7 +43,11 @@ function pluralKeys(base, locale) {
 }
 
 function pluralBases(messages) {
-  return new Set(Object.keys(messages).map(key => PLURAL.exec(key)?.[1]).filter(Boolean));
+  return new Set(
+    Object.keys(messages)
+      .map(key => PLURAL.exec(key)?.[1])
+      .filter(Boolean),
+  );
 }
 
 // Message keys passed as string literals to t(), getMessage(), tp() and codedMessage() in the scripts.
@@ -95,20 +106,32 @@ function callArguments(source, name) {
 test("every locale has the same messages, with the plural forms its language needs", () => {
   const locales = localeNames();
   assert.ok(locales.includes(DEFAULT_LOCALE) && locales.length >= 2, `locales: ${locales}`);
-  const plain = messages => Object.keys(messages).filter(key => !PLURAL.test(key)).sort();
+  const plain = messages =>
+    Object.keys(messages)
+      .filter(key => !PLURAL.test(key))
+      .sort();
   for (const locale of locales) {
     const messages = readMessages(locale);
     assert.deepEqual(plain(messages), plain(english), `${locale} has different messages`);
-    assert.deepEqual([...pluralBases(messages)].sort(), [...pluralBases(english)].sort(), `${locale} has different plurals`);
+    assert.deepEqual(
+      [...pluralBases(messages)].sort(),
+      [...pluralBases(english)].sort(),
+      `${locale} has different plurals`,
+    );
     for (const base of pluralBases(english)) {
-      const forms = Object.keys(messages).filter(key => PLURAL.exec(key)?.[1] === base).sort();
+      const forms = Object.keys(messages)
+        .filter(key => PLURAL.exec(key)?.[1] === base)
+        .sort();
       assert.deepEqual(forms, pluralKeys(base, locale).sort(), `${locale} plural forms of ${base}`);
     }
   }
 });
 
 test("placeholders are defined, used, and the same in every locale", () => {
-  const placeholderNames = entry => Object.entries(entry.placeholders ?? {}).map(([name, {content}]) => `${name}=${content}`).sort();
+  const placeholderNames = entry =>
+    Object.entries(entry.placeholders ?? {})
+      .map(([name, {content}]) => `${name}=${content}`)
+      .sort();
   for (const locale of localeNames()) {
     const messages = readMessages(locale);
     for (const [key, entry] of Object.entries(messages)) {
@@ -117,13 +140,19 @@ test("placeholders are defined, used, and the same in every locale", () => {
       const used = [...entry.message.matchAll(/\$(\w+)\$/g)].map(match => match[1].toLowerCase());
       for (const name of used) assert.ok(defined.includes(name), `${locale} ${key} uses undefined $${name}$`);
       // A plural form may leave out its count, as in English "Move tab".
-      const optional = PLURAL.test(key) ? new Set(defined.filter(name => entry.placeholders[name].content === "$1")) : new Set();
+      const optional = PLURAL.test(key)
+        ? new Set(defined.filter(name => entry.placeholders[name].content === "$1"))
+        : new Set();
       for (const name of defined) {
         assert.ok(used.includes(name) || optional.has(name), `${locale} ${key} never uses $${name}$`);
       }
       assert.doesNotMatch(resolvePlaceholders(entry).replace(/\$[1-9]/g, ""), /\$/, `${locale} ${key} has a stray $`);
       const reference = english[key] ?? english[`${PLURAL.exec(key)?.[1]}_other`];
-      assert.deepEqual(placeholderNames(entry), placeholderNames(reference), `${locale} ${key} placeholders differ from en`);
+      assert.deepEqual(
+        placeholderNames(entry),
+        placeholderNames(reference),
+        `${locale} ${key} placeholders differ from en`,
+      );
     }
   }
 });
@@ -131,13 +160,17 @@ test("placeholders are defined, used, and the same in every locale", () => {
 test("translations are not left in English", () => {
   const same = Object.keys(english).filter(key => readMessages("pl")[key]?.message === english[key].message);
   // Names and key labels that Polish also writes this way, and messages that are only placeholders.
-  assert.deepEqual(same.filter(key => /[a-z]{3}/i.test(english[key].message.replace(/\$\w+\$/g, ""))),
-    ["extensionName", "keyEscape"]);
+  assert.deepEqual(
+    same.filter(key => /[a-z]{3}/i.test(english[key].message.replace(/\$\w+\$/g, ""))),
+    ["extensionName", "keyEscape"],
+  );
 });
 
 test("every message the pages and manifest use exists in the default locale", () => {
   const missing = [];
-  const need = (key, where) => { if (!english[key]) missing.push(`${where}: ${key}`); };
+  const need = (key, where) => {
+    if (!english[key]) missing.push(`${where}: ${key}`);
+  };
   for (const page of pages) for (const key of htmlKeys(read(page))) need(key, page);
   const keys = scriptKeys();
   for (const key of keys.t) need(key, "t()");
@@ -151,7 +184,10 @@ test("every message the pages and manifest use exists in the default locale", ()
 });
 
 test("every message in the default locale is used", () => {
-  const used = new Set([...analyticsKeys(), ...[...read("manifest.json").matchAll(/__MSG_(\w+)__/g)].map(match => match[1])]);
+  const used = new Set([
+    ...analyticsKeys(),
+    ...[...read("manifest.json").matchAll(/__MSG_(\w+)__/g)].map(match => match[1]),
+  ]);
   for (const page of pages) for (const key of htmlKeys(read(page))) used.add(key);
   const keys = scriptKeys();
   for (const key of keys.t) used.add(key);
@@ -168,11 +204,13 @@ test("page markup has no hard-coded visible text or labels", () => {
       .replace(/<(script|style|svg)\b[\s\S]*?<\/\1>/g, "")
       // Commands are typed exactly as shown.
       .replace(/<code\b[^>]*>[\s\S]*?<\/code>/g, "");
-    const texts = [...html.matchAll(/>([^<]*)</g)].map(match => match[1].replace(/&\w+;/g, "").trim())
+    const texts = [...html.matchAll(/>([^<]*)</g)]
+      .map(match => match[1].replace(/&\w+;/g, "").trim())
       .filter(text => /\p{L}/u.test(text));
     assert.deepEqual(texts, [], `${page} has untranslated text`);
     const attributes = [...html.matchAll(/\s(title|aria-label|placeholder|alt)="([^"]*)"/g)]
-      .filter(([, , value]) => /\p{L}/u.test(value)).map(([attribute]) => attribute.trim());
+      .filter(([, , value]) => /\p{L}/u.test(value))
+      .map(([attribute]) => attribute.trim());
     assert.deepEqual(attributes, [], `${page} has untranslated attributes`);
     const first = /<script src="([^"]+)"/.exec(read(page))?.[1];
     assert.equal(first, "i18n.js", `${page} must load i18n.js first`);
@@ -182,21 +220,28 @@ test("page markup has no hard-coded visible text or labels", () => {
 test("background error codes all exist, and each English message matches the API text", () => {
   const messages = errorMessages();
   for (const [code, template] of Object.entries(messages)) {
-    const forms = english[`error_${code}`] ? [english[`error_${code}`]]
+    const forms = english[`error_${code}`]
+      ? [english[`error_${code}`]]
       : pluralKeys(`error_${code}`, DEFAULT_LOCALE).map(key => english[key]);
     for (const entry of forms) {
       assert.ok(entry, `error_${code} is missing`);
       assert.equal(resolvePlaceholders(entry), template, `error_${code} differs from errors.js`);
     }
   }
-  const errorKeys = Object.keys(english).filter(key => key.startsWith("error_"))
+  const errorKeys = Object.keys(english)
+    .filter(key => key.startsWith("error_"))
     .map(key => (PLURAL.exec(key)?.[1] ?? key).slice("error_".length));
-  assert.deepEqual([...new Set(errorKeys)].filter(code => !messages[code]), []);
+  assert.deepEqual(
+    [...new Set(errorKeys)].filter(code => !messages[code]),
+    [],
+  );
   const unknown = [];
   for (const file of scripts) {
     const source = read(file);
-    const codes = [...callArguments(source, "invariant").map(args => args[1]),
-      ...callArguments(source, "contextTreeError").map(args => args[0])];
+    const codes = [
+      ...callArguments(source, "invariant").map(args => args[1]),
+      ...callArguments(source, "contextTreeError").map(args => args[0]),
+    ];
     for (const code of codes) {
       const literal = /^"(\w+)"$/.exec(code ?? "")?.[1];
       if (code === "code" && file === "errors.js") continue;
@@ -210,7 +255,10 @@ test("background error codes all exist, and each English message matches the API
 });
 
 test("pages translate coded errors and warnings, and fall back to the English text", () => {
-  for (const [locale, expected] of [["en", "Context not found."], ["pl", "Nie znaleziono kontekstu."]]) {
+  for (const [locale, expected] of [
+    ["en", "Context not found."],
+    ["pl", "Nie znaleziono kontekstu."],
+  ]) {
     const sandbox = pageContext({}, locale);
     sandbox.reply = {ok: false, error: "Context not found.", code: "contextNotFound", params: []};
     assert.equal(vm.runInContext("replyError(reply)", sandbox), expected);
@@ -220,16 +268,24 @@ test("pages translate coded errors and warnings, and fall back to the English te
   assert.equal(run('replyError({ok: false, error: "Invalid tab ID: 7"})'), "Invalid tab ID: 7");
   assert.equal(run('replyError({ok: false, error: "Odd", code: "notACode", params: []})'), "Odd");
   assert.equal(run('replyError({ok: false, error: "Odd", code: "<b>", params: []})'), "Odd");
-  assert.equal(run('replyError({error: "x", code: "tabsChangedIn", params: ["Praca"]})'),
-    "Karty w „Praca” się zmieniły. Wyślij nowe żądanie.");
+  assert.equal(
+    run('replyError({error: "x", code: "tabsChangedIn", params: ["Praca"]})'),
+    "Karty w „Praca” się zmieniły. Wyślij nowe żądanie.",
+  );
 });
 
 test("Polish plurals pick the one, few and many forms", () => {
   const sandbox = pageContext({}, "pl");
   const closed = count => vm.runInContext(`tp("sidebarClosedTabs", ${count})`, sandbox);
   assert.deepEqual([1, 2, 4, 5, 12, 22, 25, 1000].map(closed), [
-    "Zamknięto 1 kartę.", "Zamknięto 2 karty.", "Zamknięto 4 karty.", "Zamknięto 5 kart.",
-    "Zamknięto 12 kart.", "Zamknięto 22 karty.", "Zamknięto 25 kart.", "Zamknięto 1000 kart.",
+    "Zamknięto 1 kartę.",
+    "Zamknięto 2 karty.",
+    "Zamknięto 4 karty.",
+    "Zamknięto 5 kart.",
+    "Zamknięto 12 kart.",
+    "Zamknięto 22 karty.",
+    "Zamknięto 25 kart.",
+    "Zamknięto 1000 kart.",
   ]);
   const english = pageContext({}, "en");
   assert.equal(vm.runInContext('tp("sidebarClosedTabs", 1)', english), "Closed 1 tab.");
@@ -238,15 +294,22 @@ test("Polish plurals pick the one, few and many forms", () => {
 });
 
 test("localizePage fills text and attributes and sets the page language", () => {
-  const element = (data) => ({dataset: {i18n: data["data-i18n"]}, attributes: {}, textContent: "",
-    getAttribute: name => data[name], setAttribute(name, value) { this.attributes[name] = value; }});
+  const element = data => ({
+    dataset: {i18n: data["data-i18n"]},
+    attributes: {},
+    textContent: "",
+    getAttribute: name => data[name],
+    setAttribute(name, value) {
+      this.attributes[name] = value;
+    },
+  });
   const heading = element({"data-i18n": "settingsTitle"});
   const search = element({"data-i18n-placeholder": "sidebarSearch", "data-i18n-aria-label": "sidebarSearch"});
   const selectors = {"[data-i18n]": [heading], "[data-i18n-placeholder]": [search], "[data-i18n-aria-label]": [search]};
   const document = {documentElement: {}, querySelectorAll: selector => selectors[selector] ?? []};
   pageContext({document}, "pl");
   assert.equal(heading.textContent, "Ustawienia");
-  assert.deepEqual(search.attributes, {"placeholder": "Szukaj w tym oknie", "aria-label": "Szukaj w tym oknie"});
+  assert.deepEqual(search.attributes, {placeholder: "Szukaj w tym oknie", "aria-label": "Szukaj w tym oknie"});
   assert.deepEqual(document.documentElement, {lang: "pl", dir: "ltr"});
 });
 
@@ -257,13 +320,20 @@ test("the command palette is fully translated in Polish and keeps its English la
     vm.runInContext(read("tab-actions.js"), sandbox);
     vm.runInContext(source.slice(0, source.indexOf("// ---------- Steps ----------")), sandbox);
     sandbox.selected = selected;
-    return vm.runInContext("selection = selected; commandEntries().flatMap(entry => [entry.label, entry.detail])", sandbox);
+    return vm.runInContext(
+      "selection = selected; commandEntries().flatMap(entry => [entry.label, entry.detail])",
+      sandbox,
+    );
   };
   const keyLike = /^[a-z]+[A-Z]\w*$/;
   for (const selected of [[], [{id: "a"}], [{id: "a"}, {id: "b"}]]) {
     const polish = labels("pl", selected);
     const english = labels("en", selected);
-    assert.equal(polish.some(text => keyLike.test(text)), false, polish.join(" | "));
+    assert.equal(
+      polish.some(text => keyLike.test(text)),
+      false,
+      polish.join(" | "),
+    );
     assert.equal(polish.filter(text => english.includes(text)).length, 0);
   }
   assert.ok(labels("en", []).includes("Close current tab"));
@@ -275,17 +345,26 @@ test("tab ages and dates follow the UI language", () => {
   const sandbox = pageContext({document: {createElement: () => ({dataset: {}})}}, "pl");
   vm.runInContext(read("tab-age.js"), sandbox);
   const run = code => vm.runInContext(code, sandbox);
-  assert.deepEqual([0, 5, 180, 2880].map(minutes => run(`ageLabel(0, ${minutes * 60000})`)), ["teraz", "5 min", "3 h", "2 d."]);
+  assert.deepEqual(
+    [0, 5, 180, 2880].map(minutes => run(`ageLabel(0, ${minutes * 60000})`)),
+    ["teraz", "5 min", "3 h", "2 d."],
+  );
   const badge = run(`tabAge({openedAt: ${Date.UTC(2026, 0, 1, 9)}}, ${Date.UTC(2026, 0, 1, 12)})`);
   assert.match(badge.title, /^Otwarto .*2026.*\(3 godziny temu\)$/);
 });
 
 test("the local socket keeps English-only error replies", async () => {
   const h = loadBackground(createFirefox());
-  assert.deepEqual(await h.socket("tab.explode"),
-    {ok: false, error: "This socket accepts paired read-only requests and supported action requests only."});
-  assert.deepEqual(await h.request("context.get", {contextId: "missing"}),
-    {ok: false, error: "Context not found.", code: "contextNotFound", params: []});
+  assert.deepEqual(await h.socket("tab.explode"), {
+    ok: false,
+    error: "This socket accepts paired read-only requests and supported action requests only.",
+  });
+  assert.deepEqual(await h.request("context.get", {contextId: "missing"}), {
+    ok: false,
+    error: "Context not found.",
+    code: "contextNotFound",
+    params: [],
+  });
 });
 
 test("the fake i18n follows Firefox's fallback and substitution rules", () => {
@@ -296,12 +375,25 @@ test("the fake i18n follows Firefox's fallback and substitution rules", () => {
 });
 
 test("the event log translates stored failures while socket receipts stay English", async () => {
-  const firefox = createFirefox({storage: {"actionAccess.v1": {
-    id: "a".repeat(32), digest: "d", state: "failed", steps: [], snapshots: [], completed: 0, total: 1,
-    approvedAt: "2026-01-01T00:00:00.000Z", expiresAt: 0,
-    error: "Tabs changed in \"Work\". Submit a new request. The current step may have partially completed. Do not repeat it without inspecting the contexts.",
-    errorCode: "tabsChangedIn", errorParams: ["Work"],
-  }}});
+  const firefox = createFirefox({
+    storage: {
+      "actionAccess.v1": {
+        id: "a".repeat(32),
+        digest: "d",
+        state: "failed",
+        steps: [],
+        snapshots: [],
+        completed: 0,
+        total: 1,
+        approvedAt: "2026-01-01T00:00:00.000Z",
+        expiresAt: 0,
+        error:
+          'Tabs changed in "Work". Submit a new request. The current step may have partially completed. Do not repeat it without inspecting the contexts.',
+        errorCode: "tabsChangedIn",
+        errorParams: ["Work"],
+      },
+    },
+  });
   const h = loadBackground(firefox);
   const [entry] = await h.call("actionSettings", {actionSettings: "history"});
   assert.deepEqual([entry.errorCode, [...entry.errorParams]], ["tabsChangedIn", ["Work"]]);
@@ -309,13 +401,21 @@ test("the event log translates stored failures while socket receipts stay Englis
   assert.equal(receipt.errorCode, undefined);
   assert.equal(receipt.error, firefox.storage["actionAccess.v1"].error);
 
-  const sandbox = pageContext({document: {getElementById: () => ({children: []})},
-    browser: {runtime: {sendMessage: () => new Promise(() => {})}, storage: {onChanged: {addListener() {}}}},
-    setTimeout: () => 0, clearTimeout() {}}, "pl");
+  const sandbox = pageContext(
+    {
+      document: {getElementById: () => ({children: []})},
+      browser: {runtime: {sendMessage: () => new Promise(() => {})}, storage: {onChanged: {addListener() {}}}},
+      setTimeout: () => 0,
+      clearTimeout() {},
+    },
+    "pl",
+  );
   vm.runInContext(read("events.js"), sandbox);
   sandbox.entry = JSON.parse(JSON.stringify(entry));
-  assert.equal(vm.runInContext("eventError(entry)", sandbox),
-    "Karty w „Work” się zmieniły. Wyślij nowe żądanie. Bieżący krok mógł zostać wykonany częściowo. Nie powtarzaj go bez sprawdzenia kontekstów.");
+  assert.equal(
+    vm.runInContext("eventError(entry)", sandbox),
+    "Karty w „Work” się zmieniły. Wyślij nowe żądanie. Bieżący krok mógł zostać wykonany częściowo. Nie powtarzaj go bez sprawdzenia kontekstów.",
+  );
   sandbox.entry = {state: "failed", error: "Firefox said no"};
   assert.equal(vm.runInContext("eventError(entry)", sandbox), "Firefox said no");
 });

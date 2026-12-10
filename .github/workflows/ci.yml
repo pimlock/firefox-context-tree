@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   js:
-    name: JavaScript tests
+    name: JavaScript tests, lint and format
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -23,7 +23,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-      - run: scripts/test.sh js
+      - run: scripts/test.sh js jslint
 
   python:
     name: Python tests, lint and types

@@ -8,7 +8,9 @@ const {test} = require("node:test");
 const vm = require("node:vm");
 const {pageContext} = require("./helpers/i18n");
 
-const settle = async () => { for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve)); };
+const settle = async () => {
+  for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve));
+};
 
 function fakeDocument() {
   const registry = new Map();
@@ -25,20 +27,48 @@ function fakeDocument() {
       this.text = "";
       this.open = false;
     }
-    get id() { return this.attributes.id ?? ""; }
-    set id(value) { this.attributes.id = value; registry.set(value, this); }
-    get textContent() { return this.text + this.children.map(child => child.textContent).join(""); }
-    set textContent(value) { this.text = String(value); this.children = []; }
-    append(...nodes) { this.children.push(...nodes); }
-    replaceChildren(...nodes) { this.text = ""; this.children = [...nodes]; }
-    setAttribute(key, value) { if (key === "id") this.id = String(value); else this.attributes[key] = String(value); }
-    getAttribute(key) { return this.attributes[key] ?? null; }
-    removeAttribute(key) { delete this.attributes[key]; }
+    get id() {
+      return this.attributes.id ?? "";
+    }
+    set id(value) {
+      this.attributes.id = value;
+      registry.set(value, this);
+    }
+    get textContent() {
+      return this.text + this.children.map(child => child.textContent).join("");
+    }
+    set textContent(value) {
+      this.text = String(value);
+      this.children = [];
+    }
+    append(...nodes) {
+      this.children.push(...nodes);
+    }
+    replaceChildren(...nodes) {
+      this.text = "";
+      this.children = [...nodes];
+    }
+    setAttribute(key, value) {
+      if (key === "id") this.id = String(value);
+      else this.attributes[key] = String(value);
+    }
+    getAttribute(key) {
+      return this.attributes[key] ?? null;
+    }
+    removeAttribute(key) {
+      delete this.attributes[key];
+    }
     addEventListener() {}
-    focus() { document.activeElement = this; }
+    focus() {
+      document.activeElement = this;
+    }
     scrollIntoView() {}
-    showModal() { this.open = true; }
-    close() { this.open = false; }
+    showModal() {
+      this.open = true;
+    }
+    close() {
+      this.open = false;
+    }
   }
   document.getElementById = id => {
     if (!registry.has(id)) new Node().id = id;
@@ -57,28 +87,51 @@ const contexts = [
 function sidebar() {
   const document = fakeDocument();
   const events = new Proxy({}, {get: () => ({addListener() {}})});
-  const browser = {tabs: events, storage: events, windows: {
-    onRemoved: events.onRemoved, getCurrent: () => new Promise(() => {}),
-  }};
+  const browser = {
+    tabs: events,
+    storage: events,
+    windows: {
+      onRemoved: events.onRemoved,
+      getCurrent: () => new Promise(() => {}),
+    },
+  };
   const context = pageContext({document, browser, window: {addEventListener() {}}, setInterval() {}});
   const run = code => vm.runInContext(code, context);
   run(readFileSync(join(__dirname, "../extension/search-match.js"), "utf8"));
   run(readFileSync(join(__dirname, "../extension/sidebar.js"), "utf8"));
   const calls = [];
-  context.recordCall = (method, params) => { calls.push(structuredClone({method, params})); return {moved: params.tabIds.length}; };
+  context.recordCall = (method, params) => {
+    calls.push(structuredClone({method, params}));
+    return {moved: params.tabIds.length};
+  };
   run("call = async (method, params) => recordCall(method, params); render = async () => {};");
   context.targets = contexts;
   run("moveTargets = targets");
   const get = id => document.getElementById(id);
   const search = get("move-search");
   const key = (name, extra = {}) => {
-    const event = {key: name, code: extra.code ?? "", altKey: false, ctrlKey: false, metaKey: false, shiftKey: false,
-      defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, stopPropagation() {}, ...extra};
+    const event = {
+      key: name,
+      code: extra.code ?? "",
+      altKey: false,
+      ctrlKey: false,
+      metaKey: false,
+      shiftKey: false,
+      defaultPrevented: false,
+      preventDefault() {
+        this.defaultPrevented = true;
+      },
+      stopPropagation() {},
+      ...extra,
+    };
     search.onkeydown(event);
     if (!event.defaultPrevented) get("move-dialog").onkeydown?.(event);
     return event;
   };
-  const type = text => { search.value = text; search.oninput(); };
+  const type = text => {
+    search.value = text;
+    search.oninput();
+  };
   const options = () => get("move-context").children.map(option => option.children[0].textContent);
   const highlighted = () => {
     const index = get("move-context").children.findIndex(option => option.getAttribute("aria-selected") === "true");
@@ -118,7 +171,9 @@ test("typing filters with the palette's rules, arrows move the highlight, and En
   assert.equal(key("Enter").defaultPrevented, true);
   await settle();
   assert.equal(get("move-dialog").open, false);
-  assert.deepEqual(calls, [{method: "tab.move", params: {contextId: "alpha", tabIds: ["t1", "t2"], includeDescendants: false}}]);
+  assert.deepEqual(calls, [
+    {method: "tab.move", params: {contextId: "alpha", tabIds: ["t1", "t2"], includeDescendants: false}},
+  ]);
   assert.match(get("status").textContent, /Project Alpha/);
 });
 
@@ -126,7 +181,11 @@ test("typed text that names no context is offered as a new context and moves the
   const {run, get, key, type, options, highlighted, calls} = sidebar();
   run('savedContextName = "Current"');
   run('showMoveDialog([{id: "t1"}, {id: "t2"}], true)');
-  assert.deepEqual(options(), ["Project Alpha", "Trip planning", "Alpha research"], "no new-context row until a name is typed");
+  assert.deepEqual(
+    options(),
+    ["Project Alpha", "Trip planning", "Alpha research"],
+    "no new-context row until a name is typed",
+  );
   type("alpha");
   assert.deepEqual(options(), ["Alpha research", "Project Alpha", "New context “alpha”"]);
   type("trip planning");
@@ -140,7 +199,9 @@ test("typed text that names no context is offered as a new context and moves the
   key("Enter");
   await settle();
   assert.equal(get("move-dialog").open, false);
-  assert.deepEqual(calls, [{method: "tab.move", params: {newContextName: "Reading list", tabIds: ["t1", "t2"], includeDescendants: true}}]);
+  assert.deepEqual(calls, [
+    {method: "tab.move", params: {newContextName: "Reading list", tabIds: ["t1", "t2"], includeDescendants: true}},
+  ]);
   assert.match(get("status").textContent, /Reading list/);
 });
 
@@ -207,7 +268,10 @@ test("reopening resets the filter, and clicking a destination highlights it for 
   assert.equal(highlighted(), "Alpha research");
   get("move-form").onsubmit({preventDefault() {}});
   await settle();
-  assert.deepEqual(calls.map(entry => entry.params.contextId), ["research"]);
+  assert.deepEqual(
+    calls.map(entry => entry.params.contextId),
+    ["research"],
+  );
 });
 
 test("destinations show whether they are open or saved, with full names available on hover", () => {

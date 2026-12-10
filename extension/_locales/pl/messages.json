@@ -1574,6 +1574,39 @@
   "optionsFollowMovesDescription": {
     "message": "Przenieś okno docelowe na wierzch i pokaż przeniesioną kartę."
   },
+  "optionsSidebarAppearance": {
+    "message": "Wygląd paska bocznego"
+  },
+  "optionsSidebarAppearanceDescription": {
+    "message": "Wygląd drzewa kart w pasku bocznym. Zmiany od razu obowiązują w otwartych paskach bocznych."
+  },
+  "optionsDensity": {
+    "message": "Gęstość"
+  },
+  "optionsDensityCompact": {
+    "message": "Kompaktowa"
+  },
+  "optionsDensityCompactDescription": {
+    "message": "Niższe wiersze i mniejszy tekst, więc mieści się więcej kart."
+  },
+  "optionsDensityDefault": {
+    "message": "Domyślna"
+  },
+  "optionsDensityDefaultDescription": {
+    "message": "Standardowa wysokość wierszy i rozmiar tekstu."
+  },
+  "optionsDensityComfortable": {
+    "message": "Przestronna"
+  },
+  "optionsDensityComfortableDescription": {
+    "message": "Wyższe wiersze i większy tekst, łatwiejsze do czytania i klikania."
+  },
+  "optionsTabDividers": {
+    "message": "Pokazuj linie między kartami"
+  },
+  "optionsTabDividersDescription": {
+    "message": "Rysuj cienką linię nad każdą kartą w drzewie."
+  },
   "optionsSearch": {
     "message": "Wyszukiwanie"
   },

@@ -10,6 +10,8 @@
   <script src="options.js" defer></script>
   <script src="search-preferences.js" defer></script>
   <script src="search-settings.js" defer></script>
+  <script src="appearance-preferences.js" defer></script>
+  <script src="appearance-settings.js" defer></script>
   <script src="review-settings.js" defer></script>
   <script src="action-settings.js" defer></script>
 </head>
@@ -48,6 +50,34 @@
           <span><strong data-i18n="optionsFollowMoves"></strong><span class="option-description" data-i18n="optionsFollowMovesDescription"></span></span>
         </label>
         <p id="move-settings-status" role="status"></p>
+      </section>
+      <section aria-labelledby="appearance-heading">
+        <h3 id="appearance-heading" data-i18n="optionsSidebarAppearance"></h3>
+        <p class="description" data-i18n="optionsSidebarAppearanceDescription"></p>
+        <fieldset id="appearance-fields" disabled>
+          <fieldset id="density-options">
+            <legend data-i18n="optionsDensity"></legend>
+            <div class="density-choices">
+              <label class="review-check option-row" for="density-compact">
+                <input id="density-compact" type="radio" name="density" value="compact" aria-describedby="density-compact-description">
+                <span><strong data-i18n="optionsDensityCompact"></strong><span id="density-compact-description" class="option-description" data-i18n="optionsDensityCompactDescription"></span></span>
+              </label>
+              <label class="review-check option-row" for="density-default">
+                <input id="density-default" type="radio" name="density" value="default" aria-describedby="density-default-description">
+                <span><strong data-i18n="optionsDensityDefault"></strong><span id="density-default-description" class="option-description" data-i18n="optionsDensityDefaultDescription"></span></span>
+              </label>
+              <label class="review-check option-row" for="density-comfortable">
+                <input id="density-comfortable" type="radio" name="density" value="comfortable" aria-describedby="density-comfortable-description">
+                <span><strong data-i18n="optionsDensityComfortable"></strong><span id="density-comfortable-description" class="option-description" data-i18n="optionsDensityComfortableDescription"></span></span>
+              </label>
+            </div>
+          </fieldset>
+          <label class="review-check option-row">
+            <input id="tab-dividers" type="checkbox" aria-describedby="tab-dividers-description">
+            <span><strong data-i18n="optionsTabDividers"></strong><span id="tab-dividers-description" class="option-description" data-i18n="optionsTabDividersDescription"></span></span>
+          </label>
+        </fieldset>
+        <p id="appearance-status" role="status"></p>
       </section>
       <section aria-labelledby="search-heading">
         <h3 id="search-heading" data-i18n="optionsSearch"></h3>

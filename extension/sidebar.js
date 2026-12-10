@@ -1210,6 +1210,9 @@ window.addEventListener(
   },
   true,
 );
+AppearancePreferences.watch(document.documentElement).catch(error => {
+  console.error("Context Tree: could not load the sidebar appearance", error);
+});
 $("open-commands").onclick = () => {
   openPalette(windowId, "all").catch(error => {
     $("status").textContent = error.message;

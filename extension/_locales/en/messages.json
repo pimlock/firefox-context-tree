@@ -1211,6 +1211,39 @@
   "optionsFollowMovesDescription": {
     "message": "Bring the destination window forward and show a moved tab."
   },
+  "optionsSidebarAppearance": {
+    "message": "Sidebar appearance"
+  },
+  "optionsSidebarAppearanceDescription": {
+    "message": "How the tab tree looks in the sidebar. Changes apply right away to open sidebars."
+  },
+  "optionsDensity": {
+    "message": "Density"
+  },
+  "optionsDensityCompact": {
+    "message": "Compact"
+  },
+  "optionsDensityCompactDescription": {
+    "message": "Shorter rows and smaller text, so more tabs fit."
+  },
+  "optionsDensityDefault": {
+    "message": "Default"
+  },
+  "optionsDensityDefaultDescription": {
+    "message": "The standard row height and text size."
+  },
+  "optionsDensityComfortable": {
+    "message": "Comfortable"
+  },
+  "optionsDensityComfortableDescription": {
+    "message": "Taller rows and larger text, easier to read and click."
+  },
+  "optionsTabDividers": {
+    "message": "Show lines between tabs"
+  },
+  "optionsTabDividersDescription": {
+    "message": "Draw a thin divider above each tab in the tree."
+  },
   "optionsSearch": {
     "message": "Search"
   },

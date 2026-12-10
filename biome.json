@@ -142,6 +142,7 @@
           "ANALYTICS_KEY",
           "analyticsDates",
           "analyticsDayKey",
+          "AppearancePreferences",
           "codedMessage",
           "commandKeyLabel",
           "formatDate",
@@ -180,6 +181,7 @@
       "includes": [
         "extension/action-access.js",
         "extension/analytics.js",
+        "extension/appearance-preferences.js",
         "extension/approval-screen.js",
         "extension/errors.js",
         "extension/i18n.js",

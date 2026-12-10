@@ -7,6 +7,7 @@ const {readFileSync} = require("node:fs");
 const {join} = require("node:path");
 const {test} = require("node:test");
 const vm = require("node:vm");
+const {settle} = require("./helpers/firefox");
 const {fakeI18n} = require("./helpers/i18n");
 
 function matches(node, selector) {
@@ -35,7 +36,7 @@ function matches(node, selector) {
 
 function fakeDocument() {
   const stats = {created: 0, inserted: 0, removed: 0};
-  const document = {activeElement: null, documentElement: {clientWidth: 240}, addEventListener() {}};
+  const document = {activeElement: null, documentElement: {clientWidth: 240, dataset: {}}, addEventListener() {}};
   class FakeElement {
     constructor(tag) {
       this.tagName = tag.toUpperCase();
@@ -196,7 +197,7 @@ const UPDATE_PROPERTIES = new Set([
   "url",
 ]);
 
-function sidebar({currentWindow = null, contexts = []} = {}) {
+function sidebar({currentWindow = null, contexts = [], stored = {}} = {}) {
   const {document, stats} = fakeDocument();
   const messages = [];
   const listeners = [];
@@ -217,7 +218,7 @@ function sidebar({currentWindow = null, contexts = []} = {}) {
   );
   const browser = {
     tabs: events,
-    storage: events,
+    storage: {onChanged: events.onChanged, local: {get: async key => (key in stored ? {[key]: stored[key]} : {})}},
     windows: {
       onRemoved: events.onRemoved,
       getCurrent: () => (currentWindow ? Promise.resolve(currentWindow) : new Promise(() => {})),
@@ -252,6 +253,13 @@ function sidebar({currentWindow = null, contexts = []} = {}) {
   const tree = document.getElementById("tree");
   return {run, document, stats, messages, tree, listeners, sidebarTitles, windowListeners};
 }
+
+test("the sidebar page shows the stored appearance", async () => {
+  const stored = {"sidebarAppearance.v1": {density: "compact", tabDividers: true}};
+  const {document} = sidebar({stored});
+  await settle();
+  assert.deepEqual({...document.documentElement.dataset}, {density: "compact", tabDividers: "true"});
+});
 
 test("pinned shortcuts include collapsed descendants and track the active tab", () => {
   const {run, document, tree} = sidebar();

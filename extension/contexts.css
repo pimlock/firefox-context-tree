@@ -151,7 +151,7 @@ footer { display: flex; align-items: center; gap: 10px; min-height: 36px; paddin
 footer .icon { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border-color: transparent; background: transparent; color: var(--muted); }
 
 dialog { max-width: 420px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--fg); }
-dialog h2 { margin: 0 0 8px; font-size: 15px; }
+dialog h2 { margin: 0 0 8px; font-size: 15px; overflow-wrap: anywhere; }
 dialog form { display: flex; justify-content: flex-end; gap: 8px; }
 
 @media (prefers-contrast: more) {

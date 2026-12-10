@@ -1075,7 +1075,7 @@ async function saveContext(closing) {
   await action(async () => {
     const result = await call(closing ? "context.park" : "context.bind", {name});
     saved = result.saved;
-    $("status").textContent = saved ? t("sidebarSaved", name) : "";
+    $("status").textContent = saved ? (closing ? t("contextParked", name) : t("sidebarSaved", name)) : "";
   });
   savingContext = false;
   if (saved && renaming) setRenaming(false);

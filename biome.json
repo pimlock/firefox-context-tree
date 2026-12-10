@@ -54,6 +54,7 @@
         "extension/analytics.js",
         "extension/review-access.js",
         "extension/action-access.js",
+        "extension/shortcuts.js",
         "extension/background.js"
       ],
       "javascript": {
@@ -83,6 +84,7 @@
           "moveTabs",
           "namedContext",
           "openContext",
+          "openPalette",
           "openWindows",
           "pairingCode",
           "park",
@@ -126,6 +128,7 @@
         "!extension/analytics.js",
         "!extension/review-access.js",
         "!extension/action-access.js",
+        "!extension/shortcuts.js",
         "!extension/background.js"
       ],
       "javascript": {
@@ -136,12 +139,14 @@
           "analyticsDates",
           "analyticsDayKey",
           "codedMessage",
+          "commandKeyLabel",
           "formatDate",
           "formatNumber",
           "formatRelativeTime",
           "hasTabAge",
           "messageLanguage",
           "openedLabel",
+          "openPalette",
           "paletteTabCommands",
           "paletteTabItemActions",
           "readAnalytics",
@@ -176,6 +181,7 @@
         "extension/move.js",
         "extension/review-access.js",
         "extension/search-preferences.js",
+        "extension/shortcuts.js",
         "extension/tab-actions.js",
         "extension/tab-age.js",
         "extension/tab-links.js",

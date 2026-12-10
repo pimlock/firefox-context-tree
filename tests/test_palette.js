@@ -358,6 +358,22 @@ test("Alt+D includes descendants wherever focus is in the move step", async () =
   assert.deepEqual(h.sent("tab.move"), [{windowId: 73, contextId: "trip", tabIds: ["d1"], includeDescendants: true}]);
 });
 
+test("holding Alt+D toggles Include descendants once and types nothing", async () => {
+  const h = await palette({scope: "tabs"});
+  h.type("docs index");
+  h.key("ArrowRight");
+  h.type("move");
+  h.key("Enter");
+  h.type("trip");
+  const altD = repeat => h.key("∂", {code: "KeyD", altKey: true, repeat});
+  altD(false);
+  assert.equal(altD(true), true, "a repeated key must not reach the field");
+  assert.equal(h.run("step.descendants"), true);
+  altD(false);
+  altD(true);
+  assert.equal(h.run("step.descendants"), false);
+});
+
 test("palette commands use the sidebar selection in order, or the active tab alone", async () => {
   const selection = [
     {id: "second", title: "Tab [B]", url: "https://example.com/b"},

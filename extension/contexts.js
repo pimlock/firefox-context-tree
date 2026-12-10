@@ -1332,6 +1332,7 @@ window.addEventListener("focus", () => {
 window.addEventListener("keydown", event => {
   if (step?.type === "move" && !event.isComposing && event.altKey && !event.ctrlKey && !event.metaKey && event.code === "KeyD") {
     event.preventDefault();
+    if (event.repeat) return;
     step.descendants = !step.descendants;
     renderPreview();
     search.focus();

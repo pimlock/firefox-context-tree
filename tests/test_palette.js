@@ -138,7 +138,10 @@ async function palette({scope = null, contexts = defaultContexts(), tabs = defau
   const search = get("search");
   const key = (name, extra = {}) => {
     let prevented = false;
-    search.onkeydown({key: name, preventDefault: () => { prevented = true; }, stopPropagation() {}, ...extra});
+    let stopped = false;
+    const event = {key: name, preventDefault: () => { prevented = true; }, stopPropagation: () => { stopped = true; }, ...extra};
+    search.onkeydown(event);
+    if (!stopped) listeners.get("keydown")(event);
     return prevented;
   };
   const type = text => {
@@ -331,6 +334,44 @@ test("Move to… from a tab's actions moves it from its own window and Esc steps
   h.key("Enter");
   await settle();
   assert.deepEqual(h.sent("tab.move"), [{windowId: 73, contextId: "trip", tabIds: ["d1"], includeDescendants: true}]);
+});
+
+test("Alt+D includes descendants wherever focus is in the move step", async () => {
+  const h = await palette({scope: "tabs"});
+  const altD = extra => h.windowKey({key: "∂", code: "KeyD", ctrlKey: false, altKey: true, ...extra});
+  h.type("docs index");
+  assert.equal(altD(), false, "Alt+D belongs to the move step");
+  h.key("ArrowRight");
+  h.type("move");
+  h.key("Enter");
+  h.type("trip");
+
+  h.document.activeElement = h.document.body;
+  assert.equal(altD({isComposing: true}), false);
+  assert.equal(altD({ctrlKey: true}), false);
+  assert.equal(h.run("step.descendants"), false);
+  assert.equal(altD(), true);
+  assert.equal(h.run("step.descendants"), true);
+  assert.equal(h.document.activeElement, h.search, "Enter moves right after the toggle");
+  h.key("Enter");
+  await settle();
+  assert.deepEqual(h.sent("tab.move"), [{windowId: 73, contextId: "trip", tabIds: ["d1"], includeDescendants: true}]);
+});
+
+test("holding Alt+D toggles Include descendants once and types nothing", async () => {
+  const h = await palette({scope: "tabs"});
+  h.type("docs index");
+  h.key("ArrowRight");
+  h.type("move");
+  h.key("Enter");
+  h.type("trip");
+  const altD = repeat => h.key("∂", {code: "KeyD", altKey: true, repeat});
+  altD(false);
+  assert.equal(altD(true), true, "a repeated key must not reach the field");
+  assert.equal(h.run("step.descendants"), true);
+  altD(false);
+  altD(true);
+  assert.equal(h.run("step.descendants"), false);
 });
 
 test("palette commands use the sidebar selection in order, or the active tab alone", async () => {

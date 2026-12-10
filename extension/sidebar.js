@@ -228,7 +228,7 @@ $("move-dialog").onkeydown = event => {
   if (event.isComposing) return;
   if (event.altKey && !event.ctrlKey && !event.metaKey && event.code === "KeyD") {
     event.preventDefault();
-    $("move-children").checked = !$("move-children").checked;
+    if (!event.repeat) $("move-children").checked = !$("move-children").checked;
   }
 };
 $("cancel-move").onclick = () => $("move-dialog").close();

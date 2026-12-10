@@ -1145,7 +1145,7 @@ test("permanent deletion checks the saved count and open windows and forgets emp
   await remove("destination", 0);
   assert.deepEqual(Object.keys(h.storage["contexts.v1"]), ["source"]);
   assert.deepEqual(h.storage["contextUsage.v1"], {source: 10});
-  h.windows.set(99, {id: 99, contextId: "destination"});
+  h.windows.set(99, {id: 99, type: "normal", contextId: "destination"});
   const restored = await vm.runInContext("openWindows()", h.sandbox);
   assert.equal(restored.find(win => win.id === 99).contextId, null);
 });

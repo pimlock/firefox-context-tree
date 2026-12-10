@@ -111,6 +111,11 @@ async function call(method, params = {}) {
   return reply.result;
 }
 
+async function openSettingsPage(path) {
+  const reply = await browser.runtime.sendMessage({settingsWindow: path});
+  if (!reply.ok) throw new Error(replyError(reply));
+}
+
 const relativeTime = new Intl.RelativeTimeFormat(uiLanguage, {numeric: "auto"});
 function ago(time) {
   if (!(time > 0)) return "";
@@ -572,35 +577,35 @@ function commandEntries() {
       t("commandApproveAction"),
       t("commandApproveActionDetail"),
       "check",
-      () => finish(() => browser.tabs.create({url: browser.runtime.getURL("options.html#action-heading")})),
+      () => finish(() => openSettingsPage("options.html#action-heading")),
     ],
     [
       "read-only-access",
       t("commandReadOnlyAccess"),
       t("commandReadOnlyAccessDetail"),
       "gear",
-      () => finish(() => browser.tabs.create({url: browser.runtime.getURL("options.html#review-heading")})),
+      () => finish(() => openSettingsPage("options.html#review-heading")),
     ],
     [
       "action-event-log",
       t("commandActionEventLog"),
       t("commandActionEventLogDetail"),
       "log",
-      () => finish(() => browser.tabs.create({url: browser.runtime.getURL("events.html")})),
+      () => finish(() => openSettingsPage("events.html")),
     ],
     [
       "action-analytics",
       t("commandActionAnalytics"),
       t("commandActionAnalyticsDetail"),
       "chart",
-      () => finish(() => browser.tabs.create({url: browser.runtime.getURL("analytics.html")})),
+      () => finish(() => openSettingsPage("analytics.html")),
     ],
     [
       "settings",
       t("settingsTitle"),
       t("commandSettingsDetail"),
       "gear",
-      () => finish(() => browser.runtime.openOptionsPage()),
+      () => finish(() => openSettingsPage("options.html")),
     ],
     [
       "connect-local-clients",
@@ -1733,7 +1738,7 @@ setInterval(() => {
 
 for (const id of SCOPE_ORDER) $(`scope-${id}`).onclick = () => setScope(id);
 $("back").onclick = () => goBack();
-$("settings").onclick = () => finish(() => browser.runtime.openOptionsPage());
+$("settings").onclick = () => finish(() => openSettingsPage("options.html"));
 $("toggle-bookmarks").onclick = toggleBookmarks;
 $("toggle-saved").onclick = () => toggleTabSource("saved");
 $("toggle-closed").onclick = () => toggleTabSource("closed");

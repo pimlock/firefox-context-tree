@@ -55,6 +55,7 @@
         "extension/review-access.js",
         "extension/action-access.js",
         "extension/shortcuts.js",
+        "extension/settings-window.js",
         "extension/background.js"
       ],
       "javascript": {
@@ -85,6 +86,7 @@
           "namedContext",
           "openContext",
           "openPalette",
+          "openSettingsWindow",
           "openWindows",
           "pairingCode",
           "park",
@@ -129,6 +131,7 @@
         "!extension/review-access.js",
         "!extension/action-access.js",
         "!extension/shortcuts.js",
+        "!extension/settings-window.js",
         "!extension/background.js"
       ],
       "javascript": {
@@ -182,6 +185,7 @@
         "extension/move.js",
         "extension/review-access.js",
         "extension/search-preferences.js",
+        "extension/settings-window.js",
         "extension/shortcuts.js",
         "extension/tab-actions.js",
         "extension/tab-age.js",

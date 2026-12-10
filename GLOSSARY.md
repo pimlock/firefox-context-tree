@@ -92,6 +92,10 @@ _Avoid_: Job, command, plan
 The exact **Tab trees** of the affected **Contexts** captured when an **Action request** is prepared, rechecked before approval and execution.
 _Avoid_: Baseline
 
+**Settings window**:
+The one popup window that shows Settings (with pending **Action requests**), the **Action event log**, or analytics. It is never bound to a **Context**, so it is in no **Tab tree** or **Action snapshot**.
+_Avoid_: Approval window (a period of time, see below)
+
 **Approval window**:
 A five-minute period, started only from Firefox settings, during which new **Action requests** are approved automatically.
 _Avoid_: Session, lease, auto-approve timer

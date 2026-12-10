@@ -868,6 +868,9 @@ browser.tabs.onAttached.addListener(forgetTabNode);
 browser.tabs.onDetached.addListener(forgetTabNode);
 
 browser.runtime.onMessage.addListener((message, sender) => {
+  if (message?.settingsWindow && sender.id === browser.runtime.id) {
+    return openSettingsWindow(message.settingsWindow).then(() => ({ok: true}), errorReply);
+  }
   if (sender.url?.split("#")[0] === browser.runtime.getURL("events.html")) {
     if (sender.id !== browser.runtime.id || message?.actionSettings !== "history") {
       return Promise.resolve(errorReply(contextTreeError("eventLogReadOnly")));

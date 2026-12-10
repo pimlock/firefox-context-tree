@@ -50,6 +50,8 @@ test("shortcut settings show current bindings and delegate editing to Firefox", 
   const preferences = {};
   let onVisibilityChange;
   let opened = false;
+  let windowType = "normal";
+  let closed;
   let shortcut = "Ctrl+Shift+Period";
   let searchTabs = "";
   let toggleSidebar = "";
@@ -77,6 +79,12 @@ test("shortcut settings show current bindings and delegate editing to Firefox", 
         opened = true;
       },
     },
+    windows: {
+      getCurrent: async () => ({id: 7, type: windowType}),
+      remove: async id => {
+        closed = id;
+      },
+    },
     runtime: {getPlatformInfo: async () => ({os: "mac"})},
   };
   const sandbox = pageContext({document, browser});
@@ -94,6 +102,10 @@ test("shortcut settings show current bindings and delegate editing to Firefox", 
   assert.equal(preferences["followMovedTabs.v1"], true);
   await edit.onclick();
   assert.equal(opened, true);
+  assert.equal(closed, undefined);
+  windowType = "popup";
+  await edit.onclick();
+  assert.equal(closed, 7);
   shortcut = "";
   searchTabs = "MacCtrl+Alt+K";
   toggleSidebar = "Ctrl+E";
@@ -188,15 +200,10 @@ test("palette commands open the approval panel and event log without granting ap
   let closed = false;
   const browser = {
     runtime: {
-      getURL: path => `moz-extension://test/${path}`,
       sendMessage: async message => {
         messages.push(message);
+        if (message.settingsWindow) opened.push(message.settingsWindow);
         return {ok: true};
-      },
-    },
-    tabs: {
-      create: async options => {
-        opened.push(options.url);
       },
     },
   };
@@ -214,14 +221,14 @@ test("palette commands open the approval panel and event log without granting ap
   vm.runInContext(source.slice(0, source.indexOf("// ---------- Steps ----------")), sandbox);
   const entry = vm.runInContext("commandEntries().find(entry => entry.label === 'Approve action')", sandbox);
   await entry.run();
-  assert.deepEqual(opened, ["moz-extension://test/options.html#action-heading"]);
+  assert.deepEqual(opened, ["options.html#action-heading"]);
   assert.equal(closed, true);
   const log = vm.runInContext("commandEntries().find(entry => entry.label === 'Action event log')", sandbox);
   await log.run();
-  assert.equal(opened[1], "moz-extension://test/events.html");
+  assert.equal(opened[1], "events.html");
   const access = vm.runInContext("commandEntries().find(entry => entry.label === 'Manage read-only access')", sandbox);
   await access.run();
-  assert.equal(opened[2], "moz-extension://test/options.html#review-heading");
+  assert.equal(opened[2], "options.html#review-heading");
   assert.equal(
     messages.some(message => message.actionSettings === "approve" || message.reviewSettings),
     false,

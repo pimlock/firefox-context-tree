@@ -10,6 +10,8 @@ INSTALLED = Path("/home/agent/profile/extensions/context-tree@pimlock.github.io.
 
 
 def problem(source: Path, installed: Path) -> str | None:
+    if not installed.exists():
+        return "NO EXTENSION: the extension is not installed in this session's Firefox. Stop it and start a new one."
     expected = {path.relative_to(source).as_posix(): path.read_bytes() for path in source.rglob("*") if path.is_file()}
     with zipfile.ZipFile(installed) as xpi:
         actual = {item.filename: xpi.read(item) for item in xpi.infolist() if not item.is_dir()}

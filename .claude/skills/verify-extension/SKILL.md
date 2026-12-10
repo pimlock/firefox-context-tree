@@ -9,9 +9,9 @@ Unit tests run the scripts in a Node `vm` with a simulated `browser`. They canno
 keyboard flow, dialogs, or real WebExtension API behavior. This skill does. A change is not verified
 until a scenario has run against real Firefox and you have **looked at the screenshots**.
 
-Use this headless harness by default. Also use the `explore-in-desktop` skill when the behavior depends on
-Firefox around the page: real presses of `manifest.json` shortcuts, the real toolbar popup or sidebar panel,
-tooltips, native dialogs, or Firefox's own menus.
+Use this headless harness by default. Also use the `explore-in-desktop` skill for drag and drop, and when the
+behavior depends on Firefox around the page: real presses of `manifest.json` shortcuts, the real toolbar popup
+or sidebar panel, tooltips, native dialogs, or Firefox's own menus.
 
 ## The lever: `tests/e2e/drive.mjs`
 
@@ -124,6 +124,8 @@ folder of your own in the scratchpad, which other agents may share. Commit a sce
   `page.keyboard` do not target it.
 - The harness cannot send input to the real sidebar panel, press `manifest.json` shortcuts, or use Firefox's own
   menus. Test the same page in a tab, and the rest in `explore-in-desktop`. Say in the report what you did not check.
+- Dragging with `page.mouse` silently does nothing: `dragstart` and `dragover` fire, but `drop` and `dragend` never
+  do, and no error is reported. Test drag and drop in `explore-in-desktop`.
 - `page.setViewport` fails once an extension page has loaded ("privileged scope"). Pass the size to
   `openExtensionPage`, and open a new page for each width.
 - In a tab, `browser.extension.getViews({type: "sidebar"})` is empty, so the palette sees no sidebar

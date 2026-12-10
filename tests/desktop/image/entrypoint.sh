@@ -5,7 +5,7 @@ set -eu
 profile=/home/agent/profile
 mkdir -p "$profile/extensions"
 cp /opt/desktop/user.js "$profile/user.js"
-(cd /extension && zip -qr "$profile/extensions/context-tree@pimlock.github.io.xpi" .)
+python3 -m zipfile -c "$profile/extensions/context-tree@pimlock.github.io.xpi" /extension/.
 
 dbus-daemon --session --address="$DBUS_SESSION_BUS_ADDRESS" --nopidfile --fork
 Xvfb :0 -screen 0 "${SCREEN_SIZE:-1280x800}x24" -nolisten tcp &

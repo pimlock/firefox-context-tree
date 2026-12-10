@@ -116,7 +116,8 @@ export function connect(name) {
   const container = containerName(name);
   const exec = (args, options) => docker(["exec", container, ...args], options);
   const xdotool = (...args) => exec(["xdotool", ...args]);
-  // Fails when the installed extension is not the one copied in, so another build cannot pass as evidence.
+  // Fails when the extension file in the profile, which an update replaces, is not the build copied in.
+  // A temporary add-on loaded through about:debugging is not in the profile, so this does not notice it.
   const observe = (command, options) =>
     exec(["sh", "-c", `python3 /opt/desktop/check_build.py && exec ${command}`], options);
 

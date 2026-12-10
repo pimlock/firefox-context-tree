@@ -1,13 +1,14 @@
 ---
 name: explore-in-desktop
-description: Operates the whole Firefox window with Context Tree loaded, inside a disposable Linux container, using real mouse and keyboard input and screenshots. Use for what the headless harness (verify-extension) cannot reach - the real sidebar panel, the toolbar popup, manifest shortcuts, tooltips, native dialogs, Firefox's own menus - or for exploratory testing as a user.
+description: Operates the whole Firefox window with Context Tree loaded, inside a disposable Linux container, using real mouse and keyboard input and screenshots. Use for what the headless harness (verify-extension) cannot reach - the real sidebar panel, the toolbar popup, manifest shortcuts, tooltips, native dialogs, Firefox's own menus, drag and drop - or for exploratory testing as a user.
 ---
 
 # Use the extension on a real desktop
 
 Start with `verify-extension`: it is faster, checks console errors, and produces repeatable scenarios. Use this
 skill when the behavior depends on Firefox around the extension pages (real presses of manifest shortcuts, the real
-toolbar popup or sidebar panel, tooltips, native dialogs, Firefox's own menus), or to explore without a script.
+toolbar popup or sidebar panel, tooltips, native dialogs, Firefox's own menus), for drag and drop, or to explore
+without a script.
 
 Needs Docker. On macOS: `brew install colima docker`, then `colima start`.
 
@@ -40,7 +41,8 @@ Report what you did, what you saw, and the screenshots. When you find a bug, rep
   leave other containers and images alone.
 - Every start is a fresh profile. The extension is copied in at start, so `stop` and `start` after changing code.
 - `WRONG BUILD` means Firefox has other extension files than the session started with. Nothing from that session counts
-  as evidence.
+  as evidence. The check does not notice temporary add-ons, so never load one through `about:debugging`; use
+  `start --extension DIR` for another build.
 - `--view` prints a URL, with a one-time password, where a person on this computer can watch or take over.
 
 ## Good to know
@@ -48,8 +50,9 @@ Report what you did, what you saw, and the screenshots. When you find a bug, rep
 - `open "http://localhost:8000/a?title=Alpha"` opens a page titled Alpha, served inside the container.
 - `--on` needs the whole accessible name. A tab has the same name in the tab strip (`page tab`) and the sidebar
   (`tree item`), so pass `--role`.
-- The palette opens with `key ctrl+shift+comma` and the Contexts popup with `key ctrl+shift+period`. Key names are X11
-  names: `Return`, `Escape`, `Down`, `comma`, `slash`.
+- The palette opens with `key ctrl+shift+comma` and the Contexts popup with `key ctrl+shift+period`. **Search tabs**
+  has no key until you set one in `about:addons` → **Manage Extension Shortcuts**. Key names are X11 names: `Return`,
+  `Escape`, `Down`, `comma`, `slash`.
 - The sidebar is open at start. A new window covers the first one; `key alt+Tab` switches between them.
 - `ui` reads Firefox's accessibility tree. A control that is visible in the screenshot but has no name there is an
   accessibility finding.

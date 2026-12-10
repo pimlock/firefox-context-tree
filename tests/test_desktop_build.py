@@ -49,6 +49,11 @@ class DesktopBuildTest(unittest.TestCase):
         without_sidebar = {name: text for name, text in CHECKOUT.items() if name != "sidebar.js"}
         self.assertIn("sidebar.js", self.problem(without_sidebar) or "")
 
+    def test_a_removed_extension_is_reported_with_what_to_do(self) -> None:
+        with tempfile.TemporaryDirectory() as root:
+            result = check_build.problem(Path(root), Path(root, "removed.xpi"))
+        self.assertRegex(result, r"NO EXTENSION: .*start a new one")
+
 
 if __name__ == "__main__":
     unittest.main()

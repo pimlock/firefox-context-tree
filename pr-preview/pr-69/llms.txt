@@ -1,0 +1,42 @@
+# Context Tree
+
+> Tree-style tabs, named windows you can park and reopen, and a keyboard-first command palette for Firefox. Bring an AI agent, with your approval.
+
+## Overview
+
+- [Context Tree](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-69/index.md): Tree-style tabs, named windows you can park and reopen, and a keyboard-first command palette for Firefox. Bring an AI agent, with your approval.
+
+## Start here
+
+- [Why Context Tree?](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-69/getting-started/why.md): The problem Context Tree solves, and the habits it was built around.
+- [Install & quick start](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-69/getting-started/installation.md): Install Context Tree in Firefox, name your first window, and switch between contexts in about two minutes.
+- [Core concepts](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-69/getting-started/concepts.md): The handful of words Context Tree uses (contexts, parking, tab trees and branches) and how they fit together.
+
+## Using Context Tree
+
+- [Sidebar & Contexts](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-69/guides/sidebar-and-contexts.md): Manage named windows, tab trees, multi-select, notes, and the tab menu in the sidebar.
+- [Command Palette](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-69/guides/command-palette.md): Search contexts, tabs, bookmarks, recently closed tabs, and commands from one unified overlay.
+- [Import from Sidebery](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-69/integrations/sidebery-import.md): Convert a Sidebery window from a Firefox session file or bw archive into a Context Tree import payload.
+
+## Work with AI agents
+
+- [Working with AI agents](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-69/integrations/agents.md): Let an AI coding agent read your contexts and propose tab cleanups that you approve in Firefox.
+- [Local CLI & Read-Only Pairing](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-69/integrations/cli-and-read-only.md): Pair a read-only macOS CLI client over Firefox native messaging to inspect approved contexts.
+- [Approved Actions & Automation](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-69/integrations/actions.md): Propose exact batches of tab moves, closures, note edits, or reparenting for explicit Firefox approval.
+
+## Integrations
+
+- [Alfred Workflow](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-69/integrations/alfred.md): Search approved Firefox contexts and switch to open tabs directly from Alfred on macOS.
+
+## Reference
+
+- [Keyboard Shortcuts](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-69/guides/keyboard-shortcuts.md): Complete keyboard reference for the sidebar tree, command palette, and global shortcuts.
+- [Action & Internal API](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-69/reference/api.md): Protocol v2 local socket flow and internal Firefox extension API reference.
+
+## Help
+
+- [FAQ & troubleshooting](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-69/help/faq.md): Common questions about Context Tree, and fixes for things that go wrong.
+
+## Optional
+
+- [All pages in one file](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-69/llms-full.txt)

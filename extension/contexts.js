@@ -73,6 +73,8 @@ const ICONS = {
   park: "M3 8h18V4H3Zm2 0v12h14V8m-9 4h4",
   pin: "M12 17v5M8 3h8l-1 6 3 4H6l3-4z",
   duplicate: "M4 4h11v11H4zM9 9h11v11H9z",
+  reload: "M19 12a7 7 0 1 1-2-5l3 3M20 4v6h-6",
+  mute: "M4 9h4l5-4v14l-5-4H4zM17 9l5 6M22 9l-5 6",
   note: "M5 4h14v12l-4 4H5zM15 20v-4h4M9 9h6M9 13h4",
   pen: "M4 20h4L19 9l-4-4L4 16v4Zm9-13 4 4",
   sidebar: "M4 5h16v14H4zM10 5v14",
@@ -485,6 +487,17 @@ function tabActions(tab) {
         copy: copyLinks,
         note: target => startNote(target),
         pin: (_target, pinned) => finish(() => call("tab.pin", {...live, pinned})),
+        mute: (_target, muted) => finish(() => call("tab.mute", {...live, muted})),
+        reload: () => finish(() => call("tab.reload", live)),
+        newTabBelow: () =>
+          finish(async () => {
+            const opened = await call("tab.open", {
+              windowId: tab.windowId,
+              url: "about:newtab",
+              afterId: tab.tabId,
+            });
+            if (tab.windowId !== windowId) await call("tab.reveal", {windowId: tab.windowId, tabId: opened.id});
+          }),
         duplicate: () => finish(() => call("tab.duplicate", live)),
         unload: () => finish(() => call("tab.unload", live)),
         closeBranch: () => finish(() => call("tab.close", {...live, includeDescendants: true})),
@@ -506,6 +519,14 @@ function commandEntries() {
     {
       duplicateSelection: () => finish(() => tabAction("tab.duplicate")),
       pinSelection: pinned => finish(() => tabAction("tab.pin", {pinned})),
+      newTabBelowSelection: () =>
+        finish(async () => {
+          const targets = await actionTabs();
+          await call("tab.open", {url: "about:newtab", afterId: targets.at(-1).id});
+        }),
+      reloadSelection: () => finish(() => tabAction("tab.reload")),
+      muteSelection: muted => finish(() => tabAction("tab.mute", {muted})),
+      reopenClosedTab: () => finish(() => call("tab.closed.restore", {latest: true})),
       moveSelection: async () => startMove(await actionTabs(), windowId),
       copySelection: markdown =>
         finish(async () => {

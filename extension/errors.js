@@ -37,8 +37,10 @@ const ERROR_MESSAGES = Object.freeze({
   windowContextChanged: "This window no longer belongs to the selected context.",
   unsupportedUrl: "Use a web page, Firefox extension page, or blank tab URL.",
   pinnedBoolean: "Expected a boolean pinned value.",
+  mutedBoolean: "Expected a boolean muted value.",
   foldedBoolean: "Expected a boolean folded value.",
   noClosedBranch: "No closed branch to restore.",
+  noClosedTab: "No closed tab to reopen in this window.",
   // Moving tabs
   moveFailed: 'Firefox could not move "$1".',
   moveSelection: "Select at least one tab to move.",

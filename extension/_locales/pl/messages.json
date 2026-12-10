@@ -263,6 +263,102 @@
       }
     }
   },
+  "sidebarReloadedTabs_one": {
+    "message": "Odświeżono $COUNT$ kartę.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "sidebarReloadedTabs_few": {
+    "message": "Odświeżono $COUNT$ karty.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "sidebarReloadedTabs_many": {
+    "message": "Odświeżono $COUNT$ kart.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "sidebarReloadedTabs_other": {
+    "message": "Odświeżono $COUNT$ karty.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "sidebarMutedTabs_one": {
+    "message": "Wyciszono $COUNT$ kartę.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "sidebarMutedTabs_few": {
+    "message": "Wyciszono $COUNT$ karty.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "sidebarMutedTabs_many": {
+    "message": "Wyciszono $COUNT$ kart.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "sidebarMutedTabs_other": {
+    "message": "Wyciszono $COUNT$ karty.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "sidebarUnmutedTabs_one": {
+    "message": "Włączono dźwięk w $COUNT$ karcie.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "sidebarUnmutedTabs_few": {
+    "message": "Włączono dźwięk w $COUNT$ kartach.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "sidebarUnmutedTabs_many": {
+    "message": "Włączono dźwięk w $COUNT$ kartach.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "sidebarUnmutedTabs_other": {
+    "message": "Włączono dźwięk w $COUNT$ karty.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
   "sidebarSkippedTabs_one": {
     "message": "Pominięto $COUNT$.",
     "placeholders": {
@@ -496,6 +592,30 @@
   },
   "hideNote": {
     "message": "Ukryj notatkę"
+  },
+  "menuNewTabBelow": {
+    "message": "Nowa karta poniżej"
+  },
+  "menuReloadTab": {
+    "message": "Odśwież kartę"
+  },
+  "menuReloadSelected": {
+    "message": "Odśwież zaznaczone karty"
+  },
+  "menuMuteTab": {
+    "message": "Wycisz kartę"
+  },
+  "menuMuteSelected": {
+    "message": "Wycisz zaznaczone karty"
+  },
+  "menuUnmuteTab": {
+    "message": "Włącz dźwięk"
+  },
+  "menuUnmuteSelected": {
+    "message": "Włącz dźwięk w zaznaczonych kartach"
+  },
+  "menuReopenClosedTab": {
+    "message": "Przywróć zamkniętą kartę"
   },
   "menuCloseTab": {
     "message": "Zamknij kartę"
@@ -749,6 +869,27 @@
   },
   "commandNewTabDetail": {
     "message": "Otwórz nową kartę Firefoksa w tym oknie."
+  },
+  "commandNewTabBelowCurrentDetail": {
+    "message": "Otwórz nową kartę za bieżącą kartą, na tym samym poziomie."
+  },
+  "commandNewTabBelowSelectedOneDetail": {
+    "message": "Otwórz nową kartę za zaznaczoną kartą, na tym samym poziomie."
+  },
+  "commandNewTabBelowSelectedDetail": {
+    "message": "Otwórz nową kartę za ostatnią zaznaczoną kartą, na tym samym poziomie."
+  },
+  "commandReloadDetail": {
+    "message": "Wczytaj ponownie. Zwolnione karty też się wczytają."
+  },
+  "commandMuteDetail": {
+    "message": "Wyłącz dźwięk."
+  },
+  "commandUnmuteDetail": {
+    "message": "Włącz dźwięk ponownie."
+  },
+  "commandReopenClosedTabDetail": {
+    "message": "Przywróć ostatnią kartę zamkniętą w tym oknie, razem z historią."
   },
   "commandDuplicateCurrentDetail": {
     "message": "Utwórz kopię bieżącej karty."
@@ -1355,6 +1496,9 @@
   "analyticsActionTabMove": {
     "message": "Przeniesienie kart"
   },
+  "analyticsActionTabMute": {
+    "message": "Wyciszenie kart lub włączenie dźwięku"
+  },
   "analyticsActionTabNoteSet": {
     "message": "Edycja notatki karty"
   },
@@ -1366,6 +1510,9 @@
   },
   "analyticsActionTabPlace": {
     "message": "Zmiana kolejności lub rodzica karty"
+  },
+  "analyticsActionTabReload": {
+    "message": "Odświeżenie kart"
   },
   "analyticsActionTabReparent": {
     "message": "Zmiana rodzica karty"
@@ -2081,6 +2228,12 @@
   "error_foldedBoolean": {
     "message": "Oczekiwano wartości logicznej zwinięcia."
   },
+  "error_mutedBoolean": {
+    "message": "Oczekiwano wartości logicznej wyciszenia."
+  },
+  "error_noClosedTab": {
+    "message": "Brak zamkniętej karty do przywrócenia w tym oknie."
+  },
   "error_noClosedBranch": {
     "message": "Brak zamkniętej gałęzi do przywrócenia."
   },
@@ -2543,6 +2696,9 @@
         "content": "$1"
       }
     }
+  },
+  "paletteNewTabBelowDetail": {
+    "message": "Otwórz nową kartę za tą kartą, na tym samym poziomie."
   },
   "paletteDuplicateDetail": {
     "message": "Zachowuje historię, etykietę i notatkę."

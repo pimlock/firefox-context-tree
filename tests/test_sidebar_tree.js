@@ -13,6 +13,7 @@ function matches(node, selector) {
   const parts = selector.trim().split(/\s+/);
   const own = parts.pop();
   const simple = (element, part) => {
+    if (part.endsWith(":not(:disabled)")) return !element.disabled && simple(element, part.split(":")[0]);
     if (part.startsWith("#")) return element.id === part.slice(1);
     if (part.startsWith(".")) return element.className.split(/\s+/).includes(part.slice(1));
     const attribute = part.match(/^\[([\w-]+)(?:="([^"]*)")?\]$/);
@@ -315,6 +316,157 @@ test("the row menu pins and duplicates, the pinned shortcut menu unpins, and New
   );
 });
 
+const SEPARATOR = "---";
+
+function openMenu({run, document}, id) {
+  run(`openTabMenu({preventDefault() {}}, tabsById.get("${id}"), rowCache.get("${id}").row)`);
+  const menu = document.getElementById("tab-menu");
+  return {
+    menu,
+    labels: menu.children.map(item => (item.tagName === "HR" ? SEPARATOR : item.textContent)),
+    choose: label => menu.children.find(item => item.textContent === label).onclick(),
+  };
+}
+
+test("the tab menu follows Firefox's order in sections", () => {
+  const page = sidebar();
+  const tabs = makeTabs(5);
+  tabs[0].note = "Read later";
+  page.run(`renderTree(${JSON.stringify(tabs)})`);
+  assert.deepEqual(openMenu(page, "t0").labels, [
+    "New tab below",
+    SEPARATOR,
+    "Reload tab",
+    "Mute tab",
+    "Pin tab",
+    "Unload tab",
+    "Duplicate tab",
+    SEPARATOR,
+    "Edit note…",
+    "Show note",
+    SEPARATOR,
+    "Move tab to…",
+    "Move branch to…",
+    "Copy URL",
+    "Copy Markdown link",
+    "Select tab",
+    SEPARATOR,
+    "Close tab",
+    "Close branch",
+    "Reopen closed tab",
+  ]);
+  page.run('selection.add("t1"); selection.add("t2"); renderTree(lastTree)');
+  assert.deepEqual(openMenu(page, "t1").labels, [
+    "New tab below",
+    SEPARATOR,
+    "Reload selected tabs",
+    "Mute selected tabs",
+    "Pin tab",
+    "Unload selected tabs",
+    "Duplicate selected tabs",
+    SEPARATOR,
+    "Add note…",
+    SEPARATOR,
+    "Move selected tabs to…",
+    "Copy URLs",
+    "Copy Markdown links",
+    "Deselect tab",
+    SEPARATOR,
+    "Close selected tabs",
+    "Reopen closed tab",
+  ]);
+});
+
+test("every menu action has a section, and separators never lead, trail, or double when items are hidden", () => {
+  const page = sidebar();
+  const actions = page.run("TAB_ACTIONS.filter(entry => entry.menu).map(entry => entry.id).sort().join()");
+  assert.equal(page.run("SIDEBAR_MENU_SECTIONS.flat().sort().join()"), actions);
+  page.run(`renderTree(${JSON.stringify(makeTabs(5))});
+    var menus = new Map(TAB_ACTIONS.map(entry => [entry.id, entry.menu]));`);
+  const count = page.run("SIDEBAR_MENU_SECTIONS.length");
+  for (let mask = 0; mask < 1 << count; mask++) {
+    page.run(`var hidden = new Set(SIDEBAR_MENU_SECTIONS.filter((_, index) => ${mask} & (1 << index)).flat());
+      for (const entry of TAB_ACTIONS) entry.menu = hidden.has(entry.id) ? () => null : menus.get(entry.id);`);
+    const shown = Array.from({length: count}, (_, index) => !(mask & (1 << index))).filter(Boolean).length;
+    const sections = openMenu(page, "t0").labels.join("|").split(SEPARATOR);
+    assert.equal(sections.length, Math.max(1, shown));
+    assert.ok(shown === 0 || sections.every(section => /[a-z]/i.test(section)), `no empty section for ${mask}`);
+  }
+});
+
+test("menu keys skip separators and disabled items, wrap around, and Escape returns focus to the row", () => {
+  const page = sidebar();
+  page.run(`renderTree(${JSON.stringify(makeTabs(5))})`);
+  const {menu, labels} = openMenu(page, "t0");
+  const press = key => {
+    menu.onkeydown({key, preventDefault() {}});
+    return page.document.activeElement.textContent;
+  };
+  // t0 is the active tab, which Firefox cannot unload.
+  const reachable = labels.filter(label => label !== SEPARATOR && label !== "Unload tab");
+  assert.equal(page.document.activeElement.textContent, reachable[0]);
+  assert.deepEqual(
+    reachable.map(() => press("ArrowDown")),
+    [...reachable.slice(1), reachable[0]],
+  );
+  assert.equal(press("ArrowUp"), reachable.at(-1));
+  assert.equal(press("Home"), reachable[0]);
+  assert.equal(press("End"), reachable.at(-1));
+  press("Escape");
+  assert.equal(menu.hidden, true);
+  assert.equal(page.document.activeElement.dataset.tabId, "t0");
+});
+
+test("New tab below, Reload, Mute, and Reopen closed tab act on the clicked tab or the selection", async () => {
+  const page = sidebar();
+  const tabs = makeTabs(5);
+  tabs[2].muted = true;
+  const windowId = 7;
+  page.run(`windowId = ${windowId}`);
+  const sent = async (id, label) => {
+    page.run(`renderTree(${JSON.stringify(tabs)})`);
+    page.messages.length = 0;
+    await openMenu(page, id).choose(label);
+    const {method, params} = structuredClone(page.messages[0]);
+    return [method, params];
+  };
+  assert.deepEqual(await sent("t1", "New tab below"), ["tab.open", {windowId, url: "about:newtab", afterId: "t1"}]);
+  assert.deepEqual(await sent("t0", "Reload tab"), ["tab.reload", {windowId, tabIds: ["t0"]}]);
+  assert.deepEqual(await sent("t1", "Mute tab"), ["tab.mute", {windowId, tabIds: ["t1"], muted: true}]);
+  assert.deepEqual(await sent("t2", "Unmute tab"), ["tab.mute", {windowId, tabIds: ["t2"], muted: false}]);
+  assert.deepEqual(await sent("t1", "Reopen closed tab"), ["tab.closed.restore", {windowId, latest: true}]);
+
+  const select = 'selection.add("t1"); selection.add("t2")';
+  const tabIds = ["t1", "t2"];
+  const selected = async (id, label) => {
+    page.run(`renderTree(${JSON.stringify(tabs)}); ${select}`);
+    return await sent(id, label);
+  };
+  assert.deepEqual(await selected("t1", "Reload selected tabs"), ["tab.reload", {windowId, tabIds}]);
+  assert.deepEqual(await selected("t1", "Mute selected tabs"), ["tab.mute", {windowId, tabIds, muted: true}]);
+  assert.deepEqual(
+    await selected("t2", "Unmute selected tabs"),
+    ["tab.mute", {windowId, tabIds, muted: false}],
+    "like Firefox, the clicked tab decides for a mixed selection",
+  );
+  const below = await selected("t2", "New tab below");
+  assert.deepEqual(below, ["tab.open", {windowId, url: "about:newtab", afterId: "t2"}]);
+});
+
+test("the tab menu reflects mute and active changes that leave the rows as they are", () => {
+  const page = sidebar();
+  const tabs = makeTabs(5);
+  page.run(`renderTree(${JSON.stringify(tabs)})`);
+  tabs[0].active = false;
+  tabs[1].active = true;
+  tabs[1].muted = true;
+  page.run(`refreshTree(${JSON.stringify(tabs)})`);
+  const unload = id => openMenu(page, id).menu.children.find(item => item.textContent === "Unload tab");
+  assert.ok(openMenu(page, "t1").labels.includes("Unmute tab"));
+  assert.equal(unload("t0").disabled, false);
+  assert.equal(unload("t1").disabled, true);
+});
+
 test("the palette button opens every scope in its window and shows why it could not", async () => {
   const {run, document} = sidebar();
   run(`windowId = 7; var requested;
@@ -611,6 +763,7 @@ test("startup registers a valid tabs.onUpdated filter and requests the first ren
   const updated = listeners.find(item => item.name === "onUpdated");
   assert.ok(updated, "tabs.onUpdated listener registered");
   assert.equal(updated.filter.windowId, 7);
+  assert.ok(updated.filter.properties.includes("mutedInfo"), "the menu's Mute label follows Firefox");
   assert.ok(
     messages.some(message => message.method === "tree.get"),
     "first render requested the tree",

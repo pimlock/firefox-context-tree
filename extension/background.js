@@ -143,6 +143,7 @@ async function readWindowTree(windowId, appearance, persist) {
     ...(appearance && {
       favIconUrl: tab.favIconUrl ?? null,
       discarded: tab.discarded,
+      muted: tab.mutedInfo?.muted === true,
       group: tab.url?.startsWith(groupUrl() + "#") ?? false,
     }),
     active: tab.active,
@@ -323,9 +324,9 @@ async function modifyTab(params, changes) {
   await writeTabNode(node.tabId, {...node, ...changes(tree, node)});
 }
 
-async function liveTabTargets(windowId, tabIds) {
+async function liveTabTargets(windowId, tabIds, appearance = false) {
   invariant(Array.isArray(tabIds) && tabIds.length && tabIds.every(id => typeof id === "string"), "tabIdList");
-  const byId = new Map((await windowTree(windowId)).map(tab => [tab.id, tab]));
+  const byId = new Map((await windowTree(windowId, appearance)).map(tab => [tab.id, tab]));
   const targets = [...new Set(tabIds)].map(id => byId.get(id));
   invariant(targets.every(Boolean), "selectedTabMissing");
   return targets;
@@ -439,6 +440,19 @@ async function unloadTabs({windowId, tabIds}) {
   return {unloaded, skipped: selection.size - unloaded};
 }
 
+async function reloadTabs({windowId, tabIds}) {
+  const targets = await liveTabTargets(windowId, tabIds);
+  for (const tab of targets) await browser.tabs.reload(tab.tabId);
+  return {reloaded: targets.length};
+}
+
+async function muteTabs({windowId, tabIds, muted}) {
+  invariant(typeof muted === "boolean", "mutedBoolean");
+  const targets = (await liveTabTargets(windowId, tabIds, true)).filter(tab => tab.muted !== muted);
+  for (const tab of targets) await browser.tabs.update(tab.tabId, {muted});
+  return {changed: targets.length};
+}
+
 async function paletteTabs(windowId, all, recent, includeNotes, includeUnnamed = false) {
   const windows = await openWindows();
   const current = windows.find(win => win.id === windowId);
@@ -457,7 +471,20 @@ async function paletteTabs(windowId, all, recent, includeNotes, includeUnnamed =
       const context = items[contextId];
       const tabs = id === null ? context.tabs : await windowTree(id, true);
       return tabs.map(
-        ({id: tabId, parentId, title, url, active, pinned, favIconUrl, lastUsedAt, note, openedAt, discarded}) => ({
+        ({
+          id: tabId,
+          parentId,
+          title,
+          url,
+          active,
+          pinned,
+          favIconUrl,
+          lastUsedAt,
+          note,
+          openedAt,
+          discarded,
+          muted,
+        }) => ({
           tabId,
           parentId: parentId ?? null,
           title,
@@ -468,6 +495,7 @@ async function paletteTabs(windowId, all, recent, includeNotes, includeUnnamed =
           lastUsedAt,
           openedAt,
           discarded: id !== null && discarded,
+          muted: id !== null && muted,
           windowId: id,
           contextId,
           contextName: context?.name ?? (id === windowId ? "Current window" : "Unnamed window"),
@@ -493,6 +521,15 @@ async function recentlyClosedTabs() {
       url: url ?? null,
       closedAt: lastModified,
     }));
+}
+
+// Closed windows are skipped: they hold whole contexts, not a tab of this one.
+async function latestClosedTab(windowId) {
+  const closed = (await browser.sessions.getRecentlyClosed({}))
+    .filter(({tab}) => tab?.sessionId && !tab.incognito && tab.windowId === windowId)
+    .sort((a, b) => b.lastModified - a.lastModified);
+  invariant(closed.length, "noClosedTab");
+  return closed[0].tab.sessionId;
 }
 
 async function restoreClosedTab(sessionId) {
@@ -561,7 +598,7 @@ async function dispatch({v, method, params = {}} = {}) {
     case "tab.closed.list":
       return await recentlyClosedTabs();
     case "tab.closed.restore":
-      return await restoreClosedTab(params.sessionId);
+      return await restoreClosedTab(params.latest === true ? await latestClosedTab(params.windowId) : params.sessionId);
     case "branch.undo":
       return await undoClosedBranch();
     case "tab.reveal":
@@ -670,9 +707,13 @@ async function dispatch({v, method, params = {}} = {}) {
     case "tab.open": {
       const tree = await windowTree(params.windowId);
       invariant(canReopen(params.url), "unsupportedUrl");
-      const parent = tree.find(node => node.id === params.parentId);
-      invariant(!params.parentId || parent, "parentNotFound");
+      const previous = tree.find(node => node.id === params.afterId);
+      invariant(!params.afterId || previous, "tabMissing");
+      const parentId = previous ? previous.parentId : params.parentId;
+      const parent = tree.find(node => node.id === parentId);
+      invariant(!parentId || parent, "parentNotFound");
       const options = {windowId: params.windowId, active: params.active !== false};
+      if (previous) options.index = Math.max(tree.indexOf(previous) + 1, tree.filter(node => node.pinned).length);
       if (params.url !== "about:newtab") options.url = params.url;
       if (parent) options.openerTabId = parent.tabId;
       const tab = await browser.tabs.create(options);
@@ -691,6 +732,10 @@ async function dispatch({v, method, params = {}} = {}) {
       return await duplicateTabs(params);
     case "tab.unload":
       return await unloadTabs(params);
+    case "tab.reload":
+      return await reloadTabs(params);
+    case "tab.mute":
+      return await muteTabs(params);
     case "tab.move": {
       const preferences = await browser.storage.local.get("followMovedTabs.v1");
       return await moveTabs(params, preferences["followMovedTabs.v1"] === true);

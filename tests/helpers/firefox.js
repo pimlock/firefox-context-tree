@@ -270,8 +270,15 @@ function createFirefox({contexts = {}, live = [], storage: seed = {}, clock = cr
           for (const other of windowTabs(item.windowId)) other.active = false;
           item.discarded = false;
         }
-        Object.assign(item, options);
+        const {muted, ...rest} = options;
+        Object.assign(item, rest, muted === undefined ? {} : {mutedInfo: {muted}});
         return clone(item);
+      },
+      reload: async id => {
+        const item = tabs.get(id);
+        if (!item) throw new Error(`Invalid tab ID: ${id}`);
+        item.discarded = false;
+        item.reloads = (item.reloads ?? 0) + 1;
       },
       move: async (id, {windowId, index}) => {
         failIf("tabsMove", id, windowId, index);

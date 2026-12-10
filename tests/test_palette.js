@@ -693,7 +693,10 @@ test("→ opens a tab's actions, Esc returns with the query, and actions target 
     "Copy as Markdown",
     "Add note",
     "Pin tab",
+    "Mute tab",
+    "Reload tab",
     "Duplicate tab",
+    "New tab below",
     "Unload tab",
     "Close branch",
     "Close tab",
@@ -817,6 +820,80 @@ test("palette commands use the sidebar selection in order, or the active tab alo
   await settle();
   assert.deepEqual(alone.sent("tab.close"), [{windowId: WINDOW, tabIds: ["h1"], includeFoldedBranches: true}]);
   assert.equal(alone.labels().includes("Select tabs in the sidebar"), false);
+});
+
+test("the new tab commands follow the existing ones and use the selection, or the active tab", async () => {
+  const selection = ["h2", "h1"].map(id => ({id, title: id, url: `https://example.com/${id}`}));
+  const listed = (await palette({scope: "commands", selection})).labels();
+  assert.deepEqual(listed.slice(0, 15), [
+    "New tab",
+    "Duplicate selected tabs",
+    "Pin selected tabs",
+    "Unpin selected tabs",
+    "Move selected tabs to…",
+    "Copy selected tabs URLs",
+    "Copy selected tabs as Markdown",
+    "Close selected tabs",
+    "Add note to the current tab",
+    "New tab below",
+    "Reload selected tabs",
+    "Mute selected tabs",
+    "Unmute selected tabs",
+    "Reopen closed tab",
+    "New context",
+  ]);
+
+  const sent = async (label, method, options = {}) => {
+    const h = await palette({scope: "commands", ...options});
+    h.type(label);
+    assert.equal(h.labels()[0], label);
+    h.key("Enter");
+    await settle();
+    assert.equal(h.state.closed, true, `${label} closes the palette`);
+    return h.sent(method);
+  };
+  const windowId = WINDOW;
+  const tabIds = ["h2", "h1"];
+  const newTab = {windowId, url: "about:newtab"};
+  assert.deepEqual(await sent("New tab below", "tab.open", {selection}), [{...newTab, afterId: "h1"}]);
+  assert.deepEqual(await sent("Reload selected tabs", "tab.reload", {selection}), [{windowId, tabIds}]);
+  assert.deepEqual(await sent("Mute selected tabs", "tab.mute", {selection}), [{windowId, tabIds, muted: true}]);
+  assert.deepEqual(await sent("Unmute selected tabs", "tab.mute", {selection}), [{windowId, tabIds, muted: false}]);
+  assert.deepEqual(await sent("New tab below", "tab.open"), [{...newTab, afterId: "h1"}]);
+  assert.deepEqual(await sent("Reload tab", "tab.reload"), [{windowId, tabIds: ["h1"]}]);
+  assert.deepEqual(await sent("Reopen closed tab", "tab.closed.restore"), [{windowId, latest: true}]);
+
+  const failing = await palette({
+    scope: "commands",
+    replies: {"tab.closed.restore": () => ({ok: false, error: "English", code: "noClosedTab", params: []})},
+  });
+  failing.type("Reopen closed tab");
+  failing.key("Enter");
+  await settle();
+  assert.equal(failing.state.closed, false);
+  assert.equal(failing.get("status").textContent, "No closed tab to reopen in this window.");
+});
+
+test("a tab's actions reload, mute, and open a new tab in that tab's window", async () => {
+  const tabs = defaultTabs();
+  tabs.find(tab => tab.tabId === "d1").muted = true;
+  const run = async (query, label) => {
+    const h = await palette({scope: "tabs", tabs, replies: {"tab.open": () => ({ok: true, result: {id: "new"}})}});
+    h.type(query);
+    h.key("ArrowRight");
+    h.type(label);
+    assert.equal(h.labels()[0], label);
+    h.key("Enter");
+    await settle();
+    return h;
+  };
+  const live = {windowId: 73, tabIds: ["d1"]};
+  assert.deepEqual((await run("docs index", "Reload tab")).sent("tab.reload"), [live]);
+  assert.deepEqual((await run("docs index", "Unmute tab")).sent("tab.mute"), [{...live, muted: false}]);
+  const elsewhere = await run("docs index", "New tab below");
+  assert.deepEqual(elsewhere.sent("tab.open"), [{windowId: 73, url: "about:newtab", afterId: "d1"}]);
+  assert.deepEqual(elsewhere.sent("tab.reveal"), [{windowId: 73, tabId: "new"}], "shows the window with the new tab");
+  assert.deepEqual((await run("child page", "New tab below")).sent("tab.reveal"), []);
 });
 
 test("rename checks names, renames any context, and names an unnamed window", async () => {

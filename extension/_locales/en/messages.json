@@ -204,6 +204,54 @@
       }
     }
   },
+  "sidebarReloadedTabs_one": {
+    "message": "Reloaded $COUNT$ tab.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "sidebarReloadedTabs_other": {
+    "message": "Reloaded $COUNT$ tabs.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "sidebarMutedTabs_one": {
+    "message": "Muted $COUNT$ tab.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "sidebarMutedTabs_other": {
+    "message": "Muted $COUNT$ tabs.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "sidebarUnmutedTabs_one": {
+    "message": "Unmuted $COUNT$ tab.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "sidebarUnmutedTabs_other": {
+    "message": "Unmuted $COUNT$ tabs.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
   "sidebarSkippedTabs_one": {
     "message": "$COUNT$ skipped.",
     "placeholders": {
@@ -352,6 +400,30 @@
   },
   "hideNote": {
     "message": "Hide note"
+  },
+  "menuNewTabBelow": {
+    "message": "New tab below"
+  },
+  "menuReloadTab": {
+    "message": "Reload tab"
+  },
+  "menuReloadSelected": {
+    "message": "Reload selected tabs"
+  },
+  "menuMuteTab": {
+    "message": "Mute tab"
+  },
+  "menuMuteSelected": {
+    "message": "Mute selected tabs"
+  },
+  "menuUnmuteTab": {
+    "message": "Unmute tab"
+  },
+  "menuUnmuteSelected": {
+    "message": "Unmute selected tabs"
+  },
+  "menuReopenClosedTab": {
+    "message": "Reopen closed tab"
   },
   "menuCloseTab": {
     "message": "Close tab"
@@ -576,6 +648,27 @@
   },
   "commandNewTabDetail": {
     "message": "Open a Firefox new tab in this window."
+  },
+  "commandNewTabBelowCurrentDetail": {
+    "message": "Open a new tab after the current tab, at the same level."
+  },
+  "commandNewTabBelowSelectedOneDetail": {
+    "message": "Open a new tab after the selected tab, at the same level."
+  },
+  "commandNewTabBelowSelectedDetail": {
+    "message": "Open a new tab after the last selected tab, at the same level."
+  },
+  "commandReloadDetail": {
+    "message": "Load again. Unloaded tabs load too."
+  },
+  "commandMuteDetail": {
+    "message": "Turn sound off."
+  },
+  "commandUnmuteDetail": {
+    "message": "Turn sound back on."
+  },
+  "commandReopenClosedTabDetail": {
+    "message": "Restore the last tab closed in this window, with its history."
   },
   "commandDuplicateCurrentDetail": {
     "message": "Make a copy of the current tab."
@@ -1040,6 +1133,9 @@
   "analyticsActionTabMove": {
     "message": "Move tabs"
   },
+  "analyticsActionTabMute": {
+    "message": "Mute or unmute tabs"
+  },
   "analyticsActionTabNoteSet": {
     "message": "Edit tab note"
   },
@@ -1051,6 +1147,9 @@
   },
   "analyticsActionTabPlace": {
     "message": "Reorder or reparent tab"
+  },
+  "analyticsActionTabReload": {
+    "message": "Reload tabs"
   },
   "analyticsActionTabReparent": {
     "message": "Change tab parent"
@@ -1694,6 +1793,12 @@
   "error_foldedBoolean": {
     "message": "Expected a boolean folded value."
   },
+  "error_mutedBoolean": {
+    "message": "Expected a boolean muted value."
+  },
+  "error_noClosedTab": {
+    "message": "No closed tab to reopen in this window."
+  },
   "error_noClosedBranch": {
     "message": "No closed branch to restore."
   },
@@ -2153,6 +2258,9 @@
         "content": "$1"
       }
     }
+  },
+  "paletteNewTabBelowDetail": {
+    "message": "Open a new tab after this one, at the same level."
   },
   "paletteDuplicateDetail": {
     "message": "Keep its history, label, and note."

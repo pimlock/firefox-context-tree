@@ -138,6 +138,16 @@ async function unloadTabs(tabs) {
     .join(" ");
 }
 
+async function reloadTabs(tabs) {
+  const {reloaded} = await call("tab.reload", {tabIds: tabs.map(tab => tab.id)});
+  $("status").textContent = tp("sidebarReloadedTabs", reloaded);
+}
+
+async function muteTabs(tabs, muted) {
+  const {changed} = await call("tab.mute", {tabIds: tabs.map(tab => tab.id), muted});
+  $("status").textContent = muted ? tp("sidebarMutedTabs", changed) : tp("sidebarUnmutedTabs", changed);
+}
+
 function showMoveDialog(tabs, includeDescendants = false) {
   if (!tabs.length) return;
   requestedMove = tabs.map(tab => tab.id);
@@ -314,53 +324,56 @@ function openTabMenu(event, tab, anchor, restoreFocus = () => focusRow(tab.id)) 
   const tabs = selection.has(tab.id) ? orderedTabs.filter(item => selection.has(item.id)) : [tab];
   const multiple = tabs.length > 1;
   const isBranch = orderedTabs.some(item => item.parentId === tab.id);
-  const items = sidebarTabMenuActions(
-    {tab, tabs, multiple, isBranch},
+  const sections = sidebarTabMenuSections(
     {
+      tab,
+      tabs,
+      multiple,
+      isBranch,
+      noteShown: rowCache.get(tab.id)?.preview?.hidden === false,
+      selected: selection.has(tab.id),
+    },
+    {
+      newTabBelow: target => call("tab.open", {url: "about:newtab", afterId: target.id}),
+      reload: target => reloadTabs(target),
+      mute: (target, muted) => muteTabs(target, muted),
+      pin: (target, pinned) => call("tab.pin", {tabId: target.id, pinned}),
+      unload: target => unloadTabs(target),
+      duplicate: target => call("tab.duplicate", {tabIds: target.map(item => item.id)}),
+      note: target => editNote(target),
+      toggleNote: target => toggleNote(target),
+      move: (target, includeDescendants) => showMoveDialog(target, includeDescendants),
+      copy: (target, markdown) => copyTabs(target, markdown),
+      toggleSelected: target => {
+        setSelectionMode(true);
+        toggleTab(target.id);
+      },
       close: target => closeTabs(target),
       closeBranch: target => closeTabs([target], true),
-      duplicate: target => call("tab.duplicate", {tabIds: target.map(item => item.id)}),
-      pin: (target, pinned) => call("tab.pin", {tabId: target.id, pinned}),
-      note: target => editNote(target),
-      unload: target => unloadTabs(target),
-      copy: (target, markdown) => copyTabs(target, markdown),
-      move: (target, includeDescendants) => showMoveDialog(target, includeDescendants),
+      reopenClosedTab: () => call("tab.closed.restore", {latest: true}),
     },
   );
-  const actions = [];
-  for (const item of items) {
-    actions.push([item.label, item.run, item.enabled]);
-    if (item.id === "note" && tab.note && !multiple) {
-      const shown = rowCache.get(tab.id)?.preview?.hidden === false;
-      actions.push([shown ? t("hideNote") : t("showNote"), () => toggleNote(tab), true]);
-    } else if (item.id === "move" && !multiple && isBranch) {
-      actions.push([t("menuMoveBranch"), () => showMoveDialog([tab], true), true]);
-    }
-  }
-  actions.push([
-    selection.has(tab.id) ? t("menuDeselectTab") : t("menuSelectTab"),
-    () => {
-      setSelectionMode(true);
-      toggleTab(tab.id);
-    },
-    true,
-  ]);
   menu.replaceChildren(
-    ...actions.map(([label, run, enabled]) => {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.setAttribute("role", "menuitem");
-      button.textContent = label;
-      button.disabled = !enabled;
-      button.onclick = () => {
-        closeTabMenu(true);
-        return action(run);
-      };
-      return button;
-    }),
+    ...sections.flatMap((items, index) => [
+      ...(index ? [document.createElement("hr")] : []),
+      ...items.map(({label, run, enabled}) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.setAttribute("role", "menuitem");
+        button.textContent = label;
+        button.disabled = !enabled;
+        button.onclick = () => {
+          closeTabMenu(true);
+          return action(run);
+        };
+        return button;
+      }),
+    ]),
   );
   menu.hidden = false;
   menu.style.maxHeight = "";
+  // Firefox leaves no room for the scrollbar of overflow: auto, which would cut off the longest label.
+  menu.style.overflowY = menu.scrollHeight > window.innerHeight - 6 ? "scroll" : "";
   const rect = anchor.getBoundingClientRect();
   // The ContextMenu key and Shift+F10 report no pointer position; anchor the menu below the row.
   const fromKeyboard = !(event.clientX || event.clientY);
@@ -731,6 +744,9 @@ function refreshTree(tabs) {
   }
   if (tabs.some((tab, index) => tab.active !== lastTree[index].active)) updateActiveRows(tabs);
   lastTree = tabs;
+  // The tab menu also reads fields that no row shows, such as active and muted.
+  tabsById = new Map(tabs.map(tab => [tab.id, tab]));
+  orderedTabs = orderedTabs.map(tab => tabsById.get(tab.id));
   selectionChanged();
 }
 
@@ -1222,9 +1238,9 @@ browser.windows.getCurrent().then(win => {
   windowId = win.id;
   $("new-tab").disabled = false;
   scheduleRender();
-  // Only properties the tree displays. Loading status, audio, and attention changes are ignored.
+  // Only properties the tree or its menu displays. Loading status, audible, and attention changes are ignored.
   // Firefox rejects unknown property names, so keep this list to tabs.UpdatePropertyName values.
-  const filter = {windowId, properties: ["title", "url", "favIconUrl", "pinned", "discarded", "hidden"]};
+  const filter = {windowId, properties: ["title", "url", "favIconUrl", "pinned", "discarded", "hidden", "mutedInfo"]};
   try {
     browser.tabs.onUpdated.addListener(scheduleRender, filter);
   } catch (error) {

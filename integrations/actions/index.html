@@ -114,12 +114,12 @@
 </table>
 <ul>
 <li><strong>Context references</strong> accept exact context names or stable context IDs.</li>
-<li><strong>Tab references</strong> require stable Context Tree node IDs (not native Firefox tab IDs).</li>
+<li><strong>Tab references</strong> require stable Context Tree node IDs (not native Firefox tab IDs), as returned by <code dir="auto">bridge.py review</code>. Reading the IDs of tabs in saved contexts needs <a href="../cli-and-read-only/#managing-scope-and-revoking-access"><strong>Allow reading saved contexts</strong></a>.</li>
 <li><code dir="auto">parentId: null</code> makes a tab a top-level root.</li>
 <li><code dir="auto">note</code> replaces the full note; <code dir="auto">""</code> clears it.</li>
 <li><code dir="auto">includeDescendants</code> defaults to <code dir="auto">false</code>. Moving all tabs preserves parent links. Closing a parent preserves unselected children and attaches them to the nearest surviving ancestor.</li>
 <li>Limits: one outstanding pending request at a time, and at most <strong>100 operations</strong> per batch.</li>
-<li>Changes between parked contexts update their saved trees directly. Moves involving an open context may temporarily open and re-park a saved context. Empty source contexts remain saved with no tabs and their windows close.</li>
+<li>Changes within or between parked contexts update their saved trees directly and leave them parked. Moves involving an open context may temporarily open and re-park a saved context. Empty source contexts remain saved with no tabs and their windows close.</li>
 </ul>
 <div class="sl-heading-wrapper level-h2"><h2 id="expiry-snapshots-and-receipts">Expiry, snapshots, and receipts</h2><a class="sl-anchor-link" href="#expiry-snapshots-and-receipts"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Expiry, snapshots, and receipts”</span></a></div>
 <ul>

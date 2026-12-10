@@ -2,19 +2,26 @@ import { markdownToMdast, mdxToMdast } from 'satteri';
 
 const ASIDE_TITLES = { note: 'Note', tip: 'Tip', caution: 'Caution', danger: 'Danger' };
 
+/** Escapes plain text, such as a page title, so that it reads the same in Markdown. */
+export const escapeText = text =>
+  text.trim().replace(/\s+/g, ' ').replace(/[\\`*[\]<~]|(?<![A-Za-z0-9])_|_(?![A-Za-z0-9])|&(?=#?\w+;)/g, '\\$&');
+
 const prefixLines = (text, prefix) => text.replace(/^.*$/gm, line => (prefix + line).trimEnd());
 const aside = (title, content) => prefixLines(`**${title}**\n\n${content}`, '> ');
 
+// Starlight renders the titles of asides and tabs as plain text, and those of cards as HTML.
 const COMPONENTS = {
-  Aside: ({ type = 'note', title = ASIDE_TITLES[type], content }) => aside(title, content),
+  Aside: ({ type = 'note', title = ASIDE_TITLES[type], content }) => aside(escapeText(title), content),
   Card: ({ title, content }) => `- **${title}**\n\n${prefixLines(content, '  ')}`,
   CardGrid: ({ content }) => content,
   // The demo animates what the landing page already says in text.
   HeroDemo: () => '',
   LinkCard: ({ title, description, href }) => `- [${title}](${href})${description ? `: ${description}` : ''}`,
   Steps: ({ content }) => content,
-  TabItem: ({ label, content }) => `**${label}**\n\n${content}`,
+  TabItem: ({ label, content }) => `**${escapeText(label)}**\n\n${content}`,
   Tabs: ({ content }) => content,
+  br: () => '<br/>',
+  kbd: ({ content }) => `<kbd>${content}</kbd>`,
   p: ({ content }) => content,
 };
 
@@ -22,7 +29,8 @@ const COMPONENTS = {
  * Converts the body of a docs page to plain Markdown. Ordinary Markdown is copied from the source as written.
  * Only MDX syntax, asides, images and links change. MDX without a conversion throws, so content is never lost.
  */
-export function toMarkdown(source, { resolveLink, mdx = true }) {
+export function toMarkdown(body, { resolveLink, mdx = true }) {
+  const source = body.replaceAll('\r\n', '\n');
   const parse = mdx ? mdxToMdast : markdownToMdast;
   const startOf = node => node.position.start.offset;
   const endOf = node => node.position.end.offset;
@@ -54,8 +62,9 @@ export function toMarkdown(source, { resolveLink, mdx = true }) {
     const component = Object.hasOwn(COMPONENTS, node.name ?? '') && COMPONENTS[node.name];
     if (!component) fail(`<${node.name ?? ''}>`);
     const props = { content: content(node.children) };
-    for (const { name, value } of node.attributes) {
-      if (value !== null && typeof value !== 'string') fail(`the ${name ?? 'spread'} attribute of <${node.name}>`);
+    for (const { type, name, value } of node.attributes) {
+      if (type !== 'mdxJsxAttribute') fail(`{${value}} in <${node.name}>`);
+      if (value !== null && typeof value !== 'string') fail(`the ${name} attribute of <${node.name}>`);
       props[name] = name === 'href' ? resolveLink(value) : value;
     }
     return component(props);
@@ -75,7 +84,9 @@ export function toMarkdown(source, { resolveLink, mdx = true }) {
         return '';
       case 'mdxFlowExpression':
       case 'mdxTextExpression':
-        return /^\s*\/\*[^]*\*\/\s*$/.test(node.value) ? '' : fail(`{${node.value}}`);
+        if (/^\s*\/\*[^]*\*\/\s*$/.test(node.value)) return '';
+        if (/^(['"]) +\1$/.test(node.value)) return node.type === 'mdxTextExpression' ? ' ' : '';
+        return fail(`{${node.value}}`);
       case 'mdxJsxFlowElement':
       case 'mdxJsxTextElement':
         return convertComponent(node);

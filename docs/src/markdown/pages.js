@@ -1,5 +1,5 @@
 import { getCollection } from 'astro:content';
-import { toMarkdown } from './convert.js';
+import { escapeText, toMarkdown } from './convert.js';
 
 const root = new URL(`${import.meta.env.BASE_URL.replace(/\/$/, '')}/`, import.meta.env.SITE);
 
@@ -22,11 +22,12 @@ export async function pageMarkdown({ id, body = '', data, filePath }) {
   }
 
   const { title, description, hero } = data;
-  const actions = hero?.actions.map(({ text, link }) => `- [${text}](${resolveLink(link)})`).join('\n');
+  const actions = hero?.actions.map(({ text, link }) => `- [${escapeText(text)}](${resolveLink(link)})`).join('\n');
   try {
     const parts = [
-      `# ${title}`,
-      description && `> ${description}`,
+      `# ${escapeText(title)}`,
+      description && `> ${escapeText(description)}`,
+      // Starlight renders these two as HTML, which is also valid in Markdown.
       hero?.title && `**${hero.title}**`,
       hero?.tagline,
       actions,

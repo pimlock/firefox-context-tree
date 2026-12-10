@@ -33,5 +33,5 @@ The Alfred workflow in `alfred/` searches approved contexts and switches to thei
 
 - On a tab result, **Return** switches to it in Firefox. If the tab has since closed, **Return** opens its sanitized URL in a new tab (read-only URLs omit query strings and fragments).
 - **Cmd+Return** copies the URL.
-- Saved (closed) contexts, unnamed windows, and non-web tabs do not appear.
+- Saved (closed) contexts do not appear, even if the pairing allows reading them. Workflows built before that option existed do list them, so rerun `scripts/alfred.sh --open` after you enable it. Unnamed windows and non-web tabs do not appear either.
 - Opening or switching whole contexts is not supported in Alfred; use the Firefox sidebar or command palette instead.

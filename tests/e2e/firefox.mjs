@@ -1,6 +1,6 @@
-import {cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync} from "node:fs";
+import {cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from "node:fs";
 import {randomUUID} from "node:crypto";
-import {execFileSync} from "node:child_process";
+import {execFile, execFileSync} from "node:child_process";
 import {createServer} from "node:http";
 import {tmpdir} from "node:os";
 import {dirname, join, resolve} from "node:path";
@@ -77,6 +77,35 @@ async function startPageServer() {
     `http://127.0.0.1:${port}/${path}?title=${encodeURIComponent(title)}`};
 }
 
+/**
+ * Registers this checkout's bridge.py in a temporary home with its own socket directory. The extension
+ * connects to the native host at startup, so without this every run would start the host installed for
+ * the user, on the user's socket. CFFIXED_USER_HOME is what macOS Firefox uses to find the registration.
+ */
+function isolatedNativeHost() {
+  const root = mkdtempSync(join(tmpdir(), "ct-host-"));
+  const env = {CFFIXED_USER_HOME: join(root, "home"), CONTEXT_TREE_SOCKET: join(root, "api.sock")};
+  const bridge = join(REPO_ROOT, "bridge/bridge.py");
+  const python = execFileSync("uv", ["python", "find", ">=3.10"], {cwd: REPO_ROOT, encoding: "utf8"}).trim();
+  const launcher = join(root, "launch");
+  writeFileSync(launcher, `#!/bin/sh\nexec '${python}' '${bridge}' host\n`, {mode: 0o700});
+  const manifests = join(env.CFFIXED_USER_HOME, "Library/Application Support/Mozilla/NativeMessagingHosts");
+  mkdirSync(manifests, {recursive: true});
+  // If Firefox has to create Downloads, macOS adds a deny-delete ACL and the cleanup fails.
+  mkdirSync(join(env.CFFIXED_USER_HOME, "Downloads"));
+  writeFileSync(join(manifests, "context_tree.json"), JSON.stringify({name: "context_tree",
+    description: "Context Tree e2e host", path: launcher, type: "stdio", allowed_extensions: [EXTENSION_ID]}));
+  return {
+    root, env,
+    run: args => new Promise(done => {
+      execFile(python, [bridge, ...args], {env: {...process.env, ...env}}, (error, stdout, stderr) =>
+        done({status: error ? error.code : 0, stdout, stderr}));
+    }),
+    // The host can still be exiting when Firefox closes.
+    remove: () => rmSync(root, {recursive: true, force: true, maxRetries: 10, retryDelay: 100}),
+  };
+}
+
 function extraPrefsFromEnv() {
   if (!process.env.CT_EXTRA_PREFS) return {};
   try {
@@ -89,13 +118,14 @@ function extraPrefsFromEnv() {
 export async function launch({headless = true, outDir, viewport = {width: 1200, height: 800}, prefs = {}, locale} = {}) {
   const uuid = randomUUID();
   const executablePath = findFirefox();
+  const host = isolatedNativeHost();
   const browser = await puppeteer.launch({
     browser: "firefox",
     executablePath,
     headless,
     defaultViewport: viewport,
     // Allows BiDi to navigate tabs to moz-extension:// pages.
-    env: {...process.env, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1"},
+    env: {...process.env, ...host.env, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1"},
     extraPrefsFirefox: {
       "extensions.webextensions.uuids": JSON.stringify({[EXTENSION_ID]: uuid}),
       "browser.shell.checkDefaultBrowser": false,
@@ -131,6 +161,12 @@ export async function launch({headless = true, outDir, viewport = {width: 1200, 
 
     /** URL of a local http page titled `title`. Unlike data: URLs, these tabs can be parked and reopened. */
     pageUrl: pages.pageUrl,
+
+    /** Private directory of this run's socket and credentials, for plan files. */
+    bridgeDir: host.root,
+
+    /** Runs this checkout's bridge.py CLI against this Firefox: `{status, stdout, stderr}`. */
+    bridge: (...args) => host.run(args),
 
     /** Opens a web page in a new tab of the current window. */
     async openTab(url) {
@@ -245,6 +281,7 @@ export async function launch({headless = true, outDir, viewport = {width: 1200, 
     async close() {
       await browser.close().catch(() => {});
       pages.server.close();
+      host.remove();
       if (extensionDir !== EXTENSION_DIR) rmSync(extensionDir, {recursive: true, force: true});
     },
   };

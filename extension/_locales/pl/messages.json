@@ -840,6 +840,12 @@
   "commandApproveActionDetail": {
     "message": "Przejrzyj i zatwierdź oczekujące jednorazowe działanie."
   },
+  "commandReadOnlyAccess": {
+    "message": "Zarządzaj dostępem tylko do odczytu"
+  },
+  "commandReadOnlyAccessDetail": {
+    "message": "Wybierz, które konteksty, zapisane konteksty i notatki może odczytywać lokalny klient."
+  },
   "commandActionEventLog": {
     "message": "Dziennik działań"
   },
@@ -1473,7 +1479,7 @@
     "message": "Przywrócono domyślne. Zapisz, aby je zastosować."
   },
   "reviewDescription": {
-    "message": "Pozwól połączonemu narzędziu CLI przeglądać otwarte karty internetowe w wybranych kontekstach."
+    "message": "Pozwól połączonemu narzędziu CLI przeglądać karty internetowe w wybranych kontekstach."
   },
   "reviewShared": {
     "message": "Udostępniane klientowi"
@@ -1491,7 +1497,7 @@
     "message": "Które karty i adresy są uwzględniane?"
   },
   "reviewIncludedTabs": {
-    "message": "Uwzględniane są tylko otwarte karty internetowe w zatwierdzonych nazwanych kontekstach. Zapisane konteksty i okna prywatne są wykluczone."
+    "message": "Uwzględniane są otwarte karty internetowe w zatwierdzonych nazwanych kontekstach. Zapisane konteksty są uwzględniane tylko wtedy, gdy zezwolisz na ich odczyt. Okna prywatne są zawsze wykluczone."
   },
   "reviewIncludedAddresses": {
     "message": "Adresy stron nie zawierają parametrów zapytania, fragmentów ani osadzonych danych logowania. Dostęp tylko do odczytu nie może zmieniać kart, ale może przenieść uwzględnioną kartę na wierzch."
@@ -1509,10 +1515,16 @@
     "message": "Zezwól na wszystkie konteksty"
   },
   "reviewAllContextsDescription": {
-    "message": "Uwzględnia obecne i przyszłe nazwane konteksty. Odczytać można tylko ich otwarte karty internetowe."
+    "message": "Uwzględnia obecne i przyszłe nazwane konteksty. Zapisane konteksty nadal wymagają uprawnienia poniżej."
   },
   "reviewContextsLegend": {
     "message": "Konteksty, które ten klient może odczytać"
+  },
+  "reviewSavedContexts": {
+    "message": "Zezwól na odczyt zapisanych kontekstów"
+  },
+  "reviewSavedContextsDescription": {
+    "message": "Udostępnia także karty internetowe wybranych powyżej kontekstów, gdy są zapisane i zamknięte. Odczyt zapisanego kontekstu nie otwiera go."
   },
   "reviewOptional": {
     "message": "Informacje opcjonalne"
@@ -1555,6 +1567,12 @@
   },
   "reviewStateSelected": {
     "message": "Połączony klient może odczytywać wybrane konteksty."
+  },
+  "reviewStateSaved": {
+    "message": "Obejmuje to zapisane konteksty, które są zamknięte."
+  },
+  "reviewStateOpenOnly": {
+    "message": "Odczytać można tylko otwarte konteksty."
   },
   "reviewStateNone": {
     "message": "Żaden klient nie ma dostępu. Rozpocznij parowanie w CLI, aby przyznać dostęp."
@@ -2135,6 +2153,9 @@
   "error_invalidNotePermission": {
     "message": "Nieprawidłowe uprawnienie do notatek."
   },
+  "error_invalidSavedPermission": {
+    "message": "Nieprawidłowe uprawnienie do zapisanych kontekstów."
+  },
   "error_chooseContext": {
     "message": "Wybierz co najmniej jeden zapisany kontekst."
   },
@@ -2142,7 +2163,7 @@
     "message": "Dostęp tylko do odczytu nie jest zatwierdzony. Sparuj i zatwierdź klienta w ustawieniach Firefoksa."
   },
   "error_reviewTooLarge": {
-    "message": "Wynik odczytu jest za duży. Wybierz mniej kontekstów lub wyłącz dostęp do notatek."
+    "message": "Wynik odczytu jest za duży. Wybierz mniej kontekstów albo wyłącz dostęp do zapisanych kontekstów lub notatek."
   },
   "error_reviewProtocol": {
     "message": "To gniazdo wymaga sparowanego protokołu odczytu."

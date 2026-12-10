@@ -667,6 +667,12 @@
   "commandApproveActionDetail": {
     "message": "Review and approve a pending one-time action."
   },
+  "commandReadOnlyAccess": {
+    "message": "Manage read-only access"
+  },
+  "commandReadOnlyAccessDetail": {
+    "message": "Choose which contexts, saved contexts, and notes a local client can read."
+  },
   "commandActionEventLog": {
     "message": "Action event log"
   },
@@ -1158,7 +1164,7 @@
     "message": "Defaults restored. Save to apply them."
   },
   "reviewDescription": {
-    "message": "Let a connected CLI tool inspect the open web tabs in contexts you choose."
+    "message": "Let a connected CLI tool inspect the web tabs in contexts you choose."
   },
   "reviewShared": {
     "message": "Shared with the client"
@@ -1176,7 +1182,7 @@
     "message": "Which tabs and addresses are included?"
   },
   "reviewIncludedTabs": {
-    "message": "Only open web tabs in approved named contexts are included. Saved contexts and private windows are excluded."
+    "message": "Open web tabs in approved named contexts are included. Saved contexts are included only if you allow reading them. Private windows are always excluded."
   },
   "reviewIncludedAddresses": {
     "message": "Web addresses exclude query strings, fragments, and embedded credentials. Read-only access cannot change tabs, but it can bring an included tab to the front."
@@ -1194,10 +1200,16 @@
     "message": "Allow all contexts"
   },
   "reviewAllContextsDescription": {
-    "message": "Include current and future named contexts. Only their open web tabs can be read."
+    "message": "Include current and future named contexts. Saved contexts still need the permission below."
   },
   "reviewContextsLegend": {
     "message": "Contexts this client can read"
+  },
+  "reviewSavedContexts": {
+    "message": "Allow reading saved contexts"
+  },
+  "reviewSavedContextsDescription": {
+    "message": "Also share the web tabs of the contexts chosen above while they are saved and closed. Reading a saved context does not open it."
   },
   "reviewOptional": {
     "message": "Optional information"
@@ -1240,6 +1252,12 @@
   },
   "reviewStateSelected": {
     "message": "The connected client can read the selected contexts."
+  },
+  "reviewStateSaved": {
+    "message": "This includes saved contexts that are closed."
+  },
+  "reviewStateOpenOnly": {
+    "message": "Only open contexts can be read."
   },
   "reviewStateNone": {
     "message": "No client has access. Start pairing with the CLI to grant access."
@@ -1748,6 +1766,9 @@
   "error_invalidNotePermission": {
     "message": "Invalid note permission."
   },
+  "error_invalidSavedPermission": {
+    "message": "Invalid saved context permission."
+  },
   "error_chooseContext": {
     "message": "Choose at least one saved context."
   },
@@ -1755,7 +1776,7 @@
     "message": "Read-only access is not approved. Pair and approve a client in Firefox settings."
   },
   "error_reviewTooLarge": {
-    "message": "The read-only result is too large. Select fewer contexts or turn off note access."
+    "message": "The read-only result is too large. Select fewer contexts, or turn off access to saved contexts or notes."
   },
   "error_reviewProtocol": {
     "message": "This socket requires the paired review protocol."

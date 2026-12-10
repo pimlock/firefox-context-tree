@@ -5,6 +5,7 @@ const reviewStatus = document.getElementById("review-status");
 const reviewContexts = document.getElementById("review-contexts");
 const reviewApprove = document.getElementById("review-approve");
 const reviewNotes = document.getElementById("review-notes");
+const reviewSavedContexts = document.getElementById("review-saved");
 const reviewAllContexts = document.getElementById("review-all-contexts");
 const reviewContextSelection = document.getElementById("review-context-selection");
 let pairing;
@@ -26,7 +27,8 @@ async function renderReviewAccess() {
   const state = document.getElementById("review-state");
   const fingerprint = document.getElementById("review-fingerprint");
   state.textContent = pending ? t("reviewStatePairing")
-    : grant ? grant.allContexts ? t("reviewStateAll") : t("reviewStateSelected")
+    : grant ? `${grant.allContexts ? t("reviewStateAll") : t("reviewStateSelected")} ${
+      grant.includeSaved ? t("reviewStateSaved") : t("reviewStateOpenOnly")}`
     : t("reviewStateNone");
   fingerprint.hidden = !pending;
   fingerprint.textContent = pending ? t("reviewFingerprint", pending.code) : "";
@@ -48,6 +50,7 @@ async function renderReviewAccess() {
     return label;
   }));
   reviewNotes.checked = grant?.includeNotes === true;
+  reviewSavedContexts.checked = grant?.includeSaved === true;
   reviewAllContexts.checked = grant?.allContexts ?? false;
   reviewContextSelection.hidden = reviewAllContexts.checked;
   clearTimeout(expiry);
@@ -61,6 +64,7 @@ function refreshReviewAccess() {
 async function changeReviewAccess(action, params, message) {
   if (updatingReview) return;
   updatingReview = true;
+  const hadFocus = document.activeElement === reviewApprove;
   reviewApprove.disabled = true;
   reviewStatus.textContent = "";
   try {
@@ -72,6 +76,7 @@ async function changeReviewAccess(action, params, message) {
   } finally {
     updatingReview = false;
     reviewApprove.disabled = false;
+    if (hadFocus && document.activeElement === document.body) reviewApprove.focus();
   }
 }
 
@@ -79,7 +84,8 @@ reviewForm.onsubmit = event => {
   event.preventDefault();
   const contextIds = [...reviewContexts.querySelectorAll("input:checked")].map(input => input.value);
   changeReviewAccess(pairing ? "approve" : "update",
-    {contextIds, allContexts: reviewAllContexts.checked, digest: pairing?.digest, includeNotes: reviewNotes.checked, includeTags: false}, t("reviewSaved"));
+    {contextIds, allContexts: reviewAllContexts.checked, digest: pairing?.digest, includeNotes: reviewNotes.checked,
+      includeSaved: reviewSavedContexts.checked, includeTags: false}, t("reviewSaved"));
 };
 reviewAllContexts.onchange = () => { reviewContextSelection.hidden = reviewAllContexts.checked; };
 document.getElementById("review-select-all").onclick = () => {

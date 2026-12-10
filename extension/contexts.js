@@ -1305,10 +1305,6 @@ search.onkeydown = event => {
       event.preventDefault();
       item.close();
     }
-  } else if (event.altKey && !mod && event.code === "KeyD" && step?.type === "move") {
-    event.preventDefault();
-    step.descendants = !step.descendants;
-    renderPreview();
   } else if (event.key === "Escape") {
     if (step) {
       event.preventDefault();
@@ -1334,6 +1330,14 @@ window.addEventListener("focus", () => {
   else search.focus();
 });
 window.addEventListener("keydown", event => {
+  if (step?.type === "move" && !event.isComposing && event.altKey && !event.ctrlKey && !event.metaKey && event.code === "KeyD") {
+    event.preventDefault();
+    if (event.repeat) return;
+    step.descendants = !step.descendants;
+    renderPreview();
+    search.focus();
+    return;
+  }
   if (!showsTabSources()) return;
   const shortcut = SearchShortcuts.fromEvent(event);
   if (!shortcut) return;

@@ -187,6 +187,14 @@ test("Alt+D toggles Include descendants, Move branch pre-checks it, and Esc clos
   assert.deepEqual(calls, []);
 });
 
+test("holding Alt+D toggles Include descendants once and types nothing", () => {
+  const {run, get, key} = sidebar();
+  run('showMoveDialog([{id: "t1"}])');
+  key("∂", {code: "KeyD", altKey: true});
+  assert.equal(key("∂", {code: "KeyD", altKey: true, repeat: true}).defaultPrevented, true);
+  assert.equal(get("move-children").checked, true);
+});
+
 test("reopening resets the filter, and clicking a destination highlights it for the Move button", async () => {
   const {run, get, search, type, options, highlighted, calls} = sidebar();
   run('showMoveDialog([{id: "t1"}])');

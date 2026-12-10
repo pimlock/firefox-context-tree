@@ -4,6 +4,9 @@ import {createServer} from "node:http";
 const LONG_NAME = "Long running research notes about distributed systems and consensus protocols";
 const DESTINATIONS = ["Project Alpha", "Trip planning", "Alpha research", LONG_NAME,
   ...["Budget", "Garden", "Hiring", "Kitchen remodel", "Music", "Taxes"].map(name => `Errands ${name}`)];
+// A short name, then the longest allowed (80 characters) with and without spaces.
+const LONGEST_NAME = "Quarterly planning and research notes for the autumn release 2026 second draft x";
+const NEW_NAMES = ["Fresh", LONGEST_NAME, LONGEST_NAME.replaceAll(" ", "_")];
 
 function pageServer() {
   const server = createServer((request, response) => {
@@ -22,7 +25,7 @@ export default async function sidebarMoveSearch(ctx) {
     await ctx.openTab(`${origin}/Alpha%20page`);
     await ctx.openTab(`${origin}/Beta%20page`);
 
-    const sidebar = await ctx.openExtensionPage("sidebar.html", {width: 360, height: 700});
+    let sidebar = await ctx.openExtensionPage("sidebar.html", {width: 360, height: 700});
     await sidebar.waitForSelector("#tree [role=treeitem]");
     for (const name of DESTINATIONS) {
       await ctx.call(sidebar, "context.import", {name, tabs: [{id: "1", parentId: null, title: `${name} home`,
@@ -37,6 +40,31 @@ export default async function sidebarMoveSearch(ctx) {
     const dialogOpen = () => sidebar.$eval("#move-dialog", dialog => dialog.open);
     const descendants = () => sidebar.$eval("#move-children", box => box.checked);
     const count = async name => (await ctx.call(sidebar, "context.list")).find(context => context.name === name)?.tabs;
+
+    const newContext = name => `New context “${name}”`;
+    async function search(text) {
+      await sidebar.click("#move-search", {count: 3});
+      await sidebar.keyboard.type(text);
+      await ctx.settle(100);
+    }
+    // Compares where the last row's text is painted with the boxes that clip it.
+    const newContextRow = name => sidebar.$eval("#move-context [role=option]:last-child", (option, text) => {
+      const label = option.querySelector(".move-name");
+      const meta = option.querySelector(".move-meta");
+      const inside = (inner, outer) => inner.left >= outer.left - 1 && inner.right <= outer.right + 1
+        && inner.top >= outer.top - 1 && inner.bottom <= outer.bottom + 1;
+      const visible = (node, start, end) => {
+        const range = document.createRange();
+        range.setStart(node.firstChild, start);
+        range.setEnd(node.firstChild, end);
+        const rects = [...range.getClientRects()];
+        return rects.length > 0 && rects.every(rect => rect.width > 0
+          && [node, option, option.parentElement].every(box => inside(rect, box.getBoundingClientRect())));
+      };
+      const start = label.textContent.indexOf(text);
+      return {label: label.textContent, nameVisible: start >= 0 && visible(label, start, start + text.length),
+        detailVisible: visible(meta, 0, meta.textContent.length)};
+    }, name);
 
     async function openMoveFromMenu(title) {
       // Synthetic Shift+F10 fires no native contextmenu event, so open the row's menu by right-click.
@@ -86,7 +114,7 @@ export default async function sidebarMoveSearch(ctx) {
     // AC2: typing filters with the palette's rules (any order, prefix matches first).
     await sidebar.keyboard.type("alpha");
     await ctx.settle(100);
-    assert.deepEqual(await options(), ["Alpha research", "Project Alpha"]);
+    assert.deepEqual(await options(), ["Alpha research", "Project Alpha", newContext("alpha")]);
     assert.equal(await highlighted(), "Alpha research");
     await sidebar.keyboard.press("ArrowDown");
     assert.equal(await highlighted(), "Project Alpha");
@@ -104,10 +132,21 @@ export default async function sidebarMoveSearch(ctx) {
     await sidebar.keyboard.up("Alt");
     assert.equal(await descendants(), false);
 
-    // AC3: no match shows the empty state and disables Move.
-    await sidebar.click("#move-search", {count: 3});
-    await sidebar.keyboard.type("zzz");
-    await ctx.settle(100);
+    // A name no context uses is offered as a new context.
+    await search("zzz");
+    assert.deepEqual(await options(), [newContext("zzz")]);
+    assert.equal(await highlighted(), newContext("zzz"));
+    assert.equal(await sidebar.$eval("#move-empty", node => node.hidden), true);
+    assert.equal(await sidebar.$eval("#move-submit", button => button.disabled), false);
+
+    // An existing name, in any case, and blank text are not.
+    await search("project ALPHA");
+    assert.deepEqual(await options(), ["Project Alpha"]);
+    await search("   ");
+    assert.deepEqual(await options(), DESTINATIONS);
+
+    // AC3: no match, with text too long for a new name, shows the empty state and disables Move.
+    await search("z".repeat(81));
     assert.deepEqual(await options(), []);
     assert.equal(await sidebar.$eval("#move-empty", node => !node.hidden && node.offsetHeight > 0), true);
     assert.match(await ctx.text(sidebar, "#move-empty"), /No destinations match/);
@@ -117,9 +156,8 @@ export default async function sidebarMoveSearch(ctx) {
     await ctx.shot(sidebar, "move-dialog-no-match");
 
     // AC4: a long name is truncated with an ellipsis and its full name is in the tooltip.
-    await sidebar.click("#move-search", {count: 3});
-    await sidebar.keyboard.type("consensus");
-    await ctx.settle(100);
+    await search("consensus");
+    assert.deepEqual(await options(), [LONG_NAME, newContext("consensus")]);
     const long = await sidebar.$eval("#move-context [role=option]", option => {
       const name = option.querySelector(".move-name");
       const style = getComputedStyle(name);
@@ -157,7 +195,8 @@ export default async function sidebarMoveSearch(ctx) {
     assert.equal(await sidebar.$eval("#move-search", input => input.value), "");
     await sidebar.keyboard.type("proj alp");
     await ctx.settle(100);
-    assert.deepEqual(await options(), ["Project Alpha"]);
+    assert.deepEqual(await options(), ["Project Alpha", newContext("proj alp")]);
+    assert.equal(await highlighted(), "Project Alpha");
     await sidebar.keyboard.press("Enter");
     await sidebar.waitForFunction(() => /Moved 1 tab to Project Alpha/.test(document.querySelector("#status").textContent));
     assert.equal(await dialogOpen(), false);
@@ -183,6 +222,25 @@ export default async function sidebarMoveSearch(ctx) {
     await sidebar.keyboard.press("ArrowDown");
     await ctx.shot(sidebar, "move-dialog-light");
     await sidebar.keyboard.press("Escape");
+
+    // The new context's whole name is visible at narrow sidebar widths.
+    const rows = [];
+    for (const width of [300, 360]) {
+      sidebar = await ctx.openExtensionPage("sidebar.html", {width, height: 700});
+      await sidebar.waitForSelector("#tree [role=treeitem]");
+      await ctx.settle(500);
+      assert.equal(await sidebar.evaluate(() => innerWidth), width);
+      await openMoveFromMenu("Alpha page");
+      for (const [index, name] of NEW_NAMES.entries()) {
+        await search(name);
+        rows.push({width, name, ...await newContextRow(name)});
+        await ctx.shot(sidebar, `move-dialog-new-context-${width}-${index + 1}`);
+      }
+      await sidebar.keyboard.press("Escape");
+    }
+    ctx.log("new context rows", rows);
+    assert.deepEqual(rows, rows.map(({width, name}) =>
+      ({width, name, label: newContext(name), nameVisible: true, detailVisible: true})));
 
     assert.deepEqual(ctx.consoleErrors, []);
   } finally {

@@ -164,6 +164,7 @@ function renderMoveDestinations() {
     const option = document.createElement("li");
     option.id = `move-option-${index}`;
     option.setAttribute("role", "option");
+    if (context.newName) option.className = "move-new";
     const label = context.newName ? t("paletteMoveToNewContext", context.newName) : context.name;
     option.setAttribute("title", label);
     const name = document.createElement("span");

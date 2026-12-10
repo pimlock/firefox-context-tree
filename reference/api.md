@@ -73,14 +73,15 @@ These methods are available only to Context Tree's own Firefox pages (sidebar, p
 | `context.switch` | Destination `contextId`, optional source `windowId` (defaults to last focused window) |
 | `palette.tabs` | `windowId`, optional `all`, `recent`, `includeNotes`, `includeUnnamed` |
 | `tab.closed.list` | None |
-| `tab.closed.restore` | `sessionId` from `tab.closed.list` |
+| `tab.closed.restore` | `sessionId` from `tab.closed.list`, or `latest: true` and `windowId` for the last tab closed in that window |
 | `branch.undo` | None |
 | `tab.note.get` | `tabId`, and `windowId` or `contextId` |
 | `tab.note.set` | `tabId`, `note` (empty string clears), and `windowId` or `contextId` |
-| `tab.open` | `windowId`, `url`, optional `parentId` and `active` |
+| `tab.open` | `windowId`, `url`, optional `active`, and `parentId` or `afterId` (opens a sibling after that tab) |
 | `tab.duplicate` | `windowId`, `tabIds` |
 | `tab.move` | Source `windowId`, destination `contextId` or `newContextName` (opens a new context in a background window), `tabIds`, optional `includeDescendants` |
-| `tab.unload` | `windowId`, `tabIds` |
+| `tab.unload`, `tab.reload` | `windowId`, `tabIds` |
+| `tab.mute` | `windowId`, `tabIds`, `muted` |
 | `tab.close` | `windowId` or `contextId`, `tabIds`, optional `includeFoldedBranches` or `includeDescendants` |
 | `tab.focus` | `windowId`, `tabId` |
 | `tab.pin` | `windowId`, `tabId` or `tabIds`, `pinned` |

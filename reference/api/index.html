@@ -137,7 +137,7 @@
 </tr>
 <tr>
 <td><code dir="auto">tab.closed.restore</code></td>
-<td><code dir="auto">sessionId</code> from <code dir="auto">tab.closed.list</code></td>
+<td><code dir="auto">sessionId</code> from <code dir="auto">tab.closed.list</code>, or <code dir="auto">latest: true</code> and <code dir="auto">windowId</code> for the last tab closed in that window</td>
 </tr>
 <tr>
 <td><code dir="auto">branch.undo</code></td>
@@ -153,7 +153,7 @@
 </tr>
 <tr>
 <td><code dir="auto">tab.open</code></td>
-<td><code dir="auto">windowId</code>, <code dir="auto">url</code>, optional <code dir="auto">parentId</code> and <code dir="auto">active</code></td>
+<td><code dir="auto">windowId</code>, <code dir="auto">url</code>, optional <code dir="auto">active</code>, and <code dir="auto">parentId</code> or <code dir="auto">afterId</code> (opens a sibling after that tab)</td>
 </tr>
 <tr>
 <td><code dir="auto">tab.duplicate</code></td>
@@ -164,8 +164,12 @@
 <td>Source <code dir="auto">windowId</code>, destination <code dir="auto">contextId</code> or <code dir="auto">newContextName</code> (opens a new context in a background window), <code dir="auto">tabIds</code>, optional <code dir="auto">includeDescendants</code></td>
 </tr>
 <tr>
-<td><code dir="auto">tab.unload</code></td>
+<td><code dir="auto">tab.unload</code>, <code dir="auto">tab.reload</code></td>
 <td><code dir="auto">windowId</code>, <code dir="auto">tabIds</code></td>
+</tr>
+<tr>
+<td><code dir="auto">tab.mute</code></td>
+<td><code dir="auto">windowId</code>, <code dir="auto">tabIds</code>, <code dir="auto">muted</code></td>
 </tr>
 <tr>
 <td><code dir="auto">tab.close</code></td>

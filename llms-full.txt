@@ -176,7 +176,7 @@ The optional bridge lets programs on your Mac, such as a CLI, Alfred or an AI ag
 
 # Sidebar & Contexts
 
-> Manage named windows, tab trees, multi-select, notes, pinning, and unloading in the sidebar.
+> Manage named windows, tab trees, multi-select, notes, and the tab menu in the sidebar.
 
 ## Naming and parking contexts
 
@@ -201,20 +201,26 @@ Run **Undo close branch** from the command palette to restore the latest branch 
 
 ## Multi-select and moving tabs
 
-- Click the selection icon beside the sidebar search field, or choose **Select tabs in the sidebar** in the command palette, to select multiple tabs to move, close, unload, or copy.
+- Click the selection icon beside the sidebar search field, or choose **Select tabs in the sidebar** in the command palette, to select multiple tabs to move, close, reload, mute, unload, or copy.
 - Click a tab, then **Shift+click** another to select both and every visible tab between them. **Shift+click** again to adjust the range. Outside selection mode, **Shift+click** starts a range from the active tab.
 - Right-click any row (or selection) to move the tab or branch to another named context.
 
 By default, Context Tree moves tabs in the background. To follow moved tabs, enable **Settings → General → Moving tabs → Switch to the destination after moving tabs** (focusing the active tab if it moved, or the first selected tab otherwise).
 
-## Pinning, duplicating, and unloading
+## Tab menu
 
-Right-click a tab (or use the command palette) for common tab operations:
+Right-click a tab, or focus it and press **Shift+F10**, to open its menu. The order follows Firefox's own tab menu, with **Close tab** in the last section. The command palette has the same operations:
 
+- **New tab below**: Opens a new tab after the clicked tab and its branch, at the same level. Below a pinned tab, it opens after the last pinned tab. In the palette, it opens after the last selected tab, or after the active tab.
+- **Reload tab**: Loads the page again. An unloaded tab loads in the background.
+- **Mute tab / Unmute tab**: Turns a tab's sound off or on, also while it is unloaded. When the selected tabs differ, the tab you right-click decides: if it is muted, all of them are unmuted. The palette has a command for each.
 - **Pin tab / Unpin tab**: Pinned shortcuts stay fixed below the sidebar controls while you scroll.
 - **Duplicate tab**: Creates a sibling copy that keeps the tab's navigation history, label, and note.
 - **Unload tab**: Frees page memory while keeping the tab in its branch. Select multiple rows to unload them together. Unloaded tabs show a crescent marker and reload when selected (Firefox keeps the active tab loaded).
+- **Reopen closed tab**: Restores the last tab closed in this window, with its navigation history. Choose it again for the tab closed before that. After **Close branch**, this brings the tabs back one by one, without their branch structure; use [**Undo close branch**](#undo-close-branch) instead to restore the whole branch. It never reopens closed windows or tabs from other windows; to find those tabs, search [recently closed tabs](https://pimlock.github.io/firefox-context-tree/guides/command-palette.md#search-toggles) in the palette.
 - **New tab**: Click **+ New tab** after the last row (or run **New tab** from the command palette) to open a new tab in the current window.
+
+**Reload tab**, **Mute tab**, **Unload tab**, and **Duplicate tab** apply to every selected tab when you right-click one of them. They don't include the descendants of a folded tab.
 
 ## Tab notes and age
 
@@ -251,14 +257,14 @@ The preview pane on the right shows the highlighted result: a context's branches
 ## Result ordering
 
 - **Tabs**: Searches open tabs across windows by title, URL, context name, or note, ordered by recent use.
-- **Commands**: Frequently used commands rise to the top. Tab commands operate on the current sidebar selection, or on the active tab when nothing is selected.
+- **Commands**: Frequently used commands rise to the top. Tab commands operate on the current sidebar selection, or on the active tab when nothing is selected. **Reopen closed tab** restores the last tab closed in the current window.
 - **Contexts**: Lists the current window first, then other open contexts, then parked contexts. Open and parked contexts are each ordered by recent use. **Move to…** uses the same order and leaves out the context the tabs are in. When you search, names that start with your query come first.
 
 ## Action drill-down
 
 Press **→** on a context or tab (with the cursor at the end of your query) to see everything you can do with it. Press **←** or **Esc** to step back with your query intact.
 
-- **Tabs**: **Go to tab**, **Move to…** (press **Alt+D** or check **Include descendants** to move whole branches; type a name no context uses yet and choose **New context “…”** to move the tabs into a new context), **Copy as Markdown**, notes, pinning, **Duplicate tab**, **Unload tab**, **Close branch**, and **Close tab**.
+- **Tabs**: **Go to tab**, **Move to…** (press **Alt+D** or check **Include descendants** to move whole branches; type a name no context uses yet and choose **New context “…”** to move the tabs into a new context), **Copy as Markdown**, notes, pinning, **Mute tab**, **Reload tab**, **Duplicate tab**, **New tab below**, **Unload tab**, **Close branch**, and **Close tab**.
 - **Contexts**: Switch or open, **Park & switch**, move the current tab or sidebar selection into the context, **Rename**, **Copy all tabs as Markdown**, **Park context**, or **Delete permanently…**.
 
 ### Closing from search
@@ -633,6 +639,8 @@ The tab tree is a single stop in the Tab order. Press **/** while the sidebar ha
 
 **Alt+Shift** moves follow the same rules as dragging: pinned tabs stay before unpinned tabs.
 
+In the tab menu, **Up** and **Down** move between items and wrap around, **Home** and **End** go to the first and last item, **Enter** chooses, and **Esc** closes the menu.
+
 ### Move to… dialog
 
 The sidebar's **Move to…** dialog opens with its search field focused. Type to filter destination contexts with the same matching and [order](https://pimlock.github.io/firefox-context-tree/guides/command-palette.md#result-ordering) as the command palette. When the text isn't the name of an existing context, the list also offers **New context “…”**, which moves the tabs into a new context with that name.
@@ -737,14 +745,15 @@ These methods are available only to Context Tree's own Firefox pages (sidebar, p
 | `context.switch` | Destination `contextId`, optional source `windowId` (defaults to last focused window) |
 | `palette.tabs` | `windowId`, optional `all`, `recent`, `includeNotes`, `includeUnnamed` |
 | `tab.closed.list` | None |
-| `tab.closed.restore` | `sessionId` from `tab.closed.list` |
+| `tab.closed.restore` | `sessionId` from `tab.closed.list`, or `latest: true` and `windowId` for the last tab closed in that window |
 | `branch.undo` | None |
 | `tab.note.get` | `tabId`, and `windowId` or `contextId` |
 | `tab.note.set` | `tabId`, `note` (empty string clears), and `windowId` or `contextId` |
-| `tab.open` | `windowId`, `url`, optional `parentId` and `active` |
+| `tab.open` | `windowId`, `url`, optional `active`, and `parentId` or `afterId` (opens a sibling after that tab) |
 | `tab.duplicate` | `windowId`, `tabIds` |
 | `tab.move` | Source `windowId`, destination `contextId` or `newContextName` (opens a new context in a background window), `tabIds`, optional `includeDescendants` |
-| `tab.unload` | `windowId`, `tabIds` |
+| `tab.unload`, `tab.reload` | `windowId`, `tabIds` |
+| `tab.mute` | `windowId`, `tabIds`, `muted` |
 | `tab.close` | `windowId` or `contextId`, `tabIds`, optional `includeFoldedBranches` or `includeDescendants` |
 | `tab.focus` | `windowId`, `tabId` |
 | `tab.pin` | `windowId`, `tabId` or `tabIds`, `pinned` |

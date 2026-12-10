@@ -14,7 +14,7 @@
 
 ## Using Context Tree
 
-- [Sidebar & Contexts](https://pimlock.github.io/firefox-context-tree/guides/sidebar-and-contexts.md): Manage named windows, tab trees, multi-select, notes, pinning, and unloading in the sidebar.
+- [Sidebar & Contexts](https://pimlock.github.io/firefox-context-tree/guides/sidebar-and-contexts.md): Manage named windows, tab trees, multi-select, notes, and the tab menu in the sidebar.
 - [Command Palette](https://pimlock.github.io/firefox-context-tree/guides/command-palette.md): Search contexts, tabs, bookmarks, recently closed tabs, and commands from one unified overlay.
 - [Import from Sidebery](https://pimlock.github.io/firefox-context-tree/integrations/sidebery-import.md): Convert a Sidebery window from a Firefox session file or bw archive into a Context Tree import payload.
 

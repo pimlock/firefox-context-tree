@@ -37,6 +37,8 @@ The tab tree is a single stop in the Tab order. Press **/** while the sidebar ha
 
 **Alt+Shift** moves follow the same rules as dragging: pinned tabs stay before unpinned tabs.
 
+In the tab menu, **Up** and **Down** move between items and wrap around, **Home** and **End** go to the first and last item, **Enter** chooses, and **Esc** closes the menu.
+
 ### Move to… dialog
 
 The sidebar's **Move to…** dialog opens with its search field focused. Type to filter destination contexts with the same matching and [order](https://pimlock.github.io/firefox-context-tree/guides/command-palette.md#result-ordering) as the command palette. When the text isn't the name of an existing context, the list also offers **New context “…”**, which moves the tabs into a new context with that name.

@@ -216,6 +216,72 @@ test("tab.open links the new tab to its parent and refuses pages Context Tree ca
   );
 });
 
+test("tab.open with afterId adds a sibling after the tab's branch, and after pinned tabs", async () => {
+  const h = setup();
+  const {windowId} = h.firefox.openWindow([
+    {...page("pin1"), pinned: true, metadata: node("pin1")},
+    {...page("pin2"), pinned: true, metadata: node("pin2")},
+    {...page("root"), metadata: node("root")},
+    {
+      ...page("clicked"),
+      active: true,
+      cookieStoreId: "firefox-container-1",
+      metadata: node("clicked", "root", {folded: true}),
+    },
+    {...page("child"), metadata: node("child", "clicked")},
+    {...page("last"), metadata: node("last", "root")},
+  ]);
+  const open = async afterId => {
+    const reply = await h.request("tab.open", {windowId, url: "about:newtab", afterId});
+    assert.equal(reply.ok, true, reply.error);
+    return reply.result.id;
+  };
+  const siblings = async parentId =>
+    (await tree(h, windowId)).filter(tab => tab.parentId === parentId).map(tab => tab.id);
+
+  const added = await open("clicked");
+  assert.deepEqual(await siblings("root"), ["clicked", added, "last"]);
+  assert.deepEqual(await siblings("clicked"), ["child"], "the branch stays whole");
+  const created = h.firefox.windowTabs(windowId).find(tab => tab.metadata.id === added);
+  assert.equal(created.cookieStoreId, "firefox-default");
+
+  const afterPinned = await open("pin1");
+  assert.deepEqual(await siblings(null), ["pin1", "pin2", afterPinned, "root"]);
+  const gone = await h.request("tab.open", {windowId, url: "about:newtab", afterId: "gone"});
+  assert.equal(gone.code, "tabMissing");
+});
+
+test("tab.reload reloads every given tab, including unloaded ones, and nothing when one is gone", async () => {
+  const h = setup();
+  const {windowId} = h.firefox.openWindow([
+    {...page("a"), active: true, pinned: true, metadata: node("a")},
+    {...page("b"), discarded: true, metadata: node("b")},
+    {...page("c"), metadata: node("c", "b")},
+  ]);
+  const reloads = () => h.firefox.windowTabs(windowId).map(tab => tab.reloads ?? 0);
+  assert.equal((await h.request("tab.reload", {windowId, tabIds: ["a", "gone"]})).ok, false);
+  assert.deepEqual(reloads(), [0, 0, 0]);
+  assert.deepEqual((await h.request("tab.reload", {windowId, tabIds: ["a", "b"]})).result, {reloaded: 2});
+  assert.deepEqual(reloads(), [1, 1, 0]);
+});
+
+test("tab.mute gives every tab the same state, counts the changed ones, and tree.get reports it", async () => {
+  const h = setup();
+  const {windowId} = h.firefox.openWindow([
+    {...page("a"), active: true, metadata: node("a")},
+    {...page("b"), mutedInfo: {muted: true}, metadata: node("b")},
+    {...page("c"), discarded: true, metadata: node("c")},
+  ]);
+  const muted = async () => (await h.request("tree.get", {windowId, appearance: true})).result.map(tab => tab.muted);
+  assert.deepEqual(await muted(), [false, true, false]);
+  const tabIds = ["a", "b", "c"];
+  assert.deepEqual((await h.request("tab.mute", {windowId, tabIds, muted: true})).result, {changed: 2});
+  assert.deepEqual(await muted(), [true, true, true]);
+  assert.deepEqual((await h.request("tab.mute", {windowId, tabIds: ["b"], muted: false})).result, {changed: 1});
+  assert.deepEqual(await muted(), [true, false, true]);
+  assert.equal((await h.request("tab.mute", {windowId, tabIds})).code, "mutedBoolean");
+});
+
 test("tab.duplicate gives the copy its own ID while preserving the source's parent, note, and label", async () => {
   const h = setup();
   const {windowId} = h.firefox.openWindow([
@@ -341,6 +407,31 @@ test("restoring a closed tab focuses its window and rejects stale or window sess
   assert.match((await h.request("tab.closed.restore", {sessionId: "t"})).error, /no longer available/);
   assert.match((await h.request("tab.closed.restore", {sessionId: "w"})).error, /no longer available/);
   assert.match((await h.request("tab.closed.restore", {})).error, /session ID/);
+});
+
+test("reopening the latest closed tab stays in its window and skips closed windows", async () => {
+  const h = setup();
+  const {windowId} = h.firefox.openWindow([page("a")]);
+  const other = h.firefox.openWindow([page("b")]).windowId;
+  const closed = (sessionId, lastModified, id) => ({
+    lastModified,
+    tab: {sessionId, url: `https://example.com/${sessionId}`, windowId: id},
+  });
+  h.firefox.recentlyClosed.push(
+    closed("older", 1, windowId),
+    closed("elsewhere", 4, other),
+    closed("latest", 2, windowId),
+    {lastModified: 5, window: {sessionId: "window"}},
+  );
+  const reopen = () => h.request("tab.closed.restore", {windowId, latest: true});
+  assert.deepEqual((await reopen()).result, {windowId});
+  assert.deepEqual((await reopen()).result, {windowId});
+  assert.deepEqual(
+    h.firefox.windowTabs(windowId).map(tab => tab.url),
+    ["a", "latest", "older"].map(id => `https://example.com/${id}`),
+  );
+  assert.equal((await reopen()).code, "noClosedTab");
+  assert.equal(h.firefox.recentlyClosed.length, 2, "the other window's tab and the closed window stay closed");
 });
 
 test("naming a window validates the name and saves every tab, including pages Firefox cannot reopen", async () => {

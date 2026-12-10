@@ -311,6 +311,7 @@ ul { margin: 0; padding: 0; list-style: none; }
 #tab-menu {
   position: fixed;
   z-index: 2;
+  width: max-content;
   min-width: 145px;
   max-width: calc(100vw - 6px);
   overflow-y: auto;
@@ -324,10 +325,14 @@ ul { margin: 0; padding: 0; list-style: none; }
 #tab-menu button {
   border: 0;
   text-align: start;
-  white-space: nowrap;
 }
 #tab-menu button:focus-visible,
 #tab-menu button:hover:enabled { outline: none; background: var(--accent); }
+#tab-menu hr {
+  margin: 4px 6px;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
 .site-icon {
   position: relative;
   display: grid;

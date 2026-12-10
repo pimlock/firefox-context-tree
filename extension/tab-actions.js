@@ -6,6 +6,98 @@
 
 const TAB_ACTIONS = [
   {
+    id: "new-tab-below",
+    icon: "plus",
+    menu: ({tab}, ops) => ({
+      label: t("menuNewTabBelow"),
+      enabled: true,
+      run: () => ops.newTabBelow(tab),
+    }),
+    item: ({source, tab}, ops) =>
+      source === "tab" || source === "unloaded"
+        ? {
+            label: t("menuNewTabBelow"),
+            detail: t("paletteNewTabBelowDetail"),
+            run: () => ops.newTabBelow(tab),
+          }
+        : null,
+    command: ({byTarget}, ops) => ({
+      id: "new-tab-below",
+      label: t("menuNewTabBelow"),
+      detail: byTarget(
+        t("commandNewTabBelowCurrentDetail"),
+        t("commandNewTabBelowSelectedOneDetail"),
+        t("commandNewTabBelowSelectedDetail"),
+      ),
+      usesTabs: false,
+      run: () => ops.newTabBelowSelection(),
+    }),
+  },
+  {
+    id: "reload",
+    icon: "reload",
+    menu: ({tabs, multiple}, ops) => ({
+      label: multiple ? t("menuReloadSelected") : t("menuReloadTab"),
+      enabled: true,
+      run: () => ops.reload(tabs),
+    }),
+    item: ({source, tab}, ops) =>
+      source === "tab" || source === "unloaded"
+        ? {
+            label: t("menuReloadTab"),
+            detail: t("commandReloadDetail"),
+            run: () => ops.reload([tab]),
+          }
+        : null,
+    command: ({byTarget}, ops) => ({
+      id: "reload-tab",
+      label: byTarget(t("menuReloadTab"), t("menuReloadTab"), t("menuReloadSelected")),
+      detail: t("commandReloadDetail"),
+      usesTabs: true,
+      run: () => ops.reloadSelection(),
+    }),
+  },
+  {
+    id: "mute",
+    icon: "mute",
+    // Like in Firefox, the clicked tab decides what happens to a selection with mixed states.
+    menu: ({tab, tabs, multiple}, ops) => ({
+      label: tab.muted
+        ? multiple
+          ? t("menuUnmuteSelected")
+          : t("menuUnmuteTab")
+        : multiple
+          ? t("menuMuteSelected")
+          : t("menuMuteTab"),
+      enabled: true,
+      run: () => ops.mute(tabs, !tab.muted),
+    }),
+    item: ({source, tab}, ops) =>
+      source === "tab" || source === "unloaded"
+        ? {
+            label: tab.muted ? t("menuUnmuteTab") : t("menuMuteTab"),
+            detail: tab.muted ? t("commandUnmuteDetail") : t("commandMuteDetail"),
+            run: () => ops.mute([tab], !tab.muted),
+          }
+        : null,
+    command: ({byTarget}, ops) => [
+      {
+        id: "mute-tab",
+        label: byTarget(t("menuMuteTab"), t("menuMuteTab"), t("menuMuteSelected")),
+        detail: t("commandMuteDetail"),
+        usesTabs: true,
+        run: () => ops.muteSelection(true),
+      },
+      {
+        id: "unmute-tab",
+        label: byTarget(t("menuUnmuteTab"), t("menuUnmuteTab"), t("menuUnmuteSelected")),
+        detail: t("commandUnmuteDetail"),
+        usesTabs: true,
+        run: () => ops.muteSelection(false),
+      },
+    ],
+  },
+  {
     id: "move",
     icon: "move",
     menu: ({tabs, multiple}, ops) => ({
@@ -28,6 +120,17 @@ const TAB_ACTIONS = [
       usesTabs: true,
       run: () => ops.moveSelection(),
     }),
+  },
+  {
+    id: "move-branch",
+    menu: ({tab, multiple, isBranch}, ops) =>
+      !multiple && isBranch
+        ? {
+            label: t("menuMoveBranch"),
+            enabled: true,
+            run: () => ops.move([tab], true),
+          }
+        : null,
   },
   {
     id: "copy-url",
@@ -100,6 +203,25 @@ const TAB_ACTIONS = [
       detail: t("commandNoteDetail"),
       usesTabs: false,
       run: () => ops.noteActive(),
+    }),
+  },
+  {
+    id: "toggle-note",
+    menu: ({tab, multiple, noteShown}, ops) =>
+      tab.note && !multiple
+        ? {
+            label: noteShown ? t("hideNote") : t("showNote"),
+            enabled: true,
+            run: () => ops.toggleNote(tab),
+          }
+        : null,
+  },
+  {
+    id: "select",
+    menu: ({tab, selected}, ops) => ({
+      label: selected ? t("menuDeselectTab") : t("menuSelectTab"),
+      enabled: true,
+      run: () => ops.toggleSelected(tab),
     }),
   },
   {
@@ -242,18 +364,31 @@ const TAB_ACTIONS = [
       run: () => ops.closeSelection(),
     }),
   },
+  {
+    id: "reopen-closed-tab",
+    icon: "undo",
+    menu: (_ctx, ops) => ({
+      label: t("menuReopenClosedTab"),
+      enabled: true,
+      run: () => ops.reopenClosedTab(),
+    }),
+    command: (_ctx, ops) => ({
+      id: "reopen-closed-tab",
+      label: t("menuReopenClosedTab"),
+      detail: t("commandReopenClosedTabDetail"),
+      usesTabs: false,
+      run: () => ops.reopenClosedTab(),
+    }),
+  },
 ];
 
-const SIDEBAR_MENU_ORDER = [
-  "close",
-  "close-branch",
-  "duplicate",
-  "pin",
-  "note",
-  "unload",
-  "copy-url",
-  "copy-markdown",
-  "move",
+// Follows the order of Firefox's own tab menu. The sidebar draws a separator between sections.
+const SIDEBAR_MENU_SECTIONS = [
+  ["new-tab-below"],
+  ["reload", "mute", "pin", "unload", "duplicate"],
+  ["note", "toggle-note"],
+  ["move", "move-branch", "copy-url", "copy-markdown", "select"],
+  ["close", "close-branch", "reopen-closed-tab"],
 ];
 const PALETTE_ITEM_ORDER = [
   "move",
@@ -261,12 +396,27 @@ const PALETTE_ITEM_ORDER = [
   "copy-markdown",
   "note",
   "pin",
+  "mute",
+  "reload",
   "duplicate",
+  "new-tab-below",
   "unload",
   "close-branch",
   "close",
 ];
-const PALETTE_COMMAND_ORDER = ["duplicate", "pin", "move", "copy-url", "copy-markdown", "close", "note"];
+const PALETTE_COMMAND_ORDER = [
+  "duplicate",
+  "pin",
+  "move",
+  "copy-url",
+  "copy-markdown",
+  "close",
+  "note",
+  "new-tab-below",
+  "reload",
+  "mute",
+  "reopen-closed-tab",
+];
 
 function orderedTabActions(order) {
   const byId = new Map(TAB_ACTIONS.map(entry => [entry.id, entry]));
@@ -285,13 +435,12 @@ function orderedTabActions(order) {
   return list;
 }
 
-function sidebarTabMenuActions(context, ops) {
-  const out = [];
-  for (const entry of orderedTabActions(SIDEBAR_MENU_ORDER)) {
-    const item = entry.menu?.(context, ops);
-    if (item) out.push({id: entry.id, ...item});
-  }
-  return out;
+// Returns the sections that have at least one item for this tab, each as a list of items.
+function sidebarTabMenuSections(context, ops) {
+  const byId = new Map(TAB_ACTIONS.map(entry => [entry.id, entry]));
+  return SIDEBAR_MENU_SECTIONS.map(ids => ids.map(id => byId.get(id).menu(context, ops)).filter(Boolean)).filter(
+    items => items.length,
+  );
 }
 
 function paletteTabItemActions(context, ops) {

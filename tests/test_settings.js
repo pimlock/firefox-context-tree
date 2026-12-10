@@ -214,14 +214,15 @@ test("palette commands open the approval panel and event log without granting ap
   vm.runInContext(source.slice(0, source.indexOf("// ---------- Steps ----------")), sandbox);
   const entry = vm.runInContext("commandEntries().find(entry => entry.label === 'Approve action')", sandbox);
   await entry.run();
-  assert.deepEqual(opened, ["moz-extension://test/options.html#action-heading"]);
+  assert.deepEqual(structuredClone(messages.at(-1)), {approvalScreen: "open"});
+  assert.deepEqual(opened, []);
   assert.equal(closed, true);
   const log = vm.runInContext("commandEntries().find(entry => entry.label === 'Action event log')", sandbox);
   await log.run();
-  assert.equal(opened[1], "moz-extension://test/events.html");
+  assert.equal(opened[0], "moz-extension://test/events.html");
   const access = vm.runInContext("commandEntries().find(entry => entry.label === 'Manage read-only access')", sandbox);
   await access.run();
-  assert.equal(opened[2], "moz-extension://test/options.html#review-heading");
+  assert.equal(opened[1], "moz-extension://test/options.html#review-heading");
   assert.equal(
     messages.some(message => message.actionSettings === "approve" || message.reviewSettings),
     false,

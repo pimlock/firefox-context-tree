@@ -147,6 +147,7 @@ function createFirefox({contexts = {}, live = [], storage: seed = {}, clock = cr
     windows: {onFocusChanged: new FakeEvent(), onRemoved: new FakeEvent(), onCreated: new FakeEvent()},
     runtime: {onMessage: new FakeEvent(), onInstalled: new FakeEvent(), onStartup: new FakeEvent()},
     storage: {onChanged: new FakeEvent()},
+    sessions: {onChanged: new FakeEvent()},
     commands: {onCommand: new FakeEvent()},
   };
 
@@ -199,7 +200,13 @@ function createFirefox({contexts = {}, live = [], storage: seed = {}, clock = cr
         if (key === "node") delete tabs.get(id).metadata;
         else delete tabs.get(id).values?.[key];
       },
-      getRecentlyClosed: async () => clone(recentlyClosed),
+      getRecentlyClosed: async ({maxResults} = {}) => clone(recentlyClosed.slice(0, maxResults)),
+      forgetClosedWindow: async sessionId => {
+        const index = recentlyClosed.findIndex(entry => entry.window?.sessionId === sessionId);
+        if (index < 0) throw new Error("Session not found");
+        recentlyClosed.splice(index, 1);
+      },
+      ...events.sessions,
       restore: async sessionId => {
         const index = recentlyClosed.findIndex(entry => entry.tab?.sessionId === sessionId);
         if (index < 0) throw new Error("Session not found");
@@ -210,7 +217,10 @@ function createFirefox({contexts = {}, live = [], storage: seed = {}, clock = cr
     },
     windows: {
       WINDOW_ID_NONE: -1,
-      getAll: async () => [...windows.values()].map(win => clone({...win, values: undefined})),
+      getAll: async ({windowTypes, populate = false} = {}) =>
+        [...windows.values()]
+          .filter(win => !windowTypes || windowTypes.includes(win.type))
+          .map(win => clone({...win, values: undefined, ...(populate && {tabs: windowTabs(win.id)})})),
       get: async id => {
         if (!windows.has(id)) throw new Error(`Invalid window ID: ${id}`);
         return clone({...windows.get(id), values: undefined});
@@ -218,7 +228,9 @@ function createFirefox({contexts = {}, live = [], storage: seed = {}, clock = cr
       getLastFocused: async () => clone([...windows.values()].find(win => win.focused) ?? [...windows.values()].at(-1)),
       create: async (options = {}) => {
         assertOpenable(options.url);
-        const win = {id: ++sequence, incognito: false, type: "normal", focused: options.focused ?? false, values: {}};
+        const {type = "normal", focused = type === "popup"} = options;
+        if (focused) for (const other of windows.values()) other.focused = false;
+        const win = {id: ++sequence, incognito: false, type, focused, state: "normal", values: {}};
         windows.set(win.id, win);
         insert(win.id, {url: options.url ?? "about:blank", active: true});
         return clone({...win, values: undefined});
@@ -227,8 +239,9 @@ function createFirefox({contexts = {}, live = [], storage: seed = {}, clock = cr
         for (const item of windowTabs(id)) tabs.delete(item.id);
         windows.delete(id);
       },
-      update: async (id, {focused} = {}) => {
+      update: async (id, {focused, state} = {}) => {
         if (!windows.has(id)) throw new Error(`Invalid window ID: ${id}`);
+        if (state) windows.get(id).state = state;
         if (focused) for (const win of windows.values()) win.focused = win.id === id;
         return clone({...windows.get(id), values: undefined});
       },
@@ -248,7 +261,8 @@ function createFirefox({contexts = {}, live = [], storage: seed = {}, clock = cr
       },
       create: async options => {
         assertOpenable(options.url);
-        return insert(options.windowId, options);
+        const windowId = options.windowId ?? [...windows.values()].find(win => win.focused)?.id;
+        return insert(windowId, {...options, windowId});
       },
       duplicate: async (id, {active = true} = {}) => {
         const source = tabs.get(id);
@@ -393,6 +407,13 @@ function loadBackground(firefox, {files = backgroundScripts(), globals = {}} = {
     request: async (method, params = {}) => plain(await call("request", {v: 1, method, params})),
     // Local socket API (protocol v2) forwarded by the native bridge.
     socket: async (method, fields = {}) => plain(await call("reviewRequest", {v: 2, method, ...fields})),
+    // A message from one of the extension's pages, through the listener Firefox calls.
+    message: async (page, message) => {
+      sandbox.__message = clone(message);
+      const sender = {id: firefox.browser.runtime.id, url: firefox.browser.runtime.getURL(page)};
+      const [reply] = firefox.events.runtime.onMessage.fire(run("__message"), sender);
+      return plain(await reply);
+    },
     // Waits until the background mutation queue is idle.
     idle: () => run("serialize(() => {})"),
   };

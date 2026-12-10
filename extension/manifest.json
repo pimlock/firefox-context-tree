@@ -46,6 +46,7 @@
       "review-access.js",
       "action-access.js",
       "shortcuts.js",
+      "approval-screen.js",
       "background.js"
     ]
   },

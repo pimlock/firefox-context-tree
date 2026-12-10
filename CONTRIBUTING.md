@@ -31,7 +31,8 @@ Open **Context Tree** from Firefox's sidebar menu and verify:
 7. In **Settings → General**, confirm **Search tabs** is **Not assigned**, click **Edit in Firefox**, and set a key for it. Press the key and confirm the palette opens on **Tabs**; close it, click the toolbar button, and confirm it opens on **Contexts**.
 8. In the palette, type `#` + query, press **→** on a tab, try **Move to…**, and step back with **Esc**. Type `@`, press **→** on another context, and rename it.
 9. Run **Toggle sidebar** from the palette with **Enter** and with the mouse, and confirm the sidebar hides and shows. Set a key for it in Firefox, open Firefox's bookmarks sidebar, press the key, and confirm Context Tree replaces it. Press the key again and confirm the sidebar hides.
-10. Press **Shift+F10** on a tab in a short window and confirm **End** scrolls the menu to **Reopen closed tab**. Close a tab, choose **Reopen closed tab**, and confirm it returns to its place in the tree.
+10. Run **Approve action** in a named window. Confirm **Write access** opens in its own window, the sidebar of the named window shows no new tab, and running the command again focuses the same window. Run **Action event log**, click **Review pending actions**, and confirm it focuses that window too.
+11. Press **Shift+F10** on a tab in a short window and confirm **End** scrolls the menu to **Reopen closed tab**. Close a tab, choose **Reopen closed tab**, and confirm it returns to its place in the tree.
 
 > **Command palette rule:** When adding or changing any user-facing action in a menu, button, or other control, add or update an equivalent command in the command palette using the same underlying operation (see [`AGENTS.md`](AGENTS.md)).
 

@@ -593,7 +593,11 @@ function commandEntries() {
       t("commandApproveAction"),
       t("commandApproveActionDetail"),
       "check",
-      () => finish(() => browser.tabs.create({url: browser.runtime.getURL("options.html#action-heading")})),
+      () =>
+        finish(async () => {
+          const result = await browser.runtime.sendMessage({approvalScreen: "open"});
+          if (!result.ok) throw new Error(replyError(result));
+        }),
     ],
     [
       "read-only-access",

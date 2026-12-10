@@ -127,6 +127,7 @@ const ERROR_MESSAGES = Object.freeze({
   unknownActionMethod: "Unknown action method.",
   approveBeforeExecute: "Approve this exact request in Firefox settings before executing it.",
   approvalExpired: "This approval expired. Submit a new request.",
+  approvalScreenTimeout: "The approval screen did not open. Try again.",
   // Imports
   importEmpty: "An imported context needs at least one tab.",
   importContainers: "Container definitions must be an array.",

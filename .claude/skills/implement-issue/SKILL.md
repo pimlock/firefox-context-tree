@@ -57,6 +57,9 @@ Agent worktrees can be cleaned up while you wait for an answer; if yours is gone
 `../ct-<N>-<slug>` from your branch. In agent worktrees, run one command per shell call: chained
 `cd … && …` commands may be refused.
 
+The scratchpad and Docker are shared with other agents. Keep your files (scenarios, artifacts, PR text) in a new
+folder of your own in the scratchpad, use your own container names, and stop or remove only what you started.
+
 ### 4–5. Test first, then implement
 
 - Start with a high-level test through public entry points (`tests/helpers/firefox.js`: `request()`,
@@ -112,7 +115,7 @@ Closes #N
 ## Verification
 - `scripts/test.sh`: <counts>, all passing
 - Real Firefox (<version>): `node tests/e2e/drive.mjs run <scenario>` → ok, 0 console errors
-- Not covered: <anything the harness cannot reach>
+- Not covered: <anything you checked neither in the harness nor on the desktop>
 ```
 
 - Attach screenshots in a PR comment, run from inside the checkout:

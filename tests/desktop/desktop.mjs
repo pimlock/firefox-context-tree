@@ -116,13 +116,17 @@ export function connect(name) {
   const container = containerName(name);
   const exec = (args, options) => docker(["exec", container, ...args], options);
   const xdotool = (...args) => exec(["xdotool", ...args]);
+  // Fails when the extension file in the profile, which an update replaces, is not the build copied in.
+  // A temporary add-on loaded through about:debugging is not in the profile, so this does not notice it.
+  const observe = (command, options) =>
+    exec(["sh", "-c", `python3 /opt/desktop/check_build.py && exec ${command}`], options);
 
   const desktop = {
     container,
 
     /** Visible elements of Firefox and the extension: `{role, name, x, y, width, height, states}`. */
     async ui() {
-      return JSON.parse(await exec(["python3", "/opt/desktop/ui.py"]));
+      return JSON.parse(await observe("python3 /opt/desktop/ui.py"));
     },
 
     /** Waits until elements with this exact name are visible: at least one, or exactly `count`. */
@@ -183,7 +187,7 @@ export function connect(name) {
 
     async screenshot(file) {
       const path = resolve(file);
-      const png = await exec(["maim"], {encoding: "buffer"});
+      const png = await observe("maim", {encoding: "buffer"});
       mkdirSync(dirname(path), {recursive: true});
       writeFileSync(path, png);
       return path;
@@ -234,12 +238,18 @@ export async function start({name, extension = join(REPO_ROOT, "extension"), siz
   }
   const deadline = Date.now() + 60000;
   for (;;) {
-    const elements = await desktop.ui().catch(() => []);
+    let problem = "";
+    const elements = await desktop.ui().catch(error => {
+      problem = `${error.message}\n`;
+      return [];
+    });
     if (elements.some(item => item.role === "tree")) break;
     if (Date.now() > deadline) {
       const logs = await docker(["logs", "--tail", "20", container]).catch(() => "");
       await desktop.stop();
-      throw new Error(`The extension's sidebar did not appear within 60 s, so the session was removed.\n${logs}`);
+      throw new Error(
+        `The extension's sidebar did not appear within 60 s, so the session was removed.\n${problem}${logs}`,
+      );
     }
     await sleep(500);
   }

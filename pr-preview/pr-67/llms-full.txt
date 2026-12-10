@@ -1,0 +1,823 @@
+# Context Tree
+
+> Tree-style tabs, named windows you can park and reopen, and a keyboard-first command palette for Firefox. Bring an AI agent, with your approval.
+
+**Find your way back through your tabs**
+
+Ever had so many tabs open that you couldn't find anything? Ever wished an agent would just tidy them up? Context Tree is what worked for me. It may work for you too.
+
+- [Install in two minutes](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-67/getting-started/installation.md)
+- [Why I built it](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-67/getting-started/why.md)
+- [GitHub](https://github.com/pimlock/firefox-context-tree)
+
+## Sound familiar?
+
+A code review in one corner. Three docs pages for a bug you half-fixed. An article you meant to finish. A research rabbit hole from last Tuesday. All in one window, all flat, all the same width.
+
+Context Tree gives each task its own place, and keeps your tabs in the order you actually opened them.
+
+- **Tabs as a tree**
+
+  Links you open land under the page they came from. Fold a finished branch out of sight, or close it in one go.
+
+- **Name a window, park it**
+
+  Turn a window into a named context. **Park** it when you're done for the day and reopen it tomorrow, with the tree, notes and pins intact.
+
+- **One palette for everything**
+
+  Press a shortcut and type. Search open tabs, parked contexts, recently closed tabs, bookmarks and every command, without touching the mouse.
+
+- **Agents, with your approval**
+
+  "Close all tabs with PRs that are already merged." An agent proposes the exact batch. You check it in Firefox and approve it once.
+
+## Your browser, your rules
+
+Context Tree runs entirely inside your Firefox profile. It makes no network requests and collects no data.
+
+The optional agent bridge is local to your Mac. Agents see only the contexts you choose, and only titles and cleaned-up URLs, never page contents or cookies. They can't change anything you haven't approved.
+
+- [Install & quick start](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-67/getting-started/installation.md): Name your first two windows and switch between them from the keyboard.
+- [Work with AI agents](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-67/integrations/agents.md): Let Claude Code or another agent tidy your tabs safely.
+- [Coming from Sidebery?](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-67/integrations/sidebery-import.md): Bring a window over as a parked context.
+- [FAQ](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-67/help/faq.md): Privacy, supported versions and common fixes.
+
+Free and open source (Apache 2.0). Firefox 140+. Agent bridge, CLI and Alfred on macOS.
+Thanks to Sidebery and Tree Style Tab for years of inspiration.
+
+# Why Context Tree?
+
+> The problem Context Tree solves, and the habits it was built around.
+
+Have you ever looked at your tab bar, seen forty identical favicons, and had no idea which ones still matter?
+
+That was me, most days. A code review in one corner, an article I meant to finish, three docs pages for a bug I'd half-fixed, and a research rabbit hole from last Tuesday. All in one window, all flat, all the same width. Switching tasks meant either closing everything (and losing my place) or keeping everything (and losing my mind).
+
+Context Tree is what I built to get out of that. It works for me every day, and it may work for you too.
+
+## Three ideas
+
+**Tabs have a history, so show it.** When you open a link in a new tab, it belongs to the page you came from. Context Tree keeps that relationship and draws your tabs as a tree. You can fold a finished research branch out of the way, or close it in one go.
+
+**A window is a task, so give it a name.** "Release 2.3", "Apartment hunt", "Software factory research". Once a window has a name, it's a [context](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-67/getting-started/concepts.md). You can **park** it, which saves the tabs and closes the window, and bring it back tomorrow exactly as it was. Switching tasks stops being scary.
+
+**Your hands are on the keyboard, so stay there.** One [command palette](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-67/guides/command-palette.md) searches open tabs, parked contexts, recently closed tabs, bookmarks and every command. Press a shortcut, type a few letters, press Enter.
+
+## And then agents showed up
+
+Once my tabs were organized, I wanted help keeping them that way. I wanted to tell an AI agent "close all the tabs for PRs that are already merged" and have it done.
+
+Handing a program the keys to my browser didn't sit right, though. So Context Tree has a small local bridge with two rules:
+
+- **Reading is opt-in.** You choose which contexts an agent can see. It gets titles and cleaned-up URLs, never page contents, cookies or history.
+- **Changing needs your approval.** An agent can only *propose* an exact batch of changes. You review the batch in Firefox, with the precise list of tabs it touches, and approve it once.
+
+[Working with AI agents](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-67/integrations/agents.md) walks through the setup.
+
+## What it isn't
+
+- **Not a sync service.** Everything stays in your Firefox profile. Context Tree makes no network requests and collects no data.
+- **Not a session manager for history.** A parked context keeps URLs, the tree, notes and pins. Back/forward history, scroll position and unsaved form drafts are not kept.
+- **Not cross-platform for the bridge (yet).** The sidebar and palette work wherever Firefox 140+ runs. The CLI and agent bridge are macOS only.
+
+Ready? [Install it and name your first window](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-67/getting-started/installation.md). It takes about two minutes.
+
+# Install & quick start
+
+> Install Context Tree in Firefox, name your first window, and switch between contexts in about two minutes.
+
+By the end of this page you'll have two named windows and you'll be able to jump between them from the keyboard. It takes about two minutes and needs Firefox 140 or newer.
+
+Context Tree is signed by addons.mozilla.org as an unlisted (self-distributed) add-on. Firefox checks `https://pimlock.github.io/firefox-context-tree/updates.json` for new versions and installs them automatically.
+
+The add-on ID is `context-tree@pimlock.github.io`, and its storage belongs to your Firefox profile.
+
+## Install
+
+1. Open [GitHub Releases](https://github.com/pimlock/firefox-context-tree/releases/latest) in Firefox and click the latest `.xpi` file. Firefox will download it and prompt to install the add-on. (If Firefox doesn't prompt automatically, open `about:addons`, click the gear menu, choose **Install Add-on From File…**, and select the downloaded `.xpi`.)
+2. Open **Context Tree** from Firefox's sidebar menu.
+3. Click the pencil beside **Unnamed window** at the top of the sidebar, enter a name, and press **Enter**. Repeat for a second window.
+4. Open **Contexts** from the Firefox toolbar icon or press **Command+Shift+.** (**Ctrl+Shift+.** elsewhere). Type to filter contexts by name:
+   - Press **Enter** on an open context to focus its window, or on a saved context to open it in a new window.
+   - Press **Command+Enter** (**Ctrl+Enter** elsewhere) on a saved context to **Park & switch**, which parks your current named context (saves its tabs and closes its window) and opens the selected one.
+
+> **Tip**
+>
+> To customize shortcuts, open **Settings → General** and click **Edit in Firefox**. If Firefox still uses **Command+Shift+P** for a private window, assign another shortcut there.
+
+## What a saved window contains
+
+When you save or park a context, Context Tree saves:
+
+- Tab URLs, order, and parent links
+- Folding state, pinned state, container IDs, tab notes, and recorded opening times
+- The selected tab
+
+Opening a parked context recreates its tabs. It does **not** preserve back/forward navigation history, scroll position, unsaved form drafts, native tab groups, or split views.
+
+Supported page types include HTTP/HTTPS pages, blank pages, the standard new-tab page, and top-level extension pages (such as OneTab, reopened in the same Firefox profile with the owning extension installed). Save in-page drafts before parking a window.
+
+When switching with **Park & switch**, Context Tree opens the destination before closing the source. If Firefox cannot recreate the target window, the source stays open. Pages Firefox doesn't let extensions open, such as `about:` pages and `file://` files, are saved too and come back as placeholder pages.
+
+## Next steps
+
+- [Learn the core concepts](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-67/getting-started/concepts.md): Contexts, parking, tab trees and branches.
+- [Master the command palette](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-67/guides/command-palette.md): Search everything, act without leaving the keyboard.
+- [Bring in an AI agent](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-67/integrations/agents.md): Let an agent tidy your tabs, with your approval.
+- [Coming from Sidebery?](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-67/integrations/sidebery-import.md): Import a window as a parked context.
+
+# Core concepts
+
+> The handful of words Context Tree uses (contexts, parking, tab trees and branches) and how they fit together.
+
+Context Tree uses a small vocabulary. Once these terms click, the rest of the docs read easily.
+
+## Contexts
+
+A **context** is a named collection of tabs. You create one by giving a Firefox window a name. The name can change later; the context keeps a stable ID.
+
+A context is always in one of these states:
+
+| State | What it means |
+| --- | --- |
+| **Open** | The context is bound to a live Firefox window. Its tabs are the window's tabs. |
+| **Saved** | Its latest tabs are stored in your profile. An open context can also be saved. |
+| **Parked** | It is saved and has no open window. The stored copy is the only copy. |
+
+A window you haven't named is an **unnamed window**. It works like normal Firefox until you give it a name.
+
+## Moving between contexts
+
+- **Park** (**Park context** in the UI): save an open context's tabs and close its window.
+- **Open**: recreate a parked context's tabs in a new window.
+- **Switch** (**Park & switch** in the UI): park the current context and open another one in its place, in one step.
+
+Switching opens the destination before closing the source. If something goes wrong, you keep the window you had.
+
+## Tab trees
+
+The tabs of a context form a **tab tree**. Each tab can have a parent, usually the page that opened it.
+
+- A **branch** is a tab plus everything beneath it. You can move, close or fold a branch as one unit.
+- A **folded branch** hides its descendants. Closing the root of a folded branch closes the whole branch.
+- When a parent goes away but its children stay, the children attach to the **nearest surviving ancestor**, so nothing drifts to the top level by surprise.
+
+Tabs also carry **notes**, **pins**, **labels** and their **container**, and all of these survive parking and reopening.
+
+## Local clients
+
+The optional bridge lets programs on your Mac, such as a CLI, Alfred or an AI agent, talk to Context Tree:
+
+- **Read-only access** shows the open tabs of the contexts you approve, and their saved tabs if you allow it.
+- **Approved actions** let a client propose an exact batch of moves, closes, notes or reparents. Nothing changes until you approve the batch in Firefox.
+
+[Working with AI agents](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-67/integrations/agents.md) explains how they fit together.
+
+# Sidebar & Contexts
+
+> Manage named windows, tab trees, multi-select, notes, and the tab menu in the sidebar.
+
+## Naming and parking contexts
+
+The top of the sidebar shows the current window's context name:
+
+- **Name or rename**: Click the pencil icon, double-click the name, or run **Name this window** / **Rename this context** from the command palette. Press **Enter** to save (leaving the window open) or **Esc** to cancel.
+- **New context**: Run **New context** from the command palette and type a name to open a new window saved under that name.
+- **Park context**: Parking saves the context's tabs and closes its window. Click the box icon beside the name, or run **Park context** from the command palette, and confirm. In an unnamed window, the command asks for a name first. Reopen the context anytime from the **Contexts** panel.
+
+Firefox doesn't let extensions open some pages, such as `about:` pages (for example Settings or Add-ons) and `file://` files. Context Tree still saves these tabs. When the context reopens, each one appears in its place in the tree as a placeholder page that shows the original title and URL. Click **Copy URL** on the page (or use **Copy URL** from the tab's menu or the command palette), then paste it into the address bar.
+
+## Tree tabs and drag-and-drop
+
+- Links opened in new tabs appear as children under their opener when Firefox exposes that relationship.
+- Click a branch arrow to fold or expand a subtree.
+- **Drag and drop**: Drag a tab to the top or bottom edge of another row to place it before or after that branch, or drop it in the middle to make it a child. Its children move with it.
+- **Closing branches**: Closing a collapsed tab closes the parent and all of its descendants. Right-click any parent and choose **Close branch** to close the entire branch even while expanded.
+
+### Undo close branch
+
+Run **Undo close branch** from the command palette to restore the latest branch with reopenable pages closed through Context Tree to its original context and position. It recreates tabs from their saved URLs and tree metadata (Firefox navigation history and in-page drafts are not restored).
+
+## Multi-select and moving tabs
+
+- Click the selection icon beside the sidebar search field, or choose **Select tabs in the sidebar** in the command palette, to select multiple tabs to move, close, reload, mute, unload, or copy.
+- Click a tab, then **Shift+click** another to select both and every visible tab between them. **Shift+click** again to adjust the range. Outside selection mode, **Shift+click** starts a range from the active tab.
+- Right-click any row (or selection) to move the tab or branch to another named context.
+
+By default, Context Tree moves tabs in the background. To follow moved tabs, enable **Settings → General → Moving tabs → Switch to the destination after moving tabs** (focusing the active tab if it moved, or the first selected tab otherwise).
+
+## Tab menu
+
+Right-click a tab, or focus it and press **Shift+F10**, to open its menu. The order follows Firefox's own tab menu, with **Close tab** in the last section. The command palette has the same operations:
+
+- **New tab below**: Opens a new tab after the clicked tab and its branch, at the same level. Below a pinned tab, it opens after the last pinned tab. In the palette, it opens after the last selected tab, or after the active tab.
+- **Reload tab**: Loads the page again. An unloaded tab loads in the background.
+- **Mute tab / Unmute tab**: Turns a tab's sound off or on, also while it is unloaded. When the selected tabs differ, the tab you right-click decides: if it is muted, all of them are unmuted. The palette has a command for each.
+- **Pin tab / Unpin tab**: Pinned shortcuts stay fixed below the sidebar controls while you scroll.
+- **Duplicate tab**: Creates a sibling copy that keeps the tab's navigation history, label, and note.
+- **Unload tab**: Frees page memory while keeping the tab in its branch. Select multiple rows to unload them together. Unloaded tabs show a crescent marker and reload when selected (Firefox keeps the active tab loaded).
+- **Reopen closed tab**: Restores the last tab closed in this window, with its navigation history. Choose it again for the tab closed before that. After **Close branch**, this brings the tabs back one by one, without their branch structure; use [**Undo close branch**](#undo-close-branch) instead to restore the whole branch. It never reopens closed windows or tabs from other windows; to find those tabs, search [recently closed tabs](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-67/guides/command-palette.md#search-toggles) in the palette.
+- **New tab**: Click **+ New tab** after the last row (or run **New tab** from the command palette) to open a new tab in the current window.
+
+**Reload tab**, **Mute tab**, **Unload tab**, and **Duplicate tab** apply to every selected tab when you right-click one of them. They don't include the descendants of a folded tab.
+
+## Tab notes and age
+
+- **Notes**: Right-click a tab and choose **Add note** or **Edit note**, or run **Add note to the current tab** in the command palette. Click a tab's note icon to toggle showing the note beneath its row. Save an empty note to clear it. Notes stay with tabs when moved or when a context is parked and reopened.
+- **Age**: The sidebar shows a tab's age when Context Tree recorded its opening. Hover over the row for the exact date and time. Moving, unloading, and reopening a saved context preserve the recorded time. Older tabs without a recorded opening time have no age badge.
+
+## Appearance
+
+Under **Settings → General → Sidebar appearance**, choose how dense the tab tree is and whether rows have dividers. Open sidebars change right away.
+
+- **Density**: **Compact** has shorter rows and smaller text, so more tabs fit; **Comfortable** has taller rows and larger text. **Default** is the standard size.
+- **Show lines between tabs**: Draws a thin line above each tab in the tree. Off by default.
+
+# Command Palette
+
+> Search contexts, tabs, bookmarks, recently closed tabs, and commands from one unified overlay.
+
+The command palette searches contexts, tabs, and commands in one place.
+
+- Open **Contexts**: **Command+Shift+.** on macOS (**Ctrl+Shift+.** elsewhere)
+- Open **Command palette**: **Command+Shift+P** on macOS (**Ctrl+Shift+,** elsewhere), or click the palette icon beside the sidebar search field (opens on **All**)
+- **Search tabs**: opens the palette on **Tabs**. It has no key until you set one under **Settings → General → Edit in Firefox**
+
+To show or hide the Context Tree sidebar in the current window, run **Toggle sidebar**. You can also [give it a key](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-67/guides/keyboard-shortcuts.md#global-shortcuts).
+
+> **Tip**
+>
+> If Firefox still opens a private window on **Command+Shift+P**, reassign the shortcut under **Settings → General → Edit in Firefox**.
+
+## Modes and prefixes
+
+The tabs along the top choose what the palette searches: **All**, **Contexts**, **Commands**, or **Tabs**.
+
+- Type `@`, `>`, or `#` in an empty search field to jump directly to **Contexts**, **Commands**, or **Tabs**.
+- Press **Tab** or **Shift+Tab** to cycle between modes.
+- Press **Backspace** in an empty search field to return to **All**.
+- In **All**, a few results of each kind appear; press **Tab** to expand every result of the highlighted kind.
+
+The preview pane on the right shows the highlighted result: a context's branches and sizes, a tab's place in its tree and its note, or the tabs a command will affect.
+
+## Result ordering
+
+- **Tabs**: Searches open tabs across windows by title, URL, context name, or note, ordered by recent use.
+- **Commands**: Frequently used commands rise to the top. Tab commands operate on the current sidebar selection, or on the active tab when nothing is selected. **Reopen closed tab** restores the last tab closed in the current window.
+- **Contexts**: Lists the current window first, then other open contexts, then parked contexts. Open and parked contexts are each ordered by recent use. **Move to…** uses the same order and leaves out the context the tabs are in. When you search, names that start with your query come first.
+
+## Action drill-down
+
+Press **→** on a context or tab (with the cursor at the end of your query) to see everything you can do with it. Press **←** or **Esc** to step back with your query intact.
+
+- **Tabs**: **Go to tab**, **Move to…** (press **Alt+D** or check **Include descendants** to move whole branches; type a name no context uses yet and choose **New context “…”** to move the tabs into a new context), **Copy as Markdown**, notes, pinning, **Mute tab**, **Reload tab**, **Duplicate tab**, **New tab below**, **Unload tab**, **Close branch**, and **Close tab**.
+- **Contexts**: Switch or open, **Park & switch**, move the current tab or sidebar selection into the context, **Rename**, **Copy all tabs as Markdown**, **Park context**, or **Delete permanently…**.
+
+### Closing from search
+
+- Click **×** beside a tab result (or press **Shift+Delete** / **Shift+Backspace**) to close it without leaving the palette. On a saved context's tab, this removes the tab without opening the context (with no undo). Closing a parent keeps its children attached to the nearest surviving ancestor.
+- Click **×** beside an open context (or press **Shift+Delete** / **Shift+Backspace**) and confirm **Park context** to save its tabs and close its window. To park the current window, you can also run the **Park context** command.
+- On a saved context, press **Shift+Delete** or choose **Delete permanently…** to remove it after confirming the saved tab count.
+
+## Search toggles
+
+Use the toggles at the bottom of the palette (in **All** and **Tabs**) to include additional sources without clearing your query. Each toggle starts off and remembers your choice.
+
+| Source | Default shortcut | Behavior |
+| --- | --- | --- |
+| **Bookmarks** | **Ctrl+B** | Matches titles, URLs, and folders; opens in a new tab in the current window. Firefox prompts for bookmarks permission on first use. |
+| **Closed contexts** | **Ctrl+Shift+1** | Searches tabs inside parked contexts; selecting one reopens its context and focuses the tab. |
+| **Recently closed tabs** | **Ctrl+Shift+2** | Searches up to 50 recently closed Firefox tabs; selecting one restores the tab and its navigation history. |
+
+Toggle shortcuts use the **Control** key on macOS as well. Change or clear them under **Settings → General → Search → Toggle shortcuts**.
+
+# Import from Sidebery
+
+> Convert a Sidebery window from a Firefox session file or bw archive into a Context Tree import payload.
+
+`bridge/sidebery.py` converts a window from a `bw` archive directory or a Firefox `sessionstore.jsonlz4` file into a Context Tree import payload.
+
+```sh
+uv run bridge/sidebery.py /path/to/context-archive --topic "Work and planning" --output /private/tmp/work-context.json
+uv run bridge/sidebery.py /path/to/sessionstore.jsonlz4 --window 2 --name "Research" --output /private/tmp/research-context.json
+```
+
+## What is imported
+
+- Tabs, Sidebery parent links, and folding state
+- Pinned state, container assignment, and selected tab
+- Sidebery group pages (converted to Context Tree group pages)
+
+## Containers
+
+- A `bw` archive uses its accompanying `containers.json`.
+- For a standalone session file, pass the source profile's `containers.json` with `--containers` when the window uses containers.
+- The importer matches container name, color, and icon in the destination. Pass `--create-containers` to create missing container identities (you will still need to sign in again in the destination profile).
+
+## Notes and limitations
+
+> **Caution**
+>
+> The generated JSON file contains private tab URLs and titles. Keep output files outside the repository.
+
+- Use `--output /path/to/import.json` to convert without opening or modifying Firefox.
+- Installing the payload as a parked context requires the internal `context.import` method; the read-only review bridge does not accept imports.
+- The importer reads Firefox's saved session data (`sessionstore.jsonlz4`), not Sidebery's standalone snapshot JSON format.
+
+# Working with AI agents
+
+> Let an AI coding agent read your contexts and propose tab cleanups that you approve in Firefox.
+
+Context Tree lets an AI agent, such as Claude Code or another terminal agent, look at your tabs and suggest changes. You stay in control the whole time:
+
+1. **The agent reads** the contexts you approved, through the local CLI.
+2. **The agent proposes** an exact batch of operations, such as closing these five tabs or moving this branch to another context.
+3. **You approve** the batch in Firefox, after checking the precise tab list and a verification code.
+4. **The agent executes** the batch once and gets a receipt.
+
+The agent never touches Firefox directly. It runs `bridge/bridge.py` commands, and Firefox checks every request.
+
+> **Note**
+>
+> The bridge is macOS only for now and needs [uv](https://docs.astral.sh/uv/). The sidebar and command palette work without it.
+
+## Set it up
+
+1. Clone the repository and install the native messaging host:
+   ```sh
+   git clone https://github.com/pimlock/firefox-context-tree.git
+   cd firefox-context-tree
+   uv run bridge/bridge.py install
+   ```
+2. Reload Context Tree in Firefox. Then pair read-only access and choose which contexts the agent may see. [Local CLI & Read-Only Pairing](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-67/integrations/cli-and-read-only.md) has the details:
+   ```sh
+   uv run bridge/bridge.py pair-review
+   ```
+3. Start your agent in the repository folder and tell it what the bridge can do. A short brief works well:
+   ```text
+   You can read my Firefox tabs with `uv run bridge/bridge.py review`.
+   To change tabs, write a JSON batch (see docs/src/content/docs/integrations/actions.mdx),
+   run `uv run bridge/bridge.py propose plan.json`, wait for me to approve it in
+   Firefox, then run `uv run bridge/bridge.py execute REQUEST_ID`.
+   ```
+
+## Things to ask
+
+These all map to the [supported operations](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-67/integrations/actions.md#operation-schema): `move`, `close`, `note` and `reparent`.
+
+- "Close all tabs with PRs that are already merged."
+- "Move my software factory research tabs into the *Software factory research* context."
+- "Add a note to each open issue tab saying what's blocking it."
+- "Group the docs tabs under the design doc they came from."
+
+For the first one, the agent reads your tabs, checks each PR (for example with `gh pr view`), and proposes a single `close` batch. You open **Approve action** from the command palette, compare the code, look over the list, and click **Approve this batch once**.
+
+The agent sees only open contexts by default. To include tabs in saved contexts, enable **Allow reading saved contexts** in **Context Tree Settings → Security → Read-only access**. Reading a saved context, or closing some of its tabs, leaves it closed.
+
+> **Note**
+>
+> An agent can't create contexts or open new tabs. Create the destination context yourself first (name a window), then ask the agent to move tabs into it.
+
+## Why it's safe to try
+
+- **Reading is scoped.** The agent sees only the contexts you approved, and only titles and sanitized URLs. Saved contexts stay hidden unless you allow them. It never gets page contents, cookies, passwords, history or private windows. Tab notes are hidden unless you allow them.
+- **Writing is exact.** A batch lists specific tab IDs. Before approval, and again before execution, Firefox checks that the tabs haven't changed. If anything moved, the batch is rejected and the agent has to propose a fresh one.
+- **Every batch runs once.** Approvals expire after 10 minutes, and repeating `execute` returns the existing receipt instead of running the batch again.
+- **Everything is logged.** The **Action event log** in the command palette shows what ran, when and how it was approved.
+
+Doing a big cleanup? You can [approve everything for 5 minutes](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-67/integrations/actions.md#five-minute-approval-window) instead of clicking through each batch.
+
+# Local CLI & Read-Only Pairing
+
+> Pair a read-only macOS CLI client over Firefox native messaging to inspect approved contexts.
+
+Context Tree includes a local macOS bridge (`bridge/bridge.py`) backed by Firefox native messaging. Local clients can pair for read-only access to approved named contexts without exposing cookies, page contents, or write capabilities.
+
+## Pair a read-only client on macOS
+
+1. Install or update the native messaging host:
+   ```sh
+   uv run bridge/bridge.py install
+   ```
+2. Reload Context Tree in Firefox. If the host is disconnected, click **Connect local clients** in **Context Tree Settings → Security → Local connection**, or run **Connect local clients** from the command palette.
+3. Start pairing from the CLI:
+   ```sh
+   uv run bridge/bridge.py pair-review
+   ```
+   Compare the displayed code in **Context Tree Settings → Security → Read-only access**.
+4. Select the named contexts to share and click **Approve read-only access**. Optionally enable **Allow reading saved contexts** to include those contexts while they are closed, and **Allow reading tab notes** to include complete note text.
+5. Read the tabs in approved contexts:
+   ```sh
+   uv run bridge/bridge.py review
+   ```
+
+> **Caution**
+>
+> The read-only credential is stored in an owner-only file at `~/.context-tree/review.token`. Keep it out of source control, logs, and prompts.
+
+## Troubleshooting the connection
+
+If **Connect local clients** fails, check the setup:
+
+```sh
+uv run bridge/bridge.py doctor
+```
+
+It checks the Firefox registration in `~/Library/Application Support/Mozilla/NativeMessagingHosts/context_tree.json` (including that it allows this extension's ID), the launcher and its Python interpreter, and whether a host is already running (with its PID). Each problem comes with a fix; most are fixed by running `install` again, which also replaces a registration left by an older or locally built version.
+
+## Managing scope and revoking access
+
+In **Context Tree Settings → Security → Read-only access** (or run **Manage read-only access** from the command palette):
+
+- Click **Save access** to update the approved contexts, saved-context setting, or note setting.
+- Click **Revoke access** to invalidate the credential immediately. Pair again after revoking or rotating.
+- Enable **Allow all contexts** to include all current and future named contexts (this hides individual context checkboxes). Clear it to choose specific contexts (**Select all** selects only the current list).
+- Enable **Allow reading saved contexts** to also read the approved contexts that are [parked](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-67/getting-started/concepts.md#contexts). It is off by default, and grants approved before this option existed read open contexts only until you enable it and click **Save access**. It never adds a context you have not approved.
+
+## What read-only access exposes
+
+Read-only access returns:
+
+- Context names, stable IDs, and `state`: `"open"` for a context with a window, `"parked"` for a saved context without one
+- Stable tab IDs, web tab titles, sanitized HTTP/HTTPS URLs (without credentials, query strings, or fragments), and parent relationships
+
+```json
+{
+  "id": "<stable context ID>",
+  "name": "PR reviews",
+  "state": "parked",
+  "tabs": [
+    {"id": "<stable tab ID>", "parentId": null, "title": "Fix login", "url": "https://github.com/acme/app/pull/12"}
+  ]
+}
+```
+
+Parked contexts appear only with **Allow reading saved contexts**. They follow the same URL, title, and note rules as open ones, and reading them does not open them. Use the returned IDs to [propose changes](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-67/integrations/actions.md) to their tabs.
+
+It **excludes** private windows, unnamed windows, pages that are not HTTP/HTTPS, page contents, cookies, passwords, and browsing history.
+
+The same credential can also bring an approved open tab to the front:
+
+```json
+{"v":2,"method":"review.focus","token":"…","contextId":"…","tabId":"…"}
+```
+
+This only changes which tab and window are active. The read-only credential cannot approve or execute changes, and the socket rejects unrestricted API calls even if a caller bypasses the CLI.
+
+### Tab notes and `workIssues`
+
+Full tab notes are excluded unless **Allow reading tab notes** is enabled in Firefox. When enabled, tabs include a `note` field with their complete note text (which may contain sensitive information). Clients cannot expand this permission via request parameters. If an export is too large for native messaging, select fewer contexts, or disable saved-context or note access.
+
+Older grants that permitted only issue-number tags continue returning `workIssues` without exposing full notes until you save updated settings. Full-note exports also retain derived `workIssues` for compatibility.
+
+## CLI exit codes
+
+| Code | Meaning |
+| --- | --- |
+| `0` | Success |
+| `1` | Request failed or Firefox rejected it |
+| `2` | Invalid CLI usage |
+| `3` | Firefox or the Context Tree native messaging host is not connected |
+
+# Approved Actions & Automation
+
+> Propose exact batches of tab moves, closures, note edits, or reparenting for explicit Firefox approval.
+
+Local CLI clients and AI agents can propose exact batches of tab operations for you to inspect and approve inside Firefox. Existing read-only grants remain strictly read-only.
+
+Ensure the native messaging host is up to date with `uv run bridge/bridge.py install` and reload the extension in Firefox.
+
+## Propose and approve a batch
+
+Write a JSON array containing the operations. For example, to move every tab and branch from one named context to another:
+
+```json
+[
+  {
+    "type": "move",
+    "source": "Hosting and previews",
+    "destination": "Documentation",
+    "all": true
+  }
+]
+```
+
+1. Submit the proposal:
+   ```sh
+   uv run bridge/bridge.py propose /path/to/plan.json
+   ```
+2. Run **Approve action** from the command palette. The approval screen opens in its own window, so it does not change the tabs in the request.
+3. Compare the verification code with the CLI output and inspect each operation and its exact tab list.
+4. Click **Approve this batch once**.
+5. Execute the approved batch using the ID returned by `propose`:
+   ```sh
+   uv run bridge/bridge.py execute REQUEST_ID
+   ```
+6. After a timeout or interruption, inspect the receipt with:
+   ```sh
+   uv run bridge/bridge.py action-status REQUEST_ID
+   ```
+
+The approval panel only shows requests awaiting approval. Requests disappear after approval, rejection, or expiry, while their execution state and receipts remain available.
+
+## Operation schema
+
+Each object in the JSON array requires `type`:
+
+| Operation | Required fields | Optional fields |
+| --- | --- | --- |
+| `move` | `source`, `destination`, and either `all: true` or `tabIds` | `includeDescendants` |
+| `close` | `context` and either `all: true` or `tabIds` | `includeDescendants` |
+| `note` | `context`, `tabId`, `note` | — |
+| `reparent` | `context`, `tabId`, `parentId` | — |
+
+- **Context references** accept exact context names or stable context IDs.
+- **Tab references** require stable Context Tree node IDs (not native Firefox tab IDs), as returned by `bridge.py review`. Reading the IDs of tabs in saved contexts needs [**Allow reading saved contexts**](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-67/integrations/cli-and-read-only.md#managing-scope-and-revoking-access).
+- `parentId: null` makes a tab a top-level root.
+- `note` replaces the full note; `""` clears it.
+- `includeDescendants` defaults to `false`. Moving all tabs preserves parent links. Closing a parent preserves unselected children and attaches them to the nearest surviving ancestor.
+- Limits: one outstanding pending request at a time, and at most **100 operations** per batch.
+- Changes within or between parked contexts update their saved trees directly and leave them parked. Moves involving an open context may temporarily open and re-park a saved context. Empty source contexts remain saved with no tabs and their windows close.
+
+## Expiry, snapshots, and receipts
+
+- Pending requests expire after **10 minutes**; approval starts a fresh **10-minute** execution window.
+- Before approval and again before execution, Firefox verifies affected context names, open windows, tab order, URLs, parents, notes, folding, pins, labels, and containers. If anything changed, reject the request and propose a fresh batch. Switching the active tab or changing a page title does not invalidate approval.
+- You can also approve in **Context Tree Settings → Security → Write access**. Settings and the event log are ordinary tabs, so opening one in an affected context after the request counts as a change. If approval then fails, close the tabs you added and run **Approve action**.
+- Each approved batch executes **at most once**. Repeating `execute` returns the existing receipt without re-running mutations.
+- Batches do not roll back automatically. If execution fails or Firefox restarts mid-batch, the receipt reports verified completed steps and warns that the current step may have partially completed. Inspect contexts before proposing follow-up operations.
+- The CLI stores per-request credentials in owner-only `~/.context-tree/action-REQUEST_ID.token` files; Firefox stores credential digests and keeps the latest 50 receipts. Do not copy tokens into logs, prompts, or source control.
+
+## Automatic approvals
+
+### Five-minute approval window
+
+For bulk work, choose **Approve any actions for 5 minutes** under **Write access → Automatic approvals** in Settings (works even before any CLI request).
+
+- Authorizes any local client with socket access to perform supported actions across all named contexts for a fixed 5-minute deadline (never auto-extended).
+- `propose` returns `state: "approved"` and `approvalMode: "window"`. Clients still generate a fresh per-request credential and call `execute`. Snapshot checks, single-execution rules, and event logging still apply.
+- Click **Stop automatic approval** to revoke early. Expiry or revocation stops remaining steps after the current operation finishes (completed steps stay in place).
+
+### Disable approval prompts (persistent)
+
+Settings also offers **Approve all automatically** (off by default). When enabled, supported action batches from any local client with socket access are authorized automatically across all current and future named contexts (including parked contexts) with no expiry, persisting across restarts until switched off.
+
+> **Caution**
+>
+> Any local program running as your OS user with socket access can move or close tabs, replace notes, or reparent trees without confirmation while this mode is enabled. Closures may lose unsaved work, removing parked tabs may have no restore path, and rollback is not guaranteed.
+
+This mode does **not** expose page contents, cookies, passwords, arbitrary JS/shell execution, unrestricted internal APIs, or extra read-only access. Only Firefox Settings can toggle it; disabling it invalidates waiting requests and stops subsequent steps of a running batch after the current operation finishes.
+
+## Event log and analytics
+
+- **Action event log** (open from the command palette or **Security → Write access**): lists approved actions newest first with operation summaries, timestamps, approval mode, completed step counts, and errors, covering the current request and the latest 50 previous requests.
+- **Action analytics** (open from Settings, the command palette, or the event log): shows daily counts and most-used actions over the last 7 or 30 calendar days, stored locally in your Firefox profile.
+
+# Alfred Workflow
+
+> Search approved Firefox contexts and switch to open tabs directly from Alfred on macOS.
+
+The Alfred workflow in `alfred/` searches approved contexts and switches to their tabs using the read-only pairing. It never modifies tabs.
+
+## Setup
+
+1. Install the native messaging host and pair read-only access (see [Local CLI & Read-Only Pairing](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-67/integrations/cli-and-read-only.md)):
+   ```sh
+   uv run bridge/bridge.py pair-review
+   ```
+   Approve the code in **Context Tree Settings → Security → Read-only access**. Alfred shares `~/.context-tree/review.token`, so it sees the same approved contexts (and notes only if enabled).
+2. Build and import the workflow:
+   ```sh
+   scripts/alfred.sh --open
+   ```
+   This builds `dist/Firefox-Contexts.alfredworkflow` and opens it in Alfred. The scripts require [uv](https://docs.astral.sh/uv/) in `~/.local/bin`, `/opt/homebrew/bin`, or `/usr/local/bin`. To update later, rerun the script and replace the existing workflow.
+
+## Keywords
+
+| Keyword | Action |
+| --- | --- |
+| `bw` | List approved open contexts. Press **Return** or **Tab** to list a context's tabs. |
+| `bwt` | Search tab titles, URLs, context names, and allowed notes across approved contexts. |
+
+## Behavior and limitations
+
+- On a tab result, **Return** switches to it in Firefox. If the tab has since closed, **Return** opens its sanitized URL in a new tab (read-only URLs omit query strings and fragments).
+- **Cmd+Return** copies the URL.
+- Saved (closed) contexts do not appear, even if the pairing allows reading them. Workflows built before that option existed do list them, so rerun `scripts/alfred.sh --open` after you enable it. Unnamed windows and non-web tabs do not appear either.
+- Opening or switching whole contexts is not supported in Alfred; use the Firefox sidebar or command palette instead.
+
+# Keyboard Shortcuts
+
+> Complete keyboard reference for the sidebar tree, command palette, and global shortcuts.
+
+## Global shortcuts
+
+View or customize these under **Settings → General → Edit in Firefox**.
+
+| Action | macOS | Windows / Linux |
+| --- | --- | --- |
+| Open **Contexts** | **Command+Shift+.** | **Ctrl+Shift+.** |
+| Open **Command palette** | **Command+Shift+P** | **Ctrl+Shift+,** |
+| **Search tabs** (opens the palette on **Tabs**) | Not assigned | Not assigned |
+| **Toggle sidebar** (shows or hides the Context Tree sidebar) | Not assigned | Not assigned |
+
+To give **Search tabs** or **Toggle sidebar** a key, click **Edit in Firefox** and press the keys in its field. Once set, the key also appears beside the command in the palette.
+
+**Toggle sidebar** changes only the current window. If another sidebar is open, such as Firefox's bookmarks, Context Tree replaces it.
+
+## Sidebar tab tree
+
+The tab tree is a single stop in the Tab order. Press **/** while the sidebar has focus to jump to the search field, and press **Down** in the search field to move into the tree.
+
+| Key | Action |
+| --- | --- |
+| **Up**, **Down**, **Home**, **End**, **Page Up**, **Page Down** | Move between visible tabs |
+| **Right** | Expand a folded branch, or move to its first child |
+| **Left** | Fold a branch, or move to the parent |
+| **Enter** or **Space** | Show the tab. In selection mode, select or deselect it |
+| **Shift** + **Up**, **Down**, **Home**, **End**, **Page Up**, **Page Down**, or **Space** | Select a range of tabs |
+| **Delete** | Close the tab, or the whole branch when folded |
+| **Alt+Shift+Up** / **Down** | Move the tab and its branch before or after its sibling |
+| **Alt+Shift+Right** / **Left** | Make the tab a child of the sibling above, or move it out of its parent |
+| **Menu** or **Shift+F10** | Open the tab context menu (includes **Show note** / **Hide note**) |
+| **Escape** | Leave selection mode |
+| Letters | Jump to the next tab whose title starts with them |
+
+**Alt+Shift** moves follow the same rules as dragging: pinned tabs stay before unpinned tabs.
+
+In the tab menu, **Up** and **Down** move between items and wrap around, **Home** and **End** go to the first and last item, **Enter** chooses, and **Esc** closes the menu.
+
+### Move to… dialog
+
+The sidebar's **Move to…** dialog opens with its search field focused. Type to filter destination contexts with the same matching and [order](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-67/guides/command-palette.md#result-ordering) as the command palette. When the text isn't the name of an existing context, the list also offers **New context “…”**, which moves the tabs into a new context with that name.
+
+| Key | Action |
+| --- | --- |
+| **Up**, **Down** | Move through destinations |
+| **Enter** | Move to the highlighted destination |
+| **Alt+D** | Toggle **Include descendants** |
+| **Esc** | Close without moving |
+
+## Command palette
+
+| Key | Action |
+| --- | --- |
+| **Up**, **Down**, **Page Up**, **Page Down** | Move through results (long lists load more rows as you move down) |
+| **Enter** | Choose the highlighted result |
+| **Command+Enter** (**Ctrl+Enter** elsewhere) | **Park & switch** on a saved context |
+| **→** (cursor at end of query) | Open actions for the highlighted context or tab |
+| **←** or **Esc** | Step back from actions with your query intact |
+| **@**, **>**, **#** (empty query) | Jump to **Contexts**, **Commands**, or **Tabs** |
+| **Tab** / **Shift+Tab** | Switch modes (or expand a section in **All**) |
+| **Backspace** (empty query) | Return to **All** |
+| **Shift+Delete** (**Shift+Backspace** on Mac) | Close the highlighted tab, park an open context, or delete a saved context |
+| **Alt+D** (while moving) | Toggle **Include descendants** |
+| **Ctrl+B** | Toggle **Bookmarks** search (Control key on macOS too) |
+| **Ctrl+Shift+1** | Toggle **Closed contexts** search |
+| **Ctrl+Shift+2** | Toggle **Recently closed tabs** search |
+
+# Action & Internal API
+
+> Protocol v2 local socket flow and internal Firefox extension API reference.
+
+## Action API flow (protocol v2)
+
+The local socket accepts one newline-terminated protocol v2 JSON request per connection and replies with `{"ok":true,"result":...}` or `{"ok":false,"error":"..."}`. This is a local Unix socket protocol, not HTTP. Real tokens and SHA-256 digests are 64 hexadecimal characters.
+
+### Sequence
+
+1. **Prepare**: The CLI generates a fresh random request token and sends its SHA-256 digest with the operations via `action.prepare`. Firefox resolves targets and snapshots the current state without modifying tabs, returning a request ID and comparison code.
+2. **Approve**: The user approves the batch in Firefox Settings (via trusted internal messages, never over the socket)—or Firefox auto-approves if an active 5-minute window or persistent auto-approval policy is enabled.
+3. **Execute**: The CLI sends `action.execute` with the request ID and original request token. Firefox verifies the token, snapshot, and deadline, executes the batch once, and returns a receipt.
+4. **Status**: `action.status` takes the same `id` and `token` fields and returns the current execution state or receipt.
+
+### Example payloads
+
+Prepare a batch:
+
+```json
+{
+  "v": 2,
+  "method": "action.prepare",
+  "digest": "<SHA-256 of request token>",
+  "operations": [
+    {
+      "type": "note",
+      "context": "Documentation",
+      "tabId": "<stable tab ID>",
+      "note": "Reference guide"
+    }
+  ]
+}
+```
+
+Trusted internal approval messages (accepted only from the extension's Settings page, never over the socket):
+
+```json
+{"actionSettings": "approve", "id": "<request ID>"}
+{"actionSettings": "approve-window", "scope": "all-clients"}
+{"actionSettings": "revoke-window", "windowId": "<approval window ID>"}
+```
+
+Execute or query status:
+
+```json
+{
+  "v": 2,
+  "method": "action.execute",
+  "id": "<request ID>",
+  "token": "<request token>"
+}
+```
+
+Batches authorized during an active 5-minute window may include `approvalWindow: {"id":"...","expiresAt":...,"scope":"all-clients"}` metadata in status and execution responses.
+
+## Internal Firefox API
+
+These methods are available only to Context Tree's own Firefox pages (sidebar, palette, settings). A failed call returns `{ok: false, error, code, params}`: `error` is the English message, and `code` and `params` identify it for translation (see `extension/errors.js`). The local socket returns only `error`.
+
+| Method | Parameters |
+| --- | --- |
+| `window.list`, `context.list` | None |
+| `context.get` | `contextId` |
+| `context.import` | `name`, `tabs`, optional `containers` and `createContainers` |
+| `context.bind` | `windowId`, `name` |
+| `context.create` | `name` — opens a new focused window saved as a context with that name |
+| `context.rename` | `contextId`, `name` — renames an open or saved context without changing its tabs |
+| `context.save`, `tree.get` | `windowId` |
+| `context.delete` | `contextId`, `expectedTabs` (saved tab count; context must be closed) |
+| `context.park` | `windowId`, optional `name` |
+| `context.open` | `contextId` |
+| `context.switch` | Destination `contextId`, optional source `windowId` (defaults to last focused window) |
+| `palette.tabs` | `windowId`, optional `all`, `recent`, `includeNotes`, `includeUnnamed` |
+| `tab.closed.list` | None |
+| `tab.closed.restore` | `sessionId` from `tab.closed.list`, or `latest: true` and `windowId` for the last tab closed in that window |
+| `branch.undo` | None |
+| `tab.note.get` | `tabId`, and `windowId` or `contextId` |
+| `tab.note.set` | `tabId`, `note` (empty string clears), and `windowId` or `contextId` |
+| `tab.open` | `windowId`, `url`, optional `active`, and `parentId` or `afterId` (opens a sibling after that tab) |
+| `tab.duplicate` | `windowId`, `tabIds` |
+| `tab.move` | Source `windowId`, destination `contextId` or `newContextName` (opens a new context in a background window), `tabIds`, optional `includeDescendants` |
+| `tab.unload`, `tab.reload` | `windowId`, `tabIds` |
+| `tab.mute` | `windowId`, `tabIds`, `muted` |
+| `tab.close` | `windowId` or `contextId`, `tabIds`, optional `includeFoldedBranches` or `includeDescendants` |
+| `tab.focus` | `windowId`, `tabId` |
+| `tab.pin` | `windowId`, `tabId` or `tabIds`, `pinned` |
+| `tab.fold` | `windowId`, `tabId`, `folded` |
+| `tab.place` | `windowId`, `tabId`, `targetId`, `position` (`before`, `after`, or `inside`) |
+| `tab.reparent` | `windowId`, `tabId`, `parentId` or `null` |
+
+## Design references
+
+Sidebery's session-backed tree metadata and snapshots and Session Flow's open/parked window model informed the design (all source code here is written from scratch):
+
+- [Sidebery tree restore](https://github.com/mbnuqw/sidebery/blob/v5.6.1/src/services/tabs.fg.ts#L597-L629)
+- [Session Flow window actions](https://github.com/PaxIgnis/SessionFlow/blob/v0.2.0/src/services/background-tree-window-actions.ts#L472-L655)
+- [Firefox Native Messaging (MDN)](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/Native_messaging)
+
+# FAQ & troubleshooting
+
+> Common questions about Context Tree, and fixes for things that go wrong.
+
+## General
+
+### Does Context Tree send my data anywhere?
+
+No. Context Tree makes no network requests and declares no data collection. Contexts, notes and action logs live in your Firefox profile. The optional bridge talks only to programs on your own machine.
+
+### Which Firefox versions are supported?
+
+Firefox 140 or newer, on any desktop platform. The CLI, Alfred workflow and agent bridge need macOS.
+
+### Can I use it alongside Sidebery or Tree Style Tab?
+
+Yes, but two tree-tab sidebars will compete for your attention. To move over, [import a Sidebery window](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-67/integrations/sidebery-import.md) as a parked context.
+
+### What does parking a context keep?
+
+Parking saves a context's tabs and closes its window. It keeps tab URLs, order, the tree, folding, pins, containers, notes, opening times and the selected tab. It doesn't keep back/forward history, scroll position or unsaved form drafts, so save drafts before you park. [Installation & Quick Start](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-67/getting-started/installation.md#what-a-saved-window-contains) has the full list.
+
+## Troubleshooting
+
+### Command+Shift+P opens a private window
+
+Firefox still owns that shortcut. Open **Settings → General → Edit in Firefox** and assign the palette a different shortcut.
+
+### Some tabs reopened as "Saved page" placeholders
+
+Firefox doesn't let extensions open some pages, such as `about:` pages, `file://` files and other privileged URLs. Context Tree still saves these tabs, and when the context reopens, each one comes back in its place as a placeholder page showing the original title and URL. Click **Copy URL** and paste it into the address bar to open the page.
+
+### The CLI says Firefox is not connected (exit code 3)
+
+1. Run `uv run bridge/bridge.py install` again. This also replaces a registration left by an older build.
+2. Reload Context Tree in Firefox.
+3. Click **Connect local clients** in **Settings → Security → Local connection**, or run it from the command palette.
+
+### My agent's batch was rejected
+
+Firefox rejects a batch if the affected tabs changed after the agent proposed it, for example if you closed or moved one. This is expected. Ask the agent to read the tabs again and propose a fresh batch.
+
+### Something else?
+
+[Open an issue on GitHub](https://github.com/pimlock/firefox-context-tree/issues).

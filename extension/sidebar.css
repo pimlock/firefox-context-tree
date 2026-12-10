@@ -432,6 +432,9 @@ ul { margin: 0; padding: 0; list-style: none; }
 #move-context li[aria-selected="true"] { background: var(--accent); border-color: var(--accent-line); }
 .move-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .move-meta { flex: none; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+/* The detail is too wide to share a line with the name, and the name has to be readable in full. */
+#move-context .move-new { flex-direction: column; align-items: stretch; gap: 0; }
+.move-new .move-name { flex: none; overflow-wrap: anywhere; white-space: normal; }
 #move-empty { margin: 6px 0 0; padding: 6px; color: var(--muted); }
 .move-option { display: flex; align-items: center; gap: 5px; margin: 9px 0; }
 .move-option input { width: auto; }

@@ -728,6 +728,7 @@ const rowFields = [
   "discarded",
   "group",
   "openedAt",
+  "lastUsedAt",
   "favIconUrl",
   "note",
 ];
@@ -850,7 +851,7 @@ function buildRow(tab, view, now) {
 
   const focus = document.createElement("div");
   focus.className = "tab";
-  focus.title = `${view.name} · ${view.age}`;
+  focus.title = [view.name, view.age, view.lastViewed].filter(Boolean).join(" · ");
   focus.draggable = !view.selectionMode;
   if (view.selectionMode) {
     const check = document.createElement("span");
@@ -987,6 +988,7 @@ function renderTree(tabs) {
       noteOpen: !!tab.note && (expandedNotes.has(tab.id) || (noteMatch && !collapsedSearchNotes.has(tab.id))),
       name: tab.discarded ? t("sidebarUnloadedName", name) : name,
       age: hasTabAge(tab) ? openedLabel(tab.openedAt) : t("tabOpeningUnknown"),
+      lastViewed: lastViewedLabel(tab),
     };
     const key = JSON.stringify([
       tab.title,
@@ -1006,6 +1008,7 @@ function renderTree(tabs) {
       view.selected,
       view.closesBranch,
       view.noteOpen,
+      view.lastViewed,
     ]);
     let cached = rowCache.get(tab.id);
     if (!cached) {

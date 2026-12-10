@@ -67,6 +67,14 @@
       }
     }
   },
+  "tabLastViewedAt": {
+    "message": "Ostatnio wyświetlono $DATE$",
+    "placeholders": {
+      "date": {
+        "content": "$1"
+      }
+    }
+  },
   "tabOpeningUnknown": {
     "message": "Nieznany czas otwarcia"
   },
@@ -2847,6 +2855,14 @@
   },
   "paletteOpenedAgo": {
     "message": "otwarto $TIME$",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteViewedAgo": {
+    "message": "wyświetlono $TIME$",
     "placeholders": {
       "time": {
         "content": "$1"

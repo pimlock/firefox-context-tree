@@ -35,6 +35,11 @@ function openedLabel(openedAt) {
   return t("tabOpenedAt", openedDate.format(openedAt));
 }
 
+// "Last viewed Jan 1, 2026, 9:30 AM", or null for the tab being viewed now.
+function lastViewedLabel(tab) {
+  return !tab.active && tab.lastUsedAt > 0 ? t("tabLastViewedAt", openedDate.format(tab.lastUsedAt)) : null;
+}
+
 function tabAge(tab, now) {
   const badge = document.createElement("time");
   badge.className = "tab-age";

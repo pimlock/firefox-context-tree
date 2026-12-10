@@ -895,7 +895,11 @@ function recordTabUse(windowId, tabId) {
   }).catch(() => {});
 }
 
-browser.tabs.onActivated.addListener(({windowId, tabId}) => recordTabUse(windowId, tabId));
+// The tab being left was viewed until now, so it is recorded too.
+browser.tabs.onActivated.addListener(({windowId, tabId, previousTabId}) => {
+  if (previousTabId !== undefined) recordTabUse(windowId, previousTabId);
+  recordTabUse(windowId, tabId);
+});
 browser.windows.onFocusChanged.addListener(windowId => recordTabUse(windowId));
 
 browser.commands.onCommand.addListener((command, tab) => {

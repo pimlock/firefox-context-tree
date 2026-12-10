@@ -6,11 +6,14 @@
   "scripts": {
     "dev": "astro dev",
     "build": "astro build",
+    "postbuild": "npm test",
+    "test": "node --test tests/*.test.js",
     "preview": "astro preview",
     "astro": "astro"
   },
   "dependencies": {
     "@astrojs/starlight": "^0.43.2",
-    "astro": "^7.4.14"
+    "astro": "^7.4.14",
+    "satteri": "^0.10.3"
   }
 }

@@ -6,7 +6,7 @@
     "message": "Context Tree"
   },
   "extensionDescription": {
-    "message": "Nazywaj okna jako konteksty, odkładaj je i otwieraj ponownie oraz porządkuj karty w drzewie z notatkami, paletą poleceń i lokalnym CLI."
+    "message": "Nazywaj okna jako konteksty, parkuj je i otwieraj ponownie oraz porządkuj karty w drzewie z notatkami, paletą poleceń i lokalnym CLI."
   },
   "commandOpenContexts": {
     "message": "Otwórz konteksty"
@@ -87,8 +87,11 @@
   "sidebarSave": {
     "message": "Zapisz"
   },
-  "sidebarSaveAndClose": {
-    "message": "Zapisz i zamknij"
+  "parkContext": {
+    "message": "Zaparkuj kontekst"
+  },
+  "parkContextTooltip": {
+    "message": "Zaparkuj kontekst: zapisz karty i zamknij okno"
   },
   "sidebarTabs": {
     "message": "Karty"
@@ -478,7 +481,7 @@
     "message": "Ma notatkę"
   },
   "sidebarParkConfirm": {
-    "message": "Zapisać to drzewo i zamknąć jego okno? Najpierw zapisz wersje robocze na stronach."
+    "message": "Zaparkować ten kontekst? Jego karty zostaną zapisane, a okno zamknięte. Najpierw zapisz wersje robocze na stronach."
   },
   "sidebarSaved": {
     "message": "Zapisano $NAME$.",
@@ -606,8 +609,8 @@
       }
     }
   },
-  "paletteCloseTitle": {
-    "message": "Zamknąć „$NAME$”?",
+  "paletteParkTitle": {
+    "message": "Zaparkować „$NAME$”?",
     "placeholders": {
       "name": {
         "content": "$1"
@@ -646,8 +649,8 @@
       }
     }
   },
-  "paletteCloseDescription": {
-    "message": "Najpierw zapisz wersje robocze na stronach. Zapisane karty możesz ponownie otworzyć z Kontekstów."
+  "paletteParkDescription": {
+    "message": "Karty zostaną zapisane, a okno zamknięte. Najpierw zapisz wersje robocze na stronach. Zapisane karty możesz ponownie otworzyć z Kontekstów."
   },
   "paletteDeleted": {
     "message": "Usunięto „$NAME$”.",
@@ -657,8 +660,8 @@
       }
     }
   },
-  "paletteSavedAndClosed": {
-    "message": "Zapisano i zamknięto „$NAME$”.",
+  "contextParked": {
+    "message": "Zaparkowano „$NAME$”.",
     "placeholders": {
       "name": {
         "content": "$1"
@@ -1314,7 +1317,7 @@
     "message": "Przełączenie kontekstu"
   },
   "analyticsActionContextPark": {
-    "message": "Zapisanie i zamknięcie kontekstu"
+    "message": "Zaparkowanie kontekstu"
   },
   "analyticsActionContextRename": {
     "message": "Zmień nazwę kontekstu"
@@ -1323,7 +1326,7 @@
     "message": "Zapisanie kontekstu"
   },
   "analyticsActionContextSwitch": {
-    "message": "Zapisanie i przełączenie kontekstu"
+    "message": "Zaparkowanie i przełączenie kontekstu"
   },
   "analyticsActionSearchTabs": {
     "message": "Wyszukiwanie kart"
@@ -1957,7 +1960,7 @@
     "message": "(wyczyść notatkę)"
   },
   "actionExpiry": {
-    "message": "Wygasa o $TIME$. Zmiany w wybranych kontekstach unieważniają zatwierdzenie. Wykonanie może tymczasowo otworzyć odłożone konteksty. Ukończonych kroków nie można wycofać jako partii.",
+    "message": "Wygasa o $TIME$. Zmiany w wybranych kontekstach unieważniają zatwierdzenie. Wykonanie może tymczasowo otworzyć zaparkowane konteksty. Ukończonych kroków nie można wycofać jako partii.",
     "placeholders": {
       "time": {
         "content": "$1"
@@ -2010,7 +2013,7 @@
     "message": "Karty zmieniły się podczas zapisywania. Oba okna są nadal dostępne. Spróbuj ponownie."
   },
   "error_unnamedWindow": {
-    "message": "Nazwij to okno przed zapisaniem lub przełączeniem."
+    "message": "Nazwij to okno przed zapisaniem, zaparkowaniem lub przełączeniem."
   },
   "error_nameLength": {
     "message": "Użyj nazwy o długości od 1 do 80 znaków."
@@ -2049,7 +2052,7 @@
     "message": "Notatka może mieć najwyżej 10 000 znaków."
   },
   "error_deleteOpenContext": {
-    "message": "Przed usunięciem zapisz i zamknij kontekst."
+    "message": "Zaparkuj kontekst przed usunięciem."
   },
   "error_savedTabCountChanged": {
     "message": "Liczba zapisanych kart się zmieniła. Otwórz ponownie Konteksty, aby to sprawdzić."
@@ -2406,6 +2409,9 @@
   "commandNameWindowDetail": {
     "message": "Zapisz to okno jako nazwany kontekst."
   },
+  "commandParkUnnamedDetail": {
+    "message": "Nazwij to okno, a potem zapisz karty i zamknij okno. Możesz je później otworzyć ponownie z Kontekstów."
+  },
   "hintActions": {
     "message": "działania"
   },
@@ -2714,16 +2720,16 @@
   "paletteReopenContext": {
     "message": "Otwórz kontekst ponownie"
   },
-  "paletteReplaceDetail": {
-    "message": "Zapisz i zamknij bieżący kontekst, a potem otwórz ten. Najpierw zapisz wersje robocze na stronach."
-  },
-  "paletteReplaceWith": {
-    "message": "Zapisz i zastąp $NAME$",
+  "paletteParkAndSwitchDetail": {
+    "message": "Zaparkuj „$NAME$”, a potem otwórz ten kontekst. Najpierw zapisz wersje robocze na stronach.",
     "placeholders": {
       "name": {
         "content": "$1"
       }
     }
+  },
+  "paletteParkAndSwitch": {
+    "message": "Zaparkuj i przełącz"
   },
   "paletteResizePreview": {
     "message": "Zmień rozmiar panelu podglądu"
@@ -2743,8 +2749,8 @@
   "paletteRun": {
     "message": "Uruchom"
   },
-  "paletteSaveAndCloseDetail": {
-    "message": "Zachowaj karty na później i zamknij okno."
+  "parkContextDetail": {
+    "message": "Zapisz karty i zamknij okno. Możesz je później otworzyć ponownie z Kontekstów."
   },
   "paletteSavesAs": {
     "message": "Zostanie zapisany jako „$NAME$”.",
@@ -2753,6 +2759,17 @@
         "content": "$1"
       }
     }
+  },
+  "paletteParksAs": {
+    "message": "Zostanie zaparkowany jako „$NAME$”.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteParkUnnamedPreview": {
+    "message": "Nazwij to okno, aby je zaparkować. Pod tą nazwą otworzysz je ponownie z Kontekstów."
   },
   "paletteScopeAll": {
     "message": "Wszystko"

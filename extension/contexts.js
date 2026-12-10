@@ -62,6 +62,7 @@ const ICONS = {
   move: "M5 12h14m-5-5 5 5-5 5",
   copy: "M9 9h11v11H9zM15 9V4H4v11h5",
   close: "M6 6l12 12M18 6 6 18",
+  park: "M3 8h18V4H3Zm2 0v12h14V8m-9 4h4",
   pin: "M12 17v5M8 3h8l-1 6 3 4H6l3-4z",
   duplicate: "M4 4h11v11H4zM9 9h11v11H9z",
   note: "M5 4h14v12l-4 4H5zM15 20v-4h4M9 9h6M9 13h4",
@@ -194,9 +195,11 @@ function contextItem(context) {
     haystack: context.name.toLowerCase(),
     primaryLabel: current ? t("paletteRename") : open ? t("paletteSwitch") : t("paletteOpen"),
     run: () => current ? startRename(context) : openContext(context),
-    altLabel: !open && canReplace() ? t("paletteReplaceWith", currentContext().name) : null,
+    altLabel: !open && canReplace() ? t("paletteParkAndSwitch") : null,
+    altTitle: !open && canReplace() ? t("paletteParkAndSwitchDetail", currentContext().name) : "",
     alt: () => openContext(context, true),
-    closeLabel: open ? t("sidebarSaveAndClose") : t("paletteDeletePermanentlyMenu"),
+    closeLabel: open ? t("parkContext") : t("paletteDeletePermanentlyMenu"),
+    closeTitle: open ? t("parkContextTooltip") : "",
     close: () => confirmContextClose(context),
     actions: () => contextActions(context),
   };
@@ -218,8 +221,8 @@ function contextActions(context) {
   else {
     list.push(action(t("paletteOpenInNewWindow"), "window", t("paletteReopenAll", count), () => openContext(context), {shortcut: "↵"}));
     if (canReplace()) {
-      list.push(action(t("paletteReplaceWith", currentContext().name), "replace",
-        t("paletteReplaceDetail"),
+      list.push(action(t("paletteParkAndSwitch"), "replace",
+        t("paletteParkAndSwitchDetail", currentContext().name),
         () => openContext(context, true), {shortcut: `${MOD}↵`}));
     }
   }
@@ -237,7 +240,7 @@ function contextActions(context) {
       () => finish(async () => sidebar.toggleSelectionMode())));
   }
   if (open) {
-    list.push(action(t("sidebarSaveAndClose"), "close", t("paletteSaveAndCloseDetail"),
+    list.push(action(t("parkContext"), "park", t("parkContextDetail"),
       () => confirmContextClose(context), {shortcut: CLOSE_KEY}));
   } else {
     list.push(action(t("paletteDeletePermanentlyMenu"), "close", t("paletteDeleteDetail", count),
@@ -246,17 +249,18 @@ function contextActions(context) {
   return list;
 }
 
+// A context without an ID is this window before it has a name. It gets the name only as it parks.
 function confirmContextClose(context) {
   if (busy) return;
   const deleting = context.windowId === null;
   const dialog = $("park-dialog");
-  $("park-title").textContent = deleting ? t("paletteDeleteTitle", context.name) : t("paletteCloseTitle", context.name);
+  $("park-title").textContent = deleting ? t("paletteDeleteTitle", context.name) : t("paletteParkTitle", context.name);
   $("park-description").textContent = deleting
     ? tp("paletteDeleteDescription", context.tabs)
-    : t("paletteCloseDescription");
+    : t("paletteParkDescription");
   const confirm = $("park-confirm");
   confirm.value = deleting ? "delete" : "park";
-  confirm.textContent = deleting ? t("paletteDeletePermanently") : t("sidebarSaveAndClose");
+  confirm.textContent = deleting ? t("paletteDeletePermanently") : t("parkContext");
   dialog.returnValue = "";
   dialog.onclose = async () => {
     if (dialog.returnValue !== confirm.value) {
@@ -271,13 +275,14 @@ function confirmContextClose(context) {
         tabs = tabs.filter(tab => tab.contextId !== context.id);
         status.textContent = t("paletteDeleted", context.name);
       } else {
-        const result = await call("context.park", {windowId: context.windowId, contextId: context.id});
+        const result = await call("context.park", {windowId: context.windowId,
+          ...(context.id ? {contextId: context.id} : {name: context.name})});
         if (result.saved) {
           context.windowId = null;
           context.tabs = result.tabs;
           for (const tab of tabs) if (tab.contextId === context.id) tab.windowId = null;
         }
-        status.textContent = t("paletteSavedAndClosed", context.name);
+        status.textContent = t("contextParked", context.name);
       }
       if (step) leaveSteps();
       render();
@@ -423,6 +428,8 @@ function commandEntries() {
     ["new-context", t("commandNewContext"), t("commandNewContextDetail"), "plus", () => startCreate()],
     ["rename", current ? t("commandRename") : t("paletteNameWindow"),
       current ? t("commandRenameDetail", current.name) : t("commandNameWindowDetail"), "pen", () => startRename(current ?? null)],
+    ["park-context", t("parkContext"), current ? t("parkContextDetail") : t("commandParkUnnamedDetail"), "park",
+      () => current ? confirmContextClose(current) : startParkUnnamed()],
     ...(typeof sidebar?.toggleSelectionMode === "function" ? [["select-tabs", t("paletteSelectInSidebar"),
       t("paletteSelectInSidebarDetail"), "select", () => finish(async () => sidebar.toggleSelectionMode())]] : []),
     ["search-tabs", t("commandSearchTabs"), t("commandSearchTabsDetail"), "search", () => setScope("tabs")],
@@ -532,6 +539,11 @@ function startCreate() {
   enter({type: "rename", context: null, create: true});
 }
 
+// Names this window before parking it. Shares the rename step's field and checks.
+function startParkUnnamed() {
+  enter({type: "rename", context: null, park: true});
+}
+
 async function startNote(tab) {
   enter({type: "note", tab, note: null});
   const noteStep = step;
@@ -562,7 +574,8 @@ function commitRename() {
     status.textContent = problem;
     return;
   }
-  const {context, create} = step;
+  const {context, create, park} = step;
+  if (park) return confirmContextClose({name, windowId});
   finish(() => create ? call("context.create", {name})
     : context ? call("context.rename", {contextId: context.id, name})
     : call("context.bind", {name}));
@@ -575,6 +588,7 @@ function commitNote(text) {
 
 function renameTitle() {
   if (step.create) return t("commandNewContext");
+  if (step.park) return t("parkContext");
   return step.context ? t("paletteRenameTitle", step.context.name) : t("paletteNameWindow");
 }
 
@@ -896,7 +910,7 @@ function resultOption(item, index, now) {
     close.type = "button";
     // Pointer shortcut. Keyboard users press Shift+Delete on the highlighted option.
     close.tabIndex = -1;
-    close.title = item.closeLabel;
+    close.title = item.closeTitle || item.closeLabel;
     close.setAttribute("aria-label", t("paletteCloseLabel", [item.closeLabel, item.label]));
     close.onclick = event => {
       event.stopPropagation();
@@ -948,16 +962,17 @@ function heading(text, badgeText, badgeKind) {
 
 function actionButtons(item) {
   const box = element("div", "actions");
-  const add = (key, label, run, primary = false) => {
+  const add = (key, label, run, {primary = false, title = ""} = {}) => {
     const button = element("button", primary ? "primary" : "");
+    button.title = title;
     button.type = "button";
     button.append(element("kbd", "", key), label);
     button.onclick = () => run();
     box.append(button);
   };
-  add("↵", item.primaryLabel, () => activate(active), true);
-  if (item.altLabel) add(`${MOD}↵`, item.altLabel, item.alt);
-  if (item.close && item.closeLabel) add(CLOSE_KEY, item.closeLabel, item.close);
+  add("↵", item.primaryLabel, () => activate(active), {primary: true});
+  if (item.altLabel) add(`${MOD}↵`, item.altLabel, item.alt, {title: item.altTitle});
+  if (item.close && item.closeLabel) add(CLOSE_KEY, item.closeLabel, item.close, {title: item.closeTitle});
   if (item.actions) add("→", t("paletteAllActions"), () => startActions(item));
   return box;
 }
@@ -1115,13 +1130,15 @@ function renderPreview() {
     const context = step.context;
     out.push(heading(renameTitle()));
     out.push(element("p", "sub", step.create ? t("paletteNewContextPreview")
+      : step.park ? t("paletteParkUnnamedPreview")
       : context ? context.windowId === windowId ? t("paletteRenameCurrentPreview") : countLabel(context.tabs)
       : t("paletteNameWindowPreview")));
     const name = search.value.trim();
     const problem = renameProblem(name);
     out.push(element("p", problem ? "warning" : "sub", problem || (step.create ? t("paletteCreatesContext", name)
+      : step.park ? t("paletteParksAs", name)
       : name === context?.name ? t("paletteUnchanged") : t("paletteSavesAs", name))));
-    out.push(hintRow([["↵", t("sidebarSave")], ["esc", t("paletteBack")]]));
+    out.push(hintRow([["↵", step.park ? t("parkContext") : t("sidebarSave")], ["esc", t("paletteBack")]]));
     preview.replaceChildren(...out);
     return;
   }
@@ -1208,7 +1225,7 @@ function hintRow(pairs) {
 function renderHints() {
   const item = matches[active];
   const lower = label => label.toLocaleLowerCase(messageLanguage);
-  const pairs = step?.type === "rename" ? [["↵", t("hintSave")], ["esc", t("hintBack")]]
+  const pairs = step?.type === "rename" ? [["↵", step.park ? lower(t("parkContext")) : t("hintSave")], ["esc", t("hintBack")]]
     : step?.type === "note" ? [[`${MOD}↵`, t("hintSave")], ["esc", t("hintBack")]]
     : step ? [["↵", item?.primaryLabel ? lower(item.primaryLabel) : t("hintRun")], ["←", t("hintBack")]]
     : [["↵", item?.primaryLabel ? lower(item.primaryLabel) : t("hintOpen")], ...(item?.actions ? [["→", t("hintActions")]] : []),

@@ -92,8 +92,11 @@
   "sidebarSave": {
     "message": "Save"
   },
-  "sidebarSaveAndClose": {
-    "message": "Save and close"
+  "parkContext": {
+    "message": "Park context"
+  },
+  "parkContextTooltip": {
+    "message": "Park context: save the tabs and close the window"
   },
   "sidebarTabs": {
     "message": "Tabs"
@@ -334,7 +337,7 @@
     "message": "Has a note"
   },
   "sidebarParkConfirm": {
-    "message": "Save this tree and close its window? Save in-page drafts first."
+    "message": "Park this context? This saves its tabs and closes its window. Save in-page drafts first."
   },
   "sidebarSaved": {
     "message": "Saved $NAME$.",
@@ -463,8 +466,8 @@
       }
     }
   },
-  "paletteCloseTitle": {
-    "message": "Close “$NAME$”?",
+  "paletteParkTitle": {
+    "message": "Park “$NAME$”?",
     "placeholders": {
       "name": {
         "content": "$1"
@@ -487,8 +490,8 @@
       }
     }
   },
-  "paletteCloseDescription": {
-    "message": "Save any in-page drafts first. You can reopen the saved tabs from Contexts."
+  "paletteParkDescription": {
+    "message": "This saves the tabs and closes the window. Save any in-page drafts first. You can reopen the saved tabs from Contexts."
   },
   "paletteDeleted": {
     "message": "Deleted “$NAME$”.",
@@ -498,8 +501,8 @@
       }
     }
   },
-  "paletteSavedAndClosed": {
-    "message": "Saved and closed “$NAME$”.",
+  "contextParked": {
+    "message": "Parked “$NAME$”.",
     "placeholders": {
       "name": {
         "content": "$1"
@@ -999,7 +1002,7 @@
     "message": "Switch context"
   },
   "analyticsActionContextPark": {
-    "message": "Save and close context"
+    "message": "Park context"
   },
   "analyticsActionContextRename": {
     "message": "Rename context"
@@ -1008,7 +1011,7 @@
     "message": "Save context"
   },
   "analyticsActionContextSwitch": {
-    "message": "Save and switch context"
+    "message": "Park and switch context"
   },
   "analyticsActionSearchTabs": {
     "message": "Search tabs"
@@ -1623,7 +1626,7 @@
     "message": "Tabs changed while saving. Both windows are still available. Try again."
   },
   "error_unnamedWindow": {
-    "message": "Name this window before saving or switching it."
+    "message": "Name this window before saving, parking, or switching it."
   },
   "error_nameLength": {
     "message": "Use a name between 1 and 80 characters."
@@ -1662,7 +1665,7 @@
     "message": "Use a note of at most 10,000 characters."
   },
   "error_deleteOpenContext": {
-    "message": "Save and close the context before deleting it."
+    "message": "Park the context before deleting it."
   },
   "error_savedTabCountChanged": {
     "message": "The saved tab count changed. Reopen Contexts to review it."
@@ -2019,6 +2022,9 @@
   "commandNameWindowDetail": {
     "message": "Save this window as a named context."
   },
+  "commandParkUnnamedDetail": {
+    "message": "Name this window, then save its tabs and close it. Reopen it later from Contexts."
+  },
   "hintActions": {
     "message": "actions"
   },
@@ -2327,16 +2333,16 @@
   "paletteReopenContext": {
     "message": "Reopen context"
   },
-  "paletteReplaceDetail": {
-    "message": "Save and close the current context, then open this one. Save in-page drafts first."
-  },
-  "paletteReplaceWith": {
-    "message": "Save & replace $NAME$",
+  "paletteParkAndSwitchDetail": {
+    "message": "Park “$NAME$”, then open this context. Save in-page drafts first.",
     "placeholders": {
       "name": {
         "content": "$1"
       }
     }
+  },
+  "paletteParkAndSwitch": {
+    "message": "Park & switch"
   },
   "paletteResizePreview": {
     "message": "Resize preview panel"
@@ -2356,8 +2362,8 @@
   "paletteRun": {
     "message": "Run"
   },
-  "paletteSaveAndCloseDetail": {
-    "message": "Keep the tabs for later and close the window."
+  "parkContextDetail": {
+    "message": "Save the tabs and close the window. Reopen it later from Contexts."
   },
   "paletteSavesAs": {
     "message": "Saves as “$NAME$”.",
@@ -2366,6 +2372,17 @@
         "content": "$1"
       }
     }
+  },
+  "paletteParksAs": {
+    "message": "Parks as “$NAME$”.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteParkUnnamedPreview": {
+    "message": "Name this window to park it. You can reopen it from Contexts under this name."
   },
   "paletteScopeAll": {
     "message": "All"

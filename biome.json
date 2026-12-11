@@ -148,6 +148,7 @@
           "formatNumber",
           "formatRelativeTime",
           "hasTabAge",
+          "lastViewedLabel",
           "messageLanguage",
           "openedLabel",
           "openPalette",

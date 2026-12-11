@@ -71,6 +71,15 @@
       }
     }
   },
+  "tabLastViewedAt": {
+    "message": "Last viewed $DATE$",
+    "description": "Tooltip with the exact date and time a tab was last viewed.",
+    "placeholders": {
+      "date": {
+        "content": "$1"
+      }
+    }
+  },
   "tabOpeningUnknown": {
     "message": "Opening time unknown"
   },
@@ -2412,6 +2421,14 @@
   },
   "paletteOpenedAgo": {
     "message": "opened $TIME$",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteViewedAgo": {
+    "message": "viewed $TIME$",
     "placeholders": {
       "time": {
         "content": "$1"

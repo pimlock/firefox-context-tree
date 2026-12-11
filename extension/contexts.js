@@ -1409,6 +1409,7 @@ function tabPreview(item, out, buttons) {
   const parent = siblings.find(other => other.tabId === tab.parentId);
   const kids = childrenOf(tab, siblings);
   const opened = ago(tab.openedAt);
+  const viewed = !(tab.active && tab.windowId === windowId) && ago(tab.lastUsedAt);
   info.push(
     element(
       "p",
@@ -1418,6 +1419,7 @@ function tabPreview(item, out, buttons) {
         parent && t("paletteUnder", parent.title),
         kids.length && tp("paletteChildCount", kids.length),
         opened && t("paletteOpenedAgo", opened),
+        viewed && t("paletteViewedAgo", viewed),
       ]
         .filter(Boolean)
         .join(" · "),

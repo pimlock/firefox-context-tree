@@ -352,6 +352,21 @@ test("tab age badges show by default", async () => {
   assert.doesNotMatch(tree.className, /\bhide-tab-age\b/);
 });
 
+test("a row's tooltip tells when a background tab was last viewed", () => {
+  const {run, tree} = sidebar();
+  const tabs = makeTabs(2);
+  tabs[0].lastUsedAt = Date.UTC(2026, 0, 15, 12);
+  tabs[1].openedAt = Date.UTC(2026, 0, 14, 9);
+  tabs[1].lastUsedAt = Date.UTC(2026, 0, 15, 11, 30);
+  run(`renderTree(${JSON.stringify(tabs)})`);
+  const [active, background] = treeItems(tree).map(item => item.querySelector(".tab").title);
+  assert.doesNotMatch(active, /Last viewed/);
+  assert.match(background, /^Tab 1 · Opened .+ · Last viewed .+$/);
+  tabs[1].lastUsedAt = Date.UTC(2026, 0, 15, 12, 30);
+  run(`refreshTree(${JSON.stringify(tabs)})`);
+  assert.notEqual(treeItems(tree)[1].querySelector(".tab").title, background, "a new view updates the tooltip");
+});
+
 const SEPARATOR = "---";
 
 function openMenu({run, document}, id) {

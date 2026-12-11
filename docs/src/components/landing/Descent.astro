@@ -1,0 +1,493 @@
+---
+import '@fontsource/familjen-grotesk/500.css';
+import '@fontsource/familjen-grotesk/700.css';
+import logo from '../../assets/logo.svg';
+import HeroDemo from '../HeroDemo.astro';
+import './product.css';
+
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+const art = (name: string) => `${base}landing/${name}.webp`;
+const install = `${base}getting-started/installation/`;
+---
+
+<div class="ct-home not-content">
+  <nav class="ct-bar" aria-label="Context Tree">
+    <a class="ct-brand" href="#_top"><img src={logo.src} alt="" width="30" height="30" />Context Tree</a>
+    <span class="ct-bar-links">
+      <a href={install}>Docs</a>
+      <a href="https://github.com/pimlock/firefox-context-tree">GitHub</a>
+      <a class="ct-btn" href={install}>Install</a>
+    </span>
+  </nav>
+
+  <div class="ct-stage">
+    <div class="ct-scene" data-at="2" style="z-index:3">
+      <div class="ct-group">
+        <div class="ct-layer" data-k="0"><img src={art('a-top-scene')} alt="A sea of treetops under a golden sky" /></div>
+        <h1 class="ct-title">Context<br />Tree</h1>
+        <div class="ct-layer" data-k=".14"><img src={art('a-top-near')} alt="" /></div>
+      </div>
+      <div class="ct-intro">
+        <p>Tree-style tabs and named windows for Firefox. Come down into the branches and see how your tabs grow.</p>
+        <a class="ct-btn" href={install}>Install for Firefox</a>
+      </div>
+    </div>
+    <div class="ct-scene" data-at="1" style="z-index:2">
+      <div class="ct-group ct-tall"><div class="ct-layer" data-k="0"><img src={art('a-mid-scene')} alt="" /></div></div>
+      <div class="ct-layer" data-k=".5" data-move="slide"><img src={art('a-mid-near')} alt="" /></div>
+    </div>
+    <div class="ct-scene" data-at="0" style="z-index:1">
+      <div class="ct-layer" data-k="0">
+        <img src={art('a-cover-scene')} alt="A misty clearing on the forest floor between tall trunks" />
+      </div>
+      <div class="ct-layer" data-k=".8" data-move="part"><img src={art('a-cover-near')} alt="" /></div>
+    </div>
+
+    <section class="ct-beat" data-from=".24" data-to=".44">
+      <div class="ct-copy">
+        <h2>Every tab remembers where it came from</h2>
+        <p>
+          Open a link and it grows under the page that opened it. Fold a branch when you're done looking, drag it
+          somewhere better, or leave yourself a note on it.
+        </p>
+      </div>
+      <div data-ct-sidebar></div>
+    </section>
+    <section class="ct-beat" data-from=".48" data-to=".68">
+      <div class="ct-copy">
+        <h2>Reach any branch from the keyboard</h2>
+        <p>
+          One palette searches your open tabs, saved contexts and commands. Type <b>@</b> for contexts, <b>#</b> for
+          tabs or <b>&gt;</b> for commands.
+        </p>
+      </div>
+      <div data-ct-palette></div>
+    </section>
+    <section class="ct-beat ct-floor" data-from=".86" data-to="2">
+      <div class="ct-copy">
+        <h2>See it work, start to finish</h2>
+        <p>Tabs nest as you browse, the palette finds anything, and an agent tidies up only after you approve.</p>
+      </div>
+      <div class="ct-fit"><HeroDemo /></div>
+    </section>
+  </div>
+  <div class="ct-descent"></div>
+</div>
+
+<script>
+  import { CT } from './product.js';
+
+  const root = document.querySelector<HTMLElement>('.ct-home')!;
+  const $ = (selector: string) => root.querySelector<HTMLElement>(selector)!;
+  CT.sidebar($('[data-ct-sidebar]'), 'work');
+  CT.palette($('[data-ct-palette]'));
+
+  const stage = $('.ct-stage'), descent = $('.ct-descent'), bar = $('.ct-bar'), intro = $('.ct-intro');
+  const floor = $('.ct-floor'), fit = $('.ct-fit'), demo = $('.ct-fit .hd');
+  const scenes = [...root.querySelectorAll<HTMLElement>('.ct-scene')];
+  const beats = [...root.querySelectorAll<HTMLElement>('.ct-beat')];
+  const calm = matchMedia('(prefers-reduced-motion: reduce)'), fine = matchMedia('(pointer: fine)');
+
+  // Scroll progress to depth (2 is the treetops, 0 the forest floor): rest, descend, drift through the branches, descend, rest.
+  const path = [[0, 2], [0.05, 1.97], [0.26, 1.03], [0.66, 1], [0.88, 0], [1, 0]];
+  // Scene heights in screens. Each scene's artwork fades out at the bottom, over the top of the one below.
+  const heights = [0, 1.12, 1.97];
+  const ease = (t: number) => t * t * (3 - 2 * t);
+  const clamp = (v: number) => Math.min(1, Math.max(0, v));
+  function depth(p: number) {
+    for (let i = 1; i < path.length; i++) {
+      if (p > path[i][0]) continue;
+      const [a, x] = path[i - 1], [b, y] = path[i], t = (p - a) / (b - a);
+      return x + (y - x) * (i % 2 ? t : ease(t));
+    }
+    return 0;
+  }
+
+  // The demo keeps its own fixed layout, so scale it to whatever room the clearing leaves.
+  function fitDemo() {
+    demo.style.zoom = '1';
+    demo.style.width = `${Math.min(980, fit.clientWidth)}px`;
+    const zoom = Math.min(1.3, fit.clientHeight / demo.offsetHeight, Math.max(1, fit.clientWidth / 980));
+    demo.style.zoom = String(zoom);
+    demo.style.width = `${Math.min(980, fit.clientWidth / zoom)}px`;
+  }
+
+  let mx = 0, my = 0, queued = false, floorShown = false;
+  function draw() {
+    queued = false;
+    const H = innerHeight, end = descent.offsetHeight - H, p = clamp(scrollY / end);
+    // Once the descent is over, the forest floor scrolls away with the page like ordinary content.
+    stage.style.transform = `translate3d(0,${-Math.max(0, scrollY - end)}px,0)`;
+    const cam = calm.matches ? Math.round(depth(p)) : depth(p);
+    const low = Math.min(1, Math.floor(cam)), level = heights[low] + (heights[low + 1] - heights[low]) * (cam - low);
+    for (const scene of scenes) {
+      const at = Number(scene.dataset.at), d = cam - at, rise = (level - heights[at]) * H;
+      scene.style.visibility = Math.abs(d) > 1.35 ? 'hidden' : 'visible';
+      scene.style.transform = `translate3d(0,${rise}px,0)`;
+      for (const layer of scene.querySelectorAll<HTMLElement>('.ct-layer')) {
+        const k = Number(layer.dataset.k), move = layer.dataset.move;
+        // Near branches part or slide sideways so the cut edges of their artwork never cross the screen.
+        const leaving = move === 'slide' && d < 0;
+        const x = leaving ? -d * innerWidth * 1.15 : 0;
+        const y = move === 'part' ? 0 : leaving ? -rise : d * H * k * 0.6;
+        const size = move === 'part' ? 1 + Math.max(d, 0) * 0.7 : move === 'slide' ? 1.12 : 1;
+        layer.style.transform = `translate3d(${x - mx * k * 26}px,${y - my * k * 12}px,0) scale(${size})`;
+      }
+    }
+    intro.style.opacity = String(clamp(1 - (2 - cam) * 5));
+    intro.style.visibility = cam < 1.8 ? 'hidden' : 'visible';
+    for (const beat of beats) {
+      const a = Number(beat.dataset.from), b = Number(beat.dataset.to);
+      const o = clamp(Math.min((p - a) / 0.035, (b - p) / 0.035));
+      beat.style.opacity = String(o);
+      // Hidden beats leave the layout, so the demo pauses itself while it can't be seen.
+      beat.style.display = o > 0.01 ? '' : 'none';
+      beat.style.transform = calm.matches ? 'none' : `translateY(${(1 - o) * 24}px)`;
+    }
+    const show = floor.style.display !== 'none';
+    if (show && !floorShown) {
+      fitDemo();
+      // Arriving on the forest floor starts the demo from its first scene.
+      demo.querySelector<HTMLButtonElement>('.hd-chip')?.click();
+    }
+    floorShown = show;
+    // Past the forest floor the bar gets its own background, so it never sits on top of the text below.
+    const solid = scrollY > end + 24;
+    bar.classList.toggle('on', p > 0.04);
+    bar.classList.toggle('solid', solid);
+    bar.classList.toggle('light', cam > 1.15 && !solid);
+  }
+
+  const queue = () => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(draw);
+  };
+  addEventListener('scroll', queue, { passive: true });
+  addEventListener('resize', () => {
+    if (floorShown) fitDemo();
+    queue();
+  });
+  addEventListener('pointermove', event => {
+    if (calm.matches || !fine.matches) return;
+    mx = (event.clientX / innerWidth) * 2 - 1;
+    my = (event.clientY / innerHeight) * 2 - 1;
+    queue();
+  });
+  $('.ct-brand').addEventListener('click', event => {
+    event.preventDefault();
+    scrollTo({ top: 0, behavior: calm.matches ? 'auto' : 'smooth' });
+  });
+  draw();
+</script>
+
+<style is:global>
+  /* The home page brings its own full-bleed layout and top bar, so Starlight's header and content frame step aside. */
+  body:has(.ct-home) {
+    background: #062f2d;
+    overflow-x: clip;
+  }
+  body:has(.ct-home) .page > .header,
+  body:has(.ct-home) .pagination-links {
+    display: none;
+  }
+  body:has(.ct-home) .main-frame {
+    padding-top: 0;
+  }
+  body:has(.ct-home) .content-panel {
+    padding: 0;
+  }
+  body:has(.ct-home) .content-panel .sl-container {
+    max-width: none;
+    margin: 0;
+  }
+  body:has(.ct-home) .sl-markdown-content > * + * {
+    margin-top: 0;
+  }
+
+  .ct-home {
+    --ct-ink: #0d3630;
+    --ct-deep: #062f2d;
+    --ct-lime: #c3ee62;
+    --ct-cover: max(108vw, 192vh);
+    color: var(--ct-ink);
+    font: 500 18px/1.5 'Familjen Grotesk', system-ui, sans-serif;
+  }
+  .ct-home *,
+  .ct-home *::before,
+  .ct-home *::after {
+    box-sizing: border-box;
+    min-width: 0;
+  }
+  .ct-home h1,
+  .ct-home h2,
+  .ct-home p {
+    margin: 0;
+  }
+  .ct-home a {
+    color: inherit;
+  }
+  .ct-home h2 {
+    font-size: clamp(32px, min(4.4vw, 7vh), 62px);
+    line-height: 1.03;
+    letter-spacing: -0.025em;
+    text-wrap: balance;
+    color: inherit;
+  }
+  .ct-btn {
+    display: inline-flex;
+    align-items: center;
+    min-height: 50px;
+    padding: 0 24px;
+    border-radius: 12px;
+    background: var(--ct-ink);
+    color: #f2fbe9 !important;
+    font-weight: 700;
+    text-decoration: none;
+  }
+  .ct-btn:hover {
+    background: #18514a;
+  }
+  .ct-home a:focus-visible {
+    outline: 3px solid var(--ct-lime);
+    outline-offset: 3px;
+  }
+
+  .ct-descent {
+    height: 620vh;
+  }
+  .ct-stage {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    background: var(--ct-deep);
+    will-change: transform;
+  }
+  .ct-scene,
+  .ct-group {
+    position: absolute;
+    inset: 0;
+  }
+  .ct-scene {
+    will-change: transform;
+  }
+  .ct-tall {
+    bottom: -26%;
+  }
+  .ct-layer {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: var(--w, var(--ct-cover));
+    aspect-ratio: 16 / 9;
+    margin-left: calc(var(--w, var(--ct-cover)) / -2);
+    margin-top: calc(var(--w, var(--ct-cover)) * -0.28125);
+    will-change: transform;
+  }
+  .ct-tall .ct-layer {
+    --w: max(136vw, 242vh);
+  }
+  .ct-layer img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+  }
+  .ct-home .ct-title {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 9%;
+    color: var(--ct-ink);
+    text-align: center;
+    font-size: clamp(64px, min(15vw, 26vh), 240px);
+    font-weight: 700;
+    line-height: 0.82;
+    letter-spacing: -0.055em;
+  }
+  .ct-intro {
+    position: absolute;
+    left: 50%;
+    top: calc(9% + min(15vw, 26vh) * 1.75);
+    width: min(600px, 88vw);
+    margin-left: calc(min(600px, 88vw) / -2);
+    display: grid;
+    gap: 18px;
+    justify-items: center;
+    text-align: center;
+    font-size: clamp(17px, 1.45vw, 21px);
+    line-height: 1.35;
+  }
+
+  .ct-beat {
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 5vw;
+    align-items: center;
+    padding: 9vh max(7vw, 20px) 6vh;
+    color: #eefbea;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .ct-beat > * {
+    pointer-events: auto;
+  }
+  .ct-copy {
+    display: grid;
+    gap: 18px;
+    max-width: 560px;
+  }
+  .ct-copy p {
+    max-width: 34em;
+    font-size: clamp(17px, 1.45vw, 21px);
+  }
+  .ct-beat .ct {
+    width: min(390px, 100%);
+    justify-self: center;
+    box-shadow: 0 24px 60px rgba(0, 20, 18, 0.45);
+  }
+  .ct-beat .ct-pal {
+    width: min(540px, 100%);
+  }
+
+  /* The forest floor: a short headline in the mist, then the docs demo, scaled to fit and always in light colours. */
+  .ct-home .ct-floor {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2.4vh;
+    padding: 11vh 4vw 3vh;
+    color: var(--ct-ink);
+  }
+  .ct-floor .ct-copy {
+    position: relative;
+    isolation: isolate;
+    max-width: min(760px, 92vw);
+    gap: 8px;
+    justify-items: center;
+    text-align: center;
+  }
+  .ct-floor .ct-copy::before {
+    content: '';
+    position: absolute;
+    inset: -40px -90px;
+    z-index: -1;
+    background: radial-gradient(closest-side, rgba(238, 249, 233, 0.92) 55%, rgba(238, 249, 233, 0));
+  }
+  .ct-floor .ct-copy p {
+    max-width: 38em;
+  }
+  .ct-fit {
+    flex: 1 1 0;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    width: 100%;
+    min-height: 0;
+    --sl-color-black: #fbfdf8;
+    --sl-color-white: #0d3630;
+    --sl-color-gray-2: #2b4c44;
+    --sl-color-gray-3: #5a7068;
+    --sl-color-gray-5: #cbdacd;
+    --sl-color-gray-6: #eef4ec;
+  }
+  .ct-fit .hd.hd {
+    flex: none;
+    margin: 0;
+    --hd-brand: #1f7a59;
+    --hd-brand-fg: #f7f6f2;
+    --hd-saved: #b85c38;
+    --hd-tip-bar: #f2b84b;
+    --hd-shadow: 0 24px 50px -28px rgba(22, 56, 44, 0.45);
+    --hd-term-bg: #17241e;
+    --hd-term-line: #2c3d35;
+  }
+
+  .ct-bar {
+    position: fixed;
+    inset: 0 0 auto;
+    z-index: 5;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    padding: 18px max(3vw, 16px);
+    color: #fff;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.25s, background-color 0.25s;
+  }
+  .ct-bar.solid {
+    background: rgba(6, 47, 45, 0.94);
+  }
+  .ct-bar.on {
+    opacity: 1;
+    visibility: visible;
+  }
+  .ct-bar.light {
+    color: var(--ct-ink);
+  }
+  .ct-bar a {
+    font-weight: 700;
+    text-decoration: none;
+  }
+  .ct-brand {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+  }
+  .ct-bar-links {
+    display: flex;
+    align-items: center;
+    gap: clamp(14px, 2vw, 26px);
+  }
+  .ct-bar .ct-btn {
+    min-height: 44px;
+    padding: 0 18px;
+    background: var(--ct-lime);
+    color: var(--ct-ink) !important;
+  }
+
+  @media (max-width: 900px) {
+    .ct-home .ct-title {
+      font-size: min(27vw, 19vh);
+    }
+    .ct-intro {
+      top: calc(9% + min(27vw, 19vh) * 1.75);
+    }
+    .ct-beat {
+      grid-template-columns: minmax(0, 1fr);
+      align-content: center;
+      gap: 24px;
+      padding: 76px 20px 24px;
+    }
+    .ct-copy {
+      gap: 10px;
+    }
+    .ct-home .ct-beat h2 {
+      font-size: 32px;
+    }
+    .ct-beat .ct-list {
+      height: 190px;
+    }
+    .ct-beat .ct-tree {
+      max-height: 34vh;
+      overflow: hidden;
+    }
+    .ct-home .ct-floor {
+      gap: 12px;
+      padding: 72px 10px 10px;
+    }
+    .ct-floor .ct-copy p {
+      font-size: 15px;
+    }
+  }
+  @media (max-width: 560px) {
+    .ct-bar-links a:not(.ct-btn) {
+      display: none;
+    }
+  }
+</style>

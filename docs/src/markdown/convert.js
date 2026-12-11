@@ -14,7 +14,9 @@ const COMPONENTS = {
   Aside: ({ type = 'note', title = ASIDE_TITLES[type], content }) => aside(escapeText(title), content),
   Card: ({ title, content }) => `- **${title}**\n\n${prefixLines(content, '  ')}`,
   CardGrid: ({ content }) => content,
-  // The demo animates what the landing page already says in text.
+  Closing: ({ content }) => content,
+  // The descent and its demo animate what the landing page also says in text.
+  Descent: () => '',
   HeroDemo: () => '',
   LinkCard: ({ title, description, href }) => `- [${title}](${href})${description ? `: ${description}` : ''}`,
   Steps: ({ content }) => content,

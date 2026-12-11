@@ -1,27 +1,53 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#1f5340"/>
-      <stop offset="1" stop-color="#0f281f"/>
+    <clipPath id="shade1">
+      <path d="M-5 0H60V40H-5Z"/>
+    </clipPath>
+    <clipPath id="shade-1">
+      <path d="M-5 0H60V-40H-5Z"/>
+    </clipPath>
+    <linearGradient id="left" gradientUnits="userSpaceOnUse" x1="42" y1="12.6" x2="0" y2="-12.6">
+      <stop stop-color="#a5eed6"/>
+      <stop offset="1" stop-color="#6fd6b5"/>
     </linearGradient>
-    <linearGradient id="leaf-main" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#a8f5d4"/>
-      <stop offset="1" stop-color="#35a87d"/>
+    <linearGradient id="top" gradientUnits="userSpaceOnUse" x1="48" y1="-14.4" x2="0" y2="14.4">
+      <stop stop-color="#c8f06a"/>
+      <stop offset="1" stop-color="#a0dc3c"/>
     </linearGradient>
-    <linearGradient id="leaf-light" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#faf8f3"/>
-      <stop offset="1" stop-color="#cfe9dc"/>
+    <linearGradient id="low" gradientUnits="userSpaceOnUse" x1="38" y1="-11.4" x2="0" y2="11.4">
+      <stop stop-color="#5fd3a3"/>
+      <stop offset="1" stop-color="#35b583"/>
     </linearGradient>
-    <linearGradient id="leaf-low" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#45be90"/>
-      <stop offset="1" stop-color="#25825f"/>
-    </linearGradient>
+    <radialGradient id="root" cx=".35" cy=".3" r=".8">
+      <stop stop-color="#ffd566"/>
+      <stop offset="1" stop-color="#f2a91e"/>
+    </radialGradient>
   </defs>
-  <rect x="4" y="4" width="88" height="88" rx="22" fill="url(#bg)"/>
-  <rect x="4.75" y="4.75" width="86.5" height="86.5" rx="21.25" fill="none" stroke="#89ecc4" stroke-opacity=".22" stroke-width="1.5"/>
-  <path d="M40 62 C47 52 60 51 73 56 C68 68 55 72 41 66 Z" fill="url(#leaf-low)"/>
-  <path d="M39 75 C39 60 41 50 47.5 43" fill="none" stroke="#f7f6f2" stroke-width="5.5" stroke-linecap="round"/>
-  <path d="M44.5 46 C30 46 22 36 22 22 C36 22 46 30 46 44 C46 45.2 45.4 46 44.5 46 Z" fill="url(#leaf-light)"/>
-  <path d="M47.5 43 C46.5 26 57 18 75 18 C75 35 66 45 49.5 45 C48.2 45 47.5 44.2 47.5 43 Z" fill="url(#leaf-main)"/>
-  <circle cx="39" cy="75" r="5" fill="#e08460"/>
+  <g transform="translate(36 50) rotate(-140)">
+    <path fill="url(#left)" stroke="url(#left)" stroke-width="2" stroke-linejoin="round" d="M0 0C6.3 -21.8 27.3 -21.8 42 0C27.3 21.8 6.3 21.8 0 0Z"/>
+    <g opacity=".6" clip-path="url(#shade-1)">
+      <path fill="#46b994" stroke="#46b994" stroke-width="2" stroke-linejoin="round" d="M0 0C6.3 -21.8 27.3 -21.8 42 0C27.3 21.8 6.3 21.8 0 0Z"/>
+    </g>
+    <path fill="#23876a" d="M-1 -3.25L30.2 -1A1 1 0 0 1 30.2 1L-1 3.25Z"/>
+  </g>
+  <g transform="translate(50 38) rotate(-47)">
+    <path fill="url(#top)" stroke="url(#top)" stroke-width="2" stroke-linejoin="round" d="M0 0C7.2 -25.0 31.2 -25.0 48 0C31.2 25.0 7.2 25.0 0 0Z"/>
+    <g opacity=".6" clip-path="url(#shade1)">
+      <path fill="#74bb2c" stroke="#74bb2c" stroke-width="2" stroke-linejoin="round" d="M0 0C7.2 -25.0 31.2 -25.0 48 0C31.2 25.0 7.2 25.0 0 0Z"/>
+    </g>
+    <path fill="#23876a" d="M-1 -3.25L34.6 -1A1 1 0 0 1 34.6 1L-1 3.25Z"/>
+  </g>
+  <g transform="translate(55 70) rotate(-22)">
+    <path fill="url(#low)" stroke="url(#low)" stroke-width="2" stroke-linejoin="round" d="M0 0C5.7 -19.8 24.7 -19.8 38 0C24.7 19.8 5.7 19.8 0 0Z"/>
+    <g opacity=".6" clip-path="url(#shade1)">
+      <path fill="#23936a" stroke="#23936a" stroke-width="2" stroke-linejoin="round" d="M0 0C5.7 -19.8 24.7 -19.8 38 0C24.7 19.8 5.7 19.8 0 0Z"/>
+    </g>
+    <path fill="#23876a" d="M-1 -3.25L27.4 -1A1 1 0 0 1 27.4 1L-1 3.25Z"/>
+  </g>
+  <g fill="none" stroke="#23876a" stroke-width="6.5" stroke-linecap="round">
+    <path d="M42 84V66C42 60 41.8 46.8 50 38"/>
+    <path d="M42 78C42 67 44.4 57 36 50"/>
+    <path d="M42 83C42 78 45.7 73.7 55 70"/>
+  </g>
+  <circle cx="42" cy="85" r="8.5" fill="url(#root)"/>
 </svg>

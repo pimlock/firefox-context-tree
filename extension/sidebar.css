@@ -506,3 +506,5 @@ ul { margin: 0; padding: 0; list-style: none; }
   [aria-selected="true"] > .row .selection-check { forced-color-adjust: none; background: HighlightText; color: Highlight; }
   #move-context li[aria-selected="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; }
 }
+
+#tree.hide-tab-age .tab-age { display: none; }

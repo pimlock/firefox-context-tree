@@ -363,6 +363,70 @@ test("activating a tab records last use only in the focused window", async () =>
   assert.equal(h.firefox.tabs.get(background.tabIds[0]).metadata.lastUsedAt, null);
 });
 
+test("switching tabs also records when the previous tab was last viewed", async () => {
+  const h = setup();
+  const {windowId, tabIds} = h.firefox.openWindow(
+    [
+      {...page("a"), active: true, metadata: node("a", null, {lastUsedAt: 1})},
+      {...page("b"), metadata: node("b", null, {lastUsedAt: 2})},
+    ],
+    {focused: true},
+  );
+  h.firefox.clock.advance(60000);
+  h.firefox.events.tabs.onActivated.fire({windowId, tabId: tabIds[1], previousTabId: tabIds[0]});
+  await h.idle();
+  const now = h.firefox.clock.now();
+  assert.equal(h.firefox.tabs.get(tabIds[0]).metadata.lastUsedAt, now);
+  assert.equal(h.firefox.tabs.get(tabIds[1]).metadata.lastUsedAt, now);
+});
+
+test("a tab's last viewed time survives parking and reopening its context", async () => {
+  const h = setup({
+    contexts: {
+      work: {
+        id: "work",
+        name: "Work",
+        tabs: [tab("a", null, {active: true, lastUsedAt: 100}), tab("b", null, {lastUsedAt: 200})],
+      },
+    },
+  });
+  const {windowId} = (await h.request("context.open", {contextId: "work"})).result;
+  await h.idle();
+  const before = await tree(h, windowId);
+  assert.deepEqual(
+    before.map(row => [row.id, row.lastUsedAt]),
+    [
+      ["a", 100],
+      ["b", 200],
+    ],
+  );
+  await h.firefox.browser.windows.update(windowId, {focused: true});
+  h.firefox.clock.advance(5000);
+  const viewedAt = h.firefox.clock.now();
+  const nativeB = h.firefox.windowTabs(windowId)[1].id;
+  h.firefox.events.tabs.onActivated.fire({windowId, tabId: nativeB});
+  await h.idle();
+  assert.equal((await tree(h, windowId)).find(row => row.id === "b").lastUsedAt, viewedAt);
+
+  assert.equal((await h.request("context.park", {windowId})).ok, true);
+  assert.deepEqual(
+    h.firefox.storage["contexts.v1"].work.tabs.map(row => [row.id, row.lastUsedAt]),
+    [
+      ["a", 100],
+      ["b", viewedAt],
+    ],
+  );
+  const reopened = (await h.request("context.open", {contextId: "work"})).result.windowId;
+  await h.idle();
+  assert.deepEqual(
+    (await tree(h, reopened)).map(row => [row.id, row.lastUsedAt]),
+    [
+      ["a", 100],
+      ["b", viewedAt],
+    ],
+  );
+});
+
 test("focusing a named window records context use for the context picker", async () => {
   const h = setup({contexts: {work: {id: "work", name: "Work", tabs: [tab("w")]}}, live: ["work"]});
   const [windowId] = h.firefox.windows.keys();

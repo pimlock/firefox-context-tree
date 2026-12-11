@@ -8,7 +8,7 @@ The command palette searches contexts, tabs, and commands in one place.
 - Open **Command palette**: **Command+Shift+P** on macOS (**Ctrl+Shift+,** elsewhere), or click the palette icon beside the sidebar search field (opens on **All**)
 - **Search tabs**: opens the palette on **Tabs**. It has no key until you set one under **Settings → General → Edit in Firefox**
 
-To show or hide the Context Tree sidebar in the current window, run **Toggle sidebar**. You can also [give it a key](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-69/guides/keyboard-shortcuts.md#global-shortcuts).
+To show or hide the Context Tree sidebar in the current window, run **Toggle sidebar**. You can also [give it a key](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-69/guides/keyboard-shortcuts.md#global-shortcuts). To show or hide the sidebar's tab age badges, run **Hide tab ages** or **Show tab ages**.
 
 > **Tip**
 >

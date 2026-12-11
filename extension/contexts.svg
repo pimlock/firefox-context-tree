@@ -1,21 +1,25 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
   <style>
-    .stem { stroke: #16382c; }
-    .leaf-a { fill: #1f7a59; }
-    .leaf-b { fill: #16382c; }
-    .leaf-c { fill: #35a87d; }
-    .root { fill: #c86d4a; }
+    .stem { stroke: #17664d; }
+    .leaf-left { fill: #3fbf98; }
+    .leaf-top { fill: #7fc22b; }
+    .leaf-low { fill: #259a70; }
+    .root { fill: #f0a010; }
     @media (prefers-color-scheme: dark) {
-      .stem { stroke: #f7f6f2; }
-      .leaf-a { fill: #6ee0b3; }
-      .leaf-b { fill: #f7f6f2; }
-      .leaf-c { fill: #35a87d; }
-      .root { fill: #e08460; }
+      .stem { stroke: #d5efe3; }
+      .leaf-left { fill: #7fe3c3; }
+      .leaf-top { fill: #b4ea4e; }
+      .leaf-low { fill: #3fc48f; }
+      .root { fill: #ffc53d; }
     }
   </style>
-  <path class="leaf-c" d="M9.8 15.8 C11.8 13.2 15.4 13 19.2 14.3 C17.8 17.6 14.2 18.8 10.2 17 Z"/>
-  <path class="stem" d="M9.5 19.5 C9.5 15.2 10 12.2 12 9.6" fill="none" stroke-width="2" stroke-linecap="round"/>
-  <path class="leaf-b" d="M10.9 11.4 C7 11.4 4.8 8.6 4.8 4.6 C8.8 4.6 11.4 6.8 11.4 10.8 Z"/>
-  <path class="leaf-a" d="M12 10.2 C11.8 5.6 14.6 3.4 19.8 3.4 C19.8 8.2 17.2 11 12.6 11 Z"/>
-  <circle class="root" cx="9.5" cy="19.5" r="1.7"/>
+  <g class="stem" fill="none" stroke-width="8">
+    <path d="M42 84V66C42 60 41.8 46.8 50 38"/>
+    <path d="M42 78C42 67 44.4 57 36 50"/>
+    <path d="M42 83C42 78 45.7 73.7 55 70"/>
+  </g>
+  <path class="leaf-left" transform="translate(38.3 51.9) rotate(-140)" d="M0 0C6.3 -24 27.3 -24 43 0C27.3 24 6.3 24 0 0Z"/>
+  <path class="leaf-top" transform="translate(48 40.2) rotate(-47)" d="M0 0C7.2 -27 31.2 -27 49 0C31.2 27 7.2 27 0 0Z"/>
+  <path class="leaf-low" transform="translate(52.2 71.1) rotate(-22)" d="M0 0C5.7 -21 24.7 -21 40 0C24.7 21 5.7 21 0 0Z"/>
+  <circle class="root" cx="42" cy="84" r="10.5"/>
 </svg>

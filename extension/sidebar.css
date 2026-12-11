@@ -18,21 +18,8 @@
   --row-height: 28px;
   --row-gap: 2px;
   --indent: 18px;
-  --tree-font-size: 13px;
   color: var(--fg);
   background: var(--bg);
-}
-:root[data-density="compact"] {
-  --row-height: 24px;
-  --row-gap: 1px;
-  --indent: 16px;
-  --tree-font-size: 12px;
-}
-:root[data-density="comfortable"] {
-  --row-height: 32px;
-  --row-gap: 3px;
-  --indent: 20px;
-  --tree-font-size: 14px;
 }
 * { box-sizing: border-box; }
 body {
@@ -156,10 +143,21 @@ button:disabled { opacity: .5; cursor: default; }
 #clear-filter svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
 
 ul { margin: 0; padding: 0; list-style: none; }
-#tree { font-size: var(--tree-font-size); }
+#tree[data-density="compact"] {
+  --row-height: 24px;
+  --row-gap: 1px;
+  --indent: 16px;
+  font-size: 12px;
+}
+#tree[data-density="comfortable"] {
+  --row-height: 32px;
+  --row-gap: 3px;
+  --indent: 20px;
+  font-size: 14px;
+}
 #tree li { position: relative; padding-block-start: var(--row-gap); }
-:root[data-tab-dividers="true"] #tree li { box-shadow: inset 0 1px var(--line); }
-:root[data-tab-dividers="true"] #tree > li:first-child { box-shadow: none; }
+#tree.tab-dividers li { box-shadow: inset 0 1px var(--line); }
+#tree.tab-dividers > li:first-child { box-shadow: none; }
 .tree-branch {
   --branch-guide: var(--guide);
   padding-inline-start: var(--indent);
@@ -522,3 +520,5 @@ ul { margin: 0; padding: 0; list-style: none; }
   [aria-selected="true"] > .row .selection-check { forced-color-adjust: none; background: HighlightText; color: Highlight; }
   #move-context li[aria-selected="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; }
 }
+
+#tree.hide-tab-age .tab-age { display: none; }

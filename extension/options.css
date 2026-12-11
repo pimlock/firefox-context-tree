@@ -59,13 +59,10 @@ section + section { margin-top: 18px; }
 #search-shortcuts-fields legend { padding: 0; font-size: 13px; font-weight: 650; }
 #search-shortcuts-fields input { max-width: 100%; width: 15rem; font: 12px ui-monospace, monospace; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 5px; padding: 6px 8px; }
 #search-shortcuts-status { margin: 8px 0 0; font-size: 12px; }
-#appearance-fields, #density-options { min-width: 0; margin: 0; padding: 0; border: 0; }
-#appearance-fields { margin-top: 18px; }
+#density-options { min-width: 0; margin: 16px 0 0; padding: 0; border: 0; }
 #density-options legend { padding: 0; font-size: 13px; font-weight: 650; }
-.density-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 10px; margin: 10px 0 14px; }
+.density-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 10px; margin: 10px 0 0; }
 .density-choices .option-row { margin: 0; }
-#appearance-status { margin: 8px 0 0; font-size: 12px; }
-#appearance-status:empty { display: none; }
 #search-shortcuts-status:empty { display: none; }
 output { font: 11px/1.4 ui-monospace, SFMono-Regular, Consolas, monospace; padding: 5px 8px; background: var(--surface); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; }
 button { font: inherit; font-size: 12px; font-weight: 550; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 8px 11px; cursor: pointer; line-height: 1.4; }

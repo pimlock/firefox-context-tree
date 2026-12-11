@@ -71,6 +71,15 @@
       }
     }
   },
+  "tabLastViewedAt": {
+    "message": "Last viewed $DATE$",
+    "description": "Tooltip with the exact date and time a tab was last viewed.",
+    "placeholders": {
+      "date": {
+        "content": "$1"
+      }
+    }
+  },
   "tabOpeningUnknown": {
     "message": "Opening time unknown"
   },
@@ -757,6 +766,15 @@
   "commandToggleSidebarDetail": {
     "message": "Show or hide the Context Tree sidebar in this window."
   },
+  "commandHideTabAge": {
+    "message": "Hide tab ages"
+  },
+  "commandShowTabAge": {
+    "message": "Show tab ages"
+  },
+  "commandTabAgeDetail": {
+    "message": "Show or hide how long ago each tab was opened, such as 5m or 2d. Also in Settings."
+  },
   "commandUndo": {
     "message": "Undo close branch"
   },
@@ -1211,11 +1229,14 @@
   "optionsFollowMovesDescription": {
     "message": "Bring the destination window forward and show a moved tab."
   },
-  "optionsSidebarAppearance": {
-    "message": "Sidebar appearance"
+  "optionsSidebar": {
+    "message": "Sidebar"
   },
-  "optionsSidebarAppearanceDescription": {
-    "message": "How the tab tree looks in the sidebar. Changes apply right away to open sidebars."
+  "optionsShowTabAge": {
+    "message": "Show tab ages"
+  },
+  "optionsShowTabAgeDescription": {
+    "message": "Show how long ago each tab was opened, such as 5m or 2d. Hovering a tab still shows when it was opened."
   },
   "optionsDensity": {
     "message": "Density"
@@ -2427,6 +2448,14 @@
   },
   "paletteOpenedAgo": {
     "message": "opened $TIME$",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteViewedAgo": {
+    "message": "viewed $TIME$",
     "placeholders": {
       "time": {
         "content": "$1"

@@ -728,6 +728,7 @@ const rowFields = [
   "discarded",
   "group",
   "openedAt",
+  "lastUsedAt",
   "favIconUrl",
   "note",
 ];
@@ -850,7 +851,7 @@ function buildRow(tab, view, now) {
 
   const focus = document.createElement("div");
   focus.className = "tab";
-  focus.title = `${view.name} · ${view.age}`;
+  focus.title = [view.name, view.age, view.lastViewed].filter(Boolean).join(" · ");
   focus.draggable = !view.selectionMode;
   if (view.selectionMode) {
     const check = document.createElement("span");
@@ -987,6 +988,7 @@ function renderTree(tabs) {
       noteOpen: !!tab.note && (expandedNotes.has(tab.id) || (noteMatch && !collapsedSearchNotes.has(tab.id))),
       name: tab.discarded ? t("sidebarUnloadedName", name) : name,
       age: hasTabAge(tab) ? openedLabel(tab.openedAt) : t("tabOpeningUnknown"),
+      lastViewed: lastViewedLabel(tab),
     };
     const key = JSON.stringify([
       tab.title,
@@ -1006,6 +1008,7 @@ function renderTree(tabs) {
       view.selected,
       view.closesBranch,
       view.noteOpen,
+      view.lastViewed,
     ]);
     let cached = rowCache.get(tab.id);
     if (!cached) {
@@ -1210,14 +1213,31 @@ window.addEventListener(
   },
   true,
 );
-AppearancePreferences.watch(document.documentElement).catch(error => {
-  console.error("Context Tree: could not load the sidebar appearance", error);
-});
 $("open-commands").onclick = () => {
   openPalette(windowId, "all").catch(error => {
     $("status").textContent = error.message;
   });
 };
+async function applyTabAgePreference() {
+  treeElement.classList.toggle("hide-tab-age", !(await TabAgePreference.load()));
+}
+const showTabAgeError = error => console.error("Context Tree: could not read the tab age setting", error);
+applyTabAgePreference().catch(showTabAgeError);
+browser.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && changes[TabAgePreference.key]) applyTabAgePreference().catch(showTabAgeError);
+});
+async function applyAppearancePreferences() {
+  const [density, dividers] = await Promise.all([SidebarDensityPreference.load(), TabDividersPreference.load()]);
+  treeElement.dataset.density = density;
+  treeElement.classList.toggle("tab-dividers", dividers);
+}
+const showAppearanceError = error => console.error("Context Tree: could not read the sidebar appearance", error);
+applyAppearancePreferences().catch(showAppearanceError);
+browser.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && (changes[SidebarDensityPreference.key] || changes[TabDividersPreference.key])) {
+    applyAppearancePreferences().catch(showAppearanceError);
+  }
+});
 for (const event of [
   browser.tabs.onRemoved,
   browser.tabs.onAttached,

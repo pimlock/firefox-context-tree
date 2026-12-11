@@ -105,6 +105,49 @@ test("shortcut settings show current bindings and delegate editing to Firefox", 
   assert.equal(status.textContent, "");
 });
 
+test("Settings shows tab ages in the sidebar by default and saves the choice", async () => {
+  const read = file => readFileSync(join(__dirname, "..", "extension", file), "utf8");
+  const html = read("options.html");
+  assert.match(html, /<input id="show-tab-age" type="checkbox"/);
+  const scripts = [...html.matchAll(/<script src="([^"]+)"/g)].map(([, src]) => src);
+  assert.ok(scripts.indexOf("tab-age.js") < scripts.indexOf("sidebar-settings.js"));
+
+  const elements = new Map();
+  const document = {
+    getElementById: id => {
+      if (!elements.has(id)) elements.set(id, new Element("input"));
+      return elements.get(id);
+    },
+    querySelectorAll: () => [],
+  };
+  const preferences = {};
+  let onChanged;
+  const browser = {
+    storage: {
+      local: {get: async () => ({...preferences}), set: async values => Object.assign(preferences, values)},
+      onChanged: {
+        addListener: listener => {
+          onChanged = listener;
+        },
+      },
+    },
+  };
+  const sandbox = pageContext({document, browser});
+  for (const file of ["tab-age.js", "appearance-preferences.js", "sidebar-settings.js"]) {
+    vm.runInContext(read(file), sandbox);
+  }
+  await new Promise(resolve => setImmediate(resolve));
+  const checkbox = elements.get("show-tab-age");
+  assert.equal(checkbox.checked, true);
+  assert.equal(checkbox.disabled, false);
+  checkbox.checked = false;
+  await checkbox.onchange();
+  assert.equal(preferences["sidebarShowTabAge.v1"], false);
+  onChanged({"sidebarShowTabAge.v1": {newValue: true}}, "local");
+  assert.equal(checkbox.checked, true);
+  assert.equal(elements.get("sidebar-settings-status").textContent ?? "", "");
+});
+
 test("review settings hide the checklist, preserve choices, and submit the chosen scope", async () => {
   const elements = new Map();
   const document = {

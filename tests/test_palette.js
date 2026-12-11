@@ -430,6 +430,23 @@ test("the palette stays open with the reason when Firefox refuses to toggle the 
   assert.match(h.get("status").textContent, /user input handler/);
 });
 
+test("the tab age command hides or shows the sidebar's tab ages, like the Settings checkbox", async () => {
+  const shown = await palette({scope: "commands"});
+  shown.type("tab ages");
+  assert.deepEqual(shown.labels(), ["Hide tab ages"]);
+  shown.key("Enter");
+  await settle();
+  assert.equal(shown.values["sidebarShowTabAge.v1"], false);
+  assert.equal(shown.state.closed, true);
+
+  const hidden = await palette({scope: "commands", stored: {"sidebarShowTabAge.v1": false}});
+  hidden.type("tab ages");
+  assert.deepEqual(hidden.labels(), ["Show tab ages"]);
+  hidden.key("Enter");
+  await settle();
+  assert.equal(hidden.values["sidebarShowTabAge.v1"], true);
+});
+
 test("commands with a shortcut show its key only when one is set", async () => {
   const meta = async keys => {
     const h = await palette({scope: "commands", keys});
@@ -656,6 +673,27 @@ test("the preview outlines a context and a tab's branch", async () => {
   tabs.type("child page");
   assert.match(tabs.get("preview").textContent, /under “Home page”/);
   assert.match(tabs.get("preview").textContent, /Read later/);
+});
+
+test("tab search lists matches by last viewed, open tabs first, and the preview tells when a tab was viewed", async () => {
+  const minute = 60000;
+  const now = Date.now();
+  const tabs = defaultTabs().map(tab => ({...tab, lastUsedAt: null}));
+  const byId = Object.fromEntries(tabs.map(tab => [tab.tabId, tab]));
+  byId.h1.lastUsedAt = now - minute;
+  byId.h2.lastUsedAt = now - 30 * minute;
+  byId.d1.lastUsedAt = now - 5 * minute;
+  byId.d2.lastUsedAt = now - 3 * 60 * minute;
+  byId.t1.lastUsedAt = now;
+  const h = await palette({scope: "tabs", tabs});
+  await settle();
+  assert.deepEqual(h.labels(), ["Home page", "Docs index", "Child page", "Docs child"]);
+  h.type("docs");
+  assert.deepEqual(h.labels(), ["Docs index", "Docs child"]);
+  assert.match(h.get("preview").textContent, /viewed 5 minutes ago/);
+  h.type("home");
+  assert.deepEqual(h.labels(), ["Home page"]);
+  assert.doesNotMatch(h.get("preview").textContent, /viewed/, "the tab you are looking at has no last viewed time");
 });
 
 test("Copy URL on a placeholder tab copies the original page's URL", async () => {

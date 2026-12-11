@@ -36,7 +36,7 @@ function matches(node, selector) {
 
 function fakeDocument() {
   const stats = {created: 0, inserted: 0, removed: 0};
-  const document = {activeElement: null, documentElement: {clientWidth: 240, dataset: {}}, addEventListener() {}};
+  const document = {activeElement: null, documentElement: {clientWidth: 240}, addEventListener() {}};
   class FakeElement {
     constructor(tag) {
       this.tagName = tag.toUpperCase();
@@ -201,6 +201,7 @@ function sidebar({currentWindow = null, contexts = [], stored = {}} = {}) {
   const {document, stats} = fakeDocument();
   const messages = [];
   const listeners = [];
+  const storageListeners = [];
   const sidebarTitles = [];
   const windowListeners = [];
   const events = new Proxy(
@@ -218,7 +219,15 @@ function sidebar({currentWindow = null, contexts = [], stored = {}} = {}) {
   );
   const browser = {
     tabs: events,
-    storage: {onChanged: events.onChanged, local: {get: async key => (key in stored ? {[key]: stored[key]} : {})}},
+    storage: {
+      onChanged: {
+        addListener(listener) {
+          listeners.push({name: "onChanged"});
+          storageListeners.push(listener);
+        },
+      },
+      local: {get: async () => ({...stored})},
+    },
     windows: {
       onRemoved: events.onRemoved,
       getCurrent: () => (currentWindow ? Promise.resolve(currentWindow) : new Promise(() => {})),
@@ -251,14 +260,29 @@ function sidebar({currentWindow = null, contexts = [], stored = {}} = {}) {
   }
   const run = code => vm.runInContext(code, context);
   const tree = document.getElementById("tree");
-  return {run, document, stats, messages, tree, listeners, sidebarTitles, windowListeners};
+  const changeStorage = async changes => {
+    for (const [key, {newValue}] of Object.entries(changes)) stored[key] = newValue;
+    for (const listener of storageListeners) listener(changes, "local");
+    await new Promise(resolve => setImmediate(resolve));
+  };
+  return {run, document, stats, messages, tree, listeners, sidebarTitles, windowListeners, changeStorage};
 }
 
-test("the sidebar page shows the stored appearance", async () => {
-  const stored = {"sidebarAppearance.v1": {density: "compact", tabDividers: true}};
-  const {document} = sidebar({stored});
+test("the sidebar tree shows the stored density and dividers and follows changes", async () => {
+  const {tree, changeStorage} = sidebar({stored: {"sidebarDensity.v1": "compact", "sidebarTabDividers.v1": true}});
   await settle();
-  assert.deepEqual({...document.documentElement.dataset}, {density: "compact", tabDividers: "true"});
+  assert.equal(tree.dataset.density, "compact");
+  assert.match(tree.className, /\btab-dividers\b/);
+  await changeStorage({"sidebarDensity.v1": {newValue: "comfortable"}, "sidebarTabDividers.v1": {newValue: false}});
+  assert.equal(tree.dataset.density, "comfortable");
+  assert.doesNotMatch(tree.className, /\btab-dividers\b/);
+});
+
+test("the sidebar tree uses the default density and no dividers when nothing is stored", async () => {
+  const {tree} = sidebar();
+  await settle();
+  assert.equal(tree.dataset.density, "default");
+  assert.doesNotMatch(tree.className, /\btab-dividers\b/);
 });
 
 test("pinned shortcuts include collapsed descendants and track the active tab", () => {
@@ -322,6 +346,43 @@ test("the row menu pins and duplicates, the pinned shortcut menu unpins, and New
       ["tab.open", 7, undefined, undefined, "about:newtab"],
     ],
   );
+});
+
+test("tab age badges hide and show with the Settings choice, and the row still tells when a tab was opened", async () => {
+  const {run, tree, changeStorage} = sidebar({stored: {"sidebarShowTabAge.v1": false}});
+  const tabs = makeTabs(1);
+  tabs[0].openedAt = Date.now() - 3 * 3600000;
+  run(`renderTree(${JSON.stringify(tabs)})`);
+  await new Promise(resolve => setImmediate(resolve));
+  const row = treeItems(tree)[0].querySelector(".tab");
+  assert.ok(row.querySelector(".tab-age"));
+  assert.match(tree.className, /\bhide-tab-age\b/);
+  assert.match(row.title, /Opened/);
+  await changeStorage({"sidebarShowTabAge.v1": {newValue: true}});
+  assert.doesNotMatch(tree.className, /\bhide-tab-age\b/);
+  await changeStorage({"sidebarShowTabAge.v1": {newValue: false}});
+  assert.match(tree.className, /\bhide-tab-age\b/);
+});
+
+test("tab age badges show by default", async () => {
+  const {tree} = sidebar();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.doesNotMatch(tree.className, /\bhide-tab-age\b/);
+});
+
+test("a row's tooltip tells when a background tab was last viewed", () => {
+  const {run, tree} = sidebar();
+  const tabs = makeTabs(2);
+  tabs[0].lastUsedAt = Date.UTC(2026, 0, 15, 12);
+  tabs[1].openedAt = Date.UTC(2026, 0, 14, 9);
+  tabs[1].lastUsedAt = Date.UTC(2026, 0, 15, 11, 30);
+  run(`renderTree(${JSON.stringify(tabs)})`);
+  const [active, background] = treeItems(tree).map(item => item.querySelector(".tab").title);
+  assert.doesNotMatch(active, /Last viewed/);
+  assert.match(background, /^Tab 1 · Opened .+ · Last viewed .+$/);
+  tabs[1].lastUsedAt = Date.UTC(2026, 0, 15, 12, 30);
+  run(`refreshTree(${JSON.stringify(tabs)})`);
+  assert.notEqual(treeItems(tree)[1].querySelector(".tab").title, background, "a new view updates the tooltip");
 });
 
 const SEPARATOR = "---";

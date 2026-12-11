@@ -44,6 +44,7 @@ let active = -1;
 let busy = false;
 let viewRevision = 0;
 let includeBookmarks = false;
+let showTabAge = true;
 let bookmarkEntries = [];
 let bookmarkLoad;
 let bookmarkBusy = false;
@@ -586,6 +587,13 @@ function commandEntries() {
           ],
         ]
       : []),
+    [
+      "toggle-tab-age",
+      showTabAge ? t("commandHideTabAge") : t("commandShowTabAge"),
+      t("commandTabAgeDetail"),
+      "sidebar",
+      () => finish(() => TabAgePreference.set(!showTabAge)),
+    ],
     ["search-tabs", t("commandSearchTabs"), t("commandSearchTabsDetail"), "search", () => setScope("tabs")],
     ["undo", t("commandUndo"), t("commandUndoDetail"), "undo", () => finish(() => call("branch.undo"))],
     [
@@ -1401,6 +1409,7 @@ function tabPreview(item, out, buttons) {
   const parent = siblings.find(other => other.tabId === tab.parentId);
   const kids = childrenOf(tab, siblings);
   const opened = ago(tab.openedAt);
+  const viewed = !(tab.active && tab.windowId === windowId) && ago(tab.lastUsedAt);
   info.push(
     element(
       "p",
@@ -1410,6 +1419,7 @@ function tabPreview(item, out, buttons) {
         parent && t("paletteUnder", parent.title),
         kids.length && tp("paletteChildCount", kids.length),
         opened && t("paletteOpenedAgo", opened),
+        viewed && t("paletteViewedAgo", viewed),
       ]
         .filter(Boolean)
         .join(" · "),
@@ -1826,10 +1836,11 @@ async function loadTabs() {
 
 async function initialize() {
   windowId = (await browser.windows.getCurrent()).id;
-  const [items, usage, bookmarksEnabled, stored, shortcuts, keys] = await Promise.all([
+  const [items, usage, bookmarksEnabled, tabAgeShown, stored, shortcuts, keys] = await Promise.all([
     call("context.list"),
     call("palette.usage").catch(() => ({})),
     SearchPreferences.load(),
+    TabAgePreference.load(),
     browser.storage.local.get([...Object.values(tabSourceKeys), PREVIEW_HEIGHT_KEY]),
     SearchShortcuts.load(),
     browser.commands.getAll().catch(() => []),
@@ -1837,6 +1848,7 @@ async function initialize() {
   contexts = items;
   commandUsage = usage;
   includeBookmarks = bookmarksEnabled;
+  showTabAge = tabAgeShown;
   searchShortcuts = shortcuts;
   commandKeys = Object.fromEntries(
     keys.filter(({shortcut}) => shortcut).map(({name, shortcut}) => [name, commandKeyLabel(shortcut, IS_MAC)]),

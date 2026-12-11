@@ -35,6 +35,11 @@ function openedLabel(openedAt) {
   return t("tabOpenedAt", openedDate.format(openedAt));
 }
 
+// "Last viewed Jan 1, 2026, 9:30 AM", or null for the tab being viewed now.
+function lastViewedLabel(tab) {
+  return !tab.active && tab.lastUsedAt > 0 ? t("tabLastViewedAt", openedDate.format(tab.lastUsedAt)) : null;
+}
+
 function tabAge(tab, now) {
   const badge = document.createElement("time");
   badge.className = "tab-age";
@@ -43,3 +48,14 @@ function tabAge(tab, now) {
   updateAge(badge, now);
   return badge;
 }
+
+const TabAgePreference = {
+  key: "sidebarShowTabAge.v1",
+  async load() {
+    return (await browser.storage.local.get(this.key))[this.key] !== false;
+  },
+  async set(shown) {
+    await browser.storage.local.set({[this.key]: shown});
+    return shown;
+  },
+};

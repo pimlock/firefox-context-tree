@@ -21,13 +21,7 @@ function sidebar() {
       getCurrent: () => new Promise(() => {}),
     },
   };
-  const context = pageContext({
-    document,
-    browser,
-    window: {addEventListener() {}},
-    setInterval() {},
-    AppearancePreferences: {watch: async () => {}},
-  });
+  const context = pageContext({document, browser, window: {addEventListener() {}}, setInterval() {}});
   const run = code => vm.runInContext(code, context);
   run(readFileSync(join(__dirname, "../extension/sidebar.js"), "utf8"));
   run(`renderTree = () => {};

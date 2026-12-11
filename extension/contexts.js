@@ -1727,6 +1727,17 @@ search.onkeydown = event => {
   }
 };
 
+// Accel + A/C/V/X/Z is select all, copy, paste, cut and undo; Shift+Z is redo, and so is Ctrl+Y on Windows
+// (Cmd+Y is Show All History on macOS). On macOS, text fields also use Control+letters to move the caret and edit;
+// the list leaves out M, U, X and Z, which Firefox binds there.
+function fieldUsesKey(event, shortcut) {
+  if (event.altKey) return false;
+  const key = shortcut.slice(-1);
+  if (IS_MAC && event.ctrlKey && !event.metaKey) return !event.shiftKey && "ABDEFHKNOPTV".includes(key);
+  const accel = IS_MAC ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+  return accel && (key === "Z" || (!event.shiftKey && (IS_MAC ? "ACVX" : "ACVXY").includes(key)));
+}
+
 results.onscroll = () => {
   if (results.scrollTop + results.clientHeight >= results.scrollHeight - 200) renderMore(renderedCount);
 };
@@ -1752,14 +1763,17 @@ window.addEventListener("keydown", event => {
     search.focus();
     return;
   }
-  if (!showsTabSources()) return;
   const shortcut = SearchShortcuts.fromEvent(event);
   if (!shortcut) return;
   const source = Object.keys(searchShortcuts).find(key => searchShortcuts[key] === shortcut);
   if (!source) return;
+  const toggles = showsTabSources();
+  // Where the key toggles nothing, keep it from Firefox (Ctrl+B is its bookmarks sidebar on Windows and Linux),
+  // unless the focused text field uses it.
+  if (!toggles && fieldUsesKey(event, shortcut)) return;
   event.preventDefault();
   event.stopPropagation();
-  if (!event.repeat) $(`toggle-${source}`).click();
+  if (!event.repeat && toggles) $(`toggle-${source}`).click();
 });
 setInterval(() => {
   const now = Date.now();

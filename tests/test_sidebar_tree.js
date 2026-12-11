@@ -7,6 +7,7 @@ const {readFileSync} = require("node:fs");
 const {join} = require("node:path");
 const {test} = require("node:test");
 const vm = require("node:vm");
+const {settle} = require("./helpers/firefox");
 const {fakeI18n} = require("./helpers/i18n");
 
 function matches(node, selector) {
@@ -266,6 +267,23 @@ function sidebar({currentWindow = null, contexts = [], stored = {}} = {}) {
   };
   return {run, document, stats, messages, tree, listeners, sidebarTitles, windowListeners, changeStorage};
 }
+
+test("the sidebar tree shows the stored density and dividers and follows changes", async () => {
+  const {tree, changeStorage} = sidebar({stored: {"sidebarDensity.v1": "compact", "sidebarTabDividers.v1": true}});
+  await settle();
+  assert.equal(tree.dataset.density, "compact");
+  assert.match(tree.className, /\btab-dividers\b/);
+  await changeStorage({"sidebarDensity.v1": {newValue: "comfortable"}, "sidebarTabDividers.v1": {newValue: false}});
+  assert.equal(tree.dataset.density, "comfortable");
+  assert.doesNotMatch(tree.className, /\btab-dividers\b/);
+});
+
+test("the sidebar tree uses the default density and no dividers when nothing is stored", async () => {
+  const {tree} = sidebar();
+  await settle();
+  assert.equal(tree.dataset.density, "default");
+  assert.doesNotMatch(tree.className, /\btab-dividers\b/);
+});
 
 test("pinned shortcuts include collapsed descendants and track the active tab", () => {
   const {run, document, tree} = sidebar();

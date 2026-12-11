@@ -225,7 +225,7 @@ Right-click a tab, or focus it and press **Shift+F10**, to open its menu. The or
 ## Tab notes and age
 
 - **Notes**: Right-click a tab and choose **Add note** or **Edit note**, or run **Add note to the current tab** in the command palette. Click a tab's note icon to toggle showing the note beneath its row. Save an empty note to clear it. Notes stay with tabs when moved or when a context is parked and reopened.
-- **Age**: The sidebar shows a tab's age when Context Tree recorded its opening. Hover over the row for the exact date and time. Moving, unloading, and reopening a saved context preserve the recorded time. Older tabs without a recorded opening time have no age badge.
+- **Age**: The sidebar shows a tab's age when Context Tree recorded its opening. Hover over the row for the exact date and time. Moving, unloading, and reopening a saved context preserve the recorded time. Older tabs without a recorded opening time have no age badge. To hide the badges, turn off **Settings → General → Sidebar → Show tab ages**, or run **Hide tab ages** in the command palette; hovering a row still shows when the tab was opened.
 
 # Command Palette
 
@@ -237,7 +237,7 @@ The command palette searches contexts, tabs, and commands in one place.
 - Open **Command palette**: **Command+Shift+P** on macOS (**Ctrl+Shift+,** elsewhere), or click the palette icon beside the sidebar search field (opens on **All**)
 - **Search tabs**: opens the palette on **Tabs**. It has no key until you set one under **Settings → General → Edit in Firefox**
 
-To show or hide the Context Tree sidebar in the current window, run **Toggle sidebar**. You can also [give it a key](https://pimlock.github.io/firefox-context-tree/guides/keyboard-shortcuts.md#global-shortcuts).
+To show or hide the Context Tree sidebar in the current window, run **Toggle sidebar**. You can also [give it a key](https://pimlock.github.io/firefox-context-tree/guides/keyboard-shortcuts.md#global-shortcuts). To show or hide the sidebar's tab age badges, run **Hide tab ages** or **Show tab ages**.
 
 > **Tip**
 >

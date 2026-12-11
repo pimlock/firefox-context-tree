@@ -1226,6 +1226,18 @@ applyTabAgePreference().catch(showTabAgeError);
 browser.storage.onChanged.addListener((changes, area) => {
   if (area === "local" && changes[TabAgePreference.key]) applyTabAgePreference().catch(showTabAgeError);
 });
+async function applyAppearancePreferences() {
+  const [density, dividers] = await Promise.all([SidebarDensityPreference.load(), TabDividersPreference.load()]);
+  treeElement.dataset.density = density;
+  treeElement.classList.toggle("tab-dividers", dividers);
+}
+const showAppearanceError = error => console.error("Context Tree: could not read the sidebar appearance", error);
+applyAppearancePreferences().catch(showAppearanceError);
+browser.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && (changes[SidebarDensityPreference.key] || changes[TabDividersPreference.key])) {
+    applyAppearancePreferences().catch(showAppearanceError);
+  }
+});
 for (const event of [
   browser.tabs.onRemoved,
   browser.tabs.onAttached,

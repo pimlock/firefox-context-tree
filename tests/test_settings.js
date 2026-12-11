@@ -118,6 +118,7 @@ test("Settings shows tab ages in the sidebar by default and saves the choice", a
       if (!elements.has(id)) elements.set(id, new Element("input"));
       return elements.get(id);
     },
+    querySelectorAll: () => [],
   };
   const preferences = {};
   let onChanged;
@@ -132,7 +133,9 @@ test("Settings shows tab ages in the sidebar by default and saves the choice", a
     },
   };
   const sandbox = pageContext({document, browser});
-  for (const file of ["tab-age.js", "sidebar-settings.js"]) vm.runInContext(read(file), sandbox);
+  for (const file of ["tab-age.js", "appearance-preferences.js", "sidebar-settings.js"]) {
+    vm.runInContext(read(file), sandbox);
+  }
   await new Promise(resolve => setImmediate(resolve));
   const checkbox = elements.get("show-tab-age");
   assert.equal(checkbox.checked, true);

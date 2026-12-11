@@ -43,3 +43,14 @@ function tabAge(tab, now) {
   updateAge(badge, now);
   return badge;
 }
+
+const TabAgePreference = {
+  key: "sidebarShowTabAge.v1",
+  async load() {
+    return (await browser.storage.local.get(this.key))[this.key] !== false;
+  },
+  async set(shown) {
+    await browser.storage.local.set({[this.key]: shown});
+    return shown;
+  },
+};

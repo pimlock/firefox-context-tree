@@ -757,6 +757,15 @@
   "commandToggleSidebarDetail": {
     "message": "Show or hide the Context Tree sidebar in this window."
   },
+  "commandHideTabAge": {
+    "message": "Hide tab ages"
+  },
+  "commandShowTabAge": {
+    "message": "Show tab ages"
+  },
+  "commandTabAgeDetail": {
+    "message": "Show or hide how long ago each tab was opened, such as 5m or 2d. Also in Settings."
+  },
   "commandUndo": {
     "message": "Undo close branch"
   },
@@ -1210,6 +1219,15 @@
   },
   "optionsFollowMovesDescription": {
     "message": "Bring the destination window forward and show a moved tab."
+  },
+  "optionsSidebar": {
+    "message": "Sidebar"
+  },
+  "optionsShowTabAge": {
+    "message": "Show tab ages"
+  },
+  "optionsShowTabAgeDescription": {
+    "message": "Show how long ago each tab was opened, such as 5m or 2d. Hovering a tab still shows when it was opened."
   },
   "optionsSearch": {
     "message": "Search"

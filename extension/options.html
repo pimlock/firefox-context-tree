@@ -12,6 +12,8 @@
   <script src="search-settings.js" defer></script>
   <script src="review-settings.js" defer></script>
   <script src="action-settings.js" defer></script>
+  <script src="tab-age.js" defer></script>
+  <script src="sidebar-settings.js" defer></script>
 </head>
 <body>
   <div class="settings-layout">
@@ -48,6 +50,14 @@
           <span><strong data-i18n="optionsFollowMoves"></strong><span class="option-description" data-i18n="optionsFollowMovesDescription"></span></span>
         </label>
         <p id="move-settings-status" role="status"></p>
+      </section>
+      <section aria-labelledby="sidebar-settings-heading">
+        <h3 id="sidebar-settings-heading" data-i18n="optionsSidebar"></h3>
+        <label class="review-check option-row">
+          <input id="show-tab-age" type="checkbox" aria-describedby="show-tab-age-description" disabled>
+          <span><strong data-i18n="optionsShowTabAge"></strong><span id="show-tab-age-description" class="option-description" data-i18n="optionsShowTabAgeDescription"></span></span>
+        </label>
+        <p id="sidebar-settings-status" role="status"></p>
       </section>
       <section aria-labelledby="search-heading">
         <h3 id="search-heading" data-i18n="optionsSearch"></h3>

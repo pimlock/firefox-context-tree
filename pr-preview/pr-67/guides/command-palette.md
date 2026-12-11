@@ -5,14 +5,14 @@
 The command palette searches contexts, tabs, and commands in one place.
 
 - Open **Contexts**: **Command+Shift+.** on macOS (**Ctrl+Shift+.** elsewhere)
-- Open **Command palette**: **Command+Shift+P** on macOS (**Ctrl+Shift+,** elsewhere), or click the palette icon beside the sidebar search field (opens on **All**)
+- Open **Command palette**: **Command+Shift+K** on macOS (**Ctrl+Shift+,** elsewhere), or click the palette icon beside the sidebar search field (opens on **All**)
 - **Search tabs**: opens the palette on **Tabs**. It has no key until you set one under **Settings → General → Edit in Firefox**
 
-To show or hide the Context Tree sidebar in the current window, run **Toggle sidebar**. You can also [give it a key](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-67/guides/keyboard-shortcuts.md#global-shortcuts).
+To show or hide the Context Tree sidebar in the current window, run **Toggle sidebar**. You can also [give it a key](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-67/guides/keyboard-shortcuts.md#global-shortcuts). To show or hide the sidebar's tab age badges, run **Hide tab ages** or **Show tab ages**.
 
 > **Tip**
 >
-> If Firefox still opens a private window on **Command+Shift+P**, reassign the shortcut under **Settings → General → Edit in Firefox**.
+> To use a different key, open **Settings → General → Edit in Firefox**.
 
 ## Modes and prefixes
 
@@ -27,7 +27,7 @@ The preview pane on the right shows the highlighted result: a context's branches
 
 ## Result ordering
 
-- **Tabs**: Searches open tabs across windows by title, URL, context name, or note, ordered by recent use.
+- **Tabs**: Searches open tabs across windows by title, URL, context name, or note, most recently viewed first. A tab counts as viewed while it is the active tab of the focused window. The preview shows when each tab was opened and last viewed.
 - **Commands**: Frequently used commands rise to the top. Tab commands operate on the current sidebar selection, or on the active tab when nothing is selected. **Reopen closed tab** restores the last tab closed in the current window.
 - **Contexts**: Lists the current window first, then other open contexts, then parked contexts. Open and parked contexts are each ordered by recent use. **Move to…** uses the same order and leaves out the context the tabs are in. When you search, names that start with your query come first.
 

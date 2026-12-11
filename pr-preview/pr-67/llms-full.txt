@@ -104,7 +104,7 @@ The add-on ID is `context-tree@pimlock.github.io`, and its storage belongs to yo
 
 > **Tip**
 >
-> To customize shortcuts, open **Settings → General** and click **Edit in Firefox**. If Firefox still uses **Command+Shift+P** for a private window, assign another shortcut there.
+> To customize shortcuts, open **Settings → General** and click **Edit in Firefox**.
 
 ## What a saved window contains
 
@@ -225,14 +225,14 @@ Right-click a tab, or focus it and press **Shift+F10**, to open its menu. The or
 ## Tab notes and age
 
 - **Notes**: Right-click a tab and choose **Add note** or **Edit note**, or run **Add note to the current tab** in the command palette. Click a tab's note icon to toggle showing the note beneath its row. Save an empty note to clear it. Notes stay with tabs when moved or when a context is parked and reopened.
-- **Age**: The sidebar shows a tab's age when Context Tree recorded its opening. Hover over the row for the exact date and time. Moving, unloading, and reopening a saved context preserve the recorded time. Older tabs without a recorded opening time have no age badge.
+- **Age**: The sidebar shows a tab's age when Context Tree recorded its opening. Hover over the row for the exact date and time, and for when you last viewed the tab. Moving, unloading, parking, and reopening a saved context preserve both times. Older tabs without a recorded opening time have no age badge. To hide the badges, turn off **Settings → General → Sidebar → Show tab ages**, or run **Hide tab ages** in the command palette; hovering a row still shows when the tab was opened.
 
 ## Appearance
 
-Under **Settings → General → Sidebar appearance**, choose how dense the tab tree is and whether rows have dividers. Open sidebars change right away.
+Under **Settings → General → Sidebar**, choose how dense the tab tree is and whether rows have dividers. Open sidebars change right away.
 
-- **Density**: **Compact** has shorter rows and smaller text, so more tabs fit; **Comfortable** has taller rows and larger text. **Default** is the standard size.
 - **Show lines between tabs**: Draws a thin line above each tab in the tree. Off by default.
+- **Density**: **Compact** has shorter rows and smaller text, so more tabs fit; **Comfortable** has taller rows and larger text. **Default** is the standard size.
 
 # Command Palette
 
@@ -241,14 +241,14 @@ Under **Settings → General → Sidebar appearance**, choose how dense the tab 
 The command palette searches contexts, tabs, and commands in one place.
 
 - Open **Contexts**: **Command+Shift+.** on macOS (**Ctrl+Shift+.** elsewhere)
-- Open **Command palette**: **Command+Shift+P** on macOS (**Ctrl+Shift+,** elsewhere), or click the palette icon beside the sidebar search field (opens on **All**)
+- Open **Command palette**: **Command+Shift+K** on macOS (**Ctrl+Shift+,** elsewhere), or click the palette icon beside the sidebar search field (opens on **All**)
 - **Search tabs**: opens the palette on **Tabs**. It has no key until you set one under **Settings → General → Edit in Firefox**
 
-To show or hide the Context Tree sidebar in the current window, run **Toggle sidebar**. You can also [give it a key](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-67/guides/keyboard-shortcuts.md#global-shortcuts).
+To show or hide the Context Tree sidebar in the current window, run **Toggle sidebar**. You can also [give it a key](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-67/guides/keyboard-shortcuts.md#global-shortcuts). To show or hide the sidebar's tab age badges, run **Hide tab ages** or **Show tab ages**.
 
 > **Tip**
 >
-> If Firefox still opens a private window on **Command+Shift+P**, reassign the shortcut under **Settings → General → Edit in Firefox**.
+> To use a different key, open **Settings → General → Edit in Firefox**.
 
 ## Modes and prefixes
 
@@ -263,7 +263,7 @@ The preview pane on the right shows the highlighted result: a context's branches
 
 ## Result ordering
 
-- **Tabs**: Searches open tabs across windows by title, URL, context name, or note, ordered by recent use.
+- **Tabs**: Searches open tabs across windows by title, URL, context name, or note, most recently viewed first. A tab counts as viewed while it is the active tab of the focused window. The preview shows when each tab was opened and last viewed.
 - **Commands**: Frequently used commands rise to the top. Tab commands operate on the current sidebar selection, or on the active tab when nothing is selected. **Reopen closed tab** restores the last tab closed in the current window.
 - **Contexts**: Lists the current window first, then other open contexts, then parked contexts. Open and parked contexts are each ordered by recent use. **Move to…** uses the same order and leaves out the context the tabs are in. When you search, names that start with your query come first.
 
@@ -618,9 +618,11 @@ View or customize these under **Settings → General → Edit in Firefox**.
 | Action | macOS | Windows / Linux |
 | --- | --- | --- |
 | Open **Contexts** | **Command+Shift+.** | **Ctrl+Shift+.** |
-| Open **Command palette** | **Command+Shift+P** | **Ctrl+Shift+,** |
+| Open **Command palette** | **Command+Shift+K** | **Ctrl+Shift+,** |
 | **Search tabs** (opens the palette on **Tabs**) | Not assigned | Not assigned |
 | **Toggle sidebar** (shows or hides the Context Tree sidebar) | Not assigned | Not assigned |
+
+Earlier versions opened the palette with **Command+Shift+P** on macOS, which Firefox keeps for **New Private Window**. If you never changed that shortcut, Firefox switches it to **Command+Shift+K** when Context Tree updates. A key you set yourself stays as it is.
 
 To give **Search tabs** or **Toggle sidebar** a key, click **Edit in Firefox** and press the keys in its field. Once set, the key also appears beside the command in the palette.
 
@@ -676,6 +678,8 @@ The sidebar's **Move to…** dialog opens with its search field focused. Type to
 | **Ctrl+B** | Toggle **Bookmarks** search (Control key on macOS too) |
 | **Ctrl+Shift+1** | Toggle **Closed contexts** search |
 | **Ctrl+Shift+2** | Toggle **Recently closed tabs** search |
+
+The search source keys toggle sources in **All** and **Tabs**. In other modes they do nothing, so **Ctrl+B** doesn't open Firefox's bookmarks sidebar while the palette is open. Keys a text field uses still work in the field there, such as **Control+B** on macOS or a source key you set to select all.
 
 # Action & Internal API
 
@@ -800,9 +804,9 @@ Parking saves a context's tabs and closes its window. It keeps tab URLs, order, 
 
 ## Troubleshooting
 
-### Command+Shift+P opens a private window
+### Command+Shift+P opens a private window instead of the palette
 
-Firefox still owns that shortcut. Open **Settings → General → Edit in Firefox** and assign the palette a different shortcut.
+Firefox keeps **Command+Shift+P** for **New Private Window**. The palette now opens with **Command+Shift+K** on macOS. If you set **Command+Shift+P** yourself, Firefox keeps your key: open **Settings → General → Edit in Firefox** and assign the palette another one.
 
 ### Some tabs reopened as "Saved page" placeholders
 

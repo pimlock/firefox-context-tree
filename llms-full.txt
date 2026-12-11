@@ -225,7 +225,7 @@ Right-click a tab, or focus it and press **Shift+F10**, to open its menu. The or
 ## Tab notes and age
 
 - **Notes**: Right-click a tab and choose **Add note** or **Edit note**, or run **Add note to the current tab** in the command palette. Click a tab's note icon to toggle showing the note beneath its row. Save an empty note to clear it. Notes stay with tabs when moved or when a context is parked and reopened.
-- **Age**: The sidebar shows a tab's age when Context Tree recorded its opening. Hover over the row for the exact date and time. Moving, unloading, and reopening a saved context preserve the recorded time. Older tabs without a recorded opening time have no age badge. To hide the badges, turn off **Settings → General → Sidebar → Show tab ages**, or run **Hide tab ages** in the command palette; hovering a row still shows when the tab was opened.
+- **Age**: The sidebar shows a tab's age when Context Tree recorded its opening. Hover over the row for the exact date and time, and for when you last viewed the tab. Moving, unloading, parking, and reopening a saved context preserve both times. Older tabs without a recorded opening time have no age badge. To hide the badges, turn off **Settings → General → Sidebar → Show tab ages**, or run **Hide tab ages** in the command palette; hovering a row still shows when the tab was opened.
 
 # Command Palette
 
@@ -256,7 +256,7 @@ The preview pane on the right shows the highlighted result: a context's branches
 
 ## Result ordering
 
-- **Tabs**: Searches open tabs across windows by title, URL, context name, or note, ordered by recent use.
+- **Tabs**: Searches open tabs across windows by title, URL, context name, or note, most recently viewed first. A tab counts as viewed while it is the active tab of the focused window. The preview shows when each tab was opened and last viewed.
 - **Commands**: Frequently used commands rise to the top. Tab commands operate on the current sidebar selection, or on the active tab when nothing is selected. **Reopen closed tab** restores the last tab closed in the current window.
 - **Contexts**: Lists the current window first, then other open contexts, then parked contexts. Open and parked contexts are each ordered by recent use. **Move to…** uses the same order and leaves out the context the tabs are in. When you search, names that start with your query come first.
 

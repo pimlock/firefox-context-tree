@@ -165,6 +165,7 @@ async function palette({
   allow = true,
   closedTabs = [],
   replies = {},
+  platform = "Linux",
   toggleSidebar = async state => {
     state.sidebarToggles++;
   },
@@ -253,7 +254,7 @@ async function palette({
     structuredClone,
     location: {hash: scope && `#${scope}`},
     navigator: {
-      platform: "Linux",
+      platform,
       clipboard: {
         writeText: async text => {
           state.clipboard = text;
@@ -1177,7 +1178,7 @@ test("saved and recently closed sources combine, and late closed-tab replies are
   assert.equal(late.get("toggle-closed").attributes["aria-pressed"], "false");
 });
 
-test("source shortcuts work in All and Tabs, ignore repeats, and are off elsewhere", async () => {
+test("source shortcuts work in All and Tabs, ignore repeats, and do nothing elsewhere", async () => {
   const h = await palette({scope: "all", stored: {"searchShortcuts.v1": {bookmarks: "", saved: "Meta+9", closed: ""}}});
   assert.equal(h.get("key-saved").textContent, "Meta9");
   assert.equal(h.get("toggle-saved").attributes["aria-keyshortcuts"], "Meta+9");
@@ -1190,7 +1191,69 @@ test("source shortcuts work in All and Tabs, ignore repeats, and are off elsewhe
   await settle();
   assert.equal(h.values["searchIncludeSavedContexts.v1"], true);
   h.type(">");
-  assert.equal(h.windowKey({key: "9", code: "Digit9", ctrlKey: false, metaKey: true}), false);
+  assert.equal(h.windowKey({key: "9", code: "Digit9", ctrlKey: false, metaKey: true}), true);
+  await h.get("toggle-saved").onclick();
+  assert.equal(h.values["searchIncludeSavedContexts.v1"], true);
+});
+
+test("Ctrl+B stays in the palette on every scope instead of opening Firefox's bookmarks sidebar", async () => {
+  for (const scope of ["contexts", "commands"]) {
+    const h = await palette({scope, stored: {"searchIncludeBookmarks.v1": false}});
+    assert.equal(h.windowKey({key: "b", code: "KeyB"}), true, scope);
+    await settle();
+    assert.equal(h.get("toggle-bookmarks").attributes["aria-pressed"], "false", scope);
+  }
+  const h = await palette({scope: "contexts"});
+  h.key("ArrowRight");
+  assert.equal(h.run("step.type"), "actions");
+  assert.equal(h.windowKey({key: "b", code: "KeyB"}), true, "in an item's actions");
+  assert.equal(h.windowKey({key: "b", code: "KeyB", isComposing: true}), false);
+  assert.equal(h.windowKey({key: "c", code: "KeyC"}), false, "keys the palette doesn't use pass through");
+});
+
+test("where a source key doesn't toggle, keys a text field uses go to the field", async () => {
+  const rename = async options => {
+    const h = await palette({scope: "contexts", ...options});
+    h.type("docs");
+    h.key("ArrowRight");
+    h.type("rename");
+    h.key("Enter");
+    assert.equal(h.run("step.type"), "rename");
+    return h;
+  };
+  const mac = await rename({platform: "MacIntel"});
+  assert.equal(mac.windowKey({key: "b", code: "KeyB"}), false, "Control+B moves the caret on macOS");
+  const macContexts = await palette({scope: "contexts", platform: "MacIntel"});
+  assert.equal(macContexts.windowKey({key: "b", code: "KeyB"}), false, "also in the Contexts search field");
+
+  const custom = {"searchShortcuts.v1": {bookmarks: "Control+B", saved: "Meta+A", closed: "Control+A"}};
+  const macCustom = await rename({platform: "MacIntel", stored: custom});
+  assert.equal(macCustom.windowKey({key: "a", code: "KeyA", ctrlKey: false, metaKey: true}), false, "Cmd+A selects");
+  const linux = await rename({stored: custom});
+  assert.equal(linux.windowKey({key: "a", code: "KeyA"}), false, "Ctrl+A selects");
+  assert.equal(linux.windowKey({key: "b", code: "KeyB"}), true, "Ctrl+B stays from Firefox's bookmarks sidebar");
+  assert.equal(linux.get("toggle-bookmarks").attributes["aria-pressed"], "false");
+
+  for (const letter of "MUXZ") {
+    const firefoxKeys = await rename({
+      platform: "MacIntel",
+      stored: {"searchShortcuts.v1": {bookmarks: `Control+${letter}`, saved: "Meta+Y", closed: ""}},
+    });
+    const key = letter.toLowerCase();
+    assert.equal(firefoxKeys.windowKey({key, code: `Key${letter}`}), true, `Firefox binds Control+${letter} on macOS`);
+    if (letter === "M") {
+      assert.equal(
+        firefoxKeys.windowKey({key: "y", code: "KeyY", ctrlKey: false, metaKey: true}),
+        true,
+        "Cmd+Y is Show All History on macOS",
+      );
+    }
+  }
+
+  const all = await palette({scope: "all", stored: custom, platform: "MacIntel"});
+  assert.equal(all.windowKey({key: "a", code: "KeyA", ctrlKey: false, metaKey: true}), true, "in All it toggles");
+  await settle();
+  assert.equal(all.values["searchIncludeSavedContexts.v1"], true);
 });
 
 test("Shift+Delete closes a highlighted tab and keeps the palette open", async () => {

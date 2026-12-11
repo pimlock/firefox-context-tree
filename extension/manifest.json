@@ -72,7 +72,7 @@
     "open-command-palette": {
       "suggested_key": {
         "default": "Ctrl+Shift+Comma",
-        "mac": "Command+Shift+P"
+        "mac": "Command+Shift+K"
       },
       "description": "__MSG_commandOpenPalette__"
     },

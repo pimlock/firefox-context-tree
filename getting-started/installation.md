@@ -19,7 +19,7 @@ The add-on ID is `context-tree@pimlock.github.io`, and its storage belongs to yo
 
 > **Tip**
 >
-> To customize shortcuts, open **Settings → General** and click **Edit in Firefox**. If Firefox still uses **Command+Shift+P** for a private window, assign another shortcut there.
+> To customize shortcuts, open **Settings → General** and click **Edit in Firefox**.
 
 ## What a saved window contains
 

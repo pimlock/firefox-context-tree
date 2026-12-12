@@ -41,8 +41,8 @@ The common pattern is to put lint, tests and CI behind one local entry point, ru
 
 | File | Covers |
 | --- | --- |
-| `tests/test_tree.js` | `background.js` tree repair (duplicate IDs, cycles, missing parents), opener links from `tabs.onCreated`, `tab.place`, `tab.reparent`, `tab.fold`, `tab.open`, child promotion on close, folded-branch close, `tab.unload`, last-use tracking, recently closed tabs, `context.bind`, `context.switch`, `context.park`, preserved opening times, unknown methods |
-| `tests/test_move_undo.js` | `move.js` `partitionTree`, moves into parked contexts, rollback after a failed native move or failed save, validation; `undo.js` restore in place, after parking, after closing a whole window, and no undo for unreopenable branches |
+| `tests/test_tree.js` | `background.js` tree repair (duplicate IDs, cycles, missing parents), opener links from `tabs.onCreated`, `tab.place` (and the matching order in Firefox's tab strip), `tab.reparent`, `tab.fold`, `tab.open`, child promotion on close, folded-branch close, reopening a closed branch tab by tab, `tab.unload`, last-use tracking, recently closed tabs, `context.bind`, `context.switch`, `context.park`, preserved opening times, unknown methods |
+| `tests/test_move_undo.js` | `move.js` `partitionTree`, moves into parked contexts, rollback after a failed native move or failed save, validation; `undo.js` restore in place, after reopening part of the branch, after parking, after closing a whole window, and no undo for unreopenable branches |
 | `tests/test_import.js` | `import.js` ID remapping, group pages, labels, pins, selection, 12 validation failures, container matching, creation and ambiguity, socket refusal |
 | `tests/test_review_access.js` | `review-access.js` pairing code, retry, expiry, digest checks, cancel and revoke, URL sanitising, ancestor promotion, tag parsing, protocol and method rejection |
 | `tests/test_page_helpers.js` | `tab-age.js`, `analytics.js`, `search-preferences.js`, `events.js` summaries, `tab-links.js` Markdown escaping |

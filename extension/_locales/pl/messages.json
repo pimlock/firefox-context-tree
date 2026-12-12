@@ -432,7 +432,7 @@
     }
   },
   "sidebarMovedTabs_one": {
-    "message": "Przeniesiono $COUNT$ kartę do kontekstu $NAME$.",
+    "message": "Przeniesiono $COUNT$ kartę do kontekstu „$NAME$”.",
     "placeholders": {
       "count": {
         "content": "$1"
@@ -443,7 +443,7 @@
     }
   },
   "sidebarMovedTabs_few": {
-    "message": "Przeniesiono $COUNT$ karty do kontekstu $NAME$.",
+    "message": "Przeniesiono $COUNT$ karty do kontekstu „$NAME$”.",
     "placeholders": {
       "count": {
         "content": "$1"
@@ -454,7 +454,7 @@
     }
   },
   "sidebarMovedTabs_many": {
-    "message": "Przeniesiono $COUNT$ kart do kontekstu $NAME$.",
+    "message": "Przeniesiono $COUNT$ kart do kontekstu „$NAME$”.",
     "placeholders": {
       "count": {
         "content": "$1"
@@ -465,7 +465,7 @@
     }
   },
   "sidebarMovedTabs_other": {
-    "message": "Przeniesiono $COUNT$ karty do kontekstu $NAME$.",
+    "message": "Przeniesiono $COUNT$ karty do kontekstu „$NAME$”.",
     "placeholders": {
       "count": {
         "content": "$1"
@@ -588,7 +588,7 @@
     "message": "Zaparkować ten kontekst? Jego karty zostaną zapisane, a okno zamknięte. Najpierw zapisz wersje robocze na stronach."
   },
   "sidebarSaved": {
-    "message": "Zapisano $NAME$.",
+    "message": "Zapisano „$NAME$”.",
     "placeholders": {
       "name": {
         "content": "$1"
@@ -1533,6 +1533,9 @@
   },
   "analyticsActionTabMute": {
     "message": "Wyciszenie kart lub włączenie dźwięku"
+  },
+  "analyticsActionTabNameSet": {
+    "message": "Zmiana nazwy karty"
   },
   "analyticsActionTabNoteSet": {
     "message": "Edycja notatki karty"

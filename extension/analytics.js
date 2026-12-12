@@ -21,6 +21,7 @@ const ANALYTICS_ACTIONS = new Map([
   ["tab.fold", "analyticsActionTabFold"],
   ["tab.move", "analyticsActionTabMove"],
   ["tab.mute", "analyticsActionTabMute"],
+  ["tab.name.set", "analyticsActionTabNameSet"],
   ["tab.note.set", "analyticsActionTabNoteSet"],
   ["tab.open", "analyticsActionTabOpen"],
   ["tab.pin", "analyticsActionTabPin"],

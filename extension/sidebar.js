@@ -14,6 +14,42 @@ async function call(method, params = {}) {
   return reply.result;
 }
 
+// A message that quotes a name the user chose. The name shrinks to an ellipsis, so the message keeps its quotes and stays on
+// one line; hovering the name shows all of it. When the line is too narrow to leave a few characters of the name, the
+// text before it wraps and the name, with the word before it and the text after it, gets a line of its own.
+function showNamedStatus(name, message) {
+  const mark = "\uE000";
+  const [before, after] = message(mark).split(mark);
+  const lead = before.match(/\S*$/)[0];
+  const part = (className, text) => Object.assign(document.createElement("span"), {className, textContent: text});
+  const named = part("status-name", name);
+  named.title = name;
+  const end = part("status-end", "");
+  end.append(part("", lead), named, part("", after));
+  $("status").replaceChildren(part("", before.slice(0, before.length - lead.length)), end);
+  fitNamedStatus();
+}
+
+const STATUS_NAME_MIN_EM = 5;
+
+function fitNamedStatus() {
+  const status = $("status");
+  const end = status.querySelector(".status-end");
+  if (!end) return;
+  const [rest] = status.children;
+  const [lead, named, after] = end.children;
+  status.classList.toggle("status-wraps", false);
+  named.style.maxWidth = "";
+  const width = (element = status) => element.getBoundingClientRect().width;
+  const around = width(lead) + width(after);
+  const line = status.clientWidth;
+  const minimum = STATUS_NAME_MIN_EM * Number.parseFloat(getComputedStyle(status).fontSize || 13);
+  const oneLine = line - width(rest) - around >= minimum;
+  status.classList.toggle("status-wraps", !oneLine);
+  named.style.maxWidth = `${Math.max(0, Math.floor(line - around - (oneLine ? width(rest) : 0)))}px`;
+}
+window.addEventListener("resize", fitNamedStatus);
+
 async function action(callback) {
   $("status").textContent = "";
   try {
@@ -228,9 +264,8 @@ function commitMove() {
   $("move-dialog").close();
   action(async () => {
     const {moved} = await call("tab.move", params);
-    $("status").textContent = context.name
-      ? tp("sidebarMovedTabs", moved, context.name)
-      : tp("sidebarMovedTabsUnnamed", moved);
+    if (context.name) showNamedStatus(context.name, mark => tp("sidebarMovedTabs", moved, mark));
+    else $("status").textContent = tp("sidebarMovedTabsUnnamed", moved);
   });
 }
 
@@ -299,11 +334,11 @@ $("note-form").onsubmit = async event => {
 };
 
 let nameTabId;
-let nameTabNamed = false;
+let nameTabLabel = null;
 
 function editTabName(tab) {
   nameTabId = tab.id;
-  nameTabNamed = !!tab.label;
+  nameTabLabel = tab.label || null;
   const input = $("tab-name");
   input.value = tab.title;
   $("tab-name-page").textContent = t("tabNamePageTitle", tab.pageTitle ?? tab.title);
@@ -322,13 +357,12 @@ async function saveTabName(name) {
   try {
     const result = await call("tab.name.set", {tabId: nameTabId, name});
     $("tab-name-dialog").close();
+    const named = result?.name || null;
     await action(async () => {
-      // A tab without a name that keeps none has nothing to report.
-      $("status").textContent = result?.name
-        ? t("sidebarTabNamed", result.name)
-        : nameTabNamed
-          ? t("sidebarTabNameCleared")
-          : "";
+      // A tab that keeps the name it had, or keeps having none, has nothing to report.
+      if (named === nameTabLabel) return;
+      if (named) showNamedStatus(named, mark => t("sidebarTabNamed", mark));
+      else $("status").textContent = t("sidebarTabNameCleared");
     });
   } catch (error) {
     $("tab-name-status").textContent = error.message;
@@ -1275,7 +1309,7 @@ async function saveContext(closing) {
   await action(async () => {
     const result = await call(closing ? "context.park" : "context.bind", {name});
     saved = result.saved;
-    $("status").textContent = saved ? (closing ? t("contextParked", name) : t("sidebarSaved", name)) : "";
+    if (saved) showNamedStatus(name, mark => (closing ? t("contextParked", mark) : t("sidebarSaved", mark)));
   });
   savingContext = false;
   if (saved && renaming) setRenaming(false);
@@ -1364,6 +1398,10 @@ browser.storage.onChanged.addListener((changes, area) => {
   if (area === "local" && (changes[SidebarDensityPreference.key] || changes[TabDividersPreference.key])) {
     applyAppearancePreferences().catch(showAppearanceError);
   }
+});
+// The background announces every write of a tab's metadata (name, note, parent, folding), whichever page made it.
+browser.runtime.onMessage.addListener(message => {
+  if (lastTree.some(tab => tab.tabId === message?.tabNodeChanged)) scheduleRender();
 });
 for (const event of [
   browser.tabs.onRemoved,

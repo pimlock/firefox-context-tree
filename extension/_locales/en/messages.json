@@ -294,7 +294,7 @@
     }
   },
   "sidebarMovedTabs_one": {
-    "message": "Moved $COUNT$ tab to $NAME$.",
+    "message": "Moved $COUNT$ tab to “$NAME$”.",
     "placeholders": {
       "count": {
         "content": "$1"
@@ -305,7 +305,7 @@
     }
   },
   "sidebarMovedTabs_other": {
-    "message": "Moved $COUNT$ tabs to $NAME$.",
+    "message": "Moved $COUNT$ tabs to “$NAME$”.",
     "placeholders": {
       "count": {
         "content": "$1"
@@ -397,7 +397,7 @@
     "message": "Park this context? This saves its tabs and closes its window. Save in-page drafts first."
   },
   "sidebarSaved": {
-    "message": "Saved $NAME$.",
+    "message": "Saved “$NAME$”.",
     "placeholders": {
       "name": {
         "content": "$1"
@@ -1171,6 +1171,9 @@
   },
   "analyticsActionTabMute": {
     "message": "Mute or unmute tabs"
+  },
+  "analyticsActionTabNameSet": {
+    "message": "Rename tab"
   },
   "analyticsActionTabNoteSet": {
     "message": "Edit tab note"

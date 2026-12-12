@@ -16,6 +16,7 @@ function sidebar() {
   const browser = {
     tabs: events,
     storage: events,
+    runtime: events,
     windows: {
       onRemoved: events.onRemoved,
       getCurrent: () => new Promise(() => {}),

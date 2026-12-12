@@ -380,6 +380,15 @@ const TAB_ACTIONS = [
           run: () => ops.close(tab),
         };
       }
+      if (childCount && tab.folded) {
+        return {
+          label: t("menuCloseTab"),
+          detail: tp("paletteCloseBranchDetail", childCount),
+          shortcut: closeKey,
+          danger: true,
+          run: () => ops.close(tab),
+        };
+      }
       return {
         label: t("menuCloseTab"),
         detail: childCount ? t("paletteCloseTabChildrenDetail") : t("paletteCloseTabDetail"),

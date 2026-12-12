@@ -208,6 +208,13 @@ function createFirefox({contexts = {}, live = [], storage: seed = {}, clock = cr
         if (index < 0) throw new Error("Session not found");
         recentlyClosed.splice(index, 1);
       },
+      forgetClosedTab: async (windowId, sessionId) => {
+        const index = recentlyClosed.findIndex(
+          entry => entry.tab?.sessionId === sessionId && entry.tab.windowId === windowId,
+        );
+        if (index < 0) throw new Error("Session not found");
+        recentlyClosed.splice(index, 1);
+      },
       ...events.sessions,
       restore: async sessionId => {
         const index = recentlyClosed.findIndex(entry => entry.tab?.sessionId === sessionId);

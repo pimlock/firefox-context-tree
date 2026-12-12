@@ -607,8 +607,14 @@ const treeElement = $("tree");
 // Rows use delegated handlers so cached rows never hold stale tab objects.
 treeElement.ondragstart = event => {
   const entry = rowEntry(event.target);
-  if (!entry || selectionMode || !event.target.closest(".tab")) return;
+  if (!entry || selectionMode || !event.target.closest(".tab, .note-preview")) return;
   event.dataTransfer.setData("application/x-context-tree-tab", entry.dataset.tabId);
+  if (event.target.closest(".note-preview")) {
+    // Show the title line, not the note text, so a drag looks the same wherever it starts.
+    const title = rowCache.get(entry.dataset.tabId).row.querySelector(".tab");
+    const {left, height} = title.getBoundingClientRect();
+    event.dataTransfer.setDragImage(title, event.clientX - left, height / 2);
+  }
   event.dataTransfer.effectAllowed = "move";
   draggedTabId = entry.dataset.tabId;
   closeTabMenu();
@@ -993,6 +999,8 @@ function buildRow(tab, view, now) {
     preview.id = `note-${tab.id}`;
     preview.className = "note-preview";
     preview.textContent = tab.note;
+    preview.title = focus.title;
+    preview.draggable = focus.draggable;
     preview.hidden = !view.noteOpen;
     if (!view.alwaysShowNotes) {
       const marker = rowButton("note-marker", "note");

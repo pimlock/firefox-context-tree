@@ -13,14 +13,14 @@ export default async function paletteShortcuts(ctx) {
   log("commands after install", installed);
   const failures = [];
   const palette = installed.find(({name}) => name === "open-command-palette");
-  const expectedKey = platform === "mac" ? "Command+Shift+K" : "Ctrl+Shift+Comma";
+  const expectedKey = platform === "mac" ? "MacCtrl+Shift+P" : "Ctrl+Shift+Comma";
   if (palette.shortcut !== expectedKey) failures.push(`palette key is ${palette.shortcut}, not ${expectedKey}`);
 
   const row = ".shortcut-settings[data-command=open-command-palette]";
   await options.$eval(row, element => element.scrollIntoView({block: "center"}));
   const shown = await options.$eval(`${row} output`, output => output.textContent);
   log("settings shows", shown);
-  const expectedLabel = platform === "mac" ? "Command+Shift+K" : "Ctrl+Shift+,";
+  const expectedLabel = platform === "mac" ? "Control+Shift+P" : "Ctrl+Shift+,";
   if (shown !== expectedLabel) failures.push(`Settings shows ${shown}, not ${expectedLabel}`);
   await ctx.shot(options, "settings-palette-key");
 

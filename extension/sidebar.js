@@ -575,7 +575,8 @@ function dropTarget(event) {
   const tab = row && tabsById.get(row.parentElement.dataset.tabId);
   if (!tab || draggedTabId === undefined) return {};
   const {top, height} = row.getBoundingClientRect();
-  const zone = TreeNav.dropZone(event.clientY - top, height, row.querySelector(".tab")?.offsetHeight);
+  const line = row.querySelector(".tab")?.offsetHeight;
+  const zone = TreeNav.dropZone(event.clientY - top, height, line && Math.min(height, line + row.clientTop * 2));
   return {row, tab, position: placement(draggedTabId, tab, zone)};
 }
 

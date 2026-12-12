@@ -789,6 +789,8 @@ function runTreeCommand(command, index) {
       const target = tabsById.get(treeItems[command.target]?.id);
       if (!target || !placement(tab.id, target, command.position)) {
         showStatus(t("sidebarPinnedBoundary"));
+        // No action renders after it, so the tree as shown is the state it describes.
+        statusLine.rendered(statusLineSubject(lastTree, savedContextName));
         break;
       }
       void action(() => call("tab.place", {tabId: tab.id, targetId: target.id, position: command.position}));

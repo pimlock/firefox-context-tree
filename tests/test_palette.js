@@ -596,6 +596,12 @@ test("the palette lists only the Pin or Unpin and Mute or Unmute command that ap
   assert.deepEqual(await commands({selection: [{id: "h2"}], child: {muted: true}}), ["Pin tab", "Unmute tab"]);
 });
 
+test("the Markdown copy command is still found by the words of its old name (#113)", async () => {
+  const h = await palette({scope: "commands"});
+  h.type("copy tab markdown");
+  assert.deepEqual(h.labels(), ["Copy as Markdown"]);
+});
+
 test("Undo close branch is listed only while there is a branch to undo (#113)", async () => {
   const none = await palette({scope: "commands"});
   none.type("undo");
@@ -868,7 +874,7 @@ test("→ opens a tab's actions, Esc returns with the query, and actions target 
     "Move to…",
     "Copy URL",
     "Copy as Markdown",
-    "Add note",
+    "Add note…",
     "Rename tab…",
     "Pin tab",
     "Mute tab",

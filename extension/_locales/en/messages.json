@@ -747,7 +747,7 @@
     "message": "Copy selected tabs as Markdown"
   },
   "commandCopyDetail": {
-    "message": "Copy links in tree order."
+    "message": "Copy tab links in tree order."
   },
   "commandCloseCurrent": {
     "message": "Close tab"
@@ -2327,7 +2327,7 @@
     "message": "Actions"
   },
   "paletteAddNote": {
-    "message": "Add note"
+    "message": "Add note…"
   },
   "paletteAddNoteDetail": {
     "message": "Write a note for this tab."
@@ -2399,7 +2399,7 @@
     "message": "Keep its history, name, and note."
   },
   "paletteEditNote": {
-    "message": "Edit note"
+    "message": "Edit note…"
   },
   "paletteEnterName": {
     "message": "Enter a name."

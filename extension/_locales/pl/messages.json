@@ -983,7 +983,7 @@
     "message": "Kopiuj zaznaczone karty jako Markdown"
   },
   "commandCopyDetail": {
-    "message": "Kopiuj linki w kolejności drzewa."
+    "message": "Kopiuj linki kart w kolejności drzewa."
   },
   "commandCloseCurrent": {
     "message": "Zamknij kartę"
@@ -1078,7 +1078,7 @@
     "message": "Zobacz dzienną aktywność i najczęściej używane działania."
   },
   "commandSettingsDetail": {
-    "message": "Zmień ustawienia panelu bocznego, wyszukiwania, skrótów, przenoszenia i parkowania oraz to, co mogą połączone narzędzia."
+    "message": "Zmień ustawienia panelu bocznego, wyszukiwania, skrótów, przenoszenia i parkowania oraz to, co mogą robić połączone narzędzia."
   },
   "groupTitle": {
     "message": "Grupa kart"
@@ -2777,7 +2777,7 @@
     "message": "Działania"
   },
   "paletteAddNote": {
-    "message": "Dodaj notatkę"
+    "message": "Dodaj notatkę…"
   },
   "paletteAddNoteDetail": {
     "message": "Napisz notatkę do tej karty."
@@ -2849,7 +2849,7 @@
     "message": "Zachowaj historię, nazwę i notatkę."
   },
   "paletteEditNote": {
-    "message": "Edytuj notatkę"
+    "message": "Edytuj notatkę…"
   },
   "paletteEnterName": {
     "message": "Wpisz nazwę."

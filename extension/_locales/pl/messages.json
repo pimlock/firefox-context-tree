@@ -2258,7 +2258,7 @@
     "message": "Karty zmieniły się podczas zapisywania. Oba okna są nadal dostępne. Spróbuj ponownie."
   },
   "error_windowNotClosed": {
-    "message": "Karty zostały zapisane, ale okno jest nadal otwarte. Jeśli strona pyta, czy ją opuścić, wybranie opuszczenia strony zaparkuje kontekst."
+    "message": "Karty zostały zapisane, ale okno jest nadal otwarte. Jeśli strona pyta, czy ją opuścić, wybierz „Opuść stronę”, aby zaparkować kontekst."
   },
   "error_unnamedWindow": {
     "message": "Nazwij to okno przed zapisaniem, zaparkowaniem lub przełączeniem."

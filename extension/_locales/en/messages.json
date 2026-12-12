@@ -1824,7 +1824,7 @@
     "message": "Tabs changed while saving. Both windows are still available. Try again."
   },
   "error_windowNotClosed": {
-    "message": "The tabs were saved, but the window is still open. If a page asks whether to leave, choosing Leave parks the context."
+    "message": "The tabs were saved, but the window is still open. If a page asks whether to leave, choose Leave page to park the context."
   },
   "error_unnamedWindow": {
     "message": "Name this window before saving, parking, or switching it."

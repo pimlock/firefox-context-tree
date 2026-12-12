@@ -723,7 +723,7 @@ test("while a page asks whether to leave, parking the last window ends with an e
   const parked = await h.request("context.park", {windowId});
   assert.equal(parked.ok, false);
   assert.equal(parked.code, "windowNotClosed");
-  assert.match(parked.error, /still open/);
+  assert.match(parked.error, /still open\. If a page asks whether to leave, choose Leave page to park the context\./);
   assert.equal(h.firefox.windows.size, 2, "the spare blank window stays, in case the window still closes");
   const list = await h.request("context.list");
   assert.equal(list.ok, true, "later requests are answered");

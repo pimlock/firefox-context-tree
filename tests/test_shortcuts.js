@@ -64,23 +64,27 @@ const FIREFOX_MAC_COMMAND_SHIFT_LETTERS = new Set("ABCDEFGHJLNOPRSTWXYZ");
 // recording), and devtools' Control+Shift+1/2/5 (profiler and tracer, once their buttons are enabled).
 const FIREFOX_MAC_CONTROL_SHIFT_KEYS = new Set(["Tab", "1", "2", "4", "5"]);
 
-function macDefaults() {
-  return Object.entries(manifest.commands)
+// On macOS, a manifest's Ctrl is the Command key.
+function macDefaults(commands = manifest.commands) {
+  return Object.entries(commands)
     .map(([name, command]) => [name, command.suggested_key?.mac ?? command.suggested_key?.default])
-    .filter(([, key]) => key);
+    .filter(([, key]) => key)
+    .map(([name, key]) => [name, key.replace(/^Ctrl\+/, "Command+")]);
 }
 
 test("default shortcuts avoid Firefox's own Command+Shift and Control+Shift shortcuts on macOS", () => {
   for (const [name, key] of macDefaults()) {
-    const command = /^(?:Command|Ctrl)\+Shift\+([A-Z])$/.exec(key);
+    const command = /^Command\+Shift\+([A-Z])$/.exec(key);
     if (command) assert.ok(!FIREFOX_MAC_COMMAND_SHIFT_LETTERS.has(command[1]), `${name}: ${key} is taken in Firefox`);
     const control = /^MacCtrl\+Shift\+(\w+)$/.exec(key);
     if (control) assert.ok(!FIREFOX_MAC_CONTROL_SHIFT_KEYS.has(control[1]), `${name}: ${key} is taken in Firefox`);
   }
 });
 
-// An extension's shortcut wins over the page's, so a clash takes the key away from the site. These macOS keys
-// are documented shortcuts of popular web apps. Open Contexts still clashes with GitHub and Google Docs (#92).
+// Firefox doesn't reserve extension shortcuts, so a page sees the keydown first. On a clash, a site that handles
+// the key takes it from the extension (GitHub's palette took Command+Shift+K, #71), and one that doesn't loses it
+// to the extension. These macOS keys are documented shortcuts of popular web apps. Open Contexts still clashes
+// with GitHub and Google Docs (#92).
 const WEB_APP_MAC_KEYS = new Map([
   ["Command+Shift+K", "GitHub command palette (command mode), Slack new message, VS Code delete line"],
   ["Command+Alt+K", "GitHub command palette"],
@@ -91,9 +95,20 @@ const WEB_APP_MAC_KEYS = new Map([
   ["MacCtrl+Shift+K", "Notion previous page in database peek"],
 ]);
 
+function paletteWebAppClash(commands) {
+  const [, key] = macDefaults(commands).find(([name]) => name === "open-command-palette");
+  return WEB_APP_MAC_KEYS.has(key) ? `${key} is used by ${WEB_APP_MAC_KEYS.get(key)}` : null;
+}
+
 test("the palette's macOS key isn't a popular web app's shortcut", () => {
-  const key = manifest.commands["open-command-palette"].suggested_key.mac;
-  assert.ok(!WEB_APP_MAC_KEYS.has(key), `${key} is used by ${WEB_APP_MAC_KEYS.get(key)}`);
+  assert.equal(paletteWebAppClash(manifest.commands), null);
+});
+
+test("the web app check reads the palette key as macOS sees it", () => {
+  const palette = suggested_key => ({"open-command-palette": {suggested_key}});
+  assert.match(paletteWebAppClash(palette({default: "Ctrl+Shift+Comma", mac: "Ctrl+Shift+K"})), /GitHub/);
+  assert.match(paletteWebAppClash(palette({default: "Ctrl+Shift+K"})), /GitHub/);
+  assert.match(paletteWebAppClash(palette({default: "Ctrl+Shift+Comma", mac: "Command+Alt+P"})), /Figma/);
 });
 
 test("each shortcut opens the palette on its scope in the window where it was pressed", async () => {

@@ -11,10 +11,15 @@
 // - A write updates the cache only after Firefox accepted it. A failed write drops the entry,
 //   so the next read asks Firefox again.
 // - Callers invalidate on tabs.onRemoved, tabs.onAttached/onDetached, and windows.onRemoved.
+//
+// A tab without a usable stored stable ID keeps the ID first generated for it until a write
+// stores an ID or the tab is forgotten, so reads that don't write still agree with each other.
 
 const TAB_KEY = "node";
 // tabId -> {version, windowId, value?}. "value" is present only when the entry is a cache hit.
 const tabNodeCache = new Map();
+// tabId -> stable ID generated for a tab whose session value has none of its own yet.
+const assignedTabIds = new Map();
 
 function tabMetadata({id, parentId, folded, label, openedAt, lastUsedAt, note}) {
   return {
@@ -49,6 +54,16 @@ function readTabNodes(tabs) {
   return Promise.all(tabs.map(readTabNode));
 }
 
+// Returns the generated stable ID of a tab that has no stored one, unless another tab already uses it.
+function assignedTabId(tabId, taken) {
+  let id = assignedTabIds.get(tabId);
+  if (!id || taken.has(id)) {
+    id = crypto.randomUUID();
+    assignedTabIds.set(tabId, id);
+  }
+  return id;
+}
+
 // Stores tabMetadata(fields) as the tab's session value. Throws, and forgets the tab, if Firefox rejects it.
 async function writeTabNode(tabId, fields) {
   const value = tabMetadata(fields);
@@ -71,11 +86,13 @@ async function writeTabNode(tabId, fields) {
     delete entry.value;
     throw failure;
   }
+  if (assignedTabIds.get(tabId) === value.id) assignedTabIds.delete(tabId);
   if (latest) entry.value = {...value};
 }
 
 function forgetTabNode(tabId) {
   tabNodeCache.delete(tabId);
+  assignedTabIds.delete(tabId);
 }
 
 function forgetWindowTabNodes(windowId) {

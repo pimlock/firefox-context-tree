@@ -1002,7 +1002,7 @@
     "message": "Ukryj wszystkie notatki"
   },
   "commandAllNotesDetail": {
-    "message": "Zawsze pokazuj notatkę każdej karty pod jej wierszem na pasku bocznym albo tylko po kliknięciu ikony notatki. Dostępne też w ustawieniach."
+    "message": "Zawsze pokazuj notatkę każdej karty w jej wierszu na pasku bocznym albo tylko po kliknięciu ikony notatki. Dostępne też w ustawieniach."
   },
   "commandParkWithoutAsking": {
     "message": "Nie pytaj przed zaparkowaniem"
@@ -1631,7 +1631,7 @@
     "message": "Zawsze pokazuj notatki"
   },
   "optionsAlwaysShowNotesDescription": {
-    "message": "Pokazuj notatkę każdej karty pod jej wierszem. Gdy wyłączone, kliknij ikonę notatki karty, aby ją pokazać."
+    "message": "Pokazuj notatkę każdej karty w jej wierszu. Gdy wyłączone, kliknij ikonę notatki karty, aby ją pokazać."
   },
   "optionsDensity": {
     "message": "Gęstość"

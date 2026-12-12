@@ -89,22 +89,35 @@ export default async function alwaysShowNotes(ctx) {
   assert.deepEqual(texts.toSorted(), Object.values(notes).toSorted());
   const geometry = await sidebar.evaluate(() =>
     [...document.querySelectorAll("#tree .note-preview")].map(note => {
-      const row = note.previousElementSibling.getBoundingClientRect();
-      const icon = note.previousElementSibling.querySelector(".site-icon").getBoundingClientRect();
+      const row = note.parentElement;
+      const rowBox = row.getBoundingClientRect();
+      const line = row.querySelector(".tab").getBoundingClientRect();
+      const icon = row.querySelector(".site-icon").getBoundingClientRect();
+      const title = row.querySelector(".tab-title").getBoundingClientRect();
       const box = note.getBoundingClientRect();
+      const text = document.createRange();
+      text.selectNodeContents(note);
+      const style = getComputedStyle(note);
       return {
-        gap: Math.round(box.top - row.bottom),
-        indent: Math.round(box.left - icon.left),
-        withinRow: box.right <= row.right + 0.5,
+        inRow: row.classList.contains("row"),
+        gap: Math.round(box.top - line.bottom),
+        iconColumn: Math.round(box.left + parseFloat(style.paddingInlineStart) - icon.left),
+        textIndent: Math.round(text.getClientRects()[0].left - title.left),
+        withinRow:
+          box.left >= rowBox.left - 0.5 && box.right <= rowBox.right + 0.5 && box.bottom <= rowBox.bottom + 0.5,
+        italic: style.fontStyle === "italic",
         height: Math.round(box.height),
       };
     }),
   );
   log("note geometry", geometry);
   for (const note of geometry) {
-    assert.ok(note.gap >= 0 && note.gap <= 2, "the note sits right under its row");
-    assert.equal(note.indent, 0, "the note starts under the tab's icon");
+    assert.ok(note.inRow, "the note lives inside its tab's row");
+    assert.ok(note.gap >= -4 && note.gap <= 2, "the note sits right under the row's title line");
+    assert.equal(note.iconColumn, 0, "the note's icon sits in the tab's site icon column");
+    assert.ok(Math.abs(note.textIndent) <= 1, "the note's text lines up with the tab's title");
     assert.ok(note.withinRow, "the note never sticks out past its row");
+    assert.ok(note.italic, "the note is italic");
   }
   const lineHeight = Math.min(...geometry.map(note => note.height));
   assert.ok(Math.max(...geometry.map(note => note.height)) > 2 * lineHeight, "multi-line notes keep their lines");

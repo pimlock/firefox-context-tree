@@ -782,7 +782,7 @@
     "message": "Hide all notes"
   },
   "commandAllNotesDetail": {
-    "message": "Always show each tab's note below its row in the sidebar, or show notes only when you click their icon. Also in Settings."
+    "message": "Always show each tab's note inside its row in the sidebar, or show notes only when you click their icon. Also in Settings."
   },
   "commandParkWithoutAsking": {
     "message": "Don’t ask before parking"
@@ -1269,7 +1269,7 @@
     "message": "Always show notes"
   },
   "optionsAlwaysShowNotesDescription": {
-    "message": "Show each tab's note below its row. When off, click a tab's note icon to show its note."
+    "message": "Show each tab's note inside its row. When off, click a tab's note icon to show its note."
   },
   "optionsDensity": {
     "message": "Density"

@@ -2844,5 +2844,74 @@
   },
   "placeholderCopied": {
     "message": "URL copied. Paste it into the address bar and press Enter."
+  },
+  "menuRenameTab": {
+    "message": "Rename tab…"
+  },
+  "tabNameTitle": {
+    "message": "Rename tab"
+  },
+  "tabNamePageTitle": {
+    "message": "Page title: $TITLE$",
+    "placeholders": {
+      "title": {
+        "content": "$1"
+      }
+    }
+  },
+  "tabNameHint": {
+    "message": "Leave empty to show the page title."
+  },
+  "tabNameClear": {
+    "message": "Use page title"
+  },
+  "tabNameSave": {
+    "message": "Save name"
+  },
+  "sidebarTabNamed": {
+    "message": "Tab renamed to “$NAME$”.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "sidebarTabNameCleared": {
+    "message": "The tab shows its page title again."
+  },
+  "sidebarPlayingAudio": {
+    "message": "Playing audio"
+  },
+  "sidebarMutedAudio": {
+    "message": "Muted"
+  },
+  "paletteRenameTabDetail": {
+    "message": "Show your own name instead of the page title."
+  },
+  "commandRenameTabCurrent": {
+    "message": "Rename current tab…"
+  },
+  "commandRenameTabSelectedOne": {
+    "message": "Rename selected tab…"
+  },
+  "paletteTabName": {
+    "message": "Tab name"
+  },
+  "paletteRenameTabTitle": {
+    "message": "Rename “$TITLE$”",
+    "placeholders": {
+      "title": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteTabNameShowsPageTitle": {
+    "message": "Shows the page title."
+  },
+  "paletteTabNameTooLong": {
+    "message": "Use at most 200 characters."
+  },
+  "error_tabNameLength": {
+    "message": "Use a tab name of at most 200 characters."
   }
 }

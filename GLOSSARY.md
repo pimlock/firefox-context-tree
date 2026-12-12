@@ -43,7 +43,7 @@ The Context Tree page (`placeholder.html`) that stands in for a reopened **Unsup
 ## Tab trees
 
 **Tab tree**:
-The ordered tabs of a **Context**, each with an optional parent, folding, label, note, pin, and container.
+The ordered tabs of a **Context**, each with an optional parent, folding, name, note, pin, and container.
 _Avoid_: Tab list, hierarchy
 
 **Tab node**:
@@ -65,6 +65,10 @@ _Avoid_: Collapsed tab
 **Tab note**:
 Free text attached to a **Tab node** that travels with it across moves and parking.
 _Avoid_: Comment, annotation
+
+**Tab name**:
+A name the user gives a **Tab node**, shown instead of its page title until removed. It travels with the tab across moves and parking. Stored as the node's `label`, which is also how a **Group page** keeps its name.
+_Avoid_: Label (in the UI), alias, custom title
 
 **Group page**:
 An extension page that stands in for a Sidebery group as a labelled **Tab node**.

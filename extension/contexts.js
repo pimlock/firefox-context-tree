@@ -376,7 +376,8 @@ function tabItem(tab) {
     label: tab.title,
     meta: tab.contextName ?? "",
     url: tab.url,
-    haystack: `${tab.title} ${tab.url ?? ""} ${tab.contextName ?? ""} ${tab.note ?? ""}`.toLowerCase(),
+    haystack:
+      `${tab.title} ${tab.label ? tab.pageTitle : ""} ${tab.url ?? ""} ${tab.contextName ?? ""} ${tab.note ?? ""}`.toLowerCase(),
     primaryLabel: saved ? t("paletteReopenContext") : t("paletteGoToTab"),
     run: () => finish(() => call("tab.reveal", {tabId: tab.tabId, contextId: tab.contextId, windowId: tab.windowId})),
     closeLabel: saved ? t("paletteRemoveSavedTab") : t("menuCloseTab"),
@@ -488,6 +489,7 @@ function tabActions(tab) {
         move: () => startMove([{id: tab.tabId, title: tab.title, url: tab.url}], tab.windowId),
         copy: copyLinks,
         note: target => startNote(target),
+        rename: target => startTabName(target),
         pin: (_target, pinned) => finish(() => call("tab.pin", {...live, pinned})),
         mute: (_target, muted) => finish(() => call("tab.mute", {...live, muted})),
         reload: () => finish(() => call("tab.reload", live)),
@@ -517,7 +519,7 @@ function commandEntries() {
   };
   const current = currentContext();
   const tabCommands = paletteTabCommands(
-    {byTarget},
+    {byTarget, multiple: selection.length > 1},
     {
       duplicateSelection: () => finish(() => tabAction("tab.duplicate")),
       pinSelection: pinned => finish(() => tabAction("tab.pin", {pinned})),
@@ -538,6 +540,12 @@ function commandEntries() {
         finish(async () => {
           await call("tab.close", {tabIds: (await actionTabs()).map(tab => tab.id), includeFoldedBranches: true});
         }),
+      renameSelection: async () => {
+        const target = selection[0]?.id;
+        const tab = (await call("palette.tabs")).find(item => (target ? item.tabId === target : item.active));
+        if (!tab) throw new Error(t("paletteNoActiveTab"));
+        startTabName({...tab, windowId});
+      },
       noteActive: async () => {
         const tab = (await call("palette.tabs")).find(item => item.active);
         if (!tab) throw new Error(t("paletteNoActiveTab"));
@@ -720,7 +728,7 @@ function goBack() {
   status.textContent = "";
   render({keepActive: true});
   search.focus();
-  if (!step || step.type !== "rename") return;
+  if (!step || (step.type !== "rename" && step.type !== "tab-name")) return;
   search.select();
 }
 
@@ -757,6 +765,11 @@ function startCreate() {
 // Names this window before parking it. Shares the rename step's field and checks.
 function startParkUnnamed() {
   enter({type: "rename", context: null, park: true});
+}
+
+function startTabName(tab) {
+  enter({type: "tab-name", tab}, tab.title);
+  search.select();
 }
 
 async function startNote(tab) {
@@ -803,6 +816,21 @@ function commitRename() {
 function commitNote(text) {
   const {tab} = step;
   finish(() => call("tab.note.set", {tabId: tab.tabId, windowId: tab.windowId, contextId: tab.contextId, note: text}));
+}
+
+function tabNameProblem(name) {
+  return name.length > 200 ? t("paletteTabNameTooLong") : "";
+}
+
+function commitTabName() {
+  const name = search.value.trim();
+  const problem = tabNameProblem(name);
+  if (problem) {
+    status.textContent = problem;
+    return;
+  }
+  const {tab} = step;
+  finish(() => call("tab.name.set", {tabId: tab.tabId, windowId: tab.windowId, contextId: tab.contextId, name}));
 }
 
 function renameTitle() {
@@ -1053,7 +1081,7 @@ function render({keepActive = false} = {}) {
   renderTerms = terms();
   renderedCount = 0;
   results.replaceChildren();
-  results.hidden = step?.type === "rename" || step?.type === "note";
+  results.hidden = step?.type === "rename" || step?.type === "tab-name" || step?.type === "note";
   renderMore(Math.max(active, 0));
   if (!matches.length && !results.hidden) {
     results.append(
@@ -1077,11 +1105,13 @@ function renderChrome() {
       ? t("paletteSearchDestinations")
       : step?.type === "rename"
         ? t("paletteContextName")
-        : step?.type === "actions"
-          ? t("paletteSearchActions")
-          : step?.type === "note"
-            ? t("paletteNote")
-            : SCOPES[scope].placeholder;
+        : step?.type === "tab-name"
+          ? t("paletteTabName")
+          : step?.type === "actions"
+            ? t("paletteSearchActions")
+            : step?.type === "note"
+              ? t("paletteNote")
+              : SCOPES[scope].placeholder;
   search.placeholder = placeholder;
   search.setAttribute("aria-label", placeholder);
   search.readOnly = step?.type === "note";
@@ -1090,7 +1120,8 @@ function renderChrome() {
   else delete document.body.dataset.step;
   const glyph = $("glyph");
   glyph.replaceChildren();
-  if (step) glyph.append(icon({actions: "move", move: "move", rename: "pen", note: "note"}[step.type]));
+  if (step)
+    glyph.append(icon({actions: "move", move: "move", rename: "pen", "tab-name": "pen", note: "note"}[step.type]));
   else if (SCOPES[scope].prefix) glyph.textContent = SCOPES[scope].prefix;
   else glyph.append(icon("search"));
 
@@ -1107,7 +1138,9 @@ function renderChrome() {
             : tp("paletteMoveTabsTitle", step.tabs.length)
           : step.type === "rename"
             ? renameTitle()
-            : t("paletteNoteForTitle", step.tab.title);
+            : step.type === "tab-name"
+              ? t("paletteRenameTabTitle", step.tab.title)
+              : t("paletteNoteForTitle", step.tab.title);
   }
   $("scopes").hidden = !!step;
   for (const id of SCOPE_ORDER) $(`scope-${id}`).setAttribute("aria-selected", String(!step && scope === id));
@@ -1299,7 +1332,7 @@ function treeItem(tab, {current = false, hidden = 0} = {}) {
   const row = element("div", current ? "tree-row current" : "tree-row");
   if (current) row.setAttribute("aria-current", "true");
   const title = element("span", "tree-title", tab.title);
-  title.title = tab.title;
+  title.title = tab.label ? `${tab.title} · ${t("tabNamePageTitle", tab.pageTitle)}` : tab.title;
   row.append(siteIcon(tab), title);
   if (tab.note) {
     const note = element("span", "tree-note", "📝");
@@ -1413,6 +1446,7 @@ function tabPreview(item, out, buttons) {
     out.push(previewHead(info, buttons));
     return;
   }
+  if (tab.label) info.push(element("p", "sub", t("tabNamePageTitle", tab.pageTitle)));
   const siblings = treeSiblings(tab);
   const parent = siblings.find(other => other.tabId === tab.parentId);
   const kids = childrenOf(tab, siblings);
@@ -1428,6 +1462,7 @@ function tabPreview(item, out, buttons) {
         kids.length && tp("paletteChildCount", kids.length),
         opened && t("paletteOpenedAgo", opened),
         viewed && t("paletteViewedAgo", viewed),
+        tab.muted ? t("sidebarMutedAudio") : tab.audible && t("sidebarPlayingAudio"),
       ]
         .filter(Boolean)
         .join(" · "),
@@ -1494,6 +1529,33 @@ function renderPreview() {
     out.push(
       hintRow([
         ["↵", step.park ? t("parkContext") : t("sidebarSave")],
+        ["esc", t("paletteBack")],
+      ]),
+    );
+    preview.replaceChildren(...out);
+    return;
+  }
+  if (step?.type === "tab-name") {
+    const {tab} = step;
+    const pageTitle = tab.pageTitle ?? tab.title;
+    const name = search.value.trim();
+    const problem = tabNameProblem(name);
+    out.push(
+      heading(t("paletteRenameTabTitle", tab.title)),
+      element("p", "sub", t("tabNamePageTitle", pageTitle)),
+      element(
+        "p",
+        problem ? "warning" : "sub",
+        problem ||
+          (!name || name === pageTitle
+            ? t("paletteTabNameShowsPageTitle")
+            : name === tab.label
+              ? t("paletteUnchanged")
+              : t("paletteSavesAs", name)),
+      ),
+      element("p", "sub", t("tabNameHint")),
+      hintRow([
+        ["↵", t("sidebarSave")],
         ["esc", t("paletteBack")],
       ]),
     );
@@ -1597,7 +1659,7 @@ function renderHints() {
   const item = matches[active];
   const lower = label => label.toLocaleLowerCase(messageLanguage);
   const pairs =
-    step?.type === "rename"
+    step?.type === "rename" || step?.type === "tab-name"
       ? [
           ["↵", step.park ? lower(t("parkContext")) : t("hintSave")],
           ["esc", t("hintBack")],
@@ -1654,7 +1716,7 @@ search.oninput = () => {
     }
   }
   lastValue = value;
-  if (step?.type === "rename") {
+  if (step?.type === "rename" || step?.type === "tab-name") {
     status.textContent = "";
     renderPreview();
     return;
@@ -1682,6 +1744,7 @@ search.onkeydown = event => {
   } else if (event.key === "Enter") {
     event.preventDefault();
     if (step?.type === "rename") return commitRename();
+    if (step?.type === "tab-name") return commitTabName();
     if (!item || busy) return;
     if (mod) {
       if (item.altLabel) item.alt();

@@ -10,6 +10,13 @@ let renaming = false;
 // The name field is open to name this window before parking it.
 let parkingUnnamed = false;
 const SAVE_ICON = "m5 12 5 5 9-10";
+const statusLine = createStatusLine($("status"));
+
+// kind "done" reports what an action did and clears by itself; "notice" is an error or asks the user to act, and stays.
+function showStatus(text, kind = "done") {
+  $("status").textContent = text;
+  statusLine.shown(kind);
+}
 
 async function call(method, params = {}) {
   const reply = await browser.runtime.sendMessage({v: 1, method, params: {windowId, ...params}});
@@ -20,7 +27,7 @@ async function call(method, params = {}) {
 // A message that quotes a name the user chose. The name shrinks to an ellipsis, so the message keeps its quotes and stays on
 // one line; hovering the name shows all of it. When the line is too narrow to leave a few characters of the name, the
 // text before it wraps and the name, with the word before it and the text after it, gets a line of its own.
-function showNamedStatus(name, message, detail = "") {
+function showNamedStatus(name, message, detail = "", kind = "done") {
   const mark = "\uE000";
   const [before, after] = message(mark).split(mark);
   const lead = before.match(/\S*$/)[0];
@@ -32,6 +39,7 @@ function showNamedStatus(name, message, detail = "") {
   $("status").replaceChildren(part("", before.slice(0, before.length - lead.length)), end);
   if (detail) $("status").append(part("status-detail", detail));
   fitNamedStatus();
+  statusLine.shown(kind);
 }
 
 const STATUS_NAME_MIN_EM = 5;
@@ -55,12 +63,12 @@ function fitNamedStatus() {
 window.addEventListener("resize", fitNamedStatus);
 
 async function action(callback) {
-  $("status").textContent = "";
+  statusLine.clear();
   try {
     await callback();
     await render();
   } catch (error) {
-    $("status").textContent = error.message;
+    showStatus(error.message, "notice");
   }
 }
 
@@ -163,30 +171,30 @@ function selectedTabs() {
 
 async function copyTabs(tabs, markdown) {
   const count = await writeTabLinks(tabs, markdown);
-  $("status").textContent = tp("sidebarCopiedLinks", count);
+  showStatus(tp("sidebarCopiedLinks", count));
 }
 
 async function closeTabs(tabs, includeDescendants = false) {
   const tabIds = tabs.map(tab => tab.id);
   const {closed} = await call("tab.close", {tabIds, includeFoldedBranches: true, includeDescendants});
-  $("status").textContent = tp("sidebarClosedTabs", closed);
+  showStatus(tp("sidebarClosedTabs", closed));
 }
 
 async function unloadTabs(tabs) {
   const {unloaded, skipped} = await call("tab.unload", {tabIds: tabs.map(tab => tab.id)});
-  $("status").textContent = [tp("sidebarUnloadedTabs", unloaded), skipped && tp("sidebarSkippedTabs", skipped)]
-    .filter(Boolean)
-    .join(" ");
+  showStatus(
+    [tp("sidebarUnloadedTabs", unloaded), skipped && tp("sidebarSkippedTabs", skipped)].filter(Boolean).join(" "),
+  );
 }
 
 async function reloadTabs(tabs) {
   const {reloaded} = await call("tab.reload", {tabIds: tabs.map(tab => tab.id)});
-  $("status").textContent = tp("sidebarReloadedTabs", reloaded);
+  showStatus(tp("sidebarReloadedTabs", reloaded));
 }
 
 async function muteTabs(tabs, muted) {
   const {changed} = await call("tab.mute", {tabIds: tabs.map(tab => tab.id), muted});
-  $("status").textContent = muted ? tp("sidebarMutedTabs", changed) : tp("sidebarUnmutedTabs", changed);
+  showStatus(muted ? tp("sidebarMutedTabs", changed) : tp("sidebarUnmutedTabs", changed));
 }
 
 function showMoveDialog(tabs, includeDescendants = false) {
@@ -275,7 +283,7 @@ function commitMove() {
   action(async () => {
     const {moved} = await call("tab.move", params);
     if (context.name) showNamedStatus(context.name, mark => tp("sidebarMovedTabs", moved, mark));
-    else $("status").textContent = tp("sidebarMovedTabsUnnamed", moved);
+    else showStatus(tp("sidebarMovedTabsUnnamed", moved));
   });
 }
 
@@ -339,7 +347,7 @@ $("note-form").onsubmit = async event => {
     await call("tab.note.set", {tabId: noteTabId, note: $("tab-note").value});
     dialog.close();
     await action(async () => {
-      $("status").textContent = t("sidebarNoteSaved");
+      showStatus(t("sidebarNoteSaved"));
     });
   } catch (error) {
     $("note-status").textContent = error.message;
@@ -377,7 +385,7 @@ async function saveTabName(name) {
       // A tab that keeps the name it had, or keeps having none, has nothing to report.
       if (named === nameTabLabel) return;
       if (named) showNamedStatus(named, mark => t("sidebarTabNamed", mark));
-      else $("status").textContent = t("sidebarTabNameCleared");
+      else showStatus(t("sidebarTabNameCleared"));
     });
   } catch (error) {
     $("tab-name-status").textContent = error.message;
@@ -780,7 +788,7 @@ function runTreeCommand(command, index) {
     case "place": {
       const target = tabsById.get(treeItems[command.target]?.id);
       if (!target || !placement(tab.id, target, command.position)) {
-        $("status").textContent = t("sidebarPinnedBoundary");
+        showStatus(t("sidebarPinnedBoundary"), "notice");
         break;
       }
       void action(() => call("tab.place", {tabId: tab.id, targetId: target.id, position: command.position}));
@@ -1254,11 +1262,16 @@ async function render() {
   }
   updateSaveButtons();
   refreshTree(tree);
+  statusLine.rendered(statusLineSubject(tree, contextName));
+  if (renderError !== undefined && $("status").textContent === renderError) statusLine.clear();
+  renderError = undefined;
 }
 
 // Coalesces bursts of tab events. Each event waits 80 ms for quiet, but a continuous burst
 // (such as restoring hundreds of tabs) still renders at least every 300 ms.
 let refreshDeadline;
+// A failed refresh says so until a later refresh works.
+let renderError;
 function scheduleRender() {
   clearTimeout(refreshTimer);
   const now = Date.now();
@@ -1267,7 +1280,8 @@ function scheduleRender() {
     () => {
       refreshDeadline = undefined;
       render().catch(error => {
-        $("status").textContent = error.message;
+        showStatus(error.message, "notice");
+        renderError = error.message;
       });
     },
     Math.max(0, Math.min(80, refreshDeadline - now)),
@@ -1300,7 +1314,7 @@ function setRenaming(on, park = false) {
   const wasParking = parkingUnnamed;
   clearNameProblem();
   const parkHint = t("paletteParkUnnamedPreview");
-  if (parkingUnnamed && $("status").textContent === parkHint) $("status").textContent = "";
+  if (parkingUnnamed && $("status").textContent === parkHint) statusLine.clear();
   renaming = on;
   parkingUnnamed = on && park;
   // The button that parks takes the place of the Park button that opened the step, so a second click cannot cancel it.
@@ -1310,7 +1324,7 @@ function setRenaming(on, park = false) {
   $("save")
     .querySelector("path")
     ?.setAttribute("d", parkingUnnamed ? $("park").querySelector("path").getAttribute("d") : SAVE_ICON);
-  if (parkingUnnamed) $("status").textContent = parkHint;
+  if (parkingUnnamed) showStatus(parkHint, "notice");
   $("context-view").hidden = on;
   $("name-form").hidden = !on;
   $("name").value = savedContextName ?? "";
@@ -1331,12 +1345,13 @@ function nameInUse(name) {
 }
 
 function clearNameProblem() {
-  if (nameProblemShown) $("status").textContent = parkingUnnamed ? t("paletteParkUnnamedPreview") : "";
+  if (nameProblemShown && parkingUnnamed) showStatus(t("paletteParkUnnamedPreview"), "notice");
+  else if (nameProblemShown) statusLine.clear();
   nameProblemShown = false;
 }
 
 function showStillOpen(name) {
-  showNamedStatus(name, mark => t("windowStillOpen", mark), t("windowStillOpenHint"));
+  showNamedStatus(name, mark => t("windowStillOpen", mark), t("windowStillOpenHint"), "notice");
 }
 
 // Asks before parking in the same dialog and words as the palette.
@@ -1357,7 +1372,7 @@ async function saveContext(closing) {
   const name = renaming ? $("name").value.trim() : savedContextName;
   if (!name || savingContext) return;
   if (renaming && nameInUse(name)) {
-    showNamedStatus(name, mark => t("paletteNameInUse", mark));
+    showNamedStatus(name, mark => t("paletteNameInUse", mark), "", "notice");
     nameProblemShown = true;
     $("name").focus();
     return;
@@ -1436,7 +1451,7 @@ window.addEventListener(
 );
 $("open-commands").onclick = () => {
   openPalette(windowId, "all").catch(error => {
-    $("status").textContent = error.message;
+    showStatus(error.message, "notice");
   });
 };
 async function applyTabAgePreference() {

@@ -3417,5 +3417,82 @@
   },
   "placeholderCopied": {
     "message": "Skopiowano URL. Wklej go w pasek adresu i naciśnij Enter."
+  },
+  "menuRenameTab": {
+    "message": "Zmień nazwę karty…"
+  },
+  "tabNameTitle": {
+    "message": "Zmień nazwę karty"
+  },
+  "tabNamePageTitle": {
+    "message": "Tytuł strony: $TITLE$",
+    "placeholders": {
+      "title": {
+        "content": "$1"
+      }
+    }
+  },
+  "tabNameHint": {
+    "message": "Zostaw puste, aby pokazać tytuł strony."
+  },
+  "tabNameClear": {
+    "message": "Użyj tytułu strony"
+  },
+  "tabNameSave": {
+    "message": "Zapisz nazwę"
+  },
+  "sidebarTabNamed": {
+    "message": "Zmieniono nazwę karty na „$NAME$”.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "sidebarTabNameCleared": {
+    "message": "Karta znów pokazuje tytuł strony."
+  },
+  "sidebarPlayingAudio": {
+    "message": "Odtwarza dźwięk"
+  },
+  "sidebarMutedAudio": {
+    "message": "Wyciszona"
+  },
+  "paletteRenameTabDetail": {
+    "message": "Pokaż własną nazwę zamiast tytułu strony."
+  },
+  "commandRenameTabCurrent": {
+    "message": "Zmień nazwę bieżącej karty…"
+  },
+  "commandRenameTabSelectedOne": {
+    "message": "Zmień nazwę zaznaczonej karty…"
+  },
+  "paletteTabName": {
+    "message": "Nazwa karty"
+  },
+  "paletteRenameTabTitle": {
+    "message": "Zmień nazwę „$TITLE$”",
+    "placeholders": {
+      "title": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteTabNameShowsPageTitle": {
+    "message": "Pokaże tytuł strony."
+  },
+  "paletteTabNameTooLong": {
+    "message": "Użyj najwyżej 200 znaków."
+  },
+  "error_tabNameLength": {
+    "message": "Nazwa karty może mieć najwyżej 200 znaków."
+  },
+  "paletteTabSavesAs": {
+    "message": "Zostanie zapisana jako „$NAME$”.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
   }
 }

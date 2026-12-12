@@ -298,6 +298,55 @@ $("note-form").onsubmit = async event => {
   }
 };
 
+let nameTabId;
+let nameTabNamed = false;
+
+function editTabName(tab) {
+  nameTabId = tab.id;
+  nameTabNamed = !!tab.label;
+  const input = $("tab-name");
+  input.value = tab.title;
+  $("tab-name-page").textContent = t("tabNamePageTitle", tab.pageTitle ?? tab.title);
+  $("clear-tab-name").hidden = !tab.label;
+  $("tab-name-status").textContent = "";
+  $("tab-name-dialog").showModal();
+  input.focus();
+  input.select();
+}
+
+async function saveTabName(name) {
+  const buttons = [$("save-tab-name"), $("cancel-tab-name"), $("clear-tab-name")];
+  if (buttons[0].disabled) return;
+  for (const button of buttons) button.disabled = true;
+  $("tab-name-status").textContent = "";
+  try {
+    const result = await call("tab.name.set", {tabId: nameTabId, name});
+    $("tab-name-dialog").close();
+    await action(async () => {
+      // A tab without a name that keeps none has nothing to report.
+      $("status").textContent = result?.name
+        ? t("sidebarTabNamed", result.name)
+        : nameTabNamed
+          ? t("sidebarTabNameCleared")
+          : "";
+    });
+  } catch (error) {
+    $("tab-name-status").textContent = error.message;
+  } finally {
+    for (const button of buttons) button.disabled = false;
+  }
+}
+
+$("cancel-tab-name").onclick = () => $("tab-name-dialog").close();
+$("clear-tab-name").onclick = () => saveTabName("");
+$("tab-name-dialog").oncancel = event => {
+  if ($("save-tab-name").disabled) event.preventDefault();
+};
+$("tab-name-form").onsubmit = event => {
+  event.preventDefault();
+  return saveTabName($("tab-name").value);
+};
+
 function closeTabMenu(restoreFocus = false) {
   const menu = $("tab-menu");
   menu.hidden = true;
@@ -343,6 +392,7 @@ function openTabMenu(event, tab, anchor, restoreFocus = () => focusRow(tab.id)) 
       unload: target => unloadTabs(target),
       duplicate: target => call("tab.duplicate", {tabIds: target.map(item => item.id)}),
       note: target => editNote(target),
+      rename: target => editTabName(target),
       toggleNote: target => toggleNote(target),
       move: (target, includeDescendants) => showMoveDialog(target, includeDescendants),
       copy: (target, markdown) => copyTabs(target, markdown),
@@ -598,6 +648,8 @@ treeElement.onclick = event => {
     void action(() => call("tab.fold", {tabId: tab.id, folded: !tab.folded}));
   } else if (command === "note") {
     toggleNote(tab);
+  } else if (command === "mute") {
+    void action(() => muteTabs([tab], !tab.muted));
   } else if (command === "close") {
     focusNeighbor(tab.id);
     void action(() => closeTabs([tab]));
@@ -733,6 +785,10 @@ const rowFields = [
   "lastUsedAt",
   "favIconUrl",
   "note",
+  "label",
+  "pageTitle",
+  "audible",
+  "muted",
 ];
 
 function refreshTree(tabs) {
@@ -747,7 +803,7 @@ function refreshTree(tabs) {
   }
   if (tabs.some((tab, index) => tab.active !== lastTree[index].active)) updateActiveRows(tabs);
   lastTree = tabs;
-  // The tab menu also reads fields that no row shows, such as active and muted.
+  // The tab menu also reads fields that no row shows, such as active.
   tabsById = new Map(tabs.map(tab => [tab.id, tab]));
   orderedTabs = orderedTabs.map(tab => tabsById.get(tab.id));
   selectionChanged();
@@ -783,6 +839,29 @@ function pinIcon() {
   return icon;
 }
 
+// A speaker for a tab that plays sound or is muted. The icon is drawn in CSS from data-muted.
+function audioState(tab) {
+  return tab.muted ? "true" : tab.audible ? "false" : null;
+}
+
+function audioIcon(tab, cached) {
+  const muted = audioState(tab);
+  if (muted === null) return null;
+  const icon = cached ?? document.createElement("span");
+  icon.className = "audio-icon";
+  icon.setAttribute("aria-hidden", "true");
+  if (icon.dataset.muted !== muted) icon.dataset.muted = muted;
+  return icon;
+}
+
+function audioDescription(tab) {
+  return tab.muted ? t("sidebarMutedAudio") : tab.audible ? t("sidebarPlayingAudio") : null;
+}
+
+function tabTooltip(tab, name = tab.title) {
+  return [name, tab.label && t("tabNamePageTitle", tab.pageTitle)].filter(Boolean).join(" · ");
+}
+
 function renderPinnedTabs(tabs) {
   const section = $("pinned-tabs");
   const shortcuts = $("pinned-shortcuts");
@@ -802,8 +881,11 @@ function renderPinnedTabs(tabs) {
     }
     const {button, label} = shortcut;
     if (label.textContent !== tab.title) label.textContent = tab.title;
-    if (button.title !== tab.title) button.title = tab.title;
-    syncChildren(button, [siteIcon(tab, pinnedSiteIcons), label]);
+    const tooltip = tabTooltip(tab);
+    if (button.title !== tooltip) button.title = tooltip;
+    shortcut.audio = audioIcon(tab, shortcut.audio);
+    setAttr(button, "aria-description", audioDescription(tab));
+    syncChildren(button, [siteIcon(tab, pinnedSiteIcons), label, shortcut.audio].filter(Boolean));
     return button;
   });
   const focused = document.activeElement;
@@ -853,7 +935,7 @@ function buildRow(tab, view, now) {
 
   const focus = document.createElement("div");
   focus.className = "tab";
-  focus.title = [view.name, view.age, view.lastViewed].filter(Boolean).join(" · ");
+  focus.title = [tabTooltip(tab, view.name), view.age, view.lastViewed].filter(Boolean).join(" · ");
   focus.draggable = !view.selectionMode;
   if (view.selectionMode) {
     const check = document.createElement("span");
@@ -892,6 +974,15 @@ function buildRow(tab, view, now) {
     focus.append(badge);
   }
   row.append(focus);
+
+  const muted = audioState(tab);
+  if (muted !== null) {
+    const speaker = rowButton("audio-toggle", "mute");
+    speaker.dataset.muted = muted;
+    speaker.title = tab.muted ? t("menuUnmuteTab") : t("menuMuteTab");
+    speaker.append(audioIcon(tab));
+    row.append(speaker);
+  }
 
   let preview = null;
   if (tab.note) {
@@ -967,7 +1058,7 @@ function renderTree(tabs) {
   const matches = new Set();
   if (filter) {
     for (const tab of tabs) {
-      if (`${tab.title} ${tab.url} ${tab.note ?? ""}`.toLowerCase().includes(filter))
+      if (`${tab.title} ${tab.label ? tab.pageTitle : ""} ${tab.url} ${tab.note ?? ""}`.toLowerCase().includes(filter))
         includeBranch(matches, tab.id, byId);
     }
   }
@@ -1006,6 +1097,9 @@ function renderTree(tabs) {
       tab.openedAt,
       tab.favIconUrl,
       tab.note,
+      tab.label,
+      tab.pageTitle,
+      audioState(tab),
       tab.folded,
       view.branch,
       view.expanded,
@@ -1032,7 +1126,14 @@ function renderTree(tabs) {
         ? t("sidebarRowWithHidden", [view.name, tp("sidebarHiddenTabs", view.hidden)])
         : view.name;
       setAttr(cached.entry, "aria-label", label);
-      const description = [hasTabAge(tab) && view.age, tab.note && t("sidebarHasNote")].filter(Boolean).join(". ");
+      const description = [
+        tab.label && t("tabNamePageTitle", tab.pageTitle),
+        audioDescription(tab),
+        hasTabAge(tab) && view.age,
+        tab.note && t("sidebarHasNote"),
+      ]
+        .filter(Boolean)
+        .join(". ");
       setAttr(cached.entry, "aria-description", description || null);
       setAttr(cached.entry, "aria-describedby", view.noteOpen ? cached.preview.id : null);
     }
@@ -1287,9 +1388,12 @@ browser.windows.getCurrent().then(win => {
   windowId = win.id;
   $("new-tab").disabled = false;
   scheduleRender();
-  // Only properties the tree or its menu displays. Loading status, audible, and attention changes are ignored.
+  // Only properties the tree or its menu displays. Loading status and attention changes are ignored.
   // Firefox rejects unknown property names, so keep this list to tabs.UpdatePropertyName values.
-  const filter = {windowId, properties: ["title", "url", "favIconUrl", "pinned", "discarded", "hidden", "mutedInfo"]};
+  const filter = {
+    windowId,
+    properties: ["title", "url", "favIconUrl", "pinned", "discarded", "hidden", "mutedInfo", "audible"],
+  };
   try {
     browser.tabs.onUpdated.addListener(scheduleRender, filter);
   } catch (error) {

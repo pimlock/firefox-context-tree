@@ -206,6 +206,37 @@ const TAB_ACTIONS = [
     }),
   },
   {
+    id: "rename",
+    icon: "pen",
+    menu: ({tab, multiple}, ops) =>
+      multiple
+        ? null
+        : {
+            label: t("menuRenameTab"),
+            enabled: true,
+            run: () => ops.rename(tab),
+          },
+    item: ({tab}, ops) =>
+      tab
+        ? {
+            label: t("menuRenameTab"),
+            detail: tab.label && tab.pageTitle ? t("tabNamePageTitle", tab.pageTitle) : t("paletteRenameTabDetail"),
+            run: () => ops.rename(tab),
+          }
+        : null,
+    // A name belongs to one tab, so there is no command for several selected tabs.
+    command: ({byTarget, multiple}, ops) =>
+      multiple
+        ? null
+        : {
+            id: "rename-tab",
+            label: byTarget(t("commandRenameTabCurrent"), t("commandRenameTabSelectedOne")),
+            detail: t("paletteRenameTabDetail"),
+            usesTabs: true,
+            run: () => ops.renameSelection(),
+          },
+  },
+  {
     id: "toggle-note",
     menu: ({tab, multiple, noteShown, alwaysShowNotes}, ops) =>
       tab.note && !multiple && !alwaysShowNotes
@@ -386,7 +417,7 @@ const TAB_ACTIONS = [
 const SIDEBAR_MENU_SECTIONS = [
   ["new-tab-below"],
   ["reload", "mute", "pin", "unload", "duplicate"],
-  ["note", "toggle-note"],
+  ["rename", "note", "toggle-note"],
   ["move", "move-branch", "copy-url", "copy-markdown", "select"],
   ["close", "close-branch", "reopen-closed-tab"],
 ];
@@ -395,6 +426,7 @@ const PALETTE_ITEM_ORDER = [
   "copy-url",
   "copy-markdown",
   "note",
+  "rename",
   "pin",
   "mute",
   "reload",
@@ -412,6 +444,7 @@ const PALETTE_COMMAND_ORDER = [
   "copy-markdown",
   "close",
   "note",
+  "rename",
   "new-tab-below",
   "reload",
   "mute",

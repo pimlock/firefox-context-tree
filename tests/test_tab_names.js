@@ -1,0 +1,225 @@
+"use strict";
+
+// Tab names (#73) and audio state (#82) through the background's internal API: a name replaces the page
+// title everywhere a tab is shown, keeps the page title next to it, and travels with the tab.
+
+const assert = require("node:assert/strict");
+const {test} = require("node:test");
+const {createFirefox, loadBackground, tab} = require("./helpers/firefox");
+
+function setup(options) {
+  const firefox = createFirefox(options);
+  return {firefox, ...loadBackground(firefox)};
+}
+
+const node = (id, extra = {}) => ({
+  id,
+  parentId: null,
+  folded: false,
+  label: null,
+  openedAt: 1,
+  lastUsedAt: null,
+  note: "",
+  ...extra,
+});
+const page = (id, extra = {}) => ({url: `https://example.com/${id}`, title: `${id} page`, ...extra});
+
+async function rows(h, windowId) {
+  const reply = await h.request("tree.get", {windowId, appearance: true});
+  assert.equal(reply.ok, true, reply.error);
+  return reply.result.map(({id, title, pageTitle, label}) => ({id, title, pageTitle, label}));
+}
+
+test("naming a tab shows the name instead of the page title, and clearing it shows the page title again", async () => {
+  const h = setup();
+  const {windowId} = h.firefox.openWindow([
+    {...page("mail"), pinned: true, active: true, metadata: node("mail")},
+    {...page("docs"), metadata: node("docs")},
+  ]);
+  const name = (tabId, value) => h.request("tab.name.set", {windowId, tabId, name: value});
+
+  assert.deepEqual((await name("mail", "  Work mail  ")).result, {name: "Work mail"});
+  assert.deepEqual(await rows(h, windowId), [
+    {id: "mail", title: "Work mail", pageTitle: "mail page", label: "Work mail"},
+    {id: "docs", title: "docs page", pageTitle: "docs page", label: null},
+  ]);
+  const [native] = h.firefox.windowTabs(windowId);
+  assert.equal(h.firefox.tabs.get(native.id).metadata.label, "Work mail", "stored with the tab's session value");
+
+  assert.deepEqual((await name("mail", "")).result, {name: ""});
+  assert.deepEqual((await rows(h, windowId))[0], {id: "mail", title: "mail page", pageTitle: "mail page", label: null});
+
+  await name("docs", "Spec");
+  assert.deepEqual((await name("docs", "   ")).result, {name: ""}, "a blank name clears it");
+  await name("docs", "Spec");
+  assert.deepEqual((await name("docs", "docs page")).result, {name: ""}, "the page title itself is no name");
+  assert.equal((await rows(h, windowId))[1].label, null);
+});
+
+test("tab names are checked", async () => {
+  const h = setup();
+  const {windowId} = h.firefox.openWindow([{...page("a"), metadata: node("a")}]);
+  const name = (tabId, value) => h.request("tab.name.set", {windowId, tabId, name: value});
+  assert.equal((await name("a", "x".repeat(201))).code, "tabNameLength");
+  assert.equal((await name("a", 7)).code, "tabNameLength");
+  assert.equal((await name("missing", "Name")).code, "tabMissing");
+  assert.equal((await h.request("tab.name.set", {tabId: "a", name: "Name"})).code, "contextOrWindow");
+  assert.equal((await name("a", "x".repeat(200))).ok, true);
+});
+
+test("a tab's name survives parking and reopening, and the reopened tab still knows its page title", async () => {
+  const h = setup({contexts: {work: {id: "work", name: "Work", tabs: []}}});
+  const {windowId} = h.firefox.openWindow(
+    [
+      {...page("mail"), active: true, metadata: node("mail")},
+      {...page("docs"), metadata: node("docs")},
+    ],
+    {contextId: "work"},
+  );
+  await h.request("tab.name.set", {windowId, tabId: "docs", name: "Spec"});
+  assert.equal((await h.request("context.park", {windowId})).ok, true);
+
+  const saved = h.firefox.storage["contexts.v1"].work.tabs.find(item => item.id === "docs");
+  assert.deepEqual([saved.title, saved.pageTitle, saved.label], ["Spec", "docs page", "Spec"]);
+
+  const reopened = (await h.request("context.open", {contextId: "work"})).result.windowId;
+  await h.idle();
+  const docs = h.firefox.windowTabs(reopened).find(item => item.url.endsWith("/docs"));
+  assert.equal(docs.title, "docs page", "an unloaded tab is titled with its page title, not the name");
+  assert.deepEqual((await rows(h, reopened))[1], {id: "docs", title: "Spec", pageTitle: "docs page", label: "Spec"});
+});
+
+test("a tab in a parked context can be named and unnamed", async () => {
+  const h = setup({
+    contexts: {
+      trip: {
+        id: "trip",
+        name: "Trip",
+        tabs: [tab("flight", null, {title: "Flight 123", active: true}), tab("hotel", null, {title: "Hotel"})],
+      },
+    },
+  });
+  const name = value => h.request("tab.name.set", {contextId: "trip", tabId: "flight", name: value});
+  const saved = () => h.firefox.storage["contexts.v1"].trip.tabs[0];
+
+  assert.equal((await name("Outbound")).ok, true);
+  assert.deepEqual([saved().title, saved().pageTitle, saved().label], ["Outbound", "Flight 123", "Outbound"]);
+  const listed = (await h.request("palette.tabs", {windowId: h.firefox.openWindow().windowId, all: true})).result;
+  assert.deepEqual(
+    listed.filter(item => item.contextId === "trip").map(({title, pageTitle, label}) => ({title, pageTitle, label})),
+    [
+      {title: "Outbound", pageTitle: "Flight 123", label: "Outbound"},
+      {title: "Hotel", pageTitle: "Hotel", label: null},
+    ],
+  );
+
+  await name("");
+  assert.deepEqual([saved().title, saved().pageTitle, saved().label], ["Flight 123", "Flight 123", null]);
+});
+
+test("saved tabs imported with a separate label show the label and keep the title as the page title", async () => {
+  const h = setup({
+    contexts: {
+      old: {id: "old", name: "Old", tabs: [tab("a", null, {title: "Real title", label: "Imported label"})]},
+    },
+  });
+  const {windowId} = h.firefox.openWindow([{...page("here"), active: true, metadata: node("here")}]);
+  const [listed] = (await h.request("palette.tabs", {windowId, all: true})).result.filter(
+    item => item.contextId === "old",
+  );
+  assert.deepEqual([listed.title, listed.pageTitle, listed.label], ["Imported label", "Real title", "Imported label"]);
+});
+
+test("a saved tab whose title is its name has no known page title, so keeping or saving the name never drops it", async () => {
+  const imported = {title: "Custom from Sidebery", label: "Custom from Sidebery"};
+  const h = setup({
+    contexts: {
+      old: {
+        id: "old",
+        name: "Old",
+        tabs: [tab("a", null, {...imported, active: true}), tab("b", null, imported)],
+      },
+    },
+  });
+  const {windowId} = h.firefox.openWindow([{...page("here"), active: true, metadata: node("here")}]);
+  const listed = (await h.request("palette.tabs", {windowId, all: true})).result.filter(
+    item => item.contextId === "old",
+  );
+  assert.deepEqual(
+    listed.map(({title, pageTitle}) => [title, pageTitle]),
+    [
+      ["Custom from Sidebery", null],
+      ["Custom from Sidebery", null],
+    ],
+  );
+  const name = (tabId, value) => h.request("tab.name.set", {contextId: "old", tabId, name: value});
+  const saved = id => h.firefox.storage["contexts.v1"].old.tabs.find(item => item.id === id);
+
+  assert.deepEqual((await name("a", "Custom from Sidebery")).result, {name: "Custom from Sidebery"});
+  assert.equal(saved("a").label, "Custom from Sidebery", "the name is not mistaken for the page title");
+  assert.equal(saved("a").pageTitle, undefined);
+
+  await name("b", "");
+  assert.deepEqual(
+    [saved("b").label, saved("b").title],
+    [null, "https://example.com/b"],
+    "a removed name leaves the URL until the page title is known",
+  );
+
+  await h.request("context.open", {contextId: "old"});
+  await h.idle();
+  const opened = [...h.firefox.tabs.values()].find(item => item.url === "https://example.com/b");
+  assert.equal(opened.title, "https://example.com/b", "an unloaded tab is never titled with a name");
+});
+
+test("an unloaded tab whose name is its only title reopens titled with its URL, and the name stays", async () => {
+  const named = {title: "Custom from Sidebery", label: "Custom from Sidebery"};
+  const h = setup({
+    contexts: {
+      old: {id: "old", name: "Old", tabs: [tab("a", null, {active: true}), tab("b", null, named)]},
+    },
+  });
+  const {windowId} = (await h.request("context.open", {contextId: "old"})).result;
+  await h.idle();
+  const b = h.firefox.windowTabs(windowId).find(item => item.url === "https://example.com/b");
+  assert.equal(b.discarded, true);
+  assert.equal(b.title, "https://example.com/b", "the name is never taken for the page title");
+  const row = (await rows(h, windowId)).find(item => item.id === "b");
+  assert.deepEqual(row, {
+    id: "b",
+    title: "Custom from Sidebery",
+    pageTitle: "https://example.com/b",
+    label: "Custom from Sidebery",
+  });
+  assert.deepEqual((await h.request("tab.name.set", {windowId, tabId: "b", name: "Custom from Sidebery"})).result, {
+    name: "Custom from Sidebery",
+  });
+});
+
+test("tree.get and palette tabs report which open tabs play sound", async () => {
+  const h = setup({contexts: {trip: {id: "trip", name: "Trip", tabs: [tab("saved")]}}});
+  const {windowId} = h.firefox.openWindow([
+    {...page("radio"), audible: true, active: true, metadata: node("radio")},
+    {...page("quiet"), metadata: node("quiet")},
+    {...page("hushed"), audible: true, mutedInfo: {muted: true}, metadata: node("hushed")},
+  ]);
+  const tree = (await h.request("tree.get", {windowId, appearance: true})).result;
+  assert.deepEqual(
+    tree.map(({audible, muted}) => [audible, muted]),
+    [
+      [true, false],
+      [false, false],
+      [true, true],
+    ],
+  );
+  const listed = (await h.request("palette.tabs", {windowId, all: true})).result;
+  assert.deepEqual(
+    listed.map(({audible, muted}) => [audible, muted]),
+    [
+      [true, false],
+      [false, false],
+      [true, true],
+      [false, false],
+    ],
+  );
+});

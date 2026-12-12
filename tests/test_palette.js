@@ -784,6 +784,7 @@ test("→ opens a tab's actions, Esc returns with the query, and actions target 
     "Copy URL",
     "Copy as Markdown",
     "Add note",
+    "Rename tab…",
     "Pin tab",
     "Mute tab",
     "Reload tab",
@@ -1255,6 +1256,147 @@ test("Move to… offers a new context named by the typed text and moves the tabs
   assert.deepEqual(h.sent("tab.move"), [
     {windowId: 73, newContextName: "Reading list", tabIds: ["d1"], includeDescendants: true},
   ]);
+});
+
+function namedTabs() {
+  const tabs = defaultTabs();
+  Object.assign(
+    tabs.find(tab => tab.tabId === "d1"),
+    {title: "API docs", label: "API docs", pageTitle: "Docs index"},
+  );
+  return tabs;
+}
+
+async function renameFromActions(query, tabs = namedTabs(), stored = {}) {
+  const h = await palette({scope: "tabs", tabs, stored});
+  h.type(query);
+  h.key("ArrowRight");
+  h.type("rename");
+  assert.equal(h.labels()[0], "Rename tab…");
+  h.key("Enter");
+  await settle();
+  return h;
+}
+
+test("tab search finds a named tab by its name or page title, and the preview shows both", async () => {
+  const h = await palette({scope: "tabs", tabs: namedTabs()});
+  h.type("docs index");
+  assert.equal(h.labels()[0], "API docs");
+  assert.match(h.get("preview").textContent, /Page title: Docs index/);
+  h.type("api docs");
+  assert.equal(h.labels()[0], "API docs");
+  h.type("home page");
+  assert.doesNotMatch(h.get("preview").textContent, /Page title/, "an unnamed tab shows its title once");
+});
+
+test("Rename tab… in a tab's actions edits the name in the search field and saves it for that tab", async () => {
+  const h = await renameFromActions("docs index");
+  assert.equal(h.run("step.type"), "tab-name");
+  assert.equal(h.search.value, "API docs");
+  assert.equal(h.get("crumb-title").textContent, "Rename “API docs”");
+  assert.match(h.get("preview").textContent, /Page title: Docs index/);
+  h.type("Reference");
+  assert.match(h.get("preview").textContent, /Saves as “Reference”/);
+  h.key("Enter");
+  await settle();
+  assert.deepEqual(h.sent("tab.name.set"), [{tabId: "d1", windowId: 73, contextId: "docs", name: "Reference"}]);
+  assert.equal(h.state.closed, true);
+
+  const cleared = await renameFromActions("docs index");
+  cleared.type("");
+  assert.match(cleared.get("preview").textContent, /Shows the page title/);
+  cleared.key("Enter");
+  await settle();
+  assert.deepEqual(cleared.sent("tab.name.set"), [{tabId: "d1", windowId: 73, contextId: "docs", name: ""}]);
+
+  const long = await renameFromActions("docs index");
+  long.type("x".repeat(201));
+  long.key("Enter");
+  await settle();
+  assert.deepEqual(long.sent("tab.name.set"), []);
+  assert.equal(long.get("status").textContent, "Use at most 200 characters.");
+
+  const back = await renameFromActions("docs index");
+  back.key("Escape");
+  assert.equal(back.run("step.type"), "actions", "Esc steps back to the tab's actions");
+
+  const saved = await renameFromActions("saved flight", namedTabs(), {"searchIncludeSavedContexts.v1": true});
+  saved.type("Outbound");
+  saved.key("Enter");
+  await settle();
+  assert.deepEqual(saved.sent("tab.name.set"), [{tabId: "t1", windowId: null, contextId: "trip", name: "Outbound"}]);
+});
+
+test("renaming a saved tab without a known page title keeps its name and shows no page title", async () => {
+  const tabs = defaultTabs();
+  Object.assign(
+    tabs.find(tab => tab.tabId === "t1"),
+    {title: "Imported name", label: "Imported name", pageTitle: null},
+  );
+  const h = await renameFromActions("imported", tabs, {"searchIncludeSavedContexts.v1": true});
+  assert.equal(h.search.value, "Imported name");
+  assert.doesNotMatch(h.get("preview").textContent, /Page title/);
+  assert.match(h.get("preview").textContent, /Unchanged/);
+  h.key("Enter");
+  await settle();
+  assert.deepEqual(h.sent("tab.name.set"), [{tabId: "t1", windowId: null, contextId: "trip", name: "Imported name"}]);
+});
+
+test("Polish rename previews use the feminine form for a tab name", async () => {
+  const pl = JSON.parse(readFileSync(join(root, "_locales/pl/messages.json"), "utf8"));
+  assert.match(pl.paletteTabSavesAs.message, /^Zostanie zapisana jako/);
+  const h = await renameFromActions("docs index");
+  h.type("Reference");
+  assert.match(h.get("preview").textContent, /Saves as “Reference”/);
+});
+
+test("the rename command names the current tab or the one selected tab, and is missing for several", async () => {
+  const run = async (selection, label) => {
+    const h = await palette({scope: "commands", selection});
+    h.type(label);
+    assert.equal(h.labels()[0], label);
+    h.key("Enter");
+    await settle();
+    return h;
+  };
+  const current = await run(null, "Rename current tab…");
+  assert.equal(current.search.value, "Home page");
+  current.type("Start");
+  current.key("Enter");
+  await settle();
+  assert.deepEqual(current.sent("tab.name.set"), [{tabId: "h1", windowId: WINDOW, contextId: "here", name: "Start"}]);
+
+  const one = await run([{id: "h2", title: "Child page", url: "https://example.com/child"}], "Rename selected tab…");
+  assert.equal(one.search.value, "Child page");
+  one.key("Enter");
+  await settle();
+  assert.deepEqual(one.sent("tab.name.set"), [{tabId: "h2", windowId: WINDOW, contextId: "here", name: "Child page"}]);
+
+  const several = await palette({
+    scope: "commands",
+    selection: [
+      {id: "h1", title: "Home page", url: "https://example.com/home"},
+      {id: "h2", title: "Child page", url: "https://example.com/child"},
+    ],
+  });
+  several.type("rename");
+  assert.ok(!several.labels().some(label => /tab…$/.test(label)), several.labels().join());
+});
+
+test("the tab preview tells when a tab plays sound or is muted", async () => {
+  const tabs = defaultTabs();
+  tabs.find(tab => tab.tabId === "d1").audible = true;
+  Object.assign(
+    tabs.find(tab => tab.tabId === "d2"),
+    {muted: true},
+  );
+  const h = await palette({scope: "tabs", tabs});
+  h.type("docs index");
+  assert.match(h.get("preview").textContent, /Playing audio/);
+  h.type("docs child");
+  assert.match(h.get("preview").textContent, /Muted/);
+  h.type("home page");
+  assert.doesNotMatch(h.get("preview").textContent, /Playing audio|Muted/);
 });
 
 test("notes load and save for the chosen tab, including saved tabs", async () => {

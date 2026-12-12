@@ -652,12 +652,33 @@ test("parking with a query typed keeps the query and highlights the first match"
   assert.equal(h.run("active"), 0);
   h.key("Delete", {shiftKey: true});
   assert.equal(h.get("park-title").textContent, "Park “Plan work”?");
+});
 
+test("a repeated Shift+Delete right after parking does not offer to delete the parked context (#83)", async () => {
+  const h = await palette({contexts: unorderedContexts()});
+  const dialog = h.get("park-dialog");
+  let opened = 0;
+  dialog.showModal = () => {
+    opened++;
+  };
   h.type("plan work");
-  await park();
-  assert.deepEqual(h.labels(), ["Plan work"]);
   h.key("Delete", {shiftKey: true});
-  assert.equal(h.get("park-confirm").value, "delete", "the only match is the parked context itself");
+  dialog.returnValue = "park";
+  await dialog.onclose();
+  assert.deepEqual(h.labels(), ["Plan work"]);
+  assert.equal(opened, 1);
+  assert.equal(h.key("Delete", {shiftKey: true}), true, "the key is still taken from the field");
+  assert.equal(opened, 1, "no dialog opens for the context just parked");
+  assert.doesNotMatch(h.get("preview").textContent, /Delete permanently/);
+  assert.equal(h.get("status").textContent, "Parked “Plan work”.");
+
+  h.type("plan");
+  assert.notEqual(h.labels()[h.run("active")], "Plan work");
+  for (let i = 0; i < h.labels().indexOf("Plan work"); i++) h.key("ArrowDown");
+  assert.equal(h.labels()[h.run("active")], "Plan work");
+  h.key("Delete", {shiftKey: true});
+  assert.equal(opened, 2, "after the highlight moves away and back, the key works again");
+  assert.equal(h.get("park-confirm").value, "delete");
   dialog.returnValue = "cancel";
   await dialog.onclose();
   assert.deepEqual(h.sent("context.delete"), []);

@@ -42,6 +42,8 @@ let matches = [];
 let groupTotals = {};
 let active = -1;
 let busy = false;
+// The context just parked from here keeps the highlight, so a repeated Shift+Delete must not offer to delete it.
+let justParked = null;
 let viewRevision = 0;
 let includeBookmarks = false;
 let showTabAge = true;
@@ -351,6 +353,7 @@ function confirmContextClose(context) {
           for (const tab of tabs) if (tab.contextId === context.id) tab.windowId = null;
         }
         status.textContent = t("contextParked", context.name);
+        justParked = context.id ?? result.id;
       }
       if (step) leaveSteps();
       render();
@@ -1217,7 +1220,14 @@ function rowAt(index) {
   return index >= 0 ? ($(`result-${index}`) ?? null) : null;
 }
 
+// The close action of a result, or null while it is the context just parked.
+function closeAction(item) {
+  if (!item?.close || (justParked && item.kind === "context" && item.context.id === justParked)) return null;
+  return item.close;
+}
+
 function highlight(index) {
+  if (justParked && matches[index]?.context?.id !== justParked) justParked = null;
   const before = rowAt(active);
   if (before?.setAttribute) before.setAttribute("aria-selected", "false");
   active = index;
@@ -1264,7 +1274,7 @@ function actionButtons(item) {
   };
   add("↵", item.primaryLabel, () => activate(active), {primary: true});
   if (item.altLabel) add(`${MOD}↵`, item.altLabel, item.alt, {title: item.altTitle});
-  if (item.close && item.closeLabel) add(CLOSE_KEY, item.closeLabel, item.close, {title: item.closeTitle});
+  if (closeAction(item) && item.closeLabel) add(CLOSE_KEY, item.closeLabel, item.close, {title: item.closeTitle});
   if (item.actions) add("→", t("paletteAllActions"), () => startActions(item));
   return box;
 }
@@ -1710,7 +1720,7 @@ search.onkeydown = event => {
     // With selected text, leave Shift+Delete to the field (Cut on Windows).
     if (item?.close && !step) {
       event.preventDefault();
-      item.close();
+      closeAction(item)?.();
     }
   } else if (event.key === "Escape") {
     if (step) {

@@ -7,10 +7,11 @@ const assert = require("node:assert/strict");
 const {readFileSync, readdirSync} = require("node:fs");
 const {join, relative} = require("node:path");
 const {test} = require("node:test");
+const {macDefaults} = require("./helpers/shortcuts");
 
 const root = join(__dirname, "..");
 const manifest = JSON.parse(readFileSync(join(root, "extension", "manifest.json"), "utf8"));
-const macPaletteKey = manifest.commands["open-command-palette"].suggested_key.mac;
+const [, macPaletteKey] = macDefaults(manifest.commands).find(([name]) => name === "open-command-palette") ?? [];
 
 // Earlier macOS palette keys. Only the pages that explain the change may still name them.
 const RETIRED_MAC_KEYS = ["K", "P"].map(
@@ -36,20 +37,23 @@ function docFiles(dir) {
 const read = path => readFileSync(join(root, path), "utf8");
 const withoutKbd = text => text.replace(/<\/?kbd>/g, "");
 
+// Keys come from macDefaults(), so Ctrl is already Command.
 function label(key) {
-  const names = {MacCtrl: "Control", Ctrl: "Command", Alt: "Option"};
+  const names = {MacCtrl: "Control", Alt: "Option"};
   return key
     .split("+")
     .map(part => names[part] ?? part)
     .join("+");
 }
 
+// macOS writes modifier glyphs in the order ⌃⌥⇧⌘.
 function glyphs(key) {
-  const names = {MacCtrl: "⌃", Alt: "⌥", Shift: "⇧", Ctrl: "⌘", Command: "⌘"};
-  return key
-    .split("+")
-    .map(part => names[part] ?? part)
-    .join("");
+  const names = {MacCtrl: "⌃", Alt: "⌥", Shift: "⇧", Command: "⌘"};
+  const parts = key.split("+");
+  const letter = parts.pop();
+  const order = Object.keys(names);
+  parts.sort((a, b) => order.indexOf(a) - order.indexOf(b));
+  return parts.map(part => names[part]).join("") + letter;
 }
 
 test("no page outside the change notes names an earlier macOS palette key", () => {
@@ -67,15 +71,29 @@ test("no page outside the change notes names an earlier macOS palette key", () =
   assert.deepEqual(found, []);
 });
 
-test("the shortcut table and the home page show the palette's macOS key", () => {
+test("key labels and glyphs follow macOS", () => {
   assert.equal(label("MacCtrl+Shift+P"), "Control+Shift+P");
+  assert.equal(label("Command+Alt+P"), "Command+Option+P");
   assert.equal(glyphs("MacCtrl+Shift+P"), "⌃⇧P");
+  assert.equal(glyphs("Command+Alt+Shift+K"), "⌥⇧⌘K");
+});
+
+test("the shortcut table and the home page show the palette's macOS key", () => {
+  assert.ok(macPaletteKey, "open-command-palette has no macOS key in manifest.json");
+  const table = "docs/src/content/docs/guides/keyboard-shortcuts.mdx";
+  const rows = read(table)
+    .split("\n")
+    .filter(line => line.startsWith("|") && line.includes("Command palette"));
+  assert.equal(rows.length, 1, `${table}: expected one table row for Command palette, found ${rows.length}`);
   assert.ok(
-    read("docs/src/content/docs/guides/keyboard-shortcuts.mdx").includes(
-      `| Open **Command palette** | **${label(macPaletteKey)}** |`,
-    ),
+    rows[0].includes(`**${label(macPaletteKey)}**`),
+    `${table}: the Command palette row should show **${label(macPaletteKey)}**: ${rows[0]}`,
   );
-  assert.ok(withoutKbd(read("docs/src/content/docs/index.mdx")).includes(`On a Mac it's ${glyphs(macPaletteKey)}.`));
+  const home = "docs/src/content/docs/index.mdx";
+  assert.ok(
+    withoutKbd(read(home)).includes(glyphs(macPaletteKey)),
+    `${home}: should show the palette key as ${glyphs(macPaletteKey)} (<kbd> glyphs)`,
+  );
 });
 
 test("the retired key check catches each spelling", () => {

@@ -493,7 +493,7 @@ ul { margin: 0; padding: 0; list-style: none; }
 .move-new .move-name { flex: none; overflow-wrap: anywhere; white-space: normal; }
 #move-empty { margin: 6px 0 0; padding: 6px; color: var(--muted); }
 .move-option { display: flex; align-items: center; gap: 5px; margin: 9px 0; }
-.move-option input { width: auto; }
+.move-option input { flex: none; width: auto; }
 .move-option kbd {
   margin-inline-start: auto;
   padding: 0 5px;

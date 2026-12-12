@@ -301,6 +301,7 @@ test("palette commands open the approval panel and event log without granting ap
     },
   });
   vm.runInContext(readFileSync(join(__dirname, "..", "extension", "tab-actions.js"), "utf8"), sandbox);
+  vm.runInContext(readFileSync(join(__dirname, "..", "extension", "tab-age.js"), "utf8"), sandbox);
   const source = readFileSync(join(__dirname, "..", "extension", "contexts.js"), "utf8");
   vm.runInContext(source.slice(0, source.indexOf("// ---------- Steps ----------")), sandbox);
   const entry = vm.runInContext("commandEntries().find(entry => entry.label === 'Approve action')", sandbox);
@@ -751,4 +752,20 @@ test("saved contexts stay off for an existing grant until the user saves the opt
   assert.equal(updates[1].includeSaved, true);
   assert.equal(get("review-saved").checked, true);
   assert.match(get("review-state").textContent, /includes saved contexts/);
+});
+
+test("General lists Sidebar, Search, Keyboard shortcuts, then Tabs & contexts, and every card has a navigation entry (#120)", () => {
+  const html = readFileSync(join(__dirname, "..", "extension", "options.html"), "utf8");
+  const general = html.slice(html.indexOf('id="general-heading"'), html.indexOf('id="security-heading"'));
+  assert.deepEqual(
+    [...general.matchAll(/<h3 id="[^"]+" data-i18n="(\w+)"/g)].map(match => match[1]),
+    ["optionsSidebar", "optionsSearch", "optionsKeyboardShortcuts", "optionsTabsAndContexts"],
+  );
+  const tabsAndContexts = general.slice(general.indexOf('id="tabs-contexts-heading"'));
+  assert.ok(tabsAndContexts.includes('id="follow-moved-tabs"') && tabsAndContexts.includes('id="ask-before-parking"'));
+  const nav = html.slice(html.indexOf('<nav class="settings-nav"'), html.indexOf("</nav>"));
+  assert.deepEqual(
+    [...nav.matchAll(/href="#([\w-]+)"/g)].map(match => match[1]),
+    ["general-heading", "bridge-heading", "review-heading", "action-heading"],
+  );
 });

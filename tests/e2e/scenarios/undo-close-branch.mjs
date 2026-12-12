@@ -1,7 +1,8 @@
 // Undo close branch and Firefox's closed tabs stay in step: after an undo, Reopen closed tab and Firefox's own
 // Reopen Closed Tab can't bring the branch back a second time (#109), and once every tab of a closed branch is
 // back one by one there is nothing left to undo (#104). Close tab on a folded parent in the palette closes the
-// whole branch, like the sidebar, and Undo close branch brings it back (#119).
+// whole branch, like the sidebar, and Undo close branch brings it back (#119). The palette lists Undo close branch
+// only while there is a branch to undo (#113).
 export default async function undoCloseBranch(ctx) {
   const {assert} = ctx;
   const sidebar = await ctx.openExtensionPage("sidebar.html", {width: 360, height: 700});
@@ -162,9 +163,13 @@ export default async function undoCloseBranch(ctx) {
   await reopenFromSidebar();
   await showsRows(["Earlier/1", ...branch]);
   await until("the undo record is dropped", async () => !(await undoRecord()));
-  const late = await undoFromPalette();
-  await late.waitForFunction(() => document.querySelector("#status").textContent);
-  assert.equal(await ctx.text(late, "#status"), "No closed branch to restore.");
+  // With nothing left to undo, the palette no longer lists the command (#113).
+  const late = await openPalette("commands", () => document.querySelector("#results [role=option]"));
+  await late.type("#search", "Undo close branch");
+  await ctx.settle(300);
+  const listed = await late.$$eval("#results [role=option] .label", labels => labels.map(label => label.textContent));
+  ctx.log("commands matching Undo close branch with nothing to undo", listed);
+  assert.equal(listed.includes("Undo close branch"), false);
   await ctx.shot(late, "undo-after-every-tab-reopened");
   await ctx.settle(500);
   await noDuplicates("reopen one by one, then undo");

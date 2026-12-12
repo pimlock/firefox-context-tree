@@ -143,6 +143,7 @@
       "javascript": {
         "globals": [
           "browser",
+          "ageExamples",
           "AlwaysShowNotesPreference",
           "ANALYTICS_ACTIONS",
           "ANALYTICS_KEY",

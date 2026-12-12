@@ -64,7 +64,7 @@ export default async function parkWithoutAsking(ctx) {
     await ctx.text(settings, "#ask-before-parking-description"),
     await message(settings, "optionsAskBeforeParkingDescription"),
   );
-  await settings.$eval("#parking-heading", heading => heading.scrollIntoView({block: "center"}));
+  await settings.$eval("#tabs-contexts-heading", heading => heading.scrollIntoView({block: "center"}));
   await ctx.shot(settings, "settings-asks");
   await settings.focus("#follow-moved-tabs");
   log("tab from follow moves", await ctx.tab(settings));

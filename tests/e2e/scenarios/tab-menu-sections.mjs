@@ -93,7 +93,7 @@ export default async function tabMenuSections(ctx) {
     "New tab below",
     "Reload tab|Mute tab|Pin tab|Unload tab|Duplicate tab",
     "Rename tab…|Edit note…|Show note",
-    "Move tab to…|Move branch to…|Copy URL|Copy Markdown link|Select tab",
+    "Move tab to…|Move branch to…|Copy URL|Copy as Markdown|Select tab",
     "Close tab|Close branch|Reopen closed tab",
   ]);
   await ctx.shot(sidebar, "menu-dark");
@@ -302,6 +302,9 @@ export default async function tabMenuSections(ctx) {
   await run("Mute tab");
   await until("muted from the palette", async () => (await own()).mutedInfo.muted);
   await ctx.shot(palette, "palette-mute");
+  // The palette lists only the mute command that applies to the tab as it was when the palette opened. It closes
+  // after a command, so load the tabs again the way opening it again would.
+  await palette.evaluate(() => window.loadTabs());
   await run("Unmute tab");
   await until("unmuted from the palette", async () => !(await own()).mutedInfo.muted);
   await run("Reopen closed tab");

@@ -67,7 +67,7 @@ export const CT = (() => {
     };
   }
 
-  const commands = ["Save and close this context", "Rename this context", "Add note to the current tab", "Move tab to…", "Copy as Markdown", "Undo close branch", "Unload tab", "Duplicate tab"];
+  const commands = ["Save and close this context", "Rename this context", "Add note…", "Move tab to…", "Copy as Markdown", "Undo close branch", "Unload tab", "Duplicate tab"];
   function palette(el, initial = "") {
     el.classList.add("ct", "ct-pal");
     const modes = ["All", "Contexts", "Commands", "Tabs"];

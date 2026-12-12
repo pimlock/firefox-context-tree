@@ -1,0 +1,13 @@
+{
+  "name": "context-tree-e2e",
+  "private": true,
+  "type": "module",
+  "description": "Drives the unpacked extension in a real Firefox over WebDriver BiDi.",
+  "scripts": {
+    "doctor": "node drive.mjs doctor",
+    "smoke": "node drive.mjs run scenarios/smoke.mjs"
+  },
+  "devDependencies": {
+    "puppeteer-core": "26.0.0"
+  }
+}

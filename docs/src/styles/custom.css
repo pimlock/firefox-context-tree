@@ -33,11 +33,3 @@
   --sl-color-bg-nav: #efede6;
   --sl-color-bg-sidebar: #efede6;
 }
-
-.hero img {
-  filter: drop-shadow(0 14px 28px rgba(15, 40, 31, 0.32));
-}
-
-:root[data-theme='light'] .hero img {
-  filter: drop-shadow(0 12px 24px rgba(22, 56, 44, 0.18));
-}

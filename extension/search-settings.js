@@ -35,8 +35,9 @@ void refreshSearchSettings();
 
 const shortcutFields = document.getElementById("search-shortcuts-fields");
 const shortcutStatus = document.getElementById("search-shortcuts-status");
-const shortcutInputs = Object.fromEntries(Object.keys(SearchShortcuts.defaults).map(source =>
-  [source, document.getElementById(`shortcut-${source}`)]));
+const shortcutInputs = Object.fromEntries(
+  Object.keys(SearchShortcuts.defaults).map(source => [source, document.getElementById(`shortcut-${source}`)]),
+);
 let shortcutDraft;
 
 function showShortcutDraft(shortcuts) {
@@ -65,7 +66,7 @@ document.getElementById("search-shortcuts-form").onsubmit = async event => {
   shortcutFields.disabled = true;
   try {
     await SearchShortcuts.save(shortcutDraft);
-    shortcutStatus.textContent = "Shortcuts saved.";
+    shortcutStatus.textContent = t("searchShortcutsSaved");
   } catch (error) {
     shortcutStatus.textContent = error.message;
   } finally {
@@ -75,10 +76,14 @@ document.getElementById("search-shortcuts-form").onsubmit = async event => {
 
 document.getElementById("search-shortcuts-reset").onclick = () => {
   showShortcutDraft(SearchShortcuts.defaults);
-  shortcutStatus.textContent = "Defaults restored. Save to apply them.";
+  shortcutStatus.textContent = t("searchShortcutsDefaults");
 };
 
-SearchShortcuts.load().then(shortcuts => {
-  showShortcutDraft(shortcuts);
-  shortcutFields.disabled = false;
-}).catch(error => { shortcutStatus.textContent = error.message; });
+SearchShortcuts.load()
+  .then(shortcuts => {
+    showShortcutDraft(shortcuts);
+    shortcutFields.disabled = false;
+  })
+  .catch(error => {
+    shortcutStatus.textContent = error.message;
+  });

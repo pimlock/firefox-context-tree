@@ -26,20 +26,24 @@ _Avoid_: Unbound context
 
 **Park**:
 To save an **Open context** and close its window, turning it into a **Parked context**.
-_Avoid_: Close, hibernate, archive
+_Avoid_: Close, save and close, hibernate, archive. **Save** means storing tabs while the window stays open.
 
 **Switch**:
-To save and park the current **Open context** while opening another **Context** in its place.
-_Avoid_: Replace (UI says "Save & replace")
+To park the current **Open context** while opening another **Context** in its place.
+The UI says "Park & switch".
+_Avoid_: Replace
 
 **Unsupported page**:
-A tab whose URL Firefox cannot reopen from an extension, so it is skipped when saving and stays open.
+A tab whose URL Firefox cannot reopen from an extension, such as `about:preferences` or a `file://` URL. It is saved like any other tab and reopens as a **Placeholder page**.
 _Avoid_: Privileged tab, blocked tab
+
+**Placeholder page**:
+The Context Tree page (`placeholder.html`) that stands in for a reopened **Unsupported page**. It keeps the tab's place in the **Tab tree** and carries the original URL and title in its fragment, which the tab tree reports as the tab's URL and title.
 
 ## Tab trees
 
 **Tab tree**:
-The ordered tabs of a **Context**, each with an optional parent, folding, label, note, pin, and container.
+The ordered tabs of a **Context**, each with an optional parent, folding, name, note, pin, and container.
 _Avoid_: Tab list, hierarchy
 
 **Tab node**:
@@ -62,6 +66,10 @@ _Avoid_: Collapsed tab
 Free text attached to a **Tab node** that travels with it across moves and parking.
 _Avoid_: Comment, annotation
 
+**Tab name**:
+A name the user gives a **Tab node**, shown instead of its page title until removed. It travels with the tab across moves and parking. Stored as the node's `label`, which is also how a **Group page** keeps its name.
+_Avoid_: Label (in the UI), alias, custom title
+
 **Group page**:
 An extension page that stands in for a Sidebery group as a labelled **Tab node**.
 _Avoid_: Folder tab
@@ -73,7 +81,7 @@ _Avoid_: Undo stack, history
 ## Local clients
 
 **Review grant**:
-A user-approved, read-only permission for one paired client to read the open tabs of chosen **Contexts** (or all of them), optionally including **Tab notes**.
+A user-approved, read-only permission for one paired client to read the open tabs of chosen **Contexts** (or all of them), optionally including those that are **Parked contexts** and **Tab notes**.
 _Avoid_: Read token, review session
 
 **Pairing code**:
@@ -87,6 +95,10 @@ _Avoid_: Job, command, plan
 **Action snapshot**:
 The exact **Tab trees** of the affected **Contexts** captured when an **Action request** is prepared, rechecked before approval and execution.
 _Avoid_: Baseline
+
+**Approval screen**:
+The popup window that shows only the Write access section of Settings, where the user approves or rejects an **Action request**. It is never bound to a **Context**, so it is in no **Tab tree** or **Action snapshot**.
+_Avoid_: Approval window (a period of time, see below)
 
 **Approval window**:
 A five-minute period, started only from Firefox settings, during which new **Action requests** are approved automatically.

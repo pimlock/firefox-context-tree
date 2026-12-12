@@ -57,7 +57,7 @@ Batches authorized during an active 5-minute window may include `approvalWindow:
 
 ## Internal Firefox API
 
-These methods are available only to Context Tree's own Firefox pages (sidebar, palette, settings).
+These methods are available only to Context Tree's own Firefox pages (sidebar, palette, settings). A failed call returns `{ok: false, error, code, params}`: `error` is the English message, and `code` and `params` identify it for translation (see `extension/errors.js`). The local socket returns only `error`.
 
 | Method | Parameters |
 | --- | --- |
@@ -65,23 +65,25 @@ These methods are available only to Context Tree's own Firefox pages (sidebar, p
 | `context.get` | `contextId` |
 | `context.import` | `name`, `tabs`, optional `containers` and `createContainers` |
 | `context.bind` | `windowId`, `name` |
+| `context.create` | `name` — opens a new focused window saved as a context with that name |
 | `context.rename` | `contextId`, `name` — renames an open or saved context without changing its tabs |
 | `context.save`, `tree.get` | `windowId` |
-| `context.save-preview` | `windowId` — returns a warning if saving would skip tabs |
 | `context.delete` | `contextId`, `expectedTabs` (saved tab count; context must be closed) |
 | `context.park` | `windowId`, optional `name` |
 | `context.open` | `contextId` |
 | `context.switch` | Destination `contextId`, optional source `windowId` (defaults to last focused window) |
 | `palette.tabs` | `windowId`, optional `all`, `recent`, `includeNotes`, `includeUnnamed` |
 | `tab.closed.list` | None |
-| `tab.closed.restore` | `sessionId` from `tab.closed.list` |
+| `tab.closed.restore` | `sessionId` from `tab.closed.list`, or `latest: true` and `windowId` for the last tab closed in that window |
 | `branch.undo` | None |
 | `tab.note.get` | `tabId`, and `windowId` or `contextId` |
 | `tab.note.set` | `tabId`, `note` (empty string clears), and `windowId` or `contextId` |
-| `tab.open` | `windowId`, `url`, optional `parentId` and `active` |
+| `tab.name.set` | `tabId`, `name` (at most 200 characters; empty, or the page title itself, clears), and `windowId` or `contextId` |
+| `tab.open` | `windowId`, `url`, optional `active`, and `parentId` or `afterId` (opens a sibling after that tab) |
 | `tab.duplicate` | `windowId`, `tabIds` |
-| `tab.move` | Source `windowId`, destination `contextId`, `tabIds`, optional `includeDescendants` |
-| `tab.unload` | `windowId`, `tabIds` |
+| `tab.move` | Source `windowId`, destination `contextId` or `newContextName` (opens a new context in a background window), `tabIds`, optional `includeDescendants` |
+| `tab.unload`, `tab.reload` | `windowId`, `tabIds` |
+| `tab.mute` | `windowId`, `tabIds`, `muted` |
 | `tab.close` | `windowId` or `contextId`, `tabIds`, optional `includeFoldedBranches` or `includeDescendants` |
 | `tab.focus` | `windowId`, `tabId` |
 | `tab.pin` | `windowId`, `tabId` or `tabIds`, `pinned` |

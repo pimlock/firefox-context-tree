@@ -133,6 +133,7 @@ class ReviewRequestTests(unittest.TestCase):
             {"v": 2, "method": "review.tabs", "token": "short"},
             {"v": 2, "method": "review.tabs", "token": "b" * 64, "params": {"all": True}},
             {"v": 2, "method": "review.tabs", "token": "b" * 64, "includeNotes": True},
+            {"v": 2, "method": "review.tabs", "token": "b" * 64, "includeSaved": True},
             {"v": 2, "method": "review.pair", "digest": "a" * 64, "contextIds": ["all"]},
         ):
             with self.subTest(request=request), self.assertRaisesRegex(ValueError, "Invalid review request"):

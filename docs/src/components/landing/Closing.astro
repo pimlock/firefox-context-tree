@@ -1,0 +1,146 @@
+---
+// The closing section of the home page. Its content is Markdown in index.mdx, so the Markdown version keeps it.
+---
+
+<section class="ct-more"><slot /></section>
+
+<style is:global>
+  .sl-markdown-content .ct-more {
+    position: relative;
+    padding: clamp(48px, 7vw, 110px) max(7vw, 20px);
+    background: #062f2d;
+    color: #e4f3e8;
+    font: 500 18px/1.5 'Familjen Grotesk', system-ui, sans-serif;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: 4vw;
+    align-items: start;
+  }
+  .ct-more > * {
+    grid-column: 1 / -1;
+    margin: 0 !important;
+  }
+  .ct-more h2 {
+    margin: 0;
+    color: #f2fbe9;
+    font: inherit;
+    font-size: clamp(32px, min(4.4vw, 7vh), 62px);
+    font-weight: 700;
+    line-height: 1.03;
+    letter-spacing: -0.025em;
+  }
+  .ct-more .sl-heading-wrapper.level-h3 {
+    grid-column: auto;
+    grid-row: 2;
+    margin-top: 40px !important;
+  }
+  .ct-more .sl-heading-wrapper.level-h3 + p {
+    grid-column: auto;
+    grid-row: 3;
+    max-width: 34em;
+    margin-top: 8px !important;
+  }
+  .ct-more h3 {
+    margin: 0;
+    color: #c3ee62;
+    font: inherit;
+    font-size: 23px;
+    font-weight: 700;
+    line-height: 1.15;
+    letter-spacing: -0.01em;
+  }
+  .ct-more .sl-anchor-link {
+    color: #8fb8a6;
+  }
+  .ct-more kbd {
+    display: inline-block;
+    min-width: 1.6em;
+    margin-left: 3px;
+    padding: 0 5px;
+    border: 1px solid #3f6f62;
+    border-bottom-width: 2px;
+    border-radius: 5px;
+    background: none;
+    color: #f2fbe9;
+    font-family: inherit;
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.3;
+    vertical-align: 1px;
+    text-align: center;
+  }
+  .ct-more a {
+    color: #bfe0cf;
+    text-underline-offset: 4px;
+  }
+  .ct-more a:hover {
+    color: #c3ee62;
+  }
+  .ct-more a:focus-visible {
+    outline: 3px solid #c3ee62;
+    outline-offset: 3px;
+  }
+
+  /* "Name your first window" and its install link read as one call to action. */
+  .ct-more .ct-go {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 16px 28px;
+    margin-top: clamp(40px, 5vw, 72px) !important;
+    padding-top: clamp(28px, 3vw, 44px);
+    border-top: 1px solid #1c4a43;
+    color: #f2fbe9;
+    font-size: clamp(22px, 2.2vw, 30px);
+    font-weight: 700;
+    letter-spacing: -0.015em;
+  }
+  .ct-more .ct-go a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 50px;
+    padding: 0 24px;
+    border-radius: 12px;
+    background: #c3ee62;
+    color: #0d3630;
+    font-size: 18px;
+    letter-spacing: 0;
+    text-decoration: none;
+  }
+  .ct-more .ct-go a:hover {
+    background: #d4f58a;
+    color: #0d3630;
+  }
+  .ct-more ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 28px;
+    margin-top: 26px !important;
+    padding: 0;
+    list-style: none;
+    font-size: 16px;
+  }
+  .ct-more li {
+    margin: 0 !important;
+  }
+  .ct-more > p:last-child {
+    margin-top: 40px !important;
+    padding-top: 22px;
+    border-top: 1px solid #1c4a43;
+    color: #a9c9b9;
+    font-size: 15px;
+  }
+
+  @media (max-width: 900px) {
+    .sl-markdown-content .ct-more {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .ct-more .sl-heading-wrapper.level-h3,
+    .ct-more .sl-heading-wrapper.level-h3 + p {
+      grid-row: auto;
+    }
+    .ct-more .sl-heading-wrapper.level-h3 {
+      margin-top: 28px !important;
+    }
+  }
+</style>

@@ -22,11 +22,10 @@ async function setReviewAccess(access) {
 }
 
 async function requestReviewPairing(digest) {
-  invariant(typeof digest === "string" && REVIEW_DIGEST.test(digest), "Invalid pairing request.");
+  invariant(typeof digest === "string" && REVIEW_DIGEST.test(digest), "invalidPairing");
   const access = await reviewAccess();
   const pending = activePairing(access);
-  invariant(!pending || pending.digest === digest,
-    "A pairing request is already waiting. Cancel it in Firefox settings before starting again.");
+  invariant(!pending || pending.digest === digest, "pairingWaiting");
   if (!pending) {
     await setReviewAccess({...access, pending: {digest, expiresAt: Date.now() + REVIEW_PAIR_MS}});
   }
@@ -40,8 +39,13 @@ async function reviewSettings(message) {
     const items = await contexts();
     return {
       pending: pending && {code: pairingCode(pending.digest), digest: pending.digest, expiresAt: pending.expiresAt},
-      grant: access.grant && {contextIds: access.grant.contextIds, allContexts: access.grant.allContexts === true,
-        includeTags: access.grant.includeTags === true, includeNotes: access.grant.includeNotes === true},
+      grant: access.grant && {
+        contextIds: access.grant.contextIds,
+        allContexts: access.grant.allContexts === true,
+        includeTags: access.grant.includeTags === true,
+        includeNotes: access.grant.includeNotes === true,
+        includeSaved: access.grant.includeSaved === true,
+      },
       contexts: Object.values(items).map(({id, name}) => ({id, name})),
     };
   }
@@ -56,16 +60,19 @@ async function reviewSettings(message) {
   }
 
   const approve = message.reviewSettings === "approve";
-  invariant(approve || message.reviewSettings === "update", "Unknown review access action.");
-  invariant(approve ? pending && pending.digest === message.digest : access.grant && !pending,
-    "Review access changed. Refresh the settings and try again.");
+  invariant(approve || message.reviewSettings === "update", "unknownReviewAction");
+  invariant(approve ? pending && pending.digest === message.digest : access.grant && !pending, "reviewChanged");
   const items = await contexts();
   const contextIds = message.contextIds ?? [];
-  invariant(message.allContexts === undefined || typeof message.allContexts === "boolean", "Invalid context scope.");
-  invariant(message.includeNotes === undefined || typeof message.includeNotes === "boolean", "Invalid note permission.");
-  invariant(Array.isArray(contextIds) && (message.allContexts === true || contextIds.length) &&
-    contextIds.every(id => typeof id === "string" && Object.hasOwn(items, id)),
-  "Choose at least one saved context.");
+  invariant(message.allContexts === undefined || typeof message.allContexts === "boolean", "invalidContextScope");
+  invariant(message.includeNotes === undefined || typeof message.includeNotes === "boolean", "invalidNotePermission");
+  invariant(message.includeSaved === undefined || typeof message.includeSaved === "boolean", "invalidSavedPermission");
+  invariant(
+    Array.isArray(contextIds) &&
+      (message.allContexts === true || contextIds.length) &&
+      contextIds.every(id => typeof id === "string" && Object.hasOwn(items, id)),
+    "chooseContext",
+  );
   await setReviewAccess({
     grant: {
       digest: approve ? pending.digest : access.grant.digest,
@@ -73,6 +80,7 @@ async function reviewSettings(message) {
       allContexts: message.allContexts === true,
       includeTags: message.includeTags === true,
       includeNotes: message.includeNotes === true,
+      includeSaved: message.includeSaved === true,
     },
   });
   return {};
@@ -86,7 +94,12 @@ async function tokenDigest(token) {
 
 function reviewUrl(url) {
   if (!/^https?:\/\//i.test(url ?? "")) return null;
-  const parsed = new URL(url);
+  let parsed;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return null; // An imported context can hold an address that no open tab could have.
+  }
   if (parsed.username || parsed.password) return null;
   parsed.search = "";
   parsed.hash = "";
@@ -96,19 +109,22 @@ function reviewUrl(url) {
 // Firefox titles untitled or loading pages with their URL, so a title can repeat the stripped query or fragment.
 function reviewTitle(title, url, link) {
   const parsed = new URL(url);
-  const hidden = [parsed.search, parsed.hash].filter(part => part.length > 1).flatMap(part => {
-    try {
-      return [part, decodeURI(part)];
-    } catch {
-      return [part];
-    }
-  });
+  const hidden = [parsed.search, parsed.hash]
+    .filter(part => part.length > 1)
+    .flatMap(part => {
+      try {
+        return [part, decodeURI(part)];
+      } catch {
+        return [part];
+      }
+    });
   if (!hidden.length) return title;
   const text = String(title ?? "");
   const bare = link.replace(/^https?:\/\//i, "");
   const prefix = text.replace(/^https?:\/\//i, "");
   return hidden.some(part => text.includes(part)) || prefix.startsWith(bare + "?") || prefix.startsWith(bare + "#")
-    ? link : title;
+    ? link
+    : title;
 }
 
 function issueTags(note) {
@@ -118,20 +134,35 @@ function issueTags(note) {
 
 async function approvedGrant(token) {
   const {grant} = await reviewAccess();
-  invariant(grant && typeof token === "string" && REVIEW_DIGEST.test(token) &&
-    await tokenDigest(token) === grant.digest,
-  "Read-only access is not approved. Pair and approve a client in Firefox settings.");
+  invariant(
+    grant && typeof token === "string" && REVIEW_DIGEST.test(token) && (await tokenDigest(token)) === grant.digest,
+    "reviewNotApproved",
+  );
   return grant;
+}
+
+// Every context leaves through here, so open and parked ones share the same URL, title, and note rules.
+function reviewContext(grant, {id, name}, state, tree) {
+  const includeNotes = grant.includeNotes === true;
+  const includeTags = grant.includeTags === true;
+  const links = new Map(tree.map(tab => [tab.id, reviewUrl(tab.url)]));
+  const tabs = pruneTree(tree, tabId => !!links.get(tabId)).map(({id, parentId, title, url, note}) => ({
+    id,
+    parentId,
+    title: reviewTitle(title, url, links.get(id)),
+    url: links.get(id),
+    ...(includeNotes ? {note} : {}),
+    ...(includeTags || includeNotes ? {workIssues: issueTags(note)} : {}),
+  }));
+  return {id, name, state, tabs};
 }
 
 async function reviewTabs(token) {
   const grant = await approvedGrant(token);
   const allowed = new Set(grant.contextIds ?? []);
-  const includeNotes = grant.includeNotes === true;
-  const includeTags = grant.includeTags === true;
+  const approved = id => grant.allContexts === true || allowed.has(id);
   const items = await contexts();
-  const windows = (await openWindows()).filter(window => window.contextId &&
-    (grant.allContexts === true || allowed.has(window.contextId)));
+  const windows = (await openWindows()).filter(window => window.contextId && approved(window.contextId));
   const result = [];
   for (const window of windows) {
     const context = items[window.contextId];
@@ -139,33 +170,35 @@ async function reviewTabs(token) {
     let tree;
     try {
       tree = await windowTree(window.id, false, false);
-      if (await browser.sessions.getWindowValue(window.id, WINDOW_KEY) !== context.id) continue;
+      if ((await browser.sessions.getWindowValue(window.id, WINDOW_KEY)) !== context.id) continue;
     } catch (error) {
       if (!(await browser.windows.get(window.id).catch(() => null))) continue;
       throw error;
     }
-    const links = new Map(tree.map(tab => [tab.id, reviewUrl(tab.url)]));
-    const tabs = pruneTree(tree, id => !!links.get(id)).map(({id, parentId, title, url, note}) => ({
-      id, parentId, title: reviewTitle(title, url, links.get(id)), url: links.get(id), ...(includeNotes ? {note} : {}),
-      ...(includeTags || includeNotes ? {workIssues: issueTags(note)} : {}),
-    }));
-    result.push({id: context.id, name: context.name, tabs});
+    result.push(reviewContext(grant, context, "open", tree));
   }
-  invariant(new TextEncoder().encode(JSON.stringify({ok: true, result})).length <= 900000,
-    "The read-only result is too large. Select fewer contexts or turn off note access.");
+  if (grant.includeSaved === true) {
+    const open = new Set(windows.map(window => window.contextId));
+    for (const context of Object.values(items)) {
+      if (open.has(context.id) || !approved(context.id)) continue;
+      // Imported tabs can lack a note or carry their label separately from the title.
+      const tree = context.tabs.map(tab => ({...tab, title: tab.label || tab.title || tab.url, note: tab.note ?? ""}));
+      result.push(reviewContext(grant, context, "parked", tree));
+    }
+  }
+  invariant(new TextEncoder().encode(JSON.stringify({ok: true, result})).length <= 900000, "reviewTooLarge");
   return result;
 }
 
 // Brings a tab that review.tabs would return to the front. It changes only which tab is active.
 async function reviewFocus(token, contextId, tabId) {
   const grant = await approvedGrant(token);
-  invariant(typeof contextId === "string" && typeof tabId === "string", "Invalid focus request.");
-  invariant(grant.allContexts === true || (grant.contextIds ?? []).includes(contextId),
-    "This context is not approved for read-only access.");
+  invariant(typeof contextId === "string" && typeof tabId === "string", "reviewFocusInvalid");
+  invariant(grant.allContexts === true || (grant.contextIds ?? []).includes(contextId), "reviewContextNotApproved");
   const window = (await openWindows()).find(item => item.contextId === contextId);
-  invariant(window, "This context is not open.");
+  invariant(window, "reviewContextNotOpen");
   const node = (await windowTree(window.id, false, false)).find(tab => tab.id === tabId);
-  invariant(node && reviewUrl(node.url), "This tab is no longer open.");
+  invariant(node && reviewUrl(node.url), "reviewTabNotOpen");
   await browser.tabs.update(node.tabId, {active: true});
   await browser.windows.update(window.id, {focused: true});
   return {};
@@ -176,18 +209,20 @@ function reviewResult(callback) {
     try {
       return {ok: true, result: await callback()};
     } catch (error) {
-      return {ok: false, error: error.message};
+      return errorReply(error);
     }
   });
 }
 
-function reviewRequest(request) {
-  return reviewResult(() => {
-    invariant(request?.v === REVIEW_BRIDGE_PROTOCOL, "This socket requires the paired review protocol.");
+// Socket replies keep the English-only protocol: {ok, result} or {ok, error}.
+async function reviewRequest(request) {
+  const {code, params, ...reply} = await reviewResult(() => {
+    invariant(request?.v === REVIEW_BRIDGE_PROTOCOL, "reviewProtocol");
     if (request.method === "review.pair") return requestReviewPairing(request.digest);
     if (request.method === "review.tabs") return reviewTabs(request.token);
     if (request.method === "review.focus") return reviewFocus(request.token, request.contextId, request.tabId);
     if (["action.prepare", "action.status", "action.execute"].includes(request.method)) return actionRequest(request);
-    throw new Error("This socket accepts paired read-only requests and supported action requests only.");
+    throw contextTreeError("socketMethod");
   });
+  return reply;
 }

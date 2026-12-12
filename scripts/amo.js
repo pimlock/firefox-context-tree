@@ -30,7 +30,8 @@ function makeJwt(key, secret, now = Date.now()) {
 
 function createClient({key, secret, fetch = globalThis.fetch, api = API, addonId = ADDON_ID}) {
   if (!key || !secret) throw new Error("Set WEB_EXT_API_KEY and WEB_EXT_API_SECRET.");
-  const request = url => fetch(url, {headers: {Authorization: `JWT ${makeJwt(key, secret)}`, Accept: "application/json"}});
+  const request = url =>
+    fetch(url, {headers: {Authorization: `JWT ${makeJwt(key, secret)}`, Accept: "application/json"}});
 
   // The "v" prefix makes AMO look the version up by number rather than by id.
   async function getVersion(version) {
@@ -39,7 +40,8 @@ function createClient({key, secret, fetch = globalThis.fetch, api = API, addonId
     if (response.status === 404) return {status: "missing"};
     if (!response.ok) throw new Error(`AMO returned ${response.status} for version ${version}.`);
     const data = await response.json();
-    if (data.version !== version || !data.file) throw new Error(`AMO returned an unexpected record for version ${version}.`);
+    if (data.version !== version || !data.file)
+      throw new Error(`AMO returned an unexpected record for version ${version}.`);
     return {
       status: data.is_disabled ? "disabled" : data.file.status,
       url: data.file.url,
@@ -55,7 +57,8 @@ function createClient({key, secret, fetch = globalThis.fetch, api = API, addonId
     const expected = /^sha256:([0-9a-f]{64})$/.exec(info.hash ?? "");
     if (!expected) throw new Error(`AMO gave no SHA-256 hash for the signed file (${info.hash}).`);
     const actual = createHash("sha256").update(bytes).digest("hex");
-    if (actual !== expected[1]) throw new Error(`The signed file's SHA-256 ${actual} does not match AMO's ${expected[1]}.`);
+    if (actual !== expected[1])
+      throw new Error(`The signed file's SHA-256 ${actual} does not match AMO's ${expected[1]}.`);
     writeFileSync(out, bytes);
   }
 
@@ -90,10 +93,12 @@ async function collect(client, version, out, {waitMs = 0, intervalMs = POLL_INTE
 
 async function main(argv) {
   const [command, version, out, ...rest] = argv;
-  if (command !== "collect" || !version || !out) throw new Error("Usage: amo.js collect X.Y.Z OUT.xpi [--wait SECONDS]");
+  if (command !== "collect" || !version || !out)
+    throw new Error("Usage: amo.js collect X.Y.Z OUT.xpi [--wait SECONDS]");
   let waitMs = 0;
   if (rest.length) {
-    if (rest[0] !== "--wait" || !/^\d+$/.test(rest[1] ?? "") || rest.length !== 2) throw new Error("Expected --wait SECONDS.");
+    if (rest[0] !== "--wait" || !/^\d+$/.test(rest[1] ?? "") || rest.length !== 2)
+      throw new Error("Expected --wait SECONDS.");
     waitMs = Number(rest[1]) * 1000;
   }
   const client = createClient({key: process.env.WEB_EXT_API_KEY, secret: process.env.WEB_EXT_API_SECRET});

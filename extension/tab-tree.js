@@ -24,11 +24,13 @@ function descendantIds(tree, rootIds) {
 
 function pruneTree(tree, survives) {
   const parents = new Map(tree.map(tab => [tab.id, tab.parentId]));
-  return tree.filter(tab => survives(tab.id)).map(tab => {
-    let parentId = tab.parentId;
-    while (parentId && !survives(parentId)) parentId = parents.get(parentId);
-    return {...tab, parentId: parentId ?? null};
-  });
+  return tree
+    .filter(tab => survives(tab.id))
+    .map(tab => {
+      let parentId = tab.parentId;
+      while (parentId && !survives(parentId)) parentId = parents.get(parentId);
+      return {...tab, parentId: parentId ?? null};
+    });
 }
 
 function partitionTree(tree, tabIds, includeDescendants) {
@@ -41,8 +43,45 @@ function partitionTree(tree, tabIds, includeDescendants) {
 }
 
 function validateParent(byId, tabId, parentId) {
-  if (!(parentId === null || byId.has(parentId))) throw new Error("Parent tab not found in this window.");
-  for (let parent = parentId; parent; parent = byId.get(parent)?.parentId) {
-    if (parent === tabId) throw new Error("A tab cannot be placed under its own branch.");
+  // Codes match errors.js; this module stays free of other scripts' globals (ADR 0003).
+  if (!(parentId === null || byId.has(parentId))) {
+    throw Object.assign(new Error("Parent tab not found in this window."), {code: "parentNotFound", params: []});
   }
+  for (let parent = parentId; parent; parent = byId.get(parent)?.parentId) {
+    if (parent === tabId) {
+      throw Object.assign(new Error("A tab cannot be placed under its own branch."), {code: "ownBranch", params: []});
+    }
+  }
+}
+
+// Index just past the tab and every tab of its branch, in the tree's (native) order.
+function branchEnd(tree, id) {
+  const below = descendantIds(tree, [id]);
+  let end = tree.findIndex(tab => tab.id === id);
+  tree.forEach((tab, index) => {
+    if (below.has(tab.id)) end = Math.max(end, index);
+  });
+  return end + 1;
+}
+
+// Single-tab moves ({id, index}, where index is the tab's index after the move) that turn the
+// `current` order of IDs into `desired`, which holds the same IDs. Picks the shorter of moving
+// tabs leftward from the start or rightward from the end.
+function nativeMoves(current, desired) {
+  const plan = rightward => {
+    const order = [...current];
+    const moves = [];
+    const indexes = [...desired.keys()];
+    for (const index of rightward ? indexes.reverse() : indexes) {
+      const id = desired[index];
+      if (order[index] === id) continue;
+      order.splice(order.indexOf(id), 1);
+      order.splice(index, 0, id);
+      moves.push({id, index});
+    }
+    return moves;
+  };
+  const left = plan(false);
+  const right = plan(true);
+  return right.length < left.length ? right : left;
 }

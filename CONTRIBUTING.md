@@ -26,8 +26,17 @@ Open **Context Tree** from Firefox's sidebar menu and verify:
 2. Open enough tabs to scroll. Right-click a tab → **Pin tab**, scroll down, and verify its shortcut stays pinned below the header. Right-click the shortcut → **Unpin tab**.
 3. Visit two pages in one tab, right-click it → **Duplicate tab**, and press **Back** in the copy to verify history is preserved.
 4. Click **+ New tab** after the last row and verify it opens and selects a new tab.
-5. Open the command palette (**Command+Shift+P** / **Ctrl+Shift+,**) and try **New tab**, **Duplicate tab**, **Pin tab**, **Unpin tab**, **Rename this context**, and **Select tabs in the sidebar** (both with a sidebar selection and with the active tab alone).
-6. In the palette, type `#` + query, press **→** on a tab, try **Move to…**, and step back with **Esc**. Type `@`, press **→** on another context, and rename it.
+5. Open the command palette (**Control+Shift+P** / **Ctrl+Shift+,**) and try **New tab**, **New tab below**, **Reload tab**, **Mute tab**, **Reopen closed tab**, **Duplicate tab**, **Pin tab**, **Unpin tab**, **Rename this context**, **Park context** (in a named and an unnamed window), and **Select tabs in the sidebar** (both with a sidebar selection and with the active tab alone).
+6. Right-click a tab → **Move tab to…**, type part of a context name, highlight the context with **Up** or **Down** if it is not highlighted already, press **Enter**, and confirm the tab moved. Reopen it, type a name that matches nothing, and confirm the only choice is **New context “…”** with that name. Type this context's own name instead, confirm **Move** is disabled when no other context matches, and close the dialog with **Esc**.
+7. In **Settings → General**, confirm **Search tabs** is **Not assigned**, click **Edit in Firefox**, and set a key for it. Press the key and confirm the palette opens on **Tabs**; close it, click the toolbar button, and confirm it opens on **Contexts**.
+8. In the palette, type `#` + query, press **→** on a tab, try **Move to…**, and step back with **Esc**. Type `@`, press **→** on another context, and rename it.
+9. Run **Toggle sidebar** from the palette with **Enter** and with the mouse, and confirm the sidebar hides and shows. Set a key for it in Firefox, open Firefox's bookmarks sidebar, press the key, and confirm Context Tree replaces it. Press the key again and confirm the sidebar hides.
+10. Run **Approve action** in a named window. Confirm **Write access** opens in its own window, the sidebar of the named window shows no new tab, and running the command again focuses the same window. Run **Action event log**, click **Review pending actions**, and confirm it focuses that window too.
+11. Press **Shift+F10** on a tab in a short window and confirm **End** scrolls the menu to **Reopen closed tab**. Close a tab, choose **Reopen closed tab**, and confirm it returns to its place in the tree. Right-click a parent → **Close branch**, choose **Reopen closed tab** until every tab is back, and confirm the branch is whole, in the same order in the sidebar and in Firefox's tab bar.
+12. Right-click a pinned tab → **Rename tab…**, save a short name, and confirm the row and the pinned shortcut show it and hovering shows the page title. Search the sidebar for a word of the page title, then choose **Use page title** in the dialog. Play a video in a tab, confirm its row shows a speaker, click it, and confirm Firefox's tab strip shows the tab muted.
+13. With the sidebar open, go to **Settings → General → Sidebar**, pick **Compact**, then **Comfortable**, and turn on **Show lines between tabs**. Confirm the sidebar panel changes after each click without reopening it. Restore **Default** and turn the lines off.
+14. Add a note to a tab and to a nested tab. Turn on **Settings → General → Sidebar → Always show notes** with the sidebar open and confirm both notes appear under their rows without note icons, and that the tab menu has no **Show note**. Run **Hide all notes** from the palette and confirm the notes and their icons return to hidden.
+15. Turn off **Settings → General → Parking → Ask before parking a context**. In a context window, type into a page that warns before closing (for example, a GitHub comment box), then click the sidebar's park button. Confirm Firefox asks before leaving the page, choose **Stay on page**, and confirm the window stays open, the sidebar says the tabs were saved but the window is still open, and the sidebar and palette keep working. Turn the setting back on with **Ask before parking** in the palette.
 
 > **Command palette rule:** When adding or changing any user-facing action in a menu, button, or other control, add or update an equivalent command in the command palette using the same underlying operation (see [`AGENTS.md`](AGENTS.md)).
 
@@ -44,18 +53,57 @@ Or run individual checks by name, e.g. `scripts/test.sh js python`:
 | Check | Command | Requirements |
 | --- | --- | --- |
 | `js` | `node --test tests/*.js` | Node.js 22+ |
+| `jslint` | `npx @biomejs/biome check --error-on-warnings` (pinned version) | Node.js (network on first run) |
 | `python` | `PYTHONPATH=bridge uv run python -m unittest discover -s tests` | `uv` |
 | `pylint` | `uv run ruff check`, `uv run ruff format --check`, `uv run mypy` | `uv` |
-| `lint` | `npx web-ext lint --source-dir extension` (pinned version) | Node.js (network on first run) |
+| `lint` | `npx web-ext lint --self-hosted --source-dir extension` (pinned version) | Node.js (network on first run) |
 
-GitHub Actions runs these checks on every push to `main` and every pull request (`.github/workflows/ci.yml`).
+### End-to-end checks in real Firefox
+
+`tests/e2e/` drives the unpacked extension in a headless Firefox (Developer Edition, Nightly, or release 140+; override with `FIREFOX_BIN`) with a fresh profile over WebDriver BiDi, and saves screenshots and console errors:
+
+```sh
+npm --prefix tests/e2e ci
+node tests/e2e/drive.mjs doctor
+scripts/test.sh e2e                                        # smoke scenario
+node tests/e2e/drive.mjs run path/to/scenario.mjs --out DIR
+```
+
+`e2e` is opt-in and not part of the default `scripts/test.sh` run. See `.claude/skills/verify-extension/SKILL.md` for writing scenarios.
+
+### Agent desktop
+
+`tests/desktop/` runs Firefox Developer Edition and the extension on a Linux desktop in a disposable container. Agents operate the whole window with real mouse and keyboard input, including the sidebar panel, toolbar popup, shortcuts, and Firefox's own menus, which the end-to-end harness cannot reach. It needs Docker (on macOS, `brew install colima docker` and `colima start`):
+
+```sh
+node tests/desktop/desktop.mjs             # list the commands
+node tests/desktop/desktop.mjs start --view   # also prints a local URL for watching
+scripts/test.sh desktop                    # check that the desktop itself works
+```
+
+It is for agent and exploratory testing, not CI. See `.claude/skills/explore-in-desktop/SKILL.md`. `policies.json` turns off updates of the extension; otherwise Firefox replaces the checkout's `0.0.0` with the published release about 30 seconds after it starts. Commands that read the screen fail if the installed files are not the ones the session started with. To update Firefox, change `FIREFOX_VERSION` in `tests/desktop/image/Dockerfile`; the next start rebuilds the image.
+
+GitHub Actions runs the default checks on every push to `main` and every pull request (`.github/workflows/ci.yml`).
 
 ### Architecture & testing notes
 
+- **JavaScript lint and format**: Biome checks the JavaScript in `extension/`, `scripts/` and `tests/`, using `biome.json`. When `jslint` fails, it prints the command that applies formatting and safe fixes. Extension scripts share globals across files, which Biome cannot see. When a script starts using a function or constant from another file, add the name to `globals` in the background or page override. If Biome reports a shared function as unused in the file that declares it, add that file to the last override. `tests/test_biome_config.js` fails when a listed global no longer exists.
 - **Python dependencies**: `uv run` installs the `dev` dependency group from `pyproject.toml` (`lz4`, `ruff`, `mypy`) into `.venv`. Runtime scripts keep their dependencies in PEP 723 headers so `uv run bridge/bridge.py` and `uv run bridge/sidebery.py` run in isolated environments. `bridge/bridge.py` must remain a single standard-library file because `install` copies it to `~/.context-tree`.
 - **JavaScript test harness**: Tests load the extension's plain scripts into a Node `vm` context without launching Firefox. `tests/helpers/firefox.js` provides the simulated WebExtensions browser (`createFirefox`) and loads background scripts in `manifest.json` order (`loadBackground`). Test behavior through the public entry points (`request()` for the internal API, `reviewRequest()` for the local socket, and captured browser events). Page scripts load via `loadScript` with only the globals they need.
 - **Fixtures**: Tests use synthetic Firefox session records. Keep real browser archives and converted files outside the repository.
+- **Keyboard shortcuts**: Firefox doesn't reserve extension shortcuts, so a page sees the keydown first. When a default is also a website's shortcut, a site that handles the key takes it from the extension, and one that doesn't loses it to the extension. Either way one side loses. Before choosing or changing one (`manifest.json` commands or in-page keys), check it on each OS against Firefox, the OS, and popular web apps such as GitHub, Google Docs, Gmail, Slack, Notion, Figma, Jira and VS Code for the Web, using their shortcut docs. The shortcut gotcha in `.claude/skills/verify-extension/SKILL.md` has the list. `tests/test_shortcuts.js` records the clashes found so far.
 - **Terminology & internal docs**: See [`GLOSSARY.md`](GLOSSARY.md) and [`contribute/`](contribute/) (`adr/`, `architecture/`, `decisions/`, `security/`).
+
+## Translations
+
+The extension ships English (`en`, the default) and Polish (`pl`). Firefox picks the language from its own UI language and falls back to English. Messages live in `extension/_locales/<lang>/messages.json` and are edited by hand. The decisions are in [`contribute/decisions/i18n.md`](contribute/decisions/i18n.md).
+
+- Pages load `i18n.js` before their other scripts. In HTML, `data-i18n` sets an element's text, and `data-i18n-title`, `data-i18n-aria-label`, and `data-i18n-placeholder` set those attributes. In scripts, `t("key", subs)` returns a message.
+- Counts use `tp("key", count, subs)`. Each plural message has one key per plural category of the language, such as `key_one` and `key_other` in English or `key_one`, `key_few`, `key_many`, and `key_other` in Polish. The formatted count is `$1`.
+- Dates, times, numbers, and tab ages use `Intl` with the browser's UI language.
+- Background errors keep their English text for the CLI and the local socket. Replies to the extension's own pages also carry a stable `code` and `params`, defined in `extension/errors.js`, and the pages show the matching `error_<code>` message.
+
+To add a language, copy `extension/_locales/en` to `extension/_locales/<lang>`, translate each `message`, and give every plural message the categories that `new Intl.PluralRules("<lang>").resolvedOptions().pluralCategories` lists. Keep the placeholders. `tests/test_i18n.js` checks that every locale has the same messages and placeholders, that pages use only existing messages, and that page markup has no untranslated text.
 
 ## Documentation site
 
@@ -64,8 +112,12 @@ User documentation lives in `docs/src/content/docs/` and is built with [Astro St
 ```sh
 npm --prefix docs install
 npm --prefix docs run dev     # local dev server
-npm --prefix docs run build   # production static build -> docs/dist/
+npm --prefix docs run build   # production static build -> docs/dist/, then checks its Markdown output
 ```
+
+The build also publishes every page as Markdown, at the page's URL with `.md` in place of the trailing slash (`/guides/command-palette.md`, and `/index.md` for the landing page). `/llms.txt` lists them in sidebar order, and `/llms-full.txt` contains them all. New pages are included automatically; drafts are not.
+
+A page that uses a component or JSX expression without a Markdown conversion fails the build. Add the component to `COMPONENTS` in `docs/src/markdown/convert.js`, with a case in `docs/tests/convert.test.js`.
 
 ## Releases
 

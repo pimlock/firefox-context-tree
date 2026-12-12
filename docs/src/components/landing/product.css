@@ -1,0 +1,43 @@
+/* The landing page's stand-in sidebar and palette. Everything is scoped to .ct. */
+.ct{--p-bg:#f7f6f2;--p-fg:#17241e;--p-line:rgba(23,36,30,.13);--p-surface:#efede6;--p-hover:rgba(23,36,30,.06);--p-on:rgba(31,122,89,.14);--p-brand:#1f7a59;--p-muted:#53665c;font:13px/1.35 system-ui,sans-serif;letter-spacing:0;text-align:left;color:var(--p-fg);background:var(--p-bg);border:1px solid var(--p-line);border-radius:10px;overflow:hidden;box-sizing:border-box}
+.ct.dark{--p-bg:#121715;--p-fg:#e8f0eb;--p-line:rgba(162,204,182,.18);--p-surface:#171e1b;--p-hover:rgba(162,204,182,.09);--p-on:rgba(78,194,151,.18);--p-brand:#4ec297;--p-muted:#9bb0a5}
+.ct *{box-sizing:border-box}
+.ct button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;border-radius:6px}
+.ct button:focus-visible,.ct input:focus-visible{outline:2px solid var(--p-brand);outline-offset:-2px}
+.ct svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;display:block}
+.ct-head{padding:10px;background:var(--p-surface);border-bottom:1px solid var(--p-line);display:grid;gap:8px}
+.ct-name{display:flex;align-items:center;gap:4px;font-weight:650;font-size:15px}
+.ct-name span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ct .ct-ico{width:30px;height:30px;display:grid;place-items:center;color:var(--p-muted)}
+.ct .ct-ico:hover{background:var(--p-hover);color:var(--p-fg)}
+.ct-search{display:flex;align-items:center;gap:7px;border:1px solid var(--p-line);border-radius:7px;background:var(--p-bg);padding:0 8px;height:30px;color:var(--p-muted)}
+.ct input{flex:1;min-width:0;border:0;background:none;color:var(--p-fg);font:inherit;height:100%;outline-offset:0}
+.ct input::placeholder{color:var(--p-muted);opacity:1}
+.ct kbd{font:11px ui-monospace,monospace;border:1px solid var(--p-line);border-radius:4px;padding:0 5px;color:var(--p-muted)}
+.ct ul{list-style:none;margin:0;padding:0}
+.ct-tree{padding:6px!important}
+.ct-tree ul{margin-left:13px;padding-left:5px;border-left:1px solid var(--p-line)}
+.ct-row{display:flex;align-items:center;gap:7px;min-height:30px;padding:0 8px 0 2px;border-radius:6px;cursor:default}
+.ct-row:hover{background:var(--p-hover)}
+.ct-row.on{background:var(--p-on)}
+.ct-row b{flex:1;min-width:0;font-weight:450;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ct-row small{color:var(--p-muted);font-size:11px;white-space:nowrap}
+.ct .ct-fold{width:20px;height:24px;display:grid;place-items:center;color:var(--p-muted);flex:none}
+.ct-fold svg{width:12px;height:12px;transition:transform .15s}
+.ct-fold[aria-expanded=true] svg{transform:rotate(90deg)}
+.ct-gap{width:20px;flex:none}
+.ct-fav{width:16px;height:16px;border-radius:4px;flex:none;display:grid;place-items:center;color:#fff;font:700 10px/1 system-ui,sans-serif}
+.ct-note{margin:0 8px 5px 45px;color:var(--p-muted);font-size:12px}
+.ct-new{padding:4px 12px 12px;color:var(--p-muted)}
+.ct-pal .ct-search{height:46px;border:0;border-bottom:1px solid var(--p-line);border-radius:0;padding:0 14px;font-size:15px}
+.ct-modes{display:flex;gap:2px;padding:7px 8px;border-bottom:1px solid var(--p-line)}
+.ct .ct-modes button{padding:5px 10px;color:var(--p-muted)}
+.ct .ct-modes button[aria-pressed=true]{background:var(--p-on);color:var(--p-fg);font-weight:600}
+.ct-list{padding:6px!important;height:262px;overflow:auto}
+.ct-list .ct-row{padding-left:8px;min-height:36px}
+.ct-list .ct-row small{max-width:42%;overflow:hidden;text-overflow:ellipsis}
+.ct-dot{width:8px;height:8px;border-radius:50%;margin:4px;background:var(--p-brand);flex:none}
+.ct-dot.saved{background:none;border:1.5px solid var(--p-muted)}
+.ct-empty{padding:22px;color:var(--p-muted);text-align:center}
+@media(prefers-reduced-motion:reduce){.ct-fold svg{transition:none}
+}

@@ -1,34 +1,38 @@
 ---
 title: Context Tree
-description: Tree-style tabs and named windows for Firefox.
+description: Tree-style tabs, named windows you can park and reopen, and a keyboard-first command palette for Firefox. Bring an AI agent, with your approval.
 template: splash
-hero:
-  tagline: Tree-style tabs and named windows for Firefox—with a unified command palette and an optional local CLI bridge.
-  image:
-    file: ../../assets/logo.svg
-  actions:
-    - text: Get started
-      link: ./getting-started/installation/
-      icon: right-arrow
-    - text: View on GitHub
-      link: https://github.com/pimlock/firefox-context-tree
-      icon: external
-      variant: minimal
 ---
 
-import { Card, CardGrid } from '@astrojs/starlight/components';
+import Closing from '../../components/landing/Closing.astro';
+import Descent from '../../components/landing/Descent.astro';
 
-<CardGrid stagger>
-  <Card title="Sidebar & named contexts" icon="list-format">
-    Organize tabs into collapsible trees, name your windows, and park or reopen entire contexts on demand.
-  </Card>
-  <Card title="Unified command palette" icon="magnifier">
-    Search open tabs, saved contexts, recently closed tabs, bookmarks, and actions from one keyboard-first overlay.
-  </Card>
-  <Card title="Local CLI & Alfred" icon="laptop">
-    Pair macOS clients with explicit read-only access, or search approved contexts directly from Alfred.
-  </Card>
-  <Card title="Explicitly approved actions" icon="approve-check">
-    Propose exact batches of tab moves, closures, notes, or reparenting and approve them inside Firefox.
-  </Card>
-</CardGrid>
+<Descent />
+
+<Closing>
+
+## Keep what's current. The rest can wait.
+
+### One window per task
+
+Group tabs into named contexts. Keep today's work open and park the rest. A parked context waits with its tree, notes and pins until you need it again.
+
+### Hands off your websites
+
+Context Tree never asks to read or change the pages you visit. Even when an agent or script connects from outside, it sees only titles and cleaned-up URLs from the contexts you approve.
+
+### Driven from the keyboard
+
+One shortcut opens the palette. Search tabs, switch contexts, park a window or run any command without reaching for the mouse. On a Mac it's <kbd>⌃</kbd><kbd>⇧</kbd><kbd>P</kbd>.
+
+<p class="ct-go">Name your first window in two minutes. [Install for Firefox](./getting-started/installation/)</p>
+
+- [Why I built it](./getting-started/why/)
+- [Work with AI agents](./integrations/agents/)
+- [Coming from Sidebery?](./integrations/sidebery-import/)
+- [FAQ](./help/faq/)
+- [GitHub](https://github.com/pimlock/firefox-context-tree)
+
+Free and open source (Apache 2.0). Firefox 140+. Agent bridge, CLI and Alfred on macOS. Thanks to Sidebery and Tree Style Tab for years of inspiration.
+
+</Closing>

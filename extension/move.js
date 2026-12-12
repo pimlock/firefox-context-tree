@@ -9,33 +9,50 @@ async function applyTreeLinks(tree) {
 async function moveNativeTab(tab, windowId, index) {
   const result = await browser.tabs.move(tab.tabId, {windowId, index});
   const moved = Array.isArray(result) ? result[0] : result;
-  invariant(moved?.id === tab.tabId && moved.windowId === windowId, `Firefox could not move "${tab.title}".`);
+  invariant(moved?.id === tab.tabId && moved.windowId === windowId, "moveFailed", tab.title);
 }
 
-async function moveTabs({windowId, contextId, tabIds, includeDescendants = false}, follow = false) {
-  invariant(Array.isArray(tabIds) && tabIds.length && tabIds.every(id => typeof id === "string"),
-    "Select at least one tab to move.");
+// A new, unfocused window bound to a context that is not saved yet. Its blank tab is removed once
+// the moved tabs arrive.
+async function openNewContextWindow(context) {
+  const created = await browser.windows.create({url: "about:blank", focused: false});
+  try {
+    const [blank] = await browser.tabs.query({windowId: created.id});
+    await browser.sessions.setWindowValue(created.id, WINDOW_KEY, context.id);
+    return {targetId: created.id, blankId: blank.id};
+  } catch (error) {
+    await browser.windows.remove(created.id).catch(() => {});
+    throw error;
+  }
+}
+
+async function moveTabs({windowId, contextId, newContextName, tabIds, includeDescendants = false}, follow = false) {
+  invariant(Array.isArray(tabIds) && tabIds.length && tabIds.every(id => typeof id === "string"), "moveSelection");
+  const creating = newContextName !== undefined;
+  invariant(creating !== (contextId !== undefined), "moveDestination");
   const items = await contexts();
   const windows = await openWindows();
   const sourceWindow = windows.find(win => win.id === windowId);
-  invariant(sourceWindow, "Source window not found.");
-  const destination = contextById(items, contextId);
-  invariant(sourceWindow.contextId !== destination.id, "Choose another context.");
+  invariant(sourceWindow, "sourceWindowNotFound");
+  const destination = creating ? {...namedContext(items, {}, newContextName), tabs: []} : contextById(items, contextId);
+  invariant(sourceWindow.contextId !== destination.id, "moveSameContext");
   const source = sourceWindow.contextId ? contextById(items, sourceWindow.contextId) : null;
   const tree = await windowTree(windowId);
-  invariant(tabIds.every(id => tree.some(tab => tab.id === id)), "One of the selected tabs is no longer here.");
+  invariant(
+    tabIds.every(id => tree.some(tab => tab.id === id)),
+    "moveTabMissing",
+  );
   const {transferred, remaining} = partitionTree(tree, tabIds, includeDescendants === true);
-  ensureReopenable(transferred);
 
-  const liveDestination = windows.find(win => win.contextId === destination.id);
+  const liveDestination = !creating && windows.find(win => win.contextId === destination.id);
   const destinationTabs = liveDestination ? await windowTree(liveDestination.id) : destination.tabs;
-  if (!liveDestination) ensureReopenable(destinationTabs);
   const destinationIds = new Set(destinationTabs.map(tab => tab.id));
-  invariant(!transferred.some(tab => destinationIds.has(tab.id)),
-    "The destination already has one of these tabs. Save both windows before trying again.");
+  invariant(!transferred.some(tab => destinationIds.has(tab.id)), "moveDuplicateTab");
 
-  const targetId = await openContext(destination, windows, false);
-  const destinationTree = await windowTree(targetId);
+  const {targetId, blankId} = creating
+    ? await openNewContextWindow(destination)
+    : {targetId: await openContext(destination, windows, false)};
+  const destinationTree = creating ? [] : await windowTree(targetId);
   let pinned = destinationTree.filter(tab => tab.pinned).length;
   let placeholder;
   try {
@@ -47,9 +64,12 @@ async function moveTabs({windowId, contextId, tabIds, includeDescendants = false
     await applyTreeLinks(transferred);
     const originalParents = new Map(tree.map(tab => [tab.id, tab.parentId]));
     await applyTreeLinks(remaining.filter(tab => tab.parentId !== originalParents.get(tab.id)));
-    const selected = follow ? transferred.find(tab => tab.active) ?? transferred.find(tab => tab.id === tabIds[0])
-      : destinationTree.find(tab => tab.active);
+    const selected =
+      follow || creating
+        ? (transferred.find(tab => tab.active) ?? transferred.find(tab => tab.id === tabIds[0]))
+        : destinationTree.find(tab => tab.active);
     if (selected) await browser.tabs.update(selected.tabId, {active: true});
+    if (creating) await browser.tabs.remove(blankId);
 
     const updated = await capture(destination, targetId, true);
     const next = {...items, [destination.id]: updated.snapshot};
@@ -71,8 +91,9 @@ async function moveTabs({windowId, contextId, tabIds, includeDescendants = false
       const selected = tree.find(tab => tab.active);
       if (selected) await browser.tabs.update(selected.tabId, {active: true});
       if (placeholder) await browser.tabs.remove(placeholder.id);
+      if (creating) await browser.windows.remove(targetId).catch(() => {});
     } catch {
-      throw new Error("Firefox could not finish or undo the move. Check both windows before closing them.");
+      throw contextTreeError("moveRollbackFailed");
     }
     throw error;
   }
@@ -80,7 +101,7 @@ async function moveTabs({windowId, contextId, tabIds, includeDescendants = false
     try {
       await browser.windows.update(targetId, {focused: true});
     } catch (error) {
-      throw new Error(`Tabs moved to ${destination.name}, but Firefox could not focus its window: ${error.message}`);
+      throw contextTreeError("moveFocusFailed", destination.name, error.message);
     }
   }
   return {moved: transferred.length, contextId: destination.id, windowId: targetId};

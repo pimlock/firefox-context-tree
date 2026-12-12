@@ -6,43 +6,152 @@
 
 const TAB_ACTIONS = [
   {
+    id: "new-tab-below",
+    icon: "plus",
+    menu: ({tab}, ops) => ({
+      label: t("menuNewTabBelow"),
+      enabled: true,
+      run: () => ops.newTabBelow(tab),
+    }),
+    item: ({source, tab}, ops) =>
+      source === "tab" || source === "unloaded"
+        ? {
+            label: t("menuNewTabBelow"),
+            detail: t("paletteNewTabBelowDetail"),
+            run: () => ops.newTabBelow(tab),
+          }
+        : null,
+    command: ({byTarget}, ops) => ({
+      id: "new-tab-below",
+      label: t("menuNewTabBelow"),
+      detail: byTarget(
+        t("commandNewTabBelowCurrentDetail"),
+        t("commandNewTabBelowSelectedOneDetail"),
+        t("commandNewTabBelowSelectedDetail"),
+      ),
+      usesTabs: false,
+      run: () => ops.newTabBelowSelection(),
+    }),
+  },
+  {
+    id: "reload",
+    icon: "reload",
+    menu: ({tabs, multiple}, ops) => ({
+      label: multiple ? t("menuReloadSelected") : t("menuReloadTab"),
+      enabled: true,
+      run: () => ops.reload(tabs),
+    }),
+    item: ({source, tab}, ops) =>
+      source === "tab" || source === "unloaded"
+        ? {
+            label: t("menuReloadTab"),
+            detail: t("commandReloadDetail"),
+            run: () => ops.reload([tab]),
+          }
+        : null,
+    command: ({byTarget}, ops) => ({
+      id: "reload-tab",
+      label: byTarget(t("menuReloadTab"), t("menuReloadTab"), t("menuReloadSelected")),
+      detail: t("commandReloadDetail"),
+      usesTabs: true,
+      run: () => ops.reloadSelection(),
+    }),
+  },
+  {
+    id: "mute",
+    icon: "mute",
+    // Like in Firefox, the clicked tab decides what happens to a selection with mixed states.
+    menu: ({tab, tabs, multiple}, ops) => ({
+      label: tab.muted
+        ? multiple
+          ? t("menuUnmuteSelected")
+          : t("menuUnmuteTab")
+        : multiple
+          ? t("menuMuteSelected")
+          : t("menuMuteTab"),
+      enabled: true,
+      run: () => ops.mute(tabs, !tab.muted),
+    }),
+    item: ({source, tab}, ops) =>
+      source === "tab" || source === "unloaded"
+        ? {
+            label: tab.muted ? t("menuUnmuteTab") : t("menuMuteTab"),
+            detail: tab.muted ? t("commandUnmuteDetail") : t("commandMuteDetail"),
+            run: () => ops.mute([tab], !tab.muted),
+          }
+        : null,
+    command: ({byTarget}, ops) => [
+      {
+        id: "mute-tab",
+        label: byTarget(t("menuMuteTab"), t("menuMuteTab"), t("menuMuteSelected")),
+        detail: t("commandMuteDetail"),
+        usesTabs: true,
+        run: () => ops.muteSelection(true),
+      },
+      {
+        id: "unmute-tab",
+        label: byTarget(t("menuUnmuteTab"), t("menuUnmuteTab"), t("menuUnmuteSelected")),
+        detail: t("commandUnmuteDetail"),
+        usesTabs: true,
+        run: () => ops.muteSelection(false),
+      },
+    ],
+  },
+  {
     id: "move",
     icon: "move",
-    menu: ({tabs, multiple, hasMoveTargets}, ops) => ({
-      label: multiple ? "Move selected tabs to…" : "Move tab to…",
-      enabled: hasMoveTargets,
+    menu: ({tabs, multiple}, ops) => ({
+      label: multiple ? t("menuMoveSelected") : t("menuMoveTab"),
+      enabled: true,
       run: () => ops.move(tabs, false),
     }),
-    item: ({source, tab}, ops) => (source === "tab" || source === "unloaded") ? ({
-      label: "Move to…",
-      detail: "Choose a destination context.",
-      run: () => ops.move([tab]),
-    }) : null,
-    command: ({target}, ops) => ({
+    item: ({source, tab}, ops) =>
+      source === "tab" || source === "unloaded"
+        ? {
+            label: t("sidebarMoveTo"),
+            detail: t("commandMoveDetail"),
+            run: () => ops.move([tab]),
+          }
+        : null,
+    command: ({byTarget}, ops) => ({
       id: "move",
-      label: `Move ${target} to…`,
-      detail: "Choose a destination context.",
+      label: byTarget(t("commandMoveCurrent"), t("commandMoveSelectedOne"), t("commandMoveSelected")),
+      detail: t("commandMoveDetail"),
       usesTabs: true,
       run: () => ops.moveSelection(),
     }),
   },
   {
+    id: "move-branch",
+    menu: ({tab, multiple, isBranch}, ops) =>
+      !multiple && isBranch
+        ? {
+            label: t("menuMoveBranch"),
+            enabled: true,
+            run: () => ops.move([tab], true),
+          }
+        : null,
+  },
+  {
     id: "copy-url",
     icon: "copy",
     menu: ({tabs, multiple}, ops) => ({
-      label: multiple ? "Copy URLs" : "Copy URL",
+      label: multiple ? t("menuCopyUrls") : t("menuCopyUrl"),
       enabled: tabs.some(item => item.url),
       run: () => ops.copy(tabs, false),
     }),
-    item: ({tab, title, url}, ops) => url ? ({
-      label: "Copy URL",
-      detail: url,
-      run: () => ops.copy(tab ? [tab] : [{title, url}], false),
-    }) : null,
-    command: ({target, selectionCount}, ops) => ({
+    item: ({tab, title, url}, ops) =>
+      url
+        ? {
+            label: t("menuCopyUrl"),
+            detail: url,
+            run: () => ops.copy(tab ? [tab] : [{title, url}], false),
+          }
+        : null,
+    command: ({byTarget}, ops) => ({
       id: "copy-url",
-      label: `Copy ${target} ${selectionCount > 1 ? "URLs" : "URL"}`,
-      detail: "Copy URLs in tree order.",
+      label: byTarget(t("commandCopyUrlCurrent"), t("commandCopyUrlSelectedOne"), t("commandCopyUrlSelected")),
+      detail: t("commandCopyUrlDetail"),
       usesTabs: true,
       run: () => ops.copySelection(false),
     }),
@@ -51,19 +160,23 @@ const TAB_ACTIONS = [
     id: "copy-markdown",
     icon: "copy",
     menu: ({tabs, multiple}, ops) => ({
-      label: multiple ? "Copy Markdown links" : "Copy Markdown link",
+      label: multiple ? t("menuCopyMarkdownLinks") : t("menuCopyMarkdownLink"),
       enabled: tabs.some(item => item.url),
       run: () => ops.copy(tabs, true),
     }),
-    item: ({source, tab, title, url}, ops) => (tab || url) ? ({
-      label: source === "bookmark" || source === "closed" ? "Copy link as Markdown" : "Copy as Markdown",
-      detail: url ?? "",
-      run: () => ops.copy(tab ? [tab] : [{title, url}], true),
-    }) : null,
-    command: ({target}, ops) => ({
+    item: ({source, tab, title, url}, ops) =>
+      tab || url
+        ? {
+            label:
+              source === "bookmark" || source === "closed" ? t("paletteCopyLinkMarkdown") : t("paletteCopyMarkdown"),
+            detail: url ?? "",
+            run: () => ops.copy(tab ? [tab] : [{title, url}], true),
+          }
+        : null,
+    command: ({byTarget}, ops) => ({
       id: "copy-markdown",
-      label: `Copy ${target} as Markdown`,
-      detail: "Copy links in tree order.",
+      label: byTarget(t("commandCopyCurrent"), t("commandCopySelectedOne"), t("commandCopySelected")),
+      detail: t("commandCopyDetail"),
       usesTabs: true,
       run: () => ops.copySelection(true),
     }),
@@ -72,48 +185,108 @@ const TAB_ACTIONS = [
     id: "note",
     icon: "note",
     menu: ({tab}, ops) => ({
-      label: tab.note ? "Edit note…" : "Add note…",
+      label: tab.note ? t("menuEditNote") : t("menuAddNote"),
       enabled: true,
       run: () => ops.note(tab),
     }),
-    item: ({tab}, ops) => tab ? ({
-      label: tab.note ? "Edit note" : "Add note",
-      detail: tab.note || "Write a note for this tab.",
-      run: () => ops.note(tab),
-    }) : null,
+    item: ({tab}, ops) =>
+      tab
+        ? {
+            label: tab.note ? t("paletteEditNote") : t("paletteAddNote"),
+            detail: tab.note || t("paletteAddNoteDetail"),
+            run: () => ops.note(tab),
+          }
+        : null,
     command: (_ctx, ops) => ({
       id: "note",
-      label: "Add note to the current tab",
-      detail: "Write or edit the active tab’s note.",
+      label: t("commandNote"),
+      detail: t("commandNoteDetail"),
       usesTabs: false,
       run: () => ops.noteActive(),
+    }),
+  },
+  {
+    id: "rename",
+    icon: "pen",
+    menu: ({tab, multiple}, ops) =>
+      multiple
+        ? null
+        : {
+            label: t("menuRenameTab"),
+            enabled: true,
+            run: () => ops.rename(tab),
+          },
+    item: ({tab}, ops) =>
+      tab
+        ? {
+            label: t("menuRenameTab"),
+            detail: tab.label && tab.pageTitle ? t("tabNamePageTitle", tab.pageTitle) : t("paletteRenameTabDetail"),
+            run: () => ops.rename(tab),
+          }
+        : null,
+    // A name belongs to one tab, so there is no command for several selected tabs.
+    command: ({byTarget, multiple}, ops) =>
+      multiple
+        ? null
+        : {
+            id: "rename-tab",
+            label: byTarget(t("commandRenameTabCurrent"), t("commandRenameTabSelectedOne")),
+            detail: t("paletteRenameTabDetail"),
+            usesTabs: true,
+            run: () => ops.renameSelection(),
+          },
+  },
+  {
+    id: "toggle-note",
+    menu: ({tab, multiple, noteShown, alwaysShowNotes}, ops) =>
+      tab.note && !multiple && !alwaysShowNotes
+        ? {
+            label: noteShown ? t("hideNote") : t("showNote"),
+            enabled: true,
+            run: () => ops.toggleNote(tab),
+          }
+        : null,
+  },
+  {
+    id: "select",
+    menu: ({tab, selected}, ops) => ({
+      label: selected ? t("menuDeselectTab") : t("menuSelectTab"),
+      enabled: true,
+      run: () => ops.toggleSelected(tab),
     }),
   },
   {
     id: "pin",
     icon: "pin",
     menu: ({tab}, ops) => ({
-      label: tab.pinned ? "Unpin tab" : "Pin tab",
+      label: tab.pinned ? t("menuUnpinTab") : t("menuPinTab"),
       enabled: true,
       run: () => ops.pin(tab, !tab.pinned),
     }),
-    item: ({source, tab}, ops) => (source === "tab" || source === "unloaded") ? ({
-      label: tab.pinned ? "Unpin tab" : "Pin tab",
-      detail: "Pinned tabs stay above the tree in the sidebar.",
-      run: () => ops.pin(tab, !tab.pinned),
-    }) : null,
-    command: ({target, tabTargets}, ops) => [
+    item: ({source, tab}, ops) =>
+      source === "tab" || source === "unloaded"
+        ? {
+            label: tab.pinned ? t("menuUnpinTab") : t("menuPinTab"),
+            detail: t("palettePinDetail"),
+            run: () => ops.pin(tab, !tab.pinned),
+          }
+        : null,
+    command: ({byTarget}, ops) => [
       {
         id: "pin-tab",
-        label: `Pin ${tabTargets}`,
-        detail: `Pin the ${target} in Firefox.`,
+        label: byTarget(t("menuPinTab"), t("menuPinTab"), t("commandPinSelected")),
+        detail: byTarget(t("commandPinCurrentDetail"), t("commandPinSelectedOneDetail"), t("commandPinSelectedDetail")),
         usesTabs: true,
         run: () => ops.pinSelection(true),
       },
       {
         id: "unpin-tab",
-        label: `Unpin ${tabTargets}`,
-        detail: `Unpin the ${target} in Firefox.`,
+        label: byTarget(t("menuUnpinTab"), t("menuUnpinTab"), t("commandUnpinSelected")),
+        detail: byTarget(
+          t("commandUnpinCurrentDetail"),
+          t("commandUnpinSelectedOneDetail"),
+          t("commandUnpinSelectedDetail"),
+        ),
         usesTabs: true,
         run: () => ops.pinSelection(false),
       },
@@ -123,19 +296,26 @@ const TAB_ACTIONS = [
     id: "duplicate",
     icon: "duplicate",
     menu: ({tabs, multiple}, ops) => ({
-      label: multiple ? "Duplicate selected tabs" : "Duplicate tab",
+      label: multiple ? t("menuDuplicateSelected") : t("menuDuplicateTab"),
       enabled: true,
       run: () => ops.duplicate(tabs),
     }),
-    item: ({source, tab}, ops) => (source === "tab" || source === "unloaded") ? ({
-      label: "Duplicate tab",
-      detail: "Keep its history, label, and note.",
-      run: () => ops.duplicate([tab]),
-    }) : null,
-    command: ({target, tabTargets}, ops) => ({
+    item: ({source, tab}, ops) =>
+      source === "tab" || source === "unloaded"
+        ? {
+            label: t("menuDuplicateTab"),
+            detail: t("paletteDuplicateDetail"),
+            run: () => ops.duplicate([tab]),
+          }
+        : null,
+    command: ({byTarget}, ops) => ({
       id: "duplicate-tab",
-      label: `Duplicate ${tabTargets}`,
-      detail: `Make a copy of the ${target}.`,
+      label: byTarget(t("menuDuplicateTab"), t("menuDuplicateTab"), t("menuDuplicateSelected")),
+      detail: byTarget(
+        t("commandDuplicateCurrentDetail"),
+        t("commandDuplicateSelectedOneDetail"),
+        t("commandDuplicateSelectedDetail"),
+      ),
       usesTabs: true,
       run: () => ops.duplicateSelection(),
     }),
@@ -144,70 +324,132 @@ const TAB_ACTIONS = [
     id: "unload",
     icon: "unloaded",
     menu: ({tabs, multiple}, ops) => ({
-      label: multiple ? "Unload selected tabs" : "Unload tab",
+      label: multiple ? t("menuUnloadSelected") : t("menuUnloadTab"),
       enabled: tabs.some(item => !item.active && !item.discarded),
       run: () => ops.unload(tabs),
     }),
-    item: ({source, tab}, ops) => (source === "tab" || source === "unloaded") && !tab.active && !tab.discarded ? ({
-      label: "Unload tab",
-      detail: "Free its memory and keep it in its branch.",
-      run: () => ops.unload([tab]),
-    }) : null,
+    item: ({source, tab}, ops) =>
+      (source === "tab" || source === "unloaded") && !tab.active && !tab.discarded
+        ? {
+            label: t("menuUnloadTab"),
+            detail: t("paletteUnloadDetail"),
+            run: () => ops.unload([tab]),
+          }
+        : null,
   },
   {
     id: "close-branch",
     icon: "close",
-    menu: ({tab, isBranch}, ops) => isBranch ? ({
-      label: "Close branch",
-      enabled: true,
-      run: () => ops.closeBranch(tab),
-    }) : null,
-    item: ({source, tab, childCount}, ops) => (source === "tab" || source === "unloaded") && childCount > 0 ? ({
-      label: "Close branch",
-      detail: `Close this tab and its ${childCount === 1 ? "child" : `${childCount} children`}, including their descendants.`,
-      danger: true,
-      run: () => ops.closeBranch(tab),
-    }) : null,
+    menu: ({tab, isBranch}, ops) =>
+      isBranch
+        ? {
+            label: t("menuCloseBranch"),
+            enabled: true,
+            run: () => ops.closeBranch(tab),
+          }
+        : null,
+    item: ({source, tab, childCount}, ops) =>
+      (source === "tab" || source === "unloaded") && childCount > 0
+        ? {
+            label: t("menuCloseBranch"),
+            detail: tp("paletteCloseBranchDetail", childCount),
+            danger: true,
+            run: () => ops.closeBranch(tab),
+          }
+        : null,
   },
   {
     id: "close",
     icon: "close",
-    menu: ({tabs, tab, multiple, isBranch}, ops) => (multiple || !tab.folded || !isBranch) ? ({
-      label: multiple ? "Close selected tabs" : "Close tab",
-      enabled: true,
-      run: () => ops.close(tabs),
-    }) : null,
+    menu: ({tabs, tab, multiple, isBranch}, ops) =>
+      multiple || !tab.folded || !isBranch
+        ? {
+            label: multiple ? t("menuCloseSelected") : t("menuCloseTab"),
+            enabled: true,
+            run: () => ops.close(tabs),
+          }
+        : null,
     item: ({source, tab, childCount, closeKey}, ops) => {
       if (!tab) return null;
       if (source === "saved") {
         return {
-          label: "Remove from saved context",
-          detail: "Its children move up to the nearest ancestor. You cannot undo this.",
+          label: t("paletteRemoveSavedTab"),
+          detail: t("paletteRemoveSavedTabDetail"),
           shortcut: closeKey,
           danger: true,
           run: () => ops.close(tab),
         };
       }
       return {
-        label: "Close tab",
-        detail: childCount ? "Its children move up to its parent." : "Close this tab.",
+        label: t("menuCloseTab"),
+        detail: childCount ? t("paletteCloseTabChildrenDetail") : t("paletteCloseTabDetail"),
         shortcut: closeKey,
         run: () => ops.close(tab),
       };
     },
-    command: ({target}, ops) => ({
+    command: ({byTarget}, ops) => ({
       id: "close",
-      label: `Close ${target}`,
-      detail: "Also close descendants of collapsed tabs.",
+      label: byTarget(t("commandCloseCurrent"), t("commandCloseSelectedOne"), t("commandCloseSelected")),
+      detail: t("commandCloseDetail"),
       usesTabs: true,
       run: () => ops.closeSelection(),
     }),
   },
+  {
+    id: "reopen-closed-tab",
+    icon: "undo",
+    menu: (_ctx, ops) => ({
+      label: t("menuReopenClosedTab"),
+      enabled: true,
+      run: () => ops.reopenClosedTab(),
+    }),
+    command: (_ctx, ops) => ({
+      id: "reopen-closed-tab",
+      label: t("menuReopenClosedTab"),
+      detail: t("commandReopenClosedTabDetail"),
+      usesTabs: false,
+      run: () => ops.reopenClosedTab(),
+    }),
+  },
 ];
 
-const SIDEBAR_MENU_ORDER = ["close", "close-branch", "duplicate", "pin", "note", "unload", "copy-url", "copy-markdown", "move"];
-const PALETTE_ITEM_ORDER = ["move", "copy-url", "copy-markdown", "note", "pin", "duplicate", "unload", "close-branch", "close"];
-const PALETTE_COMMAND_ORDER = ["duplicate", "pin", "move", "copy-url", "copy-markdown", "close", "note"];
+// Follows the order of Firefox's own tab menu. The sidebar draws a separator between sections.
+const SIDEBAR_MENU_SECTIONS = [
+  ["new-tab-below"],
+  ["reload", "mute", "pin", "unload", "duplicate"],
+  ["rename", "note", "toggle-note"],
+  ["move", "move-branch", "copy-url", "copy-markdown", "select"],
+  ["close", "close-branch", "reopen-closed-tab"],
+];
+const PALETTE_ITEM_ORDER = [
+  "move",
+  "copy-url",
+  "copy-markdown",
+  "note",
+  "rename",
+  "pin",
+  "mute",
+  "reload",
+  "duplicate",
+  "new-tab-below",
+  "unload",
+  "close-branch",
+  "close",
+];
+const PALETTE_COMMAND_ORDER = [
+  "duplicate",
+  "pin",
+  "move",
+  "copy-url",
+  "copy-markdown",
+  "close",
+  "note",
+  "rename",
+  "new-tab-below",
+  "reload",
+  "mute",
+  "reopen-closed-tab",
+];
 
 function orderedTabActions(order) {
   const byId = new Map(TAB_ACTIONS.map(entry => [entry.id, entry]));
@@ -226,13 +468,12 @@ function orderedTabActions(order) {
   return list;
 }
 
-function sidebarTabMenuActions(context, ops) {
-  const out = [];
-  for (const entry of orderedTabActions(SIDEBAR_MENU_ORDER)) {
-    const item = entry.menu?.(context, ops);
-    if (item) out.push({id: entry.id, ...item});
-  }
-  return out;
+// Returns the sections that have at least one item for this tab, each as a list of items.
+function sidebarTabMenuSections(context, ops) {
+  const byId = new Map(TAB_ACTIONS.map(entry => [entry.id, entry]));
+  return SIDEBAR_MENU_SECTIONS.map(ids => ids.map(id => byId.get(id).menu(context, ops)).filter(Boolean)).filter(
+    items => items.length,
+  );
 }
 
 function paletteTabItemActions(context, ops) {

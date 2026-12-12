@@ -12,10 +12,18 @@ const digest = require("node:crypto").createHash("sha256").update(token).digest(
 
 function harness({live = [], sourceTabs, destinationTabs, initialTime = Date.now()} = {}) {
   const clock = createClock(initialTime);
-  const firefox = createFirefox({clock, live, contexts: {
-    source: {id: "source", name: "Hosting and previews", tabs: sourceTabs ?? [tab("parent", null, {note: "Keep me"}), tab("child", "parent")]},
-    destination: {id: "destination", name: "Documentation", tabs: destinationTabs ?? [tab("docs")]},
-  }});
+  const firefox = createFirefox({
+    clock,
+    live,
+    contexts: {
+      source: {
+        id: "source",
+        name: "Hosting and previews",
+        tabs: sourceTabs ?? [tab("parent", null, {note: "Keep me"}), tab("child", "parent")],
+      },
+      destination: {id: "destination", name: "Documentation", tabs: destinationTabs ?? [tab("docs")]},
+    },
+  });
   const {storage, windows, tabs, fault} = firefox;
   let remainingWrites = Infinity;
   fault.setTabValue = () => --remainingWrites < 0;
@@ -32,13 +40,30 @@ function harness({live = [], sourceTabs, destinationTabs, initialTime = Date.now
     assert.equal(reply.ok, true, reply.error);
     return reply.result.id;
   }
-  return {storage, windows, tabs, sandbox, request, settings, prepare,
-    writes: firefox.writes, fail: () => { fault.setTabValue = () => true; },
-    failAfter: count => { remainingWrites = count; },
-    failBinding: () => { fault.setWindowValue = () => true; },
+  return {
+    storage,
+    windows,
+    tabs,
+    sandbox,
+    request,
+    settings,
+    prepare,
+    writes: firefox.writes,
+    fail: () => {
+      fault.setTabValue = () => true;
+    },
+    failAfter: count => {
+      remainingWrites = count;
+    },
+    failBinding: () => {
+      fault.setWindowValue = () => true;
+    },
     execute: id => request("action.execute", {id, token}),
-    expire: () => { storage["actionAccess.v1"].expiresAt = clock.now() - 1; },
-    advance: clock.advance};
+    expire: () => {
+      storage["actionAccess.v1"].expiresAt = clock.now() - 1;
+    },
+    advance: clock.advance,
+  };
 }
 
 const moveAll = [{type: "move", source: "Hosting and previews", destination: "Documentation", all: true}];
@@ -51,8 +76,14 @@ test("a parked move needs explicit approval and preserves the entire tree and no
   assert.equal((await h.execute(id)).result.state, "succeeded");
   assert.equal(h.windows.size, 0);
   assert.deepEqual(h.storage["contexts.v1"].source.tabs, []);
-  assert.deepEqual(h.storage["contexts.v1"].destination.tabs.map(t => [t.id, t.parentId, t.note]),
-    [["docs", null, ""], ["parent", null, "Keep me"], ["child", "parent", ""]]);
+  assert.deepEqual(
+    h.storage["contexts.v1"].destination.tabs.map(t => [t.id, t.parentId, t.note]),
+    [
+      ["docs", null, ""],
+      ["parent", null, "Keep me"],
+      ["child", "parent", ""],
+    ],
+  );
   assert.equal((await h.execute(id)).result.state, "succeeded");
   assert.equal(h.storage["contexts.v1"].destination.tabs.length, 3);
   assert.deepEqual(Object.values(h.storage["actionAnalytics.v1"]), [{"tab.move": 1}]);
@@ -67,9 +98,16 @@ test("analytics counts concurrent successful commands by local day and drops old
     h.sandbox.message = message;
     return vm.runInContext("request(message)", h.sandbox);
   };
-  const replies = await Promise.all([send(edit), send(edit), send({v: 1, method: "context.list"}),
-    send({...edit, params: {...edit.params, tabId: "missing"}})]);
-  assert.deepEqual(replies.map(reply => reply.ok), [true, true, true, false]);
+  const replies = await Promise.all([
+    send(edit),
+    send(edit),
+    send({v: 1, method: "context.list"}),
+    send({...edit, params: {...edit.params, tabId: "missing"}}),
+  ]);
+  assert.deepEqual(
+    replies.map(reply => reply.ok),
+    [true, true, true, false],
+  );
   assert.deepEqual(h.storage[key], {"2026-10-03": {"tab.close": 2}, "2026-11-01": {"tab.note.set": 2}});
   h.advance(60000);
   assert.equal((await send(edit)).ok, true);
@@ -87,9 +125,15 @@ test("opening Search tabs and switching context count as local activity", async 
   assert.equal((await send("palette.command-used", {commandId: "search-tabs"})).ok, true);
   const {result: tabs} = await send("palette.tabs", {windowId, all: true, includeUnnamed: true});
   assert.equal(tabs.find(tab => tab.windowId === unnamed).contextName, "Unnamed window");
-  assert.equal(tabs.some(tab => tab.windowId === null), true);
+  assert.equal(
+    tabs.some(tab => tab.windowId === null),
+    true,
+  );
   const {result: legacyTabs} = await send("palette.tabs", {windowId, all: true});
-  assert.equal(legacyTabs.some(tab => tab.windowId === unnamed), false);
+  assert.equal(
+    legacyTabs.some(tab => tab.windowId === unnamed),
+    false,
+  );
   assert.equal((await send("context.open", {contextId: "source"})).ok, true);
   assert.deepEqual(Object.values(h.storage["actionAnalytics.v1"]), [{"search-tabs": 1, "context.open": 1}]);
 });
@@ -104,23 +148,35 @@ for (const live of [["source"], ["destination"], ["source", "destination"]]) {
     assert.equal(result.result.state, "succeeded", JSON.stringify(result));
     assert.deepEqual(h.storage["contexts.v1"].source.tabs, []);
     assert.equal(h.storage["contexts.v1"].destination.tabs.length, 3);
-    assert.equal([...h.windows.values()].some(w => w.contextId === "source"), false);
-    assert.equal([...h.windows.values()].some(w => w.contextId === "destination"), live.includes("destination"));
+    assert.equal(
+      [...h.windows.values()].some(w => w.contextId === "source"),
+      false,
+    );
+    assert.equal(
+      [...h.windows.values()].some(w => w.contextId === "destination"),
+      live.includes("destination"),
+    );
     if (live.includes("destination")) for (const id of originalNativeIds) assert.ok(h.tabs.has(id));
   });
 }
 
 for (const live of [["source"], ["source", "destination"]]) {
-  test(`moving a web tab leaves debugging tabs open with live contexts ${live.join(", ")}`, async () => {
-    const h = harness({live, sourceTabs: [
-      tab("debug", null, {url: "about:debugging#/runtime/this-firefox", active: true}),
-      tab("parent", "debug", {note: "Keep me"}),
-      tab("child", "parent"),
-    ]});
+  test(`moving a web tab leaves debugging tabs open and saved with live contexts ${live.join(", ")}`, async () => {
+    const h = harness({
+      live,
+      sourceTabs: [
+        tab("debug", null, {url: "about:debugging#/runtime/this-firefox", active: true}),
+        tab("parent", "debug", {note: "Keep me"}),
+        tab("child", "parent"),
+      ],
+    });
     const sourceWindow = [...h.windows.values()].find(win => win.contextId === "source");
     const debug = [...h.tabs.values()].find(tab => tab.metadata?.id === "debug");
     const parent = [...h.tabs.values()].find(tab => tab.metadata?.id === "parent");
-    const result = await vm.runInContext(`moveTabs({windowId: ${sourceWindow.id}, contextId: "destination", tabIds: ["parent"]})`, h.sandbox);
+    const result = await vm.runInContext(
+      `moveTabs({windowId: ${sourceWindow.id}, contextId: "destination", tabIds: ["parent"]})`,
+      h.sandbox,
+    );
     assert.equal(result.moved, 1);
     assert.equal(h.tabs.get(parent.id).windowId, result.windowId);
     assert.equal(h.tabs.get(parent.id).metadata.parentId, null);
@@ -129,49 +185,80 @@ for (const live of [["source"], ["source", "destination"]]) {
     assert.equal(h.tabs.get(debug.id).active, true);
     const child = [...h.tabs.values()].find(tab => tab.metadata?.id === "child");
     assert.equal(child.metadata.parentId, "debug");
-    assert.deepEqual(h.storage["contexts.v1"].source.tabs.map(tab => [tab.id, tab.parentId, tab.active]), [["child", null, true]]);
-    assert.deepEqual(h.storage["contexts.v1"].destination.tabs.map(tab => tab.id), ["docs", "parent"]);
+    assert.deepEqual(
+      h.storage["contexts.v1"].source.tabs.map(tab => [tab.id, tab.parentId, tab.active]),
+      [
+        ["debug", null, true],
+        ["child", "debug", false],
+      ],
+    );
+    assert.deepEqual(
+      h.storage["contexts.v1"].destination.tabs.map(tab => tab.id),
+      ["docs", "parent"],
+    );
   });
 }
 
-test("moving the last web tab keeps an empty saved source when only debugging remains", async () => {
-  const h = harness({live: ["source"], sourceTabs: [
-    tab("debug", null, {url: "about:debugging", active: true}), tab("parent"),
-  ]});
+test("moving the last web tab keeps the remaining debugging tab saved in the source", async () => {
+  const h = harness({
+    live: ["source"],
+    sourceTabs: [tab("debug", null, {url: "about:debugging", active: true}), tab("parent")],
+  });
   const sourceWindow = [...h.windows.values()].find(win => win.contextId === "source");
-  await vm.runInContext(`moveTabs({windowId: ${sourceWindow.id}, contextId: "destination", tabIds: ["parent"]})`, h.sandbox);
-  assert.deepEqual(h.storage["contexts.v1"].source.tabs, []);
+  await vm.runInContext(
+    `moveTabs({windowId: ${sourceWindow.id}, contextId: "destination", tabIds: ["parent"]})`,
+    h.sandbox,
+  );
+  assert.deepEqual(
+    h.storage["contexts.v1"].source.tabs.map(tab => [tab.id, tab.url]),
+    [["debug", "about:debugging"]],
+  );
   assert.equal(h.storage["contexts.v1"].source.name, "Hosting and previews");
   const remaining = [...h.tabs.values()].filter(tab => tab.windowId === sourceWindow.id);
   assert.equal(remaining.length, 1);
   assert.equal(remaining[0].url, "about:debugging");
 });
 
-test("moving into a live context skips its debugging page in the saved snapshot", async () => {
-  const h = harness({live: ["source", "destination"], destinationTabs: [
-    tab("debug", null, {url: "about:debugging", active: true}), tab("docs", "debug"),
-  ]});
+test("moving into a live context saves its debugging page in the snapshot", async () => {
+  const h = harness({
+    live: ["source", "destination"],
+    destinationTabs: [tab("debug", null, {url: "about:debugging", active: true}), tab("docs", "debug")],
+  });
   const sourceWindow = [...h.windows.values()].find(win => win.contextId === "source");
   const debug = [...h.tabs.values()].find(tab => tab.metadata?.id === "debug");
-  const result = await vm.runInContext(`moveTabs({windowId: ${sourceWindow.id}, contextId: "destination", tabIds: ["parent"], includeDescendants: true})`, h.sandbox);
+  const result = await vm.runInContext(
+    `moveTabs({windowId: ${sourceWindow.id}, contextId: "destination", tabIds: ["parent"], includeDescendants: true})`,
+    h.sandbox,
+  );
   assert.equal(result.moved, 2);
   assert.equal(h.tabs.get(debug.id).windowId, result.windowId);
   assert.equal(h.tabs.get(debug.id).active, true);
-  assert.deepEqual(h.storage["contexts.v1"].destination.tabs.map(tab => [tab.id, tab.parentId]),
-    [["docs", null], ["parent", null], ["child", "parent"]]);
-  const docs = [...h.tabs.values()].find(tab => tab.metadata?.id === "docs");
-  assert.equal(docs.metadata.parentId, "debug");
+  assert.deepEqual(
+    h.storage["contexts.v1"].destination.tabs.map(tab => [tab.id, tab.parentId]),
+    [
+      ["debug", null],
+      ["docs", "debug"],
+      ["parent", null],
+      ["child", "parent"],
+    ],
+  );
 });
 
-test("selecting a debugging tab still rejects the move before opening a destination", async () => {
-  const h = harness({live: ["source"], sourceTabs: [tab("debug", null, {url: "about:debugging"})]});
+test("a debugging tab moves live into a parked destination and is saved there", async () => {
+  const h = harness({
+    live: ["source"],
+    sourceTabs: [tab("keep", null, {active: true}), tab("debug", null, {url: "about:debugging"})],
+  });
   const sourceWindow = [...h.windows.values()][0];
-  const before = structuredClone(h.storage["contexts.v1"]);
-  await assert.rejects(vm.runInContext(`moveTabs({windowId: ${sourceWindow.id}, contextId: "destination", tabIds: ["debug"]})`, h.sandbox),
-    /Firefox cannot reopen/);
-  assert.equal(h.windows.size, 1);
-  assert.equal(h.tabs.size, 1);
-  assert.deepEqual(h.storage["contexts.v1"], before);
+  const debug = [...h.tabs.values()].find(tab => tab.metadata?.id === "debug");
+  const result = await vm.runInContext(
+    `moveTabs({windowId: ${sourceWindow.id}, contextId: "destination", tabIds: ["debug"]})`,
+    h.sandbox,
+  );
+  assert.equal(result.moved, 1);
+  assert.equal(h.tabs.get(debug.id).windowId, result.windowId, "the same Firefox tab moves; nothing is reopened");
+  assert.equal(h.tabs.get(debug.id).url, "about:debugging");
+  assert.ok(h.storage["contexts.v1"].destination.tabs.some(tab => tab.id === "debug" && tab.url === "about:debugging"));
 });
 
 test("moving live tabs into an empty parked destination preserves tabs and removes temporary placeholders", async () => {
@@ -181,16 +268,23 @@ test("moving live tabs into an empty parked destination preserves tabs and remov
   const result = await h.execute(id);
   assert.equal(result.result.state, "succeeded", JSON.stringify(result));
   assert.deepEqual(h.storage["contexts.v1"].source.tabs, []);
-  assert.deepEqual(h.storage["contexts.v1"].destination.tabs.map(t => t.id), ["parent", "child"]);
-  assert.equal([...h.windows.values()].some(w => w.contextId === "destination"), false);
+  assert.deepEqual(
+    h.storage["contexts.v1"].destination.tabs.map(t => t.id),
+    ["parent", "child"],
+  );
+  assert.equal(
+    [...h.windows.values()].some(w => w.contextId === "destination"),
+    false,
+  );
 });
 
 test("overlong notes are rejected before approval for live and parked contexts", async () => {
   for (const live of [[], ["source"]]) {
     const h = harness({live});
-    const reply = await h.request("action.prepare", {digest, operations: [
-      {type: "note", context: "source", tabId: "parent", note: "n".repeat(10001)},
-    ]});
+    const reply = await h.request("action.prepare", {
+      digest,
+      operations: [{type: "note", context: "source", tabId: "parent", note: "n".repeat(10001)}],
+    });
     assert.equal(reply.ok, false);
     assert.equal(h.storage["actionAccess.v1"], undefined);
   }
@@ -220,6 +314,43 @@ test("approval and execution both reject changed context snapshots", async () =>
     assert.equal(result.ok, false);
     assert.match(result.error, /Tabs changed/);
     assert.equal(h.storage["contexts.v1"].destination.tabs.length, 1);
+  }
+});
+
+async function addTabWithoutStoredId(h, kind) {
+  const window = [...h.windows.values()].find(win => win.contextId === "source");
+  const parent = [...h.tabs.values()].find(item => item.metadata?.id === "parent");
+  if (kind === "duplicated") return h.sandbox.browser.tabs.duplicate(parent.id, {active: false});
+  return h.sandbox.browser.tabs.create({windowId: window.id, url: "https://example.com/unloaded", discarded: true});
+}
+
+test("a duplicated or unloaded tab keeps one ID from preparation through approval and execution", async () => {
+  for (const kind of ["duplicated", "unloaded"]) {
+    const h = harness({live: ["source"]});
+    await addTabWithoutStoredId(h, kind);
+    const id = await h.prepare(moveAll);
+    const prepared = h.storage["actionAccess.v1"].snapshots.find(context => context.id === "source").tabs;
+    assert.equal(new Set(prepared.map(item => item.id)).size, 3, `${kind}: IDs must be unique`);
+    const approval = await h.settings("approve", {id});
+    assert.equal(approval.ok, true, `${kind}: ${approval.error}`);
+    const result = await h.execute(id);
+    assert.equal(result.result.state, "succeeded", `${kind}: ${JSON.stringify(result)}`);
+    const addedId = prepared.find(item => !["parent", "child"].includes(item.id)).id;
+    assert.deepEqual(
+      h.storage["contexts.v1"].destination.tabs.map(item => item.id).sort(),
+      ["child", "docs", "parent", addedId].sort(),
+    );
+  }
+});
+
+test("a tab duplicated or added unloaded after preparation still blocks approval", async () => {
+  for (const kind of ["duplicated", "unloaded"]) {
+    const h = harness({live: ["source"]});
+    const id = await h.prepare(moveAll);
+    await addTabWithoutStoredId(h, kind);
+    const result = await h.settings("approve", {id});
+    assert.equal(result.ok, false, kind);
+    assert.match(result.error, /Tabs changed in "Hosting and previews"/);
   }
 });
 
@@ -352,9 +483,16 @@ test("Firefox settings alone can approve requests", async () => {
   const h = harness();
   let listener;
   h.sandbox.browser.runtime.id = "test-extension";
-  h.sandbox.browser.runtime.onMessage = {addListener: callback => { listener = callback; }};
+  h.sandbox.browser.runtime.onMessage = {
+    addListener: callback => {
+      listener = callback;
+    },
+  };
   const background = readFileSync(join(__dirname, "..", "extension", "background.js"), "utf8");
-  const handler = background.slice(background.indexOf("browser.runtime.onMessage.addListener"), background.indexOf("void serialize(recoverActions)"));
+  const handler = background.slice(
+    background.indexOf("browser.runtime.onMessage.addListener"),
+    background.indexOf("void serialize(recoverActions)"),
+  );
   vm.runInContext(handler, h.sandbox);
   const id = await h.prepare(moveAll);
   for (const sender of [
@@ -364,21 +502,38 @@ test("Firefox settings alone can approve requests", async () => {
   ]) {
     assert.equal((await listener({actionSettings: "approve", id}, sender)).ok, false);
   }
-  assert.equal((await listener({actionSettings: "approve", id}, {id: "test-extension", url: "moz-extension://test/options.html"})).ok, true);
+  assert.equal(
+    (await listener({actionSettings: "approve", id}, {id: "test-extension", url: "moz-extension://test/options.html"}))
+      .ok,
+    true,
+  );
 });
 
 test("approval settings opened from the palette keep the trusted sender restriction", async () => {
   const h = harness();
   let listener;
   h.sandbox.browser.runtime.id = "test-extension";
-  h.sandbox.browser.runtime.onMessage = {addListener: callback => { listener = callback; }};
+  h.sandbox.browser.runtime.onMessage = {
+    addListener: callback => {
+      listener = callback;
+    },
+  };
   const background = readFileSync(join(__dirname, "..", "extension", "background.js"), "utf8");
-  vm.runInContext(background.slice(background.indexOf("browser.runtime.onMessage.addListener"), background.indexOf("void serialize(recoverActions)")), h.sandbox);
+  vm.runInContext(
+    background.slice(
+      background.indexOf("browser.runtime.onMessage.addListener"),
+      background.indexOf("void serialize(recoverActions)"),
+    ),
+    h.sandbox,
+  );
   const id = await h.prepare(moveAll);
   const sender = {id: "test-extension", url: "moz-extension://test/options.html#action-heading"};
   assert.equal((await listener({actionSettings: "approve", id}, sender)).ok, true);
   assert.equal((await listener({reviewSettings: "status"}, sender)).ok, true);
-  for (const url of ["moz-extension://test/sidebar.html#action-heading", "moz-extension://test/options.html?untrusted=1#action-heading"]) {
+  for (const url of [
+    "moz-extension://test/sidebar.html#action-heading",
+    "moz-extension://test/options.html?untrusted=1#action-heading",
+  ]) {
     assert.equal((await listener({actionSettings: "status"}, {...sender, url})).ok, false);
   }
 });
@@ -386,7 +541,10 @@ test("approval settings opened from the palette keep the trusted sender restrict
 test("all-context review access includes future named contexts but excludes unnamed and private windows", async () => {
   const h = harness({live: ["source", "destination"]});
   h.storage["reviewAccess.v1"] = {grant: {digest, contextIds: ["source"], includeTags: false}};
-  assert.deepEqual((await h.request("review.tabs", {token})).result.map(c => c.id), ["source"]);
+  assert.deepEqual(
+    (await h.request("review.tabs", {token})).result.map(c => c.id),
+    ["source"],
+  );
   h.sandbox.reviewMessage = {reviewSettings: "update", contextIds: ["source"], allContexts: true};
   assert.equal((await vm.runInContext("reviewResult(() => reviewSettings(reviewMessage))", h.sandbox)).ok, true);
   for (const id of ["future", "private"]) {
@@ -398,10 +556,16 @@ test("all-context review access includes future named contexts but excludes unna
     if (id === "private") h.windows.get(win.id).incognito = true;
   }
   await h.sandbox.browser.windows.create({url: "https://example.com/unnamed"});
-  assert.deepEqual((await h.request("review.tabs", {token})).result.map(c => c.id), ["source", "destination", "future"]);
+  assert.deepEqual(
+    (await h.request("review.tabs", {token})).result.map(c => c.id),
+    ["source", "destination", "future"],
+  );
   h.sandbox.reviewMessage = {reviewSettings: "update", contextIds: ["source"], allContexts: false};
   assert.equal((await vm.runInContext("reviewResult(() => reviewSettings(reviewMessage))", h.sandbox)).ok, true);
-  assert.deepEqual((await h.request("review.tabs", {token})).result.map(c => c.id), ["source"]);
+  assert.deepEqual(
+    (await h.request("review.tabs", {token})).result.map(c => c.id),
+    ["source"],
+  );
 });
 
 test("all-context pairing permits an empty selection while selected-context access requires a choice", async () => {
@@ -420,7 +584,10 @@ test("concurrent duplicate execute requests make exactly one state transition", 
   const id = await h.prepare(moveAll);
   await h.settings("approve", {id});
   const results = await Promise.all([h.execute(id), h.execute(id)]);
-  assert.deepEqual(results.map(r => r.result.state), ["succeeded", "succeeded"]);
+  assert.deepEqual(
+    results.map(r => r.result.state),
+    ["succeeded", "succeeded"],
+  );
   assert.equal(h.storage["contexts.v1"].destination.tabs.length, 3);
 });
 
@@ -457,7 +624,10 @@ test("event log retains approved action results across proposals without exposin
   await h.settings("approve", {id: next});
   h.expire();
   history = (await h.settings("history")).result;
-  assert.deepEqual(Array.from(history, entry => entry.id), [next, id]);
+  assert.deepEqual(
+    Array.from(history, entry => entry.id),
+    [next, id],
+  );
   assert.equal(history[0].state, "expired");
   const json = JSON.stringify(history);
   assert.equal(json.includes(digest), false);
@@ -467,8 +637,17 @@ test("event log retains approved action results across proposals without exposin
 
 test("event log supports legacy receipts and preserves partial execution errors", async () => {
   const h = harness({live: ["source"]});
-  h.storage["actionReceipts.v1"] = [{id: "legacy", digest, state: "succeeded", completed: 1, total: 1,
-    startedAt: "2026-11-20T22:24:09.267Z", finishedAt: "2026-11-20T22:24:09.624Z"}];
+  h.storage["actionReceipts.v1"] = [
+    {
+      id: "legacy",
+      digest,
+      state: "succeeded",
+      completed: 1,
+      total: 1,
+      startedAt: "2026-11-20T22:24:09.267Z",
+      finishedAt: "2026-11-20T22:24:09.624Z",
+    },
+  ];
   const id = await h.prepare([
     {type: "note", context: "source", tabId: "parent", note: "first"},
     {type: "note", context: "source", tabId: "child", note: "second"},
@@ -491,16 +670,29 @@ test("event log page can read history but cannot approve actions or change revie
   const h = harness();
   let listener;
   h.sandbox.browser.runtime.id = "test-extension";
-  h.sandbox.browser.runtime.onMessage = {addListener: callback => { listener = callback; }};
+  h.sandbox.browser.runtime.onMessage = {
+    addListener: callback => {
+      listener = callback;
+    },
+  };
   const background = readFileSync(join(__dirname, "..", "extension", "background.js"), "utf8");
-  vm.runInContext(background.slice(background.indexOf("browser.runtime.onMessage.addListener"), background.indexOf("void serialize(recoverActions)")), h.sandbox);
+  vm.runInContext(
+    background.slice(
+      background.indexOf("browser.runtime.onMessage.addListener"),
+      background.indexOf("void serialize(recoverActions)"),
+    ),
+    h.sandbox,
+  );
   const id = await h.prepare(moveAll);
   const sender = {id: "test-extension", url: "moz-extension://test/events.html"};
   assert.equal((await listener({actionSettings: "history"}, sender)).ok, true);
   assert.equal((await listener({actionSettings: "approve", id}, sender)).ok, false);
   assert.equal((await listener({reviewSettings: "update", allContexts: true}, sender)).ok, false);
   assert.equal((await listener({actionSettings: "set-policy", enabled: true}, sender)).ok, false);
-  assert.equal((await listener({v: 1, method: "tab.close", params: {windowId: 1, tabIds: ["parent"]}}, sender)).ok, false);
+  assert.equal(
+    (await listener({v: 1, method: "tab.close", params: {windowId: 1, tabIds: ["parent"]}}, sender)).ok,
+    false,
+  );
   assert.equal((await listener({actionSettings: "history"}, {...sender, id: "other-extension"})).ok, false);
   assert.equal((await h.request("action.history", {token})).ok, false);
 });
@@ -509,15 +701,29 @@ test("event log can read progress while action execution holds the mutation queu
   const h = harness();
   let listener;
   h.sandbox.browser.runtime.id = "test-extension";
-  h.sandbox.browser.runtime.onMessage = {addListener: callback => { listener = callback; }};
+  h.sandbox.browser.runtime.onMessage = {
+    addListener: callback => {
+      listener = callback;
+    },
+  };
   const background = readFileSync(join(__dirname, "..", "extension", "background.js"), "utf8");
-  vm.runInContext(background.slice(background.indexOf("browser.runtime.onMessage.addListener"), background.indexOf("void serialize(recoverActions)")), h.sandbox);
+  vm.runInContext(
+    background.slice(
+      background.indexOf("browser.runtime.onMessage.addListener"),
+      background.indexOf("void serialize(recoverActions)"),
+    ),
+    h.sandbox,
+  );
   const id = await h.prepare(moveAll);
   await h.settings("approve", {id});
   let release;
   let started;
-  const gate = new Promise(resolve => { release = resolve; });
-  const running = new Promise(resolve => { started = resolve; });
+  const gate = new Promise(resolve => {
+    release = resolve;
+  });
+  const running = new Promise(resolve => {
+    started = resolve;
+  });
   const originalSet = h.sandbox.browser.storage.local.set;
   h.sandbox.browser.storage.local.set = async values => {
     await originalSet(values);
@@ -632,9 +838,11 @@ test("automatic approval does not bypass stale snapshots or grant read access", 
   const id = await h.prepare(moveAll);
   await h.settings("approve-window", {id});
   await h.execute(id);
-  const prepared = await h.request("action.prepare", {digest, windowToken: token, operations: [
-    {type: "note", context: "destination", tabId: "docs", note: "Bulk edit"},
-  ]});
+  const prepared = await h.request("action.prepare", {
+    digest,
+    windowToken: token,
+    operations: [{type: "note", context: "destination", tabId: "docs", note: "Bulk edit"}],
+  });
   h.storage["contexts.v1"].destination.tabs[0].note = "Changed externally";
   assert.equal((await h.execute(prepared.result.id)).ok, false);
   assert.equal((await h.request("review.tabs", {token})).ok, false);
@@ -651,7 +859,10 @@ test("expiry between batch steps preserves verified progress and stops remaining
   let changed = false;
   h.sandbox.browser.sessions.setTabValue = async (...args) => {
     await original(...args);
-    if (!changed) { changed = true; h.advance(5 * 60 * 1000); }
+    if (!changed) {
+      changed = true;
+      h.advance(5 * 60 * 1000);
+    }
   };
   const result = await h.execute(id);
   assert.equal(result.result.state, "failed");
@@ -664,9 +875,19 @@ test("revoke control stops remaining steps while the current operation finishes"
   const h = harness({live: ["source"]});
   let listener;
   h.sandbox.browser.runtime.id = "test-extension";
-  h.sandbox.browser.runtime.onMessage = {addListener: callback => { listener = callback; }};
+  h.sandbox.browser.runtime.onMessage = {
+    addListener: callback => {
+      listener = callback;
+    },
+  };
   const background = readFileSync(join(__dirname, "..", "extension", "background.js"), "utf8");
-  vm.runInContext(background.slice(background.indexOf("browser.runtime.onMessage.addListener"), background.indexOf("void serialize(recoverActions)")), h.sandbox);
+  vm.runInContext(
+    background.slice(
+      background.indexOf("browser.runtime.onMessage.addListener"),
+      background.indexOf("void serialize(recoverActions)"),
+    ),
+    h.sandbox,
+  );
   const id = await h.prepare([
     {type: "note", context: "source", tabId: "parent", note: "First"},
     {type: "note", context: "source", tabId: "child", note: "Second"},
@@ -674,18 +895,28 @@ test("revoke control stops remaining steps while the current operation finishes"
   await h.settings("approve-window", {id});
   let release;
   let started;
-  const gate = new Promise(resolve => { release = resolve; });
-  const operationStarted = new Promise(resolve => { started = resolve; });
+  const gate = new Promise(resolve => {
+    release = resolve;
+  });
+  const operationStarted = new Promise(resolve => {
+    started = resolve;
+  });
   const original = h.sandbox.browser.sessions.setTabValue;
   let blocked = false;
   h.sandbox.browser.sessions.setTabValue = async (...args) => {
     await original(...args);
-    if (!blocked) { blocked = true; started(); await gate; }
+    if (!blocked) {
+      blocked = true;
+      started();
+      await gate;
+    }
   };
   const execution = h.execute(id);
   await operationStarted;
-  const revoked = listener({actionSettings: "revoke-window", windowId: h.storage["actionWindow.v1"].id},
-    {id: "test-extension", url: "moz-extension://test/options.html"});
+  const revoked = listener(
+    {actionSettings: "revoke-window", windowId: h.storage["actionWindow.v1"].id},
+    {id: "test-extension", url: "moz-extension://test/options.html"},
+  );
   release();
   const result = await execution;
   assert.equal(result.result.state, "failed");
@@ -706,9 +937,10 @@ test("approval-free mode is disabled by default and applies to fresh clients and
   h.storage["contexts.v1"].future = {id: "future", name: "Future context", tabs: [tab("future-tab")]};
   const otherToken = "c".repeat(64);
   const otherDigest = require("node:crypto").createHash("sha256").update(otherToken).digest("hex");
-  const next = await h.request("action.prepare", {digest: otherDigest, operations: [
-    {type: "note", context: "Future context", tabId: "future-tab", note: "New client's edit"},
-  ]});
+  const next = await h.request("action.prepare", {
+    digest: otherDigest,
+    operations: [{type: "note", context: "Future context", tabId: "future-tab", note: "New client's edit"}],
+  });
   assert.equal(next.result.state, "approved");
   assert.equal(next.result.approvalMode, "unrestricted");
   assert.equal((await h.execute(next.result.id)).ok, false);
@@ -741,16 +973,26 @@ test("switching approval-free mode on and off clears timed approval and does not
   assert.equal(h.storage["actionAccess.v1"].approvalMode, "unrestricted");
   assert.equal((await h.execute(id)).result.state, "succeeded");
   await h.settings("set-policy", {enabled: false, policyId: h.storage["actionPolicy.v1"].id});
-  const next = await h.request("action.prepare", {digest, windowToken: token, operations: [
-    {type: "note", context: "destination", tabId: "docs", note: "Needs approval again"},
-  ]});
+  const next = await h.request("action.prepare", {
+    digest,
+    windowToken: token,
+    operations: [{type: "note", context: "destination", tabId: "docs", note: "Needs approval again"}],
+  });
   assert.equal(next.result.state, "pending");
 });
 
 test("approval-free mode preserves snapshot checks, supported operations, and review access boundaries", async () => {
   const h = harness();
   await h.settings("set-policy", {enabled: true, policyId: null});
-  assert.equal((await h.request("action.prepare", {digest, operations: [{type: "open", context: "source", url: "https://example.com"}]})).ok, false);
+  assert.equal(
+    (
+      await h.request("action.prepare", {
+        digest,
+        operations: [{type: "open", context: "source", url: "https://example.com"}],
+      })
+    ).ok,
+    false,
+  );
   const id = await h.prepare(moveAll);
   h.storage["contexts.v1"].source.tabs[0].note = "External edit";
   assert.equal((await h.execute(id)).ok, false);
@@ -763,9 +1005,19 @@ test("restoring approvals during execution stops subsequent steps", async () => 
   const h = harness({live: ["source"]});
   let listener;
   h.sandbox.browser.runtime.id = "test-extension";
-  h.sandbox.browser.runtime.onMessage = {addListener: callback => { listener = callback; }};
+  h.sandbox.browser.runtime.onMessage = {
+    addListener: callback => {
+      listener = callback;
+    },
+  };
   const background = readFileSync(join(__dirname, "..", "extension", "background.js"), "utf8");
-  vm.runInContext(background.slice(background.indexOf("browser.runtime.onMessage.addListener"), background.indexOf("void serialize(recoverActions)")), h.sandbox);
+  vm.runInContext(
+    background.slice(
+      background.indexOf("browser.runtime.onMessage.addListener"),
+      background.indexOf("void serialize(recoverActions)"),
+    ),
+    h.sandbox,
+  );
   await h.settings("set-policy", {enabled: true, policyId: null});
   const id = await h.prepare([
     {type: "note", context: "source", tabId: "parent", note: "First"},
@@ -773,18 +1025,28 @@ test("restoring approvals during execution stops subsequent steps", async () => 
   ]);
   let release;
   let started;
-  const gate = new Promise(resolve => { release = resolve; });
-  const operationStarted = new Promise(resolve => { started = resolve; });
+  const gate = new Promise(resolve => {
+    release = resolve;
+  });
+  const operationStarted = new Promise(resolve => {
+    started = resolve;
+  });
   const original = h.sandbox.browser.sessions.setTabValue;
   let blocked = false;
   h.sandbox.browser.sessions.setTabValue = async (...args) => {
     await original(...args);
-    if (!blocked) { blocked = true; started(); await gate; }
+    if (!blocked) {
+      blocked = true;
+      started();
+      await gate;
+    }
   };
   const execution = h.execute(id);
   await operationStarted;
-  const restored = listener({actionSettings: "set-policy", enabled: false, policyId: h.storage["actionPolicy.v1"].id},
-    {id: "test-extension", url: "moz-extension://test/options.html"});
+  const restored = listener(
+    {actionSettings: "set-policy", enabled: false, policyId: h.storage["actionPolicy.v1"].id},
+    {id: "test-extension", url: "moz-extension://test/options.html"},
+  );
   release();
   const result = await execution;
   assert.equal(result.result.state, "failed");
@@ -820,22 +1082,36 @@ test("read-only note permission is explicit, scoped, and revocable without upgra
 });
 
 test("large note exports fail clearly before exceeding native message limits", async () => {
-  const h = harness({live: ["source"], sourceTabs: Array.from({length: 100}, (_, index) => tab(`tab-${index}`, null, {note: "n".repeat(10000)}))});
+  const h = harness({
+    live: ["source"],
+    sourceTabs: Array.from({length: 100}, (_, index) => tab(`tab-${index}`, null, {note: "n".repeat(10000)})),
+  });
   h.storage["reviewAccess.v1"] = {grant: {digest, contextIds: ["source"], includeNotes: true}};
   const reply = await h.request("review.tabs", {token});
   assert.equal(reply.ok, false);
-  assert.match(reply.error, /Select fewer contexts or turn off note access/);
+  assert.match(reply.error, /Select fewer contexts, or turn off access to saved contexts or notes/);
 });
 
 test("search closes a saved parent without opening its context and preserves its children", async () => {
-  const h = harness({sourceTabs: [tab("root"), tab("parent", "root", {active: true}),
-    tab("child", "parent", {note: "Preserve this", openedAt: 123})]});
+  const h = harness({
+    sourceTabs: [
+      tab("root"),
+      tab("parent", "root", {active: true}),
+      tab("child", "parent", {note: "Preserve this", openedAt: 123}),
+    ],
+  });
   h.sandbox.params = {contextId: "source", windowId: null, tabIds: ["parent"]};
   const result = await vm.runInContext('dispatch({v: 1, method: "tab.close", params})', h.sandbox);
   assert.equal(result.closed, 1);
   assert.equal(h.windows.size, 0);
   const saved = h.storage["contexts.v1"].source.tabs;
-  assert.deepEqual(saved.map(t => [t.id, t.parentId, t.active]), [["root", null, true], ["child", "root", false]]);
+  assert.deepEqual(
+    saved.map(t => [t.id, t.parentId, t.active]),
+    [
+      ["root", null, true],
+      ["child", "root", false],
+    ],
+  );
   assert.equal(saved[1].note, "Preserve this");
   assert.equal(saved[1].openedAt, 123);
 });
@@ -862,7 +1138,10 @@ test("search can close a context that was parked after the search results loaded
   h.sandbox.params = {contextId: "source", windowId: 999, tabIds: ["parent"]};
   const result = await vm.runInContext('dispatch({v: 1, method: "tab.close", params})', h.sandbox);
   assert.equal(result.closed, 1);
-  assert.deepEqual(h.storage["contexts.v1"].source.tabs.map(t => [t.id, t.parentId]), [["child", null]]);
+  assert.deepEqual(
+    h.storage["contexts.v1"].source.tabs.map(t => [t.id, t.parentId]),
+    [["child", null]],
+  );
   assert.equal(h.windows.size, 0);
 });
 
@@ -872,12 +1151,16 @@ for (const {follow, parked, active, expected} of [
   {follow: true, parked: true, active: "other", expected: "parent"},
 ]) {
   test(`interactive move follows preference ${follow ?? "unset"} with active tab ${active}`, async () => {
-    const h = harness({live: parked ? ["source"] : ["source", "destination"],
+    const h = harness({
+      live: parked ? ["source"] : ["source", "destination"],
       sourceTabs: ["parent", "child", "other"].map(id => tab(id, null, {active: id === active})),
-      destinationTabs: [tab("docs", null, {active: true})]});
+      destinationTabs: [tab("docs", null, {active: true})],
+    });
     if (follow !== undefined) h.storage["followMovedTabs.v1"] = follow;
     const focused = [];
-    h.sandbox.browser.windows.update = async (id, options) => { if (options.focused) focused.push(id); };
+    h.sandbox.browser.windows.update = async (id, options) => {
+      if (options.focused) focused.push(id);
+    };
     const source = [...h.windows.values()].find(win => win.contextId === "source");
     h.sandbox.params = {windowId: source.id, contextId: "destination", tabIds: ["parent", "child"]};
     const result = await vm.runInContext('dispatch({v: 1, method: "tab.move", params})', h.sandbox);
@@ -894,75 +1177,130 @@ test("permanent deletion checks the saved count and open windows and forgets emp
     h.sandbox.params = {contextId, expectedTabs};
     return vm.runInContext('dispatch({v: 1, method: "context.delete", params})', h.sandbox);
   };
-  await assert.rejects(remove("source", 2), /Save and close/);
+  await assert.rejects(remove("source", 2), /Park the context/);
   await assert.rejects(remove("destination", 1), /count changed/);
   await remove("destination", 0);
   assert.deepEqual(Object.keys(h.storage["contexts.v1"]), ["source"]);
   assert.deepEqual(h.storage["contextUsage.v1"], {source: 10});
-  h.windows.set(99, {id: 99, contextId: "destination"});
+  h.windows.set(99, {id: 99, type: "normal", contextId: "destination"});
   const restored = await vm.runInContext("openWindows()", h.sandbox);
   assert.equal(restored.find(win => win.id === 99).contextId, null);
 });
 
 test("read-only titles never repeat the stripped query string or fragment", async () => {
   const secret = "https://example.com/reset?token=SECRET#frag";
-  const h = harness({live: ["source"], sourceTabs: [
-    tab("echo", null, {url: secret, title: "example.com/reset?token=SECRET#frag"}),
-    tab("decoded", null, {url: "https://example.com/q?name=caf%C3%A9", title: "https://example.com/q?name=café"}),
-    tab("untitled", null, {url: "https://example.com/doc?key=SECRET", title: ""}),
-    tab("truncated", null, {url: "https://example.com/reset?token=SECRET", title: "example.com/reset?tok…"}),
-    tab("fragment", null, {url: "https://example.com/app#access_token=SECRET", title: "App #access_token=SECRET"}),
-    tab("normal", null, {url: "https://example.com/page?utm=1", title: "Normal page"}),
-  ]});
+  const h = harness({
+    live: ["source"],
+    sourceTabs: [
+      tab("echo", null, {url: secret, title: "example.com/reset?token=SECRET#frag"}),
+      tab("decoded", null, {url: "https://example.com/q?name=caf%C3%A9", title: "https://example.com/q?name=café"}),
+      tab("untitled", null, {url: "https://example.com/doc?key=SECRET", title: ""}),
+      tab("truncated", null, {url: "https://example.com/reset?token=SECRET", title: "example.com/reset?tok…"}),
+      tab("fragment", null, {url: "https://example.com/app#access_token=SECRET", title: "App #access_token=SECRET"}),
+      tab("normal", null, {url: "https://example.com/page?utm=1", title: "Normal page"}),
+    ],
+  });
   h.storage["reviewAccess.v1"] = {grant: {digest, contextIds: ["source"]}};
   const reply = await h.request("review.tabs", {token});
   assert.equal(reply.ok, true, reply.error);
   const titles = Object.fromEntries(reply.result[0].tabs.map(item => [item.id, item.title]));
   assert.deepEqual(titles, {
-    echo: "https://example.com/reset", decoded: "https://example.com/q", untitled: "https://example.com/doc",
-    truncated: "https://example.com/reset", fragment: "https://example.com/app", normal: "Normal page",
+    echo: "https://example.com/reset",
+    decoded: "https://example.com/q",
+    untitled: "https://example.com/doc",
+    truncated: "https://example.com/reset",
+    fragment: "https://example.com/app",
+    normal: "Normal page",
   });
   assert.doesNotMatch(JSON.stringify(reply), /SECRET|caf/);
 });
 
-test("unpaired action proposals cannot read titles of unsupported tabs from error messages", async () => {
-  const h = harness({sourceTabs: [tab("parent"), tab("local", null, {url: "file:///Users/me/salary-2025.pdf", title: "salary-2025.pdf"})]});
-  const reply = await h.request("action.prepare", {digest, operations: [{type: "close", context: "source", all: true}]});
-  assert.equal(reply.ok, false);
-  assert.match(reply.error, /"source" contains pages Firefox cannot reopen/);
-  assert.doesNotMatch(reply.error, /salary|Hosting/);
-  assert.equal(h.storage["actionAccess.v1"], undefined);
+test("an unrelated local file tab no longer blocks a move, and unpaired clients never see it", async () => {
+  const h = harness({
+    sourceTabs: [
+      tab("parent", null, {active: true}),
+      tab("child", "parent"),
+      tab("local", null, {url: "file:///Users/me/salary-2025.pdf", title: "salary-2025.pdf"}),
+    ],
+  });
+  const reply = await h.request("action.prepare", {
+    digest,
+    operations: [
+      {type: "move", source: "source", destination: "destination", tabIds: ["parent"], includeDescendants: true},
+    ],
+  });
+  assert.equal(reply.ok, true, reply.error);
+  assert.doesNotMatch(JSON.stringify(reply), /salary|file:/);
+  const id = reply.result.id;
+  assert.equal((await h.settings("approve", {id})).ok, true);
+  const executed = await h.execute(id);
+  assert.equal(executed.result?.state, "succeeded", executed.error);
+  assert.deepEqual(
+    h.storage["contexts.v1"].source.tabs.map(tab => [tab.id, tab.url]),
+    [["local", "file:///Users/me/salary-2025.pdf"]],
+  );
 });
 
 test("closing a live parent attaches its children to the nearest surviving ancestor", async () => {
-  const h = harness({live: ["source"], sourceTabs: [tab("root", null, {active: true}), tab("parent", "root"),
-    tab("child", "parent"), tab("leaf", "child")]});
+  const h = harness({
+    live: ["source"],
+    sourceTabs: [
+      tab("root", null, {active: true}),
+      tab("parent", "root"),
+      tab("child", "parent"),
+      tab("leaf", "child"),
+    ],
+  });
   const source = [...h.windows.values()].find(win => win.contextId === "source");
   h.sandbox.params = {windowId: source.id, tabIds: ["parent"]};
   const result = await vm.runInContext('dispatch({v: 1, method: "tab.close", params})', h.sandbox);
   assert.equal(result.closed, 1);
   const nodes = [...h.tabs.values()].sort((a, b) => a.index - b.index).map(t => [t.metadata.id, t.metadata.parentId]);
-  assert.deepEqual(nodes, [["root", null], ["child", "root"], ["leaf", "child"]]);
+  assert.deepEqual(nodes, [
+    ["root", null],
+    ["child", "root"],
+    ["leaf", "child"],
+  ]);
 });
 
 test("a closed live branch can be undone into its original position and parents", async () => {
-  const h = harness({live: ["source"], sourceTabs: [tab("root", null, {active: true}), tab("parent", "root"),
-    tab("child", "parent"), tab("after", "root")]});
+  const h = harness({
+    live: ["source"],
+    sourceTabs: [
+      tab("root", null, {active: true}),
+      tab("parent", "root"),
+      tab("child", "parent"),
+      tab("after", "root"),
+    ],
+  });
   const source = [...h.windows.values()].find(win => win.contextId === "source");
   h.sandbox.params = {windowId: source.id, tabIds: ["parent"], includeDescendants: true};
   assert.equal((await vm.runInContext('dispatch({v: 1, method: "tab.close", params})', h.sandbox)).closed, 2);
   const restored = await vm.runInContext('dispatch({v: 1, method: "branch.undo"})', h.sandbox);
   assert.equal(restored.restored, 2);
   const nodes = [...h.tabs.values()].sort((a, b) => a.index - b.index).map(t => [t.metadata.id, t.metadata.parentId]);
-  assert.deepEqual(nodes, [["root", null], ["parent", "root"], ["child", "parent"], ["after", "root"]]);
+  assert.deepEqual(nodes, [
+    ["root", null],
+    ["parent", "root"],
+    ["child", "parent"],
+    ["after", "root"],
+  ]);
 });
 
 test("read-only export attaches web tabs under a hidden page to the nearest exported ancestor", async () => {
-  const h = harness({live: ["source"], sourceTabs: [tab("parent"), tab("local", "parent", {url: "about:blank"}),
-    tab("child", "local")]});
+  const h = harness({
+    live: ["source"],
+    sourceTabs: [tab("parent"), tab("local", "parent", {url: "about:blank"}), tab("child", "local")],
+  });
   h.storage["reviewAccess.v1"] = {grant: {digest, contextIds: ["source"]}};
   const [context] = (await h.request("review.tabs", {token})).result;
-  assert.deepEqual(context.tabs.map(t => [t.id, t.parentId]), [["parent", null], ["child", "parent"]]);
+  assert.deepEqual(
+    context.tabs.map(t => [t.id, t.parentId]),
+    [
+      ["parent", null],
+      ["child", "parent"],
+    ],
+  );
 });
 
 test("contextTabTree reads open contexts from their window and parked contexts from saved tabs", async () => {
@@ -971,7 +1309,13 @@ test("contextTabTree reads open contexts from their window and parked contexts f
   const open = await vm.runInContext('contextTabTree({contextId: "source", windowId: 999})', h.sandbox);
   assert.equal(open.windowId, source.id);
   assert.equal(open.context.name, "Hosting and previews");
-  assert.deepEqual(open.tabs.map(t => [t.id, t.parentId, typeof t.tabId]), [["parent", null, "number"], ["child", "parent", "number"]]);
+  assert.deepEqual(
+    open.tabs.map(t => [t.id, t.parentId, typeof t.tabId]),
+    [
+      ["parent", null, "number"],
+      ["child", "parent", "number"],
+    ],
+  );
   const parked = await vm.runInContext('contextTabTree({contextId: "destination"})', h.sandbox);
   assert.equal(parked.windowId, null);
   assert.equal(parked.tabs, parked.items.destination.tabs);
@@ -989,7 +1333,10 @@ test("tab notes read and write through the open window or the parked context", a
   const h = harness({live: ["source"]});
   const note = (contextId, tabId, text) => {
     h.sandbox.params = {contextId, tabId, ...(text === undefined ? {} : {note: text})};
-    return vm.runInContext(`dispatch({v: 1, method: "tab.note.${text === undefined ? "get" : "set"}", params})`, h.sandbox);
+    return vm.runInContext(
+      `dispatch({v: 1, method: "tab.note.${text === undefined ? "get" : "set"}", params})`,
+      h.sandbox,
+    );
   };
   assert.equal((await note("source", "parent")).note, "Keep me");
   await note("source", "child", "Live note");

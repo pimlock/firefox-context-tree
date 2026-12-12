@@ -2,32 +2,39 @@
 
 const ANALYTICS_KEY = "actionAnalytics.v1";
 const ANALYTICS_DAYS = 30;
+// Counted actions and the _locales message key that names each one on the analytics page.
 const ANALYTICS_ACTIONS = new Map([
-  ["branch.undo", "Undo close branch"],
-  ["context.bind", "Name or save context"],
-  ["context.import", "Import context"],
-  ["context.open", "Switch context"],
-  ["context.park", "Save and close context"],
-  ["context.rename", "Rename context"],
-  ["context.save", "Save context"],
-  ["context.switch", "Save and switch context"],
-  ["search-tabs", "Search tabs"],
-  ["tab.close", "Close tabs"],
-  ["tab.closed.restore", "Restore closed tab"],
-  ["tab.duplicate", "Duplicate tabs"],
-  ["tab.focus", "Focus tab in sidebar"],
-  ["tab.fold", "Fold or unfold branch"],
-  ["tab.move", "Move tabs"],
-  ["tab.note.set", "Edit tab note"],
-  ["tab.open", "Open tab"],
-  ["tab.pin", "Pin or unpin tabs"],
-  ["tab.place", "Reorder or reparent tab"],
-  ["tab.reparent", "Change tab parent"],
-  ["tab.reveal", "Reveal tab from search"],
-  ["tab.unload", "Unload tabs"],
+  ["branch.undo", "analyticsActionBranchUndo"],
+  ["context.bind", "analyticsActionContextBind"],
+  ["context.create", "analyticsActionContextCreate"],
+  ["context.import", "analyticsActionContextImport"],
+  ["context.open", "analyticsActionContextOpen"],
+  ["context.park", "analyticsActionContextPark"],
+  ["context.rename", "analyticsActionContextRename"],
+  ["context.save", "analyticsActionContextSave"],
+  ["context.switch", "analyticsActionContextSwitch"],
+  ["search-tabs", "analyticsActionSearchTabs"],
+  ["tab.close", "analyticsActionTabClose"],
+  ["tab.closed.restore", "analyticsActionTabClosedRestore"],
+  ["tab.duplicate", "analyticsActionTabDuplicate"],
+  ["tab.focus", "analyticsActionTabFocus"],
+  ["tab.fold", "analyticsActionTabFold"],
+  ["tab.move", "analyticsActionTabMove"],
+  ["tab.mute", "analyticsActionTabMute"],
+  ["tab.note.set", "analyticsActionTabNoteSet"],
+  ["tab.open", "analyticsActionTabOpen"],
+  ["tab.pin", "analyticsActionTabPin"],
+  ["tab.place", "analyticsActionTabPlace"],
+  ["tab.reload", "analyticsActionTabReload"],
+  ["tab.reparent", "analyticsActionTabReparent"],
+  ["tab.reveal", "analyticsActionTabReveal"],
+  ["tab.unload", "analyticsActionTabUnload"],
 ]);
 const TOOL_ANALYTICS_ACTIONS = new Map([
-  ["move", "tab.move"], ["close", "tab.close"], ["note", "tab.note.set"], ["reparent", "tab.reparent"],
+  ["move", "tab.move"],
+  ["close", "tab.close"],
+  ["note", "tab.note.set"],
+  ["reparent", "tab.reparent"],
 ]);
 
 function analyticsDayKey(date) {
@@ -37,8 +44,10 @@ function analyticsDayKey(date) {
 }
 
 function analyticsDates(days, today = new Date()) {
-  return Array.from({length: days}, (_, offset) =>
-    new Date(today.getFullYear(), today.getMonth(), today.getDate() - offset));
+  return Array.from(
+    {length: days},
+    (_, offset) => new Date(today.getFullYear(), today.getMonth(), today.getDate() - offset),
+  );
 }
 
 async function readAnalytics() {

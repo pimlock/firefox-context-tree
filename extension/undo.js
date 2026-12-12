@@ -7,12 +7,33 @@ async function saveBranchUndo(windowId, contextId, tree, tabs, closed) {
   const order = tree.map(({id, parentId, pinned}) => ({id, parentId, pinned}));
   const restoredIds = new Set(tabs.map(tab => tab.id));
   const promoted = new Map(pruneTree(order, id => !closed.has(id)).map(node => [node.id, node.parentId]));
-  const links = tree.filter(tab => !closed.has(tab.id) && restoredIds.has(tab.parentId))
+  const links = tree
+    .filter(tab => !closed.has(tab.id) && restoredIds.has(tab.parentId))
     .map(tab => ({id: tab.id, parentId: tab.parentId, promotedParent: promoted.get(tab.id)}));
   await browser.storage.local.set({
-    [BRANCH_UNDO_KEY]: {windowId, contextId: contextId ?? null, savedAt: context?.savedAt ?? null,
-      order, tabs: tabs.map(({tabId, ...node}) => node), links},
+    [BRANCH_UNDO_KEY]: {
+      windowId,
+      contextId: contextId ?? null,
+      savedAt: context?.savedAt ?? null,
+      order,
+      tabs: tabs.map(({tabId, ...node}) => node),
+      links,
+    },
   });
+}
+
+// Where the tab at `index` of the recorded order goes among `tabs`, so that the tabs keep their recorded order.
+function recordedPosition(order, index, tabs, known) {
+  const {pinned} = order[index];
+  const next = order.slice(index + 1).find(tab => known.get(tab.id) === pinned);
+  const previous = order.slice(0, index).findLast(tab => known.get(tab.id) === pinned);
+  return next
+    ? tabs.findIndex(tab => tab.id === next.id)
+    : previous
+      ? tabs.findIndex(tab => tab.id === previous.id) + 1
+      : pinned
+        ? tabs.filter(tab => tab.pinned).length
+        : tabs.length;
 }
 
 function restoredTree(undo, current) {
@@ -24,12 +45,7 @@ function restoredTree(undo, current) {
     const {id, pinned} = undo.order[index];
     const node = archived.get(id);
     if (!node || known.has(id)) continue;
-    const next = undo.order.slice(index + 1).find(tab => known.get(tab.id) === pinned);
-    const previous = undo.order.slice(0, index).findLast(tab => known.get(tab.id) === pinned);
-    const position = next ? tabs.findIndex(tab => tab.id === next.id) :
-      previous ? tabs.findIndex(tab => tab.id === previous.id) + 1 :
-      pinned ? tabs.filter(tab => tab.pinned).length : tabs.length;
-    tabs.splice(position, 0, node);
+    tabs.splice(recordedPosition(undo.order, index, tabs, known), 0, node);
     known.set(id, pinned);
   }
   const originalLinks = new Map(undo.links.map(link => [link.id, link]));
@@ -43,13 +59,13 @@ function restoredTree(undo, current) {
 
 async function undoClosedBranch() {
   const undo = (await browser.storage.local.get(BRANCH_UNDO_KEY))[BRANCH_UNDO_KEY];
-  invariant(undo, "No closed branch to restore.");
+  invariant(undo, "noClosedBranch");
   const windows = await openWindows();
-  const live = windows.find(win => undo.contextId ? win.contextId === undo.contextId : win.id === undo.windowId);
+  const live = windows.find(win => (undo.contextId ? win.contextId === undo.contextId : win.id === undo.windowId));
   const items = await contexts();
   const context = undo.contextId ? contextById(items, undo.contextId) : null;
   const restoredEntireWindow = undo.tabs.length === undo.order.length && context?.savedAt === undo.savedAt;
-  const current = live ? await windowTree(live.id) : restoredEntireWindow ? [] : context?.tabs ?? [];
+  const current = live ? await windowTree(live.id) : restoredEntireWindow ? [] : (context?.tabs ?? []);
   const merged = restoredTree(undo, current);
   const originals = new Map(current.map(tab => [tab.id, tab]));
   const added = merged.filter(tab => !originals.has(tab.id));
@@ -90,4 +106,38 @@ async function undoClosedBranch() {
     throw error;
   }
   return {windowId, restored: added.length};
+}
+
+// Firefox reopens a closed tab at the index it had when it closed. That restores the original order only
+// when the tabs come back in reverse closing order, which Firefox does not keep for tabs closed together.
+// Each tab of the latest closed branch that is back moves once to its recorded place among the other
+// tabs, as Undo close branch would place it.
+async function placeReopenedTabs() {
+  const undo = (await browser.storage.local.get(BRANCH_UNDO_KEY))[BRANCH_UNDO_KEY];
+  if (!undo || undo.placed?.length === undo.tabs.length) return;
+  const live = (await openWindows()).find(win =>
+    undo.contextId ? win.contextId === undo.contextId : win.id === undo.windowId,
+  );
+  if (!live) return;
+  const closed = new Set(undo.tabs.map(node => node.id));
+  const placed = new Set(undo.placed);
+  const present = new Set((await windowTree(live.id)).map(node => node.id));
+  const back = undo.order.flatMap((node, index) =>
+    closed.has(node.id) && !placed.has(node.id) && present.has(node.id) ? [index] : [],
+  );
+  if (!back.length) return;
+  for (const index of back) {
+    const {id, pinned} = undo.order[index];
+    placed.add(id);
+    const tree = await windowTree(live.id);
+    const node = tree.find(item => item.id === id);
+    if (node?.pinned !== pinned) continue;
+    const others = tree.filter(item => item !== node);
+    const settled = new Map(
+      others.filter(item => !closed.has(item.id) || placed.has(item.id)).map(item => [item.id, item.pinned]),
+    );
+    const position = recordedPosition(undo.order, index, others, settled);
+    if (position !== tree.indexOf(node)) await moveNativeTab(node, live.id, position);
+  }
+  await browser.storage.local.set({[BRANCH_UNDO_KEY]: {...undo, placed: [...placed]}});
 }

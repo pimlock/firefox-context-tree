@@ -788,7 +788,7 @@ function runTreeCommand(command, index) {
     case "place": {
       const target = tabsById.get(treeItems[command.target]?.id);
       if (!target || !placement(tab.id, target, command.position)) {
-        showStatus(t("sidebarPinnedBoundary"), "notice");
+        showStatus(t("sidebarPinnedBoundary"));
         break;
       }
       void action(() => call("tab.place", {tabId: tab.id, targetId: target.id, position: command.position}));

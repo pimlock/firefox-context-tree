@@ -646,6 +646,13 @@ test("a sidebar message clears when the tab it describes changes elsewhere, and 
   await page.run("render()");
   assert.equal(status.textContent, "", "unmuted from the palette");
 
+  page.run('runTreeCommand({type: "place", target: 99, position: "before"}, 0)');
+  assert.equal(status.textContent, "Pinned and unpinned tabs stay in separate groups.");
+  await page.run("render()");
+  tabs = tabs.map(tab => (tab.id === "t0" ? {...tab, pinned: true} : tab));
+  await page.run("render()");
+  assert.equal(status.textContent, "", "a refused move only explains itself, so it clears like a done message");
+
   page.run('showStatus("Could not reach the tab.", "notice")');
   tabs = tabs.slice(1);
   await page.run("render()");

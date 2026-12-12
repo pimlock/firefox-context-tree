@@ -90,7 +90,7 @@ async function readWindowTree(windowId, appearance, persist) {
   const allIds = new Set();
   const nodes = tabs.map((tab, index) => {
     const value = stored[index];
-    const id = value?.id && !allIds.has(value.id) ? value.id : crypto.randomUUID();
+    const id = value?.id && !allIds.has(value.id) ? value.id : assignedTabId(tab.id, allIds);
     allIds.add(id);
     return tabMetadata({
       id,

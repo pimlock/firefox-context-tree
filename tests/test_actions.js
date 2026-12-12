@@ -317,6 +317,43 @@ test("approval and execution both reject changed context snapshots", async () =>
   }
 });
 
+async function addTabWithoutStoredId(h, kind) {
+  const window = [...h.windows.values()].find(win => win.contextId === "source");
+  const parent = [...h.tabs.values()].find(item => item.metadata?.id === "parent");
+  if (kind === "duplicated") return h.sandbox.browser.tabs.duplicate(parent.id, {active: false});
+  return h.sandbox.browser.tabs.create({windowId: window.id, url: "https://example.com/unloaded", discarded: true});
+}
+
+test("a duplicated or unloaded tab keeps one ID from preparation through approval and execution", async () => {
+  for (const kind of ["duplicated", "unloaded"]) {
+    const h = harness({live: ["source"]});
+    await addTabWithoutStoredId(h, kind);
+    const id = await h.prepare(moveAll);
+    const prepared = h.storage["actionAccess.v1"].snapshots.find(context => context.id === "source").tabs;
+    assert.equal(new Set(prepared.map(item => item.id)).size, 3, `${kind}: IDs must be unique`);
+    const approval = await h.settings("approve", {id});
+    assert.equal(approval.ok, true, `${kind}: ${approval.error}`);
+    const result = await h.execute(id);
+    assert.equal(result.result.state, "succeeded", `${kind}: ${JSON.stringify(result)}`);
+    const addedId = prepared.find(item => !["parent", "child"].includes(item.id)).id;
+    assert.deepEqual(
+      h.storage["contexts.v1"].destination.tabs.map(item => item.id).sort(),
+      ["child", "docs", "parent", addedId].sort(),
+    );
+  }
+});
+
+test("a tab duplicated or added unloaded after preparation still blocks approval", async () => {
+  for (const kind of ["duplicated", "unloaded"]) {
+    const h = harness({live: ["source"]});
+    const id = await h.prepare(moveAll);
+    await addTabWithoutStoredId(h, kind);
+    const result = await h.settings("approve", {id});
+    assert.equal(result.ok, false, kind);
+    assert.match(result.error, /Tabs changed in "Hosting and previews"/);
+  }
+});
+
 test("wrong tokens, expired and rejected approvals cannot change tabs", async () => {
   const h = harness();
   const id = await h.prepare(moveAll);

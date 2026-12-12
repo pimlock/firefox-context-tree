@@ -1558,11 +1558,65 @@ test("Shift+Delete closes a highlighted tab and keeps the palette open", async (
   h.type("docs child");
   assert.equal(h.key("Delete", {shiftKey: true}), true);
   await settle();
-  assert.deepEqual(h.sent("tab.close"), [{windowId: 73, tabIds: ["d2"], contextId: "docs"}]);
+  assert.deepEqual(h.sent("tab.close"), [
+    {windowId: 73, tabIds: ["d2"], contextId: "docs", includeFoldedBranches: true},
+  ]);
   assert.equal(h.state.closed, false);
   assert.deepEqual(h.rows(), []);
   const close = (await palette({scope: "tabs"})).rows()[0].children.find(node => node.className === "close-row");
   assert.equal(close.tabIndex, -1);
+});
+
+test("Close tab on a folded parent closes its whole branch, like the sidebar (#119)", async () => {
+  const folded = () => {
+    const tabs = defaultTabs();
+    tabs.find(tab => tab.tabId === "d1").folded = true;
+    tabs.push({...tabs.find(tab => tab.tabId === "d2"), tabId: "d3", title: "Docs grandchild", parentId: "d2"});
+    return tabs;
+  };
+  const docs = h => h.labels().filter(label => label.startsWith("Docs"));
+  const expected = [{windowId: 73, tabIds: ["d1"], contextId: "docs", includeFoldedBranches: true}];
+
+  const byKey = await palette({scope: "tabs", tabs: folded()});
+  byKey.type("docs");
+  assert.deepEqual(docs(byKey), ["Docs index", "Docs child", "Docs grandchild"]);
+  byKey.key("Delete", {shiftKey: true});
+  await settle();
+  assert.deepEqual(byKey.sent("tab.close"), expected);
+  assert.deepEqual(docs(byKey), [], "the children leave the results with their parent");
+
+  const fromActions = await palette({scope: "tabs", tabs: folded()});
+  fromActions.type("docs index");
+  fromActions.key("ArrowRight");
+  const entry = fromActions
+    .run('tabActions(tabs.find(tab => tab.tabId === "d1"))')
+    .find(item => item.label === "Close tab");
+  assert.equal(entry.detail, "Close this tab and its child, including their descendants.");
+  assert.equal(entry.danger, true);
+  assert.ok(fromActions.labels().includes("Close branch"), "Close branch stays next to it");
+  fromActions.type("close");
+  assert.deepEqual(fromActions.labels(), ["Close branch", "Close tab"]);
+  fromActions.key("ArrowDown");
+  fromActions.key("Enter");
+  await settle();
+  assert.deepEqual(fromActions.sent("tab.close"), expected);
+  fromActions.type("docs");
+  assert.deepEqual(docs(fromActions), []);
+
+  const expanded = await palette({scope: "tabs"});
+  expanded.type("docs index");
+  expanded.key("ArrowRight");
+  assert.equal(
+    expanded.run('tabActions(tabs.find(tab => tab.tabId === "d1"))').find(item => item.label === "Close tab").detail,
+    "Its children move up to its parent.",
+  );
+  expanded.type("close");
+  assert.deepEqual(expanded.labels(), ["Close branch", "Close tab"]);
+  expanded.key("ArrowDown");
+  expanded.key("Enter");
+  await settle();
+  expanded.type("docs");
+  assert.deepEqual(docs(expanded), ["Docs child"], "on an expanded parent only that tab closes");
 });
 
 test("close buttons keep the query and the popup open, and failed closes keep the result", async () => {
@@ -1589,7 +1643,9 @@ test("close buttons keep the query and the popup open, and failed closes keep th
   assert.equal(h.search.value, "page");
   assert.equal(h.document.activeElement, h.search);
   assert.deepEqual(h.labels(), ["Child page"]);
-  assert.deepEqual(h.sent("tab.close"), [{windowId: WINDOW, tabIds: ["h1"], contextId: "here"}]);
+  assert.deepEqual(h.sent("tab.close"), [
+    {windowId: WINDOW, tabIds: ["h1"], contextId: "here", includeFoldedBranches: true},
+  ]);
   fail = true;
   button().onclick({stopPropagation() {}});
   await settle();

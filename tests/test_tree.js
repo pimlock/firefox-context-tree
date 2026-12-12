@@ -781,23 +781,25 @@ test("renaming a context keeps its tabs, validates the name, and works while it 
   );
 });
 
-test("palette tabs report each tab's parent and pinned state for previews", async () => {
-  const h = setup({contexts: {home: {id: "home", name: "Home", tabs: [tab("h1"), tab("h2", "h1")]}}});
+test("palette tabs report each tab's parent, pinned and folded state", async () => {
+  const h = setup({
+    contexts: {home: {id: "home", name: "Home", tabs: [tab("h1", null, {folded: true}), tab("h2", "h1")]}},
+  });
   const {windowId} = h.firefox.openWindow(
     [
-      {...page("a"), active: true, pinned: true, metadata: node("a")},
+      {...page("a"), active: true, pinned: true, metadata: node("a", null, {folded: true})},
       {...page("b"), metadata: node("b", "a")},
     ],
     {focused: true},
   );
   const tabs = (await h.request("palette.tabs", {windowId, all: true, includeUnnamed: true})).result;
   assert.deepEqual(
-    tabs.map(item => [item.tabId, item.parentId, item.pinned]),
+    tabs.map(item => [item.tabId, item.parentId, item.pinned, item.folded]),
     [
-      ["a", null, true],
-      ["b", "a", false],
-      ["h1", null, false],
-      ["h2", "h1", false],
+      ["a", null, true, true],
+      ["b", "a", false, false],
+      ["h1", null, false, true],
+      ["h2", "h1", false, false],
     ],
   );
 });

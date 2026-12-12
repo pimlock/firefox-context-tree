@@ -160,6 +160,20 @@ function childrenOf(tab, list = treeSiblings(tab)) {
   return list.filter(other => other.parentId === tab.tabId);
 }
 
+function descendantsOf(tab) {
+  const list = treeSiblings(tab);
+  const found = new Set();
+  const visit = parent => {
+    for (const child of childrenOf(parent, list)) {
+      if (found.has(child)) continue;
+      found.add(child);
+      visit(child);
+    }
+  };
+  visit(tab);
+  return found;
+}
+
 // The sidebar selection in this window, or the active tab when nothing is selected.
 async function actionTabs() {
   if (selection.length) return selection;
@@ -468,8 +482,15 @@ async function closeTab(tab) {
   busy = true;
   status.textContent = "";
   try {
-    await call("tab.close", {tabIds: [tab.tabId], contextId: tab.contextId, windowId: tab.windowId});
-    tabs = tabs.filter(item => item !== tab);
+    const live = tab.windowId !== null;
+    await call("tab.close", {
+      tabIds: [tab.tabId],
+      contextId: tab.contextId,
+      windowId: tab.windowId,
+      ...(live && {includeFoldedBranches: true}),
+    });
+    const branch = live && tab.folded ? descendantsOf(tab) : new Set();
+    tabs = tabs.filter(item => item !== tab && !branch.has(item));
     for (const child of tabs)
       if (child.parentId === tab.tabId && child.contextId === tab.contextId) child.parentId = tab.parentId;
     if (step) leaveSteps();

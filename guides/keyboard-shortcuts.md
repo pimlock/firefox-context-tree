@@ -61,13 +61,13 @@ The sidebar's **Move to…** dialog opens with its search field focused. Type to
 | **Command+Enter** (**Ctrl+Enter** elsewhere) | **Park & switch** on a saved context |
 | **→** (cursor at end of query) | Open actions for the highlighted context or tab |
 | **←** or **Esc** | Step back from actions with your query intact |
-| **@**, **>**, **#** (empty query) | Jump to **Contexts**, **Commands**, or **Tabs** |
+| **@**, **>**, **#** (empty query) | Jump to **Contexts**, **Commands**, or **Tabs** (the current mode's prefix keeps the mode) |
 | **Tab** / **Shift+Tab** | Switch modes (or expand a section in **All**) |
 | **Backspace** (empty query) | Return to **All** |
 | **Shift+Delete** (**Shift+Backspace** on Mac) | Close the highlighted tab, park an open context, or delete a saved context |
 | **Alt+D** (while moving) | Toggle **Include descendants** |
 | **Ctrl+B** | Toggle **Bookmarks** search (Control key on macOS too) |
-| **Ctrl+Shift+1** | Toggle **Closed contexts** search |
+| **Ctrl+Shift+1** | Toggle **Parked contexts** search |
 | **Ctrl+Shift+2** | Toggle **Recently closed tabs** search |
 
 The search source keys toggle sources in **All** and **Tabs**. In other modes they do nothing, so **Ctrl+B** doesn't open Firefox's bookmarks sidebar while the palette is open. Keys a text field uses still work in the field there, such as **Control+B** on macOS or a source key you set to select all.

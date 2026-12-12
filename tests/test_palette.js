@@ -1190,6 +1190,29 @@ test("Rename tab… in a tab's actions edits the name in the search field and sa
   assert.deepEqual(saved.sent("tab.name.set"), [{tabId: "t1", windowId: null, contextId: "trip", name: "Outbound"}]);
 });
 
+test("renaming a saved tab without a known page title keeps its name and shows no page title", async () => {
+  const tabs = defaultTabs();
+  Object.assign(
+    tabs.find(tab => tab.tabId === "t1"),
+    {title: "Imported name", label: "Imported name", pageTitle: null},
+  );
+  const h = await renameFromActions("imported", tabs, {"searchIncludeSavedContexts.v1": true});
+  assert.equal(h.search.value, "Imported name");
+  assert.doesNotMatch(h.get("preview").textContent, /Page title/);
+  assert.match(h.get("preview").textContent, /Unchanged/);
+  h.key("Enter");
+  await settle();
+  assert.deepEqual(h.sent("tab.name.set"), [{tabId: "t1", windowId: null, contextId: "trip", name: "Imported name"}]);
+});
+
+test("Polish rename previews use the feminine form for a tab name", async () => {
+  const pl = JSON.parse(readFileSync(join(root, "_locales/pl/messages.json"), "utf8"));
+  assert.match(pl.paletteTabSavesAs.message, /^Zostanie zapisana jako/);
+  const h = await renameFromActions("docs index");
+  h.type("Reference");
+  assert.match(h.get("preview").textContent, /Saves as “Reference”/);
+});
+
 test("the rename command names the current tab or the one selected tab, and is missing for several", async () => {
   const run = async (selection, label) => {
     const h = await palette({scope: "commands", selection});

@@ -669,11 +669,17 @@ test("Rename tab… opens a dialog with the name, saves a new one, and Use page 
   assert.equal(dialog.open, false);
   assert.deepEqual(structuredClone(sent().at(-1)), {windowId: 7, tabId: "t1", name: ""});
 
+  assert.equal(get("status").textContent, "The tab shows its page title again.");
+
   await menu("t0").choose("Rename tab…");
   assert.equal(get("tab-name").value, "Tab 0", "an unnamed tab starts from its page title");
   assert.equal(get("clear-tab-name").hidden, true);
   get("cancel-tab-name").onclick();
   assert.equal(dialog.open, false);
+
+  await menu("t0").choose("Rename tab…");
+  await get("tab-name-form").onsubmit({preventDefault() {}});
+  assert.equal(get("status").textContent, "", "an unnamed tab saved unchanged reports nothing");
 
   page.run(`renderTree(${JSON.stringify(tabs)}); selection.add("t0"); selection.add("t1")`);
   assert.ok(!openMenu(page, "t1").labels.includes("Rename tab…"), "a name belongs to one tab");

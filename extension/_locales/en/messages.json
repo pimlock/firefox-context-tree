@@ -2913,5 +2913,13 @@
   },
   "error_tabNameLength": {
     "message": "Use a tab name of at most 200 characters."
+  },
+  "paletteTabSavesAs": {
+    "message": "Saves as “$NAME$”.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
   }
 }

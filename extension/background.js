@@ -156,10 +156,12 @@ async function readWindowTree(windowId, appearance, persist) {
   });
 }
 
-// The page title of a saved tab, whose `title` is its name when it has one. Tabs saved before names existed and
-// imported tabs have no `pageTitle`; their `title` is the page title, or the label for older tabs with one.
+// The page title of a saved tab, whose `title` is its name when it has one, or null when it is unknown. Tabs saved
+// before names existed and imported tabs have no `pageTitle`. Their `title` is the page title, unless it equals the
+// label: older saved tabs stored the label as the title, and Sidebery imports a custom title as both.
 function savedPageTitle(node) {
-  return node.pageTitle ?? node.title;
+  if (node.pageTitle) return node.pageTitle;
+  return node.label && node.title === node.label ? null : (node.title ?? null);
 }
 
 function groupUrl() {
@@ -185,7 +187,7 @@ function placeholderPage() {
 // extension, so those tabs reopen as a placeholder page that carries the original URL and title.
 function openableUrl(node) {
   if (canReopen(node.url)) return node.url;
-  return `${placeholderPage()}#${new URLSearchParams({url: node.url ?? "", title: savedPageTitle(node) ?? ""})}`;
+  return `${placeholderPage()}#${new URLSearchParams({url: node.url ?? "", title: savedPageTitle(node) ?? node.title ?? ""})}`;
 }
 
 function placeholderTarget(url) {
@@ -267,7 +269,8 @@ async function createContextTab(node, windowId, index) {
   if (node.url !== "about:newtab") options.url = openableUrl(node);
   if (!node.active && !node.pinned && /^https?:/.test(node.url)) {
     options.discarded = true;
-    options.title = savedPageTitle(node);
+    // A page title that is not known yet shows the URL until the page loads, so it is never taken for the name.
+    options.title = savedPageTitle(node) ?? node.url;
   }
   if (node.cookieStoreId) options.cookieStoreId = node.cookieStoreId;
   const tab = await browser.tabs.create(options);
@@ -502,7 +505,7 @@ async function paletteTabs(windowId, all, recent, includeNotes, includeUnnamed =
           tabId,
           parentId: parentId ?? null,
           title: label || title,
-          pageTitle: pageTitle ?? title,
+          pageTitle: pageTitle ?? savedPageTitle({title, label}),
           label: label || null,
           url,
           active,
@@ -609,10 +612,12 @@ async function nameTab(params) {
   invariant(typeof params.name === "string" && params.name.trim().length <= 200, "tabNameLength");
   let name = params.name.trim();
   await editTabNode(params, (tab, parked) => {
-    const pageTitle = savedPageTitle(tab);
-    if (name === pageTitle) name = "";
-    // A parked tab has no window to read its page title from, so its saved title follows the name.
-    return parked ? {label: name || null, title: name || pageTitle, pageTitle} : {label: name || null};
+    const pageTitle = tab.pageTitle ?? savedPageTitle(tab);
+    if (pageTitle && name === pageTitle) name = "";
+    if (!parked) return {label: name || null};
+    // A parked tab has no window to read its page title from, so its saved title follows the name. Without a known
+    // page title, a removed name leaves the URL until the tab is opened again.
+    return {label: name || null, title: name || pageTitle || tab.url, ...(pageTitle && {pageTitle})};
   });
   return {name};
 }

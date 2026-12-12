@@ -299,9 +299,11 @@ $("note-form").onsubmit = async event => {
 };
 
 let nameTabId;
+let nameTabNamed = false;
 
 function editTabName(tab) {
   nameTabId = tab.id;
+  nameTabNamed = !!tab.label;
   const input = $("tab-name");
   input.value = tab.title;
   $("tab-name-page").textContent = t("tabNamePageTitle", tab.pageTitle ?? tab.title);
@@ -321,7 +323,12 @@ async function saveTabName(name) {
     const result = await call("tab.name.set", {tabId: nameTabId, name});
     $("tab-name-dialog").close();
     await action(async () => {
-      $("status").textContent = result?.name ? t("sidebarTabNamed", result.name) : t("sidebarTabNameCleared");
+      // A tab without a name that keeps none has nothing to report.
+      $("status").textContent = result?.name
+        ? t("sidebarTabNamed", result.name)
+        : nameTabNamed
+          ? t("sidebarTabNameCleared")
+          : "";
     });
   } catch (error) {
     $("tab-name-status").textContent = error.message;

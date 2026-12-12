@@ -184,6 +184,45 @@ export default async function tabNamesAndAudio(ctx) {
   await ctx.shot(palette, "palette-named-tab");
   await palette.close();
 
+  // A Sidebery tab imported with a custom title has a name but no known page title; saving it unchanged keeps it.
+  await sidebar.evaluate(() => browser.storage.local.set({"searchIncludeSavedContexts.v1": true}));
+  const imported = await ctx.call(sidebar, "context.import", {
+    name: "Imported",
+    containers: [],
+    tabs: [
+      {
+        id: "a",
+        parentId: null,
+        title: "Custom from Sidebery",
+        label: "Custom from Sidebery",
+        url: ctx.pageUrl("Real page title"),
+        active: true,
+        pinned: false,
+        folded: false,
+        containerId: null,
+      },
+    ],
+  });
+  palette = await openPalette();
+  await palette.type("#search", "#custom from");
+  await ctx.settle();
+  await palette.keyboard.press("ArrowRight");
+  await palette.keyboard.type(renameLabel.replace("…", ""));
+  await ctx.settle();
+  await palette.keyboard.press("Enter");
+  await palette.waitForFunction(() => document.body.dataset.step === "tab-name");
+  assert.equal(await palette.$eval("#search", input => input.value), "Custom from Sidebery");
+  const importedPreview = await ctx.text(palette, "#preview");
+  log("imported tab rename preview", importedPreview);
+  assert.ok(!importedPreview.includes(await label("tabNamePageTitle", "Custom from Sidebery")), "no made-up title");
+  await ctx.shot(palette, "palette-rename-imported");
+  await palette.keyboard.press("Enter");
+  const importedTab = async () => (await ctx.call(sidebar, "context.get", {contextId: imported.id})).tabs[0];
+  // Saving the name unchanged writes the same record, so there is no change to wait for; the palette closes once saved.
+  await ctx.settle(800);
+  assert.equal((await importedTab()).label, "Custom from Sidebery", "the imported name is kept");
+  await ctx.refocus(sidebar);
+
   // A name survives parking and reopening its context.
   const contextWindow = await sidebar.evaluate(
     async url => (await browser.windows.create({url, focused: false})).id,

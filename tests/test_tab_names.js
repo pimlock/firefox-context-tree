@@ -130,6 +130,48 @@ test("saved tabs imported with a separate label show the label and keep the titl
   assert.deepEqual([listed.title, listed.pageTitle, listed.label], ["Imported label", "Real title", "Imported label"]);
 });
 
+test("a saved tab whose title is its name has no known page title, so keeping or saving the name never drops it", async () => {
+  const imported = {title: "Custom from Sidebery", label: "Custom from Sidebery"};
+  const h = setup({
+    contexts: {
+      old: {
+        id: "old",
+        name: "Old",
+        tabs: [tab("a", null, {...imported, active: true}), tab("b", null, imported)],
+      },
+    },
+  });
+  const {windowId} = h.firefox.openWindow([{...page("here"), active: true, metadata: node("here")}]);
+  const listed = (await h.request("palette.tabs", {windowId, all: true})).result.filter(
+    item => item.contextId === "old",
+  );
+  assert.deepEqual(
+    listed.map(({title, pageTitle}) => [title, pageTitle]),
+    [
+      ["Custom from Sidebery", null],
+      ["Custom from Sidebery", null],
+    ],
+  );
+  const name = (tabId, value) => h.request("tab.name.set", {contextId: "old", tabId, name: value});
+  const saved = id => h.firefox.storage["contexts.v1"].old.tabs.find(item => item.id === id);
+
+  assert.deepEqual((await name("a", "Custom from Sidebery")).result, {name: "Custom from Sidebery"});
+  assert.equal(saved("a").label, "Custom from Sidebery", "the name is not mistaken for the page title");
+  assert.equal(saved("a").pageTitle, undefined);
+
+  await name("b", "");
+  assert.deepEqual(
+    [saved("b").label, saved("b").title],
+    [null, "https://example.com/b"],
+    "a removed name leaves the URL until the page title is known",
+  );
+
+  await h.request("context.open", {contextId: "old"});
+  await h.idle();
+  const opened = [...h.firefox.tabs.values()].find(item => item.url === "https://example.com/b");
+  assert.equal(opened.title, "https://example.com/b", "an unloaded tab is never titled with a name");
+});
+
 test("tree.get and palette tabs report which open tabs play sound", async () => {
   const h = setup({contexts: {trip: {id: "trip", name: "Trip", tabs: [tab("saved")]}}});
   const {windowId} = h.firefox.openWindow([

@@ -377,7 +377,7 @@ function tabItem(tab) {
     meta: tab.contextName ?? "",
     url: tab.url,
     haystack:
-      `${tab.title} ${tab.label ? tab.pageTitle : ""} ${tab.url ?? ""} ${tab.contextName ?? ""} ${tab.note ?? ""}`.toLowerCase(),
+      `${tab.title} ${(tab.label && tab.pageTitle) || ""} ${tab.url ?? ""} ${tab.contextName ?? ""} ${tab.note ?? ""}`.toLowerCase(),
     primaryLabel: saved ? t("paletteReopenContext") : t("paletteGoToTab"),
     run: () => finish(() => call("tab.reveal", {tabId: tab.tabId, contextId: tab.contextId, windowId: tab.windowId})),
     closeLabel: saved ? t("paletteRemoveSavedTab") : t("menuCloseTab"),
@@ -1332,7 +1332,7 @@ function treeItem(tab, {current = false, hidden = 0} = {}) {
   const row = element("div", current ? "tree-row current" : "tree-row");
   if (current) row.setAttribute("aria-current", "true");
   const title = element("span", "tree-title", tab.title);
-  title.title = tab.label ? `${tab.title} · ${t("tabNamePageTitle", tab.pageTitle)}` : tab.title;
+  title.title = tab.label && tab.pageTitle ? `${tab.title} · ${t("tabNamePageTitle", tab.pageTitle)}` : tab.title;
   row.append(siteIcon(tab), title);
   if (tab.note) {
     const note = element("span", "tree-note", "📝");
@@ -1446,7 +1446,7 @@ function tabPreview(item, out, buttons) {
     out.push(previewHead(info, buttons));
     return;
   }
-  if (tab.label) info.push(element("p", "sub", t("tabNamePageTitle", tab.pageTitle)));
+  if (tab.label && tab.pageTitle) info.push(element("p", "sub", t("tabNamePageTitle", tab.pageTitle)));
   const siblings = treeSiblings(tab);
   const parent = siblings.find(other => other.tabId === tab.parentId);
   const kids = childrenOf(tab, siblings);
@@ -1537,21 +1537,22 @@ function renderPreview() {
   }
   if (step?.type === "tab-name") {
     const {tab} = step;
-    const pageTitle = tab.pageTitle ?? tab.title;
+    // A saved tab can have no known page title; then nothing it is called counts as its page title.
+    const pageTitle = tab.pageTitle;
     const name = search.value.trim();
     const problem = tabNameProblem(name);
     out.push(
       heading(t("paletteRenameTabTitle", tab.title)),
-      element("p", "sub", t("tabNamePageTitle", pageTitle)),
+      pageTitle && element("p", "sub", t("tabNamePageTitle", pageTitle)),
       element(
         "p",
         problem ? "warning" : "sub",
         problem ||
-          (!name || name === pageTitle
+          (!name || (pageTitle && name === pageTitle)
             ? t("paletteTabNameShowsPageTitle")
             : name === tab.label
               ? t("paletteUnchanged")
-              : t("paletteSavesAs", name)),
+              : t("paletteTabSavesAs", name)),
       ),
       element("p", "sub", t("tabNameHint")),
       hintRow([
@@ -1559,7 +1560,7 @@ function renderPreview() {
         ["esc", t("paletteBack")],
       ]),
     );
-    preview.replaceChildren(...out);
+    preview.replaceChildren(...out.filter(Boolean));
     return;
   }
   if (step?.type === "note") {

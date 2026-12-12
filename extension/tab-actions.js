@@ -220,7 +220,7 @@ const TAB_ACTIONS = [
       tab
         ? {
             label: t("menuRenameTab"),
-            detail: tab.label ? t("tabNamePageTitle", tab.pageTitle) : t("paletteRenameTabDetail"),
+            detail: tab.label && tab.pageTitle ? t("tabNamePageTitle", tab.pageTitle) : t("paletteRenameTabDetail"),
             run: () => ops.rename(tab),
           }
         : null,

@@ -3465,5 +3465,13 @@
   },
   "error_tabNameLength": {
     "message": "Nazwa karty może mieć najwyżej 200 znaków."
+  },
+  "paletteTabSavesAs": {
+    "message": "Zostanie zapisana jako „$NAME$”.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
   }
 }

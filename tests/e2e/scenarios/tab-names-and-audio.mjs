@@ -120,6 +120,16 @@ export default async function tabNamesAndAudio(ctx) {
   );
   await ctx.shot(sidebar, "renamed-pinned-tab");
 
+  // Escape cancels without renaming.
+  await chooseRename(mail);
+  await clickItem(renameLabel);
+  await sidebar.waitForSelector("#tab-name-dialog[open]");
+  await sidebar.keyboard.type("Not this");
+  await sidebar.keyboard.press("Escape");
+  await until("dialog closed", async () => !(await sidebar.$eval("#tab-name-dialog", dialog => dialog.open)));
+  assert.equal(await focusedTab(), mail, "Escape puts focus back on the row");
+  assert.equal((await tree()).find(tab => tab.id === mail).label, "Mail");
+
   // Search finds a named tab by its page title.
   await sidebar.focus("#filter");
   await sidebar.keyboard.type("quarterly");

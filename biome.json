@@ -66,6 +66,7 @@
           "assignedTabId",
           "branchEnd",
           "capture",
+          "closedTabSessions",
           "closeTabs",
           "contextById",
           "contexts",

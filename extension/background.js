@@ -463,6 +463,7 @@ async function closeTabs(params) {
   const branchTabs = targets.filter(tab => branchRoots.has(tab.id) || descendants.has(tab.id));
   const canUndo = descendants.size > 0;
   const contextId = canUndo && (await browser.sessions.getWindowValue(liveId, WINDOW_KEY));
+  const earlier = canUndo ? new Set((await closedTabSessions(liveId)).map(tab => tab.sessionId)) : null;
 
   await browser.tabs.remove(targets.map(tab => tab.tabId));
   const live = await browser.windows.get(liveId).catch(() => null);
@@ -470,7 +471,7 @@ async function closeTabs(params) {
   const closed = new Set(targets.filter(tab => !remaining.has(tab.tabId)).map(tab => tab.id));
   if (canUndo) {
     const tabs = branchTabs.filter(tab => closed.has(tab.id));
-    if (tabs.length) await saveBranchUndo(liveId, contextId, tree, tabs, closed);
+    if (tabs.length) await saveBranchUndo(liveId, contextId, tree, tabs, closed, earlier);
   }
   const parents = new Map(tree.map(tab => [tab.id, tab.parentId]));
   for (const tab of pruneTree(tree, id => !closed.has(id))) {
@@ -543,6 +544,7 @@ async function paletteTabs(windowId, all, recent, includeNotes, includeUnnamed =
           audible,
           label,
           pageTitle,
+          folded,
         }) => ({
           tabId,
           parentId: parentId ?? null,
@@ -552,6 +554,7 @@ async function paletteTabs(windowId, all, recent, includeNotes, includeUnnamed =
           url,
           active,
           pinned: pinned === true,
+          folded: folded === true,
           favIconUrl: favIconUrl ?? null,
           lastUsedAt,
           openedAt,

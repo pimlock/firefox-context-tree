@@ -144,6 +144,14 @@ folder of your own in the scratchpad, which other agents may share. Commit a sce
   `page.bringToFront()` fails; call `ctx.refocus(page)`.
 - Type-to-find in the sidebar tree joins keystrokes typed within ~1 s into one search; wait 1.2 s
   between separate searches.
+- **Shortcuts:** neither the harness nor the desktop shows clashes with websites: their test pages
+  have no key handlers. Command+Shift+K shipped as the macOS palette default although GitHub uses it
+  for its own command palette (#71), and no run caught it. Check every new or changed shortcut, on
+  each OS, against Firefox, the OS, and popular web apps (GitHub, Google Docs/Sheets, Gmail, Slack,
+  Notion, Jira/Confluence, Figma, VS Code for the Web, and similar), citing their shortcut docs. On a
+  clash, either the site or the extension loses the key.
+- Focus tree rows with arrow keys or clicks, not `page.focus`: it doesn't move the tree's roving
+  focus and selection the way a user does.
 - `accessibility.tabfocus` does not emulate macOS Full Keyboard Access (Tab still reaches buttons).
   Don't claim macOS-specific keyboard behavior from harness runs.
 - Some background errors come back in English even under `--locale pl`.

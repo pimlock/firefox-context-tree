@@ -143,7 +143,7 @@ The tabs of a context form a **tab tree**. Each tab can have a parent, usually t
 - A **folded branch** hides its descendants. Closing the root of a folded branch closes the whole branch.
 - When a parent goes away but its children stay, the children attach to the **nearest surviving ancestor**, so nothing drifts to the top level by surprise.
 
-Tabs also carry **notes**, **pins**, **labels** and their **container**, and all of these survive parking and reopening.
+Tabs also carry **notes**, **pins**, **names** (shown instead of the page title) and their **container**, and all of these survive parking and reopening.
 
 ## Local clients
 
@@ -156,7 +156,7 @@ The optional bridge lets programs on your Mac, such as a CLI, Alfred or an AI ag
 
 # Sidebar & Contexts
 
-> Manage named windows, tab trees, multi-select, notes, and the tab menu in the sidebar.
+> Manage named windows, tab trees, multi-select, tab names, notes, sound, and the tab menu in the sidebar.
 
 ## Naming and parking contexts
 
@@ -195,16 +195,18 @@ Right-click a tab, or focus it and press **Shift+F10**, to open its menu. The or
 
 - **New tab below**: Opens a new tab after the clicked tab and its branch, at the same level. Below a pinned tab, it opens after the last pinned tab. In the palette, it opens after the last selected tab, or after the active tab.
 - **Reload tab**: Loads the page again. An unloaded tab loads in the background.
-- **Mute tab / Unmute tab**: Turns a tab's sound off or on, also while it is unloaded. When the selected tabs differ, the tab you right-click decides: if it is muted, all of them are unmuted. The palette has a command for each.
+- **Mute tab / Unmute tab**: Turns a tab's sound off or on, also while it is unloaded. When the selected tabs differ, the tab you right-click decides: if it is muted, all of them are unmuted. The palette has a command for each. A tab that plays sound shows a speaker on its row, and a muted tab shows a crossed-out speaker; click it to mute or unmute that tab, as in Firefox's tab strip. Pinned shortcuts show the same icon.
 - **Pin tab / Unpin tab**: Pinned shortcuts stay fixed below the sidebar controls while you scroll.
-- **Duplicate tab**: Creates a sibling copy that keeps the tab's navigation history, label, and note.
+- **Duplicate tab**: Creates a sibling copy that keeps the tab's navigation history, name, and note.
 - **Unload tab**: Frees page memory while keeping the tab in its branch. Select multiple rows to unload them together. Unloaded tabs show a crescent marker and reload when selected (Firefox keeps the active tab loaded).
 - **Reopen closed tab**: Restores the last tab closed in this window, with its navigation history. Choose it again for the tab closed before that. After **Close branch**, this brings the tabs back one by one, without their branch structure; use [**Undo close branch**](#undo-close-branch) instead to restore the whole branch. It never reopens closed windows or tabs from other windows; to find those tabs, search [recently closed tabs](https://pimlock.github.io/firefox-context-tree/guides/command-palette.md#search-toggles) in the palette.
 - **New tab**: Click **+ New tab** after the last row (or run **New tab** from the command palette) to open a new tab in the current window.
 
 **Reload tab**, **Mute tab**, **Unload tab**, and **Duplicate tab** apply to every selected tab when you right-click one of them. They don't include the descendants of a folded tab.
 
-## Tab notes and age
+## Tab names, notes, and age
+
+- **Names**: Right-click a tab and choose **Rename tab…**, or run **Rename current tab…** in the command palette, to show your own name instead of the page title, for example a short name for a pinned tab. The name stays when the page changes its title or navigates. Hover over the row to see the page title, and search the sidebar or the palette by either one. To show the page title again, click **Use page title** in the dialog, or save an empty name. Names stay with tabs when moved, duplicated, or parked and reopened.
 
 - **Notes**: Right-click a tab and choose **Add note** or **Edit note**, or run **Add note to the current tab** in the command palette. Click a tab's note icon to toggle showing the note beneath its row. To show every note without clicking, turn on **Settings → General → Sidebar → Always show notes**, or run **Show all notes** in the command palette; the note icons and the menu's **Show note** / **Hide note** are then gone. **Hide all notes** turns it off again and hides every note. Save an empty note to clear it. Notes stay with tabs when moved or when a context is parked and reopened.
 - **Age**: The sidebar shows a tab's age when Context Tree recorded its opening. Hover over the row for the exact date and time, and for when you last viewed the tab. Moving, unloading, parking, and reopening a saved context preserve both times. Older tabs without a recorded opening time have no age badge. To hide the badges, turn off **Settings → General → Sidebar → Show tab ages**, or run **Hide tab ages** in the command palette; hovering a row still shows when the tab was opened.
@@ -241,11 +243,13 @@ The tabs along the top choose what the palette searches: **All**, **Contexts**, 
 - Press **Backspace** in an empty search field to return to **All**.
 - In **All**, a few results of each kind appear; press **Tab** to expand every result of the highlighted kind.
 
-The preview pane on the right shows the highlighted result: a context's branches and sizes, a tab's place in its tree and its note, or the tabs a command will affect.
+The preview pane on the right shows the highlighted result: a context's branches and sizes, a tab's place in its tree, its note, its page title when it has a name, and whether it plays sound or is muted, or the tabs a command will affect.
+
+**Rename tab…** edits the name in the search field: press **Enter** to save, or clear the field to show the page title again. **Rename current tab…** names the active tab, or the one selected tab in the sidebar.
 
 ## Result ordering
 
-- **Tabs**: Searches open tabs across windows by title, URL, context name, or note, most recently viewed first. A tab counts as viewed while it is the active tab of the focused window. The preview shows when each tab was opened and last viewed.
+- **Tabs**: Searches open tabs across windows by name, page title, URL, context name, or note, most recently viewed first. A tab counts as viewed while it is the active tab of the focused window. The preview shows when each tab was opened and last viewed.
 - **Commands**: Frequently used commands rise to the top. Tab commands operate on the current sidebar selection, or on the active tab when nothing is selected. **Reopen closed tab** restores the last tab closed in the current window.
 - **Contexts**: Lists the current window first, then other open contexts, then parked contexts. Open and parked contexts are each ordered by recent use. **Move to…** uses the same order and leaves out the context the tabs are in. When you search, names that start with your query come first.
 
@@ -253,7 +257,7 @@ The preview pane on the right shows the highlighted result: a context's branches
 
 Press **→** on a context or tab (with the cursor at the end of your query) to see everything you can do with it. Press **←** or **Esc** to step back with your query intact.
 
-- **Tabs**: **Go to tab**, **Move to…** (press **Alt+D** or check **Include descendants** to move whole branches; type a name no context uses yet and choose **New context “…”** to move the tabs into a new context), **Copy as Markdown**, notes, pinning, **Mute tab**, **Reload tab**, **Duplicate tab**, **New tab below**, **Unload tab**, **Close branch**, and **Close tab**.
+- **Tabs**: **Go to tab**, **Move to…** (press **Alt+D** or check **Include descendants** to move whole branches; type a name no context uses yet and choose **New context “…”** to move the tabs into a new context), **Copy as Markdown**, notes, **Rename tab…**, pinning, **Mute tab**, **Reload tab**, **Duplicate tab**, **New tab below**, **Unload tab**, **Close branch**, and **Close tab**.
 - **Contexts**: Switch or open, **Park & switch**, move the current tab or sidebar selection into the context, **Rename**, **Copy all tabs as Markdown**, **Park context**, or **Delete permanently…**.
 
 ### Closing from search
@@ -303,6 +307,7 @@ uv run bridge/sidebery.py /path/to/sessionstore.jsonlz4 --window 2 --name "Resea
 >
 > The generated JSON file contains private tab URLs and titles. Keep output files outside the repository.
 
+- A tab's custom Sidebery title becomes its [tab name](https://pimlock.github.io/firefox-context-tree/guides/sidebar-and-contexts.md#tab-names-notes-and-age). Its page title is unknown until the tab is opened, so until it loads, Firefox's tab strip shows its URL.
 - Use `--output /path/to/import.json` to convert without opening or modifying Firefox.
 - Installing the payload as a parked context requires the internal `context.import` method; the read-only review bridge does not accept imports.
 - The importer reads Firefox's saved session data (`sessionstore.jsonlz4`), not Sidebery's standalone snapshot JSON format.
@@ -422,7 +427,7 @@ In **Context Tree Settings → Security → Read-only access** (or run **Manage 
 Read-only access returns:
 
 - Context names, stable IDs, and `state`: `"open"` for a context with a window, `"parked"` for a saved context without one
-- Stable tab IDs, web tab titles, sanitized HTTP/HTTPS URLs (without credentials, query strings, or fragments), and parent relationships
+- Stable tab IDs, web tab titles (a tab's [name](https://pimlock.github.io/firefox-context-tree/guides/sidebar-and-contexts.md#tab-names-notes-and-age) when it has one), sanitized HTTP/HTTPS URLs (without credentials, query strings, or fragments), and parent relationships
 
 ```json
 {
@@ -525,7 +530,7 @@ Each object in the JSON array requires `type`:
 ## Expiry, snapshots, and receipts
 
 - Pending requests expire after **10 minutes**; approval starts a fresh **10-minute** execution window.
-- Before approval and again before execution, Firefox verifies affected context names, open windows, tab order, URLs, parents, notes, folding, pins, labels, and containers. If anything changed, reject the request and propose a fresh batch. Switching the active tab or changing a page title does not invalidate approval.
+- Before approval and again before execution, Firefox verifies affected context names, open windows, tab order, URLs, parents, notes, folding, pins, tab names, and containers. If anything changed, reject the request and propose a fresh batch. Switching the active tab or changing a page title does not invalidate approval.
 - You can also approve in **Context Tree Settings → Security → Write access**. Settings and the event log are ordinary tabs, so opening one in an affected context after the request counts as a change. If approval then fails, close the tabs you added and run **Approve action**.
 - Each approved batch executes **at most once**. Repeating `execute` returns the existing receipt without re-running mutations.
 - Batches do not roll back automatically. If execution fails or Firefox restarts mid-batch, the receipt reports verified completed steps and warns that the current step may have partially completed. Inspect contexts before proposing follow-up operations.
@@ -742,6 +747,7 @@ These methods are available only to Context Tree's own Firefox pages (sidebar, p
 | `branch.undo` | None |
 | `tab.note.get` | `tabId`, and `windowId` or `contextId` |
 | `tab.note.set` | `tabId`, `note` (empty string clears), and `windowId` or `contextId` |
+| `tab.name.set` | `tabId`, `name` (at most 200 characters; empty, or the page title itself, clears), and `windowId` or `contextId` |
 | `tab.open` | `windowId`, `url`, optional `active`, and `parentId` or `afterId` (opens a sibling after that tab) |
 | `tab.duplicate` | `windowId`, `tabIds` |
 | `tab.move` | Source `windowId`, destination `contextId` or `newContextName` (opens a new context in a background window), `tabIds`, optional `includeDescendants` |

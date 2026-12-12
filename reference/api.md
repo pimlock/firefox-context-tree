@@ -77,6 +77,7 @@ These methods are available only to Context Tree's own Firefox pages (sidebar, p
 | `branch.undo` | None |
 | `tab.note.get` | `tabId`, and `windowId` or `contextId` |
 | `tab.note.set` | `tabId`, `note` (empty string clears), and `windowId` or `contextId` |
+| `tab.name.set` | `tabId`, `name` (at most 200 characters; empty, or the page title itself, clears), and `windowId` or `contextId` |
 | `tab.open` | `windowId`, `url`, optional `active`, and `parentId` or `afterId` (opens a sibling after that tab) |
 | `tab.duplicate` | `windowId`, `tabIds` |
 | `tab.move` | Source `windowId`, destination `contextId` or `newContextName` (opens a new context in a background window), `tabIds`, optional `includeDescendants` |

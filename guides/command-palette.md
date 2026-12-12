@@ -23,11 +23,13 @@ The tabs along the top choose what the palette searches: **All**, **Contexts**, 
 - Press **Backspace** in an empty search field to return to **All**.
 - In **All**, a few results of each kind appear; press **Tab** to expand every result of the highlighted kind.
 
-The preview pane on the right shows the highlighted result: a context's branches and sizes, a tab's place in its tree and its note, or the tabs a command will affect.
+The preview pane on the right shows the highlighted result: a context's branches and sizes, a tab's place in its tree, its note, its page title when it has a name, and whether it plays sound or is muted, or the tabs a command will affect.
+
+**Rename tab…** edits the name in the search field: press **Enter** to save, or clear the field to show the page title again. **Rename current tab…** names the active tab, or the one selected tab in the sidebar.
 
 ## Result ordering
 
-- **Tabs**: Searches open tabs across windows by title, URL, context name, or note, most recently viewed first. A tab counts as viewed while it is the active tab of the focused window. The preview shows when each tab was opened and last viewed.
+- **Tabs**: Searches open tabs across windows by name, page title, URL, context name, or note, most recently viewed first. A tab counts as viewed while it is the active tab of the focused window. The preview shows when each tab was opened and last viewed.
 - **Commands**: Frequently used commands rise to the top. Tab commands operate on the current sidebar selection, or on the active tab when nothing is selected. **Reopen closed tab** restores the last tab closed in the current window.
 - **Contexts**: Lists the current window first, then other open contexts, then parked contexts. Open and parked contexts are each ordered by recent use. **Move to…** uses the same order and leaves out the context the tabs are in. When you search, names that start with your query come first.
 
@@ -35,7 +37,7 @@ The preview pane on the right shows the highlighted result: a context's branches
 
 Press **→** on a context or tab (with the cursor at the end of your query) to see everything you can do with it. Press **←** or **Esc** to step back with your query intact.
 
-- **Tabs**: **Go to tab**, **Move to…** (press **Alt+D** or check **Include descendants** to move whole branches; type a name no context uses yet and choose **New context “…”** to move the tabs into a new context), **Copy as Markdown**, notes, pinning, **Mute tab**, **Reload tab**, **Duplicate tab**, **New tab below**, **Unload tab**, **Close branch**, and **Close tab**.
+- **Tabs**: **Go to tab**, **Move to…** (press **Alt+D** or check **Include descendants** to move whole branches; type a name no context uses yet and choose **New context “…”** to move the tabs into a new context), **Copy as Markdown**, notes, **Rename tab…**, pinning, **Mute tab**, **Reload tab**, **Duplicate tab**, **New tab below**, **Unload tab**, **Close branch**, and **Close tab**.
 - **Contexts**: Switch or open, **Park & switch**, move the current tab or sidebar selection into the context, **Rename**, **Copy all tabs as Markdown**, **Park context**, or **Delete permanently…**.
 
 ### Closing from search

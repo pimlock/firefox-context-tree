@@ -784,6 +784,15 @@
   "commandAllNotesDetail": {
     "message": "Always show each tab's note below its row in the sidebar, or show notes only when you click their icon. Also in Settings."
   },
+  "commandParkWithoutAsking": {
+    "message": "Don’t ask before parking"
+  },
+  "commandAskBeforeParking": {
+    "message": "Ask before parking"
+  },
+  "commandParkQuestionDetail": {
+    "message": "Turn the question before parking a context off or on. Without it, unsaved text in pages that don’t warn before closing is lost with no reminder. Also in Settings."
+  },
   "commandUndo": {
     "message": "Undo close branch"
   },
@@ -1231,6 +1240,15 @@
   },
   "optionsMovingTabs": {
     "message": "Moving tabs"
+  },
+  "optionsParking": {
+    "message": "Parking"
+  },
+  "optionsAskBeforeParking": {
+    "message": "Ask before parking a context"
+  },
+  "optionsAskBeforeParkingDescription": {
+    "message": "When off, parking saves the tabs and closes the window right away. Pages that warn before closing still ask. Unsaved text in pages that don’t warn before closing is lost without this reminder."
   },
   "optionsFollowMoves": {
     "message": "Switch to the destination after moving tabs"
@@ -1804,6 +1822,9 @@
   },
   "error_tabsChangedWhileSaving": {
     "message": "Tabs changed while saving. Both windows are still available. Try again."
+  },
+  "error_windowNotClosed": {
+    "message": "The tabs were saved, but the window is still open. If a page asks whether to leave, choose Leave page to park the context."
   },
   "error_unnamedWindow": {
     "message": "Name this window before saving, parking, or switching it."

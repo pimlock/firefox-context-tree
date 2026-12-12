@@ -42,10 +42,13 @@ let matches = [];
 let groupTotals = {};
 let active = -1;
 let busy = false;
+// The context just parked from here keeps the highlight, so a repeated Shift+Delete must not offer to delete it.
+let justParked = null;
 let viewRevision = 0;
 let includeBookmarks = false;
 let showTabAge = true;
 let alwaysShowNotes = false;
+let askBeforeParking = true;
 let bookmarkEntries = [];
 let bookmarkLoad;
 let bookmarkBusy = false;
@@ -111,7 +114,7 @@ function element(tag, className, text) {
 // ---------- Helpers ----------
 async function call(method, params = {}) {
   const reply = await browser.runtime.sendMessage({v: 1, method, params: {windowId, ...params}});
-  if (!reply.ok) throw new Error(replyError(reply));
+  if (!reply.ok) throw Object.assign(new Error(replyError(reply)), {code: reply.code});
   return reply.result;
 }
 
@@ -320,6 +323,7 @@ function contextActions(context) {
 function confirmContextClose(context) {
   if (busy) return;
   const deleting = context.windowId === null;
+  if (!deleting && !askBeforeParking) return closeContext(context, false);
   const dialog = $("park-dialog");
   $("park-title").textContent = deleting ? t("paletteDeleteTitle", context.name) : t("paletteParkTitle", context.name);
   $("park-description").textContent = deleting
@@ -334,35 +338,57 @@ function confirmContextClose(context) {
       search.focus();
       return;
     }
-    busy = true;
-    try {
-      if (deleting) {
-        await call("context.delete", {contextId: context.id, expectedTabs: context.tabs});
-        contexts = contexts.filter(item => item.id !== context.id);
-        tabs = tabs.filter(tab => tab.contextId !== context.id);
-        status.textContent = t("paletteDeleted", context.name);
-      } else {
-        const result = await call("context.park", {
-          windowId: context.windowId,
-          ...(context.id ? {contextId: context.id} : {name: context.name}),
-        });
-        if (result.saved) {
-          context.windowId = null;
-          context.tabs = result.tabs;
-          for (const tab of tabs) if (tab.contextId === context.id) tab.windowId = null;
-        }
-        status.textContent = t("contextParked", context.name);
-      }
-      if (step) leaveSteps();
-      render();
-    } catch (error) {
-      status.textContent = error.message;
-    } finally {
-      busy = false;
-      search.focus();
-    }
+    await closeContext(context, deleting);
   };
   dialog.showModal();
+}
+
+async function closeContext(context, deleting) {
+  busy = true;
+  try {
+    if (deleting) {
+      await call("context.delete", {contextId: context.id, expectedTabs: context.tabs});
+      contexts = contexts.filter(item => item.id !== context.id);
+      tabs = tabs.filter(tab => tab.contextId !== context.id);
+      status.textContent = t("paletteDeleted", context.name);
+    } else {
+      const result = await call("context.park", {
+        windowId: context.windowId,
+        ...(context.id ? {contextId: context.id} : {name: context.name}),
+      });
+      if (result.saved) {
+        context.windowId = null;
+        context.tabs = result.tabs;
+        for (const tab of tabs) if (tab.contextId === context.id) tab.windowId = null;
+      }
+      status.textContent = t("contextParked", context.name);
+      justParked = context.id ?? result.id;
+    }
+    if (step) leaveSteps();
+    render();
+  } catch (error) {
+    status.textContent = error.message;
+    if (!deleting && error.code === "windowNotClosed") parkWhenClosed(context);
+  } finally {
+    busy = false;
+    search.focus();
+  }
+}
+
+// The window can still close when the user answers its page's leave prompt. The context was saved, so it is parked.
+function parkWhenClosed(context) {
+  const closing = context.windowId;
+  const listener = removedId => {
+    if (removedId !== closing) return;
+    browser.windows.onRemoved.removeListener(listener);
+    if (context.windowId !== closing) return;
+    context.windowId = null;
+    for (const tab of tabs) if (tab.contextId === context.id) tab.windowId = null;
+    status.textContent = t("contextParked", context.name);
+    if (context.id) justParked = context.id;
+    if (!step || step.type === "actions" || step.type === "move") render({keepActive: true});
+  };
+  browser.windows.onRemoved.addListener(listener);
 }
 
 // ---------- Tabs ----------
@@ -568,6 +594,13 @@ function commandEntries() {
       current ? t("parkContextDetail") : t("commandParkUnnamedDetail"),
       "park",
       () => (current ? confirmContextClose(current) : startParkUnnamed()),
+    ],
+    [
+      "toggle-park-question",
+      askBeforeParking ? t("commandParkWithoutAsking") : t("commandAskBeforeParking"),
+      t("commandParkQuestionDetail"),
+      "park",
+      () => finish(() => ParkConfirmPreference.set(!askBeforeParking)),
     ],
     // toggle must run inside the key press or click, so nothing may be awaited before it.
     [
@@ -1225,7 +1258,14 @@ function rowAt(index) {
   return index >= 0 ? ($(`result-${index}`) ?? null) : null;
 }
 
+// The close action of a result, or null while it is the context just parked.
+function closeAction(item) {
+  if (!item?.close || (justParked && item.kind === "context" && item.context.id === justParked)) return null;
+  return item.close;
+}
+
 function highlight(index) {
+  if (justParked && matches[index]?.context?.id !== justParked) justParked = null;
   const before = rowAt(active);
   if (before?.setAttribute) before.setAttribute("aria-selected", "false");
   active = index;
@@ -1272,7 +1312,7 @@ function actionButtons(item) {
   };
   add("↵", item.primaryLabel, () => activate(active), {primary: true});
   if (item.altLabel) add(`${MOD}↵`, item.altLabel, item.alt, {title: item.altTitle});
-  if (item.close && item.closeLabel) add(CLOSE_KEY, item.closeLabel, item.close, {title: item.closeTitle});
+  if (closeAction(item) && item.closeLabel) add(CLOSE_KEY, item.closeLabel, item.close, {title: item.closeTitle});
   if (item.actions) add("→", t("paletteAllActions"), () => startActions(item));
   return box;
 }
@@ -1718,7 +1758,7 @@ search.onkeydown = event => {
     // With selected text, leave Shift+Delete to the field (Cut on Windows).
     if (item?.close && !step) {
       event.preventDefault();
-      item.close();
+      closeAction(item)?.();
     }
   } else if (event.key === "Escape") {
     if (step) {
@@ -1858,21 +1898,24 @@ async function loadTabs() {
 
 async function initialize() {
   windowId = (await browser.windows.getCurrent()).id;
-  const [items, usage, bookmarksEnabled, tabAgeShown, notesShown, stored, shortcuts, keys] = await Promise.all([
-    call("context.list"),
-    call("palette.usage").catch(() => ({})),
-    SearchPreferences.load(),
-    TabAgePreference.load(),
-    AlwaysShowNotesPreference.load(),
-    browser.storage.local.get([...Object.values(tabSourceKeys), PREVIEW_HEIGHT_KEY]),
-    SearchShortcuts.load(),
-    browser.commands.getAll().catch(() => []),
-  ]);
+  const [items, usage, bookmarksEnabled, tabAgeShown, notesShown, parkQuestion, stored, shortcuts, keys] =
+    await Promise.all([
+      call("context.list"),
+      call("palette.usage").catch(() => ({})),
+      SearchPreferences.load(),
+      TabAgePreference.load(),
+      AlwaysShowNotesPreference.load(),
+      ParkConfirmPreference.load(),
+      browser.storage.local.get([...Object.values(tabSourceKeys), PREVIEW_HEIGHT_KEY]),
+      SearchShortcuts.load(),
+      browser.commands.getAll().catch(() => []),
+    ]);
   contexts = items;
   commandUsage = usage;
   includeBookmarks = bookmarksEnabled;
   showTabAge = tabAgeShown;
   alwaysShowNotes = notesShown;
+  askBeforeParking = parkQuestion;
   searchShortcuts = shortcuts;
   commandKeys = Object.fromEntries(
     keys.filter(({shortcut}) => shortcut).map(({name, shortcut}) => [name, commandKeyLabel(shortcut, IS_MAC)]),

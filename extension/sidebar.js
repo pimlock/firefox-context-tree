@@ -1163,8 +1163,12 @@ function setRenaming(on) {
 async function saveContext(closing) {
   const name = closing ? savedContextName : $("name").value.trim();
   if (!name || savingContext) return;
-  if (closing && !window.confirm(t("sidebarParkConfirm"))) return;
   savingContext = true;
+  const ask = closing && (await ParkConfirmPreference.load().catch(() => true));
+  if (ask && !window.confirm(t("sidebarParkConfirm"))) {
+    savingContext = false;
+    return;
+  }
   updateSaveButtons();
   let saved = false;
   await action(async () => {

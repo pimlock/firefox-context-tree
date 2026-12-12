@@ -19,9 +19,9 @@ export default async function hideTabAge(ctx) {
   await settings.$eval("#sidebar-settings-heading", heading => heading.scrollIntoView({block: "center"}));
   await ctx.shot(settings, "settings-checked");
 
-  await settings.focus("#follow-moved-tabs");
+  await settings.focus("#ask-before-parking");
   const keys = await ctx.tab(settings);
-  log("tab from follow moves", keys);
+  log("tab from ask before parking", keys);
   assert.match(await ctx.focused(settings), /#show-tab-age/);
   await settings.keyboard.press("Space");
   await settings.waitForFunction(() => !document.querySelector("#show-tab-age").checked);

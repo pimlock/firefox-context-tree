@@ -125,6 +125,8 @@ folder of your own in the scratchpad, which other agents may share. Commit a sce
   `page.keyboard` do not target it.
 - The harness cannot send input to the real sidebar panel, press `manifest.json` shortcuts, or use Firefox's own
   menus. Test the same page in a tab, and the rest in `explore-in-desktop`. Say in the report what you did not check.
+  A scenario can run the code behind a Firefox command from Firefox's chrome scope instead, e.g. Reopen Closed Tab
+  (`History:UndoCloseTab`); see `inFirefox` in `tests/e2e/scenarios/reopen-closed-branch.mjs`.
 - Dragging with `page.mouse` silently does nothing: `dragstart` and `dragover` fire, but `drop` and `dragend` never
   do, and no error is reported. Test drag and drop in `explore-in-desktop`.
 - `page.setViewport` fails once an extension page has loaded ("privileged scope"). Pass the size to

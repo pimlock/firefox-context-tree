@@ -29,7 +29,7 @@ The cache is a `Map` keyed by native tab ID. Rules:
 - Each entry has a version. Writes and invalidations change the version, and a read fills the cache only if the version has not changed while Firefox was answering. A slow read therefore cannot overwrite a newer write.
 - `background.js` registers the invalidation listeners: `tabs.onRemoved`, `tabs.onAttached`, `tabs.onDetached` (forget the tab), and `windows.onRemoved` (forget the tabs last read in that window). At background start, it queues `loadTabNodes` on the background's serial queue.
 
-All twelve write sites and all three read sites now call the store. No other script calls the `sessions` tab value API, and a test checks this. Repair of damaged trees (duplicate IDs, missing parents, cycles, opener links) stays in `windowTree`. It runs on every read, so behaviour does not change.
+All twelve write sites and all three read sites now call the store. No other script calls the `sessions` tab value API, and a test checks this. Repair of damaged trees (duplicate IDs, missing parents, cycles, opener links) stays in `windowTree`. It runs on every read, so behaviour does not change. (Since #80, a parent missing from the window is shown as a root but not written back: the stored parent can be a closed tab that comes back with the same ID, and the child rejoins it then.)
 
 Measured with the fake Firefox in `tests/helpers/firefox.js`, which now counts `getTabValue` calls. `tree.get` with `appearance: true`, after one warm-up refresh:
 

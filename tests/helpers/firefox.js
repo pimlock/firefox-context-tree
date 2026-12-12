@@ -94,6 +94,8 @@ function createFirefox({contexts = {}, live = [], storage: seed = {}, clock = cr
   const windows = new Map();
   const tabs = new Map();
   const recentlyClosed = [];
+  // sessionId -> the closed tab's session value, which Firefox gives back when it reopens the tab.
+  const closedValues = new Map();
   const identities = [];
   const fault = {setTabValue: null, setWindowValue: null, tabsMove: null, storageSet: null};
   let sequence = 0;
@@ -212,7 +214,11 @@ function createFirefox({contexts = {}, live = [], storage: seed = {}, clock = cr
         if (index < 0) throw new Error("Session not found");
         const [{tab: closed}] = recentlyClosed.splice(index, 1);
         const windowId = closed.windowId ?? [...windows.keys()][0];
-        return {tab: insert(windowId, {url: closed.url, title: closed.title, active: true})};
+        for (const item of windowTabs(windowId)) item.active = false;
+        const restored = insert(windowId, {url: closed.url, title: closed.title, index: closed.index, active: true});
+        if (closedValues.has(sessionId)) tabs.get(restored.id).metadata = clone(closedValues.get(sessionId));
+        events.sessions.onChanged.fire();
+        return {tab: restored};
       },
     },
     windows: {
@@ -272,7 +278,14 @@ function createFirefox({contexts = {}, live = [], storage: seed = {}, clock = cr
       },
       remove: async ids => {
         for (const id of Array.isArray(ids) ? ids : [ids]) {
-          const win = tabs.get(id)?.windowId;
+          const item = tabs.get(id);
+          const win = item?.windowId;
+          if (item) {
+            const sessionId = `closed-${id}`;
+            const {url, title, index} = item;
+            recentlyClosed.unshift({lastModified: clock.now(), tab: {sessionId, url, title, windowId: win, index}});
+            if (item.metadata) closedValues.set(sessionId, clone(item.metadata));
+          }
           tabs.delete(id);
           if (win && !windowTabs(win).length) windows.delete(win);
           else if (win) reindex(win);

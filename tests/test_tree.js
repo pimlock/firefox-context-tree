@@ -31,6 +31,35 @@ async function tree(h, windowId) {
 }
 const DAY_MS = 86400000;
 const links = rows => rows.map(row => [row.id, row.parentId]);
+// Row IDs in the order the sidebar shows them: each tab followed by its branch.
+function displayOrder(rows) {
+  const children = Map.groupBy(rows, row => row.parentId);
+  const walk = parentId => (children.get(parentId) ?? []).flatMap(row => [row.id, ...walk(row.id)]);
+  return walk(null);
+}
+const stripOrder = (h, windowId) => h.firefox.windowTabs(windowId).map(tab => tab.metadata?.id);
+
+// a
+// ├─ b
+// │  └─ c
+// └─ d
+// z
+function branchWindow(h) {
+  return h.firefox.openWindow([
+    {...page("a"), metadata: node("a")},
+    {...page("b"), metadata: node("b", "a")},
+    {...page("c"), metadata: node("c", "b")},
+    {...page("d"), metadata: node("d", "a")},
+    {...page("z"), active: true, metadata: node("z")},
+  ]);
+}
+const branchLinks = [
+  ["a", null],
+  ["b", "a"],
+  ["c", "b"],
+  ["d", "a"],
+  ["z", null],
+];
 
 test("a new tab opened from a link is placed under its opener and records its opening time", async () => {
   const h = setup();
@@ -192,6 +221,39 @@ test("tab.place moves before, after and inside a branch and unfolds the new pare
   assert.match((await place("a", "b", "sideways")).error, /Invalid tab placement/);
 });
 
+test("tab.place moves the tab's branch in Firefox's tab strip to where the tree shows it", async () => {
+  const h = setup();
+  const {windowId} = branchWindow(h);
+  const place = async (tabId, targetId, position) => {
+    const reply = await h.request("tab.place", {windowId, tabId, targetId, position});
+    assert.equal(reply.ok, true, reply.error);
+    const rows = await tree(h, windowId);
+    assert.deepEqual(stripOrder(h, windowId), displayOrder(rows), `${tabId} ${position} ${targetId}`);
+    return displayOrder(rows);
+  };
+  assert.deepEqual(await place("z", "a", "after"), ["a", "b", "c", "d", "z"], "after the target's whole branch");
+  assert.deepEqual(await place("z", "b", "after"), ["a", "b", "c", "z", "d"]);
+  assert.deepEqual(await place("b", "z", "after"), ["a", "z", "b", "c", "d"], "a tab moves with its branch");
+  assert.deepEqual(await place("b", "a", "before"), ["b", "c", "a", "z", "d"]);
+  assert.deepEqual(await place("b", "a", "inside"), ["a", "z", "d", "b", "c"], "inside makes the last child");
+  assert.deepEqual(await place("z", "d", "inside"), ["a", "d", "z", "b", "c"]);
+  assert.deepEqual(await place("c", "a", "after"), ["a", "d", "z", "b", "c"], "out of its parent, after the branch");
+  assert.deepEqual(links(await tree(h, windowId)).at(-1), ["c", null]);
+});
+
+test("tab.place keeps pinned and unpinned tabs apart in Firefox's tab strip", async () => {
+  const h = setup();
+  const {windowId} = h.firefox.openWindow([
+    {...page("pin"), pinned: true, metadata: node("pin")},
+    {...page("pinned child"), pinned: true, metadata: node("pinned child", "pin")},
+    {...page("a"), metadata: node("a")},
+    {...page("b"), metadata: node("b")},
+  ]);
+  assert.equal((await h.request("tab.place", {windowId, tabId: "b", targetId: "pin", position: "inside"})).ok, true);
+  assert.deepEqual(stripOrder(h, windowId), ["pin", "pinned child", "b", "a"]);
+  assert.equal((await tree(h, windowId)).find(row => row.id === "b").parentId, "pin");
+});
+
 test("tab.reparent rejects cycles and unknown parents and can make a root", async () => {
   const h = setup();
   const {windowId} = h.firefox.openWindow([
@@ -273,6 +335,9 @@ test("tab.open with afterId adds a sibling after the tab's branch, and after pin
   const created = h.firefox.windowTabs(windowId).find(tab => tab.metadata.id === added);
   assert.equal(created.cookieStoreId, "firefox-default");
 
+  assert.deepEqual(stripOrder(h, windowId), displayOrder(await tree(h, windowId)), "Firefox's tab strip agrees");
+  assert.equal(stripOrder(h, windowId)[5], added);
+
   const afterPinned = await open("pin1");
   assert.deepEqual(await siblings(null), ["pin1", "pin2", afterPinned, "root"]);
   const gone = await h.request("tab.open", {windowId, url: "about:newtab", afterId: "gone"});
@@ -349,6 +414,91 @@ test("closing a parent promotes its children to the nearest surviving ancestor",
     ["leaf2", "root"],
   ]);
   assert.equal(h.firefox.storage["branchUndo.v1"], undefined, "closing a single tab offers no branch undo");
+});
+
+test("reopening a closed branch tab by tab puts every tab back in the branch", async () => {
+  const h = setup();
+  const {windowId} = branchWindow(h);
+  assert.deepEqual((await h.request("tab.close", {windowId, tabIds: ["a"], includeDescendants: true})).result, {
+    closed: 4,
+  });
+  const reopen = async () => {
+    const reply = await h.request("tab.closed.restore", {windowId, latest: true});
+    assert.equal(reply.ok, true, reply.error);
+    return links(await tree(h, windowId));
+  };
+  // Firefox reopens the last closed tab first, so children come back before their parents.
+  assert.deepEqual(await reopen(), [
+    ["d", null],
+    ["z", null],
+  ]);
+  assert.deepEqual(await reopen(), [
+    ["c", null],
+    ["d", null],
+    ["z", null],
+  ]);
+  assert.deepEqual(await reopen(), [
+    ["b", null],
+    ["c", "b"],
+    ["d", null],
+    ["z", null],
+  ]);
+  assert.deepEqual(await reopen(), branchLinks);
+  assert.deepEqual(stripOrder(h, windowId), ["a", "b", "c", "d", "z"]);
+});
+
+test("tabs of a closed branch reopened in any order go back to their places in the branch", async () => {
+  const h = setup();
+  const {windowId} = branchWindow(h);
+  await h.request("tab.close", {windowId, tabIds: ["a"], includeDescendants: true});
+  // Firefox's recently closed list can order tabs closed in the same millisecond either way.
+  const order = ["c", "a", "d", "b"];
+  const closedId = entry => entry.tab.url.split("/").at(-1);
+  h.firefox.recentlyClosed.sort((x, y) => order.indexOf(closedId(x)) - order.indexOf(closedId(y)));
+  const reopened = [];
+  for (let i = 0; i < 4; i++) {
+    const known = new Set(h.firefox.tabs.keys());
+    assert.equal((await h.request("tab.closed.restore", {windowId, latest: true})).ok, true);
+    const created = [...h.firefox.tabs.values()].find(item => !known.has(item.id));
+    await h.idle();
+    reopened.push(created.metadata.id);
+    assert.deepEqual(
+      stripOrder(h, windowId),
+      ["a", "b", "c", "d", "z"].filter(id => id === "z" || reopened.includes(id)),
+      `after reopening ${reopened}`,
+    );
+  }
+  assert.deepEqual(reopened, order);
+  const rows = await tree(h, windowId);
+  assert.deepEqual(links(rows), branchLinks);
+  assert.deepEqual(stripOrder(h, windowId), displayOrder(rows));
+});
+
+test("a reopened tab whose parent is still closed keeps its parent through notes and folding", async () => {
+  const h = setup();
+  const {windowId} = branchWindow(h);
+  await h.request("tab.close", {windowId, tabIds: ["a"], includeDescendants: true});
+  await h.request("tab.closed.restore", {windowId, latest: true});
+  assert.equal((await h.request("tab.note.set", {windowId, tabId: "d", note: "Compare"})).ok, true);
+  assert.equal((await h.request("tab.fold", {windowId, tabId: "d", folded: true})).ok, true);
+  for (let i = 0; i < 3; i++) await h.request("tab.closed.restore", {windowId, latest: true});
+  const rows = await tree(h, windowId);
+  assert.deepEqual(links(rows), branchLinks);
+  assert.deepEqual([rows[3].note, rows[3].folded], ["Compare", true]);
+});
+
+test("a tab placed elsewhere while its parent is closed stays there when the parent reopens", async () => {
+  const h = setup();
+  const {windowId} = branchWindow(h);
+  await h.request("tab.close", {windowId, tabIds: ["a"], includeDescendants: true});
+  await h.request("tab.closed.restore", {windowId, latest: true});
+  assert.equal((await h.request("tab.place", {windowId, tabId: "d", targetId: "z", position: "inside"})).ok, true);
+  await h.request("tab.closed.restore", {windowId, latest: true});
+  assert.equal((await h.request("tab.place", {windowId, tabId: "c", targetId: "z", position: "after"})).ok, true);
+  for (let i = 0; i < 2; i++) await h.request("tab.closed.restore", {windowId, latest: true});
+  assert.deepEqual(Object.fromEntries(links(await tree(h, windowId))), {a: null, b: "a", c: null, d: "z", z: null});
+  const strip = stripOrder(h, windowId);
+  assert.equal(strip.indexOf("d"), strip.indexOf("z") + 1, "a reopened tab moves to its place only once");
 });
 
 test("closing a folded parent closes its hidden descendants only when requested", async () => {

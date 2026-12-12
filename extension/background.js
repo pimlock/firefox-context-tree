@@ -116,11 +116,19 @@ async function readWindowTree(windowId, appearance, persist) {
     }
     return false;
   }
+  tabs.forEach((tab, i) => {
+    if (!stored[i]) nodes[i].parentId = byNativeId.get(tab.openerTabId)?.id ?? null;
+  });
+  // A parent missing from the window shows as a root but stays stored: a closed parent comes back
+  // with the same ID when Firefox reopens it or Undo close branch restores it, and its children rejoin it.
+  const parents = nodes.map(node => (byId.has(node.parentId) ? node.parentId : null));
   for (let i = 0; i < tabs.length; i++) {
     const tab = tabs[i];
     const node = nodes[i];
-    if (!stored[i]) node.parentId = byNativeId.get(tab.openerTabId)?.id ?? null;
-    if (!byId.has(node.parentId) || wouldCycle(node.id, node.parentId)) node.parentId = null;
+    if (parents[i] && wouldCycle(node.id, parents[i])) {
+      node.parentId = null;
+      parents[i] = null;
+    }
     const previous = stored[i];
     if (
       persist &&
@@ -136,6 +144,7 @@ async function readWindowTree(windowId, appearance, persist) {
   }
   return tabs.map((tab, index) => ({
     ...nodes[index],
+    parentId: parents[index],
     tabId: tab.id,
     title: nodes[index].label || placeholderTarget(tab.url)?.title || tab.title || treeUrl(tab.url) || "New tab",
     url: treeUrl(tab.url),
@@ -317,11 +326,18 @@ async function park(context, window, items) {
   return {id: snapshot.id, ...summary};
 }
 
+// The node with its stored parent, which can be a closed tab that is not in the tree (see
+// readWindowTree), so that writing other fields does not detach the node from it.
+async function withStoredParent(node, windowId) {
+  const stored = await readTabNode({id: node.tabId, windowId});
+  return {...node, parentId: stored?.parentId ?? node.parentId};
+}
+
 async function modifyTab(params, changes) {
   const tree = await windowTree(params.windowId);
   const node = tree.find(tab => tab.id === params.tabId);
   invariant(node, "tabMissing");
-  await writeTabNode(node.tabId, {...node, ...changes(tree, node)});
+  await writeTabNode(node.tabId, {...(await withStoredParent(node, params.windowId)), ...changes(tree, node)});
 }
 
 async function liveTabTargets(windowId, tabIds, appearance = false) {
@@ -362,17 +378,27 @@ async function placeTab({windowId, tabId, targetId, position}) {
   validateParent(byId, tabId, targetId);
   const parentId = position === "inside" ? targetId : target.parentId;
 
-  if (position !== "inside") {
-    const from = tree.indexOf(node);
-    const anchor = tree.indexOf(target);
-    const index = anchor + Number(position === "after") - Number(from < anchor);
-    if (index !== from) await moveNativeTab(node, windowId, index);
+  // Firefox's tab strip follows the tree: the tab moves with its branch to just before the target,
+  // or after the target's branch ("after" as its next sibling, "inside" as its last child).
+  const below = descendantIds(tree, [node.id]);
+  const block = tree.filter(tab => tab === node || (below.has(tab.id) && tab.pinned === node.pinned));
+  const rest = tree.filter(tab => !block.includes(tab));
+  const pinned = rest.filter(tab => tab.pinned).length;
+  const at = position === "before" ? rest.indexOf(target) : branchEnd(rest, target.id);
+  const index = node.pinned ? Math.min(at, pinned) : Math.max(at, pinned);
+  const desired = [...rest.slice(0, index), ...block, ...rest.slice(index)];
+  const byTabId = new Map(tree.map(tab => [tab.tabId, tab]));
+  for (const move of nativeMoves(
+    tree.map(tab => tab.tabId),
+    desired.map(tab => tab.tabId),
+  )) {
+    await moveNativeTab(byTabId.get(move.id), windowId, move.index);
   }
-  if (node.parentId !== parentId) {
+  if ((await withStoredParent(node, windowId)).parentId !== parentId) {
     await writeTabNode(node.tabId, {...node, parentId});
   }
   if (position === "inside" && target.folded) {
-    await writeTabNode(target.tabId, {...target, folded: false});
+    await writeTabNode(target.tabId, {...(await withStoredParent(target, windowId)), folded: false});
   }
   return {};
 }
@@ -571,7 +597,7 @@ async function tabNote({windowId, contextId, tabId, note}, writing) {
   if (liveId === null) {
     await save(items, {...context, tabs: tabs.map(node => (node === tab ? {...node, note} : node))});
   } else {
-    await writeTabNode(tab.tabId, {...tab, note});
+    await writeTabNode(tab.tabId, {...(await withStoredParent(tab, liveId)), note});
   }
   return {note};
 }
@@ -713,7 +739,7 @@ async function dispatch({v, method, params = {}} = {}) {
       const parent = tree.find(node => node.id === parentId);
       invariant(!parentId || parent, "parentNotFound");
       const options = {windowId: params.windowId, active: params.active !== false};
-      if (previous) options.index = Math.max(tree.indexOf(previous) + 1, tree.filter(node => node.pinned).length);
+      if (previous) options.index = Math.max(branchEnd(tree, previous.id), tree.filter(node => node.pinned).length);
       if (params.url !== "about:newtab") options.url = params.url;
       if (parent) options.openerTabId = parent.tabId;
       const tab = await browser.tabs.create(options);
@@ -918,6 +944,7 @@ browser.tabs.onDetached.addListener(forgetTabNode);
 
 browser.sessions.onChanged.addListener(() => {
   forgetClosedApprovalScreen().catch(() => {});
+  void serialize(placeReopenedTabs).catch(() => {});
 });
 
 browser.runtime.onMessage.addListener((message, sender) => {

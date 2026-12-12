@@ -53,3 +53,35 @@ function validateParent(byId, tabId, parentId) {
     }
   }
 }
+
+// Index just past the tab and every tab of its branch, in the tree's (native) order.
+function branchEnd(tree, id) {
+  const below = descendantIds(tree, [id]);
+  let end = tree.findIndex(tab => tab.id === id);
+  tree.forEach((tab, index) => {
+    if (below.has(tab.id)) end = Math.max(end, index);
+  });
+  return end + 1;
+}
+
+// Single-tab moves ({id, index}, where index is the tab's index after the move) that turn the
+// `current` order of IDs into `desired`, which holds the same IDs. Picks the shorter of moving
+// tabs leftward from the start or rightward from the end.
+function nativeMoves(current, desired) {
+  const plan = rightward => {
+    const order = [...current];
+    const moves = [];
+    const indexes = [...desired.keys()];
+    for (const index of rightward ? indexes.reverse() : indexes) {
+      const id = desired[index];
+      if (order[index] === id) continue;
+      order.splice(order.indexOf(id), 1);
+      order.splice(index, 0, id);
+      moves.push({id, index});
+    }
+    return moves;
+  };
+  const left = plan(false);
+  const right = plan(true);
+  return right.length < left.length ? right : left;
+}

@@ -12,6 +12,9 @@
 //   so the next read asks Firefox again.
 // - Callers invalidate on tabs.onRemoved, tabs.onAttached/onDetached, and windows.onRemoved.
 //
+// Every accepted write is announced to the extension's pages as {tabNodeChanged: tabId}, so a page
+// showing the tab (the sidebar) refreshes whichever page or client made the change.
+//
 // A tab without a usable stored stable ID keeps the ID first generated for it until a write
 // stores an ID or the tab is forgotten, so reads that don't write still agree with each other.
 
@@ -88,6 +91,7 @@ async function writeTabNode(tabId, fields) {
   }
   if (assignedTabIds.get(tabId) === value.id) assignedTabIds.delete(tabId);
   if (latest) entry.value = {...value};
+  browser.runtime.sendMessage({tabNodeChanged: tabId}).catch(() => {});
 }
 
 function forgetTabNode(tabId) {

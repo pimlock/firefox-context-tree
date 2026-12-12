@@ -74,6 +74,13 @@ function fakeDocument() {
     set id(value) {
       this.attrs.set("id", value);
     }
+    get textContent() {
+      return (this.text ?? "") + this.childNodes.map(child => child.textContent).join("");
+    }
+    set textContent(value) {
+      for (const node of [...this.childNodes]) node.remove();
+      this.text = String(value);
+    }
     get firstChild() {
       return this.childNodes[0] ?? null;
     }
@@ -125,6 +132,7 @@ function fakeDocument() {
     }
     replaceChildren(...nodes) {
       for (const node of [...this.childNodes]) node.remove();
+      this.text = "";
       this.append(...nodes);
     }
     remove() {
@@ -157,8 +165,9 @@ function fakeDocument() {
     }
     select() {}
     scrollIntoView() {}
+    // Text is 7 px a character wide.
     getBoundingClientRect() {
-      return {left: 0, top: 0, bottom: 28, height: 28};
+      return {left: 0, top: 0, bottom: 28, height: 28, width: this.textContent.length * 7};
     }
   }
   document.body = new FakeElement("body");
@@ -197,11 +206,12 @@ const UPDATE_PROPERTIES = new Set([
   "url",
 ]);
 
-function sidebar({currentWindow = null, contexts = [], stored = {}} = {}) {
+function sidebar({currentWindow = null, contexts = [], stored = {}, replies = {}} = {}) {
   const {document, stats} = fakeDocument();
   const messages = [];
   const listeners = [];
   const storageListeners = [];
+  const runtimeListeners = [];
   const sidebarTitles = [];
   const windowListeners = [];
   const events = new Proxy(
@@ -235,11 +245,15 @@ function sidebar({currentWindow = null, contexts = [], stored = {}} = {}) {
     i18n: fakeI18n(),
     sidebarAction: {setTitle: async ({windowId, title}) => sidebarTitles.push({windowId, title})},
     runtime: {
+      onMessage: {addListener: listener => runtimeListeners.push(listener)},
       sendMessage: async message => {
         messages.push(message);
-        const result =
-          message.method === "context.list" ? contexts : message.method === "context.bind" ? {saved: true} : [];
-        return {ok: true, result};
+        const reply = {
+          "context.list": () => contexts,
+          "context.bind": () => ({saved: true}),
+          ...replies,
+        }[message.method];
+        return {ok: true, result: reply ? reply(message.params) : []};
       },
     },
   };
@@ -265,7 +279,9 @@ function sidebar({currentWindow = null, contexts = [], stored = {}} = {}) {
     for (const listener of storageListeners) listener(changes, "local");
     await new Promise(resolve => setImmediate(resolve));
   };
-  return {run, document, stats, messages, tree, listeners, sidebarTitles, windowListeners, changeStorage};
+  const announce = message =>
+    runtimeListeners.map(listener => listener(message, {id: "context-tree@pimlock.github.io"}));
+  return {run, document, stats, messages, tree, listeners, sidebarTitles, windowListeners, changeStorage, announce};
 }
 
 test("the sidebar tree shows the stored density and dividers and follows changes", async () => {
@@ -636,7 +652,11 @@ test("a named tab shows its name, keeps the page title in its tooltip, and searc
 });
 
 test("Rename tab… opens a dialog with the name, saves a new one, and Use page title removes it", async () => {
-  const page = sidebar();
+  // Like the background, a name equal to the page title is no name.
+  const titles = new Map(namedTabs().map(tab => [tab.id, tab.pageTitle]));
+  const page = sidebar({
+    replies: {"tab.name.set": ({tabId, name}) => ({name: name.trim() === titles.get(tabId) ? "" : name.trim()})},
+  });
   const tabs = namedTabs();
   page.run(`windowId = 7; renderTree(${JSON.stringify(tabs)})`);
   const get = id => page.document.getElementById(id);
@@ -663,6 +683,13 @@ test("Rename tab… opens a dialog with the name, saves a new one, and Use page 
   await get("tab-name-form").onsubmit({preventDefault() {}});
   assert.equal(dialog.open, false);
   assert.deepEqual(structuredClone(sent()), [{windowId: 7, tabId: "t1", name: "Quarterly budget"}]);
+  assert.equal(get("status").textContent, "Tab renamed to “Quarterly budget”.");
+  assert.equal(get("status").querySelector(".status-name").textContent, "Quarterly budget");
+
+  await menu("t1").choose("Rename tab…");
+  await get("tab-name-form").onsubmit({preventDefault() {}});
+  assert.equal(dialog.open, false);
+  assert.equal(get("status").textContent, "", "a named tab saved unchanged reports nothing");
 
   await menu("t1").choose("Rename tab…");
   await get("clear-tab-name").onclick();
@@ -683,6 +710,46 @@ test("Rename tab… opens a dialog with the name, saves a new one, and Use page 
 
   page.run(`renderTree(${JSON.stringify(tabs)}); selection.add("t0"); selection.add("t1")`);
   assert.ok(!openMenu(page, "t1").labels.includes("Rename tab…"), "a name belongs to one tab");
+});
+
+test("a long tab name in the status message shrinks on its own, so the message keeps its quotes and stays one line", async () => {
+  const page = sidebar({replies: {"tab.name.set": ({name}) => ({name})}});
+  page.run(`windowId = 7; renderTree(${JSON.stringify(namedTabs())})`);
+  const get = id => page.document.getElementById(id);
+  const dialog = get("tab-name-dialog");
+  dialog.showModal = () => {};
+  dialog.close = () => {};
+  const name = "Quarterly planning ".repeat(10).trim();
+  await openMenu(page, "t0").choose("Rename tab…");
+  get("tab-name").value = name;
+  await get("tab-name-form").onsubmit({preventDefault() {}});
+  const status = get("status");
+  assert.deepEqual(
+    status.childNodes.map(part => [part.className, part.textContent]),
+    [
+      ["", "Tab renamed to “"],
+      ["status-name", name],
+      ["", "”."],
+    ],
+  );
+  assert.equal(status.querySelector(".status-name").title, name, "the whole name shows on hover");
+  assert.equal(status.querySelector(".status-name").style.maxWidth, "calc(100% - 126px)", "what the other text leaves");
+});
+
+test("a tab metadata write from anywhere refreshes the sidebar when the tab is in its tree", async () => {
+  const page = sidebar();
+  const tabs = makeTabs(2).map((tab, index) => ({...tab, tabId: 100 + index}));
+  page.run(`windowId = 7; renderTree(${JSON.stringify(tabs)})`);
+  const treeReads = () => page.messages.filter(({method}) => method === "tree.get").length;
+  const wait = () => new Promise(resolve => setTimeout(resolve, 120));
+
+  assert.deepEqual(page.announce({tabNodeChanged: 999}), [undefined], "never answers the background");
+  await wait();
+  assert.equal(treeReads(), 0, "a tab of another window changes nothing here");
+
+  page.announce({tabNodeChanged: 101});
+  await wait();
+  assert.equal(treeReads(), 1);
 });
 
 test("rows of tabs that play sound or are muted show a speaker that mutes or unmutes the tab", async () => {

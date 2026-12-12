@@ -31,6 +31,7 @@ body {
   height: 100vh;
   display: grid;
   grid-template-rows: auto auto minmax(3rem, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
 }
 body > header { grid-row: 1; }
 body > main { grid-row: 3; }
@@ -431,6 +432,8 @@ ul { margin: 0; padding: 0; list-style: none; }
 }
 #status { display: block; margin-bottom: 5px; }
 #status:empty { display: none; }
+#status:has(.status-name) { overflow: hidden; white-space: nowrap; }
+#status > .status-name { display: inline-block; vertical-align: bottom; overflow: hidden; text-overflow: ellipsis; }
 
 #move-dialog, #note-dialog, #tab-name-dialog {
   width: min(270px, calc(100vw - 16px));

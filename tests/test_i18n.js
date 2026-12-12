@@ -371,7 +371,7 @@ test("the fake i18n follows Firefox's fallback and substitution rules", () => {
   const i18n = fakeI18n("pl");
   assert.equal(i18n.getMessage("SETTINGSTITLE"), "Ustawienia");
   assert.equal(i18n.getMessage("missingKey"), "");
-  assert.equal(i18n.getMessage("sidebarSaved", ["A $1 B"]), "Zapisano A $1 B.");
+  assert.equal(i18n.getMessage("sidebarSaved", ["A $1 B"]), "Zapisano „A $1 B”.");
 });
 
 test("the event log translates stored failures while socket receipts stay English", async () => {

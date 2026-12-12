@@ -174,12 +174,12 @@ Firefox doesn't let extensions open some pages, such as `about:` pages (for exam
 
 - Links opened in new tabs appear as children under their opener when Firefox exposes that relationship.
 - Click a branch arrow to fold or expand a subtree.
-- **Drag and drop**: Drag a tab to the top or bottom edge of another row to place it before or after that branch, or drop it in the middle to make it a child. Its children move with it.
+- **Drag and drop**: Drag a tab to the top or bottom edge of another row to place it before or after that branch, or drop it in the middle to make it the last child. Its children move with it, and Firefox's tab bar shows the tabs in the same order as the tree.
 - **Closing branches**: Closing a collapsed tab closes the parent and all of its descendants. Right-click any parent and choose **Close branch** to close the entire branch even while expanded.
 
 ### Undo close branch
 
-Run **Undo close branch** from the command palette to restore the latest branch with reopenable pages closed through Context Tree to its original context and position. It recreates tabs from their saved URLs and tree metadata (Firefox navigation history and in-page drafts are not restored).
+Run **Undo close branch** from the command palette to restore the latest branch with reopenable pages closed through Context Tree to its original context and position. It recreates tabs from their saved URLs and tree metadata (Firefox navigation history and in-page drafts are not restored). Tabs of the branch that you already reopened with **Reopen closed tab** stay as they are, and the rest of the branch is restored around them.
 
 ## Multi-select and moving tabs
 
@@ -199,7 +199,7 @@ Right-click a tab, or focus it and press **Shift+F10**, to open its menu. The or
 - **Pin tab / Unpin tab**: Pinned shortcuts stay fixed below the sidebar controls while you scroll.
 - **Duplicate tab**: Creates a sibling copy that keeps the tab's navigation history, name, and note.
 - **Unload tab**: Frees page memory while keeping the tab in its branch. Select multiple rows to unload them together. Unloaded tabs show a crescent marker and reload when selected (Firefox keeps the active tab loaded).
-- **Reopen closed tab**: Restores the last tab closed in this window, with its navigation history. Choose it again for the tab closed before that. After **Close branch**, this brings the tabs back one by one, without their branch structure; use [**Undo close branch**](#undo-close-branch) instead to restore the whole branch. It never reopens closed windows or tabs from other windows; to find those tabs, search [recently closed tabs](https://pimlock.github.io/firefox-context-tree/guides/command-palette.md#search-toggles) in the palette.
+- **Reopen closed tab**: Restores the last tab closed in this window, with its navigation history. Choose it again for the tab closed before that. After **Close branch**, this brings the tabs back one by one, often children first. Each tab goes back to its place, and a child rejoins its parent when the parent is back; use [**Undo close branch**](#undo-close-branch) to restore the whole branch at once. Tabs reopened from Firefox's **History** menu come back the same way, and Firefox's own **Reopen Closed Tab** shortcut brings back the whole branch. It never reopens closed windows or tabs from other windows; to find those tabs, search [recently closed tabs](https://pimlock.github.io/firefox-context-tree/guides/command-palette.md#search-toggles) in the palette.
 - **New tab**: Click **+ New tab** after the last row (or run **New tab** from the command palette) to open a new tab in the current window.
 
 **Reload tab**, **Mute tab**, **Unload tab**, and **Duplicate tab** apply to every selected tab when you right-click one of them. They don't include the descendants of a folded tab.

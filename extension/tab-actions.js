@@ -207,8 +207,8 @@ const TAB_ACTIONS = [
   },
   {
     id: "toggle-note",
-    menu: ({tab, multiple, noteShown}, ops) =>
-      tab.note && !multiple
+    menu: ({tab, multiple, noteShown, alwaysShowNotes}, ops) =>
+      tab.note && !multiple && !alwaysShowNotes
         ? {
             label: noteShown ? t("hideNote") : t("showNote"),
             enabled: true,

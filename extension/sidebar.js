@@ -52,6 +52,7 @@ let selectionAnchor;
 const rangeAdditions = new Set();
 const expandedNotes = new Set();
 const collapsedSearchNotes = new Set();
+let alwaysShowNotes = false;
 let restoreMenuFocus;
 let draggedTabId;
 let dropTargetRow;
@@ -331,6 +332,7 @@ function openTabMenu(event, tab, anchor, restoreFocus = () => focusRow(tab.id)) 
       multiple,
       isBranch,
       noteShown: rowCache.get(tab.id)?.preview?.hidden === false,
+      alwaysShowNotes,
       selected: selection.has(tab.id),
     },
     {
@@ -893,16 +895,18 @@ function buildRow(tab, view, now) {
 
   let preview = null;
   if (tab.note) {
-    const marker = rowButton("note-marker", "note");
-    marker.textContent = "▤";
-    marker.title = view.noteOpen ? t("hideNote") : t("showNote");
-    marker.setAttribute("aria-expanded", String(view.noteOpen));
     preview = document.createElement("div");
     preview.id = `note-${tab.id}`;
     preview.className = "note-preview";
     preview.textContent = tab.note;
     preview.hidden = !view.noteOpen;
-    row.append(marker);
+    if (!view.alwaysShowNotes) {
+      const marker = rowButton("note-marker", "note");
+      marker.textContent = "▤";
+      marker.title = view.noteOpen ? t("hideNote") : t("showNote");
+      marker.setAttribute("aria-expanded", String(view.noteOpen));
+      row.append(marker);
+    }
   }
   if (!view.selectionMode) {
     const close = rowButton("close-tab", "close");
@@ -985,7 +989,10 @@ function renderTree(tabs) {
       selectionMode,
       selected: selection.has(tab.id),
       closesBranch: tab.folded && branchChildren.length > 0,
-      noteOpen: !!tab.note && (expandedNotes.has(tab.id) || (noteMatch && !collapsedSearchNotes.has(tab.id))),
+      alwaysShowNotes,
+      noteOpen:
+        !!tab.note &&
+        (alwaysShowNotes || expandedNotes.has(tab.id) || (noteMatch && !collapsedSearchNotes.has(tab.id))),
       name: tab.discarded ? t("sidebarUnloadedName", name) : name,
       age: hasTabAge(tab) ? openedLabel(tab.openedAt) : t("tabOpeningUnknown"),
       lastViewed: lastViewedLabel(tab),
@@ -1007,6 +1014,7 @@ function renderTree(tabs) {
       view.selectionMode,
       view.selected,
       view.closesBranch,
+      view.alwaysShowNotes,
       view.noteOpen,
       view.lastViewed,
     ]);
@@ -1225,6 +1233,20 @@ const showTabAgeError = error => console.error("Context Tree: could not read the
 applyTabAgePreference().catch(showTabAgeError);
 browser.storage.onChanged.addListener((changes, area) => {
   if (area === "local" && changes[TabAgePreference.key]) applyTabAgePreference().catch(showTabAgeError);
+});
+// Turning the setting either way starts every note closed, so "Hide all notes" hides them all.
+async function applyNotesPreference() {
+  const shown = await AlwaysShowNotesPreference.load();
+  if (shown === alwaysShowNotes) return;
+  alwaysShowNotes = shown;
+  expandedNotes.clear();
+  collapsedSearchNotes.clear();
+  renderTree(lastTree);
+}
+const showNotesError = error => console.error("Context Tree: could not read the notes setting", error);
+applyNotesPreference().catch(showNotesError);
+browser.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && changes[AlwaysShowNotesPreference.key]) applyNotesPreference().catch(showNotesError);
 });
 async function applyAppearancePreferences() {
   const [density, dividers] = await Promise.all([SidebarDensityPreference.load(), TabDividersPreference.load()]);

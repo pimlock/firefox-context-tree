@@ -364,6 +364,76 @@ test("tab age badges hide and show with the Settings choice, and the row still t
   assert.match(tree.className, /\bhide-tab-age\b/);
 });
 
+test("notes stay behind their icon by default, and each one opens and closes on its own", async () => {
+  const page = sidebar();
+  await settle();
+  const tabs = makeTabs(3);
+  tabs[0].note = "Read later";
+  tabs[2].note = "Ask Ana";
+  page.run(`renderTree(${JSON.stringify(tabs)})`);
+  const notes = () => page.tree.querySelectorAll(".note-preview").map(note => [note.textContent, note.hidden]);
+  assert.deepEqual(notes(), [
+    ["Read later", true],
+    ["Ask Ana", true],
+  ]);
+  assert.equal(page.tree.querySelectorAll(".note-marker").length, 2);
+  assert.ok(openMenu(page, "t0").labels.includes("Show note"));
+  openMenu(page, "t0").choose("Show note");
+  assert.deepEqual(notes(), [
+    ["Read later", false],
+    ["Ask Ana", true],
+  ]);
+  assert.ok(openMenu(page, "t0").labels.includes("Hide note"));
+});
+
+test("Always show notes shows every note under its row without icons or per-tab toggles, and follows changes", async () => {
+  const page = sidebar({stored: {"sidebarAlwaysShowNotes.v1": true}});
+  await settle();
+  const tabs = makeTabs(3);
+  tabs[0].note = "Read later";
+  tabs[2].note = "Ask Ana\nabout the draft";
+  page.run(`renderTree(${JSON.stringify(tabs)})`);
+  const notes = () => page.tree.querySelectorAll(".note-preview").map(note => [note.textContent, note.hidden]);
+  const items = treeItems(page.tree);
+  assert.deepEqual(notes(), [
+    ["Read later", false],
+    ["Ask Ana\nabout the draft", false],
+  ]);
+  assert.equal(page.tree.querySelectorAll(".note-marker").length, 0);
+  assert.equal(items[0].getAttribute("aria-describedby"), "note-t0");
+  assert.equal(items[2].getAttribute("aria-describedby"), "note-t2");
+  const labels = openMenu(page, "t0").labels;
+  assert.ok(!labels.includes("Show note") && !labels.includes("Hide note"), labels.join());
+  assert.ok(labels.includes("Edit note…"));
+  page.run('focusRow("t2")');
+  assert.equal(page.document.activeElement, items[2]);
+
+  await page.changeStorage({"sidebarAlwaysShowNotes.v1": {newValue: false}});
+  assert.deepEqual(notes(), [
+    ["Read later", true],
+    ["Ask Ana\nabout the draft", true],
+  ]);
+  assert.equal(page.tree.querySelectorAll(".note-marker").length, 2);
+  assert.equal(items[2].getAttribute("aria-describedby"), null);
+  assert.equal(page.document.activeElement, items[2], "focus stays on the row when its note hides");
+
+  openMenu(page, "t0").choose("Show note");
+  page.run('focusRow("t2")');
+  await page.changeStorage({"sidebarAlwaysShowNotes.v1": {newValue: true}});
+  assert.deepEqual(notes(), [
+    ["Read later", false],
+    ["Ask Ana\nabout the draft", false],
+  ]);
+  assert.equal(page.tree.querySelectorAll(".note-marker").length, 0);
+  assert.equal(page.document.activeElement, items[2], "focus stays on the row when its note shows");
+  await page.changeStorage({"sidebarAlwaysShowNotes.v1": {newValue: false}});
+  assert.deepEqual(
+    notes().map(([, hidden]) => hidden),
+    [true, true],
+    "turning the setting off hides every note, including ones opened before",
+  );
+});
+
 test("tab age badges show by default", async () => {
   const {tree} = sidebar();
   await new Promise(resolve => setImmediate(resolve));

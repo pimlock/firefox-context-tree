@@ -995,6 +995,15 @@
   "commandTabAgeDetail": {
     "message": "Pokaż lub ukryj, jak dawno otwarto każdą kartę, np. 5m lub 2d. Dostępne też w ustawieniach."
   },
+  "commandShowAllNotes": {
+    "message": "Pokaż wszystkie notatki"
+  },
+  "commandHideAllNotes": {
+    "message": "Ukryj wszystkie notatki"
+  },
+  "commandAllNotesDetail": {
+    "message": "Zawsze pokazuj notatkę każdej karty pod jej wierszem na pasku bocznym albo tylko po kliknięciu ikony notatki. Dostępne też w ustawieniach."
+  },
   "commandUndo": {
     "message": "Cofnij zamknięcie gałęzi"
   },
@@ -1599,6 +1608,12 @@
   },
   "optionsShowTabAgeDescription": {
     "message": "Pokazuj, jak dawno otwarto każdą kartę, np. 5m lub 2d. Po najechaniu na kartę nadal widać, kiedy ją otwarto."
+  },
+  "optionsAlwaysShowNotes": {
+    "message": "Zawsze pokazuj notatki"
+  },
+  "optionsAlwaysShowNotesDescription": {
+    "message": "Pokazuj notatkę każdej karty pod jej wierszem. Gdy wyłączone, kliknij ikonę notatki karty, aby ją pokazać."
   },
   "optionsDensity": {
     "message": "Gęstość"

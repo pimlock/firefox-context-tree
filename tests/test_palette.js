@@ -275,6 +275,7 @@ async function palette({
     "tab-links.js",
     "tab-actions.js",
     "tab-age.js",
+    "appearance-preferences.js",
     "search-preferences.js",
     "search-match.js",
     "shortcuts.js",
@@ -446,6 +447,23 @@ test("the tab age command hides or shows the sidebar's tab ages, like the Settin
   hidden.key("Enter");
   await settle();
   assert.equal(hidden.values["sidebarShowTabAge.v1"], true);
+});
+
+test("the notes command shows or hides every note in the sidebar, like the Settings checkbox", async () => {
+  const off = await palette({scope: "commands"});
+  off.type("all notes");
+  assert.deepEqual(off.labels(), ["Show all notes"]);
+  off.key("Enter");
+  await settle();
+  assert.equal(off.values["sidebarAlwaysShowNotes.v1"], true);
+  assert.equal(off.state.closed, true);
+
+  const on = await palette({scope: "commands", stored: {"sidebarAlwaysShowNotes.v1": true}});
+  on.type("all notes");
+  assert.deepEqual(on.labels(), ["Hide all notes"]);
+  on.key("Enter");
+  await settle();
+  assert.equal(on.values["sidebarAlwaysShowNotes.v1"], false);
 });
 
 test("commands with a shortcut show its key only when one is set", async () => {

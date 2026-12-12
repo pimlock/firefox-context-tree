@@ -15,6 +15,8 @@
   --warning-line: light-dark(#b85c38, #e08460);
   --guide: light-dark(rgba(23, 36, 30, 0.22), rgba(142, 163, 152, 0.34));
   --muted: light-dark(#5a6e64, #8ea398);
+  --note-bg: light-dark(#fbf0cc, rgba(232, 192, 96, 0.1));
+  --note-line: light-dark(#c39a2e, rgba(232, 192, 96, 0.6));
   --row-height: 28px;
   --row-gap: 2px;
   --indent: 18px;
@@ -466,15 +468,31 @@ ul { margin: 0; padding: 0; list-style: none; }
   font: 11px/16px ui-monospace, monospace;
   color: var(--muted);
 }
+/* Starts under the tab's icon and has its own paper color, so it reads as part of the row above, not as a tab. */
 .note-preview {
-  margin: 2px 0 3px;
-  padding: 6px 8px;
-  border-inline-start: 2px solid var(--accent-line);
-  border-radius: 4px;
-  background: var(--surface);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px;
+  margin-block: 1px 2px;
+  margin-inline: 5px 4px;
+  padding-block: 3px 4px;
+  padding-inline: 6px 8px;
+  border-inline-start: 3px solid var(--note-line);
+  border-radius: 6px;
+  border-start-start-radius: 3px;
+  border-end-start-radius: 3px;
+  background: var(--note-bg);
+  font-size: 0.92em;
+  line-height: 1.35;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.note-preview[hidden] { display: none; }
+.note-preview::before {
+  content: "▤" / "";
+  color: var(--note-line);
+}
+.row[data-branch="true"] + .note-preview { margin-inline-start: 25px; }
 #tab-note {
   display: block;
   width: 100%;

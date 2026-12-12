@@ -45,6 +45,7 @@ let busy = false;
 let viewRevision = 0;
 let includeBookmarks = false;
 let showTabAge = true;
+let alwaysShowNotes = false;
 let bookmarkEntries = [];
 let bookmarkLoad;
 let bookmarkBusy = false;
@@ -593,6 +594,13 @@ function commandEntries() {
       t("commandTabAgeDetail"),
       "sidebar",
       () => finish(() => TabAgePreference.set(!showTabAge)),
+    ],
+    [
+      "toggle-notes",
+      alwaysShowNotes ? t("commandHideAllNotes") : t("commandShowAllNotes"),
+      t("commandAllNotesDetail"),
+      "note",
+      () => finish(() => AlwaysShowNotesPreference.set(!alwaysShowNotes)),
     ],
     ["search-tabs", t("commandSearchTabs"), t("commandSearchTabsDetail"), "search", () => setScope("tabs")],
     ["undo", t("commandUndo"), t("commandUndoDetail"), "undo", () => finish(() => call("branch.undo"))],
@@ -1850,11 +1858,12 @@ async function loadTabs() {
 
 async function initialize() {
   windowId = (await browser.windows.getCurrent()).id;
-  const [items, usage, bookmarksEnabled, tabAgeShown, stored, shortcuts, keys] = await Promise.all([
+  const [items, usage, bookmarksEnabled, tabAgeShown, notesShown, stored, shortcuts, keys] = await Promise.all([
     call("context.list"),
     call("palette.usage").catch(() => ({})),
     SearchPreferences.load(),
     TabAgePreference.load(),
+    AlwaysShowNotesPreference.load(),
     browser.storage.local.get([...Object.values(tabSourceKeys), PREVIEW_HEIGHT_KEY]),
     SearchShortcuts.load(),
     browser.commands.getAll().catch(() => []),
@@ -1863,6 +1872,7 @@ async function initialize() {
   commandUsage = usage;
   includeBookmarks = bookmarksEnabled;
   showTabAge = tabAgeShown;
+  alwaysShowNotes = notesShown;
   searchShortcuts = shortcuts;
   commandKeys = Object.fromEntries(
     keys.filter(({shortcut}) => shortcut).map(({name, shortcut}) => [name, commandKeyLabel(shortcut, IS_MAC)]),

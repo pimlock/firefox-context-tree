@@ -138,6 +138,7 @@
       "javascript": {
         "globals": [
           "browser",
+          "AlwaysShowNotesPreference",
           "ANALYTICS_ACTIONS",
           "ANALYTICS_KEY",
           "analyticsDates",

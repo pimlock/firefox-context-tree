@@ -50,7 +50,7 @@ In **Context Tree Settings → Security → Read-only access** (or run **Manage 
 Read-only access returns:
 
 - Context names, stable IDs, and `state`: `"open"` for a context with a window, `"parked"` for a saved context without one
-- Stable tab IDs, web tab titles, sanitized HTTP/HTTPS URLs (without credentials, query strings, or fragments), and parent relationships
+- Stable tab IDs, web tab titles (a tab's [name](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-101/guides/sidebar-and-contexts.md#tab-names-notes-and-age) when it has one), sanitized HTTP/HTTPS URLs (without credentials, query strings, or fragments), and parent relationships
 
 ```json
 {

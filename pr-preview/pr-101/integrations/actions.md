@@ -61,7 +61,7 @@ Each object in the JSON array requires `type`:
 ## Expiry, snapshots, and receipts
 
 - Pending requests expire after **10 minutes**; approval starts a fresh **10-minute** execution window.
-- Before approval and again before execution, Firefox verifies affected context names, open windows, tab order, URLs, parents, notes, folding, pins, labels, and containers. If anything changed, reject the request and propose a fresh batch. Switching the active tab or changing a page title does not invalidate approval.
+- Before approval and again before execution, Firefox verifies affected context names, open windows, tab order, URLs, parents, notes, folding, pins, tab names, and containers. If anything changed, reject the request and propose a fresh batch. Switching the active tab or changing a page title does not invalidate approval.
 - You can also approve in **Context Tree Settings → Security → Write access**. Settings and the event log are ordinary tabs, so opening one in an affected context after the request counts as a change. If approval then fails, close the tabs you added and run **Approve action**.
 - Each approved batch executes **at most once**. Repeating `execute` returns the existing receipt without re-running mutations.
 - Batches do not roll back automatically. If execution fails or Firefox restarts mid-batch, the receipt reports verified completed steps and warns that the current step may have partially completed. Inspect contexts before proposing follow-up operations.

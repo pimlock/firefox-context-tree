@@ -1,6 +1,6 @@
 # Sidebar & Contexts
 
-> Manage named windows, tab trees, multi-select, notes, and the tab menu in the sidebar.
+> Manage named windows, tab trees, multi-select, tab names, notes, sound, and the tab menu in the sidebar.
 
 ## Naming and parking contexts
 
@@ -9,6 +9,8 @@ The top of the sidebar shows the current window's context name:
 - **Name or rename**: Click the pencil icon, double-click the name, or run **Name this window** / **Rename this context** from the command palette. Press **Enter** to save (leaving the window open) or **Esc** to cancel.
 - **New context**: Run **New context** from the command palette and type a name to open a new window saved under that name.
 - **Park context**: Parking saves the context's tabs and closes its window. Click the box icon beside the name, or run **Park context** from the command palette, and confirm. In an unnamed window, the command asks for a name first. Reopen the context anytime from the **Contexts** panel.
+  - To park without the question, turn off **Settings → General → Parking → Ask before parking a context**, or run **Don't ask before parking** in the command palette (**Ask before parking** turns it back on). Pages that warn before closing, such as an editor with unsaved changes, still ask. Unsaved text in pages that don't warn before closing is lost without this reminder.
+  - If a page asks whether to leave, parking waits a few seconds for your answer, then says the window is still open; its tabs are already saved. Choosing **Leave page**, even later, closes the window and parks the context. Choosing **Stay on page** keeps the window and the context open.
 
 Firefox doesn't let extensions open some pages, such as `about:` pages (for example Settings or Add-ons) and `file://` files. Context Tree still saves these tabs. When the context reopens, each one appears in its place in the tree as a placeholder page that shows the original title and URL. Click **Copy URL** on the page (or use **Copy URL** from the tab's menu or the command palette), then paste it into the address bar.
 
@@ -37,16 +39,18 @@ Right-click a tab, or focus it and press **Shift+F10**, to open its menu. The or
 
 - **New tab below**: Opens a new tab after the clicked tab and its branch, at the same level. Below a pinned tab, it opens after the last pinned tab. In the palette, it opens after the last selected tab, or after the active tab.
 - **Reload tab**: Loads the page again. An unloaded tab loads in the background.
-- **Mute tab / Unmute tab**: Turns a tab's sound off or on, also while it is unloaded. When the selected tabs differ, the tab you right-click decides: if it is muted, all of them are unmuted. The palette has a command for each.
+- **Mute tab / Unmute tab**: Turns a tab's sound off or on, also while it is unloaded. When the selected tabs differ, the tab you right-click decides: if it is muted, all of them are unmuted. The palette has a command for each. A tab that plays sound shows a speaker on its row, and a muted tab shows a crossed-out speaker; click it to mute or unmute that tab, as in Firefox's tab strip. Pinned shortcuts show the same icon.
 - **Pin tab / Unpin tab**: Pinned shortcuts stay fixed below the sidebar controls while you scroll.
-- **Duplicate tab**: Creates a sibling copy that keeps the tab's navigation history, label, and note.
+- **Duplicate tab**: Creates a sibling copy that keeps the tab's navigation history, name, and note.
 - **Unload tab**: Frees page memory while keeping the tab in its branch. Select multiple rows to unload them together. Unloaded tabs show a crescent marker and reload when selected (Firefox keeps the active tab loaded).
 - **Reopen closed tab**: Restores the last tab closed in this window, with its navigation history. Choose it again for the tab closed before that. After **Close branch**, this brings the tabs back one by one, often children first. Each tab goes back to its place, and a child rejoins its parent when the parent is back; use [**Undo close branch**](#undo-close-branch) to restore the whole branch at once. Tabs reopened from Firefox's **History** menu come back the same way, and Firefox's own **Reopen Closed Tab** shortcut brings back the whole branch. It never reopens closed windows or tabs from other windows; to find those tabs, search [recently closed tabs](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-101/guides/command-palette.md#search-toggles) in the palette.
 - **New tab**: Click **+ New tab** after the last row (or run **New tab** from the command palette) to open a new tab in the current window.
 
 **Reload tab**, **Mute tab**, **Unload tab**, and **Duplicate tab** apply to every selected tab when you right-click one of them. They don't include the descendants of a folded tab.
 
-## Tab notes and age
+## Tab names, notes, and age
+
+- **Names**: Right-click a tab and choose **Rename tab…**, or run **Rename current tab…** in the command palette, to show your own name instead of the page title, for example a short name for a pinned tab. The name stays when the page changes its title or navigates. Hover over the row to see the page title, and search the sidebar or the palette by either one. To show the page title again, click **Use page title** in the dialog, or save an empty name. Names stay with tabs when moved, duplicated, or parked and reopened.
 
 - **Notes**: Right-click a tab and choose **Add note** or **Edit note**, or run **Add note to the current tab** in the command palette. Click a tab's note icon to toggle showing the note beneath its row. To show every note without clicking, turn on **Settings → General → Sidebar → Always show notes**, or run **Show all notes** in the command palette; the note icons and the menu's **Show note** / **Hide note** are then gone. **Hide all notes** turns it off again and hides every note. Save an empty note to clear it. Notes stay with tabs when moved or when a context is parked and reopened.
 - **Age**: The sidebar shows a tab's age when Context Tree recorded its opening. Hover over the row for the exact date and time, and for when you last viewed the tab. Moving, unloading, parking, and reopening a saved context preserve both times. Older tabs without a recorded opening time have no age badge. To hide the badges, turn off **Settings → General → Sidebar → Show tab ages**, or run **Hide tab ages** in the command palette; hovering a row still shows when the tab was opened.

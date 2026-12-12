@@ -67,6 +67,17 @@ function fakeDocument() {
     getBoundingClientRect() {
       return {width: 0};
     }
+    get classList() {
+      return {toggle() {}};
+    }
+    querySelector(selector) {
+      for (const child of this.children) {
+        if (selector === `.${child.className}`) return child;
+        const found = child.querySelector?.(selector);
+        if (found) return found;
+      }
+      return null;
+    }
     showModal() {
       this.open = true;
     }
@@ -100,7 +111,13 @@ function sidebar() {
       getCurrent: () => new Promise(() => {}),
     },
   };
-  const context = pageContext({document, browser, window: {addEventListener() {}}, setInterval() {}});
+  const context = pageContext({
+    document,
+    browser,
+    window: {addEventListener() {}},
+    setInterval() {},
+    getComputedStyle: () => ({}),
+  });
   const run = code => vm.runInContext(code, context);
   run(readFileSync(join(__dirname, "../extension/search-match.js"), "utf8"));
   run(readFileSync(join(__dirname, "../extension/sidebar.js"), "utf8"));

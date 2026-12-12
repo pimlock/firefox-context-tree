@@ -15,18 +15,40 @@ async function call(method, params = {}) {
 }
 
 // A message that quotes a name the user chose. The name shrinks to an ellipsis, so the message keeps its quotes and stays on
-// one line in a narrow sidebar; hovering the name shows all of it.
+// one line; hovering the name shows all of it. When the line is too narrow to leave a few characters of the name, the
+// text before it wraps and the name, with the word before it and the text after it, gets a line of its own.
 function showNamedStatus(name, message) {
   const mark = "\uE000";
   const [before, after] = message(mark).split(mark);
+  const lead = before.match(/\S*$/)[0];
   const part = (className, text) => Object.assign(document.createElement("span"), {className, textContent: text});
-  const parts = [part("", before), part("status-name", name), part("", after)];
-  parts[1].title = name;
-  $("status").replaceChildren(...parts);
-  // The text around the name keeps its width, so the name gets what is left of the line at any sidebar width.
-  const around = Math.ceil(parts[0].getBoundingClientRect().width + parts[2].getBoundingClientRect().width);
-  parts[1].style.maxWidth = `calc(100% - ${around}px)`;
+  const named = part("status-name", name);
+  named.title = name;
+  const end = part("status-end", "");
+  end.append(part("", lead), named, part("", after));
+  $("status").replaceChildren(part("", before.slice(0, before.length - lead.length)), end);
+  fitNamedStatus();
 }
+
+const STATUS_NAME_MIN_EM = 5;
+
+function fitNamedStatus() {
+  const status = $("status");
+  const end = status.querySelector(".status-end");
+  if (!end) return;
+  const [rest] = status.children;
+  const [lead, named, after] = end.children;
+  status.classList.toggle("status-wraps", false);
+  named.style.maxWidth = "";
+  const width = (element = status) => element.getBoundingClientRect().width;
+  const around = width(lead) + width(after);
+  const line = status.clientWidth;
+  const minimum = STATUS_NAME_MIN_EM * Number.parseFloat(getComputedStyle(status).fontSize || 13);
+  const oneLine = line - width(rest) - around >= minimum;
+  status.classList.toggle("status-wraps", !oneLine);
+  named.style.maxWidth = `${Math.max(0, Math.floor(line - around - (oneLine ? width(rest) : 0)))}px`;
+}
+window.addEventListener("resize", fitNamedStatus);
 
 async function action(callback) {
   $("status").textContent = "";

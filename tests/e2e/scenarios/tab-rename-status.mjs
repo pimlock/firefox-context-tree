@@ -1,6 +1,7 @@
 // A rename from the palette shows on the open sidebar's row at once (#110), and sidebar messages that quote a name
 // stay on one line with an ellipsis and keep their quotes (#107): a 200-character tab name, an 80-character context
-// name after Move to… and after naming the window. Saving a named tab's name unchanged reports nothing, in the
+// name after Move to… and after naming the window. At 200 px, Firefox's narrowest sidebar, the text before the name wraps
+// and the name keeps a line of its own with its quotes and full stop (rename and Move to…). Saving a named tab's name unchanged reports nothing, in the
 // sidebar and the palette. Works with --locale pl.
 //
 // The palette runs in a tab here, and closing a tab makes the sidebar refresh on its own. In Firefox the palette is
@@ -237,6 +238,68 @@ export default async function tabRenameStatus(ctx) {
   assert.equal(saved.widerThanSidebar, false, "nothing scrolls sideways");
   assert.equal(saved.endVisible, true);
   await ctx.shot(narrow, "saved-status");
+
+  // 200 px, Firefox's narrowest sidebar: rename and Move to… still show part of the name, its quotes and the full stop.
+  const tiny = await ctx.openExtensionPage("sidebar.html", {width: 200, height: 420});
+  await tiny.waitForSelector(row(opened.Bravo));
+  await ctx.refocus(tiny);
+  const tinyStatus = () =>
+    tiny.$eval("#status", status => {
+      const box = status.getBoundingClientRect();
+      const name = status.querySelector(".status-name").getBoundingClientRect();
+      const after = status.querySelector(".status-end").lastElementChild;
+      const end = after.getBoundingClientRect();
+      const lineHeight = status.querySelector(".status-end").getBoundingClientRect().height;
+      return {
+        text: status.textContent,
+        nameWidth: Math.round(name.width),
+        endVisible: end.width > 0 && end.right <= box.right + 0.5 && end.bottom <= box.bottom + 0.5,
+        nameLineHasEnd: Math.abs(name.bottom - end.bottom) < 1,
+        lines: Math.round(box.height / lineHeight),
+        widerThanSidebar: document.documentElement.scrollWidth > innerWidth,
+      };
+    });
+  const chooseTiny = async item => {
+    await ctx.contextMenu(tiny, `${row(opened.Bravo)} > .row`);
+    await tiny.waitForSelector("#tab-menu:not([hidden])");
+    for (let i = 0; i < 25 && (await ctx.focused(tiny)) !== `button[role=menuitem] "${item}"`; i++) {
+      await tiny.keyboard.press("ArrowDown");
+    }
+    assert.equal(await ctx.focused(tiny), `button[role=menuitem] "${item}"`);
+    await tiny.keyboard.press("Enter");
+  };
+  const checkTiny = async (what, expected) => {
+    const result = await tinyStatus();
+    log(`200 px ${what}`, result);
+    assert.equal(result.text, expected);
+    assert.ok(result.nameWidth >= 40, `${what}: part of the name shows (${result.nameWidth}px)`);
+    assert.equal(result.endVisible, true, `${what}: the closing quote and full stop show`);
+    assert.equal(result.nameLineHasEnd, true, `${what}: they stay on the name's line`);
+    assert.ok(result.lines <= 3, `${what}: ${result.lines} lines`);
+    assert.equal(result.widerThanSidebar, false);
+  };
+  await chooseTiny(renameLabel);
+  await tiny.waitForSelector("#tab-name-dialog[open]");
+  await tiny.$eval(
+    "#tab-name",
+    (input, value) => {
+      input.value = value;
+    },
+    LONG_TAB_NAME,
+  );
+  await tiny.keyboard.press("Enter");
+  await until("renamed at 200 px", async () => (await rowTitle(tiny, opened.Bravo)) === LONG_TAB_NAME);
+  await checkTiny("rename", await label("sidebarTabNamed", LONG_TAB_NAME));
+  await ctx.shot(tiny, "rename-200px");
+  await chooseTiny(await label("menuMoveTab"));
+  await tiny.waitForFunction(() => document.querySelector("#move-dialog").open);
+  await tiny.keyboard.type("quarterly planning");
+  await ctx.settle(100);
+  await tiny.keyboard.press("Enter");
+  await until("moved at 200 px", async () => /\S/.test(await tiny.$eval("#status", status => status.textContent)));
+  await checkTiny("move", await tiny.evaluate(`tp("sidebarMovedTabs", 1, ${JSON.stringify(LONG_CONTEXT_NAME)})`));
+  await ctx.refocus(tiny);
+  await ctx.shot(tiny, "moved-200px");
 
   assert.deepEqual(ctx.consoleErrors, []);
 }

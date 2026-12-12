@@ -67,6 +67,7 @@ function fakeDocument() {
         },
       };
       this.value = "";
+      this.clientWidth = 0;
     }
     get id() {
       return this.getAttribute("id") ?? "";
@@ -712,7 +713,7 @@ test("Rename tab… opens a dialog with the name, saves a new one, and Use page 
   assert.ok(!openMenu(page, "t1").labels.includes("Rename tab…"), "a name belongs to one tab");
 });
 
-test("a long tab name in the status message shrinks on its own, so the message keeps its quotes and stays one line", async () => {
+test("a long name in the status message ends in an ellipsis on one line, and gets a line of its own when narrow", async () => {
   const page = sidebar({replies: {"tab.name.set": ({name}) => ({name})}});
   page.run(`windowId = 7; renderTree(${JSON.stringify(namedTabs())})`);
   const get = id => page.document.getElementById(id);
@@ -720,20 +721,24 @@ test("a long tab name in the status message shrinks on its own, so the message k
   dialog.showModal = () => {};
   dialog.close = () => {};
   const name = "Quarterly planning ".repeat(10).trim();
+  const status = get("status");
+  status.clientWidth = 300;
   await openMenu(page, "t0").choose("Rename tab…");
   get("tab-name").value = name;
   await get("tab-name-form").onsubmit({preventDefault() {}});
-  const status = get("status");
-  assert.deepEqual(
-    status.childNodes.map(part => [part.className, part.textContent]),
-    [
-      ["", "Tab renamed to “"],
-      ["status-name", name],
-      ["", "”."],
-    ],
-  );
-  assert.equal(status.querySelector(".status-name").title, name, "the whole name shows on hover");
-  assert.equal(status.querySelector(".status-name").style.maxWidth, "calc(100% - 126px)", "what the other text leaves");
+  const parts = node => node.childNodes.map(part => (part.childNodes.length ? parts(part) : part.textContent));
+  assert.deepEqual(parts(status), ["Tab renamed to ", ["“", name, "”."]]);
+  assert.equal(status.textContent, `Tab renamed to “${name}”.`);
+  const named = status.querySelector(".status-name");
+  assert.equal(named.title, name, "the whole name shows on hover");
+  // Text is 7 px a character wide and the minimum for the name is 5 em of 13 px.
+  assert.equal(named.style.maxWidth, "174px", "what the other text leaves on the line");
+  assert.doesNotMatch(status.className, /status-wraps/);
+
+  status.clientWidth = 150;
+  for (const {type, listener} of page.windowListeners) if (type === "resize") listener();
+  assert.match(status.className, /status-wraps/, "too narrow for 65 px of name next to the text");
+  assert.equal(named.style.maxWidth, "129px", "the line minus the quotes and full stop");
 });
 
 test("a tab metadata write from anywhere refreshes the sidebar when the tab is in its tree", async () => {

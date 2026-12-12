@@ -39,10 +39,8 @@ IME-safe text fields (key handlers return early on `event.isComposing`), transla
 palette parity (`AGENTS.md`).
 
 Choosing or changing a keyboard shortcut (`manifest.json` commands or in-page keys): check it on each
-OS against Firefox's and the OS's shortcuts **and** those of popular web apps (GitHub, Google
-Docs/Sheets, Gmail, Slack, Notion, Jira/Confluence, Figma, VS Code for the Web, and similar). On a
-clash, either the site or the extension loses the key. List what you checked, with sources, in the
-PR; a clash with no clean alternative is a product decision.
+OS against everything in the `verify-extension` shortcut gotcha. List what you checked, with
+sources, in the PR; a clash with no clean alternative is a product decision.
 
 If the issue leaves a **product decision** open (which surfaces, naming, defaults, destructive
 behavior), do not guess. Return to whoever invoked you **before writing code**, with the question, the
@@ -136,7 +134,8 @@ Report: PR URL, head SHA, AC list with status, the scenario path, the artifacts 
 could not verify. Be literal — say "not verified" rather than implying it.
 
 End with **Noticed**: problems outside your issue that you saw while working, so they aren't lost.
-Don't widen your PR to fix them. One entry each ("None" if there are none):
+Don't widen your PR to fix them. Each needs a user impact and evidence; mention unproven suspicions
+separately as such. One entry each ("None" if there are none):
 
 - **<title>** (a Conventional Commits issue title for follow-ups) — kind: decision | follow-up |
   existing bug (also on `origin/main`)

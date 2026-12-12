@@ -16,7 +16,7 @@ safe to merge — not to admire it and not to nitpick it.
   command, a scenario step, a screenshot. If you can't demonstrate it, it is a question, not a block.
 - **Surface what you notice.** A well-argued UX or product concern (with a scenario or screenshot and
   the user impact) is worth reporting even when it isn't blocking or isn't this PR's fault. Sort it
-  (step 8); never drop it because it is out of scope.
+  (step 8); never drop it because it is out of scope. Unproven, it goes under Verification.
 - **Skip style.** Code formatting, naming taste, and "could be cleaner" are not findings. Lint owns style.
 - **Base problems don't block.** If a bug also exists on `origin/main`, report it as an existing bug;
   don't block on it.
@@ -78,7 +78,8 @@ don't just re-run the implementer's. Exercise:
 - text fields: IME composition (`isComposing: true` keydowns do nothing); `--locale pl`; light theme;
 - the state after the action (reload or re-query; side effects, not just UI);
 - edge cases: no matches, many items (scroll), long names, Esc/cancel mid-flow, repeat the action;
-- regressions in neighbours: the smoke scenario (`scripts/test.sh e2e`) and flows sharing the code.
+- regressions in neighbours: **every** committed scenario in `tests/e2e/scenarios/` at this SHA, and
+  flows sharing the code.
 
 Open every screenshot with Read and look at it.
 
@@ -94,23 +95,23 @@ not; one you can argue (what the user tries, what goes wrong) is, even if it isn
 
 ### 6. Product pass
 
-Step back from the AC and judge the feature as part of the product. Answer each with evidence
-(screenshots, scenario steps), not opinion:
+Step back from the AC and judge the feature as part of the product. Work through each question
+where it applies, with evidence (screenshots, scenario steps), not opinion; "n/a" for test-only or
+docs PRs:
 
 - Does it solve the issue's underlying user problem, or only its wording?
 - How would a user discover it?
 - Is it consistent with similar features: settings layout, palette, docs, shortcuts, English and
-  Polish wording, `GLOSSARY.md`?
+  Polish wording?
 - How does it interact with neighbouring features (same menu, same state, same window)?
 - What would the user naturally try next, and does that work?
 - What is still awkward in the surrounding flow, even if this PR didn't cause it?
-- New or changed keyboard shortcut: does it clash, on any OS, with Firefox, the OS, or popular web
-  apps (GitHub, Google Docs/Sheets, Gmail, Slack, Notion, Jira/Confluence, Figma, VS Code for the
-  Web, and similar)? Check each yourself and cite the source (the app's shortcut docs); don't trust
-  the PR's list.
+- New or changed keyboard shortcut: does it clash with anything in the `verify-extension` shortcut
+  gotcha? Check yourself and cite sources; don't trust the PR's list.
 
-Check suspected existing problems against the baseline: if `origin/main` has them too, they are
-existing bugs, not this PR's findings.
+Anything that turns up is a finding: sort it in step 8. Check suspected existing problems against
+the baseline: if `origin/main` has them too, they are existing bugs. Add one line to Verification:
+"Product pass: <what you checked>".
 
 ### 7. Diff audit
 
@@ -120,16 +121,22 @@ dead/debug code, unrelated changes, missing docs updates, new dependencies.
 
 ### 8. Sort findings, then verdict
 
-Give every finding exactly one kind:
+Give every finding a kind:
 
 - **blocking** — must be fixed before merge. Proven at this SHA.
 - **fix now** — cheap and in scope (a wrong claim in the PR body or a comment, a missing string, a
   small layout slip); fix in this PR's fix round.
 - **decision** — a product question for the maintainer: options, trade-offs, your recommendation,
-  and whether it must be settled before merge.
+  and whether it must be settled before merge. An in-scope problem that is neither cheap nor
+  blocking is a decision (fix here or file it).
 - **follow-up** — a real problem or improvement outside this issue: proposed Conventional Commits
   issue title, repro steps, evidence.
 - **existing bug** — also present on `origin/main` (show it on the baseline); handled like a follow-up.
+
+One problem may give two entries, e.g. a fix-now docs line plus an existing-bug follow-up for the
+real fix. A follow-up or existing bug needs a user impact and evidence. Unproven suspicions, harmless
+observations, and notes for the coordinator (e.g. overlap with another PR) are not findings: put
+them under Verification ("Notes" or "Not covered").
 
 Verdict, one of:
 
@@ -168,7 +175,9 @@ gh pr comment <PR> --body-file review.md --attach './01-state.png#what it shows'
 
 ### Verification
 - scripts/test.sh: ...
-- Real Firefox <version>, scenario: <steps summary>, console errors: 0
+- Real Firefox <version>, scenario: <steps summary>, all committed scenarios: <result>, console errors: 0
+- Product pass: <what you checked, or n/a>
+- Notes: <unproven suspicions, harmless observations, notes for the coordinator>
 - Not covered: ...
 ```
 

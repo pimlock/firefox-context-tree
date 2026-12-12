@@ -53,7 +53,7 @@
     "message": "Bookmarks"
   },
   "searchSourceSaved": {
-    "message": "Closed contexts"
+    "message": "Parked contexts"
   },
   "searchSourceClosed": {
     "message": "Recently closed tabs"
@@ -123,7 +123,7 @@
     "message": "Deselect visible"
   },
   "sidebarCopyMarkdown": {
-    "message": "Copy Markdown"
+    "message": "Copy as Markdown"
   },
   "sidebarMoveTo": {
     "message": "Move to…"
@@ -132,7 +132,7 @@
     "message": "Close selected"
   },
   "sidebarCloseSelectedTitle": {
-    "message": "Close selected tabs and their collapsed branches"
+    "message": "Close selected tabs and their folded branches"
   },
   "sidebarPinnedTabs": {
     "message": "Pinned tabs"
@@ -287,6 +287,22 @@
   },
   "sidebarMoveTabsTitle_other": {
     "message": "Move $COUNT$ tabs",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "sidebarMoveBranchesTitle_one": {
+    "message": "Move branch",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "sidebarMoveBranchesTitle_other": {
+    "message": "Move $COUNT$ branches",
     "placeholders": {
       "count": {
         "content": "$1"
@@ -471,10 +487,10 @@
     "message": "Copy URLs"
   },
   "menuCopyMarkdownLink": {
-    "message": "Copy Markdown link"
+    "message": "Copy as Markdown"
   },
   "menuCopyMarkdownLinks": {
-    "message": "Copy Markdown links"
+    "message": "Copy as Markdown"
   },
   "menuMoveTab": {
     "message": "Move tab to…"
@@ -656,7 +672,7 @@
     "message": "Open a Firefox new tab in this window."
   },
   "commandNewTabBelowCurrentDetail": {
-    "message": "Open a new tab after the current tab, at the same level."
+    "message": "Open a new tab after the active tab, at the same level."
   },
   "commandNewTabBelowSelectedOneDetail": {
     "message": "Open a new tab after the selected tab, at the same level."
@@ -677,7 +693,7 @@
     "message": "Restore the last tab closed in this window, with its history."
   },
   "commandDuplicateCurrentDetail": {
-    "message": "Make a copy of the current tab."
+    "message": "Make a copy of the active tab."
   },
   "commandDuplicateSelectedOneDetail": {
     "message": "Make a copy of the selected tab."
@@ -689,7 +705,7 @@
     "message": "Pin selected tabs"
   },
   "commandPinCurrentDetail": {
-    "message": "Pin the current tab in Firefox."
+    "message": "Pin the active tab in Firefox."
   },
   "commandPinSelectedOneDetail": {
     "message": "Pin the selected tab in Firefox."
@@ -701,7 +717,7 @@
     "message": "Unpin selected tabs"
   },
   "commandUnpinCurrentDetail": {
-    "message": "Unpin the current tab in Firefox."
+    "message": "Unpin the active tab in Firefox."
   },
   "commandUnpinSelectedOneDetail": {
     "message": "Unpin the selected tab in Firefox."
@@ -710,7 +726,7 @@
     "message": "Unpin the selected tabs in Firefox."
   },
   "commandMoveCurrent": {
-    "message": "Move current tab to…"
+    "message": "Move tab to…"
   },
   "commandMoveSelectedOne": {
     "message": "Move selected tab to…"
@@ -722,7 +738,7 @@
     "message": "Choose a destination context."
   },
   "commandCopyCurrent": {
-    "message": "Copy current tab as Markdown"
+    "message": "Copy as Markdown"
   },
   "commandCopySelectedOne": {
     "message": "Copy selected tab as Markdown"
@@ -731,10 +747,10 @@
     "message": "Copy selected tabs as Markdown"
   },
   "commandCopyDetail": {
-    "message": "Copy links in tree order."
+    "message": "Copy tab links in tree order."
   },
   "commandCloseCurrent": {
-    "message": "Close current tab"
+    "message": "Close tab"
   },
   "commandCloseSelectedOne": {
     "message": "Close selected tab"
@@ -743,10 +759,7 @@
     "message": "Close selected tabs"
   },
   "commandCloseDetail": {
-    "message": "Also close descendants of collapsed tabs."
-  },
-  "commandNote": {
-    "message": "Add note to the current tab"
+    "message": "Also close descendants of folded tabs."
   },
   "commandNoteDetail": {
     "message": "Write or edit the active tab’s note."
@@ -770,7 +783,15 @@
     "message": "Show tab ages"
   },
   "commandTabAgeDetail": {
-    "message": "Show or hide how long ago each tab was opened, such as 5m or 2d. Also in Settings."
+    "message": "Show or hide how long ago each tab was opened, such as $MINUTES$ or $DAYS$. Also in Settings.",
+    "placeholders": {
+      "minutes": {
+        "content": "$1"
+      },
+      "days": {
+        "content": "$2"
+      }
+    }
   },
   "commandShowAllNotes": {
     "message": "Show all notes"
@@ -821,7 +842,7 @@
     "message": "See daily activity and most used actions."
   },
   "commandSettingsDetail": {
-    "message": "Manage shortcuts, search preferences, and permissions."
+    "message": "Change the sidebar, search, shortcuts, moving and parking, and what connected tools can do."
   },
   "groupTitle": {
     "message": "Tab group"
@@ -1223,6 +1244,9 @@
   "optionsWriteNav": {
     "message": "Actions and approvals"
   },
+  "optionsLocalConnectionNav": {
+    "message": "CLI, agents, and Alfred"
+  },
   "optionsActivity": {
     "message": "Activity"
   },
@@ -1233,16 +1257,13 @@
     "message": "Preferences & permissions"
   },
   "optionsDescription": {
-    "message": "Customize shortcuts and choose what connected tools can read and change."
+    "message": "Set up the sidebar, search, shortcuts, and how tabs move and park, and choose what connected tools can read and change."
   },
   "optionsGeneralDescription": {
     "message": "Preferences for using Context Tree in Firefox."
   },
-  "optionsMovingTabs": {
-    "message": "Moving tabs"
-  },
-  "optionsParking": {
-    "message": "Parking"
+  "optionsTabsAndContexts": {
+    "message": "Tabs & contexts"
   },
   "optionsAskBeforeParking": {
     "message": "Ask before parking a context"
@@ -1263,7 +1284,15 @@
     "message": "Show tab ages"
   },
   "optionsShowTabAgeDescription": {
-    "message": "Show how long ago each tab was opened, such as 5m or 2d. Hovering a tab still shows when it was opened."
+    "message": "Show how long ago each tab was opened, such as $MINUTES$ or $DAYS$, in the sidebar and the command palette. Hovering a tab still shows when it was opened.",
+    "placeholders": {
+      "minutes": {
+        "content": "$1"
+      },
+      "days": {
+        "content": "$2"
+      }
+    }
   },
   "optionsAlwaysShowNotes": {
     "message": "Always show notes"
@@ -1967,16 +1996,16 @@
     "message": "The action event log is read-only."
   },
   "error_approveInSettings": {
-    "message": "Actions can only be approved in Firefox settings."
+    "message": "Actions can only be approved in Context Tree settings."
   },
   "error_reviewInSettings": {
-    "message": "Review access can only be managed in Firefox settings."
+    "message": "Review access can only be managed in Context Tree settings."
   },
   "error_invalidPairing": {
     "message": "Invalid pairing request."
   },
   "error_pairingWaiting": {
-    "message": "A pairing request is already waiting. Cancel it in Firefox settings before starting again."
+    "message": "A pairing request is already waiting. Cancel it in Context Tree settings before starting again."
   },
   "error_unknownReviewAction": {
     "message": "Unknown review access action."
@@ -1997,7 +2026,7 @@
     "message": "Choose at least one saved context."
   },
   "error_reviewNotApproved": {
-    "message": "Read-only access is not approved. Pair and approve a client in Firefox settings."
+    "message": "Read-only access is not approved. Pair and approve a client in Context Tree settings."
   },
   "error_reviewTooLarge": {
     "message": "The read-only result is too large. Select fewer contexts, or turn off access to saved contexts or notes."
@@ -2036,7 +2065,7 @@
     "message": "Submit between one and 100 operations."
   },
   "error_actionExists": {
-    "message": "An action request already exists. Finish or reject it in Firefox settings."
+    "message": "An action request already exists. Finish or reject it in Context Tree settings."
   },
   "error_contextReference": {
     "message": "Specify a context name or ID."
@@ -2148,7 +2177,7 @@
     "message": "Unknown action method."
   },
   "error_approveBeforeExecute": {
-    "message": "Approve this exact request in Firefox settings before executing it."
+    "message": "Approve this exact request in Context Tree settings before executing it."
   },
   "error_approvalExpired": {
     "message": "This approval expired. Submit a new request."
@@ -2221,13 +2250,13 @@
     "message": "Let the CLI, agents, and Alfred reach Context Tree."
   },
   "commandCopyUrlCurrent": {
-    "message": "Copy current tab URL"
+    "message": "Copy tab URL"
   },
   "commandCopyUrlSelectedOne": {
     "message": "Copy selected tab URL"
   },
   "commandCopyUrlSelected": {
-    "message": "Copy selected tabs URLs"
+    "message": "Copy URLs of selected tabs"
   },
   "commandCopyUrlDetail": {
     "message": "Copy URLs in tree order."
@@ -2298,7 +2327,7 @@
     "message": "Actions"
   },
   "paletteAddNote": {
-    "message": "Add note"
+    "message": "Add note…"
   },
   "paletteAddNoteDetail": {
     "message": "Write a note for this tab."
@@ -2352,9 +2381,6 @@
       }
     }
   },
-  "paletteCopyLinkMarkdown": {
-    "message": "Copy link as Markdown"
-  },
   "paletteCopyMarkdown": {
     "message": "Copy as Markdown"
   },
@@ -2370,10 +2396,10 @@
     "message": "Open a new tab after this one, at the same level."
   },
   "paletteDuplicateDetail": {
-    "message": "Keep its history, label, and note."
+    "message": "Keep its history, name, and note."
   },
   "paletteEditNote": {
-    "message": "Edit note"
+    "message": "Edit note…"
   },
   "paletteEnterName": {
     "message": "Enter a name."
@@ -2415,7 +2441,7 @@
     "message": "just now"
   },
   "paletteMoveCurrentHere": {
-    "message": "Move current tab here"
+    "message": "Move tab here"
   },
   "paletteMoveSelectedOneHere": {
     "message": "Move selected tab here"
@@ -2924,7 +2950,7 @@
     "message": "Show your own name instead of the page title."
   },
   "commandRenameTabCurrent": {
-    "message": "Rename current tab…"
+    "message": "Rename tab…"
   },
   "commandRenameTabSelectedOne": {
     "message": "Rename selected tab…"

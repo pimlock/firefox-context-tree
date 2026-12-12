@@ -192,12 +192,18 @@ async function muteTabs(tabs, muted) {
 function showMoveDialog(tabs, includeDescendants = false) {
   if (!tabs.length) return;
   requestedMove = tabs.map(tab => tab.id);
-  $("move-title").textContent = tp("sidebarMoveTabsTitle", tabs.length);
   $("move-search").value = "";
   $("move-children").checked = includeDescendants;
+  showMoveTitle();
   renderMoveDestinations();
   $("move-dialog").showModal();
   $("move-search").focus();
+}
+
+function showMoveTitle() {
+  $("move-title").textContent = $("move-children").checked
+    ? tp("sidebarMoveBranchesTitle", requestedMove.length)
+    : tp("sidebarMoveTabsTitle", requestedMove.length);
 }
 
 // The typed text as a new destination, when it is a valid name no context uses yet.
@@ -273,7 +279,9 @@ function commitMove() {
   });
 }
 
-$("move-children-key").textContent = "Alt+D";
+$("move-children-key").textContent =
+  typeof navigator !== "undefined" && /Mac/.test(navigator.platform ?? "") ? "⌥D" : "Alt+D";
+$("move-children").onchange = showMoveTitle;
 $("move-search").oninput = renderMoveDestinations;
 $("move-context").onmousedown = event => event.preventDefault();
 $("move-search").onkeydown = event => {
@@ -294,7 +302,10 @@ $("move-dialog").onkeydown = event => {
   if (event.isComposing) return;
   if (event.altKey && !event.ctrlKey && !event.metaKey && event.code === "KeyD") {
     event.preventDefault();
-    if (!event.repeat) $("move-children").checked = !$("move-children").checked;
+    if (!event.repeat) {
+      $("move-children").checked = !$("move-children").checked;
+      showMoveTitle();
+    }
   }
 };
 $("cancel-move").onclick = () => $("move-dialog").close();

@@ -49,11 +49,13 @@ let includeBookmarks = false;
 let showTabAge = true;
 let alwaysShowNotes = false;
 let askBeforeParking = true;
+let branchUndoAvailable = false;
 let bookmarkEntries = [];
 let bookmarkLoad;
 let bookmarkBusy = false;
 const tabSourceKeys = {saved: "searchIncludeSavedContexts.v1", closed: "searchIncludeRecentlyClosed.v1"};
 const PREVIEW_HEIGHT_KEY = "palettePreviewHeight.v1";
+const BRANCH_UNDO_KEY = "branchUndo.v1";
 const PREVIEW_MIN_HEIGHT = 64;
 const PREVIEW_MAX_HEIGHT = 360;
 const tabSources = {saved: false, closed: false};
@@ -186,6 +188,18 @@ function previewTargets() {
   if (selection.length) return selection;
   const tab = tabs.find(item => item.windowId === windowId && item.active);
   return tab ? [{id: tab.tabId, title: tab.title, url: tab.url}] : [];
+}
+
+// Whether every tab a command applies to has `field` set (true), none has (false), or the tabs differ or are not
+// loaded yet (null).
+function targetsShare(field) {
+  const ids = selection.length
+    ? selection.map(tab => tab.id)
+    : [tabs.find(tab => tab.windowId === windowId && tab.active)?.tabId];
+  const known = ids.map(id => tabs.find(tab => tab.windowId === windowId && tab.tabId === id));
+  if (!known.length || known.some(tab => !tab)) return null;
+  if (known.every(tab => tab[field] === true)) return true;
+  return known.every(tab => tab[field] !== true) ? false : null;
 }
 
 // Picks the wording for the current tab, one selected tab, or several selected tabs.
@@ -565,8 +579,15 @@ function commandEntries() {
     await call(method, {tabIds: targets.map(tab => tab.id), ...params});
   };
   const current = currentContext();
+  const activeTab = tabs.find(tab => tab.windowId === windowId && tab.active);
   const tabCommands = paletteTabCommands(
-    {byTarget, multiple: selection.length > 1},
+    {
+      byTarget,
+      multiple: selection.length > 1,
+      pinned: targetsShare("pinned"),
+      muted: targetsShare("muted"),
+      activeNote: !!activeTab?.note,
+    },
     {
       duplicateSelection: () => finish(() => tabAction("tab.duplicate")),
       pinSelection: pinned => finish(() => tabAction("tab.pin", {pinned})),
@@ -653,7 +674,7 @@ function commandEntries() {
     [
       "toggle-tab-age",
       showTabAge ? t("commandHideTabAge") : t("commandShowTabAge"),
-      t("commandTabAgeDetail"),
+      t("commandTabAgeDetail", ageExamples()),
       "sidebar",
       () => finish(() => TabAgePreference.set(!showTabAge)),
     ],
@@ -665,7 +686,9 @@ function commandEntries() {
       () => finish(() => AlwaysShowNotesPreference.set(!alwaysShowNotes)),
     ],
     ["search-tabs", t("commandSearchTabs"), t("commandSearchTabsDetail"), "search", () => setScope("tabs")],
-    ["undo", t("commandUndo"), t("commandUndoDetail"), "undo", () => finish(() => call("branch.undo"))],
+    ...(branchUndoAvailable
+      ? [["undo", t("commandUndo"), t("commandUndoDetail"), "undo", () => finish(() => call("branch.undo"))]]
+      : []),
     [
       "approve-action",
       t("commandApproveAction"),
@@ -1289,7 +1312,7 @@ function resultOption(item, index, now) {
     markTerms(url, item.url);
     row.append(url);
   }
-  if (item.tab && hasTabAge(item.tab)) row.append(tabAge(item.tab, now));
+  if (showTabAge && item.tab && hasTabAge(item.tab)) row.append(tabAge(item.tab, now));
   const meta = element("span", "meta", item.kind === "action" ? item.shortcut : (item.meta ?? ""));
   row.append(meta);
   if (item.close && (item.kind === "tab" || item.context?.windowId !== null)) {
@@ -1766,18 +1789,19 @@ function setScope(next) {
 }
 
 search.oninput = () => {
-  const value = search.value;
-  // A scope prefix typed into an empty field switches scope. In its own scope the character stays literal.
+  // A scope prefix typed into an empty field switches scope. Typed in its own scope, the prefix is dropped.
   if (!step && !lastValue) {
-    const next = SCOPE_ORDER.find(id => SCOPES[id].prefix && value.startsWith(SCOPES[id].prefix));
-    if (next && next !== scope) {
-      search.value = value.slice(1).trimStart();
-      lastValue = search.value;
-      setScope(next);
-      return;
+    const next = SCOPE_ORDER.find(id => SCOPES[id].prefix && search.value.startsWith(SCOPES[id].prefix));
+    if (next) {
+      search.value = search.value.slice(1).trimStart();
+      if (next !== scope) {
+        lastValue = search.value;
+        setScope(next);
+        return;
+      }
     }
   }
-  lastValue = value;
+  lastValue = search.value;
   if (step?.type === "rename" || step?.type === "tab-name") {
     status.textContent = "";
     renderPreview();
@@ -1991,7 +2015,7 @@ async function initialize() {
       TabAgePreference.load(),
       AlwaysShowNotesPreference.load(),
       ParkConfirmPreference.load(),
-      browser.storage.local.get([...Object.values(tabSourceKeys), PREVIEW_HEIGHT_KEY]),
+      browser.storage.local.get([...Object.values(tabSourceKeys), PREVIEW_HEIGHT_KEY, BRANCH_UNDO_KEY]),
       SearchShortcuts.load(),
       browser.commands.getAll().catch(() => []),
       call("palette.notice").catch(() => null),
@@ -2007,6 +2031,7 @@ async function initialize() {
     keys.filter(({shortcut}) => shortcut).map(({name, shortcut}) => [name, commandKeyLabel(shortcut, IS_MAC)]),
   );
   for (const [source, key] of Object.entries(tabSourceKeys)) tabSources[source] = stored[key] === true;
+  branchUndoAvailable = stored[BRANCH_UNDO_KEY] !== undefined;
   if (typeof stored[PREVIEW_HEIGHT_KEY] === "number") applyPreviewHeight(stored[PREVIEW_HEIGHT_KEY]);
   [sidebar] = browser.extension?.getViews?.({type: "sidebar", windowId}) ?? [];
   selection = Array.from(sidebar?.selectedTabs?.() ?? [], ({id, title, url}) => ({id, title, url}));

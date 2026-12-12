@@ -166,6 +166,7 @@ async function palette({
   closedTabs = [],
   replies = {},
   platform = "Linux",
+  intl = Intl,
   toggleSidebar = async state => {
     state.sidebarToggles++;
   },
@@ -259,7 +260,7 @@ async function palette({
   const sandbox = vm.createContext({
     browser,
     document,
-    Intl,
+    Intl: intl,
     structuredClone,
     location: {hash: scope && `#${scope}`},
     navigator: {
@@ -469,6 +470,32 @@ test("the tab age command hides or shows the sidebar's tab ages, like the Settin
   assert.equal(hidden.values["sidebarShowTabAge.v1"], true);
 });
 
+test("with Show tab ages off, palette results show no age badges either (#113)", async () => {
+  const tabs = defaultTabs().map(tab => ({...tab, openedAt: Date.now() - 2 * 86400000}));
+  const ages = h => h.rows().filter(row => row.children.some(child => child.className === "tab-age")).length;
+  const shown = await palette({scope: "tabs", tabs});
+  assert.equal(ages(shown), shown.rows().length);
+  assert.ok(shown.rows().length > 0);
+  assert.equal(ages(await palette({scope: "tabs", tabs, stored: {"sidebarShowTabAge.v1": false}})), 0);
+});
+
+test("the tab age command describes the format the way the badges write it (#113)", async () => {
+  // Firefox's Intl writes a narrow minute as "3min", where Node writes "3m".
+  const intl = Object.create(Intl, {
+    NumberFormat: {
+      value: function NumberFormat(locale, options) {
+        return options?.unit === "minute" ? {format: value => `${value}min`} : new Intl.NumberFormat(locale, options);
+      },
+    },
+  });
+  const h = await palette({scope: "commands", intl});
+  h.type("tab ages");
+  assert.equal(
+    h.run("matches[0].detail"),
+    "Show or hide how long ago each tab was opened, such as 5min or 2d. Also in Settings.",
+  );
+});
+
 test("the notes command shows or hides every note in the sidebar, like the Settings checkbox", async () => {
   const off = await palette({scope: "commands"});
   off.type("all notes");
@@ -518,7 +545,8 @@ test("prefixes, Tab, and Backspace switch scopes without losing the query", asyn
   assert.equal(h.run("scope"), "tabs");
   assert.equal(h.search.value, "");
   h.type("#");
-  assert.equal(h.search.value, "#", "the prefix of the current scope stays literal");
+  assert.equal(h.run("scope"), "tabs");
+  assert.equal(h.search.value, "", "the prefix of the current scope keeps the scope");
   h.type("");
   assert.equal(h.key("Backspace"), true);
   assert.equal(h.run("scope"), "all");
@@ -539,6 +567,63 @@ test("prefixes, Tab, and Backspace switch scopes without losing the query", asyn
   h.key("Tab");
   assert.equal(h.run("scope"), "tabs", "Tab in All opens the highlighted result's group");
   assert.equal(h.search.value, "docs");
+});
+
+test("typing the current scope's prefix keeps the scope instead of searching for it (#113)", async () => {
+  const h = await palette({scope: "commands"});
+  h.type(">rename");
+  assert.equal(h.run("scope"), "commands");
+  assert.equal(h.search.value, "rename");
+  assert.deepEqual(h.labels(), ["Rename tab…", "Rename this context"]);
+});
+
+test("the palette lists only the Pin or Unpin and Mute or Unmute command that applies (#113)", async () => {
+  const commands = async (options = {}) => {
+    const tabs = defaultTabs();
+    Object.assign(tabs[0], options.active);
+    Object.assign(tabs[1], options.child);
+    const h = await palette({scope: "commands", tabs, selection: options.selection});
+    return h.labels().filter(label => /^(Un)?(pin|mute) /i.test(label));
+  };
+  assert.deepEqual(await commands(), ["Pin tab", "Mute tab"]);
+  assert.deepEqual(await commands({active: {pinned: true, muted: true}}), ["Unpin tab", "Unmute tab"]);
+  const both = [{id: "h1"}, {id: "h2"}];
+  assert.deepEqual(await commands({selection: both, active: {pinned: true}, child: {pinned: true, muted: true}}), [
+    "Unpin selected tabs",
+    "Mute selected tabs",
+    "Unmute selected tabs",
+  ]);
+  assert.deepEqual(await commands({selection: [{id: "h2"}], child: {muted: true}}), ["Pin tab", "Unmute tab"]);
+});
+
+test("the Markdown copy command is still found by the words of its old name (#113)", async () => {
+  const h = await palette({scope: "commands"});
+  h.type("copy tab markdown");
+  assert.deepEqual(h.labels(), ["Copy as Markdown"]);
+});
+
+test("Undo close branch is listed only while there is a branch to undo (#113)", async () => {
+  const none = await palette({scope: "commands"});
+  none.type("undo");
+  assert.deepEqual(none.labels(), []);
+  const h = await palette({scope: "commands", stored: {"branchUndo.v1": {windowId: WINDOW, tabs: []}}});
+  h.type("undo");
+  assert.deepEqual(h.labels(), ["Undo close branch"]);
+  h.key("Enter");
+  await settle();
+  assert.equal(h.sent("branch.undo").length, 1);
+});
+
+test("the note command is named like the tab menu: Add note… or Edit note… for the active tab (#113)", async () => {
+  const add = await palette({scope: "commands"});
+  add.type("note");
+  assert.equal(add.labels().includes("Add note…"), true);
+  const tabs = defaultTabs();
+  tabs[0].note = "Call back";
+  const edit = await palette({scope: "commands", tabs});
+  edit.type("note");
+  assert.equal(edit.labels().includes("Edit note…"), true);
+  assert.equal(edit.labels().includes("Add note…"), false);
 });
 
 test("long tab lists render in batches but every option stays reachable", async () => {
@@ -789,7 +874,7 @@ test("→ opens a tab's actions, Esc returns with the query, and actions target 
     "Move to…",
     "Copy URL",
     "Copy as Markdown",
-    "Add note",
+    "Add note…",
     "Rename tab…",
     "Pin tab",
     "Mute tab",
@@ -914,7 +999,7 @@ test("palette commands use the sidebar selection in order, or the active tab alo
   assert.equal(toggling.state.toggled, true);
 
   const alone = await palette({scope: "commands"});
-  alone.type("Close current tab");
+  alone.type("Close tab");
   alone.key("Enter");
   await settle();
   assert.deepEqual(alone.sent("tab.close"), [{windowId: WINDOW, tabIds: ["h1"], includeFoldedBranches: true}]);
@@ -923,17 +1008,19 @@ test("palette commands use the sidebar selection in order, or the active tab alo
 
 test("the new tab commands follow the existing ones and use the selection, or the active tab", async () => {
   const selection = ["h2", "h1"].map(id => ({id, title: id, url: `https://example.com/${id}`}));
-  const listed = (await palette({scope: "commands", selection})).labels();
+  const tabs = defaultTabs();
+  Object.assign(tabs[0], {pinned: true, muted: true});
+  const listed = (await palette({scope: "commands", selection, tabs})).labels();
   assert.deepEqual(listed.slice(0, 15), [
     "New tab",
     "Duplicate selected tabs",
     "Pin selected tabs",
     "Unpin selected tabs",
     "Move selected tabs to…",
-    "Copy selected tabs URLs",
+    "Copy URLs of selected tabs",
     "Copy selected tabs as Markdown",
     "Close selected tabs",
-    "Add note to the current tab",
+    "Add note…",
     "New tab below",
     "Reload selected tabs",
     "Mute selected tabs",
@@ -943,7 +1030,7 @@ test("the new tab commands follow the existing ones and use the selection, or th
   ]);
 
   const sent = async (label, method, options = {}) => {
-    const h = await palette({scope: "commands", ...options});
+    const h = await palette({scope: "commands", tabs, ...options});
     h.type(label);
     assert.equal(h.labels()[0], label);
     h.key("Enter");
@@ -1180,7 +1267,7 @@ test("the palette says once that a park left this window open (#111, #98)", asyn
 
 test("the park question command turns asking before parking off or on, like the Settings checkbox (#74)", async () => {
   const asking = await palette({scope: "commands"});
-  asking.type("parking");
+  asking.type("ask before parking");
   assert.deepEqual(asking.labels(), ["Don’t ask before parking"]);
   assert.match(
     asking.get("preview").textContent,
@@ -1192,7 +1279,7 @@ test("the park question command turns asking before parking off or on, like the 
   assert.equal(asking.state.closed, true);
 
   const silent = await palette({scope: "commands", stored: {"askBeforeParking.v1": false}});
-  silent.type("parking");
+  silent.type("ask before parking");
   assert.deepEqual(silent.labels(), ["Ask before parking"]);
   silent.key("Enter");
   await settle();
@@ -1388,7 +1475,7 @@ test("the rename command names the current tab or the one selected tab, and is m
     await settle();
     return h;
   };
-  const current = await run(null, "Rename current tab…");
+  const current = await run(null, "Rename tab…");
   assert.equal(current.search.value, "Home page");
   current.type("Start");
   current.key("Enter");
@@ -1738,7 +1825,7 @@ test("Copy URL is available in tab actions, bookmarks, recently closed tabs, and
   const bookmark = await palette({scope: "tabs", granted: true, stored: {"searchIncludeBookmarks.v1": true}});
   bookmark.type("matching bookmark");
   bookmark.key("ArrowRight");
-  assert.deepEqual(bookmark.labels(), ["Open in a new tab", "Copy URL", "Copy link as Markdown"]);
+  assert.deepEqual(bookmark.labels(), ["Open in a new tab", "Copy URL", "Copy as Markdown"]);
   bookmark.type("copy url");
   bookmark.key("Enter");
   await settle();
@@ -1751,7 +1838,7 @@ test("Copy URL is available in tab actions, bookmarks, recently closed tabs, and
   });
   closed.type("closed page");
   closed.key("ArrowRight");
-  assert.deepEqual(closed.labels(), ["Restore", "Copy URL", "Copy link as Markdown"]);
+  assert.deepEqual(closed.labels(), ["Restore", "Copy URL", "Copy as Markdown"]);
   closed.type("copy url");
   closed.key("Enter");
   await settle();
@@ -1765,7 +1852,7 @@ test("Copy URL is available in tab actions, bookmarks, recently closed tabs, and
     ],
   });
   command.type("copy selected tabs urls");
-  assert.equal(command.labels()[0], "Copy selected tabs URLs");
+  assert.equal(command.labels()[0], "Copy URLs of selected tabs");
   command.key("Enter");
   await settle();
   assert.equal(command.state.clipboard, "https://example.com/b\nhttps://example.com/a");

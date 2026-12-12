@@ -470,14 +470,14 @@ def load_review_token(path: Path | None = None) -> str:
     except FileNotFoundError:
         if path is not None:
             raise ValueError("Action credential not found. Propose a request first.") from None
-        raise ValueError("Run pair-review and approve access in Firefox settings.") from None
+        raise ValueError("Run pair-review and approve access in Context Tree settings.") from None
     with os.fdopen(fd, "rb") as stream:
         info = os.fstat(stream.fileno())
         if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
             raise ValueError("The credential must be an owner-only regular file.")
         token = stream.read(66).decode("ascii").removesuffix("\n")
     if not HEX_SECRET.fullmatch(token):
-        raise ValueError("Invalid credential. Request access again in Firefox settings.")
+        raise ValueError("Invalid credential. Request access again in Context Tree settings.")
     return token
 
 

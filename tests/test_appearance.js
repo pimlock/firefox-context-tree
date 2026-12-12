@@ -83,13 +83,23 @@ class Control {
   }
 }
 
-function settings(values) {
+// Firefox's Intl writes a narrow minute as "3min", where Node writes "3m".
+const firefoxIntl = Object.create(Intl, {
+  NumberFormat: {
+    value: function NumberFormat(locale, options) {
+      return options?.unit === "minute" ? {format: value => `${value}min`} : new Intl.NumberFormat(locale, options);
+    },
+  },
+});
+
+function settings(values, globals = {}) {
   const fake = storage(values);
   const radios = ["compact", "default", "comfortable"].map(value => new Control(`density-${value}`, {value}));
   const controls = Object.fromEntries(
     [
       ...radios,
       new Control("show-tab-age"),
+      new Control("show-tab-age-description"),
       new Control("tab-dividers"),
       new Control("always-show-notes"),
       new Control("sidebar-settings-status"),
@@ -99,7 +109,11 @@ function settings(values) {
     getElementById: id => controls[id],
     querySelectorAll: selector => (selector === 'input[name="density"]' ? radios : []),
   };
-  loadScript(["tab-age.js", "appearance-preferences.js", "sidebar-settings.js"], {browser: fake.browser, document});
+  loadScript(["tab-age.js", "appearance-preferences.js", "sidebar-settings.js"], {
+    browser: fake.browser,
+    document,
+    ...globals,
+  });
   const density = () => radios.find(radio => radio.checked)?.value;
   return {...fake, controls, radios, density};
 }
@@ -150,6 +164,13 @@ test("the Sidebar settings start on the defaults when nothing is stored", async 
   assert.equal(controls["tab-dividers"].checked, false);
   assert.equal(controls["show-tab-age"].checked, true);
   assert.equal(controls["always-show-notes"].checked, false);
+});
+
+test("the tab age example in Settings is written the way the badges are (#113)", () => {
+  const {controls} = settings({}, {Intl: firefoxIntl});
+  const description = controls["show-tab-age-description"].textContent;
+  assert.match(description, /such as 5min or 2d, in the sidebar and the command palette\./);
+  assert.doesNotMatch(description, /\b5m\b/);
 });
 
 test("the settings controls and the sidebar both load the appearance preferences", () => {

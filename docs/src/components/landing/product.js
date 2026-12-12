@@ -50,7 +50,7 @@ export const CT = (() => {
     const context = contexts[key];
     el.classList.add("ct");
     el.innerHTML = `<div class="ct-head"><div class="ct-name"><span>${context.name}</span>${
-      onPark ? `<button class="ct-ico" type="button" data-park aria-label="Save and close" title="Save and close">${icon("M3 8h18V4H3Zm2 0v12h14V8m-9 4h4")}</button>` : ""
+      onPark ? `<button class="ct-ico" type="button" data-park aria-label="Park context" title="Park context: save the tabs and close the window">${icon("M3 8h18V4H3Zm2 0v12h14V8m-9 4h4")}</button>` : ""
     }</div><label class="ct-search">${GLASS}<input type="search" placeholder="Search tabs" aria-label="Search tabs in ${context.name}"><kbd>/</kbd></label></div><ul class="ct-tree">${branch(context.tabs)}</ul><div class="ct-new">+ New tab</div>`;
     el.onclick = event => {
       const fold = event.target.closest(".ct-fold");
@@ -67,7 +67,7 @@ export const CT = (() => {
     };
   }
 
-  const commands = ["Save and close this context", "Rename this context", "Add note to the current tab", "Move tab to…", "Copy as Markdown", "Undo close branch", "Unload tab", "Duplicate tab"];
+  const commands = ["Park context", "Rename this context", "Add note…", "Move tab to…", "Copy as Markdown", "Undo close branch", "Pin tab", "Duplicate tab"];
   function palette(el, initial = "") {
     el.classList.add("ct", "ct-pal");
     const modes = ["All", "Contexts", "Commands", "Tabs"];

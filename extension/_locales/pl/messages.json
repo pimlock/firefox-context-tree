@@ -51,7 +51,7 @@
     "message": "Zakładki"
   },
   "searchSourceSaved": {
-    "message": "Zamknięte konteksty"
+    "message": "Zaparkowane konteksty"
   },
   "searchSourceClosed": {
     "message": "Ostatnio zamknięte karty"
@@ -117,7 +117,7 @@
     "message": "Odznacz widoczne"
   },
   "sidebarCopyMarkdown": {
-    "message": "Kopiuj Markdown"
+    "message": "Kopiuj jako Markdown"
   },
   "sidebarMoveTo": {
     "message": "Przenieś do…"
@@ -431,6 +431,38 @@
       }
     }
   },
+  "sidebarMoveBranchesTitle_one": {
+    "message": "Przenieś gałąź",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "sidebarMoveBranchesTitle_few": {
+    "message": "Przenieś $COUNT$ gałęzie",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "sidebarMoveBranchesTitle_many": {
+    "message": "Przenieś $COUNT$ gałęzi",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "sidebarMoveBranchesTitle_other": {
+    "message": "Przenieś $COUNT$ gałęzi",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
   "sidebarMovedTabs_one": {
     "message": "Przeniesiono $COUNT$ kartę do kontekstu „$NAME$”.",
     "placeholders": {
@@ -614,7 +646,7 @@
     "message": "Wycisz zaznaczone karty"
   },
   "menuUnmuteTab": {
-    "message": "Włącz dźwięk"
+    "message": "Włącz dźwięk karty"
   },
   "menuUnmuteSelected": {
     "message": "Włącz dźwięk w zaznaczonych kartach"
@@ -662,10 +694,10 @@
     "message": "Kopiuj adresy URL"
   },
   "menuCopyMarkdownLink": {
-    "message": "Kopiuj link Markdown"
+    "message": "Kopiuj jako Markdown"
   },
   "menuCopyMarkdownLinks": {
-    "message": "Kopiuj linki Markdown"
+    "message": "Kopiuj jako Markdown"
   },
   "menuMoveTab": {
     "message": "Przenieś kartę do…"
@@ -876,7 +908,7 @@
     "message": "Otwórz nową kartę Firefoksa w tym oknie."
   },
   "commandNewTabBelowCurrentDetail": {
-    "message": "Otwórz nową kartę za bieżącą kartą, na tym samym poziomie."
+    "message": "Otwórz nową kartę za aktywną kartą, na tym samym poziomie."
   },
   "commandNewTabBelowSelectedOneDetail": {
     "message": "Otwórz nową kartę za zaznaczoną kartą, na tym samym poziomie."
@@ -897,7 +929,7 @@
     "message": "Przywróć ostatnią kartę zamkniętą w tym oknie, razem z historią."
   },
   "commandDuplicateCurrentDetail": {
-    "message": "Utwórz kopię bieżącej karty."
+    "message": "Utwórz kopię aktywnej karty."
   },
   "commandDuplicateSelectedOneDetail": {
     "message": "Utwórz kopię zaznaczonej karty."
@@ -909,7 +941,7 @@
     "message": "Przypnij zaznaczone karty"
   },
   "commandPinCurrentDetail": {
-    "message": "Przypnij bieżącą kartę w Firefoksie."
+    "message": "Przypnij aktywną kartę w Firefoksie."
   },
   "commandPinSelectedOneDetail": {
     "message": "Przypnij zaznaczoną kartę w Firefoksie."
@@ -921,7 +953,7 @@
     "message": "Odepnij zaznaczone karty"
   },
   "commandUnpinCurrentDetail": {
-    "message": "Odepnij bieżącą kartę w Firefoksie."
+    "message": "Odepnij aktywną kartę w Firefoksie."
   },
   "commandUnpinSelectedOneDetail": {
     "message": "Odepnij zaznaczoną kartę w Firefoksie."
@@ -930,7 +962,7 @@
     "message": "Odepnij zaznaczone karty w Firefoksie."
   },
   "commandMoveCurrent": {
-    "message": "Przenieś bieżącą kartę do…"
+    "message": "Przenieś kartę do…"
   },
   "commandMoveSelectedOne": {
     "message": "Przenieś zaznaczoną kartę do…"
@@ -942,7 +974,7 @@
     "message": "Wybierz kontekst docelowy."
   },
   "commandCopyCurrent": {
-    "message": "Kopiuj bieżącą kartę jako Markdown"
+    "message": "Kopiuj jako Markdown"
   },
   "commandCopySelectedOne": {
     "message": "Kopiuj zaznaczoną kartę jako Markdown"
@@ -951,10 +983,10 @@
     "message": "Kopiuj zaznaczone karty jako Markdown"
   },
   "commandCopyDetail": {
-    "message": "Kopiuj linki w kolejności drzewa."
+    "message": "Kopiuj linki kart w kolejności drzewa."
   },
   "commandCloseCurrent": {
-    "message": "Zamknij bieżącą kartę"
+    "message": "Zamknij kartę"
   },
   "commandCloseSelectedOne": {
     "message": "Zamknij zaznaczoną kartę"
@@ -963,10 +995,7 @@
     "message": "Zamknij zaznaczone karty"
   },
   "commandCloseDetail": {
-    "message": "Zamyka też karty potomne zwiniętych kart."
-  },
-  "commandNote": {
-    "message": "Dodaj notatkę do bieżącej karty"
+    "message": "Zamknij też karty potomne zwiniętych kart."
   },
   "commandNoteDetail": {
     "message": "Napisz lub edytuj notatkę aktywnej karty."
@@ -990,7 +1019,15 @@
     "message": "Pokaż wiek kart"
   },
   "commandTabAgeDetail": {
-    "message": "Pokaż lub ukryj, jak dawno otwarto każdą kartę, np. 5m lub 2d. Dostępne też w ustawieniach."
+    "message": "Pokaż lub ukryj, jak dawno otwarto każdą kartę, np. $MINUTES$ lub $DAYS$. Dostępne też w ustawieniach.",
+    "placeholders": {
+      "minutes": {
+        "content": "$1"
+      },
+      "days": {
+        "content": "$2"
+      }
+    }
   },
   "commandShowAllNotes": {
     "message": "Pokaż wszystkie notatki"
@@ -999,7 +1036,7 @@
     "message": "Ukryj wszystkie notatki"
   },
   "commandAllNotesDetail": {
-    "message": "Zawsze pokazuj notatkę każdej karty pod jej wierszem na pasku bocznym albo tylko po kliknięciu ikony notatki. Dostępne też w ustawieniach."
+    "message": "Zawsze pokazuj notatkę każdej karty pod jej wierszem w panelu bocznym albo tylko po kliknięciu ikony notatki. Dostępne też w ustawieniach."
   },
   "commandParkWithoutAsking": {
     "message": "Nie pytaj przed zaparkowaniem"
@@ -1041,7 +1078,7 @@
     "message": "Zobacz dzienną aktywność i najczęściej używane działania."
   },
   "commandSettingsDetail": {
-    "message": "Zarządzaj skrótami, preferencjami wyszukiwania i uprawnieniami."
+    "message": "Zmień ustawienia panelu bocznego, wyszukiwania, skrótów, przenoszenia i parkowania oraz to, co mogą robić połączone narzędzia."
   },
   "groupTitle": {
     "message": "Grupa kart"
@@ -1585,6 +1622,9 @@
   "optionsWriteNav": {
     "message": "Działania i zatwierdzenia"
   },
+  "optionsLocalConnectionNav": {
+    "message": "CLI, agenci i Alfred"
+  },
   "optionsActivity": {
     "message": "Aktywność"
   },
@@ -1595,16 +1635,13 @@
     "message": "Preferencje i uprawnienia"
   },
   "optionsDescription": {
-    "message": "Dostosuj skróty i wybierz, co połączone narzędzia mogą odczytywać i zmieniać."
+    "message": "Dostosuj panel boczny, wyszukiwanie, skróty, przenoszenie i parkowanie kart oraz wybierz, co połączone narzędzia mogą odczytywać i zmieniać."
   },
   "optionsGeneralDescription": {
     "message": "Preferencje korzystania z Context Tree w Firefoksie."
   },
-  "optionsMovingTabs": {
-    "message": "Przenoszenie kart"
-  },
-  "optionsParking": {
-    "message": "Parkowanie"
+  "optionsTabsAndContexts": {
+    "message": "Karty i konteksty"
   },
   "optionsAskBeforeParking": {
     "message": "Pytaj przed zaparkowaniem kontekstu"
@@ -1613,7 +1650,7 @@
     "message": "Gdy wyłączone, parkowanie od razu zapisuje karty i zamyka okno. Strony, które ostrzegają przed zamknięciem, nadal zapytają. Niezapisany tekst na stronach, które nie ostrzegają przed zamknięciem, zostanie utracony bez tego przypomnienia."
   },
   "optionsFollowMoves": {
-    "message": "Przełącz na cel po przeniesieniu kart"
+    "message": "Przejdź do kontekstu docelowego po przeniesieniu kart"
   },
   "optionsFollowMovesDescription": {
     "message": "Przenieś okno docelowe na wierzch i pokaż przeniesioną kartę."
@@ -1625,7 +1662,15 @@
     "message": "Pokazuj wiek kart"
   },
   "optionsShowTabAgeDescription": {
-    "message": "Pokazuj, jak dawno otwarto każdą kartę, np. 5m lub 2d. Po najechaniu na kartę nadal widać, kiedy ją otwarto."
+    "message": "Pokazuj w panelu bocznym i palecie poleceń, jak dawno otwarto każdą kartę, np. $MINUTES$ lub $DAYS$. Po najechaniu na kartę nadal widać, kiedy ją otwarto.",
+    "placeholders": {
+      "minutes": {
+        "content": "$1"
+      },
+      "days": {
+        "content": "$2"
+      }
+    }
   },
   "optionsAlwaysShowNotes": {
     "message": "Zawsze pokazuj notatki"
@@ -2401,16 +2446,16 @@
     "message": "Dziennik działań jest tylko do odczytu."
   },
   "error_approveInSettings": {
-    "message": "Działania można zatwierdzać tylko w ustawieniach Firefoksa."
+    "message": "Działania można zatwierdzać tylko w ustawieniach Context Tree."
   },
   "error_reviewInSettings": {
-    "message": "Dostępem do odczytu można zarządzać tylko w ustawieniach Firefoksa."
+    "message": "Dostępem do odczytu można zarządzać tylko w ustawieniach Context Tree."
   },
   "error_invalidPairing": {
     "message": "Nieprawidłowe żądanie parowania."
   },
   "error_pairingWaiting": {
-    "message": "Żądanie parowania już czeka. Anuluj je w ustawieniach Firefoksa, zanim zaczniesz od nowa."
+    "message": "Żądanie parowania już czeka. Anuluj je w ustawieniach Context Tree, zanim zaczniesz od nowa."
   },
   "error_unknownReviewAction": {
     "message": "Nieznane działanie dostępu do odczytu."
@@ -2431,7 +2476,7 @@
     "message": "Wybierz co najmniej jeden zapisany kontekst."
   },
   "error_reviewNotApproved": {
-    "message": "Dostęp tylko do odczytu nie jest zatwierdzony. Sparuj i zatwierdź klienta w ustawieniach Firefoksa."
+    "message": "Dostęp tylko do odczytu nie jest zatwierdzony. Sparuj i zatwierdź klienta w ustawieniach Context Tree."
   },
   "error_reviewTooLarge": {
     "message": "Wynik odczytu jest za duży. Wybierz mniej kontekstów albo wyłącz dostęp do zapisanych kontekstów lub notatek."
@@ -2470,7 +2515,7 @@
     "message": "Wyślij od 1 do 100 operacji."
   },
   "error_actionExists": {
-    "message": "Żądanie działania już istnieje. Dokończ je lub odrzuć w ustawieniach Firefoksa."
+    "message": "Żądanie działania już istnieje. Dokończ je lub odrzuć w ustawieniach Context Tree."
   },
   "error_contextReference": {
     "message": "Podaj nazwę lub identyfikator kontekstu."
@@ -2582,7 +2627,7 @@
     "message": "Nieznana metoda działania."
   },
   "error_approveBeforeExecute": {
-    "message": "Przed wykonaniem zatwierdź dokładnie to żądanie w ustawieniach Firefoksa."
+    "message": "Przed wykonaniem zatwierdź dokładnie to żądanie w ustawieniach Context Tree."
   },
   "error_approvalExpired": {
     "message": "To zatwierdzenie wygasło. Wyślij nowe żądanie."
@@ -2655,7 +2700,7 @@
     "message": "Pozwól CLI, agentom i Alfredowi łączyć się z Context Tree."
   },
   "commandCopyUrlCurrent": {
-    "message": "Kopiuj adres URL bieżącej karty"
+    "message": "Kopiuj adres URL karty"
   },
   "commandCopyUrlSelectedOne": {
     "message": "Kopiuj adres URL zaznaczonej karty"
@@ -2732,7 +2777,7 @@
     "message": "Działania"
   },
   "paletteAddNote": {
-    "message": "Dodaj notatkę"
+    "message": "Dodaj notatkę…"
   },
   "paletteAddNoteDetail": {
     "message": "Napisz notatkę do tej karty."
@@ -2786,9 +2831,6 @@
       }
     }
   },
-  "paletteCopyLinkMarkdown": {
-    "message": "Kopiuj link jako Markdown"
-  },
   "paletteCopyMarkdown": {
     "message": "Kopiuj jako Markdown"
   },
@@ -2804,10 +2846,10 @@
     "message": "Otwórz nową kartę za tą kartą, na tym samym poziomie."
   },
   "paletteDuplicateDetail": {
-    "message": "Zachowuje historię, etykietę i notatkę."
+    "message": "Zachowaj historię, nazwę i notatkę."
   },
   "paletteEditNote": {
-    "message": "Edytuj notatkę"
+    "message": "Edytuj notatkę…"
   },
   "paletteEnterName": {
     "message": "Wpisz nazwę."
@@ -2849,7 +2891,7 @@
     "message": "przed chwilą"
   },
   "paletteMoveCurrentHere": {
-    "message": "Przenieś tu bieżącą kartę"
+    "message": "Przenieś tu kartę"
   },
   "paletteMoveSelectedOneHere": {
     "message": "Przenieś tu zaznaczoną kartę"
@@ -3427,7 +3469,7 @@
     "message": "Firefox nie pozwala rozszerzeniom ponownie otworzyć tej strony. Context Tree zachował jej miejsce w drzewie. Skopiuj adres URL i wklej go w pasek adresu, aby ją otworzyć."
   },
   "placeholderCopy": {
-    "message": "Kopiuj URL"
+    "message": "Kopiuj adres URL"
   },
   "placeholderCopied": {
     "message": "Skopiowano URL. Wklej go w pasek adresu i naciśnij Enter."
@@ -3476,7 +3518,7 @@
     "message": "Pokaż własną nazwę zamiast tytułu strony."
   },
   "commandRenameTabCurrent": {
-    "message": "Zmień nazwę bieżącej karty…"
+    "message": "Zmień nazwę karty…"
   },
   "commandRenameTabSelectedOne": {
     "message": "Zmień nazwę zaznaczonej karty…"

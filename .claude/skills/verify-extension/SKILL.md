@@ -160,6 +160,9 @@ folder of your own in the scratchpad, which other agents may share. Commit a sce
 - `accessibility.tabfocus` does not emulate macOS Full Keyboard Access (Tab still reaches buttons).
   Don't claim macOS-specific keyboard behavior from harness runs.
 - Some background errors come back in English even under `--locale pl`.
+- Firefox's `Intl` is not Node's: a narrow minute is `5min` in Firefox and `5m` in Node. Compare against the page's
+  own formatter (for example `window.ageLabel(...)` in `page.evaluate`) instead of literal strings, and fake the
+  Firefox output in `vm` tests when the difference matters.
 - Background-script errors are not captured in `consoleErrors`. If something silently does nothing,
   check the reply of `ctx.call` and the page's `#status` / `role=status` text.
 

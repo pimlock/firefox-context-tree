@@ -99,7 +99,7 @@ const contexts = [
   {id: "research", name: "Alpha research", windowId: null, tabs: 2},
 ];
 
-function sidebar() {
+function sidebar({platform = "Linux"} = {}) {
   const document = fakeDocument();
   const events = new Proxy({}, {get: () => ({addListener() {}})});
   const browser = {
@@ -117,6 +117,7 @@ function sidebar() {
     window: {addEventListener() {}},
     setInterval() {},
     getComputedStyle: () => ({}),
+    navigator: {platform},
   });
   const run = code => vm.runInContext(code, context);
   run(readFileSync(join(__dirname, "../extension/search-match.js"), "utf8"));
@@ -268,6 +269,26 @@ test("Alt+D toggles Include descendants, Move branch pre-checks it, and Esc clos
   await settle();
   assert.equal(get("move-dialog").open, false);
   assert.deepEqual(calls, []);
+});
+
+test("the title says branch while Include descendants is checked (#113)", () => {
+  const {run, get, key} = sidebar();
+  run('showMoveDialog([{id: "t1"}], true)');
+  assert.equal(get("move-title").textContent, "Move branch");
+  key("∂", {code: "KeyD", altKey: true});
+  assert.equal(get("move-title").textContent, "Move tab");
+  get("move-children").checked = true;
+  get("move-children").onchange();
+  assert.equal(get("move-title").textContent, "Move branch");
+  run('showMoveDialog([{id: "t1"}, {id: "t2"}])');
+  assert.equal(get("move-title").textContent, "Move 2 tabs");
+  key("∂", {code: "KeyD", altKey: true});
+  assert.equal(get("move-title").textContent, "Move 2 branches");
+});
+
+test("the Include descendants key is written the platform's way (#113)", () => {
+  assert.equal(sidebar().get("move-children-key").textContent, "Alt+D");
+  assert.equal(sidebar({platform: "MacIntel"}).get("move-children-key").textContent, "⌥D");
 });
 
 test("holding Alt+D toggles Include descendants once and types nothing", () => {

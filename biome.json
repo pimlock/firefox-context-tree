@@ -142,6 +142,7 @@
       "javascript": {
         "globals": [
           "browser",
+          "AlwaysShowNotesPreference",
           "ANALYTICS_ACTIONS",
           "ANALYTICS_KEY",
           "analyticsDates",
@@ -158,6 +159,7 @@
           "openPalette",
           "paletteTabCommands",
           "paletteTabItemActions",
+          "ParkConfirmPreference",
           "readAnalytics",
           "replyError",
           "SearchMatch",
@@ -194,6 +196,7 @@
         "extension/i18n.js",
         "extension/import.js",
         "extension/move.js",
+        "extension/park-preference.js",
         "extension/review-access.js",
         "extension/search-preferences.js",
         "extension/shortcuts.js",

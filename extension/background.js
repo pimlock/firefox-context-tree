@@ -6,6 +6,7 @@ const COMMAND_USAGE_KEY = "paletteCommandUsage.v1";
 const CONTEXT_USAGE_KEY = "contextUsage.v1";
 const HOST = "context_tree";
 const CLOSED_TAB_LIMIT = 50;
+const WINDOW_CLOSE_WAIT_MS = 5000;
 let pending = Promise.resolve();
 let nativePort;
 let nativeConnection;
@@ -142,22 +143,35 @@ async function readWindowTree(windowId, appearance, persist) {
       await writeTabNode(tab.id, node);
     }
   }
-  return tabs.map((tab, index) => ({
-    ...nodes[index],
-    parentId: parents[index],
-    tabId: tab.id,
-    title: nodes[index].label || placeholderTarget(tab.url)?.title || tab.title || treeUrl(tab.url) || "New tab",
-    url: treeUrl(tab.url),
-    pinned: tab.pinned,
-    ...(appearance && {
-      favIconUrl: tab.favIconUrl ?? null,
-      discarded: tab.discarded,
-      muted: tab.mutedInfo?.muted === true,
-      group: tab.url?.startsWith(groupUrl() + "#") ?? false,
-    }),
-    active: tab.active,
-    cookieStoreId: tab.cookieStoreId,
-  }));
+  return tabs.map((tab, index) => {
+    const pageTitle = placeholderTarget(tab.url)?.title || tab.title || treeUrl(tab.url) || "New tab";
+    return {
+      ...nodes[index],
+      parentId: parents[index],
+      tabId: tab.id,
+      title: nodes[index].label || pageTitle,
+      pageTitle,
+      url: treeUrl(tab.url),
+      pinned: tab.pinned,
+      ...(appearance && {
+        favIconUrl: tab.favIconUrl ?? null,
+        discarded: tab.discarded,
+        muted: tab.mutedInfo?.muted === true,
+        audible: tab.audible === true,
+        group: tab.url?.startsWith(groupUrl() + "#") ?? false,
+      }),
+      active: tab.active,
+      cookieStoreId: tab.cookieStoreId,
+    };
+  });
+}
+
+// The page title of a saved tab, whose `title` is its name when it has one, or null when it is unknown. Tabs saved
+// before names existed and imported tabs have no `pageTitle`. Their `title` is the page title, unless it equals the
+// label: older saved tabs stored the label as the title, and Sidebery imports a custom title as both.
+function savedPageTitle(node) {
+  if (node.pageTitle) return node.pageTitle;
+  return node.label && node.title === node.label ? null : (node.title ?? null);
 }
 
 function groupUrl() {
@@ -183,7 +197,7 @@ function placeholderPage() {
 // extension, so those tabs reopen as a placeholder page that carries the original URL and title.
 function openableUrl(node) {
   if (canReopen(node.url)) return node.url;
-  return `${placeholderPage()}#${new URLSearchParams({url: node.url ?? "", title: node.title ?? ""})}`;
+  return `${placeholderPage()}#${new URLSearchParams({url: node.url ?? "", title: savedPageTitle(node) ?? node.title ?? ""})}`;
 }
 
 function placeholderTarget(url) {
@@ -246,7 +260,18 @@ async function closeCapturedWindow(windowId, original) {
         tab.cookieStoreId === original[i].cookieStoreId,
     );
   invariant(same, "tabsChangedWhileSaving");
-  await browser.windows.remove(windowId);
+  // While a page's leave prompt is open, windows.remove waits for the answer, and after "Stay on page" it never
+  // settles. Requests run one at a time, so the wait is bounded. A later "Leave" still closes the window, and the
+  // context, already saved, is then parked.
+  let timer;
+  const closed = await Promise.race([
+    browser.windows.remove(windowId).then(() => true),
+    new Promise(resolve => {
+      timer = setTimeout(() => resolve(false), WINDOW_CLOSE_WAIT_MS);
+    }),
+  ]);
+  clearTimeout(timer);
+  invariant(closed, "windowNotClosed");
 }
 
 function boundWindow(windows, windowId) {
@@ -265,7 +290,8 @@ async function createContextTab(node, windowId, index) {
   if (node.url !== "about:newtab") options.url = openableUrl(node);
   if (!node.active && !node.pinned && /^https?:/.test(node.url)) {
     options.discarded = true;
-    options.title = node.title;
+    // A page title that is not known yet shows the URL until the page loads, so it is never taken for the name.
+    options.title = savedPageTitle(node) ?? node.url;
   }
   if (node.cookieStoreId) options.cookieStoreId = node.cookieStoreId;
   const tab = await browser.tabs.create(options);
@@ -319,10 +345,14 @@ async function park(context, window, items) {
   if (window.contextId !== context.id) {
     await browser.sessions.setWindowValue(window.id, WINDOW_KEY, context.id);
   }
-  if ((await openWindows()).length === 1) {
-    await browser.windows.create({url: "about:blank"});
+  const blank = (await openWindows()).length === 1 ? await browser.windows.create({url: "about:blank"}) : null;
+  try {
+    await closeCapturedWindow(window.id, browserTabs);
+  } catch (error) {
+    // The window may still close when the user answers its page's prompt, so keep Firefox's spare window then.
+    if (blank && error.code !== "windowNotClosed") await browser.windows.remove(blank.id).catch(() => {});
+    throw error;
   }
-  await closeCapturedWindow(window.id, browserTabs);
   return {id: snapshot.id, ...summary};
 }
 
@@ -510,10 +540,15 @@ async function paletteTabs(windowId, all, recent, includeNotes, includeUnnamed =
           openedAt,
           discarded,
           muted,
+          audible,
+          label,
+          pageTitle,
         }) => ({
           tabId,
           parentId: parentId ?? null,
-          title,
+          title: label || title,
+          pageTitle: pageTitle ?? savedPageTitle({title, label}),
+          label: label || null,
           url,
           active,
           pinned: pinned === true,
@@ -522,6 +557,7 @@ async function paletteTabs(windowId, all, recent, includeNotes, includeUnnamed =
           openedAt,
           discarded: id !== null && discarded,
           muted: id !== null && muted,
+          audible: id !== null && audible,
           windowId: id,
           contextId,
           contextName: context?.name ?? (id === windowId ? "Current window" : "Unnamed window"),
@@ -586,20 +622,46 @@ async function revealTab({windowId, contextId, tabId}) {
   return {windowId: id};
 }
 
-async function tabNote({windowId, contextId, tabId, note}, writing) {
-  if (writing) {
-    invariant(typeof note === "string" && note.length <= 10000, "noteLength");
-  }
+// Reads one tab of an open or parked context and, if `changes` is given, stores its fields changed by it.
+async function editTabNode({windowId, contextId, tabId}, changes) {
   const {items, context, windowId: liveId, tabs} = await contextTabTree({contextId, windowId});
   const tab = tabs.find(node => node.id === tabId);
   invariant(tab, "tabMissing");
-  if (!writing) return {note: tab.note ?? ""};
-  if (liveId === null) {
-    await save(items, {...context, tabs: tabs.map(node => (node === tab ? {...node, note} : node))});
+  if (!changes) return tab;
+  const parked = liveId === null;
+  if (parked) {
+    await save(items, {
+      ...context,
+      tabs: tabs.map(node => (node === tab ? {...node, ...changes(node, parked)} : node)),
+    });
   } else {
-    await writeTabNode(tab.tabId, {...(await withStoredParent(tab, liveId)), note});
+    await writeTabNode(tab.tabId, {...(await withStoredParent(tab, liveId)), ...changes(tab, parked)});
   }
-  return {note};
+  return tab;
+}
+
+async function tabNote(params, writing) {
+  const {note} = params;
+  if (writing) {
+    invariant(typeof note === "string" && note.length <= 10000, "noteLength");
+  }
+  const tab = await editTabNode(params, writing && (() => ({note})));
+  return {note: writing ? note : (tab.note ?? "")};
+}
+
+// A blank name, or the page title itself, removes the name so the tab follows its page title again.
+async function nameTab(params) {
+  invariant(typeof params.name === "string" && params.name.trim().length <= 200, "tabNameLength");
+  let name = params.name.trim();
+  await editTabNode(params, (tab, parked) => {
+    const pageTitle = tab.pageTitle ?? savedPageTitle(tab);
+    if (name === pageTitle) name = "";
+    if (!parked) return {label: name || null};
+    // A parked tab has no window to read its page title from, so its saved title follows the name. Without a known
+    // page title, a removed name leaves the URL until the tab is opened again.
+    return {label: name || null, title: name || pageTitle || tab.url, ...(pageTitle && {pageTitle})};
+  });
+  return {name};
 }
 
 async function dispatch({v, method, params = {}} = {}) {
@@ -621,6 +683,9 @@ async function dispatch({v, method, params = {}} = {}) {
     case "tab.note.set":
       invariant(params.contextId || Number.isInteger(params.windowId), "contextOrWindow");
       return await tabNote(params, method === "tab.note.set");
+    case "tab.name.set":
+      invariant(params.contextId || Number.isInteger(params.windowId), "contextOrWindow");
+      return await nameTab(params);
     case "tab.closed.list":
       return await recentlyClosedTabs();
     case "tab.closed.restore":

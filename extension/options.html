@@ -15,6 +15,8 @@
   <script src="tab-age.js" defer></script>
   <script src="appearance-preferences.js" defer></script>
   <script src="sidebar-settings.js" defer></script>
+  <script src="park-preference.js" defer></script>
+  <script src="park-settings.js" defer></script>
 </head>
 <body>
   <div class="settings-layout">
@@ -52,11 +54,23 @@
         </label>
         <p id="move-settings-status" role="status"></p>
       </section>
+      <section aria-labelledby="parking-heading">
+        <h3 id="parking-heading" data-i18n="optionsParking"></h3>
+        <label class="review-check option-row">
+          <input id="ask-before-parking" type="checkbox" aria-describedby="ask-before-parking-description" disabled>
+          <span><strong data-i18n="optionsAskBeforeParking"></strong><span id="ask-before-parking-description" class="option-description" data-i18n="optionsAskBeforeParkingDescription"></span></span>
+        </label>
+        <p id="park-settings-status" role="status"></p>
+      </section>
       <section aria-labelledby="sidebar-settings-heading">
         <h3 id="sidebar-settings-heading" data-i18n="optionsSidebar"></h3>
         <label class="review-check option-row">
           <input id="show-tab-age" type="checkbox" aria-describedby="show-tab-age-description" disabled>
           <span><strong data-i18n="optionsShowTabAge"></strong><span id="show-tab-age-description" class="option-description" data-i18n="optionsShowTabAgeDescription"></span></span>
+        </label>
+        <label class="review-check option-row">
+          <input id="always-show-notes" type="checkbox" aria-describedby="always-show-notes-description" disabled>
+          <span><strong data-i18n="optionsAlwaysShowNotes"></strong><span id="always-show-notes-description" class="option-description" data-i18n="optionsAlwaysShowNotesDescription"></span></span>
         </label>
         <label class="review-check option-row">
           <input id="tab-dividers" type="checkbox" aria-describedby="tab-dividers-description" disabled>

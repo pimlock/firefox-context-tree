@@ -775,6 +775,24 @@
   "commandTabAgeDetail": {
     "message": "Show or hide how long ago each tab was opened, such as 5m or 2d. Also in Settings."
   },
+  "commandShowAllNotes": {
+    "message": "Show all notes"
+  },
+  "commandHideAllNotes": {
+    "message": "Hide all notes"
+  },
+  "commandAllNotesDetail": {
+    "message": "Always show each tab's note below its row in the sidebar, or show notes only when you click their icon. Also in Settings."
+  },
+  "commandParkWithoutAsking": {
+    "message": "Don’t ask before parking"
+  },
+  "commandAskBeforeParking": {
+    "message": "Ask before parking"
+  },
+  "commandParkQuestionDetail": {
+    "message": "Turn the question before parking a context off or on. Without it, unsaved text in pages that don’t warn before closing is lost with no reminder. Also in Settings."
+  },
   "commandUndo": {
     "message": "Undo close branch"
   },
@@ -1223,6 +1241,15 @@
   "optionsMovingTabs": {
     "message": "Moving tabs"
   },
+  "optionsParking": {
+    "message": "Parking"
+  },
+  "optionsAskBeforeParking": {
+    "message": "Ask before parking a context"
+  },
+  "optionsAskBeforeParkingDescription": {
+    "message": "When off, parking saves the tabs and closes the window right away. Pages that warn before closing still ask. Unsaved text in pages that don’t warn before closing is lost without this reminder."
+  },
   "optionsFollowMoves": {
     "message": "Switch to the destination after moving tabs"
   },
@@ -1237,6 +1264,12 @@
   },
   "optionsShowTabAgeDescription": {
     "message": "Show how long ago each tab was opened, such as 5m or 2d. Hovering a tab still shows when it was opened."
+  },
+  "optionsAlwaysShowNotes": {
+    "message": "Always show notes"
+  },
+  "optionsAlwaysShowNotesDescription": {
+    "message": "Show each tab's note below its row. When off, click a tab's note icon to show its note."
   },
   "optionsDensity": {
     "message": "Density"
@@ -1789,6 +1822,9 @@
   },
   "error_tabsChangedWhileSaving": {
     "message": "Tabs changed while saving. Both windows are still available. Try again."
+  },
+  "error_windowNotClosed": {
+    "message": "The tabs were saved, but the window is still open. If a page asks whether to leave, choose Leave page to park the context."
   },
   "error_unnamedWindow": {
     "message": "Name this window before saving, parking, or switching it."
@@ -2829,5 +2865,82 @@
   },
   "placeholderCopied": {
     "message": "URL copied. Paste it into the address bar and press Enter."
+  },
+  "menuRenameTab": {
+    "message": "Rename tab…"
+  },
+  "tabNameTitle": {
+    "message": "Rename tab"
+  },
+  "tabNamePageTitle": {
+    "message": "Page title: $TITLE$",
+    "placeholders": {
+      "title": {
+        "content": "$1"
+      }
+    }
+  },
+  "tabNameHint": {
+    "message": "Leave empty to show the page title."
+  },
+  "tabNameClear": {
+    "message": "Use page title"
+  },
+  "tabNameSave": {
+    "message": "Save name"
+  },
+  "sidebarTabNamed": {
+    "message": "Tab renamed to “$NAME$”.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "sidebarTabNameCleared": {
+    "message": "The tab shows its page title again."
+  },
+  "sidebarPlayingAudio": {
+    "message": "Playing audio"
+  },
+  "sidebarMutedAudio": {
+    "message": "Muted"
+  },
+  "paletteRenameTabDetail": {
+    "message": "Show your own name instead of the page title."
+  },
+  "commandRenameTabCurrent": {
+    "message": "Rename current tab…"
+  },
+  "commandRenameTabSelectedOne": {
+    "message": "Rename selected tab…"
+  },
+  "paletteTabName": {
+    "message": "Tab name"
+  },
+  "paletteRenameTabTitle": {
+    "message": "Rename “$TITLE$”",
+    "placeholders": {
+      "title": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteTabNameShowsPageTitle": {
+    "message": "Shows the page title."
+  },
+  "paletteTabNameTooLong": {
+    "message": "Use at most 200 characters."
+  },
+  "error_tabNameLength": {
+    "message": "Use a tab name of at most 200 characters."
+  },
+  "paletteTabSavesAs": {
+    "message": "Saves as “$NAME$”.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
   }
 }

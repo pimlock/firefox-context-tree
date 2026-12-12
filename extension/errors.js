@@ -19,6 +19,8 @@ const ERROR_MESSAGES = Object.freeze({
   contextOrWindow: "Specify a context or window.",
   windowNotFound: "Window not found.",
   tabsChangedWhileSaving: "Tabs changed while saving. Both windows are still available. Try again.",
+  windowNotClosed:
+    "The tabs were saved, but the window is still open. If a page asks whether to leave, choose Leave page to park the context.",
   unnamedWindow: "Name this window before saving, parking, or switching it.",
   nameLength: "Use a name between 1 and 80 characters.",
   nameInUse: "That context name is already in use.",
@@ -32,6 +34,7 @@ const ERROR_MESSAGES = Object.freeze({
   closedSessionId: "Specify a closed tab session ID.",
   closedTabUnavailable: "This tab is no longer available to restore. Refresh the closed tabs list.",
   noteLength: "Use a note of at most 10,000 characters.",
+  tabNameLength: "Use a tab name of at most 200 characters.",
   deleteOpenContext: "Park the context before deleting it.",
   savedTabCountChanged: "The saved tab count changed. Reopen Contexts to review it.",
   windowContextChanged: "This window no longer belongs to the selected context.",

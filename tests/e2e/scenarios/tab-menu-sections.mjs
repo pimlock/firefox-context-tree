@@ -92,7 +92,7 @@ export default async function tabMenuSections(ctx) {
   assert.deepEqual(labels.join("|").split(`|${SEPARATOR}|`), [
     "New tab below",
     "Reload tab|Mute tab|Pin tab|Unload tab|Duplicate tab",
-    "Edit note…|Show note",
+    "Rename tab…|Edit note…|Show note",
     "Move tab to…|Move branch to…|Copy URL|Copy Markdown link|Select tab",
     "Close tab|Close branch|Reopen closed tab",
   ]);

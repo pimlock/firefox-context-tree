@@ -170,6 +170,7 @@ async function palette({
     state.sidebarToggles++;
   },
 } = {}) {
+  const windowListeners = new Set();
   const document = fakeDocument();
   const values = {...stored};
   const messages = [];
@@ -218,7 +219,13 @@ async function palette({
         ];
       },
     },
-    windows: {getCurrent: async () => ({id: WINDOW})},
+    windows: {
+      getCurrent: async () => ({id: WINDOW}),
+      onRemoved: {
+        addListener: listener => windowListeners.add(listener),
+        removeListener: listener => windowListeners.delete(listener),
+      },
+    },
     commands: {getAll: async () => keys},
     sidebarAction: {toggle: () => toggleSidebar(state)},
     tabs: {
@@ -275,6 +282,8 @@ async function palette({
     "tab-links.js",
     "tab-actions.js",
     "tab-age.js",
+    "appearance-preferences.js",
+    "park-preference.js",
     "search-preferences.js",
     "search-match.js",
     "shortcuts.js",
@@ -328,7 +337,13 @@ async function palette({
       .children.filter(row => row.className === "group")
       .map(row => row.children[0].textContent);
   const sent = method => messages.filter(message => message.method === method).map(message => message.params);
+  const closeWindow = async id => {
+    for (const listener of [...windowListeners]) listener(id);
+    await settle();
+  };
   return {
+    closeWindow,
+    windowListeners,
     get,
     run,
     key,
@@ -446,6 +461,23 @@ test("the tab age command hides or shows the sidebar's tab ages, like the Settin
   hidden.key("Enter");
   await settle();
   assert.equal(hidden.values["sidebarShowTabAge.v1"], true);
+});
+
+test("the notes command shows or hides every note in the sidebar, like the Settings checkbox", async () => {
+  const off = await palette({scope: "commands"});
+  off.type("all notes");
+  assert.deepEqual(off.labels(), ["Show all notes"]);
+  off.key("Enter");
+  await settle();
+  assert.equal(off.values["sidebarAlwaysShowNotes.v1"], true);
+  assert.equal(off.state.closed, true);
+
+  const on = await palette({scope: "commands", stored: {"sidebarAlwaysShowNotes.v1": true}});
+  on.type("all notes");
+  assert.deepEqual(on.labels(), ["Hide all notes"]);
+  on.key("Enter");
+  await settle();
+  assert.equal(on.values["sidebarAlwaysShowNotes.v1"], false);
 });
 
 test("commands with a shortcut show its key only when one is set", async () => {
@@ -652,12 +684,33 @@ test("parking with a query typed keeps the query and highlights the first match"
   assert.equal(h.run("active"), 0);
   h.key("Delete", {shiftKey: true});
   assert.equal(h.get("park-title").textContent, "Park “Plan work”?");
+});
 
+test("a repeated Shift+Delete right after parking does not offer to delete the parked context (#83)", async () => {
+  const h = await palette({contexts: unorderedContexts()});
+  const dialog = h.get("park-dialog");
+  let opened = 0;
+  dialog.showModal = () => {
+    opened++;
+  };
   h.type("plan work");
-  await park();
-  assert.deepEqual(h.labels(), ["Plan work"]);
   h.key("Delete", {shiftKey: true});
-  assert.equal(h.get("park-confirm").value, "delete", "the only match is the parked context itself");
+  dialog.returnValue = "park";
+  await dialog.onclose();
+  assert.deepEqual(h.labels(), ["Plan work"]);
+  assert.equal(opened, 1);
+  assert.equal(h.key("Delete", {shiftKey: true}), true, "the key is still taken from the field");
+  assert.equal(opened, 1, "no dialog opens for the context just parked");
+  assert.doesNotMatch(h.get("preview").textContent, /Delete permanently/);
+  assert.equal(h.get("status").textContent, "Parked “Plan work”.");
+
+  h.type("plan");
+  assert.notEqual(h.labels()[h.run("active")], "Plan work");
+  for (let i = 0; i < h.labels().indexOf("Plan work"); i++) h.key("ArrowDown");
+  assert.equal(h.labels()[h.run("active")], "Plan work");
+  h.key("Delete", {shiftKey: true});
+  assert.equal(opened, 2, "after the highlight moves away and back, the key works again");
+  assert.equal(h.get("park-confirm").value, "delete");
   dialog.returnValue = "cancel";
   await dialog.onclose();
   assert.deepEqual(h.sent("context.delete"), []);
@@ -731,6 +784,7 @@ test("→ opens a tab's actions, Esc returns with the query, and actions target 
     "Copy URL",
     "Copy as Markdown",
     "Add note",
+    "Rename tab…",
     "Pin tab",
     "Mute tab",
     "Reload tab",
@@ -996,7 +1050,7 @@ test("Park context parks the current window's context after confirmation", async
   h.type("save close");
   assert.ok(h.labels().includes("Park context"), "the command is found by what it does");
   h.type("park");
-  assert.deepEqual(h.labels(), ["Park context"]);
+  assert.equal(h.labels()[0], "Park context");
   h.key("Enter");
   await settle();
   assert.equal(shown, 1);
@@ -1012,6 +1066,108 @@ test("Park context parks the current window's context after confirmation", async
   dialog.returnValue = "park";
   await dialog.onclose();
   assert.deepEqual(h.sent("context.park"), [{windowId: WINDOW, contextId: "here"}]);
+});
+
+test("with Ask before parking off, every way to park parks at once, but deleting still asks (#74)", async () => {
+  const stored = {"askBeforeParking.v1": false};
+  const parkWith = async (steps, options = {}) => {
+    const h = await palette({stored, ...options});
+    let shown = 0;
+    h.get("park-dialog").showModal = () => {
+      shown++;
+    };
+    await steps(h);
+    await settle();
+    return {h, shown};
+  };
+  for (const [name, steps] of [
+    ["Shift+Delete on the row", ["type:docs", "Delete+shift"]],
+    ["the row's actions", ["type:docs", "ArrowRight", "type:park context", "Enter"]],
+    ["the command", ["type:park context", "Enter"]],
+  ]) {
+    const press = h => {
+      for (const step of steps) {
+        if (step.startsWith("type:")) h.type(step.slice(5));
+        else if (step === "Delete+shift") h.key("Delete", {shiftKey: true});
+        else h.key(step);
+      }
+    };
+    const {h, shown} = await parkWith(press, name === "the command" ? {scope: "commands"} : {});
+    assert.equal(shown, 0, name);
+    assert.equal(h.sent("context.park").length, 1, name);
+    assert.match(h.get("status").textContent, /^Parked “/, name);
+  }
+
+  const unnamed = await parkWith(
+    async h => {
+      h.type("park");
+      h.key("Enter");
+      await settle();
+      h.type("Errands");
+      h.key("Enter");
+    },
+    {scope: "commands", contexts: defaultContexts().slice(1)},
+  );
+  assert.equal(unnamed.shown, 0);
+  assert.deepEqual(unnamed.h.sent("context.park"), [{windowId: WINDOW, name: "Errands"}]);
+
+  const deleting = await parkWith(h => {
+    h.type("trip");
+    h.key("Delete", {shiftKey: true});
+  });
+  assert.equal(deleting.shown, 1, "deleting a saved context still asks");
+  assert.deepEqual(deleting.h.sent("context.delete"), []);
+});
+
+test("after a park reply that the window is still open, a late close of that window parks the context (#86)", async () => {
+  const h = await palette({
+    stored: {"askBeforeParking.v1": false},
+    replies: {
+      "context.park": () => ({
+        ok: false,
+        error: "The tabs were saved, but the window is still open.",
+        code: "windowNotClosed",
+        params: [],
+      }),
+    },
+  });
+  h.type("docs");
+  h.key("Delete", {shiftKey: true});
+  await settle();
+  assert.match(h.get("status").textContent, /window is still open/);
+  assert.match(h.rows()[0].children.find(node => node.className === "meta").textContent, /2 tabs/);
+  assert.equal(h.windowListeners.size, 1);
+
+  await h.closeWindow(99);
+  assert.match(h.get("status").textContent, /window is still open/, "another window closing changes nothing");
+  await h.closeWindow(73);
+  assert.equal(h.get("status").textContent, "Parked “Docs”.");
+  assert.equal(h.rows()[0].children.find(node => node.className === "meta").textContent, "Saved · 2 tabs");
+  assert.equal(h.windowListeners.size, 0);
+  h.key("Delete", {shiftKey: true});
+  assert.deepEqual(h.sent("context.park").length, 1, "Shift+Delete does not park again");
+  assert.deepEqual(h.sent("context.delete"), [], "nor offer to delete the context just parked");
+});
+
+test("the park question command turns asking before parking off or on, like the Settings checkbox (#74)", async () => {
+  const asking = await palette({scope: "commands"});
+  asking.type("parking");
+  assert.deepEqual(asking.labels(), ["Don’t ask before parking"]);
+  assert.match(
+    asking.get("preview").textContent,
+    /unsaved text in pages that don’t warn before closing is lost with no reminder/,
+  );
+  asking.key("Enter");
+  await settle();
+  assert.equal(asking.values["askBeforeParking.v1"], false);
+  assert.equal(asking.state.closed, true);
+
+  const silent = await palette({scope: "commands", stored: {"askBeforeParking.v1": false}});
+  silent.type("parking");
+  assert.deepEqual(silent.labels(), ["Ask before parking"]);
+  silent.key("Enter");
+  await settle();
+  assert.equal(silent.values["askBeforeParking.v1"], true);
 });
 
 test("Park context on an unnamed window asks for a name, and nothing is named until parking is confirmed", async () => {
@@ -1100,6 +1256,147 @@ test("Move to… offers a new context named by the typed text and moves the tabs
   assert.deepEqual(h.sent("tab.move"), [
     {windowId: 73, newContextName: "Reading list", tabIds: ["d1"], includeDescendants: true},
   ]);
+});
+
+function namedTabs() {
+  const tabs = defaultTabs();
+  Object.assign(
+    tabs.find(tab => tab.tabId === "d1"),
+    {title: "API docs", label: "API docs", pageTitle: "Docs index"},
+  );
+  return tabs;
+}
+
+async function renameFromActions(query, tabs = namedTabs(), stored = {}) {
+  const h = await palette({scope: "tabs", tabs, stored});
+  h.type(query);
+  h.key("ArrowRight");
+  h.type("rename");
+  assert.equal(h.labels()[0], "Rename tab…");
+  h.key("Enter");
+  await settle();
+  return h;
+}
+
+test("tab search finds a named tab by its name or page title, and the preview shows both", async () => {
+  const h = await palette({scope: "tabs", tabs: namedTabs()});
+  h.type("docs index");
+  assert.equal(h.labels()[0], "API docs");
+  assert.match(h.get("preview").textContent, /Page title: Docs index/);
+  h.type("api docs");
+  assert.equal(h.labels()[0], "API docs");
+  h.type("home page");
+  assert.doesNotMatch(h.get("preview").textContent, /Page title/, "an unnamed tab shows its title once");
+});
+
+test("Rename tab… in a tab's actions edits the name in the search field and saves it for that tab", async () => {
+  const h = await renameFromActions("docs index");
+  assert.equal(h.run("step.type"), "tab-name");
+  assert.equal(h.search.value, "API docs");
+  assert.equal(h.get("crumb-title").textContent, "Rename “API docs”");
+  assert.match(h.get("preview").textContent, /Page title: Docs index/);
+  h.type("Reference");
+  assert.match(h.get("preview").textContent, /Saves as “Reference”/);
+  h.key("Enter");
+  await settle();
+  assert.deepEqual(h.sent("tab.name.set"), [{tabId: "d1", windowId: 73, contextId: "docs", name: "Reference"}]);
+  assert.equal(h.state.closed, true);
+
+  const cleared = await renameFromActions("docs index");
+  cleared.type("");
+  assert.match(cleared.get("preview").textContent, /Shows the page title/);
+  cleared.key("Enter");
+  await settle();
+  assert.deepEqual(cleared.sent("tab.name.set"), [{tabId: "d1", windowId: 73, contextId: "docs", name: ""}]);
+
+  const long = await renameFromActions("docs index");
+  long.type("x".repeat(201));
+  long.key("Enter");
+  await settle();
+  assert.deepEqual(long.sent("tab.name.set"), []);
+  assert.equal(long.get("status").textContent, "Use at most 200 characters.");
+
+  const back = await renameFromActions("docs index");
+  back.key("Escape");
+  assert.equal(back.run("step.type"), "actions", "Esc steps back to the tab's actions");
+
+  const saved = await renameFromActions("saved flight", namedTabs(), {"searchIncludeSavedContexts.v1": true});
+  saved.type("Outbound");
+  saved.key("Enter");
+  await settle();
+  assert.deepEqual(saved.sent("tab.name.set"), [{tabId: "t1", windowId: null, contextId: "trip", name: "Outbound"}]);
+});
+
+test("renaming a saved tab without a known page title keeps its name and shows no page title", async () => {
+  const tabs = defaultTabs();
+  Object.assign(
+    tabs.find(tab => tab.tabId === "t1"),
+    {title: "Imported name", label: "Imported name", pageTitle: null},
+  );
+  const h = await renameFromActions("imported", tabs, {"searchIncludeSavedContexts.v1": true});
+  assert.equal(h.search.value, "Imported name");
+  assert.doesNotMatch(h.get("preview").textContent, /Page title/);
+  assert.match(h.get("preview").textContent, /Unchanged/);
+  h.key("Enter");
+  await settle();
+  assert.deepEqual(h.sent("tab.name.set"), [{tabId: "t1", windowId: null, contextId: "trip", name: "Imported name"}]);
+});
+
+test("Polish rename previews use the feminine form for a tab name", async () => {
+  const pl = JSON.parse(readFileSync(join(root, "_locales/pl/messages.json"), "utf8"));
+  assert.match(pl.paletteTabSavesAs.message, /^Zostanie zapisana jako/);
+  const h = await renameFromActions("docs index");
+  h.type("Reference");
+  assert.match(h.get("preview").textContent, /Saves as “Reference”/);
+});
+
+test("the rename command names the current tab or the one selected tab, and is missing for several", async () => {
+  const run = async (selection, label) => {
+    const h = await palette({scope: "commands", selection});
+    h.type(label);
+    assert.equal(h.labels()[0], label);
+    h.key("Enter");
+    await settle();
+    return h;
+  };
+  const current = await run(null, "Rename current tab…");
+  assert.equal(current.search.value, "Home page");
+  current.type("Start");
+  current.key("Enter");
+  await settle();
+  assert.deepEqual(current.sent("tab.name.set"), [{tabId: "h1", windowId: WINDOW, contextId: "here", name: "Start"}]);
+
+  const one = await run([{id: "h2", title: "Child page", url: "https://example.com/child"}], "Rename selected tab…");
+  assert.equal(one.search.value, "Child page");
+  one.key("Enter");
+  await settle();
+  assert.deepEqual(one.sent("tab.name.set"), [{tabId: "h2", windowId: WINDOW, contextId: "here", name: "Child page"}]);
+
+  const several = await palette({
+    scope: "commands",
+    selection: [
+      {id: "h1", title: "Home page", url: "https://example.com/home"},
+      {id: "h2", title: "Child page", url: "https://example.com/child"},
+    ],
+  });
+  several.type("rename");
+  assert.ok(!several.labels().some(label => /tab…$/.test(label)), several.labels().join());
+});
+
+test("the tab preview tells when a tab plays sound or is muted", async () => {
+  const tabs = defaultTabs();
+  tabs.find(tab => tab.tabId === "d1").audible = true;
+  Object.assign(
+    tabs.find(tab => tab.tabId === "d2"),
+    {muted: true},
+  );
+  const h = await palette({scope: "tabs", tabs});
+  h.type("docs index");
+  assert.match(h.get("preview").textContent, /Playing audio/);
+  h.type("docs child");
+  assert.match(h.get("preview").textContent, /Muted/);
+  h.type("home page");
+  assert.doesNotMatch(h.get("preview").textContent, /Playing audio|Muted/);
 });
 
 test("notes load and save for the chosen tab, including saved tabs", async () => {

@@ -364,6 +364,76 @@ test("tab age badges hide and show with the Settings choice, and the row still t
   assert.match(tree.className, /\bhide-tab-age\b/);
 });
 
+test("notes stay behind their icon by default, and each one opens and closes on its own", async () => {
+  const page = sidebar();
+  await settle();
+  const tabs = makeTabs(3);
+  tabs[0].note = "Read later";
+  tabs[2].note = "Ask Ana";
+  page.run(`renderTree(${JSON.stringify(tabs)})`);
+  const notes = () => page.tree.querySelectorAll(".note-preview").map(note => [note.textContent, note.hidden]);
+  assert.deepEqual(notes(), [
+    ["Read later", true],
+    ["Ask Ana", true],
+  ]);
+  assert.equal(page.tree.querySelectorAll(".note-marker").length, 2);
+  assert.ok(openMenu(page, "t0").labels.includes("Show note"));
+  openMenu(page, "t0").choose("Show note");
+  assert.deepEqual(notes(), [
+    ["Read later", false],
+    ["Ask Ana", true],
+  ]);
+  assert.ok(openMenu(page, "t0").labels.includes("Hide note"));
+});
+
+test("Always show notes shows every note under its row without icons or per-tab toggles, and follows changes", async () => {
+  const page = sidebar({stored: {"sidebarAlwaysShowNotes.v1": true}});
+  await settle();
+  const tabs = makeTabs(3);
+  tabs[0].note = "Read later";
+  tabs[2].note = "Ask Ana\nabout the draft";
+  page.run(`renderTree(${JSON.stringify(tabs)})`);
+  const notes = () => page.tree.querySelectorAll(".note-preview").map(note => [note.textContent, note.hidden]);
+  const items = treeItems(page.tree);
+  assert.deepEqual(notes(), [
+    ["Read later", false],
+    ["Ask Ana\nabout the draft", false],
+  ]);
+  assert.equal(page.tree.querySelectorAll(".note-marker").length, 0);
+  assert.equal(items[0].getAttribute("aria-describedby"), "note-t0");
+  assert.equal(items[2].getAttribute("aria-describedby"), "note-t2");
+  const labels = openMenu(page, "t0").labels;
+  assert.ok(!labels.includes("Show note") && !labels.includes("Hide note"), labels.join());
+  assert.ok(labels.includes("Edit note…"));
+  page.run('focusRow("t2")');
+  assert.equal(page.document.activeElement, items[2]);
+
+  await page.changeStorage({"sidebarAlwaysShowNotes.v1": {newValue: false}});
+  assert.deepEqual(notes(), [
+    ["Read later", true],
+    ["Ask Ana\nabout the draft", true],
+  ]);
+  assert.equal(page.tree.querySelectorAll(".note-marker").length, 2);
+  assert.equal(items[2].getAttribute("aria-describedby"), null);
+  assert.equal(page.document.activeElement, items[2], "focus stays on the row when its note hides");
+
+  openMenu(page, "t0").choose("Show note");
+  page.run('focusRow("t2")');
+  await page.changeStorage({"sidebarAlwaysShowNotes.v1": {newValue: true}});
+  assert.deepEqual(notes(), [
+    ["Read later", false],
+    ["Ask Ana\nabout the draft", false],
+  ]);
+  assert.equal(page.tree.querySelectorAll(".note-marker").length, 0);
+  assert.equal(page.document.activeElement, items[2], "focus stays on the row when its note shows");
+  await page.changeStorage({"sidebarAlwaysShowNotes.v1": {newValue: false}});
+  assert.deepEqual(
+    notes().map(([, hidden]) => hidden),
+    [true, true],
+    "turning the setting off hides every note, including ones opened before",
+  );
+});
+
 test("tab age badges show by default", async () => {
   const {tree} = sidebar();
   await new Promise(resolve => setImmediate(resolve));
@@ -411,6 +481,7 @@ test("the tab menu follows Firefox's order in sections", () => {
     "Unload tab",
     "Duplicate tab",
     SEPARATOR,
+    "Rename tab…",
     "Edit note…",
     "Show note",
     SEPARATOR,
@@ -536,6 +607,139 @@ test("the tab menu reflects mute and active changes that leave the rows as they 
   assert.equal(unload("t1").disabled, true);
 });
 
+function namedTabs() {
+  const tabs = makeTabs(3).map(tab => ({...tab, pageTitle: tab.title, label: null}));
+  Object.assign(tabs[1], {title: "Budget", label: "Budget", pageTitle: "Q3 spreadsheet - Sheets"});
+  return tabs;
+}
+
+test("a named tab shows its name, keeps the page title in its tooltip, and search finds it by either", () => {
+  const page = sidebar();
+  page.run(`renderTree(${JSON.stringify(namedTabs())})`);
+  const named = treeItems(page.tree)[1];
+  assert.equal(named.querySelector(".tab-title").textContent, "Budget");
+  assert.match(named.querySelector(".tab").title, /^Budget · Page title: Q3 spreadsheet - Sheets · /);
+  assert.equal(named.getAttribute("aria-label"), "Budget");
+  assert.match(named.getAttribute("aria-description"), /Page title: Q3 spreadsheet - Sheets/);
+  assert.doesNotMatch(treeItems(page.tree)[0].querySelector(".tab").title, /Page title/);
+
+  const filter = page.document.getElementById("filter");
+  for (const query of ["spreadsheet", "budget"]) {
+    filter.value = query;
+    page.run("renderTree(lastTree)");
+    assert.deepEqual(
+      treeItems(page.tree).map(item => item.dataset.tabId),
+      ["t0", "t1"],
+      `"${query}" finds the named tab under its parent`,
+    );
+  }
+});
+
+test("Rename tab… opens a dialog with the name, saves a new one, and Use page title removes it", async () => {
+  const page = sidebar();
+  const tabs = namedTabs();
+  page.run(`windowId = 7; renderTree(${JSON.stringify(tabs)})`);
+  const get = id => page.document.getElementById(id);
+  const dialog = get("tab-name-dialog");
+  dialog.showModal = () => {
+    dialog.open = true;
+  };
+  dialog.close = () => {
+    dialog.open = false;
+  };
+  // Each save re-renders from the background, which this page answers with no tabs.
+  const menu = id => {
+    page.run(`renderTree(${JSON.stringify(tabs)})`);
+    return openMenu(page, id);
+  };
+  const sent = () => page.messages.filter(({method}) => method === "tab.name.set").map(({params}) => params);
+
+  await menu("t1").choose("Rename tab…");
+  assert.equal(dialog.open, true);
+  assert.equal(get("tab-name").value, "Budget");
+  assert.equal(get("tab-name-page").textContent, "Page title: Q3 spreadsheet - Sheets");
+  assert.equal(get("clear-tab-name").hidden, false);
+  get("tab-name").value = "Quarterly budget";
+  await get("tab-name-form").onsubmit({preventDefault() {}});
+  assert.equal(dialog.open, false);
+  assert.deepEqual(structuredClone(sent()), [{windowId: 7, tabId: "t1", name: "Quarterly budget"}]);
+
+  await menu("t1").choose("Rename tab…");
+  await get("clear-tab-name").onclick();
+  assert.equal(dialog.open, false);
+  assert.deepEqual(structuredClone(sent().at(-1)), {windowId: 7, tabId: "t1", name: ""});
+
+  assert.equal(get("status").textContent, "The tab shows its page title again.");
+
+  await menu("t0").choose("Rename tab…");
+  assert.equal(get("tab-name").value, "Tab 0", "an unnamed tab starts from its page title");
+  assert.equal(get("clear-tab-name").hidden, true);
+  get("cancel-tab-name").onclick();
+  assert.equal(dialog.open, false);
+
+  await menu("t0").choose("Rename tab…");
+  await get("tab-name-form").onsubmit({preventDefault() {}});
+  assert.equal(get("status").textContent, "", "an unnamed tab saved unchanged reports nothing");
+
+  page.run(`renderTree(${JSON.stringify(tabs)}); selection.add("t0"); selection.add("t1")`);
+  assert.ok(!openMenu(page, "t1").labels.includes("Rename tab…"), "a name belongs to one tab");
+});
+
+test("rows of tabs that play sound or are muted show a speaker that mutes or unmutes the tab", async () => {
+  const page = sidebar();
+  const tabs = makeTabs(4).map(tab => ({...tab, audible: false, muted: false}));
+  Object.assign(tabs[1], {audible: true});
+  Object.assign(tabs[2], {muted: true});
+  Object.assign(tabs[3], {audible: true, muted: true});
+  page.run(`windowId = 7; renderTree(${JSON.stringify(tabs)})`);
+  const speaker = index => treeItems(page.tree)[index].firstChild.querySelector(".audio-toggle");
+  assert.equal(speaker(0), null);
+  assert.deepEqual(
+    [1, 2, 3].map(index => [speaker(index).dataset.muted, speaker(index).title]),
+    [
+      ["false", "Mute tab"],
+      ["true", "Unmute tab"],
+      ["true", "Unmute tab"],
+    ],
+  );
+  assert.equal(speaker(1).tabIndex, -1, "keyboard users mute from the tab menu");
+  assert.match(treeItems(page.tree)[1].getAttribute("aria-description"), /Playing audio/);
+  assert.match(treeItems(page.tree)[2].getAttribute("aria-description"), /Muted/);
+
+  page.messages.length = 0;
+  page.tree.onclick({target: speaker(1)});
+  page.tree.onclick({target: speaker(2)});
+  await settle();
+  assert.deepEqual(
+    page.messages.filter(({method}) => method === "tab.mute").map(({params}) => structuredClone(params)),
+    [
+      {windowId: 7, tabIds: ["t1"], muted: true},
+      {windowId: 7, tabIds: ["t2"], muted: false},
+    ],
+  );
+
+  tabs[1].muted = true;
+  tabs[2].muted = false;
+  page.run(`refreshTree(${JSON.stringify(tabs)})`);
+  assert.equal(speaker(1).dataset.muted, "true", "a refresh shows the new state");
+  assert.equal(speaker(2), null, "an unmuted silent tab has no speaker");
+});
+
+test("pinned shortcuts show when their tab plays sound or is muted", () => {
+  const page = sidebar();
+  const tabs = makeTabs(2).map(tab => ({...tab, pinned: true, audible: false, muted: false}));
+  tabs[0].audible = true;
+  page.run(`renderTree(${JSON.stringify(tabs)})`);
+  const shortcuts = page.document.getElementById("pinned-shortcuts").children;
+  assert.equal(shortcuts[0].querySelector(".audio-icon").dataset.muted, "false");
+  assert.equal(shortcuts[0].getAttribute("aria-description"), "Playing audio");
+  assert.equal(shortcuts[1].getAttribute("aria-description"), null);
+  assert.equal(shortcuts[1].querySelector(".audio-icon"), null);
+  tabs[0].muted = true;
+  page.run(`refreshTree(${JSON.stringify(tabs)})`);
+  assert.equal(shortcuts[0].querySelector(".audio-icon").dataset.muted, "true");
+});
+
 test("the palette button opens every scope in its window and shows why it could not", async () => {
   const {run, document} = sidebar();
   run(`windowId = 7; var requested;
@@ -577,6 +781,28 @@ test("the sidebar title follows the current window's saved context name", async 
     {windowId: 7, title: null},
   ]);
 });
+
+for (const [stored, asked] of [
+  [{}, true],
+  [{"askBeforeParking.v1": false}, false],
+]) {
+  test(`the Park button ${asked ? "asks first by default" : "parks at once when Ask before parking is off"} (#74)`, async () => {
+    const {run, messages} = sidebar({contexts: [{id: "work", windowId: 7, name: "Work"}], stored});
+    run("windowId = 7");
+    await run("render()");
+    const questions = [];
+    run("window").confirm = question => {
+      questions.push(question);
+      return false;
+    };
+    await run("saveContext(true)");
+    assert.equal(questions.length, asked ? 1 : 0);
+    assert.deepEqual(
+      messages.filter(message => message.method === "context.park").map(message => structuredClone(message.params)),
+      asked ? [] : [{windowId: 7, name: "Work"}],
+    );
+  });
+}
 
 test("Move to… lists open then parked contexts by recent use, and an update while it is open moves nothing", async () => {
   const contexts = [
@@ -833,6 +1059,7 @@ test("startup registers a valid tabs.onUpdated filter and requests the first ren
   assert.ok(updated, "tabs.onUpdated listener registered");
   assert.equal(updated.filter.windowId, 7);
   assert.ok(updated.filter.properties.includes("mutedInfo"), "the menu's Mute label follows Firefox");
+  assert.ok(updated.filter.properties.includes("audible"), "rows show when a tab starts or stops playing sound");
   assert.ok(
     messages.some(message => message.method === "tree.get"),
     "first render requested the tree",

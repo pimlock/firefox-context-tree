@@ -995,6 +995,24 @@
   "commandTabAgeDetail": {
     "message": "Pokaż lub ukryj, jak dawno otwarto każdą kartę, np. 5m lub 2d. Dostępne też w ustawieniach."
   },
+  "commandShowAllNotes": {
+    "message": "Pokaż wszystkie notatki"
+  },
+  "commandHideAllNotes": {
+    "message": "Ukryj wszystkie notatki"
+  },
+  "commandAllNotesDetail": {
+    "message": "Zawsze pokazuj notatkę każdej karty pod jej wierszem na pasku bocznym albo tylko po kliknięciu ikony notatki. Dostępne też w ustawieniach."
+  },
+  "commandParkWithoutAsking": {
+    "message": "Nie pytaj przed zaparkowaniem"
+  },
+  "commandAskBeforeParking": {
+    "message": "Pytaj przed zaparkowaniem"
+  },
+  "commandParkQuestionDetail": {
+    "message": "Wyłącz lub włącz pytanie przed zaparkowaniem kontekstu. Bez niego niezapisany tekst na stronach, które nie ostrzegają przed zamknięciem, zostanie utracony bez przypomnienia. Dostępne też w ustawieniach."
+  },
   "commandUndo": {
     "message": "Cofnij zamknięcie gałęzi"
   },
@@ -1585,6 +1603,15 @@
   "optionsMovingTabs": {
     "message": "Przenoszenie kart"
   },
+  "optionsParking": {
+    "message": "Parkowanie"
+  },
+  "optionsAskBeforeParking": {
+    "message": "Pytaj przed zaparkowaniem kontekstu"
+  },
+  "optionsAskBeforeParkingDescription": {
+    "message": "Gdy wyłączone, parkowanie od razu zapisuje karty i zamyka okno. Strony, które ostrzegają przed zamknięciem, nadal zapytają. Niezapisany tekst na stronach, które nie ostrzegają przed zamknięciem, zostanie utracony bez tego przypomnienia."
+  },
   "optionsFollowMoves": {
     "message": "Przełącz na cel po przeniesieniu kart"
   },
@@ -1599,6 +1626,12 @@
   },
   "optionsShowTabAgeDescription": {
     "message": "Pokazuj, jak dawno otwarto każdą kartę, np. 5m lub 2d. Po najechaniu na kartę nadal widać, kiedy ją otwarto."
+  },
+  "optionsAlwaysShowNotes": {
+    "message": "Zawsze pokazuj notatki"
+  },
+  "optionsAlwaysShowNotesDescription": {
+    "message": "Pokazuj notatkę każdej karty pod jej wierszem. Gdy wyłączone, kliknij ikonę notatki karty, aby ją pokazać."
   },
   "optionsDensity": {
     "message": "Gęstość"
@@ -2223,6 +2256,9 @@
   },
   "error_tabsChangedWhileSaving": {
     "message": "Karty zmieniły się podczas zapisywania. Oba okna są nadal dostępne. Spróbuj ponownie."
+  },
+  "error_windowNotClosed": {
+    "message": "Karty zostały zapisane, ale okno jest nadal otwarte. Jeśli strona pyta, czy ją opuścić, wybierz „Opuść stronę”, aby zaparkować kontekst."
   },
   "error_unnamedWindow": {
     "message": "Nazwij to okno przed zapisaniem, zaparkowaniem lub przełączeniem."
@@ -3381,5 +3417,82 @@
   },
   "placeholderCopied": {
     "message": "Skopiowano URL. Wklej go w pasek adresu i naciśnij Enter."
+  },
+  "menuRenameTab": {
+    "message": "Zmień nazwę karty…"
+  },
+  "tabNameTitle": {
+    "message": "Zmień nazwę karty"
+  },
+  "tabNamePageTitle": {
+    "message": "Tytuł strony: $TITLE$",
+    "placeholders": {
+      "title": {
+        "content": "$1"
+      }
+    }
+  },
+  "tabNameHint": {
+    "message": "Zostaw puste, aby pokazać tytuł strony."
+  },
+  "tabNameClear": {
+    "message": "Użyj tytułu strony"
+  },
+  "tabNameSave": {
+    "message": "Zapisz nazwę"
+  },
+  "sidebarTabNamed": {
+    "message": "Zmieniono nazwę karty na „$NAME$”.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "sidebarTabNameCleared": {
+    "message": "Karta znów pokazuje tytuł strony."
+  },
+  "sidebarPlayingAudio": {
+    "message": "Odtwarza dźwięk"
+  },
+  "sidebarMutedAudio": {
+    "message": "Wyciszona"
+  },
+  "paletteRenameTabDetail": {
+    "message": "Pokaż własną nazwę zamiast tytułu strony."
+  },
+  "commandRenameTabCurrent": {
+    "message": "Zmień nazwę bieżącej karty…"
+  },
+  "commandRenameTabSelectedOne": {
+    "message": "Zmień nazwę zaznaczonej karty…"
+  },
+  "paletteTabName": {
+    "message": "Nazwa karty"
+  },
+  "paletteRenameTabTitle": {
+    "message": "Zmień nazwę „$TITLE$”",
+    "placeholders": {
+      "title": {
+        "content": "$1"
+      }
+    }
+  },
+  "paletteTabNameShowsPageTitle": {
+    "message": "Pokaże tytuł strony."
+  },
+  "paletteTabNameTooLong": {
+    "message": "Użyj najwyżej 200 znaków."
+  },
+  "error_tabNameLength": {
+    "message": "Nazwa karty może mieć najwyżej 200 znaków."
+  },
+  "paletteTabSavesAs": {
+    "message": "Zostanie zapisana jako „$NAME$”.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
   }
 }

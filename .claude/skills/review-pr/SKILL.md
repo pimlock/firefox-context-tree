@@ -1,6 +1,6 @@
 ---
 name: review-pr
-description: Independently reviews and verifies a Context Tree pull request against its issue — re-runs checks, drives the change in real Firefox, inspects screenshots for UX problems, audits the diff, and posts an evidence-backed verdict bound to the head SHA. Use when asked to review, verify, QA, or approve a PR, or when the backlog loop needs a verdict.
+description: Independently reviews and verifies a Context Tree pull request against its issue — re-runs checks, drives the change in real Firefox, inspects screenshots for UX problems, takes a product view beyond the issue, audits the diff, and posts an evidence-backed verdict bound to the head SHA. Use when asked to review, verify, QA, or approve a PR, or when the backlog loop needs a verdict.
 ---
 
 # Review and verify a PR
@@ -14,8 +14,12 @@ safe to merge — not to admire it and not to nitpick it.
   pass" are claims. Re-run and re-drive everything yourself.
 - **Prove findings.** A blocking finding needs a concrete demonstration at this head SHA: a failing
   command, a scenario step, a screenshot. If you can't demonstrate it, it is a question, not a block.
-- **Skip style.** Formatting, naming taste, and "could be cleaner" are not findings. Lint owns style.
-- **Base problems don't block.** If a bug also exists on `origin/main`, note it; don't block on it.
+- **Surface what you notice.** A well-argued UX or product concern (with a scenario or screenshot and
+  the user impact) is worth reporting even when it isn't blocking or isn't this PR's fault. Sort it
+  (step 8); never drop it because it is out of scope.
+- **Skip style.** Code formatting, naming taste, and "could be cleaner" are not findings. Lint owns style.
+- **Base problems don't block.** If a bug also exists on `origin/main`, report it as an existing bug;
+  don't block on it.
 - You may write scratch scenarios, but **do not push commits to the PR branch**. Create files with the
   Write tool rather than shell heredocs (heredoc + loop commands can be refused by the safety check).
 - If the PR changes a committed scenario, compare it with `origin/main`'s version: an updated
@@ -29,8 +33,9 @@ safe to merge — not to admire it and not to nitpick it.
 - [ ] 3. Run scripts/test.sh
 - [ ] 4. Drive every AC in real Firefox, mouse AND keyboard; look at every PNG
 - [ ] 5. UX pass
-- [ ] 6. Diff audit
-- [ ] 7. Verdict + post to PR with screenshots
+- [ ] 6. Product pass: beyond the literal issue
+- [ ] 7. Diff audit
+- [ ] 8. Sort findings; verdict + post to PR with screenshots
 ```
 
 ### 1. Setup
@@ -69,7 +74,7 @@ don't just re-run the implementer's. Exercise:
 - each AC via mouse, then via keyboard only (Tab/arrows/Enter/Esc), asserting focus after every press;
 - for a bug fix: the same scenario against the baseline (must fail) and the PR (must pass);
 - the PR's **explanation**, not just its fix: if the PR or a code comment claims a cause, try to prove
-  it. A disproven claim is a finding (non-blocking unless it misleads future work);
+  it. A disproven claim is a fix-now finding (blocking if it misleads future work);
 - text fields: IME composition (`isComposing: true` keydowns do nothing); `--locale pl`; light theme;
 - the state after the action (reload or re-query; side effects, not just UI);
 - edge cases: no matches, many items (scroll), long names, Esc/cancel mid-flow, repeat the action;
@@ -84,22 +89,56 @@ colors, the Canopy style in `extension/*.css`)? Visible focus? Clipping, overflo
 Sensible empty state? Is the obvious next action reachable without the mouse? Is wording consistent
 with `GLOSSARY.md`? Light theme too if colors changed.
 
-UX problems that a user would notice are findings. Personal taste is not.
+UX problems that a user would notice are findings. A preference you can't tie to a user impact is
+not; one you can argue (what the user tries, what goes wrong) is, even if it isn't blocking.
 
-### 6. Diff audit
+### 6. Product pass
+
+Step back from the AC and judge the feature as part of the product. Answer each with evidence
+(screenshots, scenario steps), not opinion:
+
+- Does it solve the issue's underlying user problem, or only its wording?
+- How would a user discover it?
+- Is it consistent with similar features: settings layout, palette, docs, shortcuts, English and
+  Polish wording, `GLOSSARY.md`?
+- How does it interact with neighbouring features (same menu, same state, same window)?
+- What would the user naturally try next, and does that work?
+- What is still awkward in the surrounding flow, even if this PR didn't cause it?
+- New or changed keyboard shortcut: does it clash, on any OS, with Firefox, the OS, or popular web
+  apps (GitHub, Google Docs/Sheets, Gmail, Slack, Notion, Jira/Confluence, Figma, VS Code for the
+  Web, and similar)? Check each yourself and cite the source (the app's shortcut docs); don't trust
+  the PR's list.
+
+Check suspected existing problems against the baseline: if `origin/main` has them too, they are
+existing bugs, not this PR's findings.
+
+### 7. Diff audit
 
 `git diff origin/main...HEAD`. Look for: logic bugs, unhandled errors, race conditions with async
 browser APIs, broken invariants from `contribute/adr/`, security issues (`contribute/security/`),
 dead/debug code, unrelated changes, missing docs updates, new dependencies.
 
-### 7. Verdict
+### 8. Sort findings, then verdict
 
-One of:
+Give every finding exactly one kind:
 
-- **APPROVE** — every AC demonstrated, checks green, no blocking findings.
+- **blocking** — must be fixed before merge. Proven at this SHA.
+- **fix now** — cheap and in scope (a wrong claim in the PR body or a comment, a missing string, a
+  small layout slip); fix in this PR's fix round.
+- **decision** — a product question for the maintainer: options, trade-offs, your recommendation,
+  and whether it must be settled before merge.
+- **follow-up** — a real problem or improvement outside this issue: proposed Conventional Commits
+  issue title, repro steps, evidence.
+- **existing bug** — also present on `origin/main` (show it on the baseline); handled like a follow-up.
+
+Verdict, one of:
+
+- **APPROVE** — every AC demonstrated, checks green, no blocking findings, no decision that must be
+  settled before merge. List fix-now items and surfaced items anyway.
 - **REQUEST_CHANGES** — at least one proven blocking finding. Each finding: what, where
   (`file:line`), how to reproduce, evidence.
-- **NEEDS_DECISION** — a product question only the maintainer can answer.
+- **NEEDS_DECISION** — only when a decision must be settled before merge. Other decisions go under
+  Surfaced with an APPROVE.
 
 Post it as one PR comment with screenshots attached (all screenshots are synthetic harness data):
 
@@ -119,8 +158,13 @@ gh pr comment <PR> --body-file review.md --attach './01-state.png#what it shows'
 ### Blocking findings
 1. ...
 
-### Non-blocking notes
+### Fix now
 - ...
+
+### Surfaced
+1. **<title>** — kind: decision | follow-up | existing bug
+   - Repro / evidence: <steps, screenshot name, baseline result>
+   - Recommendation: <for a decision: options, trade-offs, pick, before merge yes/no; otherwise the proposed fix>
 
 ### Verification
 - scripts/test.sh: ...
@@ -130,4 +174,8 @@ gh pr comment <PR> --body-file review.md --attach './01-state.png#what it shows'
 
 (`gh pr review --approve` is refused on your own PRs, which is why the verdict is a comment.)
 
-Hand back: verdict, SHA, findings, artifacts dir. Then remove your worktree.
+Write "None" under an empty section rather than removing it. For a follow-up, the title is the
+proposed issue title (`fix(sidebar): …`).
+
+Hand back: verdict, SHA, review comment URL, blocking and fix-now findings, every surfaced item (as
+in the template), artifacts dir. Then remove your worktree.

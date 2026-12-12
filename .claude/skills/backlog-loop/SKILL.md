@@ -38,7 +38,7 @@ If `doctor` fails, stop: a loop that cannot verify only produces unchecked work 
 > `verify-extension` skill it references) to implement issue #N in <repo>. Product decisions already
 > made: <decisions or "none">. If you hit an open product decision, stop and report it with your
 > recommendation instead of guessing. Hand back: PR URL, head SHA, AC status, scenario path,
-> artifacts dir, anything not verified.
+> artifacts dir, anything not verified, and the "Noticed" list.
 
 If it returns a product question: ask the user (one `AskUserQuestion` with the implementer's options and
 recommendation), then resume the same subagent (`SendMessage`) with the decision. Pass settled decisions
@@ -48,17 +48,31 @@ to every later reviewer as "settled; check they're implemented, don't re-litigat
 
 > Use the `review-pr` skill (read `.claude/skills/review-pr/SKILL.md` and the `verify-extension` skill)
 > to review PR #P for issue #N in <repo> at head SHA <sha>. You did not write it; don't trust the PR
-> body. Post the verdict on the PR with screenshots. Hand back: verdict, SHA, proven findings,
+> body. Post the verdict on the PR with screenshots. Do the product pass, not just the AC. Hand
+> back: verdict, SHA, review comment URL, blocking and fix-now findings, every surfaced item,
 > artifacts dir.
 
 Do not give the reviewer the implementer's report beyond the PR number and SHA. Do give it the known
 harness gotchas and the areas you think are risky (e.g. "main just gained i18n — check new strings").
 
-**Fix round.** On `REQUEST_CHANGES` — or on `APPROVE` with cheap non-blocking notes worth fixing now,
-such as a disproven claim in a code comment — send the findings to the **implementer** (resume it with
-`SendMessage`; if it is gone, start a new implementer with the PR and the findings). Then start a
-**fresh reviewer** for the new head SHA, with the previous review's URL and scenario paths so it can
-check the delta first. Max 3 review rounds; after that, stop and report to the user.
+**Triage surfaced items** after every review and implementer hand-back. Each item gets a state:
+
+- **Follow-up / existing bug → file it**, without asking first. Check for duplicates, open and closed
+  (`gh issue list --state all --search "<keywords>"`); if one exists, comment there with the new
+  evidence instead. Otherwise `gh issue create` with the Conventional Commits title, label
+  `from-review` (`gh label create from-review` once if missing), a link to the PR or review comment,
+  repro steps, and evidence. Synthetic harness data only: the repo is public.
+- **Fix now → send back** to the implementer in the next fix round, before merge. Merging with an
+  unfixed fix-now item (e.g. a stale claim in the PR body) is a coordinator miss.
+- **Decision → batch it.** Collect decisions and ask the user in one `AskUserQuestion` at a point
+  that doesn't hold up merges (only decisions marked "before merge" block that PR). A settled
+  decision becomes a fix round or an issue.
+
+**Fix round.** On `REQUEST_CHANGES`, or on `APPROVE` with fix-now items, send the findings to the
+**implementer** (resume it with `SendMessage`; if it is gone, start a new implementer with the PR and
+the findings). Then start a **fresh reviewer** for the new head SHA, with the previous review's URL
+and scenario paths so it can check the delta first. Max 3 review rounds; after that, stop and report
+to the user.
 
 On `NEEDS_DECISION`, ask the user, relay the answer to the implementer, and re-review.
 
@@ -69,14 +83,20 @@ On `NEEDS_DECISION`, ask the user, relay the answer to the implementer, and re-r
 2. CI green at that SHA (`gh pr checks P`).
 3. You glanced at the reviewer's screenshots yourself (Read the PNGs in its artifacts dir) and they
    match the verdict. Green CI alone never authorizes a merge.
-4. **The PR still works on today's main.** If `origin/main` moved since the PR's base (another loop PR
-   merged), test-merge it in a throwaway worktree (`git worktree add --detach <tmp> <sha>`,
+4. No fix-now item is open, and no decision marked "before merge" is unsettled.
+5. **The PR still works on today's main.** `origin/main` can move for any reason, including the
+   user's own merges. If the PR head already contains current `origin/main`, the reviewer's run at
+   that SHA covers it. Otherwise test-merge it in a throwaway worktree (`git worktree add --detach <tmp> <sha>`,
    `git merge origin/main`) and run `scripts/test.sh` plus **every** committed scenario in
    `tests/e2e/scenarios/`. GitHub's "clean merge" only means no textual conflict: in the first loop run,
    two PRs merged cleanly but one's scenario broke against the other's UI. Any failure goes back to the
    implementer (merge `origin/main` into the branch, fix, push), which voids the verdict as usual.
+6. **The user's go-ahead still fits.** If the PR changed substantially after the user said to merge
+   it (e.g. a conflict resolution that redesigned it), ask again and say what changed.
 
-Then:
+Immediately before merging, `git fetch origin` and re-check `origin/main` and the head SHA
+(`gh pr view P --json headRefOid`). If the head moved, the gate starts over. If `origin/main` moved
+after your test-merge, test-merge again. Then:
 
 ```sh
 gh pr merge P --squash --delete-branch --match-head-commit <sha>
@@ -96,6 +116,10 @@ next issue so the next worktree starts from the new main. Remove finished worktr
 After each issue, record in your running report: issue, PR, rounds, what the reviewer caught, time
 spent, anything the harness could not reach.
 
+Every end-of-batch report lists **every surfaced item** (reviews and implementer "Noticed" lists) with
+its state: filed (#), commented on (#), decided (what), sent back (fixed at SHA), or dropped (why).
+Nothing surfaced may silently disappear.
+
 At the end of the run, do a short retro: what did the reviewer catch that the implementer should have
 caught, which gotchas cost time, what was re-learned. **Fix the cause in the repo**: update
 `verify-extension` (feature map/gotchas), `implement-issue` / `review-pr` (checklists), or the harness
@@ -110,4 +134,4 @@ user to review.
   breaks their runs. Change them in a separate worktree and land them through a PR.
 - Parallel implementers only for issues that touch disjoint files. Subagents share the scratchpad and Docker: give
   each its own scratchpad folder and container name, and have it stop only what it started.
-- Screenshots go to a public repo: harness data only, never the user's real profile.
+- Screenshots and issues go to a public repo: harness data only, never the user's real profile.

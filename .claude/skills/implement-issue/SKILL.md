@@ -38,6 +38,12 @@ keyboard-only operation (focus visible, never escapes to `body`), empty/no-match
 IME-safe text fields (key handlers return early on `event.isComposing`), translated UI strings, and
 palette parity (`AGENTS.md`).
 
+Choosing or changing a keyboard shortcut (`manifest.json` commands or in-page keys): check it on each
+OS against Firefox's and the OS's shortcuts **and** those of popular web apps (GitHub, Google
+Docs/Sheets, Gmail, Slack, Notion, Jira/Confluence, Figma, VS Code for the Web, and similar). On a
+clash, either the site or the extension loses the key. List what you checked, with sources, in the
+PR; a clash with no clean alternative is a product decision.
+
 If the issue leaves a **product decision** open (which surfaces, naming, defaults, destructive
 behavior), do not guess. Return to whoever invoked you **before writing code**, with the question, the
 options with trade-offs (including what the harness can and can't verify for each), and your recommended
@@ -129,9 +135,18 @@ Closes #N
 Report: PR URL, head SHA, AC list with status, the scenario path, the artifacts dir, and anything you
 could not verify. Be literal — say "not verified" rather than implying it.
 
+End with **Noticed**: problems outside your issue that you saw while working, so they aren't lost.
+Don't widen your PR to fix them. One entry each ("None" if there are none):
+
+- **<title>** (a Conventional Commits issue title for follow-ups) — kind: decision | follow-up |
+  existing bug (also on `origin/main`)
+  - Repro / evidence: steps, screenshot, baseline result
+  - Recommendation: for a decision, options, trade-offs, and your pick
+
 ### When the reviewer requests changes
 
-Fix only proven findings, push new commits (no force-push), re-run checks and the scenario, and reply
+Fix proven blocking findings and the review's "Fix now" items; leave "Surfaced" items to the
+coordinator unless told otherwise. Push new commits (no force-push), re-run checks and the scenario, and reply
 on the PR with what changed. Every push invalidates the previous review.
 
 ### When asked to catch up with main

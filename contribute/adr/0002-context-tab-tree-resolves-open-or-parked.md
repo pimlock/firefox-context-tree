@@ -15,7 +15,7 @@ Add `contextTabTree({contextId, windowId}, persist = true)` to `background.js`, 
 - If `contextId` is given, the open window bound to that context wins. A stale `windowId` is ignored. If the context is parked, `windowId` is `null` and `tabs` is the saved tree.
 - If no `contextId` is given, it reads the given window, named or unnamed, and `context` is `null`.
 - `windowId === null` is the only marker for a parked context.
-- `persist = false` reads a window without writing repaired metadata. The read-only and action paths use this mode.
+- `persist = false` reads a window without writing repaired metadata. The read-only and action paths use this mode. A tab without a stored stable ID, such as a duplicated or unloaded tab, gets the same generated ID on every read until a persisting read stores it, so action snapshots stay comparable.
 
 `closeTabs`, `tabNote`, and `actionContext` use it. The action module's `actionContext` uses it too, and that module's snapshot, approval, and execution checks depend on `actionContext`, so they inherit the same rule.
 

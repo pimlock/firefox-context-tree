@@ -103,6 +103,34 @@ test("damaged tree metadata is repaired: duplicate IDs, missing parents and cycl
   assert.equal(h.firefox.tabs.get(tabIds[0]).metadata.parentId, null);
 });
 
+test("a tab without its own stored ID keeps one generated ID across reads that don't write", async () => {
+  const h = setup();
+  const {windowId, tabIds} = h.firefox.openWindow([
+    {...page("a"), metadata: node("a")},
+    {...page("copy"), metadata: node("a")},
+    {...page("unloaded"), discarded: true},
+  ]);
+  const quiet = async () => {
+    h.sandbox.__windowId = windowId;
+    return (await h.run("windowTree(__windowId, false, false)")).map(row => row.id);
+  };
+  const first = await quiet();
+  assert.equal(new Set(first).size, 3);
+  assert.deepEqual(await quiet(), first);
+  assert.equal(h.firefox.writes(), 0);
+  assert.deepEqual(
+    (await tree(h, windowId)).map(row => row.id),
+    first,
+  );
+  assert.deepEqual(
+    tabIds.map(id => h.firefox.tabs.get(id).metadata.id),
+    first,
+  );
+  await h.firefox.browser.tabs.remove(tabIds[0]);
+  h.firefox.events.tabs.onRemoved.fire(tabIds[0], {windowId, isWindowClosing: false});
+  assert.deepEqual(await quiet(), first.slice(1), "a stored ID stays once the duplicate's original closes");
+});
+
 test("tree.get labels, falls back to URL titles and flags group pages when appearance is requested", async () => {
   const h = setup();
   const {windowId} = h.firefox.openWindow([

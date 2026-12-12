@@ -187,4 +187,4 @@ Write "None" under an empty section rather than removing it. For a follow-up, th
 proposed issue title (`fix(sidebar): …`).
 
 Hand back: verdict, SHA, review comment URL, blocking and fix-now findings, every surfaced item (as
-in the template), artifacts dir. Then remove your worktree.
+in the template), Notes, artifacts dir. Then remove your worktree.

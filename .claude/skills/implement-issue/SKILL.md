@@ -1,12 +1,12 @@
 ---
 name: implement-issue
-description: Implements one GitHub issue of Context Tree end to end in an isolated worktree — clarifies acceptance criteria, writes a failing test first, implements, runs all checks, proves the change in real Firefox, and opens a PR with evidence. Use when asked to work on, fix, or build a specific issue, or when the backlog loop hands over an issue.
+description: Implements one GitHub issue (or a group of related issues) of Context Tree end to end in an isolated worktree — clarifies acceptance criteria, writes a failing test first, implements, runs all checks, proves the change in real Firefox, and opens a PR with evidence. Use when asked to work on, fix, or build a specific issue, or when the backlog loop hands over an issue.
 ---
 
 # Implement an issue
 
-You own one issue and one PR. You are done when the PR is open, CI is green, and the PR body proves
-every acceptance criterion. A separate reviewer will re-check everything independently, so claims
+You own one issue (or a group of related issues the coordinator hands over) and one PR. You are done
+when the PR is open, CI is green, and the PR body proves every acceptance criterion of every issue. A separate reviewer will re-check everything independently, so claims
 without evidence will bounce.
 
 ## Checklist
@@ -33,7 +33,7 @@ GitHub attachments; fetch them with `gh` if the text alone is unclear.
 
 ### 2. Acceptance criteria
 
-Write 3–7 concrete, observable AC (what a user does, what they see). Always include, where relevant:
+Write 3–7 concrete, observable AC per issue (what a user does, what they see). Always include, where relevant:
 keyboard-only operation (focus visible, never escapes to `body`), empty/no-match state, long names,
 IME-safe text fields (key handlers return early on `event.isComposing`), translated UI strings, and
 palette parity (`AGENTS.md`).
@@ -105,6 +105,7 @@ or shortcuts changed.
 
 ```md
 Closes #N
+Closes #M   <- grouped PR: one line per issue
 
 ## Acceptance criteria
 - [x] AC 1 — how it was verified (test name / scenario step)
@@ -134,13 +135,16 @@ Report: PR URL, head SHA, AC list with status, the scenario path, the artifacts 
 could not verify. Be literal — say "not verified" rather than implying it.
 
 End with **Noticed**: problems outside your issue that you saw while working, so they aren't lost.
-Don't widen your PR to fix them. Each needs a user impact and evidence; mention unproven suspicions
-separately as such. One entry each ("None" if there are none):
+Don't widen your PR to fix them. Each needs a user impact and evidence. One entry each ("None" if
+there are none):
 
 - **<title>** (a Conventional Commits issue title for follow-ups) — kind: decision | follow-up |
-  existing bug (also on `origin/main`)
-  - Repro / evidence: steps, screenshot, baseline result
+  existing bug (also on `origin/main`) | unproven
+  - Repro / evidence: steps, screenshot, baseline result (for unproven: what you saw and why it
+    isn't proven)
   - Recommendation: for a decision, options, trade-offs, and your pick
+
+The coordinator files nothing marked "unproven"; it records it in the report.
 
 ### When the reviewer requests changes
 

@@ -63,6 +63,7 @@
           "browser",
           "actionRequest",
           "actionSettings",
+          "assignedTabId",
           "capture",
           "closeTabs",
           "contextById",

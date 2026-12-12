@@ -12,6 +12,9 @@ let nativePort;
 let nativeConnection;
 let bridgeConnected = false;
 const openingTimes = new Map();
+// Windows that stayed open after a park saved their tabs: window ID -> context name. The palette shows the notice the
+// next time it opens in that window.
+const stillOpenNotices = new Map();
 // Native IDs of removed tabs. Firefox fires tabs.onRemoved when a tab starts closing, but
 // tabs.query can still list it until the close finishes, while its session value is already
 // gone ("Invalid tab ID"). Native tab IDs are not reused within a session.
@@ -247,7 +250,7 @@ async function capture(context, windowId) {
   return {snapshot, browserTabs: tree, summary: {saved: true, tabs: tree.length}};
 }
 
-async function closeCapturedWindow(windowId, original) {
+async function closeCapturedWindow(windowId, original, name) {
   const current = await browser.tabs.query({windowId});
   const same =
     current.length === original.length &&
@@ -260,6 +263,8 @@ async function closeCapturedWindow(windowId, original) {
         tab.cookieStoreId === original[i].cookieStoreId,
     );
   invariant(same, "tabsChangedWhileSaving");
+  // The palette in this window closes, so it does not cover the page's leave prompt.
+  browser.runtime.sendMessage({windowClosing: windowId}).catch(() => {});
   // While a page's leave prompt is open, windows.remove waits for the answer, and after "Stay on page" it never
   // settles. Requests run one at a time, so the wait is bounded. A later "Leave" still closes the window, and the
   // context, already saved, is then parked.
@@ -271,6 +276,10 @@ async function closeCapturedWindow(windowId, original) {
     }),
   ]);
   clearTimeout(timer);
+  if (!closed) {
+    stillOpenNotices.set(windowId, name);
+    browser.runtime.sendMessage({windowStillOpen: windowId, name}).catch(() => {});
+  }
   invariant(closed, "windowNotClosed");
 }
 
@@ -347,7 +356,7 @@ async function park(context, window, items) {
   }
   const blank = (await openWindows()).length === 1 ? await browser.windows.create({url: "about:blank"}) : null;
   try {
-    await closeCapturedWindow(window.id, browserTabs);
+    await closeCapturedWindow(window.id, browserTabs, context.name);
   } catch (error) {
     // The window may still close when the user answers its page's prompt, so keep Firefox's spare window then.
     if (blank && error.code !== "windowNotClosed") await browser.windows.remove(blank.id).catch(() => {});
@@ -672,6 +681,11 @@ async function dispatch({v, method, params = {}} = {}) {
   switch (method) {
     case "palette.usage":
       return await usageFor(COMMAND_USAGE_KEY);
+    case "palette.notice": {
+      const name = stillOpenNotices.get(params.windowId);
+      stillOpenNotices.delete(params.windowId);
+      return name === undefined ? null : {name};
+    }
     case "palette.command-used":
       return await rememberPaletteCommand(params.commandId);
     case "palette.tabs":
@@ -791,7 +805,25 @@ async function dispatch({v, method, params = {}} = {}) {
       const target = contextById(items, params.contextId);
       const targetWindowId = await openContext(target, windows);
       await save(items, snapshot);
-      if (targetWindowId !== win.id) await closeCapturedWindow(win.id, browserTabs);
+      if (targetWindowId !== win.id) {
+        // The target window is in front, so the leave prompt that kept this window open could go unseen. A window
+        // that had focus during the wait was seen, and the user may have moved on, so it stays where it is.
+        let seen = false;
+        const watch = focused => {
+          if (focused === win.id) seen = true;
+        };
+        browser.windows.onFocusChanged.addListener(watch);
+        try {
+          await closeCapturedWindow(win.id, browserTabs, context.name);
+        } catch (error) {
+          if (error.code === "windowNotClosed" && !seen) {
+            await browser.windows.update(win.id, {focused: true}).catch(() => {});
+          }
+          throw error;
+        } finally {
+          browser.windows.onFocusChanged.removeListener(watch);
+        }
+      }
       return {windowId: targetWindowId, ...summary};
     }
     case "context.open": {
@@ -1003,6 +1035,7 @@ browser.commands.onCommand.addListener((command, tab) => {
 });
 
 browser.windows.onRemoved.addListener(forgetWindowTabNodes);
+browser.windows.onRemoved.addListener(windowId => stillOpenNotices.delete(windowId));
 browser.tabs.onRemoved.addListener(tabId => {
   removedTabIds.add(tabId);
   forgetTabNode(tabId);

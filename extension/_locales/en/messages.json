@@ -393,9 +393,6 @@
   "sidebarHasNote": {
     "message": "Has a note"
   },
-  "sidebarParkConfirm": {
-    "message": "Park this context? This saves its tabs and closes its window. Save in-page drafts first."
-  },
   "sidebarSaved": {
     "message": "Saved “$NAME$”.",
     "placeholders": {
@@ -1825,6 +1822,20 @@
   },
   "error_tabsChangedWhileSaving": {
     "message": "Tabs changed while saving. Both windows are still available. Try again."
+  },
+  "windowStillOpen": {
+    "message": "Saved “$NAME$”, but its window is still open.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "windowStillOpenHint": {
+    "message": "If a page asks whether to leave, choose Leave page to park the context."
+  },
+  "sidebarParkNameTitle": {
+    "message": "Park context (Enter)"
   },
   "error_windowNotClosed": {
     "message": "The tabs were saved, but the window is still open. If a page asks whether to leave, choose Leave page to park the context."

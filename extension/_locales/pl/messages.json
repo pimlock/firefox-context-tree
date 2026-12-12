@@ -584,9 +584,6 @@
   "sidebarHasNote": {
     "message": "Ma notatkę"
   },
-  "sidebarParkConfirm": {
-    "message": "Zaparkować ten kontekst? Jego karty zostaną zapisane, a okno zamknięte. Najpierw zapisz wersje robocze na stronach."
-  },
   "sidebarSaved": {
     "message": "Zapisano „$NAME$”.",
     "placeholders": {
@@ -2259,6 +2256,20 @@
   },
   "error_tabsChangedWhileSaving": {
     "message": "Karty zmieniły się podczas zapisywania. Oba okna są nadal dostępne. Spróbuj ponownie."
+  },
+  "windowStillOpen": {
+    "message": "Zapisano „$NAME$”, ale okno jest nadal otwarte.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "windowStillOpenHint": {
+    "message": "Jeśli strona pyta, czy ją opuścić, wybierz „Opuść stronę”, aby zaparkować kontekst."
+  },
+  "sidebarParkNameTitle": {
+    "message": "Zaparkuj kontekst (Enter)"
   },
   "error_windowNotClosed": {
     "message": "Karty zostały zapisane, ale okno jest nadal otwarte. Jeśli strona pyta, czy ją opuścić, wybierz „Opuść stronę”, aby zaparkować kontekst."

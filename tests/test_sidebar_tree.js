@@ -254,7 +254,8 @@ function sidebar({currentWindow = null, contexts = [], stored = {}, replies = {}
           "context.bind": () => ({saved: true}),
           ...replies,
         }[message.method];
-        return {ok: true, result: reply ? reply(message.params) : []};
+        const result = reply ? reply(message.params) : [];
+        return result?.__error ?? {ok: true, result};
       },
     },
   };
@@ -846,7 +847,6 @@ test("the sidebar title follows the current window's saved context name", async 
   contexts.pop();
   await run("render()");
   assert.equal(heading.textContent, "Unnamed window");
-  assert.equal(document.getElementById("park").disabled, true);
   assert.deepEqual(sidebarTitles, [
     {windowId: 7, title: "Work"},
     {windowId: 7, title: "Renamed"},
@@ -854,27 +854,181 @@ test("the sidebar title follows the current window's saved context name", async 
   ]);
 });
 
+// The palette's dialog markup and wording: the sidebar answers it the way <form method="dialog"> does.
+function parkDialog(page) {
+  const dialog = page.document.getElementById("park-dialog");
+  dialog.showModal = () => {
+    dialog.open = true;
+  };
+  return {
+    dialog,
+    answer: async value => {
+      dialog.open = false;
+      dialog.returnValue = value;
+      await dialog.onclose();
+      await settle();
+    },
+  };
+}
+const parked = page =>
+  page.messages.filter(message => message.method === "context.park").map(message => structuredClone(message.params));
+
 for (const [stored, asked] of [
   [{}, true],
   [{"askBeforeParking.v1": false}, false],
 ]) {
-  test(`the Park button ${asked ? "asks first by default" : "parks at once when Ask before parking is off"} (#74)`, async () => {
-    const {run, messages} = sidebar({contexts: [{id: "work", windowId: 7, name: "Work"}], stored});
-    run("windowId = 7");
-    await run("render()");
-    const questions = [];
-    run("window").confirm = question => {
-      questions.push(question);
-      return false;
-    };
-    await run("saveContext(true)");
-    assert.equal(questions.length, asked ? 1 : 0);
-    assert.deepEqual(
-      messages.filter(message => message.method === "context.park").map(message => structuredClone(message.params)),
-      asked ? [] : [{windowId: 7, name: "Work"}],
-    );
+  test(`the Park button ${asked ? "asks first in the extension's dialog by default" : "parks at once when Ask before parking is off"} (#74, #112)`, async () => {
+    const page = sidebar({
+      contexts: [{id: "work", windowId: 7, name: "Work"}],
+      stored,
+      replies: {"context.park": () => ({saved: true})},
+    });
+    const {dialog, answer} = parkDialog(page);
+    page.run("windowId = 7");
+    await page.run("render()");
+    const parking = page.run("saveContext(true)");
+    await settle();
+    assert.equal(dialog.open === true, asked);
+    if (asked) {
+      assert.equal(page.document.getElementById("park-title").textContent, "Park “Work”?");
+      assert.deepEqual(parked(page), [], "nothing parks before the answer");
+      await answer("cancel");
+      await parking;
+      assert.deepEqual(parked(page), [], "cancelling parks nothing");
+      assert.equal(page.document.activeElement, page.document.getElementById("park"));
+      const again = page.run("saveContext(true)");
+      await settle();
+      await answer("park");
+      await again;
+    } else {
+      await parking;
+    }
+    assert.deepEqual(parked(page), [{windowId: 7, name: "Work"}]);
+    assert.equal(page.document.getElementById("status").textContent, "Parked “Work”.");
   });
 }
+
+test("in an unnamed window the Park button asks for a name, then confirms and parks under it (#112)", async () => {
+  const page = sidebar({contexts: [], replies: {"context.park": () => ({saved: true})}});
+  const {dialog, answer} = parkDialog(page);
+  const get = id => page.document.getElementById(id);
+  page.run("windowId = 7");
+  await page.run("render()");
+  assert.equal(get("park").disabled, false, "the button is available without a name");
+  get("park").onclick();
+  await settle();
+  assert.equal(get("name-form").hidden, false);
+  assert.equal(page.document.activeElement, get("name"));
+  assert.equal(get("save").getAttribute("aria-label"), "Park context");
+  assert.equal(get("save").title, "Park context (Enter)");
+  assert.equal(
+    get("status").textContent,
+    "Name this window to park it. You can reopen it from Contexts under this name.",
+  );
+  assert.equal(get("save").disabled, true, "an empty name cannot park");
+
+  get("name").value = "Errands";
+  get("name").oninput();
+  const submit = () => get("name-form").onsubmit({preventDefault() {}});
+  submit();
+  await settle();
+  assert.equal(dialog.open, true);
+  assert.equal(get("park-title").textContent, "Park “Errands”?");
+  await answer("cancel");
+  assert.deepEqual(parked(page), []);
+  assert.equal(get("name-form").hidden, false, "cancelling returns to the name");
+  assert.equal(page.document.activeElement, get("name"));
+
+  submit();
+  await settle();
+  await answer("park");
+  assert.deepEqual(parked(page), [{windowId: 7, name: "Errands"}]);
+
+  get("park").onclick();
+  get("cancel-rename").onclick();
+  assert.equal(get("save").getAttribute("aria-label"), "Save name", "renaming later saves again");
+  assert.equal(get("save").title, "Save name (Enter)");
+});
+
+test("the park name step checks the name before asking, and Esc returns to the Park button (#112)", async () => {
+  const page = sidebar({
+    contexts: [{id: "taken", windowId: null, name: "Taken"}],
+    replies: {"context.park": () => ({saved: true})},
+  });
+  const {dialog} = parkDialog(page);
+  const get = id => page.document.getElementById(id);
+  get("name-form").append(get("name"), get("save"), get("cancel-rename"));
+  page.document.body.append(get("name-form"), get("park"));
+  page.run("windowId = 7");
+  await page.run("render()");
+  get("park").focus();
+  get("park").onclick();
+  await settle();
+  assert.equal(get("name-form").children.at(-1), get("save"), "Park context sits where the Park button was");
+
+  get("name").value = "taken";
+  get("name").oninput();
+  get("name-form").onsubmit({preventDefault() {}});
+  for (let i = 0; i < 5; i++) await settle();
+  assert.notEqual(dialog.open, true, "a name in use is not confirmed");
+  assert.equal(get("status").textContent, "“taken” is already in use.");
+  assert.equal(page.document.activeElement, get("name"));
+  assert.deepEqual(parked(page), []);
+  get("name").value = "Errands";
+  get("name").oninput();
+  assert.equal(
+    get("status").textContent,
+    "Name this window to park it. You can reopen it from Contexts under this name.",
+    "editing the name brings the park hint back",
+  );
+
+  get("name-form").onkeydown({key: "Escape", preventDefault() {}});
+  assert.equal(get("name-form").hidden, true);
+  assert.equal(get("status").textContent, "", "leaving the step removes the hint");
+  assert.equal(page.document.activeElement, get("park"), "Esc returns to Park, not to rename");
+  page.run("setRenaming(true)");
+  assert.equal(get("name-form").children.at(-1), get("cancel-rename"), "renaming keeps Cancel last");
+});
+
+test("the sidebar says when a park left its window open, whichever page started it (#111, #98)", async () => {
+  const page = sidebar({contexts: [{id: "work", windowId: 7, name: "Work"}], stored: {"askBeforeParking.v1": false}});
+  const status = page.document.getElementById("status");
+  page.run("windowId = 7");
+  await page.run("render()");
+  page.announce({windowStillOpen: 8, name: "Other"});
+  assert.equal(status.textContent, "", "another window's notice is not shown here");
+  page.announce({windowStillOpen: 7, name: "Work"});
+  const expected =
+    "Saved “Work”, but its window is still open.If a page asks whether to leave, choose Leave page to park the context.";
+  assert.equal(status.textContent, expected);
+  assert.equal(status.querySelector(".status-name").textContent, "Work");
+
+  const failing = sidebar({
+    contexts: [{id: "work", windowId: 7, name: "Work"}],
+    stored: {"askBeforeParking.v1": false},
+    replies: {"context.park": () => ({__error: {ok: false, error: "The tabs were saved…", code: "windowNotClosed"}})},
+  });
+  failing.run("windowId = 7");
+  await failing.run("render()");
+  await failing.run("saveContext(true)");
+  assert.equal(failing.document.getElementById("status").textContent, expected, "the park's own reply says the same");
+
+  // Named as it parked, an unnamed window that stayed open leaves the name field.
+  const unnamed = sidebar({
+    contexts: [],
+    stored: {"askBeforeParking.v1": false},
+    replies: {"context.park": () => ({__error: {ok: false, error: "The tabs were saved…", code: "windowNotClosed"}})},
+  });
+  unnamed.run("windowId = 7");
+  await unnamed.run("render()");
+  unnamed.document.getElementById("park").onclick();
+  unnamed.document.getElementById("name").value = "Work";
+  unnamed.document.getElementById("name-form").onsubmit({preventDefault() {}});
+  for (let i = 0; i < 5; i++) await settle();
+  assert.equal(unnamed.document.getElementById("status").textContent, expected);
+  assert.equal(unnamed.document.getElementById("name-form").hidden, true);
+  assert.equal(unnamed.document.getElementById("context-view").hidden, false);
+});
 
 test("Move to… lists open then parked contexts by recent use, and an update while it is open moves nothing", async () => {
   const contexts = [

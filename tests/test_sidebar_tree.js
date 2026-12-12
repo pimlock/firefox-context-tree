@@ -378,6 +378,10 @@ test("notes stay behind their icon by default, and each one opens and closes on 
     ["Ask Ana", true],
   ]);
   assert.equal(page.tree.querySelectorAll(".note-marker").length, 2);
+  assert.ok(
+    page.tree.querySelectorAll(".note-marker").every(marker => !marker.textContent),
+    "the toggle draws the same note icon as the note itself, in CSS, not the old ▤ glyph",
+  );
   assert.ok(openMenu(page, "t0").labels.includes("Show note"));
   openMenu(page, "t0").choose("Show note");
   assert.deepEqual(notes(), [

@@ -996,7 +996,6 @@ function buildRow(tab, view, now) {
     preview.hidden = !view.noteOpen;
     if (!view.alwaysShowNotes) {
       const marker = rowButton("note-marker", "note");
-      marker.textContent = "▤";
       marker.title = view.noteOpen ? t("hideNote") : t("showNote");
       marker.setAttribute("aria-expanded", String(view.noteOpen));
       row.append(marker);

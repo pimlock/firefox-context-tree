@@ -47,6 +47,7 @@ let justParked = null;
 let viewRevision = 0;
 let includeBookmarks = false;
 let showTabAge = true;
+let askBeforeParking = true;
 let bookmarkEntries = [];
 let bookmarkLoad;
 let bookmarkBusy = false;
@@ -321,6 +322,7 @@ function contextActions(context) {
 function confirmContextClose(context) {
   if (busy) return;
   const deleting = context.windowId === null;
+  if (!deleting && !askBeforeParking) return closeContext(context, false);
   const dialog = $("park-dialog");
   $("park-title").textContent = deleting ? t("paletteDeleteTitle", context.name) : t("paletteParkTitle", context.name);
   $("park-description").textContent = deleting
@@ -335,36 +337,40 @@ function confirmContextClose(context) {
       search.focus();
       return;
     }
-    busy = true;
-    try {
-      if (deleting) {
-        await call("context.delete", {contextId: context.id, expectedTabs: context.tabs});
-        contexts = contexts.filter(item => item.id !== context.id);
-        tabs = tabs.filter(tab => tab.contextId !== context.id);
-        status.textContent = t("paletteDeleted", context.name);
-      } else {
-        const result = await call("context.park", {
-          windowId: context.windowId,
-          ...(context.id ? {contextId: context.id} : {name: context.name}),
-        });
-        if (result.saved) {
-          context.windowId = null;
-          context.tabs = result.tabs;
-          for (const tab of tabs) if (tab.contextId === context.id) tab.windowId = null;
-        }
-        status.textContent = t("contextParked", context.name);
-        justParked = context.id ?? result.id;
-      }
-      if (step) leaveSteps();
-      render();
-    } catch (error) {
-      status.textContent = error.message;
-    } finally {
-      busy = false;
-      search.focus();
-    }
+    await closeContext(context, deleting);
   };
   dialog.showModal();
+}
+
+async function closeContext(context, deleting) {
+  busy = true;
+  try {
+    if (deleting) {
+      await call("context.delete", {contextId: context.id, expectedTabs: context.tabs});
+      contexts = contexts.filter(item => item.id !== context.id);
+      tabs = tabs.filter(tab => tab.contextId !== context.id);
+      status.textContent = t("paletteDeleted", context.name);
+    } else {
+      const result = await call("context.park", {
+        windowId: context.windowId,
+        ...(context.id ? {contextId: context.id} : {name: context.name}),
+      });
+      if (result.saved) {
+        context.windowId = null;
+        context.tabs = result.tabs;
+        for (const tab of tabs) if (tab.contextId === context.id) tab.windowId = null;
+      }
+      status.textContent = t("contextParked", context.name);
+      justParked = context.id ?? result.id;
+    }
+    if (step) leaveSteps();
+    render();
+  } catch (error) {
+    status.textContent = error.message;
+  } finally {
+    busy = false;
+    search.focus();
+  }
 }
 
 // ---------- Tabs ----------
@@ -570,6 +576,13 @@ function commandEntries() {
       current ? t("parkContextDetail") : t("commandParkUnnamedDetail"),
       "park",
       () => (current ? confirmContextClose(current) : startParkUnnamed()),
+    ],
+    [
+      "toggle-park-question",
+      askBeforeParking ? t("commandParkWithoutAsking") : t("commandAskBeforeParking"),
+      t("commandParkQuestionDetail"),
+      "park",
+      () => finish(() => ParkConfirmPreference.set(!askBeforeParking)),
     ],
     // toggle must run inside the key press or click, so nothing may be awaited before it.
     [
@@ -1860,11 +1873,12 @@ async function loadTabs() {
 
 async function initialize() {
   windowId = (await browser.windows.getCurrent()).id;
-  const [items, usage, bookmarksEnabled, tabAgeShown, stored, shortcuts, keys] = await Promise.all([
+  const [items, usage, bookmarksEnabled, tabAgeShown, parkQuestion, stored, shortcuts, keys] = await Promise.all([
     call("context.list"),
     call("palette.usage").catch(() => ({})),
     SearchPreferences.load(),
     TabAgePreference.load(),
+    ParkConfirmPreference.load(),
     browser.storage.local.get([...Object.values(tabSourceKeys), PREVIEW_HEIGHT_KEY]),
     SearchShortcuts.load(),
     browser.commands.getAll().catch(() => []),
@@ -1873,6 +1887,7 @@ async function initialize() {
   commandUsage = usage;
   includeBookmarks = bookmarksEnabled;
   showTabAge = tabAgeShown;
+  askBeforeParking = parkQuestion;
   searchShortcuts = shortcuts;
   commandKeys = Object.fromEntries(
     keys.filter(({shortcut}) => shortcut).map(({name, shortcut}) => [name, commandKeyLabel(shortcut, IS_MAC)]),

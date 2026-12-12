@@ -275,6 +275,7 @@ async function palette({
     "tab-links.js",
     "tab-actions.js",
     "tab-age.js",
+    "park-preference.js",
     "search-preferences.js",
     "search-match.js",
     "shortcuts.js",
@@ -1017,7 +1018,7 @@ test("Park context parks the current window's context after confirmation", async
   h.type("save close");
   assert.ok(h.labels().includes("Park context"), "the command is found by what it does");
   h.type("park");
-  assert.deepEqual(h.labels(), ["Park context"]);
+  assert.equal(h.labels()[0], "Park context");
   h.key("Enter");
   await settle();
   assert.equal(shown, 1);
@@ -1033,6 +1034,75 @@ test("Park context parks the current window's context after confirmation", async
   dialog.returnValue = "park";
   await dialog.onclose();
   assert.deepEqual(h.sent("context.park"), [{windowId: WINDOW, contextId: "here"}]);
+});
+
+test("with Ask before parking off, every way to park parks at once, but deleting still asks (#74)", async () => {
+  const stored = {"askBeforeParking.v1": false};
+  const parkWith = async (steps, options = {}) => {
+    const h = await palette({stored, ...options});
+    let shown = 0;
+    h.get("park-dialog").showModal = () => {
+      shown++;
+    };
+    await steps(h);
+    await settle();
+    return {h, shown};
+  };
+  for (const [name, steps] of [
+    ["Shift+Delete on the row", ["type:docs", "Delete+shift"]],
+    ["the row's actions", ["type:docs", "ArrowRight", "type:park context", "Enter"]],
+    ["the command", ["type:park context", "Enter"]],
+  ]) {
+    const press = h => {
+      for (const step of steps) {
+        if (step.startsWith("type:")) h.type(step.slice(5));
+        else if (step === "Delete+shift") h.key("Delete", {shiftKey: true});
+        else h.key(step);
+      }
+    };
+    const {h, shown} = await parkWith(press, name === "the command" ? {scope: "commands"} : {});
+    assert.equal(shown, 0, name);
+    assert.equal(h.sent("context.park").length, 1, name);
+    assert.match(h.get("status").textContent, /^Parked “/, name);
+  }
+
+  const unnamed = await parkWith(
+    async h => {
+      h.type("park");
+      h.key("Enter");
+      await settle();
+      h.type("Errands");
+      h.key("Enter");
+    },
+    {scope: "commands", contexts: defaultContexts().slice(1)},
+  );
+  assert.equal(unnamed.shown, 0);
+  assert.deepEqual(unnamed.h.sent("context.park"), [{windowId: WINDOW, name: "Errands"}]);
+
+  const deleting = await parkWith(h => {
+    h.type("trip");
+    h.key("Delete", {shiftKey: true});
+  });
+  assert.equal(deleting.shown, 1, "deleting a saved context still asks");
+  assert.deepEqual(deleting.h.sent("context.delete"), []);
+});
+
+test("the park question command turns asking before parking off or on, like the Settings checkbox (#74)", async () => {
+  const asking = await palette({scope: "commands"});
+  asking.type("parking");
+  assert.deepEqual(asking.labels(), ["Don’t ask before parking"]);
+  assert.match(asking.get("preview").textContent, /Unsaved text in pages that don’t warn before closing is lost/);
+  asking.key("Enter");
+  await settle();
+  assert.equal(asking.values["askBeforeParking.v1"], false);
+  assert.equal(asking.state.closed, true);
+
+  const silent = await palette({scope: "commands", stored: {"askBeforeParking.v1": false}});
+  silent.type("parking");
+  assert.deepEqual(silent.labels(), ["Ask before parking"]);
+  silent.key("Enter");
+  await settle();
+  assert.equal(silent.values["askBeforeParking.v1"], true);
 });
 
 test("Park context on an unnamed window asks for a name, and nothing is named until parking is confirmed", async () => {

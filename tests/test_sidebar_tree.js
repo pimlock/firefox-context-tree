@@ -578,6 +578,28 @@ test("the sidebar title follows the current window's saved context name", async 
   ]);
 });
 
+for (const [stored, asked] of [
+  [{}, true],
+  [{"askBeforeParking.v1": false}, false],
+]) {
+  test(`the Park button ${asked ? "asks first by default" : "parks at once when Ask before parking is off"} (#74)`, async () => {
+    const {run, messages} = sidebar({contexts: [{id: "work", windowId: 7, name: "Work"}], stored});
+    run("windowId = 7");
+    await run("render()");
+    const questions = [];
+    run("window").confirm = question => {
+      questions.push(question);
+      return false;
+    };
+    await run("saveContext(true)");
+    assert.equal(questions.length, asked ? 1 : 0);
+    assert.deepEqual(
+      messages.filter(message => message.method === "context.park").map(message => structuredClone(message.params)),
+      asked ? [] : [{windowId: 7, name: "Work"}],
+    );
+  });
+}
+
 test("Move to… lists open then parked contexts by recent use, and an update while it is open moves nothing", async () => {
   const contexts = [
     {id: "p-old", name: "Plan trip", windowId: null, tabs: 1, lastUsedAt: 10},

@@ -775,6 +775,15 @@
   "commandTabAgeDetail": {
     "message": "Show or hide how long ago each tab was opened, such as 5m or 2d. Also in Settings."
   },
+  "commandParkWithoutAsking": {
+    "message": "Don’t ask before parking"
+  },
+  "commandAskBeforeParking": {
+    "message": "Ask before parking"
+  },
+  "commandParkQuestionDetail": {
+    "message": "Turn the question before parking a context off or on. Unsaved text in pages that don’t warn before closing is lost. Also in Settings."
+  },
   "commandUndo": {
     "message": "Undo close branch"
   },
@@ -1222,6 +1231,15 @@
   },
   "optionsMovingTabs": {
     "message": "Moving tabs"
+  },
+  "optionsParking": {
+    "message": "Parking"
+  },
+  "optionsAskBeforeParking": {
+    "message": "Ask before parking a context"
+  },
+  "optionsAskBeforeParkingDescription": {
+    "message": "When off, Park context saves the tabs and closes the window right away. Pages that warn before closing still ask. Unsaved text in pages that don’t warn before closing is lost."
   },
   "optionsFollowMoves": {
     "message": "Switch to the destination after moving tabs"
@@ -1789,6 +1807,9 @@
   },
   "error_tabsChangedWhileSaving": {
     "message": "Tabs changed while saving. Both windows are still available. Try again."
+  },
+  "error_windowNotClosed": {
+    "message": "The tabs were saved, but the window did not close, so the context is still open. A page may have asked to stay."
   },
   "error_unnamedWindow": {
     "message": "Name this window before saving, parking, or switching it."

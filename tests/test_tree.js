@@ -693,6 +693,56 @@ test("parking the last open window keeps Firefox open with a blank window", asyn
   );
 });
 
+// A page answered "Stay on page" to Firefox's leave prompt: windows.remove never settles (#86).
+function stayingOnPage(h, windowId) {
+  const remove = h.firefox.browser.windows.remove;
+  h.firefox.browser.windows.remove = id => (id === windowId ? new Promise(() => {}) : remove(id));
+}
+
+function setupWithShortWaits(options) {
+  const firefox = createFirefox(options);
+  return {firefox, ...loadBackground(firefox, {globals: {setTimeout: callback => setTimeout(callback, 0)}})};
+}
+
+test("when a page keeps its window open, parking ends with an explanation and later requests still work (#86)", async () => {
+  const h = setupWithShortWaits({
+    contexts: {work: {id: "work", name: "Work", tabs: [tab("w1", null, {active: true})]}},
+    live: ["work"],
+  });
+  const [windowId] = h.firefox.windows.keys();
+  stayingOnPage(h, windowId);
+  const parked = await h.request("context.park", {windowId});
+  assert.equal(parked.ok, false);
+  assert.equal(parked.code, "windowNotClosed");
+  assert.match(parked.error, /did not close/);
+  assert.deepEqual([...h.firefox.windows.keys()], [windowId], "the blank window made for parking is closed again");
+  const list = await h.request("context.list");
+  assert.equal(list.ok, true, "later requests are answered");
+  assert.deepEqual(
+    list.result.map(({id, windowId: open, tabs}) => [id, open, tabs]),
+    [["work", windowId, 1]],
+    "the context stays open in its window, with its tabs saved",
+  );
+  assert.ok(h.firefox.storage["contexts.v1"].work.savedAt);
+});
+
+test("when a page keeps its window open, park & switch ends with an explanation and both windows stay (#86)", async () => {
+  const h = setupWithShortWaits({
+    contexts: {
+      work: {id: "work", name: "Work", tabs: [tab("w1", null, {active: true})]},
+      home: {id: "home", name: "Home", tabs: [tab("h1", null, {active: true})]},
+    },
+    live: ["work"],
+  });
+  const [windowId] = h.firefox.windows.keys();
+  stayingOnPage(h, windowId);
+  const switched = await h.request("context.switch", {windowId, contextId: "home"});
+  assert.equal(switched.code, "windowNotClosed");
+  const list = (await h.request("context.list")).result;
+  assert.equal(list.find(item => item.id === "work").windowId, windowId);
+  assert.notEqual(list.find(item => item.id === "home").windowId, null);
+});
+
 test("unknown methods and API versions are rejected without side effects", async () => {
   const h = setup();
   assert.deepEqual(await h.request("tab.explode"), {

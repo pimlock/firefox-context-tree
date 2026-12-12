@@ -15,6 +15,8 @@
   <script src="tab-age.js" defer></script>
   <script src="appearance-preferences.js" defer></script>
   <script src="sidebar-settings.js" defer></script>
+  <script src="park-preference.js" defer></script>
+  <script src="park-settings.js" defer></script>
 </head>
 <body>
   <div class="settings-layout">
@@ -51,6 +53,14 @@
           <span><strong data-i18n="optionsFollowMoves"></strong><span class="option-description" data-i18n="optionsFollowMovesDescription"></span></span>
         </label>
         <p id="move-settings-status" role="status"></p>
+      </section>
+      <section aria-labelledby="parking-heading">
+        <h3 id="parking-heading" data-i18n="optionsParking"></h3>
+        <label class="review-check option-row">
+          <input id="ask-before-parking" type="checkbox" aria-describedby="ask-before-parking-description" disabled>
+          <span><strong data-i18n="optionsAskBeforeParking"></strong><span id="ask-before-parking-description" class="option-description" data-i18n="optionsAskBeforeParkingDescription"></span></span>
+        </label>
+        <p id="park-settings-status" role="status"></p>
       </section>
       <section aria-labelledby="sidebar-settings-heading">
         <h3 id="sidebar-settings-heading" data-i18n="optionsSidebar"></h3>

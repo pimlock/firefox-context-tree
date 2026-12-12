@@ -6,6 +6,7 @@ const COMMAND_USAGE_KEY = "paletteCommandUsage.v1";
 const CONTEXT_USAGE_KEY = "contextUsage.v1";
 const HOST = "context_tree";
 const CLOSED_TAB_LIMIT = 50;
+const WINDOW_CLOSE_WAIT_MS = 5000;
 let pending = Promise.resolve();
 let nativePort;
 let nativeConnection;
@@ -237,7 +238,17 @@ async function closeCapturedWindow(windowId, original) {
         tab.cookieStoreId === original[i].cookieStoreId,
     );
   invariant(same, "tabsChangedWhileSaving");
-  await browser.windows.remove(windowId);
+  // If a page's leave prompt is answered "Stay on page", windows.remove never settles. Requests run one at a time,
+  // so waiting for it would block every later request.
+  let timer;
+  const closed = await Promise.race([
+    browser.windows.remove(windowId).then(() => true),
+    new Promise(resolve => {
+      timer = setTimeout(() => resolve(false), WINDOW_CLOSE_WAIT_MS);
+    }),
+  ]);
+  clearTimeout(timer);
+  invariant(closed, "windowNotClosed");
 }
 
 function boundWindow(windows, windowId) {
@@ -310,10 +321,13 @@ async function park(context, window, items) {
   if (window.contextId !== context.id) {
     await browser.sessions.setWindowValue(window.id, WINDOW_KEY, context.id);
   }
-  if ((await openWindows()).length === 1) {
-    await browser.windows.create({url: "about:blank"});
+  const blank = (await openWindows()).length === 1 ? await browser.windows.create({url: "about:blank"}) : null;
+  try {
+    await closeCapturedWindow(window.id, browserTabs);
+  } catch (error) {
+    if (blank) await browser.windows.remove(blank.id).catch(() => {});
+    throw error;
   }
-  await closeCapturedWindow(window.id, browserTabs);
   return {id: snapshot.id, ...summary};
 }
 

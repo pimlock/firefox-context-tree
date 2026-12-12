@@ -995,6 +995,15 @@
   "commandTabAgeDetail": {
     "message": "Pokaż lub ukryj, jak dawno otwarto każdą kartę, np. 5m lub 2d. Dostępne też w ustawieniach."
   },
+  "commandParkWithoutAsking": {
+    "message": "Nie pytaj przed zaparkowaniem"
+  },
+  "commandAskBeforeParking": {
+    "message": "Pytaj przed zaparkowaniem"
+  },
+  "commandParkQuestionDetail": {
+    "message": "Wyłącz lub włącz pytanie przed zaparkowaniem kontekstu. Niezapisany tekst na stronach, które nie ostrzegają przed zamknięciem, zostanie utracony. Dostępne też w ustawieniach."
+  },
   "commandUndo": {
     "message": "Cofnij zamknięcie gałęzi"
   },
@@ -1584,6 +1593,15 @@
   },
   "optionsMovingTabs": {
     "message": "Przenoszenie kart"
+  },
+  "optionsParking": {
+    "message": "Parkowanie"
+  },
+  "optionsAskBeforeParking": {
+    "message": "Pytaj przed zaparkowaniem kontekstu"
+  },
+  "optionsAskBeforeParkingDescription": {
+    "message": "Gdy wyłączone, „Zaparkuj kontekst” od razu zapisuje karty i zamyka okno. Strony, które ostrzegają przed zamknięciem, nadal zapytają. Niezapisany tekst na stronach, które nie ostrzegają przed zamknięciem, zostanie utracony."
   },
   "optionsFollowMoves": {
     "message": "Przełącz na cel po przeniesieniu kart"
@@ -2223,6 +2241,9 @@
   },
   "error_tabsChangedWhileSaving": {
     "message": "Karty zmieniły się podczas zapisywania. Oba okna są nadal dostępne. Spróbuj ponownie."
+  },
+  "error_windowNotClosed": {
+    "message": "Karty zostały zapisane, ale okno się nie zamknęło, więc kontekst jest nadal otwarty. Strona mogła poprosić o pozostanie."
   },
   "error_unnamedWindow": {
     "message": "Nazwij to okno przed zapisaniem, zaparkowaniem lub przełączeniem."

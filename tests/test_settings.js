@@ -148,6 +148,54 @@ test("Settings shows tab ages in the sidebar by default and saves the choice", a
   assert.equal(elements.get("sidebar-settings-status").textContent ?? "", "");
 });
 
+test("Settings asks before parking by default, warns about unsaved text, and saves the choice (#74)", async () => {
+  const read = file => readFileSync(join(__dirname, "..", "extension", file), "utf8");
+  const html = read("options.html");
+  assert.match(
+    html,
+    /<input id="ask-before-parking" type="checkbox" aria-describedby="ask-before-parking-description"/,
+  );
+  const scripts = [...html.matchAll(/<script src="([^"]+)"/g)].map(([, src]) => src);
+  assert.ok(scripts.indexOf("park-preference.js") < scripts.indexOf("park-settings.js"));
+  const messages = JSON.parse(read("_locales/en/messages.json"));
+  assert.match(
+    messages.optionsAskBeforeParkingDescription.message,
+    /unsaved text in pages that don’t warn before closing is lost/i,
+  );
+
+  const elements = new Map();
+  const document = {
+    getElementById: id => {
+      if (!elements.has(id)) elements.set(id, new Element("input"));
+      return elements.get(id);
+    },
+  };
+  const preferences = {};
+  let onChanged;
+  const browser = {
+    storage: {
+      local: {get: async () => ({...preferences}), set: async values => Object.assign(preferences, values)},
+      onChanged: {
+        addListener: listener => {
+          onChanged = listener;
+        },
+      },
+    },
+  };
+  const sandbox = pageContext({document, browser});
+  for (const file of ["park-preference.js", "park-settings.js"]) vm.runInContext(read(file), sandbox);
+  await new Promise(resolve => setImmediate(resolve));
+  const checkbox = elements.get("ask-before-parking");
+  assert.equal(checkbox.checked, true);
+  assert.equal(checkbox.disabled, false);
+  checkbox.checked = false;
+  await checkbox.onchange();
+  assert.equal(preferences["askBeforeParking.v1"], false);
+  onChanged({"askBeforeParking.v1": {newValue: true}}, "local");
+  assert.equal(checkbox.checked, true);
+  assert.equal(elements.get("park-settings-status").textContent ?? "", "");
+});
+
 test("review settings hide the checklist, preserve choices, and submit the chosen scope", async () => {
   const elements = new Map();
   const document = {

@@ -613,7 +613,7 @@ async function nameTab(params) {
   let name = params.name.trim();
   await editTabNode(params, (tab, parked) => {
     const pageTitle = tab.pageTitle ?? savedPageTitle(tab);
-    if (pageTitle && name === pageTitle) name = "";
+    if (name === pageTitle) name = "";
     if (!parked) return {label: name || null};
     // A parked tab has no window to read its page title from, so its saved title follows the name. Without a known
     // page title, a removed name leaves the URL until the tab is opened again.

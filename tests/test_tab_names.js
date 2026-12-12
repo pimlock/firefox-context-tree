@@ -172,6 +172,30 @@ test("a saved tab whose title is its name has no known page title, so keeping or
   assert.equal(opened.title, "https://example.com/b", "an unloaded tab is never titled with a name");
 });
 
+test("an unloaded tab whose name is its only title reopens titled with its URL, and the name stays", async () => {
+  const named = {title: "Custom from Sidebery", label: "Custom from Sidebery"};
+  const h = setup({
+    contexts: {
+      old: {id: "old", name: "Old", tabs: [tab("a", null, {active: true}), tab("b", null, named)]},
+    },
+  });
+  const {windowId} = (await h.request("context.open", {contextId: "old"})).result;
+  await h.idle();
+  const b = h.firefox.windowTabs(windowId).find(item => item.url === "https://example.com/b");
+  assert.equal(b.discarded, true);
+  assert.equal(b.title, "https://example.com/b", "the name is never taken for the page title");
+  const row = (await rows(h, windowId)).find(item => item.id === "b");
+  assert.deepEqual(row, {
+    id: "b",
+    title: "Custom from Sidebery",
+    pageTitle: "https://example.com/b",
+    label: "Custom from Sidebery",
+  });
+  assert.deepEqual((await h.request("tab.name.set", {windowId, tabId: "b", name: "Custom from Sidebery"})).result, {
+    name: "Custom from Sidebery",
+  });
+});
+
 test("tree.get and palette tabs report which open tabs play sound", async () => {
   const h = setup({contexts: {trip: {id: "trip", name: "Trip", tabs: [tab("saved")]}}});
   const {windowId} = h.firefox.openWindow([

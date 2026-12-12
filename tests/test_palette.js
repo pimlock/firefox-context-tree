@@ -171,6 +171,7 @@ async function palette({
   },
 } = {}) {
   const windowListeners = new Set();
+  const messageListeners = new Set();
   const document = fakeDocument();
   const values = {...stored};
   const messages = [];
@@ -235,6 +236,7 @@ async function palette({
     },
     runtime: {
       getURL: path => `moz-extension://test/${path}`,
+      onMessage: {addListener: listener => messageListeners.add(listener)},
       openOptionsPage: async () => {
         opened.push("options");
       },
@@ -341,8 +343,12 @@ async function palette({
     for (const listener of [...windowListeners]) listener(id);
     await settle();
   };
+  const broadcast = message => {
+    for (const listener of messageListeners) listener(message);
+  };
   return {
     closeWindow,
+    broadcast,
     windowListeners,
     get,
     run,
@@ -1147,6 +1153,29 @@ test("after a park reply that the window is still open, a late close of that win
   h.key("Delete", {shiftKey: true});
   assert.deepEqual(h.sent("context.park").length, 1, "Shift+Delete does not park again");
   assert.deepEqual(h.sent("context.delete"), [], "nor offer to delete the context just parked");
+});
+
+test("the palette closes when its own window starts closing, so Firefox's leave prompt is not covered (#111)", async () => {
+  const h = await palette();
+  h.broadcast({windowClosing: 73});
+  h.broadcast({tabNodeChanged: 5});
+  assert.equal(h.state.closed, false, "another window closing leaves it open");
+  h.broadcast({windowClosing: WINDOW});
+  assert.equal(h.state.closed, true);
+});
+
+test("the palette says once that a park left this window open (#111, #98)", async () => {
+  const notice = await palette({
+    replies: {"palette.notice": () => ({ok: true, result: {name: "Here"}})},
+  });
+  assert.deepEqual(notice.sent("palette.notice"), [{windowId: WINDOW}]);
+  assert.equal(
+    notice.get("status").textContent,
+    "Saved “Here”, but its window is still open. If a page asks whether to leave, choose Leave page to park the context.",
+  );
+
+  const none = await palette({replies: {"palette.notice": () => ({ok: true, result: null})}});
+  assert.equal(none.get("status").textContent, "");
 });
 
 test("the park question command turns asking before parking off or on, like the Settings checkbox (#74)", async () => {

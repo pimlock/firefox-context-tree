@@ -435,9 +435,10 @@ ul { margin: 0; padding: 0; list-style: none; }
 #status:has(.status-name) { overflow: hidden; white-space: nowrap; }
 #status.status-wraps { white-space: normal; }
 #status .status-end { white-space: nowrap; }
+#status .status-detail { display: block; white-space: normal; }
 #status .status-name { display: inline-block; vertical-align: bottom; overflow: hidden; text-overflow: ellipsis; }
 
-#move-dialog, #note-dialog, #tab-name-dialog {
+#move-dialog, #note-dialog, #tab-name-dialog, #park-dialog {
   width: min(270px, calc(100vw - 16px));
   padding: 12px;
   color: var(--fg);
@@ -445,8 +446,9 @@ ul { margin: 0; padding: 0; list-style: none; }
   border: 1px solid var(--line);
   border-radius: 9px;
 }
-#move-dialog::backdrop, #note-dialog::backdrop, #tab-name-dialog::backdrop { background: color-mix(in srgb, var(--fg) 24%, transparent); }
-#move-title, #note-title, #tab-name-title { margin: 0 0 10px; font-size: 15px; }
+#move-dialog::backdrop, #note-dialog::backdrop, #tab-name-dialog::backdrop, #park-dialog::backdrop { background: color-mix(in srgb, var(--fg) 24%, transparent); }
+#move-title, #note-title, #tab-name-title, #park-title { margin: 0 0 10px; font-size: 15px; }
+#park-title { overflow-wrap: anywhere; }
 .dialog-detail {
   margin: 6px 0 0;
   color: var(--muted);
@@ -454,6 +456,7 @@ ul { margin: 0; padding: 0; list-style: none; }
   overflow-wrap: anywhere;
 }
 #tab-name-dialog .controls { margin-top: 10px; }
+#park-dialog .controls { justify-content: flex-end; margin-top: 12px; }
 #clear-tab-name { display: block; margin-top: 8px; padding: 2px 8px; font-size: 12px; }
 #clear-tab-name[hidden] { display: none; }
 #tab-name-status { margin: 6px 0 0; }

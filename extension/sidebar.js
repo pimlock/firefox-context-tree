@@ -7,17 +7,20 @@ let viewRevision = 0;
 let savedContextName;
 let savingContext = false;
 let renaming = false;
+// The name field is open to name this window before parking it.
+let parkingUnnamed = false;
+const SAVE_ICON = "m5 12 5 5 9-10";
 
 async function call(method, params = {}) {
   const reply = await browser.runtime.sendMessage({v: 1, method, params: {windowId, ...params}});
-  if (!reply.ok) throw new Error(replyError(reply));
+  if (!reply.ok) throw Object.assign(new Error(replyError(reply)), {code: reply.code});
   return reply.result;
 }
 
 // A message that quotes a name the user chose. The name shrinks to an ellipsis, so the message keeps its quotes and stays on
 // one line; hovering the name shows all of it. When the line is too narrow to leave a few characters of the name, the
 // text before it wraps and the name, with the word before it and the text after it, gets a line of its own.
-function showNamedStatus(name, message) {
+function showNamedStatus(name, message, detail = "") {
   const mark = "\uE000";
   const [before, after] = message(mark).split(mark);
   const lead = before.match(/\S*$/)[0];
@@ -27,6 +30,7 @@ function showNamedStatus(name, message) {
   const end = part("status-end", "");
   end.append(part("", lead), named, part("", after));
   $("status").replaceChildren(part("", before.slice(0, before.length - lead.length)), end);
+  if (detail) $("status").append(part("status-detail", detail));
   fitNamedStatus();
 }
 
@@ -1262,7 +1266,7 @@ function scheduleRender() {
 function updateSaveButtons() {
   const unavailable = windowId === undefined || savingContext;
   $("save").disabled = unavailable || !$("name").value.trim();
-  $("park").disabled = unavailable || !savedContextName;
+  $("park").disabled = unavailable;
   $("rename").disabled = unavailable;
 }
 
@@ -1279,10 +1283,19 @@ function showContextName() {
 
 // Switches the header between the context name and its edit field.
 // Also called by the command palette through browser.extension.getViews().
-function setRenaming(on) {
+function setRenaming(on, park = false) {
   if (on && (windowId === undefined || savingContext)) return;
   const hadFocus = $("name-form").contains(document.activeElement);
+  const parkHint = t("paletteParkUnnamedPreview");
+  if (parkingUnnamed && $("status").textContent === parkHint) $("status").textContent = "";
   renaming = on;
+  parkingUnnamed = on && park;
+  $("save").setAttribute("aria-label", parkingUnnamed ? t("parkContext") : t("sidebarSaveName"));
+  $("save").title = parkingUnnamed ? t("sidebarParkNameTitle") : t("sidebarSaveNameTitle");
+  $("save")
+    .querySelector("path")
+    ?.setAttribute("d", parkingUnnamed ? $("park").querySelector("path").getAttribute("d") : SAVE_ICON);
+  if (parkingUnnamed) $("status").textContent = parkHint;
   $("context-view").hidden = on;
   $("name-form").hidden = !on;
   $("name").value = savedContextName ?? "";
@@ -1295,21 +1308,46 @@ function setRenaming(on) {
   }
 }
 
+function showStillOpen(name) {
+  showNamedStatus(name, mark => t("windowStillOpen", mark), t("windowStillOpenHint"));
+}
+
+// Asks before parking in the same dialog and words as the palette.
+function confirmPark(name) {
+  const dialog = $("park-dialog");
+  $("park-title").textContent = t("paletteParkTitle", name);
+  dialog.returnValue = "";
+  return new Promise(resolve => {
+    dialog.onclose = () => resolve(dialog.returnValue === "park");
+    dialog.showModal();
+    // In the sidebar panel Firefox showed no focus ring on the autofocused Cancel button, so focus it again with one.
+    document.activeElement?.blur?.();
+    dialog.querySelector("button[autofocus]")?.focus({focusVisible: true});
+  });
+}
+
 async function saveContext(closing) {
-  const name = closing ? savedContextName : $("name").value.trim();
+  const name = renaming ? $("name").value.trim() : savedContextName;
   if (!name || savingContext) return;
   savingContext = true;
   const ask = closing && (await ParkConfirmPreference.load().catch(() => true));
-  if (ask && !window.confirm(t("sidebarParkConfirm"))) {
+  if (ask && !(await confirmPark(name))) {
     savingContext = false;
+    $(renaming ? "name" : "park").focus();
     return;
   }
   updateSaveButtons();
   let saved = false;
   await action(async () => {
-    const result = await call(closing ? "context.park" : "context.bind", {name});
-    saved = result.saved;
-    if (saved) showNamedStatus(name, mark => (closing ? t("contextParked", mark) : t("sidebarSaved", mark)));
+    try {
+      const result = await call(closing ? "context.park" : "context.bind", {name});
+      saved = result.saved;
+      if (saved) showNamedStatus(name, mark => (closing ? t("contextParked", mark) : t("sidebarSaved", mark)));
+    } catch (error) {
+      if (!closing || error.code !== "windowNotClosed") throw error;
+      saved = true;
+      showStillOpen(name);
+    }
   });
   savingContext = false;
   if (saved && renaming) setRenaming(false);
@@ -1319,7 +1357,7 @@ async function saveContext(closing) {
 $("name").oninput = updateSaveButtons;
 $("name-form").onsubmit = event => {
   event.preventDefault();
-  void saveContext(false);
+  void saveContext(parkingUnnamed);
 };
 $("name-form").onkeydown = event => {
   if (event.key !== "Escape" || event.isComposing) return;
@@ -1329,7 +1367,7 @@ $("name-form").onkeydown = event => {
 $("cancel-rename").onclick = () => setRenaming(false);
 $("rename").onclick = () => setRenaming(true);
 $("context-name").ondblclick = () => setRenaming(true);
-$("park").onclick = () => void saveContext(true);
+$("park").onclick = () => (savedContextName ? void saveContext(true) : setRenaming(true, true));
 $("filter").oninput = () => {
   $("clear-filter").hidden = !$("filter").value;
   collapsedSearchNotes.clear();
@@ -1402,6 +1440,7 @@ browser.storage.onChanged.addListener((changes, area) => {
 // The background announces every write of a tab's metadata (name, note, parent, folding), whichever page made it.
 browser.runtime.onMessage.addListener(message => {
   if (lastTree.some(tab => tab.tabId === message?.tabNodeChanged)) scheduleRender();
+  if (windowId !== undefined && message?.windowStillOpen === windowId) showStillOpen(message.name);
 });
 for (const event of [
   browser.tabs.onRemoved,

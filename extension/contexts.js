@@ -1983,7 +1983,7 @@ async function loadTabs() {
 
 async function initialize() {
   windowId = (await browser.windows.getCurrent()).id;
-  const [items, usage, bookmarksEnabled, tabAgeShown, notesShown, parkQuestion, stored, shortcuts, keys] =
+  const [items, usage, bookmarksEnabled, tabAgeShown, notesShown, parkQuestion, stored, shortcuts, keys, notice] =
     await Promise.all([
       call("context.list"),
       call("palette.usage").catch(() => ({})),
@@ -1994,6 +1994,7 @@ async function initialize() {
       browser.storage.local.get([...Object.values(tabSourceKeys), PREVIEW_HEIGHT_KEY]),
       SearchShortcuts.load(),
       browser.commands.getAll().catch(() => []),
+      call("palette.notice").catch(() => null),
     ]);
   contexts = items;
   commandUsage = usage;
@@ -2012,7 +2013,7 @@ async function initialize() {
   // openPalette puts the scope in the URL. The toolbar button and Open Contexts have none.
   const requestedScope = location.hash.slice(1);
   scope = Object.hasOwn(SCOPES, requestedScope) ? requestedScope : "contexts";
-  status.textContent = "";
+  status.textContent = notice ? `${t("windowStillOpen", notice.name)} ${t("windowStillOpenHint")}` : "";
   tabsLoad = loadTabs().then(
     () => {
       tabsLoad = null;
@@ -2027,6 +2028,11 @@ async function initialize() {
   search.focus();
   await Promise.all([refreshBookmarks(), refreshRecentlyClosed()]);
 }
+
+// A park that closes this window closes the palette first, so it does not cover a page's leave prompt.
+browser.runtime.onMessage.addListener(message => {
+  if (windowId !== undefined && message?.windowClosing === windowId) window.close();
+});
 
 initialize().catch(error => {
   status.textContent = error.message;

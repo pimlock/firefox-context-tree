@@ -137,7 +137,7 @@ mark { background: none; color: var(--accent); font-weight: 650; }
 .hint-row { display: flex; gap: 12px; color: var(--muted); font-size: 11.5px; }
 .note-editor { width: 100%; min-height: 160px; padding: 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); resize: vertical; }
 
-footer { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 5px 10px 5px 12px; border-top: 1px solid var(--line); background: var(--surface); color: var(--muted); font-size: 11.5px; }
+footer { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 36px; padding: 5px 10px 5px 12px; border-top: 1px solid var(--line); background: var(--surface); color: var(--muted); font-size: 11.5px; }
 #search-sources { display: flex; gap: 5px; min-width: 0; }
 .chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 99px; color: var(--muted); font-size: 11px; white-space: nowrap; }
 .chip kbd { font-size: 9.5px; padding: 0 3px; }
@@ -145,6 +145,8 @@ footer { display: flex; align-items: center; gap: 10px; min-height: 36px; paddin
 .spacer { flex: 1; }
 #status { margin: 0; min-width: 0; max-height: 3.2em; overflow-y: auto; overflow-wrap: anywhere; color: var(--fg); }
 #status:empty { display: none; }
+/* A message gets a row of its own above the chips, so long text never runs over them. */
+#status:not(:empty) { order: -1; flex: 1 0 100%; }
 #status:not(:empty) + #key-hints { display: none; }
 #key-hints { display: flex; gap: 10px; min-width: 0; overflow: hidden; white-space: nowrap; }
 #search-sources:not([hidden]) ~ #key-hints .optional { display: none; }

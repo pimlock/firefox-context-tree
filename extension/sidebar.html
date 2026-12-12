@@ -115,6 +115,14 @@
       </div>
     </form>
   </dialog>
+  <dialog id="park-dialog" aria-labelledby="park-title" aria-describedby="park-description">
+    <h2 id="park-title"></h2>
+    <p id="park-description" class="dialog-detail" data-i18n="paletteParkDescription"></p>
+    <form method="dialog" class="controls">
+      <button value="cancel" data-i18n="cancel" autofocus></button>
+      <button id="park-confirm" value="park" data-i18n="parkContext"></button>
+    </form>
+  </dialog>
   <div id="tab-menu" role="menu" data-i18n-aria-label="sidebarTabActions" hidden></div>
   <footer>
     <span id="status" role="status"></span>

@@ -186,13 +186,6 @@ export default async function parkWithoutAsking(ctx) {
     name: "Sidebar work",
   });
   await sidebar.waitForFunction(() => document.querySelector("#context-name").textContent === "Sidebar work");
-  await sidebar.evaluate(() => {
-    window.questions = [];
-    window.confirm = question => {
-      window.questions.push(question);
-      return false;
-    };
-  });
   await ctx.shot(sidebar, "sidebar-before-park");
   await sidebar.click("#park").catch(() => {});
   await ctx.settle(1500);

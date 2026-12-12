@@ -170,6 +170,7 @@ async function palette({
     state.sidebarToggles++;
   },
 } = {}) {
+  const windowListeners = new Set();
   const document = fakeDocument();
   const values = {...stored};
   const messages = [];
@@ -218,7 +219,13 @@ async function palette({
         ];
       },
     },
-    windows: {getCurrent: async () => ({id: WINDOW})},
+    windows: {
+      getCurrent: async () => ({id: WINDOW}),
+      onRemoved: {
+        addListener: listener => windowListeners.add(listener),
+        removeListener: listener => windowListeners.delete(listener),
+      },
+    },
     commands: {getAll: async () => keys},
     sidebarAction: {toggle: () => toggleSidebar(state)},
     tabs: {
@@ -330,7 +337,13 @@ async function palette({
       .children.filter(row => row.className === "group")
       .map(row => row.children[0].textContent);
   const sent = method => messages.filter(message => message.method === method).map(message => message.params);
+  const closeWindow = async id => {
+    for (const listener of [...windowListeners]) listener(id);
+    await settle();
+  };
   return {
+    closeWindow,
+    windowListeners,
     get,
     run,
     key,
@@ -1105,11 +1118,44 @@ test("with Ask before parking off, every way to park parks at once, but deleting
   assert.deepEqual(deleting.h.sent("context.delete"), []);
 });
 
+test("after a park reply that the window is still open, a late close of that window parks the context (#86)", async () => {
+  const h = await palette({
+    stored: {"askBeforeParking.v1": false},
+    replies: {
+      "context.park": () => ({
+        ok: false,
+        error: "The tabs were saved, but the window is still open.",
+        code: "windowNotClosed",
+        params: [],
+      }),
+    },
+  });
+  h.type("docs");
+  h.key("Delete", {shiftKey: true});
+  await settle();
+  assert.match(h.get("status").textContent, /window is still open/);
+  assert.match(h.rows()[0].children.find(node => node.className === "meta").textContent, /2 tabs/);
+  assert.equal(h.windowListeners.size, 1);
+
+  await h.closeWindow(99);
+  assert.match(h.get("status").textContent, /window is still open/, "another window closing changes nothing");
+  await h.closeWindow(73);
+  assert.equal(h.get("status").textContent, "Parked “Docs”.");
+  assert.equal(h.rows()[0].children.find(node => node.className === "meta").textContent, "Saved · 2 tabs");
+  assert.equal(h.windowListeners.size, 0);
+  h.key("Delete", {shiftKey: true});
+  assert.deepEqual(h.sent("context.park").length, 1, "Shift+Delete does not park again");
+  assert.deepEqual(h.sent("context.delete"), [], "nor offer to delete the context just parked");
+});
+
 test("the park question command turns asking before parking off or on, like the Settings checkbox (#74)", async () => {
   const asking = await palette({scope: "commands"});
   asking.type("parking");
   assert.deepEqual(asking.labels(), ["Don’t ask before parking"]);
-  assert.match(asking.get("preview").textContent, /Unsaved text in pages that don’t warn before closing is lost/);
+  assert.match(
+    asking.get("preview").textContent,
+    /unsaved text in pages that don’t warn before closing is lost with no reminder/,
+  );
   asking.key("Enter");
   await settle();
   assert.equal(asking.values["askBeforeParking.v1"], false);

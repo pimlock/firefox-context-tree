@@ -38,7 +38,9 @@ export default async function parkWithoutAsking(ctx) {
     const prompts = [];
     tab.on("dialog", dialog => {
       prompts.push(dialog.type());
-      void (draft === "stay" ? dialog.dismiss() : dialog.accept());
+      if (draft === "stay") void dialog.dismiss();
+      else if (draft === "late leave") setTimeout(() => void dialog.accept(), 8000);
+      else void dialog.accept();
     });
     await tab.evaluate(() => {
       const area = document.createElement("textarea");
@@ -98,14 +100,11 @@ export default async function parkWithoutAsking(ctx) {
   // 3. The park command parks the named current window at once too.
   const sidebar = await ctx.openExtensionPage("sidebar.html", {width: 360, height: 600});
   const bravo = await contextWindow(sidebar, "Bravo");
-  const known = new Set(await ctx.browser.pages());
-  await sidebar.evaluate(async ({windowId, url}) => browser.tabs.create({windowId, url}), {
-    windowId: bravo.windowId,
-    url: ctx.url("contexts.html"),
-  });
-  await ctx.settle(1500);
-  const commandPalette = (await ctx.browser.pages()).find(page => !known.has(page));
-  log("palette opened in Bravo", await commandPalette.evaluate(() => location.pathname));
+  await sidebar.evaluate(id => browser.windows.update(id, {focused: true}), bravo.windowId);
+  await ctx.settle(300);
+  const commandPalette = await openPalette();
+  const paletteWindow = await commandPalette.evaluate(async () => (await browser.windows.getCurrent()).id);
+  assert.equal(paletteWindow, bravo.windowId, "the palette opened in Bravo");
   await commandPalette.keyboard.type(">");
   await commandPalette.keyboard.type(await message(commandPalette, "parkContext"));
   await ctx.settle();
@@ -145,6 +144,34 @@ export default async function parkWithoutAsking(ctx) {
   await ctx.settle(2000);
   assert.deepEqual(leave.prompts, ["beforeunload"]);
   assert.equal((await named(palette, "Letters")).windowId, null, "Leave parks the context");
+
+  // 5b. Answering Leave after the wait: the palette says the window is still open, then shows it parked.
+  const late = await contextWindow(palette, "Ledger", {draft: "late leave"});
+  palette = await openPalette();
+  await palette.keyboard.type("ledger");
+  await ctx.settle();
+  await shiftDelete(palette);
+  await palette.waitForFunction(
+    text => document.querySelector("#status").textContent === text,
+    {timeout: 15000},
+    await message(palette, "error_windowNotClosed"),
+  );
+  assert.ok((await windowIds(palette)).includes(late.windowId), "the prompt is still open");
+  await ctx.shot(palette, "palette-prompt-still-open");
+  await palette.waitForFunction(
+    text => document.querySelector("#status").textContent === text,
+    {timeout: 15000},
+    await message(palette, "contextParked", ["Ledger"]),
+  );
+  assert.equal((await named(palette, "Ledger")).windowId, null, "the late Leave parks the context");
+  const row = await palette.$eval("#results [aria-selected=true]", node => node.innerText);
+  log("row after the late Leave", row);
+  assert.ok(row.includes(await palette.evaluate(() => window.tp("paletteSavedTabs", 1))), "the row shows it saved");
+  await shiftDelete(palette);
+  await ctx.settle();
+  assert.equal(await dialogOpen(palette), false, "Shift+Delete does nothing right after the late Leave");
+  assert.doesNotMatch(await ctx.text(palette, "#status"), new RegExp(await message(palette, "error_windowNotFound")));
+  await ctx.shot(palette, "palette-parked-after-late-leave");
 
   // 6. The sidebar button parks without asking. This parks the first window, with Settings in it.
   await ctx.refocus(sidebar);

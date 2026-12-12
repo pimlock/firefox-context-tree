@@ -238,8 +238,9 @@ async function closeCapturedWindow(windowId, original) {
         tab.cookieStoreId === original[i].cookieStoreId,
     );
   invariant(same, "tabsChangedWhileSaving");
-  // If a page's leave prompt is answered "Stay on page", windows.remove never settles. Requests run one at a time,
-  // so waiting for it would block every later request.
+  // While a page's leave prompt is open, windows.remove waits for the answer, and after "Stay on page" it never
+  // settles. Requests run one at a time, so the wait is bounded. A later "Leave" still closes the window, and the
+  // context, already saved, is then parked.
   let timer;
   const closed = await Promise.race([
     browser.windows.remove(windowId).then(() => true),
@@ -325,7 +326,8 @@ async function park(context, window, items) {
   try {
     await closeCapturedWindow(window.id, browserTabs);
   } catch (error) {
-    if (blank) await browser.windows.remove(blank.id).catch(() => {});
+    // The window may still close when the user answers its page's prompt, so keep Firefox's spare window then.
+    if (blank && error.code !== "windowNotClosed") await browser.windows.remove(blank.id).catch(() => {});
     throw error;
   }
   return {id: snapshot.id, ...summary};

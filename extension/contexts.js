@@ -114,7 +114,7 @@ function element(tag, className, text) {
 // ---------- Helpers ----------
 async function call(method, params = {}) {
   const reply = await browser.runtime.sendMessage({v: 1, method, params: {windowId, ...params}});
-  if (!reply.ok) throw new Error(replyError(reply));
+  if (!reply.ok) throw Object.assign(new Error(replyError(reply)), {code: reply.code});
   return reply.result;
 }
 
@@ -368,10 +368,27 @@ async function closeContext(context, deleting) {
     render();
   } catch (error) {
     status.textContent = error.message;
+    if (!deleting && error.code === "windowNotClosed") parkWhenClosed(context);
   } finally {
     busy = false;
     search.focus();
   }
+}
+
+// The window can still close when the user answers its page's leave prompt. The context was saved, so it is parked.
+function parkWhenClosed(context) {
+  const closing = context.windowId;
+  const listener = removedId => {
+    if (removedId !== closing) return;
+    browser.windows.onRemoved.removeListener(listener);
+    if (context.windowId !== closing) return;
+    context.windowId = null;
+    for (const tab of tabs) if (tab.contextId === context.id) tab.windowId = null;
+    status.textContent = t("contextParked", context.name);
+    if (context.id) justParked = context.id;
+    if (!step || step.type === "actions" || step.type === "move") render({keepActive: true});
+  };
+  browser.windows.onRemoved.addListener(listener);
 }
 
 // ---------- Tabs ----------

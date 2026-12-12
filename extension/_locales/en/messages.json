@@ -791,7 +791,7 @@
     "message": "Ask before parking"
   },
   "commandParkQuestionDetail": {
-    "message": "Turn the question before parking a context off or on. Unsaved text in pages that don’t warn before closing is lost. Also in Settings."
+    "message": "Turn the question before parking a context off or on. Without it, unsaved text in pages that don’t warn before closing is lost with no reminder. Also in Settings."
   },
   "commandUndo": {
     "message": "Undo close branch"
@@ -1248,7 +1248,7 @@
     "message": "Ask before parking a context"
   },
   "optionsAskBeforeParkingDescription": {
-    "message": "When off, Park context saves the tabs and closes the window right away. Pages that warn before closing still ask. Unsaved text in pages that don’t warn before closing is lost."
+    "message": "When off, parking saves the tabs and closes the window right away. Pages that warn before closing still ask. Unsaved text in pages that don’t warn before closing is lost without this reminder."
   },
   "optionsFollowMoves": {
     "message": "Switch to the destination after moving tabs"
@@ -1824,7 +1824,7 @@
     "message": "Tabs changed while saving. Both windows are still available. Try again."
   },
   "error_windowNotClosed": {
-    "message": "The tabs were saved, but the window did not close, so the context is still open. A page may have asked to stay."
+    "message": "The tabs were saved, but the window is still open. If a page asks whether to leave, choosing Leave parks the context."
   },
   "error_unnamedWindow": {
     "message": "Name this window before saving, parking, or switching it."

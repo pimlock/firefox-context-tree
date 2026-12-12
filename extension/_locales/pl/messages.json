@@ -1011,7 +1011,7 @@
     "message": "Pytaj przed zaparkowaniem"
   },
   "commandParkQuestionDetail": {
-    "message": "Wyłącz lub włącz pytanie przed zaparkowaniem kontekstu. Niezapisany tekst na stronach, które nie ostrzegają przed zamknięciem, zostanie utracony. Dostępne też w ustawieniach."
+    "message": "Wyłącz lub włącz pytanie przed zaparkowaniem kontekstu. Bez niego niezapisany tekst na stronach, które nie ostrzegają przed zamknięciem, zostanie utracony bez przypomnienia. Dostępne też w ustawieniach."
   },
   "commandUndo": {
     "message": "Cofnij zamknięcie gałęzi"
@@ -1610,7 +1610,7 @@
     "message": "Pytaj przed zaparkowaniem kontekstu"
   },
   "optionsAskBeforeParkingDescription": {
-    "message": "Gdy wyłączone, „Zaparkuj kontekst” od razu zapisuje karty i zamyka okno. Strony, które ostrzegają przed zamknięciem, nadal zapytają. Niezapisany tekst na stronach, które nie ostrzegają przed zamknięciem, zostanie utracony."
+    "message": "Gdy wyłączone, parkowanie od razu zapisuje karty i zamyka okno. Strony, które ostrzegają przed zamknięciem, nadal zapytają. Niezapisany tekst na stronach, które nie ostrzegają przed zamknięciem, zostanie utracony bez tego przypomnienia."
   },
   "optionsFollowMoves": {
     "message": "Przełącz na cel po przeniesieniu kart"
@@ -2258,7 +2258,7 @@
     "message": "Karty zmieniły się podczas zapisywania. Oba okna są nadal dostępne. Spróbuj ponownie."
   },
   "error_windowNotClosed": {
-    "message": "Karty zostały zapisane, ale okno się nie zamknęło, więc kontekst jest nadal otwarty. Strona mogła poprosić o pozostanie."
+    "message": "Karty zostały zapisane, ale okno jest nadal otwarte. Jeśli strona pyta, czy ją opuścić, wybranie opuszczenia strony zaparkuje kontekst."
   },
   "error_unnamedWindow": {
     "message": "Nazwij to okno przed zapisaniem, zaparkowaniem lub przełączeniem."

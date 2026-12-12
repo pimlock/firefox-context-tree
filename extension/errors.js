@@ -20,7 +20,7 @@ const ERROR_MESSAGES = Object.freeze({
   windowNotFound: "Window not found.",
   tabsChangedWhileSaving: "Tabs changed while saving. Both windows are still available. Try again.",
   windowNotClosed:
-    "The tabs were saved, but the window did not close, so the context is still open. A page may have asked to stay.",
+    "The tabs were saved, but the window is still open. If a page asks whether to leave, choosing Leave parks the context.",
   unnamedWindow: "Name this window before saving, parking, or switching it.",
   nameLength: "Use a name between 1 and 80 characters.",
   nameInUse: "That context name is already in use.",

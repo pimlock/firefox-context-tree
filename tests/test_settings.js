@@ -160,7 +160,7 @@ test("Settings asks before parking by default, warns about unsaved text, and sav
   const messages = JSON.parse(read("_locales/en/messages.json"));
   assert.match(
     messages.optionsAskBeforeParkingDescription.message,
-    /unsaved text in pages that don’t warn before closing is lost/i,
+    /^When off, parking saves.*is lost without this reminder\./,
   );
 
   const elements = new Map();

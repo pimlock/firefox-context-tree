@@ -653,7 +653,7 @@ treeElement.onclick = event => {
   } else if (command === "close") {
     focusNeighbor(tab.id);
     void action(() => closeTabs([tab]));
-  } else if (event.target.closest(".tab")) {
+  } else if (event.target.closest(".tab, .note-preview")) {
     setFocusedRow(tab.id);
     if (event.shiftKey) selectRange(tab.id);
     else if (selectionMode) toggleTab(tab.id);
@@ -1004,6 +1004,7 @@ function buildRow(tab, view, now) {
     close.title = view.closesBranch ? t("menuCloseBranch") : t("menuCloseTab");
     row.append(close);
   }
+  if (preview) row.append(preview);
   return {row, preview};
 }
 
@@ -1155,7 +1156,7 @@ function renderTree(tabs) {
         descendants.map(child => item(child, level + 1)),
       );
     }
-    syncChildren(entry, [cached.row, cached.preview, group].filter(Boolean));
+    syncChildren(entry, [cached.row, group].filter(Boolean));
     return entry;
   }
 

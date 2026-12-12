@@ -38,12 +38,13 @@ export const CT = (() => {
   };
   const icon = path => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`;
   const GLASS = icon("M17 11a6 6 0 1 1-12 0 6 6 0 0 1 12 0Zm3 9-4.5-4.5");
+  const NOTE = icon("M5 4h14v12l-4 4H5zM15 20v-4h4M9 9h6M9 13h4");
   const fav = t => `<span class="ct-fav" style="background:${t.color}" aria-hidden="true">${t.title[0]}</span>`;
   const flat = tabs => tabs.flatMap(t => [t, ...flat(t.children)]);
 
   const branch = tabs => tabs.map(t => `<li><div class="ct-row${t.on ? " on" : ""}">${
     t.children.length ? `<button class="ct-fold" type="button" aria-expanded="true" aria-label="Fold ${t.title}">${icon("m8 5 8 7-8 7")}</button>` : '<span class="ct-gap"></span>'
-  }${fav(t)}<b>${t.title}</b><small>${t.age}</small></div>${t.note ? `<p class="ct-note">${t.note}</p>` : ""}${
+  }${fav(t)}<b>${t.title}</b><small>${t.age}</small>${t.note ? `<p class="ct-note">${NOTE}<span>${t.note}</span></p>` : ""}</div>${
     t.children.length ? `<ul>${branch(t.children)}</ul>` : ""}</li>`).join("");
 
   function sidebar(el, key, {onPark} = {}) {

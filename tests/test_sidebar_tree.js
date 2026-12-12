@@ -976,10 +976,15 @@ test("the park name step checks the name before asking, and Esc returns to the P
   assert.deepEqual(parked(page), []);
   get("name").value = "Errands";
   get("name").oninput();
-  assert.equal(get("status").textContent, "", "editing the name clears the error");
+  assert.equal(
+    get("status").textContent,
+    "Name this window to park it. You can reopen it from Contexts under this name.",
+    "editing the name brings the park hint back",
+  );
 
   get("name-form").onkeydown({key: "Escape", preventDefault() {}});
   assert.equal(get("name-form").hidden, true);
+  assert.equal(get("status").textContent, "", "leaving the step removes the hint");
   assert.equal(page.document.activeElement, get("park"), "Esc returns to Park, not to rename");
   page.run("setRenaming(true)");
   assert.equal(get("name-form").children.at(-1), get("cancel-rename"), "renaming keeps Cancel last");

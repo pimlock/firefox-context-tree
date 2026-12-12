@@ -1287,9 +1287,9 @@ function setRenaming(on, park = false) {
   if (on && (windowId === undefined || savingContext)) return;
   const hadFocus = $("name-form").contains(document.activeElement);
   const wasParking = parkingUnnamed;
+  clearNameProblem();
   const parkHint = t("paletteParkUnnamedPreview");
   if (parkingUnnamed && $("status").textContent === parkHint) $("status").textContent = "";
-  clearNameProblem();
   renaming = on;
   parkingUnnamed = on && park;
   // The button that parks takes the place of the Park button that opened the step, so a second click cannot cancel it.
@@ -1312,17 +1312,15 @@ function setRenaming(on, park = false) {
   }
 }
 
-// The palette's checks of a new name, before the park question.
+// Like the palette, a name in use is rejected before the park question. The field's maxlength keeps names to 80.
 let nameProblemShown = false;
-function nameProblem(name) {
-  if (name.length > 80) return () => ($("status").textContent = t("paletteNameTooLong"));
+function nameInUse(name) {
   const lower = name.toLowerCase();
-  if (!moveTargets.some(context => context.name.toLowerCase() === lower)) return null;
-  return () => showNamedStatus(name, mark => t("paletteNameInUse", mark));
+  return moveTargets.some(context => context.name.toLowerCase() === lower);
 }
 
 function clearNameProblem() {
-  if (nameProblemShown) $("status").textContent = "";
+  if (nameProblemShown) $("status").textContent = parkingUnnamed ? t("paletteParkUnnamedPreview") : "";
   nameProblemShown = false;
 }
 
@@ -1347,9 +1345,8 @@ function confirmPark(name) {
 async function saveContext(closing) {
   const name = renaming ? $("name").value.trim() : savedContextName;
   if (!name || savingContext) return;
-  const problem = renaming && nameProblem(name);
-  if (problem) {
-    problem();
+  if (renaming && nameInUse(name)) {
+    showNamedStatus(name, mark => t("paletteNameInUse", mark));
     nameProblemShown = true;
     $("name").focus();
     return;

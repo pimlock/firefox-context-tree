@@ -8,6 +8,7 @@ const {FakeEvent, loadScript, settle} = require("./helpers/firefox");
 
 const DENSITY = "sidebarDensity.v1";
 const DIVIDERS = "sidebarTabDividers.v1";
+const NOTES = "sidebarAlwaysShowNotes.v1";
 const read = file => readFileSync(join(__dirname, "..", "extension", file), "utf8");
 
 function storage(values = {}) {
@@ -31,10 +32,22 @@ function preferences(values) {
   return {...fake, ...loadScript("appearance-preferences.js", {browser: fake.browser})};
 }
 
-test("appearance defaults to today's sidebar: default density and no tab dividers", async () => {
+test("appearance defaults to today's sidebar: default density, no tab dividers, and notes behind their icon", async () => {
   const {run} = preferences();
   assert.equal(await run("SidebarDensityPreference.load()"), "default");
   assert.equal(await run("TabDividersPreference.load()"), false);
+  assert.equal(await run("AlwaysShowNotesPreference.load()"), false);
+});
+
+test("Always show notes persists, and anything stored but true reads as off", async () => {
+  const {run, values} = preferences();
+  assert.equal(await run("AlwaysShowNotesPreference.set(true)"), true);
+  assert.deepEqual(values, {[NOTES]: true});
+  assert.equal(await run("AlwaysShowNotesPreference.load()"), true);
+  for (const stored of ["yes", 1, null, {on: true}]) {
+    const other = preferences({[NOTES]: stored});
+    assert.equal(await other.run("AlwaysShowNotesPreference.load()"), false, JSON.stringify(stored));
+  }
 });
 
 test("unknown or malformed stored appearance values fall back to the defaults", async () => {
@@ -74,9 +87,13 @@ function settings(values) {
   const fake = storage(values);
   const radios = ["compact", "default", "comfortable"].map(value => new Control(`density-${value}`, {value}));
   const controls = Object.fromEntries(
-    [...radios, new Control("show-tab-age"), new Control("tab-dividers"), new Control("sidebar-settings-status")].map(
-      control => [control.id, control],
-    ),
+    [
+      ...radios,
+      new Control("show-tab-age"),
+      new Control("tab-dividers"),
+      new Control("always-show-notes"),
+      new Control("sidebar-settings-status"),
+    ].map(control => [control.id, control]),
   );
   const document = {
     getElementById: id => controls[id],
@@ -111,12 +128,28 @@ test("the Sidebar settings show the stored appearance, save each change, and fol
   assert.equal(controls["sidebar-settings-status"].textContent, "");
 });
 
+test("the Always show notes checkbox shows the stored choice, saves changes, and follows changes from elsewhere", async () => {
+  const {controls, values, browser} = settings({[NOTES]: true});
+  await settle();
+  const notes = controls["always-show-notes"];
+  assert.equal(notes.disabled, false);
+  assert.equal(notes.checked, true);
+  notes.checked = false;
+  await notes.onchange();
+  assert.equal(values[NOTES], false);
+  await browser.storage.local.set({[NOTES]: true});
+  await settle();
+  assert.equal(notes.checked, true);
+  assert.equal(controls["sidebar-settings-status"].textContent, "");
+});
+
 test("the Sidebar settings start on the defaults when nothing is stored", async () => {
   const {controls, density} = settings();
   await settle();
   assert.equal(density(), "default");
   assert.equal(controls["tab-dividers"].checked, false);
   assert.equal(controls["show-tab-age"].checked, true);
+  assert.equal(controls["always-show-notes"].checked, false);
 });
 
 test("the settings controls and the sidebar both load the appearance preferences", () => {
@@ -136,6 +169,9 @@ test("the settings controls and the sidebar both load the appearance preferences
     assert.match(section, new RegExp(`<input id="density-${value}" type="radio" name="density" value="${value}"`));
   }
   assert.match(section, /<input id="tab-dividers" type="checkbox"/);
+  assert.match(section, /<input id="always-show-notes" type="checkbox"/);
+  const palette = scripts("contexts.html");
+  assert.ok(palette.indexOf("appearance-preferences.js") < palette.indexOf("contexts.js"));
 });
 
 test("sidebar CSS overrides the tree metrics for compact and comfortable only, and draws dividers on request", () => {

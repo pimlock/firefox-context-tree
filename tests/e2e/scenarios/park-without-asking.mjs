@@ -171,7 +171,10 @@ export default async function parkWithoutAsking(ctx) {
   await ctx.settle(1500);
   const after = await ctx.openExtensionPage("options.html");
   assert.equal((await named(after, "Sidebar work")).windowId, null, "the sidebar parks without asking");
-  assert.deepEqual(await windowIds(after), [drafts.windowId, spare].sort((a, b) => a - b));
+  assert.deepEqual(
+    await windowIds(after),
+    [drafts.windowId, spare].sort((a, b) => a - b),
+  );
 
   // 7. The palette command turns the question back on; Shift+Delete then asks.
   await ctx.refocus(after);

@@ -565,7 +565,7 @@ ul { margin: 0; padding: 0; list-style: none; }
   .tree-branch > li::before, .tree-branch > li::after { border-color: CanvasText; }
   #tab-menu button:focus-visible,
   #tab-menu button:hover:enabled { outline: 2px solid Highlight; outline-offset: -2px; }
-  .pin-icon, .folder-icon::before, .audio-icon { forced-color-adjust: none; background: CanvasText; }
+  .pin-icon, .folder-icon::before, .audio-icon, .note-preview::before { forced-color-adjust: none; background: CanvasText; }
   .audio-toggle:hover .audio-icon { background: Highlight; }
   .selection-check { border-color: CanvasText; }
   [aria-selected="true"] > .row .selection-check { forced-color-adjust: none; background: HighlightText; color: Highlight; }

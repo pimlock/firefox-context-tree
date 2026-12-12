@@ -575,7 +575,8 @@ function dropTarget(event) {
   const tab = row && tabsById.get(row.parentElement.dataset.tabId);
   if (!tab || draggedTabId === undefined) return {};
   const {top, height} = row.getBoundingClientRect();
-  return {row, tab, position: placement(draggedTabId, tab, TreeNav.dropZone(event.clientY - top, height))};
+  const zone = TreeNav.dropZone(event.clientY - top, height, row.querySelector(".tab")?.offsetHeight);
+  return {row, tab, position: placement(draggedTabId, tab, zone)};
 }
 
 function setFocusedRow(id) {
@@ -674,7 +675,8 @@ treeElement.onkeydown = event => {
   const index = treeItems.findIndex(item => item.id === entry.dataset.tabId);
   if (index < 0) return;
   setFocusedRow(treeItems[index].id);
-  const rowHeight = (rowCache.get(focusedId)?.row.offsetHeight || 28) + 2;
+  // The title line, not the row: a shown note makes the row taller than its neighbours.
+  const rowHeight = (rowCache.get(focusedId)?.row.querySelector(".tab")?.offsetHeight + 2 || 28) + 2;
   const command = TreeNav.keyAction(event, {
     items: treeItems,
     index,

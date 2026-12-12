@@ -986,6 +986,32 @@ test("when a page keeps its window open, park & switch focuses that window again
   assert.deepEqual((await h.request("palette.notice", {windowId})).result, {name: "Work"});
 });
 
+test("park & switch does not pull focus back to a window that had focus while it waited (#98)", async () => {
+  const h = setupWithShortWaits({
+    contexts: {
+      work: {id: "work", name: "Work", tabs: [tab("w1", null, {active: true})]},
+      home: {id: "home", name: "Home", tabs: [tab("h1", null, {active: true})]},
+    },
+    live: ["work"],
+  });
+  const [windowId] = h.firefox.windows.keys();
+  const {browser} = h.firefox;
+  const remove = browser.windows.remove;
+  const listening = h.firefox.events.windows.onFocusChanged.listeners.length;
+  // The prompt brings its window to the front, the user answers Stay on page and moves to the target window.
+  browser.windows.remove = async id => {
+    if (id !== windowId) return remove(id);
+    h.firefox.events.windows.onFocusChanged.fire(windowId);
+    const target = [...h.firefox.windows.keys()].find(other => other !== windowId);
+    await browser.windows.update(target, {focused: true});
+    h.firefox.events.windows.onFocusChanged.fire(target);
+    return new Promise(() => {});
+  };
+  assert.equal((await h.request("context.switch", {windowId, contextId: "home"})).code, "windowNotClosed");
+  assert.equal(h.firefox.windows.get(windowId).focused, false, "focus stays where the user put it");
+  assert.equal(h.firefox.events.windows.onFocusChanged.listeners.length, listening, "the wait stops listening");
+});
+
 test("unknown methods and API versions are rejected without side effects", async () => {
   const h = setup();
   assert.deepEqual(await h.request("tab.explode"), {

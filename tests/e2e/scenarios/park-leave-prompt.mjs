@@ -1,8 +1,7 @@
 // Parking messages and questions (#111, #112, #98): the sidebar's park button in an unnamed window asks for a name and
 // confirms in the extension's dialog; parking from the real toolbar palette closes it before the page's leave prompt;
 // a park that leaves its window open says so in that window's sidebar and once in its palette; Park & switch brings
-// that window back to the front. Run with --pref extensions.openPopupWithoutUserGesture.enabled=true. Works with
-// --locale pl too.
+// that window back to the front. Works with --locale pl too.
 export default async function parkLeavePrompt(ctx) {
   const {assert, log} = ctx;
   const message = (page, key, subs = []) => page.evaluate((k, s) => browser.i18n.getMessage(k, s), key, subs);
@@ -48,6 +47,15 @@ export default async function parkLeavePrompt(ctx) {
   assert.equal(await sidebar.$eval("#save", button => button.getAttribute("aria-label")), parkLabel);
   assert.equal(await ctx.text(sidebar, "#status"), await message(sidebar, "paletteParkUnnamedPreview"));
   await ctx.shot(sidebar, "sidebar-unnamed-name-step");
+  const nameRow = await sidebar.$$eval("#name-form > *", nodes => nodes.map(node => node.id));
+  log("name step controls", nameRow);
+  assert.equal(nameRow.at(-1), "save", "Park context sits where the Park button was");
+  await sidebar.keyboard.press("Escape");
+  await ctx.settle();
+  assert.match(await ctx.focused(sidebar), /^button#park/, "Esc returns to the Park button");
+  await sidebar.keyboard.press("Enter");
+  await ctx.settle();
+  assert.match(await ctx.focused(sidebar), /^input#name/, "Enter on Park opens the name step again");
 
   await sidebar.keyboard.type("Errands");
   await sidebar.$eval("#name", input =>

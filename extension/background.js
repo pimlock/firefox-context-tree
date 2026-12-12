@@ -806,11 +806,23 @@ async function dispatch({v, method, params = {}} = {}) {
       const targetWindowId = await openContext(target, windows);
       await save(items, snapshot);
       if (targetWindowId !== win.id) {
-        // The target window is in front, so the leave prompt that kept this window open could go unseen.
-        await closeCapturedWindow(win.id, browserTabs, context.name).catch(async error => {
-          if (error.code === "windowNotClosed") await browser.windows.update(win.id, {focused: true}).catch(() => {});
+        // The target window is in front, so the leave prompt that kept this window open could go unseen. A window
+        // that had focus during the wait was seen, and the user may have moved on, so it stays where it is.
+        let seen = false;
+        const watch = focused => {
+          if (focused === win.id) seen = true;
+        };
+        browser.windows.onFocusChanged.addListener(watch);
+        try {
+          await closeCapturedWindow(win.id, browserTabs, context.name);
+        } catch (error) {
+          if (error.code === "windowNotClosed" && !seen) {
+            await browser.windows.update(win.id, {focused: true}).catch(() => {});
+          }
           throw error;
-        });
+        } finally {
+          browser.windows.onFocusChanged.removeListener(watch);
+        }
       }
       return {windowId: targetWindowId, ...summary};
     }

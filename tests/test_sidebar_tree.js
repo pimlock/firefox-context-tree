@@ -950,6 +950,41 @@ test("in an unnamed window the Park button asks for a name, then confirms and pa
   assert.equal(get("save").title, "Save name (Enter)");
 });
 
+test("the park name step checks the name before asking, and Esc returns to the Park button (#112)", async () => {
+  const page = sidebar({
+    contexts: [{id: "taken", windowId: null, name: "Taken"}],
+    replies: {"context.park": () => ({saved: true})},
+  });
+  const {dialog} = parkDialog(page);
+  const get = id => page.document.getElementById(id);
+  get("name-form").append(get("name"), get("save"), get("cancel-rename"));
+  page.document.body.append(get("name-form"), get("park"));
+  page.run("windowId = 7");
+  await page.run("render()");
+  get("park").focus();
+  get("park").onclick();
+  await settle();
+  assert.equal(get("name-form").children.at(-1), get("save"), "Park context sits where the Park button was");
+
+  get("name").value = "taken";
+  get("name").oninput();
+  get("name-form").onsubmit({preventDefault() {}});
+  for (let i = 0; i < 5; i++) await settle();
+  assert.notEqual(dialog.open, true, "a name in use is not confirmed");
+  assert.equal(get("status").textContent, "“taken” is already in use.");
+  assert.equal(page.document.activeElement, get("name"));
+  assert.deepEqual(parked(page), []);
+  get("name").value = "Errands";
+  get("name").oninput();
+  assert.equal(get("status").textContent, "", "editing the name clears the error");
+
+  get("name-form").onkeydown({key: "Escape", preventDefault() {}});
+  assert.equal(get("name-form").hidden, true);
+  assert.equal(page.document.activeElement, get("park"), "Esc returns to Park, not to rename");
+  page.run("setRenaming(true)");
+  assert.equal(get("name-form").children.at(-1), get("cancel-rename"), "renaming keeps Cancel last");
+});
+
 test("the sidebar says when a park left its window open, whichever page started it (#111, #98)", async () => {
   const page = sidebar({contexts: [{id: "work", windowId: 7, name: "Work"}], stored: {"askBeforeParking.v1": false}});
   const status = page.document.getElementById("status");

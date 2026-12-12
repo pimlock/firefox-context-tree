@@ -1286,10 +1286,14 @@ function showContextName() {
 function setRenaming(on, park = false) {
   if (on && (windowId === undefined || savingContext)) return;
   const hadFocus = $("name-form").contains(document.activeElement);
+  const wasParking = parkingUnnamed;
   const parkHint = t("paletteParkUnnamedPreview");
   if (parkingUnnamed && $("status").textContent === parkHint) $("status").textContent = "";
+  clearNameProblem();
   renaming = on;
   parkingUnnamed = on && park;
+  // The button that parks takes the place of the Park button that opened the step, so a second click cannot cancel it.
+  $("name-form").insertBefore($("save"), parkingUnnamed ? null : $("cancel-rename"));
   $("save").setAttribute("aria-label", parkingUnnamed ? t("parkContext") : t("sidebarSaveName"));
   $("save").title = parkingUnnamed ? t("sidebarParkNameTitle") : t("sidebarSaveNameTitle");
   $("save")
@@ -1304,8 +1308,22 @@ function setRenaming(on, park = false) {
     $("name").focus();
     $("name").select();
   } else if (hadFocus) {
-    $("rename").focus();
+    $(wasParking ? "park" : "rename").focus();
   }
+}
+
+// The palette's checks of a new name, before the park question.
+let nameProblemShown = false;
+function nameProblem(name) {
+  if (name.length > 80) return () => ($("status").textContent = t("paletteNameTooLong"));
+  const lower = name.toLowerCase();
+  if (!moveTargets.some(context => context.name.toLowerCase() === lower)) return null;
+  return () => showNamedStatus(name, mark => t("paletteNameInUse", mark));
+}
+
+function clearNameProblem() {
+  if (nameProblemShown) $("status").textContent = "";
+  nameProblemShown = false;
 }
 
 function showStillOpen(name) {
@@ -1329,6 +1347,13 @@ function confirmPark(name) {
 async function saveContext(closing) {
   const name = renaming ? $("name").value.trim() : savedContextName;
   if (!name || savingContext) return;
+  const problem = renaming && nameProblem(name);
+  if (problem) {
+    problem();
+    nameProblemShown = true;
+    $("name").focus();
+    return;
+  }
   savingContext = true;
   const ask = closing && (await ParkConfirmPreference.load().catch(() => true));
   if (ask && !(await confirmPark(name))) {
@@ -1354,7 +1379,10 @@ async function saveContext(closing) {
   updateSaveButtons();
 }
 
-$("name").oninput = updateSaveButtons;
+$("name").oninput = () => {
+  clearNameProblem();
+  updateSaveButtons();
+};
 $("name-form").onsubmit = event => {
   event.preventDefault();
   void saveContext(parkingUnnamed);

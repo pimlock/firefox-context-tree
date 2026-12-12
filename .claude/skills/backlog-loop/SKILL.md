@@ -89,8 +89,9 @@ On `NEEDS_DECISION`, ask the user, relay the answer to the implementer, and re-r
 **Merge gate** — all must be true:
 
 1. The latest verdict is `APPROVE` **at the current head SHA** (`gh pr view P --json headRefOid`).
-   Any push after the verdict voids it. Only exception: your own re-verification of a mechanical
-   conflict resolution, recorded on the PR (see "Parallel PRs"), counts as the verdict at that SHA.
+   Any push after the verdict voids it. Only exception: if the latest verdict before the merge commit
+   was `APPROVE`, your own re-verification of a mechanical conflict resolution, recorded on the PR
+   (see "Parallel PRs"), counts as the verdict at that SHA.
 2. CI green at that SHA (`gh pr checks P`).
 3. You glanced at the reviewer's screenshots yourself (Read the PNGs in its artifacts dir) and they
    match the verdict. Green CI alone never authorizes a merge.
@@ -143,8 +144,9 @@ user to review.
 
 ## Guardrails
 
-- Never merge without an `APPROVE` at the exact head SHA (or your recorded re-verification of a
-  mechanical conflict resolution) and the user's go-ahead. Never force-push. Never bypass CI.
+- Never merge without an `APPROVE` at the exact head SHA (or, if the latest verdict before the merge
+  commit was `APPROVE`, your recorded re-verification of a mechanical conflict resolution) and the
+  user's go-ahead. Never force-push. Never bypass CI.
 - Never edit the main checkout; all work happens in worktrees.
 - Never edit tools that running subagents use (skills, `tests/e2e/`) in place: a half-written file
   breaks their runs. Change them in a separate worktree and land them through a PR.

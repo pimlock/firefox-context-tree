@@ -150,6 +150,8 @@ folder of your own in the scratchpad, which other agents may share. Commit a sce
   each OS, against Firefox, the OS, and popular web apps (GitHub, Google Docs/Sheets, Gmail, Slack,
   Notion, Jira/Confluence, Figma, VS Code for the Web, and similar), citing their shortcut docs. On a
   clash, either the site or the extension loses the key.
+- Focus tree rows with arrow keys or clicks, not `page.focus`: it doesn't move the tree's roving
+  focus and selection the way a user does.
 - `accessibility.tabfocus` does not emulate macOS Full Keyboard Access (Tab still reaches buttons).
   Don't claim macOS-specific keyboard behavior from harness runs.
 - Some background errors come back in English even under `--locale pl`.

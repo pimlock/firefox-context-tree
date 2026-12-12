@@ -41,14 +41,14 @@ function background() {
   };
 }
 
-test("the palette opens with Command+Shift+K on macOS; tab search and the sidebar have no default key", () => {
+test("the palette opens with Control+Shift+P on macOS; tab search and the sidebar have no default key", () => {
   assert.deepEqual(manifest.commands, {
     _execute_browser_action: {
       suggested_key: {default: "Ctrl+Shift+Period"},
       description: "__MSG_commandOpenContexts__",
     },
     "open-command-palette": {
-      suggested_key: {default: "Ctrl+Shift+Comma", mac: "Command+Shift+K"},
+      suggested_key: {default: "Ctrl+Shift+Comma", mac: "MacCtrl+Shift+P"},
       description: "__MSG_commandOpenPalette__",
     },
     "search-tabs": {description: "__MSG_commandSearchTabs__"},
@@ -60,13 +60,40 @@ test("the palette opens with Command+Shift+K on macOS; tab search and the sideba
 // Command+Shift+P is New Private Window and is reserved, so an extension never receives it.
 const FIREFOX_MAC_COMMAND_SHIFT_LETTERS = new Set("ABCDEFGHJLNOPRSTWXYZ");
 
-test("default shortcuts avoid Firefox's own Command+Shift shortcuts on macOS", () => {
-  for (const [name, command] of Object.entries(manifest.commands)) {
-    const key = command.suggested_key?.mac ?? command.suggested_key?.default;
-    if (!key) continue;
-    const match = /^(?:Command|Ctrl)\+Shift\+([A-Z])$/.exec(key);
-    if (match) assert.ok(!FIREFOX_MAC_COMMAND_SHIFT_LETTERS.has(match[1]), `${name}: ${key} is taken in Firefox`);
+// Control+Shift keys in Firefox's macOS keyset: Control+Shift+Tab (all tabs), Control+Shift+4 (Nightly window
+// recording), and devtools' Control+Shift+1/2/5 (profiler and tracer, once their buttons are enabled).
+const FIREFOX_MAC_CONTROL_SHIFT_KEYS = new Set(["Tab", "1", "2", "4", "5"]);
+
+function macDefaults() {
+  return Object.entries(manifest.commands)
+    .map(([name, command]) => [name, command.suggested_key?.mac ?? command.suggested_key?.default])
+    .filter(([, key]) => key);
+}
+
+test("default shortcuts avoid Firefox's own Command+Shift and Control+Shift shortcuts on macOS", () => {
+  for (const [name, key] of macDefaults()) {
+    const command = /^(?:Command|Ctrl)\+Shift\+([A-Z])$/.exec(key);
+    if (command) assert.ok(!FIREFOX_MAC_COMMAND_SHIFT_LETTERS.has(command[1]), `${name}: ${key} is taken in Firefox`);
+    const control = /^MacCtrl\+Shift\+(\w+)$/.exec(key);
+    if (control) assert.ok(!FIREFOX_MAC_CONTROL_SHIFT_KEYS.has(control[1]), `${name}: ${key} is taken in Firefox`);
   }
+});
+
+// An extension's shortcut wins over the page's, so a clash takes the key away from the site. These macOS keys
+// are documented shortcuts of popular web apps. Open Contexts still clashes with GitHub and Google Docs (#92).
+const WEB_APP_MAC_KEYS = new Map([
+  ["Command+Shift+K", "GitHub command palette (command mode), Slack new message, VS Code delete line"],
+  ["Command+Alt+K", "GitHub command palette"],
+  ["Command+Alt+P", "Figma run last plugin"],
+  ["Alt+Shift+P", "GitHub edit parent issue"],
+  ["Command+Shift+Space", "Slack huddle mute, Google Sheets select all, VS Code parameter hints"],
+  ["Command+Shift+Comma", "Google Docs decrease font size, VS Code replace with previous value"],
+  ["MacCtrl+Shift+K", "Notion previous page in database peek"],
+]);
+
+test("the palette's macOS key isn't a popular web app's shortcut", () => {
+  const key = manifest.commands["open-command-palette"].suggested_key.mac;
+  assert.ok(!WEB_APP_MAC_KEYS.has(key), `${key} is used by ${WEB_APP_MAC_KEYS.get(key)}`);
 });
 
 test("each shortcut opens the palette on its scope in the window where it was pressed", async () => {

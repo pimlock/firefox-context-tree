@@ -58,6 +58,7 @@ function harness({live = ["source", "destination"], focus = "source", globals} =
       });
       vm.runInContext(source("tab-actions.js"), sandbox);
       vm.runInContext(source("tab-age.js"), sandbox);
+      vm.runInContext(source("tab-audio.js"), sandbox);
       const script = source("contexts.js");
       vm.runInContext(script.slice(0, script.indexOf("// ---------- Steps ----------")), sandbox);
       await vm.runInContext('commandEntries().find(entry => entry.id === "approve-action").run()', sandbox);

@@ -166,6 +166,7 @@ async function palette({
   closedTabs = [],
   replies = {},
   platform = "Linux",
+  locale = "en",
   intl = Intl,
   toggleSidebar = async state => {
     state.sidebarToggles++;
@@ -279,12 +280,13 @@ async function palette({
     },
     setInterval: () => {},
   });
-  loadI18n(sandbox);
+  loadI18n(sandbox, locale);
   for (const file of [
     "context-order.js",
     "tab-links.js",
     "tab-actions.js",
     "tab-age.js",
+    "tab-audio.js",
     "appearance-preferences.js",
     "park-preference.js",
     "search-preferences.js",
@@ -907,7 +909,9 @@ test("→ opens a tab's actions, Esc returns with the query, and actions target 
   branch.type("close branch");
   branch.key("Enter");
   await settle();
-  assert.deepEqual(branch.sent("tab.close"), [{windowId: 73, tabIds: ["d1"], includeDescendants: true}]);
+  assert.deepEqual(branch.sent("tab.close"), [
+    {windowId: 73, tabIds: ["d1"], contextId: "docs", includeDescendants: true},
+  ]);
 });
 
 test("Move to… from a tab's actions moves it from its own window and Esc steps back one level", async () => {
@@ -1880,4 +1884,130 @@ test("preview panel height can be resized, persists across sessions, and resets 
   assert.equal(reopened.get("preview").style.height, "");
   assert.equal(reopened.get("preview").dataset.resized, undefined);
   assert.equal(reopened.values["palettePreviewHeight.v1"], null);
+});
+
+const unnamedTabs = () => [
+  ...defaultTabs().map(tab => (tab.windowId === WINDOW ? {...tab, contextId: null, contextName: null} : tab)),
+  {
+    tabId: "u1",
+    title: "Loose page",
+    url: "https://loose.example.com",
+    windowId: 88,
+    contextId: null,
+    contextName: null,
+    parentId: null,
+    note: "",
+  },
+];
+
+test("tab results name the current window and other unnamed windows in the UI language (#127)", async () => {
+  const meta = (h, label) =>
+    h
+      .rows()
+      .find(row => row.children[1].textContent === label)
+      .children.at(-2).textContent;
+  for (const [locale, current, unnamed] of [
+    ["en", "Current window", "Unnamed window"],
+    ["pl", "Bieżące okno", "Okno bez nazwy"],
+  ]) {
+    const h = await palette({scope: "tabs", tabs: unnamedTabs(), locale});
+    assert.equal(meta(h, "Home page"), current, locale);
+    assert.equal(meta(h, "Loose page"), unnamed, locale);
+    assert.equal(meta(h, "Docs index"), "Docs", "a named context keeps its name");
+    h.type("child page");
+    assert.match(h.get("preview").textContent, new RegExp(`${current} · `));
+    h.type(unnamed.toLowerCase());
+    assert.deepEqual(h.labels(), ["Loose page"], "the translated name is searchable");
+  }
+});
+
+test("tab results show the sidebar's speaker and say when a tab plays sound or is muted (#100)", async () => {
+  const tabs = defaultTabs();
+  tabs.find(tab => tab.tabId === "d1").audible = true;
+  Object.assign(
+    tabs.find(tab => tab.tabId === "d2"),
+    {audible: true, muted: true},
+  );
+  for (const [locale, playing, muted] of [
+    ["en", "Playing audio", "Muted"],
+    ["pl", "Odtwarza dźwięk", "Wyciszona"],
+  ]) {
+    const h = await palette({scope: "tabs", tabs: structuredClone(tabs), locale});
+    const row = label => h.rows().find(item => item.children[1].textContent === label);
+    const speaker = label => row(label).children.find(node => node.className === "audio-icon");
+    assert.equal(speaker("Docs index").dataset.muted, "false");
+    assert.equal(speaker("Docs index").attributes["aria-hidden"], "true");
+    assert.equal(row("Docs index").attributes["aria-description"], playing, locale);
+    assert.equal(speaker("Docs child").dataset.muted, "true");
+    assert.equal(row("Docs child").attributes["aria-description"], muted, locale);
+    assert.equal(speaker("Home page"), undefined);
+    assert.equal(row("Home page").attributes["aria-description"], undefined);
+  }
+});
+
+test("closing from tab results says how many tabs closed, and points to Undo close branch for a branch (#126)", async () => {
+  const folded = () => {
+    const tabs = defaultTabs();
+    tabs.find(tab => tab.tabId === "d1").folded = true;
+    tabs.push({...tabs.find(tab => tab.tabId === "d2"), tabId: "d3", title: "Docs grandchild", parentId: "d2"});
+    return tabs;
+  };
+  const closing = (count, extra = {}) =>
+    palette({
+      scope: "tabs",
+      tabs: folded(),
+      replies: {"tab.close": () => ({ok: true, result: {closed: count}})},
+      ...extra,
+    });
+  const status = h => h.get("status").textContent;
+  const hint = "To bring them back, choose Undo close branch in commands (>).";
+
+  const byKey = await closing(3);
+  byKey.type("docs index");
+  byKey.key("Delete", {shiftKey: true});
+  await settle();
+  assert.equal(status(byKey), `Closed 3 tabs. ${hint}`);
+  assert.equal(byKey.state.closed, false);
+  byKey.type("");
+  byKey.type(">undo");
+  assert.deepEqual(byKey.labels(), ["Undo close branch"], "the command it points to is listed");
+
+  const branch = await closing(2);
+  branch.type("docs child");
+  branch.key("ArrowRight");
+  branch.type("close branch");
+  branch.key("Enter");
+  await settle();
+  assert.deepEqual(branch.sent("tab.close"), [
+    {windowId: 73, tabIds: ["d2"], contextId: "docs", includeDescendants: true},
+  ]);
+  assert.equal(branch.state.closed, false, "Close branch keeps the palette open, like Close tab");
+  assert.equal(branch.run("step"), null);
+  assert.equal(status(branch), `Closed 2 tabs. ${hint}`);
+  branch.type("docs");
+  assert.deepEqual(branch.labels(), ["Docs index"]);
+
+  const one = await closing(1);
+  one.type("home page");
+  one.key("ArrowRight");
+  one.type("close tab");
+  one.key("Enter");
+  await settle();
+  assert.equal(status(one), "Closed 1 tab.");
+
+  const polish = await closing(3, {locale: "pl"});
+  polish.type("docs index");
+  polish.key("Delete", {shiftKey: true});
+  await settle();
+  assert.equal(
+    status(polish),
+    "Zamknięto 3 karty. Aby je przywrócić, wybierz „Cofnij zamknięcie gałęzi” w poleceniach (>).",
+  );
+
+  const saved = await closing(1, {stored: {"searchIncludeSavedContexts.v1": true}});
+  saved.type("saved flight");
+  saved.key("Delete", {shiftKey: true});
+  await settle();
+  assert.deepEqual(saved.sent("tab.close"), [{tabIds: ["t1"], contextId: "trip", windowId: null}]);
+  assert.equal(status(saved), "", "removing a saved tab closes nothing");
 });

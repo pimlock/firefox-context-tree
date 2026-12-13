@@ -898,25 +898,6 @@ function pinIcon() {
   return icon;
 }
 
-// A speaker for a tab that plays sound or is muted. The icon is drawn in CSS from data-muted.
-function audioState(tab) {
-  return tab.muted ? "true" : tab.audible ? "false" : null;
-}
-
-function audioIcon(tab, cached) {
-  const muted = audioState(tab);
-  if (muted === null) return null;
-  const icon = cached ?? document.createElement("span");
-  icon.className = "audio-icon";
-  icon.setAttribute("aria-hidden", "true");
-  if (icon.dataset.muted !== muted) icon.dataset.muted = muted;
-  return icon;
-}
-
-function audioDescription(tab) {
-  return tab.muted ? t("sidebarMutedAudio") : tab.audible ? t("sidebarPlayingAudio") : null;
-}
-
 function tabTooltip(tab, name = tab.title) {
   return [name, tab.label && t("tabNamePageTitle", tab.pageTitle)].filter(Boolean).join(" · ");
 }

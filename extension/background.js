@@ -129,6 +129,45 @@ async function saveClosedParents() {
   await browser.storage.local.set({[CLOSED_PARENTS_KEY]: [...closedParents]});
 }
 
+// Stable IDs of the tabs open in Firefox's windows.
+async function openTabNodeIds() {
+  const tabs = (await browser.tabs.query({})).filter(tab => !tab.incognito && !removedTabIds.has(tab.id));
+  return new Set((await readTabNodes(tabs)).flatMap(node => (node?.id ? [node.id] : [])));
+}
+
+// A closed parent that is back gets its children back in the tree; it takes them along in Firefox's tab strip too,
+// so that the strip keeps the tree's order. Each closed tab is handled once, when it is first seen open again.
+async function placeReopenedParents() {
+  await closedParentsLoaded;
+  if (!closedParents.size) return;
+  const tabs = (await browser.tabs.query({})).filter(tab => !tab.incognito && !removedTabIds.has(tab.id));
+  const nodes = await readTabNodes(tabs);
+  const windowIds = new Set(tabs.filter((tab, i) => closedParents.has(nodes[i]?.id)).map(tab => tab.windowId));
+  if (!windowIds.size) return;
+  for (const windowId of windowIds) {
+    const reopened = (await windowTree(windowId)).filter(node => closedParents.has(node.id));
+    for (const {id} of reopened) {
+      closedParents.delete(id);
+      const tree = await windowTree(windowId);
+      const node = tree.find(item => item.id === id);
+      const below = descendantIds(tree, [id]);
+      if (!node || !below.size) continue;
+      const block = tree.filter(tab => tab === node || (below.has(tab.id) && tab.pinned === node.pinned));
+      const rest = tree.filter(tab => !block.includes(tab));
+      const at = tree.slice(0, tree.indexOf(node)).filter(tab => !block.includes(tab)).length;
+      const desired = [...rest.slice(0, at), ...block, ...rest.slice(at)];
+      const byTabId = new Map(tree.map(tab => [tab.tabId, tab]));
+      for (const move of nativeMoves(
+        tree.map(tab => tab.tabId),
+        desired.map(tab => tab.tabId),
+      )) {
+        await moveNativeTab(byTabId.get(move.id), windowId, move.index);
+      }
+    }
+  }
+  await saveClosedParents();
+}
+
 async function readWindowTree(windowId, appearance, persist) {
   await closedParentsLoaded;
   const win = await browser.windows.get(windowId);
@@ -1097,9 +1136,19 @@ browser.tabs.onRemoved.addListener((tabId, {isWindowClosing}) => {
 browser.tabs.onAttached.addListener(forgetTabNode);
 browser.tabs.onDetached.addListener(forgetTabNode);
 
+function placeReopened() {
+  void serialize(placeReopenedTabs).catch(() => {});
+  void serialize(placeReopenedParents).catch(() => {});
+}
+
 browser.sessions.onChanged.addListener(() => {
   forgetClosedApprovalScreen().catch(() => {});
-  void serialize(placeReopenedTabs).catch(() => {});
+  placeReopened();
+});
+// After Firefox's Reopen Closed Window, sessions.onChanged can arrive before the reopened window's tabs can be read,
+// so look again as its tabs are created.
+browser.tabs.onCreated.addListener(tab => {
+  if (!tab.incognito) placeReopened();
 });
 
 browser.runtime.onMessage.addListener((message, sender) => {

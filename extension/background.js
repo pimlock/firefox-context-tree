@@ -6,6 +6,8 @@ const COMMAND_USAGE_KEY = "paletteCommandUsage.v1";
 const CONTEXT_USAGE_KEY = "contextUsage.v1";
 const HOST = "context_tree";
 const CLOSED_TAB_LIMIT = 50;
+const CLOSED_PARENTS_KEY = "closedTabParents.v1";
+const CLOSED_PARENT_LIMIT = 200;
 const WINDOW_CLOSE_WAIT_MS = 5000;
 let pending = Promise.resolve();
 let nativePort;
@@ -19,6 +21,20 @@ const stillOpenNotices = new Map();
 // tabs.query can still list it until the close finishes, while its session value is already
 // gone ("Invalid tab ID"). Native tab IDs are not reused within a session.
 const removedTabIds = new Set();
+// Stable ID of a closed tab -> its parent when it closed, oldest first. A tab whose parent is closed shows under the
+// nearest open ancestor, and its stored parent stays, so it goes back under the parent if Firefox reopens it.
+const closedParents = new Map();
+const closedParentsLoaded = browser.storage.local
+  .get(CLOSED_PARENTS_KEY)
+  .then(values => {
+    const newer = [...closedParents];
+    closedParents.clear();
+    for (const [id, parentId] of [...(values[CLOSED_PARENTS_KEY] ?? []), ...newer]) {
+      closedParents.delete(id);
+      closedParents.set(id, parentId);
+    }
+  })
+  .catch(() => {});
 const SHORTCUT_SCOPES = new Map([
   ["open-command-palette", "commands"],
   ["search-tabs", "tabs"],
@@ -86,7 +102,35 @@ async function windowTree(windowId, appearance = false, persist = true) {
   }
 }
 
+let closedParentsSaveQueued = false;
+
+function rememberClosedParent(id, parentId) {
+  closedParents.delete(id);
+  closedParents.set(id, parentId ?? null);
+  if (closedParentsSaveQueued) return;
+  closedParentsSaveQueued = true;
+  void serialize(() => {
+    closedParentsSaveQueued = false;
+    return saveClosedParents();
+  }).catch(() => {});
+}
+
+// Keeps the closed parents that an open tab's stored parent leads to, and the most recent others, which closed tabs
+// that Firefox can reopen may still lead to.
+async function saveClosedParents() {
+  await closedParentsLoaded;
+  const tabs = (await browser.tabs.query({})).filter(tab => !tab.incognito && !removedTabIds.has(tab.id));
+  const kept = new Set();
+  for (const value of await readTabNodes(tabs)) {
+    for (let id = value?.parentId; closedParents.has(id) && !kept.has(id); id = closedParents.get(id)) kept.add(id);
+  }
+  const others = [...closedParents.keys()].filter(id => !kept.has(id));
+  for (const id of others.slice(0, Math.max(0, others.length - CLOSED_PARENT_LIMIT))) closedParents.delete(id);
+  await browser.storage.local.set({[CLOSED_PARENTS_KEY]: [...closedParents]});
+}
+
 async function readWindowTree(windowId, appearance, persist) {
+  await closedParentsLoaded;
   const win = await browser.windows.get(windowId);
   invariant(!win.incognito, "privateWindow");
   const tabs = (await browser.tabs.query({windowId})).filter(tab => !removedTabIds.has(tab.id));
@@ -112,9 +156,20 @@ async function readWindowTree(windowId, appearance, persist) {
   });
   const byNativeId = new Map(tabs.map((tab, i) => [tab.id, nodes[i]]));
   const byId = new Map(nodes.map(node => [node.id, node]));
+  // The parent the tree shows: the stored one if it is open, otherwise the nearest open ancestor it had when closed.
+  function shownParent(parentId) {
+    const seen = new Set();
+    let current = parentId;
+    while (current && !byId.has(current)) {
+      if (seen.has(current)) return null;
+      seen.add(current);
+      current = closedParents.get(current) ?? null;
+    }
+    return current;
+  }
   function wouldCycle(id, parentId) {
     const seen = new Set([id]);
-    for (let current = parentId; current; current = byId.get(current)?.parentId) {
+    for (let current = parentId; current; current = shownParent(byId.get(current)?.parentId)) {
       if (seen.has(current)) return true;
       seen.add(current);
     }
@@ -123,9 +178,9 @@ async function readWindowTree(windowId, appearance, persist) {
   tabs.forEach((tab, i) => {
     if (!stored[i]) nodes[i].parentId = byNativeId.get(tab.openerTabId)?.id ?? null;
   });
-  // A parent missing from the window shows as a root but stays stored: a closed parent comes back
-  // with the same ID when Firefox reopens it or Undo close branch restores it, and its children rejoin it.
-  const parents = nodes.map(node => (byId.has(node.parentId) ? node.parentId : null));
+  // A parent missing from the window stays stored: a closed parent comes back with the same ID when Firefox
+  // reopens it or Undo close branch restores it, and its children rejoin it.
+  const parents = nodes.map(node => shownParent(node.parentId));
   for (let i = 0; i < tabs.length; i++) {
     const tab = tabs[i];
     const node = nodes[i];
@@ -473,6 +528,8 @@ async function closeTabs(params) {
   const canUndo = descendants.size > 0;
   const contextId = canUndo && (await browser.sessions.getWindowValue(liveId, WINDOW_KEY));
   const earlier = canUndo ? new Set((await closedTabSessions(liveId)).map(tab => tab.sessionId)) : null;
+  const earlierWindows = canUndo ? new Set(await closedWindowSessions()) : null;
+  for (const tab of targets) rememberClosedParent(tab.id, (await withStoredParent(tab, liveId)).parentId);
 
   await browser.tabs.remove(targets.map(tab => tab.tabId));
   const live = await browser.windows.get(liveId).catch(() => null);
@@ -480,12 +537,7 @@ async function closeTabs(params) {
   const closed = new Set(targets.filter(tab => !remaining.has(tab.tabId)).map(tab => tab.id));
   if (canUndo) {
     const tabs = branchTabs.filter(tab => closed.has(tab.id));
-    if (tabs.length) await saveBranchUndo(liveId, contextId, tree, tabs, closed, earlier);
-  }
-  const parents = new Map(tree.map(tab => [tab.id, tab.parentId]));
-  for (const tab of pruneTree(tree, id => !closed.has(id))) {
-    if (!remaining.has(tab.tabId) || !closed.has(parents.get(tab.id))) continue;
-    await writeTabNode(tab.tabId, tab);
+    if (tabs.length) await saveBranchUndo(liveId, contextId, tree, tabs, closed, earlier, live ? null : earlierWindows);
   }
   if (context && !remaining.size) {
     await save(await contexts(), {...context, tabs: [], savedAt: new Date().toISOString()});
@@ -1036,8 +1088,10 @@ browser.commands.onCommand.addListener((command, tab) => {
 
 browser.windows.onRemoved.addListener(forgetWindowTabNodes);
 browser.windows.onRemoved.addListener(windowId => stillOpenNotices.delete(windowId));
-browser.tabs.onRemoved.addListener(tabId => {
+browser.tabs.onRemoved.addListener((tabId, {isWindowClosing}) => {
   removedTabIds.add(tabId);
+  const node = cachedTabNode(tabId);
+  if (node?.id && !isWindowClosing) rememberClosedParent(node.id, node.parentId);
   forgetTabNode(tabId);
 });
 browser.tabs.onAttached.addListener(forgetTabNode);

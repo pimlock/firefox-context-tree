@@ -294,6 +294,22 @@ test("undo after closing a whole named window restores it without duplicating sa
   ]);
 });
 
+test("after undo close branch that closed the whole window, Firefox can't reopen that window a second time (#125)", async () => {
+  const tabs = [tab("r", null, {active: true}), tab("c", "r")];
+  const h = setup({contexts: {work: {id: "work", name: "Work", tabs}}, live: ["work"]});
+  h.firefox.openWindow([{url: "https://example.com/elsewhere"}]);
+  const other = h.firefox.openWindow([{url: "https://example.com/other"}]);
+  await h.firefox.browser.tabs.remove(other.tabIds[0]);
+  const windowId = windowOf(h, "work");
+  await h.request("tab.close", {windowId, tabIds: ["r"], includeDescendants: true});
+  const closedWindows = () =>
+    h.firefox.recentlyClosed.filter(entry => entry.window).map(entry => entry.window.sessionId);
+  assert.deepEqual(closedWindows(), [`closed-window-${windowId}`, `closed-window-${other.windowId}`]);
+  const reply = await h.request("branch.undo");
+  assert.equal(reply.ok, true, reply.error);
+  assert.deepEqual(closedWindows(), [`closed-window-${other.windowId}`], "only the other closed window is left");
+});
+
 test("undo restores a page Firefox cannot reopen in a branch as a placeholder", async () => {
   const h = setup();
   const {windowId} = h.firefox.openWindow([

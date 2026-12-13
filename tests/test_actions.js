@@ -1241,7 +1241,7 @@ test("an unrelated local file tab no longer blocks a move, and unpaired clients 
   );
 });
 
-test("closing a live parent attaches its children to the nearest surviving ancestor", async () => {
+test("closing a live parent shows its children under the nearest surviving ancestor and keeps their parent", async () => {
   const h = harness({
     live: ["source"],
     sourceTabs: [
@@ -1255,12 +1255,18 @@ test("closing a live parent attaches its children to the nearest surviving ances
   h.sandbox.params = {windowId: source.id, tabIds: ["parent"]};
   const result = await vm.runInContext('dispatch({v: 1, method: "tab.close", params})', h.sandbox);
   assert.equal(result.closed, 1);
-  const nodes = [...h.tabs.values()].sort((a, b) => a.index - b.index).map(t => [t.metadata.id, t.metadata.parentId]);
-  assert.deepEqual(nodes, [
-    ["root", null],
-    ["child", "root"],
-    ["leaf", "child"],
-  ]);
+  h.sandbox.params = {windowId: source.id};
+  const rows = await vm.runInContext('dispatch({v: 1, method: "tree.get", params})', h.sandbox);
+  assert.deepEqual(
+    rows.map(row => [row.id, row.parentId]),
+    [
+      ["root", null],
+      ["child", "root"],
+      ["leaf", "child"],
+    ],
+  );
+  const child = [...h.tabs.values()].find(t => t.metadata.id === "child");
+  assert.equal(child.metadata.parentId, "parent", "the child rejoins its parent if Firefox reopens it");
 });
 
 test("a closed live branch can be undone into its original position and parents", async () => {

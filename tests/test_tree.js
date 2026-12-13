@@ -416,6 +416,129 @@ test("closing a parent promotes its children to the nearest surviving ancestor",
   assert.equal(h.firefox.storage["branchUndo.v1"], undefined, "closing a single tab offers no branch undo");
 });
 
+// root
+// └─ mid
+//    ├─ leaf
+//    └─ leaf2
+function midWindow(h) {
+  return h.firefox.openWindow([
+    {...page("root"), active: true, metadata: node("root")},
+    {...page("mid"), metadata: node("mid", "root")},
+    {...page("leaf"), metadata: node("leaf", "mid")},
+    {...page("leaf2"), metadata: node("leaf2", "mid")},
+  ]);
+}
+const midLinks = [
+  ["root", null],
+  ["mid", "root"],
+  ["leaf", "mid"],
+  ["leaf2", "mid"],
+];
+const reopenLatest = async (h, windowId) => {
+  const reply = await h.request("tab.closed.restore", {windowId, latest: true});
+  assert.equal(reply.ok, true, reply.error);
+  await h.idle();
+};
+
+test("closing a parent from Firefox's tab strip attaches its children to the grandparent until it reopens (#103)", async () => {
+  const h = setup();
+  const {windowId, tabIds} = midWindow(h);
+  await tree(h, windowId);
+  await h.firefox.browser.tabs.remove(tabIds[1]);
+  await h.idle();
+  assert.deepEqual(links(await tree(h, windowId)), [
+    ["root", null],
+    ["leaf", "root"],
+    ["leaf2", "root"],
+  ]);
+  await reopenLatest(h, windowId);
+  assert.deepEqual(links(await tree(h, windowId)), midLinks);
+});
+
+test("a parent closed with Close tab gets its children back when it reopens (#103)", async () => {
+  const h = setup();
+  const {windowId} = midWindow(h);
+  assert.deepEqual((await h.request("tab.close", {windowId, tabIds: ["mid"]})).result, {closed: 1});
+  await reopenLatest(h, windowId);
+  assert.deepEqual(links(await tree(h, windowId)), midLinks);
+});
+
+test("children of parents closed one after another move up to the nearest open ancestor (#103)", async () => {
+  const h = setup();
+  const {windowId, tabIds} = h.firefox.openWindow([
+    {...page("p"), active: true, metadata: node("p")},
+    {...page("c"), metadata: node("c", "p")},
+    {...page("g"), metadata: node("g", "c")},
+    {...page("h"), metadata: node("h", "g")},
+  ]);
+  await tree(h, windowId);
+  await h.firefox.browser.tabs.remove(tabIds[1]);
+  await h.firefox.browser.tabs.remove(tabIds[2]);
+  await h.idle();
+  assert.deepEqual(links(await tree(h, windowId)), [
+    ["p", null],
+    ["h", "p"],
+  ]);
+  await reopenLatest(h, windowId);
+  assert.deepEqual(Object.fromEntries(links(await tree(h, windowId))), {p: null, g: "p", h: "g"});
+  await reopenLatest(h, windowId);
+  assert.deepEqual(Object.fromEntries(links(await tree(h, windowId))), {p: null, c: "p", g: "c", h: "g"});
+});
+
+test("children stay under the grandparent and rejoin their reopened parent after the background restarts (#103)", async () => {
+  const h = setup();
+  const {windowId, tabIds} = midWindow(h);
+  await tree(h, windowId);
+  await h.firefox.browser.tabs.remove(tabIds[1]);
+  await h.idle();
+  const restarted = loadBackground(h.firefox);
+  await restarted.idle();
+  assert.deepEqual(links(await tree(restarted, windowId)), [
+    ["root", null],
+    ["leaf", "root"],
+    ["leaf2", "root"],
+  ]);
+  await reopenLatest(restarted, windowId);
+  assert.deepEqual(links(await tree(restarted, windowId)), midLinks);
+});
+
+test("the closed parents Context Tree remembers are capped, except those an open tab still leads to (#103)", async () => {
+  const h = setup();
+  const {windowId, tabIds} = midWindow(h);
+  const others = h.firefox.openWindow(
+    Array.from({length: 205}, (_, i) => ({...page(`o${i}`), metadata: node(`o${i}`)})),
+  );
+  await tree(h, windowId);
+  await tree(h, others.windowId);
+  await h.firefox.browser.tabs.remove(tabIds[1]);
+  for (const tabId of others.tabIds.slice(0, -1)) await h.firefox.browser.tabs.remove(tabId);
+  await h.idle();
+  const remembered = new Map(h.firefox.storage["closedTabParents.v1"]);
+  assert.equal(remembered.size, 201);
+  assert.equal(remembered.get("mid"), "root");
+  assert.equal(remembered.has("o0"), false);
+  assert.deepEqual(links(await tree(h, windowId)), [
+    ["root", null],
+    ["leaf", "root"],
+    ["leaf2", "root"],
+  ]);
+});
+
+test("a child moved while its parent is closed stays where it was moved when the parent reopens (#103)", async () => {
+  const h = setup();
+  const {windowId} = midWindow(h);
+  await h.request("tab.close", {windowId, tabIds: ["mid"]});
+  assert.equal((await h.request("tab.reparent", {windowId, tabId: "leaf", parentId: null})).ok, true);
+  assert.equal((await h.request("tab.reparent", {windowId, tabId: "leaf2", parentId: "root"})).ok, true);
+  await reopenLatest(h, windowId);
+  assert.deepEqual(Object.fromEntries(links(await tree(h, windowId))), {
+    root: null,
+    mid: "root",
+    leaf: null,
+    leaf2: "root",
+  });
+});
+
 test("reopening a closed branch tab by tab puts every tab back in the branch", async () => {
   const h = setup();
   const {windowId} = branchWindow(h);

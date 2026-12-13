@@ -94,6 +94,12 @@ async function writeTabNode(tabId, fields) {
   browser.runtime.sendMessage({tabNodeChanged: tabId}).catch(() => {});
 }
 
+// The cached metadata of a tab, without asking Firefox: a tab that is closing can no longer be read.
+function cachedTabNode(tabId) {
+  const entry = tabNodeCache.get(tabId);
+  return entry && Object.hasOwn(entry, "value") ? {...entry.value} : undefined;
+}
+
 function forgetTabNode(tabId) {
   tabNodeCache.delete(tabId);
   assignedTabIds.delete(tabId);

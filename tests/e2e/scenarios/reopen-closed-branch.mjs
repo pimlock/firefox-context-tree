@@ -94,10 +94,15 @@ export default async function reopenClosedBranch(ctx) {
       ),
     );
   };
-  // Firefox decides the order in which closed tabs come back; children usually come first. Each reopened
-  // tab sits under its parent when the parent is back, and is a root until then.
+  // Firefox decides the order in which closed tabs come back; children usually come first, but tabs closed in the
+  // same millisecond can come back in either order. Each reopened tab sits under its parent when the parent is back,
+  // and under its nearest ancestor that is back until then (#103).
   const levels = present => {
-    const level = title => (present.includes(parents[title]) ? level(parents[title]) + 1 : 1);
+    const level = title => {
+      let parent = parents[title];
+      while (parent && !present.includes(parent)) parent = parents[parent];
+      return parent ? level(parent) + 1 : 1;
+    };
     return present.map(title => `${title}/${level(title)}`).sort();
   };
   const fromMenu = async () => {

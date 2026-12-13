@@ -96,6 +96,9 @@ function createFirefox({contexts = {}, live = [], storage: seed = {}, clock = cr
   const recentlyClosed = [];
   // sessionId -> the closed tab's session value, which Firefox gives back when it reopens the tab.
   const closedValues = new Map();
+  // sessionId of a closed window -> its context and its tabs with their session values, which Firefox's Reopen
+  // Closed Window gives back.
+  const closedWindows = new Map();
   const identities = [];
   const fault = {setTabValue: null, setWindowValue: null, tabsMove: null, storageSet: null};
   let sequence = 0;
@@ -217,6 +220,26 @@ function createFirefox({contexts = {}, live = [], storage: seed = {}, clock = cr
       },
       ...events.sessions,
       restore: async sessionId => {
+        if (closedWindows.has(sessionId)) {
+          const index = recentlyClosed.findIndex(entry => entry.window?.sessionId === sessionId);
+          if (index < 0) throw new Error("Session not found");
+          recentlyClosed.splice(index, 1);
+          // Like Firefox, the closed list changes, and its listeners can run, before the window and its tabs are back.
+          events.sessions.onChanged.fire();
+          await new Promise(resolve => setTimeout(resolve));
+          const {contextId, tabs: closedTabs} = closedWindows.get(sessionId);
+          closedWindows.delete(sessionId);
+          const win = {id: ++sequence, incognito: false, type: "normal", focused: true, contextId, values: {}};
+          for (const other of windows.values()) other.focused = false;
+          windows.set(win.id, win);
+          const restoredTabs = closedTabs.map(({metadata, ...spec}) => {
+            const restored = insert(win.id, spec);
+            if (metadata) tabs.get(restored.id).metadata = clone(metadata);
+            return restored;
+          });
+          for (const restored of restoredTabs) events.tabs.onCreated.fire(clone(tabs.get(restored.id)));
+          return {window: clone({...win, values: undefined, tabs: windowTabs(win.id)})};
+        }
         const index = recentlyClosed.findIndex(entry => entry.tab?.sessionId === sessionId);
         if (index < 0) throw new Error("Session not found");
         const [{tab: closed}] = recentlyClosed.splice(index, 1);
@@ -293,10 +316,14 @@ function createFirefox({contexts = {}, live = [], storage: seed = {}, clock = cr
             .filter(win => win !== undefined && windowTabs(win).every(item => removing.has(item.id))),
         );
         for (const win of closingWindows) {
+          const sessionId = `closed-window-${win}`;
           const closedTabs = windowTabs(win).map(({url, title, index}) => ({url, title, index}));
-          recentlyClosed.unshift({
-            lastModified: clock.now(),
-            window: {sessionId: `closed-window-${win}`, tabs: closedTabs},
+          recentlyClosed.unshift({lastModified: clock.now(), window: {sessionId, tabs: closedTabs}});
+          closedWindows.set(sessionId, {
+            contextId: windows.get(win).contextId,
+            tabs: windowTabs(win).map(({url, title, pinned, active, metadata}) =>
+              clone({url, title, pinned, active, metadata}),
+            ),
           });
         }
         for (const id of removing) {

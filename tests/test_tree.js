@@ -539,6 +539,107 @@ test("a child moved while its parent is closed stays where it was moved when the
   });
 });
 
+test("children reordered while their parent is closed go back under it in the new order (#135)", async () => {
+  const h = setup();
+  const {windowId, tabIds} = midWindow(h);
+  await tree(h, windowId);
+  await h.firefox.browser.tabs.remove(tabIds[1]);
+  await h.idle();
+  const place = async params => {
+    const reply = await h.request("tab.place", {windowId, ...params});
+    assert.equal(reply.ok, true, reply.error);
+  };
+  await place({tabId: "leaf2", targetId: "leaf", position: "before"});
+  assert.deepEqual(links(await tree(h, windowId)), [
+    ["root", null],
+    ["leaf2", "root"],
+    ["leaf", "root"],
+  ]);
+  await reopenLatest(h, windowId);
+  assert.deepEqual(links(await tree(h, windowId)), [
+    ["root", null],
+    ["mid", "root"],
+    ["leaf2", "mid"],
+    ["leaf", "mid"],
+  ]);
+});
+
+test("a child placed next to a tab of another parent while its parent is closed stays there when the parent reopens (#135)", async () => {
+  const h = setup();
+  const {windowId, tabIds} = h.firefox.openWindow([
+    {...page("root"), active: true, metadata: node("root")},
+    {...page("mid"), metadata: node("mid", "root")},
+    {...page("leaf"), metadata: node("leaf", "mid")},
+    {...page("leaf2"), metadata: node("leaf2", "mid")},
+    {...page("leaf3"), metadata: node("leaf3", "mid")},
+    {...page("other"), metadata: node("other", "root")},
+  ]);
+  await tree(h, windowId);
+  await h.firefox.browser.tabs.remove(tabIds[1]);
+  await h.idle();
+  const place = async params => {
+    const reply = await h.request("tab.place", {windowId, ...params});
+    assert.equal(reply.ok, true, reply.error);
+  };
+  await place({tabId: "leaf2", targetId: "other", position: "after"});
+  await place({tabId: "leaf3", targetId: "root", position: "after"});
+  await place({tabId: "leaf", targetId: "other", position: "inside"});
+  await reopenLatest(h, windowId);
+  assert.deepEqual(Object.fromEntries(links(await tree(h, windowId))), {
+    root: null,
+    mid: "root",
+    other: "root",
+    leaf: "other",
+    leaf2: "root",
+    leaf3: null,
+  });
+});
+
+test("a reopened parent takes its children along in Firefox's tab strip, past a tab opened while it was closed (#136)", async () => {
+  const h = setup();
+  const {windowId, tabIds} = midWindow(h);
+  await tree(h, windowId);
+  await h.firefox.browser.tabs.remove(tabIds[1]);
+  await h.idle();
+  const opened = await h.request("tab.open", {windowId, url: "https://example.com/below", afterId: "leaf"});
+  assert.equal(opened.ok, true, opened.error);
+  const below = opened.result.id;
+  assert.deepEqual(links(await tree(h, windowId)), [
+    ["root", null],
+    ["leaf", "root"],
+    [below, "root"],
+    ["leaf2", "root"],
+  ]);
+  await reopenLatest(h, windowId);
+  assert.deepEqual(links(await tree(h, windowId)), [...midLinks, [below, "root"]]);
+});
+
+test("a reopened parent and its children go to the parent's place in the tree after another branch moved above it (#136)", async () => {
+  const h = setup();
+  const {windowId, tabIds} = h.firefox.openWindow([
+    {...page("root"), active: true, metadata: node("root")},
+    {...page("mid"), metadata: node("mid", "root")},
+    {...page("leaf"), metadata: node("leaf", "mid")},
+    {...page("leaf2"), metadata: node("leaf2", "mid")},
+    {...page("b"), metadata: node("b")},
+    {...page("b1"), metadata: node("b1", "b")},
+  ]);
+  await tree(h, windowId);
+  await h.firefox.browser.tabs.remove(tabIds[1]);
+  await h.idle();
+  const placed = await h.request("tab.place", {windowId, tabId: "b", targetId: "root", position: "before"});
+  assert.equal(placed.ok, true, placed.error);
+  await reopenLatest(h, windowId);
+  assert.deepEqual(links(await tree(h, windowId)), [
+    ["b", null],
+    ["b1", "b"],
+    ["root", null],
+    ["mid", "root"],
+    ["leaf", "mid"],
+    ["leaf2", "mid"],
+  ]);
+});
+
 test("reopening a closed branch tab by tab puts every tab back in the branch", async () => {
   const h = setup();
   const {windowId} = branchWindow(h);

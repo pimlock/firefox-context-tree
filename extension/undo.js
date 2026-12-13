@@ -16,6 +16,12 @@ async function closedWindowSessions() {
   );
 }
 
+// Stable IDs of the tabs open in Firefox's windows.
+async function openTabNodeIds() {
+  const tabs = (await browser.tabs.query({})).filter(tab => !tab.incognito && !removedTabIds.has(tab.id));
+  return new Set((await readTabNodes(tabs)).flatMap(node => (node?.id ? [node.id] : [])));
+}
+
 // Firefox's entries for the closed tabs of the branch: the ones the close added, matched by address, so that a tab
 // closed along with the branch but not part of it stays in the list after an undo.
 async function branchSessions(windowId, tabs, earlier) {
@@ -102,13 +108,20 @@ function restoredTree(undo, current) {
 }
 
 async function undoClosedBranch() {
-  const undo = (await browser.storage.local.get(BRANCH_UNDO_KEY))[BRANCH_UNDO_KEY];
-  invariant(undo, "noClosedBranch");
+  const stored = (await browser.storage.local.get(BRANCH_UNDO_KEY))[BRANCH_UNDO_KEY];
+  invariant(stored, "noClosedBranch");
+  // Tabs that are open again, for example after Firefox's Reopen Closed Window, are not restored a second time.
+  const open = await openTabNodeIds();
+  if (stored.tabs.every(node => open.has(node.id))) {
+    await browser.storage.local.remove(BRANCH_UNDO_KEY);
+    throw contextTreeError("noClosedBranch");
+  }
+  const undo = {...stored, tabs: stored.tabs.filter(node => !open.has(node.id))};
   const windows = await openWindows();
   const live = windows.find(win => (undo.contextId ? win.contextId === undo.contextId : win.id === undo.windowId));
   const items = await contexts();
   const context = undo.contextId ? contextById(items, undo.contextId) : null;
-  const restoredEntireWindow = undo.tabs.length === undo.order.length && context?.savedAt === undo.savedAt;
+  const restoredEntireWindow = stored.tabs.length === undo.order.length && context?.savedAt === undo.savedAt;
   const current = live ? await windowTree(live.id) : restoredEntireWindow ? [] : (context?.tabs ?? []);
   const merged = restoredTree(undo, current);
   const originals = new Map(current.map(tab => [tab.id, tab]));
@@ -163,8 +176,13 @@ async function placeReopenedTabs() {
   const live = (await openWindows()).find(win =>
     undo.contextId ? win.contextId === undo.contextId : win.id === undo.windowId,
   );
-  if (!live) return;
   const closed = new Set(undo.tabs.map(node => node.id));
+  if (!live) {
+    // The branch's tabs are back in another window, for example the one Firefox's Reopen Closed Window opened.
+    const open = await openTabNodeIds();
+    if ([...closed].every(id => open.has(id))) await browser.storage.local.remove(BRANCH_UNDO_KEY);
+    return;
+  }
   const placed = new Set(undo.placed);
   const present = new Set((await windowTree(live.id)).map(node => node.id));
   const back = undo.order.flatMap((node, index) =>

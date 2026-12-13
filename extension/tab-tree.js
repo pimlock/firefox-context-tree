@@ -54,6 +54,13 @@ function validateParent(byId, tabId, parentId) {
   }
 }
 
+// The tree in the order the sidebar shows it: each tab followed by its children, in the tree's (native) order.
+function treeOrder(tree) {
+  const children = Map.groupBy(tree, tab => tab.parentId ?? null);
+  const walk = parentId => (children.get(parentId) ?? []).flatMap(tab => [tab, ...walk(tab.id)]);
+  return walk(null);
+}
+
 // Index just past the tab and every tab of its branch, in the tree's (native) order.
 function branchEnd(tree, id) {
   const below = descendantIds(tree, [id]);

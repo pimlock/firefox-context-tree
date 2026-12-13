@@ -1,7 +1,9 @@
 // Closing a parent, from Firefox (Ctrl+W, the tab's close button) or with Context Tree's Close tab, moves its
 // children up to the grandparent, and reopening the parent brings them back under it (#103). Undo close branch
 // after a branch closed its whole window leaves nothing for Firefox's Reopen Closed Window to open a second
-// time (#125).
+// time (#125). Reordering the children while their parent is closed keeps them its children (#135), Firefox's tab
+// bar follows the tree when the parent reopens next to a tab opened while it was closed (#136), and once Firefox's
+// Reopen Closed Window brings back a closed branch, Undo close branch has nothing left to do (#134).
 export default async function closeParentAndWindowBranch(ctx) {
   const {assert} = ctx;
   const failures = [];
@@ -28,15 +30,17 @@ export default async function closeParentAndWindowBranch(ctx) {
 
   // Root
   // └─ Mid
-  //    └─ Leaf
+  //    ├─ Leaf
+  //    └─ Leaf2
   // Neighbour
-  const titles = ["Root", "Mid", "Leaf", "Neighbour"];
+  const titles = ["Root", "Mid", "Leaf", "Leaf2", "Neighbour"];
   const opened = {};
   for (const title of titles) {
     opened[title] = await ctx.call(sidebar, "tab.open", {windowId, url: ctx.pageUrl(title), active: false});
   }
   await ctx.call(sidebar, "tab.reparent", {windowId, tabId: opened.Mid.id, parentId: opened.Root.id});
   await ctx.call(sidebar, "tab.reparent", {windowId, tabId: opened.Leaf.id, parentId: opened.Mid.id});
+  await ctx.call(sidebar, "tab.reparent", {windowId, tabId: opened.Leaf2.id, parentId: opened.Mid.id});
   await until("pages loaded", async () => {
     const tabs = await native(windowId);
     return titles.every(title => tabs.some(tab => tab.title === title && tab.status === "complete"));
@@ -59,8 +63,22 @@ export default async function closeParentAndWindowBranch(ctx) {
       throw new Error(`${error.message}; shows ${last}`);
     });
   };
-  const full = ["Root/1", "Mid/2", "Leaf/3", "Neighbour/1"];
-  const promoted = ["Root/1", "Leaf/2", "Neighbour/1"];
+  // Firefox's tab bar lists the scenario's tabs in the order the sidebar shows them.
+  const strip = async () => {
+    const byTab = new Map((await tree()).map(node => [node.tabId, node.id]));
+    return (await native(windowId)).map(tab => names.get(byTab.get(tab.id))).filter(Boolean);
+  };
+  const stripFollowsTree = async () => {
+    let last;
+    await until("the tab bar follows the tree", async () => {
+      last = {strip: await strip(), rows: (await rows()).map(row => row.split("/")[0])};
+      return JSON.stringify(last.strip) === JSON.stringify(last.rows);
+    }).catch(error => {
+      throw new Error(`${error.message}; tab bar ${last.strip}, sidebar ${last.rows}`);
+    });
+  };
+  const full = ["Root/1", "Mid/2", "Leaf/3", "Leaf2/3", "Neighbour/1"];
+  const promoted = ["Root/1", "Leaf/2", "Leaf2/2", "Neighbour/1"];
   await showsRows(full);
   await ctx.shot(sidebar, "tree");
 
@@ -111,6 +129,7 @@ export default async function closeParentAndWindowBranch(ctx) {
       if ((await rows()).length !== promoted.length) throw new Error("Mid did not close");
       await reopen();
       await showsRows(full);
+      await stripFollowsTree();
       await ctx.refocus(sidebar);
       await ctx.shot(sidebar, `${label}-reopened`);
     });
@@ -146,6 +165,96 @@ export default async function closeParentAndWindowBranch(ctx) {
     reopenFromMenu,
   );
 
+  const closeMidInFirefox = async () =>
+    inFirefox(`
+      win.gBrowser.selectedTab = tabTracker.getTab(${await nativeId("Mid")});
+      win.document.getElementById("cmd_close").doCommand();
+    `);
+  const placeWithKeys = async (title, key) => {
+    await ctx.refocus(sidebar);
+    await rightClick(title);
+    await sidebar.keyboard.press("Escape");
+    assert.match(await ctx.focused(sidebar), new RegExp(`^li\\[role=treeitem\\] "${title}`));
+    await sidebar.keyboard.down("Alt");
+    await sidebar.keyboard.down("Shift");
+    await sidebar.keyboard.press(key);
+    await sidebar.keyboard.up("Shift");
+    await sidebar.keyboard.up("Alt");
+  };
+
+  // #135: while Mid is closed, Alt+Shift+Up moves Leaf2 above Leaf; both go back under Mid in the new order.
+  await soft("reorder: both children go back under the reopened parent in the new order", async () => {
+    await closeMidInFirefox();
+    await showsRows(promoted);
+    await placeWithKeys("Leaf2", "ArrowUp");
+    await showsRows(["Root/1", "Leaf2/2", "Leaf/2", "Neighbour/1"]);
+    await stripFollowsTree();
+    await ctx.shot(sidebar, "reorder-closed");
+    await ctx.refocus(sidebar);
+    await reopenInFirefox();
+    await showsRows(["Root/1", "Mid/2", "Leaf2/3", "Leaf/3", "Neighbour/1"]);
+    await stripFollowsTree();
+    await ctx.refocus(sidebar);
+    await ctx.shot(sidebar, "reorder-reopened");
+  });
+  await ctx.call(sidebar, "tab.place", {windowId, tabId: opened.Leaf2.id, targetId: opened.Leaf.id, position: "after"});
+  await showsRows(full);
+
+  // #136: while Mid is closed, New tab below on Leaf opens Below between Leaf and Leaf2; once Mid reopens, Below
+  // comes after Mid's branch in Firefox's tab bar too.
+  await soft("new tab below: the tab bar follows the tree when the parent reopens", async () => {
+    await closeMidInFirefox();
+    await showsRows(promoted);
+    const before = new Set((await tree()).map(node => node.id));
+    await ctx.refocus(sidebar);
+    await rightClick("Leaf");
+    await choose("New tab below");
+    let below;
+    await until("a new tab", async () => {
+      below = (await tree()).find(node => !before.has(node.id));
+      return below;
+    });
+    names.set(below.id, "Below");
+    await showsRows(["Root/1", "Leaf/2", "Below/2", "Leaf2/2", "Neighbour/1"]);
+    await stripFollowsTree();
+    await ctx.refocus(sidebar);
+    await reopenInFirefox();
+    await showsRows(["Root/1", "Mid/2", "Leaf/3", "Leaf2/3", "Below/2", "Neighbour/1"]);
+    await stripFollowsTree();
+    await ctx.refocus(sidebar);
+    await ctx.shot(sidebar, "new-tab-below-reopened");
+    await ctx.call(sidebar, "tab.close", {windowId, tabIds: [below.id]});
+    await showsRows(full);
+  });
+
+  // #136: while Mid is closed, B's branch moves above Root (Alt+Shift+Up twice); when Mid reopens, it and its
+  // children go back after Root in Firefox's tab bar too, not where Firefox reopened Mid inside B's branch.
+  for (const [title, parent] of [
+    ["B", null],
+    ["B1", "B"],
+  ]) {
+    opened[title] = await ctx.call(sidebar, "tab.open", {windowId, url: ctx.pageUrl(title), active: false});
+    names.set(opened[title].id, title);
+    if (parent)
+      await ctx.call(sidebar, "tab.reparent", {windowId, tabId: opened[title].id, parentId: opened[parent].id});
+  }
+  await showsRows([...full, "B/1", "B1/2"]);
+  await soft("moved branch: the reopened parent's group follows the tree in the tab bar", async () => {
+    await closeMidInFirefox();
+    await showsRows([...promoted, "B/1", "B1/2"]);
+    await placeWithKeys("B", "ArrowUp");
+    await showsRows(["Root/1", "Leaf/2", "Leaf2/2", "B/1", "B1/2", "Neighbour/1"]);
+    await placeWithKeys("B", "ArrowUp");
+    await showsRows(["B/1", "B1/2", "Root/1", "Leaf/2", "Leaf2/2", "Neighbour/1"]);
+    await stripFollowsTree();
+    await ctx.refocus(sidebar);
+    await reopenInFirefox();
+    await showsRows(["B/1", "B1/2", "Root/1", "Mid/2", "Leaf/3", "Leaf2/3", "Neighbour/1"]);
+    await stripFollowsTree();
+    await ctx.refocus(sidebar);
+    await ctx.shot(sidebar, "moved-branch-reopened");
+  });
+
   // A named window whose tabs are all one branch: Alpha root > Alpha child.
   const alphaPages = ["Alpha root", "Alpha child"];
   const alphaWindow = await sidebar.evaluate(
@@ -165,7 +274,7 @@ export default async function closeParentAndWindowBranch(ctx) {
     sidebar.evaluate(async () =>
       Promise.all(
         (await browser.windows.getAll({populate: true})).map(async win => ({
-          context: (await browser.sessions.getWindowValue(win.id, "context")) ?? null,
+          context: (await browser.sessions.getWindowValue(win.id, "context").catch(() => null)) ?? null,
           titles: win.tabs.map(tab => tab.title),
         })),
       ),
@@ -225,6 +334,71 @@ export default async function closeParentAndWindowBranch(ctx) {
   await soft("one window is bound to the context", async () => {
     assert.equal((await alphaWindows()).length, 1);
   });
+
+  // #134: Close branch on a window whose tabs are all one branch, then Firefox's Reopen Closed Window brings the
+  // tabs back. Undo close branch has nothing left to do: the palette no longer lists it, and it opens no copy.
+  const reopenedWindowCase = async (label, named) => {
+    const pages = [`${label} root`, `${label} child`];
+    const openPages = async () =>
+      (await windows())
+        .flatMap(win => win.titles)
+        .filter(title => pages.includes(title))
+        .sort();
+    const created = await sidebar.evaluate(
+      async urls => (await browser.windows.create({url: urls, focused: false})).id,
+      pages.map(title => ctx.pageUrl(title)),
+    );
+    await until(`${label} pages loaded`, async () => {
+      const tabs = await native(created);
+      return pages.every(title => tabs.some(tab => tab.title === title && tab.status === "complete"));
+    });
+    const nodes = await ctx.call(sidebar, "tree.get", {windowId: created});
+    await ctx.call(sidebar, "tab.reparent", {windowId: created, tabId: nodes[1].id, parentId: nodes[0].id});
+    if (named) await ctx.call(sidebar, "context.bind", {windowId: created, name: label});
+
+    const palette = await openPalette("");
+    await palette.keyboard.type(`#${label} root`);
+    await palette.waitForFunction(() => document.querySelectorAll("#results [role=option]").length === 1);
+    await palette.keyboard.press("ArrowRight");
+    await palette.keyboard.type("Close branch");
+    await ctx.settle(200);
+    assert.equal((await ctx.text(palette, "#results [aria-selected=true] .label")).trim(), "Close branch");
+    await palette.keyboard.press("Enter");
+    await until(`the ${label} window closed`, async () => (await openPages()).length === 0);
+    await palette.close();
+
+    await ctx.refocus(sidebar);
+    await inFirefox(`win.document.getElementById("History:UndoCloseWindow").doCommand();`);
+    await until(`Firefox reopened the ${label} window`, async () => (await openPages()).length === pages.length);
+
+    const commands = await openPalette("#commands");
+    await commands.type("#search", "Undo");
+    await ctx.settle(300);
+    const listed = (await commands.$$eval("#results [role=option] .label", labels => labels.map(l => l.textContent)))
+      .map(text => text.trim())
+      .includes("Undo close branch");
+    await ctx.shot(commands, `${label.toLowerCase()}-reopened-window-commands`);
+    await soft(`${label}: Undo close branch is no longer listed once Firefox reopened the window`, async () => {
+      assert.equal(listed, false);
+    });
+    if (listed) {
+      await commands.type("#search", " close branch");
+      await commands.keyboard.press("Enter");
+    } else {
+      const reply = await sidebar.evaluate(() => browser.runtime.sendMessage({v: 1, method: "branch.undo"}));
+      ctx.log(`${label}: branch.undo after Reopen Closed Window`, reply);
+      await soft(`${label}: Undo close branch says there is no closed branch`, async () => {
+        assert.equal(reply.code, "noClosedBranch");
+      });
+    }
+    await ctx.settle(2000);
+    await commands.close().catch(() => {});
+    await soft(`${label}: Undo close branch opens no second copy of the branch`, async () => {
+      assert.deepEqual(await openPages(), [...pages].sort());
+    });
+  };
+  await reopenedWindowCase("Bravo", false);
+  await reopenedWindowCase("Charlie", true);
 
   const contextsList = await openPalette("#contexts");
   await ctx.shot(contextsList, "contexts-after-reopen-closed-window");

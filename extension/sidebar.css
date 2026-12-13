@@ -482,8 +482,8 @@ ul { margin: 0; padding: 0; list-style: none; }
 #move-empty { margin: 6px 0 0; padding: 6px; color: var(--muted); }
 .move-option { display: flex; align-items: center; gap: 5px; margin: 9px 0; }
 .move-option input { flex: none; width: auto; }
-.move-option kbd {
-  margin-inline-start: auto;
+.move-option kbd { margin-inline-start: auto; }
+.move-option kbd, #save-note kbd {
   padding: 0 5px;
   border: 1px solid var(--line);
   border-bottom-width: 2px;

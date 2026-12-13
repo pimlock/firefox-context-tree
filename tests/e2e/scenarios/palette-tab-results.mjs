@@ -1,13 +1,15 @@
 // Palette tab results name unnamed windows in the UI language (#127), show the sidebar's speaker with the same
 // accessible text (#100), and say how many tabs closed after Shift+Delete, Close branch, or Close tab, pointing to
-// Undo close branch after a branch (#126). Works with --locale pl. Screenshots are at the popup's size, dark and light.
+// Undo close branch after a branch (#126), say what was removed from a saved context (#138), and keep the hover × clear
+// of the age badge and speaker (#139). Works with --locale pl. Screenshots are at the popup's size, dark and light.
 
 export default async function paletteTabResults(ctx) {
   const {assert, log} = ctx;
   const sidebar = await ctx.openExtensionPage("sidebar.html", {width: 360, height: 640});
   const windowId = await sidebar.evaluate(async () => (await browser.windows.getCurrent()).id);
   const label = (key, ...subs) => sidebar.evaluate(`t(${JSON.stringify(key)}, ${JSON.stringify(subs)})`);
-  const plural = (key, count) => sidebar.evaluate(`tp(${JSON.stringify(key)}, ${count})`);
+  const plural = (key, count, subs = []) =>
+    sidebar.evaluate(`tp(${JSON.stringify(key)}, ${count}, ${JSON.stringify(subs)})`);
   const until = async (what, check) => {
     for (let attempt = 0; attempt < 150; attempt++) {
       if (await check()) return;
@@ -216,6 +218,114 @@ export default async function paletteTabResults(ctx) {
   assert.match(await ctx.focused(palette), /^input#search/);
   await ctx.colorScheme(palette, "light");
   await ctx.shot(palette, "closed-one-tab-light");
+  await palette.close();
+
+  // #139: the hover × keeps clear of the age badge and the speaker when the window name is one letter.
+  await ctx.call(sidebar, "context.bind", {windowId: otherWindow, name: "A"});
+  const loose = (await ctx.call(sidebar, "tree.get", {windowId: otherWindow})).find(tab => tab.title === "Loose page");
+  await ctx.call(sidebar, "tab.mute", {windowId: otherWindow, tabIds: [loose.id], muted: true});
+  const boxes = page =>
+    page.$eval("#results [role=option]", option => {
+      const rect = selector => {
+        const box = option.querySelector(selector)?.getBoundingClientRect();
+        return box && box.width ? {left: box.left, right: box.right} : null;
+      };
+      const meta = option.querySelector(".meta");
+      return {
+        meta: meta.textContent,
+        metaTruncated: meta.scrollWidth > meta.clientWidth,
+        row: option.getBoundingClientRect().right,
+        label: rect(".label"),
+        age: rect(".tab-age"),
+        speaker: rect(".audio-icon"),
+        close: rect(".close-row"),
+        metaBox: rect(".meta"),
+      };
+    });
+  const hoverClose = async (page, shotName) => {
+    const before = await boxes(page);
+    await page.hover("#results [role=option] .label");
+    await ctx.settle(100);
+    const during = await boxes(page);
+    log(`hover ${before.meta}`, {before, during});
+    if (shotName) await ctx.shot(page, shotName);
+    await page.mouse.move(0, 0);
+    assert.ok(during.close, "the × shows on hover");
+    assert.ok(during.age && during.speaker, "the row has an age badge and a speaker");
+    assert.ok(during.close.left >= during.age.right, "the × doesn't cover the age badge");
+    assert.ok(during.close.left >= during.speaker.right, "the × doesn't cover the speaker");
+    assert.ok(during.close.right <= during.row, "the × stays inside the row");
+    for (const part of ["label", "age", "speaker", "metaBox"])
+      assert.deepEqual(during[part], before[part], `${part} doesn't move when hover starts`);
+    return during;
+  };
+  palette = await openPalette();
+  await search(palette, "#loose page");
+  assert.equal((await row(palette, "Loose page")).meta, "A");
+  await ctx.shot(palette, "short-name-before-hover");
+  await hoverClose(palette, "hover-close-short-name-dark");
+  await ctx.colorScheme(palette, "light");
+  await hoverClose(palette, "hover-close-short-name-light");
+  await palette.close();
+
+  const longName = "A context name long enough to need truncating in the palette result row";
+  await ctx.call(sidebar, "context.bind", {windowId: otherWindow, name: longName});
+  palette = await openPalette();
+  await search(palette, "#loose page");
+  const long = await hoverClose(palette, "hover-close-long-name");
+  assert.ok(long.metaTruncated, "a long name is cut with an ellipsis");
+  assert.ok(long.label.right - long.label.left > 200, "the title keeps most of the row");
+  await palette.close();
+
+  // #138: removing a saved context's tab says what was removed.
+  await sidebar.evaluate(() => browser.storage.local.set({"searchIncludeSavedContexts.v1": true}));
+  const tripName = "Trip plans";
+  const savedTab = (id, title) => ({
+    id,
+    parentId: null,
+    title,
+    url: ctx.pageUrl(title),
+    active: id === "a",
+    pinned: false,
+    folded: false,
+    containerId: null,
+  });
+  await ctx.call(sidebar, "context.import", {
+    name: tripName,
+    containers: [],
+    tabs: [savedTab("a", "Ferry times"), savedTab("b", "Hotel list"), savedTab("c", "Museum hours")],
+  });
+  const savedTitles = async () =>
+    (await ctx.call(sidebar, "palette.tabs", {all: true, windowId}))
+      .filter(tab => tab.contextName === tripName)
+      .map(tab => tab.title)
+      .sort();
+  const removed = await plural("paletteRemovedSavedTabs", 1, [tripName]);
+  palette = await openPalette();
+  await search(palette, "#hotel list");
+  assert.equal((await row(palette, "Hotel list")).meta, tripName);
+  await palette.hover("#results [role=option] .label");
+  await palette.click("#results [role=option] .close-row");
+  await until("message", async () => (await status(palette)) !== "");
+  assert.equal(await status(palette), removed);
+  assert.equal(await palette.evaluate(() => window.closeCalls), 0);
+  assert.match(await ctx.focused(palette), /^input#search/);
+  assert.equal((await row(palette, "Hotel list")) ?? null, null, "the row is gone");
+  assert.deepEqual(await savedTitles(), ["Ferry times", "Museum hours"]);
+  await palette.mouse.move(0, 0);
+  await ctx.shot(palette, "removed-saved-tab-mouse-dark");
+
+  await search(palette, "#museum hours");
+  assert.equal((await results(palette))[0].label, "Museum hours");
+  await palette.keyboard.down("Shift");
+  await palette.keyboard.press("Delete");
+  await palette.keyboard.up("Shift");
+  await until("row gone", async () => !(await row(palette, "Museum hours")));
+  assert.equal(await status(palette), removed);
+  assert.match(await ctx.focused(palette), /^input#search/);
+  assert.deepEqual(await savedTitles(), ["Ferry times"]);
+  await ctx.colorScheme(palette, "light");
+  await ctx.shot(palette, "removed-saved-tab-keyboard-light");
 
   assert.deepEqual(ctx.consoleErrors, []);
 }

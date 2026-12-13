@@ -2427,6 +2427,30 @@
       }
     }
   },
+  "paletteRemovedSavedTabs_one": {
+    "message": "Removed $COUNT$ tab from “$NAME$”.",
+    "description": "Shown in the palette after tabs were removed from a saved (parked) context. $NAME$ is the context's name.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "name": {
+        "content": "$2"
+      }
+    }
+  },
+  "paletteRemovedSavedTabs_other": {
+    "message": "Removed $COUNT$ tabs from “$NAME$”.",
+    "description": "Shown in the palette after tabs were removed from a saved (parked) context. $NAME$ is the context's name.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "name": {
+        "content": "$2"
+      }
+    }
+  },
   "paletteGroupMore": {
     "message": "$COUNT$ · ⇥ all",
     "placeholders": {

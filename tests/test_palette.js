@@ -1945,7 +1945,7 @@ test("tab results show the sidebar's speaker and say when a tab plays sound or i
   }
 });
 
-test("closing from tab results says how many tabs closed, and points to Undo close branch for a branch (#126)", async () => {
+test("closing from tab results says how many tabs closed or were removed from a saved context, and points to Undo close branch for a branch (#126, #138)", async () => {
   const folded = () => {
     const tabs = defaultTabs();
     tabs.find(tab => tab.tabId === "d1").folded = true;
@@ -2009,5 +2009,12 @@ test("closing from tab results says how many tabs closed, and points to Undo clo
   saved.key("Delete", {shiftKey: true});
   await settle();
   assert.deepEqual(saved.sent("tab.close"), [{tabIds: ["t1"], contextId: "trip", windowId: null}]);
-  assert.equal(status(saved), "", "removing a saved tab closes nothing");
+  assert.equal(status(saved), "Removed 1 tab from “Trip”.");
+  assert.equal(saved.state.closed, false);
+
+  const savedPolish = await closing(1, {locale: "pl", stored: {"searchIncludeSavedContexts.v1": true}});
+  savedPolish.type("saved flight");
+  savedPolish.key("Delete", {shiftKey: true});
+  await settle();
+  assert.equal(status(savedPolish), "Usunięto 1 kartę z kontekstu „Trip”.");
 });

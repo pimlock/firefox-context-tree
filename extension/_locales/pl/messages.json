@@ -2877,6 +2877,50 @@
       }
     }
   },
+  "paletteRemovedSavedTabs_one": {
+    "message": "Usunięto $COUNT$ kartę z kontekstu „$NAME$”.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "name": {
+        "content": "$2"
+      }
+    }
+  },
+  "paletteRemovedSavedTabs_few": {
+    "message": "Usunięto $COUNT$ karty z kontekstu „$NAME$”.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "name": {
+        "content": "$2"
+      }
+    }
+  },
+  "paletteRemovedSavedTabs_many": {
+    "message": "Usunięto $COUNT$ kart z kontekstu „$NAME$”.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "name": {
+        "content": "$2"
+      }
+    }
+  },
+  "paletteRemovedSavedTabs_other": {
+    "message": "Usunięto $COUNT$ karty z kontekstu „$NAME$”.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "name": {
+        "content": "$2"
+      }
+    }
+  },
   "paletteGroupMore": {
     "message": "$COUNT$ · ⇥ wszystkie",
     "placeholders": {

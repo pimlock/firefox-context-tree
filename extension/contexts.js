@@ -517,9 +517,11 @@ async function closeTab(tab, {includeDescendants = false} = {}) {
     if (live) {
       status.textContent = closedMessage(closed);
       if (closed > 1) branchUndoAvailable = true;
+    } else {
+      status.textContent = tp("paletteRemovedSavedTabs", closed, [tab.contextName]);
     }
     render({keepActive: true});
-    if (tab.windowId !== null) await refreshRecentlyClosed();
+    if (live) await refreshRecentlyClosed();
   } catch (error) {
     status.textContent = error.message;
   } finally {

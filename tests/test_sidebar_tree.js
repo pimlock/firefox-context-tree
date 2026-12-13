@@ -11,6 +11,7 @@ const {settle} = require("./helpers/firefox");
 const {fakeI18n} = require("./helpers/i18n");
 
 function matches(node, selector) {
+  if (selector.includes(",")) return selector.split(",").some(part => matches(node, part));
   const parts = selector.trim().split(/\s+/);
   const own = parts.pop();
   const simple = (element, part) => {
@@ -91,6 +92,9 @@ function fakeDocument() {
     set textContent(value) {
       for (const node of [...this.childNodes]) node.remove();
       this.text = String(value);
+    }
+    get parentElement() {
+      return this.parentNode;
     }
     get firstChild() {
       return this.childNodes[0] ?? null;
@@ -405,6 +409,10 @@ test("notes stay behind their icon by default, and each one opens and closes on 
     ["Ask Ana", true],
   ]);
   assert.equal(page.tree.querySelectorAll(".note-marker").length, 2);
+  assert.ok(
+    page.tree.querySelectorAll(".note-marker").every(marker => !marker.textContent),
+    "the toggle draws the same note icon as the note itself, in CSS, not the old ▤ glyph",
+  );
   assert.ok(openMenu(page, "t0").labels.includes("Show note"));
   openMenu(page, "t0").choose("Show note");
   assert.deepEqual(notes(), [
@@ -412,6 +420,106 @@ test("notes stay behind their icon by default, and each one opens and closes on 
     ["Ask Ana", true],
   ]);
   assert.ok(openMenu(page, "t0").labels.includes("Hide note"));
+});
+
+test("a note renders inside its tab's row, so the row's container holds both", async () => {
+  const page = sidebar({stored: {"sidebarAlwaysShowNotes.v1": true}});
+  await settle();
+  const tabs = makeTabs(2);
+  tabs[1].parentId = "t0";
+  tabs[0].note = "Main repo";
+  page.run(`renderTree(${JSON.stringify(tabs)})`);
+  const [parent] = treeItems(page.tree);
+  const [note] = page.tree.querySelectorAll(".note-preview");
+  const row = parent.childNodes[0];
+  assert.equal(row.className, "row");
+  assert.equal(note.parentNode, row);
+  assert.deepEqual(
+    parent.childNodes.map(node => node.className),
+    ["row", "tree-branch"],
+  );
+  assert.equal(parent.getAttribute("aria-describedby"), "note-t0");
+
+  page.messages.length = 0;
+  page.tree.onclick({target: note});
+  await settle();
+  assert.deepEqual(
+    page.messages.filter(({method}) => method === "tab.focus").map(({params}) => params.tabId),
+    ["t0"],
+    "clicking the note switches to its tab, like the rest of the row",
+  );
+});
+
+test("a note looks and drags like the rest of its row: same tooltip, pointer, no text selection", async () => {
+  const page = sidebar({stored: {"sidebarAlwaysShowNotes.v1": true}});
+  await settle();
+  const tabs = makeTabs(6);
+  tabs[0].note = "Main repo";
+  tabs[5].note = "Move me";
+  page.run(`renderTree(${JSON.stringify(tabs)})`);
+  const rowOf = id => page.run(`rowCache.get("${id}").row`);
+  const noteOf = id => rowOf(id).querySelector(".note-preview");
+  const titleOf = id => rowOf(id).querySelector(".tab");
+
+  assert.equal(noteOf("t0").title, titleOf("t0").title);
+  assert.equal(noteOf("t0").draggable, true);
+  const css = readFileSync(join(__dirname, "../extension/sidebar.css"), "utf8");
+  const rule = css.match(/\n\.note-preview \{([^}]*)\}/)[1];
+  assert.match(rule, /cursor: pointer;/);
+  assert.match(rule, /user-select: none;/);
+
+  const data = new Map();
+  const dragImages = [];
+  const dataTransfer = {
+    setData: (type, value) => data.set(type, value),
+    setDragImage: (element, x, y) => dragImages.push({element, x, y}),
+  };
+  page.tree.ondragstart({target: noteOf("t5"), clientX: 30, clientY: 40, dataTransfer});
+  assert.equal(data.get("application/x-context-tree-tab"), "t5");
+  assert.deepEqual(
+    dragImages.map(({element}) => element),
+    [titleOf("t5")],
+    "the drag image is the tab's title line, as when the drag starts there",
+  );
+  for (const clientX of [-40, 500]) {
+    page.tree.ondragstart({target: noteOf("t5"), clientX, clientY: 40, dataTransfer});
+  }
+  assert.deepEqual(
+    dragImages.map(({x}) => x),
+    [30, 0, titleOf("t5").getBoundingClientRect().width],
+    "a grab beside or past the title keeps the cursor on the drag image",
+  );
+
+  page.messages.length = 0;
+  const over = {target: noteOf("t0"), clientY: 14, dataTransfer, preventDefault() {}};
+  page.tree.ondragover(over);
+  assert.equal(rowOf("t0").dataset.dropTarget, "inside");
+  page.tree.ondrop(over);
+  await settle();
+  assert.deepEqual(
+    page.messages
+      .filter(({method}) => method === "tab.place")
+      .map(({params: {tabId, targetId, position}}) => ({tabId, targetId, position})),
+    [{tabId: "t5", targetId: "t0", position: "inside"}],
+  );
+
+  page.run("toggleSelectionMode()");
+  assert.equal(noteOf("t0").draggable, false, "selection mode turns dragging off for the whole row");
+  data.clear();
+  page.tree.ondragstart({target: noteOf("t0"), clientX: 0, clientY: 0, dataTransfer});
+  assert.equal(data.size, 0);
+});
+
+test("dragging from the title line keeps the browser's own drag image", async () => {
+  const page = sidebar();
+  await settle();
+  page.run(`renderTree(${JSON.stringify(makeTabs(2))})`);
+  const dragImages = [];
+  const dataTransfer = {setData() {}, setDragImage: element => dragImages.push(element)};
+  const title = page.run(`rowCache.get("t1").row`).querySelector(".tab-title");
+  page.tree.ondragstart({target: title, clientX: 0, clientY: 0, dataTransfer});
+  assert.equal(page.run("draggedTabId"), "t1");
+  assert.deepEqual(dragImages, []);
 });
 
 test("Always show notes shows every note under its row without icons or per-tab toggles, and follows changes", async () => {

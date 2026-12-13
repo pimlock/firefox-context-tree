@@ -142,9 +142,10 @@ const TreeNav = (() => {
     return false;
   }
 
-  // Splits a row into before/inside/after zones for a pointer at `offset` within `height`.
-  function dropZone(offset, height) {
-    const edge = height / 4;
+  // Splits a row into before/inside/after zones for a pointer at `offset` within `height`. The edges
+  // are a quarter of the title line, so a note under the title widens only the inside zone.
+  function dropZone(offset, height, lineHeight = height) {
+    const edge = lineHeight / 4;
     return offset < edge ? "before" : offset >= height - edge ? "after" : "inside";
   }
 

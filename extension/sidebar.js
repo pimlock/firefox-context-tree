@@ -632,7 +632,9 @@ function dropTarget(event) {
   const tab = row && tabsById.get(row.parentElement.dataset.tabId);
   if (!tab || draggedTabId === undefined) return {};
   const {top, height} = row.getBoundingClientRect();
-  return {row, tab, position: placement(draggedTabId, tab, TreeNav.dropZone(event.clientY - top, height))};
+  const line = row.querySelector(".tab")?.offsetHeight;
+  const zone = TreeNav.dropZone(event.clientY - top, height, line && Math.min(height, line + row.clientTop * 2));
+  return {row, tab, position: placement(draggedTabId, tab, zone)};
 }
 
 function setFocusedRow(id) {
@@ -662,8 +664,14 @@ const treeElement = $("tree");
 // Rows use delegated handlers so cached rows never hold stale tab objects.
 treeElement.ondragstart = event => {
   const entry = rowEntry(event.target);
-  if (!entry || selectionMode || !event.target.closest(".tab")) return;
+  if (!entry || selectionMode || !event.target.closest(".tab, .note-preview")) return;
   event.dataTransfer.setData("application/x-context-tree-tab", entry.dataset.tabId);
+  if (event.target.closest(".note-preview")) {
+    // Show the title line, not the note text, so a drag looks the same wherever it starts.
+    const title = rowCache.get(entry.dataset.tabId).row.querySelector(".tab");
+    const {left, width, height} = title.getBoundingClientRect();
+    event.dataTransfer.setDragImage(title, Math.min(Math.max(event.clientX - left, 0), width), height / 2);
+  }
   event.dataTransfer.effectAllowed = "move";
   draggedTabId = entry.dataset.tabId;
   closeTabMenu();
@@ -710,7 +718,7 @@ treeElement.onclick = event => {
   } else if (command === "close") {
     focusNeighbor(tab.id);
     void action(() => closeTabs([tab]));
-  } else if (event.target.closest(".tab")) {
+  } else if (event.target.closest(".tab, .note-preview")) {
     setFocusedRow(tab.id);
     if (event.shiftKey) selectRange(tab.id);
     else if (selectionMode) toggleTab(tab.id);
@@ -731,7 +739,8 @@ treeElement.onkeydown = event => {
   const index = treeItems.findIndex(item => item.id === entry.dataset.tabId);
   if (index < 0) return;
   setFocusedRow(treeItems[index].id);
-  const rowHeight = (rowCache.get(focusedId)?.row.offsetHeight || 28) + 2;
+  // The title line, not the row: a shown note makes the row taller than its neighbours.
+  const rowHeight = (rowCache.get(focusedId)?.row.querySelector(".tab")?.offsetHeight + 2 || 28) + 2;
   const command = TreeNav.keyAction(event, {
     items: treeItems,
     index,
@@ -1030,10 +1039,11 @@ function buildRow(tab, view, now) {
     preview.id = `note-${tab.id}`;
     preview.className = "note-preview";
     preview.textContent = tab.note;
+    preview.title = focus.title;
+    preview.draggable = focus.draggable;
     preview.hidden = !view.noteOpen;
     if (!view.alwaysShowNotes) {
       const marker = rowButton("note-marker", "note");
-      marker.textContent = "▤";
       marker.title = view.noteOpen ? t("hideNote") : t("showNote");
       marker.setAttribute("aria-expanded", String(view.noteOpen));
       row.append(marker);
@@ -1044,6 +1054,7 @@ function buildRow(tab, view, now) {
     close.title = view.closesBranch ? t("menuCloseBranch") : t("menuCloseTab");
     row.append(close);
   }
+  if (preview) row.append(preview);
   return {row, preview};
 }
 
@@ -1195,7 +1206,7 @@ function renderTree(tabs) {
         descendants.map(child => item(child, level + 1)),
       );
     }
-    syncChildren(entry, [cached.row, cached.preview, group].filter(Boolean));
+    syncChildren(entry, [cached.row, group].filter(Boolean));
     return entry;
   }
 

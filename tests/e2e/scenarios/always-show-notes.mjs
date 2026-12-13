@@ -1,7 +1,8 @@
 // Always show notes (#72): Settings → General → Sidebar and the palette show every tab note under its row without
 // note icons or per-tab Show/Hide note, the open sidebar follows each change, and keyboard focus stays on its row.
 // Screenshots cover each density, light and dark, nested, active, and selected rows, and long and multi-line notes.
-// Works with --locale pl.
+// Works with --locale pl. With --pref browser.display.document_color_use=2 it also checks a hovered note toggle in
+// forced colors.
 const LONG_NOTE =
   "Compare the three hosting quotes before Friday and write down which one includes backups, support hours, and a migration plan";
 
@@ -54,6 +55,35 @@ export default async function alwaysShowNotes(ctx) {
   assert.deepEqual(await look(), {shown: 0, markers: 5}, "notes stay behind their icon by default");
   await ctx.shot(sidebar, "sidebar-default-off");
 
+  if (await sidebar.evaluate(() => matchMedia("(forced-colors: active)").matches)) {
+    await sidebar.hover(`${rowOf(opened.Calendar.id)} .note-marker`);
+    const hovered = await sidebar.evaluate(
+      selector => {
+        const color = value => {
+          const probe = document.createElement("span");
+          probe.style.cssText = `forced-color-adjust: none; color: ${value}`;
+          document.body.append(probe);
+          const computed = getComputedStyle(probe).color;
+          probe.remove();
+          return computed;
+        };
+        const marker = document.querySelector(selector);
+        return {
+          button: getComputedStyle(marker).backgroundColor,
+          icon: getComputedStyle(marker, "::before").backgroundColor,
+          highlight: color("Highlight"),
+          highlightText: color("HighlightText"),
+        };
+      },
+      `${rowOf(opened.Calendar.id)} .note-marker`,
+    );
+    log("forced colors hovered note toggle", hovered);
+    await ctx.shot(sidebar, "forced-note-toggle-hover");
+    assert.equal(hovered.button, hovered.highlight, "a hovered note toggle fills with Highlight");
+    assert.equal(hovered.icon, hovered.highlightText, "its icon switches to HighlightText so it stays readable");
+    await sidebar.mouse.move(5, 630);
+  }
+
   await sidebar.focus(`${rowOf(sidebarNode.id)}`);
   const arrows = [];
   for (let i = 0; i < 2; i++) {
@@ -89,22 +119,35 @@ export default async function alwaysShowNotes(ctx) {
   assert.deepEqual(texts.toSorted(), Object.values(notes).toSorted());
   const geometry = await sidebar.evaluate(() =>
     [...document.querySelectorAll("#tree .note-preview")].map(note => {
-      const row = note.previousElementSibling.getBoundingClientRect();
-      const icon = note.previousElementSibling.querySelector(".site-icon").getBoundingClientRect();
+      const row = note.parentElement;
+      const rowBox = row.getBoundingClientRect();
+      const line = row.querySelector(".tab").getBoundingClientRect();
+      const icon = row.querySelector(".site-icon").getBoundingClientRect();
+      const title = row.querySelector(".tab-title").getBoundingClientRect();
       const box = note.getBoundingClientRect();
+      const text = document.createRange();
+      text.selectNodeContents(note);
+      const style = getComputedStyle(note);
       return {
-        gap: Math.round(box.top - row.bottom),
-        indent: Math.round(box.left - icon.left),
-        withinRow: box.right <= row.right + 0.5,
+        inRow: row.classList.contains("row"),
+        gap: Math.round(box.top - line.bottom),
+        iconColumn: Math.round(box.left + parseFloat(style.paddingInlineStart) - icon.left),
+        textIndent: Math.round(text.getClientRects()[0].left - title.left),
+        withinRow:
+          box.left >= rowBox.left - 0.5 && box.right <= rowBox.right + 0.5 && box.bottom <= rowBox.bottom + 0.5,
+        italic: style.fontStyle === "italic",
         height: Math.round(box.height),
       };
     }),
   );
   log("note geometry", geometry);
   for (const note of geometry) {
-    assert.ok(note.gap >= 0 && note.gap <= 2, "the note sits right under its row");
-    assert.equal(note.indent, 0, "the note starts under the tab's icon");
+    assert.ok(note.inRow, "the note lives inside its tab's row");
+    assert.ok(note.gap >= -4 && note.gap <= 2, "the note sits right under the row's title line");
+    assert.equal(note.iconColumn, 0, "the note's icon sits in the tab's site icon column");
+    assert.ok(Math.abs(note.textIndent) <= 1, "the note's text lines up with the tab's title");
     assert.ok(note.withinRow, "the note never sticks out past its row");
+    assert.ok(note.italic, "the note is italic");
   }
   const lineHeight = Math.min(...geometry.map(note => note.height));
   assert.ok(Math.max(...geometry.map(note => note.height)) > 2 * lineHeight, "multi-line notes keep their lines");

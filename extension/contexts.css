@@ -69,6 +69,13 @@ body[data-step="note"] #crumb { padding-bottom: 10px; border-bottom: 1px solid v
 .option.has-url .label { grid-column: 2; grid-row: 1; }
 .option.has-url .row-url { grid-column: 2; grid-row: 2; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font: 11px ui-monospace, monospace; }
 .option.has-url .tab-age { grid-column: 3; grid-row: 1 / -1; }
+.option.has-url:has(.audio-icon) { grid-template-columns: 18px minmax(0, 1fr) auto auto; }
+.option.has-url:has(.tab-age):has(.audio-icon) { grid-template-columns: 18px minmax(0, 1fr) auto auto auto; }
+.option.has-url .audio-icon { grid-column: 3; grid-row: 1 / -1; }
+.option.has-url .tab-age ~ .audio-icon { grid-column: 4; }
+.option { --audio-icon: 14px; }
+.option .audio-icon { color: var(--accent); }
+.option .audio-icon[data-muted="true"] { color: var(--muted); }
 .option.has-url .meta { grid-column: -2 / -1; grid-row: 1 / -1; max-width: 180px; }
 .option:hover { background: var(--hover); }
 .option[aria-selected="true"] { background: var(--active); }
@@ -84,7 +91,9 @@ body[data-step="note"] #crumb { padding-bottom: 10px; border-bottom: 1px solid v
 .label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .meta { flex: 0 1 auto; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 11.5px; }
 mark { background: none; color: var(--accent); font-weight: 650; }
-/* The close button overlays the end of the row on hover, so the label and meta never shift. */
+/* The close button overlays the end of the row on hover, so the label and meta never shift. The meta keeps room for it
+   (24px button + 4px inset - 8px row padding) so it never covers the age badge or speaker. */
+.option:has(.close-row) .meta { min-width: 20px; text-align: end; }
 .close-row { position: absolute; inset-inline-end: 4px; top: 50%; transform: translateY(-50%); display: none; place-items: center; width: 24px; height: 24px; padding: 0; border-color: transparent; background: inherit; color: var(--muted); font-size: 16px; line-height: 1; }
 .option:hover .close-row { display: grid; }
 .option:hover:has(.close-row) .meta { visibility: hidden; }
@@ -137,7 +146,7 @@ mark { background: none; color: var(--accent); font-weight: 650; }
 .hint-row { display: flex; gap: 12px; color: var(--muted); font-size: 11.5px; }
 .note-editor { width: 100%; min-height: 160px; padding: 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); resize: vertical; }
 
-footer { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 5px 10px 5px 12px; border-top: 1px solid var(--line); background: var(--surface); color: var(--muted); font-size: 11.5px; }
+footer { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 36px; padding: 5px 10px 5px 12px; border-top: 1px solid var(--line); background: var(--surface); color: var(--muted); font-size: 11.5px; }
 #search-sources { display: flex; gap: 5px; min-width: 0; }
 .chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 99px; color: var(--muted); font-size: 11px; white-space: nowrap; }
 .chip kbd { font-size: 9.5px; padding: 0 3px; }
@@ -145,6 +154,8 @@ footer { display: flex; align-items: center; gap: 10px; min-height: 36px; paddin
 .spacer { flex: 1; }
 #status { margin: 0; min-width: 0; max-height: 3.2em; overflow-y: auto; overflow-wrap: anywhere; color: var(--fg); }
 #status:empty { display: none; }
+/* A message gets a row of its own above the chips, so long text never runs over them. */
+#status:not(:empty) { order: -1; flex: 1 0 100%; }
 #status:not(:empty) + #key-hints { display: none; }
 #key-hints { display: flex; gap: 10px; min-width: 0; overflow: hidden; white-space: nowrap; }
 #search-sources:not([hidden]) ~ #key-hints .optional { display: none; }

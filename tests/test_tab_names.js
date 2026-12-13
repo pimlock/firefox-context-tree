@@ -223,3 +223,24 @@ test("tree.get and palette tabs report which open tabs play sound", async () => 
     ],
   );
 });
+
+test("a rename or note in an open window tells the extension's pages which tab changed, and a rename is counted", async () => {
+  const h = setup();
+  const {windowId, tabIds} = h.firefox.openWindow([
+    {...page("mail"), active: true, metadata: node("mail")},
+    {...page("docs"), metadata: node("docs")},
+  ]);
+  const announced = [];
+  h.firefox.browser.runtime.sendMessage = async message => {
+    announced.push(structuredClone(message));
+    throw new Error("Could not establish connection. Receiving end does not exist.");
+  };
+
+  assert.equal((await h.request("tab.name.set", {windowId, tabId: "docs", name: "Spec"})).ok, true);
+  assert.deepEqual(announced, [{tabNodeChanged: tabIds[1]}]);
+  assert.equal((await h.request("tab.note.set", {windowId, tabId: "mail", note: "Reply"})).ok, true);
+  assert.deepEqual(announced.at(-1), {tabNodeChanged: tabIds[0]});
+
+  const counts = Object.values(h.firefox.storage["actionAnalytics.v1"]);
+  assert.deepEqual(counts, [{"tab.name.set": 1, "tab.note.set": 1}]);
+});

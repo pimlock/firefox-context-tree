@@ -166,11 +166,14 @@ async function palette({
   closedTabs = [],
   replies = {},
   platform = "Linux",
+  locale = "en",
+  intl = Intl,
   toggleSidebar = async state => {
     state.sidebarToggles++;
   },
 } = {}) {
   const windowListeners = new Set();
+  const messageListeners = new Set();
   const document = fakeDocument();
   const values = {...stored};
   const messages = [];
@@ -235,6 +238,7 @@ async function palette({
     },
     runtime: {
       getURL: path => `moz-extension://test/${path}`,
+      onMessage: {addListener: listener => messageListeners.add(listener)},
       openOptionsPage: async () => {
         opened.push("options");
       },
@@ -257,7 +261,7 @@ async function palette({
   const sandbox = vm.createContext({
     browser,
     document,
-    Intl,
+    Intl: intl,
     structuredClone,
     location: {hash: scope && `#${scope}`},
     navigator: {
@@ -276,12 +280,13 @@ async function palette({
     },
     setInterval: () => {},
   });
-  loadI18n(sandbox);
+  loadI18n(sandbox, locale);
   for (const file of [
     "context-order.js",
     "tab-links.js",
     "tab-actions.js",
     "tab-age.js",
+    "tab-audio.js",
     "appearance-preferences.js",
     "park-preference.js",
     "search-preferences.js",
@@ -341,8 +346,12 @@ async function palette({
     for (const listener of [...windowListeners]) listener(id);
     await settle();
   };
+  const broadcast = message => {
+    for (const listener of messageListeners) listener(message);
+  };
   return {
     closeWindow,
+    broadcast,
     windowListeners,
     get,
     run,
@@ -463,6 +472,32 @@ test("the tab age command hides or shows the sidebar's tab ages, like the Settin
   assert.equal(hidden.values["sidebarShowTabAge.v1"], true);
 });
 
+test("with Show tab ages off, palette results show no age badges either (#113)", async () => {
+  const tabs = defaultTabs().map(tab => ({...tab, openedAt: Date.now() - 2 * 86400000}));
+  const ages = h => h.rows().filter(row => row.children.some(child => child.className === "tab-age")).length;
+  const shown = await palette({scope: "tabs", tabs});
+  assert.equal(ages(shown), shown.rows().length);
+  assert.ok(shown.rows().length > 0);
+  assert.equal(ages(await palette({scope: "tabs", tabs, stored: {"sidebarShowTabAge.v1": false}})), 0);
+});
+
+test("the tab age command describes the format the way the badges write it (#113)", async () => {
+  // Firefox's Intl writes a narrow minute as "3min", where Node writes "3m".
+  const intl = Object.create(Intl, {
+    NumberFormat: {
+      value: function NumberFormat(locale, options) {
+        return options?.unit === "minute" ? {format: value => `${value}min`} : new Intl.NumberFormat(locale, options);
+      },
+    },
+  });
+  const h = await palette({scope: "commands", intl});
+  h.type("tab ages");
+  assert.equal(
+    h.run("matches[0].detail"),
+    "Show or hide how long ago each tab was opened, such as 5min or 2d. Also in Settings.",
+  );
+});
+
 test("the notes command shows or hides every note in the sidebar, like the Settings checkbox", async () => {
   const off = await palette({scope: "commands"});
   off.type("all notes");
@@ -512,7 +547,8 @@ test("prefixes, Tab, and Backspace switch scopes without losing the query", asyn
   assert.equal(h.run("scope"), "tabs");
   assert.equal(h.search.value, "");
   h.type("#");
-  assert.equal(h.search.value, "#", "the prefix of the current scope stays literal");
+  assert.equal(h.run("scope"), "tabs");
+  assert.equal(h.search.value, "", "the prefix of the current scope keeps the scope");
   h.type("");
   assert.equal(h.key("Backspace"), true);
   assert.equal(h.run("scope"), "all");
@@ -533,6 +569,63 @@ test("prefixes, Tab, and Backspace switch scopes without losing the query", asyn
   h.key("Tab");
   assert.equal(h.run("scope"), "tabs", "Tab in All opens the highlighted result's group");
   assert.equal(h.search.value, "docs");
+});
+
+test("typing the current scope's prefix keeps the scope instead of searching for it (#113)", async () => {
+  const h = await palette({scope: "commands"});
+  h.type(">rename");
+  assert.equal(h.run("scope"), "commands");
+  assert.equal(h.search.value, "rename");
+  assert.deepEqual(h.labels(), ["Rename tab…", "Rename this context"]);
+});
+
+test("the palette lists only the Pin or Unpin and Mute or Unmute command that applies (#113)", async () => {
+  const commands = async (options = {}) => {
+    const tabs = defaultTabs();
+    Object.assign(tabs[0], options.active);
+    Object.assign(tabs[1], options.child);
+    const h = await palette({scope: "commands", tabs, selection: options.selection});
+    return h.labels().filter(label => /^(Un)?(pin|mute) /i.test(label));
+  };
+  assert.deepEqual(await commands(), ["Pin tab", "Mute tab"]);
+  assert.deepEqual(await commands({active: {pinned: true, muted: true}}), ["Unpin tab", "Unmute tab"]);
+  const both = [{id: "h1"}, {id: "h2"}];
+  assert.deepEqual(await commands({selection: both, active: {pinned: true}, child: {pinned: true, muted: true}}), [
+    "Unpin selected tabs",
+    "Mute selected tabs",
+    "Unmute selected tabs",
+  ]);
+  assert.deepEqual(await commands({selection: [{id: "h2"}], child: {muted: true}}), ["Pin tab", "Unmute tab"]);
+});
+
+test("the Markdown copy command is still found by the words of its old name (#113)", async () => {
+  const h = await palette({scope: "commands"});
+  h.type("copy tab markdown");
+  assert.deepEqual(h.labels(), ["Copy as Markdown"]);
+});
+
+test("Undo close branch is listed only while there is a branch to undo (#113)", async () => {
+  const none = await palette({scope: "commands"});
+  none.type("undo");
+  assert.deepEqual(none.labels(), []);
+  const h = await palette({scope: "commands", stored: {"branchUndo.v1": {windowId: WINDOW, tabs: []}}});
+  h.type("undo");
+  assert.deepEqual(h.labels(), ["Undo close branch"]);
+  h.key("Enter");
+  await settle();
+  assert.equal(h.sent("branch.undo").length, 1);
+});
+
+test("the note command is named like the tab menu: Add note… or Edit note… for the active tab (#113)", async () => {
+  const add = await palette({scope: "commands"});
+  add.type("note");
+  assert.equal(add.labels().includes("Add note…"), true);
+  const tabs = defaultTabs();
+  tabs[0].note = "Call back";
+  const edit = await palette({scope: "commands", tabs});
+  edit.type("note");
+  assert.equal(edit.labels().includes("Edit note…"), true);
+  assert.equal(edit.labels().includes("Add note…"), false);
 });
 
 test("long tab lists render in batches but every option stays reachable", async () => {
@@ -783,7 +876,7 @@ test("→ opens a tab's actions, Esc returns with the query, and actions target 
     "Move to…",
     "Copy URL",
     "Copy as Markdown",
-    "Add note",
+    "Add note…",
     "Rename tab…",
     "Pin tab",
     "Mute tab",
@@ -816,7 +909,9 @@ test("→ opens a tab's actions, Esc returns with the query, and actions target 
   branch.type("close branch");
   branch.key("Enter");
   await settle();
-  assert.deepEqual(branch.sent("tab.close"), [{windowId: 73, tabIds: ["d1"], includeDescendants: true}]);
+  assert.deepEqual(branch.sent("tab.close"), [
+    {windowId: 73, tabIds: ["d1"], contextId: "docs", includeDescendants: true},
+  ]);
 });
 
 test("Move to… from a tab's actions moves it from its own window and Esc steps back one level", async () => {
@@ -908,7 +1003,7 @@ test("palette commands use the sidebar selection in order, or the active tab alo
   assert.equal(toggling.state.toggled, true);
 
   const alone = await palette({scope: "commands"});
-  alone.type("Close current tab");
+  alone.type("Close tab");
   alone.key("Enter");
   await settle();
   assert.deepEqual(alone.sent("tab.close"), [{windowId: WINDOW, tabIds: ["h1"], includeFoldedBranches: true}]);
@@ -917,17 +1012,19 @@ test("palette commands use the sidebar selection in order, or the active tab alo
 
 test("the new tab commands follow the existing ones and use the selection, or the active tab", async () => {
   const selection = ["h2", "h1"].map(id => ({id, title: id, url: `https://example.com/${id}`}));
-  const listed = (await palette({scope: "commands", selection})).labels();
+  const tabs = defaultTabs();
+  Object.assign(tabs[0], {pinned: true, muted: true});
+  const listed = (await palette({scope: "commands", selection, tabs})).labels();
   assert.deepEqual(listed.slice(0, 15), [
     "New tab",
     "Duplicate selected tabs",
     "Pin selected tabs",
     "Unpin selected tabs",
     "Move selected tabs to…",
-    "Copy selected tabs URLs",
+    "Copy URLs of selected tabs",
     "Copy selected tabs as Markdown",
     "Close selected tabs",
-    "Add note to the current tab",
+    "Add note…",
     "New tab below",
     "Reload selected tabs",
     "Mute selected tabs",
@@ -937,7 +1034,7 @@ test("the new tab commands follow the existing ones and use the selection, or th
   ]);
 
   const sent = async (label, method, options = {}) => {
-    const h = await palette({scope: "commands", ...options});
+    const h = await palette({scope: "commands", tabs, ...options});
     h.type(label);
     assert.equal(h.labels()[0], label);
     h.key("Enter");
@@ -1149,9 +1246,32 @@ test("after a park reply that the window is still open, a late close of that win
   assert.deepEqual(h.sent("context.delete"), [], "nor offer to delete the context just parked");
 });
 
+test("the palette closes when its own window starts closing, so Firefox's leave prompt is not covered (#111)", async () => {
+  const h = await palette();
+  h.broadcast({windowClosing: 73});
+  h.broadcast({tabNodeChanged: 5});
+  assert.equal(h.state.closed, false, "another window closing leaves it open");
+  h.broadcast({windowClosing: WINDOW});
+  assert.equal(h.state.closed, true);
+});
+
+test("the palette says once that a park left this window open (#111, #98)", async () => {
+  const notice = await palette({
+    replies: {"palette.notice": () => ({ok: true, result: {name: "Here"}})},
+  });
+  assert.deepEqual(notice.sent("palette.notice"), [{windowId: WINDOW}]);
+  assert.equal(
+    notice.get("status").textContent,
+    "Saved “Here”, but its window is still open. If a page asks whether to leave, choose Leave page to park the context.",
+  );
+
+  const none = await palette({replies: {"palette.notice": () => ({ok: true, result: null})}});
+  assert.equal(none.get("status").textContent, "");
+});
+
 test("the park question command turns asking before parking off or on, like the Settings checkbox (#74)", async () => {
   const asking = await palette({scope: "commands"});
-  asking.type("parking");
+  asking.type("ask before parking");
   assert.deepEqual(asking.labels(), ["Don’t ask before parking"]);
   assert.match(
     asking.get("preview").textContent,
@@ -1163,7 +1283,7 @@ test("the park question command turns asking before parking off or on, like the 
   assert.equal(asking.state.closed, true);
 
   const silent = await palette({scope: "commands", stored: {"askBeforeParking.v1": false}});
-  silent.type("parking");
+  silent.type("ask before parking");
   assert.deepEqual(silent.labels(), ["Ask before parking"]);
   silent.key("Enter");
   await settle();
@@ -1359,7 +1479,7 @@ test("the rename command names the current tab or the one selected tab, and is m
     await settle();
     return h;
   };
-  const current = await run(null, "Rename current tab…");
+  const current = await run(null, "Rename tab…");
   assert.equal(current.search.value, "Home page");
   current.type("Start");
   current.key("Enter");
@@ -1558,11 +1678,65 @@ test("Shift+Delete closes a highlighted tab and keeps the palette open", async (
   h.type("docs child");
   assert.equal(h.key("Delete", {shiftKey: true}), true);
   await settle();
-  assert.deepEqual(h.sent("tab.close"), [{windowId: 73, tabIds: ["d2"], contextId: "docs"}]);
+  assert.deepEqual(h.sent("tab.close"), [
+    {windowId: 73, tabIds: ["d2"], contextId: "docs", includeFoldedBranches: true},
+  ]);
   assert.equal(h.state.closed, false);
   assert.deepEqual(h.rows(), []);
   const close = (await palette({scope: "tabs"})).rows()[0].children.find(node => node.className === "close-row");
   assert.equal(close.tabIndex, -1);
+});
+
+test("Close tab on a folded parent closes its whole branch, like the sidebar (#119)", async () => {
+  const folded = () => {
+    const tabs = defaultTabs();
+    tabs.find(tab => tab.tabId === "d1").folded = true;
+    tabs.push({...tabs.find(tab => tab.tabId === "d2"), tabId: "d3", title: "Docs grandchild", parentId: "d2"});
+    return tabs;
+  };
+  const docs = h => h.labels().filter(label => label.startsWith("Docs"));
+  const expected = [{windowId: 73, tabIds: ["d1"], contextId: "docs", includeFoldedBranches: true}];
+
+  const byKey = await palette({scope: "tabs", tabs: folded()});
+  byKey.type("docs");
+  assert.deepEqual(docs(byKey), ["Docs index", "Docs child", "Docs grandchild"]);
+  byKey.key("Delete", {shiftKey: true});
+  await settle();
+  assert.deepEqual(byKey.sent("tab.close"), expected);
+  assert.deepEqual(docs(byKey), [], "the children leave the results with their parent");
+
+  const fromActions = await palette({scope: "tabs", tabs: folded()});
+  fromActions.type("docs index");
+  fromActions.key("ArrowRight");
+  const entry = fromActions
+    .run('tabActions(tabs.find(tab => tab.tabId === "d1"))')
+    .find(item => item.label === "Close tab");
+  assert.equal(entry.detail, "Close this tab and its child, including their descendants.");
+  assert.equal(entry.danger, true);
+  assert.ok(fromActions.labels().includes("Close branch"), "Close branch stays next to it");
+  fromActions.type("close");
+  assert.deepEqual(fromActions.labels(), ["Close branch", "Close tab"]);
+  fromActions.key("ArrowDown");
+  fromActions.key("Enter");
+  await settle();
+  assert.deepEqual(fromActions.sent("tab.close"), expected);
+  fromActions.type("docs");
+  assert.deepEqual(docs(fromActions), []);
+
+  const expanded = await palette({scope: "tabs"});
+  expanded.type("docs index");
+  expanded.key("ArrowRight");
+  assert.equal(
+    expanded.run('tabActions(tabs.find(tab => tab.tabId === "d1"))').find(item => item.label === "Close tab").detail,
+    "Its children move up to its parent.",
+  );
+  expanded.type("close");
+  assert.deepEqual(expanded.labels(), ["Close branch", "Close tab"]);
+  expanded.key("ArrowDown");
+  expanded.key("Enter");
+  await settle();
+  expanded.type("docs");
+  assert.deepEqual(docs(expanded), ["Docs child"], "on an expanded parent only that tab closes");
 });
 
 test("close buttons keep the query and the popup open, and failed closes keep the result", async () => {
@@ -1589,7 +1763,9 @@ test("close buttons keep the query and the popup open, and failed closes keep th
   assert.equal(h.search.value, "page");
   assert.equal(h.document.activeElement, h.search);
   assert.deepEqual(h.labels(), ["Child page"]);
-  assert.deepEqual(h.sent("tab.close"), [{windowId: WINDOW, tabIds: ["h1"], contextId: "here"}]);
+  assert.deepEqual(h.sent("tab.close"), [
+    {windowId: WINDOW, tabIds: ["h1"], contextId: "here", includeFoldedBranches: true},
+  ]);
   fail = true;
   button().onclick({stopPropagation() {}});
   await settle();
@@ -1653,7 +1829,7 @@ test("Copy URL is available in tab actions, bookmarks, recently closed tabs, and
   const bookmark = await palette({scope: "tabs", granted: true, stored: {"searchIncludeBookmarks.v1": true}});
   bookmark.type("matching bookmark");
   bookmark.key("ArrowRight");
-  assert.deepEqual(bookmark.labels(), ["Open in a new tab", "Copy URL", "Copy link as Markdown"]);
+  assert.deepEqual(bookmark.labels(), ["Open in a new tab", "Copy URL", "Copy as Markdown"]);
   bookmark.type("copy url");
   bookmark.key("Enter");
   await settle();
@@ -1666,7 +1842,7 @@ test("Copy URL is available in tab actions, bookmarks, recently closed tabs, and
   });
   closed.type("closed page");
   closed.key("ArrowRight");
-  assert.deepEqual(closed.labels(), ["Restore", "Copy URL", "Copy link as Markdown"]);
+  assert.deepEqual(closed.labels(), ["Restore", "Copy URL", "Copy as Markdown"]);
   closed.type("copy url");
   closed.key("Enter");
   await settle();
@@ -1680,7 +1856,7 @@ test("Copy URL is available in tab actions, bookmarks, recently closed tabs, and
     ],
   });
   command.type("copy selected tabs urls");
-  assert.equal(command.labels()[0], "Copy selected tabs URLs");
+  assert.equal(command.labels()[0], "Copy URLs of selected tabs");
   command.key("Enter");
   await settle();
   assert.equal(command.state.clipboard, "https://example.com/b\nhttps://example.com/a");
@@ -1708,4 +1884,137 @@ test("preview panel height can be resized, persists across sessions, and resets 
   assert.equal(reopened.get("preview").style.height, "");
   assert.equal(reopened.get("preview").dataset.resized, undefined);
   assert.equal(reopened.values["palettePreviewHeight.v1"], null);
+});
+
+const unnamedTabs = () => [
+  ...defaultTabs().map(tab => (tab.windowId === WINDOW ? {...tab, contextId: null, contextName: null} : tab)),
+  {
+    tabId: "u1",
+    title: "Loose page",
+    url: "https://loose.example.com",
+    windowId: 88,
+    contextId: null,
+    contextName: null,
+    parentId: null,
+    note: "",
+  },
+];
+
+test("tab results name the current window and other unnamed windows in the UI language (#127)", async () => {
+  const meta = (h, label) =>
+    h
+      .rows()
+      .find(row => row.children[1].textContent === label)
+      .children.at(-2).textContent;
+  for (const [locale, current, unnamed] of [
+    ["en", "Current window", "Unnamed window"],
+    ["pl", "Bieżące okno", "Okno bez nazwy"],
+  ]) {
+    const h = await palette({scope: "tabs", tabs: unnamedTabs(), locale});
+    assert.equal(meta(h, "Home page"), current, locale);
+    assert.equal(meta(h, "Loose page"), unnamed, locale);
+    assert.equal(meta(h, "Docs index"), "Docs", "a named context keeps its name");
+    h.type("child page");
+    assert.match(h.get("preview").textContent, new RegExp(`${current} · `));
+    h.type(unnamed.toLowerCase());
+    assert.deepEqual(h.labels(), ["Loose page"], "the translated name is searchable");
+  }
+});
+
+test("tab results show the sidebar's speaker and say when a tab plays sound or is muted (#100)", async () => {
+  const tabs = defaultTabs();
+  tabs.find(tab => tab.tabId === "d1").audible = true;
+  Object.assign(
+    tabs.find(tab => tab.tabId === "d2"),
+    {audible: true, muted: true},
+  );
+  for (const [locale, playing, muted] of [
+    ["en", "Playing audio", "Muted"],
+    ["pl", "Odtwarza dźwięk", "Wyciszona"],
+  ]) {
+    const h = await palette({scope: "tabs", tabs: structuredClone(tabs), locale});
+    const row = label => h.rows().find(item => item.children[1].textContent === label);
+    const speaker = label => row(label).children.find(node => node.className === "audio-icon");
+    assert.equal(speaker("Docs index").dataset.muted, "false");
+    assert.equal(speaker("Docs index").attributes["aria-hidden"], "true");
+    assert.equal(row("Docs index").attributes["aria-description"], playing, locale);
+    assert.equal(speaker("Docs child").dataset.muted, "true");
+    assert.equal(row("Docs child").attributes["aria-description"], muted, locale);
+    assert.equal(speaker("Home page"), undefined);
+    assert.equal(row("Home page").attributes["aria-description"], undefined);
+  }
+});
+
+test("closing from tab results says how many tabs closed or were removed from a saved context, and points to Undo close branch for a branch (#126, #138)", async () => {
+  const folded = () => {
+    const tabs = defaultTabs();
+    tabs.find(tab => tab.tabId === "d1").folded = true;
+    tabs.push({...tabs.find(tab => tab.tabId === "d2"), tabId: "d3", title: "Docs grandchild", parentId: "d2"});
+    return tabs;
+  };
+  const closing = (count, extra = {}) =>
+    palette({
+      scope: "tabs",
+      tabs: folded(),
+      replies: {"tab.close": () => ({ok: true, result: {closed: count}})},
+      ...extra,
+    });
+  const status = h => h.get("status").textContent;
+  const hint = "To bring them back, choose Undo close branch in commands (>).";
+
+  const byKey = await closing(3);
+  byKey.type("docs index");
+  byKey.key("Delete", {shiftKey: true});
+  await settle();
+  assert.equal(status(byKey), `Closed 3 tabs. ${hint}`);
+  assert.equal(byKey.state.closed, false);
+  byKey.type("");
+  byKey.type(">undo");
+  assert.deepEqual(byKey.labels(), ["Undo close branch"], "the command it points to is listed");
+
+  const branch = await closing(2);
+  branch.type("docs child");
+  branch.key("ArrowRight");
+  branch.type("close branch");
+  branch.key("Enter");
+  await settle();
+  assert.deepEqual(branch.sent("tab.close"), [
+    {windowId: 73, tabIds: ["d2"], contextId: "docs", includeDescendants: true},
+  ]);
+  assert.equal(branch.state.closed, false, "Close branch keeps the palette open, like Close tab");
+  assert.equal(branch.run("step"), null);
+  assert.equal(status(branch), `Closed 2 tabs. ${hint}`);
+  branch.type("docs");
+  assert.deepEqual(branch.labels(), ["Docs index"]);
+
+  const one = await closing(1);
+  one.type("home page");
+  one.key("ArrowRight");
+  one.type("close tab");
+  one.key("Enter");
+  await settle();
+  assert.equal(status(one), "Closed 1 tab.");
+
+  const polish = await closing(3, {locale: "pl"});
+  polish.type("docs index");
+  polish.key("Delete", {shiftKey: true});
+  await settle();
+  assert.equal(
+    status(polish),
+    "Zamknięto 3 karty. Aby je przywrócić, wybierz „Cofnij zamknięcie gałęzi” w poleceniach (>).",
+  );
+
+  const saved = await closing(1, {stored: {"searchIncludeSavedContexts.v1": true}});
+  saved.type("saved flight");
+  saved.key("Delete", {shiftKey: true});
+  await settle();
+  assert.deepEqual(saved.sent("tab.close"), [{tabIds: ["t1"], contextId: "trip", windowId: null}]);
+  assert.equal(status(saved), "Removed 1 tab from “Trip”.");
+  assert.equal(saved.state.closed, false);
+
+  const savedPolish = await closing(1, {locale: "pl", stored: {"searchIncludeSavedContexts.v1": true}});
+  savedPolish.type("saved flight");
+  savedPolish.key("Delete", {shiftKey: true});
+  await settle();
+  assert.equal(status(savedPolish), "Usunięto 1 kartę z kontekstu „Trip”.");
 });

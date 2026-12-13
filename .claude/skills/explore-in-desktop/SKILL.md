@@ -47,7 +47,8 @@ Report what you did, what you saw, and the screenshots. When you find a bug, rep
 
 ## Good to know
 
-- `open "http://localhost:8000/a?title=Alpha"` opens a page titled Alpha, served inside the container.
+- `open "http://localhost:8000/a?title=Alpha"` opens a page titled Alpha, served inside the container. Add `&draft=1` for a
+  text box that makes the page ask before it is closed once something is typed in it (`click --on Draft --role entry`).
 - `--on` needs the whole accessible name. A tab has the same name in the tab strip (`page tab`) and the sidebar
   (`tree item`), so pass `--role`.
 - The palette opens with `key ctrl+shift+comma` and the Contexts popup with `key ctrl+shift+period`. **Search tabs**

@@ -192,23 +192,21 @@ export default async function parkContext(ctx) {
   await ctx.settle(800);
   await ctx.refocus(sidebar);
 
-  // BiDi cannot answer native dialogs on extension pages, so the page answers its own confirm().
-  await sidebar.evaluate(() => {
-    window.questions = [];
-    window.answer = false;
-    window.confirm = question => {
-      window.questions.push(question);
-      return window.answer;
-    };
-  });
+  // The sidebar asks in the palette's dialog, with the same words (#112).
   await sidebar.click("#park");
   await ctx.settle(800);
-  assert.deepEqual(await sidebar.evaluate(() => window.questions), [await message(sidebar, "sidebarParkConfirm")]);
+  assert.equal(await dialogOpen(sidebar), true);
+  assert.equal(await ctx.text(sidebar, "#park-title"), await message(sidebar, "paletteParkTitle", ["Errands"]));
+  assert.equal(await ctx.text(sidebar, "#park-description"), await message(sidebar, "paletteParkDescription"));
+  await ctx.shot(sidebar, "sidebar-confirm");
+  await sidebar.keyboard.press("Escape");
+  await ctx.settle();
+  assert.equal(await dialogOpen(sidebar), false);
+  assert.match(await ctx.focused(sidebar), /^button#park/, "cancelling returns to the park button");
   assert.notEqual((await named(sidebar, "Errands")).windowId, null, "cancelling parks nothing");
-  await sidebar.evaluate(() => {
-    window.answer = true;
-  });
-  await sidebar.click("#park").catch(() => {});
+  await sidebar.click("#park");
+  await ctx.settle(800);
+  await sidebar.click("#park-confirm").catch(() => {});
   await ctx.settle(1500);
 
   const last = await ctx.openExtensionPage("options.html");

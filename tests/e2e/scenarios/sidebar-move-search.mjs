@@ -253,7 +253,7 @@ export default async function sidebarMoveSearch(ctx) {
     assert.equal(await highlighted(), "Project Alpha");
     await sidebar.keyboard.press("Enter");
     await sidebar.waitForFunction(() =>
-      /Moved 1 tab to Project Alpha/.test(document.querySelector("#status").textContent),
+      /Moved 1 tab to “Project Alpha”/.test(document.querySelector("#status").textContent),
     );
     assert.equal(await dialogOpen(), false);
     await sidebar.waitForFunction(() => !/Beta page/.test(document.querySelector("#tree").innerText));

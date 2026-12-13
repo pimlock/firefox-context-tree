@@ -49,11 +49,13 @@ let includeBookmarks = false;
 let showTabAge = true;
 let alwaysShowNotes = false;
 let askBeforeParking = true;
+let branchUndoAvailable = false;
 let bookmarkEntries = [];
 let bookmarkLoad;
 let bookmarkBusy = false;
 const tabSourceKeys = {saved: "searchIncludeSavedContexts.v1", closed: "searchIncludeRecentlyClosed.v1"};
 const PREVIEW_HEIGHT_KEY = "palettePreviewHeight.v1";
+const BRANCH_UNDO_KEY = "branchUndo.v1";
 const PREVIEW_MIN_HEIGHT = 64;
 const PREVIEW_MAX_HEIGHT = 360;
 const tabSources = {saved: false, closed: false};
@@ -160,6 +162,20 @@ function childrenOf(tab, list = treeSiblings(tab)) {
   return list.filter(other => other.parentId === tab.tabId);
 }
 
+function descendantsOf(tab) {
+  const list = treeSiblings(tab);
+  const found = new Set();
+  const visit = parent => {
+    for (const child of childrenOf(parent, list)) {
+      if (found.has(child)) continue;
+      found.add(child);
+      visit(child);
+    }
+  };
+  visit(tab);
+  return found;
+}
+
 // The sidebar selection in this window, or the active tab when nothing is selected.
 async function actionTabs() {
   if (selection.length) return selection;
@@ -172,6 +188,18 @@ function previewTargets() {
   if (selection.length) return selection;
   const tab = tabs.find(item => item.windowId === windowId && item.active);
   return tab ? [{id: tab.tabId, title: tab.title, url: tab.url}] : [];
+}
+
+// Whether every tab a command applies to has `field` set (true), none has (false), or the tabs differ or are not
+// loaded yet (null).
+function targetsShare(field) {
+  const ids = selection.length
+    ? selection.map(tab => tab.id)
+    : [tabs.find(tab => tab.windowId === windowId && tab.active)?.tabId];
+  const known = ids.map(id => tabs.find(tab => tab.windowId === windowId && tab.tabId === id));
+  if (!known.length || known.some(tab => !tab)) return null;
+  if (known.every(tab => tab[field] === true)) return true;
+  return known.every(tab => tab[field] !== true) ? false : null;
 }
 
 // Picks the wording for the current tab, one selected tab, or several selected tabs.
@@ -463,18 +491,37 @@ function closedItem({sessionId, title, url, closedAt}) {
   };
 }
 
-async function closeTab(tab) {
+// More than one tab closed from one live result is a branch, which Undo close branch can restore.
+function closedMessage(closed) {
+  const message = tp("sidebarClosedTabs", closed);
+  return closed > 1 ? `${message} ${t("paletteClosedBranchUndoHint", t("commandUndo"))}` : message;
+}
+
+async function closeTab(tab, {includeDescendants = false} = {}) {
   if (busy) return;
   busy = true;
   status.textContent = "";
   try {
-    await call("tab.close", {tabIds: [tab.tabId], contextId: tab.contextId, windowId: tab.windowId});
-    tabs = tabs.filter(item => item !== tab);
+    const live = tab.windowId !== null;
+    const {closed} = await call("tab.close", {
+      tabIds: [tab.tabId],
+      contextId: tab.contextId,
+      windowId: tab.windowId,
+      ...(live && (includeDescendants ? {includeDescendants} : {includeFoldedBranches: true})),
+    });
+    const branch = live && (includeDescendants || tab.folded) ? descendantsOf(tab) : new Set();
+    tabs = tabs.filter(item => item !== tab && !branch.has(item));
     for (const child of tabs)
       if (child.parentId === tab.tabId && child.contextId === tab.contextId) child.parentId = tab.parentId;
     if (step) leaveSteps();
+    if (live) {
+      status.textContent = closedMessage(closed);
+      if (closed > 1) branchUndoAvailable = true;
+    } else {
+      status.textContent = tp("paletteRemovedSavedTabs", closed, [tab.contextName]);
+    }
     render({keepActive: true});
-    if (tab.windowId !== null) await refreshRecentlyClosed();
+    if (live) await refreshRecentlyClosed();
   } catch (error) {
     status.textContent = error.message;
   } finally {
@@ -530,7 +577,7 @@ function tabActions(tab) {
           }),
         duplicate: () => finish(() => call("tab.duplicate", live)),
         unload: () => finish(() => call("tab.unload", live)),
-        closeBranch: () => finish(() => call("tab.close", {...live, includeDescendants: true})),
+        closeBranch: target => closeTab(target, {includeDescendants: true}),
         close: target => closeTab(target),
       },
     ),
@@ -544,8 +591,15 @@ function commandEntries() {
     await call(method, {tabIds: targets.map(tab => tab.id), ...params});
   };
   const current = currentContext();
+  const activeTab = tabs.find(tab => tab.windowId === windowId && tab.active);
   const tabCommands = paletteTabCommands(
-    {byTarget, multiple: selection.length > 1},
+    {
+      byTarget,
+      multiple: selection.length > 1,
+      pinned: targetsShare("pinned"),
+      muted: targetsShare("muted"),
+      activeNote: !!activeTab?.note,
+    },
     {
       duplicateSelection: () => finish(() => tabAction("tab.duplicate")),
       pinSelection: pinned => finish(() => tabAction("tab.pin", {pinned})),
@@ -632,7 +686,7 @@ function commandEntries() {
     [
       "toggle-tab-age",
       showTabAge ? t("commandHideTabAge") : t("commandShowTabAge"),
-      t("commandTabAgeDetail"),
+      t("commandTabAgeDetail", ageExamples()),
       "sidebar",
       () => finish(() => TabAgePreference.set(!showTabAge)),
     ],
@@ -644,7 +698,9 @@ function commandEntries() {
       () => finish(() => AlwaysShowNotesPreference.set(!alwaysShowNotes)),
     ],
     ["search-tabs", t("commandSearchTabs"), t("commandSearchTabsDetail"), "search", () => setScope("tabs")],
-    ["undo", t("commandUndo"), t("commandUndoDetail"), "undo", () => finish(() => call("branch.undo"))],
+    ...(branchUndoAvailable
+      ? [["undo", t("commandUndo"), t("commandUndoDetail"), "undo", () => finish(() => call("branch.undo"))]]
+      : []),
     [
       "approve-action",
       t("commandApproveAction"),
@@ -1268,7 +1324,14 @@ function resultOption(item, index, now) {
     markTerms(url, item.url);
     row.append(url);
   }
-  if (item.tab && hasTabAge(item.tab)) row.append(tabAge(item.tab, now));
+  if (showTabAge && item.tab && hasTabAge(item.tab)) row.append(tabAge(item.tab, now));
+  if (item.tab) {
+    const speaker = audioIcon(item.tab);
+    if (speaker) {
+      row.append(speaker);
+      row.setAttribute("aria-description", audioDescription(item.tab));
+    }
+  }
   const meta = element("span", "meta", item.kind === "action" ? item.shortcut : (item.meta ?? ""));
   row.append(meta);
   if (item.close && (item.kind === "tab" || item.context?.windowId !== null)) {
@@ -1745,18 +1808,19 @@ function setScope(next) {
 }
 
 search.oninput = () => {
-  const value = search.value;
-  // A scope prefix typed into an empty field switches scope. In its own scope the character stays literal.
+  // A scope prefix typed into an empty field switches scope. Typed in its own scope, the prefix is dropped.
   if (!step && !lastValue) {
-    const next = SCOPE_ORDER.find(id => SCOPES[id].prefix && value.startsWith(SCOPES[id].prefix));
-    if (next && next !== scope) {
-      search.value = value.slice(1).trimStart();
-      lastValue = search.value;
-      setScope(next);
-      return;
+    const next = SCOPE_ORDER.find(id => SCOPES[id].prefix && search.value.startsWith(SCOPES[id].prefix));
+    if (next) {
+      search.value = search.value.slice(1).trimStart();
+      if (next !== scope) {
+        lastValue = search.value;
+        setScope(next);
+        return;
+      }
     }
   }
-  lastValue = value;
+  lastValue = search.value;
   if (step?.type === "rename" || step?.type === "tab-name") {
     status.textContent = "";
     renderPreview();
@@ -1953,16 +2017,22 @@ previewResizer.ondblclick = () => {
   search.focus();
 };
 
+function windowName(tab) {
+  return tab.contextName ?? (tab.windowId === windowId ? t("paletteCurrentWindow") : t("sidebarUnnamedWindow"));
+}
+
 async function loadTabs() {
   const list = await call("palette.tabs", {all: true, includeNotes: true, includeUnnamed: true});
-  tabs = list.sort(
-    (a, b) => Number(a.windowId === null) - Number(b.windowId === null) || (b.lastUsedAt ?? 0) - (a.lastUsedAt ?? 0),
-  );
+  tabs = list
+    .map(tab => ({...tab, contextName: windowName(tab)}))
+    .sort(
+      (a, b) => Number(a.windowId === null) - Number(b.windowId === null) || (b.lastUsedAt ?? 0) - (a.lastUsedAt ?? 0),
+    );
 }
 
 async function initialize() {
   windowId = (await browser.windows.getCurrent()).id;
-  const [items, usage, bookmarksEnabled, tabAgeShown, notesShown, parkQuestion, stored, shortcuts, keys] =
+  const [items, usage, bookmarksEnabled, tabAgeShown, notesShown, parkQuestion, stored, shortcuts, keys, notice] =
     await Promise.all([
       call("context.list"),
       call("palette.usage").catch(() => ({})),
@@ -1970,9 +2040,10 @@ async function initialize() {
       TabAgePreference.load(),
       AlwaysShowNotesPreference.load(),
       ParkConfirmPreference.load(),
-      browser.storage.local.get([...Object.values(tabSourceKeys), PREVIEW_HEIGHT_KEY]),
+      browser.storage.local.get([...Object.values(tabSourceKeys), PREVIEW_HEIGHT_KEY, BRANCH_UNDO_KEY]),
       SearchShortcuts.load(),
       browser.commands.getAll().catch(() => []),
+      call("palette.notice").catch(() => null),
     ]);
   contexts = items;
   commandUsage = usage;
@@ -1985,13 +2056,14 @@ async function initialize() {
     keys.filter(({shortcut}) => shortcut).map(({name, shortcut}) => [name, commandKeyLabel(shortcut, IS_MAC)]),
   );
   for (const [source, key] of Object.entries(tabSourceKeys)) tabSources[source] = stored[key] === true;
+  branchUndoAvailable = stored[BRANCH_UNDO_KEY] !== undefined;
   if (typeof stored[PREVIEW_HEIGHT_KEY] === "number") applyPreviewHeight(stored[PREVIEW_HEIGHT_KEY]);
   [sidebar] = browser.extension?.getViews?.({type: "sidebar", windowId}) ?? [];
   selection = Array.from(sidebar?.selectedTabs?.() ?? [], ({id, title, url}) => ({id, title, url}));
   // openPalette puts the scope in the URL. The toolbar button and Open Contexts have none.
   const requestedScope = location.hash.slice(1);
   scope = Object.hasOwn(SCOPES, requestedScope) ? requestedScope : "contexts";
-  status.textContent = "";
+  status.textContent = notice ? `${t("windowStillOpen", notice.name)} ${t("windowStillOpenHint")}` : "";
   tabsLoad = loadTabs().then(
     () => {
       tabsLoad = null;
@@ -2006,6 +2078,11 @@ async function initialize() {
   search.focus();
   await Promise.all([refreshBookmarks(), refreshRecentlyClosed()]);
 }
+
+// A park that closes this window closes the palette first, so it does not cover a page's leave prompt.
+browser.runtime.onMessage.addListener(message => {
+  if (windowId !== undefined && message?.windowClosing === windowId) window.close();
+});
 
 initialize().catch(error => {
   status.textContent = error.message;

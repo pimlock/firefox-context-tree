@@ -28,6 +28,7 @@
       <nav class="settings-nav" data-i18n-aria-label="optionsSections">
         <a href="#general-heading"><span data-i18n="optionsGeneral"></span><span class="nav-detail" data-i18n="optionsGeneralNav"></span></a>
         <p class="nav-label" data-i18n="optionsSecurity"></p>
+        <a href="#bridge-heading"><span data-i18n="optionsLocalConnection"></span><span class="nav-detail" data-i18n="optionsLocalConnectionNav"></span></a>
         <a href="#review-heading"><span data-i18n="optionsReadOnly"></span><span class="nav-detail" data-i18n="optionsReadOnlyNav"></span></a>
         <a href="#action-heading"><span data-i18n="optionsWrite"></span><span class="nav-detail" data-i18n="optionsWriteNav"></span></a>
         <p class="nav-label" data-i18n="optionsActivity"></p>
@@ -46,27 +47,11 @@
         <h2 id="general-heading" data-i18n="optionsGeneral"></h2>
         <p class="description" data-i18n="optionsGeneralDescription"></p>
       </div>
-      <section aria-labelledby="moving-tabs-heading">
-        <h3 id="moving-tabs-heading" data-i18n="optionsMovingTabs"></h3>
-        <label class="review-check option-row">
-          <input id="follow-moved-tabs" type="checkbox" disabled>
-          <span><strong data-i18n="optionsFollowMoves"></strong><span class="option-description" data-i18n="optionsFollowMovesDescription"></span></span>
-        </label>
-        <p id="move-settings-status" role="status"></p>
-      </section>
-      <section aria-labelledby="parking-heading">
-        <h3 id="parking-heading" data-i18n="optionsParking"></h3>
-        <label class="review-check option-row">
-          <input id="ask-before-parking" type="checkbox" aria-describedby="ask-before-parking-description" disabled>
-          <span><strong data-i18n="optionsAskBeforeParking"></strong><span id="ask-before-parking-description" class="option-description" data-i18n="optionsAskBeforeParkingDescription"></span></span>
-        </label>
-        <p id="park-settings-status" role="status"></p>
-      </section>
       <section aria-labelledby="sidebar-settings-heading">
         <h3 id="sidebar-settings-heading" data-i18n="optionsSidebar"></h3>
         <label class="review-check option-row">
           <input id="show-tab-age" type="checkbox" aria-describedby="show-tab-age-description" disabled>
-          <span><strong data-i18n="optionsShowTabAge"></strong><span id="show-tab-age-description" class="option-description" data-i18n="optionsShowTabAgeDescription"></span></span>
+          <span><strong data-i18n="optionsShowTabAge"></strong><span id="show-tab-age-description" class="option-description"></span></span>
         </label>
         <label class="review-check option-row">
           <input id="always-show-notes" type="checkbox" aria-describedby="always-show-notes-description" disabled>
@@ -144,6 +129,19 @@
           </div>
         </div>
         <p id="status" role="status"></p>
+      </section>
+      <section aria-labelledby="tabs-contexts-heading">
+        <h3 id="tabs-contexts-heading" data-i18n="optionsTabsAndContexts"></h3>
+        <label class="review-check option-row">
+          <input id="follow-moved-tabs" type="checkbox" disabled>
+          <span><strong data-i18n="optionsFollowMoves"></strong><span class="option-description" data-i18n="optionsFollowMovesDescription"></span></span>
+        </label>
+        <p id="move-settings-status" role="status"></p>
+        <label class="review-check option-row">
+          <input id="ask-before-parking" type="checkbox" aria-describedby="ask-before-parking-description" disabled>
+          <span><strong data-i18n="optionsAskBeforeParking"></strong><span id="ask-before-parking-description" class="option-description" data-i18n="optionsAskBeforeParkingDescription"></span></span>
+        </label>
+        <p id="park-settings-status" role="status"></p>
       </section>
     </section>
     <section class="settings-group" aria-labelledby="security-heading">

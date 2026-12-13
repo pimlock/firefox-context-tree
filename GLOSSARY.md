@@ -85,7 +85,7 @@ A user-approved, read-only permission for one paired client to read the open tab
 _Avoid_: Read token, review session
 
 **Pairing code**:
-The short code derived from a client's credential digest that the user compares in Firefox settings before approving a **Review grant** or **Action request**.
+The short code derived from a client's credential digest that the user compares in Context Tree settings before approving a **Review grant** or **Action request**.
 _Avoid_: PIN, OTP
 
 **Action request**:
@@ -101,7 +101,7 @@ The popup window that shows only the Write access section of Settings, where the
 _Avoid_: Approval window (a period of time, see below)
 
 **Approval window**:
-A five-minute period, started only from Firefox settings, during which new **Action requests** are approved automatically.
+A five-minute period, started only from Context Tree settings, during which new **Action requests** are approved automatically.
 _Avoid_: Session, lease, auto-approve timer
 
 **Approval policy**:

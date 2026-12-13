@@ -26,6 +26,7 @@ function fakeDocument() {
       this.value = "";
       this.text = "";
       this.open = false;
+      this.style = {};
     }
     get id() {
       return this.attributes.id ?? "";
@@ -63,6 +64,20 @@ function fakeDocument() {
       document.activeElement = this;
     }
     scrollIntoView() {}
+    getBoundingClientRect() {
+      return {width: 0};
+    }
+    get classList() {
+      return {toggle() {}, remove() {}};
+    }
+    querySelector(selector) {
+      for (const child of this.children) {
+        if (selector === `.${child.className}`) return child;
+        const found = child.querySelector?.(selector);
+        if (found) return found;
+      }
+      return null;
+    }
     showModal() {
       this.open = true;
     }
@@ -84,20 +99,31 @@ const contexts = [
   {id: "research", name: "Alpha research", windowId: null, tabs: 2},
 ];
 
-function sidebar() {
+function sidebar({platform = "Linux"} = {}) {
   const document = fakeDocument();
   const events = new Proxy({}, {get: () => ({addListener() {}})});
   const browser = {
     tabs: events,
     storage: events,
+    runtime: events,
     windows: {
       onRemoved: events.onRemoved,
       getCurrent: () => new Promise(() => {}),
     },
   };
-  const context = pageContext({document, browser, window: {addEventListener() {}}, setInterval() {}});
+  const context = pageContext({
+    document,
+    browser,
+    window: {addEventListener() {}},
+    setInterval() {},
+    getComputedStyle: () => ({}),
+    navigator: {platform},
+    setTimeout() {},
+    clearTimeout() {},
+  });
   const run = code => vm.runInContext(code, context);
   run(readFileSync(join(__dirname, "../extension/search-match.js"), "utf8"));
+  run(readFileSync(join(__dirname, "../extension/status-line.js"), "utf8"));
   run(readFileSync(join(__dirname, "../extension/sidebar.js"), "utf8"));
   const calls = [];
   context.recordCall = (method, params) => {
@@ -174,7 +200,7 @@ test("typing filters with the palette's rules, arrows move the highlight, and En
   assert.deepEqual(calls, [
     {method: "tab.move", params: {contextId: "alpha", tabIds: ["t1", "t2"], includeDescendants: false}},
   ]);
-  assert.match(get("status").textContent, /Project Alpha/);
+  assert.equal(get("status").textContent, "Moved 2 tabs to “Project Alpha”.");
 });
 
 test("typed text that names no context is offered as a new context and moves the tabs there", async () => {
@@ -202,7 +228,7 @@ test("typed text that names no context is offered as a new context and moves the
   assert.deepEqual(calls, [
     {method: "tab.move", params: {newContextName: "Reading list", tabIds: ["t1", "t2"], includeDescendants: true}},
   ]);
-  assert.match(get("status").textContent, /Reading list/);
+  assert.equal(get("status").textContent, "Moved 2 tabs to “Reading list”.");
 });
 
 test("Move to… opens even when no other context exists, so a new one can be created", () => {
@@ -246,6 +272,26 @@ test("Alt+D toggles Include descendants, Move branch pre-checks it, and Esc clos
   await settle();
   assert.equal(get("move-dialog").open, false);
   assert.deepEqual(calls, []);
+});
+
+test("the title says branch while Include descendants is checked (#113)", () => {
+  const {run, get, key} = sidebar();
+  run('showMoveDialog([{id: "t1"}], true)');
+  assert.equal(get("move-title").textContent, "Move branch");
+  key("∂", {code: "KeyD", altKey: true});
+  assert.equal(get("move-title").textContent, "Move tab");
+  get("move-children").checked = true;
+  get("move-children").onchange();
+  assert.equal(get("move-title").textContent, "Move branch");
+  run('showMoveDialog([{id: "t1"}, {id: "t2"}])');
+  assert.equal(get("move-title").textContent, "Move 2 tabs");
+  key("∂", {code: "KeyD", altKey: true});
+  assert.equal(get("move-title").textContent, "Move 2 branches");
+});
+
+test("the Include descendants key is written the platform's way (#113)", () => {
+  assert.equal(sidebar().get("move-children-key").textContent, "Alt+D");
+  assert.equal(sidebar({platform: "MacIntel"}).get("move-children-key").textContent, "⌥D");
 });
 
 test("holding Alt+D toggles Include descendants once and types nothing", () => {

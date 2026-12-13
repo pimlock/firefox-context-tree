@@ -18,6 +18,11 @@ function ageLabel(openedAt, now) {
   return ageUnits.day.format(Math.floor(minutes / 1440));
 }
 
+// The badges of a tab opened 5 minutes and 2 days ago, for describing the format with what the badges show.
+function ageExamples(now = Date.now()) {
+  return [ageLabel(now - 5 * 60000, now), ageLabel(now - 2 * 86400000, now)];
+}
+
 function updateAge(badge, now) {
   const openedAt = Number(badge.dataset.openedAt);
   const days = (now - openedAt) / 86400000;

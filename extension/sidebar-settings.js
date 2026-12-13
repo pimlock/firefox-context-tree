@@ -6,6 +6,7 @@ const tabDividers = document.getElementById("tab-dividers");
 const alwaysShowNotes = document.getElementById("always-show-notes");
 const densityInputs = [...document.querySelectorAll('input[name="density"]')];
 const sidebarSettingsStatus = document.getElementById("sidebar-settings-status");
+document.getElementById("show-tab-age-description").textContent = t("optionsShowTabAgeDescription", ageExamples());
 
 function showDensity(density) {
   for (const input of densityInputs) input.checked = input.value === density;

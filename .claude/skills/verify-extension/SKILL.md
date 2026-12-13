@@ -123,6 +123,9 @@ folder of your own in the scratchpad, which other agents may share. Commit a sce
   `browser.extension.getViews({type: "popup"})[0]` in that page. The popup sees the real active tab and the
   sidebar's selection. Drive it by dispatching events from that page (untrusted); `ctx.shot` and
   `page.keyboard` do not target it.
+- A page's leave prompt (`beforeunload`) on a web page can be answered: `tab.on("dialog", d => d.dismiss())` is Stay
+  on page, `accept()` is Leave page. Firefox asks only after the page had user input, so click and type into it first.
+  See `park-without-asking.mjs` and `park-leave-prompt.mjs`, which also drives the real toolbar popup during the prompt.
 - The harness cannot send input to the real sidebar panel, press `manifest.json` shortcuts, or use Firefox's own
   menus. Test the same page in a tab, and the rest in `explore-in-desktop`. Say in the report what you did not check.
   A scenario can run the code behind a Firefox command from Firefox's chrome scope instead, e.g. Reopen Closed Tab
@@ -152,11 +155,18 @@ folder of your own in the scratchpad, which other agents may share. Commit a sce
   each OS, against Firefox, the OS, and popular web apps (GitHub, Google Docs/Sheets, Gmail, Slack,
   Notion, Jira/Confluence, Figma, VS Code for the Web, and similar), citing their shortcut docs. On a
   clash, either the site or the extension loses the key.
+- Activating another tab in the sidebar page's window (a tree row click, `tab.open` with `active: true`) makes the
+  sidebar page a background tab: Firefox throttles its timers, so renders and timed UI (such as the status line
+  clearing) can lag by more than 1 s. Open setup tabs with `active: false`, call `ctx.refocus(page)` before timing
+  checks, and wait with an `until` loop rather than a fixed `settle`.
 - Focus tree rows with arrow keys or clicks, not `page.focus`: it doesn't move the tree's roving
   focus and selection the way a user does.
 - `accessibility.tabfocus` does not emulate macOS Full Keyboard Access (Tab still reaches buttons).
   Don't claim macOS-specific keyboard behavior from harness runs.
 - Some background errors come back in English even under `--locale pl`.
+- Firefox's `Intl` is not Node's: a narrow minute is `5min` in Firefox and `5m` in Node. Compare against the page's
+  own formatter (for example `window.ageLabel(...)` in `page.evaluate`) instead of literal strings, and fake the
+  Firefox output in `vm` tests when the difference matters.
 - Background-script errors are not captured in `consoleErrors`. If something silently does nothing,
   check the reply of `ctx.call` and the page's `#status` / `role=status` text.
 

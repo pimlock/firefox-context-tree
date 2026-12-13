@@ -632,7 +632,9 @@ function dropTarget(event) {
   const tab = row && tabsById.get(row.parentElement.dataset.tabId);
   if (!tab || draggedTabId === undefined) return {};
   const {top, height} = row.getBoundingClientRect();
-  return {row, tab, position: placement(draggedTabId, tab, TreeNav.dropZone(event.clientY - top, height))};
+  const line = row.querySelector(".tab")?.offsetHeight;
+  const zone = TreeNav.dropZone(event.clientY - top, height, line && Math.min(height, line + row.clientTop * 2));
+  return {row, tab, position: placement(draggedTabId, tab, zone)};
 }
 
 function setFocusedRow(id) {
@@ -710,7 +712,7 @@ treeElement.onclick = event => {
   } else if (command === "close") {
     focusNeighbor(tab.id);
     void action(() => closeTabs([tab]));
-  } else if (event.target.closest(".tab")) {
+  } else if (event.target.closest(".tab, .note-preview")) {
     setFocusedRow(tab.id);
     if (event.shiftKey) selectRange(tab.id);
     else if (selectionMode) toggleTab(tab.id);
@@ -731,7 +733,8 @@ treeElement.onkeydown = event => {
   const index = treeItems.findIndex(item => item.id === entry.dataset.tabId);
   if (index < 0) return;
   setFocusedRow(treeItems[index].id);
-  const rowHeight = (rowCache.get(focusedId)?.row.offsetHeight || 28) + 2;
+  // The title line, not the row: a shown note makes the row taller than its neighbours.
+  const rowHeight = (rowCache.get(focusedId)?.row.querySelector(".tab")?.offsetHeight + 2 || 28) + 2;
   const command = TreeNav.keyAction(event, {
     items: treeItems,
     index,
@@ -1033,7 +1036,6 @@ function buildRow(tab, view, now) {
     preview.hidden = !view.noteOpen;
     if (!view.alwaysShowNotes) {
       const marker = rowButton("note-marker", "note");
-      marker.textContent = "▤";
       marker.title = view.noteOpen ? t("hideNote") : t("showNote");
       marker.setAttribute("aria-expanded", String(view.noteOpen));
       row.append(marker);
@@ -1044,6 +1046,7 @@ function buildRow(tab, view, now) {
     close.title = view.closesBranch ? t("menuCloseBranch") : t("menuCloseTab");
     row.append(close);
   }
+  if (preview) row.append(preview);
   return {row, preview};
 }
 
@@ -1195,7 +1198,7 @@ function renderTree(tabs) {
         descendants.map(child => item(child, level + 1)),
       );
     }
-    syncChildren(entry, [cached.row, cached.preview, group].filter(Boolean));
+    syncChildren(entry, [cached.row, group].filter(Boolean));
     return entry;
   }
 

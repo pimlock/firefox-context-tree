@@ -11,6 +11,7 @@ const {settle} = require("./helpers/firefox");
 const {fakeI18n} = require("./helpers/i18n");
 
 function matches(node, selector) {
+  if (selector.includes(",")) return selector.split(",").some(part => matches(node, part));
   const parts = selector.trim().split(/\s+/);
   const own = parts.pop();
   const simple = (element, part) => {
@@ -405,6 +406,10 @@ test("notes stay behind their icon by default, and each one opens and closes on 
     ["Ask Ana", true],
   ]);
   assert.equal(page.tree.querySelectorAll(".note-marker").length, 2);
+  assert.ok(
+    page.tree.querySelectorAll(".note-marker").every(marker => !marker.textContent),
+    "the toggle draws the same note icon as the note itself, in CSS, not the old ▤ glyph",
+  );
   assert.ok(openMenu(page, "t0").labels.includes("Show note"));
   openMenu(page, "t0").choose("Show note");
   assert.deepEqual(notes(), [
@@ -412,6 +417,34 @@ test("notes stay behind their icon by default, and each one opens and closes on 
     ["Ask Ana", true],
   ]);
   assert.ok(openMenu(page, "t0").labels.includes("Hide note"));
+});
+
+test("a note renders inside its tab's row, so the row's container holds both", async () => {
+  const page = sidebar({stored: {"sidebarAlwaysShowNotes.v1": true}});
+  await settle();
+  const tabs = makeTabs(2);
+  tabs[1].parentId = "t0";
+  tabs[0].note = "Main repo";
+  page.run(`renderTree(${JSON.stringify(tabs)})`);
+  const [parent] = treeItems(page.tree);
+  const [note] = page.tree.querySelectorAll(".note-preview");
+  const row = parent.childNodes[0];
+  assert.equal(row.className, "row");
+  assert.equal(note.parentNode, row);
+  assert.deepEqual(
+    parent.childNodes.map(node => node.className),
+    ["row", "tree-branch"],
+  );
+  assert.equal(parent.getAttribute("aria-describedby"), "note-t0");
+
+  page.messages.length = 0;
+  page.tree.onclick({target: note});
+  await settle();
+  assert.deepEqual(
+    page.messages.filter(({method}) => method === "tab.focus").map(({params}) => params.tabId),
+    ["t0"],
+    "clicking the note switches to its tab, like the rest of the row",
+  );
 });
 
 test("Always show notes shows every note under its row without icons or per-tab toggles, and follows changes", async () => {

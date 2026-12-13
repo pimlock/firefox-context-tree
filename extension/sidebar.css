@@ -15,8 +15,7 @@
   --warning-line: light-dark(#b85c38, #e08460);
   --guide: light-dark(rgba(23, 36, 30, 0.22), rgba(142, 163, 152, 0.34));
   --muted: light-dark(#5a6e64, #8ea398);
-  --note-bg: light-dark(#fbf0cc, rgba(232, 192, 96, 0.1));
-  --note-line: light-dark(#c39a2e, rgba(232, 192, 96, 0.6));
+  --note-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 4h14v12l-4 4H5zM15 20v-4h4M9 9h6M9 13h4'/%3E%3C/svg%3E");
   --row-height: 28px;
   --audio-icon: 14px;
   --row-gap: 2px;
@@ -492,31 +491,45 @@ ul { margin: 0; padding: 0; list-style: none; }
   font: 11px/16px ui-monospace, monospace;
   color: var(--muted);
 }
-/* Starts under the tab's icon and has its own paper color, so it reads as part of the row above, not as a tab. */
+/* Lives inside its row, so the row's background, border and states cover it too. The note icon sits in the site icon's column. */
+.row:has(> .note-preview:not([hidden])) { height: auto; flex-wrap: wrap; }
+.row > .tab { height: calc(var(--row-height) - 2px); }
+.row:has(> .twist) { --note-twist: 20px; }
+.row:has(.pin-icon) { --note-pin: 18px; }
+.row:has(.selection-check) { --note-check: 20px; }
 .note-preview {
+  flex: 0 0 100%;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 6px;
-  margin-block: 1px 2px;
-  margin-inline: 5px 4px;
-  padding-block: 3px 4px;
-  padding-inline: 6px 8px;
-  border-inline-start: 3px solid var(--note-line);
-  border-radius: 6px;
-  border-start-start-radius: 3px;
-  border-end-start-radius: 3px;
-  background: var(--note-bg);
+  grid-template-columns: 16px minmax(0, 1fr);
+  column-gap: 7px;
+  margin-block-start: -3px;
+  padding-block: 0 5px;
+  padding-inline: calc(4px + var(--note-twist, 0px) + var(--note-pin, 0px) + var(--note-check, 0px)) 8px;
+  color: var(--muted);
   font-size: 0.92em;
+  font-style: italic;
+  font-weight: 400;
   line-height: 1.35;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 .note-preview[hidden] { display: none; }
 .note-preview::before {
-  content: "▤" / "";
-  color: var(--note-line);
+  content: "";
+  width: 14px;
+  height: 14px;
+  margin-block-start: 1px;
+  justify-self: center;
+  background: currentColor;
+  mask: var(--note-icon) center / contain no-repeat;
 }
-.row[data-branch="true"] + .note-preview { margin-inline-start: 25px; }
+.note-marker::before {
+  content: "";
+  width: 13px;
+  height: 13px;
+  background: currentColor;
+  mask: var(--note-icon) center / contain no-repeat;
+}
 #tab-note {
   display: block;
   width: 100%;
@@ -557,8 +570,10 @@ ul { margin: 0; padding: 0; list-style: none; }
   .tree-branch > li::before, .tree-branch > li::after { border-color: CanvasText; }
   #tab-menu button:focus-visible,
   #tab-menu button:hover:enabled { outline: 2px solid Highlight; outline-offset: -2px; }
-  .pin-icon, .folder-icon::before { forced-color-adjust: none; background: CanvasText; }
+  .pin-icon, .folder-icon::before, .note-preview::before { forced-color-adjust: none; background: CanvasText; }
   .audio-toggle:hover .audio-icon { background: Highlight; }
+  .note-marker::before { forced-color-adjust: none; background: currentColor; }
+  .note-marker:hover { forced-color-adjust: none; background: Highlight; color: HighlightText; }
   .selection-check { border-color: CanvasText; }
   [aria-selected="true"] > .row .selection-check { forced-color-adjust: none; background: HighlightText; color: Highlight; }
   #move-context li[aria-selected="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; }

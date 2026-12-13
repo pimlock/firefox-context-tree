@@ -110,6 +110,14 @@ test("drop zones split a row into quarters", () => {
   assert.equal(TreeNav.dropZone(21, 28), "after");
 });
 
+test("a row taller than its title line, from a shown note, keeps the edge zones title-sized", () => {
+  assert.equal(TreeNav.dropZone(6.4, 70, 26), "before");
+  assert.equal(TreeNav.dropZone(6.5, 70, 26), "inside");
+  assert.equal(TreeNav.dropZone(20, 70, 26), "inside");
+  assert.equal(TreeNav.dropZone(63.4, 70, 26), "inside");
+  assert.equal(TreeNav.dropZone(63.5, 70, 26), "after");
+});
+
 test("menus flip above the pointer, clamp to the viewport, and scroll when too tall", () => {
   const viewport = {viewportWidth: 300, viewportHeight: 400, width: 150, height: 200};
   assert.deepEqual(TreeNav.menuPosition({...viewport, x: 20, y: 50}), {left: 20, top: 50, maxHeight: null});

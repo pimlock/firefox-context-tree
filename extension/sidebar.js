@@ -612,8 +612,8 @@ treeElement.ondragstart = event => {
   if (event.target.closest(".note-preview")) {
     // Show the title line, not the note text, so a drag looks the same wherever it starts.
     const title = rowCache.get(entry.dataset.tabId).row.querySelector(".tab");
-    const {left, height} = title.getBoundingClientRect();
-    event.dataTransfer.setDragImage(title, event.clientX - left, height / 2);
+    const {left, width, height} = title.getBoundingClientRect();
+    event.dataTransfer.setDragImage(title, Math.min(Math.max(event.clientX - left, 0), width), height / 2);
   }
   event.dataTransfer.effectAllowed = "move";
   draggedTabId = entry.dataset.tabId;

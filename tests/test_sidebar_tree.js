@@ -162,7 +162,7 @@ function fakeDocument() {
     select() {}
     scrollIntoView() {}
     getBoundingClientRect() {
-      return {left: 0, top: 0, bottom: 28, height: 28};
+      return {left: 0, top: 0, bottom: 28, width: 200, height: 28};
     }
   }
   document.body = new FakeElement("body");
@@ -452,6 +452,14 @@ test("a note looks and drags like the rest of its row: same tooltip, pointer, no
     dragImages.map(({element}) => element),
     [titleOf("t5")],
     "the drag image is the tab's title line, as when the drag starts there",
+  );
+  for (const clientX of [-40, 500]) {
+    page.tree.ondragstart({target: noteOf("t5"), clientX, clientY: 40, dataTransfer});
+  }
+  assert.deepEqual(
+    dragImages.map(({x}) => x),
+    [30, 0, 200],
+    "a grab beside or past the title keeps the cursor on the drag image",
   );
 
   page.messages.length = 0;

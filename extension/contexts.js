@@ -491,23 +491,33 @@ function closedItem({sessionId, title, url, closedAt}) {
   };
 }
 
-async function closeTab(tab) {
+// More than one tab closed from one live result is a branch, which Undo close branch can restore.
+function closedMessage(closed) {
+  const message = tp("sidebarClosedTabs", closed);
+  return closed > 1 ? `${message} ${t("paletteClosedBranchUndoHint", t("commandUndo"))}` : message;
+}
+
+async function closeTab(tab, {includeDescendants = false} = {}) {
   if (busy) return;
   busy = true;
   status.textContent = "";
   try {
     const live = tab.windowId !== null;
-    await call("tab.close", {
+    const {closed} = await call("tab.close", {
       tabIds: [tab.tabId],
       contextId: tab.contextId,
       windowId: tab.windowId,
-      ...(live && {includeFoldedBranches: true}),
+      ...(live && (includeDescendants ? {includeDescendants} : {includeFoldedBranches: true})),
     });
-    const branch = live && tab.folded ? descendantsOf(tab) : new Set();
+    const branch = live && (includeDescendants || tab.folded) ? descendantsOf(tab) : new Set();
     tabs = tabs.filter(item => item !== tab && !branch.has(item));
     for (const child of tabs)
       if (child.parentId === tab.tabId && child.contextId === tab.contextId) child.parentId = tab.parentId;
     if (step) leaveSteps();
+    if (live) {
+      status.textContent = closedMessage(closed);
+      if (closed > 1) branchUndoAvailable = true;
+    }
     render({keepActive: true});
     if (tab.windowId !== null) await refreshRecentlyClosed();
   } catch (error) {
@@ -565,7 +575,7 @@ function tabActions(tab) {
           }),
         duplicate: () => finish(() => call("tab.duplicate", live)),
         unload: () => finish(() => call("tab.unload", live)),
-        closeBranch: () => finish(() => call("tab.close", {...live, includeDescendants: true})),
+        closeBranch: target => closeTab(target, {includeDescendants: true}),
         close: target => closeTab(target),
       },
     ),
@@ -1313,6 +1323,13 @@ function resultOption(item, index, now) {
     row.append(url);
   }
   if (showTabAge && item.tab && hasTabAge(item.tab)) row.append(tabAge(item.tab, now));
+  if (item.tab) {
+    const speaker = audioIcon(item.tab);
+    if (speaker) {
+      row.append(speaker);
+      row.setAttribute("aria-description", audioDescription(item.tab));
+    }
+  }
   const meta = element("span", "meta", item.kind === "action" ? item.shortcut : (item.meta ?? ""));
   row.append(meta);
   if (item.close && (item.kind === "tab" || item.context?.windowId !== null)) {
@@ -1998,11 +2015,17 @@ previewResizer.ondblclick = () => {
   search.focus();
 };
 
+function windowName(tab) {
+  return tab.contextName ?? (tab.windowId === windowId ? t("paletteCurrentWindow") : t("sidebarUnnamedWindow"));
+}
+
 async function loadTabs() {
   const list = await call("palette.tabs", {all: true, includeNotes: true, includeUnnamed: true});
-  tabs = list.sort(
-    (a, b) => Number(a.windowId === null) - Number(b.windowId === null) || (b.lastUsedAt ?? 0) - (a.lastUsedAt ?? 0),
-  );
+  tabs = list
+    .map(tab => ({...tab, contextName: windowName(tab)}))
+    .sort(
+      (a, b) => Number(a.windowId === null) - Number(b.windowId === null) || (b.lastUsedAt ?? 0) - (a.lastUsedAt ?? 0),
+    );
 }
 
 async function initialize() {

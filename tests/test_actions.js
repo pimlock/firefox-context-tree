@@ -124,7 +124,7 @@ test("opening Search tabs and switching context count as local activity", async 
   h.windows.get(unnamed).contextId = null;
   assert.equal((await send("palette.command-used", {commandId: "search-tabs"})).ok, true);
   const {result: tabs} = await send("palette.tabs", {windowId, all: true, includeUnnamed: true});
-  assert.equal(tabs.find(tab => tab.windowId === unnamed).contextName, "Unnamed window");
+  assert.equal(tabs.find(tab => tab.windowId === unnamed).contextName, null, "the palette names unnamed windows");
   assert.equal(
     tabs.some(tab => tab.windowId === null),
     true,

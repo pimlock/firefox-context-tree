@@ -69,6 +69,13 @@ body[data-step="note"] #crumb { padding-bottom: 10px; border-bottom: 1px solid v
 .option.has-url .label { grid-column: 2; grid-row: 1; }
 .option.has-url .row-url { grid-column: 2; grid-row: 2; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font: 11px ui-monospace, monospace; }
 .option.has-url .tab-age { grid-column: 3; grid-row: 1 / -1; }
+.option.has-url:has(.audio-icon) { grid-template-columns: 18px minmax(0, 1fr) auto auto; }
+.option.has-url:has(.tab-age):has(.audio-icon) { grid-template-columns: 18px minmax(0, 1fr) auto auto auto; }
+.option.has-url .audio-icon { grid-column: 3; grid-row: 1 / -1; }
+.option.has-url .tab-age ~ .audio-icon { grid-column: 4; }
+.option { --audio-icon: 14px; }
+.option .audio-icon { color: var(--accent); }
+.option .audio-icon[data-muted="true"] { color: var(--muted); }
 .option.has-url .meta { grid-column: -2 / -1; grid-row: 1 / -1; max-width: 180px; }
 .option:hover { background: var(--hover); }
 .option[aria-selected="true"] { background: var(--active); }

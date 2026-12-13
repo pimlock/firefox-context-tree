@@ -2418,6 +2418,15 @@
       }
     }
   },
+  "paletteClosedBranchUndoHint": {
+    "message": "To bring them back, choose $COMMAND$ in commands (>).",
+    "description": "Follows “Closed N tabs.” in the palette after a branch closed. $COMMAND$ is the Undo close branch command.",
+    "placeholders": {
+      "command": {
+        "content": "$1"
+      }
+    }
+  },
   "paletteGroupMore": {
     "message": "$COUNT$ · ⇥ all",
     "placeholders": {

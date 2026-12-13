@@ -624,7 +624,7 @@ async function paletteTabs(windowId, all, recent, includeNotes, includeUnnamed =
           audible: id !== null && audible,
           windowId: id,
           contextId,
-          contextName: context?.name ?? (id === windowId ? "Current window" : "Unnamed window"),
+          contextName: context?.name ?? null,
           ...(includeNotes ? {note: note ?? ""} : {}),
         }),
       );

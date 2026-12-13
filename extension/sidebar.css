@@ -12,7 +12,7 @@
   --brand-fg: light-dark(#f7f6f2, #0f241c);
   --accent: light-dark(rgba(31, 122, 89, 0.12), rgba(78, 194, 151, 0.16));
   --accent-line: light-dark(rgba(31, 122, 89, 0.36), rgba(78, 194, 151, 0.38));
-  --warning-line: light-dark(#b85c38, #e08460);
+  --warning-line: light-dark(#a65232, #e08460);
   --guide: light-dark(rgba(23, 36, 30, 0.22), rgba(142, 163, 152, 0.34));
   --muted: light-dark(#5a6e64, #8ea398);
   --note-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 4h14v12l-4 4H5zM15 20v-4h4M9 9h6M9 13h4'/%3E%3C/svg%3E");

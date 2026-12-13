@@ -59,6 +59,12 @@ function fakeDocument() {
         add: name => {
           this.className += ` ${name}`;
         },
+        remove: name => {
+          this.className = this.className
+            .split(/\s+/)
+            .filter(item => item && item !== name)
+            .join(" ");
+        },
         toggle: (name, force) => {
           const names = this.className.split(/\s+/).filter(item => item && item !== name);
           this.className = ((force ?? !this.className.split(/\s+/).includes(name)) ? [...names, name] : names).join(
@@ -68,6 +74,10 @@ function fakeDocument() {
       };
       this.value = "";
       this.clientWidth = 0;
+      this.listeners = {};
+    }
+    addEventListener(type, listener) {
+      this.listeners[type] = [...(this.listeners[type] ?? []), listener];
     }
     get id() {
       return this.getAttribute("id") ?? "";
@@ -609,6 +619,68 @@ test("New tab below, Reload, Mute, and Reopen closed tab act on the clicked tab 
   );
   const below = await selected("t2", "New tab below");
   assert.deepEqual(below, ["tab.open", {windowId, url: "about:newtab", afterId: "t2"}]);
+});
+
+test("a sidebar message clears when the tab it describes changes elsewhere, and a notice stays", async () => {
+  let tabs = makeTabs(3);
+  const page = sidebar({
+    replies: {
+      "tree.get": () => tabs,
+      "tab.mute": ({tabIds, muted}) => {
+        tabs = tabs.map(tab => (tabIds.includes(tab.id) ? {...tab, muted} : tab));
+        return {changed: tabIds.length};
+      },
+    },
+  });
+  page.run("windowId = 7");
+  await page.run("render()");
+  const status = page.document.getElementById("status");
+  await openMenu(page, "t1").choose("Mute tab");
+  assert.equal(status.textContent, "Muted 1 tab.");
+
+  tabs = tabs.map(tab => ({...tab, title: `${tab.title} loaded`, active: tab.id === "t2"}));
+  await page.run("render()");
+  assert.equal(status.textContent, "Muted 1 tab.", "page loads and switching tabs keep it");
+
+  tabs = tabs.map(tab => (tab.id === "t1" ? {...tab, muted: false} : tab));
+  await page.run("render()");
+  assert.equal(status.textContent, "", "unmuted from the palette");
+
+  page.run('runTreeCommand({type: "place", target: 99, position: "before"}, 0)');
+  assert.equal(status.textContent, "Pinned and unpinned tabs stay in separate groups.");
+  tabs = tabs.map(tab => (tab.id === "t0" ? {...tab, pinned: true} : tab));
+  await page.run("render()");
+  assert.equal(status.textContent, "", "a refused move only explains itself, so it clears like a done message");
+
+  page.run('showStatus("Could not reach the tab.", "notice")');
+  tabs = tabs.slice(1);
+  await page.run("render()");
+  assert.equal(status.textContent, "Could not reach the tab.");
+});
+
+test("a failed refresh says so until a later refresh works", async () => {
+  let failing = true;
+  const page = sidebar({
+    replies: {
+      "tree.get": () => {
+        if (failing) throw new Error("The background is restarting");
+        return makeTabs(2);
+      },
+    },
+  });
+  page.run("windowId = 7");
+  const status = page.document.getElementById("status");
+  const refresh = async () => {
+    page.run("scheduleRender()");
+    await new Promise(resolve => setTimeout(resolve, 150));
+  };
+  await refresh();
+  assert.equal(status.textContent, "The background is restarting");
+  await refresh();
+  assert.equal(status.textContent, "The background is restarting", "it is a notice, not a timed message");
+  failing = false;
+  await refresh();
+  assert.equal(status.textContent, "");
 });
 
 test("the tab menu reflects mute and active changes that leave the rows as they are", () => {

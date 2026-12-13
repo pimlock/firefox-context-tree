@@ -68,7 +68,7 @@ function fakeDocument() {
       return {width: 0};
     }
     get classList() {
-      return {toggle() {}};
+      return {toggle() {}, remove() {}};
     }
     querySelector(selector) {
       for (const child of this.children) {
@@ -118,9 +118,12 @@ function sidebar({platform = "Linux"} = {}) {
     setInterval() {},
     getComputedStyle: () => ({}),
     navigator: {platform},
+    setTimeout() {},
+    clearTimeout() {},
   });
   const run = code => vm.runInContext(code, context);
   run(readFileSync(join(__dirname, "../extension/search-match.js"), "utf8"));
+  run(readFileSync(join(__dirname, "../extension/status-line.js"), "utf8"));
   run(readFileSync(join(__dirname, "../extension/sidebar.js"), "utf8"));
   const calls = [];
   context.recordCall = (method, params) => {

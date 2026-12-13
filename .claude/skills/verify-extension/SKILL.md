@@ -155,6 +155,10 @@ folder of your own in the scratchpad, which other agents may share. Commit a sce
   each OS, against Firefox, the OS, and popular web apps (GitHub, Google Docs/Sheets, Gmail, Slack,
   Notion, Jira/Confluence, Figma, VS Code for the Web, and similar), citing their shortcut docs. On a
   clash, either the site or the extension loses the key.
+- Activating another tab in the sidebar page's window (a tree row click, `tab.open` with `active: true`) makes the
+  sidebar page a background tab: Firefox throttles its timers, so renders and timed UI (such as the status line
+  clearing) can lag by more than 1 s. Open setup tabs with `active: false`, call `ctx.refocus(page)` before timing
+  checks, and wait with an `until` loop rather than a fixed `settle`.
 - Focus tree rows with arrow keys or clicks, not `page.focus`: it doesn't move the tree's roving
   focus and selection the way a user does.
 - `accessibility.tabfocus` does not emulate macOS Full Keyboard Access (Tab still reaches buttons).

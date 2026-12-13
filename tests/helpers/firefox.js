@@ -321,7 +321,9 @@ function createFirefox({contexts = {}, live = [], storage: seed = {}, clock = cr
           recentlyClosed.unshift({lastModified: clock.now(), window: {sessionId, tabs: closedTabs}});
           closedWindows.set(sessionId, {
             contextId: windows.get(win).contextId,
-            tabs: windowTabs(win).map(({url, title, pinned, active, metadata}) => clone({url, title, pinned, active, metadata})),
+            tabs: windowTabs(win).map(({url, title, pinned, active, metadata}) =>
+              clone({url, title, pinned, active, metadata}),
+            ),
           });
         }
         for (const id of removing) {

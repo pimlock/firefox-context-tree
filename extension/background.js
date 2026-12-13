@@ -129,12 +129,6 @@ async function saveClosedParents() {
   await browser.storage.local.set({[CLOSED_PARENTS_KEY]: [...closedParents]});
 }
 
-// Stable IDs of the tabs open in Firefox's windows.
-async function openTabNodeIds() {
-  const tabs = (await browser.tabs.query({})).filter(tab => !tab.incognito && !removedTabIds.has(tab.id));
-  return new Set((await readTabNodes(tabs)).flatMap(node => (node?.id ? [node.id] : [])));
-}
-
 // A closed parent that is back gets its children back in the tree; it takes them along in Firefox's tab strip too,
 // so that the strip keeps the tree's order. Each closed tab is handled once, when it is first seen open again.
 async function placeReopenedParents() {
@@ -142,7 +136,7 @@ async function placeReopenedParents() {
   if (!closedParents.size) return;
   const tabs = (await browser.tabs.query({})).filter(tab => !tab.incognito && !removedTabIds.has(tab.id));
   const nodes = await readTabNodes(tabs);
-  const windowIds = new Set(tabs.filter((tab, i) => closedParents.has(nodes[i]?.id)).map(tab => tab.windowId));
+  const windowIds = new Set(tabs.filter((_, i) => closedParents.has(nodes[i]?.id)).map(tab => tab.windowId));
   if (!windowIds.size) return;
   for (const windowId of windowIds) {
     const reopened = (await windowTree(windowId)).filter(node => closedParents.has(node.id));
@@ -527,7 +521,14 @@ async function placeTab({windowId, tabId, targetId, position}) {
   )) {
     await moveNativeTab(byTabId.get(move.id), windowId, move.index);
   }
-  if ((await withStoredParent(node, windowId)).parentId !== parentId) {
+  // Reordering a tab among the children of its closed parent keeps that parent, so they all go back under it when
+  // it reopens.
+  const storedParent = (await withStoredParent(node, windowId)).parentId;
+  const reordered =
+    position !== "inside" &&
+    parentId === node.parentId &&
+    (await withStoredParent(target, windowId)).parentId === storedParent;
+  if (!reordered && storedParent !== parentId) {
     await writeTabNode(node.tabId, {...node, parentId});
   }
   if (position === "inside" && target.folded) {

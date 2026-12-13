@@ -16,6 +16,12 @@ async function closedWindowSessions() {
   );
 }
 
+// Stable IDs of the tabs open in Firefox's windows.
+async function openTabNodeIds() {
+  const tabs = (await browser.tabs.query({})).filter(tab => !tab.incognito && !removedTabIds.has(tab.id));
+  return new Set((await readTabNodes(tabs)).flatMap(node => (node?.id ? [node.id] : [])));
+}
+
 // Firefox's entries for the closed tabs of the branch: the ones the close added, matched by address, so that a tab
 // closed along with the branch but not part of it stays in the list after an undo.
 async function branchSessions(windowId, tabs, earlier) {

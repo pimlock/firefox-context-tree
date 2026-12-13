@@ -9,6 +9,13 @@ async function closedTabSessions(windowId) {
   );
 }
 
+// Firefox's closed windows, newest first.
+async function closedWindowSessions() {
+  return (await browser.sessions.getRecentlyClosed({})).flatMap(({window}) =>
+    window?.sessionId ? [window.sessionId] : [],
+  );
+}
+
 // Firefox's entries for the closed tabs of the branch: the ones the close added, matched by address, so that a tab
 // closed along with the branch but not part of it stays in the list after an undo.
 async function branchSessions(windowId, tabs, earlier) {
@@ -21,8 +28,13 @@ async function branchSessions(windowId, tabs, earlier) {
   });
 }
 
-async function saveBranchUndo(windowId, contextId, tree, tabs, closed, earlier) {
+// When the branch was every tab of its window, Firefox closed the window and recorded it as a closed window instead
+// of closed tabs: the newest closed window that was not there before the close.
+async function saveBranchUndo(windowId, contextId, tree, tabs, closed, earlier, earlierWindows) {
   const sessions = await branchSessions(windowId, tabs, earlier);
+  const windowSession = earlierWindows
+    ? ((await closedWindowSessions()).find(sessionId => !earlierWindows.has(sessionId)) ?? null)
+    : null;
   const context = contextId ? (await contexts())[contextId] : null;
   const order = tree.map(({id, parentId, pinned}) => ({id, parentId, pinned}));
   const restoredIds = new Set(tabs.map(tab => tab.id));
@@ -39,6 +51,7 @@ async function saveBranchUndo(windowId, contextId, tree, tabs, closed, earlier) 
       tabs: tabs.map(({tabId, ...node}) => node),
       links,
       sessions,
+      windowSession,
     },
   });
 }
@@ -50,6 +63,7 @@ async function forgetBranchSessions(undo) {
   for (const {sessionId} of await closedTabSessions(undo.windowId)) {
     if (sessions.has(sessionId)) await browser.sessions.forgetClosedTab(undo.windowId, sessionId).catch(() => {});
   }
+  if (undo.windowSession) await browser.sessions.forgetClosedWindow(undo.windowSession).catch(() => {});
 }
 
 // Where the tab at `index` of the recorded order goes among `tabs`, so that the tabs keep their recorded order.

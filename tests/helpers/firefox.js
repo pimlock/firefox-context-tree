@@ -283,11 +283,26 @@ function createFirefox({contexts = {}, live = [], storage: seed = {}, clock = cr
         if (active) for (const tab of windowTabs(source.windowId)) tab.active = false;
         return insert(source.windowId, {...clone(source), index: source.index + 1, active});
       },
+      // Like Firefox, removing every tab of a window closes the window, which is recorded as one closed
+      // window instead of closed tabs, and each removed tab fires tabs.onRemoved.
       remove: async ids => {
-        for (const id of Array.isArray(ids) ? ids : [ids]) {
+        const removing = new Set(Array.isArray(ids) ? ids : [ids]);
+        const closingWindows = new Set(
+          [...removing]
+            .map(id => tabs.get(id)?.windowId)
+            .filter(win => win !== undefined && windowTabs(win).every(item => removing.has(item.id))),
+        );
+        for (const win of closingWindows) {
+          const closedTabs = windowTabs(win).map(({url, title, index}) => ({url, title, index}));
+          recentlyClosed.unshift({
+            lastModified: clock.now(),
+            window: {sessionId: `closed-window-${win}`, tabs: closedTabs},
+          });
+        }
+        for (const id of removing) {
           const item = tabs.get(id);
           const win = item?.windowId;
-          if (item) {
+          if (item && !closingWindows.has(win)) {
             const sessionId = `closed-${id}`;
             const {url, title, index} = item;
             recentlyClosed.unshift({lastModified: clock.now(), tab: {sessionId, url, title, windowId: win, index}});
@@ -296,6 +311,7 @@ function createFirefox({contexts = {}, live = [], storage: seed = {}, clock = cr
           tabs.delete(id);
           if (win && !windowTabs(win).length) windows.delete(win);
           else if (win) reindex(win);
+          if (item) events.tabs.onRemoved.fire(id, {windowId: win, isWindowClosing: closingWindows.has(win)});
         }
       },
       update: async (id, options) => {

@@ -227,6 +227,34 @@ export default async function closeParentAndWindowBranch(ctx) {
     await showsRows(full);
   });
 
+  // #136: while Mid is closed, B's branch moves above Root (Alt+Shift+Up twice); when Mid reopens, it and its
+  // children go back after Root in Firefox's tab bar too, not where Firefox reopened Mid inside B's branch.
+  for (const [title, parent] of [
+    ["B", null],
+    ["B1", "B"],
+  ]) {
+    opened[title] = await ctx.call(sidebar, "tab.open", {windowId, url: ctx.pageUrl(title), active: false});
+    names.set(opened[title].id, title);
+    if (parent)
+      await ctx.call(sidebar, "tab.reparent", {windowId, tabId: opened[title].id, parentId: opened[parent].id});
+  }
+  await showsRows([...full, "B/1", "B1/2"]);
+  await soft("moved branch: the reopened parent's group follows the tree in the tab bar", async () => {
+    await closeMidInFirefox();
+    await showsRows([...promoted, "B/1", "B1/2"]);
+    await placeWithKeys("B", "ArrowUp");
+    await showsRows(["Root/1", "Leaf/2", "Leaf2/2", "B/1", "B1/2", "Neighbour/1"]);
+    await placeWithKeys("B", "ArrowUp");
+    await showsRows(["B/1", "B1/2", "Root/1", "Leaf/2", "Leaf2/2", "Neighbour/1"]);
+    await stripFollowsTree();
+    await ctx.refocus(sidebar);
+    await reopenInFirefox();
+    await showsRows(["B/1", "B1/2", "Root/1", "Mid/2", "Leaf/3", "Leaf2/3", "Neighbour/1"]);
+    await stripFollowsTree();
+    await ctx.refocus(sidebar);
+    await ctx.shot(sidebar, "moved-branch-reopened");
+  });
+
   // A named window whose tabs are all one branch: Alpha root > Alpha child.
   const alphaPages = ["Alpha root", "Alpha child"];
   const alphaWindow = await sidebar.evaluate(
@@ -359,6 +387,9 @@ export default async function closeParentAndWindowBranch(ctx) {
     } else {
       const reply = await sidebar.evaluate(() => browser.runtime.sendMessage({v: 1, method: "branch.undo"}));
       ctx.log(`${label}: branch.undo after Reopen Closed Window`, reply);
+      await soft(`${label}: Undo close branch says there is no closed branch`, async () => {
+        assert.equal(reply.code, "noClosedBranch");
+      });
     }
     await ctx.settle(2000);
     await commands.close().catch(() => {});

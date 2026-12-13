@@ -120,6 +120,7 @@
           "tabNote",
           "tokenDigest",
           "TOOL_ANALYTICS_ACTIONS",
+          "treeOrder",
           "undoClosedBranch",
           "validateParent",
           "WINDOW_KEY",

@@ -614,6 +614,32 @@ test("a reopened parent takes its children along in Firefox's tab strip, past a 
   assert.deepEqual(links(await tree(h, windowId)), [...midLinks, [below, "root"]]);
 });
 
+test("a reopened parent and its children go to the parent's place in the tree after another branch moved above it (#136)", async () => {
+  const h = setup();
+  const {windowId, tabIds} = h.firefox.openWindow([
+    {...page("root"), active: true, metadata: node("root")},
+    {...page("mid"), metadata: node("mid", "root")},
+    {...page("leaf"), metadata: node("leaf", "mid")},
+    {...page("leaf2"), metadata: node("leaf2", "mid")},
+    {...page("b"), metadata: node("b")},
+    {...page("b1"), metadata: node("b1", "b")},
+  ]);
+  await tree(h, windowId);
+  await h.firefox.browser.tabs.remove(tabIds[1]);
+  await h.idle();
+  const placed = await h.request("tab.place", {windowId, tabId: "b", targetId: "root", position: "before"});
+  assert.equal(placed.ok, true, placed.error);
+  await reopenLatest(h, windowId);
+  assert.deepEqual(links(await tree(h, windowId)), [
+    ["b", null],
+    ["b1", "b"],
+    ["root", null],
+    ["mid", "root"],
+    ["leaf", "mid"],
+    ["leaf2", "mid"],
+  ]);
+});
+
 test("reopening a closed branch tab by tab puts every tab back in the branch", async () => {
   const h = setup();
   const {windowId} = branchWindow(h);

@@ -148,7 +148,12 @@ async function placeReopenedParents() {
       if (!node || !below.size) continue;
       const block = tree.filter(tab => tab === node || (below.has(tab.id) && tab.pinned === node.pinned));
       const rest = tree.filter(tab => !block.includes(tab));
-      const at = tree.slice(0, tree.indexOf(node)).filter(tab => !block.includes(tab)).length;
+      // The group goes right after the tab the sidebar shows before the parent.
+      const shown = treeOrder(tree).filter(tab => !block.includes(tab) || tab === node);
+      const previous = shown[shown.indexOf(node) - 1];
+      const pinned = rest.filter(tab => tab.pinned).length;
+      const after = previous ? rest.indexOf(previous) + 1 : 0;
+      const at = node.pinned ? Math.min(after, pinned) : Math.max(after, pinned);
       const desired = [...rest.slice(0, at), ...block, ...rest.slice(at)];
       const byTabId = new Map(tree.map(tab => [tab.tabId, tab]));
       for (const move of nativeMoves(
@@ -1137,19 +1142,31 @@ browser.tabs.onRemoved.addListener((tabId, {isWindowClosing}) => {
 browser.tabs.onAttached.addListener(forgetTabNode);
 browser.tabs.onDetached.addListener(forgetTabNode);
 
-function placeReopened() {
-  void serialize(placeReopenedTabs).catch(() => {});
-  void serialize(placeReopenedParents).catch(() => {});
+// At most one check for reopened tabs waits in the queue, however many tabs open or close at once.
+let reopenCheck = null;
+
+function placeReopened({parents}) {
+  if (reopenCheck) {
+    reopenCheck.parents ||= parents;
+    return;
+  }
+  reopenCheck = {parents};
+  void serialize(async () => {
+    const check = reopenCheck;
+    reopenCheck = null;
+    await placeReopenedTabs().catch(() => {});
+    if (check.parents) await placeReopenedParents();
+  }).catch(() => {});
 }
 
 browser.sessions.onChanged.addListener(() => {
   forgetClosedApprovalScreen().catch(() => {});
-  placeReopened();
+  placeReopened({parents: true});
 });
 // After Firefox's Reopen Closed Window, sessions.onChanged can arrive before the reopened window's tabs can be read,
-// so look again as its tabs are created.
+// so the closed branch is checked again as its tabs are created.
 browser.tabs.onCreated.addListener(tab => {
-  if (!tab.incognito) placeReopened();
+  if (!tab.incognito) placeReopened({parents: false});
 });
 
 browser.runtime.onMessage.addListener((message, sender) => {

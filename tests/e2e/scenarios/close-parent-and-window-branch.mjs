@@ -3,7 +3,8 @@
 // after a branch closed its whole window leaves nothing for Firefox's Reopen Closed Window to open a second
 // time (#125). Reordering the children while their parent is closed keeps them its children (#135), Firefox's tab
 // bar follows the tree when the parent reopens next to a tab opened while it was closed (#136), and once Firefox's
-// Reopen Closed Window brings back a closed branch, Undo close branch has nothing left to do (#134).
+// Reopen Closed Window brings back a closed branch, Undo close branch has nothing left to do (#134). A parent that
+// Reopen Closed Window brings back is handled at the reopen, not on a later unrelated change (#146).
 export default async function closeParentAndWindowBranch(ctx) {
   const {assert} = ctx;
   const failures = [];
@@ -399,6 +400,152 @@ export default async function closeParentAndWindowBranch(ctx) {
   };
   await reopenedWindowCase("Bravo", false);
   await reopenedWindowCase("Charlie", true);
+
+  // #146: Close branch on Kilo root closes its whole window, and another branch is closed and undone, so no undo
+  // record is pending. Firefox's Reopen Closed Window brings Kilo back, and Kilo root is handled then: a tab opened
+  // between it and its children stays there when a tab closes in another window.
+  await soft("Kilo: a parent reopened with its window does not move on a later unrelated close", async () => {
+    const pages = ["Kilo root", "Kilo child", "Kilo child2"];
+    const kiloWindow = () =>
+      sidebar.evaluate(
+        async title => (await browser.tabs.query({})).find(tab => tab.title === title)?.windowId,
+        pages[0],
+      );
+    const created = await sidebar.evaluate(
+      async urls => (await browser.windows.create({url: urls, focused: false})).id,
+      pages.map(title => ctx.pageUrl(title)),
+    );
+    await until("Kilo pages loaded", async () => {
+      const tabs = await native(created);
+      return pages.every(title => tabs.some(tab => tab.title === title && tab.status === "complete"));
+    });
+    const nodes = await ctx.call(sidebar, "tree.get", {windowId: created});
+    const rootId = nodes[0].id;
+    for (const child of nodes.slice(1))
+      await ctx.call(sidebar, "tab.reparent", {windowId: created, tabId: child.id, parentId: rootId});
+    const remembered = async () =>
+      (
+        (await sidebar.evaluate(
+          async () => (await browser.storage.local.get("closedTabParents.v1"))["closedTabParents.v1"],
+        )) ?? []
+      ).some(([id]) => id === rootId);
+
+    const closeBranch = async title => {
+      const palette = await openPalette("");
+      await palette.keyboard.type(`#${title}`);
+      await palette
+        .waitForFunction(
+          name => document.querySelector("#results [aria-selected=true] .label")?.textContent.trim() === name,
+          {timeout: 5000},
+          title,
+        )
+        .catch(async error => {
+          await ctx.shot(palette, `kilo-search-${title}`);
+          throw new Error(`${error.message}; ${title} is not the selected result`);
+        });
+      await palette.keyboard.press("ArrowRight");
+      await palette.keyboard.type("Close branch");
+      await ctx.settle(200);
+      assert.equal((await ctx.text(palette, "#results [aria-selected=true] .label")).trim(), "Close branch");
+      await palette.keyboard.press("Enter");
+      return palette;
+    };
+    const kiloCloser = await closeBranch("Kilo root");
+    await until("the Kilo window closed", async () => !(await kiloWindow()));
+    await kiloCloser.close();
+    await until("Kilo root remembered as a closed parent", remembered);
+
+    for (const [title, parent] of [
+      ["Oscar", null],
+      ["Oscar leaf", "Oscar"],
+    ]) {
+      opened[title] = await ctx.call(sidebar, "tab.open", {windowId, url: ctx.pageUrl(title), active: false});
+      names.set(opened[title].id, title);
+      if (parent)
+        await ctx.call(sidebar, "tab.reparent", {windowId, tabId: opened[title].id, parentId: opened[parent].id});
+    }
+    const withOscar = ["B/1", "B1/2", "Root/1", "Mid/2", "Leaf/3", "Leaf2/3", "Neighbour/1", "Oscar/1", "Oscar leaf/2"];
+    await showsRows(withOscar);
+    const oscarCloser = await closeBranch("Oscar");
+    await showsRows(withOscar.slice(0, -2));
+    await oscarCloser.close();
+    const undoOscar = await openPalette("#commands");
+    await undoOscar.type("#search", "Undo close branch");
+    assert.equal((await ctx.text(undoOscar, "#results [aria-selected=true] .label")).trim(), "Undo close branch");
+    await undoOscar.keyboard.press("Enter");
+    await showsRows(withOscar);
+    await undoOscar.close().catch(() => {});
+    const undoRecord = await sidebar.evaluate(
+      async () => (await browser.storage.local.get("branchUndo.v1"))["branchUndo.v1"] ?? null,
+    );
+    assert.equal(undoRecord, null, "no undo record is pending");
+    assert.equal(await remembered(), true);
+
+    await ctx.refocus(sidebar);
+    await inFirefox(`win.document.getElementById("History:UndoCloseWindow").doCommand();`);
+    await until("Firefox reopened the Kilo window", async () => Boolean(await kiloWindow()));
+    const reopened = await kiloWindow();
+    const handled = await until("Kilo root handled at the reopen", async () => !(await remembered())).then(
+      () => true,
+      () => false,
+    );
+    ctx.log("Kilo root handled at the reopen", handled);
+    const kiloTitles = async () => (await native(reopened)).map(tab => tab.title);
+    assert.deepEqual(await kiloTitles(), pages);
+
+    // A tab opened between the root and its children, as a drag in Firefox's tab bar can do.
+    const zulu = await sidebar.evaluate(
+      async ({windowId, url}) => (await browser.tabs.create({windowId, url, active: false, index: 1})).id,
+      {windowId: reopened, url: ctx.pageUrl("Zulu")},
+    );
+    await until("Zulu loaded", async () =>
+      (await native(reopened)).some(tab => tab.id === zulu && tab.status === "complete"),
+    );
+    const before = ["Kilo root", "Zulu", "Kilo child", "Kilo child2"];
+    assert.deepEqual(await kiloTitles(), before);
+
+    // Ctrl+W on a tab of the sidebar's window.
+    const temp = await ctx.call(sidebar, "tab.open", {windowId, url: ctx.pageUrl("Temp"), active: false});
+    names.set(temp.id, "Temp");
+    await until("Temp loaded", async () =>
+      (await native(windowId)).some(tab => tab.title === "Temp" && tab.status === "complete"),
+    );
+    await inFirefox(`
+      win.gBrowser.selectedTab = tabTracker.getTab(${(await tree()).find(node => node.id === temp.id).tabId});
+      win.document.getElementById("cmd_close").doCommand();
+    `);
+    await until("Temp closed", async () => !(await rows()).some(row => row.startsWith("Temp/")));
+    await ctx.settle(1500);
+    const after = await kiloTitles();
+    ctx.log("Kilo window tab bar after an unrelated Ctrl+W", after);
+    assert.deepEqual(after, before);
+    assert.equal(handled, true, "Kilo root is handled at the reopen");
+
+    // The sidebar page opened as a tab of the Kilo window shows that window's tree.
+    const kiloUrl = ctx.url("sidebar.html#kilo");
+    await sidebar.evaluate(async ({windowId, url}) => browser.tabs.create({windowId, url, active: true}), {
+      windowId: reopened,
+      url: kiloUrl,
+    });
+    let kiloSidebar;
+    await until("the Kilo window's sidebar page", async () => {
+      for (const candidate of await ctx.browser.pages()) {
+        const ready = await candidate
+          .evaluate(
+            url => location.href === url && document.querySelectorAll("#tree [role=treeitem]").length === 5,
+            kiloUrl,
+          )
+          .catch(() => false);
+        if (ready) kiloSidebar = candidate;
+      }
+      return kiloSidebar;
+    });
+    const kiloRows = await kiloSidebar.$$eval("#tree [role=treeitem]", items =>
+      items.map(row => `${row.querySelector(".tab-title")?.textContent.trim()}/${row.getAttribute("aria-level")}`),
+    );
+    await ctx.shot(kiloSidebar, "kilo-unrelated-close");
+    assert.deepEqual(kiloRows, ["Kilo root/1", "Kilo child/2", "Kilo child2/2", "Zulu/1", "Context Tree/1"]);
+  });
 
   const contextsList = await openPalette("#contexts");
   await ctx.shot(contextsList, "contexts-after-reopen-closed-window");

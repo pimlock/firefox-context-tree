@@ -7,8 +7,8 @@ const assert = require("node:assert/strict");
 const {test} = require("node:test");
 const {createClock, createFirefox, loadBackground, tab} = require("./helpers/firefox");
 
-function setup({contexts = {}, live = [], time = Date.UTC(2026, 0, 15, 12)} = {}) {
-  const firefox = createFirefox({contexts, live, clock: createClock(time)});
+function setup({contexts = {}, live = [], time = Date.UTC(2026, 0, 15, 12), restoreTabsLazily} = {}) {
+  const firefox = createFirefox({contexts, live, clock: createClock(time), restoreTabsLazily});
   return {firefox, ...loadBackground(firefox)};
 }
 
@@ -639,6 +639,60 @@ test("a reopened parent and its children go to the parent's place in the tree af
     ["leaf2", "mid"],
   ]);
 });
+
+for (const [variant, active, restoreTabsLazily] of [
+  ["loaded parent", "kilo", true],
+  ["discarded parent", "child", true],
+  ["every tab loaded", "kilo", false],
+]) {
+  test(`a parent reopened with its window is handled at the reopen, so a later unrelated change moves nothing (${variant}, #146)`, async () => {
+    const h = setup({restoreTabsLazily});
+    const other = h.firefox.openWindow([
+      {...page("other"), active: true, metadata: node("other")},
+      {...page("o1"), metadata: node("o1", "other")},
+      {...page("o11"), metadata: node("o11", "o1")},
+    ]);
+    const {windowId} = h.firefox.openWindow([
+      {...page("kilo"), active: active === "kilo", metadata: node("kilo")},
+      {...page("child"), active: active === "child", metadata: node("child", "kilo")},
+      {...page("child2"), metadata: node("child2", "kilo")},
+    ]);
+    await tree(h, windowId);
+    const closed = await h.request("tab.close", {windowId, tabIds: ["kilo"], includeDescendants: true});
+    assert.equal(closed.ok, true, closed.error);
+    assert.equal(h.firefox.windows.has(windowId), false);
+    assert.equal(
+      (await h.request("tab.close", {windowId: other.windowId, tabIds: ["o1"], includeDescendants: true})).ok,
+      true,
+    );
+    assert.equal((await h.request("branch.undo")).ok, true);
+    await h.idle();
+    assert.equal(h.firefox.storage["branchUndo.v1"], undefined, "no undo record is pending");
+    assert.ok(new Map(h.firefox.storage["closedTabParents.v1"]).has("kilo"));
+
+    const {window: reopened} = await h.firefox.browser.sessions.restore(`closed-window-${windowId}`);
+    await h.idle();
+    assert.equal(new Map(h.firefox.storage["closedTabParents.v1"]).has("kilo"), false, "handled at the reopen");
+    const zulu = await h.firefox.browser.tabs.create({
+      windowId: reopened.id,
+      index: 1,
+      url: "https://example.com/zulu",
+    });
+    h.firefox.events.tabs.onCreated.fire(zulu);
+    await h.idle();
+    const zuluId = (await tree(h, reopened.id)).find(row => row.tabId === zulu.id).id;
+    const strip = stripOrder(h, reopened.id);
+    assert.deepEqual(strip, ["kilo", zuluId, "child", "child2"]);
+
+    const extra = await h.firefox.browser.tabs.create({windowId: other.windowId, url: "https://example.com/extra"});
+    h.firefox.events.tabs.onCreated.fire(extra);
+    await h.idle();
+    await h.firefox.browser.tabs.remove(extra.id);
+    h.firefox.events.sessions.onChanged.fire();
+    await h.idle();
+    assert.deepEqual(stripOrder(h, reopened.id), strip, "an unrelated close in another window moves nothing");
+  });
+}
 
 test("reopening a closed branch tab by tab puts every tab back in the branch", async () => {
   const h = setup();

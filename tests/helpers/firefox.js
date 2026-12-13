@@ -88,8 +88,15 @@ function createClock(initialTime = Date.now()) {
 }
 
 // Creates a simulated browser. `contexts` seeds storage["contexts.v1"]; each
-// id in `live` opens a window bound to that saved context with its tabs.
-function createFirefox({contexts = {}, live = [], storage: seed = {}, clock = createClock()} = {}) {
+// id in `live` opens a window bound to that saved context with its tabs. `restoreTabsLazily` is Firefox's
+// browser.sessionstore.restore_tabs_lazily: a reopened window's inactive tabs come back discarded.
+function createFirefox({
+  contexts = {},
+  live = [],
+  storage: seed = {},
+  clock = createClock(),
+  restoreTabsLazily = true,
+} = {}) {
   const storage = {"contexts.v1": contexts, ...seed};
   const windows = new Map();
   const tabs = new Map();
@@ -233,7 +240,7 @@ function createFirefox({contexts = {}, live = [], storage: seed = {}, clock = cr
           for (const other of windows.values()) other.focused = false;
           windows.set(win.id, win);
           const restoredTabs = closedTabs.map(({metadata, ...spec}) => {
-            const restored = insert(win.id, spec);
+            const restored = insert(win.id, {...spec, discarded: restoreTabsLazily && !spec.active});
             if (metadata) tabs.get(restored.id).metadata = clone(metadata);
             return restored;
           });

@@ -60,6 +60,12 @@ function fakeDocument() {
         add: name => {
           this.className += ` ${name}`;
         },
+        remove: name => {
+          this.className = this.className
+            .split(/\s+/)
+            .filter(item => item && item !== name)
+            .join(" ");
+        },
         toggle: (name, force) => {
           const names = this.className.split(/\s+/).filter(item => item && item !== name);
           this.className = ((force ?? !this.className.split(/\s+/).includes(name)) ? [...names, name] : names).join(
@@ -68,12 +74,24 @@ function fakeDocument() {
         },
       };
       this.value = "";
+      this.clientWidth = 0;
+      this.listeners = {};
+    }
+    addEventListener(type, listener) {
+      this.listeners[type] = [...(this.listeners[type] ?? []), listener];
     }
     get id() {
       return this.getAttribute("id") ?? "";
     }
     set id(value) {
       this.attrs.set("id", value);
+    }
+    get textContent() {
+      return (this.text ?? "") + this.childNodes.map(child => child.textContent).join("");
+    }
+    set textContent(value) {
+      for (const node of [...this.childNodes]) node.remove();
+      this.text = String(value);
     }
     get parentElement() {
       return this.parentNode;
@@ -129,6 +147,7 @@ function fakeDocument() {
     }
     replaceChildren(...nodes) {
       for (const node of [...this.childNodes]) node.remove();
+      this.text = "";
       this.append(...nodes);
     }
     remove() {
@@ -161,8 +180,9 @@ function fakeDocument() {
     }
     select() {}
     scrollIntoView() {}
+    // Text is 7 px a character wide.
     getBoundingClientRect() {
-      return {left: 0, top: 0, bottom: 28, width: 200, height: 28};
+      return {left: 0, top: 0, bottom: 28, height: 28, width: this.textContent.length * 7};
     }
   }
   document.body = new FakeElement("body");
@@ -201,11 +221,12 @@ const UPDATE_PROPERTIES = new Set([
   "url",
 ]);
 
-function sidebar({currentWindow = null, contexts = [], stored = {}} = {}) {
+function sidebar({currentWindow = null, contexts = [], stored = {}, replies = {}} = {}) {
   const {document, stats} = fakeDocument();
   const messages = [];
   const listeners = [];
   const storageListeners = [];
+  const runtimeListeners = [];
   const sidebarTitles = [];
   const windowListeners = [];
   const events = new Proxy(
@@ -239,11 +260,16 @@ function sidebar({currentWindow = null, contexts = [], stored = {}} = {}) {
     i18n: fakeI18n(),
     sidebarAction: {setTitle: async ({windowId, title}) => sidebarTitles.push({windowId, title})},
     runtime: {
+      onMessage: {addListener: listener => runtimeListeners.push(listener)},
       sendMessage: async message => {
         messages.push(message);
-        const result =
-          message.method === "context.list" ? contexts : message.method === "context.bind" ? {saved: true} : [];
-        return {ok: true, result};
+        const reply = {
+          "context.list": () => contexts,
+          "context.bind": () => ({saved: true}),
+          ...replies,
+        }[message.method];
+        const result = reply ? reply(message.params) : [];
+        return result?.__error ?? {ok: true, result};
       },
     },
   };
@@ -269,7 +295,9 @@ function sidebar({currentWindow = null, contexts = [], stored = {}} = {}) {
     for (const listener of storageListeners) listener(changes, "local");
     await new Promise(resolve => setImmediate(resolve));
   };
-  return {run, document, stats, messages, tree, listeners, sidebarTitles, windowListeners, changeStorage};
+  const announce = message =>
+    runtimeListeners.map(listener => listener(message, {id: "context-tree@pimlock.github.io"}));
+  return {run, document, stats, messages, tree, listeners, sidebarTitles, windowListeners, changeStorage, announce};
 }
 
 test("the sidebar tree shows the stored density and dividers and follows changes", async () => {
@@ -458,7 +486,7 @@ test("a note looks and drags like the rest of its row: same tooltip, pointer, no
   }
   assert.deepEqual(
     dragImages.map(({x}) => x),
-    [30, 0, 200],
+    [30, 0, titleOf("t5").getBoundingClientRect().width],
     "a grab beside or past the title keeps the cursor on the drag image",
   );
 
@@ -596,7 +624,7 @@ test("the tab menu follows Firefox's order in sections", () => {
     "Move tab to…",
     "Move branch to…",
     "Copy URL",
-    "Copy Markdown link",
+    "Copy as Markdown",
     "Select tab",
     SEPARATOR,
     "Close tab",
@@ -617,7 +645,7 @@ test("the tab menu follows Firefox's order in sections", () => {
     SEPARATOR,
     "Move selected tabs to…",
     "Copy URLs",
-    "Copy Markdown links",
+    "Copy as Markdown",
     "Deselect tab",
     SEPARATOR,
     "Close selected tabs",
@@ -701,6 +729,68 @@ test("New tab below, Reload, Mute, and Reopen closed tab act on the clicked tab 
   assert.deepEqual(below, ["tab.open", {windowId, url: "about:newtab", afterId: "t2"}]);
 });
 
+test("a sidebar message clears when the tab it describes changes elsewhere, and a notice stays", async () => {
+  let tabs = makeTabs(3);
+  const page = sidebar({
+    replies: {
+      "tree.get": () => tabs,
+      "tab.mute": ({tabIds, muted}) => {
+        tabs = tabs.map(tab => (tabIds.includes(tab.id) ? {...tab, muted} : tab));
+        return {changed: tabIds.length};
+      },
+    },
+  });
+  page.run("windowId = 7");
+  await page.run("render()");
+  const status = page.document.getElementById("status");
+  await openMenu(page, "t1").choose("Mute tab");
+  assert.equal(status.textContent, "Muted 1 tab.");
+
+  tabs = tabs.map(tab => ({...tab, title: `${tab.title} loaded`, active: tab.id === "t2"}));
+  await page.run("render()");
+  assert.equal(status.textContent, "Muted 1 tab.", "page loads and switching tabs keep it");
+
+  tabs = tabs.map(tab => (tab.id === "t1" ? {...tab, muted: false} : tab));
+  await page.run("render()");
+  assert.equal(status.textContent, "", "unmuted from the palette");
+
+  page.run('runTreeCommand({type: "place", target: 99, position: "before"}, 0)');
+  assert.equal(status.textContent, "Pinned and unpinned tabs stay in separate groups.");
+  tabs = tabs.map(tab => (tab.id === "t0" ? {...tab, pinned: true} : tab));
+  await page.run("render()");
+  assert.equal(status.textContent, "", "a refused move only explains itself, so it clears like a done message");
+
+  page.run('showStatus("Could not reach the tab.", "notice")');
+  tabs = tabs.slice(1);
+  await page.run("render()");
+  assert.equal(status.textContent, "Could not reach the tab.");
+});
+
+test("a failed refresh says so until a later refresh works", async () => {
+  let failing = true;
+  const page = sidebar({
+    replies: {
+      "tree.get": () => {
+        if (failing) throw new Error("The background is restarting");
+        return makeTabs(2);
+      },
+    },
+  });
+  page.run("windowId = 7");
+  const status = page.document.getElementById("status");
+  const refresh = async () => {
+    page.run("scheduleRender()");
+    await new Promise(resolve => setTimeout(resolve, 150));
+  };
+  await refresh();
+  assert.equal(status.textContent, "The background is restarting");
+  await refresh();
+  assert.equal(status.textContent, "The background is restarting", "it is a notice, not a timed message");
+  failing = false;
+  await refresh();
+  assert.equal(status.textContent, "");
+});
+
 test("the tab menu reflects mute and active changes that leave the rows as they are", () => {
   const page = sidebar();
   const tabs = makeTabs(5);
@@ -744,7 +834,11 @@ test("a named tab shows its name, keeps the page title in its tooltip, and searc
 });
 
 test("Rename tab… opens a dialog with the name, saves a new one, and Use page title removes it", async () => {
-  const page = sidebar();
+  // Like the background, a name equal to the page title is no name.
+  const titles = new Map(namedTabs().map(tab => [tab.id, tab.pageTitle]));
+  const page = sidebar({
+    replies: {"tab.name.set": ({tabId, name}) => ({name: name.trim() === titles.get(tabId) ? "" : name.trim()})},
+  });
   const tabs = namedTabs();
   page.run(`windowId = 7; renderTree(${JSON.stringify(tabs)})`);
   const get = id => page.document.getElementById(id);
@@ -771,6 +865,13 @@ test("Rename tab… opens a dialog with the name, saves a new one, and Use page 
   await get("tab-name-form").onsubmit({preventDefault() {}});
   assert.equal(dialog.open, false);
   assert.deepEqual(structuredClone(sent()), [{windowId: 7, tabId: "t1", name: "Quarterly budget"}]);
+  assert.equal(get("status").textContent, "Tab renamed to “Quarterly budget”.");
+  assert.equal(get("status").querySelector(".status-name").textContent, "Quarterly budget");
+
+  await menu("t1").choose("Rename tab…");
+  await get("tab-name-form").onsubmit({preventDefault() {}});
+  assert.equal(dialog.open, false);
+  assert.equal(get("status").textContent, "", "a named tab saved unchanged reports nothing");
 
   await menu("t1").choose("Rename tab…");
   await get("clear-tab-name").onclick();
@@ -791,6 +892,50 @@ test("Rename tab… opens a dialog with the name, saves a new one, and Use page 
 
   page.run(`renderTree(${JSON.stringify(tabs)}); selection.add("t0"); selection.add("t1")`);
   assert.ok(!openMenu(page, "t1").labels.includes("Rename tab…"), "a name belongs to one tab");
+});
+
+test("a long name in the status message ends in an ellipsis on one line, and gets a line of its own when narrow", async () => {
+  const page = sidebar({replies: {"tab.name.set": ({name}) => ({name})}});
+  page.run(`windowId = 7; renderTree(${JSON.stringify(namedTabs())})`);
+  const get = id => page.document.getElementById(id);
+  const dialog = get("tab-name-dialog");
+  dialog.showModal = () => {};
+  dialog.close = () => {};
+  const name = "Quarterly planning ".repeat(10).trim();
+  const status = get("status");
+  status.clientWidth = 300;
+  await openMenu(page, "t0").choose("Rename tab…");
+  get("tab-name").value = name;
+  await get("tab-name-form").onsubmit({preventDefault() {}});
+  const parts = node => node.childNodes.map(part => (part.childNodes.length ? parts(part) : part.textContent));
+  assert.deepEqual(parts(status), ["Tab renamed to ", ["“", name, "”."]]);
+  assert.equal(status.textContent, `Tab renamed to “${name}”.`);
+  const named = status.querySelector(".status-name");
+  assert.equal(named.title, name, "the whole name shows on hover");
+  // Text is 7 px a character wide and the minimum for the name is 5 em of 13 px.
+  assert.equal(named.style.maxWidth, "174px", "what the other text leaves on the line");
+  assert.doesNotMatch(status.className, /status-wraps/);
+
+  status.clientWidth = 150;
+  for (const {type, listener} of page.windowListeners) if (type === "resize") listener();
+  assert.match(status.className, /status-wraps/, "too narrow for 65 px of name next to the text");
+  assert.equal(named.style.maxWidth, "129px", "the line minus the quotes and full stop");
+});
+
+test("a tab metadata write from anywhere refreshes the sidebar when the tab is in its tree", async () => {
+  const page = sidebar();
+  const tabs = makeTabs(2).map((tab, index) => ({...tab, tabId: 100 + index}));
+  page.run(`windowId = 7; renderTree(${JSON.stringify(tabs)})`);
+  const treeReads = () => page.messages.filter(({method}) => method === "tree.get").length;
+  const wait = () => new Promise(resolve => setTimeout(resolve, 120));
+
+  assert.deepEqual(page.announce({tabNodeChanged: 999}), [undefined], "never answers the background");
+  await wait();
+  assert.equal(treeReads(), 0, "a tab of another window changes nothing here");
+
+  page.announce({tabNodeChanged: 101});
+  await wait();
+  assert.equal(treeReads(), 1);
 });
 
 test("rows of tabs that play sound or are muted show a speaker that mutes or unmutes the tab", async () => {
@@ -882,7 +1027,6 @@ test("the sidebar title follows the current window's saved context name", async 
   contexts.pop();
   await run("render()");
   assert.equal(heading.textContent, "Unnamed window");
-  assert.equal(document.getElementById("park").disabled, true);
   assert.deepEqual(sidebarTitles, [
     {windowId: 7, title: "Work"},
     {windowId: 7, title: "Renamed"},
@@ -890,27 +1034,181 @@ test("the sidebar title follows the current window's saved context name", async 
   ]);
 });
 
+// The palette's dialog markup and wording: the sidebar answers it the way <form method="dialog"> does.
+function parkDialog(page) {
+  const dialog = page.document.getElementById("park-dialog");
+  dialog.showModal = () => {
+    dialog.open = true;
+  };
+  return {
+    dialog,
+    answer: async value => {
+      dialog.open = false;
+      dialog.returnValue = value;
+      await dialog.onclose();
+      await settle();
+    },
+  };
+}
+const parked = page =>
+  page.messages.filter(message => message.method === "context.park").map(message => structuredClone(message.params));
+
 for (const [stored, asked] of [
   [{}, true],
   [{"askBeforeParking.v1": false}, false],
 ]) {
-  test(`the Park button ${asked ? "asks first by default" : "parks at once when Ask before parking is off"} (#74)`, async () => {
-    const {run, messages} = sidebar({contexts: [{id: "work", windowId: 7, name: "Work"}], stored});
-    run("windowId = 7");
-    await run("render()");
-    const questions = [];
-    run("window").confirm = question => {
-      questions.push(question);
-      return false;
-    };
-    await run("saveContext(true)");
-    assert.equal(questions.length, asked ? 1 : 0);
-    assert.deepEqual(
-      messages.filter(message => message.method === "context.park").map(message => structuredClone(message.params)),
-      asked ? [] : [{windowId: 7, name: "Work"}],
-    );
+  test(`the Park button ${asked ? "asks first in the extension's dialog by default" : "parks at once when Ask before parking is off"} (#74, #112)`, async () => {
+    const page = sidebar({
+      contexts: [{id: "work", windowId: 7, name: "Work"}],
+      stored,
+      replies: {"context.park": () => ({saved: true})},
+    });
+    const {dialog, answer} = parkDialog(page);
+    page.run("windowId = 7");
+    await page.run("render()");
+    const parking = page.run("saveContext(true)");
+    await settle();
+    assert.equal(dialog.open === true, asked);
+    if (asked) {
+      assert.equal(page.document.getElementById("park-title").textContent, "Park “Work”?");
+      assert.deepEqual(parked(page), [], "nothing parks before the answer");
+      await answer("cancel");
+      await parking;
+      assert.deepEqual(parked(page), [], "cancelling parks nothing");
+      assert.equal(page.document.activeElement, page.document.getElementById("park"));
+      const again = page.run("saveContext(true)");
+      await settle();
+      await answer("park");
+      await again;
+    } else {
+      await parking;
+    }
+    assert.deepEqual(parked(page), [{windowId: 7, name: "Work"}]);
+    assert.equal(page.document.getElementById("status").textContent, "Parked “Work”.");
   });
 }
+
+test("in an unnamed window the Park button asks for a name, then confirms and parks under it (#112)", async () => {
+  const page = sidebar({contexts: [], replies: {"context.park": () => ({saved: true})}});
+  const {dialog, answer} = parkDialog(page);
+  const get = id => page.document.getElementById(id);
+  page.run("windowId = 7");
+  await page.run("render()");
+  assert.equal(get("park").disabled, false, "the button is available without a name");
+  get("park").onclick();
+  await settle();
+  assert.equal(get("name-form").hidden, false);
+  assert.equal(page.document.activeElement, get("name"));
+  assert.equal(get("save").getAttribute("aria-label"), "Park context");
+  assert.equal(get("save").title, "Park context (Enter)");
+  assert.equal(
+    get("status").textContent,
+    "Name this window to park it. You can reopen it from Contexts under this name.",
+  );
+  assert.equal(get("save").disabled, true, "an empty name cannot park");
+
+  get("name").value = "Errands";
+  get("name").oninput();
+  const submit = () => get("name-form").onsubmit({preventDefault() {}});
+  submit();
+  await settle();
+  assert.equal(dialog.open, true);
+  assert.equal(get("park-title").textContent, "Park “Errands”?");
+  await answer("cancel");
+  assert.deepEqual(parked(page), []);
+  assert.equal(get("name-form").hidden, false, "cancelling returns to the name");
+  assert.equal(page.document.activeElement, get("name"));
+
+  submit();
+  await settle();
+  await answer("park");
+  assert.deepEqual(parked(page), [{windowId: 7, name: "Errands"}]);
+
+  get("park").onclick();
+  get("cancel-rename").onclick();
+  assert.equal(get("save").getAttribute("aria-label"), "Save name", "renaming later saves again");
+  assert.equal(get("save").title, "Save name (Enter)");
+});
+
+test("the park name step checks the name before asking, and Esc returns to the Park button (#112)", async () => {
+  const page = sidebar({
+    contexts: [{id: "taken", windowId: null, name: "Taken"}],
+    replies: {"context.park": () => ({saved: true})},
+  });
+  const {dialog} = parkDialog(page);
+  const get = id => page.document.getElementById(id);
+  get("name-form").append(get("name"), get("save"), get("cancel-rename"));
+  page.document.body.append(get("name-form"), get("park"));
+  page.run("windowId = 7");
+  await page.run("render()");
+  get("park").focus();
+  get("park").onclick();
+  await settle();
+  assert.equal(get("name-form").children.at(-1), get("save"), "Park context sits where the Park button was");
+
+  get("name").value = "taken";
+  get("name").oninput();
+  get("name-form").onsubmit({preventDefault() {}});
+  for (let i = 0; i < 5; i++) await settle();
+  assert.notEqual(dialog.open, true, "a name in use is not confirmed");
+  assert.equal(get("status").textContent, "“taken” is already in use.");
+  assert.equal(page.document.activeElement, get("name"));
+  assert.deepEqual(parked(page), []);
+  get("name").value = "Errands";
+  get("name").oninput();
+  assert.equal(
+    get("status").textContent,
+    "Name this window to park it. You can reopen it from Contexts under this name.",
+    "editing the name brings the park hint back",
+  );
+
+  get("name-form").onkeydown({key: "Escape", preventDefault() {}});
+  assert.equal(get("name-form").hidden, true);
+  assert.equal(get("status").textContent, "", "leaving the step removes the hint");
+  assert.equal(page.document.activeElement, get("park"), "Esc returns to Park, not to rename");
+  page.run("setRenaming(true)");
+  assert.equal(get("name-form").children.at(-1), get("cancel-rename"), "renaming keeps Cancel last");
+});
+
+test("the sidebar says when a park left its window open, whichever page started it (#111, #98)", async () => {
+  const page = sidebar({contexts: [{id: "work", windowId: 7, name: "Work"}], stored: {"askBeforeParking.v1": false}});
+  const status = page.document.getElementById("status");
+  page.run("windowId = 7");
+  await page.run("render()");
+  page.announce({windowStillOpen: 8, name: "Other"});
+  assert.equal(status.textContent, "", "another window's notice is not shown here");
+  page.announce({windowStillOpen: 7, name: "Work"});
+  const expected =
+    "Saved “Work”, but its window is still open.If a page asks whether to leave, choose Leave page to park the context.";
+  assert.equal(status.textContent, expected);
+  assert.equal(status.querySelector(".status-name").textContent, "Work");
+
+  const failing = sidebar({
+    contexts: [{id: "work", windowId: 7, name: "Work"}],
+    stored: {"askBeforeParking.v1": false},
+    replies: {"context.park": () => ({__error: {ok: false, error: "The tabs were saved…", code: "windowNotClosed"}})},
+  });
+  failing.run("windowId = 7");
+  await failing.run("render()");
+  await failing.run("saveContext(true)");
+  assert.equal(failing.document.getElementById("status").textContent, expected, "the park's own reply says the same");
+
+  // Named as it parked, an unnamed window that stayed open leaves the name field.
+  const unnamed = sidebar({
+    contexts: [],
+    stored: {"askBeforeParking.v1": false},
+    replies: {"context.park": () => ({__error: {ok: false, error: "The tabs were saved…", code: "windowNotClosed"}})},
+  });
+  unnamed.run("windowId = 7");
+  await unnamed.run("render()");
+  unnamed.document.getElementById("park").onclick();
+  unnamed.document.getElementById("name").value = "Work";
+  unnamed.document.getElementById("name-form").onsubmit({preventDefault() {}});
+  for (let i = 0; i < 5; i++) await settle();
+  assert.equal(unnamed.document.getElementById("status").textContent, expected);
+  assert.equal(unnamed.document.getElementById("name-form").hidden, true);
+  assert.equal(unnamed.document.getElementById("context-view").hidden, false);
+});
 
 test("Move to… lists open then parked contexts by recent use, and an update while it is open moves nothing", async () => {
   const contexts = [

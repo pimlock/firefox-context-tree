@@ -30,6 +30,7 @@ body {
   height: 100vh;
   display: grid;
   grid-template-rows: auto auto minmax(3rem, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
 }
 body > header { grid-row: 1; }
 body > main { grid-row: 3; }
@@ -326,17 +327,6 @@ ul { margin: 0; padding: 0; list-style: none; }
 }
 .close-tab::after { transform: rotate(-45deg); }
 .close-tab:hover, .note-marker:hover, .note-marker[aria-expanded="true"], .audio-toggle:hover { color: var(--fg); background: var(--line); }
-/* A speaker with sound waves while the tab plays, crossed out while it is muted, as in Firefox's tab strip. */
-.audio-icon {
-  flex: 0 0 var(--audio-icon);
-  width: var(--audio-icon);
-  height: var(--audio-icon);
-  background: currentColor;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 9h3l5-4v14l-5-4H4z' fill='black'/%3E%3Cpath d='M16 9.5a3.5 3.5 0 0 1 0 5M18.5 6.5a7.5 7.5 0 0 1 0 11'/%3E%3C/svg%3E") center / contain no-repeat;
-}
-.audio-icon[data-muted="true"] {
-  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 9h3l5-4v14l-5-4H4z' fill='black'/%3E%3Cpath d='m16 9 5 6M21 9l-5 6'/%3E%3C/svg%3E");
-}
 .audio-toggle[data-muted="false"] { color: var(--brand); }
 #pinned-tabs .audio-icon { color: var(--muted); }
 #tab-menu {
@@ -430,8 +420,13 @@ ul { margin: 0; padding: 0; list-style: none; }
 }
 #status { display: block; margin-bottom: 5px; }
 #status:empty { display: none; }
+#status:has(.status-name) { overflow: hidden; white-space: nowrap; }
+#status.status-wraps { white-space: normal; }
+#status .status-end { white-space: nowrap; }
+#status .status-detail { display: block; white-space: normal; }
+#status .status-name { display: inline-block; vertical-align: bottom; overflow: hidden; text-overflow: ellipsis; }
 
-#move-dialog, #note-dialog, #tab-name-dialog {
+#move-dialog, #note-dialog, #tab-name-dialog, #park-dialog {
   width: min(270px, calc(100vw - 16px));
   padding: 12px;
   color: var(--fg);
@@ -439,8 +434,9 @@ ul { margin: 0; padding: 0; list-style: none; }
   border: 1px solid var(--line);
   border-radius: 9px;
 }
-#move-dialog::backdrop, #note-dialog::backdrop, #tab-name-dialog::backdrop { background: color-mix(in srgb, var(--fg) 24%, transparent); }
-#move-title, #note-title, #tab-name-title { margin: 0 0 10px; font-size: 15px; }
+#move-dialog::backdrop, #note-dialog::backdrop, #tab-name-dialog::backdrop, #park-dialog::backdrop { background: color-mix(in srgb, var(--fg) 24%, transparent); }
+#move-title, #note-title, #tab-name-title, #park-title { margin: 0 0 10px; font-size: 15px; }
+#park-title { overflow-wrap: anywhere; }
 .dialog-detail {
   margin: 6px 0 0;
   color: var(--muted);
@@ -448,6 +444,7 @@ ul { margin: 0; padding: 0; list-style: none; }
   overflow-wrap: anywhere;
 }
 #tab-name-dialog .controls { margin-top: 10px; }
+#park-dialog .controls { justify-content: flex-end; margin-top: 12px; }
 #clear-tab-name { display: block; margin-top: 8px; padding: 2px 8px; font-size: 12px; }
 #clear-tab-name[hidden] { display: none; }
 #tab-name-status { margin: 6px 0 0; }
@@ -484,7 +481,7 @@ ul { margin: 0; padding: 0; list-style: none; }
 .move-new .move-name { flex: none; overflow-wrap: anywhere; white-space: normal; }
 #move-empty { margin: 6px 0 0; padding: 6px; color: var(--muted); }
 .move-option { display: flex; align-items: center; gap: 5px; margin: 9px 0; }
-.move-option input { width: auto; }
+.move-option input { flex: none; width: auto; }
 .move-option kbd {
   margin-inline-start: auto;
   padding: 0 5px;
@@ -575,8 +572,10 @@ ul { margin: 0; padding: 0; list-style: none; }
   .tree-branch > li::before, .tree-branch > li::after { border-color: CanvasText; }
   #tab-menu button:focus-visible,
   #tab-menu button:hover:enabled { outline: 2px solid Highlight; outline-offset: -2px; }
-  .pin-icon, .folder-icon::before, .audio-icon, .note-preview::before, .note-marker::before { forced-color-adjust: none; background: CanvasText; }
-  .audio-toggle:hover .audio-icon, .note-marker:hover::before { background: Highlight; }
+  .pin-icon, .folder-icon::before, .note-preview::before { forced-color-adjust: none; background: CanvasText; }
+  .audio-toggle:hover .audio-icon { background: Highlight; }
+  .note-marker::before { forced-color-adjust: none; background: currentColor; }
+  .note-marker:hover { forced-color-adjust: none; background: Highlight; color: HighlightText; }
   .selection-check { border-color: CanvasText; }
   [aria-selected="true"] > .row .selection-check { forced-color-adjust: none; background: HighlightText; color: Highlight; }
   #move-context li[aria-selected="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; }

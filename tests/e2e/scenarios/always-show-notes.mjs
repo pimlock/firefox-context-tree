@@ -1,7 +1,8 @@
 // Always show notes (#72): Settings → General → Sidebar and the palette show every tab note under its row without
 // note icons or per-tab Show/Hide note, the open sidebar follows each change, and keyboard focus stays on its row.
 // Screenshots cover each density, light and dark, nested, active, and selected rows, and long and multi-line notes.
-// Works with --locale pl.
+// Works with --locale pl. With --pref browser.display.document_color_use=2 it also checks a hovered note toggle in
+// forced colors.
 const LONG_NOTE =
   "Compare the three hosting quotes before Friday and write down which one includes backups, support hours, and a migration plan";
 
@@ -53,6 +54,35 @@ export default async function alwaysShowNotes(ctx) {
 
   assert.deepEqual(await look(), {shown: 0, markers: 5}, "notes stay behind their icon by default");
   await ctx.shot(sidebar, "sidebar-default-off");
+
+  if (await sidebar.evaluate(() => matchMedia("(forced-colors: active)").matches)) {
+    await sidebar.hover(`${rowOf(opened.Calendar.id)} .note-marker`);
+    const hovered = await sidebar.evaluate(
+      selector => {
+        const color = value => {
+          const probe = document.createElement("span");
+          probe.style.cssText = `forced-color-adjust: none; color: ${value}`;
+          document.body.append(probe);
+          const computed = getComputedStyle(probe).color;
+          probe.remove();
+          return computed;
+        };
+        const marker = document.querySelector(selector);
+        return {
+          button: getComputedStyle(marker).backgroundColor,
+          icon: getComputedStyle(marker, "::before").backgroundColor,
+          highlight: color("Highlight"),
+          highlightText: color("HighlightText"),
+        };
+      },
+      `${rowOf(opened.Calendar.id)} .note-marker`,
+    );
+    log("forced colors hovered note toggle", hovered);
+    await ctx.shot(sidebar, "forced-note-toggle-hover");
+    assert.equal(hovered.button, hovered.highlight, "a hovered note toggle fills with Highlight");
+    assert.equal(hovered.icon, hovered.highlightText, "its icon switches to HighlightText so it stays readable");
+    await sidebar.mouse.move(5, 630);
+  }
 
   await sidebar.focus(`${rowOf(sidebarNode.id)}`);
   const arrows = [];

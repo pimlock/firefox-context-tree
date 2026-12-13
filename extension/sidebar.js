@@ -7,20 +7,68 @@ let viewRevision = 0;
 let savedContextName;
 let savingContext = false;
 let renaming = false;
+// The name field is open to name this window before parking it.
+let parkingUnnamed = false;
+const SAVE_ICON = "m5 12 5 5 9-10";
+const statusLine = createStatusLine($("status"));
+
+// kind "done" reports what an action did and clears by itself; "notice" is an error or asks the user to act, and stays.
+function showStatus(text, kind = "done") {
+  $("status").textContent = text;
+  statusLine.shown(kind);
+}
 
 async function call(method, params = {}) {
   const reply = await browser.runtime.sendMessage({v: 1, method, params: {windowId, ...params}});
-  if (!reply.ok) throw new Error(replyError(reply));
+  if (!reply.ok) throw Object.assign(new Error(replyError(reply)), {code: reply.code});
   return reply.result;
 }
 
+// A message that quotes a name the user chose. The name shrinks to an ellipsis, so the message keeps its quotes and stays on
+// one line; hovering the name shows all of it. When the line is too narrow to leave a few characters of the name, the
+// text before it wraps and the name, with the word before it and the text after it, gets a line of its own.
+function showNamedStatus(name, message, detail = "", kind = "done") {
+  const mark = "\uE000";
+  const [before, after] = message(mark).split(mark);
+  const lead = before.match(/\S*$/)[0];
+  const part = (className, text) => Object.assign(document.createElement("span"), {className, textContent: text});
+  const named = part("status-name", name);
+  named.title = name;
+  const end = part("status-end", "");
+  end.append(part("", lead), named, part("", after));
+  $("status").replaceChildren(part("", before.slice(0, before.length - lead.length)), end);
+  if (detail) $("status").append(part("status-detail", detail));
+  fitNamedStatus();
+  statusLine.shown(kind);
+}
+
+const STATUS_NAME_MIN_EM = 5;
+
+function fitNamedStatus() {
+  const status = $("status");
+  const end = status.querySelector(".status-end");
+  if (!end) return;
+  const [rest] = status.children;
+  const [lead, named, after] = end.children;
+  status.classList.toggle("status-wraps", false);
+  named.style.maxWidth = "";
+  const width = (element = status) => element.getBoundingClientRect().width;
+  const around = width(lead) + width(after);
+  const line = status.clientWidth;
+  const minimum = STATUS_NAME_MIN_EM * Number.parseFloat(getComputedStyle(status).fontSize || 13);
+  const oneLine = line - width(rest) - around >= minimum;
+  status.classList.toggle("status-wraps", !oneLine);
+  named.style.maxWidth = `${Math.max(0, Math.floor(line - around - (oneLine ? width(rest) : 0)))}px`;
+}
+window.addEventListener("resize", fitNamedStatus);
+
 async function action(callback) {
-  $("status").textContent = "";
+  statusLine.clear();
   try {
     await callback();
     await render();
   } catch (error) {
-    $("status").textContent = error.message;
+    showStatus(error.message, "notice");
   }
 }
 
@@ -123,41 +171,47 @@ function selectedTabs() {
 
 async function copyTabs(tabs, markdown) {
   const count = await writeTabLinks(tabs, markdown);
-  $("status").textContent = tp("sidebarCopiedLinks", count);
+  showStatus(tp("sidebarCopiedLinks", count));
 }
 
 async function closeTabs(tabs, includeDescendants = false) {
   const tabIds = tabs.map(tab => tab.id);
   const {closed} = await call("tab.close", {tabIds, includeFoldedBranches: true, includeDescendants});
-  $("status").textContent = tp("sidebarClosedTabs", closed);
+  showStatus(tp("sidebarClosedTabs", closed));
 }
 
 async function unloadTabs(tabs) {
   const {unloaded, skipped} = await call("tab.unload", {tabIds: tabs.map(tab => tab.id)});
-  $("status").textContent = [tp("sidebarUnloadedTabs", unloaded), skipped && tp("sidebarSkippedTabs", skipped)]
-    .filter(Boolean)
-    .join(" ");
+  showStatus(
+    [tp("sidebarUnloadedTabs", unloaded), skipped && tp("sidebarSkippedTabs", skipped)].filter(Boolean).join(" "),
+  );
 }
 
 async function reloadTabs(tabs) {
   const {reloaded} = await call("tab.reload", {tabIds: tabs.map(tab => tab.id)});
-  $("status").textContent = tp("sidebarReloadedTabs", reloaded);
+  showStatus(tp("sidebarReloadedTabs", reloaded));
 }
 
 async function muteTabs(tabs, muted) {
   const {changed} = await call("tab.mute", {tabIds: tabs.map(tab => tab.id), muted});
-  $("status").textContent = muted ? tp("sidebarMutedTabs", changed) : tp("sidebarUnmutedTabs", changed);
+  showStatus(muted ? tp("sidebarMutedTabs", changed) : tp("sidebarUnmutedTabs", changed));
 }
 
 function showMoveDialog(tabs, includeDescendants = false) {
   if (!tabs.length) return;
   requestedMove = tabs.map(tab => tab.id);
-  $("move-title").textContent = tp("sidebarMoveTabsTitle", tabs.length);
   $("move-search").value = "";
   $("move-children").checked = includeDescendants;
+  showMoveTitle();
   renderMoveDestinations();
   $("move-dialog").showModal();
   $("move-search").focus();
+}
+
+function showMoveTitle() {
+  $("move-title").textContent = $("move-children").checked
+    ? tp("sidebarMoveBranchesTitle", requestedMove.length)
+    : tp("sidebarMoveTabsTitle", requestedMove.length);
 }
 
 // The typed text as a new destination, when it is a valid name no context uses yet.
@@ -228,13 +282,14 @@ function commitMove() {
   $("move-dialog").close();
   action(async () => {
     const {moved} = await call("tab.move", params);
-    $("status").textContent = context.name
-      ? tp("sidebarMovedTabs", moved, context.name)
-      : tp("sidebarMovedTabsUnnamed", moved);
+    if (context.name) showNamedStatus(context.name, mark => tp("sidebarMovedTabs", moved, mark));
+    else showStatus(tp("sidebarMovedTabsUnnamed", moved));
   });
 }
 
-$("move-children-key").textContent = "Alt+D";
+$("move-children-key").textContent =
+  typeof navigator !== "undefined" && /Mac/.test(navigator.platform ?? "") ? "⌥D" : "Alt+D";
+$("move-children").onchange = showMoveTitle;
 $("move-search").oninput = renderMoveDestinations;
 $("move-context").onmousedown = event => event.preventDefault();
 $("move-search").onkeydown = event => {
@@ -255,7 +310,10 @@ $("move-dialog").onkeydown = event => {
   if (event.isComposing) return;
   if (event.altKey && !event.ctrlKey && !event.metaKey && event.code === "KeyD") {
     event.preventDefault();
-    if (!event.repeat) $("move-children").checked = !$("move-children").checked;
+    if (!event.repeat) {
+      $("move-children").checked = !$("move-children").checked;
+      showMoveTitle();
+    }
   }
 };
 $("cancel-move").onclick = () => $("move-dialog").close();
@@ -289,7 +347,7 @@ $("note-form").onsubmit = async event => {
     await call("tab.note.set", {tabId: noteTabId, note: $("tab-note").value});
     dialog.close();
     await action(async () => {
-      $("status").textContent = t("sidebarNoteSaved");
+      showStatus(t("sidebarNoteSaved"));
     });
   } catch (error) {
     $("note-status").textContent = error.message;
@@ -299,11 +357,11 @@ $("note-form").onsubmit = async event => {
 };
 
 let nameTabId;
-let nameTabNamed = false;
+let nameTabLabel = null;
 
 function editTabName(tab) {
   nameTabId = tab.id;
-  nameTabNamed = !!tab.label;
+  nameTabLabel = tab.label || null;
   const input = $("tab-name");
   input.value = tab.title;
   $("tab-name-page").textContent = t("tabNamePageTitle", tab.pageTitle ?? tab.title);
@@ -322,13 +380,12 @@ async function saveTabName(name) {
   try {
     const result = await call("tab.name.set", {tabId: nameTabId, name});
     $("tab-name-dialog").close();
+    const named = result?.name || null;
     await action(async () => {
-      // A tab without a name that keeps none has nothing to report.
-      $("status").textContent = result?.name
-        ? t("sidebarTabNamed", result.name)
-        : nameTabNamed
-          ? t("sidebarTabNameCleared")
-          : "";
+      // A tab that keeps the name it had, or keeps having none, has nothing to report.
+      if (named === nameTabLabel) return;
+      if (named) showNamedStatus(named, mark => t("sidebarTabNamed", mark));
+      else showStatus(t("sidebarTabNameCleared"));
     });
   } catch (error) {
     $("tab-name-status").textContent = error.message;
@@ -740,7 +797,9 @@ function runTreeCommand(command, index) {
     case "place": {
       const target = tabsById.get(treeItems[command.target]?.id);
       if (!target || !placement(tab.id, target, command.position)) {
-        $("status").textContent = t("sidebarPinnedBoundary");
+        showStatus(t("sidebarPinnedBoundary"));
+        // No action renders after it, so the tree as shown is the state it describes.
+        statusLine.rendered(statusLineSubject(lastTree, savedContextName));
         break;
       }
       void action(() => call("tab.place", {tabId: tab.id, targetId: target.id, position: command.position}));
@@ -846,25 +905,6 @@ function pinIcon() {
   icon.className = "pin-icon";
   icon.setAttribute("aria-hidden", "true");
   return icon;
-}
-
-// A speaker for a tab that plays sound or is muted. The icon is drawn in CSS from data-muted.
-function audioState(tab) {
-  return tab.muted ? "true" : tab.audible ? "false" : null;
-}
-
-function audioIcon(tab, cached) {
-  const muted = audioState(tab);
-  if (muted === null) return null;
-  const icon = cached ?? document.createElement("span");
-  icon.className = "audio-icon";
-  icon.setAttribute("aria-hidden", "true");
-  if (icon.dataset.muted !== muted) icon.dataset.muted = muted;
-  return icon;
-}
-
-function audioDescription(tab) {
-  return tab.muted ? t("sidebarMutedAudio") : tab.audible ? t("sidebarPlayingAudio") : null;
 }
 
 function tabTooltip(tab, name = tab.title) {
@@ -1216,11 +1256,16 @@ async function render() {
   }
   updateSaveButtons();
   refreshTree(tree);
+  statusLine.rendered(statusLineSubject(tree, contextName));
+  if (renderError !== undefined && $("status").textContent === renderError) statusLine.clear();
+  renderError = undefined;
 }
 
 // Coalesces bursts of tab events. Each event waits 80 ms for quiet, but a continuous burst
 // (such as restoring hundreds of tabs) still renders at least every 300 ms.
 let refreshDeadline;
+// A failed refresh says so until a later refresh works.
+let renderError;
 function scheduleRender() {
   clearTimeout(refreshTimer);
   const now = Date.now();
@@ -1229,7 +1274,8 @@ function scheduleRender() {
     () => {
       refreshDeadline = undefined;
       render().catch(error => {
-        $("status").textContent = error.message;
+        showStatus(error.message, "notice");
+        renderError = error.message;
       });
     },
     Math.max(0, Math.min(80, refreshDeadline - now)),
@@ -1239,7 +1285,7 @@ function scheduleRender() {
 function updateSaveButtons() {
   const unavailable = windowId === undefined || savingContext;
   $("save").disabled = unavailable || !$("name").value.trim();
-  $("park").disabled = unavailable || !savedContextName;
+  $("park").disabled = unavailable;
   $("rename").disabled = unavailable;
 }
 
@@ -1256,10 +1302,23 @@ function showContextName() {
 
 // Switches the header between the context name and its edit field.
 // Also called by the command palette through browser.extension.getViews().
-function setRenaming(on) {
+function setRenaming(on, park = false) {
   if (on && (windowId === undefined || savingContext)) return;
   const hadFocus = $("name-form").contains(document.activeElement);
+  const wasParking = parkingUnnamed;
+  clearNameProblem();
+  const parkHint = t("paletteParkUnnamedPreview");
+  if (parkingUnnamed && $("status").textContent === parkHint) statusLine.clear();
   renaming = on;
+  parkingUnnamed = on && park;
+  // The button that parks takes the place of the Park button that opened the step, so a second click cannot cancel it.
+  $("name-form").insertBefore($("save"), parkingUnnamed ? null : $("cancel-rename"));
+  $("save").setAttribute("aria-label", parkingUnnamed ? t("parkContext") : t("sidebarSaveName"));
+  $("save").title = parkingUnnamed ? t("sidebarParkNameTitle") : t("sidebarSaveNameTitle");
+  $("save")
+    .querySelector("path")
+    ?.setAttribute("d", parkingUnnamed ? $("park").querySelector("path").getAttribute("d") : SAVE_ICON);
+  if (parkingUnnamed) showStatus(parkHint, "notice");
   $("context-view").hidden = on;
   $("name-form").hidden = !on;
   $("name").value = savedContextName ?? "";
@@ -1268,35 +1327,82 @@ function setRenaming(on) {
     $("name").focus();
     $("name").select();
   } else if (hadFocus) {
-    $("rename").focus();
+    $(wasParking ? "park" : "rename").focus();
   }
 }
 
+// Like the palette, a name in use is rejected before the park question. The field's maxlength keeps names to 80.
+let nameProblemShown = false;
+function nameInUse(name) {
+  const lower = name.toLowerCase();
+  return moveTargets.some(context => context.name.toLowerCase() === lower);
+}
+
+function clearNameProblem() {
+  if (nameProblemShown && parkingUnnamed) showStatus(t("paletteParkUnnamedPreview"), "notice");
+  else if (nameProblemShown) statusLine.clear();
+  nameProblemShown = false;
+}
+
+function showStillOpen(name) {
+  showNamedStatus(name, mark => t("windowStillOpen", mark), t("windowStillOpenHint"), "notice");
+}
+
+// Asks before parking in the same dialog and words as the palette.
+function confirmPark(name) {
+  const dialog = $("park-dialog");
+  $("park-title").textContent = t("paletteParkTitle", name);
+  dialog.returnValue = "";
+  return new Promise(resolve => {
+    dialog.onclose = () => resolve(dialog.returnValue === "park");
+    dialog.showModal();
+    // In the sidebar panel Firefox showed no focus ring on the autofocused Cancel button, so focus it again with one.
+    document.activeElement?.blur?.();
+    dialog.querySelector("button[autofocus]")?.focus({focusVisible: true});
+  });
+}
+
 async function saveContext(closing) {
-  const name = closing ? savedContextName : $("name").value.trim();
+  const name = renaming ? $("name").value.trim() : savedContextName;
   if (!name || savingContext) return;
+  if (renaming && nameInUse(name)) {
+    showNamedStatus(name, mark => t("paletteNameInUse", mark), "", "notice");
+    nameProblemShown = true;
+    $("name").focus();
+    return;
+  }
   savingContext = true;
   const ask = closing && (await ParkConfirmPreference.load().catch(() => true));
-  if (ask && !window.confirm(t("sidebarParkConfirm"))) {
+  if (ask && !(await confirmPark(name))) {
     savingContext = false;
+    $(renaming ? "name" : "park").focus();
     return;
   }
   updateSaveButtons();
   let saved = false;
   await action(async () => {
-    const result = await call(closing ? "context.park" : "context.bind", {name});
-    saved = result.saved;
-    $("status").textContent = saved ? (closing ? t("contextParked", name) : t("sidebarSaved", name)) : "";
+    try {
+      const result = await call(closing ? "context.park" : "context.bind", {name});
+      saved = result.saved;
+      if (saved) showNamedStatus(name, mark => (closing ? t("contextParked", mark) : t("sidebarSaved", mark)));
+    } catch (error) {
+      if (!closing || error.code !== "windowNotClosed") throw error;
+      saved = true;
+      showStillOpen(name);
+    }
   });
   savingContext = false;
   if (saved && renaming) setRenaming(false);
   updateSaveButtons();
 }
 
-$("name").oninput = updateSaveButtons;
+$("name").oninput = () => {
+  clearNameProblem();
+  updateSaveButtons();
+};
 $("name-form").onsubmit = event => {
   event.preventDefault();
-  void saveContext(false);
+  void saveContext(parkingUnnamed);
 };
 $("name-form").onkeydown = event => {
   if (event.key !== "Escape" || event.isComposing) return;
@@ -1306,7 +1412,7 @@ $("name-form").onkeydown = event => {
 $("cancel-rename").onclick = () => setRenaming(false);
 $("rename").onclick = () => setRenaming(true);
 $("context-name").ondblclick = () => setRenaming(true);
-$("park").onclick = () => void saveContext(true);
+$("park").onclick = () => (savedContextName ? void saveContext(true) : setRenaming(true, true));
 $("filter").oninput = () => {
   $("clear-filter").hidden = !$("filter").value;
   collapsedSearchNotes.clear();
@@ -1339,7 +1445,7 @@ window.addEventListener(
 );
 $("open-commands").onclick = () => {
   openPalette(windowId, "all").catch(error => {
-    $("status").textContent = error.message;
+    showStatus(error.message, "notice");
   });
 };
 async function applyTabAgePreference() {
@@ -1375,6 +1481,11 @@ browser.storage.onChanged.addListener((changes, area) => {
   if (area === "local" && (changes[SidebarDensityPreference.key] || changes[TabDividersPreference.key])) {
     applyAppearancePreferences().catch(showAppearanceError);
   }
+});
+// The background announces every write of a tab's metadata (name, note, parent, folding), whichever page made it.
+browser.runtime.onMessage.addListener(message => {
+  if (lastTree.some(tab => tab.tabId === message?.tabNodeChanged)) scheduleRender();
+  if (windowId !== undefined && message?.windowStillOpen === windowId) showStillOpen(message.name);
 });
 for (const event of [
   browser.tabs.onRemoved,

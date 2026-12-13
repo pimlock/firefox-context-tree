@@ -80,15 +80,16 @@ const TAB_ACTIONS = [
             run: () => ops.mute([tab], !tab.muted),
           }
         : null,
-    command: ({byTarget}, ops) => [
-      {
+    // `muted` is true or false when every target tab agrees; otherwise both commands apply.
+    command: ({byTarget, muted}, ops) => [
+      muted !== true && {
         id: "mute-tab",
         label: byTarget(t("menuMuteTab"), t("menuMuteTab"), t("menuMuteSelected")),
         detail: t("commandMuteDetail"),
         usesTabs: true,
         run: () => ops.muteSelection(true),
       },
-      {
+      muted !== false && {
         id: "unmute-tab",
         label: byTarget(t("menuUnmuteTab"), t("menuUnmuteTab"), t("menuUnmuteSelected")),
         detail: t("commandUnmuteDetail"),
@@ -164,11 +165,10 @@ const TAB_ACTIONS = [
       enabled: tabs.some(item => item.url),
       run: () => ops.copy(tabs, true),
     }),
-    item: ({source, tab, title, url}, ops) =>
+    item: ({tab, title, url}, ops) =>
       tab || url
         ? {
-            label:
-              source === "bookmark" || source === "closed" ? t("paletteCopyLinkMarkdown") : t("paletteCopyMarkdown"),
+            label: t("paletteCopyMarkdown"),
             detail: url ?? "",
             run: () => ops.copy(tab ? [tab] : [{title, url}], true),
           }
@@ -197,9 +197,9 @@ const TAB_ACTIONS = [
             run: () => ops.note(tab),
           }
         : null,
-    command: (_ctx, ops) => ({
+    command: ({activeNote}, ops) => ({
       id: "note",
-      label: t("commandNote"),
+      label: activeNote ? t("menuEditNote") : t("menuAddNote"),
       detail: t("commandNoteDetail"),
       usesTabs: false,
       run: () => ops.noteActive(),
@@ -271,15 +271,16 @@ const TAB_ACTIONS = [
             run: () => ops.pin(tab, !tab.pinned),
           }
         : null,
-    command: ({byTarget}, ops) => [
-      {
+    // `pinned` is true or false when every target tab agrees; otherwise both commands apply.
+    command: ({byTarget, pinned}, ops) => [
+      pinned !== true && {
         id: "pin-tab",
         label: byTarget(t("menuPinTab"), t("menuPinTab"), t("commandPinSelected")),
         detail: byTarget(t("commandPinCurrentDetail"), t("commandPinSelectedOneDetail"), t("commandPinSelectedDetail")),
         usesTabs: true,
         run: () => ops.pinSelection(true),
       },
-      {
+      pinned !== false && {
         id: "unpin-tab",
         label: byTarget(t("menuUnpinTab"), t("menuUnpinTab"), t("commandUnpinSelected")),
         detail: byTarget(
@@ -375,6 +376,15 @@ const TAB_ACTIONS = [
         return {
           label: t("paletteRemoveSavedTab"),
           detail: t("paletteRemoveSavedTabDetail"),
+          shortcut: closeKey,
+          danger: true,
+          run: () => ops.close(tab),
+        };
+      }
+      if (childCount && tab.folded) {
+        return {
+          label: t("menuCloseTab"),
+          detail: tp("paletteCloseBranchDetail", childCount),
           shortcut: closeKey,
           danger: true,
           run: () => ops.close(tab),
@@ -491,7 +501,7 @@ function paletteTabCommands(context, ops) {
     const built = entry.command?.(context, ops);
     if (!built) continue;
     for (const command of Array.isArray(built) ? built : [built]) {
-      out.push({icon: entry.icon, ...command});
+      if (command) out.push({icon: entry.icon, ...command});
     }
   }
   return out;

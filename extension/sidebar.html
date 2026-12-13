@@ -6,17 +6,20 @@
   <title data-i18n="extensionName"></title>
   <link rel="stylesheet" href="sidebar.css">
   <link rel="stylesheet" href="tab-age.css">
+  <link rel="stylesheet" href="tab-audio.css">
   <script src="i18n.js" defer></script>
   <script src="context-order.js" defer></script>
   <script src="dialog-focus.js" defer></script>
   <script src="tab-links.js" defer></script>
   <script src="tab-actions.js" defer></script>
   <script src="tab-age.js" defer></script>
+  <script src="tab-audio.js" defer></script>
   <script src="park-preference.js" defer></script>
   <script src="tree-nav.js" defer></script>
   <script src="search-match.js" defer></script>
   <script src="shortcuts.js" defer></script>
   <script src="appearance-preferences.js" defer></script>
+  <script src="status-line.js" defer></script>
   <script src="sidebar.js" defer></script>
 </head>
 <body>
@@ -72,7 +75,7 @@
     <span class="pin-icon" aria-hidden="true"></span>
     <div id="pinned-shortcuts"></div>
   </div>
-  <main>
+  <main tabindex="-1">
     <ul id="tree" role="tree" data-i18n-aria-label="sidebarTabs" aria-multiselectable="false"></ul>
     <button id="new-tab" type="button" disabled><span aria-hidden="true">+</span> <span data-i18n="commandNewTab"></span></button>
   </main>
@@ -113,6 +116,14 @@
         <button id="cancel-tab-name" type="button" data-i18n="cancel"></button>
         <button id="save-tab-name" type="submit" data-i18n="tabNameSave"></button>
       </div>
+    </form>
+  </dialog>
+  <dialog id="park-dialog" aria-labelledby="park-title" aria-describedby="park-description">
+    <h2 id="park-title"></h2>
+    <p id="park-description" class="dialog-detail" data-i18n="paletteParkDescription"></p>
+    <form method="dialog" class="controls">
+      <button value="cancel" data-i18n="cancel" autofocus></button>
+      <button id="park-confirm" value="park" data-i18n="parkContext"></button>
     </form>
   </dialog>
   <div id="tab-menu" role="menu" data-i18n-aria-label="sidebarTabActions" hidden></div>

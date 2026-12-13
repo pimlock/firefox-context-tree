@@ -318,6 +318,7 @@ test("the command palette is fully translated in Polish and keeps its English la
     const sandbox = pageContext({document: {getElementById: () => ({})}, browser: {}}, locale);
     const source = read("contexts.js");
     vm.runInContext(read("tab-actions.js"), sandbox);
+    vm.runInContext(read("tab-age.js"), sandbox);
     vm.runInContext(source.slice(0, source.indexOf("// ---------- Steps ----------")), sandbox);
     sandbox.selected = selected;
     return vm.runInContext(
@@ -336,9 +337,9 @@ test("the command palette is fully translated in Polish and keeps its English la
     );
     assert.equal(polish.filter(text => english.includes(text)).length, 0);
   }
-  assert.ok(labels("en", []).includes("Close current tab"));
+  assert.ok(labels("en", []).includes("Close tab"));
   assert.ok(labels("en", [{id: "a"}, {id: "b"}]).includes("Copy selected tabs as Markdown"));
-  assert.ok(labels("pl", []).includes("Zamknij bieżącą kartę"));
+  assert.ok(labels("pl", []).includes("Zamknij kartę"));
 });
 
 test("tab ages and dates follow the UI language", () => {
@@ -371,7 +372,7 @@ test("the fake i18n follows Firefox's fallback and substitution rules", () => {
   const i18n = fakeI18n("pl");
   assert.equal(i18n.getMessage("SETTINGSTITLE"), "Ustawienia");
   assert.equal(i18n.getMessage("missingKey"), "");
-  assert.equal(i18n.getMessage("sidebarSaved", ["A $1 B"]), "Zapisano A $1 B.");
+  assert.equal(i18n.getMessage("sidebarSaved", ["A $1 B"]), "Zapisano „A $1 B”.");
 });
 
 test("the event log translates stored failures while socket receipts stay English", async () => {

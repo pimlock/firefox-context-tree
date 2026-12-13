@@ -32,3 +32,12 @@ test('every image and local link on the home page exists in the build', () => {
 test('the home page loads its fonts from the site itself', () => {
   assert.ok(!/fonts\.(googleapis|gstatic)\.com/.test(html), 'index.html loads fonts from Google');
 });
+
+test('the top bar shows from the first screen, not only after scrolling', () => {
+  const css = [html, ...[...html.matchAll(/href="([^"]+\.css)"/g)].map(m => readFileSync(fileURLToPath(new URL(m[1].slice(base.length), dist)), 'utf8'))].join('\n');
+  const rules = [...css.matchAll(/\.ct-bar\{([^}]*)\}/g)].map(match => match[1]);
+  assert.ok(rules.length > 0, 'no .ct-bar rule found');
+  for (const rule of rules) {
+    assert.ok(!/opacity:0(?![.\d])|visibility:hidden/.test(rule), `.ct-bar starts hidden: ${rule}`);
+  }
+});

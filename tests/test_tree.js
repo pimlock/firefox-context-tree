@@ -416,6 +416,129 @@ test("closing a parent promotes its children to the nearest surviving ancestor",
   assert.equal(h.firefox.storage["branchUndo.v1"], undefined, "closing a single tab offers no branch undo");
 });
 
+// root
+// └─ mid
+//    ├─ leaf
+//    └─ leaf2
+function midWindow(h) {
+  return h.firefox.openWindow([
+    {...page("root"), active: true, metadata: node("root")},
+    {...page("mid"), metadata: node("mid", "root")},
+    {...page("leaf"), metadata: node("leaf", "mid")},
+    {...page("leaf2"), metadata: node("leaf2", "mid")},
+  ]);
+}
+const midLinks = [
+  ["root", null],
+  ["mid", "root"],
+  ["leaf", "mid"],
+  ["leaf2", "mid"],
+];
+const reopenLatest = async (h, windowId) => {
+  const reply = await h.request("tab.closed.restore", {windowId, latest: true});
+  assert.equal(reply.ok, true, reply.error);
+  await h.idle();
+};
+
+test("closing a parent from Firefox's tab strip attaches its children to the grandparent until it reopens (#103)", async () => {
+  const h = setup();
+  const {windowId, tabIds} = midWindow(h);
+  await tree(h, windowId);
+  await h.firefox.browser.tabs.remove(tabIds[1]);
+  await h.idle();
+  assert.deepEqual(links(await tree(h, windowId)), [
+    ["root", null],
+    ["leaf", "root"],
+    ["leaf2", "root"],
+  ]);
+  await reopenLatest(h, windowId);
+  assert.deepEqual(links(await tree(h, windowId)), midLinks);
+});
+
+test("a parent closed with Close tab gets its children back when it reopens (#103)", async () => {
+  const h = setup();
+  const {windowId} = midWindow(h);
+  assert.deepEqual((await h.request("tab.close", {windowId, tabIds: ["mid"]})).result, {closed: 1});
+  await reopenLatest(h, windowId);
+  assert.deepEqual(links(await tree(h, windowId)), midLinks);
+});
+
+test("children of parents closed one after another move up to the nearest open ancestor (#103)", async () => {
+  const h = setup();
+  const {windowId, tabIds} = h.firefox.openWindow([
+    {...page("p"), active: true, metadata: node("p")},
+    {...page("c"), metadata: node("c", "p")},
+    {...page("g"), metadata: node("g", "c")},
+    {...page("h"), metadata: node("h", "g")},
+  ]);
+  await tree(h, windowId);
+  await h.firefox.browser.tabs.remove(tabIds[1]);
+  await h.firefox.browser.tabs.remove(tabIds[2]);
+  await h.idle();
+  assert.deepEqual(links(await tree(h, windowId)), [
+    ["p", null],
+    ["h", "p"],
+  ]);
+  await reopenLatest(h, windowId);
+  assert.deepEqual(Object.fromEntries(links(await tree(h, windowId))), {p: null, g: "p", h: "g"});
+  await reopenLatest(h, windowId);
+  assert.deepEqual(Object.fromEntries(links(await tree(h, windowId))), {p: null, c: "p", g: "c", h: "g"});
+});
+
+test("children stay under the grandparent and rejoin their reopened parent after the background restarts (#103)", async () => {
+  const h = setup();
+  const {windowId, tabIds} = midWindow(h);
+  await tree(h, windowId);
+  await h.firefox.browser.tabs.remove(tabIds[1]);
+  await h.idle();
+  const restarted = loadBackground(h.firefox);
+  await restarted.idle();
+  assert.deepEqual(links(await tree(restarted, windowId)), [
+    ["root", null],
+    ["leaf", "root"],
+    ["leaf2", "root"],
+  ]);
+  await reopenLatest(restarted, windowId);
+  assert.deepEqual(links(await tree(restarted, windowId)), midLinks);
+});
+
+test("the closed parents Context Tree remembers are capped, except those an open tab still leads to (#103)", async () => {
+  const h = setup();
+  const {windowId, tabIds} = midWindow(h);
+  const others = h.firefox.openWindow(
+    Array.from({length: 205}, (_, i) => ({...page(`o${i}`), metadata: node(`o${i}`)})),
+  );
+  await tree(h, windowId);
+  await tree(h, others.windowId);
+  await h.firefox.browser.tabs.remove(tabIds[1]);
+  for (const tabId of others.tabIds.slice(0, -1)) await h.firefox.browser.tabs.remove(tabId);
+  await h.idle();
+  const remembered = new Map(h.firefox.storage["closedTabParents.v1"]);
+  assert.equal(remembered.size, 201);
+  assert.equal(remembered.get("mid"), "root");
+  assert.equal(remembered.has("o0"), false);
+  assert.deepEqual(links(await tree(h, windowId)), [
+    ["root", null],
+    ["leaf", "root"],
+    ["leaf2", "root"],
+  ]);
+});
+
+test("a child moved while its parent is closed stays where it was moved when the parent reopens (#103)", async () => {
+  const h = setup();
+  const {windowId} = midWindow(h);
+  await h.request("tab.close", {windowId, tabIds: ["mid"]});
+  assert.equal((await h.request("tab.reparent", {windowId, tabId: "leaf", parentId: null})).ok, true);
+  assert.equal((await h.request("tab.reparent", {windowId, tabId: "leaf2", parentId: "root"})).ok, true);
+  await reopenLatest(h, windowId);
+  assert.deepEqual(Object.fromEntries(links(await tree(h, windowId))), {
+    root: null,
+    mid: "root",
+    leaf: null,
+    leaf2: "root",
+  });
+});
+
 test("reopening a closed branch tab by tab puts every tab back in the branch", async () => {
   const h = setup();
   const {windowId} = branchWindow(h);
@@ -781,23 +904,25 @@ test("renaming a context keeps its tabs, validates the name, and works while it 
   );
 });
 
-test("palette tabs report each tab's parent and pinned state for previews", async () => {
-  const h = setup({contexts: {home: {id: "home", name: "Home", tabs: [tab("h1"), tab("h2", "h1")]}}});
+test("palette tabs report each tab's parent, pinned and folded state", async () => {
+  const h = setup({
+    contexts: {home: {id: "home", name: "Home", tabs: [tab("h1", null, {folded: true}), tab("h2", "h1")]}},
+  });
   const {windowId} = h.firefox.openWindow(
     [
-      {...page("a"), active: true, pinned: true, metadata: node("a")},
+      {...page("a"), active: true, pinned: true, metadata: node("a", null, {folded: true})},
       {...page("b"), metadata: node("b", "a")},
     ],
     {focused: true},
   );
   const tabs = (await h.request("palette.tabs", {windowId, all: true, includeUnnamed: true})).result;
   assert.deepEqual(
-    tabs.map(item => [item.tabId, item.parentId, item.pinned]),
+    tabs.map(item => [item.tabId, item.parentId, item.pinned, item.folded]),
     [
-      ["a", null, true],
-      ["b", "a", false],
-      ["h1", null, false],
-      ["h2", "h1", false],
+      ["a", null, true, true],
+      ["b", "a", false, false],
+      ["h1", null, false, true],
+      ["h2", "h1", false, false],
     ],
   );
 });
@@ -914,6 +1039,100 @@ test("when a page keeps its window open, park & switch ends with an explanation 
   const list = (await h.request("context.list")).result;
   assert.equal(list.find(item => item.id === "work").windowId, windowId);
   assert.notEqual(list.find(item => item.id === "home").windowId, null);
+});
+
+// Pages hear a window start closing, so the palette in it can close and leave Firefox's leave prompt visible, and
+// hear when the window stays open, so its sidebar can say so (#111, #98).
+function recordBroadcasts(h) {
+  const sent = [];
+  h.firefox.browser.runtime.sendMessage = async message => {
+    sent.push(structuredClone(message));
+  };
+  return sent;
+}
+
+test("parking announces the window closing, and when it stays open, leaves a one-time notice for that window (#111)", async () => {
+  const h = setupWithShortWaits({
+    contexts: {
+      work: {id: "work", name: "Work", tabs: [tab("w1", null, {active: true})]},
+      home: {id: "home", name: "Home", tabs: [tab("h1", null, {active: true})]},
+    },
+    live: ["work", "home"],
+  });
+  const [windowId, otherId] = h.firefox.windows.keys();
+  const sent = recordBroadcasts(h);
+  promptOnClose(h, windowId);
+  assert.equal((await h.request("context.park", {windowId})).code, "windowNotClosed");
+  assert.deepEqual(
+    sent.filter(message => !("tabNodeChanged" in message)),
+    [{windowClosing: windowId}, {windowStillOpen: windowId, name: "Work"}],
+  );
+  assert.deepEqual((await h.request("palette.notice", {windowId: otherId})).result, null, "other windows have none");
+  assert.deepEqual((await h.request("palette.notice", {windowId})).result, {name: "Work"});
+  assert.deepEqual((await h.request("palette.notice", {windowId})).result, null, "the palette shows it once");
+
+  promptOnClose(h, windowId);
+  await h.request("context.park", {windowId});
+  h.firefox.events.windows.onRemoved.fire(windowId);
+  assert.deepEqual((await h.request("palette.notice", {windowId})).result, null, "closing the window drops it");
+});
+
+test("a window that closes when parked leaves no notice (#111)", async () => {
+  const h = setup({
+    contexts: {work: {id: "work", name: "Work", tabs: [tab("w1", null, {active: true})]}},
+    live: ["work"],
+  });
+  const [windowId] = h.firefox.windows.keys();
+  const sent = recordBroadcasts(h);
+  assert.equal((await h.request("context.park", {windowId})).ok, true);
+  assert.deepEqual(
+    sent.filter(message => !("tabNodeChanged" in message)),
+    [{windowClosing: windowId}],
+  );
+  assert.deepEqual((await h.request("palette.notice", {windowId})).result, null);
+});
+
+test("when a page keeps its window open, park & switch focuses that window again and leaves its notice (#98)", async () => {
+  const h = setupWithShortWaits({
+    contexts: {
+      work: {id: "work", name: "Work", tabs: [tab("w1", null, {active: true})]},
+      home: {id: "home", name: "Home", tabs: [tab("h1", null, {active: true})]},
+    },
+    live: ["work"],
+  });
+  const [windowId] = h.firefox.windows.keys();
+  const sent = recordBroadcasts(h);
+  promptOnClose(h, windowId);
+  assert.equal((await h.request("context.switch", {windowId, contextId: "home"})).code, "windowNotClosed");
+  assert.equal(h.firefox.windows.get(windowId).focused, true, "the window with the prompt is in front");
+  assert.deepEqual(sent.at(-1), {windowStillOpen: windowId, name: "Work"});
+  assert.deepEqual((await h.request("palette.notice", {windowId})).result, {name: "Work"});
+});
+
+test("park & switch does not pull focus back to a window that had focus while it waited (#98)", async () => {
+  const h = setupWithShortWaits({
+    contexts: {
+      work: {id: "work", name: "Work", tabs: [tab("w1", null, {active: true})]},
+      home: {id: "home", name: "Home", tabs: [tab("h1", null, {active: true})]},
+    },
+    live: ["work"],
+  });
+  const [windowId] = h.firefox.windows.keys();
+  const {browser} = h.firefox;
+  const remove = browser.windows.remove;
+  const listening = h.firefox.events.windows.onFocusChanged.listeners.length;
+  // The prompt brings its window to the front, the user answers Stay on page and moves to the target window.
+  browser.windows.remove = async id => {
+    if (id !== windowId) return remove(id);
+    h.firefox.events.windows.onFocusChanged.fire(windowId);
+    const target = [...h.firefox.windows.keys()].find(other => other !== windowId);
+    await browser.windows.update(target, {focused: true});
+    h.firefox.events.windows.onFocusChanged.fire(target);
+    return new Promise(() => {});
+  };
+  assert.equal((await h.request("context.switch", {windowId, contextId: "home"})).code, "windowNotClosed");
+  assert.equal(h.firefox.windows.get(windowId).focused, false, "focus stays where the user put it");
+  assert.equal(h.firefox.events.windows.onFocusChanged.listeners.length, listening, "the wait stops listening");
 });
 
 test("unknown methods and API versions are rejected without side effects", async () => {

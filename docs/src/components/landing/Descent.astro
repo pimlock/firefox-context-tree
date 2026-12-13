@@ -153,7 +153,6 @@ const install = `${base}getting-started/installation/`;
     floorShown = show;
     // Past the forest floor the bar gets its own background, so it never sits on top of the text below.
     const solid = scrollY > end + 24;
-    bar.classList.toggle('on', p > 0.04);
     bar.classList.toggle('solid', solid);
     bar.classList.toggle('light', cam > 1.15 && !solid);
   }
@@ -210,6 +209,8 @@ const install = `${base}getting-started/installation/`;
     --ct-deep: #062f2d;
     --ct-lime: #c3ee62;
     --ct-cover: max(108vw, 192vh);
+    --ct-hero-top: 26%;
+    --ct-title-size: min(12vw, 21vh);
     color: var(--ct-ink);
     font: 500 18px/1.5 'Familjen Grotesk', system-ui, sans-serif;
   }
@@ -297,10 +298,10 @@ const install = `${base}getting-started/installation/`;
     position: absolute;
     left: 0;
     right: 0;
-    top: 9%;
+    top: var(--ct-hero-top);
     color: var(--ct-ink);
     text-align: center;
-    font-size: clamp(64px, min(15vw, 26vh), 240px);
+    font-size: clamp(64px, var(--ct-title-size), 200px);
     font-weight: 700;
     line-height: 0.82;
     letter-spacing: -0.055em;
@@ -308,7 +309,7 @@ const install = `${base}getting-started/installation/`;
   .ct-intro {
     position: absolute;
     left: 50%;
-    top: calc(9% + min(15vw, 26vh) * 1.75);
+    top: calc(var(--ct-hero-top) + clamp(64px, var(--ct-title-size), 200px) * 1.75);
     width: min(600px, 88vw);
     margin-left: calc(min(600px, 88vw) / -2);
     display: grid;
@@ -416,16 +417,10 @@ const install = `${base}getting-started/installation/`;
     gap: 16px;
     padding: 18px max(3vw, 16px);
     color: #fff;
-    opacity: 0;
-    visibility: hidden;
-    transition: opacity 0.25s, background-color 0.25s;
+    transition: color 0.25s, background-color 0.25s;
   }
   .ct-bar.solid {
     background: rgba(6, 47, 45, 0.94);
-  }
-  .ct-bar.on {
-    opacity: 1;
-    visibility: visible;
   }
   .ct-bar.light {
     color: var(--ct-ink);
@@ -452,11 +447,14 @@ const install = `${base}getting-started/installation/`;
   }
 
   @media (max-width: 900px) {
+    .ct-home {
+      --ct-title-size: min(22vw, 16vh);
+    }
     .ct-home .ct-title {
-      font-size: min(27vw, 19vh);
+      font-size: var(--ct-title-size);
     }
     .ct-intro {
-      top: calc(9% + min(27vw, 19vh) * 1.75);
+      top: calc(var(--ct-hero-top) + var(--ct-title-size) * 1.75);
     }
     .ct-beat {
       grid-template-columns: minmax(0, 1fr);

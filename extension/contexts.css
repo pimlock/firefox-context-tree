@@ -11,7 +11,7 @@
   --active: light-dark(rgba(31, 122, 89, 0.12), rgba(78, 194, 151, 0.16));
   --accent-line: light-dark(rgba(31, 122, 89, 0.36), rgba(78, 194, 151, 0.38));
   --open: light-dark(#1f7a59, #4ec297);
-  --saved: light-dark(#b85c38, #e08460);
+  --saved: light-dark(#a65232, #e08460);
   --bookmark: light-dark(#9a6c1d, #d8b268);
   --danger: light-dark(#c0392b, #ef7d72);
   color: var(--fg);

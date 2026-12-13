@@ -512,6 +512,8 @@ ul { margin: 0; padding: 0; list-style: none; }
   line-height: 1.35;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+  cursor: pointer;
+  user-select: none;
 }
 .note-preview[hidden] { display: none; }
 .note-preview::before {

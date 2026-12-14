@@ -1687,6 +1687,46 @@ test("Shift+Delete closes a highlighted tab and keeps the palette open", async (
   assert.equal(close.tabIndex, -1);
 });
 
+test("Contexts results show the counts the background reports after a tab is closed or removed (#141)", async () => {
+  let counts = {docs: 2, trip: 2};
+  const h = await palette({
+    scope: "tabs",
+    stored: {"searchIncludeSavedContexts.v1": true},
+    replies: {
+      "context.list": () => ({
+        ok: true,
+        result: defaultContexts().map(context => ({...context, tabs: counts[context.id] ?? context.tabs})),
+      }),
+      "tab.close": () => ({ok: true, result: {closed: 1}}),
+    },
+  });
+  const metas = () => {
+    h.type("");
+    h.type("@");
+    return Object.fromEntries(
+      h
+        .rows()
+        .map(row => [
+          row.children.find(node => node.className === "label").textContent,
+          row.children.find(node => node.className === "meta").textContent,
+        ]),
+    );
+  };
+  assert.deepEqual(metas(), {Here: "Current window", Docs: "2 tabs", Trip: "Saved · 2 tabs"});
+
+  counts = {docs: 1, trip: 1};
+  h.type("");
+  h.type("#saved flight");
+  h.key("Delete", {shiftKey: true});
+  await settle();
+  h.type("");
+  h.type("#docs child");
+  h.key("Delete", {shiftKey: true});
+  await settle();
+  assert.equal(h.sent("tab.close").length, 2);
+  assert.deepEqual(metas(), {Here: "Current window", Docs: "1 tab", Trip: "Saved · 1 tab"});
+});
+
 test("Close tab on a folded parent closes its whole branch, like the sidebar (#119)", async () => {
   const folded = () => {
     const tabs = defaultTabs();

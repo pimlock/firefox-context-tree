@@ -816,13 +816,23 @@ async function dispatch({v, method, params = {}} = {}) {
     case "window.list":
       return await openWindows();
     case "context.list": {
-      const [windows, items, usage] = await Promise.all([openWindows(), contexts(), usageFor(CONTEXT_USAGE_KEY)]);
-      return Object.values(items).map(({tabs, ...context}) => ({
-        ...context,
-        tabs: tabs.length,
-        windowId: windows.find(win => win.contextId === context.id)?.id ?? null,
-        lastUsedAt: usage[context.id] ?? tabs.reduce((latest, tab) => Math.max(latest, tab.lastUsedAt ?? 0), 0),
-      }));
+      const [windows, items, usage, openTabs] = await Promise.all([
+        openWindows(),
+        contexts(),
+        usageFor(CONTEXT_USAGE_KEY),
+        browser.tabs.query({}),
+      ]);
+      // An open context counts the tabs in its window, as its preview lists them; a parked one its saved tabs.
+      const liveCount = id => openTabs.filter(tab => tab.windowId === id && !removedTabIds.has(tab.id)).length;
+      return Object.values(items).map(({tabs, ...context}) => {
+        const windowId = windows.find(win => win.contextId === context.id)?.id ?? null;
+        return {
+          ...context,
+          tabs: windowId === null ? tabs.length : liveCount(windowId),
+          windowId,
+          lastUsedAt: usage[context.id] ?? tabs.reduce((latest, tab) => Math.max(latest, tab.lastUsedAt ?? 0), 0),
+        };
+      });
     }
     case "context.rename": {
       const items = await contexts();

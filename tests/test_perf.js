@@ -1,0 +1,179 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const {test} = require("node:test");
+
+const load = () => import("./perf/analysis.mjs");
+const loadWorkloads = () => import("./perf/workloads.mjs");
+
+const ENV = {platform: "linux", arch: "x64", cpus: 4, firefox: "Mozilla Firefox 163.0b2", os: "Linux 6", commit: "abc"};
+
+function result(medians, env = ENV) {
+  return {
+    schema: 1,
+    env: {...env, date: "2026-12-13T03:00:00.000Z"},
+    metrics: Object.fromEntries(
+      Object.entries(medians).map(([name, median]) => [
+        name,
+        {
+          unit: name.startsWith("memory") ? "bytes" : "ms",
+          n: 5,
+          median,
+          min: median,
+          max: median,
+          mad: 1,
+          samples: [median],
+        },
+      ]),
+    ),
+  };
+}
+
+test("a summary reports the median and spread of the samples", async () => {
+  const {summarize} = await load();
+  assert.deepEqual(summarize([30, 10, 20, 100], "ms"), {
+    unit: "ms",
+    n: 4,
+    median: 25,
+    min: 10,
+    max: 100,
+    mad: 10,
+    samples: [30, 10, 20, 100],
+  });
+  assert.equal(summarize([5, 1, 3], "ms").median, 3);
+});
+
+test("a metric regresses only past both its relative and its absolute threshold", async () => {
+  const {judge, thresholdFor} = await load();
+  const {pct, abs} = thresholdFor("open.tabs.queue@400");
+  assert.ok(pct > 0 && abs > 0);
+  assert.equal(judge("open.tabs.queue@400", 1000, 1000 * (1 + pct) + abs + 1).status, "regressed");
+  assert.equal(judge("open.tabs.queue@400", 1000, 1000 * (1 + pct) - 1).status, "ok", "under the relative threshold");
+  assert.equal(
+    judge("open.tabs.queue@400", 1, 1 + abs - 0.5).status,
+    "ok",
+    "a big relative change under the absolute floor",
+  );
+  assert.equal(judge("open.tabs.queue@400", 1000, 1000 / (2 + pct) - abs).status, "improved");
+});
+
+test("each metric family has its own threshold, with a default for the rest", async () => {
+  const {thresholdFor} = await load();
+  assert.notDeepEqual(thresholdFor("memory.background@400"), thresholdFor("sidebar.render@400"));
+  assert.notDeepEqual(thresholdFor("storage.local@400"), thresholdFor("memory.background@400"));
+  assert.deepEqual(thresholdFor("some.future.metric@1"), thresholdFor("branch.undo@100"));
+});
+
+test("comparing two results lists every metric, new and missing ones too", async () => {
+  const {compareMetrics} = await load();
+  const rows = compareMetrics(
+    result({"tree.get@1000": 10, "sidebar.render@100": 100, "gone@100": 5}).metrics,
+    result({"tree.get@1000": 100, "sidebar.render@100": 101, "sidebar.render@1000": 900}).metrics,
+  );
+  assert.deepEqual(
+    rows.map(row => [row.name, row.status]),
+    [
+      ["gone@100", "missing"],
+      ["sidebar.render@100", "ok"],
+      ["sidebar.render@1000", "new"],
+      ["tree.get@1000", "regressed"],
+    ],
+  );
+});
+
+test("the compare table shows values, change, threshold and status", async () => {
+  const {compareMetrics, formatTable, formatMarkdown} = await load();
+  const rows = compareMetrics(
+    result({"tree.get@1000": 10, "memory.background@1000": 4 * 1024 * 1024}).metrics,
+    result({"tree.get@1000": 100, "memory.background@1000": 4 * 1024 * 1024}).metrics,
+  );
+  const table = formatTable(rows);
+  assert.match(table, /^metric\s+base\s+head/);
+  assert.match(
+    table,
+    /tree\.get@1000\s+10\.0 ms\s+100 ms\s+±1\.0 ms\s+\+900% \(\+90\.0 ms\)\s+>50% and >5\.0 ms\s+REGRESSED/,
+  );
+  assert.match(table, /memory\.background@1000\s+4\.0 MB\s+4\.0 MB/);
+  assert.match(formatMarkdown(rows), /^\| metric \| base \| head \|/);
+});
+
+test("history keeps one compact JSON line per run, without raw samples", async () => {
+  const {appendHistory, parseHistory} = await load();
+  let text = appendHistory("", result({"tree.get@100": 3}));
+  text = appendHistory(text.trimEnd(), result({"tree.get@100": 4}));
+  const lines = text.split("\n");
+  assert.equal(lines.length, 3);
+  assert.equal(lines[2], "");
+  const {entries, skipped} = parseHistory(`${text}not json\n\n`);
+  assert.equal(skipped, 1);
+  assert.deepEqual(
+    entries.map(entry => entry.metrics["tree.get@100"].median),
+    [3, 4],
+  );
+  assert.equal(entries[0].commit, "abc");
+  assert.equal(entries[0].metrics["tree.get@100"].samples, undefined);
+});
+
+test("the history baseline is the median of the last runs on the same kind of machine", async () => {
+  const {appendHistory, historyBaseline, parseHistory} = await load();
+  let text = "";
+  for (const value of [1000, 10, 20, 30, 40, 50, 60, 70]) text = appendHistory(text, result({"tree.get@100": value}));
+  text = appendHistory(text, result({"tree.get@100": 9999}, {...ENV, platform: "darwin"}));
+  const {entries} = parseHistory(text);
+  const baseline = historyBaseline(entries, ENV, {window: 7});
+  assert.equal(baseline.runs.length, 7);
+  assert.deepEqual(baseline.metrics["tree.get@100"], {unit: "ms", median: 40, n: 7});
+});
+
+test("a regression against history needs enough earlier runs", async () => {
+  const {appendHistory, detectRegressions, parseHistory} = await load();
+  let text = "";
+  const history = () => parseHistory(text).entries;
+  text = appendHistory(text, result({"open.tabs.queue@400": 400}));
+  text = appendHistory(text, result({"open.tabs.queue@400": 420}));
+  let detection = detectRegressions(history(), result({"open.tabs.queue@400": 2000}), {minRuns: 3});
+  assert.equal(detection.regressions.length, 0);
+  assert.equal(detection.rows[0].status, "too-few-runs");
+
+  text = appendHistory(text, result({"open.tabs.queue@400": 410}));
+  detection = detectRegressions(history(), result({"open.tabs.queue@400": 2000}), {minRuns: 3});
+  assert.deepEqual(
+    detection.regressions.map(row => [row.name, row.base, row.head, row.runs]),
+    [["open.tabs.queue@400", 410, 2000, 3]],
+  );
+  assert.equal(detection.firefoxChanged, false);
+
+  detection = detectRegressions(history(), result({"open.tabs.queue@400": 430}), {minRuns: 3});
+  assert.deepEqual(detection.regressions, []);
+});
+
+test("a regression notes when Firefox changed within the history", async () => {
+  const {appendHistory, detectRegressions, parseHistory, regressionIssueBody} = await load();
+  let text = "";
+  for (const value of [400, 410, 420]) text = appendHistory(text, result({"open.tabs.queue@400": value}));
+  const head = result({"open.tabs.queue@400": 2000}, {...ENV, firefox: "Mozilla Firefox 164.0b1"});
+  const detection = detectRegressions(parseHistory(text).entries, head);
+  assert.equal(detection.firefoxChanged, true);
+  const body = regressionIssueBody({result: head, detection, runUrl: "https://example.invalid/run/1"});
+  assert.match(body, /Firefox changed/);
+  assert.match(body, /\| open\.tabs\.queue@400 \| 410 ms \| 2000 ms \|/);
+  assert.match(body, /https:\/\/example\.invalid\/run\/1/);
+});
+
+test("the synthetic context is a tree of 20-tab branches with one active tab", async () => {
+  const {syntheticContext, leafIndexes} = await loadWorkloads();
+  const tabs = syntheticContext(40, (title, path) => `http://127.0.0.1/${path}?title=${title}`);
+  assert.equal(tabs.length, 40);
+  assert.equal(tabs.filter(tab => tab.active).length, 1);
+  assert.deepEqual(
+    tabs.filter(tab => tab.parentId === null).map(tab => tab.id),
+    ["t0", "t20"],
+  );
+  assert.equal(tabs[5].parentId, "t1");
+  assert.equal(tabs[8].parentId, "t4");
+  assert.equal(tabs[39].parentId, "t23");
+  assert.throws(() => syntheticContext(30, String), /multiple of 20/);
+  const leaves = leafIndexes(100, 2);
+  assert.equal(leaves.length, 10);
+  assert.ok(leaves.every(index => index % 20 >= 5 && Math.floor(index / 20) !== 2));
+});

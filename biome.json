@@ -193,7 +193,7 @@
       }
     },
     {
-      "includes": ["tests/e2e/**"],
+      "includes": ["tests/e2e/**", "tests/perf/**"],
       "javascript": {
         "globals": ["browser"]
       }

@@ -78,6 +78,7 @@ don't just re-run the implementer's. Exercise:
 - text fields: IME composition (`isComposing: true` keydowns do nothing); `--locale pl`; light theme;
 - the state after the action (reload or re-query; side effects, not just UI);
 - edge cases: no matches, many items (scroll), long names, Esc/cancel mid-flow, repeat the action;
+- speed and memory, when the PR touches background listeners, the tree, storage, sidebar/palette rendering, or bulk tab handling: compare it with main using the `measure-performance` skill;
 - regressions in neighbours: **every** committed scenario in `tests/e2e/scenarios/` at this SHA, and
   flows sharing the code.
 

@@ -5,9 +5,11 @@ import {arch, cpus, platform, release, totalmem, type} from "node:os";
 import {dirname, join, resolve} from "node:path";
 import {parseArgs} from "node:util";
 import {
+  CLEAN_RUNS,
   SCHEMA,
   WORKLOAD_VERSION,
   appendHistory,
+  closeCheck,
   compareMetrics,
   detectRegressions,
   envDifferences,
@@ -25,6 +27,8 @@ const USAGE = `Usage:
   node tests/perf/bench.mjs compare HEAD.json --history history.jsonl [--window 7] [--min-runs 3]
                                     [--fail-on-regression] [--markdown FILE] [--issue FILE]
   node tests/perf/bench.mjs append history.jsonl RESULT.json [--window 7] [--min-runs 3]
+  node tests/perf/bench.mjs streak history.jsonl RESULT.json --since TIME [--state-reason REASON] [--clean-runs 3]
+                                   [--markdown FILE]
 
 run       launches a fresh headless Firefox per size (tests/e2e harness), runs every workload, writes one JSON result
           (default tests/e2e/artifacts/perf/result-<time>.json) and prints its path.
@@ -32,7 +36,14 @@ compare   prints a per-metric table with thresholds. Exits 1 on a regression onl
           Against --history, the baseline is the median of the last --window comparable runs; a metric needs
           --min-runs of them before it can regress. --issue writes an issue body when something regressed.
 append    appends RESULT.json to a JSON Lines history file as one line, with whether it could be compared with
-          the runs before it and which metrics regressed.`;
+          the runs before it and which metrics regressed.
+streak    prints clean=true when the perf issue opened at --since (ISO time) can close: the last --clean-runs runs
+          comparable with RESULT.json's machine (the history must already end with RESULT.json) were each compared
+          and regressed nothing, and each metric that regressed since the issue opened is within thresholds of its
+          baseline from before it first regressed, in each of them; else clean=false. A reason= line says why.
+          An issue the nightly didn't open (no regression recorded just before --since) or one with a
+          --state-reason (a reopened issue) is never clean. --markdown writes those metrics' comparison for the
+          latest run.`;
 
 const {values, positionals} = parseArgs({
   allowPositionals: true,
@@ -44,6 +55,9 @@ const {values, positionals} = parseArgs({
     history: {type: "string"},
     window: {type: "string", default: "7"},
     "min-runs": {type: "string", default: "3"},
+    "clean-runs": {type: "string", default: String(CLEAN_RUNS)},
+    since: {type: "string"},
+    "state-reason": {type: "string"},
     "fail-on-regression": {type: "boolean", default: false},
     markdown: {type: "string"},
     issue: {type: "string"},
@@ -86,11 +100,12 @@ function environment(extensionDir, firefox) {
   };
 }
 
+function plain(option, text) {
+  if (!/^\d+$/.test(text.trim())) throw new Error(`--${option} takes plain digits, got "${text}"`);
+  return Number(text);
+}
+
 async function run() {
-  const plain = (option, text) => {
-    if (!/^\d+$/.test(text.trim())) throw new Error(`--${option} takes plain digits, got "${text}"`);
-    return Number(text);
-  };
   const sizes = values.sizes.split(",").map(size => plain("sizes", size));
   const repeats = plain("repeats", values.repeats);
   const {checkRunOptions, runWorkloads} = await import("./workloads.mjs");
@@ -184,6 +199,25 @@ function append() {
   return 0;
 }
 
+function streak() {
+  const [historyPath, resultPath] = positionals.slice(1);
+  if (!historyPath || !resultPath) throw new Error("streak needs a history file and a result file");
+  const {entries} = parseHistory(existsSync(historyPath) ? readFileSync(historyPath, "utf8") : "");
+  const check = closeCheck(entries, readJson(resultPath), {
+    since: values.since,
+    stateReason: values["state-reason"],
+    runs: plain("clean-runs", values["clean-runs"]),
+    window: plain("window", values.window),
+    minRuns: plain("min-runs", values["min-runs"]),
+  });
+  if (values.markdown && check.rows) {
+    writeFileSync(values.markdown, `${formatMarkdown(check.rows, {baseLabel: "before it regressed"})}\n`);
+  }
+  console.log(`clean=${check.close}`);
+  console.log(`reason=${check.reason}`);
+  return 0;
+}
+
 async function main() {
   const [command] = positionals;
   if (values.help || !command) {
@@ -193,6 +227,7 @@ async function main() {
   if (command === "run") return run();
   if (command === "compare") return compare();
   if (command === "append") return append();
+  if (command === "streak") return streak();
   console.log(USAGE);
   return 2;
 }

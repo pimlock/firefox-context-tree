@@ -89,9 +89,11 @@ function byMetric(a, b) {
   return nameA.localeCompare(nameB) || Number(sizeA) - Number(sizeB) || sizeA.localeCompare(sizeB);
 }
 
+export const CLEAN_RUNS = 3;
+
 /**
  * One history line. `compared` says whether the run had at least `minRuns` comparable runs before it, and `regressed`
- * lists the metrics that regressed against them.
+ * lists the metrics that regressed against them, so later runs can tell a clean streak from the history alone.
  */
 export function historyEntry(result, detection) {
   const metrics = Object.fromEntries(
@@ -116,6 +118,96 @@ export function appendHistory(text, result, options = {}) {
   const prefix = text && !text.endsWith("\n") ? `${text}\n` : (text ?? "");
   const detection = detectRegressions(parseHistory(text).entries, result, options);
   return `${prefix}${JSON.stringify(historyEntry(result, detection))}\n`;
+}
+
+/**
+ * Whether the last `runs` runs comparable with `env` were each compared with enough history and regressed nothing.
+ * Runs on other machines are ignored. A run that failed or was skipped never reached the history, so it neither
+ * counts nor breaks the streak.
+ */
+export function cleanStreak(entries, env, runs = CLEAN_RUNS) {
+  const recent = entries.filter(entry => comparable(entry, env)).slice(-runs);
+  const clean = recent.filter(
+    entry => entry.compared === true && Array.isArray(entry.regressed) && !entry.regressed.length,
+  );
+  return {clean: recent.length === runs && clean.length === runs, runs: recent.length, cleanRuns: clean.length};
+}
+
+/**
+ * Whether the perf issue opened at `since` can close. The last `runs` runs comparable with `result` (which the history
+ * already ends with) must be a clean streak, and every metric that regressed since the issue opened must be within
+ * thresholds, in each of them, of its baseline from before its first regression since then. The rolling baseline
+ * absorbs a regression that persists, so neither a streak nor a later regression's baseline can show it is gone.
+ *
+ * The workflow opens the issue in the run that records the regression, after recording it, so the last entry dated at
+ * or before `since` is that regression. When it isn't, the issue was opened by hand (or its run wasn't recorded), and
+ * a person decides. So do they for a reopened issue (any `stateReason`, such as REOPENED), whose `since` still points
+ * at the regression it was closed for, and when a regression since then ran on another kind of runner or workload
+ * version, with no baseline to check against.
+ */
+export function closeCheck(
+  entries,
+  result,
+  {since, stateReason, runs = CLEAN_RUNS, window = 7, minRuns = 3, thresholds = THRESHOLDS} = {},
+) {
+  const opened = Date.parse(since);
+  if (Number.isNaN(opened)) throw new Error(`closeCheck needs since, the time the issue opened, got ${since}`);
+  if (stateReason) {
+    return {close: false, reason: `The issue was reopened (${stateReason}), so a person closes it.`};
+  }
+  const streak = cleanStreak(entries, result.env, runs);
+  if (!streak.clean) {
+    return {
+      close: false,
+      reason: `${streak.cleanRuns} of the last ${runs} comparable recorded runs were compared and clean.`,
+    };
+  }
+  const regressions = entries.flatMap((entry, index) =>
+    Array.isArray(entry.regressed) && entry.regressed.length ? [{entry, index}] : [],
+  );
+  const opener = entries.findLastIndex(entry => Date.parse(entry.date) <= opened);
+  const first = regressions.findIndex(({index}) => index === opener);
+  if (first < 0) {
+    return {
+      close: false,
+      reason:
+        "The issue wasn't opened by a recorded regression (it was opened by hand, or that run wasn't recorded), so a person closes it.",
+    };
+  }
+  const involved = regressions.slice(first);
+  if (involved.some(({entry}) => !comparable(entry, result.env))) {
+    return {
+      close: false,
+      reason:
+        "A regression recorded since the issue opened ran on another kind of runner or workload version, so these runs can't show it is gone. Close the issue by hand once it is fixed.",
+    };
+  }
+  const firstRegression = new Map();
+  for (const {entry, index} of involved) {
+    for (const name of entry.regressed) if (!firstRegression.has(name)) firstRegression.set(name, index);
+  }
+  const recent = entries.filter(entry => comparable(entry, result.env)).slice(-runs);
+  const options = {window, minRuns, thresholds};
+  const still = [];
+  const rows = [];
+  for (const name of [...firstRegression.keys()].sort(byMetric)) {
+    const before = entries.slice(0, firstRegression.get(name));
+    const checked = recent.map(run => detectRegressions(before, run, options).rows.find(row => row.name === name));
+    if (checked.some(row => row?.status !== "ok" && row?.status !== "improved")) still.push(name);
+    if (checked.at(-1)) rows.push(checked.at(-1));
+  }
+  if (still.length) {
+    return {
+      close: false,
+      reason: `Not back within thresholds of the baseline from before each one regressed, in each of the last ${runs} runs: ${still.join(", ")}.`,
+      rows,
+    };
+  }
+  return {
+    close: true,
+    reason: `Back within thresholds of the baseline from before each one regressed, in each of the last ${runs} runs: ${rows.map(row => row.name).join(", ")}.`,
+    rows,
+  };
 }
 
 export function parseHistory(text) {
@@ -309,7 +401,7 @@ export function regressionIssueBody({result, detection, runUrl}) {
     "",
     "</details>",
     "",
-    "This issue is updated by `.github/workflows/perf.yml` while metrics regress. Close it by hand once the regression is fixed or accepted. See `.claude/skills/measure-performance/SKILL.md` to reproduce.",
+    "This issue is updated by `.github/workflows/perf.yml` while metrics regress, and closed by it after a few clean recorded nights once every metric that regressed since it opened is back near its earlier level. Close it by hand if the regression is accepted. See `.claude/skills/measure-performance/SKILL.md` to reproduce.",
   );
   return lines.join("\n");
 }

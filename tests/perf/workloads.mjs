@@ -3,6 +3,16 @@ const CLOSED_PARENTS = 20;
 const REOPENED = 10;
 const SEARCH = "page 0";
 
+/** Throws unless every size is a positive multiple of 20 and repeats is a whole number of at least 1. */
+export function checkRunOptions(sizes, repeats) {
+  const bad = sizes.filter(size => !Number.isInteger(size) || size <= 0 || size % GROUP);
+  if (!sizes.length || bad.length) {
+    throw new Error(`--sizes takes positive multiples of ${GROUP}, got ${bad.length ? bad.join(", ") : "none"}`);
+  }
+  if (!Number.isInteger(repeats) || repeats < 1)
+    throw new Error(`--repeats takes a whole number of at least 1, got ${repeats}`);
+}
+
 /**
  * A saved context of `size` tabs in groups of 20: a root, four children, and 15 grandchildren spread over the children.
  * Every group is a 20-tab branch. Tab 0 is active.

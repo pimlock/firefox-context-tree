@@ -25,6 +25,7 @@ Not needed for copy, CSS-only tweaks, docs, or settings pages.
 
 ```sh
 npm --prefix tests/e2e ci                                   # once per checkout
+# run checks --sizes (positive multiples of 20) and --repeats (whole number >= 1) before starting Firefox
 node tests/perf/bench.mjs run --out <dir>/pr.json           # this checkout's extension/
 node tests/e2e/drive.mjs baseline --out <dir>/main          # origin/main's extension/
 node tests/perf/bench.mjs run --extension <dir>/main/extension --out <dir>/main.json
@@ -39,7 +40,7 @@ folder in the scratchpad.
 - Run one Firefox at a time and keep the machine otherwise idle: other Firefox runs, builds or agents on the same
   machine show up as noise. Run each side twice if a difference is near its threshold; alternate main and PR.
 - Results from different machines are not comparable. The history only compares runs with the same OS, CPU
-  architecture and CPU count.
+  architecture, CPU count and workload version.
 
 ## What it measures
 
@@ -62,13 +63,24 @@ samples, median, MAD (median absolute deviation), min and max.
 | `memory.extensionProcess` | Memory of the whole extension process (`ChromeUtils.requestProcInfo`), which also hosts Firefox's built-in add-ons. Coarse. |
 | `storage.local` | JSON size of everything in `storage.local` after the workloads (includes the saved N-tab context). |
 
-The env block records Firefox, commit (and whether `extension/` had uncommitted changes), OS, CPU and runner.
+The env block records Firefox, commit (and whether `extension/` had uncommitted changes), OS, CPU, runner and
+`workload`, the `WORKLOAD_VERSION` from `tests/perf/analysis.mjs`.
+
+**Changing a workload** (its steps, sizes, synthetic data, or what a metric times): bump `WORKLOAD_VERSION` in the
+same PR. The history only compares runs with the same version, so the nightly starts a fresh baseline instead of
+opening a `perf` issue for the change. It needs 3 new nights before it can flag regressions again.
 
 ## Read and compare results
 
 `compare` prints, per metric: base, head, head's MAD, the change, the threshold and a status. A metric is
 **REGRESSED** only when it is worse by more than its relative threshold *and* by more than its absolute floor
 (`THRESHOLDS` in `tests/perf/analysis.mjs`). `--fail-on-regression` makes it exit 1; nothing else does.
+
+- Comparing two files prints a WARNING listing what differs in their setups: platform, arch, CPU count or model,
+  Firefox, workload version, sizes or repeats. Treat such a comparison as a rough guide only.
+- The spread is `-` for a metric with one sample (`context.open`, the per-size memory metrics and `storage.local`): its noise
+  only shows across runs. A metric marked `*` is coarse, as the footnote says: `memory.extensionProcess` includes
+  Firefox's built-in add-ons.
 
 - Look at MAD next to the change: a change inside a few MADs is noise, whatever the status says.
 - `*.queue`, `tree.get`, `branch.*` and `reopen.*` show background cost; `sidebar.render` and `palette.*` show
@@ -79,12 +91,14 @@ The env block records Firefox, commit (and whether `extension/` had uncommitted 
 
 ## History and the nightly issue
 
-Every nightly run on main appends one JSON line (env plus each metric's median, MAD, min, max, n; no raw samples)
-to `history.jsonl` on the orphan branch `perf-data`. The workflow creates the branch on its first run. Fetch it
+Every nightly run on main appends one JSON line to `history.jsonl` on the orphan branch `perf-data`: env, each
+metric's median, MAD, min, max and n (no raw samples), `compared` (whether it had at least 3 comparable runs before
+it) and `regressed` (the metrics it flagged). Only runs with the nightly sizes and repeats (100,400,1000 × 5) are
+recorded; a manual run with other inputs only writes the step summary. The workflow creates the branch on its first run. Fetch it
 without checking it out:
 
 ```sh
-git fetch origin perf-data
+git fetch origin +refs/heads/perf-data:refs/remotes/origin/perf-data
 git show origin/perf-data:history.jsonl > <dir>/history.jsonl
 node tests/perf/bench.mjs compare <dir>/pr.json --history <dir>/history.jsonl    # only meaningful on a similar machine
 jq -r '[.date, .commit[0:7], .metrics["open.tabs.queue@400"].median] | @tsv' <dir>/history.jsonl
@@ -93,11 +107,20 @@ jq -r '[.date, .commit[0:7], .metrics["open.tabs.queue@400"].median] | @tsv' <di
 The nightly compares its result with the median of the last 7 comparable runs (a metric needs at least 3) before
 appending it. When a metric regresses past its threshold it opens one issue labelled `perf`, or, if one is open,
 replaces its description with the latest table and comments with the run link. It never fails the run because of a
-regression. Close the issue once the cause is fixed or accepted; the next regression opens a new one. Each run's
-full result, with samples, is also a workflow artifact for 30 days.
+regression.
 
-To run it by hand: Actions → Performance → Run workflow (sizes and repeats are inputs). Only runs on main write
-to `perf-data` or touch the issue.
+The issue closes itself: when the last 3 comparable recorded runs (`CLEAN_NIGHTS` in the workflow) were each
+`compared` with an empty `regressed`, the workflow comments with the run link and the latest table, and closes it.
+The streak comes from the history alone. A run that failed or was skipped never reaches the history, so it neither
+counts as clean nor breaks the streak; runs on other kinds of machines are ignored. A newer regression opens a new
+issue. Close it by hand if the cause was fixed or accepted sooner. Each run's full result, with samples, is also a
+workflow artifact for 30 days.
+
+To run it by hand: Actions → Performance → Run workflow (sizes and repeats are inputs). Only runs on main with the
+nightly inputs write to `perf-data` or touch the issue.
+
+`bench.mjs streak history.jsonl result.json [--clean-runs 3]` prints `clean=true` or `clean=false` for the machine of
+`result.json`.
 
 ## Run-to-run noise behind the thresholds
 

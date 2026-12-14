@@ -6,7 +6,15 @@ const {test} = require("node:test");
 const load = () => import("./perf/analysis.mjs");
 const loadWorkloads = () => import("./perf/workloads.mjs");
 
-const ENV = {platform: "linux", arch: "x64", cpus: 4, firefox: "Mozilla Firefox 163.0b2", os: "Linux 6", commit: "abc"};
+const ENV = {
+  platform: "linux",
+  arch: "x64",
+  cpus: 4,
+  workload: 1,
+  firefox: "Mozilla Firefox 163.0b2",
+  os: "Linux 6",
+  commit: "abc",
+};
 
 function result(medians, env = ENV) {
   return {
@@ -158,6 +166,113 @@ test("a regression notes when Firefox changed within the history", async () => {
   assert.match(body, /Firefox changed/);
   assert.match(body, /\| open\.tabs\.queue@400 \| 410 ms \| 2000 ms \|/);
   assert.match(body, /https:\/\/example\.invalid\/run\/1/);
+});
+
+function historyOf(values, env = ENV) {
+  return import("./perf/analysis.mjs").then(({appendHistory}) => {
+    let text = "";
+    for (const value of values) text = appendHistory(text, result({"open.tabs.queue@400": value}, env));
+    return text;
+  });
+}
+
+test("each history line says whether the run was compared and what regressed", async () => {
+  const {parseHistory} = await load();
+  const {entries} = parseHistory(await historyOf([400, 410, 420, 2000, 415]));
+  assert.deepEqual(
+    entries.map(entry => [entry.compared, entry.regressed]),
+    [
+      [false, []],
+      [false, []],
+      [false, []],
+      [true, ["open.tabs.queue@400"]],
+      [true, []],
+    ],
+  );
+});
+
+test("three compared runs without a regression make a clean streak", async () => {
+  const {cleanStreak, parseHistory} = await load();
+  const streak = async values => cleanStreak(parseHistory(await historyOf(values)).entries, ENV, 3);
+  assert.deepEqual(await streak([400, 410, 420, 415, 405, 410]), {clean: true, runs: 3, cleanRuns: 3});
+  assert.equal((await streak([400, 410, 420, 2000, 405, 410])).clean, false, "a regression mid-streak");
+  assert.equal((await streak([400, 410, 420, 405, 410])).clean, false, "only two compared runs");
+  assert.equal((await streak([400, 410, 420])).clean, false, "no run had enough history to be compared");
+  assert.equal(cleanStreak([], ENV, 3).clean, false);
+});
+
+test("runs on other machines neither count towards nor break a clean streak", async () => {
+  const {appendHistory, cleanStreak, parseHistory} = await load();
+  let text = await historyOf([400, 410, 420, 415, 405]);
+  text = appendHistory(text, result({"open.tabs.queue@400": 9000}, {...ENV, platform: "darwin"}));
+  let {entries} = parseHistory(text);
+  assert.deepEqual(cleanStreak(entries, ENV, 3), {clean: false, runs: 3, cleanRuns: 2});
+  text = appendHistory(text, result({"open.tabs.queue@400": 410}));
+  ({entries} = parseHistory(text));
+  assert.equal(entries.at(-1).regressed.length, 0, "the darwin run is not part of the baseline");
+  assert.deepEqual(cleanStreak(entries, ENV, 3), {clean: true, runs: 3, cleanRuns: 3});
+  assert.equal(cleanStreak(entries, {...ENV, platform: "darwin"}, 3).clean, false);
+});
+
+test("history lines written before the streak fields never count as clean", async () => {
+  const {cleanStreak} = await load();
+  const legacy = {env: ENV, metrics: {}};
+  assert.equal(cleanStreak([legacy, legacy, legacy], ENV, 3).clean, false);
+});
+
+test("a new workload version starts a fresh baseline", async () => {
+  const {cleanStreak, detectRegressions, parseHistory} = await load();
+  const {entries} = parseHistory(await historyOf([400, 410, 420, 415, 405]));
+  const changed = result({"open.tabs.queue@400": 2000}, {...ENV, workload: 2});
+  const detection = detectRegressions(entries, changed);
+  assert.equal(detection.runs, 0);
+  assert.deepEqual(detection.regressions, []);
+  assert.equal(cleanStreak(entries, changed.env, 3).clean, false);
+});
+
+test("comparing two results names what differs in their setups", async () => {
+  const {envDifferences} = await load();
+  const a = {...result({}), config: {sizes: [100, 400], repeats: 5}};
+  const b = {
+    ...result({}, {...ENV, cpus: 8, firefox: "Mozilla Firefox 164.0b1"}),
+    config: {sizes: [400], repeats: 5},
+  };
+  assert.deepEqual(envDifferences(a, a), []);
+  assert.deepEqual(envDifferences(a, b), [
+    "CPU count: 4 vs 8",
+    "Firefox: Mozilla Firefox 163.0b2 vs Mozilla Firefox 164.0b1",
+    "sizes: 100,400 vs 400",
+  ]);
+});
+
+test("a single sample shows no spread, and coarse metrics are marked", async () => {
+  const {compareMetrics, formatMarkdown, formatSummary, formatTable, summarize} = await load();
+  const head = {
+    "context.open@400": summarize([700], "ms"),
+    "memory.extensionProcess@400": summarize([160 * 1024 * 1024], "bytes"),
+    "tree.get@400": summarize([10, 12, 14], "ms"),
+  };
+  const rows = compareMetrics(head, head);
+  assert.deepEqual(
+    rows.map(row => row.spread),
+    [null, null, 2],
+  );
+  const table = formatTable(rows);
+  assert.match(table, /context\.open@400\s+700 ms\s+700 ms\s+-\s/);
+  assert.match(table, /memory\.extensionProcess@400 \*/);
+  assert.match(table, /\n\* coarse: the whole extension process/);
+  assert.match(formatMarkdown(rows), /\| memory\.extensionProcess@400 \* \|[\s\S]*\n\n\* coarse:/);
+  assert.match(formatSummary(head), /context\.open@400\s+700 ms\s+-\s+700 ms/);
+});
+
+test("run options are checked before Firefox starts", async () => {
+  const {checkRunOptions} = await loadWorkloads();
+  checkRunOptions([100, 400, 1000], 5);
+  assert.throws(() => checkRunOptions([30], 5), /multiples of 20, got 30/);
+  assert.throws(() => checkRunOptions([100, Number.NaN], 5), /multiples of 20/);
+  assert.throws(() => checkRunOptions([], 5), /got none/);
+  assert.throws(() => checkRunOptions([100], 0.5), /whole number of at least 1, got 0.5/);
+  assert.throws(() => checkRunOptions([100], 0), /at least 1/);
 });
 
 test("the synthetic context is a tree of 20-tab branches with one active tab", async () => {

@@ -1,8 +1,10 @@
 name: Performance
 
 # Runs the benchmark in tests/perf nightly on main and on demand. Report-only: a regression never fails the run.
-# Each run on main appends its result to history.jsonl on the perf-data branch (created on the first run), and a
-# metric worse than the median of the last 7 runs by more than its threshold opens or updates one issue labelled perf.
+# Each run on main with the nightly sizes and repeats appends its result to history.jsonl on the perf-data branch
+# (created on the first run), and a metric worse than the median of the last 7 runs by more than its threshold opens
+# or updates one issue labelled perf. After CLEAN_NIGHTS clean runs in a row on the same kind of runner, the open perf
+# issue is closed. Other runs only write the step summary.
 on:
   schedule:
     - cron: "41 3 * * *"
@@ -37,12 +39,35 @@ jobs:
       FIREFOX_VERSION: "163.0b2"
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      SIZES: ${{ inputs.sizes || '100,400,1000' }}
-      REPEATS: ${{ inputs.repeats || '5' }}
+      # Consecutive clean nights (compared with enough history, nothing regressed) that close the perf issue.
+      CLEAN_NIGHTS: "3"
+      # Only runs with these settings go into the history: storage.local and the baseline depend on them.
+      NIGHTLY_SIZES: "100,400,1000"
+      NIGHTLY_REPEATS: "5"
+      INPUT_SIZES: ${{ inputs.sizes }}
+      INPUT_REPEATS: ${{ inputs.repeats }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       ON_MAIN: ${{ github.ref == 'refs/heads/main' }}
       OUT: perf-out
     steps:
+      - name: Choose sizes and whether to record
+        run: |
+          sizes="${INPUT_SIZES:-$NIGHTLY_SIZES}"
+          repeats="${INPUT_REPEATS:-$NIGHTLY_REPEATS}"
+          if ! [[ "$sizes" =~ ^[0-9]+(,[0-9]+)*$ && "$repeats" =~ ^[0-9]+$ ]]; then
+            echo "::error::sizes must be comma-separated numbers and repeats a number."
+            exit 1
+          fi
+          record=false
+          if [ "$ON_MAIN" = true ] && [ "$sizes" = "$NIGHTLY_SIZES" ] && [ "$repeats" = "$NIGHTLY_REPEATS" ]; then
+            record=true
+          fi
+          {
+            echo "SIZES=$sizes"
+            echo "REPEATS=$repeats"
+            echo "RECORD=$record"
+          } >> "$GITHUB_ENV"
+          echo "Sizes $sizes, repeats $repeats, recorded in perf-data: $record."
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -78,7 +103,7 @@ jobs:
         id: compare
         run: |
           if git ls-remote --exit-code --heads origin perf-data > /dev/null; then
-            git fetch --quiet origin perf-data
+            git fetch --quiet origin +refs/heads/perf-data:refs/remotes/origin/perf-data
             git show origin/perf-data:history.jsonl > "$OUT/history.jsonl" 2>/dev/null || : > "$OUT/history.jsonl"
           else
             echo "No perf-data branch yet; this run starts the history."
@@ -93,7 +118,7 @@ jobs:
             cat "$OUT/table.md"
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Append the result to perf-data
-        if: env.ON_MAIN == 'true'
+        if: env.RECORD == 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -101,7 +126,7 @@ jobs:
           for attempt in 1 2 3; do
             git worktree remove --force data 2>/dev/null || true
             if git ls-remote --exit-code --heads origin perf-data > /dev/null; then
-              git fetch --quiet origin perf-data
+              git fetch --quiet origin +refs/heads/perf-data:refs/remotes/origin/perf-data
               git worktree add --quiet --detach data origin/perf-data
             else
               git worktree add --quiet --detach data HEAD
@@ -123,7 +148,7 @@ jobs:
           echo "::error::Could not push the result to perf-data."
           exit 1
       - name: Open or update the regression issue
-        if: env.ON_MAIN == 'true' && steps.compare.outputs.regressed == 'true'
+        if: env.RECORD == 'true' && steps.compare.outputs.regressed == 'true'
         continue-on-error: true
         run: |
           issue="$OUT/issue.md"
@@ -136,3 +161,24 @@ jobs:
             gh issue create --label perf --body-file "$issue" \
               --title "fix(perf): nightly benchmark regressed past its thresholds"
           fi
+      - name: Close the regression issue after clean nights
+        if: env.RECORD == 'true' && steps.compare.outputs.regressed != 'true'
+        continue-on-error: true
+        run: |
+          node tests/perf/bench.mjs streak data/history.jsonl "$OUT/result.json" --clean-runs "$CLEAN_NIGHTS" > "$OUT/streak.txt"
+          if ! grep -qx "clean=true" "$OUT/streak.txt"; then
+            echo "Fewer than $CLEAN_NIGHTS clean nights in a row; any perf issue stays open."
+            exit 0
+          fi
+          number="$(gh issue list --label perf --state open --limit 1 --json number --jq '.[0].number // empty')"
+          if [ -z "$number" ]; then
+            echo "No open perf issue."
+            exit 0
+          fi
+          {
+            echo "Closing: the last $CLEAN_NIGHTS nightly runs had no regressed metric. Latest run: $RUN_URL (commit ${GITHUB_SHA::7})."
+            echo
+            cat "$OUT/table.md"
+          } > "$OUT/clean.md"
+          gh issue comment "$number" --body-file "$OUT/clean.md"
+          gh issue close "$number"

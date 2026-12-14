@@ -1,5 +1,17 @@
 export const SCHEMA = 1;
 
+// Bump when a workload changes what it measures (sizes, steps, synthetic data), so the history starts a new baseline
+// instead of reporting the change as a regression.
+export const WORKLOAD_VERSION = 1;
+
+const COARSE = [
+  {pattern: /^memory\.extensionProcess@/, note: "the whole extension process, shared with Firefox's built-in add-ons"},
+];
+
+export function coarseNote(name) {
+  return COARSE.find(({pattern}) => pattern.test(name))?.note ?? null;
+}
+
 const KB = 1024;
 const MB = 1024 * KB;
 
@@ -57,14 +69,15 @@ export function compareMetrics(base, head, thresholds = THRESHOLDS) {
   const names = [...new Set([...Object.keys(base), ...Object.keys(head)])].sort(byMetric);
   return names.map(name => {
     const unit = head[name]?.unit ?? base[name]?.unit;
-    if (!base[name]) return {name, unit, base: null, head: head[name].median, status: "new"};
+    const spread = head[name]?.n >= 2 ? (head[name].mad ?? null) : null;
+    if (!base[name]) return {name, unit, base: null, head: head[name].median, spread, status: "new"};
     if (!head[name]) return {name, unit, base: base[name].median, head: null, status: "missing"};
     return {
       name,
       unit,
       base: base[name].median,
       head: head[name].median,
-      spread: head[name].mad ?? null,
+      spread,
       ...judge(name, base[name].median, head[name].median, thresholds),
     };
   });
@@ -76,19 +89,48 @@ function byMetric(a, b) {
   return nameA.localeCompare(nameB) || Number(sizeA) - Number(sizeB) || sizeA.localeCompare(sizeB);
 }
 
-export function historyEntry(result) {
+export const CLEAN_RUNS = 3;
+
+/**
+ * One history line. `compared` says whether the run had at least `minRuns` comparable runs before it, and `regressed`
+ * lists the metrics that regressed against them, so later runs can tell a clean streak from the history alone.
+ */
+export function historyEntry(result, detection) {
   const metrics = Object.fromEntries(
     Object.entries(result.metrics).map(([name, {unit, n, median: center, min, max, mad}]) => [
       name,
       {unit, n, median: center, min, max, mad},
     ]),
   );
-  return {schema: result.schema, date: result.env.date, commit: result.env.commit, env: result.env, metrics};
+  return {
+    schema: result.schema,
+    date: result.env.date,
+    commit: result.env.commit,
+    env: result.env,
+    compared: detection.compared,
+    regressed: detection.regressions.map(row => row.name),
+    metrics,
+  };
 }
 
-export function appendHistory(text, result) {
+/** Appends `result`, judged against the runs already in `text`, as one line. */
+export function appendHistory(text, result, options = {}) {
   const prefix = text && !text.endsWith("\n") ? `${text}\n` : (text ?? "");
-  return `${prefix}${JSON.stringify(historyEntry(result))}\n`;
+  const detection = detectRegressions(parseHistory(text).entries, result, options);
+  return `${prefix}${JSON.stringify(historyEntry(result, detection))}\n`;
+}
+
+/**
+ * Whether the last `runs` runs comparable with `env` were each compared with enough history and regressed nothing.
+ * Runs on other machines are ignored. A run that failed or was skipped never reached the history, so it neither
+ * counts nor breaks the streak.
+ */
+export function cleanStreak(entries, env, runs = CLEAN_RUNS) {
+  const recent = entries.filter(entry => comparable(entry, env)).slice(-runs);
+  const clean = recent.filter(
+    entry => entry.compared === true && Array.isArray(entry.regressed) && !entry.regressed.length,
+  );
+  return {clean: recent.length === runs && clean.length === runs, runs: recent.length, cleanRuns: clean.length};
 }
 
 export function parseHistory(text) {
@@ -107,9 +149,26 @@ export function parseHistory(text) {
   return {entries, skipped};
 }
 
-/** Runs comparable with this environment: same OS, CPU architecture and CPU count. */
+/** Runs comparable with this environment: same OS, CPU architecture, CPU count and workload version. */
 export function comparable(entry, env) {
-  return ["platform", "arch", "cpus"].every(key => entry.env?.[key] === env?.[key]);
+  return ["platform", "arch", "cpus", "workload"].every(key => entry.env?.[key] === env?.[key]);
+}
+
+/** What differs between two results' environments and configurations, as readable lines. */
+export function envDifferences(a, b) {
+  const fields = [
+    ["platform", r => r.env?.platform],
+    ["arch", r => r.env?.arch],
+    ["CPU count", r => r.env?.cpus],
+    ["CPU model", r => r.env?.cpuModel],
+    ["Firefox", r => r.env?.firefox],
+    ["workload version", r => r.env?.workload],
+    ["sizes", r => r.config?.sizes?.join(",")],
+    ["repeats", r => r.config?.repeats],
+  ];
+  return fields
+    .filter(([, read]) => read(a) !== read(b))
+    .map(([label, read]) => `${label}: ${read(a) ?? "unknown"} vs ${read(b) ?? "unknown"}`);
 }
 
 /** Per metric, the median of the last `window` comparable runs' medians. */
@@ -146,6 +205,7 @@ export function detectRegressions(entries, result, {window = 7, minRuns = 3, thr
     rows,
     regressions: rows.filter(row => row.status === "regressed"),
     runs: baseline.runs.length,
+    compared: baseline.runs.length >= minRuns,
     firefoxChanged,
   };
 }
@@ -184,7 +244,7 @@ function tableRows(rows, baseLabel) {
   return [
     ["metric", baseLabel, "head", "spread (MAD)", "change", "threshold", "status"],
     ...rows.map(row => [
-      row.name,
+      coarseNote(row.name) ? `${row.name} *` : row.name,
       formatValue(row.base, row.unit),
       formatValue(row.head, row.unit),
       row.spread === null || row.spread === undefined ? "-" : `±${formatValue(row.spread, row.unit)}`,
@@ -207,8 +267,13 @@ function aligned(table) {
     .join("\n");
 }
 
+function footnotes(rows) {
+  const notes = [...new Set(rows.map(row => coarseNote(row.name)).filter(Boolean))];
+  return notes.map(note => `* coarse: ${note}.`);
+}
+
 export function formatTable(rows, {baseLabel = "base"} = {}) {
-  return aligned(tableRows(rows, baseLabel));
+  return [aligned(tableRows(rows, baseLabel)), ...footnotes(rows)].join("\n");
 }
 
 export function formatSummary(metrics) {
@@ -218,7 +283,8 @@ export function formatSummary(metrics) {
       .sort(byMetric)
       .map(name => {
         const {unit, median: center, mad, min, max, n} = metrics[name];
-        return [name, ...[center, mad, min, max].map(value => formatValue(value, unit)), String(n)];
+        const label = coarseNote(name) ? `${name} *` : name;
+        return [label, ...[center, n >= 2 ? mad : null, min, max].map(value => formatValue(value, unit)), String(n)];
       }),
   ]);
 }
@@ -226,7 +292,10 @@ export function formatSummary(metrics) {
 export function formatMarkdown(rows, {baseLabel = "base"} = {}) {
   const [header, ...body] = tableRows(rows, baseLabel);
   const line = cells => `| ${cells.join(" | ")} |`;
-  return [line(header), line(header.map(() => "---")), ...body.map(line)].join("\n");
+  const notes = footnotes(rows);
+  return [line(header), line(header.map(() => "---")), ...body.map(line), ...(notes.length ? ["", ...notes] : [])].join(
+    "\n",
+  );
 }
 
 export function regressionIssueBody({result, detection, runUrl}) {

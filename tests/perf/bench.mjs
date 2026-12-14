@@ -1,14 +1,18 @@
 #!/usr/bin/env node
 import {execFileSync} from "node:child_process";
-import {existsSync, mkdirSync, readFileSync, writeFileSync} from "node:fs";
+import {existsSync, mkdirSync, readFileSync, rmSync, writeFileSync} from "node:fs";
 import {arch, cpus, platform, release, totalmem, type} from "node:os";
 import {dirname, join, resolve} from "node:path";
 import {parseArgs} from "node:util";
 import {
+  CLEAN_RUNS,
   SCHEMA,
+  WORKLOAD_VERSION,
   appendHistory,
+  cleanStreak,
   compareMetrics,
   detectRegressions,
+  envDifferences,
   formatMarkdown,
   formatSummary,
   formatTable,
@@ -22,14 +26,18 @@ const USAGE = `Usage:
   node tests/perf/bench.mjs compare BASE.json HEAD.json [--fail-on-regression] [--markdown FILE]
   node tests/perf/bench.mjs compare HEAD.json --history history.jsonl [--window 7] [--min-runs 3]
                                     [--fail-on-regression] [--markdown FILE] [--issue FILE]
-  node tests/perf/bench.mjs append history.jsonl RESULT.json
+  node tests/perf/bench.mjs append history.jsonl RESULT.json [--window 7] [--min-runs 3]
+  node tests/perf/bench.mjs streak history.jsonl RESULT.json [--clean-runs 3]
 
 run       launches a fresh headless Firefox per size (tests/e2e harness), runs every workload, writes one JSON result
           (default tests/e2e/artifacts/perf/result-<time>.json) and prints its path.
 compare   prints a per-metric table with thresholds. Exits 1 on a regression only with --fail-on-regression.
           Against --history, the baseline is the median of the last --window comparable runs; a metric needs
           --min-runs of them before it can regress. --issue writes an issue body when something regressed.
-append    appends RESULT.json to a JSON Lines history file as one line.`;
+append    appends RESULT.json to a JSON Lines history file as one line, with whether it could be compared with
+          the runs before it and which metrics regressed.
+streak    prints clean=true when the last --clean-runs runs comparable with RESULT.json's machine were each
+          compared and regressed nothing, else clean=false.`;
 
 const {values, positionals} = parseArgs({
   allowPositionals: true,
@@ -41,6 +49,7 @@ const {values, positionals} = parseArgs({
     history: {type: "string"},
     window: {type: "string", default: "7"},
     "min-runs": {type: "string", default: "3"},
+    "clean-runs": {type: "string", default: String(CLEAN_RUNS)},
     "fail-on-regression": {type: "boolean", default: false},
     markdown: {type: "string"},
     issue: {type: "string"},
@@ -69,6 +78,7 @@ function environment(extensionDir, firefox) {
     dirty,
     extension: extensionDir,
     firefox,
+    workload: WORKLOAD_VERSION,
     node: process.version,
     os: `${type()} ${release()}`,
     platform: platform(),
@@ -83,14 +93,12 @@ function environment(extensionDir, firefox) {
 }
 
 async function run() {
-  const sizes = values.sizes.split(",").map(Number);
+  const sizes = values.sizes.split(",").map(size => (size.trim() === "" ? Number.NaN : Number(size)));
   const repeats = Number(values.repeats);
-  if (sizes.some(size => !Number.isInteger(size) || size <= 0) || !(repeats > 0)) {
-    throw new Error("--sizes takes positive integers and --repeats a positive number");
-  }
+  const {checkRunOptions, runWorkloads} = await import("./workloads.mjs");
+  checkRunOptions(sizes, repeats);
   if (values.extension) process.env.CT_EXTENSION_DIR = resolve(values.extension);
   const {EXTENSION_DIR, REPO_ROOT, firefoxVersion, launch} = await import("../e2e/firefox.mjs");
-  const {runWorkloads} = await import("./workloads.mjs");
   const samples = {};
   const record = (name, unit, value) => {
     samples[name] ??= {unit, values: []};
@@ -151,12 +159,19 @@ function compare() {
     }
   } else {
     if (!second) throw new Error("compare needs two result files, or one and --history");
-    rows = compareMetrics(readJson(first).metrics, readJson(second).metrics);
+    const [base, head] = [readJson(first), readJson(second)];
+    const differences = envDifferences(base, head);
+    if (differences.length) {
+      console.log("WARNING: these results come from different setups, so their numbers may not be comparable:");
+      for (const line of differences) console.log(`  ${line}`);
+    }
+    rows = compareMetrics(base.metrics, head.metrics);
     baseLabel = "base";
   }
   console.log(formatTable(rows, {baseLabel}));
   if (values.markdown) writeFileSync(values.markdown, `${formatMarkdown(rows, {baseLabel})}\n`);
   if (values.issue && issue) writeFileSync(values.issue, `${issue}\n`);
+  if (values.issue && !issue) rmSync(values.issue, {force: true});
   const regressed = rows.filter(row => row.status === "regressed");
   console.log(regressed.length ? `${regressed.length} metric(s) regressed.` : "No metric regressed.");
   return regressed.length && values["fail-on-regression"] ? 1 : 0;
@@ -166,7 +181,19 @@ function append() {
   const [historyPath, resultPath] = positionals.slice(1);
   if (!historyPath || !resultPath) throw new Error("append needs a history file and a result file");
   const text = existsSync(historyPath) ? readFileSync(historyPath, "utf8") : "";
-  writeFileSync(historyPath, appendHistory(text, readJson(resultPath)));
+  const options = {window: Number(values.window), minRuns: Number(values["min-runs"])};
+  writeFileSync(historyPath, appendHistory(text, readJson(resultPath), options));
+  return 0;
+}
+
+function streak() {
+  const [historyPath, resultPath] = positionals.slice(1);
+  if (!historyPath || !resultPath) throw new Error("streak needs a history file and a result file");
+  const {entries} = parseHistory(existsSync(historyPath) ? readFileSync(historyPath, "utf8") : "");
+  const runs = Number(values["clean-runs"]);
+  const {clean, cleanRuns} = cleanStreak(entries, readJson(resultPath).env, runs);
+  console.error(`${cleanRuns} of the last ${runs} comparable runs were compared and clean.`);
+  console.log(`clean=${clean}`);
   return 0;
 }
 
@@ -179,6 +206,7 @@ async function main() {
   if (command === "run") return run();
   if (command === "compare") return compare();
   if (command === "append") return append();
+  if (command === "streak") return streak();
   console.log(USAGE);
   return 2;
 }

@@ -110,9 +110,10 @@ export default async function tabNamesAndAudio(ctx) {
   await ctx.tab(sidebar, {shift: true});
   assert.match(await ctx.focused(sidebar), /^button#save-tab-name/);
   await sidebar.keyboard.press("Enter");
-  await until("pinned shortcut renamed", async () => (await ctx.text(sidebar, "#pinned-shortcuts")).includes("Mail"));
+  const shortcutTitle = () => sidebar.$eval("#pinned-shortcuts button .tab-title", title => title.textContent);
+  await until("pinned row renamed", async () => (await rowTitle(mail)) === "Mail");
+  await until("pinned shortcut renamed", async () => (await shortcutTitle()) === "Mail");
   assert.equal(await focusedTab(), mail, "focus returns to the row");
-  assert.equal(await rowTitle(mail), "Mail");
   assert.match(
     await sidebar.$eval("#pinned-shortcuts button", button => button.title),
     /^Mail · /,

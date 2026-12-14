@@ -343,6 +343,20 @@ async function capture(context, windowId) {
   return {snapshot, browserTabs: tree, summary: {saved: true, tabs: tree.length}};
 }
 
+// Close branch on every tab of a named window saves its context with no tabs, as Firefox closes the window. When the
+// window comes back bound to the context, with Firefox's Reopen Closed Window or Undo close branch, its tabs are saved
+// again, so that closing it later keeps them. Contexts that still have saved tabs are left as they are.
+async function saveReturnedContexts() {
+  const items = await contexts();
+  if (!Object.values(items).some(context => !context.tabs.length)) return;
+  for (const {id, contextId} of await openWindows()) {
+    const context = contextId && items[contextId];
+    if (!context || context.tabs.length || !(await windowTree(id)).length) continue;
+    const {snapshot} = await capture(context, id);
+    await save(await contexts(), snapshot);
+  }
+}
+
 async function closeCapturedWindow(windowId, original, name) {
   const current = await browser.tabs.query({windowId});
   const same =
@@ -1164,6 +1178,7 @@ function placeReopened({parents, created}) {
       const check = reopenCheck;
       reopenCheck = null;
       await placeReopenedTabs().catch(() => {});
+      await saveReturnedContexts().catch(() => {});
       if (check.parents || (await reopensClosedParent(check.created))) await placeReopenedParents();
     }).catch(() => {});
   }

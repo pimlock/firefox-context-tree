@@ -163,6 +163,18 @@ async function sidebarDialogs(ctx) {
   await sidebar.keyboard.type("Second line");
   await ctx.shot(sidebar, "sidebar-note-shortcut-hint");
   assert.equal(await openDialog(sidebar), "note-dialog", "plain Enter adds a line instead of saving");
+  assert.deepEqual(
+    await sidebar.evaluate(() =>
+      ["cancel-note", "save-note"].map(id => document.getElementById(id).getBoundingClientRect().height),
+    ),
+    await sidebar.evaluate(() => {
+      const {height} = document.getElementById("cancel-note").getBoundingClientRect();
+      return [height, height];
+    }),
+    "Save note with its keycap is as tall as Cancel",
+  );
+  await sidebar.keyboard.press("Tab");
+  assert.equal(await focused(sidebar), "cancel-note");
   const modifier = mac ? "Meta" : "Control";
   await sidebar.keyboard.down(modifier);
   await sidebar.keyboard.press("Enter");
@@ -172,7 +184,7 @@ async function sidebarDialogs(ctx) {
   const edited = await ctx.call(sidebar, "tree.get", {windowId});
   assert.ok(
     edited.some(tab => tab.note === "Keyboard note\nSecond line"),
-    `${modifier}+Enter in the note saves it`,
+    `${modifier}+Enter saves the note even with Cancel focused`,
   );
 
   await sidebar.evaluate(() => {

@@ -344,6 +344,22 @@ test("keys that confirm an IME composition neither move the highlight nor commit
   assert.deepEqual(calls, []);
 });
 
+const noteKey = (get, extra) => {
+  const event = {
+    key: "Enter",
+    isComposing: false,
+    metaKey: false,
+    ctrlKey: false,
+    defaultPrevented: false,
+    preventDefault() {
+      this.defaultPrevented = true;
+    },
+    ...extra,
+  };
+  get("note-form").onkeydown(event);
+  return event;
+};
+
 for (const [name, modifier] of [
   ["Cmd+Enter", {metaKey: true}],
   ["Ctrl+Enter", {ctrlKey: true}],
@@ -351,18 +367,8 @@ for (const [name, modifier] of [
   test(`${name} in the tab note dialog saves the note`, async () => {
     const {run, get, calls} = sidebar();
     run('editNote({id: "t1", note: "Old"})');
-    const input = get("tab-note");
-    input.value = "Main repo for the Context Tree.";
-    const event = {
-      key: "Enter",
-      isComposing: false,
-      ...modifier,
-      preventDefault() {
-        this.defaultPrevented = true;
-      },
-    };
-    input.onkeydown(event);
-    assert.equal(event.defaultPrevented, true);
+    get("tab-note").value = "Main repo for the Context Tree.";
+    assert.equal(noteKey(get, modifier).defaultPrevented, true);
     await settle();
     assert.equal(get("note-dialog").open, false);
     assert.deepEqual(calls, [{method: "tab.note.set", params: {tabId: "t1", note: "Main repo for the Context Tree."}}]);
@@ -372,18 +378,17 @@ for (const [name, modifier] of [
 test("plain Enter in the tab note dialog adds a line instead of saving", async () => {
   const {run, get, calls} = sidebar();
   run('editNote({id: "t1"})');
-  const event = {
-    key: "Enter",
-    isComposing: false,
-    metaKey: false,
-    ctrlKey: false,
-    preventDefault() {
-      this.defaultPrevented = true;
-    },
-  };
-  get("tab-note").onkeydown(event);
+  assert.equal(noteKey(get).defaultPrevented, false);
   await settle();
-  assert.equal(event.defaultPrevented, undefined);
+  assert.equal(get("note-dialog").open, true);
+  assert.deepEqual(calls, []);
+});
+
+test("Cmd+Enter while composing text in the tab note does not save", async () => {
+  const {run, get, calls} = sidebar();
+  run('editNote({id: "t1"})');
+  assert.equal(noteKey(get, {metaKey: true, isComposing: true}).defaultPrevented, false);
+  await settle();
   assert.equal(get("note-dialog").open, true);
   assert.deepEqual(calls, []);
 });

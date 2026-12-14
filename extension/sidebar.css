@@ -491,6 +491,7 @@ ul { margin: 0; padding: 0; list-style: none; }
   font: 11px/16px ui-monospace, monospace;
   color: var(--muted);
 }
+#save-note kbd { line-height: 14px; }
 /* Lives inside its row, so the row's background, border and states cover it too. The note icon sits in the site icon's column. */
 .row:has(> .note-preview:not([hidden])) { height: auto; flex-wrap: wrap; }
 .row > .tab { height: calc(var(--row-height) - 2px); }

@@ -342,7 +342,7 @@ $("note-form").onsubmit = event => {
   event.preventDefault();
   saveNote();
 };
-$("tab-note").onkeydown = event => {
+$("note-form").onkeydown = event => {
   if (event.isComposing || event.key !== "Enter" || !(event.metaKey || event.ctrlKey)) return;
   event.preventDefault();
   saveNote();

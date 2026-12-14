@@ -139,17 +139,22 @@ export function cleanStreak(entries, env, runs = CLEAN_RUNS) {
  * thresholds, in each of them, of its baseline from before its first regression since then. The rolling baseline
  * absorbs a regression that persists, so neither a streak nor a later regression's baseline can show it is gone.
  *
- * The run that opened the issue was recorded before the issue was created, so the regressions start at the last
- * recorded regression dated at or before `since`. If any of them ran on another kind of runner or workload version,
- * there is no baseline to check against, and a person decides.
+ * The workflow opens the issue in the run that records the regression, after recording it, so the last entry dated at
+ * or before `since` is that regression. When it isn't, the issue was opened by hand (or its run wasn't recorded), and
+ * a person decides. So do they for a reopened issue (any `stateReason`, such as REOPENED), whose `since` still points
+ * at the regression it was closed for, and when a regression since then ran on another kind of runner or workload
+ * version, with no baseline to check against.
  */
 export function closeCheck(
   entries,
   result,
-  {since, runs = CLEAN_RUNS, window = 7, minRuns = 3, thresholds = THRESHOLDS} = {},
+  {since, stateReason, runs = CLEAN_RUNS, window = 7, minRuns = 3, thresholds = THRESHOLDS} = {},
 ) {
   const opened = Date.parse(since);
   if (Number.isNaN(opened)) throw new Error(`closeCheck needs since, the time the issue opened, got ${since}`);
+  if (stateReason) {
+    return {close: false, reason: `The issue was reopened (${stateReason}), so a person closes it.`};
+  }
   const streak = cleanStreak(entries, result.env, runs);
   if (!streak.clean) {
     return {
@@ -160,12 +165,13 @@ export function closeCheck(
   const regressions = entries.flatMap((entry, index) =>
     Array.isArray(entry.regressed) && entry.regressed.length ? [{entry, index}] : [],
   );
-  const first = regressions.findLastIndex(({entry}) => Date.parse(entry.date) <= opened);
+  const opener = entries.findLastIndex(entry => Date.parse(entry.date) <= opened);
+  const first = regressions.findIndex(({index}) => index === opener);
   if (first < 0) {
     return {
       close: false,
       reason:
-        "The history records no regression from before the issue opened, so a person decides whether to close it.",
+        "The issue wasn't opened by a recorded regression (it was opened by hand, or that run wasn't recorded), so a person closes it.",
     };
   }
   const involved = regressions.slice(first);

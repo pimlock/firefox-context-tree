@@ -280,14 +280,20 @@ const SMALL = {...ENV, cpus: 2};
 
 /**
  * The nightly workflow's issue handling, night by night: append the run, open an issue when it regressed and none is
- * open, otherwise check whether the open issue can close, anchored to when it was opened.
+ * open, otherwise check whether the open issue can close, anchored to when it was opened. A person can also close,
+ * open or reopen the issue between nights.
  */
 async function nightly() {
   const {appendHistory, closeCheck, parseHistory} = await load();
   let text = "";
   let day = 0;
   let issue = null;
-  const at = (hour, minute) => new Date(Date.UTC(2027, 0, day, hour, minute)).toISOString();
+  let closed = null;
+  const at = (hour, minute) => new Date(Date.UTC(2027, 0, day, hour, minute)).toISOString().replace(".000Z", "Z");
+  const close = () => {
+    closed = issue;
+    issue = null;
+  };
   return {
     night(medians, env = ENV) {
       day += 1;
@@ -297,10 +303,10 @@ async function nightly() {
       const entry = entries.at(-1);
       let check = null;
       if (entry.regressed.length) {
-        issue ??= {createdAt: at(4, 30).replace(".000Z", "Z")};
+        issue ??= {createdAt: at(4, 30), stateReason: ""};
       } else if (issue) {
-        check = closeCheck(entries, run, {since: issue.createdAt, runs: 3});
-        if (check.close) issue = null;
+        check = closeCheck(entries, run, {since: issue.createdAt, stateReason: issue.stateReason, runs: 3});
+        if (check.close) close();
       }
       return {day, regressed: entry.regressed, check, open: issue !== null};
     },
@@ -308,7 +314,13 @@ async function nightly() {
       return Array.from({length: count}, () => this.night(medians, env));
     },
     closeByHand() {
-      issue = null;
+      close();
+    },
+    openByHand() {
+      issue = {createdAt: at(12, 0), stateReason: ""};
+    },
+    reopen() {
+      issue = {...closed, stateReason: "REOPENED"};
     },
   };
 }
@@ -454,15 +466,67 @@ test("after an issue is closed by hand to accept a new level, an unrelated regre
   );
 });
 
-test("an issue with no recorded regression before it was opened is left to a person", async () => {
+test("a regressed metric missing from a recent run is not back", async () => {
+  const sim = await nightly();
+  sim.nights(7, {[X]: 100, [Y]: 100});
+  sim.night({[X]: 150, [Y]: 100});
+  const nights = [...sim.nights(2, {[X]: 100, [Y]: 100}), sim.night({[Y]: 100})];
+  assert.deepEqual(nights[2].regressed, []);
+  assert.equal(nights[2].check.close, false);
+  assert.match(nights[2].check.reason, /: sidebar\.render@400\.$/);
+  assert.equal(closedOn(sim.nights(3, {[X]: 100, [Y]: 100})), 14);
+});
+
+test("an issue opened by hand never closes itself", async () => {
+  const sim = await nightly();
+  sim.nights(7, {[X]: 100});
+  sim.openByHand();
+  const nights = sim.nights(7, {[X]: 100});
+  assert.equal(closedOn(nights), null);
+  assert.ok(nights.at(-1).open);
+  assert.match(nights.at(-1).check.reason, /wasn't opened by a recorded regression/);
+});
+
+test("an issue opened by hand after an earlier regression was fixed never closes itself", async () => {
+  const sim = await nightly();
+  sim.nights(6, {[X]: 100});
+  sim.night({[X]: 200});
+  assert.equal(closedOn(sim.nights(3, {[X]: 100})), 10);
+  sim.nights(5, {[X]: 100});
+  sim.openByHand();
+  const nights = sim.nights(7, {[X]: 100});
+  assert.equal(closedOn(nights), null);
+  assert.match(nights.at(-1).check.reason, /wasn't opened by a recorded regression/);
+});
+
+test("an issue opened by hand after one closed by hand, and a later fix, never closes itself", async () => {
+  const sim = await nightly();
+  sim.nights(7, {[X]: 100});
+  sim.nights(7, {[X]: 150});
+  sim.closeByHand();
+  sim.nights(3, {[X]: 100});
+  sim.openByHand();
+  assert.equal(closedOn(sim.nights(7, {[X]: 100})), null);
+});
+
+test("a reopened issue never closes itself", async () => {
+  const sim = await nightly();
+  sim.nights(6, {[X]: 100});
+  sim.night({[X]: 200});
+  assert.equal(closedOn(sim.nights(3, {[X]: 100})), 10);
+  sim.nights(5, {[X]: 100});
+  sim.reopen();
+  const nights = sim.nights(7, {[X]: 100});
+  assert.equal(closedOn(nights), null);
+  assert.match(nights.at(-1).check.reason, /reopened/);
+});
+
+test("closing needs the time the issue opened", async () => {
   const {closeCheck, parseHistory} = await load();
   const {entries} = parseHistory(await historyOf([100, 100, 100, 300, 100, 100, 100]));
   const head = result({"open.tabs.queue@400": 100});
-  const check = closeCheck(entries, head, {since: "2026-12-12T00:00:00Z"});
-  assert.equal(check.close, false);
-  assert.match(check.reason, /no regression/);
-  assert.equal(closeCheck(entries, head, {since: "2026-12-13T04:00:00Z"}).close, true);
   assert.throws(() => closeCheck(entries, head, {}), /since/);
+  assert.throws(() => closeCheck(entries, head, {since: "yesterday"}), /since/);
 });
 
 test("the synthetic context is a tree of 20-tab branches with one active tab", async () => {

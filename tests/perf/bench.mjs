@@ -27,7 +27,8 @@ const USAGE = `Usage:
   node tests/perf/bench.mjs compare HEAD.json --history history.jsonl [--window 7] [--min-runs 3]
                                     [--fail-on-regression] [--markdown FILE] [--issue FILE]
   node tests/perf/bench.mjs append history.jsonl RESULT.json [--window 7] [--min-runs 3]
-  node tests/perf/bench.mjs streak history.jsonl RESULT.json --since TIME [--clean-runs 3] [--markdown FILE]
+  node tests/perf/bench.mjs streak history.jsonl RESULT.json --since TIME [--state-reason REASON] [--clean-runs 3]
+                                   [--markdown FILE]
 
 run       launches a fresh headless Firefox per size (tests/e2e harness), runs every workload, writes one JSON result
           (default tests/e2e/artifacts/perf/result-<time>.json) and prints its path.
@@ -40,7 +41,9 @@ streak    prints clean=true when the perf issue opened at --since (ISO time) can
           comparable with RESULT.json's machine (the history must already end with RESULT.json) were each compared
           and regressed nothing, and each metric that regressed since the issue opened is within thresholds of its
           baseline from before it first regressed, in each of them; else clean=false. A reason= line says why.
-          --markdown writes those metrics' comparison for the latest run.`;
+          An issue the nightly didn't open (no regression recorded just before --since) or one with a
+          --state-reason (a reopened issue) is never clean. --markdown writes those metrics' comparison for the
+          latest run.`;
 
 const {values, positionals} = parseArgs({
   allowPositionals: true,
@@ -54,6 +57,7 @@ const {values, positionals} = parseArgs({
     "min-runs": {type: "string", default: "3"},
     "clean-runs": {type: "string", default: String(CLEAN_RUNS)},
     since: {type: "string"},
+    "state-reason": {type: "string"},
     "fail-on-regression": {type: "boolean", default: false},
     markdown: {type: "string"},
     issue: {type: "string"},
@@ -96,11 +100,12 @@ function environment(extensionDir, firefox) {
   };
 }
 
+function plain(option, text) {
+  if (!/^\d+$/.test(text.trim())) throw new Error(`--${option} takes plain digits, got "${text}"`);
+  return Number(text);
+}
+
 async function run() {
-  const plain = (option, text) => {
-    if (!/^\d+$/.test(text.trim())) throw new Error(`--${option} takes plain digits, got "${text}"`);
-    return Number(text);
-  };
   const sizes = values.sizes.split(",").map(size => plain("sizes", size));
   const repeats = plain("repeats", values.repeats);
   const {checkRunOptions, runWorkloads} = await import("./workloads.mjs");
@@ -200,9 +205,10 @@ function streak() {
   const {entries} = parseHistory(existsSync(historyPath) ? readFileSync(historyPath, "utf8") : "");
   const check = closeCheck(entries, readJson(resultPath), {
     since: values.since,
-    runs: Number(values["clean-runs"]),
-    window: Number(values.window),
-    minRuns: Number(values["min-runs"]),
+    stateReason: values["state-reason"],
+    runs: plain("clean-runs", values["clean-runs"]),
+    window: plain("window", values.window),
+    minRuns: plain("min-runs", values["min-runs"]),
   });
   if (values.markdown && check.rows) {
     writeFileSync(values.markdown, `${formatMarkdown(check.rows, {baseLabel: "before it regressed"})}\n`);

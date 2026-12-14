@@ -81,7 +81,17 @@ node tests/desktop/desktop.mjs start --view   # also prints a local URL for watc
 scripts/test.sh desktop                    # check that the desktop itself works
 ```
 
-It is for agent and exploratory testing, not CI. See `.claude/skills/explore-in-desktop/SKILL.md`. `policies.json` turns off updates of the extension; otherwise Firefox replaces the checkout's `0.0.0` with the published release about 30 seconds after it starts. Commands that read the screen fail if the installed files are not the ones the session started with. To update Firefox, change `FIREFOX_VERSION` in `tests/desktop/image/Dockerfile`; the next start rebuilds the image.
+It is for agent and exploratory testing, not CI. See `.claude/skills/explore-in-desktop/SKILL.md`. `policies.json` turns off updates of the extension; otherwise Firefox replaces the checkout's `0.0.0` with the published release about 30 seconds after it starts. Commands that read the screen fail if the installed files are not the ones the session started with. The next start rebuilds the image after any file in `tests/desktop/image` changes.
+
+**Updating Firefox.** The desktop image and the nightly benchmark (`.github/workflows/perf.yml`) install the same Firefox Developer Edition build with `tests/desktop/image/install_firefox.sh`. It refuses a tarball whose SHA-256 differs from the one committed in `tests/desktop/image/firefox.sha256`, which pins the version and one hash per architecture (`x86_64` for CI, `aarch64` for the desktop on arm64 hosts such as Apple silicon). To bump it, replace both lines in one PR:
+
+```sh
+v=164.0b1  # the new version
+base="https://download-installer.cdn.mozilla.net/pub/devedition/releases/$v"
+curl -fsSL "$base/SHA256SUMS" | grep -E "  linux-(x86_64|aarch64)/en-US/firefox-$v\.tar\.xz$" > tests/desktop/image/firefox.sha256
+```
+
+Then check those hashes before committing them: download the two tarballs and compare `sha256sum`, and verify `SHA256SUMS.asc` with Mozilla's release signing key (`gpg --verify SHA256SUMS.asc SHA256SUMS`). Say in the PR how you checked them. `tests/test_firefox_pin.js` checks that both lines pin the same version. A new Firefox shifts every benchmark metric (see `.claude/skills/measure-performance/SKILL.md`).
 
 GitHub Actions runs the default checks on every push to `main` and every pull request (`.github/workflows/ci.yml`).
 

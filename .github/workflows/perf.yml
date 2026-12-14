@@ -35,8 +35,6 @@ jobs:
       # Create the perf label and open or update the regression issue.
       issues: write
     env:
-      # Same build as tests/desktop/image/Dockerfile. Bump deliberately: a new Firefox shifts every metric.
-      FIREFOX_VERSION: "163.0b2"
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       # Only runs with these settings go into the history: storage.local and the baseline depend on them.
@@ -76,15 +74,11 @@ jobs:
       - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
         with:
           enable-cache: false
+      # The build and its SHA-256 are pinned in tests/desktop/image/firefox.sha256, shared with the desktop image.
+      # Bump deliberately: a new Firefox shifts every metric.
       - name: Install Firefox Developer Edition
         run: |
-          base="https://download-installer.cdn.mozilla.net/pub/devedition/releases/${FIREFOX_VERSION}"
-          file="linux-$(uname -m)/en-US/firefox-${FIREFOX_VERSION}.tar.xz"
-          cd "$RUNNER_TEMP"
-          curl -fsSL --create-dirs -o "$file" "$base/$file"
-          curl -fsSL "$base/SHA256SUMS" | grep -F "  $file" > sums
-          sha256sum -c sums
-          tar -xJf "$file"
+          bash tests/desktop/image/install_firefox.sh "$RUNNER_TEMP"
           echo "FIREFOX_BIN=$RUNNER_TEMP/firefox/firefox" >> "$GITHUB_ENV"
       - name: Install the harness
         run: |

@@ -56,7 +56,7 @@ The sidebar's **Move to…** dialog opens with its search field focused. Type to
 
 | Key | Action |
 | --- | --- |
-| **Command+Enter** (macOS) or **Ctrl+Enter** | Save the note |
+| **Command+Enter** (macOS) or **Ctrl+Enter** | Save the note, wherever focus is in the dialog |
 | **Enter** | Start a new line |
 | **Esc** | Close without saving |
 

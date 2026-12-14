@@ -3,9 +3,8 @@ name: Performance
 # Runs the benchmark in tests/perf nightly on main and on demand. Report-only: a regression never fails the run.
 # Each run on main with the nightly sizes and repeats appends its result to history.jsonl on the perf-data branch
 # (created on the first run), and a metric worse than the median of the last 7 runs by more than its threshold opens
-# or updates one issue labelled perf. After CLEAN_NIGHTS clean runs in a row on the same kind of runner, the open perf
-# issue is closed if the latest run is also within thresholds of the baseline from before the last recorded
-# regression. Other runs only write the step summary.
+# or updates one issue labelled perf, which is closed by hand once the regression is fixed or accepted. Other runs
+# only write the step summary.
 on:
   schedule:
     - cron: "41 3 * * *"
@@ -40,8 +39,6 @@ jobs:
       FIREFOX_VERSION: "163.0b2"
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      # Consecutive clean nights (compared with enough history, nothing regressed) that close the perf issue.
-      CLEAN_NIGHTS: "3"
       # Only runs with these settings go into the history: storage.local and the baseline depend on them.
       NIGHTLY_SIZES: "100,400,1000"
       NIGHTLY_REPEATS: "5"
@@ -162,28 +159,3 @@ jobs:
             gh issue create --label perf --body-file "$issue" \
               --title "fix(perf): nightly benchmark regressed past its thresholds"
           fi
-      - name: Close the regression issue after clean nights
-        if: env.RECORD == 'true' && steps.compare.outputs.regressed != 'true'
-        continue-on-error: true
-        run: |
-          node tests/perf/bench.mjs streak data/history.jsonl "$OUT/result.json" --clean-runs "$CLEAN_NIGHTS" \
-            --markdown "$OUT/cleared.md" > "$OUT/streak.txt"
-          reason="$(sed -n 's/^reason=//p' "$OUT/streak.txt")"
-          echo "$reason"
-          if ! grep -qx "clean=true" "$OUT/streak.txt"; then
-            printf '\n**Auto-close:** no. %s\n' "$reason" >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          number="$(gh issue list --label perf --state open --limit 1 --json number --jq '.[0].number // empty')"
-          if [ -z "$number" ]; then
-            echo "No open perf issue."
-            exit 0
-          fi
-          {
-            echo "Closing: the last $CLEAN_NIGHTS recorded runs had no regressed metric, and the regressed metrics are back within thresholds of the baseline before the regression. Latest run: $RUN_URL (commit ${GITHUB_SHA::7})."
-            echo
-            cat "$OUT/cleared.md"
-          } > "$OUT/clean.md"
-          gh issue comment "$number" --body-file "$OUT/clean.md"
-          gh issue close "$number"
-          printf '\n**Auto-close:** closed #%s. %s\n' "$number" "$reason" >> "$GITHUB_STEP_SUMMARY"

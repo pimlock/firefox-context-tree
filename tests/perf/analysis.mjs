@@ -89,11 +89,9 @@ function byMetric(a, b) {
   return nameA.localeCompare(nameB) || Number(sizeA) - Number(sizeB) || sizeA.localeCompare(sizeB);
 }
 
-export const CLEAN_RUNS = 3;
-
 /**
  * One history line. `compared` says whether the run had at least `minRuns` comparable runs before it, and `regressed`
- * lists the metrics that regressed against them, so later runs can tell a clean streak from the history alone.
+ * lists the metrics that regressed against them.
  */
 export function historyEntry(result, detection) {
   const metrics = Object.fromEntries(
@@ -118,75 +116,6 @@ export function appendHistory(text, result, options = {}) {
   const prefix = text && !text.endsWith("\n") ? `${text}\n` : (text ?? "");
   const detection = detectRegressions(parseHistory(text).entries, result, options);
   return `${prefix}${JSON.stringify(historyEntry(result, detection))}\n`;
-}
-
-/**
- * Whether the last `runs` runs comparable with `env` were each compared with enough history and regressed nothing.
- * Runs on other machines are ignored. A run that failed or was skipped never reached the history, so it neither
- * counts nor breaks the streak.
- */
-export function cleanStreak(entries, env, runs = CLEAN_RUNS) {
-  const recent = entries.filter(entry => comparable(entry, env)).slice(-runs);
-  const clean = recent.filter(
-    entry => entry.compared === true && Array.isArray(entry.regressed) && !entry.regressed.length,
-  );
-  return {clean: recent.length === runs && clean.length === runs, runs: recent.length, cleanRuns: clean.length};
-}
-
-/**
- * Whether a perf issue can close: the last `runs` runs comparable with `result` (which the history already ends with)
- * are a clean streak, AND each of them is within thresholds of the baseline from before the most recent recorded regression. The rolling
- * baseline absorbs a regression that persists, so a streak alone would close the issue of an unfixed regression. If
- * that regression was recorded on another kind of runner or workload version, there is no baseline to check against,
- * and a person decides.
- */
-export function closeCheck(
-  entries,
-  result,
-  {runs = CLEAN_RUNS, window = 7, minRuns = 3, thresholds = THRESHOLDS} = {},
-) {
-  const streak = cleanStreak(entries, result.env, runs);
-  if (!streak.clean) {
-    return {
-      close: false,
-      reason: `${streak.cleanRuns} of the last ${runs} comparable recorded runs were compared and clean.`,
-    };
-  }
-  const index = entries.findLastIndex(entry => Array.isArray(entry.regressed) && entry.regressed.length);
-  if (index < 0) return {close: false, reason: "The history records no regression to clear."};
-  if (!comparable(entries[index], result.env)) {
-    return {
-      close: false,
-      reason:
-        "The last recorded regression ran on another kind of runner or workload version, so these runs can't show it is gone. Close the issue by hand once it is fixed.",
-    };
-  }
-  const before = entries.slice(0, index);
-  const options = {window, minRuns, thresholds};
-  const recent = entries
-    .slice(index + 1)
-    .filter(entry => comparable(entry, result.env))
-    .slice(-runs);
-  const still = new Set();
-  let rows;
-  for (const run of recent) {
-    const detection = detectRegressions(before, run, options);
-    if (!detection.compared) still.add("Metrics");
-    for (const row of detection.regressions) still.add(row.name);
-    rows = detection.rows;
-  }
-  if (recent.length < runs || still.size) {
-    return {
-      close: false,
-      reason: `${[...still].sort().join(", ") || "Fewer recent runs"} not back within thresholds of the baseline before the regression in each of the last ${runs} runs.`,
-      rows,
-    };
-  }
-  return {
-    close: true,
-    reason: `The regressed metrics are back within thresholds of the baseline before the regression in each of the last ${runs} runs.`,
-    rows,
-  };
 }
 
 export function parseHistory(text) {
@@ -380,7 +309,7 @@ export function regressionIssueBody({result, detection, runUrl}) {
     "",
     "</details>",
     "",
-    "This issue is updated by `.github/workflows/perf.yml`. See `.claude/skills/measure-performance/SKILL.md` to reproduce.",
+    "This issue is updated by `.github/workflows/perf.yml` while metrics regress. Close it by hand once the regression is fixed or accepted. See `.claude/skills/measure-performance/SKILL.md` to reproduce.",
   );
   return lines.join("\n");
 }

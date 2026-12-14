@@ -110,29 +110,13 @@ replaces its description with the latest table and comments with the run link. I
 regression.
 
 A regression that persists is flagged for only a few nights: the rolling 7-run median then absorbs the slower level,
-and later runs compare clean against it. The issue stays open anyway until someone fixes the code or closes it.
-
-The issue closes itself only when the regression is gone. Both of these must hold:
-
-- the last 3 comparable recorded runs (`CLEAN_NIGHTS` in the workflow) were each `compared` with an empty `regressed`;
-- each of those runs is within thresholds of the baseline from *before* the most recent recorded regression.
-
-The workflow then comments with the run link and that comparison table, and closes the issue. The decision comes from
-the history alone:
-
-- A run that failed or was skipped never reaches the history, so it neither counts as clean nor breaks the streak.
-- Runs on other kinds of machines are ignored.
-- If the last regression was recorded on another kind of runner or with another workload version, the issue never
-  closes itself; the step summary says so, and a person closes it.
-
-A newer regression opens a new issue. Close one by hand if the cause was fixed or accepted sooner. Each run's full
-result, with samples, is also a workflow artifact for 30 days.
+and later runs compare clean against it. The issue stays open anyway: **close it by hand** once the regression is
+fixed or accepted, ideally with a comment linking the fix or the reason. A newer regression opens a new issue.
+Closing it automatically is tracked in #152. Each run's full result, with samples, is also a workflow artifact for 30
+days.
 
 To run it by hand: Actions → Performance → Run workflow (sizes and repeats are inputs). Only runs on main with the
 nightly inputs write to `perf-data` or touch the issue.
-
-`bench.mjs streak history.jsonl result.json [--clean-runs 3] [--markdown FILE]` prints `clean=true` or `clean=false`
-and a `reason=` line for the machine of `result.json` (whose result the history must already end with).
 
 ## Run-to-run noise behind the thresholds
 

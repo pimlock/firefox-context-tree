@@ -520,6 +520,7 @@ async function closeTab(tab, {includeDescendants = false} = {}) {
     } else {
       status.textContent = tp("paletteRemovedSavedTabs", closed, [tab.contextName]);
     }
+    contexts = await call("context.list");
     render({keepActive: true});
     if (live) await refreshRecentlyClosed();
   } catch (error) {

@@ -919,6 +919,26 @@ test("focusing a named window records context use for the context picker", async
   );
 });
 
+test("context list counts an open context's tabs in its window and a parked context's saved tabs (#144)", async () => {
+  const h = setup({
+    contexts: {
+      work: {id: "work", name: "Work", tabs: [tab("w1", null, {active: true})]},
+      trip: {id: "trip", name: "Trip", tabs: [tab("t1", null, {active: true}), tab("t2")]},
+    },
+    live: ["work"],
+  });
+  const [windowId] = h.firefox.windows.keys();
+  await h.request("tab.open", {windowId, url: "https://example.com/two", active: false});
+  await h.request("tab.open", {windowId, url: "https://example.com/three", active: false});
+  h.firefox.storage["contexts.v1"].work.tabs = [];
+  const counts = async () =>
+    Object.fromEntries((await h.request("context.list")).result.map(({id, tabs}) => [id, tabs]));
+  assert.deepEqual(await counts(), {work: 3, trip: 2});
+
+  await h.request("tab.close", {windowId, tabIds: ["w1"]});
+  assert.deepEqual(await counts(), {work: 2, trip: 2});
+});
+
 test("recently closed tabs exclude windows and private tabs, newest first, capped at 50", async () => {
   const h = setup();
   h.firefox.recentlyClosed.push(

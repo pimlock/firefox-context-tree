@@ -52,6 +52,14 @@ The sidebar's **Move to…** dialog opens with its search field focused. Type to
 | **Alt+D** | Toggle **Include descendants** |
 | **Esc** | Close without moving |
 
+### Tab note dialog
+
+| Key | Action |
+| --- | --- |
+| **Command+Enter** (macOS) or **Ctrl+Enter** | Save the note, wherever focus is in the dialog |
+| **Enter** | Start a new line |
+| **Esc** | Close without saving |
+
 ## Command palette
 
 | Key | Action |

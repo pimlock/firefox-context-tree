@@ -70,6 +70,10 @@ The env block records Firefox, commit (and whether `extension/` had uncommitted 
 same PR. The history only compares runs with the same version, so the nightly starts a fresh baseline instead of
 opening a `perf` issue for the change. It needs 3 new nights before it can flag regressions again.
 
+**Changing Firefox**: the nightly installs the Firefox Developer Edition build pinned, with its SHA-256, in
+`tests/desktop/image/firefox.sha256`, shared with the agent desktop. Bump it as CONTRIBUTING ("Updating Firefox")
+describes. A new Firefox shifts every metric; the nightly issue says so when Firefox changed within its history.
+
 ## Read and compare results
 
 `compare` prints, per metric: base, head, head's MAD, the change, the threshold and a status. A metric is

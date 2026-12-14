@@ -1,7 +1,6 @@
 FROM debian:trixie-slim
 
 # Works with both the classic builder and BuildKit, on arm64 and x86_64.
-ARG FIREFOX_VERSION=163.0b2
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
       at-spi2-core ca-certificates curl dbus dbus-x11 fonts-dejavu-core fonts-liberation fonts-noto-color-emoji \
@@ -9,16 +8,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       python3 python3-gi websockify x11-utils x11vnc xclip xdotool xvfb xz-utils \
     && rm -rf /var/lib/apt/lists/*
 
-RUN set -eu; \
-    cd /tmp; \
-    base="https://download-installer.cdn.mozilla.net/pub/devedition/releases/${FIREFOX_VERSION}"; \
-    file="linux-$(uname -m)/en-US/firefox-${FIREFOX_VERSION}.tar.xz"; \
-    curl -fsSL --create-dirs -o "$file" "$base/$file"; \
-    curl -fsSL "$base/SHA256SUMS" | grep -F "  $file" > sums; \
-    sha256sum -c sums; \
-    tar -xJf "$file" -C /opt; \
-    rm -rf sums "linux-$(uname -m)"; \
-    ln -s /opt/firefox/firefox /usr/local/bin/firefox
+# The Firefox build and its SHA-256 are pinned in firefox.sha256 (shared with .github/workflows/perf.yml).
+COPY install_firefox.sh firefox.sha256 /tmp/firefox-install/
+RUN bash /tmp/firefox-install/install_firefox.sh /opt \
+    && rm -rf /tmp/firefox-install \
+    && ln -s /opt/firefox/firefox /usr/local/bin/firefox
 
 RUN useradd --create-home agent && install -d -o agent -g agent /tmp/.X11-unix -m 1777
 COPY user.js policies.json pages.py check_build.py ui.py entrypoint.sh /opt/desktop/

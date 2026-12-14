@@ -482,8 +482,8 @@ ul { margin: 0; padding: 0; list-style: none; }
 #move-empty { margin: 6px 0 0; padding: 6px; color: var(--muted); }
 .move-option { display: flex; align-items: center; gap: 5px; margin: 9px 0; }
 .move-option input { flex: none; width: auto; }
-.move-option kbd {
-  margin-inline-start: auto;
+.move-option kbd { margin-inline-start: auto; }
+.move-option kbd, #save-note kbd {
   padding: 0 5px;
   border: 1px solid var(--line);
   border-bottom-width: 2px;
@@ -491,6 +491,7 @@ ul { margin: 0; padding: 0; list-style: none; }
   font: 11px/16px ui-monospace, monospace;
   color: var(--muted);
 }
+#save-note kbd { line-height: 14px; }
 /* Lives inside its row, so the row's background, border and states cover it too. The note icon sits in the site icon's column. */
 .row:has(> .note-preview:not([hidden])) { height: auto; flex-wrap: wrap; }
 .row > .tab { height: calc(var(--row-height) - 2px); }

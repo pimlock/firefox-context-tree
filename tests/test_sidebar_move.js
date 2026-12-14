@@ -128,7 +128,7 @@ function sidebar({platform = "Linux"} = {}) {
   const calls = [];
   context.recordCall = (method, params) => {
     calls.push(structuredClone({method, params}));
-    return {moved: params.tabIds.length};
+    return {moved: params.tabIds?.length};
   };
   run("call = async (method, params) => recordCall(method, params); render = async () => {};");
   context.targets = contexts;
@@ -342,4 +342,58 @@ test("keys that confirm an IME composition neither move the highlight nor commit
   await settle();
   assert.equal(get("move-dialog").open, true);
   assert.deepEqual(calls, []);
+});
+
+const noteKey = (get, extra) => {
+  const event = {
+    key: "Enter",
+    isComposing: false,
+    metaKey: false,
+    ctrlKey: false,
+    defaultPrevented: false,
+    preventDefault() {
+      this.defaultPrevented = true;
+    },
+    ...extra,
+  };
+  get("note-form").onkeydown(event);
+  return event;
+};
+
+for (const [name, modifier] of [
+  ["Cmd+Enter", {metaKey: true}],
+  ["Ctrl+Enter", {ctrlKey: true}],
+]) {
+  test(`${name} in the tab note dialog saves the note`, async () => {
+    const {run, get, calls} = sidebar();
+    run('editNote({id: "t1", note: "Old"})');
+    get("tab-note").value = "Main repo for the Context Tree.";
+    assert.equal(noteKey(get, modifier).defaultPrevented, true);
+    await settle();
+    assert.equal(get("note-dialog").open, false);
+    assert.deepEqual(calls, [{method: "tab.note.set", params: {tabId: "t1", note: "Main repo for the Context Tree."}}]);
+  });
+}
+
+test("plain Enter in the tab note dialog adds a line instead of saving", async () => {
+  const {run, get, calls} = sidebar();
+  run('editNote({id: "t1"})');
+  assert.equal(noteKey(get).defaultPrevented, false);
+  await settle();
+  assert.equal(get("note-dialog").open, true);
+  assert.deepEqual(calls, []);
+});
+
+test("Cmd+Enter while composing text in the tab note does not save", async () => {
+  const {run, get, calls} = sidebar();
+  run('editNote({id: "t1"})');
+  assert.equal(noteKey(get, {metaKey: true, isComposing: true}).defaultPrevented, false);
+  await settle();
+  assert.equal(get("note-dialog").open, true);
+  assert.deepEqual(calls, []);
+});
+
+test("Save note shows the platform's save shortcut", () => {
+  assert.equal(sidebar().get("save-note-key").textContent, "Ctrl+↵");
+  assert.equal(sidebar({platform: "MacIntel"}).get("save-note-key").textContent, "⌘↵");
 });

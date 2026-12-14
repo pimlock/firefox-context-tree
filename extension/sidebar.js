@@ -332,12 +332,23 @@ function editNote(tab) {
   input.focus();
 }
 
+$("save-note-key").textContent =
+  typeof navigator !== "undefined" && /Mac/.test(navigator.platform ?? "") ? "⌘↵" : "Ctrl+↵";
 $("cancel-note").onclick = () => $("note-dialog").close();
 $("note-dialog").oncancel = event => {
   if ($("save-note").disabled) event.preventDefault();
 };
-$("note-form").onsubmit = async event => {
+$("note-form").onsubmit = event => {
   event.preventDefault();
+  saveNote();
+};
+$("note-form").onkeydown = event => {
+  if (event.isComposing || event.key !== "Enter" || !(event.metaKey || event.ctrlKey)) return;
+  event.preventDefault();
+  saveNote();
+};
+
+async function saveNote() {
   const button = $("save-note");
   if (button.disabled) return;
   button.disabled = $("cancel-note").disabled = true;
@@ -354,7 +365,7 @@ $("note-form").onsubmit = async event => {
   } finally {
     button.disabled = $("cancel-note").disabled = false;
   }
-};
+}
 
 let nameTabId;
 let nameTabLabel = null;

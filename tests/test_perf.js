@@ -19,7 +19,7 @@ const ENV = {
 function result(medians, env = ENV) {
   return {
     schema: 1,
-    env: {...env, date: "2026-12-13T03:00:00.000Z"},
+    env: {date: "2026-12-13T03:00:00.000Z", ...env},
     metrics: Object.fromEntries(
       Object.entries(medians).map(([name, median]) => [
         name,
@@ -243,6 +243,226 @@ test("run options are checked before Firefox starts", async () => {
   assert.throws(() => checkRunOptions([], 5), /got none/);
   assert.throws(() => checkRunOptions([100], 0.5), /whole number of at least 1, got 0.5/);
   assert.throws(() => checkRunOptions([100], 0), /at least 1/);
+});
+
+test("three compared runs without a regression make a clean streak", async () => {
+  const {cleanStreak, parseHistory} = await load();
+  const streak = async values => cleanStreak(parseHistory(await historyOf(values)).entries, ENV, 3);
+  assert.deepEqual(await streak([400, 410, 420, 415, 405, 410]), {clean: true, runs: 3, cleanRuns: 3});
+  assert.equal((await streak([400, 410, 420, 2000, 405, 410])).clean, false, "a regression mid-streak");
+  assert.equal((await streak([400, 410, 420, 405, 410])).clean, false, "only two compared runs");
+  assert.equal((await streak([400, 410, 420])).clean, false, "no run had enough history to be compared");
+  assert.equal(cleanStreak([], ENV, 3).clean, false);
+});
+
+test("runs on other machines neither count towards nor break a clean streak", async () => {
+  const {appendHistory, cleanStreak, parseHistory} = await load();
+  let text = await historyOf([400, 410, 420, 415, 405]);
+  text = appendHistory(text, result({"open.tabs.queue@400": 9000}, {...ENV, platform: "darwin"}));
+  let {entries} = parseHistory(text);
+  assert.deepEqual(cleanStreak(entries, ENV, 3), {clean: false, runs: 3, cleanRuns: 2});
+  text = appendHistory(text, result({"open.tabs.queue@400": 410}));
+  ({entries} = parseHistory(text));
+  assert.equal(entries.at(-1).regressed.length, 0, "the darwin run is not part of the baseline");
+  assert.deepEqual(cleanStreak(entries, ENV, 3), {clean: true, runs: 3, cleanRuns: 3});
+  assert.equal(cleanStreak(entries, {...ENV, platform: "darwin"}, 3).clean, false);
+});
+
+test("history lines written before the streak fields never count as clean", async () => {
+  const {cleanStreak} = await load();
+  const legacy = {env: ENV, metrics: {}};
+  assert.equal(cleanStreak([legacy, legacy, legacy], ENV, 3).clean, false);
+});
+
+const X = "sidebar.render@400";
+const Y = "palette.search@400";
+const SMALL = {...ENV, cpus: 2};
+
+/**
+ * The nightly workflow's issue handling, night by night: append the run, open an issue when it regressed and none is
+ * open, otherwise check whether the open issue can close, anchored to when it was opened.
+ */
+async function nightly() {
+  const {appendHistory, closeCheck, parseHistory} = await load();
+  let text = "";
+  let day = 0;
+  let issue = null;
+  const at = (hour, minute) => new Date(Date.UTC(2027, 0, day, hour, minute)).toISOString();
+  return {
+    night(medians, env = ENV) {
+      day += 1;
+      const run = result(medians, {...env, date: at(3, 41)});
+      text = appendHistory(text, run);
+      const {entries} = parseHistory(text);
+      const entry = entries.at(-1);
+      let check = null;
+      if (entry.regressed.length) {
+        issue ??= {createdAt: at(4, 30).replace(".000Z", "Z")};
+      } else if (issue) {
+        check = closeCheck(entries, run, {since: issue.createdAt, runs: 3});
+        if (check.close) issue = null;
+      }
+      return {day, regressed: entry.regressed, check, open: issue !== null};
+    },
+    nights(count, medians, env = ENV) {
+      return Array.from({length: count}, () => this.night(medians, env));
+    },
+    closeByHand() {
+      issue = null;
+    },
+  };
+}
+
+const closedOn = nights => nights.find(night => night.check?.close)?.day ?? null;
+
+test("a regression that persists keeps its issue open, and its fix closes it after three clean nights", async () => {
+  const sim = await nightly();
+  sim.nights(7, {[X]: 100});
+  const slow = sim.nights(14, {[X]: 150});
+  assert.deepEqual(slow[0].regressed, [X]);
+  assert.ok(
+    slow.every(night => night.open),
+    "the slow level becomes the rolling baseline, but the issue stays open",
+  );
+  assert.match(
+    slow.at(-1).check.reason,
+    /^Not back within thresholds of the baseline from before each one regressed, in each of the last 3 runs: sidebar\.render@400\.$/,
+  );
+  const fixed = sim.nights(3, {[X]: 100});
+  assert.equal(closedOn(fixed), 24);
+  assert.match(
+    fixed[2].check.reason,
+    /^Back within thresholds of the baseline from before each one regressed, in each of the last 3 runs: sidebar\.render@400\.$/,
+  );
+  assert.deepEqual(
+    fixed[2].check.rows.map(row => [row.name, row.base, row.head, row.status]),
+    [[X, 100, 100, "ok"]],
+  );
+});
+
+test("a later regression in another metric does not move the first one's baseline (shape F)", async () => {
+  const sim = await nightly();
+  sim.nights(7, {[X]: 100, [Y]: 100});
+  const nights = [
+    ...sim.nights(7, {[X]: 150, [Y]: 100}),
+    sim.night({[X]: 150, [Y]: 170}),
+    ...sim.nights(15, {[X]: 150, [Y]: 100}),
+  ];
+  assert.deepEqual(nights[7].regressed, [Y]);
+  assert.equal(closedOn(nights), null);
+  assert.ok(nights.at(-1).open);
+  assert.match(nights.at(-1).check.reason, /^Not back .*: sidebar\.render@400\.$/);
+  const fixed = sim.nights(3, {[X]: 100, [Y]: 100});
+  assert.equal(closedOn(fixed), 33);
+  assert.deepEqual(
+    fixed[2].check.rows.map(row => [row.name, row.base]),
+    [
+      [Y, 100],
+      [X, 100],
+    ],
+  );
+});
+
+test("a worse step of the same metric, then a partial fix, keeps the issue open (shape G)", async () => {
+  const sim = await nightly();
+  sim.nights(7, {[X]: 100});
+  const nights = [...sim.nights(7, {[X]: 150}), sim.night({[X]: 200}), ...sim.nights(15, {[X]: 150})];
+  assert.deepEqual(nights[7].regressed, [X]);
+  assert.equal(closedOn(nights), null);
+  assert.equal(closedOn(sim.nights(3, {[X]: 100})), 33);
+});
+
+test("an improvement below the old baseline closes the issue", async () => {
+  const sim = await nightly();
+  sim.nights(7, {[X]: 100});
+  sim.night({[X]: 150});
+  assert.equal(closedOn(sim.nights(3, {[X]: 60})), 11);
+});
+
+test("a metric exactly at its threshold counts as back; just past it does not", async () => {
+  for (const [value, closes] of [
+    [130, true],
+    [130.01, false],
+  ]) {
+    const sim = await nightly();
+    sim.nights(7, {[X]: 100});
+    sim.nights(7, {[X]: 200});
+    const nights = sim.nights(3, {[X]: value});
+    assert.equal(nights[2].check.close, closes, String(value));
+  }
+});
+
+test("one noisy night among the fixed ones delays the close", async () => {
+  const sim = await nightly();
+  sim.nights(7, {[X]: 100});
+  sim.nights(7, {[X]: 150});
+  const nights = [
+    sim.night({[X]: 100}),
+    sim.night({[X]: 135}),
+    sim.night({[X]: 100}),
+    sim.night({[X]: 100}),
+    sim.night({[X]: 100}),
+  ];
+  assert.deepEqual(nights[1].regressed, [], "135 is within thresholds of the rolling baseline, but not of 100");
+  assert.equal(closedOn(nights), 19);
+});
+
+test("an issue never closes itself across a workload version change right after the regression", async () => {
+  const sim = await nightly();
+  sim.nights(7, {[X]: 100});
+  sim.night({[X]: 300});
+  const bumped = sim.nights(14, {[X]: 100}, {...ENV, workload: 2});
+  assert.equal(closedOn(bumped), null);
+  assert.ok(bumped.at(-1).open);
+  assert.match(bumped.at(-1).check.reason, /another kind of runner or workload version/);
+});
+
+test("an issue never closes itself from a runner other than the one that regressed", async () => {
+  const sim = await nightly();
+  sim.nights(7, {[X]: 100});
+  sim.night({[X]: 300});
+  const other = sim.nights(14, {[X]: 100}, SMALL);
+  assert.equal(closedOn(other), null);
+  assert.match(other.at(-1).check.reason, /another kind of runner or workload version/);
+  assert.equal(closedOn(sim.nights(3, {[X]: 100})), 25, "three fixed nights on the runner that regressed close it");
+});
+
+test("a regression recorded on another runner while the issue is open leaves the close to a person", async () => {
+  const sim = await nightly();
+  for (let i = 0; i < 7; i++) {
+    sim.night({[X]: 100, [Y]: 100});
+    sim.night({[X]: 100, [Y]: 100}, SMALL);
+  }
+  sim.night({[X]: 300, [Y]: 100});
+  assert.deepEqual(sim.night({[X]: 100, [Y]: 300}, SMALL).regressed, [Y]);
+  const nights = sim.nights(10, {[X]: 100, [Y]: 100});
+  assert.equal(closedOn(nights), null);
+  assert.match(nights.at(-1).check.reason, /another kind of runner or workload version/);
+});
+
+test("after an issue is closed by hand to accept a new level, an unrelated regression closes on its own fix", async () => {
+  const sim = await nightly();
+  sim.nights(7, {[X]: 100, [Y]: 100});
+  assert.ok(sim.nights(10, {[X]: 150, [Y]: 100}).every(night => night.open));
+  sim.closeByHand();
+  assert.deepEqual(sim.night({[X]: 150, [Y]: 170}).regressed, [Y]);
+  const fixed = sim.nights(3, {[X]: 150, [Y]: 100});
+  assert.equal(closedOn(fixed), 21);
+  assert.deepEqual(
+    fixed[2].check.rows.map(row => row.name),
+    [Y],
+  );
+});
+
+test("an issue with no recorded regression before it was opened is left to a person", async () => {
+  const {closeCheck, parseHistory} = await load();
+  const {entries} = parseHistory(await historyOf([100, 100, 100, 300, 100, 100, 100]));
+  const head = result({"open.tabs.queue@400": 100});
+  const check = closeCheck(entries, head, {since: "2026-12-12T00:00:00Z"});
+  assert.equal(check.close, false);
+  assert.match(check.reason, /no regression/);
+  assert.equal(closeCheck(entries, head, {since: "2026-12-13T04:00:00Z"}).close, true);
+  assert.throws(() => closeCheck(entries, head, {}), /since/);
 });
 
 test("the synthetic context is a tree of 20-tab branches with one active tab", async () => {

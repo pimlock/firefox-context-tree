@@ -114,10 +114,34 @@ replaces its description with the latest table and comments with the run link. I
 regression.
 
 A regression that persists is flagged for only a few nights: the rolling 7-run median then absorbs the slower level,
-and later runs compare clean against it. The issue stays open anyway: **close it by hand** once the regression is
-fixed or accepted, ideally with a comment linking the fix or the reason. A newer regression opens a new issue.
-Closing it automatically is tracked in #152. Each run's full result, with samples, is also a workflow artifact for 30
-days.
+and later runs compare clean against it. The issue stays open anyway until the regression is gone or someone closes
+it.
+
+The issue closes itself only when the regression is gone. On each recorded night that regressed nothing, while a
+`perf` issue is open, the workflow runs `bench.mjs streak` with the issue's creation time, and both of these must hold:
+
+- the last 3 comparable recorded runs (`CLEAN_NIGHTS` in the workflow) were each `compared` with an empty `regressed`;
+- every metric that regressed since the issue opened is, in each of those runs, within thresholds of its own
+  baseline from before it *first* regressed since then. The regressions since the issue opened start at the run that
+  opened it: the last recorded regression dated at or before the issue's creation time. A later regression, a worse
+  step of the same metric, or one noisy night therefore adds a metric to check, but never moves an earlier metric's
+  baseline.
+
+The workflow then comments with the run link and, for those metrics, the comparison of the latest run with their
+baselines, and closes the issue. The step summary gets an `Auto-close:` line on each night it checks. The decision
+comes from the history alone:
+
+- A run that failed or was skipped never reaches the history, so it neither counts as clean nor breaks the streak.
+- Runs on other kinds of machines are ignored.
+- If any regression since the issue opened was recorded on another kind of runner or with another workload version,
+  the issue never closes itself; the step summary says so, and a person closes it.
+
+**Close it by hand** to accept a regression (the new level becomes the baseline for later issues), ideally with a
+comment linking the reason, or when the summary says a person must decide. The next recorded regression opens a new
+issue. Each run's full result, with samples, is also a workflow artifact for 30 days.
+
+`bench.mjs streak history.jsonl result.json --since TIME [--clean-runs 3] [--markdown FILE]` prints `clean=true` or
+`clean=false` and a `reason=` line for the machine of `result.json`, whose result the history must already end with.
 
 To run it by hand: Actions → Performance → Run workflow (sizes and repeats are inputs). Only runs on main with the
 nightly inputs write to `perf-data` or touch the issue.

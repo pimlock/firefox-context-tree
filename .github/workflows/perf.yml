@@ -4,7 +4,8 @@ name: Performance
 # Each run on main with the nightly sizes and repeats appends its result to history.jsonl on the perf-data branch
 # (created on the first run), and a metric worse than the median of the last 7 runs by more than its threshold opens
 # or updates one issue labelled perf. After CLEAN_NIGHTS clean runs in a row on the same kind of runner, the open perf
-# issue is closed. Other runs only write the step summary.
+# issue is closed if the latest run is also within thresholds of the baseline from before the last recorded
+# regression. Other runs only write the step summary.
 on:
   schedule:
     - cron: "41 3 * * *"
@@ -165,9 +166,12 @@ jobs:
         if: env.RECORD == 'true' && steps.compare.outputs.regressed != 'true'
         continue-on-error: true
         run: |
-          node tests/perf/bench.mjs streak data/history.jsonl "$OUT/result.json" --clean-runs "$CLEAN_NIGHTS" > "$OUT/streak.txt"
+          node tests/perf/bench.mjs streak data/history.jsonl "$OUT/result.json" --clean-runs "$CLEAN_NIGHTS" \
+            --markdown "$OUT/cleared.md" > "$OUT/streak.txt"
+          reason="$(sed -n 's/^reason=//p' "$OUT/streak.txt")"
+          echo "$reason"
           if ! grep -qx "clean=true" "$OUT/streak.txt"; then
-            echo "Fewer than $CLEAN_NIGHTS clean nights in a row; any perf issue stays open."
+            printf '\n**Auto-close:** no. %s\n' "$reason" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           number="$(gh issue list --label perf --state open --limit 1 --json number --jq '.[0].number // empty')"
@@ -176,9 +180,10 @@ jobs:
             exit 0
           fi
           {
-            echo "Closing: the last $CLEAN_NIGHTS nightly runs had no regressed metric. Latest run: $RUN_URL (commit ${GITHUB_SHA::7})."
+            echo "Closing: the last $CLEAN_NIGHTS recorded runs had no regressed metric, and the regressed metrics are back within thresholds of the baseline before the regression. Latest run: $RUN_URL (commit ${GITHUB_SHA::7})."
             echo
-            cat "$OUT/table.md"
+            cat "$OUT/cleared.md"
           } > "$OUT/clean.md"
           gh issue comment "$number" --body-file "$OUT/clean.md"
           gh issue close "$number"
+          printf '\n**Auto-close:** closed #%s. %s\n' "$number" "$reason" >> "$GITHUB_STEP_SUMMARY"

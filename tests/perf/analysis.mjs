@@ -133,6 +133,62 @@ export function cleanStreak(entries, env, runs = CLEAN_RUNS) {
   return {clean: recent.length === runs && clean.length === runs, runs: recent.length, cleanRuns: clean.length};
 }
 
+/**
+ * Whether a perf issue can close: the last `runs` runs comparable with `result` (which the history already ends with)
+ * are a clean streak, AND each of them is within thresholds of the baseline from before the most recent recorded regression. The rolling
+ * baseline absorbs a regression that persists, so a streak alone would close the issue of an unfixed regression. If
+ * that regression was recorded on another kind of runner or workload version, there is no baseline to check against,
+ * and a person decides.
+ */
+export function closeCheck(
+  entries,
+  result,
+  {runs = CLEAN_RUNS, window = 7, minRuns = 3, thresholds = THRESHOLDS} = {},
+) {
+  const streak = cleanStreak(entries, result.env, runs);
+  if (!streak.clean) {
+    return {
+      close: false,
+      reason: `${streak.cleanRuns} of the last ${runs} comparable recorded runs were compared and clean.`,
+    };
+  }
+  const index = entries.findLastIndex(entry => Array.isArray(entry.regressed) && entry.regressed.length);
+  if (index < 0) return {close: false, reason: "The history records no regression to clear."};
+  if (!comparable(entries[index], result.env)) {
+    return {
+      close: false,
+      reason:
+        "The last recorded regression ran on another kind of runner or workload version, so these runs can't show it is gone. Close the issue by hand once it is fixed.",
+    };
+  }
+  const before = entries.slice(0, index);
+  const options = {window, minRuns, thresholds};
+  const recent = entries
+    .slice(index + 1)
+    .filter(entry => comparable(entry, result.env))
+    .slice(-runs);
+  const still = new Set();
+  let rows;
+  for (const run of recent) {
+    const detection = detectRegressions(before, run, options);
+    if (!detection.compared) still.add("Metrics");
+    for (const row of detection.regressions) still.add(row.name);
+    rows = detection.rows;
+  }
+  if (recent.length < runs || still.size) {
+    return {
+      close: false,
+      reason: `${[...still].sort().join(", ") || "Fewer recent runs"} not back within thresholds of the baseline before the regression in each of the last ${runs} runs.`,
+      rows,
+    };
+  }
+  return {
+    close: true,
+    reason: `The regressed metrics are back within thresholds of the baseline before the regression in each of the last ${runs} runs.`,
+    rows,
+  };
+}
+
 export function parseHistory(text) {
   const entries = [];
   let skipped = 0;
@@ -277,7 +333,7 @@ export function formatTable(rows, {baseLabel = "base"} = {}) {
 }
 
 export function formatSummary(metrics) {
-  return aligned([
+  const table = aligned([
     ["metric", "median", "MAD", "min", "max", "n"],
     ...Object.keys(metrics)
       .sort(byMetric)
@@ -287,6 +343,7 @@ export function formatSummary(metrics) {
         return [label, ...[center, n >= 2 ? mad : null, min, max].map(value => formatValue(value, unit)), String(n)];
       }),
   ]);
+  return [table, ...footnotes(Object.keys(metrics).map(name => ({name})))].join("\n");
 }
 
 export function formatMarkdown(rows, {baseLabel = "base"} = {}) {

@@ -275,6 +275,73 @@ test("run options are checked before Firefox starts", async () => {
   assert.throws(() => checkRunOptions([100], 0), /at least 1/);
 });
 
+test("a regression that persists never closes its issue, and closes once it is fixed", async () => {
+  const {appendHistory, closeCheck, parseHistory} = await load();
+  let text = "";
+  const night = value => {
+    text = appendHistory(text, result({"sidebar.render@400": value}));
+    const {entries} = parseHistory(text);
+    return closeCheck(entries, result({"sidebar.render@400": value}), {runs: 3});
+  };
+  for (let i = 0; i < 7; i++) night(100);
+  const slow = [];
+  for (let i = 0; i < 7; i++) slow.push(night(150));
+  assert.ok(
+    slow.every(check => !check.close),
+    "the slow level becomes the rolling baseline, but stays worse than before",
+  );
+  assert.match(
+    slow.at(-1).reason,
+    /sidebar\.render@400 not back within thresholds of the baseline before the regression/,
+  );
+  assert.equal(night(100).close, false, "one fixed night is not enough");
+  assert.equal(night(100).close, false, "nor two");
+  const fixed = night(100);
+  assert.equal(fixed.close, true);
+  assert.match(fixed.reason, /back within thresholds of the baseline before the regression/);
+  assert.equal(fixed.rows[0].status, "ok");
+});
+
+test("an issue never closes itself across a workload version change", async () => {
+  const {appendHistory, closeCheck, parseHistory} = await load();
+  let text = "";
+  for (const value of [100, 100, 100, 300]) text = appendHistory(text, result({"open.tabs.queue@400": value}));
+  const bumped = {...ENV, workload: 2};
+  for (let i = 0; i < 6; i++) text = appendHistory(text, result({"open.tabs.queue@400": 100}, bumped));
+  const check = closeCheck(parseHistory(text).entries, result({"open.tabs.queue@400": 100}, bumped), {runs: 3});
+  assert.equal(check.close, false);
+  assert.match(check.reason, /another kind of runner or workload version/);
+});
+
+test("an issue never closes itself from a runner other than the one that regressed", async () => {
+  const {appendHistory, closeCheck, parseHistory} = await load();
+  const small = {...ENV, cpus: 2};
+  let text = "";
+  for (let i = 0; i < 4; i++) {
+    text = appendHistory(text, result({"open.tabs.queue@400": 100}));
+    text = appendHistory(text, result({"open.tabs.queue@400": 100}, small));
+  }
+  text = appendHistory(text, result({"open.tabs.queue@400": 300}, small));
+  for (let i = 0; i < 3; i++) text = appendHistory(text, result({"open.tabs.queue@400": 100}));
+  const {entries} = parseHistory(text);
+  const fromOther = closeCheck(entries, result({"open.tabs.queue@400": 100}), {runs: 3});
+  assert.equal(fromOther.close, false);
+  assert.match(fromOther.reason, /another kind of runner/);
+  for (let i = 0; i < 3; i++) text = appendHistory(text, result({"open.tabs.queue@400": 100}, small));
+  const fromSame = closeCheck(parseHistory(text).entries, result({"open.tabs.queue@400": 100}, small), {runs: 3});
+  assert.equal(fromSame.close, true);
+});
+
+test("without a recorded regression there is nothing to close", async () => {
+  const {closeCheck, parseHistory} = await load();
+  const check = closeCheck(
+    parseHistory(await historyOf([100, 100, 100, 100, 100, 100])).entries,
+    result({"open.tabs.queue@400": 100}),
+  );
+  assert.equal(check.close, false);
+  assert.match(check.reason, /no regression/);
+});
+
 test("the synthetic context is a tree of 20-tab branches with one active tab", async () => {
   const {syntheticContext, leafIndexes} = await loadWorkloads();
   const tabs = syntheticContext(40, (title, path) => `http://127.0.0.1/${path}?title=${title}`);

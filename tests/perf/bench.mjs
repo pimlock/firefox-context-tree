@@ -9,7 +9,7 @@ import {
   SCHEMA,
   WORKLOAD_VERSION,
   appendHistory,
-  cleanStreak,
+  closeCheck,
   compareMetrics,
   detectRegressions,
   envDifferences,
@@ -27,7 +27,7 @@ const USAGE = `Usage:
   node tests/perf/bench.mjs compare HEAD.json --history history.jsonl [--window 7] [--min-runs 3]
                                     [--fail-on-regression] [--markdown FILE] [--issue FILE]
   node tests/perf/bench.mjs append history.jsonl RESULT.json [--window 7] [--min-runs 3]
-  node tests/perf/bench.mjs streak history.jsonl RESULT.json [--clean-runs 3]
+  node tests/perf/bench.mjs streak history.jsonl RESULT.json [--clean-runs 3] [--markdown FILE]
 
 run       launches a fresh headless Firefox per size (tests/e2e harness), runs every workload, writes one JSON result
           (default tests/e2e/artifacts/perf/result-<time>.json) and prints its path.
@@ -37,7 +37,8 @@ compare   prints a per-metric table with thresholds. Exits 1 on a regression onl
 append    appends RESULT.json to a JSON Lines history file as one line, with whether it could be compared with
           the runs before it and which metrics regressed.
 streak    prints clean=true when the last --clean-runs runs comparable with RESULT.json's machine were each
-          compared and regressed nothing, else clean=false.`;
+          compared and regressed nothing, and RESULT.json is within thresholds of the baseline from before the
+          last recorded regression; else clean=false. A reason= line says why. --markdown writes that comparison.`;
 
 const {values, positionals} = parseArgs({
   allowPositionals: true,
@@ -93,8 +94,12 @@ function environment(extensionDir, firefox) {
 }
 
 async function run() {
-  const sizes = values.sizes.split(",").map(size => (size.trim() === "" ? Number.NaN : Number(size)));
-  const repeats = Number(values.repeats);
+  const plain = (option, text) => {
+    if (!/^\d+$/.test(text.trim())) throw new Error(`--${option} takes plain digits, got "${text}"`);
+    return Number(text);
+  };
+  const sizes = values.sizes.split(",").map(size => plain("sizes", size));
+  const repeats = plain("repeats", values.repeats);
   const {checkRunOptions, runWorkloads} = await import("./workloads.mjs");
   checkRunOptions(sizes, repeats);
   if (values.extension) process.env.CT_EXTENSION_DIR = resolve(values.extension);
@@ -190,10 +195,16 @@ function streak() {
   const [historyPath, resultPath] = positionals.slice(1);
   if (!historyPath || !resultPath) throw new Error("streak needs a history file and a result file");
   const {entries} = parseHistory(existsSync(historyPath) ? readFileSync(historyPath, "utf8") : "");
-  const runs = Number(values["clean-runs"]);
-  const {clean, cleanRuns} = cleanStreak(entries, readJson(resultPath).env, runs);
-  console.error(`${cleanRuns} of the last ${runs} comparable runs were compared and clean.`);
-  console.log(`clean=${clean}`);
+  const check = closeCheck(entries, readJson(resultPath), {
+    runs: Number(values["clean-runs"]),
+    window: Number(values.window),
+    minRuns: Number(values["min-runs"]),
+  });
+  if (values.markdown && check.rows) {
+    writeFileSync(values.markdown, `${formatMarkdown(check.rows, {baseLabel: "before the regression"})}\n`);
+  }
+  console.log(`clean=${check.close}`);
+  console.log(`reason=${check.reason}`);
   return 0;
 }
 

@@ -1,0 +1,161 @@
+name: Performance
+
+# Runs the benchmark in tests/perf nightly on main and on demand. Report-only: a regression never fails the run.
+# Each run on main with the nightly sizes and repeats appends its result to history.jsonl on the perf-data branch
+# (created on the first run), and a metric worse than the median of the last 7 runs by more than its threshold opens
+# or updates one issue labelled perf, which is closed by hand once the regression is fixed or accepted. Other runs
+# only write the step summary.
+on:
+  schedule:
+    - cron: "41 3 * * *"
+  workflow_dispatch:
+    inputs:
+      sizes:
+        description: Tab counts to measure, comma-separated (multiples of 20)
+        default: "100,400,1000"
+      repeats:
+        description: Measured repetitions of each workload
+        default: "5"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: perf
+  cancel-in-progress: false
+
+jobs:
+  benchmark:
+    name: Benchmark
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      # Push history.jsonl to the perf-data branch.
+      contents: write
+      # Create the perf label and open or update the regression issue.
+      issues: write
+    env:
+      # Same build as tests/desktop/image/Dockerfile. Bump deliberately: a new Firefox shifts every metric.
+      FIREFOX_VERSION: "163.0b2"
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      # Only runs with these settings go into the history: storage.local and the baseline depend on them.
+      NIGHTLY_SIZES: "100,400,1000"
+      NIGHTLY_REPEATS: "5"
+      INPUT_SIZES: ${{ inputs.sizes }}
+      INPUT_REPEATS: ${{ inputs.repeats }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      ON_MAIN: ${{ github.ref == 'refs/heads/main' }}
+      OUT: perf-out
+    steps:
+      - name: Choose sizes and whether to record
+        run: |
+          sizes="${INPUT_SIZES:-$NIGHTLY_SIZES}"
+          repeats="${INPUT_REPEATS:-$NIGHTLY_REPEATS}"
+          if ! [[ "$sizes" =~ ^[0-9]+(,[0-9]+)*$ && "$repeats" =~ ^[0-9]+$ ]]; then
+            echo "::error::sizes must be comma-separated numbers and repeats a number."
+            exit 1
+          fi
+          record=false
+          if [ "$ON_MAIN" = true ] && [ "$sizes" = "$NIGHTLY_SIZES" ] && [ "$repeats" = "$NIGHTLY_REPEATS" ]; then
+            record=true
+          fi
+          {
+            echo "SIZES=$sizes"
+            echo "REPEATS=$repeats"
+            echo "RECORD=$record"
+          } >> "$GITHUB_ENV"
+          echo "Sizes $sizes, repeats $repeats, recorded in perf-data: $record."
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tests/e2e/package-lock.json
+      # The harness registers this checkout's bridge.py as the native host, found with uv.
+      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+        with:
+          enable-cache: false
+      - name: Install Firefox Developer Edition
+        run: |
+          base="https://download-installer.cdn.mozilla.net/pub/devedition/releases/${FIREFOX_VERSION}"
+          file="linux-$(uname -m)/en-US/firefox-${FIREFOX_VERSION}.tar.xz"
+          cd "$RUNNER_TEMP"
+          curl -fsSL --create-dirs -o "$file" "$base/$file"
+          curl -fsSL "$base/SHA256SUMS" | grep -F "  $file" > sums
+          sha256sum -c sums
+          tar -xJf "$file"
+          echo "FIREFOX_BIN=$RUNNER_TEMP/firefox/firefox" >> "$GITHUB_ENV"
+      - name: Install the harness
+        run: |
+          npm --prefix tests/e2e ci
+          node tests/e2e/drive.mjs doctor
+      - name: Run the benchmark
+        run: node tests/perf/bench.mjs run --sizes "$SIZES" --repeats "$REPEATS" --out "$OUT/result.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: perf-result
+          path: perf-out/result.json
+          retention-days: 30
+      - name: Compare with the recent history
+        id: compare
+        run: |
+          if git ls-remote --exit-code --heads origin perf-data > /dev/null; then
+            git fetch --quiet origin +refs/heads/perf-data:refs/remotes/origin/perf-data
+            git show origin/perf-data:history.jsonl > "$OUT/history.jsonl" 2>/dev/null || : > "$OUT/history.jsonl"
+          else
+            echo "No perf-data branch yet; this run starts the history."
+            : > "$OUT/history.jsonl"
+          fi
+          node tests/perf/bench.mjs compare "$OUT/result.json" --history "$OUT/history.jsonl" --run-url "$RUN_URL" \
+            --markdown "$OUT/table.md" --issue "$OUT/issue.md"
+          if [ -f "$OUT/issue.md" ]; then echo "regressed=true" >> "$GITHUB_OUTPUT"; fi
+          {
+            echo "## Benchmark against the recent nightly median"
+            echo
+            cat "$OUT/table.md"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Append the result to perf-data
+        if: env.RECORD == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # Retry in case another run pushed to perf-data meanwhile.
+          for attempt in 1 2 3; do
+            git worktree remove --force data 2>/dev/null || true
+            if git ls-remote --exit-code --heads origin perf-data > /dev/null; then
+              git fetch --quiet origin +refs/heads/perf-data:refs/remotes/origin/perf-data
+              git worktree add --quiet --detach data origin/perf-data
+            else
+              git worktree add --quiet --detach data HEAD
+              git -C data checkout --quiet --orphan perf-data
+              git -C data rm -r --quiet --force .
+              printf '%s\n' \
+                "Nightly results of .github/workflows/perf.yml, one JSON object per line in history.jsonl." \
+                "See .claude/skills/measure-performance/SKILL.md on main." > data/README.md
+            fi
+            node tests/perf/bench.mjs append data/history.jsonl "$OUT/result.json"
+            git -C data add -A
+            git -C data commit --quiet -m "chore(perf): record nightly result (${GITHUB_SHA::7})"
+            if git -C data push --quiet origin HEAD:refs/heads/perf-data; then
+              exit 0
+            fi
+            echo "perf-data moved; retrying ($attempt)."
+            sleep 5
+          done
+          echo "::error::Could not push the result to perf-data."
+          exit 1
+      - name: Open or update the regression issue
+        if: env.RECORD == 'true' && steps.compare.outputs.regressed == 'true'
+        continue-on-error: true
+        run: |
+          issue="$OUT/issue.md"
+          gh label create perf --color D93F0B --description "Performance regression found by the nightly benchmark" 2>/dev/null || true
+          number="$(gh issue list --label perf --state open --limit 1 --json number --jq '.[0].number // empty')"
+          if [ -n "$number" ]; then
+            gh issue edit "$number" --body-file "$issue"
+            gh issue comment "$number" --body "Still regressed in $RUN_URL (commit ${GITHUB_SHA::7}). The description has the latest table."
+          else
+            gh issue create --label perf --body-file "$issue" \
+              --title "fix(perf): nightly benchmark regressed past its thresholds"
+          fi

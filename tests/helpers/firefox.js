@@ -484,8 +484,15 @@ function loadBackground(firefox, {files = backgroundScripts(), globals = {}} = {
       const [reply] = firefox.events.runtime.onMessage.fire(run("__message"), sender);
       return plain(await reply);
     },
-    // Waits until the background mutation queue is idle.
-    idle: () => run("serialize(() => {})"),
+    // Waits until the background mutation queue is idle, including jobs that queued jobs queue.
+    idle: async () => {
+      let last;
+      do {
+        const done = run("serialize(() => {})");
+        last = run("pending");
+        await done;
+      } while (run("pending") !== last);
+    },
   };
 }
 

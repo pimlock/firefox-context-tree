@@ -7,8 +7,8 @@ const assert = require("node:assert/strict");
 const {test} = require("node:test");
 const {createClock, createFirefox, loadBackground, tab} = require("./helpers/firefox");
 
-function setup({contexts = {}, live = [], time = Date.UTC(2026, 0, 15, 12), restoreTabsLazily} = {}) {
-  const firefox = createFirefox({contexts, live, clock: createClock(time), restoreTabsLazily});
+function setup({contexts = {}, live = [], storage, time = Date.UTC(2026, 0, 15, 12), restoreTabsLazily} = {}) {
+  const firefox = createFirefox({contexts, live, storage, clock: createClock(time), restoreTabsLazily});
   return {firefox, ...loadBackground(firefox)};
 }
 
@@ -693,6 +693,29 @@ for (const [variant, active, restoreTabsLazily] of [
     assert.deepEqual(stripOrder(h, reopened.id), strip, "an unrelated close in another window moves nothing");
   });
 }
+
+// Close branch remembers every tab it closes, so in Firefox the reopened window's loaded tab is remembered too, and
+// the check of loaded tabs handles the window. This seeds a remembered parent that comes back discarded next to a
+// loaded tab that isn't remembered, so only the check of discarded tabs can handle it.
+test("a remembered parent that comes back discarded next to a loaded tab that isn't remembered is handled at the reopen (#146)", async () => {
+  const h = setup({storage: {"closedTabParents.v1": [["kilo", null]]}});
+  h.firefox.openWindow([{...page("other"), active: true, metadata: node("other")}]);
+  const {windowId, tabIds} = h.firefox.openWindow([
+    {...page("loose"), active: true, metadata: node("loose")},
+    {...page("kilo"), metadata: node("kilo")},
+    {...page("child"), metadata: node("child", "kilo")},
+  ]);
+  await h.firefox.browser.tabs.remove(tabIds);
+  await h.idle();
+  assert.equal(h.firefox.windows.has(windowId), false);
+  const {window: reopened} = await h.firefox.browser.sessions.restore(`closed-window-${windowId}`);
+  assert.deepEqual(
+    reopened.tabs.map(tab => tab.discarded),
+    [false, true, true],
+  );
+  await h.idle();
+  assert.equal(new Map(h.firefox.storage["closedTabParents.v1"]).has("kilo"), false, "handled at the reopen");
+});
 
 test("reopening a closed branch tab by tab puts every tab back in the branch", async () => {
   const h = setup();

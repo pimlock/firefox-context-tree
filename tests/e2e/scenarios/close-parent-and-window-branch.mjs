@@ -528,18 +528,22 @@ export default async function closeParentAndWindowBranch(ctx) {
       url: kiloUrl,
     });
     let kiloSidebar;
-    await until("the Kilo window's sidebar page", async () => {
-      for (const candidate of await ctx.browser.pages()) {
-        const ready = await candidate
-          .evaluate(
-            url => location.href === url && document.querySelectorAll("#tree [role=treeitem]").length === 5,
-            kiloUrl,
-          )
-          .catch(() => false);
-        if (ready) kiloSidebar = candidate;
-      }
-      return kiloSidebar;
-    });
+    await until(
+      "the Kilo window's sidebar page",
+      async () => {
+        for (const candidate of await ctx.browser.pages()) {
+          const ready = await candidate
+            .evaluate(
+              url => location.href === url && document.querySelectorAll("#tree [role=treeitem]").length === 5,
+              kiloUrl,
+            )
+            .catch(() => false);
+          if (ready) kiloSidebar = candidate;
+        }
+        return kiloSidebar;
+      },
+      150,
+    );
     const kiloRows = await kiloSidebar.$$eval("#tree [role=treeitem]", items =>
       items.map(row => `${row.querySelector(".tab-title")?.textContent.trim()}/${row.getAttribute("aria-level")}`),
     );

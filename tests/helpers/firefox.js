@@ -89,13 +89,15 @@ function createClock(initialTime = Date.now()) {
 
 // Creates a simulated browser. `contexts` seeds storage["contexts.v1"]; each
 // id in `live` opens a window bound to that saved context with its tabs. `restoreTabsLazily` is Firefox's
-// browser.sessionstore.restore_tabs_lazily: a reopened window's inactive tabs come back discarded.
+// browser.sessionstore.restore_tabs_lazily: a reopened window's inactive tabs come back discarded. With
+// `reopenedPagesLoad`, a reopened window's loaded tabs show about:blank, as in Firefox, until `finishLoading()`.
 function createFirefox({
   contexts = {},
   live = [],
   storage: seed = {},
   clock = createClock(),
   restoreTabsLazily = true,
+  reopenedPagesLoad = false,
 } = {}) {
   const storage = {"contexts.v1": contexts, ...seed};
   const windows = new Map();
@@ -240,7 +242,10 @@ function createFirefox({
           for (const other of windows.values()) other.focused = false;
           windows.set(win.id, win);
           const restoredTabs = closedTabs.map(({metadata, ...spec}) => {
-            const restored = insert(win.id, {...spec, discarded: restoreTabsLazily && !spec.active});
+            const discarded = restoreTabsLazily && !spec.active;
+            const loading = reopenedPagesLoad &&
+              !discarded && {url: "about:blank", status: "loading", pendingUrl: spec.url};
+            const restored = insert(win.id, {...spec, discarded, ...loading});
             if (metadata) tabs.get(restored.id).metadata = clone(metadata);
             return restored;
           });
@@ -428,9 +433,21 @@ function createFirefox({
     return {windowId: win.id, tabIds: ids};
   }
 
+  // The pages of reopened tabs commit their URLs and finish loading.
+  function finishLoading() {
+    for (const item of tabs.values()) {
+      if (item.pendingUrl === undefined) continue;
+      item.url = item.pendingUrl;
+      item.status = "complete";
+      delete item.pendingUrl;
+      events.tabs.onUpdated.fire(item.id, {status: "complete", url: item.url}, clone(item));
+    }
+  }
+
   return {
     browser,
     storage,
+    finishLoading,
     windows,
     tabs,
     events,

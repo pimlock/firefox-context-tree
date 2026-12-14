@@ -1,6 +1,10 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+const {spawnSync} = require("node:child_process");
+const {mkdtempSync, rmSync, writeFileSync} = require("node:fs");
+const {tmpdir} = require("node:os");
+const {join} = require("node:path");
 const {test} = require("node:test");
 
 const load = () => import("./perf/analysis.mjs");
@@ -519,6 +523,43 @@ test("a reopened issue never closes itself", async () => {
   const nights = sim.nights(7, {[X]: 100});
   assert.equal(closedOn(nights), null);
   assert.match(nights.at(-1).check.reason, /reopened/);
+});
+
+test("the streak command passes the issue's state reason and checks its numeric options", async t => {
+  const {appendHistory} = await load();
+  const dir = mkdtempSync(join(tmpdir(), "ct-perf-streak-"));
+  t.after(() => rmSync(dir, {recursive: true, force: true}));
+  let text = "";
+  let head;
+  [100, 100, 100, 100, 300, 100, 100, 100].forEach((value, day) => {
+    head = result({[X]: value}, {...ENV, date: new Date(Date.UTC(2027, 0, day + 1, 3, 41)).toISOString()});
+    text = appendHistory(text, head);
+  });
+  const history = join(dir, "history.jsonl");
+  const resultPath = join(dir, "result.json");
+  writeFileSync(history, text);
+  writeFileSync(resultPath, JSON.stringify(head));
+  const streak = (...args) =>
+    spawnSync(
+      process.execPath,
+      [join(__dirname, "perf/bench.mjs"), "streak", history, resultPath, "--since", "2027-01-05T04:30:00Z", ...args],
+      {encoding: "utf8"},
+    );
+
+  for (const args of [[], ["--state-reason", ""]]) {
+    const run = streak(...args);
+    assert.equal(run.status, 0, run.stderr);
+    assert.match(run.stdout, /^clean=true$/m, JSON.stringify(args));
+  }
+  const reopened = streak("--state-reason", "REOPENED");
+  assert.equal(reopened.status, 0, reopened.stderr);
+  assert.match(reopened.stdout, /^clean=false$/m);
+  assert.match(reopened.stdout, /^reason=The issue was reopened \(REOPENED\)/m);
+  for (const option of ["--clean-runs", "--window", "--min-runs"]) {
+    const run = streak(option, "abc");
+    assert.notEqual(run.status, 0, option);
+    assert.match(run.stderr, new RegExp(`${option} takes plain digits`));
+  }
 });
 
 test("closing needs the time the issue opened", async () => {

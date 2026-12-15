@@ -2,6 +2,8 @@
 # Run Context Tree's checks. With no arguments, runs every check in order.
 #   scripts/test.sh            # js, jslint, python, pylint, lint
 #   scripts/test.sh js python  # only the named checks
+#   scripts/test.sh go         # opt-in: Go bridge unit tests, then the bridge contract against the built binary
+#   scripts/test.sh rust       # opt-in: Rust bridge fmt, clippy and unit tests, then the bridge contract against the release binary
 #   scripts/test.sh e2e        # opt-in: drives the extension in a real Firefox (not run by default)
 #   scripts/test.sh desktop    # opt-in: drives the whole Firefox window in a Linux container (needs Docker)
 # CI calls the same subcommands, so local and CI runs stay identical.
@@ -43,6 +45,20 @@ run_lint() {
   npx --yes "web-ext@${WEB_EXT_VERSION}" lint --self-hosted --source-dir extension
 }
 
+run_go() {
+  echo "==> Go bridge (go vet, go test, contract tests against the binary)"
+  (cd native && go vet ./... && go test ./... && CGO_ENABLED=0 go build -trimpath -o dist/context-tree .)
+  CONTEXT_TREE_BRIDGE_CMD=native/dist/context-tree uv run --locked python -m unittest tests.test_bridge_contract
+}
+
+run_rust() {
+  echo "==> Rust bridge (cargo fmt, clippy, test, contract tests against the release binary)"
+  (cd native-rs && cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings \
+    && cargo clippy --all-targets --locked --no-default-features -- -D warnings \
+    && cargo test --locked && cargo build --release --locked)
+  CONTEXT_TREE_BRIDGE_CMD=native-rs/target/release/context-tree uv run --locked python -m unittest tests.test_bridge_contract
+}
+
 run_e2e() {
   echo "==> End-to-end smoke in real Firefox (tests/e2e)"
   [ -d tests/e2e/node_modules ] || npm --prefix tests/e2e ci --silent
@@ -63,8 +79,10 @@ for check in "${checks[@]}"; do
     python) run_python ;;
     pylint) run_pylint ;;
     lint) run_lint ;;
+    go) run_go ;;
+    rust) run_rust ;;
     e2e) run_e2e ;;
     desktop) run_desktop ;;
-    *) echo "Unknown check: $check (expected js, jslint, python, pylint, lint, e2e or desktop)" >&2; exit 2 ;;
+    *) echo "Unknown check: $check (expected js, jslint, python, pylint, lint, go, rust, e2e or desktop)" >&2; exit 2 ;;
   esac
 done

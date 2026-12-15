@@ -1,0 +1,38 @@
+{
+  "valid": [
+    {"id": "c7", "ok": true, "result": {"anything": "the method's result definition checks this"}},
+    {
+      "id": "c7",
+      "ok": false,
+      "error": {
+        "code": "stale_snapshot",
+        "retryable": true,
+        "message": "Tabs changed in “PR reviews”.",
+        "details": {"contexts": [{"id": "c9", "revision": "r44"}]}
+      }
+    },
+    {"id": null, "ok": false, "error": {"code": "invalid_request", "retryable": false, "message": "The request is not JSON."}}
+  ],
+  "invalid": [
+    {
+      "why": "a success carries a result",
+      "value": {"id": "c7", "ok": true},
+      "errors": [{"path": "/result", "keyword": "required"}]
+    },
+    {
+      "why": "a failure says whether retrying can help",
+      "value": {"id": "c7", "ok": false, "error": {"code": "internal", "message": "Boom"}},
+      "errors": [{"path": "/error/retryable", "keyword": "required"}]
+    },
+    {
+      "why": "error codes come from a fixed list",
+      "value": {"id": "c7", "ok": false, "error": {"code": "not approved", "message": "Not approved", "retryable": false}},
+      "errors": [{"path": "/error/code", "keyword": "enum"}]
+    },
+    {
+      "why": "a reply is either a success or a failure, never both",
+      "value": {"id": "c7", "ok": true, "result": {}, "error": {"code": "internal", "message": "", "retryable": false}},
+      "errors": [{"path": "/error", "keyword": "additionalProperties"}]
+    }
+  ]
+}

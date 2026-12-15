@@ -1,0 +1,47 @@
+version: 2
+project_name: context-tree
+dist: release
+
+builds:
+  - id: context-tree
+    main: .
+    binary: context-tree
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.version={{.Version}}
+    goos: [darwin, linux]
+    goarch: [amd64, arm64]
+
+archives:
+  - formats: [tar.gz]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+
+checksum:
+  name_template: checksums.txt
+
+notarize:
+  macos:
+    - enabled: '{{ isEnvSet "MACOS_SIGN_P12" }}'
+      sign:
+        certificate: "{{.Env.MACOS_SIGN_P12}}"
+        password: "{{.Env.MACOS_SIGN_PASSWORD}}"
+      notarize:
+        issuer_id: "{{.Env.MACOS_NOTARY_ISSUER_ID}}"
+        key_id: "{{.Env.MACOS_NOTARY_KEY_ID}}"
+        key: "{{.Env.MACOS_NOTARY_KEY}}"
+        wait: true
+
+homebrew_casks:
+  - name: context-tree
+    binaries: [context-tree]
+    directory: Casks
+    homepage: https://pimlock.github.io/firefox-context-tree/
+    description: Native messaging bridge, CLI and MCP server for the Context Tree Firefox extension
+    caveats: "Run `context-tree install` to register the bridge with Firefox, then reload Context Tree."
+    repository:
+      owner: pimlock
+      name: homebrew-tap
+      token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"

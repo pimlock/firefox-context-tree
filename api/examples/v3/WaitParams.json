@@ -1,0 +1,23 @@
+{
+  "valid": [
+    {"actionId": "a1b2c3d4e5f60718293a4b5c6d7e8f90"},
+    {"actionId": "a1b2c3d4e5f60718293a4b5c6d7e8f90", "waitMs": 0}
+  ],
+  "invalid": [
+    {
+      "why": "action ids are 32 lowercase hex characters",
+      "value": {"actionId": "A1B2"},
+      "errors": [{"path": "/actionId", "keyword": "pattern"}]
+    },
+    {
+      "why": "the per-request token of protocol 2 is gone",
+      "value": {"actionId": "a1b2c3d4e5f60718293a4b5c6d7e8f90", "token": "x"},
+      "errors": [{"path": "/token", "keyword": "additionalProperties"}]
+    },
+    {
+      "why": "waitMs cannot be negative",
+      "value": {"actionId": "a1b2c3d4e5f60718293a4b5c6d7e8f90", "waitMs": -1},
+      "errors": [{"path": "/waitMs", "keyword": "minimum"}]
+    }
+  ]
+}

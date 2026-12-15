@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Native bridge architecture</title>
+<meta name="claude:search" content="An architecture write-up, with spike results, for a browser extension's native messaging bridge: how the host process runs, what it exposes, how restarts are handled, and how CLI, launcher and AI-agent clients interact with it. Includes sequence diagrams, a request state machine, a comparison of Go and Rust implementation options with measured results from both spikes, and a proposed v3 client API with auto-approval examples, and a comparison of gRPC, Connect, Protobuf and JSON Schema for modelling it. Reads like an engineering design doc or RFC.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#fcfbf8,#121715);--ink:light-dark(#17241e,#e6efe9);--soft:light-dark(#5a6e64,#9db1a6);
+--band:light-dark(#144d38,#0c1a14);--bandink:#eef4f0;--panel:light-dark(#efede6,#1a231f);--line:light-dark(#dedbd2,#2c3a33);
+--green:light-dark(#1f7a59,#4cc495);--amber:light-dark(#b86e00,#ffc53d);--amberbg:light-dark(#fff1d1,#3a2c08);--red:light-dark(#b42318,#ff8a80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Instrument Sans",Inter,sans-serif;line-height:1.1;margin:0 0 .5em}
+h1{font-size:clamp(32px,5vw,50px)}h2{font-size:clamp(26px,3.4vw,36px);margin-top:.2em}h3{font-size:20px;margin-top:1.6em}
+p,li{max-width:72ch}
+a{color:var(--green)}
+code,pre{font:13.5px/1.55 "JetBrains Mono",ui-monospace,monospace}
+code{background:var(--panel);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+pre{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px 16px;overflow-x:auto;margin:0}
+pre code{background:none;padding:0}
+.band{padding-block:clamp(28px,4vw,60px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1180px;margin:0 auto}
+header.band{background:var(--band);color:var(--bandink)}
+header p{color:#cfe3d8;font-size:18px}
+header .lede{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:clamp(20px,4vw,48px);align-items:center}
+@media(max-width:860px){header .lede{grid-template-columns:minmax(0,1fr)}}
+header svg{color:#eef4f0}
+.verdict{list-style:none;padding:0;margin:18px 0 0;display:grid;gap:10px}
+.verdict li{padding-left:18px;position:relative;color:#eef4f0}
+.verdict li::before{content:"";position:absolute;left:0;top:.6em;width:8px;height:8px;border-radius:50%;background:#ffc53d}
+nav.scroll{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);display:flex;gap:4px;padding:8px max(5vw,16px);overflow-x:auto;white-space:nowrap}
+nav.scroll a{flex:none;text-decoration:none;color:var(--ink);padding:8px 12px;border-radius:6px;font-size:14px;font-weight:500}
+nav.scroll a:hover,nav.scroll a:focus-visible{background:var(--panel)}
+section.band:nth-of-type(even){background:var(--panel)}
+section.band:nth-of-type(even) pre{background:var(--bg)}
+section.band:nth-of-type(even) code{background:var(--bg)}
+figure{margin:20px 0}
+figcaption{color:var(--soft);font-size:14px;margin-top:8px;max-width:80ch}
+figure svg{width:100%;height:auto;display:block}
+.fig{overflow-x:auto}
+.fig svg{min-width:760px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:24px;align-items:start}
+.grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:20px;align-items:stretch}
+.card{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:18px 20px}
+section.band:nth-of-type(odd) .card{background:var(--panel)}
+.card h3{margin-top:0}
+.pick{border:2px solid var(--green)}
+.tag{display:inline-block;font-size:13px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--amberbg);color:var(--amber);margin-bottom:8px}
+.tag.g{background:color-mix(in srgb,var(--green) 16%,transparent);color:var(--green)}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;vertical-align:top;padding:9px 10px;border-bottom:1px solid var(--line)}
+th{font-family:"Instrument Sans",sans-serif;font-size:14px;color:var(--soft);font-weight:600}
+.tbl{overflow-x:auto}
+.new{color:var(--amber);font-weight:600}
+.bad{color:var(--red)}
+.ok{color:var(--green)}
+.key{background:var(--amberbg);border-radius:10px;padding:16px 20px;margin:18px 0}
+.key strong{color:var(--amber)}
+.copyrow{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:14px 0 6px;flex-wrap:wrap}
+.copyrow span{font-weight:600;font-size:14px}
+button.copy{font:500 13px Inter,sans-serif;min-height:36px;padding:6px 12px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button.copy:focus-visible,nav.scroll a:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+ol.steps{padding-left:22px}ol.steps li{margin:6px 0}
+.dec{counter-reset:d;list-style:none;padding:0;display:grid;gap:12px}
+.dec li{counter-increment:d;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:14px 16px 14px 54px;position:relative;max-width:none}
+.dec li::before{content:counter(d);position:absolute;left:16px;top:13px;width:26px;height:26px;border-radius:50%;background:var(--green);color:#fff;font-weight:600;display:grid;place-items:center;font-size:14px}
+svg text{font-family:Inter,sans-serif}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--soft)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band">
+<div class="wrap lede">
+<div>
+<h1>Native bridge architecture</h1>
+<p>Rewriting the bridge as one native binary (issue #19): how it runs, what it exposes, how it survives restarts, how Alfred and AI agents will use it, and where today's API needs to change.</p>
+<ul class="verdict">
+<li>Firefox keeps starting the host, and there is no separate daemon. The rewrite adds automatic reconnect, version negotiation and a concurrent socket server.</li>
+<li>One binary, <code style="background:#ffffff1f;color:inherit">context-tree</code>, with three modes: <em>host</em> (started by Firefox), <em>CLI</em> (for you and Alfred), and <em>mcp</em> (a stdio server that agent tools start).</li>
+<li>Every approval decision stays in the extension. The binary only relays and validates requests.</li>
+<li>Protocol v3 adds one named credential per client and a single <code style="background:#ffffff1f;color:inherit">action.submit</code> call. When an action is auto-approved it runs right away and returns the receipt in the same reply.</li>
+</ul>
+</div>
+<figure style="margin:0">
+<svg viewBox="0 0 620 430" role="img" aria-label="Component diagram: the Context Tree extension in Firefox spawns the context-tree host over native messaging; the host listens on an owner-only socket; the CLI, Alfred and the MCP server, all modes of the same binary, connect to that socket; agent harnesses spawn the MCP server over stdio.">
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+<g fill="none" stroke="currentColor" stroke-width="1.5">
+<rect x="10" y="10" width="250" height="150" rx="12" stroke-opacity=".5"/>
+<rect x="30" y="48" width="210" height="96" rx="8" fill="#35a87d" fill-opacity=".25"/>
+<rect x="290" y="190" width="320" height="230" rx="12" stroke="#ffc53d" stroke-dasharray="6 5"/>
+<rect x="310" y="210" width="280" height="56" rx="8" fill="#ffffff" fill-opacity=".06"/>
+<rect x="310" y="290" width="130" height="52" rx="8" fill="#ffffff" fill-opacity=".06"/>
+<rect x="460" y="290" width="106" height="52" rx="8" fill="#ffffff" fill-opacity=".06"/>
+<rect x="310" y="356" width="280" height="50" rx="8" fill="#ffffff" fill-opacity=".06"/>
+<rect x="30" y="300" width="200" height="48" rx="8"/>
+<rect x="30" y="364" width="200" height="48" rx="8"/>
+<path d="M135 144 V238 H306" marker-end="url(#ah)"/>
+<path d="M375 286 V270" marker-end="url(#ah)"/>
+<path d="M513 286 V270" marker-end="url(#ah)"/>
+<path d="M578 352 V270" marker-end="url(#ah)"/>
+<path d="M230 324 H306" marker-end="url(#ah)"/>
+<path d="M230 388 H306" marker-end="url(#ah)"/>
+</g>
+<g fill="currentColor" font-size="13">
+<text x="24" y="34" font-weight="600" font-size="14">Firefox</text>
+<text x="46" y="74" font-weight="600">Context Tree extension</text>
+<text x="46" y="96" opacity=".85">grants · approvals · snapshots</text>
+<text x="46" y="116" opacity=".85">executes every change</text>
+<text x="46" y="134" opacity=".85">auto-reconnects the host</text>
+<text x="146" y="196" font-size="12">native messaging</text>
+<text x="146" y="212" font-size="12" opacity=".8">stdio · length + JSON</text>
+<text x="300" y="183" font-size="12" fill="#ffc53d" font-weight="600">one binary: context-tree</text>
+<text x="326" y="234" font-weight="600">host mode</text>
+<text x="326" y="254" font-size="12" opacity=".85">relay · owner-only api.sock</text>
+<text x="324" y="313" font-weight="600">CLI</text>
+<text x="324" y="332" font-size="12" opacity=".85">you, scripts</text>
+<text x="474" y="313" font-weight="600">Alfred</text>
+<text x="474" y="332" font-size="12" opacity=".85">calls the CLI</text>
+<text x="326" y="378" font-weight="600">mcp mode (stdio)</text>
+<text x="326" y="396" font-size="12" opacity=".85">a short socket call per tool</text>
+<text x="44" y="329" font-weight="600">Terminal / Alfred</text>
+<text x="44" y="393" font-weight="600">Claude Code, agents</text>
+<text x="234" y="380" font-size="11" opacity=".8">spawn</text>
+</g>
+</svg>
+</figure>
+</div>
+</header>
+
+<nav class="scroll" aria-label="Sections">
+<a href="#today">How it runs today</a>
+<a href="#target">Target architecture</a>
+<a href="#restarts">Restarts</a>
+<a href="#flows">Interactions</a>
+<a href="#mcp">MCP</a>
+<a href="#options">Implementation options</a>
+<a href="#spike">Spike results</a> <a href="#spike-rust">Go vs Rust</a>
+<a href="#api">API review</a>
+<a href="#schema">Modelling the API</a>
+<a href="#security">Security</a>
+<a href="#decisions">Decisions</a>
+</nav>
+
+<main>
+<section class="band" id="today"><div class="wrap">
+<h2>Today, Firefox owns the host, and the host is a one-connection-at-a-time relay</h2>
+<p><code>bridge.py install</code> copies the script to <code>~/.context-tree/</code>, writes a <code>launch</code> shell script (<code>exec &lt;python&gt; bridge.py host</code>) and registers a macOS-only native messaging manifest that points at it. The extension has a persistent background page. It calls <code>connectNative</code> once at startup (<code>background.js:1201</code>), and again only when you click <strong>Connect local clients</strong>. The host lives as long as that port. CLI commands and Alfred are short-lived clients of the socket. Alfred imports <code>bridge.py</code> as a Python module.</p>
+<div class="fig"><figure id="seq-today"></figure></div>
+<div class="grid2">
+<div>
+<h3>What is exposed</h3>
+<ul>
+<li><strong>Socket</strong> <code>~/.context-tree/api.sock</code>. Its directory is 0700 and checked with <code>lstat</code>, the socket is 0600, and an <code>flock</code> on <code>api.lock</code> keeps a second host out.</li>
+<li><strong>Wire format:</strong> one JSON line per connection and one JSON line back, with a 30-second budget.</li>
+<li><strong>Methods:</strong> <code>review.pair</code>, <code>review.tabs</code>, <code>review.focus</code>, <code>action.prepare</code>, <code>action.status</code>, <code>action.execute</code>, all at <code>v: 2</code>. The host checks the exact set of fields again (<code>bridge.py:147-194</code>). The internal v1 API cannot be reached from the socket.</li>
+</ul>
+</div>
+<div>
+<h3>Concurrency</h3>
+<ul>
+<li><code>UnixStreamServer</code> is not threaded, so a slow client blocks everyone else (security review item D1).</li>
+<li>Replies go through one shared queue. The handler discards any message whose ticket is not its own. That is safe only because requests never overlap, and a concurrent rewrite needs a ticket-to-waiter map.</li>
+<li>In the extension, socket requests share the <code>serialize</code> queue with the sidebar. A long <code>action.execute</code> stalls the UI, and Alfred reads wait behind it.</li>
+</ul>
+</div>
+</div>
+</div></section>
+
+<section class="band" id="target"><div class="wrap">
+<h2>Target: same shape, one binary, three modes</h2>
+<p>The reviewers looked at a separate long-lived daemon (launchd or systemd) and recommended against it. Native messaging always spawns a process, so a daemon would still need a stdio shim, plus service files on three operating systems. It would buy nothing: every bit of state and authority (grants, approvals, the tab tree) lives in the extension, and when Firefox is closed a daemon could only say "Firefox is closed", which a missing socket already tells you.</p>
+<div class="tbl"><table class="stack">
+<thead><tr><th>Mode</th><th>Started by</th><th>Lifetime</th><th>Talks to</th></tr></thead>
+<tbody>
+<tr><td><code>context-tree</code> (host)</td><td>Firefox through the manifest. It recognises host mode from the arguments Firefox passes (manifest path and extension ID), so the <code>launch</code> script goes away.</td><td>As long as the native port</td><td>Extension over stdio, and clients over the socket</td></tr>
+<tr><td><code>context-tree &lt;command&gt;</code></td><td>You, scripts, Alfred</td><td>One call</td><td>Socket</td></tr>
+<tr><td><code>context-tree mcp</code></td><td>The agent harness, through its MCP config</td><td>The agent session</td><td>Harness over stdio, plus a short socket call per tool call</td></tr>
+<tr><td><code>context-tree install | doctor</code></td><td>You, after <code>brew install</code> (a brew formula must not write under <code>~/Library</code>)</td><td>One call</td><td>Filesystem and registry</td></tr>
+</tbody></table></div>
+<h3>Changes inside the host</h3>
+<div class="grid3">
+<div class="card"><span class="tag">Concurrency</span><p>One task per connection, one writer for stdout, replies routed by ticket, and a total deadline for each connection. Long waits (approval, big batches) become explicit waits with their own limits, not a misleading "Firefox did not respond".</p></div>
+<div class="card"><span class="tag">Wire</span><p>v3 keeps the connection open and accepts many newline-delimited requests on it, each with an <code>id</code> the client picks. The host still caps frames at 1 MB, rejects NaN and duplicate keys, and checks peer credentials (<code>LOCAL_PEERCRED</code> / <code>SO_PEERCRED</code>).</p></div>
+<div class="card"><span class="tag">Thinner validation</span><p>The host checks framing, size, an integer <code>v</code> and the method name. The extension stays the authority on schemas. New methods can then ship through AMO alone, without waiting for a <code>brew upgrade</code>.</p></div>
+</div>
+<h3>Version negotiation</h3>
+<p>The extension (AMO, updates itself) and the binary (brew, updated by hand) now ship separately. Today a mismatch looks like a 6-second "host did not start", because the extension ignores a <code>hello</code> with a different protocol number. The <code>hostOutdated</code> branch can never be reached. The fix is a handshake that always gets an answer:</p>
+<div class="copyrow"><span>Handshake</span><button class="copy" type="button" data-copy="hs">Copy</button></div>
+<pre id="hs"><code>host → ext   {"type":"hello","protocols":[2,3],"hostVersion":"1.0.0"}
+ext  → host  {"type":"ready","protocol":3,"extensionVersion":"0.9.0"}
+         or  {"type":"incompatible","update":"host","min":3}
+               → Settings shows "Run brew upgrade context-tree"
+
+client → host  {"v":3,"id":"1","method":"host.info"}      (answered without a round trip to Firefox)
+host → client  {"id":"1","ok":true,"result":{"hostVersion":"1.0.0","extensionVersion":"0.9.0",
+                "protocol":3,"capabilities":["action.submit","tab.search","client.pair"]}}</code></pre>
+<p>The policy: additive changes become capabilities, not protocol bumps, and the binary supports protocol N and N−1.</p>
+</div></section>
+
+<section class="band" id="restarts"><div class="wrap">
+<h2>Restarts: today the bridge stays down until you click Connect</h2>
+<p>The extension listens for <code>onDisconnect</code> but never reconnects. Any host exit other than a Firefox restart leaves clients getting exit code 3 until you click <strong>Connect local clients</strong>.</p>
+<div class="tbl"><table class="stack">
+<thead><tr><th>Event</th><th>Today</th><th>Target</th></tr></thead>
+<tbody>
+<tr><td>Firefox quits or restarts</td><td>The host sees end of input on stdin, removes the socket and exits. The next Firefox start reconnects.</td><td class="ok">Same. Clients briefly retry on <code>ENOENT</code> / <code>ECONNREFUSED</code> before printing the hint.</td></tr>
+<tr><td>Extension reload or update</td><td>The new page connects at once. If the old host still holds the lock, the new one fails with "another host is running", and nothing retries.</td><td class="new">The host waits up to about 2 s for the lock, and the extension reconnects with backoff.</td></tr>
+<tr><td>Host crash or kill</td><td class="bad">Down until you click Connect. A stale socket file is left behind.</td><td class="new">The extension reconnects with capped backoff. It stops on "not installed" or "incompatible", which it shows in Settings.</td></tr>
+<tr><td><code>brew upgrade</code></td><td>Not applicable</td><td class="new">The old host keeps running. A newer client notices through <code>host.info</code> and asks the host to exit, and the reconnect starts the new binary.</td></tr>
+<tr><td>Version mismatch</td><td class="bad">Silent 6-second timeout</td><td class="new">An explicit <code>incompatible</code> message that says which side to update</td></tr>
+<tr><td>Firefox restarts mid-batch</td><td><code>recoverActions</code> marks the batch <code>interrupted</code>. The client reads the receipt with <code>action-status</code>.</td><td class="ok">Same, but the receipt is found through the idempotency key or the action ID, with no token file needed.</td></tr>
+<tr><td>Batch longer than 30 s</td><td class="bad">The client is told Firefox did not respond while the batch keeps running.</td><td class="new">The reply is <code>state: "running"</code> plus a handle for <code>action.wait</code>.</td></tr>
+<tr><td>Second profile or Nightly</td><td>It loses the lock, so it is effectively one profile.</td><td>Unchanged in v1. A socket per profile is a later choice; see Decisions.</td></tr>
+</tbody></table></div>
+</div></section>
+
+<section class="band" id="flows"><div class="wrap">
+<h2>Interactions under v3</h2>
+<h3>Agent, auto-approved: one call, and the reply says it ran</h3>
+<div class="fig"><figure id="seq-auto"></figure></div>
+<h3>Agent, needs your approval: blocks up to a limit, and execution happens in Firefox</h3>
+<div class="fig"><figure id="seq-manual"></figure></div>
+<div class="grid2">
+<div>
+<h3>Alfred: search on every keystroke</h3>
+<p>Today each keystroke starts <code>uv</code> and Python, imports the bridge module and pulls the full tree of every approved context (up to 900 kB). Under v3 Alfred runs a native binary that starts in a few milliseconds:</p>
+<pre><code>$ context-tree search "pull request" --json --limit 20
+→ {"v":3,"method":"tab.search","params":{"query":"pull request","limit":20}}
+← [{"contextId":"c9…","context":"PR reviews","tabId":"t1",
+    "title":"Fix login","url":"https://github.com/acme/app/pull/12",
+    "trail":["Sprint 14"]}]
+
+$ context-tree focus c9… t1          # Return in Alfred
+→ {"method":"tab.focus","params":{"context":"c9…","tabId":"t1"}}</code></pre>
+</div>
+<div>
+<h3>Firefox closed</h3>
+<pre><code>$ context-tree contexts
+error: Firefox is not running with Context Tree (no socket at
+~/.context-tree/api.sock). Start Firefox; the bridge connects
+automatically.                                            exit 3</code></pre>
+<p>The MCP server still starts and lists its tools. Tool calls return <code>isError</code> with the same hint, and the server never keeps Firefox or the host alive.</p>
+</div>
+</div>
+</div></section>
+
+<section class="band" id="mcp"><div class="wrap">
+<h2>MCP: a stdio subcommand of the same binary, with no HTTP</h2>
+<div class="grid2">
+<div>
+<p>The harness (Claude Code, Cursor, any MCP client) starts <code>context-tree mcp</code> from its config. With several agents there are several processes, each an ordinary socket client with its own paired credential. The concurrent host handles them all.</p>
+<p><strong>Not streamable HTTP on localhost.</strong> It would make the bridge reachable from browsers (DNS rebinding, origin checks, bearer tokens, picking a port), and would tie an HTTP server's lifetime to a child process of Firefox. Revisit only if a remote agent needs it.</p>
+<p><strong>Approval stays in Firefox.</strong> MCP elicitation must not count as approval: the harness UI is not a trusted surface, and it can be set to accept automatically. While a call blocks, the server sends <code>notifications/progress</code> with the verification code.</p>
+<div class="copyrow"><span>Claude Code config</span><button class="copy" type="button" data-copy="mcpcfg">Copy</button></div>
+<pre id="mcpcfg"><code>{"mcpServers":{"context-tree":{
+  "command":"/opt/homebrew/bin/context-tree",
+  "args":["mcp","--client","claude-code"]}}}</code></pre>
+</div>
+<div class="tbl"><table>
+<thead><tr><th>Tool</th><th>Kind</th><th>Input</th></tr></thead>
+<tbody>
+<tr><td><code>get_status</code></td><td>read</td><td>none: connection, scopes, current approval mode</td></tr>
+<tr><td><code>list_contexts</code></td><td>read</td><td>none</td></tr>
+<tr><td><code>get_context</code></td><td>read</td><td><code>context</code>, <code>include_notes?</code></td></tr>
+<tr><td><code>search_tabs</code></td><td>read</td><td><code>query</code>, <code>limit?</code></td></tr>
+<tr><td><code>preview_changes</code></td><td>read</td><td><code>operations[]</code> (dry run, exact diff)</td></tr>
+<tr><td><code>apply_changes</code></td><td>write, destructive</td><td><code>operations[]</code>, <code>reason</code>, <code>wait_seconds?</code></td></tr>
+<tr><td><code>wait_for_action</code></td><td>read</td><td><code>action_id</code>, <code>wait_seconds?</code></td></tr>
+<tr><td><code>get_action</code></td><td>read</td><td><code>action_id?</code> (defaults to the latest)</td></tr>
+<tr><td><code>cancel_action</code></td><td>write</td><td><code>action_id</code> (the client's own requests only)</td></tr>
+<tr><td><code>focus_tab</code></td><td>write</td><td><code>context</code>, <code>tab_id</code></td></tr>
+</tbody></table>
+<p style="font-size:14px;color:var(--soft)">Each tool sets <code>readOnlyHint</code> and <code>destructiveHint</code>. The <code>operations</code> schema is a <code>oneOf</code> per operation type, generated from the extension's <code>system.describe</code>. Titles, URLs and notes come back in an <code>untrusted</code> field with a length cap.</p>
+</div>
+</div>
+</div>
+<div class="grid2">
+<div><div class="copyrow"><span>Transcript: auto-approved</span></div>
+<pre><code>→ apply_changes {operations:[{type:"close",context:"PR reviews",
+                 tabIds:["t1","t2"]}], reason:"Close merged PRs"}
+← {state:"succeeded", executed:true,
+   approval:{mode:"window", auto:true}, completed:1, total:1}
+  "Done. Closed 2 tabs in “PR reviews” (auto-approved by the
+   5-minute window). No further call needed."</code></pre></div>
+<div><div class="copyrow"><span>Transcript: you approve</span></div>
+<pre><code>→ apply_changes {…, wait_seconds:60}
+  progress: Waiting for approval in Firefox, code 4f2a-91c0
+← {state:"pending", executed:false, action_id:"a1…", code:"4f2a-91c0"}
+  "Not applied yet. Ask the user to approve code 4f2a-91c0,
+   then call wait_for_action. Do not resubmit."
+→ wait_for_action {action_id:"a1…", wait_seconds:120}
+← {state:"succeeded", executed:true, approval:{mode:"manual"}}</code></pre></div>
+</div>
+</div></section>
+
+<section class="band" id="options"><div class="wrap">
+<h2>Implementation options</h2>
+<p>Both languages can build this. The program is a small stdio and socket relay plus a CLI and a stdio MCP server, so performance does not separate them. Release tooling, SDK stability and the later Windows port do.</p>
+<div class="grid2">
+<div class="card pick">
+<span class="tag g">Recommended</span>
+<h3>A. Go + GoReleaser</h3>
+<ul>
+<li><strong>MCP:</strong> official Go SDK, rated Tier 1 by the MCP project. Still on v1.x, and behaviour changes sit behind <code>MCPGODEBUG</code> flags. Supports stdio and streamable HTTP.</li>
+<li><strong>Builds:</strong> with <code>CGO_ENABLED=0</code>, one Ubuntu job builds macOS, Linux and Windows for amd64 and arm64. GoReleaser can sign and notarise macOS binaries from Linux using quill.</li>
+<li><strong>Distribution:</strong> a <code>pimlock/homebrew-tap</code> cask that GoReleaser pushes, plus <code>install.sh</code> and <code>install.ps1</code> and checksums on the same GitHub Release as the <code>.xpi</code>.</li>
+<li><strong>Operating system primitives:</strong> <code>x/sys/unix</code> covers flock, <code>O_NOFOLLOW</code> and peer credentials. The standard library supports AF_UNIX on Windows 10 and later, and go-winio covers named pipes.</li>
+<li><strong>Costs:</strong> a binary of about 8 to 12 MB that starts in a few milliseconds (estimates, to measure in a spike). The type system is weaker.</li>
+</ul>
+</div>
+<div class="card">
+<span class="tag">Defensible second</span>
+<h3>B. Rust + dist (cargo-dist)</h3>
+<ul>
+<li><strong>MCP:</strong> <code>rmcp</code>, also Tier 1 and on the current spec. It went through three major versions (1 to 3), each with a migration guide, and needs tokio.</li>
+<li><strong>Builds:</strong> a runner per operating system, which dist sets up. dist generates a Homebrew formula (no cask), shell and PowerShell installers, and Windows signing through Azure.</li>
+<li><strong>Operating system primitives:</strong> <code>rustix</code> or <code>nix</code>, and tokio's <code>peer_cred()</code>. Unix sockets on Windows are still nightly-only in std, so Windows uses tokio named pipes.</li>
+<li><strong>Gains:</strong> a binary of about 2 to 5 MB that starts in 1 to 2 ms, and stronger types.</li>
+<li><strong>Costs:</strong> more async and lifetime fix loops for coding agents, and more SDK migrations.</li>
+</ul>
+</div>
+</div>
+<div class="tbl" style="margin-top:20px"><table class="stack">
+<thead><tr><th>Criterion</th><th>Go</th><th>Rust</th></tr></thead>
+<tbody>
+<tr><td>MCP SDK</td><td class="ok">Tier 1, a stable v1 API</td><td>Tier 1, API changed across three majors</td></tr>
+<tr><td>Release pipeline</td><td class="ok">One Linux job, signing and notarising from Linux</td><td>Runner matrix, generated by dist</td></tr>
+<tr><td>Homebrew</td><td>Cask (GoReleaser has deprecated formulae for prebuilt binaries)</td><td>Formula for macOS and Linux</td></tr>
+<tr><td>Windows IPC later</td><td class="ok">AF_UNIX in std, plus go-winio</td><td>tokio named pipes; Unix sockets in std are nightly-only</td></tr>
+<tr><td>Size and startup (estimates)</td><td>8 to 12 MB, about 3 to 5 ms</td><td class="ok">2 to 5 MB, about 1 to 2 ms</td></tr>
+<tr><td>Maintaining with coding agents</td><td class="ok">Small language, fast builds</td><td>Slower compile and fix loop</td></tr>
+</tbody></table></div>
+<p style="font-size:15px;color:var(--soft)">Also considered and rejected. <strong>Bun or Deno compiled to one binary:</strong> the only code you could share with the extension is validation, the binaries are 60 to 100 MB, and flock and peer credentials need FFI. <strong>Frozen Python (PyInstaller):</strong> the cheapest step, but the one-file build unpacks itself at startup (over 100 ms), which hurts Alfred, and its bundled libraries complicate notarisation. <strong>Zig:</strong> no official MCP SDK, and the language is not yet 1.0.</p>
+
+<h3>Release pipeline for option A</h3>
+<ol class="steps">
+<li>A <code>bridge</code> job in <code>release.yml</code> on the same <code>v*</code> tag runs <code>goreleaser release</code>. It attaches the archives, <code>checksums.txt</code> and GitHub attestations next to the <code>.xpi</code>.</li>
+<li>macOS: a Developer ID ($99 a year), with signing and notarisation through quill. Curl and formula installs are not quarantined, but casks and browser downloads are, and Homebrew is moving to require casks that pass Gatekeeper.</li>
+<li><code>brew install pimlock/tap/context-tree</code>, then <code>context-tree install</code> (named in the cask caveats and in the extension's Connect hint). That command writes the manifest for each operating system: <code>~/Library/Application Support/Mozilla/NativeMessagingHosts</code>, <code>~/.mozilla/native-messaging-hosts</code>, or an HKCU registry key. The manifest points at the stable <code>$(brew --prefix)/bin/context-tree</code> link, never at the versioned Caskroom path.</li>
+<li><code>install.sh</code>: detects the operating system and CPU, downloads from the tagged release, checks the SHA-256, installs to <code>~/.local/bin</code> without sudo, and finishes by running or printing <code>context-tree install</code>. <code>install.ps1</code> does the same into <code>%LOCALAPPDATA%\Programs\context-tree</code>.</li>
+<li>Alfred calls <code>context-tree … --json</code> through PATH. Do not bundle the binary in the <code>.alfredworkflow</code>, because a browser download would quarantine it.</li>
+</ol>
+<div class="card pick" id="spike" style="margin:20px 0">
+<span class="tag g">Spike result, 13 Dec 2026</span>
+<h3>The Go bridge matches bridge.py, is 8 times faster for Alfred, and ships to Homebrew on both macOS and Linux</h3>
+<p>A Go port of about 1,200 lines (<code>native/</code>) covers the v2 host and CLI, a concurrent relay, peer-uid checks, host-mode detection from Firefox's launch arguments, and a minimal <code>mcp</code> mode. A new black-box test, <code>tests/test_bridge_contract.py</code>, runs the same 15 tests against any build.</p>
+<div class="tbl"><table class="stack">
+<thead><tr><th>Check</th><th>Result</th></tr></thead>
+<tbody>
+<tr><td>Contract tests</td><td><code>bridge.py</code>: 13 pass, with 2 skipped because they test new behaviour. Go binary: <span class="ok">15 of 15</span>, including concurrent clients answered out of order and starting from Firefox's arguments with no launch script.</td></tr>
+<tr><td><code>review</code> round trip, about 1,000 tabs</td><td><span class="ok">Go 7.6 ms ± 0.6</span>, <code>python3 bridge.py</code> 60.0 ms, <code>uv run</code> 56.6 ms (hyperfine, 30 runs, M-series Mac, fake Firefox written in Python)</td></tr>
+<tr><td>Binary size (stripped, darwin arm64)</td><td>3.2 MB without MCP, 7.8 MB with go-sdk v1.9.1. The Linux builds are 7.6 to 8.2 MB.</td></tr>
+<tr><td>MCP</td><td><code>initialize</code>, <code>tools/list</code> and a <code>list_tabs</code> call through the real host all work. The server is about 50 lines.</td></tr>
+<tr><td>GoReleaser OSS snapshot (Docker)</td><td>4 archives, checksums and a cask with <code>on_macos</code> and <code>on_linux</code> blocks, in 23 s</td></tr>
+<tr><td>Cask on Linuxbrew</td><td><span class="ok">Installs</span> on Homebrew 7.0.21 (aarch64) and links <code>bin/context-tree</code>. <code>context-tree install</code> registered the stable <code>bin</code> link, not the Caskroom path.</td></tr>
+<tr><td>Notarisation</td><td>Not tried, because there is no Developer ID yet. GoReleaser documents the cross-platform (quill) section without a Pro label. Only the native dmg/pkg flow is Pro.</td></tr>
+<tr><td>Windows</td><td class="bad">Does not compile yet (<code>syscall.Stat_t</code>, <code>O_NOFOLLOW</code>, <code>flock</code>), as expected. It needs files for each operating system.</td></tr>
+</tbody></table></div>
+</div>
+<div class="card" id="spike-rust" style="margin:20px 0">
+<span class="tag">Rust spike, 13 Dec 2026</span>
+<h3>A Rust port passes the same 15 tests, with binaries 5 to 18 times smaller than Go's, but slower builds and more dependencies</h3>
+<p>A Rust port of about 1,340 lines (<code>native-rs/</code>) has the same scope as the Go one. It uses std threads and channels instead of async; tokio comes in only through the official MCP SDK (<code>rmcp</code> 3.13), behind a cargo feature. Releases use GoReleaser's Rust builder with zig and cargo-zigbuild, producing the same archives and cask as Go. The table puts both spikes side by side; the latency rows come from a single hyperfine run.</p>
+<div class="tbl"><table class="stack">
+<thead><tr><th>Measure</th><th>Go (<code>native/</code>)</th><th>Rust (<code>native-rs/</code>)</th></tr></thead>
+<tbody>
+<tr><td>Contract tests</td><td><span class="ok">15 of 15</span></td><td><span class="ok">15 of 15</span> on macOS; a static Linux musl build passes 14, with the macOS-only install test skipped</td></tr>
+<tr><td><code>review</code> round trip, about 1,000 tabs, same run</td><td>8.2 ms ± 0.4</td><td><span class="ok">6.0 ms ± 0.3</span> (<code>python3 bridge.py</code>: 60.7 ms)</td></tr>
+<tr><td>Binary size with MCP (darwin arm64, stripped)</td><td>7.9 MB</td><td><span class="ok">1.4 MB</span> with rmcp; 0.45 MB with an 80-line hand-written MCP server</td></tr>
+<tr><td>Binary size without MCP</td><td>3.2 MB</td><td><span class="ok">0.44 MB</span></td></tr>
+<tr><td>Release tarballs</td><td>3.0 to 3.5 MB</td><td>0.68 to 0.78 MB</td></tr>
+<tr><td>Dependencies</td><td><span class="ok">2 direct, 7 indirect</span></td><td>7 direct; 66 crates in the build with MCP, 23 without. <code>cargo audit</code>: no advisories</td></tr>
+<tr><td>Clean release build</td><td><span class="ok">5.0 s</span></td><td>28.2 s with MCP (fat LTO), 5.4 s without</td></tr>
+<tr><td>Release rebuild after editing one file</td><td><span class="ok">0.64 s</span></td><td>15.6 s with MCP; 0.42 s for a debug build</td></tr>
+<tr><td>Release snapshot (Docker)</td><td><span class="ok">23 s</span>, using only the Go toolchain</td><td>2 min 21 s, needing rustup, zig and cargo-zigbuild. The darwin binaries are cross-linked on Linux with no macOS SDK and still pass the tests</td></tr>
+<tr><td>Cask on Linuxbrew</td><td><span class="ok">Installs</span>, stable <code>bin</code> link</td><td><span class="ok">Installs</span>, stable <code>bin</code> link, <code>doctor</code> ok</td></tr>
+<tr><td><code>unsafe</code> or low-level code</td><td><code>x/sys/unix</code> for peer credentials</td><td>About 5 small <code>unsafe</code> libc calls</td></tr>
+<tr><td>Windows</td><td colspan="2" class="bad">Neither port builds. Unix sockets, flock, peer credentials and file modes are used throughout, so Windows needs its own design (named pipes with an ACL, registry registration), not just a port.</td></tr>
+</tbody></table></div>
+<p style="font-size:15px;color:var(--soft)">cargo-dist was looked at but not run. It generates a Homebrew formula rather than a cask, which would change the tap layout, and it still needs zig for local cross-builds. The two ports also differ in small ways that the contract doesn't check: Rust keeps JSON key order (as <code>bridge.py</code> does) where Go sorts keys, and Rust rejects trailing data after the JSON object where Go ignores it.</p>
+</div>
+<div class="key"><strong>Go or Rust:</strong> both pass the same tests and are an order of magnitude faster than Python, so neither choice is risky. Go is easier to work on: builds take about a second, cross-compiling needs nothing extra, and it has 9 dependencies. Rust ships binaries 5 to 18 times smaller with a smaller attack surface at run time, and is slightly faster, which no user will notice at 6 against 8 ms. The size gap matters most for <code>install.sh</code> downloads and for the without-MCP build. If small binaries and few dependencies matter more than how fast the edit-build loop is, choose Rust with a hand-written MCP server (0.45 MB, 23 crates). Otherwise, Go.</div>
+<div class="key"><strong>Still open after the spikes:</strong> a real signed and notarised build (this needs the Apple Developer ID and the five <code>MACOS_*</code> secrets), installing the cask on a Mac, a CI job that runs <code>scripts/test.sh go</code> or <code>rust</code>, testing the peer-uid rejection path, moving Alfred to call the binary, and Windows support. The white-box tests (<code>tests/test_native_host.py</code>, <code>tests/test_review_bridge.py</code>) stay with <code>bridge.py</code> until it is deleted. The contract suite is the gate for deleting it.</div>
+
+<h3>Order of work</h3>
+<ol class="steps">
+<li><strong>Handshake change in the extension</strong> (<code>protocols: [2,3]</code>, an <code>incompatible</code> reply, auto-reconnect). It ships through AMO first, so any later binary can connect.</li>
+<li><strong>Go binary with v2 parity:</strong> the host, the CLI commands, <code>install</code> and <code>doctor</code> for macOS and Linux, peer credentials, and a concurrent server. The Python tests run against it. Docs, hints and Alfred drop <code>uv</code>. This closes issue #19.</li>
+<li><strong>v3 in the extension:</strong> <code>client.pair</code>, <code>action.submit</code> with execute-on-approve, typed errors, and the new read methods. The binary needs only small changes, because its validation is thin.</li>
+<li><strong><code>context-tree mcp</code></strong> on top of v3. The agent skill and docs move from CLI prose to MCP.</li>
+<li><strong>Windows:</strong> a named pipe, the registry manifest and <code>install.ps1</code>.</li>
+</ol>
+</div></section>
+
+<section class="band" id="api"><div class="wrap">
+<h2>API review: the v2 flow works, but auto-approval still takes two calls and clients have no identity</h2>
+<p>The prepare, approve and execute model is sound for manual approval. The trouble is what it costs when approval is automatic. <code>prepareAction</code> already marks the record <code>approved</code> with <code>autoApproved: true</code> (<code>action-access.js:202-231</code>), yet it returns only an ID, and nothing changes until a second <code>action.execute</code> call. The CLI even prints "Execute this request before it expires".</p>
+<h3>Gaps, most important first</h3>
+<div class="tbl"><table class="stack">
+<thead><tr><th>Gap</th><th>Effect</th><th>v3 answer</th></tr></thead>
+<tbody>
+<tr><td>Auto-approval needs a second call</td><td>Agents must know about, and remember, an execute step that does nothing useful</td><td><code>action.submit</code> executes at once and returns the receipt with <code>executed: true</code></td></tr>
+<tr><td>No way to wait for a human</td><td>The agent is told to wait until the user says so in chat, then polls</td><td><code>wait: "approval"</code> blocks up to <code>waitMs</code>. <code>action.wait</code> long-polls, and progress events stream on the same connection</td></tr>
+<tr><td>Execution happens only when the client calls</td><td>If the client times out or goes away, the approved batch never runs</td><td>The extension executes when you click Approve. <code>approved</code> becomes a passing state</td></tr>
+<tr><td>Writes are anonymous, and one read token is shared by everyone</td><td>No client name on the approval card. A second <code>pair-review</code> overwrites Alfred's token. A client can write to contexts it cannot read</td><td><code>client.pair</code> gives each client a named, revocable credential with read and write scopes. Write scope is never wider than read scope</td></tr>
+<tr><td>One pending request across all clients</td><td>A crashed client blocks every other client for 10 minutes, and the socket has no cancel</td><td>One pending request per client, shown as a queue, plus <code>action.cancel</code></td></tr>
+<tr><td>Errors are English strings only</td><td>Alfred matches on the text <code>"not approved"</code></td><td><code>{code, message, retryable, details}</code> with a fixed set of codes</td></tr>
+<tr><td>Snapshot check covers the whole context</td><td>Folding an unrelated tab rejects the batch, and the error carries no diff</td><td>Check only the tabs the operations touch, accept an optional <code>ifRevision</code>, and report which contexts changed and their new revisions</td></tr>
+<tr><td>Only one read method</td><td><code>review.tabs</code> returns everything, capped at 900 kB</td><td><code>context.list</code>, <code>context.get</code>, <code>tab.search</code>, <code>system.describe</code></td></tr>
+<tr><td>Only four operations</td><td>Agents cannot open tabs or create contexts</td><td><code>open</code>, <code>createContext</code>, <code>rename</code>, <code>park</code>, <code>pin</code>, <code>fold</code>, <code>place</code>, with <code>$ref</code> to earlier steps in the same batch</td></tr>
+<tr><td>Token files pile up</td><td><code>action-&lt;id&gt;.token</code> files are never deleted</td><td>Gone: one file per client</td></tr>
+</tbody></table></div>
+
+<h3>The request lifecycle</h3>
+<div class="fig"><figure>
+<svg viewBox="0 0 900 250" role="img" aria-label="v3 action state machine: submit leads to pending, or straight to running when auto-approved; pending goes to running when the user approves in Firefox; running ends in succeeded, failed or interrupted; pending can end as rejected, expired or cancelled.">
+<defs><marker id="sa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+<g fill="none" stroke="currentColor" stroke-width="1.5">
+<circle cx="40" cy="110" r="10" fill="currentColor"/>
+<rect x="120" y="86" width="130" height="48" rx="24"/>
+<rect x="400" y="86" width="130" height="48" rx="24" stroke="var(--amber)" stroke-width="2.5"/>
+<rect x="680" y="20" width="170" height="44" rx="22" stroke="var(--green)" stroke-width="2"/>
+<rect x="680" y="88" width="170" height="44" rx="22"/>
+<rect x="680" y="156" width="170" height="44" rx="22"/>
+<rect x="120" y="186" width="300" height="44" rx="22" stroke-dasharray="5 4"/>
+<path d="M52 110 H116" marker-end="url(#sa)"/>
+<path d="M250 110 H396" marker-end="url(#sa)"/>
+<path d="M50 102 C120 30 330 30 420 82" marker-end="url(#sa)" stroke="var(--amber)" stroke-width="2"/>
+<path d="M530 102 L676 46" marker-end="url(#sa)"/>
+<path d="M530 110 H676" marker-end="url(#sa)"/>
+<path d="M530 118 L676 174" marker-end="url(#sa)"/>
+<path d="M185 134 V182" marker-end="url(#sa)"/>
+</g>
+<g fill="currentColor" font-size="13" text-anchor="middle">
+<text x="40" y="146">submit</text>
+<text x="185" y="115" font-weight="600">pending</text>
+<text x="465" y="115" font-weight="600">running</text>
+<text x="765" y="47" font-weight="600">succeeded</text>
+<text x="765" y="115" font-weight="600">failed</text>
+<text x="765" y="183" font-weight="600">interrupted</text>
+<text x="270" y="213">rejected · expired · cancelled</text>
+<text x="323" y="102">you approve in Firefox</text>
+<text x="235" y="40" fill="var(--amber)" font-weight="600">auto-approved: runs at once, same reply</text>
+<text x="608" y="74" font-size="12">all steps done</text>
+<text x="612" y="168" font-size="12">Firefox restarted</text>
+</g>
+</svg>
+<figcaption>The state machine. Auto-approval (amber) skips <code>pending</code>, and the submit reply carries the final receipt. Under manual approval the extension starts execution itself, so the client only has to wait for the result.</figcaption>
+</figure></div>
+
+<h3><code>action.submit</code></h3>
+<div class="grid2">
+<div>
+<div class="copyrow"><span>Request</span><button class="copy" type="button" data-copy="sreq">Copy</button></div>
+<pre id="sreq"><code>{"v":3,"id":"c7","method":"action.submit",
+ "auth":"&lt;client token&gt;",
+ "params":{
+   "operations":[{"type":"close","context":"PR reviews",
+                  "tabIds":["t1","t2"]}],
+   "idempotencyKey":"7b0e2c…",
+   "wait":"approval",          // or "none"
+   "waitMs":60000,             // max 300000
+   "dryRun":false,
+   "reason":"Close merged PRs"}}   // shown on the approval card</code></pre>
+<div class="copyrow"><span>Reply: auto-approved, or approved within <code>waitMs</code></span></div>
+<pre><code>{"id":"c7","ok":true,"result":{
+  "actionId":"a1…","state":"succeeded","executed":true,
+  "approval":{"mode":"window","auto":true,"expiresAt":1765…},
+  "completed":1,"total":1,
+  "operations":[{"type":"close","context":{"id":"c9…","name":"PR reviews"},
+    "tabs":[{"id":"t1","title":"Fix login","url":"https://…/pull/12"}, …]}],
+  "contexts":[{"id":"c9…","revision":"r43","tabCount":7}]}}</code></pre>
+</div>
+<div>
+<div class="copyrow"><span>Reply: still waiting for you</span></div>
+<pre><code>{"id":"c7","ok":true,"result":{
+  "actionId":"a1…","state":"pending","executed":false,
+  "code":"4f2a-91c0","expiresAt":1765…,
+  "approval":{"mode":"manual",
+    "howTo":"Run “Approve action” in the command palette"},
+  "next":{"method":"action.wait",
+          "params":{"actionId":"a1…","waitMs":120000}}}}</code></pre>
+<div class="copyrow"><span>Reply: snapshot no longer matches</span></div>
+<pre><code>{"id":"c7","ok":false,"error":{
+  "code":"stale_snapshot","retryable":true,
+  "message":"Tabs changed in “PR reviews”.",
+  "details":{"contexts":[{"id":"c9…","revision":"r44"}]}}}</code></pre>
+<ul>
+<li><strong>Auto-approval always executes inside the submit call</strong>, whatever <code>wait</code> says.</li>
+<li><strong>Same idempotency key</strong> (scoped to the client): you get back the existing record or receipt, never a second run. The same key with different operations returns <code>invalid_params</code>.</li>
+<li><strong>Disconnect:</strong> the request stays pending by default. An interactive CLI can pass <code>onDisconnect: "cancel"</code> so Ctrl-C withdraws it. A disconnect never stops a running batch.</li>
+</ul>
+</div>
+</div>
+<div class="key"><strong>The per-request secret goes away.</strong> Today's token and digest pair stops neither threat it seems to target. Any process that can open the socket can also read <code>~/.context-tree/action-*.token</code>, and the 128-bit request ID is already a bearer handle. Its real value is the verification code and some receipt privacy. A per-client credential gives both, and it also puts a client name on the approval card. The verification code stays for manual approvals.</div>
+<h3>Compatibility with v2</h3>
+<ul>
+<li>Change the handshake first (<code>protocols: [2,3]</code>), because today a mismatched bridge and extension refuse to connect.</li>
+<li>The binary keeps serving the v2 wire format as it is, with an added <code>errorCode</code> field. In the extension, <code>action.prepare</code> maps to submit with <code>wait: "none"</code> and no execute-on-approve, <code>action.execute</code> maps to trigger plus wait, and <code>action.status</code> maps to get.</li>
+<li>The existing <code>review.token</code> becomes an implicit read-only client named <code>legacy</code>, so Alfred keeps working without pairing again.</li>
+<li>v2 stays for one release with deprecation warnings, then <code>action.prepare</code>, <code>action.execute</code> and <code>windowToken</code> are removed.</li>
+</ul>
+</div></section>
+
+<section class="band" id="schema"><div class="wrap">
+<span class="tag g">Decided, 15 Dec 2026</span>
+<h2>Modelling the API: a JSON Schema file instead of gRPC or Connect</h2>
+<p>Today, each request's shape lives in three hand-written copies: <code>bridge.py</code>, <code>protocol.rs</code>/<code>protocol.go</code>, and the <code>invariant(typeof …)</code> checks in <code>action-access.js</code> and <code>review-access.js</code>. Results aren't modelled at all. Two independent reviews tested four ways to fix this. One argued for Protobuf and one argued for JSON with a schema. Both reached the same answer on transport. Their size measurements use the Rust release profile on darwin arm64.</p>
+
+<h3>Where gRPC or Connect could run</h3>
+<p>Not on the hop that matters. Firefox native messaging carries JSON objects in 1 MB frames, with no HTTP. gRPC can't run there at all. Connect-ES could only run over a custom <code>Transport</code> on <code>runtime.Port</code>, with home-made framing, stream IDs and cancellation. That gives Connect's types but none of its interoperability. On the Unix socket, tonic works, but the host would end HTTP/2 there and re-encode every call into JSON frames for the extension, which is the real server. That puts a method table in the host. It undoes the plan for thinner validation, where new methods ship through AMO with no binary release. No client would use gRPC either: the CLI and <code>mcp</code> are the same binary, and Alfred calls the CLI.</p>
+
+<div class="tbl"><table class="stack">
+<thead><tr><th>Option</th><th>Binary cost</th><th>Extension cost</th><th>What it buys</th><th>Verdict</th></tr></thead>
+<tbody>
+<tr><td>gRPC (tonic) on the socket</td><td class="bad">+480 KB, 84 crates against 28 (measured), and it forces tokio into the no-MCP build</td><td>None, but the host translates every call</td><td>Streaming and gRPC clients, which nothing here needs</td><td class="bad">No</td></tr>
+<tr><td>Connect protocol (connect-rust 0.10, Connect-ES 2.4)</td><td>HTTP stack on the socket (not measured)</td><td class="bad">npm runtime, a bundler, ESM background scripts, and generated code in AMO review</td><td>Types, but only by writing a transport over <code>runtime.Port</code> yourself</td><td class="bad">No</td></tr>
+<tr><td>Protobuf as the schema, proto3 JSON on the wire (prost, pbjson)</td><td class="ok">+16 KB (measured)</td><td>None, if the extension keeps hand-written validators checked by tests</td><td><code>buf lint</code> and <code>buf breaking</code>, typed enums for states and errors</td><td>Workable</td></tr>
+<tr><td>One JSON Schema file, interpreted in the extension</td><td class="ok">About the schema's size (~16 KB) if MCP embeds it</td><td>A schema walker of about 150 lines, no dependencies, no eval</td><td>One source for the extension, MCP tool schemas and docs; patterns and limits included</td><td class="ok">Recommended</td></tr>
+</tbody></table></div>
+
+<h3>Why JSON Schema wins here</h3>
+<ul>
+<li><strong>MCP already speaks it.</strong> Tool <code>inputSchema</code> and <code>outputSchema</code> are JSON Schema. Protobuf would need a converter plugin just to get back to it.</li>
+<li><strong>The authority owns the schema.</strong> The extension is the security boundary and ships first. A schema file in the repo, interpreted by the extension, keeps it in charge. Rust types as the source would let the relay define what the authority accepts. <code>schemars</code> output also uses <code>unevaluatedProperties</code> and nullable type arrays, which every consumer would then have to handle.</li>
+<li><strong>It expresses the rules we already check.</strong> ID patterns, <code>maxItems</code>, ranges, and exact fields (<code>additionalProperties: false</code>) are all native. Protobuf needs protovalidate for any of them.</li>
+<li><strong>It keeps today's JSON shapes.</strong> proto3 JSON drops default values, so <code>"executed": false</code> vanished from the pending reply in the Protobuf spike. It turns 64-bit integers into strings and turns <code>{"type":"close",…}</code> into <code>{"close":{…}}</code>. Each has a workaround, but every one is a trap for agents reading the replies.</li>
+</ul>
+
+<h3>The design</h3>
+<div class="grid2">
+<div class="card">
+<span class="tag g">Source of truth</span>
+<p><code>api/v3.schema.json</code>: JSON Schema 2020-12 limited to a fixed set of keywords (<code>type</code>, <code>properties</code>, <code>required</code>, <code>additionalProperties</code>, <code>enum</code>, <code>const</code>, <code>pattern</code>, min/max, <code>items</code>, <code>oneOf</code> told apart by a <code>const</code>, and local <code>$ref</code>). Methods are laid out the way OpenRPC lays them out (method, params, result, errors), without adopting the OpenRPC spec.</p>
+</div>
+<div class="card">
+<span class="tag">Where it is used</span>
+<ul>
+<li><strong>Extension:</strong> a generated <code>api-schema.js</code> wrapper, because classic scripts can't import JSON. A <code>node --test</code> check fails if it is stale. A small walker validates against it and reports path plus keyword, which becomes <code>invalid_params</code> with <code>details</code>. Checks that need state (tab exists, scopes, snapshots) stay hand-written.</li>
+<li><strong>Host:</strong> checks only the envelope (<code>v</code>, <code>id</code>, method allowlist, size, NaN). It passes <code>params</code> and <code>result</code> through unchanged.</li>
+<li><strong>MCP:</strong> embeds the file and slices its <code>$defs</code> into tool schemas. When Firefox is running, it prefers the live <code>system.describe</code>.</li>
+<li><strong>Docs:</strong> the method tables in <code>api.mdx</code> are rendered from it.</li>
+</ul>
+</div>
+</div>
+<pre><code>"SubmitParams": {"type": "object", "additionalProperties": false,
+  "required": ["operations", "idempotencyKey"],
+  "properties": {
+    "operations":     {"type": "array", "minItems": 1, "maxItems": 100, "items": {"$ref": "#/$defs/Operation"}},
+    "idempotencyKey": {"type": "string", "pattern": "^[0-9a-f]{32}$"},
+    "wait":           {"enum": ["none", "approval"]},
+    "waitMs":         {"type": "integer", "minimum": 0, "maximum": 300000}}},
+"SubmitResult": {"oneOf": [
+  {"required": ["actionId", "state", "executed", "approval", "completed", "total"],
+   "properties": {"executed": {"const": true},  "state": {"enum": ["succeeded", "failed", "interrupted"]}}},
+  {"required": ["actionId", "state", "executed", "code", "expiresAt", "next"],
+   "properties": {"executed": {"const": false}, "state": {"const": "pending"}}}]}</code></pre>
+
+<h3>Strict where it protects, open where it lets things change</h3>
+<div class="grid2">
+<div class="card"><span class="tag g">Strict</span><p>The envelope, method names, every <code>params</code> object (<code>additionalProperties: false</code>), the operation <code>oneOf</code>, ID patterns, limits, error-code and state enums, and the core result fields.</p></div>
+<div class="card"><span class="tag">Open</span><p>The host treats <code>params</code> and <code>result</code> as opaque. Results may gain fields, and clients ignore fields they don't know. <code>error.details</code> is defined per code. Tab titles, URLs and notes are strings with a length cap and no format. Clients that see an unknown error code fall back on <code>retryable</code>.</p></div>
+</div>
+
+<h3>Catching breaking changes without buf</h3>
+<p>The extension (AMO) and the binary (Homebrew) ship separately, so this is the one place where Protobuf's tooling is clearly better. The replacement has three parts, all in <code>scripts/test.sh</code>:</p>
+<ul>
+<li><strong>A committed snapshot</strong>, <code>api/v3.lock.json</code>, refreshed at release.</li>
+<li><strong>A diff test of about 60 lines.</strong> For requests it fails on a removed method or property, a new required field, a narrower enum or range, or a changed type. For results it fails on a removed required field.</li>
+<li><strong>An append-only corpus</strong> in <code>api/examples/v3/{valid,invalid}/</code>. It runs through the extension's validator, the Rust envelope and the contract suite, and every example from a past release must still validate.</li>
+</ul>
+<p>The rules are our own, so they are weaker than <code>buf breaking</code>. Existing JSON Schema diff tools haven't been evaluated yet.</p>
+
+<div class="key"><strong>Considered and not chosen:</strong> the fallback was Protobuf as the schema only. A <code>proto/contexttree/v3/*.proto</code> file would be compiled with protox (no <code>protoc</code> needed) into prost and pbjson types for the CLI and MCP. The host relay would stay untyped, and the extension would keep hand-written validators checked against shared fixtures. Fields like <code>executed</code> would be marked <code>optional</code> so that <code>false</code> would still be sent. It was set aside for the proto3 JSON quirks above and the converter MCP would need.</div>
+
+<p style="font-size:15px;color:var(--soft)">Not verified: how big ajv's precompiled output is (rejected anyway, because it needs ajv's runtime helpers and puts generated code in front of AMO reviewers); the line count of the walker; how MCP clients handle <code>oneOf</code> in tool schemas; and the existing JSON Schema diff tools. Measured: tonic +480 KB, prost +0 KB, prost with pbjson +16 KB, and serde-typed Rust models for about 25 v3 types +116 KB without MCP (+99 KB with it). Typed Rust models are affordable later if the CLI wants them.</p>
+</div></section>
+
+<section class="band" id="security"><div class="wrap">
+<h2>Security requirements for the rewrite</h2>
+<div class="grid2">
+<ol class="steps">
+<li>All authorisation (pairing, scope, approval, snapshots, single execution) stays in the extension. The binary is a relay that validates and does nothing else.</li>
+<li>Writes need a named, revocable credential for each client, stored as one 0600 file per client.</li>
+<li>Auto-approval is set per client. <code>close</code>, changes to parked contexts and <code>all: true</code> are excluded or capped. Closes keep their URLs in the receipt so they can be undone.</li>
+<li>A client's write scope is never wider than its read scope.</li>
+<li>No TCP or HTTP listener by default, so MCP runs over stdio only.</li>
+<li>The peer's uid is checked in both directions. Clients check the socket directory's owner and mode before sending a token (today <code>review</code> and <code>execute</code> do not).</li>
+<li>Titles, URLs, notes and context names are untrusted. They are tagged, capped and stripped of control and bidi characters in MCP output, and never placed in error text.</li>
+</ol>
+<ol class="steps" start="8">
+<li>Strict JSON (no NaN, no duplicate keys), a 1 MB frame cap, and the F4 regression test kept.</li>
+<li>The manifest path is absolute and stable: <code>$(brew --prefix)/opt/context-tree/bin/context-tree</code> or <code>~/.local/bin</code>, never the versioned Cellar path. Today's launcher has exactly that upgrade bug with its Python path.</li>
+<li><code>doctor</code> checks that the binary and its parent directories belong to you or root and are not group- or world-writable, and that the host, CLI and extension versions match.</li>
+<li>Releases are notarised on macOS and Authenticode-signed on Windows. Install scripts verify checksums or attestations, CI actions are pinned to commits, and there is no self-update.</li>
+<li>Linux socket in <code>$XDG_RUNTIME_DIR/context-tree/</code>, bound under umask 077. Windows named pipe named with the user's SID, an owner-only DACL, and remote clients rejected.</li>
+<li>The event log records the client's name and approval mode for every batch.</li>
+</ol>
+</div>
+<p style="color:var(--soft);font-size:15px">Replacing the binary is not a new escalation on a single-user Mac: <code>~/.context-tree/bridge.py</code> is writable by the same user today. The new risk is a Homebrew prefix shared between OS users. <code>doctor</code> should flag a binary owned by another user.</p>
+</div></section>
+
+<section class="band" id="decisions"><div class="wrap">
+<h2>Decisions for you</h2>
+<ol class="dec">
+<li><strong>Run when you click Approve, even if the client has gone away?</strong> Recommended: yes, with the approval card saying "Approving runs this now". Otherwise a human-approved batch can sit unexecuted.</li>
+<li><strong>Narrow the snapshot check to the tabs a batch touches?</strong> Recommended: yes, plus an optional <code>ifRevision</code> for strict callers.</li>
+<li><strong>What can "approve all" cover?</strong> Recommended: one policy per operation type, for example auto-approve <code>note</code>, <code>reparent</code>, <code>fold</code> and <code>name</code>, and always prompt for <code>close</code> and for parked contexts.</li>
+<li><strong>Pairing for each client, with combined read and write scopes</strong>, replacing today's anonymous write path. This changes how users pair, so the docs and the Alfred setup change too.</li>
+<li><strong>Windows in v1, or macOS and Linux first?</strong> Recommended: put transport, locking and permission checks behind one interface from day one, and ship Windows later.</li>
+<li><strong>One profile, or a socket per profile?</strong> Recommended: keep "first profile wins" for now and document it.</li>
+<li><strong>Language:</strong> leaning Rust, for binaries 5 to 18 times smaller. See Implementation options.</li>
+<li><strong>How to model the API?</strong> <span class="ok">Decided, 15 Dec 2026:</span> one JSON Schema file, interpreted by the extension and embedded for MCP. No gRPC, Connect or Protobuf.</li>
+</ol>
+</div></section>
+</main>
+
+<script>
+{
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function seq(id,lanes,msgs,cap,aria){
+  const el=document.getElementById(id);if(!el)return;
+  const W=lanes.length*175+40,pad=100,gap=(W-pad*2)/(lanes.length-1),top=56,row=40;
+  const H=top+msgs.length*row+30,x=i=>pad+i*gap;
+  let s=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(aria)}"><defs><marker id="m-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>`;
+  lanes.forEach((l,i)=>{s+=`<rect x="${x(i)-80}" y="8" width="160" height="32" rx="7" fill="var(--panel)" stroke="var(--line)"/><text x="${x(i)}" y="29" text-anchor="middle" font-size="13" font-weight="600" fill="currentColor">${esc(l)}</text><line x1="${x(i)}" y1="40" x2="${x(i)}" y2="${H-10}" stroke="currentColor" stroke-opacity=".25" stroke-dasharray="4 4"/>`});
+  msgs.forEach(([a,b,t,k],j)=>{
+    const y=top+j*row+18,col=k==='hi'?'var(--amber)':k==='ok'?'var(--green)':'currentColor',dash=k==='dash'?' stroke-dasharray="5 4"':'';
+    if(a===b){const w=t.length*7+20,bx=Math.min(W-w-4,Math.max(4,x(a)-w/2));s+=`<rect x="${bx}" y="${y-15}" width="${w}" height="26" rx="6" fill="var(--bg)" stroke="${col}"/><text x="${bx+w/2}" y="${y+2}" text-anchor="middle" font-size="13" fill="${col}">${esc(t)}</text>`;return}
+    const x1=x(a)+(b>a?4:-4),x2=x(b)+(b>a?-6:6);
+    const tw=t.length*7,cx=Math.min(W-tw/2-4,Math.max(tw/2+4,(x(a)+x(b))/2));
+    s+=`<line x1="${x1}" y1="${y+6}" x2="${x2}" y2="${y+6}" stroke="${col}" stroke-width="${k==='hi'||k==='ok'?2:1.4}"${dash} marker-end="url(#m-${id})"/><text x="${cx}" y="${y}" text-anchor="middle" font-size="13" fill="${col}">${esc(t)}</text>`});
+  el.innerHTML=s+`</svg><figcaption>${cap}</figcaption>`;
+}
+seq('seq-today',['Firefox extension','host (bridge.py)','~/.context-tree','CLI / Alfred'],[
+ [0,1,'connectNative → launch → bridge.py host'],
+ [1,2,'flock api.lock, write PID'],
+ [1,0,'hello {protocol:2}'],
+ [0,1,'review-ready {protocol:2}'],
+ [1,2,'unlink stale api.sock, bind, chmod 0600'],
+ [1,0,'ready  (6 s start timer cleared)'],
+ [3,1,'{v:2, method:"review.tabs", token}','hi'],
+ [1,1,'validate fields, new 128-bit ticket'],
+ [1,0,'{id: ticket, request}'],
+ [0,0,'reviewRequest() inside serialize()'],
+ [0,1,'{id: ticket, ok, result}'],
+ [1,3,'one JSON line back, close','ok'],
+],'Today: startup handshake, then one request. Every client connection is served in turn, with a 30 s budget each.','Sequence diagram of the current bridge: Firefox spawns the host, the host takes a lock and handshakes, binds the socket, and relays one JSON request from a CLI client to the extension and back.');
+seq('seq-auto',['Agent harness','context-tree mcp','host','Extension'],[
+ [0,1,'apply_changes {operations}'],
+ [1,2,'action.submit {ops, idempotencyKey}'],
+ [2,3,'{ticket, request}'],
+ [3,3,'window/policy active → approve'],
+ [3,3,'execute steps, write receipt','hi'],
+ [3,2,'succeeded, executed:true, auto','ok'],
+ [2,1,'same receipt','ok'],
+ [1,0,'“Closed 2 tabs (auto-approved)”','ok'],
+],'Auto-approved: one tool call, and the result says the change was made. No execute step and no polling.','Sequence diagram: the agent calls apply_changes, the MCP server sends action.submit through the host, the extension auto-approves and executes, and the receipt with executed true comes back in the same call.');
+seq('seq-manual',['Agent harness','context-tree mcp','host','Extension','You, in Firefox'],[
+ [0,1,'apply_changes {…, wait_seconds:60}'],
+ [1,2,'action.submit {wait:"approval"}'],
+ [2,3,'{ticket, request}'],
+ [3,4,'card: claude-code, code 4f2a-91c0'],
+ [1,0,'progress: waiting, code 4f2a-91c0','dash'],
+ [4,3,'Approve (runs now)','hi'],
+ [3,3,'execute steps','hi'],
+ [3,2,'succeeded, executed:true','ok'],
+ [2,1,'receipt','ok'],
+ [1,0,'“Done after your approval.”','ok'],
+ [1,0,'timeout first? pending + action.wait','dash'],
+],'Manual approval: the call blocks for up to wait_seconds. Clicking Approve runs the batch in the extension at once. If the wait runs out first, the agent gets a pending handle and calls wait_for_action, and does not resubmit.','Sequence diagram: the agent submits with a wait, the extension shows an approval card with a client name and code, the user approves, the extension executes, and the receipt returns to the waiting call; on timeout the agent receives a pending handle.');
+document.addEventListener('click',e=>{const b=e.target.closest('button.copy');if(!b)return;const t=document.getElementById(b.dataset.copy)?.innerText||'';navigator.clipboard?.writeText(t).then(()=>{b.textContent='Copied';setTimeout(()=>b.textContent='Copy',1500)}).catch(()=>{b.textContent='Copy failed'})});
+}
+</script>
+</body>
+</html>

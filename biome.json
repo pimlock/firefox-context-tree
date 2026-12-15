@@ -203,6 +203,7 @@
       "includes": [
         "extension/action-access.js",
         "extension/analytics.js",
+        "extension/api-schema.js",
         "extension/appearance-preferences.js",
         "extension/approval-screen.js",
         "extension/errors.js",

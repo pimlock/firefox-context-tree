@@ -1,0 +1,30 @@
+[package]
+name = "context-tree"
+version = "0.18.0"
+edition = "2024"
+rust-version = "1.89"
+description = "Native messaging bridge, CLI and MCP server for the Context Tree Firefox extension"
+license = "Apache-2.0"
+repository = "https://github.com/pimlock/firefox-context-tree"
+homepage = "https://pimlock.github.io/firefox-context-tree/"
+publish = false
+
+[features]
+default = ["mcp"]
+mcp = ["dep:rmcp", "dep:tokio"]
+
+[dependencies]
+getrandom = "0.4"
+libc = "0.2"
+serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.11"
+signal-hook = { version = "0.4", default-features = false, features = ["iterator"] }
+rmcp = { version = "3.13", optional = true, default-features = false, features = ["server", "transport-io"] }
+tokio = { version = "1", optional = true, default-features = false, features = ["rt"] }
+
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true

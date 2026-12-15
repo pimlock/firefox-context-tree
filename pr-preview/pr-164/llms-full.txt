@@ -673,7 +673,7 @@ The workflow looks for `context-tree` in `/opt/homebrew/bin`, `/usr/local/bin`, 
 
 In `bw`:
 
-- On an open context, **Return** or **Tab** lists its tabs as a tree. **Command+Return** switches to its window.
+- On an open context, **Return** or **Tab** lists its tabs as a tree. **Option+Return** switches to its window.
 - On a parked context, **Return** opens it. **Tab** lists its tabs.
 
 In `bwt`, each result shows the tab's context and the tabs above it, its note (if Alfred may read notes), and when it was opened and last used.
@@ -801,7 +801,7 @@ context-tree call context.get '{"context":"PR reviews"}'
 - The socket is `~/.context-tree/api.sock` (or the path in `CONTEXT_TREE_SOCKET`), in an owner-only directory. The host accepts only connections from processes running as the same user.
 - One connection per request. Write one JSON request on one line (at most 1 MB), then read reply lines until a final one, which has `ok` set to `true` or `false`. Methods that wait may send `progress` lines first.
 - The host gives a request 30 seconds, or `params.waitMs` plus 30 seconds when the request has a numeric `waitMs`. Then it replies with `unavailable`.
-- If a client disconnects while it waits, the host tells Firefox. A batch submitted with `onDisconnect: "cancel"` is then withdrawn.
+- If a client disconnects while it waits, or the host stops waiting for Firefox, the host tells Firefox. A request that has not started yet never runs, and a batch submitted with `onDisconnect: "cancel"` is withdrawn. A client that only closes its sending side after the request still gets its reply.
 
 ### Envelope
 
@@ -901,6 +901,8 @@ A tab has `id`, `parentId`, `title` and `url`, and may have `active`, `openedAt`
 - With `wait: "none"` (the default), the reply comes as soon as the batch is recorded.
 - With `wait: "approval"`, a pending batch first sends a `progress` line with its verification `code`, then the reply waits up to `waitMs` (at most 300000) for the user to approve it.
 - `onDisconnect` is `keep` (the default) or `cancel`.
+- Operations reach only the tabs the client can read. `all: true` and `includeDescendants` skip other tabs, such as local files, and naming one is `not_found`.
+- A pending batch is rejected if the client loses the access it needs before it is approved: write access, a context, notes or parked contexts.
 
 An action result is one of three shapes:
 

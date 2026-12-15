@@ -1059,29 +1059,77 @@ function request(message) {
 }
 
 const BRIDGE_MANIFEST = `~/Library/Application Support/Mozilla/NativeMessagingHosts/${HOST}.json`;
+const BRIDGE_KEY = "bridge.v1";
+const BRIDGE_RETRY_SECONDS = [1, 2, 5, 10, 30];
+// States in which trying again cannot help until the user updates one side.
+const BRIDGE_FINAL_STATES = new Set(["hostOutdated", "extensionOutdated"]);
+let bridgeState = {state: "off"};
+let bridgeRetry;
+let bridgeFailures = 0;
+
+function setBridgeState(state) {
+  bridgeState = state;
+  bridgeConnected = state.state === "connected";
+  browser.runtime.sendMessage({bridgeState: state}).catch(() => {});
+}
+
+// A failed connection: the reply for whoever asked, and the state Settings shows.
+function bridgeFailure(state, reply) {
+  return {state, reply};
+}
 
 // Firefox reports a missing manifest and one that does not list this extension's ID with the same
 // terse error, so spell out both causes and the fix.
-function bridgeErrorReply(message) {
-  if (!message?.includes("No such native application")) return {ok: false, error: message};
-  return errorReply(contextTreeError("hostNotFound", BRIDGE_MANIFEST, browser.runtime.id));
+function bridgeError(message) {
+  if (!message?.includes("No such native application")) return bridgeFailure("failed", {ok: false, error: message});
+  return bridgeFailure(
+    "notInstalled",
+    errorReply(contextTreeError("hostNotFound", BRIDGE_MANIFEST, browser.runtime.id)),
+  );
+}
+
+async function bridgeEnabled() {
+  return (await browser.storage.local.get(BRIDGE_KEY))[BRIDGE_KEY]?.enabled;
+}
+
+// After a failed start or a lost host, tries again with a growing delay while the connection is on.
+async function scheduleBridgeRetry(state) {
+  clearTimeout(bridgeRetry);
+  bridgeRetry = undefined;
+  if (BRIDGE_FINAL_STATES.has(state.state) || (await bridgeEnabled()) !== true) {
+    setBridgeState(state);
+    return;
+  }
+  const seconds = BRIDGE_RETRY_SECONDS[Math.min(bridgeFailures, BRIDGE_RETRY_SECONDS.length - 1)];
+  bridgeFailures++;
+  setBridgeState({...state, retryAt: Date.now() + seconds * 1000});
+  bridgeRetry = setTimeout(() => {
+    bridgeRetry = undefined;
+    connectBridge().catch(() => {});
+  }, seconds * 1000);
 }
 
 function connectBridge() {
   if (nativePort) return nativeConnection;
+  clearTimeout(bridgeRetry);
+  bridgeRetry = undefined;
 
   let port;
   try {
     port = browser.runtime.connectNative(HOST);
   } catch (error) {
-    return Promise.resolve(bridgeErrorReply(error.message));
+    const {state, reply} = bridgeError(error.message);
+    void scheduleBridgeRetry({state, error: reply.error, code: reply.code, params: reply.params});
+    return Promise.resolve(reply);
   }
 
   nativePort = port;
+  setBridgeState({state: "starting"});
   nativeConnection = new Promise(resolve => {
+    let ready = false;
+    let protocol;
     const timeout = setTimeout(() => {
-      resolve(errorReply(contextTreeError("hostDidNotStart")));
-      disconnected();
+      fail(bridgeFailure("failed", errorReply(contextTreeError("hostDidNotStart"))));
       port.disconnect();
     }, 6000);
 
@@ -1091,46 +1139,120 @@ function connectBridge() {
         nativePort = undefined;
         nativeConnection = undefined;
         bridgeConnected = false;
+        if (protocol === API_PROTOCOL) void apiDisconnected();
       }
     }
 
-    port.onDisconnect.addListener(() => {
+    function fail({state, reply}) {
+      const current = nativePort === port;
       disconnected();
-      resolve(
-        port.error?.message ? bridgeErrorReply(port.error.message) : errorReply(contextTreeError("hostDisconnected")),
+      resolve(reply);
+      if (current) void scheduleBridgeRetry({state, error: reply.error, code: reply.code, params: reply.params});
+    }
+
+    function incompatible(protocols) {
+      port.postMessage({type: "incompatible", protocols: [REVIEW_BRIDGE_PROTOCOL, API_PROTOCOL]});
+      const newer = protocols.some(value => typeof value === "number" && value > API_PROTOCOL);
+      fail(
+        newer
+          ? bridgeFailure("extensionOutdated", errorReply(contextTreeError("extensionOutdated")))
+          : bridgeFailure("hostOutdated", errorReply(contextTreeError("hostOutdated"))),
+      );
+      port.disconnect();
+    }
+
+    port.onDisconnect.addListener(() => {
+      fail(
+        port.error?.message
+          ? bridgeError(port.error.message)
+          : bridgeFailure("failed", errorReply(contextTreeError("hostDisconnected"))),
       );
     });
-    let ready = false;
     port.onMessage.addListener(async message => {
-      if (message?.type === "hello" && message.protocol === REVIEW_BRIDGE_PROTOCOL) {
+      if (message?.type === "hello" && !ready) {
+        if (Array.isArray(message.protocols)) {
+          if (!message.protocols.includes(API_PROTOCOL)) return incompatible(message.protocols);
+          protocol = API_PROTOCOL;
+          port.postMessage({
+            type: "accept",
+            protocol: API_PROTOCOL,
+            extensionVersion: browser.runtime.getManifest().version,
+          });
+          return;
+        }
+        if (message.protocol !== REVIEW_BRIDGE_PROTOCOL) return incompatible([message.protocol]);
+        protocol = REVIEW_BRIDGE_PROTOCOL;
         port.postMessage({type: "review-ready", protocol: REVIEW_BRIDGE_PROTOCOL});
         return;
       }
       if (message?.type === "error" && !ready && typeof message.error === "string") {
-        disconnected();
-        resolve({ok: false, error: message.error});
+        const state = /already running/i.test(message.error) ? "anotherHost" : "failed";
+        fail(bridgeFailure(state, {ok: false, error: message.error}));
         port.disconnect();
         return;
       }
-      if (message?.type === "ready") {
-        if (message.protocol !== REVIEW_BRIDGE_PROTOCOL) {
-          disconnected();
-          resolve(errorReply(contextTreeError("hostOutdated")));
+      if (message?.type === "ready" && !ready) {
+        if (message.protocol !== (protocol ?? REVIEW_BRIDGE_PROTOCOL)) {
+          fail(bridgeFailure("hostOutdated", errorReply(contextTreeError("hostOutdated"))));
           port.disconnect();
           return;
         }
+        protocol = message.protocol;
         clearTimeout(timeout);
         ready = true;
-        bridgeConnected = true;
+        bridgeFailures = 0;
+        setBridgeState({state: "connected", protocol});
         resolve({ok: true});
+        if ((await bridgeEnabled()) !== true) await browser.storage.local.set({[BRIDGE_KEY]: {enabled: true}});
         return;
       }
-      if (!ready || typeof message?.id !== "string") return;
+      if (!ready) return;
+      if (protocol === API_PROTOCOL) {
+        if (!apiTicket(message?.ticket)) return;
+        if (message.type === "cancel") return void apiCancel(message.ticket);
+        if (message.type !== "request") return;
+        const send = frame => {
+          if (nativePort === port) port.postMessage(frame);
+        };
+        const response = await apiRequest(message.request, message.ticket, progress =>
+          send({type: "progress", ticket: message.ticket, progress}),
+        );
+        if (response) send({type: "response", ticket: message.ticket, response});
+        return;
+      }
+      if (typeof message?.id !== "string") return;
       const reply = await reviewRequest(message.request);
       if (nativePort === port) port.postMessage({id: message.id, ...reply});
     });
   });
   return nativeConnection;
+}
+
+// The user's Connect: the connection stays on, and reconnects by itself, until the user disconnects.
+async function enableBridge() {
+  await browser.storage.local.set({[BRIDGE_KEY]: {enabled: true}});
+  bridgeFailures = 0;
+  return connectBridge();
+}
+
+async function disableBridge() {
+  await browser.storage.local.set({[BRIDGE_KEY]: {enabled: false}});
+  clearTimeout(bridgeRetry);
+  bridgeRetry = undefined;
+  const port = nativePort;
+  nativePort = undefined;
+  nativeConnection = undefined;
+  if (port) {
+    port.disconnect();
+    await apiDisconnected();
+  }
+  setBridgeState({state: "off"});
+  return {ok: true};
+}
+
+async function startBridge() {
+  if ((await bridgeEnabled()) === false) return setBridgeState({state: "off"});
+  return connectBridge();
 }
 
 browser.tabs.onCreated.addListener(tab => {
@@ -1254,7 +1376,7 @@ browser.runtime.onMessage.addListener((message, sender) => {
       return Promise.resolve(errorReply(contextTreeError("approveInSettings")));
     }
     if (message.actionSettings === "revoke-window") requestActionWindowRevocation(message.windowId);
-    if (message.actionSettings === "set-policy" && message.enabled === false)
+    if (message.actionSettings === "set-policy" && (message.enabled === false || Array.isArray(message.operations)))
       requestActionPolicyRevocation(message.policyId);
     return reviewResult(() => actionSettings(message));
   }
@@ -1264,11 +1386,19 @@ browser.runtime.onMessage.addListener((message, sender) => {
     }
     return reviewResult(() => reviewSettings(message));
   }
-  if (message?.bridge === "connect") return connectBridge();
-  if (message?.bridge === "status") return Promise.resolve({ok: true, connected: bridgeConnected});
+  if (message?.apiSettings) {
+    if (sender.id !== browser.runtime.id || sender.url?.split("#")[0] !== browser.runtime.getURL("options.html")) {
+      return Promise.resolve(errorReply(contextTreeError("approveInSettings")));
+    }
+    return reviewResult(() => apiSettings(message));
+  }
+  if (message?.bridge === "connect") return enableBridge();
+  if (message?.bridge === "disconnect") return disableBridge();
+  if (message?.bridge === "status") return Promise.resolve({ok: true, connected: bridgeConnected, bridge: bridgeState});
   return request(message);
 });
 void serialize(recoverActions)
-  .then(connectBridge)
+  .then(() => serialize(recoverApiActions))
+  .then(startBridge)
   .catch(() => {});
 void serialize(loadTabNodes).catch(() => {});

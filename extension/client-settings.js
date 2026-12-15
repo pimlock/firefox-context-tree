@@ -1,0 +1,199 @@
+"use strict";
+
+// Settings → Clients and the approval queue: pairing requests with their access choices, paired clients with
+// edit and revoke, and each client's pending batch, which runs as soon as it is approved.
+
+const clientPairings = document.getElementById("client-pairings");
+const clientList = document.getElementById("client-list");
+const clientStatus = document.getElementById("clients-status");
+const actionQueue = document.getElementById("action-queue");
+let clientUpdating = false;
+let clientExpiry;
+
+async function clientCall(action, params = {}) {
+  const reply = await browser.runtime.sendMessage({apiSettings: action, ...params});
+  if (!reply.ok) throw new Error(replyError(reply));
+  return reply.result;
+}
+
+function clientElement(tag, text, className) {
+  const element = document.createElement(tag);
+  if (text !== undefined) element.textContent = text;
+  if (className) element.className = className;
+  return element;
+}
+
+function clientCheck(label, checked, value) {
+  const row = clientElement("label", undefined, "review-check");
+  const input = document.createElement("input");
+  input.type = "checkbox";
+  input.checked = checked;
+  if (value !== undefined) input.value = value;
+  row.append(input, label);
+  return {row, input};
+}
+
+// The access choices for one client. Write applies only to the contexts it may read.
+function scopeForm(scopes, contexts) {
+  const form = clientElement("div", undefined, "client-scopes");
+  const all = clientCheck(t("reviewAllContexts"), scopes.allContexts);
+  const list = clientElement("fieldset");
+  list.append(clientElement("legend", t("reviewContextsLegend")));
+  const boxes = [...contexts]
+    .sort((a, b) => a.name.localeCompare(b.name, uiLanguage))
+    .map(context => clientCheck(context.name, scopes.contextIds.includes(context.id), context.id));
+  list.append(...boxes.map(box => box.row));
+  list.hidden = scopes.allContexts;
+  all.input.onchange = () => {
+    list.hidden = all.input.checked;
+  };
+  const parked = clientCheck(t("reviewSavedContexts"), scopes.parked);
+  const notes = clientCheck(t("reviewNotes"), scopes.notes);
+  const write = clientCheck(t("clientWrite"), scopes.write);
+  form.append(all.row, list, parked.row, notes.row, write.row);
+  return {
+    form,
+    scopes: () => ({
+      allContexts: all.input.checked,
+      contextIds: boxes.filter(box => box.input.checked).map(box => box.input.value),
+      parked: parked.input.checked,
+      notes: notes.input.checked,
+      write: write.input.checked,
+    }),
+  };
+}
+
+function scopeSummary(scopes) {
+  return [
+    scopes.allContexts ? t("clientAllContexts") : tp("clientSomeContexts", scopes.contextIds.length),
+    scopes.parked ? t("clientParked") : t("clientOpenOnly"),
+    ...(scopes.notes ? [t("clientNotes")] : []),
+    scopes.write ? t("clientProposes") : t("clientReadsOnly"),
+  ].join(" · ");
+}
+
+function clientButton(label, className, run) {
+  const button = clientElement("button", label, className);
+  button.type = "button";
+  button.onclick = run;
+  return button;
+}
+
+async function changeClients(action, params, message) {
+  if (clientUpdating) return;
+  clientUpdating = true;
+  clientStatus.textContent = "";
+  try {
+    const result = await clientCall(action, params);
+    await renderClients();
+    clientStatus.textContent = typeof message === "function" ? message(result) : message;
+  } catch (error) {
+    await renderClients().catch(() => {});
+    clientStatus.textContent = error.message;
+  } finally {
+    clientUpdating = false;
+  }
+}
+
+function pairingCard(client, contexts) {
+  const card = clientElement("div", undefined, "client-card pairing");
+  const choices = scopeForm(
+    {allContexts: false, contextIds: [], parked: false, notes: false, write: client.write === true},
+    contexts,
+  );
+  card.append(
+    clientElement("h4", client.name),
+    clientElement("p", t("clientPairingCode", client.code), "client-code"),
+    clientElement("p", client.write ? t("clientAsksWrite") : t("clientAsksRead"), "description"),
+    choices.form,
+  );
+  const actions = clientElement("div", undefined, "actions");
+  actions.append(
+    clientButton(t("clientApprove"), "primary", () =>
+      changeClients("approve-pairing", {clientId: client.id, scopes: choices.scopes()}, t("clientPaired", client.name)),
+    ),
+    clientButton(t("clientReject"), "quiet", () =>
+      changeClients("reject-pairing", {clientId: client.id}, t("clientRejected", client.name)),
+    ),
+  );
+  card.append(actions);
+  return card;
+}
+
+function clientCard(client, contexts) {
+  const card = clientElement("div", undefined, "client-card");
+  card.append(clientElement("h4", client.name), clientElement("p", scopeSummary(client.scopes), "description"));
+  const edit = clientElement("details");
+  const choices = scopeForm(client.scopes, contexts);
+  edit.append(clientElement("summary", t("clientEdit")), choices.form);
+  const actions = clientElement("div", undefined, "actions");
+  actions.append(
+    clientButton(t("reviewSave"), "primary", () =>
+      changeClients("update-client", {clientId: client.id, scopes: choices.scopes()}, t("reviewSaved")),
+    ),
+  );
+  edit.append(actions);
+  card.append(
+    edit,
+    clientButton(t("clientRevoke"), "danger quiet", () =>
+      changeClients("revoke-client", {clientId: client.id}, t("clientRevoked", client.name)),
+    ),
+  );
+  return card;
+}
+
+function actionCard(record) {
+  const card = clientElement("div", undefined, "client-card action-card");
+  card.append(clientElement("h4", t("actionFromClient", record.clientName)));
+  if (record.reason) card.append(clientElement("p", t("actionReason", record.reason), "action-reason"));
+  card.append(
+    clientElement("p", t("actionCompareCode", record.code)),
+    ...actionStepGroups(record),
+    clientElement("p", t("actionExpiry", formatDate(record.expiresAt, {timeStyle: "medium"}))),
+    clientElement("p", t("actionRunsNow"), "persistent-warning"),
+  );
+  const actions = clientElement("div", undefined, "actions");
+  actions.append(
+    clientButton(t("actionApproveRun"), "primary", () =>
+      changeClients("approve-action", {actionId: record.id}, result =>
+        result.state === "succeeded" ? t("actionRan") : t("actionRunFailed", result.error?.message ?? ""),
+      ),
+    ),
+    clientButton(t("actionReject"), "quiet", () =>
+      changeClients("reject-action", {actionId: record.id}, t("actionRejected")),
+    ),
+  );
+  card.append(actions);
+  return card;
+}
+
+async function renderClients() {
+  const {clients, actions, contexts} = await clientCall("status");
+  const pending = clients.filter(client => client.state === "pending");
+  const paired = clients.filter(client => client.state === "paired");
+  const badge = document.getElementById("clients-badge");
+  badge.textContent = pending.length
+    ? tp("clientsBadgeWaiting", pending.length)
+    : paired.length
+      ? tp("clientsBadgePaired", paired.length)
+      : t("reviewBadgeDisconnected");
+  badge.className = `badge ${pending.length ? "badge-warning" : paired.length ? "badge-success" : "badge-neutral"}`;
+  clientPairings.replaceChildren(...pending.map(client => pairingCard(client, contexts)));
+  clientList.replaceChildren(...paired.map(client => clientCard(client, contexts)));
+  document.getElementById("clients-empty").hidden = clients.length > 0;
+  actionQueue.replaceChildren(...actions.map(actionCard));
+  clearTimeout(clientExpiry);
+  const next = Math.min(...pending.map(client => client.expiresAt), ...actions.map(record => record.expiresAt));
+  if (Number.isFinite(next)) clientExpiry = setTimeout(refreshClients, Math.max(0, next - Date.now()));
+}
+
+function refreshClients() {
+  return renderClients().catch(error => {
+    clientStatus.textContent = error.message;
+  });
+}
+
+browser.storage.onChanged.addListener(changes => {
+  if ((changes["apiClients.v1"] || changes["apiActions.v1"]) && !clientUpdating) refreshClients();
+});
+refreshClients();

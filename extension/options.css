@@ -93,6 +93,19 @@ a:hover { text-decoration: underline; }
 .connection-help p { color: var(--muted); margin: 5px 0 10px; }
 code { font: 11px/1.6 ui-monospace, SFMono-Regular, Consolas, monospace; overflow-wrap: anywhere; }
 .connection-help code { display: block; padding: 8px 10px; border-radius: 5px; background: var(--surface); }
+.commands { display: grid; gap: 6px; }
+.command { display: flex; align-items: center; gap: 8px; }
+.command code { flex: 1; }
+#bridge-state { margin-top: 12px; }
+.client-card { margin: 12px 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 8px; font-size: 12px; }
+.client-card.pairing, .client-card.action-card { border-color: var(--accent); }
+.client-card h4 { margin: 0 0 6px; }
+.client-card fieldset { margin: 8px 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; }
+.client-code { color: var(--text); font-weight: 600; overflow-wrap: anywhere; }
+.action-reason { overflow-wrap: anywhere; white-space: pre-wrap; }
+#action-queue:not(:empty) ~ #action-state.idle { display: none; }
+#clients-status { margin: 12px 0 0; font-size: 12px; overflow-wrap: anywhere; }
+#clients-status:empty { display: none; }
 .section-footer { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 12px; }
 #status, #review-status, #action-status { margin: 12px 0 0; font-size: 12px; overflow-wrap: anywhere; }
 #status:empty, #review-status:empty, #action-status:empty { display: none; }
@@ -124,8 +137,9 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); width
 .mode-label { color: var(--muted); font-size: 10px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; }
 .temporary-approval .actions { margin: 16px 0 8px; }
 #action-approve-window { border-color: color-mix(in srgb, var(--accent) 35%, var(--line)); color: var(--accent); }
-.unrestricted-option { display: flex; align-items: flex-start; gap: 20px; justify-content: space-between; margin-top: 7px; cursor: pointer; }
-.unrestricted-option strong { display: block; font-size: 14px; font-weight: 600; }
+fieldset.persistent-approval { margin: 0; min-inline-size: 0; }
+fieldset.persistent-approval legend { padding: 0; }
+.persistent-approval strong { display: block; font-size: 14px; font-weight: 600; }
 input[role="switch"] { appearance: none; width: 34px; height: 20px; border-radius: 20px; border: 1px solid color-mix(in srgb, var(--muted) 30%, var(--line)); background: var(--line); position: relative; margin-top: 2px; }
 input[role="switch"]::after { content: ""; position: absolute; top: 2px; inset-inline-start: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--card); box-shadow: 0 1px 3px #0003; }
 input[role="switch"]:checked { background: var(--danger); border-color: var(--danger); }

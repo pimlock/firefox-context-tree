@@ -821,7 +821,7 @@
     "message": "Approve action"
   },
   "commandApproveActionDetail": {
-    "message": "Review and approve a pending one-time action."
+    "message": "Review the queue of pending actions and approve one to run it now."
   },
   "commandReadOnlyAccess": {
     "message": "Manage read-only access"
@@ -1421,7 +1421,7 @@
     "message": "Connect a CLI tool"
   },
   "reviewConnectHelp": {
-    "message": "Run this command from the Context Tree repository. Then compare the code here before approving."
+    "message": "Run this command in a terminal. Then compare the code here before approving."
   },
   "reviewContextScope": {
     "message": "Context scope"
@@ -1590,12 +1590,6 @@
   },
   "actionOngoing": {
     "message": "Ongoing access"
-  },
-  "actionApproveAll": {
-    "message": "Approve all automatically"
-  },
-  "actionApproveAllDescription": {
-    "message": "Any local client with socket access can change all named contexts. Stays on after restart until you turn it off."
   },
   "actionApproveAllWarning": {
     "message": "Tools can close tabs and overwrite notes without another confirmation. Undo is not guaranteed."
@@ -1800,7 +1794,7 @@
     "message": "(clear note)"
   },
   "actionExpiry": {
-    "message": "Expires at $TIME$. Changes to the selected contexts invalidate approval. Execution may open parked contexts temporarily. Completed steps cannot be rolled back as a batch.",
+    "message": "Expires at: $TIME$",
     "placeholders": {
       "time": {
         "content": "$1"
@@ -1973,16 +1967,16 @@
     }
   },
   "error_hostDidNotStart": {
-    "message": "The local host did not start. Run `uv run bridge/bridge.py install` again."
+    "message": "The local host did not start. Run `context-tree doctor` to check the installation."
   },
   "error_hostDisconnected": {
     "message": "The local host disconnected."
   },
   "error_hostOutdated": {
-    "message": "Update the local host with `uv run bridge/bridge.py install` before connecting."
+    "message": "Update the local host with `brew upgrade context-tree`, then run `context-tree install`."
   },
   "error_hostNotFound": {
-    "message": "Firefox could not find a Context Tree host for this extension. Run `uv run bridge/bridge.py install`. If it is installed, $MANIFEST$ must list \"$EXTENSION$\" in allowed_extensions; `uv run bridge/bridge.py doctor` checks this.",
+    "message": "Firefox could not find a Context Tree host for this extension. Install it with `brew install pimlock/tap/context-tree`, then run `context-tree install`. If it is installed, $MANIFEST$ must list \"$EXTENSION$\" in allowed_extensions; `context-tree doctor` checks this.",
     "placeholders": {
       "manifest": {
         "content": "$1"
@@ -3015,5 +3009,336 @@
         "content": "$1"
       }
     }
+  },
+  "clientsTitle": {
+    "message": "Clients"
+  },
+  "clientsNav": {
+    "message": "Paired tools and their access"
+  },
+  "clientsDescription": {
+    "message": "Each tool that uses the local connection, such as the context-tree command, its MCP server or Alfred, pairs once with its own code. Choose what it may read, and whether it may propose changes."
+  },
+  "clientsNone": {
+    "message": "No clients are paired. A tool that asks to pair shows up here with its code."
+  },
+  "bridgeDisconnect": {
+    "message": "Disconnect"
+  },
+  "actionApproveTypes": {
+    "message": "Approve these automatically"
+  },
+  "actionApproveTypesDescription": {
+    "message": "Batches made only of the checked kinds run without asking, from any paired client that may propose changes. Stays on after restart until you uncheck them."
+  },
+  "actionBadgeSome": {
+    "message": "Partly automatic"
+  },
+  "actionModeSome": {
+    "message": "Some kinds of changes are approved automatically. Others still need your approval."
+  },
+  "actionExpiryNote": {
+    "message": "Changes to the selected contexts invalidate approval. Execution may open parked contexts temporarily. Completed steps cannot be rolled back as a batch."
+  },
+  "clientWrite": {
+    "message": "May propose changes to these contexts"
+  },
+  "clientAllContexts": {
+    "message": "All contexts"
+  },
+  "clientParked": {
+    "message": "parked contexts too"
+  },
+  "clientOpenOnly": {
+    "message": "open contexts only"
+  },
+  "clientNotes": {
+    "message": "notes"
+  },
+  "clientProposes": {
+    "message": "proposes changes"
+  },
+  "clientReadsOnly": {
+    "message": "read only"
+  },
+  "clientPairingCode": {
+    "message": "Pairing code: $CODE$. Approve only if the client shows the same code.",
+    "placeholders": {
+      "code": {
+        "content": "$1"
+      }
+    }
+  },
+  "clientAsksWrite": {
+    "message": "It asks to read and to propose changes."
+  },
+  "clientAsksRead": {
+    "message": "It asks to read."
+  },
+  "clientPaired": {
+    "message": "$NAME$ is paired.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "clientReject": {
+    "message": "Reject"
+  },
+  "clientRejected": {
+    "message": "Pairing of $NAME$ rejected.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "clientEdit": {
+    "message": "Edit access"
+  },
+  "clientRevoke": {
+    "message": "Revoke"
+  },
+  "clientRevoked": {
+    "message": "Access for $NAME$ revoked.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "actionFromClient": {
+    "message": "Proposed by $CLIENT$",
+    "placeholders": {
+      "client": {
+        "content": "$1"
+      }
+    }
+  },
+  "actionReason": {
+    "message": "Reason given: $REASON$",
+    "placeholders": {
+      "reason": {
+        "content": "$1"
+      }
+    }
+  },
+  "actionRunsNow": {
+    "message": "Approving runs this now, even if the client has stopped waiting."
+  },
+  "actionRan": {
+    "message": "Approved and done."
+  },
+  "actionRunFailed": {
+    "message": "Approved, but it stopped: $ERROR$",
+    "placeholders": {
+      "error": {
+        "content": "$1"
+      }
+    }
+  },
+  "commandLocalClients": {
+    "message": "Manage local clients"
+  },
+  "commandLocalClientsDetail": {
+    "message": "Approve or reject pairing requests, change a client's access, or revoke it."
+  },
+  "commandAutoApprove": {
+    "message": "Choose automatic approvals"
+  },
+  "commandAutoApproveDetail": {
+    "message": "Pick which kinds of changes local clients may make without asking."
+  },
+  "commandDisconnectLocalClients": {
+    "message": "Disconnect local clients"
+  },
+  "commandDisconnectLocalClientsDetail": {
+    "message": "Stop the local host and stop reconnecting until you connect again."
+  },
+  "bridgeStateOff": {
+    "message": "Not connected. Firefox does not reconnect until you connect again."
+  },
+  "bridgeStateConnected": {
+    "message": "Connected. Paired clients can reach Context Tree."
+  },
+  "bridgeBadgeNotInstalled": {
+    "message": "Not installed"
+  },
+  "bridgeStateNotInstalled": {
+    "message": "The Context Tree host is not installed, or Firefox cannot find it."
+  },
+  "bridgeInstall": {
+    "message": "Install the host"
+  },
+  "bridgeInstallHelp": {
+    "message": "Run these commands in a terminal. Firefox connects by itself once the host is installed."
+  },
+  "bridgeBadgeUpdate": {
+    "message": "Update needed"
+  },
+  "bridgeStateHostOutdated": {
+    "message": "The installed host is too old for this version of Context Tree."
+  },
+  "bridgeUpdateHost": {
+    "message": "Update the host"
+  },
+  "bridgeUpdateHostHelp": {
+    "message": "Run these commands in a terminal, then connect again."
+  },
+  "bridgeStateExtensionOutdated": {
+    "message": "The installed host needs a newer Context Tree. Update the extension in the Firefox Add-ons Manager, then connect again."
+  },
+  "bridgeBadgeProblem": {
+    "message": "Problem"
+  },
+  "bridgeStateAnotherHost": {
+    "message": "Another Context Tree host is running, probably for another Firefox profile."
+  },
+  "bridgeCheck": {
+    "message": "Check the installation"
+  },
+  "bridgeCheckHelp": {
+    "message": "This command explains what is wrong and how to fix it."
+  },
+  "bridgeStateFailed": {
+    "message": "The local host could not connect."
+  },
+  "bridgeCopy": {
+    "message": "Copy"
+  },
+  "bridgeCopied": {
+    "message": "Copied"
+  },
+  "bridgeRetrying": {
+    "message": "Trying again at $TIME$",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "bridgeDisconnected": {
+    "message": "Local clients disconnected."
+  },
+  "clientSomeContexts_one": {
+    "message": "$COUNT$ context",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "clientSomeContexts_other": {
+    "message": "$COUNT$ contexts",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "clientsBadgeWaiting_one": {
+    "message": "$COUNT$ waiting",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "clientsBadgeWaiting_other": {
+    "message": "$COUNT$ waiting",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "clientsBadgePaired_one": {
+    "message": "$COUNT$ paired",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "clientsBadgePaired_other": {
+    "message": "$COUNT$ paired",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "error_extensionOutdated": {
+    "message": "The local host needs a newer Context Tree. Update the extension in the Firefox Add-ons Manager."
+  },
+  "error_apiInvalidRequest": {
+    "message": "Invalid request."
+  },
+  "error_apiUnknownMethod": {
+    "message": "Unknown method."
+  },
+  "error_apiInvalidParams": {
+    "message": "Invalid parameters."
+  },
+  "error_apiUnauthorized": {
+    "message": "This client is not paired. Pair it and approve the code in Context Tree settings."
+  },
+  "error_apiPairingPending": {
+    "message": "This client's pairing is waiting for approval in Context Tree settings."
+  },
+  "error_apiAlreadyPaired": {
+    "message": "This client is already paired."
+  },
+  "error_apiTooManyPairings": {
+    "message": "Too many pairing requests are waiting. Approve or reject them in Context Tree settings."
+  },
+  "error_apiNoWrite": {
+    "message": "This client may only read. Allow it to propose changes in Context Tree settings."
+  },
+  "error_apiNoNotes": {
+    "message": "This client may not read or change notes."
+  },
+  "error_apiNoParked": {
+    "message": "This client may not use parked contexts."
+  },
+  "error_apiContextNotFound": {
+    "message": "Context not found. Use the exact name or ID of a context this client may read."
+  },
+  "error_apiTabNotFound": {
+    "message": "Tab not found in this context."
+  },
+  "error_apiActionNotFound": {
+    "message": "This client has no such batch."
+  },
+  "error_apiIdempotencyReused": {
+    "message": "This idempotency key was already used for a different batch."
+  },
+  "error_apiActionPending": {
+    "message": "This client already has a batch waiting for approval or running. Wait for it or cancel it."
+  },
+  "error_apiCannotCancel": {
+    "message": "Only a batch that is still waiting for approval can be cancelled."
+  },
+  "error_apiTooLarge": {
+    "message": "The reply is too large for the local connection."
+  },
+  "error_invalidScopes": {
+    "message": "Invalid client access."
+  },
+  "error_clientChanged": {
+    "message": "The client changed. Refresh the settings."
+  },
+  "clientApprove": {
+    "message": "Approve pairing"
+  },
+  "actionApproveRun": {
+    "message": "Approve and run now"
+  },
+  "eventsClient": {
+    "message": "Client"
+  },
+  "eventsApprovalPolicy": {
+    "message": "Automatic for these kinds of changes"
   }
 }

@@ -1358,3 +1358,22 @@ test("contextTabTree rejects a request with neither a context ID nor a window ID
   const h = harness();
   await assert.rejects(vm.runInContext("contextTabTree({windowId: null})", h.sandbox), /context ID or a window ID/);
 });
+
+test("a per-type policy approves protocol 2 batches only when it covers every operation type", async () => {
+  const h = harness();
+  await h.settings("set-policy", {operations: ["note"], policyId: null});
+  assert.deepEqual([...(await h.settings("policy")).result.operations], ["note"]);
+  const move = await h.request("action.prepare", {digest, operations: moveAll});
+  assert.equal(move.result.state, "pending");
+  await h.settings("reject", {id: move.result.id});
+  const note = await h.request("action.prepare", {
+    digest,
+    operations: [{type: "note", context: "destination", tabId: "docs", note: "auto"}],
+  });
+  assert.equal(note.result.state, "approved");
+  assert.equal((await h.execute(note.result.id)).result.state, "succeeded");
+  assert.equal(
+    (await h.settings("set-policy", {operations: ["open"], policyId: h.storage["actionPolicy.v1"].id})).ok,
+    false,
+  );
+});

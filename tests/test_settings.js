@@ -542,13 +542,13 @@ test("settings offer explicit five-minute approval and a revoke control while hi
   assert.ok(messages.some(message => message.actionSettings === "revoke-window"));
 });
 
-test("approval policy can be changed before any request and reflects the saved state", async () => {
+test("automatic approval is chosen per operation type before any request and reflects the saved state", async () => {
   const elements = new Map();
   const get = id => {
     if (!elements.has(id)) elements.set(id, new Element());
     return elements.get(id);
   };
-  let policy = {enabled: false, id: null};
+  let policy = {enabled: false, id: null, operations: []};
   const messages = [];
   const browser = {
     runtime: {
@@ -556,7 +556,7 @@ test("approval policy can be changed before any request and reflects the saved s
         messages.push(structuredClone(message));
         if (message.actionSettings === "set-policy") {
           assert.equal(message.policyId, policy.id);
-          policy = {enabled: message.enabled, id: policy.id === null ? "on" : "off"};
+          policy = {enabled: message.operations.length > 0, id: `p${messages.length}`, operations: message.operations};
         }
         return {ok: true, result: message.actionSettings === "policy" ? {...policy} : null};
       },
@@ -571,18 +571,27 @@ test("approval policy can be changed before any request and reflects the saved s
   });
   vm.runInContext(readFileSync(join(__dirname, "..", "extension", "action-settings.js"), "utf8"), sandbox);
   await vm.runInContext("renderActionSettings()", sandbox);
-  assert.equal(get("action-disable-approvals").checked, false);
+  const types = ["move", "close", "note", "reparent"];
+  assert.deepEqual(
+    types.map(type => get(`policy-${type}`).checked),
+    [false, false, false, false],
+  );
   assert.equal(get("action-badge").textContent, "Approval required");
-  get("action-disable-approvals").checked = true;
-  await get("action-disable-approvals").onchange();
-  assert.equal(policy.enabled, true);
+  get("policy-note").checked = true;
+  get("policy-reparent").checked = true;
+  await get("policy-reparent").onchange();
+  assert.deepEqual([...policy.operations], ["note", "reparent"]);
+  assert.equal(get("action-badge").textContent, "Partly automatic");
+  assert.equal(get("action-approve-window").disabled, false, "a window still covers the other types");
+  for (const type of types) get(`policy-${type}`).checked = true;
+  await get("policy-move").onchange();
   assert.equal(get("action-badge").textContent, "Always allowed");
   assert.match(get("action-state").textContent, /Approval prompts are disabled/);
-  get("action-disable-approvals").checked = false;
-  await get("action-disable-approvals").onchange();
+  for (const type of types) get(`policy-${type}`).checked = false;
+  await get("policy-close").onchange();
   assert.equal(policy.enabled, false);
   assert.equal(get("action-state").textContent, "No actions awaiting approval.");
-  assert.equal(messages.filter(message => message.actionSettings === "set-policy").length, 2);
+  assert.equal(messages.filter(message => message.actionSettings === "set-policy").length, 3);
 });
 
 test("a delayed settings response cannot replace the latest approval policy display", async () => {
@@ -616,10 +625,10 @@ test("a delayed settings response cannot replace the latest approval policy disp
   });
   vm.runInContext(readFileSync(join(__dirname, "..", "extension", "action-settings.js"), "utf8"), sandbox);
   await vm.runInContext("renderActionSettings()", sandbox);
-  assert.equal(get("action-disable-approvals").checked, true);
+  assert.equal(get("policy-close").checked, true);
   release();
   await new Promise(resolve => setImmediate(resolve));
-  assert.equal(get("action-disable-approvals").checked, true);
+  assert.equal(get("policy-close").checked, true);
 });
 
 test("five-minute approval starts directly from settings without any request", async () => {
@@ -766,6 +775,6 @@ test("General lists Sidebar, Search, Keyboard shortcuts, then Tabs & contexts, a
   const nav = html.slice(html.indexOf('<nav class="settings-nav"'), html.indexOf("</nav>"));
   assert.deepEqual(
     [...nav.matchAll(/href="#([\w-]+)"/g)].map(match => match[1]),
-    ["general-heading", "bridge-heading", "review-heading", "action-heading"],
+    ["general-heading", "bridge-heading", "clients-heading", "review-heading", "action-heading"],
   );
 });

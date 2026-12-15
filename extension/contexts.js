@@ -714,6 +714,20 @@ function commandEntries() {
         }),
     ],
     [
+      "local-clients",
+      t("commandLocalClients"),
+      t("commandLocalClientsDetail"),
+      "gear",
+      () => finish(() => browser.tabs.create({url: browser.runtime.getURL("options.html#clients-heading")})),
+    ],
+    [
+      "auto-approve",
+      t("commandAutoApprove"),
+      t("commandAutoApproveDetail"),
+      "gear",
+      () => finish(() => browser.tabs.create({url: browser.runtime.getURL("options.html#action-heading")})),
+    ],
+    [
       "read-only-access",
       t("commandReadOnlyAccess"),
       t("commandReadOnlyAccessDetail"),
@@ -749,6 +763,17 @@ function commandEntries() {
       () =>
         finish(async () => {
           const result = await browser.runtime.sendMessage({bridge: "connect"});
+          if (!result.ok) throw new Error(replyError(result));
+        }),
+    ],
+    [
+      "disconnect-local-clients",
+      t("commandDisconnectLocalClients"),
+      t("commandDisconnectLocalClientsDetail"),
+      "plug",
+      () =>
+        finish(async () => {
+          const result = await browser.runtime.sendMessage({bridge: "disconnect"});
           if (!result.ok) throw new Error(replyError(result));
         }),
     ],

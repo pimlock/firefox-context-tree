@@ -45,6 +45,9 @@
       "analytics.js",
       "review-access.js",
       "action-access.js",
+      "schema-check.js",
+      "api-schema.js",
+      "api-v3.js",
       "shortcuts.js",
       "approval-screen.js",
       "background.js"

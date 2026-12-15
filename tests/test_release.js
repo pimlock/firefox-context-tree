@@ -97,7 +97,11 @@ test("the release workflow keeps AMO secrets and write access in separate jobs",
     else if (/^\S/.test(line)) current = null;
     if (current) jobs[current] = `${jobs[current] ?? ""}${line}\n`;
   }
-  assert.deepEqual(Object.keys(jobs), ["checks", "sign", "publish"]);
+  assert.deepEqual(Object.keys(jobs), ["checks", "bridge", "sign", "publish"]);
+  // The binary release holds the tap and Apple signing secrets, never AMO's.
+  assert.match(jobs.bridge, /environment: release/);
+  assert.doesNotMatch(jobs.bridge, /AMO_/);
+  assert.doesNotMatch(jobs.sign, /HOMEBREW_TAP_TOKEN|MACOS_/);
   assert.match(workflow, /^permissions:\n {2}contents: read$/m);
   assert.match(jobs.sign, /environment: release/);
   assert.match(jobs.sign, /contents: read/);

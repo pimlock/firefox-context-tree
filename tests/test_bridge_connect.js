@@ -1,25 +1,11 @@
 "use strict";
 
-// Errors shown when Connect local clients fails, exercised through connectBridge().
+// Connecting to the native host: the protocol handshake, the errors and states Settings shows, and reconnecting.
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {FakeEvent, createFirefox, loadBackground, settle} = require("./helpers/firefox");
-
-function fakePort() {
-  const port = {
-    error: null,
-    sent: [],
-    disconnected: false,
-    onMessage: new FakeEvent(),
-    onDisconnect: new FakeEvent(),
-    postMessage: message => port.sent.push(message),
-    disconnect: () => {
-      port.disconnected = true;
-    },
-  };
-  return port;
-}
+const {createFirefox, loadBackground, settle} = require("./helpers/firefox");
+const {fakePort} = require("./helpers/native");
 
 // Lets the automatic startup connection fail first, so each test drives its own connection.
 async function setup(connectNative) {
@@ -32,9 +18,9 @@ async function setup(connectNative) {
 }
 
 function assertExplainsRegistration(error) {
-  assert.match(error, /uv run bridge\/bridge\.py install/);
+  assert.match(error, /`brew install pimlock\/tap\/context-tree`, then run `context-tree install`/);
   assert.match(error, /"context-tree@pimlock\.github\.io" in allowed_extensions/);
-  assert.match(error, /uv run bridge\/bridge\.py doctor/);
+  assert.match(error, /`context-tree doctor`/);
 }
 
 test("a missing or mismatched host registration explains the fix", async () => {
@@ -74,4 +60,156 @@ test("other disconnect errors pass through unchanged", async () => {
   port.error = {message: "An unexpected error occurred"};
   port.onDisconnect.fire(port);
   assert.deepEqual({...(await connection)}, {ok: false, error: "An unexpected error occurred"});
+});
+
+// Timers the test runs by hand, so reconnect delays take no time.
+function manualTimers() {
+  const timers = [];
+  return {
+    timers,
+    globals: {
+      setTimeout: (run, ms) => {
+        const timer = {run, ms, cleared: false};
+        timers.push(timer);
+        return timer;
+      },
+      clearTimeout: timer => {
+        if (timer) timer.cleared = true;
+      },
+    },
+    pending: () => timers.filter(timer => !timer.cleared && !timer.fired),
+    fire: timer => {
+      timer.fired = true;
+      timer.run();
+    },
+  };
+}
+
+async function background(globals) {
+  const firefox = createFirefox();
+  const h = loadBackground(firefox, {globals});
+  await h.idle();
+  await settle();
+  return {firefox, h, status: async () => (await h.message("options.html", {bridge: "status"})).bridge};
+}
+
+test("a protocol 3 host is accepted, and a protocol 2 bridge still gets review-ready", async () => {
+  const {firefox, h, status} = await background();
+  const port = fakePort();
+  firefox.browser.runtime.connectNative = () => port;
+  const connection = h.call("connectBridge");
+  assert.deepEqual(await status(), {state: "starting"});
+  port.onMessage.fire({type: "hello", protocols: [2, 3], hostVersion: "1.0.0"});
+  assert.deepEqual(port.sent, [{type: "accept", protocol: 3, extensionVersion: "0.0.0"}]);
+  port.onMessage.fire({type: "ready", protocol: 3});
+  assert.deepEqual({...(await connection)}, {ok: true});
+  assert.deepEqual(await status(), {state: "connected", protocol: 3});
+  assert.deepEqual(firefox.storage["bridge.v1"], {enabled: true});
+
+  const old = await background();
+  const legacy = fakePort();
+  old.firefox.browser.runtime.connectNative = () => legacy;
+  const legacyConnection = old.h.call("connectBridge");
+  legacy.onMessage.fire({type: "hello", protocol: 2});
+  legacy.onMessage.fire({type: "ready", protocol: 2});
+  assert.deepEqual({...(await legacyConnection)}, {ok: true});
+  assert.deepEqual(legacy.sent, [{type: "review-ready", protocol: 2}]);
+  legacy.onMessage.fire({id: "1", request: {v: 2, method: "review.pair", digest: "a".repeat(64)}});
+  await settle();
+  await old.h.idle();
+  await settle();
+  assert.deepEqual(legacy.sent[1], {id: "1", ok: true, result: {code: "aaaa-aaaa-aaaa-aaaa"}});
+});
+
+test("a host with no protocol in common is told which ones this extension speaks, and Settings says what to update", async () => {
+  for (const [protocols, state, error] of [
+    [[2], "hostOutdated", /brew upgrade context-tree/],
+    [[4], "extensionOutdated", /Update the extension/],
+  ]) {
+    const timers = manualTimers();
+    const {firefox, h, status} = await background(timers.globals);
+    firefox.storage["bridge.v1"] = {enabled: true};
+    const port = fakePort();
+    firefox.browser.runtime.connectNative = () => port;
+    const connection = h.call("connectBridge");
+    port.onMessage.fire({type: "hello", protocols, hostVersion: "9.0.0"});
+    const result = await connection;
+    assert.match(result.error, error);
+    assert.deepEqual(port.sent, [{type: "incompatible", protocols: [2, 3]}]);
+    assert.equal(port.disconnected, true);
+    await settle();
+    assert.equal((await status()).state, state);
+    assert.equal((await status()).retryAt, undefined, "updating is the only fix, so it does not retry");
+    assert.deepEqual(
+      timers.pending().filter(timer => timer.ms !== 6000),
+      [],
+    );
+  }
+});
+
+test("another running host is reported with the doctor command's state", async () => {
+  const {firefox, h, status} = await background();
+  const port = fakePort();
+  firefox.browser.runtime.connectNative = () => port;
+  const connection = h.call("connectBridge");
+  port.onMessage.fire({type: "hello", protocols: [3]});
+  port.onMessage.fire({type: "error", error: "Another Context Tree host is already running (PID 42)."});
+  assert.equal((await connection).ok, false);
+  await settle();
+  assert.equal((await status()).state, "anotherHost");
+});
+
+test("after the host goes away it reconnects with growing delays, until the user disconnects", async () => {
+  const timers = manualTimers();
+  const {firefox, h, status} = await background(timers.globals);
+  const ports = [];
+  firefox.browser.runtime.connectNative = () => {
+    const port = fakePort();
+    ports.push(port);
+    return port;
+  };
+  const connected = h.message("options.html", {bridge: "connect"});
+  await settle();
+  ports[0].onMessage.fire({type: "hello", protocols: [3]});
+  ports[0].onMessage.fire({type: "ready", protocol: 3});
+  assert.equal((await connected).ok, true);
+  ports[0].onDisconnect.fire(ports[0]);
+  await settle();
+  const delays = [];
+  for (let attempt = 1; attempt <= 6; attempt++) {
+    const [retry] = timers.pending().filter(timer => timer.ms !== 6000);
+    delays.push(retry.ms);
+    assert.equal(typeof (await status()).retryAt, "number");
+    timers.fire(retry);
+    await settle();
+    assert.equal(ports.length, attempt + 1);
+    const port = ports.at(-1);
+    port.error = {message: "No such native application context_tree"};
+    port.onDisconnect.fire(port);
+    await settle();
+    assert.equal((await status()).state, "notInstalled");
+  }
+  assert.deepEqual(delays, [1000, 2000, 5000, 10000, 30000, 30000]);
+  assert.equal((await h.message("options.html", {bridge: "disconnect"})).ok, true);
+  assert.deepEqual(
+    timers.pending().filter(timer => timer.ms !== 6000),
+    [],
+  );
+  assert.deepEqual(await status(), {state: "off"});
+  assert.deepEqual(firefox.storage["bridge.v1"], {enabled: false});
+
+  const restarted = loadBackground(firefox, {globals: timers.globals});
+  await restarted.idle();
+  await settle();
+  assert.equal(ports.length, 7, "a disconnected bridge stays off after a restart");
+});
+
+test("without a previous connection, a failed start at launch does not keep retrying", async () => {
+  const timers = manualTimers();
+  const {status} = await background(timers.globals);
+  assert.equal((await status()).state, "failed");
+  assert.deepEqual(
+    timers.pending().filter(timer => timer.ms !== 6000),
+    [],
+  );
 });

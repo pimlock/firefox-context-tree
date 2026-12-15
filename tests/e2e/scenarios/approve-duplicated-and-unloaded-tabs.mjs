@@ -1,10 +1,14 @@
 // A context with a duplicated tab and an unloaded tab, neither read by the sidebar yet, can be moved over the real
-// bridge: approval does not report "Tabs changed" when nothing changed, and still does after a real change.
-import {writeFileSync} from "node:fs";
-import {join} from "node:path";
+// context-tree binary (protocol 3): approval does not report "Tabs changed" when nothing changed, and still does
+// after a real change to the touched tabs.
 
 export default async function approveDuplicatedAndUnloadedTabs(ctx) {
   const {assert, log} = ctx;
+  const cli = async (args, input) => {
+    const {status, stdout, stderr} =
+      input === undefined ? await ctx.bridge(...args) : await ctx.bridgeWithInput(input, ...args);
+    return {status, stdout, stderr, json: stdout.trim().startsWith("{") ? JSON.parse(stdout) : null};
+  };
   const palette = await ctx.openExtensionPage("contexts.html#commands", {width: 780, height: 580});
   await palette.waitForSelector("#scopes [aria-selected=true]");
   await palette.evaluate(() => {
@@ -30,6 +34,21 @@ export default async function approveDuplicatedAndUnloadedTabs(ctx) {
   const destinationWindow = await openWindow("Research", ["Paper"]);
   await palette.waitForFunction(async () => (await browser.runtime.sendMessage({bridge: "connect"})).ok);
 
+  // Settings opens in the palette's window, which belongs to no context.
+  const settings = await ctx.openExtensionPage("options.html", {width: 1200, height: 900});
+  const pairing = await cli(["pair", "--write", "--no-wait", "--name", "Sandbox agent"]);
+  const code = pairing.stdout.match(/[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}/)[0];
+  await settings.waitForFunction(
+    expected =>
+      [...document.querySelectorAll("#client-pairings .client-card")].some(card => card.textContent.includes(expected)),
+    {},
+    code,
+  );
+  await settings.click("#client-pairings .client-card .client-scopes > label:first-child input");
+  await settings.click("#client-pairings .client-card .actions button.primary");
+  await settings.waitForFunction(() => !document.querySelector("#client-pairings .client-card"));
+  await settings.close();
+
   const nativeTab = title =>
     palette.evaluate(
       async (windowId, text) => (await browser.tabs.query({windowId})).find(tab => tab.title === text).id,
@@ -47,12 +66,11 @@ export default async function approveDuplicatedAndUnloadedTabs(ctx) {
     );
   };
   const propose = async () => {
-    const plan = join(ctx.bridgeDir, "plan.json");
-    writeFileSync(plan, JSON.stringify([{type: "move", source: "Sandboxes", destination: "Research", all: true}]));
-    const {status, stdout, stderr} = await ctx.bridge("propose", plan);
-    assert.equal(status, 0, stderr);
-    assert.equal(JSON.parse(stdout).result.state, "pending");
-    return JSON.parse(stdout).result.id;
+    const plan = JSON.stringify([{type: "move", source: "Sandboxes", destination: "Research", all: true}]);
+    const pending = await cli(["apply", "-", "--reason", "Move the sandboxes", "--json"], plan);
+    assert.equal(pending.status, 4, pending.stderr);
+    assert.equal(pending.json.executed, false);
+    return pending.json.actionId;
   };
   const runApproveAction = async () => {
     await ctx.refocus(palette);
@@ -79,20 +97,22 @@ export default async function approveDuplicatedAndUnloadedTabs(ctx) {
     }
     throw new Error("The approval screen did not open");
   };
+  const card = "#action-queue .action-card";
   const approve = async page => {
-    await page.waitForFunction(() => !document.querySelector("#action-approve").hidden);
+    await page.waitForSelector(card);
     await page.evaluate(() => {
       document.querySelector("#action-status").textContent = "";
     });
-    await page.focus("#action-approve");
-    await page.keyboard.press("Enter");
+    await page.$eval(card, element => element.scrollIntoView({block: "center"}));
+    await page.click(`${card} .actions button.primary`);
     await page.waitForFunction(() => document.querySelector("#action-status").textContent);
+    await page.waitForFunction(() => !document.querySelector("#action-queue .action-card"));
     await page.$eval("#action-status", element => element.scrollIntoView({block: "center"}));
     return ctx.text(page, "#action-status");
   };
   const titles = async windowId => (await ctx.call(palette, "tree.get", {windowId})).map(tab => tab.title);
 
-  // A tab duplicated after the request was prepared is a real change.
+  // A tab duplicated after the request was submitted is a real change: approving ends the batch unrun.
   const stale = await propose();
   await duplicate("Beta");
   await runApproveAction();
@@ -101,9 +121,12 @@ export default async function approveDuplicatedAndUnloadedTabs(ctx) {
   log("approval after duplicating a tab", refused);
   assert.equal(refused, await message("error_tabsChangedIn", ["Sandboxes"]));
   await ctx.shot(approvals, "real-change-refused");
-  await approvals.click("#action-reject");
-  await approvals.waitForFunction(() => document.querySelector("#action-reject").hidden);
-  assert.equal((await ctx.bridge("execute", stale)).status, 1);
+  const ended = await cli(["action", stale, "--json"]);
+  log("stale batch", ended.json);
+  assert.equal(ended.json.state, "rejected");
+  assert.equal(ended.json.executed, false);
+  assert.equal(ended.json.error.code, "stale_snapshot");
+  assert.deepEqual(await titles(destinationWindow), ["Paper"]);
 
   // The duplicate still has no stored ID of its own. An unloaded tab has none either.
   await palette.evaluate(
@@ -124,16 +147,17 @@ export default async function approveDuplicatedAndUnloadedTabs(ctx) {
 
   const id = await propose();
   await runApproveAction();
-  await approvals.waitForFunction(() => !document.querySelector("#action-approve").hidden);
-  await approvals.$eval("#action-approve", element => element.scrollIntoView({block: "end"}));
+  await approvals.waitForSelector(card);
+  await approvals.$eval(card, element => element.scrollIntoView({block: "center"}));
   await ctx.shot(approvals, "pending");
   const result = await approve(approvals);
   log("approval", result);
-  assert.equal(result, await message("actionApproved"));
+  assert.equal(result, await message("actionRan"));
   await ctx.shot(approvals, "approved");
-  const executed = JSON.parse((await ctx.bridge("execute", id)).stdout);
-  log("execution", executed.result);
-  assert.equal(executed.result.state, "succeeded");
+  const executed = await cli(["wait", id, "--json"]);
+  log("execution", executed.json);
+  assert.equal(executed.status, 0, executed.stderr);
+  assert.equal(executed.json.state, "succeeded");
   assert.deepEqual(await titles(destinationWindow), ["Paper", "Alpha", "Beta", "Beta", "Unloaded"]);
   const ids = (await ctx.call(palette, "tree.get", {windowId: destinationWindow})).map(tab => tab.id);
   assert.equal(new Set(ids).size, ids.length, "moved tabs keep unique IDs");

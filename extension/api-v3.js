@@ -19,7 +19,7 @@ const API_SEARCH_LIMIT = 50;
 const API_TICKET = /^[0-9a-f]{32}$/;
 const API_OPEN_STATES = new Set(["pending", "approved", "running"]);
 const API_HOW_TO =
-  "Approve it in Firefox: run “Approve action” in the Context Tree command palette, or open Context Tree settings.";
+  "Run “Approve action” in the Context Tree command palette, or open Context Tree Settings → Write access.";
 const API_ERROR_CODES = new Map([
   ["apiInvalidRequest", "invalid_request"],
   ["apiUnknownMethod", "unknown_method"],

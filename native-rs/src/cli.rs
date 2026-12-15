@@ -125,7 +125,7 @@ pub fn pair(out: &mut impl Write, err: &mut impl Write, args: &Args) -> Result<i
                 writeln!(out, "Pairing code: {code}")?;
                 writeln!(
                     out,
-                    "Waiting for approval in Firefox (Context Tree Settings → Local clients)."
+                    "Waiting for approval in Firefox (Context Tree Settings → Security → Clients)."
                 )?;
             }
             return wait_for_pairing(out, err, args, &client, &token, status["expiresAt"].as_u64(), code);
@@ -143,7 +143,7 @@ pub fn pair(out: &mut impl Write, err: &mut impl Write, args: &Args) -> Result<i
         writeln!(out, "Pairing code: {}", pairing.code)?;
         writeln!(
             out,
-            "In Firefox, compare this code in Context Tree Settings → Local clients, choose what “{name}” may read, \
+            "In Firefox, compare this code in Context Tree Settings → Security → Clients, choose what “{name}” may read, \
              and approve it."
         )?;
     }

@@ -7,6 +7,8 @@ const clientPairings = document.getElementById("client-pairings");
 const clientList = document.getElementById("client-list");
 const clientStatus = document.getElementById("clients-status");
 const actionQueue = document.getElementById("action-queue");
+// The approval screen hides the Clients section, so a batch's outcome is shown under the queue.
+const actionStatus = document.getElementById("action-status");
 let clientUpdating = false;
 let clientExpiry;
 
@@ -79,17 +81,17 @@ function clientButton(label, className, run) {
   return button;
 }
 
-async function changeClients(action, params, message) {
+async function changeClients(action, params, message, status = clientStatus) {
   if (clientUpdating) return;
   clientUpdating = true;
-  clientStatus.textContent = "";
+  status.textContent = "";
   try {
     const result = await clientCall(action, params);
     await renderClients();
-    clientStatus.textContent = typeof message === "function" ? message(result) : message;
+    status.textContent = typeof message === "function" ? message(result) : message;
   } catch (error) {
     await renderClients().catch(() => {});
-    clientStatus.textContent = error.message;
+    status.textContent = error.message;
   } finally {
     clientUpdating = false;
   }
@@ -122,17 +124,19 @@ function pairingCard(client, contexts) {
 
 function clientCard(client, contexts) {
   const card = clientElement("div", undefined, "client-card");
+  card.clientId = client.id;
   card.append(clientElement("h4", client.name), clientElement("p", scopeSummary(client.scopes), "description"));
   const edit = clientElement("details");
   const choices = scopeForm(client.scopes, contexts);
   edit.append(clientElement("summary", t("clientEdit")), choices.form);
   const actions = clientElement("div", undefined, "actions");
-  actions.append(
-    clientButton(t("reviewSave"), "primary", () =>
-      changeClients("update-client", {clientId: client.id, scopes: choices.scopes()}, t("reviewSaved")),
-    ),
+  const save = clientButton(t("reviewSave"), "primary", () =>
+    changeClients("update-client", {clientId: client.id, scopes: choices.scopes()}, t("clientSaved")),
   );
+  actions.append(save);
   edit.append(actions);
+  card.edit = edit;
+  card.save = save;
   card.append(
     edit,
     clientButton(t("clientRevoke"), "danger quiet", () =>
@@ -144,6 +148,7 @@ function clientCard(client, contexts) {
 
 function actionCard(record) {
   const card = clientElement("div", undefined, "client-card action-card");
+  card.actionId = record.id;
   card.append(clientElement("h4", t("actionFromClient", record.clientName)));
   if (record.reason) card.append(clientElement("p", t("actionReason", record.reason), "action-reason"));
   card.append(
@@ -155,12 +160,15 @@ function actionCard(record) {
   const actions = clientElement("div", undefined, "actions");
   actions.append(
     clientButton(t("actionApproveRun"), "primary", () =>
-      changeClients("approve-action", {actionId: record.id}, result =>
-        result.state === "succeeded" ? t("actionRan") : t("actionRunFailed", result.error?.message ?? ""),
+      changeClients(
+        "approve-action",
+        {actionId: record.id},
+        result => (result.state === "succeeded" ? t("actionRan") : t("actionRunFailed", result.error?.message ?? "")),
+        actionStatus,
       ),
     ),
     clientButton(t("actionReject"), "quiet", () =>
-      changeClients("reject-action", {actionId: record.id}, t("actionRejected")),
+      changeClients("reject-action", {actionId: record.id}, t("actionRejected"), actionStatus),
     ),
   );
   card.append(actions);
@@ -179,8 +187,19 @@ async function renderClients() {
       : t("reviewBadgeDisconnected");
   badge.className = `badge ${pending.length ? "badge-warning" : paired.length ? "badge-success" : "badge-neutral"}`;
   clientPairings.replaceChildren(...pending.map(client => pairingCard(client, contexts)));
+  // Re-rendering rebuilds the cards; keep an open "Edit access" open and its focused card's save button focused.
+  const before = [...clientList.children];
+  const open = new Set(before.filter(card => card.edit?.open).map(card => card.clientId));
+  const focused = before.find(card => card.contains?.(document.activeElement))?.clientId;
   clientList.replaceChildren(...paired.map(client => clientCard(client, contexts)));
+  for (const card of clientList.children) {
+    if (!open.has(card.clientId)) continue;
+    card.edit.open = true;
+    if (card.clientId === focused) card.save.focus();
+  }
   document.getElementById("clients-empty").hidden = clients.length > 0;
+  const shown = new Set([...actionQueue.children].map(card => card.actionId));
+  if (actions.some(record => !shown.has(record.id))) actionStatus.textContent = "";
   actionQueue.replaceChildren(...actions.map(actionCard));
   clearTimeout(clientExpiry);
   const next = Math.min(...pending.map(client => client.expiresAt), ...actions.map(record => record.expiresAt));

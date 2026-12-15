@@ -178,10 +178,10 @@ pub fn action_summary(result: &Value) -> (String, Outcome) {
             let how_to = if how_to.is_empty() {
                 String::new()
             } else {
-                format!(" ({how_to})")
+                format!(" {how_to}")
             };
             (
-                format!("Not applied yet. Approve code {code} in Firefox{how_to}. Action {id}."),
+                format!("Not applied yet. Approve code {code} in Firefox.{how_to} Action {id}."),
                 Outcome::Pending { code },
             )
         }

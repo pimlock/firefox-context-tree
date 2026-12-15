@@ -172,7 +172,7 @@ impl Alfred {
                 let code = status["code"].as_str().unwrap_or_default();
                 return vec![json!({
                     "title": format!("Waiting for approval in Firefox: code {code}"),
-                    "subtitle": "Compare the code in Context Tree Settings → Local clients and approve it.",
+                    "subtitle": "Compare the code in Context Tree Settings → Security → Clients and approve it.",
                     "valid": false,
                     "text": {"copy": code, "largetype": code},
                 })];
@@ -693,7 +693,7 @@ impl Alfred {
         Ok(workflow_output(
             "largetype",
             &format!(
-                "Pairing code\n{}\nApprove it in Firefox (Context Tree Settings → Local clients) to let Alfred {what}.",
+                "Pairing code\n{}\nApprove it in Firefox (Context Tree Settings → Security → Clients) to let Alfred {what}.",
                 pairing.code
             ),
         ))

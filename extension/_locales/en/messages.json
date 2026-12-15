@@ -823,12 +823,6 @@
   "commandApproveActionDetail": {
     "message": "Review the queue of pending actions and approve one to run it now."
   },
-  "commandReadOnlyAccess": {
-    "message": "Manage read-only access"
-  },
-  "commandReadOnlyAccessDetail": {
-    "message": "Choose which contexts, saved contexts, and notes a local client can read."
-  },
   "commandActionEventLog": {
     "message": "Action event log"
   },
@@ -1561,7 +1555,7 @@
     "message": "No pending request is required. Approval ends automatically."
   },
   "actionWindowHelpPolicy": {
-    "message": "Turn off Approve all automatically to use a five-minute window."
+    "message": "Uncheck at least one automatic approval above to use a five-minute window."
   },
   "actionWindowHelpActive": {
     "message": "The approval window is active. It ends automatically at the time shown below."
@@ -1613,7 +1607,7 @@
     "message": "These permissions cannot execute arbitrary JavaScript or shell commands."
   },
   "actionRiskLocal": {
-    "message": "Both options allow any local program running as your OS user with socket access. The five-minute option expires automatically; Approve all automatically remains enabled until you turn it off."
+    "message": "Both options allow any local program running as your OS user with socket access. The five-minute option expires automatically; automatic approvals stay on until you uncheck them."
   },
   "actionRiskRestore": {
     "message": "Restoring approvals stops remaining steps after the current operation finishes. Snapshot checks, execution receipts, and replay protection remain active."
@@ -3009,6 +3003,9 @@
         "content": "$1"
       }
     }
+  },
+  "clientSaved": {
+    "message": "Access saved."
   },
   "clientsTitle": {
     "message": "Clients"

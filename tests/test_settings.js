@@ -312,9 +312,9 @@ test("palette commands open the approval panel and event log without granting ap
   const log = vm.runInContext("commandEntries().find(entry => entry.label === 'Action event log')", sandbox);
   await log.run();
   assert.equal(opened[0], "moz-extension://test/events.html");
-  const access = vm.runInContext("commandEntries().find(entry => entry.label === 'Manage read-only access')", sandbox);
+  const access = vm.runInContext("commandEntries().find(entry => entry.label === 'Manage local clients')", sandbox);
   await access.run();
-  assert.equal(opened[1], "moz-extension://test/options.html#review-heading");
+  assert.equal(opened[1], "moz-extension://test/options.html#clients-heading");
   assert.equal(
     messages.some(message => message.actionSettings === "approve" || message.reviewSettings),
     false,

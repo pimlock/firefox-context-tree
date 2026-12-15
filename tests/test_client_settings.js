@@ -151,12 +151,13 @@ test("the approval queue names the client and its reason, and says that approvin
   assert.doesNotMatch(text(card), /\.\./, "no double period after the time (#89)");
   await button(card, "Approve and run now").onclick();
   assert.deepEqual(messages.at(-2), {apiSettings: "approve-action", actionId: "a1"});
-  assert.equal(get("clients-status").textContent, "Approved and done.");
+  assert.equal(get("action-status").textContent, "Approved and done.", "shown on the approval screen too");
   result = {state: "failed", error: {message: "Boom."}};
   await button(get("action-queue").children[0], "Approve and run now").onclick();
-  assert.equal(get("clients-status").textContent, "Approved, but it stopped: Boom.");
+  assert.equal(get("action-status").textContent, "Approved, but it stopped: Boom.");
   await button(get("action-queue").children[0], "Reject request").onclick();
   assert.deepEqual(messages.at(-2), {apiSettings: "reject-action", actionId: "a1"});
+  assert.equal(get("action-status").textContent, "Request rejected.");
 });
 
 test("the local connection shows its state with the commands that fix it, and can be disconnected", async () => {

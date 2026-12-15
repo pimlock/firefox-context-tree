@@ -1,21 +1,22 @@
-// A paired CLI client closes the tabs of closed PRs in a parked context, over the real bridge.
-import {writeFileSync} from "node:fs";
-import {join} from "node:path";
+// A paired client closes the tabs of closed PRs in a parked context, over the real context-tree binary (protocol 3).
+// Parked contexts and notes are per-client opt-ins, and reading a parked context opens no window.
 
 // Stands in for `gh pr view`.
 const PULLS = {101: "open", 102: "merged", 103: "closed", 104: "open"};
 
 export default async function savedContextReview(ctx) {
   const {assert, log} = ctx;
-  const cli = async (...args) => {
-    const {status, stdout, stderr} = await ctx.bridge(...args);
-    return {status, stderr, stdout, reply: stdout.startsWith("{") ? JSON.parse(stdout) : null};
+  const cli = async (args, input) => {
+    const {status, stdout, stderr} =
+      input === undefined ? await ctx.bridge(...args) : await ctx.bridgeWithInput(input, ...args);
+    return {status, stdout, stderr, json: stdout.trim().startsWith("{") ? JSON.parse(stdout) : null};
   };
-  const review = async () => {
-    const {status, reply, stderr} = await cli("review");
-    assert.equal(status, 0, stderr || reply?.error);
-    return reply.result;
+  const read = async (...args) => {
+    const {status, stderr, json} = await cli([...args, "--json"]);
+    assert.equal(status, 0, stderr);
+    return json;
   };
+  const listed = async () => (await read("contexts")).contexts.map(({id, state}) => [id, state]);
 
   const settings = await ctx.openExtensionPage("options.html", {width: 1200, height: 900});
   const windowIds = () => settings.evaluate(async () => (await browser.windows.getAll()).map(win => win.id).sort());
@@ -60,68 +61,84 @@ export default async function savedContextReview(ctx) {
   const windowsBefore = await windowIds();
 
   await settings.waitForFunction(async () => (await browser.runtime.sendMessage({bridge: "connect"})).ok);
-  const pairing = await cli("pair-review");
+  const pairing = await cli(["pair", "--write", "--no-wait", "--name", "PR sweeper"]);
   assert.equal(pairing.status, 0, pairing.stderr);
-  const code = pairing.stdout.match(/Pairing code: (\S+)/)[1];
+  const code = pairing.stdout.match(/[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}/)[0];
+  const request = "#client-pairings .client-card";
   await settings.waitForFunction(
-    expected => document.querySelector("#review-fingerprint").textContent.includes(expected),
+    (selector, expected) => document.querySelector(selector)?.textContent.includes(expected),
     {},
+    request,
     code,
   );
-  assert.equal((await cli("review")).status, 1, "nothing is readable before approval");
-  assert.equal(await settings.$eval("#review-saved", input => input.checked), false);
-  await settings.click(`#review-contexts input[value="${prs}"]`);
-  await settings.click(`#review-contexts input[value="${open}"]`);
-  await scrollTo("#review-saved");
+  assert.equal((await cli(["contexts"])).status, 5, "nothing is readable before approval");
+  const scopeBox = async (card, label) => {
+    const handle = await settings.evaluateHandle(
+      (selector, text) =>
+        [...document.querySelectorAll(`${selector} .client-scopes label`)]
+          .find(row => row.textContent === text)
+          .querySelector("input"),
+      card,
+      label,
+    );
+    return handle.asElement();
+  };
+  const savedLabel = await message("reviewSavedContexts");
+  assert.equal(await (await scopeBox(request, savedLabel)).evaluate(input => input.checked), false);
+  await (await scopeBox(request, "PR reviews")).click();
+  await (await scopeBox(request, "Open work")).click();
+  await scrollTo(request);
   await ctx.shot(settings, "pairing-saved-contexts-off");
-  await settings.click("#review-approve");
-  await settings.waitForFunction(() => document.querySelector("#review-fingerprint").hidden);
+  await settings.click(`${request} .actions button.primary`);
+  await settings.waitForFunction(selector => !document.querySelector(selector), {}, request);
 
-  const withoutOptIn = await review();
-  log("review without the opt-in", withoutOptIn);
-  assert.deepEqual(
-    withoutOptIn.map(({id, state}) => [id, state]),
-    [[open, "open"]],
-  );
+  const withoutOptIn = await read("contexts");
+  log("contexts without the opt-in", withoutOptIn);
+  assert.deepEqual(await listed(), [[open, "open"]]);
   assert.doesNotMatch(JSON.stringify(withoutOptIn), /PR reviews|Private plans|acme/);
+  assert.equal((await cli(["context", "PR reviews"])).status, 5, "a parked context stays unreadable");
 
-  // Opt in with the keyboard only.
-  await settings.focus("#review-contexts label:last-child input");
-  const trail = await ctx.tab(settings);
-  assert.match(trail[0], /input#review-saved/);
-  await settings.keyboard.press("Space");
-  assert.equal(await settings.$eval("#review-saved", input => input.checked), true);
-  await scrollTo("#review-saved");
-  await ctx.shot(settings, "saved-contexts-checked-focus");
-  assert.deepEqual(
-    (await review()).map(({id}) => id),
-    [open],
-    "checking the box does nothing until it is saved",
-  );
-  trail.push(...(await ctx.tab(settings, {times: 2})));
-  log("focus trail", trail);
-  assert.match(trail[2], /button#review-approve/);
+  // Opt in with the keyboard only, in the client's "Edit access".
+  const client = "#client-list .client-card";
+  await settings.focus(`${client} summary`);
   await settings.keyboard.press("Enter");
-  const savedState = await message("reviewStateSaved");
+  await settings.waitForFunction(selector => document.querySelector(`${selector} details`).open, {}, client);
+  await (await scopeBox(client, "Private plans")).focus();
+  await ctx.tab(settings);
+  const focusedLabel = () => settings.evaluate(() => document.activeElement.closest("label")?.textContent);
+  assert.equal(await focusedLabel(), savedLabel);
+  await settings.keyboard.press("Space");
+  assert.equal(await (await scopeBox(client, savedLabel)).evaluate(input => input.checked), true);
+  await scrollTo(client);
+  await ctx.shot(settings, "saved-contexts-checked-focus");
+  assert.deepEqual(await listed(), [[open, "open"]], "checking the box does nothing until it is saved");
+  const trail = await ctx.tab(settings, {times: 3});
+  log("focus trail", trail);
+  assert.match(trail[2], new RegExp(`^button "${await message("reviewSave")}"`));
+  await settings.keyboard.press("Enter");
+  const savedState = await message("clientSaved");
   await settings.waitForFunction(
-    text => document.querySelector("#review-state").textContent.includes(text),
+    text => document.querySelector("#clients-status").textContent === text,
     {},
     savedState,
   );
-  await settings.waitForFunction(() => document.activeElement.id === "review-approve");
-  await scrollTo("#review-state");
+  assert.match(
+    await ctx.focused(settings),
+    new RegExp(`^button "${await message("reviewSave")}"`),
+    "saving keeps Edit access open and focus on Save",
+  );
+  await scrollTo(client);
   await ctx.shot(settings, "access-saved");
 
-  const listed = await review();
-  log("review with the opt-in", listed);
   assert.deepEqual(
-    listed.map(({id, state}) => [id, state]),
+    (await listed()).sort(),
     [
       [open, "open"],
       [prs, "parked"],
-    ],
+    ].sort(),
   );
-  const parked = listed[1];
+  const parked = await read("context", prs);
+  log("parked context", parked);
   assert.deepEqual(
     parked.tabs.map(tab => new URL(tab.url).pathname),
     ["/acme/app/pulls", ...Object.keys(PULLS).map(number => `/acme/app/pull/${number}`)],
@@ -132,28 +149,31 @@ export default async function savedContextReview(ctx) {
   const isFinished = tab => ["merged", "closed"].includes(PULLS[tab.url.match(/\/pull\/(\d+)$/)?.[1]]);
   const finished = parked.tabs.filter(isFinished);
   assert.equal(finished.length, 2);
-  const plan = join(ctx.bridgeDir, "plan.json");
-  writeFileSync(plan, JSON.stringify([{type: "close", context: parked.id, tabIds: finished.map(tab => tab.id)}]));
-  const proposal = await cli("propose", plan);
-  assert.equal(proposal.status, 0, proposal.stderr);
-  assert.equal(proposal.reply.result.state, "pending");
-  const requestId = proposal.reply.result.id;
-  assert.equal((await cli("execute", requestId)).status, 1, "a pending batch cannot run");
-  await settings.waitForFunction(() => !document.querySelector("#action-approve").hidden);
-  await scrollTo("#action-details");
-  const details = await ctx.text(settings, ".pending-approvals");
+  const plan = JSON.stringify([{type: "close", context: prs, tabIds: finished.map(tab => tab.id)}]);
+  const proposal = await cli(["apply", "-", "--reason", "Close merged and closed PRs", "--json"], plan);
+  log("proposal", proposal.json);
+  assert.equal(proposal.status, 4, proposal.stderr);
+  assert.equal(proposal.json.executed, false);
+  const actionId = proposal.json.actionId;
+  const pending = await cli(["action", actionId, "--json"]);
+  assert.deepEqual([pending.json.state, pending.json.executed], ["pending", false], "nothing runs before approval");
+  const actionCard = "#action-queue .action-card";
+  await settings.waitForSelector(actionCard);
+  await scrollTo(actionCard);
+  const details = await ctx.text(settings, actionCard);
   assert.match(details, /Pull request 102/);
   assert.match(details, /Pull request 103/);
   assert.doesNotMatch(details, /Pull request 10[14]/);
   await ctx.shot(settings, "batch-waiting-for-approval");
-  await settings.click("#action-approve");
-  await settings.waitForFunction(() => document.querySelector("#action-approve").hidden);
-  const executed = await cli("execute", requestId);
-  log("receipt", executed.reply);
-  assert.equal(executed.reply.result.state, "succeeded");
+  await settings.click(`${actionCard} .actions button.primary`);
+  await settings.waitForFunction(selector => !document.querySelector(selector), {}, actionCard);
+  const executed = await cli(["wait", actionId, "--json"]);
+  log("receipt", executed.json);
+  assert.equal(executed.status, 0, executed.stderr);
+  assert.equal(executed.json.state, "succeeded");
 
-  const [, after] = await review();
-  log("review after the batch", after);
+  const after = await read("context", prs);
+  log("context after the batch", after);
   assert.equal(after.state, "parked");
   assert.deepEqual(
     after.tabs,
@@ -169,29 +189,36 @@ export default async function savedContextReview(ctx) {
     ],
   );
 
-  await settings.click("#review-notes");
-  await settings.click("#review-approve");
-  await ctx.settle();
-  assert.equal((await review())[1].tabs[1].note, "waiting for CI");
+  const editAccess = async label => {
+    await settings.$eval(`${client} details`, details => {
+      details.open = true;
+    });
+    await (await scopeBox(client, label)).click();
+    await settings.evaluate(() => {
+      document.querySelector("#clients-status").textContent = "";
+    });
+    await settings.click(`${client} details .actions button.primary`);
+    await settings.waitForFunction(
+      text => document.querySelector("#clients-status").textContent === text,
+      {},
+      savedState,
+    );
+  };
+  await editAccess(await message("reviewNotes"));
+  assert.equal((await read("context", prs)).tabs[1].note, "waiting for CI");
 
-  await settings.click("#review-saved");
-  await settings.click("#review-approve");
-  await ctx.settle();
-  assert.deepEqual(
-    (await review()).map(({id}) => id),
-    [open],
-    "opting out hides parked contexts again",
-  );
+  await editAccess(savedLabel);
+  assert.deepEqual(await listed(), [[open, "open"]], "opting out hides parked contexts again");
 
   const palette = await ctx.openExtensionPage("contexts.html", {width: 900, height: 600});
   await palette.waitForSelector("#results [role=option]");
-  await palette.type("#search", `>${await message("commandReadOnlyAccess")}`);
+  await palette.type("#search", `>${await message("commandLocalClients")}`);
   await ctx.settle();
-  assert.match(await ctx.text(palette, "#results"), new RegExp(await message("commandReadOnlyAccess")));
-  await ctx.shot(palette, "palette-read-only-access");
+  assert.match(await ctx.text(palette, "#results"), new RegExp(await message("commandLocalClients")));
+  await ctx.shot(palette, "palette-local-clients");
   await palette.keyboard.press("Enter");
   await settings.waitForFunction(async () =>
-    (await browser.tabs.query({})).some(tab => tab.url.endsWith("options.html#review-heading")),
+    (await browser.tabs.query({})).some(tab => tab.url.endsWith("options.html#clients-heading")),
   );
 
   assert.deepEqual(ctx.consoleErrors, []);

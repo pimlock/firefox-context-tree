@@ -1059,12 +1059,6 @@
   "commandApproveActionDetail": {
     "message": "Przejrzyj kolejkę oczekujących działań i zatwierdź jedno, aby od razu je wykonać."
   },
-  "commandReadOnlyAccess": {
-    "message": "Zarządzaj dostępem tylko do odczytu"
-  },
-  "commandReadOnlyAccessDetail": {
-    "message": "Wybierz, które konteksty, zapisane konteksty i notatki może odczytywać lokalny klient."
-  },
   "commandActionEventLog": {
     "message": "Dziennik działań"
   },
@@ -1939,7 +1933,7 @@
     "message": "Oczekujące żądanie nie jest wymagane. Zatwierdzanie kończy się automatycznie."
   },
   "actionWindowHelpPolicy": {
-    "message": "Wyłącz opcję Zatwierdzaj wszystko automatycznie, aby użyć okna pięciominutowego."
+    "message": "Odznacz co najmniej jedno automatyczne zatwierdzanie powyżej, aby użyć okna pięciominutowego."
   },
   "actionWindowHelpActive": {
     "message": "Okno zatwierdzania jest aktywne. Zakończy się automatycznie o czasie podanym poniżej."
@@ -1991,7 +1985,7 @@
     "message": "Te uprawnienia nie pozwalają wykonywać dowolnego kodu JavaScript ani poleceń powłoki."
   },
   "actionRiskLocal": {
-    "message": "Obie opcje dopuszczają każdy lokalny program działający jako Twój użytkownik systemu i mający dostęp do gniazda. Opcja pięciominutowa wygasa automatycznie; Zatwierdzaj wszystko automatycznie pozostaje włączone, dopóki go nie wyłączysz."
+    "message": "Obie opcje dopuszczają każdy lokalny program działający jako Twój użytkownik systemu i mający dostęp do gniazda. Opcja pięciominutowa wygasa automatycznie; automatyczne zatwierdzanie pozostaje włączone, dopóki go nie odznaczysz."
   },
   "actionRiskRestore": {
     "message": "Przywrócenie zatwierdzania zatrzymuje pozostałe kroki po zakończeniu bieżącej operacji. Sprawdzanie migawek, potwierdzenia wykonania i ochrona przed powtórzeniem pozostają aktywne."
@@ -3597,6 +3591,9 @@
         "content": "$1"
       }
     }
+  },
+  "clientSaved": {
+    "message": "Zapisano dostęp."
   },
   "clientsTitle": {
     "message": "Klienci"

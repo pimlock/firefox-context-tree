@@ -74,10 +74,11 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: tests/e2e/package-lock.json
-      # The harness registers this checkout's bridge.py as the native host, found with uv.
-      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
-        with:
-          enable-cache: false
+      # The harness registers this checkout's context-tree binary as the native host.
+      - name: Build the native host
+        run: |
+          rustup toolchain install stable --profile minimal && rustup default stable
+          cd native-rs && cargo build --release --locked
       # The build and its SHA-256 are pinned in tests/desktop/image/firefox.sha256, shared with the desktop image.
       # Bump deliberately: a new Firefox shifts every metric.
       - name: Install Firefox Developer Edition

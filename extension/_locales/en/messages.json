@@ -3299,6 +3299,9 @@
   "error_apiNoParked": {
     "message": "This client may not use parked contexts."
   },
+  "error_apiAccessChanged": {
+    "message": "This client no longer has the access these changes need, so they were rejected."
+  },
   "error_apiContextNotFound": {
     "message": "Context not found. Use the exact name or ID of a context this client may read."
   },
@@ -3313,6 +3316,9 @@
   },
   "error_apiActionPending": {
     "message": "This client already has a batch waiting for approval or running. Wait for it or cancel it."
+  },
+  "error_apiRequestCancelled": {
+    "message": "The client stopped waiting before this request started, so it was not run."
   },
   "error_apiCannotCancel": {
     "message": "Only a batch that is still waiting for approval can be cancelled."

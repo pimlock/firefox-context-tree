@@ -35,6 +35,7 @@ const API_ERROR_CODES = new Map([
   ["apiNoWrite", "forbidden"],
   ["apiNoNotes", "forbidden"],
   ["apiNoParked", "forbidden"],
+  ["apiAccessChanged", "forbidden"],
   ["apiContextNotFound", "not_found"],
   ["apiTabNotFound", "not_found"],
   ["apiActionNotFound", "not_found"],
@@ -213,6 +214,11 @@ function clientTabs(scopes, tree) {
     openedAt: tab.openedAt ?? null,
     lastUsedAt: tab.lastUsedAt ?? null,
   }));
+}
+
+// Whether a client may read a tab, and so name it in a batch: web pages only, as clientTabs shows them.
+function clientCanSee(tab) {
+  return !!reviewUrl(tab.url);
 }
 
 function contextSummary({context, windowId}, tabs) {
@@ -443,7 +449,7 @@ async function submitAction(client, params, handle = {}) {
   invariant(!actions.some(record => API_OPEN_STATES.has(actionState(record))), "apiActionPending");
   const normalized = [];
   for (const operation of params.operations) normalized.push(await normalizeOperation(client, operation));
-  const {snapshots, steps, state} = await actionSteps(normalized);
+  const {snapshots, steps, state} = await actionSteps(normalized, {}, clientCanSee);
   const id = apiId();
   const record = {
     id,
@@ -491,15 +497,44 @@ async function endStaleAction(record) {
   throw error;
 }
 
+// Whether the client that submitted a batch may still make every change in it: it is paired with write access, and
+// each context and note it touches is still within its scopes.
+async function clientMayRun(record) {
+  const client = (await apiClients())[record.clientId];
+  if (client?.state !== "paired" || !client.scopes.write) return false;
+  const readable = new Set((await readableContexts(client)).map(({context}) => context.id));
+  return record.steps.every(
+    ({operation}) =>
+      (operation.type !== "note" || client.scopes.notes) &&
+      [operation.contextId, operation.destinationId].filter(Boolean).every(id => readable.has(id)),
+  );
+}
+
+async function rejectForAccess(record) {
+  const error = contextTreeError("apiAccessChanged");
+  await storeApiAction({
+    ...record,
+    state: "rejected",
+    finishedAt: new Date().toISOString(),
+    failure: apiFailure(error),
+  });
+  return error;
+}
+
 // Approving in Firefox runs the batch at once, whether or not its client is still waiting.
 async function approveApiAction(id) {
   const record = await apiAction(id);
   invariant(record && record.state === "pending", "cannotApprove");
   invariant(actionState(record) === "pending", "requestExpired");
+  if (!(await clientMayRun(record))) throw await rejectForAccess(record);
   await endStaleAction(record);
   let steps;
   try {
-    ({steps} = await actionSteps(record.steps.map(step => step.operation)));
+    ({steps} = await actionSteps(
+      record.steps.map(step => step.operation),
+      {},
+      clientCanSee,
+    ));
   } catch (error) {
     await storeApiAction({
       ...record,
@@ -672,8 +707,13 @@ const API_METHODS = {
   "action.submit": {
     run: async (client, params, ticket, progress) => {
       const handle = {};
+      // A submit that waited behind other work may find its client gone, for example after the host timed out
+      // and told it to retry. Starting it then could run the batch twice.
       const record = await submitted(
-        serialize(() => submitAction(client, params, handle)),
+        serialize(() => {
+          invariant(!ticket?.cancelled, "apiRequestCancelled");
+          return submitAction(client, params, handle);
+        }),
         handle,
       );
       if (ticket) ticket.actionId = record.id;
@@ -858,5 +898,10 @@ async function apiSettings(message) {
   const {expiresAt, ...rest} = client;
   clients[client.id] = {...rest, state: "paired", scopes, ...(approve ? {pairedAt: Date.now()} : {})};
   await storeApiClients(clients);
+  for (const record of Object.values(await apiActions())) {
+    if (record.clientId === client.id && actionState(record) === "pending" && !(await clientMayRun(record))) {
+      await rejectForAccess(record);
+    }
+  }
   return {};
 }

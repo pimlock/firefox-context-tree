@@ -39,6 +39,6 @@ Firefox frames: a 4-byte native-endian length, then UTF-8 JSON (1 MB cap each wa
 3. host → extension, once it holds the lock and listens on the socket: `{"type":"ready","protocol":3}`, or `{"type":"error","error":"…"}` (for example another host is already running).
 4. Each client request: host → extension `{"type":"request","ticket":"<32 hex>","request":{…}}`.
 5. Replies: extension → host `{"type":"progress","ticket":"…","progress":{…}}` (any number), then `{"type":"response","ticket":"…","response":{…}}`. The host writes `{"id":<request id>,"progress":…}` lines and the final `response` to the client unchanged.
-6. If the client disconnects first: host → extension `{"type":"cancel","ticket":"…"}`. The extension cancels the batch only if it was submitted with `onDisconnect: "cancel"`.
+6. If the client disconnects first (closing only its sending side does not count), or the host times out: host → extension `{"type":"cancel","ticket":"…"}`. A request still queued in the extension then never starts. A batch already submitted is cancelled only if it was submitted with `onDisconnect: "cancel"`.
 
 The extension keeps protocol 2 (`hello` with `"protocol":2`, then `review-ready`) for one release so older Python bridges still connect.

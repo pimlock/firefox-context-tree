@@ -381,6 +381,20 @@ test("a client cancels its own pending batch, and a disconnect cancels only batc
   assert.equal((await h.h.message("options.html", {bridge: "disconnect"})).ok, true);
 });
 
+test("a submit whose client gave up before it started, such as after the host timed out, creates no batch", async () => {
+  const h = await harness();
+  const client = await h.paired("Agent");
+  const late = client.start("action.submit", {
+    operations: [{type: "close", context: "reviews", tabIds: ["t3"]}],
+    idempotencyKey: key(1),
+  });
+  late.cancel();
+  await h.h.idle();
+  await settle();
+  assert.deepEqual(h.storage["apiActions.v1"] ?? {}, {});
+  assert.deepEqual((await h.settings("status")).actions, []);
+});
+
 test("the snapshot covers only the tabs a batch touches, and a stale batch ends with the contexts that changed", async () => {
   const h = await harness();
   const client = await h.paired("Agent");
@@ -609,6 +623,76 @@ test("Settings rejects pairings, edits scopes, and revoking a client ends its ac
     const reply = await h.h.message(page, {apiSettings: "approve-pairing", clientId: paired.id, scopes: ALL});
     assert.equal(reply.ok, false, page);
   }
+});
+
+test("narrowing a client's access rejects the pending batch it no longer covers, and approving re-checks access", async () => {
+  const h = await harness();
+  const client = await h.paired("Agent");
+  const [paired] = (await h.settings("status")).clients;
+  const closeT3 = {operations: [{type: "close", context: "reviews", tabIds: ["t3"]}]};
+
+  const kept = await client.call("action.submit", {operations: [parkedNote], idempotencyKey: key(1)});
+  await h.settings("update-client", {clientId: paired.id, scopes: {...ALL, allContexts: false, contextIds: ["trip"]}});
+  assert.equal(h.storage["apiActions.v1"][kept.result.actionId].state, "pending", "trip is still in scope");
+  await h.settings("update-client", {
+    clientId: paired.id,
+    scopes: {...ALL, allContexts: false, contextIds: ["trip"], notes: false},
+  });
+  const noNotes = h.storage["apiActions.v1"][kept.result.actionId];
+  assert.deepEqual([noNotes.state, noNotes.failure.code], ["rejected", "forbidden"]);
+  assert.match(noNotes.failure.message, /no longer has the access/);
+
+  await h.settings("update-client", {clientId: paired.id, scopes: ALL});
+  const closing = await client.call("action.submit", {...closeT3, idempotencyKey: key(2)});
+  await h.settings("update-client", {clientId: paired.id, scopes: {...ALL, write: false}});
+  assert.equal(h.storage["apiActions.v1"][closing.result.actionId].state, "rejected", "read-only now");
+  assert.deepEqual((await h.settings("status")).actions, []);
+
+  await h.settings("update-client", {clientId: paired.id, scopes: ALL});
+  const later = await client.call("action.submit", {...closeT3, idempotencyKey: key(3)});
+  const clients = structuredClone(h.storage["apiClients.v1"]);
+  clients[paired.id].scopes = {...ALL, allContexts: false, contextIds: ["trip"]};
+  h.storage["apiClients.v1"] = clients;
+  const refused = await h.h.message("options.html", {apiSettings: "approve-action", actionId: later.result.actionId});
+  assert.equal(refused.ok, false);
+  assert.match(refused.error, /no longer has the access/);
+  assert.equal(h.storage["apiActions.v1"][later.result.actionId].state, "rejected");
+  const tree = (await h.h.request("tree.get", {windowId: [...h.firefox.windows.keys()][0]})).result;
+  assert.ok(
+    tree.some(item => item.id === "t3"),
+    "the refused batch closed nothing",
+  );
+});
+
+test("writes reach only the tabs a client can read: all, branches, notes and parents skip local pages", async () => {
+  const h = await harness();
+  const client = await h.paired("Agent");
+  await h.actionSettings("set-policy", {operations: ["move", "close", "note", "reparent"], policyId: null});
+  const tree = async () =>
+    (await h.h.request("tree.get", {windowId: [...h.firefox.windows.keys()][0]})).result.map(item => item.id);
+  const submit = async (operation, n) =>
+    client.call("action.submit", {operations: [operation], idempotencyKey: key(n)});
+
+  for (const [n, operation] of [
+    [1, {type: "close", context: "reviews", tabIds: ["local"]}],
+    [2, {type: "note", context: "reviews", tabId: "local", note: "x"}],
+    [3, {type: "reparent", context: "reviews", tabId: "t2", parentId: "local"}],
+  ]) {
+    const reply = await submit(operation, n);
+    assert.equal(reply.error?.code, "not_found", JSON.stringify(operation));
+  }
+  const moved = await submit(
+    {type: "move", source: "reviews", destination: "Trip", tabIds: ["t3"], includeDescendants: true},
+    4,
+  );
+  assert.equal(moved.result.state, "succeeded", JSON.stringify(moved));
+  assert.deepEqual(
+    moved.result.operations[0].tabs.map(item => item.id),
+    ["t3"],
+  );
+  const closed = await submit({type: "close", context: "reviews", all: true}, 5);
+  assert.equal(closed.result.state, "succeeded", JSON.stringify(closed));
+  assert.deepEqual(await tree(), ["local"], "the local file the client never saw stays open");
 });
 
 test("a protocol 2 read-only pairing keeps working as a read-only protocol 3 client", async () => {

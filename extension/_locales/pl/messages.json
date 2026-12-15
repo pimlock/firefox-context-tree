@@ -3935,6 +3935,9 @@
   "error_apiNoParked": {
     "message": "Ten klient nie może korzystać z zaparkowanych kontekstów."
   },
+  "error_apiAccessChanged": {
+    "message": "Ten klient nie ma już dostępu potrzebnego do tych zmian, więc je odrzucono."
+  },
   "error_apiContextNotFound": {
     "message": "Nie znaleziono kontekstu. Użyj dokładnej nazwy lub identyfikatora kontekstu, który ten klient może czytać."
   },
@@ -3949,6 +3952,9 @@
   },
   "error_apiActionPending": {
     "message": "Ten klient ma już partię oczekującą na zatwierdzenie lub w trakcie wykonywania. Poczekaj na nią albo ją anuluj."
+  },
+  "error_apiRequestCancelled": {
+    "message": "Klient przestał czekać, zanim to żądanie się rozpoczęło, więc go nie wykonano."
   },
   "error_apiCannotCancel": {
     "message": "Anulować można tylko partię, która nadal czeka na zatwierdzenie."

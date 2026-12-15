@@ -2,9 +2,11 @@ use std::collections::HashMap;
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{self, BufReader, Read, Write};
 use std::net::Shutdown;
+use std::os::fd::{AsRawFd, RawFd};
 use std::os::unix::fs::{FileExt, FileTypeExt, OpenOptionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -17,14 +19,26 @@ use signal_hook::iterator::Signals;
 use crate::paths::{host_status_path, lock_path, private_directory, socket_dir, socket_path, uid, write_private};
 use crate::peercred::peer_uid;
 use crate::protocol::{
-    FrameError, LINE_TOO_LONG, LineError, Object, PROTOCOL, Result, TIMEOUT, check_envelope, error_reply, parse_object,
-    parse_strict, random_hex, read_frame, read_line, request_timeout, str_field, write_frame,
+    FrameError, LINE_TOO_LONG, LineError, MAX_MESSAGE, Object, PROTOCOL, Result, TIMEOUT, check_envelope, error_reply,
+    parse_object, parse_strict, random_hex, read_frame, read_line, request_timeout, str_field, write_frame,
 };
 
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(5);
 const LOCK_WAIT: Duration = Duration::from_secs(2);
 pub const EXTENSION_TOO_OLD: &str = "Context Tree in Firefox is too old for this host: it did not answer the \
      protocol 3 handshake. Update the extension (about:addons → Check for updates), then reconnect.";
+
+const TOO_LARGE_FOR_FIREFOX: &str =
+    "The request is too large to pass to Firefox, which accepts messages of at most 1 MB. Send less at once.";
+
+/// Stops a connection's disconnect watcher when its relay returns, however it returns.
+struct Finished(Arc<AtomicBool>);
+
+impl Drop for Finished {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::Release);
+    }
+}
 
 /// What a connection waiting on a ticket hears.
 enum Event {
@@ -331,11 +345,21 @@ impl Host {
 
     fn relay(&self, stream: &UnixStream, request: Value, id: &str, timeout: Duration) {
         let ticket = random_hex(16);
+        let forward = json!({"type": "request", "ticket": ticket, "request": request});
+        if serde_json::to_vec(&forward).map_or(true, |payload| payload.len() > MAX_MESSAGE) {
+            write_line(
+                stream,
+                &error_reply(Some(id), "invalid_request", TOO_LARGE_FOR_FIREFOX, false),
+            );
+            return;
+        }
         let (sender, events) = channel();
         self.waiting().insert(ticket.clone(), sender.clone());
-        watch_disconnect(stream, sender);
+        let done = Arc::new(AtomicBool::new(false));
+        let _finished = Finished(Arc::clone(&done));
+        watch_disconnect(stream, sender, done);
         let deadline = Instant::now() + timeout;
-        let forwarded = send(&json!({"type": "request", "ticket": ticket, "request": request}));
+        let forwarded = send(&forward);
         if let Err(error) = forwarded {
             self.waiting().remove(&ticket);
             let message = format!("Could not pass the request to Firefox: {error}");
@@ -370,7 +394,7 @@ impl Host {
                     return;
                 }
                 Err(RecvTimeoutError::Timeout) => {
-                    self.waiting().remove(&ticket);
+                    self.cancel(&ticket);
                     let seconds = timeout.as_secs();
                     let message = format!("Firefox did not answer within {seconds} seconds.");
                     write_line(stream, &error_reply(Some(id), "unavailable", &message, true));
@@ -380,7 +404,8 @@ impl Host {
         }
     }
 
-    /// The client went away before its reply: drop the ticket and tell the extension.
+    /// The client went away or the host gave up before the reply: drop the ticket and tell the extension, so work
+    /// still queued there never starts.
     fn cancel(&self, ticket: &str) {
         if self.waiting().remove(ticket).is_some() {
             let _ = send(&json!({"type": "cancel", "ticket": ticket}));
@@ -388,22 +413,75 @@ impl Host {
     }
 }
 
-/// Reports when the client closes its end, so the host can send `cancel` while Firefox is still working.
-fn watch_disconnect(stream: &UnixStream, sender: Sender<Event>) {
+/// Reports when the client goes away, so the host can send `cancel` while Firefox is still working.
+/// A client that only closes its sending side (`shutdown(SHUT_WR)`) is still there and still gets its reply.
+fn watch_disconnect(stream: &UnixStream, sender: Sender<Event>, done: Arc<AtomicBool>) {
     let Ok(mut watched) = stream.try_clone() else {
         return;
     };
     let _ = watched.set_read_timeout(None);
     thread::spawn(move || {
+        let fd = watched.as_raw_fd();
         let mut buf = [0u8; 4096];
-        loop {
-            match watched.read(&mut buf) {
-                Ok(0) | Err(_) => break,
-                Ok(_) => {}
+        let mut sending_side_open = true;
+        while !done.load(Ordering::Acquire) {
+            if sending_side_open {
+                if !wait_readable(fd, WATCH_INTERVAL) {
+                    continue;
+                }
+                match watched.read(&mut buf) {
+                    Ok(0) => sending_side_open = false,
+                    Ok(_) => {}
+                    Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+                    Err(_) => break,
+                }
+            } else if peer_closed(fd) {
+                break;
+            } else {
+                thread::sleep(WATCH_INTERVAL);
             }
         }
-        let _ = sender.send(Event::Disconnected);
+        if !done.load(Ordering::Acquire) {
+            let _ = sender.send(Event::Disconnected);
+        }
     });
+}
+
+const WATCH_INTERVAL: Duration = Duration::from_millis(200);
+
+fn wait_readable(fd: RawFd, timeout: Duration) -> bool {
+    let mut poll = libc::pollfd {
+        fd,
+        events: libc::POLLIN,
+        revents: 0,
+    };
+    // SAFETY: poll reads and writes exactly one pollfd, which lives on this stack frame.
+    let ready = unsafe { libc::poll(&mut poll, 1, timeout.as_millis() as libc::c_int) };
+    ready > 0
+}
+
+/// Whether the client closed its whole socket, not just its sending side.
+#[cfg(target_vendor = "apple")]
+fn peer_closed(fd: RawFd) -> bool {
+    // macOS reports POLLHUP after a half-close too, but a fully closed peer leaves the socket disconnected.
+    let mut address: libc::sockaddr_storage = unsafe { std::mem::zeroed() };
+    let mut length = std::mem::size_of::<libc::sockaddr_storage>() as libc::socklen_t;
+    // SAFETY: getpeername writes at most `length` bytes into `address`.
+    unsafe { libc::getpeername(fd, (&raw mut address).cast(), &mut length) != 0 }
+}
+
+/// Whether the client closed its whole socket, not just its sending side.
+#[cfg(not(target_vendor = "apple"))]
+fn peer_closed(fd: RawFd) -> bool {
+    // Linux sets POLLHUP on a Unix socket only once both directions are shut.
+    let mut poll = libc::pollfd {
+        fd,
+        events: 0,
+        revents: 0,
+    };
+    // SAFETY: poll reads and writes exactly one pollfd, which lives on this stack frame.
+    let ready = unsafe { libc::poll(&mut poll, 1, 0) };
+    ready > 0 && poll.revents & (libc::POLLHUP | libc::POLLERR) != 0
 }
 
 fn write_line(mut stream: &UnixStream, value: &Value) -> bool {

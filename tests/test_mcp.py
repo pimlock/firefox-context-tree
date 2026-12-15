@@ -138,6 +138,17 @@ class McpTests(BridgeTestCase):
         self.assertIn("Connected to Context Tree 1.4.0", text(status))
         self.assertIn("may propose changes", text(status))
 
+    def test_notes_come_back_whole_so_an_agent_can_edit_and_write_them_back(self):
+        firefox = self.firefox()
+        note = "Plan:\n\t- step one\n" + "long line " * 900 + "\u202eend"
+        firefox.contexts[0]["tabs"][1]["note"] = note
+        mcp = Mcp(self, "claude-code")
+        mcp.initialize()
+        self.paired(firefox, "claude-code")
+        result, _ = mcp.call("get_context", {"context": "c9"})
+        [_, diff] = json.loads(text(result))["tabs"]
+        self.assertEqual(diff["note"], note.replace("\u202e", ""))
+
     def test_apply_changes_auto_approved_needs_no_further_call(self):
         firefox = self.firefox()
         firefox.auto_approve = True

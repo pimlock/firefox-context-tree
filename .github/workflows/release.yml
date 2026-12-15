@@ -9,9 +9,10 @@ name: Release
 # .github/workflows/collect.yml re-runs this workflow with collect_only until AMO approves or rejects it.
 # To retry a failed release, run this workflow manually and pick the tag under "Use workflow from".
 #
-# The bridge job builds the context-tree binary for macOS and Linux with GoReleaser (native-rs/.goreleaser.yaml),
-# attaches the archives, checksums.txt and the Alfred workflow to the same GitHub Release, and updates the
-# pimlock/homebrew-tap cask. It needs HOMEBREW_TAP_TOKEN, and the MACOS_* secrets to sign and notarise.
+# After publish, the bridge job builds the context-tree binary for macOS and Linux with GoReleaser
+# (native-rs/.goreleaser.yaml), attaches the archives, checksums.txt and the Alfred workflow to the same GitHub
+# Release, and updates the pimlock/homebrew-tap cask. Re-running it replaces those files. It needs
+# HOMEBREW_TAP_TOKEN, and the MACOS_* secrets to sign and notarise.
 on:
   push:
     tags: ["v*"]
@@ -55,51 +56,6 @@ jobs:
       # Tests run on the commit as tagged; they check that main keeps the placeholder version.
       # sign.sh lints again after the sign job stamps the version.
       - run: scripts/test.sh
-
-  bridge:
-    name: Release the context-tree binary
-    if: github.ref_type == 'tag' && !inputs.collect_only
-    runs-on: ubuntu-latest
-    # Holds HOMEBREW_TAP_TOKEN and the optional MACOS_* signing secrets.
-    environment: release
-    permissions:
-      contents: write
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
-        with:
-          python-version: "3.13"
-          enable-cache: false
-      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
-        with:
-          version: 0.15.1
-      - name: Rust toolchain, targets and cargo-zigbuild
-        run: |
-          rustup toolchain install stable --profile minimal --component rustfmt,clippy \
-            --target x86_64-apple-darwin,aarch64-apple-darwin,x86_64-unknown-linux-musl,aarch64-unknown-linux-musl
-          rustup default stable
-          cargo install --locked cargo-zigbuild@0.25.0
-      - name: Check the tag against earlier releases
-        run: node scripts/release.js verify-tag "$TAG"
-      - run: scripts/test.sh rust
-      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
-        with:
-          distribution: goreleaser
-          version: "~> v2"
-          workdir: native-rs
-          args: release --clean
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
-          MACOS_SIGN_P12: ${{ secrets.MACOS_SIGN_P12 }}
-          MACOS_SIGN_PASSWORD: ${{ secrets.MACOS_SIGN_PASSWORD }}
-          MACOS_NOTARY_ISSUER_ID: ${{ secrets.MACOS_NOTARY_ISSUER_ID }}
-          MACOS_NOTARY_KEY_ID: ${{ secrets.MACOS_NOTARY_KEY_ID }}
-          MACOS_NOTARY_KEY: ${{ secrets.MACOS_NOTARY_KEY }}
 
   sign:
     name: Sign on AMO
@@ -234,3 +190,51 @@ jobs:
           done
           echo "::error::Could not push updates.json."
           exit 1
+
+  bridge:
+    name: Release the context-tree binary
+    # Only once the signed extension is published, in the tag run or in the collect_only run after an AMO review,
+    # so the binary and the cask never point at a release whose extension AMO may still reject.
+    needs: publish
+    if: always() && needs.publish.result == 'success'
+    runs-on: ubuntu-latest
+    # Holds HOMEBREW_TAP_TOKEN and the optional MACOS_* signing secrets.
+    environment: release
+    permissions:
+      contents: write
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+        with:
+          python-version: "3.13"
+          enable-cache: false
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: 0.15.1
+      - name: Rust toolchain, targets and cargo-zigbuild
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt,clippy \
+            --target x86_64-apple-darwin,aarch64-apple-darwin,x86_64-unknown-linux-musl,aarch64-unknown-linux-musl
+          rustup default stable
+          cargo install --locked cargo-zigbuild@0.25.0
+      - name: Check the tag against earlier releases
+        run: node scripts/release.js verify-tag "$TAG"
+      - run: scripts/test.sh rust
+      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          distribution: goreleaser
+          version: "~> v2"
+          workdir: native-rs
+          args: release --clean
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          MACOS_SIGN_P12: ${{ secrets.MACOS_SIGN_P12 }}
+          MACOS_SIGN_PASSWORD: ${{ secrets.MACOS_SIGN_PASSWORD }}
+          MACOS_NOTARY_ISSUER_ID: ${{ secrets.MACOS_NOTARY_ISSUER_ID }}
+          MACOS_NOTARY_KEY_ID: ${{ secrets.MACOS_NOTARY_KEY_ID }}
+          MACOS_NOTARY_KEY: ${{ secrets.MACOS_NOTARY_KEY }}

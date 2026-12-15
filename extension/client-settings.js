@@ -9,6 +9,9 @@ const clientStatus = document.getElementById("clients-status");
 const actionQueue = document.getElementById("action-queue");
 // The approval screen hides the Clients section, so a batch's outcome is shown under the queue.
 const actionStatus = document.getElementById("action-status");
+// A batch that takes another's place in the queue waits this long before its buttons work, so a click aimed at the
+// card that just left cannot approve the new one.
+const ACTION_ARM_MS = 1000;
 let clientUpdating = false;
 let clientExpiry;
 
@@ -158,7 +161,7 @@ function actionCard(record) {
     clientElement("p", t("actionRunsNow"), "persistent-warning"),
   );
   const actions = clientElement("div", undefined, "actions");
-  actions.append(
+  card.buttons = [
     clientButton(t("actionApproveRun"), "primary", () =>
       changeClients(
         "approve-action",
@@ -170,8 +173,18 @@ function actionCard(record) {
     clientButton(t("actionReject"), "quiet", () =>
       changeClients("reject-action", {actionId: record.id}, t("actionRejected"), actionStatus),
     ),
-  );
+  ];
+  actions.append(...card.buttons);
   card.append(actions);
+  return card;
+}
+
+function armedCard(card, delayed) {
+  if (!delayed) return card;
+  for (const button of card.buttons) button.disabled = true;
+  setTimeout(() => {
+    for (const button of card.buttons) button.disabled = false;
+  }, ACTION_ARM_MS);
   return card;
 }
 
@@ -198,9 +211,11 @@ async function renderClients() {
     if (card.clientId === focused) card.save.focus();
   }
   document.getElementById("clients-empty").hidden = clients.length > 0;
-  const shown = new Set([...actionQueue.children].map(card => card.actionId));
+  const shown = new Map([...actionQueue.children].map(card => [card.actionId, card]));
   if (actions.some(record => !shown.has(record.id))) actionStatus.textContent = "";
-  actionQueue.replaceChildren(...actions.map(actionCard));
+  actionQueue.replaceChildren(
+    ...actions.map(record => shown.get(record.id) ?? armedCard(actionCard(record), shown.size > 0)),
+  );
   clearTimeout(clientExpiry);
   const next = Math.min(...pending.map(client => client.expiresAt), ...actions.map(record => record.expiresAt));
   if (Number.isFinite(next)) clientExpiry = setTimeout(refreshClients, Math.max(0, next - Date.now()));

@@ -86,7 +86,8 @@ function sameActionTree(left, right) {
   return JSON.stringify(actionTree(left)) === JSON.stringify(actionTree(right));
 }
 
-function actionSelection(operation, tree) {
+// The tabs a move or close takes. Only selectable tabs can be named or taken by `all` or with their descendants.
+function actionSelection(operation, tree, selectable) {
   invariant(
     operation.all === true ||
       (Array.isArray(operation.tabIds) &&
@@ -95,19 +96,26 @@ function actionSelection(operation, tree) {
     "actionSelection",
   );
   invariant(!(operation.all === true && Object.hasOwn(operation, "tabIds")), "actionAllOrIds");
-  const ids = operation.all === true ? tree.map(tab => tab.id) : operation.tabIds;
+  const ids = operation.all === true ? tree.filter(selectable).map(tab => tab.id) : operation.tabIds;
+  invariant(ids.length && new Set(ids).size === ids.length, "actionTabRepeated");
   invariant(
-    ids.length && new Set(ids).size === ids.length && ids.every(id => tree.some(tab => tab.id === id)),
-    "actionTabRepeated",
+    ids.every(id => tree.some(tab => tab.id === id && selectable(tab))),
+    "actionTabMissing",
   );
-  return partitionTree(tree, ids, operation.includeDescendants === true);
+  const chosen = new Set(ids);
+  if (operation.includeDescendants === true) {
+    for (const id of descendantIds(tree, chosen)) {
+      if (selectable(tree.find(tab => tab.id === id))) chosen.add(id);
+    }
+  }
+  return partitionTree(tree, [...chosen], false);
 }
 
-function simulateAction(operation, state) {
+function simulateAction(operation, state, selectable) {
   const source = state[operation.contextId];
   const tree = source.tabs;
   if (operation.type === "move" || operation.type === "close") {
-    const {transferred, remaining} = actionSelection(operation, tree);
+    const {transferred, remaining} = actionSelection(operation, tree, selectable);
     const sourceActive = remaining.find(tab => tab.active)?.id ?? remaining[0]?.id;
     for (const tab of remaining) tab.active = tab.id === sourceActive;
     source.tabs = remaining;
@@ -129,10 +137,14 @@ function simulateAction(operation, state) {
     return transferred;
   }
   const tab = tree.find(tab => tab.id === operation.tabId);
-  invariant(tab, "actionTabMissing");
+  invariant(tab && selectable(tab), "actionTabMissing");
   if (operation.type === "note") tab.note = operation.note;
   else {
     const byId = new Map(tree.map(tab => [tab.id, tab]));
+    invariant(
+      operation.parentId === null || !byId.has(operation.parentId) || selectable(byId.get(operation.parentId)),
+      "parentNotFound",
+    );
     validateParent(byId, tab.id, operation.parentId);
     tab.parentId = operation.parentId;
   }
@@ -141,7 +153,8 @@ function simulateAction(operation, state) {
 
 // Plans normalized operations ({type, contextId, destinationId, ...}) against the contexts as they are now: the
 // snapshots of every context they name, and for each step its exact tabs and the trees before and after it.
-async function actionSteps(normalized, state = {}) {
+// `selectable` limits the tabs a step may name or take, such as to those a local client can read.
+async function actionSteps(normalized, state = {}, selectable = () => true) {
   for (const operation of normalized) {
     for (const id of [operation.contextId, operation.destinationId]) {
       if (id && !state[id]) state[id] = await actionContext(id);
@@ -152,7 +165,7 @@ async function actionSteps(normalized, state = {}) {
   const steps = normalized.map(operation => {
     const ids = [operation.contextId, ...(operation.destinationId ? [operation.destinationId] : [])];
     const before = ids.map(id => ({id, tabs: structuredClone(model[id].tabs)}));
-    const selected = simulateAction(operation, model);
+    const selected = simulateAction(operation, model, selectable);
     const {all, ...exact} = operation;
     return {
       operation: {

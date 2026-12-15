@@ -20,12 +20,23 @@ pub enum Outcome {
 /// Turns line breaks and tabs into spaces, removes other control and bidirectional formatting characters,
 /// and caps the length of untrusted text.
 pub fn clean(text: &str, max: usize) -> String {
+    scrub(text, max, false)
+}
+
+fn scrub(text: &str, max: usize, keep_lines: bool) -> String {
     let mut out = String::new();
     for (count, c) in text
         .chars()
-        .map(|c| if c.is_whitespace() { ' ' } else { c })
-        .filter(|c| {
-            !c.is_control() && !matches!(c, '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+        .map(|c| match c {
+            '\n' | '\t' if keep_lines => c,
+            '\r' if keep_lines => '\n',
+            c if c.is_whitespace() => ' ',
+            c => c,
+        })
+        .filter(|&c| {
+            (keep_lines && matches!(c, '\n' | '\t'))
+                || !c.is_control()
+                    && !matches!(c, '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
         })
         .enumerate()
     {
@@ -38,11 +49,15 @@ pub fn clean(text: &str, max: usize) -> String {
     out
 }
 
-/// A copy of a reply with every string cleaned, for agents.
+/// The longest string the API allows (a note), so agents read back exactly what they may write.
+#[cfg(feature = "mcp")]
+const MAX_VALUE_CHARS: usize = 10_000;
+
+/// A copy of a reply with every string cleaned, for agents. JSON escapes line breaks, so notes keep theirs.
 #[cfg(feature = "mcp")]
 pub fn clean_value(value: &Value) -> Value {
     match value {
-        Value::String(text) => Value::String(clean(text, 2000)),
+        Value::String(text) => Value::String(scrub(text, MAX_VALUE_CHARS, true)),
         Value::Array(items) => Value::Array(items.iter().map(clean_value).collect()),
         Value::Object(object) => Value::Object(object.iter().map(|(k, v)| (k.clone(), clean_value(v))).collect()),
         other => other.clone(),
@@ -244,6 +259,18 @@ pub fn host_of(url: &str) -> &str {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[cfg(feature = "mcp")]
+    #[test]
+    fn clean_value_keeps_line_breaks_and_whole_notes_but_drops_controls() {
+        let note = format!("a\r\n\tb\u{202e}\u{7}{}", "x".repeat(9_990));
+        let cleaned = clean_value(&json!({"tabs": [{"note": note}]}));
+        let kept = cleaned["tabs"][0]["note"].as_str().unwrap();
+        assert!(kept.starts_with("a\n\n\tb"));
+        assert_eq!(kept.chars().count(), 5 + 9_990);
+        let over = clean_value(&json!("y".repeat(10_001)));
+        assert!(over.as_str().unwrap().ends_with('…'));
+    }
 
     #[test]
     fn clean_strips_controls_and_bidi_and_caps_length() {

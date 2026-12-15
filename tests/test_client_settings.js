@@ -160,6 +160,57 @@ test("the approval queue names the client and its reason, and says that approvin
   assert.equal(get("action-status").textContent, "Request rejected.");
 });
 
+test("a batch that takes another's place in the queue cannot be approved by a click meant for the old one", async () => {
+  const card = id => ({
+    id,
+    clientName: "Agent",
+    code: `${id}00-0000`,
+    expiresAt: Date.now() + 60000,
+    snapshots: [{id: "c", name: "PR reviews"}],
+    steps: [
+      {
+        operation: {type: "close", contextId: "c", tabIds: ["t1"]},
+        before: [{id: "c", tabs: [{id: "t1", title: "Fix login"}]}],
+        tabs: [{id: "t1", title: "Fix login", url: "https://example.com/pull/12"}],
+      },
+    ],
+  });
+  let actions = [card("a1")];
+  let changed;
+  const timers = [];
+  const browser = {
+    runtime: {
+      sendMessage: async message => {
+        if (message.apiSettings === "status") return {ok: true, result: {clients: [], actions, contexts: []}};
+        return {ok: true, result: {}};
+      },
+    },
+    storage: {onChanged: {addListener: listener => (changed = listener)}},
+  };
+  const {get, sandbox} = page(["action-settings.js", "client-settings.js"], browser);
+  sandbox.setTimeout = (run, ms) => timers.push({run, ms});
+  await settle();
+  const [first] = get("action-queue").children;
+  assert.equal(button(first, "Approve and run now").disabled, undefined, "the first card can be approved at once");
+
+  changed({"apiActions.v1": {}});
+  await settle();
+  assert.equal(get("action-queue").children[0], first, "an unchanged card stays the same element");
+
+  actions = [card("b2")];
+  changed({"apiActions.v1": {}});
+  await settle();
+  const [replacement] = get("action-queue").children;
+  assert.match(text(replacement), /b200-0000/);
+  for (const label of ["Approve and run now", "Reject request"]) {
+    assert.equal(button(replacement, label).disabled, true, label);
+  }
+  const arm = timers.find(timer => timer.ms === 1000);
+  assert.ok(arm, "the buttons wake after a second");
+  arm.run();
+  assert.equal(button(replacement, "Approve and run now").disabled, false);
+});
+
 test("the local connection shows its state with the commands that fix it, and can be disconnected", async () => {
   const copied = [];
   let bridge = {state: "notInstalled", error: "Firefox could not find a Context Tree host.", retryAt: Date.now()};

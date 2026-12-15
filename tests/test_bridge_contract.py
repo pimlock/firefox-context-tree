@@ -203,6 +203,35 @@ class RelayTests(BridgeTestCase):
             ticket = firefox.wait_for_request()["ticket"]
         self.assertEqual(firefox.wait_for_cancel(), ticket)
 
+    def test_a_client_that_only_closes_its_sending_side_still_gets_the_reply(self):
+        firefox = self.firefox()
+
+        def handler(ticket, req):
+            time.sleep(0.5)
+            firefox.respond(ticket, {"id": req["id"], "ok": True, "result": {"after": "half-close"}})
+
+        firefox.handler = handler
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+            client.settimeout(WAIT)
+            client.connect(str(self.root / "api.sock"))
+            client.sendall(request("context.list", auth=TOKEN))
+            client.shutdown(socket.SHUT_WR)
+            with client.makefile("rb") as replies:
+                lines = [json.loads(line) for line in replies]
+        self.assertEqual(lines, [{"id": "r1", "ok": True, "result": {"after": "half-close"}}])
+        self.assertEqual(firefox.cancels, [])
+
+    def test_a_request_too_large_to_pass_to_firefox_is_invalid_and_not_retryable(self):
+        firefox = self.firefox()
+        head = b'{"v":3,"id":"big","method":"context.list","params":{"pad":"'
+        tail = b'"}}'
+        line = head + b"x" * (1024 * 1024 - len(head) - len(tail) - 10) + tail + b"\n"
+        [reply] = socket_lines(self.root, line)
+        self.assertEqual(
+            (reply["id"], reply["error"]["code"], reply["error"]["retryable"]), ("big", "invalid_request", False)
+        )
+        self.assertEqual(firefox.requests, [])
+
     def test_unanswered_requests_time_out_after_the_base_time_plus_wait_ms(self):
         # CONTEXT_TREE_TIMEOUT_MS shortens the 30-second base so the test runs quickly.
         firefox = self.firefox(env=bridge_env(self.root, CONTEXT_TREE_TIMEOUT_MS="1000"))
@@ -220,6 +249,7 @@ class RelayTests(BridgeTestCase):
             (reply["id"], reply["error"]["code"], reply["error"]["retryable"]), ("plain", "unavailable", True)
         )
         self.assertLess(time.monotonic() - started, 1.9)
+        self.assertEqual(firefox.wait_for_cancel(), firefox.requests[0]["ticket"], "Firefox drops unwanted work")
         [reply] = socket_lines(
             self.root, request("action.wait", {"actionId": "b" * 32, "waitMs": 1500}, "waits", auth=TOKEN)
         )

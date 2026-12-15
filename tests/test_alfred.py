@@ -154,13 +154,25 @@ class ScriptFilterTests(BridgeTestCase):
         self.assertEqual(self.rows("tabs", "nothing matches")[0]["title"], "No matching tabs")
         self.assertEqual(self.rows("tabs", "flights")[0]["uid"], "c2:t5", "parked contexts are searched too")
 
+    def test_command_return_only_ever_copies_text_because_alfred_sends_it_to_the_clipboard(self):
+        self.connected()
+        rows = self.rows("contexts", "") + self.rows("contexts", "2/") + self.rows("tabs", "login")
+        for row in rows:
+            copied = row.get("mods", {}).get("cmd")
+            if copied:
+                self.assertNotIn("\t", copied["arg"], f"{row['title']}: ⌘ would copy an action, not run it")
+            ran = row.get("mods", {}).get("alt")
+            if ran:
+                self.assertIn(ran["arg"].split("\t")[0], {"open", "close", "focus", "note"}, row["title"])
+
     def test_contexts_include_parked_ones_that_open_on_return(self):
         self.connected()
         rows = self.rows("contexts", "")
         self.assertEqual([row["title"] for row in rows], ["Admin", "PR reviews", "Trip"])
         _, reviews, trip = rows
         self.assertEqual((reviews["valid"], reviews["autocomplete"]), (False, "2/"))
-        self.assertEqual(reviews["mods"]["cmd"]["arg"], "open\tc9")
+        self.assertEqual(reviews["mods"]["alt"]["arg"], "open\tc9")
+        self.assertIn("⌥Return to switch", reviews["subtitle"])
         self.assertEqual((trip["valid"], trip["arg"], trip["autocomplete"]), (True, "open\tc2", "3/"))
         self.assertIn("Parked", trip["subtitle"])
         self.assertEqual([row["title"] for row in self.rows("contexts", "tri")], ["Trip"])

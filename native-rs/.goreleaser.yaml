@@ -39,6 +39,8 @@ release:
     name: firefox-context-tree
   # The extension's publish job may create the release first; keep its title and notes.
   mode: keep-existing
+  # A re-run of the release workflow uploads the same file names again.
+  replace_existing_artifacts: true
   extra_files:
     - glob: ../dist/Firefox-Contexts.alfredworkflow
 

@@ -353,10 +353,10 @@ impl Alfred {
             self.with_icon(json!({
                 "uid": id,
                 "title": name,
-                "subtitle": format!("{tabs} · Return or Tab to browse, ⌘Return to switch to its window"),
+                "subtitle": format!("{tabs} · Return or Tab to browse, ⌥Return to switch to its window"),
                 "valid": false,
                 "autocomplete": format!("{number}/"),
-                "mods": {"cmd": {"arg": open, "subtitle": "Switch to this context's window", "valid": true}},
+                "mods": {"alt": {"arg": open, "subtitle": "Switch to this context's window", "valid": true}},
             }))
         }
     }

@@ -1,0 +1,23 @@
+{
+  "valid": [
+    {
+      "code": "0123-4567-89ab-cdef",
+      "expiresAt": 1765800000000
+    }
+  ],
+  "invalid": [
+    {
+      "why": "the code is four groups of four",
+      "value": {
+        "code": "0123-4567",
+        "expiresAt": 1765800000000
+      },
+      "errors": [
+        {
+          "path": "/code",
+          "keyword": "pattern"
+        }
+      ]
+    }
+  ]
+}

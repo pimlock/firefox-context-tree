@@ -1,0 +1,31 @@
+{
+  "valid": [
+    {
+      "context": {
+        "id": "c9",
+        "name": "PR reviews"
+      }
+    },
+    {
+      "context": {
+        "id": "c2",
+        "name": "Trip"
+      },
+      "opened": true
+    }
+  ],
+  "invalid": [
+    {
+      "why": "the reply names the context",
+      "value": {
+        "opened": true
+      },
+      "errors": [
+        {
+          "path": "/context",
+          "keyword": "required"
+        }
+      ]
+    }
+  ]
+}

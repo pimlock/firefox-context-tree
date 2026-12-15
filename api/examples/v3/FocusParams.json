@@ -1,0 +1,22 @@
+{
+  "valid": [
+    {
+      "context": "PR reviews",
+      "tabId": "t1"
+    }
+  ],
+  "invalid": [
+    {
+      "why": "focus names the tab",
+      "value": {
+        "context": "PR reviews"
+      },
+      "errors": [
+        {
+          "path": "/tabId",
+          "keyword": "required"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,76 @@
+{
+  "valid": [
+    {
+      "id": "c9",
+      "name": "PR reviews",
+      "state": "open",
+      "tabs": [
+        {
+          "id": "t1",
+          "parentId": null,
+          "title": "Fix login",
+          "url": "https://example.com/pull/12",
+          "active": true,
+          "openedAt": 1765700000000,
+          "lastUsedAt": null
+        },
+        {
+          "id": "t2",
+          "parentId": "t1",
+          "title": "Diff",
+          "url": "https://example.com/pull/12/files",
+          "note": "check tests",
+          "workIssues": [
+            12
+          ]
+        }
+      ]
+    }
+  ],
+  "invalid": [
+    {
+      "why": "a tab always has a parent, null at the top level",
+      "value": {
+        "id": "c9",
+        "name": "PR reviews",
+        "state": "open",
+        "tabs": [
+          {
+            "id": "t1",
+            "title": "x",
+            "url": "https://example.com/"
+          }
+        ]
+      },
+      "errors": [
+        {
+          "path": "/tabs/0/parentId",
+          "keyword": "required"
+        }
+      ]
+    },
+    {
+      "why": "timestamps are epoch milliseconds or null",
+      "value": {
+        "id": "c9",
+        "name": "PR reviews",
+        "state": "open",
+        "tabs": [
+          {
+            "id": "t1",
+            "parentId": null,
+            "title": "Fix login",
+            "url": "https://example.com/pull/12",
+            "openedAt": "yesterday"
+          }
+        ]
+      },
+      "errors": [
+        {
+          "path": "/tabs/0/openedAt",
+          "keyword": "type"
+        }
+      ]
+    }
+  ]
+}

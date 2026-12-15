@@ -5,8 +5,113 @@ const API_SCHEMA = JSON.parse(String.raw`{
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://pimlock.github.io/firefox-context-tree/api/v3.schema.json",
   "title": "Context Tree local API, protocol 3",
-  "description": "Requests and replies on the local socket. Each request is one JSON line. The host checks the envelope; the extension checks params against the definition its method names.",
+  "description": "Requests and replies on the local socket, one JSON object per line. The host checks the envelope and passes params and results through; the extension checks params against the definition its method names, and owns pairing, scopes and approval.",
   "methods": {
+    "client.pair": {
+      "description": "Ask to pair a client. The user approves the code in Firefox settings and picks what it may read. Needs no auth.",
+      "params": {
+        "$ref": "#/$defs/PairParams"
+      },
+      "result": {
+        "$ref": "#/$defs/PairResult"
+      },
+      "errors": [
+        "invalid_params",
+        "conflict"
+      ]
+    },
+    "client.status": {
+      "description": "Whether this client's pairing is pending or approved, its scopes, and the current approval mode.",
+      "params": {
+        "$ref": "#/$defs/EmptyParams"
+      },
+      "result": {
+        "$ref": "#/$defs/ClientStatus"
+      },
+      "errors": [
+        "unauthorized"
+      ]
+    },
+    "system.describe": {
+      "description": "Protocol and extension version, and the methods this extension serves. Needs no auth.",
+      "params": {
+        "$ref": "#/$defs/EmptyParams"
+      },
+      "result": {
+        "$ref": "#/$defs/Describe"
+      },
+      "errors": []
+    },
+    "context.list": {
+      "description": "Contexts this client may read: open ones, and parked ones with the parked scope.",
+      "params": {
+        "$ref": "#/$defs/EmptyParams"
+      },
+      "result": {
+        "$ref": "#/$defs/ContextList"
+      },
+      "errors": [
+        "unauthorized"
+      ]
+    },
+    "context.get": {
+      "description": "One context's tab tree.",
+      "params": {
+        "$ref": "#/$defs/ContextParams"
+      },
+      "result": {
+        "$ref": "#/$defs/Context"
+      },
+      "errors": [
+        "invalid_params",
+        "unauthorized",
+        "forbidden",
+        "not_found"
+      ]
+    },
+    "context.open": {
+      "description": "Bring a context's window to the front, opening it first if it is parked.",
+      "params": {
+        "$ref": "#/$defs/ContextParams"
+      },
+      "result": {
+        "$ref": "#/$defs/Focused"
+      },
+      "errors": [
+        "invalid_params",
+        "unauthorized",
+        "forbidden",
+        "not_found"
+      ]
+    },
+    "tab.search": {
+      "description": "Tabs whose title, URL or note contains every word of the query.",
+      "params": {
+        "$ref": "#/$defs/SearchParams"
+      },
+      "result": {
+        "$ref": "#/$defs/SearchResult"
+      },
+      "errors": [
+        "invalid_params",
+        "unauthorized"
+      ]
+    },
+    "tab.focus": {
+      "description": "Make a tab the active one and bring its window to the front, opening a parked context first.",
+      "params": {
+        "$ref": "#/$defs/FocusParams"
+      },
+      "result": {
+        "$ref": "#/$defs/Focused"
+      },
+      "errors": [
+        "invalid_params",
+        "unauthorized",
+        "forbidden",
+        "not_found"
+      ]
+    },
     "action.submit": {
       "description": "Propose a batch of operations. Auto-approved batches run before the reply, which then has executed: true.",
       "params": {
@@ -37,6 +142,35 @@ const API_SCHEMA = JSON.parse(String.raw`{
         "unauthorized",
         "not_found"
       ]
+    },
+    "action.get": {
+      "description": "A batch's current result. Without actionId, this client's latest batch.",
+      "params": {
+        "$ref": "#/$defs/GetActionParams"
+      },
+      "result": {
+        "$ref": "#/$defs/ActionResult"
+      },
+      "errors": [
+        "invalid_params",
+        "unauthorized",
+        "not_found"
+      ]
+    },
+    "action.cancel": {
+      "description": "Withdraw this client's own pending batch.",
+      "params": {
+        "$ref": "#/$defs/CancelParams"
+      },
+      "result": {
+        "$ref": "#/$defs/ActionResult"
+      },
+      "errors": [
+        "invalid_params",
+        "unauthorized",
+        "not_found",
+        "conflict"
+      ]
     }
   },
   "$defs": {
@@ -59,11 +193,22 @@ const API_SCHEMA = JSON.parse(String.raw`{
         },
         "method": {
           "enum": [
+            "client.pair",
+            "client.status",
+            "system.describe",
+            "context.list",
+            "context.get",
+            "context.open",
+            "tab.search",
+            "tab.focus",
             "action.submit",
-            "action.wait"
+            "action.wait",
+            "action.get",
+            "action.cancel"
           ]
         },
         "auth": {
+          "description": "The client's token. Required except for client.pair and system.describe.",
           "$ref": "#/$defs/Hex64"
         },
         "params": {
@@ -115,8 +260,33 @@ const API_SCHEMA = JSON.parse(String.raw`{
               "$ref": "#/$defs/Error"
             }
           }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "progress"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "progress": {
+              "type": "object",
+              "required": [
+                "state"
+              ],
+              "properties": {
+                "state": {
+                  "type": "string"
+                }
+              }
+            }
+          }
         }
-      ]
+      ],
+      "description": "Each request gets exactly one final line (ok true or false). Methods that wait may first send progress lines."
     },
     "Error": {
       "type": "object",
@@ -413,21 +583,18 @@ const API_SCHEMA = JSON.parse(String.raw`{
         },
         "howTo": {
           "type": "string"
-        }
-      }
-    },
-    "ContextSummary": {
-      "type": "object",
-      "required": [
-        "id",
-        "name"
-      ],
-      "properties": {
-        "id": {
-          "type": "string"
         },
-        "name": {
-          "type": "string"
+        "operations": {
+          "description": "With mode policy: the operation types approved without asking.",
+          "type": "array",
+          "items": {
+            "enum": [
+              "move",
+              "close",
+              "note",
+              "reparent"
+            ]
+          }
         }
       }
     },
@@ -448,10 +615,10 @@ const API_SCHEMA = JSON.parse(String.raw`{
           ]
         },
         "context": {
-          "$ref": "#/$defs/ContextSummary"
+          "$ref": "#/$defs/ContextLabel"
         },
         "destination": {
-          "$ref": "#/$defs/ContextSummary"
+          "$ref": "#/$defs/ContextLabel"
         },
         "tabs": {
           "type": "array",
@@ -621,6 +788,407 @@ const API_SCHEMA = JSON.parse(String.raw`{
           }
         }
       ]
+    },
+    "EmptyParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "PairParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "digest"
+      ],
+      "properties": {
+        "name": {
+          "description": "Shown on the pairing and approval cards.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "digest": {
+          "$ref": "#/$defs/Hex64"
+        },
+        "write": {
+          "description": "Ask to propose changes as well as read.",
+          "type": "boolean"
+        }
+      }
+    },
+    "PairResult": {
+      "type": "object",
+      "required": [
+        "code",
+        "expiresAt"
+      ],
+      "properties": {
+        "code": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}$"
+        },
+        "expiresAt": {
+          "type": "integer"
+        }
+      }
+    },
+    "Scopes": {
+      "type": "object",
+      "required": [
+        "allContexts",
+        "contextIds",
+        "notes",
+        "parked",
+        "write"
+      ],
+      "properties": {
+        "allContexts": {
+          "type": "boolean"
+        },
+        "contextIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "notes": {
+          "type": "boolean"
+        },
+        "parked": {
+          "type": "boolean"
+        },
+        "write": {
+          "type": "boolean"
+        }
+      }
+    },
+    "ClientStatus": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "state",
+            "name",
+            "code",
+            "expiresAt"
+          ],
+          "properties": {
+            "state": {
+              "const": "pending"
+            },
+            "name": {
+              "type": "string"
+            },
+            "code": {
+              "type": "string"
+            },
+            "expiresAt": {
+              "type": "integer"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "state",
+            "name",
+            "scopes",
+            "approval"
+          ],
+          "properties": {
+            "state": {
+              "const": "paired"
+            },
+            "name": {
+              "type": "string"
+            },
+            "scopes": {
+              "$ref": "#/$defs/Scopes"
+            },
+            "approval": {
+              "$ref": "#/$defs/Approval"
+            }
+          }
+        }
+      ]
+    },
+    "Describe": {
+      "type": "object",
+      "required": [
+        "protocol",
+        "extensionVersion",
+        "methods"
+      ],
+      "properties": {
+        "protocol": {
+          "const": 3
+        },
+        "extensionVersion": {
+          "type": "string"
+        },
+        "methods": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "ContextLabel": {
+      "type": "object",
+      "required": [
+        "id",
+        "name"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      }
+    },
+    "ContextSummary": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "state",
+        "tabCount"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "open",
+            "parked"
+          ]
+        },
+        "tabCount": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "ContextList": {
+      "type": "object",
+      "required": [
+        "contexts"
+      ],
+      "properties": {
+        "contexts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ContextSummary"
+          }
+        }
+      }
+    },
+    "Tab": {
+      "type": "object",
+      "required": [
+        "id",
+        "parentId",
+        "title",
+        "url"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "parentId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "description": "Page text: untrusted.",
+          "type": "string"
+        },
+        "url": {
+          "description": "http(s) only, without query, fragment or credentials.",
+          "type": "string"
+        },
+        "note": {
+          "description": "Only with the notes scope. Untrusted.",
+          "type": "string"
+        },
+        "workIssues": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          }
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "openedAt": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "lastUsedAt": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      }
+    },
+    "Context": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "state",
+        "tabs"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "open",
+            "parked"
+          ]
+        },
+        "tabs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Tab"
+          }
+        }
+      }
+    },
+    "ContextParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "context"
+      ],
+      "properties": {
+        "context": {
+          "$ref": "#/$defs/ContextRef"
+        }
+      }
+    },
+    "SearchParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "query"
+      ],
+      "properties": {
+        "query": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
+        }
+      }
+    },
+    "SearchResult": {
+      "type": "object",
+      "required": [
+        "tabs"
+      ],
+      "properties": {
+        "tabs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "context",
+              "tab",
+              "trail"
+            ],
+            "properties": {
+              "context": {
+                "$ref": "#/$defs/ContextSummary"
+              },
+              "tab": {
+                "$ref": "#/$defs/Tab"
+              },
+              "trail": {
+                "description": "Titles of the tab's ancestors, outermost first.",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "FocusParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "context",
+        "tabId"
+      ],
+      "properties": {
+        "context": {
+          "$ref": "#/$defs/ContextRef"
+        },
+        "tabId": {
+          "$ref": "#/$defs/TabId"
+        }
+      }
+    },
+    "Focused": {
+      "type": "object",
+      "required": [
+        "context"
+      ],
+      "properties": {
+        "context": {
+          "$ref": "#/$defs/ContextLabel"
+        },
+        "opened": {
+          "description": "true when a parked context was opened first.",
+          "type": "boolean"
+        }
+      }
+    },
+    "GetActionParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {
+        "actionId": {
+          "$ref": "#/$defs/Hex32"
+        }
+      }
+    },
+    "CancelParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "actionId"
+      ],
+      "properties": {
+        "actionId": {
+          "$ref": "#/$defs/Hex32"
+        }
+      }
     }
   }
 }`);

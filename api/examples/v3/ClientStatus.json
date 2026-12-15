@@ -1,0 +1,92 @@
+{
+  "valid": [
+    {
+      "state": "pending",
+      "name": "Alfred",
+      "code": "0123-4567-89ab-cdef",
+      "expiresAt": 1765800000000
+    },
+    {
+      "state": "paired",
+      "name": "Alfred",
+      "scopes": {
+        "allContexts": false,
+        "contextIds": [
+          "c9"
+        ],
+        "notes": true,
+        "parked": true,
+        "write": false
+      },
+      "approval": {
+        "mode": "manual",
+        "auto": false
+      }
+    },
+    {
+      "state": "paired",
+      "name": "Claude Code",
+      "scopes": {
+        "allContexts": true,
+        "contextIds": [],
+        "notes": false,
+        "parked": false,
+        "write": true
+      },
+      "approval": {
+        "mode": "policy",
+        "auto": true,
+        "operations": [
+          "note",
+          "reparent"
+        ]
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "why": "a paired client always says what it may read",
+      "value": {
+        "state": "paired",
+        "name": "Alfred",
+        "approval": {
+          "mode": "manual",
+          "auto": false
+        }
+      },
+      "errors": [
+        {
+          "path": "/scopes",
+          "keyword": "required"
+        }
+      ]
+    },
+    {
+      "why": "policies name operation types",
+      "value": {
+        "state": "paired",
+        "name": "A",
+        "scopes": {
+          "allContexts": true,
+          "contextIds": [],
+          "notes": false,
+          "parked": false,
+          "write": true
+        },
+        "approval": {
+          "mode": "policy",
+          "auto": true,
+          "operations": [
+            "open"
+          ]
+        }
+      },
+      "errors": [
+        {
+          "path": "/approval/operations/0",
+          "keyword": "enum"
+        }
+      ]
+    }
+  ]
+}

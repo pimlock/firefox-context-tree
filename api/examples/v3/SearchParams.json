@@ -1,0 +1,39 @@
+{
+  "valid": [
+    {
+      "query": "pull request"
+    },
+    {
+      "query": "",
+      "limit": 20
+    }
+  ],
+  "invalid": [
+    {
+      "why": "limit is at most 200",
+      "value": {
+        "query": "x",
+        "limit": 500
+      },
+      "errors": [
+        {
+          "path": "/limit",
+          "keyword": "maximum"
+        }
+      ]
+    },
+    {
+      "why": "limit is at least 1",
+      "value": {
+        "query": "x",
+        "limit": 0
+      },
+      "errors": [
+        {
+          "path": "/limit",
+          "keyword": "minimum"
+        }
+      ]
+    }
+  ]
+}

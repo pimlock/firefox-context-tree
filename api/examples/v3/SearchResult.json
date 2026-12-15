@@ -1,0 +1,49 @@
+{
+  "valid": [
+    {
+      "tabs": [
+        {
+          "context": {
+            "id": "c9",
+            "name": "PR reviews",
+            "state": "open",
+            "tabCount": 7
+          },
+          "tab": {
+            "id": "t1",
+            "parentId": null,
+            "title": "Fix login",
+            "url": "https://example.com/pull/12"
+          },
+          "trail": [
+            "Sprint 14"
+          ]
+        }
+      ]
+    }
+  ],
+  "invalid": [
+    {
+      "why": "each match names its context",
+      "value": {
+        "tabs": [
+          {
+            "tab": {
+              "id": "t1",
+              "parentId": null,
+              "title": "Fix login",
+              "url": "https://example.com/pull/12"
+            },
+            "trail": []
+          }
+        ]
+      },
+      "errors": [
+        {
+          "path": "/tabs/0/context",
+          "keyword": "required"
+        }
+      ]
+    }
+  ]
+}

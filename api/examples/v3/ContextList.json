@@ -1,0 +1,59 @@
+{
+  "valid": [
+    {
+      "contexts": [
+        {
+          "id": "c9",
+          "name": "PR reviews",
+          "state": "open",
+          "tabCount": 7
+        },
+        {
+          "id": "c2",
+          "name": "Trip",
+          "state": "parked",
+          "tabCount": 0
+        }
+      ]
+    }
+  ],
+  "invalid": [
+    {
+      "why": "states are open or parked",
+      "value": {
+        "contexts": [
+          {
+            "id": "c9",
+            "name": "PR reviews",
+            "state": "closed",
+            "tabCount": 7
+          }
+        ]
+      },
+      "errors": [
+        {
+          "path": "/contexts/0/state",
+          "keyword": "enum"
+        }
+      ]
+    },
+    {
+      "why": "each context says how many tabs it has",
+      "value": {
+        "contexts": [
+          {
+            "id": "c9",
+            "name": "PR reviews",
+            "state": "open"
+          }
+        ]
+      },
+      "errors": [
+        {
+          "path": "/contexts/0/tabCount",
+          "keyword": "required"
+        }
+      ]
+    }
+  ]
+}

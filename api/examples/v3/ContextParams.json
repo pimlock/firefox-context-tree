@@ -1,0 +1,34 @@
+{
+  "valid": [
+    {
+      "context": "PR reviews"
+    },
+    {
+      "context": "c9"
+    }
+  ],
+  "invalid": [
+    {
+      "why": "a context is named by id or name",
+      "value": {},
+      "errors": [
+        {
+          "path": "/context",
+          "keyword": "required"
+        }
+      ]
+    },
+    {
+      "why": "an empty reference matches nothing",
+      "value": {
+        "context": ""
+      },
+      "errors": [
+        {
+          "path": "/context",
+          "keyword": "minLength"
+        }
+      ]
+    }
+  ]
+}

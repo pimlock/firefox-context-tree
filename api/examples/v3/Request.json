@@ -1,48 +1,151 @@
 {
   "valid": [
-    {"v": 3, "id": "c7", "method": "action.submit", "auth": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", "params": {}},
-    {"v": 3, "id": "wait:2", "method": "action.wait", "params": {"actionId": "0123456789abcdef0123456789abcdef"}}
+    {
+      "v": 3,
+      "id": "c7",
+      "method": "action.submit",
+      "auth": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "params": {}
+    },
+    {
+      "v": 3,
+      "id": "wait:2",
+      "method": "action.wait",
+      "params": {
+        "actionId": "0123456789abcdef0123456789abcdef"
+      }
+    },
+    {
+      "v": 3,
+      "id": "p1",
+      "method": "client.pair",
+      "params": {
+        "name": "Alfred",
+        "digest": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+      }
+    }
   ],
   "invalid": [
     {
       "why": "protocol 2 requests are a different shape",
-      "value": {"v": 2, "id": "c7", "method": "action.submit", "params": {}},
-      "errors": [{"path": "/v", "keyword": "const"}]
+      "value": {
+        "v": 2,
+        "id": "c7",
+        "method": "action.submit",
+        "params": {}
+      },
+      "errors": [
+        {
+          "path": "/v",
+          "keyword": "const"
+        }
+      ]
     },
     {
       "why": "the version is a number, not a string",
-      "value": {"v": "3", "id": "c7", "method": "action.submit", "params": {}},
-      "errors": [{"path": "/v", "keyword": "const"}]
+      "value": {
+        "v": "3",
+        "id": "c7",
+        "method": "action.submit",
+        "params": {}
+      },
+      "errors": [
+        {
+          "path": "/v",
+          "keyword": "const"
+        }
+      ]
     },
     {
       "why": "methods the schema does not define are rejected by the host",
-      "value": {"v": 3, "id": "c7", "method": "action.execute", "params": {}},
-      "errors": [{"path": "/method", "keyword": "enum"}]
+      "value": {
+        "v": 3,
+        "id": "c7",
+        "method": "action.execute",
+        "params": {}
+      },
+      "errors": [
+        {
+          "path": "/method",
+          "keyword": "enum"
+        }
+      ]
     },
     {
       "why": "ids are short and printable",
-      "value": {"v": 3, "id": "", "method": "action.wait", "params": {}},
-      "errors": [{"path": "/id", "keyword": "pattern"}]
+      "value": {
+        "v": 3,
+        "id": "",
+        "method": "action.wait",
+        "params": {}
+      },
+      "errors": [
+        {
+          "path": "/id",
+          "keyword": "pattern"
+        }
+      ]
     },
     {
       "why": "every request carries params, even if empty",
-      "value": {"v": 3, "id": "c7", "method": "action.wait"},
-      "errors": [{"path": "/params", "keyword": "required"}]
+      "value": {
+        "v": 3,
+        "id": "c7",
+        "method": "action.wait"
+      },
+      "errors": [
+        {
+          "path": "/params",
+          "keyword": "required"
+        }
+      ]
     },
     {
       "why": "the envelope has no room for extra fields",
-      "value": {"v": 3, "id": "c7", "method": "action.wait", "params": {}, "token": "x"},
-      "errors": [{"path": "/token", "keyword": "additionalProperties"}]
+      "value": {
+        "v": 3,
+        "id": "c7",
+        "method": "action.wait",
+        "params": {},
+        "token": "x"
+      },
+      "errors": [
+        {
+          "path": "/token",
+          "keyword": "additionalProperties"
+        }
+      ]
     },
     {
       "why": "a client credential is 64 lowercase hex characters",
-      "value": {"v": 3, "id": "c7", "method": "action.wait", "params": {}, "auth": "ABC"},
-      "errors": [{"path": "/auth", "keyword": "pattern"}]
+      "value": {
+        "v": 3,
+        "id": "c7",
+        "method": "action.wait",
+        "params": {},
+        "auth": "ABC"
+      },
+      "errors": [
+        {
+          "path": "/auth",
+          "keyword": "pattern"
+        }
+      ]
     },
     {
       "why": "params is an object",
-      "value": {"v": 3, "id": "c7", "method": "action.wait", "params": []},
-      "errors": [{"path": "/params", "keyword": "type"}]
+      "value": {
+        "v": 3,
+        "id": "c7",
+        "method": "action.wait",
+        "params": []
+      },
+      "errors": [
+        {
+          "path": "/params",
+          "keyword": "type"
+        }
+      ]
     }
   ]
 }

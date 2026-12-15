@@ -1,17 +1,23 @@
 ---
 title: Approved Actions & Automation
-description: Propose exact batches of tab moves, closures, note edits, or reparenting for explicit Firefox approval.
+description: Propose exact batches of tab moves, closures, note edits, or reparenting, and approve them in Firefox.
 ---
 
 import { Steps, Aside } from '@astrojs/starlight/components';
 
-Local CLI clients and AI agents can propose exact batches of tab operations for you to inspect and approve inside Firefox. Existing read-only grants remain strictly read-only.
+A paired client can propose an exact batch of tab operations. Firefox shows you the batch, with every tab it touches, and runs it when you approve. You can also let some kinds of changes run without asking.
 
-Ensure the native messaging host is up to date with `uv run bridge/bridge.py install` and reload the extension in Firefox.
+A client may propose changes only if you ticked **May propose changes to these contexts** when you [paired it](../cli-and-read-only/#pair-a-client). Pair with `--write` to ask for it:
+
+```sh
+context-tree pair --write
+```
+
+A client can change only the contexts it may read. Changing a parked context needs **Allow reading saved contexts**, and setting a note needs **Allow reading tab notes**.
 
 ## Propose and approve a batch
 
-Write a JSON array containing the operations. For example, to move every tab and branch from one named context to another:
+Write a JSON array of operations. For example, to move every tab and branch from one named context to another:
 
 ```json
 [
@@ -25,28 +31,42 @@ Write a JSON array containing the operations. For example, to move every tab and
 ```
 
 <Steps>
-1. Submit the proposal:
+1. Submit it:
    ```sh
-   uv run bridge/bridge.py propose /path/to/plan.json
+   context-tree apply plan.json --reason "Group the hosting docs"
    ```
-2. Run **Approve action** from the command palette. The approval screen opens in its own window, so it does not change the tabs in the request.
-3. Compare the verification code with the CLI output and inspect each operation and its exact tab list.
-4. Click **Approve this batch once**.
-5. Execute the approved batch using the ID returned by `propose`:
+   The reason (at most 200 characters) is shown on the approval card. The file can also be an object, `{"operations": [...], "reason": "..."}`, and `-` reads it from standard input.
+2. If the batch needs your approval, the command prints a verification code and the action ID, and exits with code `4`:
+   ```text
+   Not applied yet. Approve code 4f2a-91c0 in Firefox. Run “Approve action” in the Context Tree command palette, or open Context Tree Settings → Write access. Action 4f2a91c0….
+   Then run: context-tree wait 4f2a91c0…
+   ```
+3. In Firefox, run **Approve action** from the command palette. It opens **Write access** in its own window, so it does not change the tabs in the request. You can also open **Context Tree Settings → Security → Write access**.
+4. Under **Pending approvals**, find the card from your client. Compare the code, read the reason, and check each operation and its exact tab list.
+5. Click **Approve and run now**. Firefox runs the batch at once, even if the client has stopped waiting. **Reject request** discards it.
+6. Get the result:
    ```sh
-   uv run bridge/bridge.py execute REQUEST_ID
+   context-tree wait ACTION_ID
    ```
-6. After a timeout or interruption, inspect the receipt with:
-   ```sh
-   uv run bridge/bridge.py action-status REQUEST_ID
-   ```
+   It waits up to 120 seconds (`--wait SECONDS`, at most 300) and prints what changed.
 </Steps>
 
-The approval panel only shows requests awaiting approval. Requests disappear after approval, rejection, or expiry, while their execution state and receipts remain available.
+To wait in one step, pass `--wait SECONDS` to `apply`. The command prints the code, waits for your approval, and prints the result. If you stop it while it waits, the batch is withdrawn.
+
+If the batch is approved automatically (see below), `apply` runs it inside the call and prints `Done.` with what changed. There is no code to compare and nothing to wait for.
+
+Other commands:
+
+| Command | What it does |
+| --- | --- |
+| `context-tree action [ACTION_ID]` | Shows a batch's state. Without an ID, this client's latest batch. |
+| `context-tree cancel ACTION_ID` | Withdraws this client's pending batch. |
+
+`apply` and `wait` exit with `0` when the batch ran, `4` while it waits for approval or still runs, and `1` when it failed, was rejected, expired or was cancelled.
 
 ## Operation schema
 
-Each object in the JSON array requires `type`:
+Each object in the JSON array needs a `type`:
 
 | Operation | Required fields | Optional fields |
 | --- | --- | --- |
@@ -55,44 +75,49 @@ Each object in the JSON array requires `type`:
 | `note` | `context`, `tabId`, `note` | — |
 | `reparent` | `context`, `tabId`, `parentId` | — |
 
-- **Context references** accept exact context names or stable context IDs.
-- **Tab references** require stable Context Tree node IDs (not native Firefox tab IDs), as returned by `bridge.py review`. Reading the IDs of tabs in saved contexts needs [**Allow reading saved contexts**](../cli-and-read-only/#managing-scope-and-revoking-access).
-- `parentId: null` makes a tab a top-level root.
-- `note` replaces the full note; `""` clears it.
-- `includeDescendants` defaults to `false`. Moving all tabs preserves parent links. Closing a parent preserves unselected children and attaches them to the nearest surviving ancestor.
-- Limits: one outstanding pending request at a time, and at most **100 operations** per batch.
-- Changes within or between parked contexts update their saved trees directly and leave them parked. Moves involving an open context may temporarily open and re-park a saved context. Empty source contexts remain saved with no tabs and their windows close.
+- **Context references** are exact context names or stable context IDs.
+- **Tab references** are stable Context Tree tab IDs (not Firefox's own tab IDs), as `context-tree context` and `context-tree search` print them.
+- `parentId: null` makes a tab a top-level tab.
+- `note` replaces the whole note (at most 10,000 characters); `""` removes it.
+- `includeDescendants` defaults to `false`. Moving all tabs keeps parent links. Closing a parent keeps its unselected children and attaches them to the nearest surviving ancestor.
+- A batch has at most **100 operations**.
+- Changes within or between parked contexts update their saved trees and leave them parked. Moves involving an open context may open a parked context for a moment and park it again. A source context left empty stays saved with no tabs, and its window closes.
 
-## Expiry, snapshots, and receipts
+## One batch per client
 
-- Pending requests expire after **10 minutes**; approval starts a fresh **10-minute** execution window.
-- Before approval and again before execution, Firefox verifies affected context names, open windows, tab order, URLs, parents, notes, folding, pins, tab names, and containers. If anything changed, reject the request and propose a fresh batch. Switching the active tab or changing a page title does not invalidate approval.
-- You can also approve in **Context Tree Settings → Security → Write access**. Settings and the event log are ordinary tabs, so opening one in an affected context after the request counts as a change. If approval then fails, close the tabs you added and run **Approve action**.
-- Each approved batch executes **at most once**. Repeating `execute` returns the existing receipt without re-running mutations.
-- Batches do not roll back automatically. If execution fails or Firefox restarts mid-batch, the receipt reports verified completed steps and warns that the current step may have partially completed. Inspect contexts before proposing follow-up operations.
-- The CLI stores per-request credentials in owner-only `~/.context-tree/action-REQUEST_ID.token` files; Firefox stores credential digests and keeps the latest 50 receipts. Do not copy tokens into logs, prompts, or source control.
+Each client has at most one pending or running batch. Submitting another returns a `conflict` error until the first one is approved, rejected, cancelled or expired. **Pending approvals** lists one card per client, so batches from several tools queue side by side.
+
+`apply` sends each batch with a random idempotency key. If the call is retried with the same key, Firefox returns the existing batch instead of creating a second one.
+
+## Expiry, snapshots, and results
+
+- A pending batch expires after **10 minutes**.
+- When a batch is submitted, Firefox records the tabs it touches: the tabs it names, their branches, and the parents it attaches tabs to (or every tab of the context with `all: true`). For those tabs it records the URL, parent, note, pin and container. Other tabs in the same contexts can change freely.
+- Firefox checks those tabs again when you approve and while the batch runs. If one changed, the batch stops with a `stale_snapshot` error. Read the tabs again and propose a fresh batch.
+- Batches do not roll back. If a step fails or Firefox restarts mid-batch, the result lists the completed steps and warns that the current step may have partly run. Check the contexts before you propose a follow-up.
+- A finished batch's result lists each completed operation with its tabs, and the new revision and tab count of each context it changed.
 
 ## Automatic approvals
 
+**Context Tree Settings → Security → Write access** has two ways to skip the approval card. They apply to every paired client that may propose changes.
+
 ### Five-minute approval window
 
-For bulk work, choose **Approve any actions for 5 minutes** under **Write access → Automatic approvals** in Settings (works even before any CLI request).
+Click **Approve any actions for 5 minutes**. For five minutes, every batch from those clients is approved and runs inside the `apply` call. The deadline never extends. Click **Stop automatic approval** to end it early.
 
-- Authorizes any local client with socket access to perform supported actions across all named contexts for a fixed 5-minute deadline (never auto-extended).
-- `propose` returns `state: "approved"` and `approvalMode: "window"`. Clients still generate a fresh per-request credential and call `execute`. Snapshot checks, single-execution rules, and event logging still apply.
-- Click **Stop automatic approval** to revoke early. Expiry or revocation stops remaining steps after the current operation finishes (completed steps stay in place).
+### Approve some kinds automatically
 
-### Disable approval prompts (persistent)
-
-Settings also offers **Approve all automatically** (off by default). When enabled, supported action batches from any local client with socket access are authorized automatically across all current and future named contexts (including parked contexts) with no expiry, persisting across restarts until switched off.
+Under **Approve these automatically**, tick the kinds of changes that may run without asking: **Move tabs & branches**, **Close tabs**, **Edit notes**, **Change parents**. A batch made only of ticked kinds runs at once; any other batch still waits for you. The choice stays on after a restart until you untick it. Run **Choose automatic approvals** from the command palette to get there.
 
 <Aside type="caution">
-  Any local program running as your OS user with socket access can move or close tabs, replace notes, or reparent trees without confirmation while this mode is enabled. Closures may lose unsaved work, removing parked tabs may have no restore path, and rollback is not guaranteed.
+  While automatic approval is on, a paired client can move or close tabs, replace notes, or reparent trees without asking. Closures can lose unsaved work, removing parked tabs may have no restore path, and nothing is rolled back.
 </Aside>
 
-This mode does **not** expose page contents, cookies, passwords, arbitrary JS/shell execution, unrestricted internal APIs, or extra read-only access. Only Firefox Settings can toggle it; disabling it invalidates waiting requests and stops subsequent steps of a running batch after the current operation finishes.
+Automatic approval does not let a client read more than you allowed, and it never gives access to page contents, cookies, passwords, or JavaScript or shell execution. Only Firefox Settings can turn it on. Turning it off stops a running batch after its current operation.
+
+`context-tree status` shows the current approval mode.
 
 ## Event log and analytics
 
-- **Action event log** (open from the command palette or **Security → Write access**): lists approved actions newest first with operation summaries, timestamps, approval mode, completed step counts, and errors, covering the current request and the latest 50 previous requests.
-- **Action analytics** (open from Settings, the command palette, or the event log): shows daily counts and most-used actions over the last 7 or 30 calendar days, stored locally in your Firefox profile.
+- **Action event log** (from the command palette or **Security → Write access**) lists approved batches newest first, with the client's name, operation summaries, times, approval method, completed steps and errors.
+- **Action analytics** (from Settings, the command palette or the event log) shows daily counts and most-used actions over the last 7 or 30 days, stored in your Firefox profile.

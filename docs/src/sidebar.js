@@ -19,7 +19,7 @@ export const sidebar = [
     label: 'Work with AI agents',
     items: [
       { label: 'Overview & setup', slug: 'integrations/agents' },
-      { label: 'Local CLI & read-only pairing', slug: 'integrations/cli-and-read-only' },
+      { label: 'Command line & pairing', slug: 'integrations/cli-and-read-only' },
       { label: 'Approved actions', slug: 'integrations/actions' },
     ],
   },
@@ -33,7 +33,7 @@ export const sidebar = [
     label: 'Reference',
     items: [
       { label: 'Keyboard shortcuts', slug: 'guides/keyboard-shortcuts' },
-      { label: 'Action & internal API', slug: 'reference/api' },
+      { label: 'Local & internal API', slug: 'reference/api' },
     ],
   },
   {

@@ -80,20 +80,32 @@ _Avoid_: Undo stack, history
 
 ## Local clients
 
+**Native host**:
+The `context-tree` binary (`native-rs/`) that Firefox starts over native messaging. It relays requests from the local socket to the extension. The same binary is the command line, the MCP server and the Alfred backend.
+_Avoid_: Bridge (that was the old Python host), daemon, server
+
+**Client**:
+A local tool that pairs with Context Tree under its own name, such as `cli`, `alfred` or an agent's MCP server. Each client has its own token in `~/.context-tree/clients/NAME.token` and its own **Scopes**.
+_Avoid_: App, consumer
+
+**Scopes**:
+What a paired **Client** may do: read all **Contexts** or chosen ones, also read **Parked contexts**, read **Tab notes**, and propose **Action requests** (write). The user picks them in Settings → Security → Clients and can edit or revoke them there.
+_Avoid_: Permissions (in the API), grant
+
 **Review grant**:
-A user-approved, read-only permission for one paired client to read the open tabs of chosen **Contexts** (or all of them), optionally including those that are **Parked contexts** and **Tab notes**.
-_Avoid_: Read token, review session
+The single read-only permission of protocol 2, made by the old Python bridge. Protocol 3 treats it as a read-only **Client** until the user revokes it.
+_Avoid_: Using it for protocol 3 clients
 
 **Pairing code**:
-The short code derived from a client's credential digest that the user compares in Context Tree settings before approving a **Review grant** or **Action request**.
+The short code derived from a credential digest that the user compares in Context Tree settings: `xxxx-xxxx-xxxx-xxxx` before approving a **Client**, `xxxx-xxxx` (the verification code) before approving an **Action request**.
 _Avoid_: PIN, OTP
 
 **Action request**:
-A batch of up to 100 operations (move, close, note, reparent) proposed by a client against exact **Context** states, executed at most once after approval.
+A batch of up to 100 operations (move, close, note, reparent) proposed by a **Client** with write scope. Each client has at most one pending or running batch. It runs as soon as it is approved, at most once.
 _Avoid_: Job, command, plan
 
 **Action snapshot**:
-The exact **Tab trees** of the affected **Contexts** captured when an **Action request** is prepared, rechecked before approval and execution.
+The tabs an **Action request** touches (the named tabs, their **Branches**, and the parents they attach to), recorded when it is submitted and rechecked on approval and during execution. Other tabs may change freely.
 _Avoid_: Baseline
 
 **Approval screen**:
@@ -101,16 +113,16 @@ The popup window that shows only the Write access section of Settings, where the
 _Avoid_: Approval window (a period of time, see below)
 
 **Approval window**:
-A five-minute period, started only from Context Tree settings, during which new **Action requests** are approved automatically.
+A five-minute period, started only from Context Tree settings, during which **Action requests** from every **Client** with write scope are approved automatically.
 _Avoid_: Session, lease, auto-approve timer
 
 **Approval policy**:
-The persistent "Approve all automatically" setting that approves every **Action request** until switched off.
-_Avoid_: Unrestricted mode (the receipt label), trust mode
+The persistent "Approve these automatically" setting: the operation types whose batches run without asking until the user unticks them. It replaced the all-or-nothing "Approve all automatically".
+_Avoid_: Unrestricted mode (the old receipt label), trust mode
 
 **Receipt**:
-The client-visible record of an **Action request**'s state, approval mode, timestamps, and verified completed steps.
-_Avoid_: Log entry, result
+The client-visible result of an **Action request**: its state, approval mode, completed and total steps, the completed operations with their tabs, and the new revisions of the changed **Contexts**.
+_Avoid_: Log entry
 
 **Action event log**:
 The read-only page listing **Receipts** of approved or executed **Action requests**, newest first.

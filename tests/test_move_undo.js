@@ -330,6 +330,113 @@ for (const named of [false, true]) {
   });
 }
 
+// #155: Close branch on every tab of a named window saves the context with no tabs as the window closes.
+// root
+// ├─ t1 … t10 (t6 selected)
+// └─ t11 under t10
+const bigTree = () => [
+  tab("root"),
+  ...Array.from({length: 10}, (_, i) => tab(`t${i + 1}`, "root", {active: i === 5})),
+  tab("t11", "t10"),
+];
+const closeWholeWindow = async ({tabs = bigTree(), reopenedPagesLoad = true} = {}) => {
+  const firefox = createFirefox({
+    contexts: {work: {id: "work", name: "Work", tabs}},
+    live: ["work"],
+    clock: createClock(Date.UTC(2026, 2, 1)),
+    reopenedPagesLoad,
+  });
+  // The wait for a reopened page runs on this list instead of a real timer.
+  const timers = [];
+  const h = {firefox, timers, ...loadBackground(firefox, {globals: {setTimeout: callback => timers.push(callback)}})};
+  firefox.openWindow([{url: "https://example.com/elsewhere"}]);
+  const windowId = windowOf(h, "work");
+  const reply = await h.request("tab.close", {
+    windowId,
+    contextId: "work",
+    tabIds: [tabs[0].id],
+    includeDescendants: true,
+  });
+  assert.equal(reply.ok, true, reply.error);
+  assert.deepEqual(firefox.storage["contexts.v1"].work.tabs, []);
+  return {h, windowId};
+};
+const saved = (h, id) =>
+  h.firefox.storage["contexts.v1"][id].tabs.map(({id: tabId, parentId, url, active}) => ({
+    id: tabId,
+    parentId,
+    url,
+    active: active === true,
+  }));
+const expected = tabs => tabs.map(({id, parentId, url, active}) => ({id, parentId, url, active: active === true}));
+
+test("a named window that Firefox's Reopen Closed Window brings back after Close branch emptied it is saved again once its pages load (#155)", async () => {
+  const {h, windowId} = await closeWholeWindow();
+  await h.firefox.browser.sessions.restore(`closed-window-${windowId}`);
+  await h.idle();
+  const selected = h.firefox.windowTabs(windowOf(h, "work")).find(item => item.active);
+  assert.equal(selected.url, "about:blank", "Firefox has not started loading the selected tab's page yet");
+  assert.deepEqual(saved(h, "work"), [], "nothing is saved while the selected tab shows about:blank");
+  h.firefox.finishLoading();
+  await h.idle();
+  assert.deepEqual(saved(h, "work"), expected(bigTree()));
+  await h.firefox.browser.windows.remove(windowOf(h, "work"));
+  assert.deepEqual(saved(h, "work"), expected(bigTree()), "closing the reopened window keeps its tabs");
+});
+
+test("a reopened window with a tab that really is about:blank is saved again after a bounded wait (#155)", async () => {
+  const tabs = [tab("r", null, {active: true}), tab("blank", "r", {url: "about:blank", active: false})];
+  const {h, windowId} = await closeWholeWindow({tabs, reopenedPagesLoad: false});
+  await h.firefox.browser.sessions.restore(`closed-window-${windowId}`);
+  await h.idle();
+  assert.deepEqual(saved(h, "work"), []);
+  assert.equal(h.timers.length, 1);
+  h.firefox.clock.advance(10000);
+  h.timers.shift()();
+  await h.idle();
+  assert.deepEqual(saved(h, "work"), expected(tabs));
+});
+
+test("a named window that Undo close branch brings back after Close branch emptied it is saved again (#155)", async () => {
+  const {h} = await closeWholeWindow();
+  const reply = await h.request("branch.undo");
+  assert.equal(reply.ok, true, reply.error);
+  assert.deepEqual(saved(h, "work"), expected(bigTree()));
+});
+
+test("a context that Close branch emptied stays empty while its window does not come back (#155)", async () => {
+  const {h} = await closeWholeWindow();
+  const other = h.firefox.openWindow([{url: "https://example.com/other"}]);
+  const created = await h.firefox.browser.tabs.create({windowId: other.windowId, url: "https://example.com/new"});
+  h.firefox.events.tabs.onCreated.fire(created);
+  h.firefox.events.sessions.onChanged.fire();
+  await h.idle();
+  assert.deepEqual(h.firefox.storage["contexts.v1"].work.tabs, []);
+  assert.deepEqual(h.timers, []);
+});
+
+test("reopening the window of a context deleted after Close branch emptied it does not bring the context back (#155)", async () => {
+  const {h, windowId} = await closeWholeWindow();
+  assert.equal((await h.request("context.delete", {contextId: "work", expectedTabs: 0})).ok, true);
+  await h.firefox.browser.sessions.restore(`closed-window-${windowId}`);
+  h.firefox.finishLoading();
+  await h.idle();
+  assert.deepEqual(h.firefox.storage["contexts.v1"], {});
+});
+
+test("a named window reopened after closing normally keeps its last saved tabs until it is saved (#155)", async () => {
+  const tabs = [tab("r", null, {active: true}), tab("c", "r")];
+  const h = setup({contexts: {work: {id: "work", name: "Work", tabs}}, live: ["work"]});
+  h.firefox.openWindow([{url: "https://example.com/elsewhere"}]);
+  const windowId = windowOf(h, "work");
+  const extra = await h.request("tab.open", {windowId, url: "https://example.com/extra"});
+  assert.equal(extra.ok, true, extra.error);
+  await h.firefox.browser.tabs.remove(h.firefox.windowTabs(windowId).map(item => item.id));
+  await h.firefox.browser.sessions.restore(`closed-window-${windowId}`);
+  await h.idle();
+  assert.deepEqual(saved(h, "work"), expected(tabs));
+});
+
 test("undo close branch does not restore a tab of the branch that is open in another window (#134)", async () => {
   const h = setup();
   const other = h.firefox.openWindow([{url: "https://example.com/elsewhere"}]);

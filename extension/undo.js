@@ -147,6 +147,8 @@ async function undoClosedBranch() {
     } else {
       const tabs = merged.map(node => ({...node, active: node.id === selection.id}));
       windowId = await openContext({...context, tabs}, windows, false);
+      // Close branch on every tab of the window saved the context with no tabs; the restored tabs are saved again.
+      if (context && !context.tabs.length) await save(items, {...context, tabs, savedAt: new Date().toISOString()});
     }
     await browser.windows.update(windowId, {focused: true});
     await browser.storage.local.remove(BRANCH_UNDO_KEY);

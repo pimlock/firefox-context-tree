@@ -115,6 +115,7 @@
           "reviewSettings",
           "save",
           "saveBranchUndo",
+          "saveReturnedContexts",
           "serialize",
           "tabMetadata",
           "tabNote",

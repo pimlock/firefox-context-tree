@@ -9,6 +9,7 @@ const CLOSED_TAB_LIMIT = 50;
 const CLOSED_PARENTS_KEY = "closedTabParents.v1";
 const CLOSED_PARENT_LIMIT = 200;
 const WINDOW_CLOSE_WAIT_MS = 5000;
+const RETURNED_WINDOW_WAIT_MS = 10000;
 let pending = Promise.resolve();
 let nativePort;
 let nativeConnection;
@@ -17,6 +18,9 @@ const openingTimes = new Map();
 // Windows that stayed open after a park saved their tabs: window ID -> context name. The palette shows the notice the
 // next time it opens in that window.
 const stillOpenNotices = new Map();
+// Windows that came back bound to a context with no saved tabs, while one of their tabs still shows about:blank:
+// window ID -> when the wait began.
+const returningWindows = new Map();
 // Native IDs of removed tabs. Firefox fires tabs.onRemoved when a tab starts closing, but
 // tabs.query can still list it until the close finishes, while its session value is already
 // gone ("Invalid tab ID"). Native tab IDs are not reused within a session.
@@ -341,6 +345,42 @@ async function capture(context, windowId) {
     tabs: tree.map(({tabId, ...node}) => ({...node, active: node.id === selected.id})),
   };
   return {snapshot, browserTabs: tree, summary: {saved: true, tabs: tree.length}};
+}
+
+// Close branch on every tab of a named window saves its context with no tabs, as Firefox closes the window. When
+// Firefox's Reopen Closed Window brings the window back bound to the context, the tabs that came back are saved again,
+// so that closing it later keeps them. Contexts that still have saved tabs are left as they are.
+// Firefox lists a reopened window's selected tab as about:blank for a moment while its page loads, so the save waits
+// until the captured tabs show no about:blank, or RETURNED_WINDOW_WAIT_MS for a tab that really is about:blank.
+async function saveReturnedContexts() {
+  if (!Object.values(await contexts()).some(context => !context.tabs.length)) {
+    returningWindows.clear();
+    return;
+  }
+  for (const {id, contextId} of await openWindows()) {
+    const items = await contexts();
+    const context = contextId && items[contextId];
+    if (!context || context.tabs.length) {
+      returningWindows.delete(id);
+      continue;
+    }
+    if (!(await windowTree(id)).length) continue;
+    const {snapshot} = await capture(context, id);
+    const since = returningWindows.get(id) ?? Date.now();
+    if (snapshot.tabs.some(tab => tab.url === "about:blank") && Date.now() - since < RETURNED_WINDOW_WAIT_MS) {
+      if (!returningWindows.has(id)) {
+        returningWindows.set(id, since);
+        setTimeout(checkReturnedContexts, RETURNED_WINDOW_WAIT_MS);
+      }
+      continue;
+    }
+    returningWindows.delete(id);
+    await save(items, snapshot);
+  }
+}
+
+function checkReturnedContexts() {
+  void serialize(saveReturnedContexts).catch(() => {});
 }
 
 async function closeCapturedWindow(windowId, original, name) {
@@ -1145,6 +1185,13 @@ browser.commands.onCommand.addListener((command, tab) => {
 
 browser.windows.onRemoved.addListener(forgetWindowTabNodes);
 browser.windows.onRemoved.addListener(windowId => stillOpenNotices.delete(windowId));
+browser.windows.onRemoved.addListener(windowId => returningWindows.delete(windowId));
+browser.tabs.onUpdated.addListener(
+  (_tabId, changes, tab) => {
+    if ((changes.url || changes.status === "complete") && returningWindows.has(tab.windowId)) checkReturnedContexts();
+  },
+  {properties: ["status", "url"]},
+);
 browser.tabs.onRemoved.addListener((tabId, {isWindowClosing}) => {
   removedTabIds.add(tabId);
   const node = cachedTabNode(tabId);
@@ -1164,6 +1211,7 @@ function placeReopened({parents, created}) {
       const check = reopenCheck;
       reopenCheck = null;
       await placeReopenedTabs().catch(() => {});
+      await saveReturnedContexts().catch(() => {});
       if (check.parents || (await reopensClosedParent(check.created))) await placeReopenedParents();
     }).catch(() => {});
   }

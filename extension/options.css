@@ -103,7 +103,6 @@ code { font: 11px/1.6 ui-monospace, SFMono-Regular, Consolas, monospace; overflo
 .client-card fieldset { margin: 8px 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; }
 .client-code { color: var(--text); font-weight: 600; overflow-wrap: anywhere; }
 .action-reason { overflow-wrap: anywhere; white-space: pre-wrap; }
-#action-queue:not(:empty) ~ #action-state.idle { display: none; }
 #clients-status { margin: 12px 0 0; font-size: 12px; overflow-wrap: anywhere; }
 #clients-status:empty { display: none; }
 .section-footer { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 12px; }
@@ -199,4 +198,9 @@ body:has(#approval-screen:target) .settings-group + .settings-group, #approval-s
 @media (forced-colors: active) {
   input[role="switch"] { appearance: auto; }
   input[role="switch"]::after { display: none; }
+}
+
+/* The protocol 3 queue has its own cards; the empty-state line is for protocol 2 requests only. */
+.pending-approvals:has(#action-queue > *) #action-state.idle {
+  display: none;
 }

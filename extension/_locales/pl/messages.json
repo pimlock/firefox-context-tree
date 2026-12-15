@@ -2003,7 +2003,7 @@
     "message": "Przejrzyj przed wykonaniem"
   },
   "actionPendingDescription": {
-    "message": "Wyślij żądanie z CLI, porównaj jego kod i przejrzyj tutaj dokładne zmiany. Zatwierdzenie partii jej nie wykonuje; robi to następnie klient."
+    "message": "Porównaj kod każdego żądania z klientem, który je wysłał, i przejrzyj tutaj dokładne zmiany. Zatwierdzenie od razu wykonuje partię."
   },
   "actionNonePending": {
     "message": "Brak działań oczekujących na zatwierdzenie."

@@ -778,3 +778,29 @@ test("General lists Sidebar, Search, Keyboard shortcuts, then Tabs & contexts, a
     ["general-heading", "bridge-heading", "clients-heading", "review-heading", "action-heading"],
   );
 });
+
+test("the protocol 2 read-only section shows only while an old bridge's grant or pairing uses it", async () => {
+  const elements = new Map();
+  const get = id => {
+    if (!elements.has(id)) elements.set(id, new Element());
+    return elements.get(id);
+  };
+  let status = {grant: null, pending: null, contexts: []};
+  const sandbox = pageContext({
+    document: {getElementById: get, createElement: tag => new Element(tag)},
+    browser: {
+      runtime: {sendMessage: async () => ({ok: true, result: status})},
+      storage: {onChanged: {addListener: () => {}}},
+    },
+    setTimeout: () => 0,
+    clearTimeout: () => {},
+  });
+  vm.runInContext(readFileSync(join(__dirname, "..", "extension", "review-settings.js"), "utf8"), sandbox);
+  await vm.runInContext("renderReviewAccess()", sandbox);
+  assert.equal(get("review-section").hidden, true);
+  assert.equal(get("review-nav").hidden, true);
+  status = {grant: {contextIds: [], allContexts: true}, pending: null, contexts: []};
+  await vm.runInContext("renderReviewAccess()", sandbox);
+  assert.equal(get("review-section").hidden, false);
+  assert.equal(get("review-nav").hidden, false);
+});

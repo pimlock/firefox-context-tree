@@ -1625,7 +1625,7 @@
     "message": "Review before execution"
   },
   "actionPendingDescription": {
-    "message": "Submit a CLI request, compare its code, and review the exact changes here. Approving a batch does not execute it; the client does that next."
+    "message": "Compare each request's code with the client that sent it, and review the exact changes here. Approving runs the batch at once."
   },
   "actionNonePending": {
     "message": "No actions awaiting approval."

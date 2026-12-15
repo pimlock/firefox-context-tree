@@ -1,29 +1,42 @@
 use std::collections::HashMap;
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{self, BufReader, Read, Write};
+use std::net::Shutdown;
 use std::os::unix::fs::{FileExt, FileTypeExt, OpenOptionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
-use std::sync::mpsc::{SyncSender, sync_channel};
-use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Instant;
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use std::{process, thread};
 
 use serde_json::{Value, json};
 use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
 use signal_hook::iterator::Signals;
 
-use crate::paths::{lock_path, private_directory, socket_dir, socket_path, uid};
+use crate::paths::{host_status_path, lock_path, private_directory, socket_dir, socket_path, uid, write_private};
 use crate::peercred::peer_uid;
 use crate::protocol::{
-    FrameError, Object, READ_ONLY_ERROR, REVIEW_PROTOCOL, Result, TIMEOUT, decode_object,
-    is_version, random_hex, read_frame, read_line, str_field, validate_request, write_frame,
+    FrameError, LINE_TOO_LONG, LineError, Object, PROTOCOL, Result, TIMEOUT, check_envelope, error_reply, parse_object,
+    parse_strict, random_hex, read_frame, read_line, request_timeout, str_field, write_frame,
 };
+
+const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(5);
+const LOCK_WAIT: Duration = Duration::from_secs(2);
+pub const EXTENSION_TOO_OLD: &str = "Context Tree in Firefox is too old for this host: it did not answer the \
+     protocol 3 handshake. Update the extension (about:addons → Check for updates), then reconnect.";
+
+/// What a connection waiting on a ticket hears.
+enum Event {
+    Progress(Value),
+    Response(Value),
+    Disconnected,
+}
 
 /// Relays socket requests to Firefox over stdio. Each connection waits on its own ticket, so clients run concurrently.
 #[derive(Default)]
 struct Host {
-    waiting: Mutex<HashMap<String, SyncSender<Object>>>,
+    waiting: Mutex<HashMap<String, Sender<Event>>>,
 }
 
 fn send(value: &Value) -> io::Result<()> {
@@ -42,56 +55,179 @@ impl Drop for SocketFile {
     }
 }
 
-pub fn serve() -> Result<i32> {
-    let socket = socket_path();
-    private_directory(&socket_dir())?;
-    let lock = OpenOptions::new()
+fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_millis() as u64)
+}
+
+fn write_status(status: Value) {
+    let mut data = status.to_string().into_bytes();
+    data.push(b'\n');
+    if let Err(error) = write_private(&host_status_path(), &data) {
+        eprintln!(
+            "context-tree host: could not write {}: {error}",
+            host_status_path().display()
+        );
+    }
+}
+
+/// The last host status file, if any: `{"ok": bool, "message"?, "extensionVersion"?, "browser"?, "at"}`.
+pub fn read_status() -> Option<Object> {
+    let data = fs::read(host_status_path()).ok()?;
+    parse_object(&data)
+}
+
+/// Stops with a reason the extension, `doctor` and clients can show.
+fn give_up(message: String) -> Result<i32> {
+    let _ = private_directory(&socket_dir());
+    write_status(json!({"ok": false, "message": message, "at": now_ms()}));
+    Err(message.into())
+}
+
+/// Reads Firefox's frames on its own thread, so the handshake can time out.
+fn spawn_reader() -> Receiver<std::result::Result<Object, String>> {
+    let (sender, receiver) = channel();
+    thread::spawn(move || {
+        let mut input = io::stdin().lock();
+        loop {
+            let message = match read_frame(&mut input) {
+                Ok(payload) => match parse_object(&payload) {
+                    Some(object) => Ok(object),
+                    None => {
+                        eprintln!("context-tree host: ignored a Firefox message that is not a JSON object");
+                        continue;
+                    }
+                },
+                Err(FrameError::Eof) => return,
+                Err(FrameError::Oversized(length)) => {
+                    eprintln!("context-tree host: discarded a {length}-byte Firefox message larger than 1 MB");
+                    continue;
+                }
+                Err(FrameError::Invalid(message)) => Err(message.to_owned()),
+            };
+            let stop = message.is_err();
+            if sender.send(message).is_err() || stop {
+                return;
+            }
+        }
+    });
+    receiver
+}
+
+fn handshake(input: &Receiver<std::result::Result<Object, String>>) -> std::result::Result<String, String> {
+    send(&json!({"type": "hello", "protocols": [PROTOCOL], "hostVersion": crate::VERSION}))
+        .map_err(|error| error.to_string())?;
+    let message = match input.recv_timeout(HANDSHAKE_TIMEOUT) {
+        Ok(Ok(message)) => message,
+        Ok(Err(_)) | Err(_) => return Err(EXTENSION_TOO_OLD.into()),
+    };
+    match str_field(&message, "type") {
+        Some("accept") if message.get("protocol").and_then(Value::as_u64) == Some(PROTOCOL) => {
+            Ok(str_field(&message, "extensionVersion").unwrap_or("unknown").to_owned())
+        }
+        Some("incompatible") => {
+            let protocols: Vec<u64> = message
+                .get("protocols")
+                .and_then(Value::as_array)
+                .map(|list| list.iter().filter_map(Value::as_u64).collect())
+                .unwrap_or_default();
+            let listed = protocols.iter().map(u64::to_string).collect::<Vec<_>>().join(", ");
+            Err(if protocols.iter().any(|&protocol| protocol > PROTOCOL) {
+                format!(
+                    "Context Tree in Firefox speaks protocol {listed}, newer than this host (protocol 3). \
+                     Update the host (brew upgrade context-tree, or run install.sh again), then reconnect."
+                )
+            } else {
+                format!(
+                    "Context Tree in Firefox speaks protocol {listed}; this host needs protocol 3. \
+                     Update the extension (about:addons → Check for updates), then reconnect."
+                )
+            })
+        }
+        _ => Err(EXTENSION_TOO_OLD.into()),
+    }
+}
+
+fn open_lock() -> io::Result<File> {
+    OpenOptions::new()
         .read(true)
         .write(true)
         .create(true)
         .truncate(false)
         .mode(0o600)
         .custom_flags(libc::O_NOFOLLOW)
-        .open(lock_path())?;
-    match lock.try_lock() {
-        Ok(()) => {}
-        Err(TryLockError::WouldBlock) => {
-            let owner = read_pid(&lock).map_or_else(String::new, |pid| format!(" (PID {pid})"));
-            let message = format!(
-                "Another Context Tree host is already running{owner}. \
-                 Stop it, or run `context-tree doctor` for details, then connect again."
-            );
-            // Tell the extension why before exiting; otherwise Firefox only reports a disconnect.
-            let _ = send(&json!({"type": "error", "error": message}));
-            return Err(message.into());
+        .open(lock_path())
+}
+
+/// Waits up to two seconds for the lock, so an extension reload can replace a host that is exiting.
+fn take_lock(lock: &File) -> std::result::Result<(), String> {
+    let deadline = Instant::now() + LOCK_WAIT;
+    loop {
+        match lock.try_lock() {
+            Ok(()) => return Ok(()),
+            Err(TryLockError::WouldBlock) if Instant::now() < deadline => {
+                thread::sleep(Duration::from_millis(100));
+            }
+            Err(TryLockError::WouldBlock) => {
+                let owner = read_pid(lock).map_or_else(String::new, |pid| format!(" (PID {pid})"));
+                return Err(format!(
+                    "Another Context Tree host is already running{owner}, probably for another Firefox profile. \
+                     Close that Firefox window or stop the process, then reconnect. \
+                     `context-tree doctor` shows details."
+                ));
+            }
+            Err(TryLockError::Error(error)) => return Err(error.to_string()),
         }
-        Err(TryLockError::Error(error)) => return Err(error.into()),
     }
-    lock.set_len(0)?;
-    lock.write_all_at(format!("{}\n", process::id()).as_bytes(), 0)?;
+}
 
-    send(&json!({"type": "hello", "protocol": REVIEW_PROTOCOL}))?;
-    let mut input = io::stdin().lock();
-    let ready = read_frame(&mut input)
-        .ok()
-        .and_then(|payload| decode_object(&payload))
-        .is_some_and(|message| is_review_ready(&message));
-    if !ready {
-        return Err("Update Context Tree in Firefox before connecting the review socket.".into());
-    }
-
-    if let Ok(info) = fs::symlink_metadata(&socket) {
+fn listen(socket: &PathBuf) -> std::result::Result<UnixListener, String> {
+    if let Ok(info) = fs::symlink_metadata(socket) {
         if !info.file_type().is_socket() {
-            return Err("Socket path already exists and is not a socket".into());
+            return Err(format!(
+                "{} exists and is not a socket. Remove it, then reconnect.",
+                socket.display()
+            ));
         }
-        let _ = fs::remove_file(&socket);
+        let _ = fs::remove_file(socket);
     }
     // SAFETY: umask has no preconditions; no other thread creates files during bind.
     let previous = unsafe { libc::umask(0o077) };
-    let listener = UnixListener::bind(&socket);
+    let listener = UnixListener::bind(socket);
     // SAFETY: as above.
     unsafe { libc::umask(previous) };
-    let listener = listener?;
+    listener.map_err(|error| format!("Cannot listen on {}: {error}", socket.display()))
+}
+
+pub fn serve() -> Result<i32> {
+    let input = spawn_reader();
+    let extension_version = match handshake(&input) {
+        Ok(version) => version,
+        Err(message) => return give_up(message),
+    };
+    let fail = |message: String| {
+        // Tell the extension why before exiting; otherwise Firefox only reports a disconnect.
+        let _ = send(&json!({"type": "error", "error": message}));
+        Err(message.into())
+    };
+    if let Err(error) = private_directory(&socket_dir()) {
+        return fail(error.to_string());
+    }
+    let lock = match open_lock() {
+        Ok(lock) => lock,
+        Err(error) => return fail(format!("Cannot open {}: {error}", lock_path().display())),
+    };
+    if let Err(message) = take_lock(&lock) {
+        return fail(message);
+    }
+    lock.set_len(0)?;
+    lock.write_all_at(format!("{}\n", process::id()).as_bytes(), 0)?;
+    let socket = socket_path();
+    let listener = match listen(&socket) {
+        Ok(listener) => listener,
+        Err(message) => return fail(message),
+    };
     let _socket_file = SocketFile(socket.clone());
 
     let mut signals = Signals::new([SIGTERM, SIGINT, SIGHUP])?;
@@ -102,58 +238,58 @@ pub fn serve() -> Result<i32> {
         }
     });
 
-    send(&json!({"type": "ready", "protocol": REVIEW_PROTOCOL}))?;
+    write_status(json!({
+        "ok": true,
+        "pid": process::id(),
+        "hostVersion": crate::VERSION,
+        "extensionVersion": extension_version,
+        "browser": browser_app(),
+        "at": now_ms(),
+    }));
+    send(&json!({"type": "ready", "protocol": PROTOCOL}))?;
     let host = Arc::new(Host::default());
     let acceptor = Arc::clone(&host);
     thread::spawn(move || acceptor.accept(listener));
-    host.receive(&mut input)?;
+    host.receive(&input)?;
     Ok(0)
 }
 
-fn is_review_ready(message: &Object) -> bool {
-    message.len() == 2
-        && str_field(message, "type") == Some("review-ready")
-        && is_version(message.get("protocol"))
-}
-
 impl Host {
-    fn waiting(&self) -> std::sync::MutexGuard<'_, HashMap<String, SyncSender<Object>>> {
+    fn waiting(&self) -> MutexGuard<'_, HashMap<String, Sender<Event>>> {
         self.waiting.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn receive(&self, input: &mut impl Read) -> Result<()> {
-        loop {
-            let payload = match read_frame(input) {
-                Ok(payload) => payload,
-                Err(FrameError::Eof) => return Ok(()),
-                Err(FrameError::Oversized(length)) => {
-                    // The frame was drained, so the stream is still aligned; the waiting client times out.
-                    eprintln!(
-                        "context-tree host: Discarded a {length}-byte Firefox message larger than 1 MB"
-                    );
+    fn receive(&self, input: &Receiver<std::result::Result<Object, String>>) -> Result<()> {
+        for message in input {
+            let mut message = message?;
+            let Some(ticket) = str_field(&message, "ticket").map(str::to_owned) else {
+                continue;
+            };
+            let event = match str_field(&message, "type") {
+                Some("progress") => match message.remove("progress") {
+                    Some(progress @ Value::Object(_)) => Event::Progress(progress),
+                    _ => continue,
+                },
+                Some("response") => {
+                    let response = message.remove("response").unwrap_or(Value::Null);
+                    let Some(waiter) = self.waiting().remove(&ticket) else {
+                        continue;
+                    };
+                    let _ = waiter.send(Event::Response(response));
                     continue;
                 }
-                Err(FrameError::Invalid(message)) => return Err(message.into()),
+                _ => continue,
             };
-            let message: Value = serde_json::from_slice(&payload)
-                .map_err(|error| format!("invalid Firefox message: {error}"))?;
-            let Value::Object(mut message) = message else {
-                continue;
-            };
-            let Some(ticket) = str_field(&message, "id") else {
-                continue;
-            };
-            let waiter = self.waiting().remove(ticket);
-            if let Some(waiter) = waiter {
-                message.shift_remove("id");
-                let _ = waiter.try_send(message);
+            if let Some(waiter) = self.waiting().get(&ticket) {
+                let _ = waiter.send(event);
             }
         }
+        Ok(())
     }
 
     fn accept(self: Arc<Self>, listener: UnixListener) {
         for connection in listener.incoming() {
-            let Ok(stream) = connection else { return };
+            let Ok(stream) = connection else { continue };
             let host = Arc::clone(&self);
             thread::spawn(move || host.handle(stream));
         }
@@ -163,44 +299,117 @@ impl Host {
         if peer_uid(&stream) != Some(uid()) {
             return;
         }
-        let deadline = Instant::now() + TIMEOUT;
-        let reply = self.relay(&mut BufReader::new(Deadline {
-            stream: &stream,
-            deadline,
-        }));
-        let mut encoded = serde_json::to_vec(&reply).unwrap_or_else(|_| {
-            br#"{"ok":false,"error":"Unexpected reply from Firefox."}"#.to_vec()
-        });
-        encoded.push(b'\n');
         let _ = stream.set_write_timeout(Some(TIMEOUT));
-        let _ = (&stream).write_all(&encoded);
+        let mut reader = BufReader::new(Deadline {
+            stream: &stream,
+            deadline: Instant::now() + TIMEOUT,
+        });
+        let line = match read_line(&mut reader) {
+            Ok(line) => line,
+            Err(LineError::TooLong) => {
+                write_line(&stream, &error_reply(None, "invalid_request", LINE_TOO_LONG, false));
+                return;
+            }
+            Err(_) => return,
+        };
+        let request = match parse_strict(&line) {
+            Ok(request) => request,
+            Err(error) => {
+                let message = format!("The request is not strict JSON: {error}.");
+                write_line(&stream, &error_reply(None, "invalid_request", &message, false));
+                return;
+            }
+        };
+        match check_envelope(&request) {
+            Ok(envelope) => self.relay(&stream, request, &envelope.id, request_timeout(envelope.wait_ms)),
+            Err(rejection) => {
+                write_line(&stream, &rejection.reply());
+            }
+        }
+        let _ = stream.shutdown(Shutdown::Both);
     }
 
-    fn relay(&self, reader: &mut impl io::BufRead) -> Value {
-        let failure = |message: &str| json!({"ok": false, "error": message});
-        let line = match read_line(reader) {
-            Ok(line) => line,
-            Err(error) => return failure(&error.message()),
-        };
-        let Some(request) = decode_object(&line) else {
-            return failure(READ_ONLY_ERROR);
-        };
-        if let Err(message) = validate_request(&request) {
-            return failure(message);
-        }
+    fn relay(&self, stream: &UnixStream, request: Value, id: &str, timeout: Duration) {
         let ticket = random_hex(16);
-        let (sender, receiver) = sync_channel(1);
-        self.waiting().insert(ticket.clone(), sender);
-        let reply = match send(&json!({"id": ticket, "request": request})) {
-            Err(error) => failure(&error.to_string()),
-            Ok(()) => match receiver.recv_timeout(TIMEOUT) {
-                Ok(reply) => Value::Object(reply),
-                Err(_) => failure("Firefox did not respond within 30 seconds"),
-            },
-        };
-        self.waiting().remove(&ticket);
-        reply
+        let (sender, events) = channel();
+        self.waiting().insert(ticket.clone(), sender.clone());
+        watch_disconnect(stream, sender);
+        let deadline = Instant::now() + timeout;
+        let forwarded = send(&json!({"type": "request", "ticket": ticket, "request": request}));
+        if let Err(error) = forwarded {
+            self.waiting().remove(&ticket);
+            let message = format!("Could not pass the request to Firefox: {error}");
+            write_line(stream, &error_reply(Some(id), "unavailable", &message, true));
+            return;
+        }
+        loop {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            match events.recv_timeout(remaining) {
+                Ok(Event::Progress(progress)) => {
+                    if !write_line(stream, &json!({"id": id, "progress": progress})) {
+                        self.cancel(&ticket);
+                        return;
+                    }
+                }
+                Ok(Event::Response(response)) => {
+                    let response = if response.is_object() {
+                        response
+                    } else {
+                        error_reply(
+                            Some(id),
+                            "internal",
+                            "Firefox sent a reply that is not an object.",
+                            false,
+                        )
+                    };
+                    write_line(stream, &response);
+                    return;
+                }
+                Ok(Event::Disconnected) | Err(RecvTimeoutError::Disconnected) => {
+                    self.cancel(&ticket);
+                    return;
+                }
+                Err(RecvTimeoutError::Timeout) => {
+                    self.waiting().remove(&ticket);
+                    let seconds = timeout.as_secs();
+                    let message = format!("Firefox did not answer within {seconds} seconds.");
+                    write_line(stream, &error_reply(Some(id), "unavailable", &message, true));
+                    return;
+                }
+            }
+        }
     }
+
+    /// The client went away before its reply: drop the ticket and tell the extension.
+    fn cancel(&self, ticket: &str) {
+        if self.waiting().remove(ticket).is_some() {
+            let _ = send(&json!({"type": "cancel", "ticket": ticket}));
+        }
+    }
+}
+
+/// Reports when the client closes its end, so the host can send `cancel` while Firefox is still working.
+fn watch_disconnect(stream: &UnixStream, sender: Sender<Event>) {
+    let Ok(mut watched) = stream.try_clone() else {
+        return;
+    };
+    let _ = watched.set_read_timeout(None);
+    thread::spawn(move || {
+        let mut buf = [0u8; 4096];
+        loop {
+            match watched.read(&mut buf) {
+                Ok(0) | Err(_) => break,
+                Ok(_) => {}
+            }
+        }
+        let _ = sender.send(Event::Disconnected);
+    });
+}
+
+fn write_line(mut stream: &UnixStream, value: &Value) -> bool {
+    let mut encoded = serde_json::to_vec(value).unwrap_or_default();
+    encoded.push(b'\n');
+    stream.write_all(&encoded).is_ok()
 }
 
 /// Bounds the whole request read by one deadline, so a client trickling bytes cannot hold a thread forever.
@@ -241,4 +450,29 @@ pub fn running_host() -> Option<String> {
         }
         Err(_) => Some(read_pid(&lock).unwrap_or_else(|| "unknown".to_owned())),
     }
+}
+
+/// The application bundle (macOS) or executable (Linux) of the Firefox that started this host.
+fn browser_app() -> Option<String> {
+    // SAFETY: getppid has no preconditions and cannot fail.
+    let parent = unsafe { libc::getppid() };
+    let path = executable_of(parent)?;
+    let text = path.to_string_lossy();
+    Some(match text.find(".app/") {
+        Some(end) => text[..end + 4].to_owned(),
+        None => text.into_owned(),
+    })
+}
+
+#[cfg(target_vendor = "apple")]
+fn executable_of(pid: libc::pid_t) -> Option<PathBuf> {
+    let mut buf = vec![0u8; libc::PROC_PIDPATHINFO_MAXSIZE as usize];
+    // SAFETY: proc_pidpath writes at most buf.len() bytes into buf.
+    let n = unsafe { libc::proc_pidpath(pid, buf.as_mut_ptr().cast(), buf.len() as u32) };
+    (n > 0).then(|| PathBuf::from(String::from_utf8_lossy(&buf[..n as usize]).into_owned()))
+}
+
+#[cfg(not(target_vendor = "apple"))]
+fn executable_of(pid: libc::pid_t) -> Option<PathBuf> {
+    fs::read_link(format!("/proc/{pid}/exe")).ok()
 }

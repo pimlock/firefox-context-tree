@@ -1,17 +1,18 @@
 use std::fs;
 use std::io::Write;
-use std::os::unix::fs::{FileTypeExt, PermissionsExt};
+use std::os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::{env, io};
 
 use serde_json::{Value, json};
 
-use crate::EXIT_FAILURE;
-use crate::host::running_host;
-use crate::paths::{home, private_directory, root_dir, socket_path};
-use crate::protocol::{EXTENSION_ID, HOST_NAME, Result};
+use crate::client::{call, load_token, not_paired_message};
+use crate::host::{read_status, running_host};
+use crate::paths::{home, private_directory, root_dir, socket_path, uid};
+use crate::protocol::{EXIT_FAILURE, EXTENSION_ID, Error, HOST_NAME, PROTOCOL, Result, str_field};
+use crate::render::{approval_summary, scopes_summary};
 
-fn manifest_path() -> Result<PathBuf> {
+pub fn manifest_path() -> Result<PathBuf> {
     let file = format!("{HOST_NAME}.json");
     if cfg!(target_os = "macos") {
         Ok(home()
@@ -64,14 +65,31 @@ fn read_manifest(path: &Path) -> Option<Option<Registration>> {
     })
 }
 
-/// Whether a registered path starts a Context Tree host: this binary, another copy of it, or bridge.py's launcher.
+/// Whether a registered path starts a Context Tree host: this binary, another copy of it, or the Python bridge's launcher.
 fn ours(path: &str, executable: &Path) -> bool {
     path.is_empty()
         || Path::new(path) == executable
-        || Path::new(path)
-            .file_name()
-            .is_some_and(|name| name == "context-tree")
+        || Path::new(path).file_name().is_some_and(|name| name == "context-tree")
         || Path::new(path) == root_dir().join("launch")
+}
+
+/// Files the Python bridge (protocol 2) left in ~/.context-tree. Its per-request secrets are not used any more.
+fn python_leftovers() -> Vec<PathBuf> {
+    let root = root_dir();
+    let mut found: Vec<PathBuf> = ["launch", "bridge.py", "review.token", "action-window.token"]
+        .iter()
+        .map(|name| root.join(name))
+        .filter(|path| fs::symlink_metadata(path).is_ok())
+        .collect();
+    if let Ok(entries) = fs::read_dir(&root) {
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.starts_with("action-") && name.ends_with(".token") && !found.contains(&entry.path()) {
+                found.push(entry.path());
+            }
+        }
+    }
+    found
 }
 
 pub fn install(out: &mut impl Write) -> Result<i32> {
@@ -92,7 +110,7 @@ pub fn install(out: &mut impl Write) -> Result<i32> {
     }
     let value = json!({
         "name": HOST_NAME,
-        "description": "Local Context Tree socket",
+        "description": "Context Tree local socket host",
         "path": executable.to_string_lossy(),
         "type": "stdio",
         "allowed_extensions": [EXTENSION_ID],
@@ -110,11 +128,14 @@ pub fn install(out: &mut impl Write) -> Result<i32> {
         None => false,
     };
     if replaced {
-        writeln!(
-            out,
-            "Replaced an outdated registration in {}",
-            target.display()
-        )?;
+        writeln!(out, "Replaced an outdated registration in {}", target.display())?;
+    }
+    let leftovers = python_leftovers();
+    for path in &leftovers {
+        fs::remove_file(path)?;
+    }
+    if !leftovers.is_empty() {
+        writeln!(out, "Removed {} files left by the Python bridge.", leftovers.len())?;
     }
     writeln!(out, "Registered {}", target.display())?;
     writeln!(out, "Firefox will start {}", executable.display())?;
@@ -122,40 +143,122 @@ pub fn install(out: &mut impl Write) -> Result<i32> {
         out,
         "Reload Context Tree in Firefox or click Connect local clients in its settings."
     )?;
+    writeln!(out, "Then pair this command line: context-tree pair")?;
     Ok(0)
 }
 
-pub fn doctor(out: &mut impl Write) -> Result<i32> {
-    let mut failures = 0;
-    let mut report = |level: &str, message: String| -> io::Result<()> {
-        if level == "FAIL" {
-            failures += 1;
+pub fn uninstall(out: &mut impl Write) -> Result<i32> {
+    let target = manifest_path()?;
+    match read_manifest(&target) {
+        None => writeln!(out, "{} is not registered.", target.display())?,
+        Some(Some(previous)) if !ours(&previous.path, &current_executable()?) => {
+            return Err(format!(
+                "{} registers a different program ({}); left it alone.",
+                target.display(),
+                previous.path
+            )
+            .into());
         }
-        writeln!(out, "{level:<5}{message}")
-    };
+        Some(_) => {
+            fs::remove_file(&target)?;
+            writeln!(out, "Removed {}", target.display())?;
+        }
+    }
+    writeln!(
+        out,
+        "Client tokens stay in {}. Delete that folder to forget them, and revoke the clients in Context Tree Settings.",
+        root_dir().join("clients").display()
+    )?;
+    Ok(0)
+}
+
+#[derive(Default)]
+struct Report {
+    checks: Vec<Value>,
+    failures: usize,
+}
+
+impl Report {
+    fn add(&mut self, out: &mut impl Write, json: bool, level: &str, check: &str, message: String) -> io::Result<()> {
+        if level == "fail" {
+            self.failures += 1;
+        }
+        let shown = match level {
+            "fail" => "FAIL",
+            other => other,
+        };
+        if !json {
+            writeln!(out, "{shown:<5}{message}")?;
+        }
+        self.checks
+            .push(json!({"level": level, "check": check, "message": message}));
+        Ok(())
+    }
+}
+
+/// Where the binary lives must not be writable by anyone else, or they could replace what Firefox starts.
+fn check_executable(path: &str) -> std::result::Result<(), String> {
+    let path = Path::new(path);
+    if !path.is_absolute() {
+        return Err("the path is not absolute".into());
+    }
+    for marker in ["/Cellar/", "/Caskroom/"] {
+        if path.to_string_lossy().contains(marker) {
+            return Err("the path is a versioned Homebrew folder that upgrades delete".into());
+        }
+    }
+    let info = fs::metadata(path).map_err(|_| "it does not exist".to_owned())?;
+    let mode = info.permissions().mode();
+    if info.is_dir() || mode & 0o111 == 0 {
+        return Err("it is not executable".into());
+    }
+    let resolved = fs::canonicalize(path).map_err(|error| error.to_string())?;
+    for item in resolved.ancestors() {
+        let Ok(info) = fs::metadata(item) else { continue };
+        if info.uid() != uid() && info.uid() != 0 {
+            return Err(format!("{} belongs to another user", item.display()));
+        }
+        let mode = info.permissions().mode();
+        // A sticky world-writable directory such as /tmp only lets owners replace their own files.
+        if mode & 0o022 != 0 && !(info.is_dir() && mode & 0o1000 != 0) {
+            return Err(format!("other users can modify {}", item.display()));
+        }
+    }
+    Ok(())
+}
+
+pub fn doctor(out: &mut impl Write, client: &str, json_output: bool) -> Result<i32> {
+    let mut report = Report::default();
     let fix = "Run `context-tree install`.";
     let target = match manifest_path() {
         Ok(target) => target,
         Err(error) => {
-            report("FAIL", error.to_string())?;
-            return Ok(EXIT_FAILURE);
+            report.add(out, json_output, "fail", "manifest", error.to_string())?;
+            return finish(out, json_output, report);
         }
     };
     let shown = target.display();
     match read_manifest(&target) {
-        None => report("FAIL", format!("{shown} is missing. {fix}"))?,
-        Some(None) => report(
-            "FAIL",
+        None => report.add(
+            out,
+            json_output,
+            "fail",
+            "manifest",
+            format!("{shown} is missing. {fix}"),
+        )?,
+        Some(None) => report.add(
+            out,
+            json_output,
+            "fail",
+            "manifest",
             format!("{shown} is not valid JSON. Delete it, then run `context-tree install`."),
         )?,
         Some(Some(Registration { path, value })) => {
             let mut problems = 0;
             if value["name"] != HOST_NAME || value["type"] != "stdio" {
                 problems += 1;
-                report(
-                    "FAIL",
-                    format!("{shown} must have name \"{HOST_NAME}\" and type \"stdio\". {fix}"),
-                )?;
+                let message = format!("{shown} must have name \"{HOST_NAME}\" and type \"stdio\". {fix}");
+                report.add(out, json_output, "fail", "manifest", message)?;
             }
             let allowed = &value["allowed_extensions"];
             if !allowed
@@ -163,75 +266,128 @@ pub fn doctor(out: &mut impl Write) -> Result<i32> {
                 .is_some_and(|ids| ids.iter().any(|id| id == EXTENSION_ID))
             {
                 problems += 1;
-                report(
-                    "FAIL",
-                    format!("{shown} allows {allowed}, not \"{EXTENSION_ID}\". {fix}"),
-                )?;
+                let message = format!("{shown} allows {allowed}, not \"{EXTENSION_ID}\". {fix}");
+                report.add(out, json_output, "fail", "manifest", message)?;
             }
             if let Err(reason) = check_executable(&path) {
                 problems += 1;
-                report("FAIL", format!("{shown} starts {path}: {reason}. {fix}"))?;
+                report.add(
+                    out,
+                    json_output,
+                    "fail",
+                    "binary",
+                    format!("{shown} starts {path}: {reason}. {fix}"),
+                )?;
             } else if let Ok(executable) = current_executable()
                 && Path::new(&path) != executable
             {
-                report(
-                    "warn",
-                    format!(
-                        "{shown} starts {path}, not this binary ({}).",
-                        executable.display()
-                    ),
-                )?;
+                let message = format!("{shown} starts {path}, not this binary ({}).", executable.display());
+                report.add(out, json_output, "warn", "binary", message)?;
             }
             if problems == 0 {
-                report("ok", format!("{shown} starts {path} for {EXTENSION_ID}"))?;
+                report.add(
+                    out,
+                    json_output,
+                    "ok",
+                    "manifest",
+                    format!("{shown} starts {path} for {EXTENSION_ID}"),
+                )?;
             }
         }
     }
     let socket = socket_path();
+    let status = read_status();
     match running_host() {
-        None => report(
-            "warn",
-            "No host is running. Click Connect local clients in Context Tree settings.".into(),
-        )?,
+        None => {
+            let reason = status
+                .as_ref()
+                .filter(|status| status.get("ok") == Some(&Value::Bool(false)))
+                .and_then(|status| str_field(status, "message"))
+                .map_or_else(
+                    || "No host is running. Start Firefox with Context Tree, or click Connect local clients in its settings."
+                        .to_owned(),
+                    |message| format!("No host is running. The last one stopped: {message}"),
+                );
+            report.add(out, json_output, "fail", "host", reason)?;
+            return finish(out, json_output, report);
+        }
         Some(pid) => {
-            let listening =
-                fs::symlink_metadata(&socket).is_ok_and(|info| info.file_type().is_socket());
-            if listening {
-                report(
+            if fs::symlink_metadata(&socket).is_ok_and(|info| info.file_type().is_socket()) {
+                report.add(
+                    out,
+                    json_output,
                     "ok",
-                    format!(
-                        "Host is running (PID {pid}) and listening on {}",
-                        socket.display()
-                    ),
+                    "host",
+                    format!("Host is running (PID {pid}) on {}", socket.display()),
                 )?;
             } else {
-                report(
-                    "FAIL",
-                    format!(
-                        "A host is running (PID {pid}) but {} is missing. Stop it and connect again.",
-                        socket.display()
-                    ),
-                )?;
+                let message = format!(
+                    "A host is running (PID {pid}) but {} is missing. Stop it and reconnect.",
+                    socket.display()
+                );
+                report.add(out, json_output, "fail", "host", message)?;
+                return finish(out, json_output, report);
             }
         }
     }
-    Ok(if failures > 0 { EXIT_FAILURE } else { 0 })
+    match call("system.describe", json!({}), None) {
+        Ok(Ok(describe)) if describe["protocol"] == PROTOCOL => {
+            let version = describe["extensionVersion"].as_str().unwrap_or("?");
+            let message = format!(
+                "Context Tree {version} in Firefox speaks protocol {PROTOCOL}; host {}",
+                crate::VERSION
+            );
+            report.add(out, json_output, "ok", "extension", message)?;
+        }
+        Ok(Ok(describe)) => {
+            let message = format!(
+                "Context Tree in Firefox speaks protocol {}; this host needs {PROTOCOL}. Update the extension.",
+                describe["protocol"]
+            );
+            report.add(out, json_output, "fail", "extension", message)?;
+        }
+        Ok(Err(error)) => {
+            let message = format!("system.describe failed: {}. Update the extension.", error.message);
+            report.add(out, json_output, "fail", "extension", message)?;
+        }
+        Err(error) => report.add(out, json_output, "fail", "extension", error.to_string())?,
+    }
+    match load_token(client) {
+        Err(Error::NotAuthorized(_)) => {
+            report.add(out, json_output, "warn", "pairing", not_paired_message(client))?;
+        }
+        Err(error) => report.add(out, json_output, "fail", "pairing", error.to_string())?,
+        Ok(token) => match call("client.status", json!({}), Some(&token)) {
+            Ok(Ok(status)) if status["state"] == "paired" => {
+                let message = format!(
+                    "Client {client} is paired: {}; {}",
+                    scopes_summary(&status["scopes"]),
+                    approval_summary(&status["approval"])
+                );
+                report.add(out, json_output, "ok", "pairing", message)?;
+            }
+            Ok(Ok(status)) => {
+                let code = status["code"].as_str().unwrap_or_default();
+                let message = format!("Client {client} waits for approval in Firefox: code {code}");
+                report.add(out, json_output, "warn", "pairing", message)?;
+            }
+            Ok(Err(error)) => {
+                let message = format!("Client {client}: {}. {}", error.message, not_paired_message(client));
+                report.add(out, json_output, "warn", "pairing", message)?;
+            }
+            Err(error) => report.add(out, json_output, "fail", "pairing", error.to_string())?,
+        },
+    }
+    finish(out, json_output, report)
 }
 
-fn check_executable(path: &str) -> std::result::Result<(), &'static str> {
-    let path = Path::new(path);
-    if !path.is_absolute() {
-        return Err("the path is not absolute");
+fn finish(out: &mut impl Write, json_output: bool, report: Report) -> Result<i32> {
+    if json_output {
+        let text = serde_json::to_string_pretty(&json!({"ok": report.failures == 0, "checks": report.checks}))
+            .map_err(|error| error.to_string())?;
+        writeln!(out, "{text}")?;
     }
-    let info = fs::metadata(path).map_err(|_| "it does not exist")?;
-    let mode = info.permissions().mode();
-    if info.is_dir() || mode & 0o111 == 0 {
-        return Err("it is not executable");
-    }
-    if mode & 0o022 != 0 {
-        return Err("other users can modify it");
-    }
-    Ok(())
+    Ok(if report.failures > 0 { EXIT_FAILURE } else { 0 })
 }
 
 #[cfg(test)]
@@ -248,15 +404,17 @@ mod tests {
         let binary = cellar.join("context-tree");
         fs::write(&binary, "").unwrap();
         symlink(&binary, dir.join("bin/context-tree")).unwrap();
-        assert_eq!(
-            stable_executable(&binary).unwrap(),
-            dir.join("bin/context-tree")
-        );
+        assert_eq!(stable_executable(&binary).unwrap(), dir.join("bin/context-tree"));
 
         let other = dir.join("Caskroom/context-tree/1.0/context-tree");
         fs::create_dir_all(other.parent().unwrap()).unwrap();
         fs::write(&other, "").unwrap();
         assert_eq!(stable_executable(&other).unwrap(), other);
+        assert!(
+            check_executable(&other.to_string_lossy())
+                .unwrap_err()
+                .contains("versioned")
+        );
         fs::remove_dir_all(dir).unwrap();
     }
 }

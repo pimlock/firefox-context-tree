@@ -38,6 +38,24 @@ jobs:
           enable-cache: false
       - run: scripts/test.sh python pylint
 
+  rust:
+    name: context-tree binary (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          python-version: "3.13"
+          enable-cache: false
+      - name: Rust toolchain
+        run: rustup toolchain install stable --profile minimal --component rustfmt,clippy && rustup default stable
+      - run: scripts/test.sh rust
+
   lint:
     name: web-ext lint
     runs-on: ubuntu-latest

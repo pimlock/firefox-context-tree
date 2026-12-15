@@ -1,9 +1,10 @@
 use std::env;
-use std::fs::{self, DirBuilder};
-use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
+use std::fs::{self, DirBuilder, OpenOptions};
+use std::io::{self, Write};
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
-use crate::protocol::Result;
+use crate::protocol::{Result, random_hex};
 
 pub fn home() -> PathBuf {
     env::home_dir().unwrap_or_else(|| PathBuf::from("."))
@@ -11,6 +12,10 @@ pub fn home() -> PathBuf {
 
 pub fn root_dir() -> PathBuf {
     home().join(".context-tree")
+}
+
+pub fn clients_dir() -> PathBuf {
+    root_dir().join("clients")
 }
 
 pub fn socket_path() -> PathBuf {
@@ -22,21 +27,16 @@ pub fn socket_path() -> PathBuf {
 
 pub fn socket_dir() -> PathBuf {
     let socket = socket_path();
-    socket
-        .parent()
-        .map_or_else(|| PathBuf::from("."), Path::to_path_buf)
-}
-
-pub fn sibling(name: &str) -> PathBuf {
-    socket_dir().join(name)
+    socket.parent().map_or_else(|| PathBuf::from("."), Path::to_path_buf)
 }
 
 pub fn lock_path() -> PathBuf {
     socket_path().with_extension("lock")
 }
 
-pub fn review_token_path() -> PathBuf {
-    sibling("review.token")
+/// What the last host to start found: the extension's version, the browser, or why it stopped.
+pub fn host_status_path() -> PathBuf {
+    socket_path().with_extension("status")
 }
 
 pub fn uid() -> u32 {
@@ -46,13 +46,42 @@ pub fn uid() -> u32 {
 
 pub fn private_directory(path: &Path) -> Result<()> {
     DirBuilder::new().recursive(true).mode(0o700).create(path)?;
+    check_private_directory(path)
+}
+
+pub fn check_private_directory(path: &Path) -> Result<()> {
     let info = fs::symlink_metadata(path)?;
     if !info.is_dir() || info.uid() != uid() || info.permissions().mode() & 0o077 != 0 {
         return Err(format!(
-            "{} must be a private directory owned by this user",
+            "{} must be a private directory owned by this user (chmod 700 it).",
             path.display()
         )
         .into());
     }
     Ok(())
+}
+
+/// Writes an owner-only file through a temporary file and a rename, so readers never see half of it.
+pub fn write_private(path: &Path, data: &[u8]) -> io::Result<()> {
+    let dir = path.parent().unwrap_or(Path::new("."));
+    let name = path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let temporary = dir.join(format!(".{name}.{}", random_hex(6)));
+    let result = (|| {
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .custom_flags(libc::O_NOFOLLOW)
+            .open(&temporary)?;
+        file.write_all(data)?;
+        file.sync_all()?;
+        fs::rename(&temporary, path)
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&temporary);
+    }
+    result
 }

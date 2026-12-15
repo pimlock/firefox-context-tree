@@ -1,6 +1,14 @@
+# Builds context-tree for macOS and Linux and publishes it next to the extension's release on the v* tag.
+# Run from native-rs/: goreleaser release --clean (CI), or goreleaser release --snapshot --clean to try it.
+# Needs rustup with the four targets, zig and cargo-zigbuild (uv tool install cargo-zigbuild brings zig).
 version: 2
 project_name: context-tree
 dist: release
+
+before:
+  hooks:
+    # The Alfred workflow ships on the same release. It calls the installed binary and bundles none.
+    - sh -c "cd .. && scripts/alfred.sh"
 
 builds:
   - id: context-tree
@@ -12,6 +20,9 @@ builds:
       - aarch64-apple-darwin
       - x86_64-unknown-linux-musl
       - aarch64-unknown-linux-musl
+    flags:
+      - --release
+      - --locked
     env:
       - CONTEXT_TREE_VERSION={{ .Version }}
 
@@ -21,6 +32,18 @@ archives:
 
 checksum:
   name_template: checksums.txt
+
+release:
+  github:
+    owner: pimlock
+    name: firefox-context-tree
+  # The extension's publish job may create the release first; keep its title and notes.
+  mode: keep-existing
+  extra_files:
+    - glob: ../dist/Firefox-Contexts.alfredworkflow
+
+changelog:
+  disable: true
 
 notarize:
   macos:
@@ -39,8 +62,19 @@ homebrew_casks:
     binaries: [context-tree]
     directory: Casks
     homepage: https://pimlock.github.io/firefox-context-tree/
-    description: Native messaging bridge, CLI and MCP server for the Context Tree Firefox extension
-    caveats: "Run `context-tree install` to register the bridge with Firefox, then reload Context Tree."
+    description: Native messaging host, command line and MCP server for the Context Tree Firefox extension
+    # `context-tree install` maps the Caskroom path to the stable <brew prefix>/bin/context-tree link,
+    # so the Firefox manifest survives upgrades.
+    caveats: |
+      Run `context-tree install` to register the host with Firefox (it points Firefox at
+      $(brew --prefix)/bin/context-tree), then reload Context Tree and run `context-tree pair`.
+    hooks:
+      post:
+        # Until releases are notarised, let macOS start the binary that Homebrew downloaded.
+        install: |
+          if OS.mac?
+            system_command "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "#{staged_path}/context-tree"]
+          end
     repository:
       owner: pimlock
       name: homebrew-tap

@@ -1,201 +1,110 @@
-"""Black-box contract for any native bridge build.
+"""Black-box contract for the context-tree binary: host, relay and command line, against a fake Firefox.
 
-Runs the bridge as a subprocess, plays Firefox over stdio and plays clients over the socket, so the same
-tests cover bridge/bridge.py and a native binary. Point CONTEXT_TREE_BRIDGE_CMD at another build, e.g.
-CONTEXT_TREE_BRIDGE_CMD=native/dist/context-tree.
+The whole flow, as a user and the extension see it:
+
+1. Firefox starts the binary through the native messaging manifest. The host says hello with protocols [3];
+   the extension accepts (or says it is incompatible, or, if it is too old to know protocol 3, says nothing).
+2. Once it holds the lock and listens on ~/.context-tree/api.sock, the host says ready.
+3. Each client connection carries one request line. The host checks the envelope, forwards it with a ticket,
+   relays progress lines and the final response unchanged, and sends cancel if the client leaves early.
+4. The command line pairs a named client (its token lives in ~/.context-tree/clients/NAME.token), reads contexts
+   and tabs, and submits changes, which run at once when auto-approved or wait for approval in Firefox.
 """
 
-import contextlib
 import hashlib
 import json
 import os
-import select
-import shlex
 import signal
 import socket
 import stat
-import struct
 import subprocess
 import sys
-import tempfile
-import threading
 import time
 import unittest
-from collections.abc import Iterator
-from pathlib import Path
-from typing import Any
 
-REPO = Path(__file__).resolve().parent.parent
-COMMAND = shlex.split(os.environ.get("CONTEXT_TREE_BRIDGE_CMD", "")) or [sys.executable, str(REPO / "bridge/bridge.py")]
-IS_PYTHON_BRIDGE = COMMAND[-1].endswith("bridge.py")
-EXTENSION = "context-tree@pimlock.github.io"
-FRAME = struct.Struct("=I")
+from bridge_fixture import (
+    BIN,
+    EXTENSION,
+    FRAME,
+    WAIT,
+    BridgeTestCase,
+    Future,
+    bridge_env,
+    check,
+    frame,
+    read_exact,
+    socket_lines,
+)
+
 TOKEN = "a" * 64
-READ_ONLY_ERROR = "The socket accepts paired read-only requests and supported action requests only."
-WAIT = 10
 
 
-def frame(payload: bytes) -> bytes:
-    return FRAME.pack(len(payload)) + payload
+def request(method: str, params: object = None, request_id: str = "r1", **extra: object) -> bytes:
+    body = {"v": 3, "id": request_id, "method": method, "params": params if params is not None else {}, **extra}
+    return json.dumps(body).encode() + b"\n"
 
 
-@contextlib.contextmanager
-def private_root() -> Iterator[Path]:
-    # AF_UNIX paths are limited to about 104 bytes on macOS, so keep the directory short.
-    with tempfile.TemporaryDirectory(dir="/tmp", prefix="ctc-") as directory:
-        root = Path(directory)
-        root.chmod(0o700)
-        yield root
-
-
-def read_exact(stream: Any, size: int) -> bytes:
-    data = b""
-    deadline = time.monotonic() + WAIT
-    while len(data) < size:
-        ready, _, _ = select.select([stream], [], [], max(0, deadline - time.monotonic()))
-        if not ready:
-            raise TimeoutError(f"no data from the host after {WAIT}s")
-        chunk = os.read(stream.fileno(), size - len(data))
-        if not chunk:
-            break
-        data += chunk
-    return data
-
-
-class Firefox:
-    """The extension's side of the native port: a running host process and its stdio."""
-
-    def __init__(self, root: Path, *args: str, env: dict[str, str] | None = None) -> None:
-        self.root = root
-        self.process = subprocess.Popen(
-            [*COMMAND, *(args or ("host",))],
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            env=env or bridge_env(root),
-        )
-
-    def send(self, value: object) -> None:
-        self.send_raw(frame(json.dumps(value).encode()))
-
-    def send_raw(self, data: bytes) -> None:
-        assert self.process.stdin
-        self.process.stdin.write(data)
-        self.process.stdin.flush()
-
-    def receive(self) -> Any:
-        assert self.process.stdout
-        header = read_exact(self.process.stdout, FRAME.size)
-        if not header:
-            return None
-        (length,) = FRAME.unpack(header)
-        return json.loads(read_exact(self.process.stdout, length))
-
-    def connect(self) -> None:
-        self.assertEqual(self.receive(), {"type": "hello", "protocol": 2})
-        self.send({"type": "review-ready", "protocol": 2})
-        self.assertEqual(self.receive(), {"type": "ready", "protocol": 2})
-
-    def assertEqual(self, actual: object, expected: object) -> None:
-        if actual != expected:
-            raise AssertionError(f"{actual!r} != {expected!r}")
-
-    def close(self) -> int:
-        assert self.process.stdin
-        self.process.stdin.close()
-        return self.process.wait(WAIT)
-
-    def kill(self) -> None:
-        if self.process.poll() is None:
-            self.process.kill()
-            self.process.wait(WAIT)
-        for stream in (self.process.stdin, self.process.stdout, self.process.stderr):
-            if stream:
-                stream.close()
-
-
-def bridge_env(root: Path, **extra: str) -> dict[str, str]:
-    return {**os.environ, "CONTEXT_TREE_SOCKET": str(root / "api.sock"), "HOME": str(root / "home"), **extra}
-
-
-def socket_request(root: Path, request: bytes) -> Any:
-    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
-        client.settimeout(WAIT)
-        client.connect(str(root / "api.sock"))
-        client.sendall(request)
-        with client.makefile("rb") as replies:
-            return json.loads(replies.readline())
-
-
-def write_private(path: Path, text: str) -> None:
-    path.write_text(text)
-    path.chmod(0o600)
-
-
-class BridgeTestCase(unittest.TestCase):
-    def setUp(self) -> None:
-        stack = contextlib.ExitStack()
-        self.addCleanup(stack.close)
-        self.root = stack.enter_context(private_root())
-
-    def host(self, *args: str, env: dict[str, str] | None = None) -> Firefox:
-        firefox = Firefox(self.root, *args, env=env)
-        self.addCleanup(firefox.kill)
-        return firefox
-
-    def cli(self, *args: str) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(
-            [*COMMAND, *args], capture_output=True, text=True, timeout=WAIT * 2, env=bridge_env(self.root)
-        )
-
-    def cli_async(self, *args: str) -> "Future":
-        return Future(lambda: self.cli(*args))
-
-
-class Future:
-    def __init__(self, work: Any) -> None:
-        self.value: Any = None
-        self.thread = threading.Thread(target=self.run, args=(work,), daemon=True)
-        self.thread.start()
-
-    def run(self, work: Any) -> None:
-        self.value = work()
-
-    def result(self) -> Any:
-        self.thread.join(WAIT * 2)
-        return self.value
-
-
-class HostLifecycleTests(BridgeTestCase):
-    def test_handshake_creates_an_owner_only_socket_and_cleans_up_when_firefox_closes(self):
-        firefox = self.host()
-        firefox.connect()
+class HandshakeTests(BridgeTestCase):
+    def test_handshake_offers_protocol_3_then_listens_on_an_owner_only_socket(self):
+        firefox = self.firefox(connect=False)
+        hello = firefox.hello()
+        self.assertEqual(hello["type"], "hello")
+        self.assertEqual(hello["protocols"], [3])
+        self.assertIsInstance(hello["hostVersion"], str)
+        self.assertFalse((self.root / "api.sock").exists(), "the socket waits for the extension to accept")
+        firefox.send({"type": "accept", "protocol": 3, "extensionVersion": "1.4.0"})
+        self.assertEqual(firefox.receive(), {"type": "ready", "protocol": 3})
         info = (self.root / "api.sock").lstat()
         self.assertTrue(stat.S_ISSOCK(info.st_mode))
         self.assertEqual(stat.S_IMODE(info.st_mode) & 0o077, 0)
+        status = json.loads((self.root / "api.status").read_text())
+        self.assertEqual((status["ok"], status["extensionVersion"]), (True, "1.4.0"))
         self.assertEqual(firefox.close(), 0)
         self.assertFalse((self.root / "api.sock").exists())
 
     def test_firefox_launch_arguments_start_the_host(self):
         # Firefox runs the manifest's path with the manifest path and the extension ID as arguments.
-        firefox = self.host("/tmp/context_tree.json", EXTENSION)
-        if IS_PYTHON_BRIDGE:
-            # bridge.py needs its `launch` wrapper for this; the wrapper ignores the arguments.
-            firefox.kill()
-            self.skipTest("bridge.py is started through its launch script")
-        firefox.connect()
+        self.firefox("/tmp/context_tree.json", EXTENSION)
 
-    def test_outdated_extension_is_rejected_without_creating_the_socket(self):
-        firefox = self.host()
-        firefox.receive()
-        firefox.send({"type": "review-ready", "protocol": 1})
+    def test_an_extension_that_only_knows_older_protocols_gets_told_to_update(self):
+        firefox = self.firefox(connect=False)
+        firefox.hello()
+        firefox.send({"type": "incompatible", "protocols": [2]})
         self.assertNotEqual(firefox.process.wait(WAIT), 0)
         self.assertFalse((self.root / "api.sock").exists())
+        assert firefox.process.stderr
+        self.assertIn("Update the extension", firefox.process.stderr.read().decode())
+        result = self.cli("contexts")
+        self.assertEqual(result.returncode, 3)
+        self.assertIn("Update the extension", result.stderr)
+        doctor = self.cli("doctor")
+        self.assertIn("Update the extension", doctor.stdout)
+
+    def test_a_newer_extension_asks_for_a_newer_host(self):
+        firefox = self.firefox(connect=False)
+        firefox.hello()
+        firefox.send({"type": "incompatible", "protocols": [4]})
+        self.assertNotEqual(firefox.process.wait(WAIT), 0)
+        assert firefox.process.stderr
+        self.assertIn("Update the host", firefox.process.stderr.read().decode())
+
+    def test_an_extension_that_ignores_hello_is_reported_as_too_old(self):
+        # A protocol 2 extension ignores the array form of hello, so the host hears nothing for 5 seconds.
+        firefox = self.firefox(connect=False)
+        firefox.hello()
+        started = time.monotonic()
+        self.assertNotEqual(firefox.process.wait(WAIT), 0)
+        self.assertGreaterEqual(time.monotonic() - started, 4)
+        self.assertFalse((self.root / "api.sock").exists())
+        status = json.loads((self.root / "api.status").read_text())
+        self.assertFalse(status["ok"])
+        self.assertIn("too old", status["message"])
 
     def test_second_host_tells_the_extension_who_holds_the_lock(self):
-        first = self.host()
-        first.connect()
-        second = self.host()
+        first = self.firefox()
+        second = self.firefox(connect=False)
+        second.hello()
+        second.send({"type": "accept", "protocol": 3, "extensionVersion": "1.4.0"})
         reply = second.receive()
         self.assertEqual(reply["type"], "error")
         self.assertIn("already running", reply["error"])
@@ -204,8 +113,7 @@ class HostLifecycleTests(BridgeTestCase):
         self.assertTrue((self.root / "api.sock").is_socket())
 
     def test_sigterm_removes_the_socket(self):
-        firefox = self.host()
-        firefox.connect()
+        firefox = self.firefox()
         firefox.process.send_signal(signal.SIGTERM)
         firefox.process.wait(WAIT)
         self.assertFalse((self.root / "api.sock").exists())
@@ -213,158 +121,392 @@ class HostLifecycleTests(BridgeTestCase):
     def test_stale_socket_file_is_replaced(self):
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as stale:
             stale.bind(str(self.root / "api.sock"))
-        firefox = self.host()
-        firefox.connect()
-        self.assertEqual(socket_request(self.root, b"{}\n"), {"ok": False, "error": READ_ONLY_ERROR})
+        self.firefox()
+        [reply] = socket_lines(self.root, b"{}\n")
+        self.assertEqual(reply["error"]["code"], "invalid_request")
 
 
 class RelayTests(BridgeTestCase):
-    def test_review_is_relayed_with_a_ticket_and_the_reply_printed(self):
-        firefox = self.host()
-        firefox.connect()
-        write_private(self.root / "review.token", TOKEN + "\n")
-        cli = self.cli_async("review")
-        forwarded = firefox.receive()
-        self.assertEqual(forwarded["request"], {"v": 2, "method": "review.tabs", "token": TOKEN})
-        self.assertRegex(forwarded["id"], r"^[0-9a-f]{32}$")
-        firefox.send({"id": forwarded["id"], "ok": True, "result": [{"id": "c1", "name": "Docs", "tabs": []}]})
-        result = cli.result()
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(json.loads(result.stdout), {"ok": True, "result": [{"id": "c1", "name": "Docs", "tabs": []}]})
+    def test_requests_are_forwarded_with_a_ticket_and_replies_relayed_unchanged(self):
+        firefox = self.firefox()
+        firefox.handler = lambda ticket, req: firefox.respond(
+            ticket, {"id": req["id"], "ok": True, "result": {"ticket": ticket, "extra": [1, "two"]}}
+        )
+        line = request("context.list", auth=TOKEN)
+        [reply] = socket_lines(self.root, line)
+        forwarded = firefox.wait_for_request()
+        self.assertEqual(forwarded["request"], json.loads(line))
+        self.assertEqual(
+            reply, {"id": "r1", "ok": True, "result": {"ticket": forwarded["ticket"], "extra": [1, "two"]}}
+        )
 
-    def test_unsupported_and_malformed_requests_never_reach_firefox(self):
-        firefox = self.host()
-        firefox.connect()
-        for request in (
-            b'{"v":2,"method":"tab.close","params":{}}\n',
-            b'{"v":1,"method":"review.tabs","token":"' + TOKEN.encode() + b'"}\n',
-            b'{"v":2,"method":"review.tabs","token":"' + TOKEN.encode() + b'","extra":1}\n',
-        ):
-            reply = socket_request(self.root, request)
-            self.assertFalse(reply["ok"], request)
-        reply = socket_request(
-            self.root, b'{"v":2,"method":"action.prepare","digest":"' + TOKEN.encode() + b'","operations":[NaN]}\n'
+    def test_envelope_failures_are_answered_by_the_host_and_never_reach_firefox(self):
+        firefox = self.firefox()
+        cases = [
+            (b"not json\n", None, "invalid_request"),
+            (b'{"v":3,"id":"d1","id":"d2","method":"context.list","params":{}}\n', None, "invalid_request"),
+            (b'{"v":3,"id":"n1","method":"tab.search","params":{"limit":NaN}}\n', None, "invalid_request"),
+            (request("tab.close", request_id="u1"), "u1", "unknown_method"),
+            (request("context.list", request_id="a1", auth="ABC"), "a1", "invalid_request"),
+            (
+                json.dumps({"v": 2, "id": "v2", "method": "context.list", "params": {}}).encode() + b"\n",
+                "v2",
+                "invalid_request",
+            ),
+            (
+                json.dumps({"v": 3, "id": "p1", "method": "context.list", "params": []}).encode() + b"\n",
+                "p1",
+                "invalid_request",
+            ),
+            (
+                json.dumps({"v": 3, "id": "x1", "method": "context.list", "params": {}, "token": "x"}).encode() + b"\n",
+                "x1",
+                "invalid_request",
+            ),
+            (b" " * (1024 * 1024 + 10) + b"\n", None, "invalid_request"),
+        ]
+        for line, request_id, code in cases:
+            [reply] = socket_lines(self.root, line)
+            self.assertEqual((reply["id"], reply["ok"], reply["error"]["code"]), (request_id, False, code), line[:80])
+        firefox.handler = lambda ticket, req: firefox.ok(
+            ticket, req, {"protocol": 3, "extensionVersion": "1", "methods": []}
         )
-        self.assertFalse(reply["ok"])
-        # The host is still serving, and nothing was forwarded before this request.
-        cli = Future(
-            lambda: socket_request(self.root, b'{"v":2,"method":"review.tabs","token":"' + TOKEN.encode() + b'"}\n')
-        )
-        forwarded = firefox.receive()
-        self.assertEqual(forwarded["request"]["method"], "review.tabs")
-        firefox.send({"id": forwarded["id"], "ok": True, "result": []})
-        self.assertEqual(cli.result(), {"ok": True, "result": []})
+        socket_lines(self.root, request("system.describe"))
+        self.assertEqual(firefox.wait_for_request()["request"]["method"], "system.describe")
+        self.assertEqual(len(firefox.requests), 1)
 
-    def test_oversized_firefox_message_is_skipped(self):
-        firefox = self.host()
-        firefox.connect()
-        cli = Future(
-            lambda: socket_request(self.root, b'{"v":2,"method":"review.tabs","token":"' + TOKEN.encode() + b'"}\n')
+    def test_progress_lines_come_before_the_final_reply(self):
+        firefox = self.firefox()
+
+        def handler(ticket, req):
+            firefox.progress(ticket, req, {"state": "pending", "code": "4f2a-91c0"})
+            firefox.progress(ticket, req, {"state": "running"})
+            firefox.respond(ticket, {"id": req["id"], "ok": True, "result": {"done": True}})
+
+        firefox.handler = handler
+        lines = socket_lines(self.root, request("action.wait", {"actionId": "b" * 32, "waitMs": 1000}, auth=TOKEN))
+        self.assertEqual(
+            lines,
+            [
+                {"id": "r1", "progress": {"state": "pending", "code": "4f2a-91c0"}},
+                {"id": "r1", "progress": {"state": "running"}},
+                {"id": "r1", "ok": True, "result": {"done": True}},
+            ],
         )
-        forwarded = firefox.receive()
-        firefox.send_raw(frame(b"x" * (1024 * 1024 + 1)))
-        firefox.send({"id": forwarded["id"], "ok": True, "result": []})
-        self.assertEqual(cli.result(), {"ok": True, "result": []})
+
+    def test_a_client_that_leaves_early_gets_its_request_cancelled(self):
+        firefox = self.firefox()
+        firefox.handler = lambda ticket, req: None
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+            client.connect(str(self.root / "api.sock"))
+            client.sendall(request("action.wait", {"actionId": "b" * 32}, auth=TOKEN))
+            ticket = firefox.wait_for_request()["ticket"]
+        self.assertEqual(firefox.wait_for_cancel(), ticket)
+
+    def test_unanswered_requests_time_out_after_the_base_time_plus_wait_ms(self):
+        # CONTEXT_TREE_TIMEOUT_MS shortens the 30-second base so the test runs quickly.
+        firefox = self.firefox(env=bridge_env(self.root, CONTEXT_TREE_TIMEOUT_MS="1000"))
+        answered = []
+
+        def handler(ticket, req):
+            time.sleep(2)
+            answered.append(req["id"])
+            firefox.respond(ticket, {"id": req["id"], "ok": True, "result": {}})
+
+        firefox.handler = handler
+        started = time.monotonic()
+        [reply] = socket_lines(self.root, request("context.list", request_id="plain", auth=TOKEN))
+        self.assertEqual(
+            (reply["id"], reply["error"]["code"], reply["error"]["retryable"]), ("plain", "unavailable", True)
+        )
+        self.assertLess(time.monotonic() - started, 1.9)
+        [reply] = socket_lines(
+            self.root, request("action.wait", {"actionId": "b" * 32, "waitMs": 1500}, "waits", auth=TOKEN)
+        )
+        self.assertEqual(reply, {"id": "waits", "ok": True, "result": {}})
 
     def test_concurrent_clients_get_their_own_replies(self):
-        if IS_PYTHON_BRIDGE:
-            self.skipTest("bridge.py serves one connection at a time")
-        firefox = self.host()
-        firefox.connect()
-        request = b'{"v":2,"method":"review.tabs","token":"' + TOKEN.encode() + b'"}\n'
-        first = Future(lambda: socket_request(self.root, request))
-        second = Future(lambda: socket_request(self.root, request))
-        tickets = [firefox.receive()["id"], firefox.receive()["id"]]
-        for ticket in reversed(tickets):
-            firefox.send({"id": ticket, "ok": True, "result": {"ticket": ticket}})
-        replies = {first.result()["result"]["ticket"], second.result()["result"]["ticket"]}
-        self.assertEqual(replies, set(tickets))
+        firefox = self.firefox()
+        seen = []
+
+        def handler(ticket, req):
+            seen.append((ticket, req))
+            if len(seen) == 2:
+                for t, r in reversed(seen):
+                    firefox.respond(t, {"id": r["id"], "ok": True, "result": {"ticket": t}})
+
+        firefox.handler = handler
+        first = Future(lambda: socket_lines(self.root, request("context.list", request_id="one", auth=TOKEN)))
+        second = Future(lambda: socket_lines(self.root, request("context.list", request_id="two", auth=TOKEN)))
+        replies = {reply["id"]: reply["result"]["ticket"] for reply in first.result() + second.result()}
+        self.assertEqual(replies, {req["id"]: ticket for ticket, req in seen})
+
+    def test_oversized_firefox_message_is_skipped(self):
+        firefox = self.firefox()
+
+        def handler(ticket, req):
+            firefox.send_raw(frame(b"x" * (1024 * 1024 + 1)))
+            firefox.respond(ticket, {"id": req["id"], "ok": True, "result": {}})
+
+        firefox.handler = handler
+        self.assertEqual(
+            socket_lines(self.root, request("context.list", auth=TOKEN)), [{"id": "r1", "ok": True, "result": {}}]
+        )
 
 
-class CommandTests(BridgeTestCase):
-    def test_commands_report_a_missing_host_with_exit_status_3(self):
-        write_private(self.root / "review.token", TOKEN + "\n")
-        result = self.cli("review")
-        self.assertEqual(result.returncode, 3)
-        self.assertIn("unavailable", result.stderr)
-
-    def test_pair_review_stores_the_token_whose_digest_firefox_received(self):
-        firefox = self.host()
-        firefox.connect()
-        cli = self.cli_async("pair-review")
-        forwarded = firefox.receive()
-        self.assertEqual(forwarded["request"]["method"], "review.pair")
-        firefox.send({"id": forwarded["id"], "ok": True, "result": {}})
+class PairingTests(BridgeTestCase):
+    def test_pair_stores_a_private_token_and_waits_for_approval_in_firefox(self):
+        firefox = self.firefox()
+        cli = self.cli_async("pair")
+        firefox.approve_client("Command line")
         result = cli.result()
         self.assertEqual(result.returncode, 0, result.stderr)
-        token = (self.root / "review.token").read_text().strip()
-        digest = hashlib.sha256(token.encode()).hexdigest()
-        self.assertEqual(forwarded["request"]["digest"], digest)
-        code = "-".join(digest[i : i + 4] for i in range(0, 16, 4))
+        pair = next(r["request"] for r in firefox.requests if r["request"]["method"] == "client.pair")
+        self.assertNotIn("auth", pair)
+        self.assertEqual(pair["params"]["name"], "Command line")
+        self.assertNotIn("write", pair["params"])
+        token_file = self.root / "home/.context-tree/clients/cli.token"
+        token = token_file.read_text().strip()
+        self.assertEqual(hashlib.sha256(token.encode()).hexdigest(), pair["params"]["digest"])
+        self.assertEqual(stat.S_IMODE(token_file.stat().st_mode), 0o600)
+        self.assertEqual(stat.S_IMODE(token_file.parent.stat().st_mode), 0o700)
+        code = firefox.clients[pair["params"]["digest"]]["code"]
         self.assertIn(f"Pairing code: {code}", result.stdout)
-        self.assertEqual(stat.S_IMODE((self.root / "review.token").stat().st_mode), 0o600)
+        self.assertIn("Paired cli: reads all contexts", result.stdout)
+        status = [r["request"] for r in firefox.requests if r["request"]["method"] == "client.status"]
+        self.assertTrue(status and all(r["auth"] == token for r in status))
 
-    def test_propose_then_execute_proves_the_same_request_credential(self):
-        firefox = self.host()
-        firefox.connect()
-        plan = self.root / "plan.json"
-        operations = [{"type": "note", "context": "Docs", "tabId": "t1", "note": "hi"}]
-        plan.write_text(json.dumps(operations))
-        request_id = "b" * 32
-
-        cli = self.cli_async("propose", str(plan))
-        forwarded = firefox.receive()
-        self.assertEqual(forwarded["request"]["method"], "action.prepare")
-        self.assertEqual(forwarded["request"]["operations"], operations)
-        firefox.send({"id": forwarded["id"], "ok": True, "result": {"id": request_id, "state": "pending", "code": "x"}})
-        result = cli.result()
+    def test_pair_no_wait_then_status_reports_pending_then_paired(self):
+        firefox = self.firefox()
+        result = self.cli("pair", "--client", "claude-code", "--write", "--no-wait")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(json.loads(result.stdout)["result"]["id"], request_id)
-        self.assertIn("compare the code", result.stderr)
+        pair = firefox.requests[0]["request"]["params"]
+        self.assertEqual((pair["name"], pair["write"]), ("claude-code", True))
+        pending = self.cli("status", "--client", "claude-code")
+        self.assertEqual(pending.returncode, 5)
+        self.assertIn("waiting for approval", pending.stderr)
+        firefox.approve_client("claude-code")
+        paired = self.cli("status", "--client", "claude-code")
+        self.assertEqual(paired.returncode, 0, paired.stderr)
+        self.assertIn("Connected to Context Tree 1.4.0 (protocol 3)", paired.stdout)
+        self.assertIn("may propose changes", paired.stdout)
 
-        cli = self.cli_async("execute", request_id)
-        message = firefox.receive()
-        executed = message["request"]
-        self.assertEqual(executed["method"], "action.execute")
-        self.assertEqual(executed["id"], request_id)
-        self.assertEqual(hashlib.sha256(executed["token"].encode()).hexdigest(), forwarded["request"]["digest"])
-        firefox.send({"id": message["id"], "ok": True, "result": {"id": request_id, "state": "succeeded"}})
+    def test_a_rejected_pairing_exits_5(self):
+        firefox = self.firefox()
+        cli = self.cli_async("pair")
+        firefox.reject_clients()
         result = cli.result()
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(json.loads(result.stdout)["result"]["state"], "succeeded")
+        self.assertEqual(result.returncode, 5, result.stdout + result.stderr)
+        self.assertIn("did not approve", result.stderr)
 
-    def test_execute_without_a_proposal_fails_before_contacting_firefox(self):
-        result = self.cli("execute", "c" * 32)
+    def test_unpaired_clients_exit_5_with_the_command_to_run(self):
+        self.firefox()
+        result = self.cli("contexts", "--client", "alfred")
+        self.assertEqual(result.returncode, 5)
+        self.assertIn("context-tree pair --client alfred", result.stderr)
+        result = self.cli("contexts", "--json")
+        self.assertEqual(result.returncode, 5)
+        self.assertEqual(json.loads(result.stdout)["error"]["kind"], "not_authorized")
+
+
+class ReadCommandTests(BridgeTestCase):
+    def test_commands_report_a_missing_host_with_exit_status_3(self):
+        result = self.cli("contexts")
+        self.assertEqual(result.returncode, 3)
+        self.assertIn("not connected", result.stderr)
+
+    def test_contexts_context_and_search(self):
+        firefox = self.firefox()
+        token = self.paired(firefox)
+        contexts = self.cli("contexts")
+        self.assertEqual(contexts.returncode, 0, contexts.stderr)
+        self.assertIn("PR reviews", contexts.stdout)
+        self.assertIn("parked", contexts.stdout)
+        listed = self.cli("contexts", "--json")
+        self.assertEqual([c["id"] for c in json.loads(listed.stdout)["contexts"]], ["c9", "c3", "c2"])
+        self.assertEqual(firefox.requests[0]["request"]["auth"], token)
+
+        tree = self.cli("context", "PR reviews")
+        self.assertEqual(tree.returncode, 0, tree.stderr)
+        lines = tree.stdout.splitlines()
+        self.assertTrue(lines[0].startswith("PR reviews (open, 2 tabs)"))
+        self.assertTrue(lines[1].startswith("  Fix login — example.com  [t1]"), lines[1])
+        self.assertTrue(lines[2].startswith("    Diff — example.com  [t2]"), lines[2])
+
+        found = self.cli("search", "login", "tests", "--limit", "5")
+        self.assertEqual(found.returncode, 0, found.stderr)
+        self.assertIn("PR reviews › Fix login", found.stdout)
+        search = [r for r in firefox.requests if r["request"]["method"] == "tab.search"][-1]["request"]
+        self.assertEqual(search["params"], {"query": "login tests", "limit": 5})
+        self.assertEqual(json.loads(self.cli("search", "flights", "--json").stdout)["tabs"][0]["tab"]["id"], "t5")
+
+        missing = self.cli("context", "Nope")
+        self.assertEqual(missing.returncode, 1)
+        self.assertIn("No such context", missing.stderr)
+
+    def test_focus_and_open(self):
+        firefox = self.firefox()
+        self.paired(firefox)
+        focus = self.cli("focus", "c9", "t2")
+        self.assertEqual(focus.returncode, 0, focus.stderr)
+        self.assertIn("Switched to “PR reviews”", focus.stdout)
+        opened = self.cli("open", "Trip")
+        self.assertIn("(opened it first)", opened.stdout)
+
+    def test_raw_call_and_usage_errors(self):
+        firefox = self.firefox()
+        self.paired(firefox)
+        result = self.cli("call", "system.describe")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["result"]["protocol"], 3)
+        self.assertNotIn("auth", firefox.requests[-1]["request"])
+        result = self.cli("call", "context.get", '{"context": ""}')
         self.assertEqual(result.returncode, 1)
-        self.assertIn("Propose a request first", result.stderr)
+        self.assertEqual(json.loads(result.stdout)["error"]["code"], "invalid_params")
+        result = self.cli("call", "tab.close")
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(json.loads(result.stdout)["error"]["code"], "unknown_method")
+        for args in (["bogus"], ["search"], ["context"], ["contexts", "--nope"], ["wait", "not-an-id"]):
+            self.assertEqual(self.cli(*args).returncode, 2, args)
 
 
-@unittest.skipUnless(sys.platform == "darwin", "install targets macOS in bridge.py")
-class InstallTests(BridgeTestCase):
-    def test_install_registers_a_manifest_that_starts_the_host(self):
-        (self.root / "home").mkdir()
-        env = bridge_env(self.root)
-        result = subprocess.run([*COMMAND, "install"], capture_output=True, text=True, timeout=WAIT * 2, env=env)
+class ActionCommandTests(BridgeTestCase):
+    def write_plan(self, operations: object) -> str:
+        path = self.root / "plan.json"
+        path.write_text(json.dumps(operations))
+        return str(path)
+
+    def test_auto_approved_changes_run_at_once(self):
+        firefox = self.firefox()
+        firefox.auto_approve = True
+        self.paired(firefox)
+        plan = self.write_plan([{"type": "close", "context": "PR reviews", "tabIds": ["t2"]}])
+        result = self.cli("apply", plan, "--reason", "Close the diff")
         self.assertEqual(result.returncode, 0, result.stderr)
-        manifest_path = self.root / "home/Library/Application Support/Mozilla/NativeMessagingHosts/context_tree.json"
-        manifest = json.loads(manifest_path.read_text())
+        self.assertEqual(result.stdout.strip(), "Done. Closed 1 tab in “PR reviews” (auto-approved).")
+        params = firefox.requests[-1]["request"]["params"]
+        self.assertRegex(params["idempotencyKey"], r"^[0-9a-f]{32}$")
+        self.assertEqual((params["reason"], params["wait"]), ("Close the diff", "none"))
+
+    def test_pending_changes_exit_4_and_wait_picks_up_the_approval(self):
+        firefox = self.firefox()
+        self.paired(firefox)
+        plan = self.write_plan({"operations": [{"type": "note", "context": "c9", "tabId": "t1", "note": "hi"}]})
+        result = self.cli("apply", plan)
+        self.assertEqual(result.returncode, 4, result.stderr)
+        action = next(iter(firefox.actions.values()))
+        self.assertIn(f"Not applied yet. Approve code {action.code} in Firefox", result.stdout)
+        self.assertIn(f"context-tree wait {action.id}", result.stdout)
+        status = self.cli("action", action.id, "--json")
+        self.assertEqual(json.loads(status.stdout)["state"], "pending")
+        waiting = self.cli_async("wait", action.id, "--wait", "5")
+        firefox.wait_for_progress()
+        firefox.approve_action(action.id)
+        result = waiting.result()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Done. Set the note on 1 tab in “PR reviews”.", result.stdout)
+        self.assertIn(f"compare code {action.code}", result.stderr)
+        self.assertEqual(firefox.requests[2]["request"]["params"]["waitMs"], 5000)
+
+    def test_apply_with_wait_shows_the_code_from_the_progress_line_and_finishes(self):
+        firefox = self.firefox()
+        self.paired(firefox)
+        plan = self.write_plan([{"type": "close", "context": "c9", "all": True}])
+        cli = self.cli_async("apply", plan, "--wait", "5")
+        firefox.wait_for_progress()
+        action = firefox.approve_action()
+        result = cli.result()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f"Waiting for approval in Firefox: compare code {action.code}", result.stderr)
+        self.assertIn("Done. Closed 2 tabs", result.stdout)
+        params = firefox.requests[-1]["request"]["params"]
+        self.assertEqual((params["wait"], params["waitMs"], params["onDisconnect"]), ("approval", 5000, "cancel"))
+
+    def test_stopping_a_waiting_apply_cancels_the_batch(self):
+        firefox = self.firefox()
+        self.paired(firefox)
+        plan = self.write_plan([{"type": "close", "context": "c9", "all": True}])
+        process = subprocess.Popen(
+            [str(BIN), "apply", plan, "--wait", "30"],
+            env=bridge_env(self.root),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+        self.addCleanup(process.wait)
+        firefox.wait_for_request()
+        time.sleep(0.2)
+        process.send_signal(signal.SIGINT)
+        firefox.wait_for_cancel()
+        action = next(iter(firefox.actions.values()))
+        self.assertTrue(action.done.wait(WAIT))
+        self.assertEqual(action.state, "cancelled")
+        for stream in (process.stdout, process.stderr):
+            assert stream
+            stream.close()
+
+    def test_cancel_and_read_only_clients(self):
+        firefox = self.firefox()
+        self.paired(firefox)
+        self.cli("apply", self.write_plan([{"type": "close", "context": "c9", "all": True}]))
+        action = next(iter(firefox.actions.values()))
+        result = self.cli("cancel", action.id)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("was cancelled", result.stdout)
+        self.assertEqual(self.cli("action").returncode, 1)
+        self.paired(firefox, "reader", write=False)
+        result = self.cli(
+            "apply", self.write_plan([{"type": "close", "context": "c9", "all": True}]), "--client", "reader"
+        )
+        self.assertEqual(result.returncode, 5)
+        self.assertIn("may only read", result.stderr)
+
+    def test_operations_from_stdin_and_bad_files(self):
+        firefox = self.firefox()
+        firefox.auto_approve = True
+        self.paired(firefox)
+        ops = json.dumps([{"type": "reparent", "context": "c9", "tabId": "t2", "parentId": None}])
+        result = self.cli("apply", "-", stdin=ops)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.cli("apply", str(self.root / "missing.json")).returncode, 1)
+        result = self.cli("apply", self.write_plan([{"type": "open"}]))
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertEqual(len(firefox.actions), 1, "the fake extension rejects invalid params")
+
+
+class InstallTests(BridgeTestCase):
+    def manifest_path(self):
+        home = self.root / "home"
+        folder = "Library/Application Support/Mozilla/NativeMessagingHosts"
+        if not sys.platform.startswith("darwin"):
+            folder = ".mozilla/native-messaging-hosts"
+        return home / folder / "context_tree.json"
+
+    def test_install_registers_this_binary_and_firefox_can_start_it(self):
+        leftovers = self.root / "home/.context-tree"
+        leftovers.mkdir(mode=0o700)
+        for name in ("launch", "bridge.py", "review.token", f"action-{'b' * 32}.token"):
+            (leftovers / name).write_text("old")
+        result = self.cli("install")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Removed 4 files left by the Python bridge", result.stdout)
+        self.assertEqual(sorted(p.name for p in leftovers.iterdir()), [])
+        manifest = json.loads(self.manifest_path().read_text())
         self.assertEqual(manifest["name"], "context_tree")
         self.assertEqual(manifest["type"], "stdio")
         self.assertEqual(manifest["allowed_extensions"], [EXTENSION])
-        self.assertTrue(os.access(manifest["path"], os.X_OK))
+        self.assertEqual(manifest["path"], str(BIN.resolve()))
 
         launched = subprocess.Popen(
-            [manifest["path"], str(manifest_path), EXTENSION],
+            [manifest["path"], str(self.manifest_path()), EXTENSION],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
-            env=env,
+            env=bridge_env(self.root),
         )
         try:
             assert launched.stdout
-            header = read_exact(launched.stdout, FRAME.size)
-            (length,) = FRAME.unpack(header)
-            self.assertEqual(json.loads(read_exact(launched.stdout, length)), {"type": "hello", "protocol": 2})
+            (length,) = FRAME.unpack(read_exact(launched.stdout, FRAME.size))
+            self.assertEqual(json.loads(read_exact(launched.stdout, length))["protocols"], [3])
         finally:
             launched.kill()
             launched.wait(WAIT)
@@ -372,9 +514,41 @@ class InstallTests(BridgeTestCase):
                 if stream:
                     stream.close()
 
-        doctor = subprocess.run([*COMMAND, "doctor"], capture_output=True, text=True, timeout=WAIT * 2, env=env)
-        self.assertEqual(doctor.returncode, 0, doctor.stdout + doctor.stderr)
+        result = self.cli("uninstall")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(self.manifest_path().exists())
+
+    def test_install_refuses_to_replace_another_program(self):
+        self.manifest_path().parent.mkdir(parents=True)
+        self.manifest_path().write_text(json.dumps({"name": "context_tree", "path": "/usr/bin/other"}))
+        result = self.cli("install")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("different program", result.stderr)
+
+    def test_doctor_checks_manifest_host_extension_and_pairing(self):
+        self.cli("install")
+        down = self.cli("doctor")
+        self.assertEqual(down.returncode, 1)
+        self.assertIn("No host is running", down.stdout)
+        firefox = self.firefox()
+        unpaired = self.cli("doctor", "--json")
+        report = json.loads(unpaired.stdout)
+        levels = {check["check"]: check["level"] for check in report["checks"]}
+        self.assertEqual(unpaired.returncode, 0, unpaired.stdout)
+        self.assertEqual(levels, {"manifest": "ok", "host": "ok", "extension": "ok", "pairing": "warn"})
+        self.paired(firefox)
+        paired = self.cli("doctor")
+        self.assertIn("Context Tree 1.4.0 in Firefox speaks protocol 3", paired.stdout)
+        self.assertIn("Client cli is paired", paired.stdout)
+
+
+class SchemaHonestyTests(unittest.TestCase):
+    def test_the_fake_rejects_replies_the_schema_does_not_allow(self):
+        with self.assertRaises(AssertionError):
+            check("#/$defs/ActionResult", {"actionId": "x", "state": "pending", "executed": False})
+        check("#/$defs/Request", json.loads(request("context.list", auth=TOKEN)))
 
 
 if __name__ == "__main__":
+    os.environ.setdefault("PYTHONUNBUFFERED", "1")
     unittest.main()

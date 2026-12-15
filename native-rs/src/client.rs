@@ -1,285 +1,296 @@
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufReader, Read, Write};
-use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
+use std::os::unix::fs::{FileTypeExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::os::unix::net::UnixStream;
-use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::path::PathBuf;
+use std::thread;
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
-use crate::EXIT_FAILURE;
-use crate::paths::{private_directory, review_token_path, sibling, socket_dir, socket_path, uid};
+use crate::host::read_status;
+use crate::paths::{check_private_directory, clients_dir, private_directory, root_dir, socket_dir, socket_path, uid};
+use crate::peercred::peer_uid;
 use crate::protocol::{
-    Error, LineError, Object, REVIEW_PROTOCOL, Result, TIMEOUT, decode_object, hex, is_request_id,
-    is_secret, random_hex, read_line, str_field, validate_request,
+    Error, LineError, PROTOCOL, Result, hex, is_token, parse_object, random_hex, read_line, request_timeout, str_field,
 };
 
-const UNAVAILABLE_HINT: &str = "Check that Firefox is running with Context Tree, then click Connect local clients \
-     in Context Tree Settings → Security → Local connection. \
-     If the host is not installed, run `context-tree install` and reload the extension.";
-const UNEXPECTED_REPLY: &str = "Unexpected reply from the Context Tree host.";
+pub const CONNECT_HINT: &str = "Start Firefox with Context Tree; it connects the host on its own. \
+     If it still fails, run `context-tree doctor`.";
 
-/// One host reply: the raw line, for printing, and the decoded object.
-pub struct Reply {
-    pub line: Vec<u8>,
-    pub object: Object,
+/// An error reply from Firefox or the host, as the schema's `Error` definition describes it.
+#[derive(Debug, Clone)]
+pub struct ApiError {
+    pub code: String,
+    pub message: String,
+    pub value: Value,
 }
 
-impl Reply {
-    pub fn ok(&self) -> bool {
-        self.object.get("ok").and_then(Value::as_bool) == Some(true)
-    }
-
-    pub fn error(&self, fallback: &str) -> Error {
-        match str_field(&self.object, "error") {
-            Some(message) if !message.is_empty() => message.into(),
-            _ => fallback.into(),
+impl ApiError {
+    pub fn into_error(self) -> Error {
+        match self.code.as_str() {
+            "unauthorized" | "forbidden" => Error::NotAuthorized(self.message),
+            "unavailable" => Error::Unavailable(self.message),
+            _ => Error::Failure(self.message),
         }
     }
-
-    pub fn result(&self) -> Option<&Object> {
-        self.object.get("result").and_then(Value::as_object)
-    }
 }
 
-/// Sends one validated envelope to the host and returns its reply.
-pub fn request(envelope: Value) -> Result<Reply> {
-    let Value::Object(object) = &envelope else {
-        return Err(UNEXPECTED_REPLY.into());
-    };
-    validate_request(object)?;
-    let mut encoded = serde_json::to_vec(&envelope).map_err(|error| error.to_string())?;
+pub type Reply = std::result::Result<Value, ApiError>;
+
+/// Sends one request and reads reply lines until the final one, passing progress lines to `progress`.
+pub fn call_with_progress(
+    method: &str,
+    params: Value,
+    auth: Option<&str>,
+    progress: &mut dyn FnMut(&Value),
+) -> Result<Reply> {
+    let wait_ms = params.get("waitMs").and_then(Value::as_u64);
+    let mut request = json!({"v": PROTOCOL, "id": random_hex(8), "method": method, "params": params});
+    if let Some(auth) = auth {
+        request["auth"] = auth.into();
+    }
+    let mut encoded = serde_json::to_vec(&request).map_err(|error| error.to_string())?;
     encoded.push(b'\n');
-    let path = socket_path();
-    let stream = UnixStream::connect(&path).map_err(|error| match error.kind() {
-        io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused => Error::Unavailable(format!(
-            "Context Tree socket is unavailable at {}. {UNAVAILABLE_HINT}",
-            path.display()
-        )),
-        _ => error.into(),
-    })?;
-    let limit = Some(TIMEOUT + Duration::from_secs(2));
+    let stream = connect()?;
+    let limit = Some(request_timeout(wait_ms) + Duration::from_secs(5));
     stream.set_read_timeout(limit)?;
     stream.set_write_timeout(limit)?;
-    (&stream).write_all(&encoded).map_err(|_| {
-        Error::Unavailable(format!(
-            "The Context Tree host closed the connection. {UNAVAILABLE_HINT}"
-        ))
-    })?;
-    let line = read_line(&mut BufReader::new(&stream)).map_err(|error| match error {
-        LineError::Io(error)
-            if matches!(
-                error.kind(),
-                io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
-            ) =>
-        {
-            Error::Unavailable(
-                "Timed out waiting for the Context Tree host. Check that Firefox is responsive."
-                    .into(),
-            )
+    (&stream)
+        .write_all(&encoded)
+        .map_err(|_| Error::Unavailable(format!("The Context Tree host closed the connection. {CONNECT_HINT}")))?;
+    let mut reader = BufReader::new(&stream);
+    loop {
+        let line = read_line(&mut reader).map_err(|error| match error {
+            LineError::Io(error) if matches!(error.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut) => {
+                Error::Unavailable(
+                    "Timed out waiting for the Context Tree host. Check that Firefox is responsive.".into(),
+                )
+            }
+            LineError::Closed => Error::Unavailable(format!("{} {CONNECT_HINT}", error.message())),
+            _ => Error::Failure(error.message()),
+        })?;
+        let Some(mut reply) = parse_object(&line) else {
+            return Err("Unexpected reply from the Context Tree host.".into());
+        };
+        if let Some(update) = reply.get("progress") {
+            progress(update);
+            continue;
         }
-        LineError::Closed => Error::Unavailable(error.message()),
-        _ => Error::Failure(error.message()),
-    })?;
-    match decode_object(&line) {
-        Some(object) if object.get("ok").is_some_and(Value::is_boolean) => {
-            Ok(Reply { line, object })
-        }
-        _ => Err(UNEXPECTED_REPLY.into()),
+        return match reply.get("ok").and_then(Value::as_bool) {
+            Some(true) => Ok(Ok(reply.remove("result").unwrap_or_else(|| json!({})))),
+            Some(false) => {
+                let value = reply.remove("error").unwrap_or_else(|| json!({}));
+                let field = |key| value.get(key).and_then(Value::as_str).unwrap_or_default().to_owned();
+                let mut message = field("message");
+                if message.is_empty() {
+                    message = "Firefox rejected the request.".into();
+                }
+                Ok(Err(ApiError {
+                    code: field("code"),
+                    message,
+                    value,
+                }))
+            }
+            None => Err("Unexpected reply from the Context Tree host.".into()),
+        };
     }
 }
 
-pub fn print_json(out: &mut impl Write, line: &[u8]) -> io::Result<()> {
-    match serde_json::from_slice::<Value>(line)
-        .and_then(|value| serde_json::to_string_pretty(&value))
+pub fn call(method: &str, params: Value, auth: Option<&str>) -> Result<Reply> {
+    call_with_progress(method, params, auth, &mut |_| {})
+}
+
+/// Calls a method and turns an error reply into an `Error` with the matching exit status.
+pub fn call_ok(method: &str, params: Value, auth: Option<&str>) -> Result<Value> {
+    call(method, params, auth)?.map_err(ApiError::into_error)
+}
+
+/// Why the socket is missing: the host's own last words if it stopped, else the generic hint.
+pub fn unavailable_message() -> String {
+    let path = socket_path();
+    if let Some(status) = read_status()
+        && status.get("ok") == Some(&Value::Bool(false))
+        && let Some(message) = str_field(&status, "message")
     {
-        Ok(text) => writeln!(out, "{text}"),
-        Err(_) => out.write_all(line),
+        return format!(
+            "Context Tree is not connected at {}. The host stopped: {message}",
+            path.display()
+        );
     }
+    format!(
+        "Context Tree is not connected (no socket at {}). {CONNECT_HINT}",
+        path.display()
+    )
 }
 
-fn digest_of(token: &str) -> String {
+fn connect() -> Result<UnixStream> {
+    let path = socket_path();
+    // Check the directory and socket before sending a token to whatever listens there.
+    match check_private_directory(&socket_dir()) {
+        Ok(()) => {}
+        Err(_) if !socket_dir().exists() => return Err(Error::Unavailable(unavailable_message())),
+        Err(error) => return Err(error),
+    }
+    match fs::symlink_metadata(&path) {
+        Ok(info) if info.file_type().is_socket() && info.uid() == uid() => {}
+        Ok(_) => return Err(format!("{} is not a socket owned by this user.", path.display()).into()),
+        Err(_) => return Err(Error::Unavailable(unavailable_message())),
+    }
+    // A host that is restarting refuses connections for a moment; retry briefly.
+    let deadline = Instant::now() + Duration::from_secs(1);
+    let stream = loop {
+        match UnixStream::connect(&path) {
+            Ok(stream) => break stream,
+            Err(error) if error.kind() == io::ErrorKind::ConnectionRefused && Instant::now() < deadline => {
+                thread::sleep(Duration::from_millis(100));
+            }
+            Err(error) if matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused) => {
+                return Err(Error::Unavailable(unavailable_message()));
+            }
+            Err(error) => return Err(error.into()),
+        }
+    };
+    if peer_uid(&stream) != Some(uid()) {
+        return Err("The Context Tree socket belongs to another user.".into());
+    }
+    Ok(stream)
+}
+
+pub fn digest_of(token: &str) -> String {
     hex(&Sha256::digest(token.as_bytes()))
 }
 
-/// A private file in the socket directory, removed on drop unless it was renamed into place first.
-struct Secret(PathBuf);
+pub fn is_client_name(name: &str) -> bool {
+    (1..=40).contains(&name.len())
+        && !name.starts_with('.')
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+}
 
-impl Secret {
-    fn create(prefix: &str, token: &str) -> Result<Self> {
-        let dir = socket_dir();
-        private_directory(&dir)?;
-        loop {
-            let path = dir.join(format!("{prefix}{}", random_hex(8)));
-            match OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .mode(0o600)
-                .open(&path)
-            {
-                Ok(mut file) => {
-                    let secret = Secret(path);
-                    file.write_all(format!("{token}\n").as_bytes())?;
-                    return Ok(secret);
-                }
-                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
-                Err(error) => return Err(error.into()),
-            }
-        }
-    }
+pub fn token_path(client: &str) -> PathBuf {
+    clients_dir().join(format!("{client}.token"))
+}
 
-    fn persist(&self, target: &Path) -> Result<()> {
-        Ok(fs::rename(&self.0, target)?)
+/// The pairing name Firefox shows on its cards.
+pub fn display_name(client: &str) -> String {
+    match client {
+        "cli" => "Command line".into(),
+        "alfred" => "Alfred".into(),
+        "mcp" => "MCP agent".into(),
+        other => other.into(),
     }
 }
 
-impl Drop for Secret {
-    fn drop(&mut self) {
-        let _ = fs::remove_file(&self.0);
-    }
+pub fn not_paired_message(client: &str) -> String {
+    let flag = if client == "cli" {
+        String::new()
+    } else {
+        format!(" --client {client}")
+    };
+    format!("This client ({client}) is not paired. Run `context-tree pair{flag}` and approve the code in Firefox.")
 }
 
-pub fn load_token(path: &Path, explicit: bool) -> Result<String> {
+pub fn load_token(client: &str) -> Result<String> {
+    if !is_client_name(client) {
+        return Err(Error::Usage(format!(
+            "Invalid client name {client:?}: use letters, digits, '.', '_' or '-'."
+        )));
+    }
+    let path = token_path(client);
     let file = OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(path)
+        .open(&path)
         .map_err(|error| match error.kind() {
-            io::ErrorKind::NotFound if explicit => {
-                "Action credential not found. Propose a request first.".into()
-            }
-            io::ErrorKind::NotFound => {
-                Error::from("Run pair-review and approve access in Context Tree settings.")
-            }
+            // Without a host there is nothing to pair with yet, so report that first.
+            io::ErrorKind::NotFound if !socket_path().exists() => Error::Unavailable(unavailable_message()),
+            io::ErrorKind::NotFound => Error::NotAuthorized(not_paired_message(client)),
             _ => error.into(),
         })?;
     let info = file.metadata()?;
     if !info.is_file() || info.uid() != uid() || info.permissions().mode() & 0o077 != 0 {
-        return Err("The credential must be an owner-only regular file.".into());
+        return Err(format!("{} must be an owner-only regular file (chmod 600 it).", path.display()).into());
     }
     let mut buf = Vec::with_capacity(66);
     File::take(file, 66).read_to_end(&mut buf)?;
     let token = String::from_utf8_lossy(&buf);
-    let token = token.strip_suffix('\n').unwrap_or(&token);
-    if !is_secret(token) {
-        return Err("Invalid credential. Request access again in Context Tree settings.".into());
+    let token = token.trim_end_matches('\n');
+    if !is_token(token) {
+        return Err(Error::NotAuthorized(format!(
+            "{} is not a valid token. Pair again with `context-tree pair --client {client}`.",
+            path.display()
+        )));
     }
     Ok(token.to_owned())
 }
 
-fn action_credential_path(id: &str) -> Result<PathBuf> {
-    if !is_request_id(id) {
-        return Err("Invalid action request ID.".into());
-    }
-    Ok(sibling(&format!("action-{id}.token")))
+pub fn save_token(client: &str, token: &str) -> Result<()> {
+    private_directory(&root_dir())?;
+    private_directory(&clients_dir())?;
+    crate::paths::write_private(&token_path(client), format!("{token}\n").as_bytes())?;
+    Ok(())
 }
 
-pub fn pair_review(out: &mut impl Write) -> Result<i32> {
+/// A new token for this client. Firefox only ever sees its digest.
+pub struct Pairing {
+    pub token: String,
+    pub code: String,
+    pub expires_at: Option<u64>,
+}
+
+/// Asks Firefox to pair `client` and stores the token, which works once the user approves the code.
+pub fn request_pairing(client: &str, name: &str, write: bool) -> Result<Pairing> {
+    if !is_client_name(client) {
+        return Err(Error::Usage(format!(
+            "Invalid client name {client:?}: use letters, digits, '.', '_' or '-'."
+        )));
+    }
     let token = random_hex(32);
-    let digest = digest_of(&token);
-    let temporary = Secret::create("review-pair-", &token)?;
-    let reply = request(json!({"v": REVIEW_PROTOCOL, "method": "review.pair", "digest": digest}))?;
-    if !reply.ok() {
-        return Err(reply.error("Firefox rejected the pairing request."));
+    let mut params = json!({"name": name, "digest": digest_of(&token)});
+    if write {
+        params["write"] = true.into();
     }
-    temporary.persist(&review_token_path())?;
-    let code = [
-        &digest[0..4],
-        &digest[4..8],
-        &digest[8..12],
-        &digest[12..16],
-    ]
-    .join("-");
-    writeln!(out, "Pairing code: {code}")?;
-    writeln!(
-        out,
-        "In Firefox, open Context Tree Settings and compare the code before approving access."
-    )?;
-    Ok(0)
-}
-
-pub fn review(out: &mut impl Write) -> Result<i32> {
-    let token = load_token(&review_token_path(), false)?;
-    let reply = request(json!({"v": REVIEW_PROTOCOL, "method": "review.tabs", "token": token}))?;
-    print_json(out, &reply.line)?;
-    Ok(if reply.ok() { 0 } else { EXIT_FAILURE })
-}
-
-fn load_plan(path: &str) -> Result<Vec<Value>> {
-    let data = fs::read(path).map_err(|error| match error.kind() {
-        io::ErrorKind::NotFound => format!("Plan file not found: {path}").into(),
-        _ => Error::from(error),
-    })?;
-    let plan: Value = serde_json::from_slice(&data)
-        .map_err(|error| format!("Plan file {path} is not valid JSON: {error}"))?;
-    match plan {
-        Value::Array(operations) if (1..=100).contains(&operations.len()) => Ok(operations),
-        _ => Err("The plan must be a JSON array of 1 to 100 operations.".into()),
-    }
-}
-
-pub fn propose(out: &mut impl Write, err: &mut impl Write, plan_path: &str) -> Result<i32> {
-    let operations = load_plan(plan_path)?;
-    let token = random_hex(32);
-    let temporary = Secret::create("action-pending-", &token)?;
-    let mut envelope = json!({
-        "v": REVIEW_PROTOCOL, "method": "action.prepare", "digest": digest_of(&token), "operations": operations,
-    });
-    let window_path = sibling("action-window.token");
-    if fs::symlink_metadata(&window_path).is_ok() {
-        envelope["windowToken"] = load_token(&window_path, true)?.into();
-    }
-    let reply = request(envelope)?;
-    if !reply.ok() {
-        return Err(reply.error("Firefox rejected the request."));
-    }
-    let proposal = reply.result().ok_or(UNEXPECTED_REPLY)?;
-    let id = str_field(proposal, "id").ok_or(UNEXPECTED_REPLY)?;
-    temporary.persist(&action_credential_path(id)?)?;
-    print_json(out, &reply.line)?;
-    let message = match (
-        str_field(proposal, "state"),
-        str_field(proposal, "approvalMode"),
-    ) {
-        (Some("approved"), Some("unrestricted")) => {
-            "Approval prompts are disabled. Execute this request before it expires."
-        }
-        (Some("approved"), _) => {
-            "Approved by the active five-minute window. Execute this request before it expires."
-        }
-        _ => {
-            "In Context Tree Settings, compare the code and inspect the exact changes before approving."
-        }
-    };
-    writeln!(err, "{message}")?;
-    Ok(0)
-}
-
-pub fn action_command(
-    out: &mut impl Write,
-    err: &mut impl Write,
-    method: &str,
-    id: &str,
-) -> Result<i32> {
-    let token = load_token(&action_credential_path(id)?, true)?;
-    let reply = request(json!({"v": REVIEW_PROTOCOL, "method": method, "id": id, "token": token}))?;
-    print_json(out, &reply.line)?;
-    let Some(receipt) = reply.result().filter(|_| reply.ok()) else {
-        return Ok(EXIT_FAILURE);
-    };
-    if let Some(window) = receipt.get("approvalWindow").and_then(Value::as_object)
-        && str_field(window, "scope") != Some("all-clients")
-        && let Err(error) = Secret::create("action-window-", &token)
-            .and_then(|secret| secret.persist(&sibling("action-window.token")))
-    {
-        writeln!(
-            err,
-            "Receipt received, but the automatic approval credential could not be cached: {error}"
-        )?;
-    }
-    Ok(match str_field(receipt, "state") {
-        Some("failed" | "interrupted" | "expired" | "rejected") => EXIT_FAILURE,
-        _ => 0,
+    let result = call_ok("client.pair", params, None)?;
+    let code = result
+        .get("code")
+        .and_then(Value::as_str)
+        .ok_or("Unexpected pairing reply.")?
+        .to_owned();
+    save_token(client, &token)?;
+    Ok(Pairing {
+        token,
+        code,
+        expires_at: result.get("expiresAt").and_then(Value::as_u64),
     })
+}
+
+/// Generates the idempotency key `action.submit` needs.
+pub fn idempotency_key() -> String {
+    random_hex(16)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn client_names_are_safe_file_names() {
+        for good in ["cli", "alfred", "claude-code", "a.b_c"] {
+            assert!(is_client_name(good), "{good}");
+        }
+        for bad in ["", ".hidden", "a/b", "../x", "a b", &"x".repeat(41)] {
+            assert!(!is_client_name(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn digests_are_sha256_hex() {
+        assert_eq!(
+            digest_of("abc"),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+    }
 }

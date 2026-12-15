@@ -1,3 +1,5 @@
+mod alfred;
+mod cli;
 mod client;
 mod host;
 mod install;
@@ -6,41 +8,65 @@ mod mcp;
 mod paths;
 mod peercred;
 mod protocol;
+mod render;
 
 use std::io::{self, Write};
 use std::process::ExitCode;
 
-use protocol::{EXTENSION_ID, Error, READ_ONLY_ERROR, Result};
+use serde_json::json;
 
-pub const EXIT_FAILURE: i32 = 1;
-const EXIT_USAGE: i32 = 2;
-const EXIT_UNAVAILABLE: i32 = 3;
+use cli::Args;
+use protocol::{EXIT_USAGE, EXTENSION_ID, Error, Result};
 
 pub const VERSION: &str = match option_env!("CONTEXT_TREE_VERSION") {
     Some(version) => version,
     None => env!("CARGO_PKG_VERSION"),
 };
 
-const USAGE: &str = "usage: context-tree COMMAND
+const USAGE: &str = "usage: context-tree COMMAND [ARGS] [--json] [--client NAME]
 
-Context Tree native messaging host and command-line client.
+Context Tree native messaging host, command line and MCP server.
 
-commands:
-  install               Register the native messaging host with Firefox
-  doctor                Check the Firefox registration and running host
-  pair-review           Pair this client for read-only access; approve the code in Firefox
-  review                Print web tabs in the approved named contexts as JSON
-  propose PLAN          Request one-time Firefox approval for an exact JSON action batch
-  action-status ID      Print the receipt of a proposed action batch
-  execute ID            Execute an approved action batch once and print its receipt
-  mcp                   Run a stdio MCP server for AI agents
-  version               Print the version
+setup:
+  install                   Register the host with Firefox (writes the native messaging manifest)
+  uninstall                 Remove the registration
+  doctor                    Check the registration, the running host, the extension and pairing
+  pair [--write] [--name TEXT] [--no-wait] [--force]
+                            Pair a client; approve the code in Firefox. --write asks to propose changes
+  status                    Show the connection, this client's scopes and the approval mode
+
+read:
+  contexts                  List the contexts this client may read
+  context REF               Show one context's tabs (REF is a context id or exact name)
+  search QUERY [--limit N]  Find tabs whose title, URL or note contains every word
+  focus CONTEXT TAB_ID      Switch to a tab, opening its context first if it is parked
+  open CONTEXT              Switch to a context's window, opening it if it is parked
+
+change (needs a client paired with --write; you approve in Firefox):
+  apply FILE|- [--reason TEXT] [--wait SECONDS]
+                            Submit operations (a JSON array, or {\"operations\": [...]})
+  wait ACTION_ID [--wait SECONDS]
+                            Wait for a pending action to be approved and run (default 120 s)
+  action [ACTION_ID]        Show an action's state (default: this client's latest)
+  cancel ACTION_ID          Withdraw a pending action
+
+other:
+  call METHOD [PARAMS_JSON] Send one raw protocol 3 request and print every reply line
+  mcp [--client NAME]       Run a stdio MCP server for AI agents (client defaults to mcp)
+  alfred ...                Alfred Script Filter output (used by the Alfred workflow)
+  version                   Print the version
+
+--client NAME picks the credential in ~/.context-tree/clients/NAME.token
+(default: cli; alfred for the alfred commands; mcp for mcp).
+--json prints machine-readable output.
 
 exit status:
-  0    success
-  1    the request failed or Firefox rejected it
-  2    invalid command-line usage
-  3    Firefox or the Context Tree host is not connected
+  0  success
+  1  the request failed or Firefox rejected it
+  2  invalid command-line usage
+  3  Firefox or the Context Tree host is not connected
+  4  the action is still waiting for approval (or still running)
+  5  this client is not paired or not allowed to do this
 ";
 
 fn main() -> ExitCode {
@@ -50,72 +76,82 @@ fn main() -> ExitCode {
 
 /// Firefox starts a native host with the manifest path, then the extension ID.
 fn is_firefox_launch(args: &[String]) -> bool {
-    args.first().is_some_and(|first| first.ends_with(".json"))
-        && args.get(1).is_none_or(|id| id == EXTENSION_ID)
+    args.first().is_some_and(|first| first.ends_with(".json")) && args.get(1).is_none_or(|id| id == EXTENSION_ID)
 }
 
-fn run(args: &[String]) -> i32 {
-    let host = ["host".to_owned()];
-    let args = if is_firefox_launch(args) {
-        &host[..]
-    } else {
-        args
-    };
-    let Some((command, rest)) = args.split_first() else {
+fn run(raw: &[String]) -> i32 {
+    if is_firefox_launch(raw) || raw.first().map(String::as_str) == Some("host") {
+        return report(host::serve(), false);
+    }
+    let Some((command, rest)) = raw.split_first() else {
         eprint!("{USAGE}");
         return EXIT_USAGE;
     };
-    match dispatch(command, rest) {
+    if command == "alfred" {
+        return alfred::run(rest);
+    }
+    let args = match Args::parse(rest) {
+        Ok(args) => args,
+        Err(error) => return report(Err(error), false),
+    };
+    let json = args.json;
+    report(dispatch(command, &args), json)
+}
+
+fn report(outcome: Result<i32>, json: bool) -> i32 {
+    match outcome {
         Ok(code) => code,
+        Err(Error::Usage(message)) => {
+            eprintln!("error: {message}\n");
+            eprint!("{USAGE}");
+            EXIT_USAGE
+        }
         Err(error) => {
-            eprintln!("error: {error}");
-            match error {
-                Error::Unavailable(_) => EXIT_UNAVAILABLE,
-                Error::Failure(_) => EXIT_FAILURE,
+            if json {
+                let kind = match error {
+                    Error::Failure(_) => "failure",
+                    Error::Usage(_) => "usage",
+                    Error::Unavailable(_) => "unavailable",
+                    Error::NotAuthorized(_) => "not_authorized",
+                };
+                println!("{}", json!({"error": {"kind": kind, "message": error.message()}}));
+            } else {
+                eprintln!("error: {error}");
             }
+            error.exit_code()
         }
     }
 }
 
-fn dispatch(command: &str, rest: &[String]) -> Result<i32> {
-    let want = match command {
-        "propose" | "action-status" | "execute" => 1,
-        _ => 0,
-    };
-    if rest.len() != want && command != "call" {
-        eprint!("{USAGE}");
-        return Ok(EXIT_USAGE);
-    }
+fn dispatch(command: &str, args: &Args) -> Result<i32> {
     let out = &mut io::stdout();
     let err = &mut io::stderr();
     match command {
-        "host" => host::serve(),
         "install" => install::install(out),
-        "doctor" => install::doctor(out),
-        "pair-review" => client::pair_review(out),
-        "review" => client::review(out),
-        "propose" => client::propose(out, err, &rest[0]),
-        "action-status" => client::action_command(out, err, "action.status", &rest[0]),
-        "execute" => client::action_command(out, err, "action.execute", &rest[0]),
-        "call" => {
-            let reply = serde_json::json!({"ok": false, "error": READ_ONLY_ERROR});
-            client::print_json(out, reply.to_string().as_bytes())?;
-            Ok(EXIT_FAILURE)
-        }
+        "uninstall" => install::uninstall(out),
+        "doctor" => install::doctor(out, &args.client("cli"), args.json),
+        "pair" => cli::pair(out, err, args),
+        "status" => cli::status(out, args),
+        "contexts" => cli::contexts(out, args),
+        "context" => cli::context(out, args),
+        "search" => cli::search(out, args),
+        "focus" => cli::focus(out, args),
+        "open" => cli::open(out, args),
+        "apply" => cli::apply(out, err, args),
+        "wait" => cli::wait(out, err, args),
+        "action" => cli::action(out, args),
+        "cancel" => cli::cancel(out, args),
+        "call" => cli::raw_call(out, args),
         #[cfg(feature = "mcp")]
-        "mcp" => mcp::serve(),
-        "version" | "--version" => {
-            writeln!(out, "{VERSION}")?;
-            Ok(0)
-        }
-        "-h" | "--help" | "help" => {
+        "mcp" => mcp::serve(&args.client("mcp")),
+        #[cfg(not(feature = "mcp"))]
+        "mcp" => Err("This build has no MCP server. Install a release build of context-tree.".into()),
+        "version" | "--version" => cli::version(out, args),
+        "help" | "--help" | "-h" => {
             write!(out, "{USAGE}")?;
             Ok(0)
         }
-        _ => {
-            eprint!("{USAGE}");
-            Ok(EXIT_USAGE)
-        }
+        other => Err(Error::Usage(format!("Unknown command {other:?}."))),
     }
 }
 
@@ -129,16 +165,13 @@ mod tests {
 
     #[test]
     fn firefox_launch_arguments_select_host_mode() {
-        assert!(is_firefox_launch(&args(&[
-            "/x/context_tree.json",
-            EXTENSION_ID
-        ])));
+        assert!(is_firefox_launch(&args(&["/x/context_tree.json", EXTENSION_ID])));
         assert!(is_firefox_launch(&args(&["/x/context_tree.json"])));
         assert!(!is_firefox_launch(&args(&[
             "/x/context_tree.json",
             "other@example.com"
         ])));
-        assert!(!is_firefox_launch(&args(&["review"])));
+        assert!(!is_firefox_launch(&args(&["contexts"])));
         assert!(!is_firefox_launch(&[]));
     }
 }

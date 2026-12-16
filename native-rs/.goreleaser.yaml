@@ -1,6 +1,7 @@
 # Builds context-tree for macOS and Linux and publishes it next to the extension's release on the v* tag.
 # Run from native-rs/: goreleaser release --clean (CI), or goreleaser release --snapshot --clean to try it.
-# Needs rustup with the four targets, zig and cargo-zigbuild (uv tool install cargo-zigbuild brings zig).
+# Needs the tools in mise.toml (Rust, zig, cargo-zigbuild, GoReleaser) and the four Rust targets.
+# .cargo/config.toml pads the macOS headers so signing has room for its load command.
 version: 2
 project_name: context-tree
 dist: release

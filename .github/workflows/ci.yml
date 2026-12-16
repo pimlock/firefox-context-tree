@@ -20,9 +20,10 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
-          node-version: 22
+          version: 2026.12.5
+          install_args: node biome
       - run: scripts/test.sh js jslint
 
   python:
@@ -31,11 +32,10 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      # setup-uv publishes no floating major tag, so pin the release.
-      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
-          python-version: "3.13"
-          enable-cache: false
+          version: 2026.12.5
+          install_args: python uv
       - run: scripts/test.sh python pylint
 
   rust:
@@ -48,12 +48,10 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
-          python-version: "3.13"
-          enable-cache: false
-      - name: Rust toolchain
-        run: rustup toolchain install stable --profile minimal --component rustfmt,clippy && rustup default stable
+          version: 2026.12.5
+          install_args: python uv rust
       - run: scripts/test.sh rust
 
   lint:
@@ -62,9 +60,10 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
-          node-version: 22
+          version: 2026.12.5
+          install_args: node npm:web-ext
       - run: scripts/test.sh lint
 
   docs:
@@ -73,10 +72,9 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: docs/package-lock.json
+          version: 2026.12.5
+          install_args: node
       - run: npm --prefix docs ci
       - run: npm --prefix docs run build

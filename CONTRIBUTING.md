@@ -3,16 +3,20 @@
 ## Prerequisites
 
 - **Firefox** (for manual testing)
-- **Node.js 22+** (for JavaScript tests, `web-ext`, and the docs site)
-- **[Rust](https://rustup.rs/)** stable, 1.89 or newer, with `rustfmt` and `clippy` (for the `context-tree` native host in `native-rs/`)
-- **[uv](https://docs.astral.sh/uv/)** (for Python tests, linting and type checking, and the Sidebery importer)
+- **[mise](https://mise.jdx.dev/)**, which installs the rest at the versions in [`mise.toml`](mise.toml): Node.js, Python with uv, Rust with `rustfmt` and `clippy`, biome, web-ext and actionlint, plus zig, cargo-zigbuild and GoReleaser for release builds. CI and the release workflow use the same file.
+
+```sh
+mise install
+```
+
+Then run commands through mise (`mise exec -- scripts/test.sh`), or [activate it in your shell](https://mise.jdx.dev/getting-started.html#activate-mise) so the pinned tools are on `PATH` inside the checkout. mise and Renovate only take a release once it is 7 days old. Renovate opens the update PRs, for `mise.toml` as well as GitHub Actions, npm, Cargo and uv (see [`renovate.json`](renovate.json)).
 
 ## Test in a temporary Firefox profile
 
 Run from the repository root:
 
 ```sh
-npx --yes web-ext@10.8.0 run --source-dir extension
+mise exec -- web-ext run --source-dir extension
 ```
 
 `web-ext` launches a separate Firefox window with the local extension loaded into a fresh profile, leaving your regular Firefox profile untouched. Saving a file under `extension/` reloads the add-on automatically; press **R** in the terminal to reload manually, or **Ctrl+C** to stop.
@@ -53,12 +57,14 @@ Or run individual checks by name, e.g. `scripts/test.sh js python`:
 
 | Check | Command | Requirements |
 | --- | --- | --- |
-| `js` | `node --test tests/*.js` | Node.js 22+ |
-| `jslint` | `npx @biomejs/biome check --error-on-warnings` (pinned version) | Node.js (network on first run) |
-| `python` | `PYTHONPATH=bridge:tests uv run --locked python -m unittest discover -s tests` | `uv` |
-| `pylint` | `uv run ruff check`, `uv run ruff format --check`, `uv run mypy` | `uv` |
-| `lint` | `npx web-ext lint --self-hosted --source-dir extension` (pinned version) | Node.js (network on first run) |
-| `rust` (opt-in) | `cargo fmt --check`, `cargo clippy`, `cargo test` and `cargo build --release` in `native-rs/`, then the Python contract, MCP, Alfred and install-script tests against the release binary | Rust, `uv` |
+| `js` | `node --test tests/*.js` | Node.js |
+| `jslint` | `biome check --error-on-warnings` | biome |
+| `python` | `PYTHONPATH=bridge:tests uv run --locked python -m unittest discover -s tests` | Python, uv |
+| `pylint` | `uv run ruff check`, `uv run ruff format --check`, `uv run mypy` | Python, uv |
+| `lint` | `web-ext lint --self-hosted --source-dir extension` | web-ext |
+| `rust` (opt-in) | `cargo fmt --check`, `cargo clippy`, `cargo test` and `cargo build --release` in `native-rs/`, then the Python contract, MCP, Alfred and install-script tests against the release binary | Rust, Python, uv |
+
+All of them come from `mise.toml`.
 
 `rust` is not part of the default run. The Python tests of the binary skip when `native-rs/target/release/context-tree` is missing, so run `scripts/test.sh rust` after changing `native-rs/`, `alfred/` or `scripts/install.sh`. CI runs it as its own job.
 

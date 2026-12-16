@@ -7,12 +7,18 @@
 #   scripts/test.sh e2e        # opt-in: drives the extension in a real Firefox (not run by default)
 #   scripts/test.sh desktop    # opt-in: drives the whole Firefox window in a Linux container (needs Docker)
 # CI calls the same subcommands, so local and CI runs stay identical.
+# Tools and their versions come from mise.toml: run `mise install` once, then run this through mise
+# (`mise exec -- scripts/test.sh`) or from a shell where mise is activated.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-# Pinned so lint results do not change underneath us. Bump deliberately.
-WEB_EXT_VERSION="${WEB_EXT_VERSION:-10.8.0}"
-BIOME_VERSION="${BIOME_VERSION:-2.6.10}"
+# Stops with a hint when a tool from mise.toml is not installed.
+need() {
+  command -v "$1" >/dev/null || {
+    echo "$1 is missing. Install the pinned tools with \`mise install\`, then run \`mise exec -- scripts/test.sh\`." >&2
+    exit 127
+  }
+}
 
 run_js() {
   echo "==> JavaScript tests (node --test)"
@@ -20,9 +26,10 @@ run_js() {
 }
 
 run_jslint() {
-  echo "==> JavaScript lint and format (biome ${BIOME_VERSION})"
-  npx --yes "@biomejs/biome@${BIOME_VERSION}" check --error-on-warnings || {
-    echo "To apply formatting and safe fixes: npx @biomejs/biome@${BIOME_VERSION} check --write" >&2
+  need biome
+  echo "==> JavaScript lint and format ($(biome --version))"
+  biome check --error-on-warnings || {
+    echo "To apply formatting and safe fixes: mise exec -- biome check --write" >&2
     return 1
   }
 }
@@ -40,9 +47,10 @@ run_pylint() {
 }
 
 run_lint() {
-  echo "==> web-ext lint (web-ext ${WEB_EXT_VERSION})"
+  need web-ext
+  echo "==> web-ext lint (web-ext $(web-ext --version))"
   # --self-hosted: the add-on ships its own update_url (GitHub Pages), which AMO-hosted add-ons may not.
-  npx --yes "web-ext@${WEB_EXT_VERSION}" lint --self-hosted --source-dir extension
+  web-ext lint --self-hosted --source-dir extension
 }
 
 run_rust() {

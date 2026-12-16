@@ -1,0 +1,59 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
+  "minimumReleaseAge": "7 days",
+  "internalChecksFilter": "strict",
+  "schedule": ["* 0-5 * * 1"],
+  "packageRules": [
+    {
+      "description": "The toolchain in mise.toml and the mise version the workflows install",
+      "matchManagers": ["mise"],
+      "groupName": "toolchain"
+    },
+    {
+      "matchDepNames": ["jdx/mise"],
+      "groupName": "toolchain"
+    },
+    {
+      "matchManagers": ["github-actions"],
+      "groupName": "GitHub Actions"
+    },
+    {
+      "matchManagers": ["cargo"],
+      "groupName": "Rust crates"
+    },
+    {
+      "matchManagers": ["pep621"],
+      "groupName": "Python dependencies"
+    },
+    {
+      "matchManagers": ["npm"],
+      "matchFileNames": ["docs/**"],
+      "groupName": "docs site"
+    },
+    {
+      "matchManagers": ["npm"],
+      "matchFileNames": ["tests/e2e/**"],
+      "groupName": "end-to-end harness"
+    }
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "The mise version jdx/mise-action installs in each workflow",
+      "managerFilePatterns": ["/^\\.github/workflows/[^/]+\\.ya?ml$/"],
+      "matchStrings": ["jdx/mise-action@[^\\n]+\\n\\s+with:\\n\\s+version: (?<currentValue>\\S+)"],
+      "datasourceTemplate": "github-releases",
+      "depNameTemplate": "jdx/mise",
+      "extractVersionTemplate": "^v(?<version>.+)$"
+    },
+    {
+      "customType": "regex",
+      "description": "The web-ext release sign.sh runs with the AMO secret",
+      "managerFilePatterns": ["/^scripts/sign\\.sh$/"],
+      "matchStrings": ["WEB_EXT_VERSION=(?<currentValue>\\d+\\.\\d+\\.\\d+)"],
+      "datasourceTemplate": "npm",
+      "depNameTemplate": "web-ext"
+    }
+  ]
+}

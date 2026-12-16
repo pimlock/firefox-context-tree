@@ -8,7 +8,7 @@ use std::{env, io, thread};
 use serde_json::{Value, json};
 
 use crate::cli::{self, Args};
-use crate::client::{call, load_token, not_paired_message};
+use crate::client::{call, load_token, not_paired_message, pairing_steps};
 use crate::host::{read_status, running_host};
 use crate::paths::{home, private_directory, root_dir, socket_path, uid};
 use crate::protocol::{EXIT_FAILURE, EXTENSION_ID, Error, HOST_NAME, PROTOCOL, Result, str_field};
@@ -423,8 +423,17 @@ pub fn doctor(out: &mut impl Write, client: &str, json_output: bool) -> Result<i
                 let message = format!("Client {client} waits for approval in Firefox: code {code}");
                 report.add(out, json_output, "warn", "pairing", message)?;
             }
+            Ok(Err(error)) if error.code == "unauthorized" => {
+                let message = format!(
+                    "Firefox no longer accepts client {client}'s token: it was revoked, or its pairing was rejected \
+                     or expired. {}",
+                    pairing_steps(client)
+                );
+                report.add(out, json_output, "warn", "pairing", message)?;
+            }
             Ok(Err(error)) => {
-                let message = format!("Client {client}: {}. {}", error.message, not_paired_message(client));
+                let reason = error.message.trim_end_matches('.');
+                let message = format!("Client {client}: {reason}. {}", pairing_steps(client));
                 report.add(out, json_output, "warn", "pairing", message)?;
             }
             Err(error) => report.add(out, json_output, "fail", "pairing", error.to_string())?,

@@ -6,14 +6,14 @@ The Alfred workflow browses your contexts and searches your tabs from Alfred on 
 
 ## Setup
 
-1. Install the `context-tree` command and register it with Firefox (see [Command line & client pairing](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-164/integrations/cli-and-read-only.md#install)):
+1. Install the `context-tree` command and set it up (see [Command line & client pairing](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-164/integrations/cli-and-read-only.md#install)):
    ```sh
    brew install pimlock/tap/context-tree
-   context-tree install
+   context-tree setup
    ```
 2. Download `Firefox-Contexts.alfredworkflow` from the [latest release](https://github.com/pimlock/firefox-context-tree/releases/latest) and open it to import it into Alfred. To build it from a checkout instead, run `scripts/alfred.sh --open`.
 3. Type `bw` in Alfred. The first time, it shows **Pair Alfred with Context Tree**. Press **Return**, and Alfred shows a pairing code.
-4. In **Context Tree Settings → Security → Clients**, compare the code, choose which contexts Alfred may read, and click **Approve pairing**. You can also pair from a terminal with `context-tree pair --client alfred`.
+4. In **Context Tree Settings → Security → Clients**, compare the code, choose which contexts Alfred may read, and click **Approve pairing**. You can also pair from a terminal with `context-tree pair alfred`.
 
 The workflow looks for `context-tree` in `/opt/homebrew/bin`, `/usr/local/bin`, `~/.local/bin`, then your `PATH`. To use another binary, set the workflow variable `CONTEXT_TREE_BIN`.
 

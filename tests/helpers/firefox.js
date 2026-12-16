@@ -403,6 +403,7 @@ function createFirefox({
       connectNative: () => {
         throw new Error("Native messaging is unavailable in tests.");
       },
+      getManifest: () => JSON.parse(source("manifest.json")),
       sendMessage: async () => undefined,
       ...events.runtime,
     },

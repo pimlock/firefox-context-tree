@@ -1,0 +1,28 @@
+{
+  "valid": [
+    {
+      "protocol": 3,
+      "extensionVersion": "1.4.0",
+      "methods": [
+        "client.pair",
+        "context.list"
+      ]
+    }
+  ],
+  "invalid": [
+    {
+      "why": "describe reports protocol 3",
+      "value": {
+        "protocol": 2,
+        "extensionVersion": "1.4.0",
+        "methods": []
+      },
+      "errors": [
+        {
+          "path": "/protocol",
+          "keyword": "const"
+        }
+      ]
+    }
+  ]
+}

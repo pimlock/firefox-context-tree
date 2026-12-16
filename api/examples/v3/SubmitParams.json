@@ -1,0 +1,123 @@
+{
+  "valid": [
+    {
+      "operations": [{"type": "close", "context": "PR reviews", "tabIds": ["t1", "t2"]}],
+      "idempotencyKey": "7b0e2c4d9f1a3b5c7d9e0f1a2b3c4d5e",
+      "wait": "approval",
+      "waitMs": 60000,
+      "reason": "Close merged PRs"
+    },
+    {
+      "operations": [
+        {"type": "move", "source": "Inbox", "destination": "Research", "all": true, "includeDescendants": true},
+        {"type": "note", "context": "Research", "tabId": "t9", "note": ""},
+        {"type": "reparent", "context": "Research", "tabId": "t9", "parentId": null},
+        {"type": "reparent", "context": "Research", "tabId": "t8", "parentId": "t9"}
+      ],
+      "idempotencyKey": "00000000000000000000000000000000",
+      "wait": "none",
+      "onDisconnect": "cancel"
+    }
+  ],
+  "invalid": [
+    {
+      "why": "a batch has at least one operation",
+      "value": {"operations": [], "idempotencyKey": "7b0e2c4d9f1a3b5c7d9e0f1a2b3c4d5e"},
+      "errors": [{"path": "/operations", "keyword": "minItems"}]
+    },
+    {
+      "why": "the idempotency key lets a retry find the first submission",
+      "value": {"operations": [{"type": "close", "context": "A", "all": true}]},
+      "errors": [{"path": "/idempotencyKey", "keyword": "required"}]
+    },
+    {
+      "why": "waiting is capped at five minutes",
+      "value": {
+        "operations": [{"type": "close", "context": "A", "all": true}],
+        "idempotencyKey": "7b0e2c4d9f1a3b5c7d9e0f1a2b3c4d5e",
+        "waitMs": 300001
+      },
+      "errors": [{"path": "/waitMs", "keyword": "maximum"}]
+    },
+    {
+      "why": "waitMs is whole milliseconds",
+      "value": {
+        "operations": [{"type": "close", "context": "A", "all": true}],
+        "idempotencyKey": "7b0e2c4d9f1a3b5c7d9e0f1a2b3c4d5e",
+        "waitMs": 1.5
+      },
+      "errors": [{"path": "/waitMs", "keyword": "type"}]
+    },
+    {
+      "why": "an unknown operation type names no branch",
+      "value": {
+        "operations": [{"type": "open", "context": "A", "url": "https://example.com"}],
+        "idempotencyKey": "7b0e2c4d9f1a3b5c7d9e0f1a2b3c4d5e"
+      },
+      "errors": [{"path": "/operations/0", "keyword": "oneOf"}]
+    },
+    {
+      "why": "close picks either all tabs or listed tabs",
+      "value": {
+        "operations": [{"type": "close", "context": "A", "all": true, "tabIds": ["t1"]}],
+        "idempotencyKey": "7b0e2c4d9f1a3b5c7d9e0f1a2b3c4d5e"
+      },
+      "errors": [{"path": "/operations/0", "keyword": "oneOf"}]
+    },
+    {
+      "why": "close needs a selection",
+      "value": {
+        "operations": [{"type": "close", "context": "A"}],
+        "idempotencyKey": "7b0e2c4d9f1a3b5c7d9e0f1a2b3c4d5e"
+      },
+      "errors": [{"path": "/operations/0", "keyword": "oneOf"}]
+    },
+    {
+      "why": "errors inside the operation the type names are reported directly",
+      "value": {
+        "operations": [
+          {"type": "close", "context": "A", "all": true},
+          {"type": "move", "source": "A", "destination": "", "tabIds": ["t1", "t1"]}
+        ],
+        "idempotencyKey": "7b0e2c4d9f1a3b5c7d9e0f1a2b3c4d5e"
+      },
+      "errors": [
+        {"path": "/operations/1/destination", "keyword": "minLength"},
+        {"path": "/operations/1/tabIds", "keyword": "uniqueItems"}
+      ]
+    },
+    {
+      "why": "all is only ever true",
+      "value": {
+        "operations": [{"type": "close", "context": "A", "all": false}],
+        "idempotencyKey": "7b0e2c4d9f1a3b5c7d9e0f1a2b3c4d5e"
+      },
+      "errors": [{"path": "/operations/0/all", "keyword": "const"}]
+    },
+    {
+      "why": "notes are capped at 10,000 characters",
+      "value": {
+        "operations": [{"type": "note", "context": "A", "tabId": "t1", "note": 7}],
+        "idempotencyKey": "7b0e2c4d9f1a3b5c7d9e0f1a2b3c4d5e"
+      },
+      "errors": [{"path": "/operations/0/note", "keyword": "type"}]
+    },
+    {
+      "why": "operations carry only their own fields",
+      "value": {
+        "operations": [{"type": "reparent", "context": "A", "tabId": "t1", "parentId": null, "all": true}],
+        "idempotencyKey": "7b0e2c4d9f1a3b5c7d9e0f1a2b3c4d5e"
+      },
+      "errors": [{"path": "/operations/0/all", "keyword": "additionalProperties"}]
+    },
+    {
+      "why": "dryRun is not part of protocol 3 yet",
+      "value": {
+        "operations": [{"type": "close", "context": "A", "all": true}],
+        "idempotencyKey": "7b0e2c4d9f1a3b5c7d9e0f1a2b3c4d5e",
+        "dryRun": true
+      },
+      "errors": [{"path": "/dryRun", "keyword": "additionalProperties"}]
+    }
+  ]
+}

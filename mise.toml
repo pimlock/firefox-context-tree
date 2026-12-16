@@ -1,0 +1,22 @@
+# The toolchain for local work, CI and releases. Run `mise install` once; CI installs only what each job needs.
+# Renovate proposes updates (renovate.json), and both wait until a release is 7 days old.
+
+[settings]
+minimum_release_age = "7d"
+
+[tools]
+node = "22.24.0"
+python = "3.13.18"
+uv = "0.13.13"
+rust = { version = "1.100.1", components = "rustfmt,clippy" }
+biome = "2.6.10"
+"npm:web-ext" = "10.8.0"
+actionlint = "1.7.12"
+# Release builds: goreleaser cross-links all four targets with cargo-zigbuild and zig.
+zig = "0.15.1"
+"aqua:rust-cross/cargo-zigbuild" = "0.25.0"
+goreleaser = "2.20.6"
+
+[env]
+# uv uses the Python above instead of downloading its own.
+UV_PYTHON_DOWNLOADS = "never"

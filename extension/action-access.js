@@ -7,6 +7,7 @@ const ACTION_POLICY_KEY = "actionPolicy.v1";
 const ACTION_WINDOW_MS = 5 * 60 * 1000;
 const ACTION_TTL_MS = 10 * 60 * 1000;
 const ACTION_ID = /^[0-9a-f]{32}$/;
+const ACTION_TYPES = ["move", "close", "note", "reparent"];
 const revokedActionWindows = new Set();
 const revokedActionPolicies = new Set();
 
@@ -17,6 +18,19 @@ function activeActionPolicy(policy) {
     ACTION_ID.test(policy.id) &&
     !revokedActionPolicies.has(policy.id)
   );
+}
+
+// The operation types the policy approves without asking. A policy saved before types existed covers them all.
+function policyOperations(policy) {
+  if (!activeActionPolicy(policy)) return [];
+  return Array.isArray(policy.operations)
+    ? ACTION_TYPES.filter(type => policy.operations.includes(type))
+    : [...ACTION_TYPES];
+}
+
+function policyCovers(policy, types) {
+  const allowed = policyOperations(policy);
+  return types.length > 0 && types.every(type => allowed.includes(type));
 }
 
 function requestActionPolicyRevocation(id) {
@@ -72,7 +86,8 @@ function sameActionTree(left, right) {
   return JSON.stringify(actionTree(left)) === JSON.stringify(actionTree(right));
 }
 
-function actionSelection(operation, tree) {
+// The tabs a move or close takes. Only selectable tabs can be named or taken by `all` or with their descendants.
+function actionSelection(operation, tree, selectable) {
   invariant(
     operation.all === true ||
       (Array.isArray(operation.tabIds) &&
@@ -81,19 +96,26 @@ function actionSelection(operation, tree) {
     "actionSelection",
   );
   invariant(!(operation.all === true && Object.hasOwn(operation, "tabIds")), "actionAllOrIds");
-  const ids = operation.all === true ? tree.map(tab => tab.id) : operation.tabIds;
+  const ids = operation.all === true ? tree.filter(selectable).map(tab => tab.id) : operation.tabIds;
+  invariant(ids.length && new Set(ids).size === ids.length, "actionTabRepeated");
   invariant(
-    ids.length && new Set(ids).size === ids.length && ids.every(id => tree.some(tab => tab.id === id)),
-    "actionTabRepeated",
+    ids.every(id => tree.some(tab => tab.id === id && selectable(tab))),
+    "actionTabMissing",
   );
-  return partitionTree(tree, ids, operation.includeDescendants === true);
+  const chosen = new Set(ids);
+  if (operation.includeDescendants === true) {
+    for (const id of descendantIds(tree, chosen)) {
+      if (selectable(tree.find(tab => tab.id === id))) chosen.add(id);
+    }
+  }
+  return partitionTree(tree, [...chosen], false);
 }
 
-function simulateAction(operation, state) {
+function simulateAction(operation, state, selectable) {
   const source = state[operation.contextId];
   const tree = source.tabs;
   if (operation.type === "move" || operation.type === "close") {
-    const {transferred, remaining} = actionSelection(operation, tree);
+    const {transferred, remaining} = actionSelection(operation, tree, selectable);
     const sourceActive = remaining.find(tab => tab.active)?.id ?? remaining[0]?.id;
     for (const tab of remaining) tab.active = tab.id === sourceActive;
     source.tabs = remaining;
@@ -115,14 +137,52 @@ function simulateAction(operation, state) {
     return transferred;
   }
   const tab = tree.find(tab => tab.id === operation.tabId);
-  invariant(tab, "actionTabMissing");
+  invariant(tab && selectable(tab), "actionTabMissing");
   if (operation.type === "note") tab.note = operation.note;
   else {
     const byId = new Map(tree.map(tab => [tab.id, tab]));
+    invariant(
+      operation.parentId === null || !byId.has(operation.parentId) || selectable(byId.get(operation.parentId)),
+      "parentNotFound",
+    );
     validateParent(byId, tab.id, operation.parentId);
     tab.parentId = operation.parentId;
   }
   return [tab];
+}
+
+// Plans normalized operations ({type, contextId, destinationId, ...}) against the contexts as they are now: the
+// snapshots of every context they name, and for each step its exact tabs and the trees before and after it.
+// `selectable` limits the tabs a step may name or take, such as to those a local client can read.
+async function actionSteps(normalized, state = {}, selectable = () => true) {
+  for (const operation of normalized) {
+    for (const id of [operation.contextId, operation.destinationId]) {
+      if (id && !state[id]) state[id] = await actionContext(id);
+    }
+  }
+  const snapshots = Object.values(state).map(actionSnapshot);
+  const model = structuredClone(state);
+  const steps = normalized.map(operation => {
+    const ids = [operation.contextId, ...(operation.destinationId ? [operation.destinationId] : [])];
+    const before = ids.map(id => ({id, tabs: structuredClone(model[id].tabs)}));
+    const selected = simulateAction(operation, model, selectable);
+    const {all, ...exact} = operation;
+    return {
+      operation: {
+        ...exact,
+        ...(["move", "close"].includes(operation.type)
+          ? {
+              tabIds: selected.map(tab => tab.id),
+              includeDescendants: false,
+            }
+          : {}),
+      },
+      tabs: selected.map(({id, title, url}) => ({id, title, url})),
+      before,
+      after: ids.map(id => ({id, tabs: structuredClone(model[id].tabs)})),
+    };
+  });
+  return {snapshots, steps, state};
 }
 
 async function prepareAction(operations, digest, windowToken) {
@@ -167,28 +227,7 @@ async function prepareAction(operations, digest, windowToken) {
     if (input.type === "move") operation.destinationId = await resolve(destination);
     normalized.push(operation);
   }
-  const snapshots = Object.values(state).map(actionSnapshot);
-  const model = structuredClone(state);
-  const steps = normalized.map(operation => {
-    const ids = [operation.contextId, ...(operation.destinationId ? [operation.destinationId] : [])];
-    const before = ids.map(id => ({id, tabs: structuredClone(model[id].tabs)}));
-    const selected = simulateAction(operation, model);
-    const {all, ...exact} = operation;
-    return {
-      operation: {
-        ...exact,
-        ...(["move", "close"].includes(operation.type)
-          ? {
-              tabIds: selected.map(tab => tab.id),
-              includeDescendants: false,
-            }
-          : {}),
-      },
-      tabs: selected.map(({id, title, url}) => ({id, title, url})),
-      before,
-      after: ids.map(id => ({id, tabs: structuredClone(model[id].tabs)})),
-    };
-  });
+  const {snapshots, steps} = await actionSteps(normalized, state);
   const record = {
     id: crypto.randomUUID().replaceAll("-", ""),
     digest,
@@ -200,7 +239,8 @@ async function prepareAction(operations, digest, windowToken) {
     completed: 0,
   };
   const policy = await actionPolicy();
-  if (activeActionPolicy(policy)) {
+  const types = normalized.map(operation => operation.type);
+  if (policyCovers(policy, types)) {
     Object.assign(record, {
       state: "approved",
       approvedAt: new Date().toISOString(),
@@ -213,7 +253,7 @@ async function prepareAction(operations, digest, windowToken) {
     invariant(typeof windowToken === "string" && REVIEW_DIGEST.test(windowToken), "invalidWindowCredential");
   const grant = await actionWindow();
   if (
-    !activeActionPolicy(policy) &&
+    record.state === "pending" &&
     activeActionWindow(grant) &&
     (grant.scope === "all-clients" ||
       (windowToken !== undefined && (await tokenDigest(windowToken)) === grant.digest)) &&
@@ -247,7 +287,7 @@ async function actionWindow() {
 }
 
 async function checkActionAuthorization(record) {
-  if (record.approvalMode === "unrestricted") {
+  if (record.approvalMode === "unrestricted" || record.approvalMode === "policy") {
     const policy = await actionPolicy();
     invariant(activeActionPolicy(policy) && policy.id === record.approvalPolicyId, "policyRestored");
     return;
@@ -289,6 +329,25 @@ async function checkActionSnapshots(record) {
   }
 }
 
+// A request whose tabs changed can never run, so it ends and a new one can take its place.
+async function endIfStale(record) {
+  try {
+    await checkActionSnapshots(record);
+  } catch (error) {
+    if (error.code === "tabsChangedIn") {
+      await storeAction({
+        ...record,
+        state: "rejected",
+        finishedAt: new Date().toISOString(),
+        error: error.message,
+        errorCode: error.code,
+        errorParams: error.params,
+      });
+    }
+    throw error;
+  }
+}
+
 async function actionSettings(message) {
   if (message.actionSettings === "window-status") {
     const grant = await actionWindow();
@@ -297,7 +356,7 @@ async function actionSettings(message) {
       : null;
   }
   if (message.actionSettings === "approve-window") {
-    invariant(!activeActionPolicy(await actionPolicy()), "policyActive");
+    invariant(policyOperations(await actionPolicy()).length < ACTION_TYPES.length, "policyActive");
     invariant(!activeActionWindow(await actionWindow()), "windowActive");
     const record = await actionRecord();
     const allClients = message.scope === "all-clients";
@@ -332,20 +391,41 @@ async function actionSettings(message) {
   }
   if (message.actionSettings === "policy") {
     const policy = await actionPolicy();
-    return {enabled: !!activeActionPolicy(policy), id: policy?.id ?? null, enabledAt: policy?.enabledAt ?? null};
+    return {
+      enabled: !!activeActionPolicy(policy),
+      id: policy?.id ?? null,
+      enabledAt: policy?.enabledAt ?? null,
+      operations: policyOperations(policy),
+    };
   }
   if (message.actionSettings === "set-policy") {
-    invariant(typeof message.enabled === "boolean", "invalidPolicy");
+    const operations = message.operations ?? (message.enabled === true ? ACTION_TYPES : []);
+    invariant(
+      (typeof message.enabled === "boolean" || message.operations !== undefined) &&
+        Array.isArray(operations) &&
+        operations.every(type => ACTION_TYPES.includes(type)),
+      "invalidPolicy",
+    );
     const previous = await actionPolicy();
     invariant((message.policyId ?? null) === (previous?.id ?? null), "policyChanged");
+    const enabled = operations.length > 0;
+    // Adding types keeps the policy, so batches it already approved keep running. Dropping one starts a new policy,
+    // which stops them before their next operation.
+    const before = policyOperations(previous);
+    const kept = enabled && before.length > 0 && before.every(type => operations.includes(type));
     const policy = {
-      id: crypto.randomUUID().replaceAll("-", ""),
-      enabled: message.enabled,
-      ...(message.enabled && {enabledAt: new Date().toISOString()}),
+      id: kept ? previous.id : crypto.randomUUID().replaceAll("-", ""),
+      enabled,
+      operations: ACTION_TYPES.filter(type => operations.includes(type)),
+      ...(enabled && {enabledAt: kept ? previous.enabledAt : new Date().toISOString()}),
     };
     const record = await actionRecord();
     const changes = {[ACTION_POLICY_KEY]: policy};
-    if (message.enabled && ["pending", "approved"].includes(record?.state) && record.expiresAt > Date.now()) {
+    if (
+      policyCovers(policy, record?.steps?.map(step => step.operation.type) ?? []) &&
+      ["pending", "approved"].includes(record.state) &&
+      record.expiresAt > Date.now()
+    ) {
       changes[ACTION_ACCESS_KEY] = {
         ...record,
         state: "approved",
@@ -374,7 +454,11 @@ async function actionSettings(message) {
           ["approved", "running", "succeeded", "failed", "interrupted"].includes(entry.state),
       )
       .reverse()
-      .map(entry => ({...actionReceipt(entry), ...actionErrorCode(entry)}));
+      .map(entry => ({...actionReceipt(entry), ...actionErrorCode(entry)}))
+      .concat(await apiHistory())
+      .map((entry, order) => ({entry, order, time: Date.parse(entry.startedAt ?? entry.approvedAt ?? entry.createdAt)}))
+      .sort((a, b) => (b.time || 0) - (a.time || 0) || a.order - b.order)
+      .map(({entry}) => entry);
   }
   const record = await actionRecord();
   if (message.actionSettings === "status") {
@@ -405,7 +489,7 @@ async function actionSettings(message) {
   }
   invariant(message.actionSettings === "approve" && record.state === "pending", "cannotApprove");
   invariant(record.expiresAt > Date.now(), "requestExpired");
-  await checkActionSnapshots(record);
+  await endIfStale(record);
   await storeAction({
     ...record,
     state: "approved",
@@ -528,6 +612,31 @@ async function applyActionStep(step) {
   }
 }
 
+// Runs approved steps in order, stopping at the first failure or when `check` throws before a step. Each completed step is stored before the next starts,
+// so a receipt never claims more than was done.
+async function runActionSteps(record, steps, store, check = async () => {}) {
+  record.state = "running";
+  record.startedAt = new Date().toISOString();
+  await store(record);
+  try {
+    for (const step of steps) {
+      await checkActionAuthorization(record);
+      await check(record);
+      await applyActionStep(step);
+      record.completed++;
+      await store(record);
+      await recordAnalytics(TOOL_ANALYTICS_ACTIONS.get(step.operation.type));
+    }
+    record.state = "succeeded";
+  } catch (error) {
+    record.state = "failed";
+    record.error = `${error.message} ${ERROR_MESSAGES.stepMayBePartial}`;
+    if (error.code) Object.assign(record, {errorCode: error.code, errorParams: error.params});
+  }
+  record.finishedAt = new Date().toISOString();
+  await store(record);
+}
+
 function actionReceipt(record) {
   const expired = ["pending", "approved"].includes(record.state) && record.expiresAt <= Date.now();
   const names = new Map((record.snapshots ?? []).map(context => [context.id, context.name]));
@@ -602,26 +711,8 @@ async function actionRequest(request) {
   invariant(record.state === "approved", "approveBeforeExecute");
   invariant(record.expiresAt > Date.now(), "approvalExpired");
   await checkActionAuthorization(record);
-  await checkActionSnapshots(record);
+  await endIfStale(record);
   invariant(record.expiresAt > Date.now(), "approvalExpired");
-  record.state = "running";
-  record.startedAt = new Date().toISOString();
-  await storeAction(record);
-  try {
-    for (const step of record.steps) {
-      await checkActionAuthorization(record);
-      await applyActionStep(step);
-      record.completed++;
-      await storeAction(record);
-      await recordAnalytics(TOOL_ANALYTICS_ACTIONS.get(step.operation.type));
-    }
-    record.state = "succeeded";
-  } catch (error) {
-    record.state = "failed";
-    record.error = `${error.message} ${ERROR_MESSAGES.stepMayBePartial}`;
-    if (error.code) Object.assign(record, {errorCode: error.code, errorParams: error.params});
-  }
-  record.finishedAt = new Date().toISOString();
-  await storeAction(record);
+  await runActionSteps(record, record.steps, storeAction);
   return actionResponse(record);
 }

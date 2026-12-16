@@ -1,10 +1,30 @@
-// A batch over the real bridge is approved from a window it affects. The approval screen opens in its own
-// window, so it does not change the batch's contexts. Works with --locale pl too.
-import {writeFileSync} from "node:fs";
-import {join} from "node:path";
+// A batch over the real context-tree binary (protocol 3) is approved from a window it affects. The approval screen
+// opens in its own window, so it does not change the batch's contexts. Works with --locale pl too.
 
 export default async function approveFromAffectedWindow(ctx) {
   const {assert, log} = ctx;
+  const cli = async (args, input) => {
+    const {status, stdout, stderr} =
+      input === undefined ? await ctx.bridge(...args) : await ctx.bridgeWithInput(input, ...args);
+    return {status, stdout, stderr, json: stdout.trim().startsWith("{") ? JSON.parse(stdout) : null};
+  };
+  // Paired before any context exists, so Settings is never one of the batch's tabs.
+  const settings = await ctx.openExtensionPage("options.html", {width: 1200, height: 900});
+  await settings.waitForFunction(async () => (await browser.runtime.sendMessage({bridge: "connect"})).ok);
+  const pairing = await cli(["pair", "--write", "--no-wait", "--name", "Sandbox agent"]);
+  const code = pairing.stdout.match(/[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}/)[0];
+  await settings.waitForFunction(
+    expected =>
+      [...document.querySelectorAll("#client-pairings .client-card")].some(card => card.textContent.includes(expected)),
+    {},
+    code,
+  );
+  await settings.click("#client-pairings .client-card .client-scopes > label:first-child input");
+  await settings.click("#client-pairings .client-card .actions button.primary");
+  await settings.waitForFunction(() => !document.querySelector("#client-pairings .client-card"));
+  const pairedFrom = await settings.evaluate(async () => (await browser.tabs.getCurrent()).windowId);
+  await settings.close();
+
   for (const title of ["Alpha", "Beta", "Gamma"]) await ctx.openTab(ctx.pageUrl(title));
   // The toolbar popup is not a tab. Here the palette is one, so it must be in the context before the batch is
   // prepared and must stay open after a command.
@@ -13,6 +33,11 @@ export default async function approveFromAffectedWindow(ctx) {
   await palette.evaluate(() => {
     window.close = () => {};
   });
+  // Firefox remembers the closed Settings tab. The check below is that the approval screen is never remembered.
+  await palette.evaluate(async windowId => {
+    for (const {tab} of await browser.sessions.getRecentlyClosed({}))
+      if (tab) await browser.sessions.forgetClosedTab(windowId, tab.sessionId);
+  }, pairedFrom);
   const message = key => palette.evaluate(name => browser.i18n.getMessage(name), key);
   const sourceWindow = await palette.evaluate(async () => (await browser.windows.getCurrent()).id);
   await ctx.call(palette, "context.bind", {windowId: sourceWindow, name: "Sandboxes"});
@@ -26,7 +51,6 @@ export default async function approveFromAffectedWindow(ctx) {
     destinationWindow,
   );
   await ctx.call(palette, "context.bind", {windowId: destinationWindow, name: "Research"});
-  await palette.waitForFunction(async () => (await browser.runtime.sendMessage({bridge: "connect"})).ok);
 
   const titles = async windowId => (await ctx.call(palette, "tree.get", {windowId})).map(tab => tab.title);
   const windows = () =>
@@ -42,17 +66,13 @@ export default async function approveFromAffectedWindow(ctx) {
   const popups = async () => (await windows()).filter(win => win.type === "popup");
   const propose = async title => {
     const tab = (await ctx.call(palette, "tree.get", {windowId: sourceWindow})).find(item => item.title === title);
-    const plan = join(ctx.bridgeDir, "plan.json");
-    writeFileSync(
-      plan,
-      JSON.stringify([{type: "move", source: "Sandboxes", destination: "Research", tabIds: [tab.id]}]),
-    );
-    const {status, stdout, stderr} = await ctx.bridge("propose", plan);
-    assert.equal(status, 0, stderr);
-    assert.equal(JSON.parse(stdout).result.state, "pending");
-    return JSON.parse(stdout).result.id;
+    const plan = JSON.stringify([{type: "move", source: "Sandboxes", destination: "Research", tabIds: [tab.id]}]);
+    const pending = await cli(["apply", "-", "--json"], plan);
+    assert.equal(pending.status, 4, pending.stderr);
+    assert.equal(pending.json.executed, false);
+    return pending.json.actionId;
   };
-  const execute = async id => JSON.parse((await ctx.bridge("execute", id)).stdout);
+  const finished = async id => (await cli(["wait", id, "--json"])).json;
   const runApproveAction = async () => {
     await ctx.refocus(palette);
     const label = await message("commandApproveAction");
@@ -79,9 +99,13 @@ export default async function approveFromAffectedWindow(ctx) {
     }
     throw new Error("The approval screen did not open");
   };
+  const card = "#action-queue .action-card";
   const approve = async page => {
-    await page.waitForFunction(() => !document.querySelector("#action-approve").hidden);
-    await page.focus("#action-approve");
+    await page.waitForSelector(card);
+    await page.evaluate(() => {
+      document.querySelector("#action-status").textContent = "";
+    });
+    await page.focus(`${card} .actions button.primary`);
     await page.keyboard.press("Enter");
     await page.waitForFunction(() => document.querySelector("#action-status").textContent);
     return ctx.text(page, "#action-status");
@@ -95,11 +119,12 @@ export default async function approveFromAffectedWindow(ctx) {
   const first = await propose("Alpha");
   await runApproveAction();
   let approvals = await approvalScreen();
-  await approvals.waitForFunction(() => !document.querySelector("#action-approve").hidden);
+  await approvals.waitForSelector(card);
+  await approvals.$eval(card, element => element.scrollIntoView({block: "center"}));
   await ctx.shot(approvals, "approval-screen");
   const result = await approve(approvals);
   log("approval", result);
-  assert.equal(result, await message("actionApproved"));
+  assert.equal(result, await message("actionRan"));
   await ctx.shot(approvals, "approved");
   const [popup, ...others] = await popups();
   log("approval screen", popup);
@@ -109,8 +134,12 @@ export default async function approveFromAffectedWindow(ctx) {
   const usable = await approvals.$$eval("a, input, button, summary", elements =>
     elements.filter(element => element.checkVisibility()).map(element => element.id || element.tagName),
   );
-  assert.deepEqual(usable, ["action-approve-window", "action-disable-approvals", "SUMMARY"], "no links or drafts");
-  assert.equal((await execute(first)).result.state, "succeeded");
+  assert.deepEqual(
+    usable,
+    ["action-approve-window", "policy-move", "policy-close", "policy-note", "policy-reparent", "SUMMARY"],
+    "no links or drafts",
+  );
+  assert.equal((await finished(first)).state, "succeeded");
   assert.deepEqual(await titles(destinationWindow), ["Paper", "Alpha"]);
   assert.deepEqual(
     (await ctx.call(palette, "window.list")).map(win => win.id).sort(),
@@ -178,11 +207,36 @@ export default async function approveFromAffectedWindow(ctx) {
     if (attempt < 7) await close(open[0].id);
   }
   approvals = await approvalScreen();
-  assert.equal(await approve(approvals), await message("actionApproved"));
-  assert.equal((await execute(second)).result.state, "succeeded");
+  assert.equal(await approve(approvals), await message("actionRan"));
+  assert.equal((await finished(second)).state, "succeeded");
 
-  // A real change is still refused.
+  // A real change to a tab the batch moves is still refused, and ends the batch unrun.
   const third = await propose("Gamma");
+  await runApproveAction();
+  const gamma = await palette.evaluate(
+    async windowId => (await browser.tabs.query({windowId})).find(tab => tab.title === "Gamma").id,
+    sourceWindow,
+  );
+  await palette.evaluate((tabId, url) => browser.tabs.update(tabId, {url}), gamma, ctx.pageUrl("Gamma v2"));
+  await palette.waitForFunction(async tabId => (await browser.tabs.get(tabId)).title === "Gamma v2", {}, gamma);
+  await ctx.settle();
+  const refused = await approve(approvals);
+  log("approval after a real change", refused);
+  assert.equal(refused, await palette.evaluate(() => browser.i18n.getMessage("error_tabsChangedIn", ["Sandboxes"])));
+  await approvals.$eval("#action-status", element => element.scrollIntoView({block: "center"}));
+  await ctx.shot(approvals, "real-change-refused");
+  await approvals.waitForFunction(() => !document.querySelector("#action-queue .action-card"));
+  const stale = await cli(["wait", third, "--json"]);
+  log("refused batch", stale.json);
+  assert.equal(stale.status, 1);
+  assert.deepEqual(
+    [stale.json.state, stale.json.executed, stale.json.error.code],
+    ["rejected", false, "stale_snapshot"],
+  );
+  assert.deepEqual(await titles(destinationWindow), ["Paper", "Alpha", "Beta"]);
+
+  // Protocol 3 checks only the tabs a batch touches: a new tab in the destination does not block it.
+  const fourth = await propose("Gamma v2");
   await runApproveAction();
   await palette.evaluate(
     (windowId, url) => browser.tabs.create({windowId, url, active: false}),
@@ -190,14 +244,9 @@ export default async function approveFromAffectedWindow(ctx) {
     ctx.pageUrl("New tab in Research"),
   );
   await ctx.settle();
-  const refused = await approve(approvals);
-  log("approval after a real change", refused);
-  assert.equal(refused, await palette.evaluate(() => browser.i18n.getMessage("error_tabsChangedIn", ["Research"])));
-  await approvals.$eval("#action-status", element => element.scrollIntoView({block: "center"}));
-  await ctx.shot(approvals, "real-change-refused");
-  await approvals.click("#action-reject");
-  await approvals.waitForFunction(() => document.querySelector("#action-reject").hidden);
-  assert.equal((await ctx.bridge("execute", third)).status, 1);
+  assert.equal(await approve(approvals), await message("actionRan"));
+  assert.equal((await finished(fourth)).state, "succeeded");
+  assert.deepEqual(await titles(destinationWindow), ["Paper", "Alpha", "Beta", "New tab in Research", "Gamma v2"]);
 
   assert.deepEqual(ctx.consoleErrors, []);
 }

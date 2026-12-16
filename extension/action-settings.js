@@ -7,6 +7,8 @@ let actionWindowId;
 let actionPolicyId;
 let actionSettingsRevision = 0;
 let canApproveWindow = false;
+const POLICY_TYPES = ["move", "close", "note", "reparent"];
+const policyBoxes = POLICY_TYPES.map(type => document.getElementById(`policy-${type}`));
 
 async function callActionSettings(action, params = {}) {
   const reply = await browser.runtime.sendMessage({actionSettings: action, ...params});
@@ -20,70 +22,13 @@ function actionText(tag, text) {
   return element;
 }
 
-async function renderActionSettings() {
-  const revision = ++actionSettingsRevision;
-  const [record, policy, grant] = await Promise.all([
-    callActionSettings("status"),
-    callActionSettings("policy"),
-    callActionSettings("window-status"),
-  ]);
-  if (revision !== actionSettingsRevision) return;
-  const approvalsDisabled = policy?.enabled === true;
-  actionPolicyId = policy?.id ?? null;
-  document.getElementById("action-disable-approvals").checked = approvalsDisabled;
-  const details = document.getElementById("action-details");
-  const approve = document.getElementById("action-approve");
-  const approveWindow = document.getElementById("action-approve-window");
-  const reject = document.getElementById("action-reject");
-  const state = document.getElementById("action-state");
-  clearTimeout(actionExpiry);
-  const activeWindow = !approvalsDisabled && grant?.expiresAt > Date.now();
-  const badge = document.getElementById("action-badge");
-  badge.textContent = approvalsDisabled
-    ? t("actionBadgeAlways")
-    : activeWindow
-      ? t("actionBadgeTemporary")
-      : t("actionBadgeRequired");
-  badge.className = `badge ${approvalsDisabled || activeWindow ? "badge-warning" : "badge-neutral"}`;
-  document.getElementById("action-mode").textContent = approvalsDisabled
-    ? t("actionModeAlways")
-    : activeWindow
-      ? t("actionModeTemporary")
-      : t("actionModeRequired");
-  document.getElementById("action-window").hidden = !activeWindow;
-  actionWindowId = activeWindow ? grant.id : undefined;
-  if (activeWindow) {
-    const until = formatDate(grant.expiresAt, {timeStyle: "medium"});
-    document.getElementById("action-window-state").textContent =
-      grant.scope === "all-clients" ? t("actionWindowStateAll", until) : t("actionWindowStateClient", until);
-  }
-  details.replaceChildren();
-  const pending = !approvalsDisabled && record?.state === "pending" && record.expiresAt > Date.now();
-  canApproveWindow = !approvalsDisabled && !activeWindow;
-  details.hidden = !pending;
-  approve.hidden = true;
-  approveWindow.hidden = false;
-  approveWindow.disabled = actionUpdating || !canApproveWindow;
-  reject.hidden = true;
-  document.getElementById("action-window-help").textContent = approvalsDisabled
-    ? t("actionWindowHelpPolicy")
-    : activeWindow
-      ? t("actionWindowHelpActive")
-      : t("actionWindowHelpIdle");
-  actionRequestId = undefined;
-  if (!pending) {
-    state.textContent = approvalsDisabled ? t("actionPromptsDisabled") : t("actionNonePending");
-    if (activeWindow) actionExpiry = setTimeout(refreshActionSettings, Math.max(0, grant.expiresAt - Date.now()));
-    return;
-  }
-  actionRequestId = record.id;
-  state.textContent = tp("actionRequestSteps", record.steps.length, record.id);
-  details.append(actionText("p", t("actionCompareCode", record.code)));
+// The steps of a pending batch, as the approval card lists them: what each does and the exact tabs.
+function actionStepGroups(record) {
   const contexts = new Map(record.snapshots.map(c => [c.id, c.name]));
   const names = new Map(
     record.steps.flatMap(step => step.before.flatMap(c => c.tabs.map(t => [t.id, t.title ?? t.url]))),
   );
-  for (const [index, step] of record.steps.entries()) {
+  return record.steps.map((step, index) => {
     const op = step.operation;
     const context = contexts.get(op.contextId);
     const summaries = {
@@ -110,9 +55,88 @@ async function renderActionSettings() {
       group.append(actionText("p", t("actionCurrentNote")), actionText("pre", original || t("actionEmptyNote")));
       group.append(actionText("p", t("actionReplacementNote")), actionText("pre", op.note || t("actionClearNote")));
     }
-    details.append(group);
+    return group;
+  });
+}
+
+// The operation types approved without asking. A policy saved before types existed covers them all.
+function policyTypes(policy) {
+  if (policy?.enabled !== true) return [];
+  return policy.operations ?? POLICY_TYPES;
+}
+
+async function renderActionSettings() {
+  const revision = ++actionSettingsRevision;
+  const [record, policy, grant] = await Promise.all([
+    callActionSettings("status"),
+    callActionSettings("policy"),
+    callActionSettings("window-status"),
+  ]);
+  if (revision !== actionSettingsRevision) return;
+  const automatic = policyTypes(policy);
+  const approvalsDisabled = automatic.length === POLICY_TYPES.length;
+  actionPolicyId = policy?.id ?? null;
+  policyBoxes.forEach((box, index) => {
+    box.checked = automatic.includes(POLICY_TYPES[index]);
+  });
+  const details = document.getElementById("action-details");
+  const approve = document.getElementById("action-approve");
+  const approveWindow = document.getElementById("action-approve-window");
+  const reject = document.getElementById("action-reject");
+  const state = document.getElementById("action-state");
+  clearTimeout(actionExpiry);
+  const activeWindow = !approvalsDisabled && grant?.expiresAt > Date.now();
+  const badge = document.getElementById("action-badge");
+  badge.textContent = approvalsDisabled
+    ? t("actionBadgeAlways")
+    : activeWindow
+      ? t("actionBadgeTemporary")
+      : automatic.length
+        ? t("actionBadgeSome")
+        : t("actionBadgeRequired");
+  badge.className = `badge ${automatic.length || activeWindow ? "badge-warning" : "badge-neutral"}`;
+  document.getElementById("action-mode").textContent = approvalsDisabled
+    ? t("actionModeAlways")
+    : activeWindow
+      ? t("actionModeTemporary")
+      : automatic.length
+        ? t("actionModeSome")
+        : t("actionModeRequired");
+  document.getElementById("action-window").hidden = !activeWindow;
+  actionWindowId = activeWindow ? grant.id : undefined;
+  if (activeWindow) {
+    const until = formatDate(grant.expiresAt, {timeStyle: "medium"});
+    document.getElementById("action-window-state").textContent =
+      grant.scope === "all-clients" ? t("actionWindowStateAll", until) : t("actionWindowStateClient", until);
   }
-  details.append(actionText("p", t("actionExpiry", formatDate(record.expiresAt, {timeStyle: "medium"}))));
+  details.replaceChildren();
+  const pending = !approvalsDisabled && record?.state === "pending" && record.expiresAt > Date.now();
+  canApproveWindow = !approvalsDisabled && !activeWindow;
+  details.hidden = !pending;
+  approve.hidden = true;
+  approveWindow.hidden = false;
+  approveWindow.disabled = actionUpdating || !canApproveWindow;
+  reject.hidden = true;
+  document.getElementById("action-window-help").textContent = approvalsDisabled
+    ? t("actionWindowHelpPolicy")
+    : activeWindow
+      ? t("actionWindowHelpActive")
+      : t("actionWindowHelpIdle");
+  actionRequestId = undefined;
+  state.className = pending ? "status-panel" : "status-panel idle";
+  if (!pending) {
+    state.textContent = approvalsDisabled ? t("actionPromptsDisabled") : t("actionNonePending");
+    if (activeWindow) actionExpiry = setTimeout(refreshActionSettings, Math.max(0, grant.expiresAt - Date.now()));
+    return;
+  }
+  actionRequestId = record.id;
+  state.textContent = tp("actionRequestSteps", record.steps.length, record.id);
+  details.append(actionText("p", t("actionCompareCode", record.code)));
+  details.append(...actionStepGroups(record));
+  details.append(
+    actionText("p", t("actionExpiry", formatDate(record.expiresAt, {timeStyle: "medium"}))),
+    actionText("p", t("actionExpiryNote")),
+  );
   approve.hidden = false;
   reject.hidden = false;
   actionExpiry = setTimeout(
@@ -130,13 +154,9 @@ function refreshActionSettings() {
 async function changeActionSettings(action) {
   if (actionUpdating) return;
   actionUpdating = true;
-  const buttons = [
-    "action-approve",
-    "action-approve-window",
-    "action-reject",
-    "action-window-revoke",
-    "action-disable-approvals",
-  ].map(id => document.getElementById(id));
+  const buttons = ["action-approve", "action-approve-window", "action-reject", "action-window-revoke"]
+    .map(id => document.getElementById(id))
+    .concat(policyBoxes);
   buttons.forEach(button => {
     button.disabled = true;
   });
@@ -145,7 +165,7 @@ async function changeActionSettings(action) {
   try {
     const params =
       action === "set-policy"
-        ? {enabled: document.getElementById("action-disable-approvals").checked, policyId: actionPolicyId}
+        ? {operations: POLICY_TYPES.filter((_type, index) => policyBoxes[index].checked), policyId: actionPolicyId}
         : action === "revoke-window"
           ? {windowId: actionWindowId}
           : action === "approve-window"
@@ -158,10 +178,7 @@ async function changeActionSettings(action) {
       "approve-window": () => t("actionWindowEnabled"),
       "revoke-window": () => t("actionWindowStopped"),
       reject: () => t("actionRejected"),
-      "set-policy": () =>
-        document.getElementById("action-disable-approvals").checked
-          ? t("actionPolicyEnabled")
-          : t("actionPolicyDisabled"),
+      "set-policy": () => (policyBoxes.some(box => box.checked) ? t("actionPolicyEnabled") : t("actionPolicyDisabled")),
     };
     status.textContent = messages[action]();
   } catch (error) {
@@ -179,7 +196,7 @@ document.getElementById("action-approve").onclick = () => changeActionSettings("
 document.getElementById("action-approve-window").onclick = () => changeActionSettings("approve-window");
 document.getElementById("action-window-revoke").onclick = () => changeActionSettings("revoke-window");
 document.getElementById("action-reject").onclick = () => changeActionSettings("reject");
-document.getElementById("action-disable-approvals").onchange = () => changeActionSettings("set-policy");
+for (const box of policyBoxes) box.onchange = () => changeActionSettings("set-policy");
 browser.storage.onChanged.addListener(changes => {
   if ((changes["actionAccess.v1"] || changes["actionWindow.v1"] || changes["actionPolicy.v1"]) && !actionUpdating) {
     document.getElementById("action-status").textContent = "";

@@ -3,15 +3,20 @@
 ## Prerequisites
 
 - **Firefox** (for manual testing)
-- **Node.js 22+** (for JavaScript tests, `web-ext`, and the docs site)
-- **[uv](https://docs.astral.sh/uv/)** (for Python tests, linting, type checking, and running bridge scripts)
+- **[mise](https://mise.jdx.dev/)**, which installs the rest at the versions in [`mise.toml`](mise.toml): Node.js, Python with uv, Rust with `rustfmt` and `clippy`, biome, web-ext and actionlint, plus zig, cargo-zigbuild and GoReleaser for release builds. CI and the release workflow use the same file.
+
+```sh
+mise install
+```
+
+Then run commands through mise (`mise exec -- scripts/test.sh`), or [activate it in your shell](https://mise.jdx.dev/getting-started.html#activate-mise) so the pinned tools are on `PATH` inside the checkout. mise and Renovate only take a release once it is 7 days old. Renovate opens the update PRs, for `mise.toml` as well as GitHub Actions, npm, Cargo and uv (see [`renovate.json`](renovate.json)).
 
 ## Test in a temporary Firefox profile
 
 Run from the repository root:
 
 ```sh
-npx --yes web-ext@10.8.0 run --source-dir extension
+mise exec -- web-ext run --source-dir extension
 ```
 
 `web-ext` launches a separate Firefox window with the local extension loaded into a fresh profile, leaving your regular Firefox profile untouched. Saving a file under `extension/` reloads the add-on automatically; press **R** in the terminal to reload manually, or **Ctrl+C** to stop.
@@ -52,11 +57,39 @@ Or run individual checks by name, e.g. `scripts/test.sh js python`:
 
 | Check | Command | Requirements |
 | --- | --- | --- |
-| `js` | `node --test tests/*.js` | Node.js 22+ |
-| `jslint` | `npx @biomejs/biome check --error-on-warnings` (pinned version) | Node.js (network on first run) |
-| `python` | `PYTHONPATH=bridge uv run python -m unittest discover -s tests` | `uv` |
-| `pylint` | `uv run ruff check`, `uv run ruff format --check`, `uv run mypy` | `uv` |
-| `lint` | `npx web-ext lint --self-hosted --source-dir extension` (pinned version) | Node.js (network on first run) |
+| `js` | `node --test tests/*.js` | Node.js |
+| `jslint` | `biome check --error-on-warnings` | biome |
+| `python` | `PYTHONPATH=bridge:tests uv run --locked python -m unittest discover -s tests` | Python, uv |
+| `pylint` | `uv run ruff check`, `uv run ruff format --check`, `uv run mypy` | Python, uv |
+| `lint` | `web-ext lint --self-hosted --source-dir extension` | web-ext |
+| `rust` (opt-in) | `cargo fmt --check`, `cargo clippy`, `cargo test` and `cargo build --release` in `native-rs/`, then the Python contract, MCP, Alfred and install-script tests against the release binary | Rust, Python, uv |
+
+All of them come from `mise.toml`.
+
+`rust` is not part of the default run. The Python tests of the binary skip when `native-rs/target/release/context-tree` is missing, so run `scripts/test.sh rust` after changing `native-rs/`, `alfred/` or `scripts/install.sh`. CI runs it as its own job.
+
+### The native host (`context-tree`)
+
+`native-rs/` is one Rust binary: the native messaging host Firefox starts, the command line, the MCP server (`context-tree mcp`, behind the default `mcp` feature) and the Alfred backend. Build it and register your build with Firefox:
+
+```sh
+(cd native-rs && cargo build --release)
+native-rs/target/release/context-tree setup
+native-rs/target/release/context-tree doctor
+```
+
+`setup` points Firefox at the binary it runs from, so run it again with the released binary (`context-tree setup`) to switch back. `tests/bridge_fixture.py` plays a fake extension over native messaging, so the contract tests need no Firefox.
+
+The local API's schema is `api/v3.schema.json`, and `api/README.md` describes the transport. After editing the schema, regenerate the extension's copy and run the schema tests:
+
+```sh
+node scripts/api-schema.js
+scripts/test.sh js python
+```
+
+Update `docs/src/content/docs/reference/api.mdx` when a method, field or error code changes.
+
+To build the Alfred workflow from a checkout, run `scripts/alfred.sh --open`. Releases attach the same `Firefox-Contexts.alfredworkflow`.
 
 ### End-to-end checks in real Firefox
 
@@ -69,7 +102,7 @@ scripts/test.sh e2e                                        # smoke scenario
 node tests/e2e/drive.mjs run path/to/scenario.mjs --out DIR
 ```
 
-`e2e` is opt-in and not part of the default `scripts/test.sh` run. See `.claude/skills/verify-extension/SKILL.md` for writing scenarios.
+`e2e` is opt-in and not part of the default `scripts/test.sh` run. On macOS it registers `native-rs/target/release/context-tree` in a temporary home, so build it first. See `.claude/skills/verify-extension/SKILL.md` for writing scenarios.
 
 ### Agent desktop
 
@@ -98,8 +131,8 @@ GitHub Actions runs the default checks on every push to `main` and every pull re
 ### Architecture & testing notes
 
 - **JavaScript lint and format**: Biome checks the JavaScript in `extension/`, `scripts/` and `tests/`, using `biome.json`. When `jslint` fails, it prints the command that applies formatting and safe fixes. Extension scripts share globals across files, which Biome cannot see. When a script starts using a function or constant from another file, add the name to `globals` in the background or page override. If Biome reports a shared function as unused in the file that declares it, add that file to the last override. `tests/test_biome_config.js` fails when a listed global no longer exists.
-- **Python dependencies**: `uv run` installs the `dev` dependency group from `pyproject.toml` (`lz4`, `ruff`, `mypy`) into `.venv`. Runtime scripts keep their dependencies in PEP 723 headers so `uv run bridge/bridge.py` and `uv run bridge/sidebery.py` run in isolated environments. `bridge/bridge.py` must remain a single standard-library file because `install` copies it to `~/.context-tree`.
-- **JavaScript test harness**: Tests load the extension's plain scripts into a Node `vm` context without launching Firefox. `tests/helpers/firefox.js` provides the simulated WebExtensions browser (`createFirefox`) and loads background scripts in `manifest.json` order (`loadBackground`). Test behavior through the public entry points (`request()` for the internal API, `reviewRequest()` for the local socket, and captured browser events). Page scripts load via `loadScript` with only the globals they need.
+- **Python dependencies**: Python is left for the Sidebery importer and the tests. `uv run` installs the `dev` dependency group from `pyproject.toml` (`lz4`, `jsonschema`, `ruff`, `mypy`) into `.venv`. `bridge/sidebery.py` keeps its dependency in a PEP 723 header, so `uv run bridge/sidebery.py` runs in an isolated environment.
+- **JavaScript test harness**: Tests load the extension's plain scripts into a Node `vm` context without launching Firefox. `tests/helpers/firefox.js` provides the simulated WebExtensions browser (`createFirefox`) and loads background scripts in `manifest.json` order (`loadBackground`). Test behavior through the public entry points (`request()` for the internal API, `socket()` for protocol 2, `tests/helpers/native.js` for protocol 3, and captured browser events). Page scripts load via `loadScript` with only the globals they need.
 - **Fixtures**: Tests use synthetic Firefox session records. Keep real browser archives and converted files outside the repository.
 - **Keyboard shortcuts**: Firefox doesn't reserve extension shortcuts, so a page sees the keydown first. When a default is also a website's shortcut, a site that handles the key takes it from the extension, and one that doesn't loses it to the extension. Either way one side loses. Before choosing or changing one (`manifest.json` commands or in-page keys), check it on each OS against Firefox, the OS, and popular web apps such as GitHub, Google Docs, Gmail, Slack, Notion, Figma, Jira and VS Code for the Web, using their shortcut docs. The shortcut gotcha in `.claude/skills/verify-extension/SKILL.md` has the list. `tests/test_shortcuts.js` records the clashes found so far.
 - **Terminology & internal docs**: See [`GLOSSARY.md`](GLOSSARY.md) and [`contribute/`](contribute/) (`adr/`, `architecture/`, `decisions/`, `security/`).
@@ -162,6 +195,7 @@ Without `--push`, the script creates the annotated tag locally and prints the pu
 1. **Checks**: Verifies the tag is newer than earlier tags and runs `scripts/test.sh`.
 2. **Sign on AMO**: Runs in the `release` environment (`WEB_EXT_API_KEY`, `WEB_EXT_API_SECRET`) with read-only repo access. Stamps the version, runs `scripts/sign.sh` (linting without secrets), waits up to 10 minutes for AMO approval, downloads the signed `.xpi` via `scripts/amo.js`, and verifies AMO's SHA-256. Re-runs collect an already-uploaded version instead of re-uploading.
 3. **Publish**: Runs only after AMO approval (write access, no AMO secrets). Publishes the GitHub Release with the signed `.xpi`, `SHA256SUMS`, and generated notes, then prepends the version to `updates.json` on `gh-pages`.
+4. **Release the context-tree binary**: runs after Publish succeeds, in the tag run or in the later `collect_only` run, so the binary and the cask never point at a release whose extension AMO may still reject. It runs `scripts/test.sh rust`, then GoReleaser (`native-rs/.goreleaser.yaml`) builds the binary for macOS and Linux (amd64 and arm64), attaches the archives, `checksums.txt` and `Firefox-Contexts.alfredworkflow` to the same release, and updates the `pimlock/homebrew-tap` cask. `scripts/install.sh` installs from these archives.
 
 If AMO holds a version for human review, the run finishes cleanly without publishing, and `.github/workflows/collect.yml` (**Collect signed release**) checks every 6 hours (or on manual dispatch) and re-runs `release.yml` with `collect_only: true` once approved. If AMO rejects a version, cut a new patch release.
 
@@ -169,7 +203,7 @@ To retry a failed run, open **Actions → Release → Run workflow** and select 
 
 ### One-time repository setup
 
-Under **Settings → Environments**, create a `release` environment restricted to `v*` tags (optionally with required reviewers) and add `WEB_EXT_API_KEY` and `WEB_EXT_API_SECRET` from <https://addons.mozilla.org/developers/addon/api/key/>.
+Under **Settings → Environments**, create a `release` environment restricted to `v*` tags (optionally with required reviewers) and add `WEB_EXT_API_KEY` and `WEB_EXT_API_SECRET` from <https://addons.mozilla.org/developers/addon/api/key/>. The binary release also needs `HOMEBREW_TAP_TOKEN` (write access to `pimlock/homebrew-tap`), and optionally `MACOS_SIGN_P12`, `MACOS_SIGN_PASSWORD`, `MACOS_NOTARY_ISSUER_ID`, `MACOS_NOTARY_KEY_ID` and `MACOS_NOTARY_KEY` to sign and notarise the macOS builds.
 
 ### Manual signing
 

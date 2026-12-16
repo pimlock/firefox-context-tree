@@ -1,61 +1,93 @@
 ---
-title: Local CLI & Read-Only Pairing
-description: Pair a read-only macOS CLI client over Firefox native messaging to inspect approved contexts.
+title: Command line & client pairing
+description: Install the context-tree command, pair each local client with its own access, and read your contexts from a terminal.
 ---
 
 import { Steps, Aside } from '@astrojs/starlight/components';
 
-Context Tree includes a local macOS bridge (`bridge/bridge.py`) backed by Firefox native messaging. Local clients can pair for read-only access to approved named contexts without exposing cookies, page contents, or write capabilities.
+`context-tree` is one program that does four jobs: Firefox starts it as Context Tree's native messaging host, and you run it as a command line, as an [MCP server for agents](../agents/), and as the backend of the [Alfred workflow](../alfred/). It runs on macOS and Linux. Windows is not supported yet.
 
-## Pair a read-only client on macOS
+Every tool that connects pairs on its own. You choose, per client, which contexts it may read, whether it sees parked contexts and notes, and whether it may propose changes. A client never sees page contents, cookies, passwords or history.
+
+## Install
 
 <Steps>
-1. Install or update the native messaging host:
+1. Install the command.
+
+   On macOS with Homebrew:
    ```sh
-   uv run bridge/bridge.py install
+   brew install pimlock/tap/context-tree
    ```
-2. Reload Context Tree in Firefox. If the host is disconnected, click **Connect local clients** in **Context Tree Settings → Security → Local connection**, or run **Connect local clients** from the command palette.
-3. Start pairing from the CLI:
+   On macOS or Linux without Homebrew, the install script downloads the latest release to `~/.local/bin`, checks its SHA-256, and registers it with Firefox (`context-tree setup --no-pair`):
    ```sh
-   uv run bridge/bridge.py pair-review
+   curl -fsSL https://pimlock.github.io/firefox-context-tree/install.sh | sh
    ```
-   Compare the displayed code in **Context Tree Settings → Security → Read-only access**.
-4. Select the named contexts to share and click **Approve read-only access**. Optionally enable **Allow reading saved contexts** to include those contexts while they are closed, and **Allow reading tab notes** to include complete note text.
-5. Read the tabs in approved contexts:
+   Pass a tag to install a specific release (`curl -fsSL https://pimlock.github.io/firefox-context-tree/install.sh | sh -s v1.4.0`). `CONTEXT_TREE_BIN_DIR` changes the folder, and `CONTEXT_TREE_SKIP_REGISTER=1` skips the registration.
+2. Set it up:
    ```sh
-   uv run bridge/bridge.py review
+   context-tree setup
    ```
+   This registers the command with Firefox: it writes the native messaging manifest to `~/Library/Application Support/Mozilla/NativeMessagingHosts/context_tree.json` on macOS, or `~/.mozilla/native-messaging-hosts/context_tree.json` on Linux. It also replaces a registration left by an older version and removes files the old Python bridge left in `~/.context-tree`.
+3. When `setup` says it is waiting for Firefox, reload Context Tree in Firefox, or click **Connect local clients** in **Context Tree Settings → Security → Local connection**. The command palette has **Connect local clients** too.
+4. `setup` then pairs this command line: it prints a pairing code and waits for you to approve it, as described in [Pair a client](#pair-a-client). Add `--write` (`context-tree setup --write`) if the command line should also propose changes.
 </Steps>
 
+Run `context-tree setup` again whenever something stops working. It repairs the registration and leaves a paired client as it is. `--no-pair` only registers, and `--no-wait` gives up instead of waiting for Firefox. `context-tree setup --remove` removes the registration.
+
+## Pair a client
+
+`setup` pairs the command line, whose client name is `cli`. Pair every other tool as its own client, so you can give each its own access and revoke one without the others.
+
+<Steps>
+1. Ask to pair, with the client's name. Add `--write` if the client should also propose changes:
+   ```sh
+   context-tree pair claude-code --write --name "Claude Code"
+   ```
+   The command prints a pairing code and waits for you to approve it.
+2. In Firefox, open **Context Tree Settings → Security → Clients** (or run **Manage local clients** from the command palette). The request shows the client's name and the same code. Approve only if the codes match.
+3. Choose what the client may read:
+   - **Allow all contexts** includes every named context, also ones you create later. Clear it to pick contexts one by one.
+   - **Allow reading saved contexts** adds the chosen contexts while they are [parked](../../getting-started/concepts/#contexts). Reading one does not open it.
+   - **Allow reading tab notes** adds the full text of tab notes.
+   - **May propose changes to these contexts** lets the client submit [actions](../actions/). It is ticked when the client asked with `--write`.
+4. Click **Approve pairing**. The command prints what the client may do and exits.
+</Steps>
+
+`context-tree pair` without a name pairs the command line again. The MCP server defaults to the client `mcp`, and Alfred is `alfred`. Other commands pick a client with `--client NAME`, for example `context-tree status --client claude-code`.
+
+`--name` sets the label Firefox shows (at most 60 characters). `--no-wait` prints the code and returns at once. A pairing request expires after 10 minutes. Running `pair` for a client that is already paired does nothing, unless you add `--write` to a read-only client. Add `--force` to pair again with a new token. When a paired client asks again, Firefox shows its current access on the request, and approving updates that client. Its old token keeps working until you approve, and stays if you reject or ignore the request.
+
 <Aside type="caution">
-  The read-only credential is stored in an owner-only file at `~/.context-tree/review.token`. Keep it out of source control, logs, and prompts.
+  Each client's token is in an owner-only file, `~/.context-tree/clients/NAME.token`. Firefox keeps only its SHA-256 digest. Keep the file out of source control, logs and prompts.
 </Aside>
 
-## Troubleshooting the connection
-
-If **Connect local clients** fails, check the setup:
+## Read your contexts
 
 ```sh
-uv run bridge/bridge.py doctor
+context-tree status                 # connection, this client's access, approval mode
+context-tree contexts               # contexts this client may read
+context-tree context "PR reviews"   # one context's tab tree (name or ID)
+context-tree search login bug       # tabs whose title, URL or note has every word
+context-tree focus CONTEXT TAB_ID   # switch to a tab, opening a parked context first
+context-tree open CONTEXT           # switch to a context's window, opening it if parked
 ```
 
-It checks the Firefox registration in `~/Library/Application Support/Mozilla/NativeMessagingHosts/context_tree.json` (including that it allows this extension's ID), the launcher and its Python interpreter, and whether a host is already running (with its PID). Each problem comes with a fix; most are fixed by running `install` again, which also replaces a registration left by an older or locally built version.
+`contexts` prints one line per context with its state, tab count, name and ID. `context` prints the tree, with each tab's title, host and ID, and its note when the client may read notes. Add `--json` to any command for machine-readable output, and `--client NAME` to act as another paired client. `context-tree help` lists every command.
 
-## Managing scope and revoking access
+`focus` and `open` only change which window and tab are in front, and only for contexts the client may read. Opening a parked context needs **Allow reading saved contexts**.
 
-In **Context Tree Settings → Security → Read-only access** (or run **Manage read-only access** from the command palette):
+## Manage clients
 
-- Click **Save access** to update the approved contexts, saved-context setting, or note setting.
-- Click **Revoke access** to invalidate the credential immediately. Pair again after revoking or rotating.
-- Enable **Allow all contexts** to include all current and future named contexts (this hides individual context checkboxes). Clear it to choose specific contexts (**Select all** selects only the current list).
-- Enable **Allow reading saved contexts** to also read the approved contexts that are [parked](../../getting-started/concepts/#contexts). It is off by default, and grants approved before this option existed read open contexts only until you enable it and click **Save access**. It never adds a context you have not approved.
+**Context Tree Settings → Security → Clients** lists every paired client with a summary of its access:
 
-## What read-only access exposes
+- **Edit access** shows the same choices as pairing. Change them and click **Save access**.
+- **Revoke** removes the client at once. Its token stops working, and the client has to pair again.
 
-Read-only access returns:
+If you paired a read-only client with the old Python bridge, its grant still works and shows under **Security → Read-only access**, where **Revoke access** removes it. Pair the tool again with `context-tree pair` and revoke the old grant.
 
-- Context names, stable IDs, and `state`: `"open"` for a context with a window, `"parked"` for a saved context without one
-- Stable tab IDs, web tab titles (a tab's [name](../../guides/sidebar-and-contexts/#tab-names-notes-and-age) when it has one), sanitized HTTP/HTTPS URLs (without credentials, query strings, or fragments), and parent relationships
+## What a client sees
+
+A context has its ID, name, `state` (`"open"` with a window, `"parked"` without one) and its tabs. A tab has a stable ID, its parent's ID, its title (its [name](../../guides/sidebar-and-contexts/#tab-names-notes-and-age) when it has one), and its URL without credentials, query string or fragment. It may also have `active`, `openedAt`, `lastUsedAt`, and `note` when the client may read notes.
 
 ```json
 {
@@ -68,29 +100,27 @@ Read-only access returns:
 }
 ```
 
-Parked contexts appear only with **Allow reading saved contexts**. They follow the same URL, title, and note rules as open ones, and reading them does not open them. Use the returned IDs to [propose changes](../actions/) to their tabs.
+Clients never see private windows, unnamed windows, pages that are not HTTP or HTTPS, page contents, cookies, passwords or history. Use the returned IDs to [propose changes](../actions/).
 
-It **excludes** private windows, unnamed windows, pages that are not HTTP/HTTPS, page contents, cookies, passwords, and browsing history.
+With notes, a tab also has `workIssues`: the issue numbers found in its note.
 
-The same credential can also bring an approved open tab to the front:
+## Troubleshooting
 
-```json
-{"v":2,"method":"review.focus","token":"…","contextId":"…","tabId":"…"}
+If a command says Firefox is not connected, or **Connect local clients** fails, run:
+
+```sh
+context-tree doctor
 ```
 
-This only changes which tab and window are active. The read-only credential cannot approve or execute changes, and the socket rejects unrestricted API calls even if a caller bypasses the CLI.
+It checks the Firefox registration (including that it allows this extension and starts this binary), whether a host is running and why the last one stopped, the extension's protocol, and this client's pairing. Each problem comes with a fix. Most are fixed by running `context-tree setup` again. If Firefox says the host is too old, update it (`brew upgrade context-tree`, or run the install script again), then run `context-tree setup`.
 
-### Tab notes and `workIssues`
-
-Full tab notes are excluded unless **Allow reading tab notes** is enabled in Firefox. When enabled, tabs include a `note` field with their complete note text (which may contain sensitive information). Clients cannot expand this permission via request parameters. If an export is too large for native messaging, select fewer contexts, or disable saved-context or note access.
-
-Older grants that permitted only issue-number tags continue returning `workIssues` without exposing full notes until you save updated settings. Full-note exports also retain derived `workIssues` for compatibility.
-
-## CLI exit codes
+## Exit codes
 
 | Code | Meaning |
 | --- | --- |
 | `0` | Success |
-| `1` | Request failed or Firefox rejected it |
-| `2` | Invalid CLI usage |
-| `3` | Firefox or the Context Tree native messaging host is not connected |
+| `1` | The request failed, Firefox rejected it, or a batch failed |
+| `2` | Invalid command-line usage |
+| `3` | Firefox or the Context Tree host is not connected |
+| `4` | An action is still waiting for approval, or still running |
+| `5` | This client is not paired, or may not do this |

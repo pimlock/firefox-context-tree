@@ -5,7 +5,7 @@ description: Convert a Sidebery window from a Firefox session file or bw archive
 
 import { Aside } from '@astrojs/starlight/components';
 
-`bridge/sidebery.py` converts a window from a `bw` archive directory or a Firefox `sessionstore.jsonlz4` file into a Context Tree import payload.
+`bridge/sidebery.py` converts a window from a `bw` archive directory or a Firefox `sessionstore.jsonlz4` file into a Context Tree import payload. It is a Python script in the repository, separate from the `context-tree` command. Run it from a checkout with [uv](https://docs.astral.sh/uv/), which installs its one dependency (`lz4`):
 
 ```sh
 uv run bridge/sidebery.py /path/to/context-archive --topic "Work and planning" --output /private/tmp/work-context.json
@@ -31,6 +31,6 @@ uv run bridge/sidebery.py /path/to/sessionstore.jsonlz4 --window 2 --name "Resea
 </Aside>
 
 - A tab's custom Sidebery title becomes its [tab name](../../guides/sidebar-and-contexts/#tab-names-notes-and-age). Its page title is unknown until the tab is opened, so until it loads, Firefox's tab strip shows its URL.
-- Use `--output /path/to/import.json` to convert without opening or modifying Firefox.
-- Installing the payload as a parked context requires the internal `context.import` method; the read-only review bridge does not accept imports.
+- `--output /path/to/import.json` is required. The script only converts; it never opens or changes Firefox.
+- Installing the payload as a parked context needs the internal `context.import` method. The local API and the `context-tree` command do not accept imports.
 - The importer reads Firefox's saved session data (`sessionstore.jsonlz4`), not Sidebery's standalone snapshot JSON format.

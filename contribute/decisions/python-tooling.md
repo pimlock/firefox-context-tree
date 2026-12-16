@@ -1,5 +1,7 @@
 # Python tooling and code quality
 
+> **Superseded for the bridge.** The Python bridge (`bridge/bridge.py`) and the Python Alfred client were replaced by one Rust binary, `context-tree` (`native-rs/`), which is the native host, the CLI, an MCP server and the Alfred backend. The decisions below still apply to the Sidebery importer (`bridge/sidebery.py`) and the Python tests; the parts about `bridge.py` are kept as a record.
+
 Decisions made while modernising the Python side (`bridge/bridge.py`, `bridge/sidebery.py`, `alfred/contexts.py`, `tests/`). The user was away, so each decision awaits review.
 
 ## 1. pyproject.toml for tools, PEP 723 for runtime scripts

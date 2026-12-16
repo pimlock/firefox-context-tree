@@ -100,7 +100,7 @@ const scenes = [
 
   // ---- State and scene scripts ---------------------------------------------
   type Line = [kind: 'you' | 'run' | 'out' | 'ok', text: string];
-  type Approval = { id: string; code: string; summary: string; tabs: string[]; press?: boolean };
+  type Approval = { client: string; reason: string; code: string; summary: string; result: string; tabs: string[]; press?: boolean };
   type State = {
     name: string; naming: string | null; tabs: string[]; folded: string[]; active: string;
     marked: string[]; leaving: string[]; palette: { q: string; sel: number } | null;
@@ -122,16 +122,16 @@ const scenes = [
   const agentRun = (ask: string, prompt: string, found: Line[], ids: string[], approval: Approval, done: string, lead: number): Step[] => [
     ...typing(prompt, (s, v) => { s.prompt = v; }, `${ask} | Ask an agent in your terminal. It reads approved contexts through the local CLI.`, lead),
     [500, null, s => { s.log = [['you', prompt]]; s.prompt = ''; }],
-    [700, null, say('run', 'bridge.py review')],
+    [700, null, say('run', `context-tree context "${WINDOW_NAME}"`)],
     ...found.map((line, i): Step => [i ? 500 : 800, null, s => { s.log.push(line); s.marked = ids; }]),
-    [900, null, say('run', 'bridge.py propose plan.json')],
+    [900, null, say('run', 'context-tree apply plan.json --wait 120')],
     [600, 'Review the batch | The agent can only propose. Firefox shows the exact batch and a verification code.', s => {
-      s.log.push(['out', `Waiting for approval in Firefox.\nCode ${approval.code}`]);
+      s.log.push(['out', `Waiting for approval in Firefox: compare code ${approval.code} and approve it.`]);
       s.approval = { ...approval };
     }, 'still'],
-    [2400, 'Approve it once | You click "Approve this batch once".', s => { s.approval!.press = true; }],
-    [900, null, s => { s.approval = null; s.log.push(['run', `bridge.py execute ${approval.id}`]); }],
-    [600, 'The agent executes | Only then does the agent execute the approved batch, exactly once.', s => { s.leaving = ids; s.log.push(['ok', done]); }],
+    [2400, 'Approve and run | You click "Approve and run now". Firefox runs the batch at once.', s => { s.approval!.press = true; }],
+    [900, null, s => { s.approval = null; s.leaving = ids; s.log.push(['out', approval.result]); }],
+    [600, 'The agent reports back | The agent gets the result in the same call and tells you what changed.', s => { s.log.push(['ok', done]); }],
     [700, null, drop],
   ];
 
@@ -169,7 +169,7 @@ const scenes = [
           PROMPTS[0],
           [['run', 'gh pr list --state merged'], ['out', '2 PR tabs are already merged:\n· #212 resizable palette pane\n· #214 drop closing tabs']],
           ['p212', 'p214'],
-          { id: 'req-41', code: '5c2e-81a9-0f3b-d47a', summary: `Close 2 tabs in "${WINDOW_NAME}". Keep other tabs, including unselected children.`, tabs: ['p212', 'p214'] },
+          { client: 'Claude Code', reason: 'Close merged PRs', code: '5c2e-81a9', summary: `Close 2 tabs in "${WINDOW_NAME}". Keep other tabs, including unselected children.`, result: `Done. Closed 2 tabs in “${WINDOW_NAME}”.`, tabs: ['p212', 'p214'] },
           'Closed 2 tabs. #217 is still open, so I left it.',
           900,
         ),
@@ -178,7 +178,7 @@ const scenes = [
           PROMPTS[1],
           [['out', `3 tabs match, one branch in ${WINDOW_NAME}:\n· Software factories: a field guide\n· 2 child tabs`]],
           ['sf', 'loop', 'spec'],
-          { id: 'req-42', code: '9b4d-27f0-c61e-83a5', summary: `Move 3 tabs from "${WINDOW_NAME}" to "${RESEARCH_NAME}". Preserve links between selected tabs.`, tabs: ['sf', 'loop', 'spec'] },
+          { client: 'Claude Code', reason: 'Gather research tabs', code: '9b4d-27f0', summary: `Move 3 tabs from "${WINDOW_NAME}" to "${RESEARCH_NAME}". Preserve links between selected tabs.`, result: `Done. Moved 3 tabs from “${WINDOW_NAME}” to “${RESEARCH_NAME}”.`, tabs: ['sf', 'loop', 'spec'] },
           'Moved 3 tabs. The branch kept its shape.',
           2200,
         ),
@@ -294,10 +294,10 @@ const scenes = [
 
   function approvalHtml(a: Approval) {
     return `<p class="hd-crumb">Context Tree Settings · Write access</p><h4>Pending approvals</h4>`
-      + `<p>Request ${a.id}: 1 step awaiting approval.</p>`
+      + `<p><b>Proposed by ${a.client}</b></p><p>Reason given: ${a.reason}</p>`
       + `<p>Compare this code with the CLI: <b class="hd-code">${a.code}</b></p>`
       + `<div class="hd-step"><p>1. ${a.summary}</p><ul>${a.tabs.map(id => `<li>${byId[id].title}<span class="hd-mono">${byId[id].url}</span></li>`).join('')}</ul></div>`
-      + `<div class="hd-actions"><span class="hd-btn hd-primary">Approve this batch once</span><span class="hd-btn">Reject request</span></div>${icon('pointer')}`;
+      + `<div class="hd-actions"><span class="hd-btn hd-primary">Approve and run now</span><span class="hd-btn">Reject request</span></div>${icon('pointer')}`;
   }
 
   function mount(root: HTMLElement) {

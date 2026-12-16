@@ -1,0 +1,19 @@
+{
+  "valid": [
+    {}
+  ],
+  "invalid": [
+    {
+      "why": "methods without params take an empty object",
+      "value": {
+        "query": "x"
+      },
+      "errors": [
+        {
+          "path": "/query",
+          "keyword": "additionalProperties"
+        }
+      ]
+    }
+  ]
+}

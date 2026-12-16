@@ -2,16 +2,18 @@
 name = "context-tree"
 # Not published. Release versions come from git tags (see scripts/release.js).
 version = "0.0.0"
-description = "Python tooling for the Context Tree Firefox extension (native host, Sidebery importer, Alfred workflow)"
+description = "Python tooling for the Context Tree Firefox extension (Sidebery importer, tests of the context-tree binary)"
 requires-python = ">=3.10"
 # Runtime scripts declare their own dependencies with PEP 723 inline metadata.
 dependencies = []
 
 [dependency-groups]
 dev = [
+    "jsonschema>=4.26.0",
     "lz4==4.4.5",
     "mypy>=1.15",
     "ruff>=0.15",
+    "types-jsonschema>=4.26.0.20261006",
 ]
 
 [tool.uv]
@@ -20,7 +22,7 @@ package = false
 [tool.ruff]
 target-version = "py310"
 line-length = 120
-src = ["bridge", "alfred", "tests"]
+src = ["bridge", "tests"]
 
 [tool.ruff.lint]
 select = [
@@ -35,18 +37,18 @@ select = [
     "RUF", # ruff-specific rules
 ]
 
-# The Alfred workflow intentionally renders typographic separators.
+# Tests check typographic separators in Alfred rows.
 allowed-confusables = ["›"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["bridge", "sidebery"]
+known-first-party = ["sidebery", "bridge_fixture"]
 
 [tool.mypy]
 python_version = "3.10"
-# The bridge and Alfred workflow target macOS only; check as darwin so CI on Linux agrees with local runs.
+# Check as darwin so CI on Linux agrees with local runs.
 platform = "darwin"
-files = ["bridge", "alfred", "tests"]
-mypy_path = "bridge"
+files = ["bridge", "tests"]
+mypy_path = "bridge:tests"
 strict = true
 warn_unreachable = true
 pretty = true
@@ -56,8 +58,8 @@ module = ["lz4", "lz4.*", "gi", "gi.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
-module = ["test_review_bridge", "test_native_host", "test_sidebery", "test_alfred"]
-# Tests exercise private internals through mocks; keep them checked but unannotated.
+module = ["test_bridge_contract", "test_mcp", "test_sidebery", "test_alfred", "test_install_script"]
+# Test methods stay unannotated; the fixture they share is fully typed.
 disallow_untyped_defs = false
 disallow_incomplete_defs = false
 disallow_untyped_calls = false

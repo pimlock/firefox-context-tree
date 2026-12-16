@@ -1,0 +1,53 @@
+{
+  "valid": [
+    {
+      "name": "Alfred",
+      "digest": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    },
+    {
+      "name": "Claude Code",
+      "digest": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "write": true
+    }
+  ],
+  "invalid": [
+    {
+      "why": "a client names itself",
+      "value": {
+        "digest": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+      },
+      "errors": [
+        {
+          "path": "/name",
+          "keyword": "required"
+        }
+      ]
+    },
+    {
+      "why": "names are short",
+      "value": {
+        "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "digest": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+      },
+      "errors": [
+        {
+          "path": "/name",
+          "keyword": "maxLength"
+        }
+      ]
+    },
+    {
+      "why": "the digest is SHA-256 hex of the client's token",
+      "value": {
+        "name": "Alfred",
+        "digest": "abc"
+      },
+      "errors": [
+        {
+          "path": "/digest",
+          "keyword": "pattern"
+        }
+      ]
+    }
+  ]
+}

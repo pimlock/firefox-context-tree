@@ -28,6 +28,10 @@ async function renderReviewAccess() {
       ? t("reviewBadgeConnected")
       : t("reviewBadgeDisconnected");
   badge.className = `badge ${pending ? "badge-warning" : grant ? "badge-success" : "badge-neutral"}`;
+  // Only protocol 2 bridges use this single shared grant; hide it once nothing depends on it.
+  const legacy = !!pending || !!grant;
+  document.getElementById("review-section").hidden = !legacy;
+  document.getElementById("review-nav").hidden = !legacy;
   const state = document.getElementById("review-state");
   const fingerprint = document.getElementById("review-fingerprint");
   state.textContent = pending

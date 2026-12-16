@@ -97,7 +97,16 @@ test("the release workflow keeps AMO secrets and write access in separate jobs",
     else if (/^\S/.test(line)) current = null;
     if (current) jobs[current] = `${jobs[current] ?? ""}${line}\n`;
   }
-  assert.deepEqual(Object.keys(jobs), ["checks", "sign", "publish"]);
+  assert.deepEqual(Object.keys(jobs), ["checks", "sign", "publish", "bridge"]);
+  // The binary and the cask follow the published extension, also when a later collect_only run publishes it.
+  assert.match(jobs.bridge, /needs: publish\n/);
+  assert.match(jobs.bridge, /if: always\(\) && needs\.publish\.result == 'success'/);
+  const goreleaser = readFileSync(join(ROOT, "native-rs", ".goreleaser.yaml"), "utf8");
+  assert.match(goreleaser, /^ {2}replace_existing_artifacts: true$/m, "a manual re-run replaces the binaries");
+  // The binary release holds the tap and Apple signing secrets, never AMO's.
+  assert.match(jobs.bridge, /environment: release/);
+  assert.doesNotMatch(jobs.bridge, /AMO_/);
+  assert.doesNotMatch(jobs.sign, /HOMEBREW_TAP_TOKEN|MACOS_/);
   assert.match(workflow, /^permissions:\n {2}contents: read$/m);
   assert.match(jobs.sign, /environment: release/);
   assert.match(jobs.sign, /contents: read/);

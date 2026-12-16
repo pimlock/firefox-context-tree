@@ -82,27 +82,27 @@ async function startPageServer() {
 }
 
 /**
- * Registers this checkout's bridge.py in a temporary home with its own socket directory. The extension
+ * Registers this checkout's context-tree binary in a temporary home with its own socket. The extension
  * connects to the native host at startup, so without this every run would start the host installed for
- * the user, on the user's socket. CFFIXED_USER_HOME is what macOS Firefox uses to find the registration.
+ * the user, on the user's socket. CFFIXED_USER_HOME is what macOS Firefox uses to find the registration;
+ * CLI runs get the same directory as HOME, so their client tokens stay in it too.
  */
 function isolatedNativeHost() {
   const root = mkdtempSync(join(tmpdir(), "ct-host-"));
-  const env = {CFFIXED_USER_HOME: join(root, "home"), CONTEXT_TREE_SOCKET: join(root, "api.sock")};
-  const bridge = join(REPO_ROOT, "bridge/bridge.py");
-  const python = execFileSync("uv", ["python", "find", ">=3.10"], {cwd: REPO_ROOT, encoding: "utf8"}).trim();
-  const launcher = join(root, "launch");
-  writeFileSync(launcher, `#!/bin/sh\nexec '${python}' '${bridge}' host\n`, {mode: 0o700});
-  const manifests = join(env.CFFIXED_USER_HOME, "Library/Application Support/Mozilla/NativeMessagingHosts");
+  const home = join(root, "home");
+  const env = {CFFIXED_USER_HOME: home, CONTEXT_TREE_SOCKET: join(root, "api.sock")};
+  const binary = join(REPO_ROOT, "native-rs/target/release/context-tree");
+  if (!existsSync(binary)) throw new Error(`Build the bridge first: (cd native-rs && cargo build --release)`);
+  const manifests = join(home, "Library/Application Support/Mozilla/NativeMessagingHosts");
   mkdirSync(manifests, {recursive: true});
   // If Firefox has to create Downloads, macOS adds a deny-delete ACL and the cleanup fails.
-  mkdirSync(join(env.CFFIXED_USER_HOME, "Downloads"));
+  mkdirSync(join(home, "Downloads"));
   writeFileSync(
     join(manifests, "context_tree.json"),
     JSON.stringify({
       name: "context_tree",
       description: "Context Tree e2e host",
-      path: launcher,
+      path: binary,
       type: "stdio",
       allowed_extensions: [EXTENSION_ID],
     }),
@@ -110,11 +110,12 @@ function isolatedNativeHost() {
   return {
     root,
     env,
-    run: args =>
+    run: (args, input) =>
       new Promise(done => {
-        execFile(python, [bridge, ...args], {env: {...process.env, ...env}}, (error, stdout, stderr) =>
-          done({status: error ? error.code : 0, stdout, stderr}),
+        const child = execFile(binary, args, {env: {...process.env, ...env, HOME: home}}, (error, stdout, stderr) =>
+          done({status: error ? (error.code ?? 1) : 0, stdout, stderr}),
         );
+        child.stdin.end(input ?? "");
       }),
     // The host can still be exiting when Firefox closes.
     remove: () => rmSync(root, {recursive: true, force: true, maxRetries: 10, retryDelay: 100}),
@@ -187,8 +188,11 @@ export async function launch({
     /** Private directory of this run's socket and credentials, for plan files. */
     bridgeDir: host.root,
 
-    /** Runs this checkout's bridge.py CLI against this Firefox: `{status, stdout, stderr}`. */
+    /** Runs this checkout's context-tree CLI against this Firefox: `{status, stdout, stderr}`. */
     bridge: (...args) => host.run(args),
+
+    /** Same, with `input` on stdin (for `apply -`). */
+    bridgeWithInput: (input, ...args) => host.run(args, input),
 
     /** Opens a web page in a new tab of the current window. */
     async openTab(url) {

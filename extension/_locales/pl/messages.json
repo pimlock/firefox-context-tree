@@ -1057,13 +1057,7 @@
     "message": "Zatwierdź działanie"
   },
   "commandApproveActionDetail": {
-    "message": "Przejrzyj i zatwierdź oczekujące jednorazowe działanie."
-  },
-  "commandReadOnlyAccess": {
-    "message": "Zarządzaj dostępem tylko do odczytu"
-  },
-  "commandReadOnlyAccessDetail": {
-    "message": "Wybierz, które konteksty, zapisane konteksty i notatki może odczytywać lokalny klient."
+    "message": "Przejrzyj kolejkę oczekujących działań i zatwierdź jedno, aby od razu je wykonać."
   },
   "commandActionEventLog": {
     "message": "Dziennik działań"
@@ -1799,7 +1793,7 @@
     "message": "Połącz narzędzie CLI"
   },
   "reviewConnectHelp": {
-    "message": "Uruchom to polecenie z repozytorium Context Tree. Następnie przed zatwierdzeniem porównaj kod tutaj."
+    "message": "Uruchom to polecenie w terminalu. Następnie przed zatwierdzeniem porównaj kod tutaj."
   },
   "reviewContextScope": {
     "message": "Zakres kontekstów"
@@ -1939,7 +1933,7 @@
     "message": "Oczekujące żądanie nie jest wymagane. Zatwierdzanie kończy się automatycznie."
   },
   "actionWindowHelpPolicy": {
-    "message": "Wyłącz opcję Zatwierdzaj wszystko automatycznie, aby użyć okna pięciominutowego."
+    "message": "Odznacz co najmniej jedno automatyczne zatwierdzanie powyżej, aby użyć okna pięciominutowego."
   },
   "actionWindowHelpActive": {
     "message": "Okno zatwierdzania jest aktywne. Zakończy się automatycznie o czasie podanym poniżej."
@@ -1969,12 +1963,6 @@
   "actionOngoing": {
     "message": "Dostęp stały"
   },
-  "actionApproveAll": {
-    "message": "Zatwierdzaj wszystko automatycznie"
-  },
-  "actionApproveAllDescription": {
-    "message": "Każdy lokalny klient z dostępem do gniazda może zmieniać wszystkie nazwane konteksty. Pozostaje włączone po ponownym uruchomieniu, dopóki go nie wyłączysz."
-  },
   "actionApproveAllWarning": {
     "message": "Narzędzia mogą zamykać karty i nadpisywać notatki bez dodatkowego potwierdzenia. Cofnięcie nie jest gwarantowane."
   },
@@ -1997,7 +1985,7 @@
     "message": "Te uprawnienia nie pozwalają wykonywać dowolnego kodu JavaScript ani poleceń powłoki."
   },
   "actionRiskLocal": {
-    "message": "Obie opcje dopuszczają każdy lokalny program działający jako Twój użytkownik systemu i mający dostęp do gniazda. Opcja pięciominutowa wygasa automatycznie; Zatwierdzaj wszystko automatycznie pozostaje włączone, dopóki go nie wyłączysz."
+    "message": "Obie opcje dopuszczają każdy lokalny program działający jako Twój użytkownik systemu i mający dostęp do gniazda. Opcja pięciominutowa wygasa automatycznie; automatyczne zatwierdzanie pozostaje włączone, dopóki go nie odznaczysz."
   },
   "actionRiskRestore": {
     "message": "Przywrócenie zatwierdzania zatrzymuje pozostałe kroki po zakończeniu bieżącej operacji. Sprawdzanie migawek, potwierdzenia wykonania i ochrona przed powtórzeniem pozostają aktywne."
@@ -2009,7 +1997,7 @@
     "message": "Przejrzyj przed wykonaniem"
   },
   "actionPendingDescription": {
-    "message": "Wyślij żądanie z CLI, porównaj jego kod i przejrzyj tutaj dokładne zmiany. Zatwierdzenie partii jej nie wykonuje; robi to następnie klient."
+    "message": "Porównaj kod każdego żądania z klientem, który je wysłał, i przejrzyj tutaj dokładne zmiany. Zatwierdzenie od razu wykonuje partię."
   },
   "actionNonePending": {
     "message": "Brak działań oczekujących na zatwierdzenie."
@@ -2250,7 +2238,7 @@
     "message": "(wyczyść notatkę)"
   },
   "actionExpiry": {
-    "message": "Wygasa o $TIME$. Zmiany w wybranych kontekstach unieważniają zatwierdzenie. Wykonanie może tymczasowo otworzyć zaparkowane konteksty. Ukończonych kroków nie można wycofać jako partii.",
+    "message": "Wygasa o: $TIME$",
     "placeholders": {
       "time": {
         "content": "$1"
@@ -2423,16 +2411,16 @@
     }
   },
   "error_hostDidNotStart": {
-    "message": "Lokalny host się nie uruchomił. Uruchom ponownie `uv run bridge/bridge.py install`."
+    "message": "Lokalny host się nie uruchomił. Uruchom `context-tree doctor`, aby sprawdzić instalację."
   },
   "error_hostDisconnected": {
     "message": "Lokalny host się rozłączył."
   },
   "error_hostOutdated": {
-    "message": "Przed połączeniem zaktualizuj lokalny host poleceniem `uv run bridge/bridge.py install`."
+    "message": "Zaktualizuj lokalny host poleceniem `brew upgrade context-tree`, a następnie uruchom `context-tree setup`."
   },
   "error_hostNotFound": {
-    "message": "Firefox nie znalazł hosta Context Tree dla tego rozszerzenia. Uruchom `uv run bridge/bridge.py install`. Jeśli host jest zainstalowany, $MANIFEST$ musi zawierać „$EXTENSION$” w allowed_extensions; sprawdza to `uv run bridge/bridge.py doctor`.",
+    "message": "Firefox nie znalazł hosta Context Tree dla tego rozszerzenia. Zainstaluj go poleceniem `brew install pimlock/tap/context-tree`, a następnie uruchom `context-tree setup`. Jeśli host jest zainstalowany, $MANIFEST$ musi zawierać „$EXTENSION$” w allowed_extensions; sprawdza to `context-tree doctor`.",
     "placeholders": {
       "manifest": {
         "content": "$1"
@@ -3603,5 +3591,404 @@
         "content": "$1"
       }
     }
+  },
+  "clientSaved": {
+    "message": "Zapisano dostęp."
+  },
+  "clientsTitle": {
+    "message": "Klienci"
+  },
+  "clientsNav": {
+    "message": "Sparowane narzędzia i ich dostęp"
+  },
+  "clientsDescription": {
+    "message": "Każde narzędzie korzystające z lokalnego połączenia, na przykład polecenie context-tree, jego serwer MCP lub Alfred, paruje się raz z własnym kodem. Wybierz, co może czytać i czy może proponować zmiany."
+  },
+  "clientsNone": {
+    "message": "Żaden klient nie jest sparowany. Narzędzie, które poprosi o sparowanie, pojawi się tu ze swoim kodem."
+  },
+  "bridgeDisconnect": {
+    "message": "Rozłącz"
+  },
+  "actionApproveTypes": {
+    "message": "Zatwierdzaj automatycznie"
+  },
+  "actionApproveTypesDescription": {
+    "message": "Partie złożone wyłącznie z zaznaczonych rodzajów działań wykonują się bez pytania, od każdego sparowanego klienta, który może proponować zmiany. Ustawienie zostaje po ponownym uruchomieniu, dopóki go nie odznaczysz."
+  },
+  "actionBadgeSome": {
+    "message": "Częściowo automatyczne"
+  },
+  "actionModeSome": {
+    "message": "Niektóre rodzaje zmian są zatwierdzane automatycznie. Pozostałe nadal wymagają Twojego zatwierdzenia."
+  },
+  "actionExpiryNote": {
+    "message": "Zmiany w wybranych kontekstach unieważniają zatwierdzenie. Wykonanie może tymczasowo otworzyć zaparkowane konteksty. Ukończonych kroków nie można wycofać jako partii."
+  },
+  "clientWrite": {
+    "message": "Może proponować zmiany w tych kontekstach"
+  },
+  "clientAllContexts": {
+    "message": "Wszystkie konteksty"
+  },
+  "clientParked": {
+    "message": "także zaparkowane konteksty"
+  },
+  "clientOpenOnly": {
+    "message": "tylko otwarte konteksty"
+  },
+  "clientNotes": {
+    "message": "notatki"
+  },
+  "clientProposes": {
+    "message": "proponuje zmiany"
+  },
+  "clientReadsOnly": {
+    "message": "tylko odczyt"
+  },
+  "clientPairingCode": {
+    "message": "Kod parowania: $CODE$. Zatwierdź tylko wtedy, gdy klient pokazuje ten sam kod.",
+    "placeholders": {
+      "code": {
+        "content": "$1"
+      }
+    }
+  },
+  "clientAsksWrite": {
+    "message": "Prosi o odczyt i o możliwość proponowania zmian."
+  },
+  "clientAlreadyHas": {
+    "message": "Ma już dostęp: $ACCESS$. Zatwierdzenie zastąpi go tym, co tu wybierzesz.",
+    "placeholders": {
+      "access": {
+        "content": "$1"
+      }
+    }
+  },
+  "clientAsksRead": {
+    "message": "Prosi o odczyt."
+  },
+  "clientPaired": {
+    "message": "Sparowano: $NAME$.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "clientReject": {
+    "message": "Odrzuć"
+  },
+  "clientRejected": {
+    "message": "Odrzucono parowanie: $NAME$.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "clientEdit": {
+    "message": "Zmień dostęp"
+  },
+  "clientRevoke": {
+    "message": "Odbierz dostęp"
+  },
+  "clientRevoked": {
+    "message": "Odebrano dostęp: $NAME$.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "actionFromClient": {
+    "message": "Proponuje: $CLIENT$",
+    "placeholders": {
+      "client": {
+        "content": "$1"
+      }
+    }
+  },
+  "actionReason": {
+    "message": "Podany powód: $REASON$",
+    "placeholders": {
+      "reason": {
+        "content": "$1"
+      }
+    }
+  },
+  "actionRunsNow": {
+    "message": "Zatwierdzenie od razu to wykona, nawet jeśli klient przestał czekać."
+  },
+  "actionRan": {
+    "message": "Zatwierdzono i wykonano."
+  },
+  "actionRunFailed": {
+    "message": "Zatwierdzono, ale wykonanie zatrzymało się: $ERROR$",
+    "placeholders": {
+      "error": {
+        "content": "$1"
+      }
+    }
+  },
+  "commandLocalClients": {
+    "message": "Zarządzaj lokalnymi klientami"
+  },
+  "commandLocalClientsDetail": {
+    "message": "Zatwierdź lub odrzuć prośby o sparowanie, zmień dostęp klienta albo go odbierz."
+  },
+  "commandAutoApprove": {
+    "message": "Wybierz automatyczne zatwierdzanie"
+  },
+  "commandAutoApproveDetail": {
+    "message": "Wybierz, jakie rodzaje zmian lokalni klienci mogą wprowadzać bez pytania."
+  },
+  "commandDisconnectLocalClients": {
+    "message": "Rozłącz lokalnych klientów"
+  },
+  "commandDisconnectLocalClientsDetail": {
+    "message": "Zatrzymaj lokalny host i nie łącz ponownie, dopóki nie połączysz się sam."
+  },
+  "bridgeStateOff": {
+    "message": "Brak połączenia. Firefox nie połączy się ponownie, dopóki nie połączysz się sam."
+  },
+  "bridgeStateConnected": {
+    "message": "Połączono. Sparowani klienci mają dostęp do Context Tree."
+  },
+  "bridgeBadgeNotInstalled": {
+    "message": "Nie zainstalowano"
+  },
+  "bridgeStateNotInstalled": {
+    "message": "Host Context Tree nie jest zainstalowany albo Firefox nie może go znaleźć."
+  },
+  "bridgeInstall": {
+    "message": "Zainstaluj host"
+  },
+  "bridgeInstallHelp": {
+    "message": "Uruchom te polecenia w terminalu. Firefox połączy się sam, gdy host zostanie zainstalowany."
+  },
+  "bridgeBadgeUpdate": {
+    "message": "Wymaga aktualizacji"
+  },
+  "bridgeStateHostOutdated": {
+    "message": "Zainstalowany host jest za stary dla tej wersji Context Tree."
+  },
+  "bridgeUpdateHost": {
+    "message": "Zaktualizuj host"
+  },
+  "bridgeUpdateHostHelp": {
+    "message": "Uruchom te polecenia w terminalu, a następnie połącz ponownie."
+  },
+  "bridgeStateExtensionOutdated": {
+    "message": "Zainstalowany host wymaga nowszego Context Tree. Zaktualizuj rozszerzenie w Menedżerze dodatków Firefoksa, a następnie połącz ponownie."
+  },
+  "bridgeBadgeProblem": {
+    "message": "Wymaga uwagi"
+  },
+  "bridgeStateAnotherHost": {
+    "message": "Działa już inny host Context Tree, prawdopodobnie dla innego profilu Firefoksa."
+  },
+  "bridgeCheck": {
+    "message": "Sprawdź instalację"
+  },
+  "bridgeCheckHelp": {
+    "message": "To polecenie wyjaśnia, co jest nie tak i jak to naprawić."
+  },
+  "bridgeStateFailed": {
+    "message": "Nie udało się połączyć z lokalnym hostem."
+  },
+  "bridgeCopy": {
+    "message": "Kopiuj"
+  },
+  "bridgeCopied": {
+    "message": "Skopiowano"
+  },
+  "bridgeRetrying": {
+    "message": "Ponowna próba o $TIME$",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "bridgeDisconnected": {
+    "message": "Rozłączono lokalnych klientów."
+  },
+  "clientSomeContexts_one": {
+    "message": "$COUNT$ kontekst",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "clientSomeContexts_few": {
+    "message": "$COUNT$ konteksty",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "clientSomeContexts_many": {
+    "message": "$COUNT$ kontekstów",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "clientSomeContexts_other": {
+    "message": "$COUNT$ kontekstu",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "clientsBadgeWaiting_one": {
+    "message": "$COUNT$ czeka",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "clientsBadgeWaiting_few": {
+    "message": "$COUNT$ czekają",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "clientsBadgeWaiting_many": {
+    "message": "$COUNT$ czeka",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "clientsBadgeWaiting_other": {
+    "message": "$COUNT$ czeka",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "clientsBadgePaired_one": {
+    "message": "$COUNT$ sparowany",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "clientsBadgePaired_few": {
+    "message": "$COUNT$ sparowane",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "clientsBadgePaired_many": {
+    "message": "$COUNT$ sparowanych",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "clientsBadgePaired_other": {
+    "message": "$COUNT$ sparowanego",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "error_extensionOutdated": {
+    "message": "Lokalny host wymaga nowszego Context Tree. Zaktualizuj rozszerzenie w Menedżerze dodatków Firefoksa."
+  },
+  "error_apiInvalidRequest": {
+    "message": "Nieprawidłowe żądanie."
+  },
+  "error_apiUnknownMethod": {
+    "message": "Nieznana metoda."
+  },
+  "error_apiInvalidParams": {
+    "message": "Nieprawidłowe parametry."
+  },
+  "error_apiUnauthorized": {
+    "message": "Ten klient nie jest sparowany. Sparuj go i zatwierdź kod w ustawieniach Context Tree."
+  },
+  "error_apiPairingPending": {
+    "message": "Parowanie tego klienta czeka na zatwierdzenie w ustawieniach Context Tree."
+  },
+  "error_apiAlreadyPaired": {
+    "message": "Ten klient jest już sparowany."
+  },
+  "error_apiTooManyPairings": {
+    "message": "Czeka zbyt wiele próśb o sparowanie. Zatwierdź je lub odrzuć w ustawieniach Context Tree."
+  },
+  "error_apiNoWrite": {
+    "message": "Ten klient może tylko czytać. Pozwól mu proponować zmiany w ustawieniach Context Tree."
+  },
+  "error_apiNoNotes": {
+    "message": "Ten klient nie może czytać ani zmieniać notatek."
+  },
+  "error_apiNoParked": {
+    "message": "Ten klient nie może korzystać z zaparkowanych kontekstów."
+  },
+  "error_apiAccessLost": {
+    "message": "Ten klient stracił dostęp potrzebny do tych zmian, więc resztę zadania zatrzymano."
+  },
+  "error_apiAccessChanged": {
+    "message": "Ten klient nie ma już dostępu potrzebnego do tych zmian, więc je odrzucono."
+  },
+  "error_apiContextNotFound": {
+    "message": "Nie znaleziono kontekstu. Użyj dokładnej nazwy lub identyfikatora kontekstu, który ten klient może czytać."
+  },
+  "error_apiTabNotFound": {
+    "message": "Nie znaleziono karty w tym kontekście."
+  },
+  "error_apiActionNotFound": {
+    "message": "Ten klient nie ma takiej partii."
+  },
+  "error_apiIdempotencyReused": {
+    "message": "Ten klucz idempotencji został już użyty dla innej partii."
+  },
+  "error_apiActionPending": {
+    "message": "Ten klient ma już partię oczekującą na zatwierdzenie lub w trakcie wykonywania. Poczekaj na nią albo ją anuluj."
+  },
+  "error_apiRequestCancelled": {
+    "message": "Klient przestał czekać, zanim to żądanie się rozpoczęło, więc go nie wykonano."
+  },
+  "error_apiCannotCancel": {
+    "message": "Anulować można tylko partię, która nadal czeka na zatwierdzenie."
+  },
+  "error_apiTooLarge": {
+    "message": "Odpowiedź jest za duża dla lokalnego połączenia. Poproś o mniej, na przykład wyszukaj karty zamiast pobierać cały kontekst."
+  },
+  "error_invalidScopes": {
+    "message": "Nieprawidłowy dostęp klienta."
+  },
+  "error_clientChanged": {
+    "message": "Klient się zmienił. Odśwież ustawienia."
+  },
+  "clientApprove": {
+    "message": "Zatwierdź parowanie"
+  },
+  "actionApproveRun": {
+    "message": "Zatwierdź i wykonaj teraz"
+  },
+  "eventsClient": {
+    "message": "Klient"
+  },
+  "eventsApprovalPolicy": {
+    "message": "Automatycznie dla tych rodzajów zmian"
   }
 }

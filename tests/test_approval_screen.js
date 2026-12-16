@@ -244,14 +244,17 @@ test("the window is never a context, a listed window, or a source of tabs", asyn
   );
 });
 
-test("Settings opened as a tab after the request blocks approval until that tab is closed", async () => {
+test("Settings opened as a tab after the request ends it, so a new request can be approved (#89)", async () => {
   const h = harness();
   const id = await h.prepare();
   const added = await h.browser.tabs.create({windowId: h.contextWindow("source").id, url: url("options.html")});
   assert.match((await h.approve(id)).error, /Tabs changed in "Sandboxes"/);
+  assert.equal(h.storage["actionAccess.v1"].state, "rejected");
+  assert.equal((await h.approve(id)).ok, false);
   await h.browser.tabs.remove(added.id);
+  const next = await h.prepare();
   await h.open();
-  assert.equal((await h.approve(id)).ok, true);
+  assert.equal((await h.approve(next)).ok, true);
 });
 
 test("opening the approval screen approves nothing, also from the event log, and expiry still applies", async () => {

@@ -36,8 +36,9 @@ the `steps` you logged with `ctx.log`.
 
 Each run launches Firefox with a fresh temporary profile, installs `extension/` as a temporary add-on
 over WebDriver BiDi, and pins its UUID, so nothing touches the user's profile. On macOS it also registers
-this checkout's `bridge.py` in a temporary home with its own socket, so runs never start the user's
-installed native host. On other systems only the socket is isolated and `ctx.bridge` cannot connect.
+this checkout's `context-tree` binary (`native-rs/target/release/context-tree`; build it with
+`(cd native-rs && cargo build --release)`) in a temporary home with its own socket, so runs never start the
+user's installed native host. On other systems only the socket is isolated and `ctx.bridge` cannot connect.
 
 ## Writing a scenario
 
@@ -56,7 +57,8 @@ A scenario is an ES module whose default export receives `ctx` (see `tests/e2e/f
 | `contextMenu(page, selector)` | Opens the page's context menu on an element (right-click). |
 | `refocus(page)` | Re-focuses this tab and window after an action focused another window. |
 | `colorScheme(page, "light")` | Switches one extension page to `"light"` or `"dark"`; throws if it did not switch. Other pages keep their theme. |
-| `bridge(...args)` | Runs this checkout's `bridge.py` CLI against this Firefox over real native messaging; returns `{status, stdout, stderr}`. Plan files can go in `ctx.bridgeDir`. |
+| `bridge(...args)` | Runs this checkout's `context-tree` binary against this Firefox over real native messaging; returns `{status, stdout, stderr}`. Plan files can go in `ctx.bridgeDir`. |
+| `bridgeWithInput(input, ...args)` | Same, with `input` on stdin (for `apply -`). |
 | `log(step, data)` | Records a step in `report.json` — use it for focus traces and before/after values. |
 | `outDir` | The run's output directory, for extra files (traces, JSON dumps). Don't invent env vars for it. |
 | `settle(ms)` | Short wait after an action that animates or re-renders. |
@@ -108,8 +110,9 @@ folder of your own in the scratchpad, which other agents may share. Commit a sce
   `role=menuitem`, so find them by `textContent`.
 - **A note was saved:** re-read `ctx.call(page, "tree.get")`. (`tab.note.get` needs the browser tab id,
   not the row's `dataset.tabId`.)
-- **A paired client:** `ctx.bridge("pair-review")`, then approve in `options.html` (`#review-form`). See
-  `tests/e2e/scenarios/saved-context-review.mjs` for pairing, review, propose, approve, and execute.
+- **A paired client:** `ctx.bridge("pair", "--write", "--no-wait", "--name", "Demo CLI")`, then approve the card in
+  `options.html` (`#client-pairings .client-card`, button `.actions button.primary`). See
+  `tests/e2e/scenarios/bridge-v3.mjs` for pairing, reading, `apply`, approving in Settings, and `wait`.
 - **Many items / scrolling:** create 10+ contexts, then assert `scrollHeight > clientHeight` before
   testing that the highlighted row stays visible.
 

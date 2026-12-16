@@ -16,8 +16,6 @@ from urllib.parse import unquote, urlsplit
 
 import lz4.block
 
-from bridge import request_api
-
 MAGIC = b"mozLz40\0"
 SIDE_BERY = "extension:{3c078156-979c-498b-8990-85f7987dd929}:data"
 BUILT_IN_NAMES = {1: "Personal", 2: "Work", 3: "Banking", 4: "Shopping"}
@@ -255,16 +253,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     window, name, containers = choose_window(args.source, args.topic, args.window, args.containers)
     params = convert(window, args.name or name, containers)
     params["createContainers"] = args.create_containers
-    if args.output:
-        write_private(args.output, params)
-        print(f"Wrote {len(params['tabs'])} tabs to {args.output}")
-        return 0
-
-    result = request_api("context.import", params)
-    print(json.dumps(result, indent=2, ensure_ascii=False))
-    if not result.get("ok"):
+    if not args.output:
         print("Direct import is unavailable through the local socket; use --output instead.", file=sys.stderr)
         return 1
+    write_private(args.output, params)
+    print(f"Wrote {len(params['tabs'])} tabs to {args.output}")
     return 0
 
 

@@ -5,12 +5,13 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-plutil -lint -s alfred/info.plist
+# plutil is macOS only; the release job builds the package on Linux, where tests/test_alfred.py already checked it.
+if command -v plutil >/dev/null; then plutil -lint -s alfred/info.plist; fi
 mkdir -p dist
 output="dist/Firefox-Contexts.alfredworkflow"
 rm -f "$output"
 # An .alfredworkflow file is a zip archive with info.plist at its root.
-(cd alfred && zip -q -X "../$output" info.plist contexts.py)
+(cd alfred && zip -q -X "../$output" info.plist context-tree.sh)
 echo "Built $output"
 [ "${1:-}" = "--open" ] && open "$output"
 exit 0

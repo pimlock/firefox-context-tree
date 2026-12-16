@@ -4,10 +4,37 @@
 <dict>
 	<key>bundleid</key>
 	<string>com.pimlock.firefox-contexts</string>
+	<key>category</key>
+	<string>Productivity</string>
 	<key>connections</key>
 	<dict>
 		<key>3E33F306-53D7-442D-BF8F-04AA360C0CB4</key>
 		<array>
+			<dict>
+				<key>destinationuid</key>
+				<string>6F0C2A5E-1D3B-4C7A-9E21-3B8D5A7C4F10</string>
+				<key>modifiers</key>
+				<integer>0</integer>
+				<key>modifiersubtext</key>
+				<string></string>
+				<key>vitoclose</key>
+				<false/>
+			</dict>
+		</array>
+		<key>6F0C2A5E-1D3B-4C7A-9E21-3B8D5A7C4F10</key>
+		<array>
+			<dict>
+				<key>destinationuid</key>
+				<string>9D4E7B21-5C6A-4F3E-8B12-7A1C9E0D2F34</string>
+				<key>modifiers</key>
+				<integer>0</integer>
+				<key>modifiersubtext</key>
+				<string></string>
+				<key>sourceoutputuid</key>
+				<string>2A7F3C91-8E4B-4D6A-B5C2-1F9E0A3D7B56</string>
+				<key>vitoclose</key>
+				<false/>
+			</dict>
 			<dict>
 				<key>destinationuid</key>
 				<string>5B9A963B-E24B-4E4C-A202-FF6B51687B36</string>
@@ -15,6 +42,8 @@
 				<integer>0</integer>
 				<key>modifiersubtext</key>
 				<string></string>
+				<key>sourceoutputuid</key>
+				<string>7C1D9E3A-4B2F-4A8E-9D6C-5E0B3F1A2C78</string>
 				<key>vitoclose</key>
 				<false/>
 			</dict>
@@ -36,6 +65,16 @@
 				<string>BB9F31BC-1BAB-40F1-A765-5F5F8270EB87</string>
 				<key>modifiers</key>
 				<integer>1048576</integer>
+				<key>modifiersubtext</key>
+				<string></string>
+				<key>vitoclose</key>
+				<false/>
+			</dict>
+			<dict>
+				<key>destinationuid</key>
+				<string>3E33F306-53D7-442D-BF8F-04AA360C0CB4</string>
+				<key>modifiers</key>
+				<integer>524288</integer>
 				<key>modifiersubtext</key>
 				<string></string>
 				<key>vitoclose</key>
@@ -64,10 +103,22 @@
 				<key>vitoclose</key>
 				<false/>
 			</dict>
+			<dict>
+				<key>destinationuid</key>
+				<string>3E33F306-53D7-442D-BF8F-04AA360C0CB4</string>
+				<key>modifiers</key>
+				<integer>524288</integer>
+				<key>modifiersubtext</key>
+				<string></string>
+				<key>vitoclose</key>
+				<false/>
+			</dict>
 		</array>
 	</dict>
+	<key>createdby</key>
+	<string>pimlock</string>
 	<key>description</key>
-	<string>Search tabs in approved Firefox contexts using Context Tree’s read-only pairing.</string>
+	<string>Search, switch and change Firefox tabs in Context Tree contexts.</string>
 	<key>disabled</key>
 	<false/>
 	<key>name</key>
@@ -79,6 +130,8 @@
 			<dict>
 				<key>alfredfiltersresults</key>
 				<false/>
+				<key>alfredfiltersresultsmatchmode</key>
+				<integer>0</integer>
 				<key>argumenttreatemptyqueryasnil</key>
 				<true/>
 				<key>argumenttrimmode</key>
@@ -100,14 +153,15 @@
 				<key>runningsubtext</key>
 				<string>Reading Context Tree…</string>
 				<key>script</key>
-				<string>PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
-exec uv run --no-project --quiet python ./contexts.py list "$@"</string>
+				<string>/bin/sh ./context-tree.sh contexts "$1"</string>
 				<key>scriptargtype</key>
 				<integer>1</integer>
+				<key>scriptfile</key>
+				<string></string>
 				<key>skipuniversalaction</key>
 				<true/>
 				<key>subtext</key>
-				<string>Browse approved Context Tree windows (read-only)</string>
+				<string>Browse Context Tree contexts, open and parked</string>
 				<key>title</key>
 				<string>Firefox contexts</string>
 				<key>type</key>
@@ -127,6 +181,8 @@ exec uv run --no-project --quiet python ./contexts.py list "$@"</string>
 			<dict>
 				<key>alfredfiltersresults</key>
 				<false/>
+				<key>alfredfiltersresultsmatchmode</key>
+				<integer>0</integer>
 				<key>argumenttreatemptyqueryasnil</key>
 				<true/>
 				<key>argumenttrimmode</key>
@@ -148,14 +204,15 @@ exec uv run --no-project --quiet python ./contexts.py list "$@"</string>
 				<key>runningsubtext</key>
 				<string>Reading Context Tree…</string>
 				<key>script</key>
-				<string>PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
-exec uv run --no-project --quiet python ./contexts.py search-tabs "$@"</string>
+				<string>/bin/sh ./context-tree.sh tabs "$1"</string>
 				<key>scriptargtype</key>
 				<integer>1</integer>
+				<key>scriptfile</key>
+				<string></string>
 				<key>skipuniversalaction</key>
 				<true/>
 				<key>subtext</key>
-				<string>Search titles, URLs, and notes in approved contexts</string>
+				<string>Search titles, URLs and notes; Tab for actions</string>
 				<key>title</key>
 				<string>Search all Firefox tabs</string>
 				<key>type</key>
@@ -178,10 +235,11 @@ exec uv run --no-project --quiet python ./contexts.py search-tabs "$@"</string>
 				<key>escaping</key>
 				<integer>102</integer>
 				<key>script</key>
-				<string>PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
-exec uv run --no-project --quiet python ./contexts.py focus "$@"</string>
+				<string>/bin/sh ./context-tree.sh run "$1"</string>
 				<key>scriptargtype</key>
 				<integer>1</integer>
+				<key>scriptfile</key>
+				<string></string>
 				<key>type</key>
 				<integer>11</integer>
 			</dict>
@@ -191,6 +249,81 @@ exec uv run --no-project --quiet python ./contexts.py focus "$@"</string>
 			<string>3E33F306-53D7-442D-BF8F-04AA360C0CB4</string>
 			<key>version</key>
 			<integer>2</integer>
+		</dict>
+		<dict>
+			<key>config</key>
+			<dict>
+				<key>conditions</key>
+				<array>
+					<dict>
+						<key>inputstring</key>
+						<string>{var:ct_output}</string>
+						<key>matchcasesensitive</key>
+						<false/>
+						<key>matchmode</key>
+						<integer>0</integer>
+						<key>matchstring</key>
+						<string>largetype</string>
+						<key>outputlabel</key>
+						<string>Large Type</string>
+						<key>uid</key>
+						<string>2A7F3C91-8E4B-4D6A-B5C2-1F9E0A3D7B56</string>
+					</dict>
+					<dict>
+						<key>inputstring</key>
+						<string>{var:ct_output}</string>
+						<key>matchcasesensitive</key>
+						<false/>
+						<key>matchmode</key>
+						<integer>0</integer>
+						<key>matchstring</key>
+						<string>notify</string>
+						<key>outputlabel</key>
+						<string>Notification</string>
+						<key>uid</key>
+						<string>7C1D9E3A-4B2F-4A8E-9D6C-5E0B3F1A2C78</string>
+					</dict>
+				</array>
+				<key>elselabel</key>
+				<string>Else, nothing to show</string>
+				<key>hideelse</key>
+				<false/>
+			</dict>
+			<key>type</key>
+			<string>alfred.workflow.utility.conditional</string>
+			<key>uid</key>
+			<string>6F0C2A5E-1D3B-4C7A-9E21-3B8D5A7C4F10</string>
+			<key>version</key>
+			<integer>1</integer>
+		</dict>
+		<dict>
+			<key>config</key>
+			<dict>
+				<key>alignment</key>
+				<integer>0</integer>
+				<key>backgroundcolor</key>
+				<string></string>
+				<key>fadespeed</key>
+				<integer>0</integer>
+				<key>fillmode</key>
+				<integer>0</integer>
+				<key>font</key>
+				<string></string>
+				<key>ignoredynamicplaceholders</key>
+				<false/>
+				<key>largetypetext</key>
+				<string>{query}</string>
+				<key>textcolor</key>
+				<string></string>
+				<key>wrapat</key>
+				<integer>50</integer>
+			</dict>
+			<key>type</key>
+			<string>alfred.workflow.output.largetype</string>
+			<key>uid</key>
+			<string>9D4E7B21-5C6A-4F3E-8B12-7A1C9E0D2F34</string>
+			<key>version</key>
+			<integer>3</integer>
 		</dict>
 		<dict>
 			<key>config</key>
@@ -234,7 +367,17 @@ exec uv run --no-project --quiet python ./contexts.py focus "$@"</string>
 		</dict>
 	</array>
 	<key>readme</key>
-	<string>Requires uv. Pair the Context Tree host for read-only access (uv run bridge/bridge.py pair-review) and approve it in Context Tree Settings. Use bw to browse approved open contexts; press Return or Tab on a context to list its tabs. Use bwt to search tab titles, URLs, and notes (if allowed) across approved contexts. Return switches to the tab in Firefox; if it has closed, Return opens its URL instead. Cmd+Return copies the URL. URLs come without query strings or fragments. The workflow never changes tabs.</string>
+	<string>Search and switch Firefox tabs in Context Tree contexts, and change them with approval in Firefox.
+
+Needs only the context-tree command: brew install pimlock/tap/context-tree, then context-tree setup. The workflow looks for it in /opt/homebrew/bin, /usr/local/bin, ~/.local/bin and PATH; set the CONTEXT_TREE_BIN variable to use another copy.
+
+The first search offers to pair Alfred: press Return, then compare the code in Firefox (Context Tree Settings → Security → Clients) and approve it. Alfred asks only to read. It asks for write access the first time you pick Close, Move or Note.
+
+bw lists contexts, open and parked. Return or Tab on an open context lists its tabs; ⌥Return switches to its window. Return on a parked context opens it; Tab lists its tabs.
+
+bwt searches tab titles, URLs and notes. Rows show the context, the parent tabs, the site and when the tab was opened and last used. Return switches to the tab (if it is gone, its URL opens instead). ⌘Return copies the URL. ⌥Return closes the tab. Tab shows the tab's actions: Switch, Close, Move to…, Note, More info and Copy URL.
+
+Changes go through Firefox: unless you auto-approve changes there, Alfred shows a code in Large Type, and the change runs once you approve that code in Firefox. Titles, URLs and notes are web content.</string>
 	<key>uidata</key>
 	<dict>
 		<key>3E33F306-53D7-442D-BF8F-04AA360C0CB4</key>
@@ -247,9 +390,23 @@ exec uv run --no-project --quiet python ./contexts.py focus "$@"</string>
 		<key>5B9A963B-E24B-4E4C-A202-FF6B51687B36</key>
 		<dict>
 			<key>xpos</key>
-			<integer>520</integer>
+			<integer>700</integer>
 			<key>ypos</key>
-			<integer>60</integer>
+			<integer>160</integer>
+		</dict>
+		<key>6F0C2A5E-1D3B-4C7A-9E21-3B8D5A7C4F10</key>
+		<dict>
+			<key>xpos</key>
+			<integer>500</integer>
+			<key>ypos</key>
+			<integer>80</integer>
+		</dict>
+		<key>9D4E7B21-5C6A-4F3E-8B12-7A1C9E0D2F34</key>
+		<dict>
+			<key>xpos</key>
+			<integer>700</integer>
+			<key>ypos</key>
+			<integer>20</integer>
 		</dict>
 		<key>A92C161E-B786-491E-9E54-0A76776E88A6</key>
 		<dict>
@@ -263,17 +420,28 @@ exec uv run --no-project --quiet python ./contexts.py focus "$@"</string>
 			<key>xpos</key>
 			<integer>300</integer>
 			<key>ypos</key>
-			<integer>200</integer>
+			<integer>260</integer>
 		</dict>
 		<key>E0220DAD-AE48-4EDC-B3AF-E4D1AFDB2F21</key>
 		<dict>
 			<key>xpos</key>
 			<integer>60</integer>
 			<key>ypos</key>
-			<integer>200</integer>
+			<integer>220</integer>
 		</dict>
 	</dict>
+	<key>variables</key>
+	<dict>
+		<key>CONTEXT_TREE_BIN</key>
+		<string></string>
+	</dict>
+	<key>variablesdontexport</key>
+	<array>
+		<string>CONTEXT_TREE_BIN</string>
+	</array>
 	<key>version</key>
-	<string>3.1.0</string>
+	<string>4.0.0</string>
+	<key>webaddress</key>
+	<string>https://pimlock.github.io/firefox-context-tree/</string>
 </dict>
 </plist>

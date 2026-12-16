@@ -31,6 +31,7 @@ function eventApproval(entry) {
   if (entry.approvalMode === "window")
     return entry.approvalScope === "all-clients" ? t("eventsApprovalWindowAll") : t("eventsApprovalWindowClient");
   if (entry.approvalMode === "unrestricted") return t("eventsApprovalUnrestricted");
+  if (entry.approvalMode === "policy") return t("eventsApprovalPolicy");
   return entry.approvedAt ? t("eventsApprovalOnce") : t("eventsApprovalUnknown");
 }
 
@@ -109,6 +110,7 @@ async function renderEvents() {
         metadata.append(group);
       };
       const fullDate = value => formatDate(new Date(value), {dateStyle: "medium", timeStyle: "medium"});
+      if (entry.client) field(t("eventsClient"), entry.client);
       field(t("eventsApprovalMethod"), eventApproval(entry));
       if (entry.approvedAt) field(t("eventsApproved"), fullDate(entry.approvedAt));
       if (entry.startedAt) field(t("eventsStarted"), fullDate(entry.startedAt));
@@ -130,7 +132,7 @@ function refreshEvents() {
 }
 
 browser.storage.onChanged.addListener(changes => {
-  if (changes["actionAccess.v1"] || changes["actionReceipts.v1"]) refreshEvents();
+  if (changes["actionAccess.v1"] || changes["actionReceipts.v1"] || changes["apiActions.v1"]) refreshEvents();
 });
 refreshEvents();
 

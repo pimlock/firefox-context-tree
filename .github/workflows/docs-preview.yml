@@ -7,6 +7,7 @@ on:
     types: [opened, synchronize, reopened, closed]
     paths:
       - "docs/**"
+      - "scripts/install.sh"
       - ".github/workflows/docs-preview.yml"
 
 permissions:
@@ -29,11 +30,10 @@ jobs:
       PREVIEW_URL: https://pimlock.github.io/firefox-context-tree/pr-preview/pr-${{ github.event.pull_request.number }}/
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: docs/package-lock.json
+          version: 2026.12.5
+          install_args: node
       - name: Install dependencies
         run: npm --prefix docs ci
       - name: Build Starlight preview

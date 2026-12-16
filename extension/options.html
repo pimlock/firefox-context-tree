@@ -12,6 +12,7 @@
   <script src="search-settings.js" defer></script>
   <script src="review-settings.js" defer></script>
   <script src="action-settings.js" defer></script>
+  <script src="client-settings.js" defer></script>
   <script src="tab-age.js" defer></script>
   <script src="appearance-preferences.js" defer></script>
   <script src="sidebar-settings.js" defer></script>
@@ -29,7 +30,8 @@
         <a href="#general-heading"><span data-i18n="optionsGeneral"></span><span class="nav-detail" data-i18n="optionsGeneralNav"></span></a>
         <p class="nav-label" data-i18n="optionsSecurity"></p>
         <a href="#bridge-heading"><span data-i18n="optionsLocalConnection"></span><span class="nav-detail" data-i18n="optionsLocalConnectionNav"></span></a>
-        <a href="#review-heading"><span data-i18n="optionsReadOnly"></span><span class="nav-detail" data-i18n="optionsReadOnlyNav"></span></a>
+        <a href="#clients-heading"><span data-i18n="clientsTitle"></span><span class="nav-detail" data-i18n="clientsNav"></span></a>
+        <a id="review-nav" href="#review-heading"><span data-i18n="optionsReadOnly"></span><span class="nav-detail" data-i18n="optionsReadOnlyNav"></span></a>
         <a href="#action-heading"><span data-i18n="optionsWrite"></span><span class="nav-detail" data-i18n="optionsWriteNav"></span></a>
         <p class="nav-label" data-i18n="optionsActivity"></p>
         <a href="analytics.html" target="_blank" rel="noopener"><span data-i18n="commandActionAnalytics"></span><span class="nav-detail" data-i18n="optionsAnalyticsNav"></span></a>
@@ -157,12 +159,32 @@
           </div>
           <span id="bridge-badge" class="badge badge-neutral" data-i18n="optionsChecking"></span>
         </div>
+        <p id="bridge-state" class="status-panel" role="status" data-i18n="optionsChecking"></p>
+        <div id="bridge-help" class="connection-help" hidden>
+          <strong id="bridge-help-title"></strong>
+          <p id="bridge-help-text"></p>
+          <div id="bridge-commands" class="commands"></div>
+        </div>
         <div class="actions">
           <button id="bridge-connect" type="button" data-i18n="commandConnectLocalClients"></button>
+          <button id="bridge-disconnect" class="quiet" type="button" data-i18n="bridgeDisconnect" hidden></button>
         </div>
         <p id="bridge-status" role="status"></p>
       </section>
-      <section aria-labelledby="review-heading">
+      <section aria-labelledby="clients-heading">
+        <div class="section-heading">
+          <div>
+            <h3 id="clients-heading" data-i18n="clientsTitle"></h3>
+            <p class="description" data-i18n="clientsDescription"></p>
+          </div>
+          <span id="clients-badge" class="badge badge-neutral" data-i18n="checkingAccess"></span>
+        </div>
+        <div id="client-pairings"></div>
+        <p id="clients-empty" class="status-panel" data-i18n="clientsNone" hidden></p>
+        <div id="client-list"></div>
+        <p id="clients-status" role="status"></p>
+      </section>
+      <section id="review-section" aria-labelledby="review-heading">
         <div class="section-heading">
           <div>
             <h3 id="review-heading" data-i18n="optionsReadOnly"></h3>
@@ -180,7 +202,7 @@
           <p data-i18n="reviewIncludedAddresses"></p>
         </details>
         <p id="review-state" class="status-panel" role="status"></p>
-        <div id="read-pair-help" class="connection-help"><strong data-i18n="reviewConnect"></strong><p data-i18n="reviewConnectHelp"></p><code dir="ltr">uv run bridge/bridge.py pair-review</code></div>
+        <div id="read-pair-help" class="connection-help"><strong data-i18n="reviewConnect"></strong><p data-i18n="reviewConnectHelp"></p><code dir="ltr">context-tree pair</code></div>
         <p id="review-fingerprint" class="status-panel" hidden></p>
         <form id="review-form" hidden>
           <h4 data-i18n="reviewContextScope"></h4>
@@ -244,14 +266,15 @@
               <button id="action-window-revoke" class="danger" type="button" data-i18n="actionStopWindow"></button>
             </div>
           </div>
-          <div class="persistent-approval">
-            <span class="mode-label" data-i18n="actionOngoing"></span>
-            <label class="unrestricted-option" for="action-disable-approvals">
-              <span><strong data-i18n="actionApproveAll"></strong><span id="action-policy-description" class="option-description" data-i18n="actionApproveAllDescription"></span></span>
-              <input id="action-disable-approvals" type="checkbox" role="switch" aria-describedby="action-policy-description">
-            </label>
+          <fieldset id="action-policy" class="persistent-approval" aria-describedby="action-policy-description">
+            <legend class="mode-label" data-i18n="actionOngoing"></legend>
+            <p><strong data-i18n="actionApproveTypes"></strong><span id="action-policy-description" class="option-description" data-i18n="actionApproveTypesDescription"></span></p>
+            <label class="review-check"><input id="policy-move" type="checkbox"><span data-i18n="actionCapabilityMove"></span></label>
+            <label class="review-check"><input id="policy-close" type="checkbox"><span data-i18n="actionCapabilityClose"></span></label>
+            <label class="review-check"><input id="policy-note" type="checkbox"><span data-i18n="actionCapabilityNotes"></span></label>
+            <label class="review-check"><input id="policy-reparent" type="checkbox"><span data-i18n="actionCapabilityParents"></span></label>
             <p class="persistent-warning" data-i18n="actionApproveAllWarning"></p>
-          </div>
+          </fieldset>
         </div>
         <details class="approval-risks">
           <summary data-i18n="actionRisks"></summary>
@@ -268,6 +291,7 @@
         <div class="pending-approvals">
           <div class="pending-heading"><h4 data-i18n="actionPending"></h4><span class="subtle-label" data-i18n="actionPendingLabel"></span></div>
           <p class="description" data-i18n="actionPendingDescription"></p>
+          <div id="action-queue"></div>
           <p id="action-state" class="status-panel" role="status" data-i18n="actionNonePending"></p>
           <div id="action-details" hidden></div>
           <div class="actions">

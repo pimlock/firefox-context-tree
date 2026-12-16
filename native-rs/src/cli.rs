@@ -23,6 +23,7 @@ pub struct Args {
     pub force: bool,
     pub remove: bool,
     pub no_pair: bool,
+    pub install: bool,
     pub limit: Option<u64>,
     pub reason: Option<String>,
     pub wait: Option<u64>,
@@ -30,51 +31,6 @@ pub struct Args {
 }
 
 impl Args {
-    pub fn parse(raw: &[String]) -> Result<Args> {
-        let mut args = Args::default();
-        let mut iter = raw.iter();
-        let mut flags = true;
-        while let Some(arg) = iter.next() {
-            if !flags || !arg.starts_with("--") {
-                args.positional.push(arg.clone());
-                continue;
-            }
-            if arg == "--" {
-                flags = false;
-                continue;
-            }
-            let (flag, inline) = match arg.split_once('=') {
-                Some((flag, value)) => (flag, Some(value.to_owned())),
-                None => (arg.as_str(), None),
-            };
-            let mut value = || {
-                inline
-                    .clone()
-                    .or_else(|| iter.next().cloned())
-                    .ok_or_else(|| Error::Usage(format!("{flag} needs a value.")))
-            };
-            let number = |text: String| {
-                text.parse::<u64>()
-                    .map_err(|_| Error::Usage(format!("{flag} needs a whole number, not {text:?}.")))
-            };
-            match flag {
-                "--json" => args.json = true,
-                "--write" => args.write = true,
-                "--no-wait" => args.no_wait = true,
-                "--force" => args.force = true,
-                "--remove" => args.remove = true,
-                "--no-pair" => args.no_pair = true,
-                "--client" => args.client = Some(value()?),
-                "--name" => args.name = Some(value()?),
-                "--reason" => args.reason = Some(value()?),
-                "--limit" => args.limit = Some(number(value()?)?),
-                "--wait" => args.wait = Some(number(value()?)?),
-                _ => return Err(Error::Usage(format!("Unknown option {flag}."))),
-            }
-        }
-        Ok(args)
-    }
-
     pub fn client(&self, default: &str) -> String {
         self.client.clone().unwrap_or_else(|| default.to_owned())
     }
@@ -112,6 +68,7 @@ pub fn pair(out: &mut impl Write, err: &mut impl Write, args: &Args) -> Result<i
         (None, _) => args.client("cli"),
     };
     let name = args.name.clone().unwrap_or_else(|| display_name(&client));
+    let mut waiting = None;
     if !args.force
         && token_path(&client).exists()
         && let Ok(token) = load_token(&client)
@@ -131,25 +88,26 @@ pub fn pair(out: &mut impl Write, err: &mut impl Write, args: &Args) -> Result<i
             }
             return Ok(0);
         }
-        if status["state"] == "pending" && !args.write {
-            let code = status["code"].as_str().unwrap_or_default();
-            if !args.json {
-                writeln!(out, "Pairing code: {code}")?;
-                writeln!(
-                    out,
-                    "Waiting for approval in Firefox (Context Tree Settings → Security → Clients)."
-                )?;
-            }
-            return wait_for_pairing(out, err, args, &client, &token, status["expiresAt"].as_u64(), code);
+        // The card in Firefox can grant write either way, so a first request that is still waiting is reused.
+        if status["state"] == "pending" {
+            waiting = Some(Pairing {
+                token,
+                code: status["code"].as_str().unwrap_or_default().to_owned(),
+                expires_at: status["expiresAt"].as_u64(),
+            });
         }
     }
-    // A request for more access that is still waiting is shown again rather than replaced by another one.
-    let pairing = match pending_pairing(&client).filter(|_| !args.force) {
-        Some((token, status)) => Pairing {
-            token,
-            code: status["code"].as_str().unwrap_or_default().to_owned(),
-            expires_at: status["expiresAt"].as_u64(),
-        },
+    // So is a request for more access that is still waiting.
+    let pairing = match waiting.or_else(|| {
+        pending_pairing(&client)
+            .filter(|_| !args.force)
+            .map(|(token, status)| Pairing {
+                token,
+                code: status["code"].as_str().unwrap_or_default().to_owned(),
+                expires_at: status["expiresAt"].as_u64(),
+            })
+    }) {
+        Some(pairing) => pairing,
         None => request_pairing(&client, &name, args.write)?,
     };
     if args.json && args.no_wait {
@@ -602,6 +560,38 @@ pub fn raw_call(out: &mut impl Write, args: &Args) -> Result<i32> {
     }
 }
 
+/// The guide for AI agents. The same file is this repository's skill, so both stay in step.
+const AGENT_SKILL: &str = include_str!("../../.agents/skills/manage-context-tree/SKILL.md");
+const SKILL_DIRS: &[&str] = &[".claude/skills", ".agents/skills"];
+
+/// The guide without its front matter, which only agents that load skills read.
+fn agent_guide() -> &'static str {
+    AGENT_SKILL
+        .strip_prefix("---\n")
+        .and_then(|rest| rest.split_once("\n---\n"))
+        .map_or(AGENT_SKILL, |(_, body)| body)
+        .trim_start()
+}
+
+/// Prints the agent guide, or installs it as a skill for Claude Code and agents that read ~/.agents/skills.
+pub fn agents(out: &mut impl Write, args: &Args) -> Result<i32> {
+    args.expect(0, 0)?;
+    if !args.install {
+        write!(out, "{}", agent_guide())?;
+        return Ok(0);
+    }
+    let home = std::env::var_os("HOME").ok_or("HOME is not set.")?;
+    for base in SKILL_DIRS {
+        let dir = std::path::Path::new(&home).join(base).join("manage-context-tree");
+        fs::create_dir_all(&dir)?;
+        let path = dir.join("SKILL.md");
+        let verb = if path.exists() { "Updated" } else { "Installed" };
+        fs::write(&path, AGENT_SKILL)?;
+        writeln!(out, "{verb} {}", path.display())?;
+    }
+    Ok(0)
+}
+
 pub fn version(out: &mut impl Write, args: &Args) -> Result<i32> {
     if args.json {
         print_json(out, &json!({"version": crate::VERSION, "protocol": PROTOCOL}))?;
@@ -614,24 +604,6 @@ pub fn version(out: &mut impl Write, args: &Args) -> Result<i32> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn parse(values: &[&str]) -> Result<Args> {
-        Args::parse(&values.iter().map(|value| (*value).to_owned()).collect::<Vec<_>>())
-    }
-
-    #[test]
-    fn flags_and_positionals() {
-        let args = parse(&["pull", "--limit", "5", "request", "--json", "--client=alfred"]).unwrap();
-        assert_eq!(args.positional, ["pull", "request"]);
-        assert_eq!(
-            (args.limit, args.json, args.client.as_deref()),
-            (Some(5), true, Some("alfred"))
-        );
-        assert_eq!(parse(&["--", "--json"]).unwrap().positional, ["--json"]);
-        assert!(matches!(parse(&["--limit", "x"]), Err(Error::Usage(_))));
-        assert!(matches!(parse(&["--bogus"]), Err(Error::Usage(_))));
-        assert!(matches!(parse(&["--reason"]), Err(Error::Usage(_))));
-    }
 
     #[test]
     fn tree_order_nests_children_and_keeps_orphans() {

@@ -235,9 +235,8 @@ impl Server {
     fn explain(&self, error: Error) -> String {
         match error {
             Error::NotAuthorized(message) => format!(
-                "{message} If this client is not paired or may not do this, ask the user to run \
-                 `{} --write` in a terminal and approve the code in Firefox.",
-                crate::client::pair_command(&self.client)
+                "{} Only the user can approve, in Firefox. If you cannot run commands, ask the user to run them.",
+                crate::client::explain_refusal(&self.client, &message, true)
             ),
             other => other.to_string(),
         }

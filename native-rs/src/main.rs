@@ -1,6 +1,7 @@
 mod alfred;
 mod cli;
 mod client;
+mod command;
 mod host;
 #[cfg(feature = "mcp")]
 mod mcp;
@@ -10,7 +11,7 @@ mod protocol;
 mod render;
 mod setup;
 
-use std::io::{self, Write};
+use std::io;
 use std::process::ExitCode;
 
 use serde_json::json;
@@ -22,54 +23,6 @@ pub const VERSION: &str = match option_env!("CONTEXT_TREE_VERSION") {
     Some(version) => version,
     None => env!("CARGO_PKG_VERSION"),
 };
-
-const USAGE: &str = "usage: context-tree COMMAND [ARGS] [--json] [--client NAME]
-
-Context Tree native messaging host, command line and MCP server.
-
-setup:
-  setup [--write] [--no-wait] [--no-pair]
-                            Register with Firefox, then pair this command line; run again to repair
-  setup --remove            Remove the registration with Firefox
-  pair [NAME] [--write] [--name TEXT] [--no-wait] [--force]
-                            Pair a client (default cli); approve the code in Firefox.
-                            --write asks to propose changes
-  doctor                    Check the registration, the running host, the extension and pairing
-  status                    Show the connection, this client's scopes and the approval mode
-
-read:
-  contexts                  List the contexts this client may read
-  context REF               Show one context's tabs (REF is a context id or exact name)
-  search QUERY [--limit N]  Find tabs whose title, URL or note contains every word
-  focus CONTEXT TAB_ID      Switch to a tab, opening its context first if it is parked
-  open CONTEXT              Switch to a context's window, opening it if it is parked
-
-change (needs a client paired with --write; you approve in Firefox):
-  apply FILE|- [--reason TEXT] [--wait SECONDS]
-                            Submit operations (a JSON array, or {\"operations\": [...]})
-  wait ACTION_ID [--wait SECONDS]
-                            Wait for a pending action to be approved and run (default 120 s)
-  action [ACTION_ID]        Show an action's state (default: this client's latest)
-  cancel ACTION_ID          Withdraw a pending action
-
-other:
-  call METHOD [PARAMS_JSON] Send one raw protocol 3 request and print every reply line
-  mcp [--client NAME]       Run a stdio MCP server for AI agents (client defaults to mcp)
-  alfred ...                Alfred Script Filter output (used by the Alfred workflow)
-  version                   Print the version
-
---client NAME picks the credential in ~/.context-tree/clients/NAME.token
-(default: cli; alfred for the alfred commands; mcp for mcp).
---json prints machine-readable output.
-
-exit status:
-  0  success
-  1  the request failed or Firefox rejected it
-  2  invalid command-line usage
-  3  Firefox or the Context Tree host is not connected
-  4  the action is still waiting for approval (or still running)
-  5  this client is not paired or not allowed to do this
-";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -85,27 +38,42 @@ fn run(raw: &[String]) -> i32 {
     if is_firefox_launch(raw) || raw.first().map(String::as_str) == Some("host") {
         return report(host::serve(), false);
     }
-    let Some((command, rest)) = raw.split_first() else {
-        eprint!("{USAGE}");
-        return EXIT_USAGE;
-    };
-    if command == "alfred" {
+    // The Alfred workflow passes its query through unchanged, so alfred parses its own arguments.
+    if let Some(("alfred", rest)) = raw.split_first().map(|(first, rest)| (first.as_str(), rest)) {
         return alfred::run(rest);
     }
-    let args = match Args::parse(rest) {
-        Ok(args) => args,
-        Err(error) => return report(Err(error), false),
+    if matches!(raw, [flag] if flag == "--version" || flag == "-V") {
+        return report(cli::version(&mut io::stdout(), &Args::default()), false);
+    }
+    let (command, args) = match command::parse(raw.iter().map(String::as_str)) {
+        Ok(cli) => cli.into_args(),
+        Err(error) => {
+            // Help goes to stdout with status 0; a usage mistake to stderr with status 2.
+            let _ = error.print();
+            return error.exit_code();
+        }
     };
     let json = args.json;
-    report(dispatch(command, &args), json)
+    let outcome = match dispatch(command, &args) {
+        // Commands that use this client's access say what to do when Firefox refuses it.
+        Err(Error::NotAuthorized(message)) if USES_ACCESS.contains(&command) => Err(Error::NotAuthorized(
+            client::explain_refusal(&args.client("cli"), &message, WRITES.contains(&command)),
+        )),
+        other => other,
+    };
+    report(outcome, json)
 }
+
+const USES_ACCESS: &[&str] = &[
+    "contexts", "context", "search", "focus", "open", "apply", "wait", "action", "cancel",
+];
+const WRITES: &[&str] = &["apply", "wait", "cancel"];
 
 fn report(outcome: Result<i32>, json: bool) -> i32 {
     match outcome {
         Ok(code) => code,
         Err(Error::Usage(message)) => {
-            eprintln!("error: {message}\n");
-            eprint!("{USAGE}");
+            eprintln!("error: {message}\n\nFor more information, try '--help'.");
             EXIT_USAGE
         }
         Err(error) => {
@@ -144,14 +112,11 @@ fn dispatch(command: &str, args: &Args) -> Result<i32> {
         "cancel" => cli::cancel(out, args),
         "call" => cli::raw_call(out, args),
         #[cfg(feature = "mcp")]
-        "mcp" => mcp::serve(&args.client("mcp")),
+        "mcp" => mcp::serve(&args.client("cli")),
         #[cfg(not(feature = "mcp"))]
         "mcp" => Err("This build has no MCP server. Install a release build of context-tree.".into()),
-        "version" | "--version" => cli::version(out, args),
-        "help" | "--help" | "-h" => {
-            write!(out, "{USAGE}")?;
-            Ok(0)
-        }
+        "agents" => cli::agents(out, args),
+        "version" => cli::version(out, args),
         other => Err(Error::Usage(format!("Unknown command {other:?}."))),
     }
 }

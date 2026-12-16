@@ -200,9 +200,44 @@ pub fn pair_command(client: &str) -> String {
 
 pub fn not_paired_message(client: &str) -> String {
     format!(
-        "This client ({client}) is not paired. Run `{}` and approve the code in Firefox.",
+        "This client ({client}) is not paired. Run `{} --write --no-wait` for a code, approve it in Firefox \
+         (Context Tree Settings → Security → Clients), then run `{} --write` to finish.",
+        pair_command(client),
         pair_command(client)
     )
+}
+
+/// Adds what to do next to a refusal: the code of a pairing that still waits, or how to ask for write access.
+pub fn explain_refusal(client: &str, message: &str, wants_write: bool) -> String {
+    let pair = pair_command(client);
+    let Ok(token) = load_token(client) else {
+        return message.to_owned();
+    };
+    let pending = pending_pairing(client);
+    let status = match &pending {
+        Some((_, status)) => Some(status.clone()),
+        None => match call("client.status", json!({}), Some(&token)) {
+            Ok(Ok(status)) => Some(status),
+            _ => None,
+        },
+    };
+    let Some(status) = status else {
+        return message.to_owned();
+    };
+    if status["state"] == "pending" {
+        let code = status["code"].as_str().unwrap_or_default();
+        return format!(
+            "This client's pairing waits for approval in Firefox: code {code} \
+             (Context Tree Settings → Security → Clients). Run `{pair} --write` to wait for it."
+        );
+    }
+    if wants_write && status["scopes"]["write"] != true {
+        return format!(
+            "{message} To propose changes, run `{pair} --write --no-wait` for a code, approve it in Firefox \
+             with “May propose changes” ticked, then run `{pair} --write` to finish."
+        );
+    }
+    message.to_owned()
 }
 
 fn check_client_name(client: &str) -> Result<()> {

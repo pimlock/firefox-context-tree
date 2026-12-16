@@ -31,52 +31,6 @@ pub struct Args {
 }
 
 impl Args {
-    pub fn parse(raw: &[String]) -> Result<Args> {
-        let mut args = Args::default();
-        let mut iter = raw.iter();
-        let mut flags = true;
-        while let Some(arg) = iter.next() {
-            if !flags || !arg.starts_with("--") {
-                args.positional.push(arg.clone());
-                continue;
-            }
-            if arg == "--" {
-                flags = false;
-                continue;
-            }
-            let (flag, inline) = match arg.split_once('=') {
-                Some((flag, value)) => (flag, Some(value.to_owned())),
-                None => (arg.as_str(), None),
-            };
-            let mut value = || {
-                inline
-                    .clone()
-                    .or_else(|| iter.next().cloned())
-                    .ok_or_else(|| Error::Usage(format!("{flag} needs a value.")))
-            };
-            let number = |text: String| {
-                text.parse::<u64>()
-                    .map_err(|_| Error::Usage(format!("{flag} needs a whole number, not {text:?}.")))
-            };
-            match flag {
-                "--json" => args.json = true,
-                "--write" => args.write = true,
-                "--no-wait" => args.no_wait = true,
-                "--force" => args.force = true,
-                "--remove" => args.remove = true,
-                "--no-pair" => args.no_pair = true,
-                "--install" => args.install = true,
-                "--client" => args.client = Some(value()?),
-                "--name" => args.name = Some(value()?),
-                "--reason" => args.reason = Some(value()?),
-                "--limit" => args.limit = Some(number(value()?)?),
-                "--wait" => args.wait = Some(number(value()?)?),
-                _ => return Err(Error::Usage(format!("Unknown option {flag}."))),
-            }
-        }
-        Ok(args)
-    }
-
     pub fn client(&self, default: &str) -> String {
         self.client.clone().unwrap_or_else(|| default.to_owned())
     }
@@ -650,24 +604,6 @@ pub fn version(out: &mut impl Write, args: &Args) -> Result<i32> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn parse(values: &[&str]) -> Result<Args> {
-        Args::parse(&values.iter().map(|value| (*value).to_owned()).collect::<Vec<_>>())
-    }
-
-    #[test]
-    fn flags_and_positionals() {
-        let args = parse(&["pull", "--limit", "5", "request", "--json", "--client=alfred"]).unwrap();
-        assert_eq!(args.positional, ["pull", "request"]);
-        assert_eq!(
-            (args.limit, args.json, args.client.as_deref()),
-            (Some(5), true, Some("alfred"))
-        );
-        assert_eq!(parse(&["--", "--json"]).unwrap().positional, ["--json"]);
-        assert!(matches!(parse(&["--limit", "x"]), Err(Error::Usage(_))));
-        assert!(matches!(parse(&["--bogus"]), Err(Error::Usage(_))));
-        assert!(matches!(parse(&["--reason"]), Err(Error::Usage(_))));
-    }
 
     #[test]
     fn tree_order_nests_children_and_keeps_orphans() {

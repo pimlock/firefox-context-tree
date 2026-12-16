@@ -1,10 +1,10 @@
 # Command line & client pairing
 
-> Install the context-tree command, pair each local client with its own access, and read your contexts from a terminal.
+> Install the context-tree command, pair it with Firefox, and read your contexts from a terminal.
 
 `context-tree` is one program that does four jobs: Firefox starts it as Context Tree's native messaging host, and you run it as a command line, as an [MCP server for agents](https://pimlock.github.io/firefox-context-tree/integrations/agents.md), and as the backend of the [Alfred workflow](https://pimlock.github.io/firefox-context-tree/integrations/alfred.md). It runs on macOS and Linux. Windows is not supported yet.
 
-Every tool that connects pairs on its own. You choose, per client, which contexts it may read, whether it sees parked contexts and notes, and whether it may propose changes. A client never sees page contents, cookies, passwords or history.
+Your terminal, AI agents and the MCP server share one pairing, the `cli` client; Alfred pairs on its own. For each client you choose which contexts it may read, whether it sees parked contexts and notes, and whether it may propose changes. A client never sees page contents, cookies, passwords or history.
 
 ## Install
 
@@ -25,17 +25,17 @@ Every tool that connects pairs on its own. You choose, per client, which context
    ```
    This registers the command with Firefox: it writes the native messaging manifest to `~/Library/Application Support/Mozilla/NativeMessagingHosts/context_tree.json` on macOS, or `~/.mozilla/native-messaging-hosts/context_tree.json` on Linux. It also replaces a registration left by an older version and removes files the old Python bridge left in `~/.context-tree`.
 3. When `setup` says it is waiting for Firefox, reload Context Tree in Firefox, or click **Connect local clients** in **Context Tree Settings → Security → Local connection**. The command palette has **Connect local clients** too.
-4. `setup` then pairs this command line: it prints a pairing code and waits for you to approve it, as described in [Pair a client](#pair-a-client). Add `--write` (`context-tree setup --write`) if the command line should also propose changes.
+4. `setup` then pairs this command line: it prints a pairing code and waits for you to approve it, as described in [Pair a client](#pair-a-client). Add `--write` (`context-tree setup --write`) if the command line and AI agents should also propose changes.
 
 Run `context-tree setup` again whenever something stops working. It repairs the registration and leaves a paired client as it is. `--no-pair` only registers, and `--no-wait` gives up instead of waiting for Firefox. `context-tree setup --remove` removes the registration.
 
 ## Pair a client
 
-`setup` pairs the command line, whose client name is `cli`. Pair every other tool as its own client, so you can give each its own access and revoke one without the others.
+`setup` pairs the command line, whose client name is `cli`. AI agents and the MCP server use it too. The [Alfred workflow](https://pimlock.github.io/firefox-context-tree/integrations/alfred.md) pairs as `alfred`. To give another tool access of its own, pair it under its own name.
 
-1. Ask to pair, with the client's name. Add `--write` if the client should also propose changes:
+1. Ask to pair. Add `--write` if the client should also propose changes, and a name for a client other than the command line:
    ```sh
-   context-tree pair claude-code --write --name "Claude Code"
+   context-tree pair --write
    ```
    The command prints a pairing code and waits for you to approve it.
 2. In Firefox, open **Context Tree Settings → Security → Clients** (or run **Manage local clients** from the command palette). The request shows the client's name and the same code. Approve only if the codes match.
@@ -46,9 +46,9 @@ Run `context-tree setup` again whenever something stops working. It repairs the 
    - **May propose changes to these contexts** lets the client submit [actions](https://pimlock.github.io/firefox-context-tree/integrations/actions.md). It is ticked when the client asked with `--write`.
 4. Click **Approve pairing**. The command prints what the client may do and exits.
 
-`context-tree pair` without a name pairs the command line again. The MCP server defaults to the client `mcp`, and Alfred is `alfred`. Other commands pick a client with `--client NAME`, for example `context-tree status --client claude-code`.
+`context-tree pair` without a name pairs the command line. Commands pick another client with `--client NAME`, for example `context-tree status --client alfred`.
 
-`--name` sets the label Firefox shows (at most 60 characters). `--no-wait` prints the code and returns at once. A pairing request expires after 10 minutes. Running `pair` for a client that is already paired does nothing, unless you add `--write` to a read-only client. Add `--force` to pair again with a new token. When a paired client asks again, Firefox shows its current access on the request, and approving updates that client. Its old token keeps working until you approve, and stays if you reject or ignore the request.
+`--name` sets the label Firefox shows (at most 60 characters). `--no-wait` prints the code and returns at once; running `pair` again picks up the same request and waits for it. A pairing request expires after 10 minutes. Running `pair` for a client that is already paired does nothing, unless you add `--write` to a read-only client. Add `--force` to pair again with a new token. When a paired client asks again, Firefox shows its current access on the request, and approving updates that client. Its old token keeps working until you approve, and stays if you reject or ignore the request.
 
 > **Caution**
 >

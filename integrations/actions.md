@@ -80,7 +80,7 @@ Each object in the JSON array needs a `type`:
 
 ## One batch per client
 
-Each client has at most one pending or running batch. Submitting another returns a `conflict` error until the first one is approved, rejected, cancelled or expired. **Pending approvals** lists one card per client, so batches from several tools queue side by side.
+Each client has at most one pending or running batch. Submitting another returns a `conflict` error until the first one is approved, rejected, cancelled or expired. **Pending approvals** lists one card per client, so batches from several tools queue side by side. AI agents and your terminal share the `cli` client, so they take turns: one pending batch between them.
 
 `apply` sends each batch with a random idempotency key. If the call is retried with the same key, Firefox returns the existing batch instead of creating a second one.
 

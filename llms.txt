@@ -21,7 +21,7 @@
 ## Work with AI agents
 
 - [Working with AI agents](https://pimlock.github.io/firefox-context-tree/integrations/agents.md): Let an AI coding agent read your contexts and propose tab cleanups that you approve in Firefox.
-- [Command line & client pairing](https://pimlock.github.io/firefox-context-tree/integrations/cli-and-read-only.md): Install the context-tree command, pair each local client with its own access, and read your contexts from a terminal.
+- [Command line & client pairing](https://pimlock.github.io/firefox-context-tree/integrations/cli-and-read-only.md): Install the context-tree command, pair it with Firefox, and read your contexts from a terminal.
 - [Approved Actions & Automation](https://pimlock.github.io/firefox-context-tree/integrations/actions.md): Propose exact batches of tab moves, closures, note edits, or reparenting, and approve them in Firefox.
 
 ## Integrations

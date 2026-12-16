@@ -179,3 +179,12 @@ test("the collect workflow re-runs Release on held tags without touching AMO sec
   assert.match(workflow, /"completed success"\)\n\s+gh workflow run release\.yml --ref "\$tag" -f collect_only=true/);
   for (const use of workflow.match(/uses: \S+/g)) assert.match(use, /@[0-9a-f]{40}$/, use);
 });
+
+test("macOS builds leave header room for the release signature", () => {
+  const goreleaser = readFileSync(join(ROOT, "native-rs", ".goreleaser.yaml"), "utf8");
+  const cargo = readFileSync(join(ROOT, "native-rs", ".cargo", "config.toml"), "utf8");
+  for (const target of goreleaser.match(/^ {6}- (\S+-apple-darwin)$/gm).map(line => line.trim().slice(2))) {
+    const section = cargo.split(`[target.${target}]`)[1]?.split("\n[")[0] ?? "";
+    assert.match(section, /link-arg=-Wl,-headerpad_max_install_names/, `${target} links with header padding`);
+  }
+});

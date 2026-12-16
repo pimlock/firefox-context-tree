@@ -1,0 +1,7 @@
+# Leave room in the Mach-O header for the code signature GoReleaser adds when it signs the release.
+# zig's linker, which cargo-zigbuild uses to cross-link, leaves almost none by default.
+[target.x86_64-apple-darwin]
+rustflags = ["-C", "link-arg=-Wl,-headerpad_max_install_names"]
+
+[target.aarch64-apple-darwin]
+rustflags = ["-C", "link-arg=-Wl,-headerpad_max_install_names"]

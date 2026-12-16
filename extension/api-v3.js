@@ -15,6 +15,7 @@ const API_DEFAULT_WAIT_MS = 20000;
 const API_NEXT_WAIT_MS = 120000;
 const API_REPLY_MS = 25000;
 const API_REPLY_BYTES = 900000;
+const API_DETAIL_ERRORS = 20;
 const API_SEARCH_LIMIT = 50;
 const API_TICKET = /^[0-9a-f]{32}$/;
 const API_OPEN_STATES = new Set(["pending", "approved", "running"]);
@@ -36,6 +37,7 @@ const API_ERROR_CODES = new Map([
   ["apiNoNotes", "forbidden"],
   ["apiNoParked", "forbidden"],
   ["apiAccessChanged", "forbidden"],
+  ["apiAccessLost", "forbidden"],
   ["apiContextNotFound", "not_found"],
   ["apiTabNotFound", "not_found"],
   ["apiActionNotFound", "not_found"],
@@ -53,7 +55,7 @@ const API_ERROR_CODES = new Map([
   ["tabsChangedIn", "stale_snapshot"],
   ["tabsChangedDuringExecution", "stale_snapshot"],
   ["tabsChangedWhileOpening", "stale_snapshot"],
-  ["apiTooLarge", "unavailable"],
+  ["apiTooLarge", "invalid_params"],
 ]);
 const API_RETRYABLE = new Set(["apiTooManyPairings", "apiActionPending", "tabsChangedIn"]);
 // actionId -> callbacks to run when the batch's record changes.
@@ -133,7 +135,11 @@ async function apiClient(auth) {
   };
 }
 
-async function pairClient({name, digest, write}) {
+// A request sent with a paired client's token asks for different access for that client: Settings starts from its
+// current access, and approving it updates that client, whose old token keeps working until then.
+async function pairClient({name, digest, write}, auth) {
+  const replaces = auth === undefined ? null : await apiClient(auth);
+  invariant(replaces === null || replaces.state === "paired", "apiUnauthorized");
   const clients = await apiClients();
   const existing = Object.values(clients).find(client => client.digest === digest && liveClient(client));
   invariant(existing?.state !== "paired", "apiAlreadyPaired");
@@ -146,6 +152,7 @@ async function pairClient({name, digest, write}) {
     digest,
     state: "pending",
     write: write === true,
+    ...(replaces && replaces.id !== "legacy" && {replaces: replaces.id}),
     createdAt: Date.now(),
     expiresAt: Date.now() + API_PAIR_MS,
   };
@@ -304,8 +311,16 @@ function actionState(record) {
   return record.state;
 }
 
+// A batch that has ended keeps only what its receipt needs, not the plan it was approved or run from.
+function endedRecord(record) {
+  if (API_OPEN_STATES.has(actionState(record)) || !record.touched) return record;
+  const {touched, ...rest} = record;
+  return {...rest, steps: rest.steps.map(({operation, tabs}) => ({operation, tabs}))};
+}
+
 async function storeApiAction(record) {
-  const actions = {...(await apiActions()), [record.id]: structuredClone(record)};
+  const stored = Object.entries(await apiActions()).map(([id, item]) => [id, endedRecord(item)]);
+  const actions = {...Object.fromEntries(stored), [record.id]: endedRecord(structuredClone(record))};
   const ids = Object.keys(actions);
   if (ids.length > API_ACTION_LIMIT) {
     const finished = ids
@@ -428,13 +443,19 @@ async function finishedContexts(record) {
 // each step.
 async function executeApiAction(record) {
   record.completed = 0;
-  await runActionSteps(record, record.steps, async current => {
-    if (!API_OPEN_STATES.has(current.state)) {
-      current.contexts = await finishedContexts(current).catch(() => []);
-      current.steps = current.steps.map(({operation, tabs}) => ({operation, tabs}));
-    }
-    await storeApiAction(current);
-  });
+  const stillAllowed = async current => invariant(await clientMayRun(current), "apiAccessLost");
+  await runActionSteps(
+    record,
+    record.steps,
+    async current => {
+      if (!API_OPEN_STATES.has(current.state)) {
+        current.contexts = await finishedContexts(current).catch(() => []);
+        current.steps = current.steps.map(({operation, tabs}) => ({operation, tabs}));
+      }
+      await storeApiAction(current);
+    },
+    stillAllowed,
+  );
 }
 
 async function submitAction(client, params, handle = {}) {
@@ -688,8 +709,17 @@ async function cancelForDisconnect(ticket) {
 
 // ---------- Dispatch ----------
 
+// Runs a request's work in turn with other changes, unless the client stopped waiting for it in the meantime, for
+// example after the host timed out and told it to retry. Starting it then could do the work twice.
+function queued(ticket, work) {
+  return serialize(() => {
+    invariant(!ticket?.cancelled, "apiRequestCancelled");
+    return work();
+  });
+}
+
 const API_METHODS = {
-  "client.pair": {public: true, run: (_client, params) => serialize(() => pairClient(params))},
+  "client.pair": {public: true, run: (auth, params, ticket) => queued(ticket, () => pairClient(params, auth))},
   "client.status": {pending: true, run: client => clientStatus(client)},
   "system.describe": {
     public: true,
@@ -699,21 +729,16 @@ const API_METHODS = {
       methods: Object.keys(API_SCHEMA.methods),
     }),
   },
-  "context.list": {run: client => serialize(() => listContexts(client))},
-  "context.get": {run: (client, params) => serialize(() => getContext(client, params))},
-  "context.open": {run: (client, params) => serialize(() => openClientContext(client, params))},
-  "tab.search": {run: (client, params) => serialize(() => searchTabs(client, params))},
-  "tab.focus": {run: (client, params) => serialize(() => focusTab(client, params))},
+  "context.list": {run: (client, _params, ticket) => queued(ticket, () => listContexts(client))},
+  "context.get": {run: (client, params, ticket) => queued(ticket, () => getContext(client, params))},
+  "context.open": {run: (client, params, ticket) => queued(ticket, () => openClientContext(client, params))},
+  "tab.search": {run: (client, params, ticket) => queued(ticket, () => searchTabs(client, params))},
+  "tab.focus": {run: (client, params, ticket) => queued(ticket, () => focusTab(client, params))},
   "action.submit": {
     run: async (client, params, ticket, progress) => {
       const handle = {};
-      // A submit that waited behind other work may find its client gone, for example after the host timed out
-      // and told it to retry. Starting it then could run the batch twice.
       const record = await submitted(
-        serialize(() => {
-          invariant(!ticket?.cancelled, "apiRequestCancelled");
-          return submitAction(client, params, handle);
-        }),
+        queued(ticket, () => submitAction(client, params, handle)),
         handle,
       );
       if (ticket) ticket.actionId = record.id;
@@ -730,9 +755,9 @@ const API_METHODS = {
   },
   "action.get": {run: async (client, params) => apiActionResult(await ownAction(client, params.actionId))},
   "action.cancel": {
-    run: async (client, params) => {
+    run: async (client, params, ticket) => {
       await ownAction(client, params.actionId);
-      return apiActionResult(await serialize(() => endApiAction(params.actionId, "cancelled", client.id)));
+      return apiActionResult(await queued(ticket, () => endApiAction(params.actionId, "cancelled", client.id)));
     },
   },
 };
@@ -741,17 +766,24 @@ function paramsDefinition(method) {
   return API_SCHEMA.methods[method].params.$ref.replace("#/$defs/", "");
 }
 
+// The first schema errors, which are enough to fix a request, so a request with thousands of bad keys still gets a
+// reply small enough to pass back to the client.
+function schemaDetails(errors) {
+  const shown = errors.slice(0, API_DETAIL_ERRORS);
+  return {errors: shown, ...(errors.length > shown.length && {more: errors.length - shown.length})};
+}
+
 async function answer(request, ticket, progress) {
   const envelope = apiSchemaErrors("Request", request);
   if (envelope.length) {
     const unknown = envelope.some(error => error.path === "/method");
     const error = unknown ? contextTreeError("apiUnknownMethod") : contextTreeError("apiInvalidRequest");
-    throw apiErrorWith(error, {errors: envelope});
+    throw apiErrorWith(error, schemaDetails(envelope));
   }
   const method = API_METHODS[request.method];
   const errors = apiSchemaErrors(paramsDefinition(request.method), request.params);
-  if (errors.length) throw apiErrorWith(contextTreeError("apiInvalidParams"), {errors});
-  if (method.public) return method.run(null, request.params, ticket, progress);
+  if (errors.length) throw apiErrorWith(contextTreeError("apiInvalidParams"), schemaDetails(errors));
+  if (method.public) return method.run(request.auth, request.params, ticket, progress);
   const client = await apiClient(request.auth);
   if (!method.pending) invariant(client.state === "paired", "apiPairingPending");
   return method.run(client, request.params, ticket, progress);
@@ -772,7 +804,12 @@ async function apiRequest(request, ticketId, progress = () => {}) {
     }
     return response;
   } catch (error) {
-    return ticket?.cancelled ? null : {id, ok: false, error: apiFailure(error)};
+    if (ticket?.cancelled) return null;
+    const {details, ...failure} = apiFailure(error);
+    const response = {id, ok: false, error: {...failure, ...(details && {details})}};
+    return new TextEncoder().encode(JSON.stringify(response)).length > API_REPLY_BYTES
+      ? {id, ok: false, error: failure}
+      : response;
   } finally {
     if (ticket) apiTickets.delete(ticketId);
   }
@@ -895,11 +932,14 @@ async function apiSettings(message) {
   invariant(approve || message.apiSettings === "update-client", "unknownReviewAction");
   invariant(client && liveClient(client) && client.state === (approve ? "pending" : "paired"), "clientChanged");
   const scopes = clientScopes(message.scopes, await contexts());
-  const {expiresAt, ...rest} = client;
-  clients[client.id] = {...rest, state: "paired", scopes, ...(approve ? {pairedAt: Date.now()} : {})};
+  const {expiresAt, replaces, ...rest} = client;
+  // Approving a request for different access updates the client it came from, which keeps its id and batches.
+  const id = approve && clients[replaces]?.state === "paired" ? replaces : client.id;
+  delete clients[client.id];
+  clients[id] = {...rest, id, state: "paired", scopes, ...(approve ? {pairedAt: Date.now()} : {})};
   await storeApiClients(clients);
   for (const record of Object.values(await apiActions())) {
-    if (record.clientId === client.id && actionState(record) === "pending" && !(await clientMayRun(record))) {
+    if (record.clientId === id && actionState(record) === "pending" && !(await clientMayRun(record))) {
       await rejectForAccess(record);
     }
   }

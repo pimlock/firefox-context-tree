@@ -3069,6 +3069,14 @@
   "clientAsksWrite": {
     "message": "It asks to read and to propose changes."
   },
+  "clientAlreadyHas": {
+    "message": "It already has: $ACCESS$. Approving replaces that access with what you choose here.",
+    "placeholders": {
+      "access": {
+        "content": "$1"
+      }
+    }
+  },
   "clientAsksRead": {
     "message": "It asks to read."
   },
@@ -3299,6 +3307,9 @@
   "error_apiNoParked": {
     "message": "This client may not use parked contexts."
   },
+  "error_apiAccessLost": {
+    "message": "This client lost the access these changes need, so the rest of the batch was stopped."
+  },
   "error_apiAccessChanged": {
     "message": "This client no longer has the access these changes need, so they were rejected."
   },
@@ -3324,7 +3335,7 @@
     "message": "Only a batch that is still waiting for approval can be cancelled."
   },
   "error_apiTooLarge": {
-    "message": "The reply is too large for the local connection."
+    "message": "The reply is too large for the local connection. Ask for less, for example with a search instead of the whole context."
   },
   "error_invalidScopes": {
     "message": "Invalid client access."

@@ -144,6 +144,7 @@ const ERROR_MESSAGES = Object.freeze({
   apiNoNotes: "This client may not read or change notes.",
   apiNoParked: "This client may not use parked contexts.",
   apiAccessChanged: "This client no longer has the access these changes need, so they were rejected.",
+  apiAccessLost: "This client lost the access these changes need, so the rest of the batch was stopped.",
   apiContextNotFound: "Context not found. Use the exact name or ID of a context this client may read.",
   apiTabNotFound: "Tab not found in this context.",
   apiActionNotFound: "This client has no such batch.",
@@ -151,7 +152,8 @@ const ERROR_MESSAGES = Object.freeze({
   apiActionPending: "This client already has a batch waiting for approval or running. Wait for it or cancel it.",
   apiRequestCancelled: "The client stopped waiting before this request started, so it was not run.",
   apiCannotCancel: "Only a batch that is still waiting for approval can be cancelled.",
-  apiTooLarge: "The reply is too large for the local connection.",
+  apiTooLarge:
+    "The reply is too large for the local connection. Ask for less, for example with a search instead of the whole context.",
   invalidScopes: "Invalid client access.",
   clientChanged: "The client changed. Refresh the settings.",
   // Imports

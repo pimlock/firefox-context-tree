@@ -81,7 +81,7 @@ For the first one, the agent reads your tabs, checks each PR (for example with `
 The agent sees only open contexts unless you ticked **Allow reading saved contexts** for it. Reading a saved context, or closing some of its tabs, leaves it parked. To change a client's access later, use **Edit access** in **Context Tree Settings → Security → Clients**.
 
 <Aside type="note">
-  An agent can't create contexts or open new tabs. Create the destination context yourself first (name a window), then ask the agent to move tabs into it.
+  An agent can't create contexts or add tabs. It can open a parked context it may read, which brings back that context's window and tabs. To move tabs somewhere new, create the destination context yourself first (name a window), then ask the agent to move tabs into it.
 </Aside>
 
 ## Why it's safe to try
@@ -91,6 +91,6 @@ The agent sees only open contexts unless you ticked **Allow reading saved contex
 - **Writing is exact.** A batch lists specific tab IDs. Firefox records those tabs when the batch is proposed and checks them again before it runs. If one changed, the batch stops and the agent has to propose a fresh one.
 - **Every batch runs once.** A retried request returns the same batch instead of running it twice, and each client has at most one pending batch.
 - **Everything is logged.** The **Action event log** in the command palette shows what ran, which client proposed it, and how it was approved.
-- **You can cut it off.** **Revoke** in **Security → Clients** stops a client at once.
+- **You can cut it off.** **Revoke** in **Security → Clients** stops a client at once, including a batch that is running: it stops before its next operation.
 
 Doing a big cleanup? You can [approve everything for 5 minutes](../actions/#five-minute-approval-window), or [approve some kinds of changes automatically](../actions/#approve-some-kinds-automatically), instead of approving each batch.

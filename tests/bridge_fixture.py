@@ -333,6 +333,8 @@ class FakeFirefox:
                 for client in self.clients.values():
                     if client["name"] == name and client["state"] == "pending":
                         client["state"] = "paired"
+                        # Approving a pairing sent with a paired client's token replaces that client.
+                        self.clients.pop(client.get("replaces") or "", None)
                         client["scopes"] = self.scopes(write=client["write"] if write is None else write)
                         return
             time.sleep(0.05)
@@ -373,12 +375,17 @@ class FakeFirefox:
 
     def m_client_pair(self, ticket: str, request: JSONObject, params: JSONObject) -> JSONObject:
         code = "-".join(secrets.token_hex(2) for _ in range(4))
+        auth = request.get("auth")
+        replaces = hashlib.sha256(auth.encode()).hexdigest() if auth else None
         with self.lock:
+            if replaces and self.clients.get(replaces, {}).get("state") != "paired":
+                raise ApiFailure("unauthorized", "This client is not paired.")
             self.clients[params["digest"]] = {
                 "name": params["name"],
                 "state": "pending",
                 "code": code,
                 "write": bool(params.get("write")),
+                "replaces": replaces,
             }
         return {"code": code, "expiresAt": NOW_MS + 600_000}
 
@@ -607,6 +614,9 @@ class BridgeTestCase(unittest.TestCase):
         token = firefox.pair_client(client, firefox.scopes(**scopes) if scopes else None)
         firefox.store_token(client, token)
         return token
+
+    def token_file(self, client: str) -> Path:
+        return self.root / f"home/.context-tree/clients/{client}.token"
 
     def cli(
         self, *args: str, env: dict[str, str] | None = None, stdin: str | None = None

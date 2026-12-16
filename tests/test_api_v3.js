@@ -381,18 +381,24 @@ test("a client cancels its own pending batch, and a disconnect cancels only batc
   assert.equal((await h.h.message("options.html", {bridge: "disconnect"})).ok, true);
 });
 
-test("a submit whose client gave up before it started, such as after the host timed out, creates no batch", async () => {
+test("a request whose client gave up before it started, such as after the host timed out, does nothing", async () => {
   const h = await harness();
   const client = await h.paired("Agent");
   const late = client.start("action.submit", {
     operations: [{type: "close", context: "reviews", tabIds: ["t3"]}],
     idempotencyKey: key(1),
   });
+  const open = client.start("context.open", {context: "Trip"});
   late.cancel();
+  open.cancel();
   await h.h.idle();
   await settle();
   assert.deepEqual(h.storage["apiActions.v1"] ?? {}, {});
   assert.deepEqual((await h.settings("status")).actions, []);
+  assert.equal(
+    [...h.firefox.windows.values()].some(win => win.contextId === "trip"),
+    false,
+  );
 });
 
 test("the snapshot covers only the tabs a batch touches, and a stale batch ends with the contexts that changed", async () => {
@@ -496,6 +502,59 @@ test("automatic approval covers only the chosen operation types, or every type d
   );
 });
 
+test("revoking a client stops its running batch before the next operation", async () => {
+  const h = await harness();
+  const client = await h.paired("Agent");
+  const [paired] = (await h.settings("status")).clients;
+  await h.actionSettings("set-policy", {operations: ["note"], policyId: null});
+  h.firefox.fault.setTabValue = (_id, _key, value) => {
+    if (value?.note === "first") delete h.storage["apiClients.v1"][paired.id];
+    return false;
+  };
+  const stopped = await client.call("action.submit", {
+    operations: [
+      {type: "note", context: "reviews", tabId: "t3", note: "first"},
+      {type: "note", context: "reviews", tabId: "t2", note: "second"},
+    ],
+    idempotencyKey: key(1),
+  });
+  h.firefox.fault.setTabValue = null;
+  const [record] = Object.values(h.storage["apiActions.v1"]);
+  assert.deepEqual(
+    {state: record.state, completed: record.completed, code: record.errorCode},
+    {state: "failed", completed: 1, code: "apiAccessLost"},
+    JSON.stringify(stopped),
+  );
+  assert.equal((await h.h.request("tab.note.get", {contextId: "reviews", tabId: "t2"})).result.note, "");
+});
+
+test("adding a type to automatic approval keeps a running batch going, and turning it off stops it", async () => {
+  const h = await harness();
+  const client = await h.paired("Agent");
+  await h.actionSettings("set-policy", {operations: ["note"], policyId: null});
+  const run = async (n, operations) => {
+    const policyId = (await h.actionSettings("policy")).id;
+    h.firefox.fault.setTabValue = (_id, _key, value) => {
+      if (value?.note === "first") h.h.message("options.html", {actionSettings: "set-policy", operations, policyId});
+      return false;
+    };
+    await client.call("action.submit", {
+      operations: [
+        {type: "note", context: "reviews", tabId: "t3", note: "first"},
+        {type: "note", context: "reviews", tabId: "t2", note: `second ${n}`},
+      ],
+      idempotencyKey: key(n),
+    });
+    h.firefox.fault.setTabValue = null;
+    await h.h.idle();
+    await settle();
+    const record = Object.values(h.storage["apiActions.v1"]).find(item => item.idempotencyKey === key(n));
+    return {state: record.state, completed: record.completed};
+  };
+  assert.deepEqual(await run(1, ["note", "close"]), {state: "succeeded", completed: 2});
+  assert.deepEqual(await run(2, []), {state: "failed", completed: 1});
+});
+
 test("a failed step reports how far the batch got, and a restart marks a running batch interrupted", async () => {
   const h = await harness();
   const client = await h.paired("Agent");
@@ -591,6 +650,22 @@ test("envelope, method, params and auth errors are typed, with the failing paths
   assert.equal(again.error.code, "conflict");
 });
 
+test("error and result replies stay small enough for the host, and a reply that is too big asks for less", async () => {
+  const long = "x".repeat(2000);
+  const tabs = Array.from({length: 600}, (_, n) => tab(`t${n}`, null, {title: long, url: `https://example.com/${n}`}));
+  const h = await harness({contexts: {big: {id: "big", name: "Big", tabs}}, live: ["big"]});
+  const client = await h.paired("Agent");
+  const unknown = Object.fromEntries(Array.from({length: 5000}, (_, n) => [`k${n}${long.slice(0, 100)}`, 1]));
+  const invalid = await client.call("tab.search", {query: "x", ...unknown});
+  assert.equal(invalid.error.code, "invalid_params");
+  assert.equal(invalid.error.details.errors.length, 20);
+  assert.equal(invalid.error.details.more, 4980);
+  assert.ok(Buffer.byteLength(JSON.stringify(invalid)) < 900000);
+  const big = await client.call("context.get", {context: "Big"});
+  assert.deepEqual({code: big.error.code, retryable: big.error.retryable}, {code: "invalid_params", retryable: false});
+  assert.match(big.error.message, /Ask for less/);
+});
+
 test("Settings rejects pairings, edits scopes, and revoking a client ends its access and its pending batch", async () => {
   const h = await harness();
   const unwanted = h.host.client("Unwanted");
@@ -622,6 +697,65 @@ test("Settings rejects pairings, edits scopes, and revoking a client ends its ac
   for (const page of ["sidebar.html", "contexts.html", "events.html"]) {
     const reply = await h.h.message(page, {apiSettings: "approve-pairing", clientId: paired.id, scopes: ALL});
     assert.equal(reply.ok, false, page);
+  }
+});
+
+test("a paired client asking for more access keeps its access until approved, then is updated in place", async () => {
+  const h = await harness();
+  const read = {allContexts: false, contextIds: ["reviews"], notes: false, parked: false, write: false};
+  const old = await h.paired("Alfred", read);
+  const [current] = (await h.settings("status")).clients;
+  const ask = async client =>
+    (await h.host.request("client.pair", {name: "Alfred", digest: client.digest, write: true}, {auth: old.token}))
+      .response;
+  const request = async () => (await h.settings("status")).clients.find(client => client.state === "pending");
+
+  const rejected = h.host.client("Alfred", {write: true});
+  assert.equal((await ask(rejected)).ok, true);
+  assert.equal((await old.call("context.list")).ok, true);
+  assert.equal((await request()).replaces, current.id);
+  await h.settings("reject-pairing", {clientId: (await request()).id});
+  assert.equal((await old.call("context.list")).ok, true);
+  assert.equal((await rejected.call("client.status")).error.code, "unauthorized");
+
+  const upgraded = h.host.client("Alfred", {write: true});
+  await ask(upgraded);
+  await h.settings("approve-pairing", {clientId: (await request()).id, scopes: {...read, write: true}});
+  const clients = (await h.settings("status")).clients;
+  assert.deepEqual(
+    clients.map(client => [client.id, client.name, client.state]),
+    [[current.id, "Alfred", "paired"]],
+  );
+  assert.equal((await old.call("client.status")).error.code, "unauthorized");
+  assert.deepEqual((await upgraded.call("client.status")).result.scopes, {...read, write: true});
+
+  const stranger = h.host.client("Stranger");
+  const forged = await h.host.request(
+    "client.pair",
+    {name: "Stranger", digest: stranger.digest},
+    {auth: "a".repeat(64)},
+  );
+  assert.equal(forged.response.error.code, "unauthorized");
+});
+
+test("a batch that ends without running keeps only what its receipt needs", async () => {
+  const h = await harness();
+  const client = await h.paired("Agent");
+  const stored = id => h.storage["apiActions.v1"][id];
+  for (const [n, end, state] of [
+    [1, id => h.settings("reject-action", {actionId: id}), "rejected"],
+    [2, id => client.call("action.cancel", {actionId: id}), "cancelled"],
+  ]) {
+    const {result} = await client.call("action.submit", {
+      operations: [{type: "close", context: "reviews", tabIds: ["t3"]}],
+      idempotencyKey: key(n),
+    });
+    assert.ok(stored(result.actionId).steps[0].before, "a pending batch keeps its plan for approval");
+    await end(result.actionId);
+    const record = stored(result.actionId);
+    assert.deepEqual(Object.keys(record.steps[0]).sort(), ["operation", "tabs"]);
+    assert.equal(record.touched, undefined);
+    assert.equal((await client.call("action.get", {actionId: result.actionId})).result.state, state);
   }
 });
 

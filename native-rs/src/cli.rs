@@ -6,7 +6,8 @@ use std::time::Duration;
 use serde_json::{Value, json};
 
 use crate::client::{
-    ApiError, call, call_ok, call_with_progress, display_name, idempotency_key, load_token, request_pairing, token_path,
+    ApiError, Pairing, call, call_ok, call_with_progress, display_name, idempotency_key, load_token, pending_pairing,
+    request_pairing, token_path,
 };
 use crate::protocol::{EXIT_FAILURE, EXIT_PENDING, Error, PROTOCOL, Result, is_action_id};
 use crate::render::{Outcome, action_summary, approval_summary, clean, host_of, scopes_summary};
@@ -131,7 +132,15 @@ pub fn pair(out: &mut impl Write, err: &mut impl Write, args: &Args) -> Result<i
             return wait_for_pairing(out, err, args, &client, &token, status["expiresAt"].as_u64(), code);
         }
     }
-    let pairing = request_pairing(&client, &name, args.write)?;
+    // A request for more access that is still waiting is shown again rather than replaced by another one.
+    let pairing = match pending_pairing(&client).filter(|_| !args.force) {
+        Some((token, status)) => Pairing {
+            token,
+            code: status["code"].as_str().unwrap_or_default().to_owned(),
+            expires_at: status["expiresAt"].as_u64(),
+        },
+        None => request_pairing(&client, &name, args.write)?,
+    };
     if args.json && args.no_wait {
         print_json(
             out,
@@ -176,6 +185,8 @@ fn wait_for_pairing(
     for _ in 0..=seconds {
         match call("client.status", json!({}), Some(token))? {
             Ok(status) if status["state"] == "paired" => {
+                // Swaps an approved request for more access in for the old token.
+                pending_pairing(client);
                 if args.json {
                     print_json(out, &json!({"client": client, "status": status}))?;
                 } else {

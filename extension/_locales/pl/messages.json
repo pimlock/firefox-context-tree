@@ -3657,6 +3657,14 @@
   "clientAsksWrite": {
     "message": "Prosi o odczyt i o możliwość proponowania zmian."
   },
+  "clientAlreadyHas": {
+    "message": "Ma już dostęp: $ACCESS$. Zatwierdzenie zastąpi go tym, co tu wybierzesz.",
+    "placeholders": {
+      "access": {
+        "content": "$1"
+      }
+    }
+  },
   "clientAsksRead": {
     "message": "Prosi o odczyt."
   },
@@ -3935,6 +3943,9 @@
   "error_apiNoParked": {
     "message": "Ten klient nie może korzystać z zaparkowanych kontekstów."
   },
+  "error_apiAccessLost": {
+    "message": "Ten klient stracił dostęp potrzebny do tych zmian, więc resztę zadania zatrzymano."
+  },
   "error_apiAccessChanged": {
     "message": "Ten klient nie ma już dostępu potrzebnego do tych zmian, więc je odrzucono."
   },
@@ -3960,7 +3971,7 @@
     "message": "Anulować można tylko partię, która nadal czeka na zatwierdzenie."
   },
   "error_apiTooLarge": {
-    "message": "Odpowiedź jest za duża dla lokalnego połączenia."
+    "message": "Odpowiedź jest za duża dla lokalnego połączenia. Poproś o mniej, na przykład wyszukaj karty zamiast pobierać cały kontekst."
   },
   "error_invalidScopes": {
     "message": "Nieprawidłowy dostęp klienta."

@@ -329,6 +329,43 @@ class PairingTests(BridgeTestCase):
         self.assertEqual(result.returncode, 5, result.stdout + result.stderr)
         self.assertIn("did not approve", result.stderr)
 
+    def test_asking_for_write_access_keeps_the_old_token_working_until_firefox_approves(self):
+        firefox = self.firefox()
+        old = firefox.pair_client("Command line", firefox.scopes(write=False))
+        firefox.store_token("cli", old)
+        clients = self.root / "home/.context-tree/clients"
+        result = self.cli("pair", "--write", "--no-wait")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        pair = next(r["request"] for r in firefox.requests if r["request"]["method"] == "client.pair")
+        self.assertEqual(pair["auth"], old)
+        self.assertEqual((clients / "cli.token").read_text().strip(), old)
+        new = (clients / "cli.pending").read_text().strip()
+        self.assertEqual(hashlib.sha256(new.encode()).hexdigest(), pair["params"]["digest"])
+        self.assertEqual(stat.S_IMODE((clients / "cli.pending").stat().st_mode), 0o600)
+        self.assertEqual(self.cli("contexts").returncode, 0)
+        waiting = self.cli("pair", "--write", "--no-wait", "--json")
+        self.assertEqual(json.loads(waiting.stdout)["code"], firefox.clients[pair["params"]["digest"]]["code"])
+        self.assertEqual(sum(r["request"]["method"] == "client.pair" for r in firefox.requests), 1)
+        firefox.approve_client("Command line")
+        status = self.cli("status")
+        self.assertEqual(status.returncode, 0, status.stderr)
+        self.assertIn("may propose changes", status.stdout)
+        self.assertEqual((clients / "cli.token").read_text().strip(), new)
+        self.assertFalse((clients / "cli.pending").exists())
+
+    def test_a_rejected_request_for_more_access_leaves_the_old_pairing_in_place(self):
+        firefox = self.firefox()
+        old = firefox.pair_client("Command line", firefox.scopes(write=False))
+        firefox.store_token("cli", old)
+        self.assertEqual(self.cli("pair", "--write", "--no-wait").returncode, 0)
+        firefox.reject_clients()
+        status = self.cli("status")
+        self.assertEqual(status.returncode, 0, status.stderr)
+        self.assertIn("read-only", status.stdout)
+        clients = self.root / "home/.context-tree/clients"
+        self.assertEqual((clients / "cli.token").read_text().strip(), old)
+        self.assertFalse((clients / "cli.pending").exists())
+
     def test_unpaired_clients_exit_5_with_the_command_to_run(self):
         self.firefox()
         result = self.cli("contexts", "--client", "alfred")

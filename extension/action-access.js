@@ -409,11 +409,15 @@ async function actionSettings(message) {
     const previous = await actionPolicy();
     invariant((message.policyId ?? null) === (previous?.id ?? null), "policyChanged");
     const enabled = operations.length > 0;
+    // Adding types keeps the policy, so batches it already approved keep running. Dropping one starts a new policy,
+    // which stops them before their next operation.
+    const before = policyOperations(previous);
+    const kept = enabled && before.length > 0 && before.every(type => operations.includes(type));
     const policy = {
-      id: crypto.randomUUID().replaceAll("-", ""),
+      id: kept ? previous.id : crypto.randomUUID().replaceAll("-", ""),
       enabled,
       operations: ACTION_TYPES.filter(type => operations.includes(type)),
-      ...(enabled && {enabledAt: new Date().toISOString()}),
+      ...(enabled && {enabledAt: kept ? previous.enabledAt : new Date().toISOString()}),
     };
     const record = await actionRecord();
     const changes = {[ACTION_POLICY_KEY]: policy};
@@ -608,15 +612,16 @@ async function applyActionStep(step) {
   }
 }
 
-// Runs approved steps in order, stopping at the first failure. Each completed step is stored before the next starts,
+// Runs approved steps in order, stopping at the first failure or when `check` throws before a step. Each completed step is stored before the next starts,
 // so a receipt never claims more than was done.
-async function runActionSteps(record, steps, store) {
+async function runActionSteps(record, steps, store, check = async () => {}) {
   record.state = "running";
   record.startedAt = new Date().toISOString();
   await store(record);
   try {
     for (const step of steps) {
       await checkActionAuthorization(record);
+      await check(record);
       await applyActionStep(step);
       record.completed++;
       await store(record);

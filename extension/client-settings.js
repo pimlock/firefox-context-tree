@@ -100,16 +100,17 @@ async function changeClients(action, params, message, status = clientStatus) {
   }
 }
 
-function pairingCard(client, contexts) {
+// A request from a paired client for different access starts from what that client may do now.
+function pairingCard(client, contexts, current) {
   const card = clientElement("div", undefined, "client-card pairing");
-  const choices = scopeForm(
-    {allContexts: false, contextIds: [], parked: false, notes: false, write: client.write === true},
-    contexts,
-  );
+  const none = {allContexts: false, contextIds: [], parked: false, notes: false, write: false};
+  const start = current?.scopes ?? none;
+  const choices = scopeForm({...start, write: start.write || client.write === true}, contexts);
   card.append(
     clientElement("h4", client.name),
     clientElement("p", t("clientPairingCode", client.code), "client-code"),
     clientElement("p", client.write ? t("clientAsksWrite") : t("clientAsksRead"), "description"),
+    ...(current ? [clientElement("p", t("clientAlreadyHas", scopeSummary(current.scopes)), "description")] : []),
     choices.form,
   );
   const actions = clientElement("div", undefined, "actions");
@@ -188,6 +189,15 @@ function armedCard(card, delayed) {
   return card;
 }
 
+// Updates from other clients or batches rebuild the list, so a card whose data is unchanged is kept as it is, with
+// any access choices not yet saved.
+function reusedCard(list, data, build) {
+  const key = JSON.stringify(data);
+  const card = [...list.children].find(item => item.key === key) ?? build();
+  card.key = key;
+  return card;
+}
+
 async function renderClients() {
   const {clients, actions, contexts} = await clientCall("status");
   const pending = clients.filter(client => client.state === "pending");
@@ -199,14 +209,22 @@ async function renderClients() {
       ? tp("clientsBadgePaired", paired.length)
       : t("reviewBadgeDisconnected");
   badge.className = `badge ${pending.length ? "badge-warning" : paired.length ? "badge-success" : "badge-neutral"}`;
-  clientPairings.replaceChildren(...pending.map(client => pairingCard(client, contexts)));
-  // Re-rendering rebuilds the cards; keep an open "Edit access" open and its focused card's save button focused.
+  const byId = new Map(paired.map(client => [client.id, client]));
+  clientPairings.replaceChildren(
+    ...pending.map(client => {
+      const current = byId.get(client.replaces);
+      return reusedCard(clientPairings, [client, current, contexts], () => pairingCard(client, contexts, current));
+    }),
+  );
+  // A card whose client changed elsewhere is rebuilt; keep its "Edit access" open and its save button focused.
   const before = [...clientList.children];
   const open = new Set(before.filter(card => card.edit?.open).map(card => card.clientId));
   const focused = before.find(card => card.contains?.(document.activeElement))?.clientId;
-  clientList.replaceChildren(...paired.map(client => clientCard(client, contexts)));
+  clientList.replaceChildren(
+    ...paired.map(client => reusedCard(clientList, [client, contexts], () => clientCard(client, contexts))),
+  );
   for (const card of clientList.children) {
-    if (!open.has(card.clientId)) continue;
+    if (!open.has(card.clientId) || before.includes(card)) continue;
     card.edit.open = true;
     if (card.clientId === focused) card.save.focus();
   }

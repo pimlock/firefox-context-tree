@@ -28,7 +28,7 @@ scripts/test.sh js python
 - One connection per request. The client writes one request line (`Request`, at most 1 MB) and reads reply lines (`Response`) until it gets a final one (`ok` true or false). Methods that wait (`action.submit` with `wait: "approval"`, `action.wait`) may send `progress` lines first.
 - The host gives a request 30 s, or `params.waitMs` + 30 s when the request carries a numeric `waitMs`. Then it replies `unavailable` and drops the ticket.
 - Envelope failures the host catches itself (bad JSON, unknown method, bad `auth` shape) get a final error line with `id` null if the id is unreadable.
-- `auth` is the client's 64-hex token. The extension stores only its SHA-256 digest. `client.pair` and `system.describe` need no `auth`.
+- `auth` is the client's 64-hex token. The extension stores only its SHA-256 digest. `client.pair` and `system.describe` need no `auth`. A paired client that sends its `auth` with `client.pair` asks for different access: approving updates that client, and its old token keeps working until then.
 
 ### Native messaging (host ⇄ extension)
 

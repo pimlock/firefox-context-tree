@@ -1376,7 +1376,9 @@ browser.runtime.onMessage.addListener((message, sender) => {
       return Promise.resolve(errorReply(contextTreeError("approveInSettings")));
     }
     if (message.actionSettings === "revoke-window") requestActionWindowRevocation(message.windowId);
-    if (message.actionSettings === "set-policy" && (message.enabled === false || Array.isArray(message.operations)))
+    // Turning automatic approval off stops a running batch before its next operation, even one that has not yet seen
+    // the saved setting. Other changes take effect once saved.
+    if (message.actionSettings === "set-policy" && (message.enabled === false || message.operations?.length === 0))
       requestActionPolicyRevocation(message.policyId);
     return reviewResult(() => actionSettings(message));
   }

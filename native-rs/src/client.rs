@@ -2,7 +2,7 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufReader, Read, Write};
 use std::os::unix::fs::{FileTypeExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::os::unix::net::UnixStream;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -174,6 +174,11 @@ pub fn token_path(client: &str) -> PathBuf {
     clients_dir().join(format!("{client}.token"))
 }
 
+/// A new token that waits for approval while the paired one in `token_path` keeps working.
+pub fn pending_token_path(client: &str) -> PathBuf {
+    clients_dir().join(format!("{client}.pending"))
+}
+
 /// The pairing name Firefox shows on its cards.
 pub fn display_name(client: &str) -> String {
     match client {
@@ -193,17 +198,21 @@ pub fn not_paired_message(client: &str) -> String {
     format!("This client ({client}) is not paired. Run `context-tree pair{flag}` and approve the code in Firefox.")
 }
 
-pub fn load_token(client: &str) -> Result<String> {
-    if !is_client_name(client) {
-        return Err(Error::Usage(format!(
+fn check_client_name(client: &str) -> Result<()> {
+    if is_client_name(client) {
+        Ok(())
+    } else {
+        Err(Error::Usage(format!(
             "Invalid client name {client:?}: use letters, digits, '.', '_' or '-'."
-        )));
+        )))
     }
-    let path = token_path(client);
+}
+
+fn read_token(client: &str, path: &Path) -> Result<String> {
     let file = OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(&path)
+        .open(path)
         .map_err(|error| match error.kind() {
             // Without a host there is nothing to pair with yet, so report that first.
             io::ErrorKind::NotFound if !socket_path().exists() => Error::Unavailable(unavailable_message()),
@@ -227,6 +236,37 @@ pub fn load_token(client: &str) -> Result<String> {
     Ok(token.to_owned())
 }
 
+/// The new token waiting for approval and its pairing status, once any approved or refused one is settled:
+/// an approved token replaces the old one, and a rejected or expired one is deleted.
+pub fn pending_pairing(client: &str) -> Option<(String, Value)> {
+    let path = pending_token_path(client);
+    if !path.exists() {
+        return None;
+    }
+    let Ok(token) = read_token(client, &path) else {
+        let _ = fs::remove_file(&path);
+        return None;
+    };
+    match call("client.status", json!({}), Some(&token)) {
+        Ok(Ok(status)) if status["state"] == "paired" => {
+            let _ = fs::rename(&path, token_path(client));
+            None
+        }
+        Ok(Ok(status)) => Some((token, status)),
+        Ok(Err(error)) if error.code == "unauthorized" => {
+            let _ = fs::remove_file(&path);
+            None
+        }
+        _ => None,
+    }
+}
+
+pub fn load_token(client: &str) -> Result<String> {
+    check_client_name(client)?;
+    pending_pairing(client);
+    read_token(client, &token_path(client))
+}
+
 pub fn save_token(client: &str, token: &str) -> Result<()> {
     private_directory(&root_dir())?;
     private_directory(&clients_dir())?;
@@ -242,24 +282,30 @@ pub struct Pairing {
 }
 
 /// Asks Firefox to pair `client` and stores the token, which works once the user approves the code.
+/// A client that is already paired asks with its own token, so Firefox shows its current access and approving the
+/// request updates it. Its token keeps working, and the new one waits in `pending_token_path`, until then.
 pub fn request_pairing(client: &str, name: &str, write: bool) -> Result<Pairing> {
-    if !is_client_name(client) {
-        return Err(Error::Usage(format!(
-            "Invalid client name {client:?}: use letters, digits, '.', '_' or '-'."
-        )));
-    }
+    check_client_name(client)?;
     let token = random_hex(32);
     let mut params = json!({"name": name, "digest": digest_of(&token)});
     if write {
         params["write"] = true.into();
     }
-    let result = call_ok("client.pair", params, None)?;
+    let current = load_token(client).ok().filter(|current| {
+        matches!(call("client.status", json!({}), Some(current)), Ok(Ok(status)) if status["state"] == "paired")
+    });
+    let result = call_ok("client.pair", params, current.as_deref())?;
     let code = result
         .get("code")
         .and_then(Value::as_str)
         .ok_or("Unexpected pairing reply.")?
         .to_owned();
-    save_token(client, &token)?;
+    if current.is_some() {
+        private_directory(&clients_dir())?;
+        crate::paths::write_private(&pending_token_path(client), format!("{token}\n").as_bytes())?;
+    } else {
+        save_token(client, &token)?;
+    }
     Ok(Pairing {
         token,
         code,

@@ -195,9 +195,16 @@ class ScriptFilterTests(BridgeTestCase):
         self.assertEqual(rows[2]["autocomplete"], "@c9/t2 move ")
         self.assertEqual(rows[3]["autocomplete"], "@c9/t2 note check the login tests")
         self.assertEqual(self.rows("tab-actions", "c9", "t2"), rows)
+        token = self.token_file("alfred").read_text()
         output = self.alfred("run", "pair-write")["alfredworkflow"]
         self.assertEqual(output["variables"]["ct_output"], "largetype")
         self.assertTrue(firefox.requests[-1]["request"]["params"]["write"])
+        self.assertEqual(self.token_file("alfred").read_text(), token, "Alfred keeps reading until Firefox approves")
+        [code] = [client["code"] for client in firefox.clients.values() if client["state"] == "pending"]
+        waiting = self.rows("tabs", "@c9/t2 ")[1]
+        self.assertEqual((waiting["title"], waiting["valid"]), (f"Waiting for approval in Firefox: code {code}", False))
+        firefox.approve_client("Alfred")
+        self.assertEqual(self.rows("tabs", "@c9/t2 ")[1]["arg"], "close\tc9\tt2")
 
     def test_tab_actions_move_note_and_info(self):
         self.connected(write=True)

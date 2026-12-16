@@ -8,7 +8,7 @@ const API_SCHEMA = JSON.parse(String.raw`{
   "description": "Requests and replies on the local socket, one JSON object per line. The host checks the envelope and passes params and results through; the extension checks params against the definition its method names, and owns pairing, scopes and approval.",
   "methods": {
     "client.pair": {
-      "description": "Ask to pair a client. The user approves the code in Firefox settings and picks what it may read. Needs no auth.",
+      "description": "Ask to pair a client. The user approves the code in Firefox settings and picks what it may read. Needs no auth. With a paired client's auth, it asks for different access for that client: approving updates it, and its old token works until then.",
       "params": {
         "$ref": "#/$defs/PairParams"
       },
@@ -208,7 +208,7 @@ const API_SCHEMA = JSON.parse(String.raw`{
           ]
         },
         "auth": {
-          "description": "The client's token. Required except for client.pair and system.describe.",
+          "description": "The client's token. Required except for client.pair and system.describe. On client.pair, a paired client's token asks to change that client's access.",
           "$ref": "#/$defs/Hex64"
         },
         "params": {

@@ -36,7 +36,7 @@ A request:
 | `v` | Always `3` |
 | `id` | 1 to 64 characters of `A–Z a–z 0–9 . _ : -`, echoed in every reply line |
 | `method` | One of the methods below |
-| `auth` | The client's 64-character hex token. Every method needs it except `client.pair` and `system.describe`. |
+| `auth` | The client's 64-character hex token. Every method needs it except `client.pair` and `system.describe`. On `client.pair`, a paired client's token asks to change that client's access: approving updates it, and the old token keeps working until then. |
 | `params` | An object, checked against the method's params definition. Use `{}` when a method takes none. |
 
 A reply line is one of:
@@ -57,7 +57,7 @@ An error has `code`, `message`, `retryable`, and sometimes `details`. `retryable
 | --- | --- |
 | `invalid_request` | The line is not strict JSON, too long, or the envelope is wrong |
 | `unknown_method` | The extension does not serve this method |
-| `invalid_params` | The params do not match the method's definition, or ask for something impossible |
+| `invalid_params` | The params do not match the method's definition, or ask for something impossible. `details.errors` lists up to 20 failing paths, and `details.more` counts the rest. Also returned when the reply would be too large for the connection: ask for less, for example with `tab.search`. |
 | `unauthorized` | The token is missing, unknown, revoked, or its pairing is still pending |
 | `forbidden` | The client is paired but its scopes do not allow this (for example notes, parked contexts or writes) |
 | `not_found` | No such context, tab or action for this client |

@@ -111,6 +111,59 @@ test("a pairing request shows its code and access choices, and approving sends e
   assert.equal(get("clients-status").textContent, "Access for Alfred revoked.");
 });
 
+test("unsaved access choices survive updates, and a request for more access starts from the current access", async () => {
+  const read = {allContexts: false, contextIds: ["a"], notes: true, parked: false, write: false};
+  const state = {
+    clients: [
+      {id: "c2", name: "Alfred", state: "paired", code: "x", scopes: read},
+      {
+        id: "c3",
+        name: "Alfred",
+        state: "pending",
+        code: "0123-4567-89ab-cdef",
+        write: true,
+        replaces: "c2",
+        expiresAt: 1e15,
+      },
+    ],
+    actions: [],
+    contexts: [
+      {id: "b", name: "Zeta"},
+      {id: "a", name: "Alpha"},
+    ],
+  };
+  let changed;
+  const browser = {
+    runtime: {sendMessage: async () => ({ok: true, result: structuredClone(state)})},
+    storage: {onChanged: {addListener: listener => (changed = listener)}},
+  };
+  const {get} = page(["action-settings.js", "client-settings.js"], browser);
+  await settle();
+  const [request] = get("client-pairings").children;
+  assert.match(text(request), /It already has: 1 context · open contexts only · notes · read only/);
+  assert.deepEqual(
+    ["Alpha", "Zeta", "Allow reading tab notes", "May propose changes to these contexts"].map(
+      label => checkbox(request, label).checked,
+    ),
+    [true, false, true, true],
+  );
+  const [paired] = get("client-list").children;
+  checkbox(request, "Zeta").checked = true;
+  checkbox(paired, "Allow reading tab notes").checked = false;
+
+  changed({"apiActions.v1": {}});
+  await settle();
+  assert.equal(get("client-pairings").children[0], request);
+  assert.equal(get("client-list").children[0], paired);
+  assert.equal(checkbox(request, "Zeta").checked, true);
+  assert.equal(checkbox(paired, "Allow reading tab notes").checked, false);
+
+  state.clients[0] = {...state.clients[0], scopes: {...read, notes: false}};
+  changed({"apiClients.v1": {}});
+  await settle();
+  assert.notEqual(get("client-list").children[0], paired, "a client changed elsewhere shows its new access");
+});
+
 test("the approval queue names the client and its reason, and says that approving runs the batch now", async () => {
   const messages = [];
   const record = {

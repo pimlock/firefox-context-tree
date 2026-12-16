@@ -7,7 +7,7 @@ use std::process::{Command, Stdio};
 use serde_json::{Value, json};
 
 use crate::cli::tree_order;
-use crate::client::{ApiError, call, call_ok, idempotency_key, load_token, request_pairing};
+use crate::client::{ApiError, call, call_ok, idempotency_key, load_token, pending_pairing, request_pairing};
 use crate::host::read_status;
 use crate::protocol::{Error, Result, str_field};
 use crate::render::{Outcome, action_summary, ago, clean, date_time, host_of, now_ms};
@@ -434,6 +434,15 @@ impl Alfred {
     }
 
     fn needs_write(&self, title: &str) -> Value {
+        if let Some((_, status)) = pending_pairing(&self.client) {
+            let code = status["code"].as_str().unwrap_or_default();
+            return json!({
+                "title": format!("Waiting for approval in Firefox: code {code}"),
+                "subtitle": "Compare the code in Context Tree Settings → Security → Clients and approve it.",
+                "valid": false,
+                "text": {"copy": code, "largetype": code},
+            });
+        }
         json!({
             "title": title,
             "subtitle": "Alfred may only read. Return to ask Firefox for write access: approve the new code there.",
@@ -688,13 +697,15 @@ impl Alfred {
     }
 
     fn pair(&self, write: bool) -> Result<Value> {
-        let pairing = request_pairing(&self.client, "Alfred", write)?;
+        let code = match pending_pairing(&self.client) {
+            Some((_, status)) => status["code"].as_str().unwrap_or_default().to_owned(),
+            None => request_pairing(&self.client, "Alfred", write)?.code,
+        };
         let what = if write { "read and propose changes" } else { "read tabs" };
         Ok(workflow_output(
             "largetype",
             &format!(
-                "Pairing code\n{}\nApprove it in Firefox (Context Tree Settings → Security → Clients) to let Alfred {what}.",
-                pairing.code
+                "Pairing code\n{code}\nApprove it in Firefox (Context Tree Settings → Security → Clients) to let Alfred {what}."
             ),
         ))
     }

@@ -38,9 +38,9 @@ Tabs also carry **notes**, **pins**, **names** (shown instead of the page title)
 
 ## Local clients
 
-The optional bridge lets programs on your Mac, such as a CLI, Alfred or an AI agent, talk to Context Tree:
+The optional `context-tree` command lets programs on your Mac or Linux machine, such as a terminal, Alfred or an AI agent, talk to Context Tree. Each one pairs as its own **client**:
 
-- **Read-only access** shows the open tabs of the contexts you approve, and their saved tabs if you allow it.
-- **Approved actions** let a client propose an exact batch of moves, closes, notes or reparents. Nothing changes until you approve the batch in Firefox.
+- **Read access** shows the open tabs of the contexts you choose for that client, and their saved tabs and notes if you allow it.
+- **Approved actions** let a client propose an exact batch of moves, closes, notes or reparents. Nothing changes until you approve the batch in Firefox, or you let that kind of change run automatically.
 
 [Working with AI agents](https://pimlock.github.io/firefox-context-tree/integrations/agents.md) explains how they fit together.

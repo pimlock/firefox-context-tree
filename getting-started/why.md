@@ -20,10 +20,10 @@ Context Tree is what I built to get out of that. It works for me every day, and 
 
 Once my tabs were organized, I wanted help keeping them that way. I wanted to tell an AI agent "close all the tabs for PRs that are already merged" and have it done.
 
-Handing a program the keys to my browser didn't sit right, though. So Context Tree has a small local bridge with two rules:
+Handing a program the keys to my browser didn't sit right, though. So Context Tree has a small local command, `context-tree`, with two rules:
 
-- **Reading is opt-in.** You choose which contexts an agent can see. It gets titles and cleaned-up URLs, never page contents, cookies or history.
-- **Changing needs your approval.** An agent can only *propose* an exact batch of changes. You review the batch in Firefox, with the precise list of tabs it touches, and approve it once.
+- **Reading is opt-in.** Each tool pairs on its own, and you choose which contexts it can see. It gets titles and cleaned-up URLs, never page contents, cookies or history.
+- **Changing needs your approval.** An agent can only *propose* an exact batch of changes. You review the batch in Firefox, with the precise list of tabs it touches, and approve it.
 
 [Working with AI agents](https://pimlock.github.io/firefox-context-tree/integrations/agents.md) walks through the setup.
 
@@ -31,6 +31,6 @@ Handing a program the keys to my browser didn't sit right, though. So Context Tr
 
 - **Not a sync service.** Everything stays in your Firefox profile. Context Tree makes no network requests and collects no data.
 - **Not a session manager for history.** A parked context keeps URLs, the tree, notes and pins. Back/forward history, scroll position and unsaved form drafts are not kept.
-- **Not cross-platform for the bridge (yet).** The sidebar and palette work wherever Firefox 140+ runs. The CLI and agent bridge are macOS only.
+- **Not on Windows for agents (yet).** The sidebar and palette work wherever Firefox 140+ runs. The `context-tree` command, for the CLI and agents, runs on macOS and Linux.
 
 Ready? [Install it and name your first window](https://pimlock.github.io/firefox-context-tree/getting-started/installation.md). It takes about two minutes.

@@ -6,11 +6,11 @@
 
 ### Does Context Tree send my data anywhere?
 
-No. Context Tree makes no network requests and declares no data collection. Contexts, notes and action logs live in your Firefox profile. The optional bridge talks only to programs on your own machine.
+No. Context Tree makes no network requests and declares no data collection. Contexts, notes and action logs live in your Firefox profile. The optional `context-tree` command talks only to programs on your own machine.
 
 ### Which Firefox versions are supported?
 
-Firefox 140 or newer, on any desktop platform. The CLI, Alfred workflow and agent bridge need macOS.
+Firefox 140 or newer, on any desktop platform. The `context-tree` command, which the CLI and AI agents use, runs on macOS and Linux. The Alfred workflow needs macOS. Windows is not supported yet.
 
 ### Can I use it alongside Sidebery or Tree Style Tab?
 
@@ -36,13 +36,21 @@ Firefox doesn't let extensions open some pages, such as `about:` pages, `file://
 
 ### The CLI says Firefox is not connected (exit code 3)
 
-1. Run `uv run bridge/bridge.py install` again. This also replaces a registration left by an older build.
-2. Reload Context Tree in Firefox.
-3. Click **Connect local clients** in **Settings → Security → Local connection**, or run it from the command palette.
+1. Run `context-tree doctor`. It checks the Firefox registration, the running host and your pairing, and says how to fix each problem.
+2. Run `context-tree setup` again. This also replaces a registration left by an older version or by the old Python bridge.
+3. Reload Context Tree in Firefox, or click **Connect local clients** in **Settings → Security → Local connection**. The command palette has it too.
+
+### The CLI says it is not paired or not allowed (exit code 5)
+
+The client has no token, its pairing is still waiting, or you revoked it. Run `context-tree pair` (or `context-tree pair NAME` for another client) and approve the code in **Settings → Security → Clients**. If the client may read but not change tabs, pair again with `--write`, or tick **May propose changes to these contexts** under **Edit access**.
+
+### I upgraded from the Python bridge
+
+The `context-tree` command replaces the old Python bridge. Install it, run `context-tree setup` (this removes the old bridge's files from `~/.context-tree`), and pair each tool again. Then revoke the old grant under **Settings → Security → Read-only access**.
 
 ### My agent's batch was rejected
 
-Firefox rejects a batch if the affected tabs changed after the agent proposed it, for example if you closed or moved one. This is expected. Ask the agent to read the tabs again and propose a fresh batch.
+Firefox stops a batch if the tabs it touches changed after the agent proposed it, for example if you closed or moved one. This is expected. Ask the agent to read the tabs again and propose a fresh batch. Changes to other tabs in the same context don't matter.
 
 ### Something else?
 

@@ -24,4 +24,4 @@ Name your first window in two minutes. [Install for Firefox](https://pimlock.git
 - [FAQ](https://pimlock.github.io/firefox-context-tree/help/faq.md)
 - [GitHub](https://github.com/pimlock/firefox-context-tree)
 
-Free and open source (Apache 2.0). Firefox 140+. Agent bridge, CLI and Alfred on macOS. Thanks to Sidebery and Tree Style Tab for years of inspiration.
+Free and open source (Apache 2.0). Firefox 140+. CLI and agent support on macOS and Linux, Alfred on macOS. Thanks to Sidebery and Tree Style Tab for years of inspiration.

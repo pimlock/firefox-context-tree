@@ -21,17 +21,17 @@
 ## Work with AI agents
 
 - [Working with AI agents](https://pimlock.github.io/firefox-context-tree/integrations/agents.md): Let an AI coding agent read your contexts and propose tab cleanups that you approve in Firefox.
-- [Local CLI & Read-Only Pairing](https://pimlock.github.io/firefox-context-tree/integrations/cli-and-read-only.md): Pair a read-only macOS CLI client over Firefox native messaging to inspect approved contexts.
-- [Approved Actions & Automation](https://pimlock.github.io/firefox-context-tree/integrations/actions.md): Propose exact batches of tab moves, closures, note edits, or reparenting for explicit Firefox approval.
+- [Command line & client pairing](https://pimlock.github.io/firefox-context-tree/integrations/cli-and-read-only.md): Install the context-tree command, pair each local client with its own access, and read your contexts from a terminal.
+- [Approved Actions & Automation](https://pimlock.github.io/firefox-context-tree/integrations/actions.md): Propose exact batches of tab moves, closures, note edits, or reparenting, and approve them in Firefox.
 
 ## Integrations
 
-- [Alfred Workflow](https://pimlock.github.io/firefox-context-tree/integrations/alfred.md): Search approved Firefox contexts and switch to open tabs directly from Alfred on macOS.
+- [Alfred Workflow](https://pimlock.github.io/firefox-context-tree/integrations/alfred.md): Browse and search your Firefox contexts from Alfred on macOS, switch to tabs, and propose changes you approve in Firefox.
 
 ## Reference
 
 - [Keyboard Shortcuts](https://pimlock.github.io/firefox-context-tree/guides/keyboard-shortcuts.md): Complete keyboard reference for the sidebar tree, command palette, and global shortcuts.
-- [Action & Internal API](https://pimlock.github.io/firefox-context-tree/reference/api.md): Protocol v2 local socket flow and internal Firefox extension API reference.
+- [Local & Internal API](https://pimlock.github.io/firefox-context-tree/reference/api.md): Protocol 3 of the local socket API used by the context-tree command, MCP server and Alfred, and the internal Firefox extension API.
 
 ## Help
 

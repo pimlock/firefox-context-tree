@@ -424,9 +424,9 @@ Every tool that connects pairs on its own. You choose, per client, which context
    ```
    On macOS or Linux without Homebrew, the install script downloads the latest release to `~/.local/bin`, checks its SHA-256, and registers it with Firefox:
    ```sh
-   curl -fsSL https://raw.githubusercontent.com/pimlock/firefox-context-tree/main/scripts/install.sh | sh
+   curl -fsSL https://pimlock.github.io/firefox-context-tree/install.sh | sh
    ```
-   Pass a tag to install a specific release (`sh install.sh v1.4.0`). `CONTEXT_TREE_BIN_DIR` changes the folder, and `CONTEXT_TREE_SKIP_REGISTER=1` skips the registration.
+   Pass a tag to install a specific release (`curl -fsSL https://pimlock.github.io/firefox-context-tree/install.sh | sh -s v1.4.0`). `CONTEXT_TREE_BIN_DIR` changes the folder, and `CONTEXT_TREE_SKIP_REGISTER=1` skips the registration.
 2. Register it with Firefox (the install script already did this):
    ```sh
    context-tree install

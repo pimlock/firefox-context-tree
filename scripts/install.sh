@@ -1,8 +1,8 @@
 #!/bin/sh
 # Installs the context-tree command from a GitHub release into ~/.local/bin, without sudo, and registers it
 # with Firefox.
-#   curl -fsSL https://raw.githubusercontent.com/pimlock/firefox-context-tree/main/scripts/install.sh | sh
-#   sh install.sh v1.4.0               # a specific release (default: the latest)
+#   curl -fsSL https://pimlock.github.io/firefox-context-tree/install.sh | sh
+#   curl -fsSL https://pimlock.github.io/firefox-context-tree/install.sh | sh -s v1.4.0   # a specific release (default: the latest)
 # Environment: CONTEXT_TREE_BIN_DIR (default ~/.local/bin), CONTEXT_TREE_SKIP_REGISTER=1 to skip `context-tree install`,
 # CONTEXT_TREE_RELEASES (default https://github.com/pimlock/firefox-context-tree/releases) to use a mirror.
 set -eu

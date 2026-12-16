@@ -38,7 +38,7 @@ Context Tree is distributed as a signed unlisted Firefox add-on with automatic u
 For the CLI, AI agents and Alfred, install the `context-tree` command (macOS and Linux) and pair it:
 
 ```sh
-brew install pimlock/tap/context-tree   # or: curl -fsSL https://raw.githubusercontent.com/pimlock/firefox-context-tree/main/scripts/install.sh | sh
+brew install pimlock/tap/context-tree   # or: curl -fsSL https://pimlock.github.io/firefox-context-tree/install.sh | sh
 context-tree install
 context-tree pair
 ```

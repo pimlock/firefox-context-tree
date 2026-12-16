@@ -308,7 +308,7 @@ class PairingTests(BridgeTestCase):
 
     def test_pair_no_wait_then_status_reports_pending_then_paired(self):
         firefox = self.firefox()
-        result = self.cli("pair", "--client", "claude-code", "--write", "--no-wait")
+        result = self.cli("pair", "claude-code", "--write", "--no-wait")
         self.assertEqual(result.returncode, 0, result.stderr)
         pair = firefox.requests[0]["request"]["params"]
         self.assertEqual((pair["name"], pair["write"]), ("claude-code", True))
@@ -366,11 +366,21 @@ class PairingTests(BridgeTestCase):
         self.assertEqual((clients / "cli.token").read_text().strip(), old)
         self.assertFalse((clients / "cli.pending").exists())
 
+    def test_pair_takes_the_client_name_as_its_argument(self):
+        firefox = self.firefox()
+        result = self.cli("pair", "alfred", "--no-wait")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        pair = next(r["request"] for r in firefox.requests if r["request"]["method"] == "client.pair")
+        self.assertEqual(pair["params"]["name"], "Alfred")
+        self.assertTrue(self.token_file("alfred").exists())
+        self.assertEqual(self.cli("pair", "alfred", "--client", "cli").returncode, 2)
+        self.assertEqual(self.cli("pair", "a", "b").returncode, 2)
+
     def test_unpaired_clients_exit_5_with_the_command_to_run(self):
         self.firefox()
         result = self.cli("contexts", "--client", "alfred")
         self.assertEqual(result.returncode, 5)
-        self.assertIn("context-tree pair --client alfred", result.stderr)
+        self.assertIn("context-tree pair alfred", result.stderr)
         result = self.cli("contexts", "--json")
         self.assertEqual(result.returncode, 5)
         self.assertEqual(json.loads(result.stdout)["error"]["kind"], "not_authorized")
@@ -540,7 +550,7 @@ class ActionCommandTests(BridgeTestCase):
         self.assertEqual(len(firefox.actions), 1, "the fake extension rejects invalid params")
 
 
-class InstallTests(BridgeTestCase):
+class SetupTests(BridgeTestCase):
     def manifest_path(self):
         home = self.root / "home"
         folder = "Library/Application Support/Mozilla/NativeMessagingHosts"
@@ -548,14 +558,15 @@ class InstallTests(BridgeTestCase):
             folder = ".mozilla/native-messaging-hosts"
         return home / folder / "context_tree.json"
 
-    def test_install_registers_this_binary_and_firefox_can_start_it(self):
+    def test_setup_registers_this_binary_and_firefox_can_start_it(self):
         leftovers = self.root / "home/.context-tree"
         leftovers.mkdir(mode=0o700)
         for name in ("launch", "bridge.py", "review.token", f"action-{'b' * 32}.token"):
             (leftovers / name).write_text("old")
-        result = self.cli("install")
+        result = self.cli("setup", "--no-pair")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("Removed 4 files left by the Python bridge", result.stdout)
+        self.assertIn("run `context-tree setup` to pair", result.stdout)
         self.assertEqual(sorted(p.name for p in leftovers.iterdir()), [])
         manifest = json.loads(self.manifest_path().read_text())
         self.assertEqual(manifest["name"], "context_tree")
@@ -581,19 +592,42 @@ class InstallTests(BridgeTestCase):
                 if stream:
                     stream.close()
 
-        result = self.cli("uninstall")
+        result = self.cli("setup", "--remove")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse(self.manifest_path().exists())
+        for old in ("install", "uninstall"):
+            self.assertEqual(self.cli(old).returncode, 2, f"{old} is gone; setup replaces it")
 
-    def test_install_refuses_to_replace_another_program(self):
+    def test_setup_waits_for_firefox_to_connect_then_pairs_the_command_line(self):
+        setup = self.cli_async("setup")
+        deadline = time.monotonic() + WAIT
+        while not self.manifest_path().exists() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        firefox = self.firefox()
+        firefox.approve_client("Command line")
+        result = setup.result()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Waiting for Firefox", result.stdout)
+        self.assertIn("Paired cli", result.stdout)
+        again = self.cli("setup")
+        self.assertEqual(again.returncode, 0, again.stderr)
+        self.assertIn("cli is already paired", again.stdout)
+
+    def test_setup_without_waiting_says_how_to_finish_when_firefox_is_not_connected(self):
+        result = self.cli("setup", "--no-wait")
+        self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
+        self.assertTrue(self.manifest_path().exists())
+        self.assertIn("then run `context-tree setup` again", result.stderr)
+
+    def test_setup_refuses_to_replace_another_program(self):
         self.manifest_path().parent.mkdir(parents=True)
         self.manifest_path().write_text(json.dumps({"name": "context_tree", "path": "/usr/bin/other"}))
-        result = self.cli("install")
+        result = self.cli("setup")
         self.assertEqual(result.returncode, 1)
         self.assertIn("different program", result.stderr)
 
     def test_doctor_checks_manifest_host_extension_and_pairing(self):
-        self.cli("install")
+        self.cli("setup", "--no-pair")
         down = self.cli("doctor")
         self.assertEqual(down.returncode, 1)
         self.assertIn("No host is running", down.stdout)

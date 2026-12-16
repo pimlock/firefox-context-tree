@@ -65,11 +65,11 @@ homebrew_casks:
     directory: Casks
     homepage: https://pimlock.github.io/firefox-context-tree/
     description: Native messaging host, command line and MCP server for the Context Tree Firefox extension
-    # `context-tree install` maps the Caskroom path to the stable <brew prefix>/bin/context-tree link,
+    # `context-tree setup` maps the Caskroom path to the stable <brew prefix>/bin/context-tree link,
     # so the Firefox manifest survives upgrades.
     caveats: |
-      Run `context-tree install` to register the host with Firefox (it points Firefox at
-      $(brew --prefix)/bin/context-tree), then reload Context Tree and run `context-tree pair`.
+      Run `context-tree setup` to register it with Firefox (it points Firefox at
+      $(brew --prefix)/bin/context-tree) and pair this command line.
     hooks:
       post:
         # Until a notarised release has shown Gatekeeper accepts it, let macOS start the binary Homebrew downloaded.

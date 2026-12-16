@@ -18,7 +18,7 @@ async function setup(connectNative) {
 }
 
 function assertExplainsRegistration(error) {
-  assert.match(error, /`brew install pimlock\/tap\/context-tree`, then run `context-tree install`/);
+  assert.match(error, /`brew install pimlock\/tap\/context-tree`, then run `context-tree setup`/);
   assert.match(error, /"context-tree@pimlock\.github\.io" in allowed_extensions/);
   assert.match(error, /`context-tree doctor`/);
 }

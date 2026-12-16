@@ -295,9 +295,9 @@ test("the local connection shows its state with the commands that fix it, and ca
   assert.match(get("bridge-state").textContent, /Trying again at/);
   assert.equal(get("bridge-help").hidden, false);
   const commands = get("bridge-commands").children.map(row => row.children[0].textContent);
-  assert.deepEqual(commands, ["brew install pimlock/tap/context-tree", "context-tree install"]);
+  assert.deepEqual(commands, ["brew install pimlock/tap/context-tree", "context-tree setup"]);
   await get("bridge-commands").children[1].children[1].onclick();
-  assert.deepEqual(copied, ["context-tree install"]);
+  assert.deepEqual(copied, ["context-tree setup"]);
   assert.equal(get("bridge-commands").children[1].children[1].textContent, "Copied");
 
   listener({bridgeState: {state: "failed", error: "The local host disconnected."}});

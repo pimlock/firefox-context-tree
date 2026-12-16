@@ -3,7 +3,7 @@
 # with Firefox.
 #   curl -fsSL https://pimlock.github.io/firefox-context-tree/install.sh | sh
 #   curl -fsSL https://pimlock.github.io/firefox-context-tree/install.sh | sh -s v1.4.0   # a specific release (default: the latest)
-# Environment: CONTEXT_TREE_BIN_DIR (default ~/.local/bin), CONTEXT_TREE_SKIP_REGISTER=1 to skip `context-tree install`,
+# Environment: CONTEXT_TREE_BIN_DIR (default ~/.local/bin), CONTEXT_TREE_SKIP_REGISTER=1 to skip `context-tree setup --no-pair`,
 # CONTEXT_TREE_RELEASES (default https://github.com/pimlock/firefox-context-tree/releases) to use a mirror.
 set -eu
 
@@ -81,7 +81,7 @@ case ":$PATH:" in
 esac
 
 if [ "${CONTEXT_TREE_SKIP_REGISTER:-}" = 1 ]; then
-  echo "Run $bin_dir/context-tree install to register it with Firefox."
+  echo "Run $bin_dir/context-tree setup to register it with Firefox and pair it."
 else
-  "$bin_dir/context-tree" install
+  "$bin_dir/context-tree" setup --no-pair
 fi

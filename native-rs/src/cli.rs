@@ -6,8 +6,8 @@ use std::time::Duration;
 use serde_json::{Value, json};
 
 use crate::client::{
-    ApiError, Pairing, call, call_ok, call_with_progress, display_name, idempotency_key, load_token, pending_pairing,
-    request_pairing, token_path,
+    ApiError, Pairing, call, call_ok, call_with_progress, display_name, idempotency_key, load_token, pair_command,
+    pending_pairing, request_pairing, token_path,
 };
 use crate::protocol::{EXIT_FAILURE, EXIT_PENDING, Error, PROTOCOL, Result, is_action_id};
 use crate::render::{Outcome, action_summary, approval_summary, clean, host_of, scopes_summary};
@@ -21,6 +21,8 @@ pub struct Args {
     pub write: bool,
     pub no_wait: bool,
     pub force: bool,
+    pub remove: bool,
+    pub no_pair: bool,
     pub limit: Option<u64>,
     pub reason: Option<String>,
     pub wait: Option<u64>,
@@ -60,6 +62,8 @@ impl Args {
                 "--write" => args.write = true,
                 "--no-wait" => args.no_wait = true,
                 "--force" => args.force = true,
+                "--remove" => args.remove = true,
+                "--no-pair" => args.no_pair = true,
                 "--client" => args.client = Some(value()?),
                 "--name" => args.name = Some(value()?),
                 "--reason" => args.reason = Some(value()?),
@@ -75,7 +79,7 @@ impl Args {
         self.client.clone().unwrap_or_else(|| default.to_owned())
     }
 
-    fn expect(&self, min: usize, max: usize) -> Result<()> {
+    pub fn expect(&self, min: usize, max: usize) -> Result<()> {
         let count = self.positional.len();
         if count < min || count > max {
             return Err(Error::Usage("Wrong number of arguments.".into()));
@@ -97,9 +101,16 @@ fn token(args: &Args) -> Result<String> {
     load_token(&args.client("cli"))
 }
 
+/// Pairs the client named by the argument, or by --client, or cli.
 pub fn pair(out: &mut impl Write, err: &mut impl Write, args: &Args) -> Result<i32> {
-    args.expect(0, 0)?;
-    let client = args.client("cli");
+    args.expect(0, 1)?;
+    let client = match (args.positional.first(), &args.client) {
+        (Some(_), Some(_)) => {
+            return Err(Error::Usage("Name the client once: `context-tree pair NAME`.".into()));
+        }
+        (Some(name), None) => name.clone(),
+        (None, _) => args.client("cli"),
+    };
     let name = args.name.clone().unwrap_or_else(|| display_name(&client));
     if !args.force
         && token_path(&client).exists()
@@ -202,12 +213,8 @@ fn wait_for_pairing(
             Ok(_) => {}
             Err(error) if error.code == "unauthorized" => {
                 return Err(Error::NotAuthorized(format!(
-                    "Firefox did not approve the pairing (rejected or expired). Run `context-tree pair{}` again.",
-                    if client == "cli" {
-                        String::new()
-                    } else {
-                        format!(" --client {client}")
-                    }
+                    "Firefox did not approve the pairing (rejected or expired). Run `{}` again.",
+                    pair_command(client)
                 )));
             }
             Err(error) => return Err(error.into_error()),
@@ -276,12 +283,8 @@ pub fn status(out: &mut impl Write, args: &Args) -> Result<i32> {
             )))
         }
         Some(Err(error)) if error.code == "unauthorized" => Err(Error::NotAuthorized(format!(
-            "Firefox does not know client {client}'s token (revoked or never approved). Run `context-tree pair{}`.",
-            if client == "cli" {
-                String::new()
-            } else {
-                format!(" --client {client}")
-            }
+            "Firefox does not know client {client}'s token (revoked or never approved). Run `{}`.",
+            pair_command(&client)
         ))),
         Some(Err(error)) => Err(error.into_error()),
         None => Err(token.err().unwrap_or_else(|| Error::Failure("Not paired.".into()))),

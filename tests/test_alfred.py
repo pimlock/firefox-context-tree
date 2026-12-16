@@ -122,7 +122,7 @@ class ScriptFilterTests(BridgeTestCase):
         firefox = self.firefox()
         [row] = self.rows("tabs", "fix")
         self.assertEqual((row["title"], row["arg"], row["valid"]), ("Pair Alfred with Context Tree", "pair", True))
-        self.assertIn("context-tree pair --client alfred", row["subtitle"])
+        self.assertIn("context-tree pair alfred", row["subtitle"])
         output = self.alfred("run", "pair")["alfredworkflow"]
         self.assertEqual(output["variables"], {"ct_output": "largetype"})
         pair = firefox.requests[-1]["request"]["params"]

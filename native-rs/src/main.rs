@@ -2,13 +2,13 @@ mod alfred;
 mod cli;
 mod client;
 mod host;
-mod install;
 #[cfg(feature = "mcp")]
 mod mcp;
 mod paths;
 mod peercred;
 mod protocol;
 mod render;
+mod setup;
 
 use std::io::{self, Write};
 use std::process::ExitCode;
@@ -28,11 +28,13 @@ const USAGE: &str = "usage: context-tree COMMAND [ARGS] [--json] [--client NAME]
 Context Tree native messaging host, command line and MCP server.
 
 setup:
-  install                   Register the host with Firefox (writes the native messaging manifest)
-  uninstall                 Remove the registration
+  setup [--write] [--no-wait] [--no-pair]
+                            Register with Firefox, then pair this command line; run again to repair
+  setup --remove            Remove the registration with Firefox
+  pair [NAME] [--write] [--name TEXT] [--no-wait] [--force]
+                            Pair a client (default cli); approve the code in Firefox.
+                            --write asks to propose changes
   doctor                    Check the registration, the running host, the extension and pairing
-  pair [--write] [--name TEXT] [--no-wait] [--force]
-                            Pair a client; approve the code in Firefox. --write asks to propose changes
   status                    Show the connection, this client's scopes and the approval mode
 
 read:
@@ -127,9 +129,8 @@ fn dispatch(command: &str, args: &Args) -> Result<i32> {
     let out = &mut io::stdout();
     let err = &mut io::stderr();
     match command {
-        "install" => install::install(out),
-        "uninstall" => install::uninstall(out),
-        "doctor" => install::doctor(out, &args.client("cli"), args.json),
+        "setup" => setup::setup(out, err, args),
+        "doctor" => setup::doctor(out, &args.client("cli"), args.json),
         "pair" => cli::pair(out, err, args),
         "status" => cli::status(out, args),
         "contexts" => cli::contexts(out, args),

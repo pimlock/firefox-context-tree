@@ -14,7 +14,7 @@ use crate::render::{Outcome, action_summary, ago, clean, date_time, host_of, now
 
 const SEARCH_LIMIT: u64 = 50;
 const SUBMIT_WAIT_MS: u64 = 3000;
-const PAIR_COMMAND: &str = "context-tree pair --client alfred";
+const PAIR_COMMAND: &str = "context-tree pair alfred";
 
 pub fn run(raw: &[String]) -> i32 {
     let (client, raw) = match raw {

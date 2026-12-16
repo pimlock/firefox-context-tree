@@ -21,14 +21,14 @@ The agent never touches Firefox directly. It talks to the `context-tree` command
 ## Set it up
 
 <Steps>
-1. Install the command and register it with Firefox. [Command line & client pairing](../cli-and-read-only/#install) has the other ways to install it:
+1. Install the command and set it up. [Command line & client pairing](../cli-and-read-only/#install) has the other ways to install it:
    ```sh
    brew install pimlock/tap/context-tree
-   context-tree install
+   context-tree setup
    ```
-2. Reload Context Tree in Firefox. Then pair the agent as its own client, with permission to propose changes:
+2. Pair the agent as its own client, with permission to propose changes:
    ```sh
-   context-tree pair --client claude-code --write --name "Claude Code"
+   context-tree pair claude-code --write --name "Claude Code"
    ```
    In **Context Tree Settings → Security → Clients**, compare the code, choose which contexts the agent may read, and click **Approve pairing**.
 3. Add the MCP server to your agent. For Claude Code, put this in `.mcp.json` (use the path `which context-tree` prints):

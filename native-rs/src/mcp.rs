@@ -236,8 +236,8 @@ impl Server {
         match error {
             Error::NotAuthorized(message) => format!(
                 "{message} If this client is not paired or may not do this, ask the user to run \
-                 `context-tree pair --client {} --write` in a terminal and approve the code in Firefox.",
-                self.client
+                 `{} --write` in a terminal and approve the code in Firefox.",
+                crate::client::pair_command(&self.client)
             ),
             other => other.to_string(),
         }

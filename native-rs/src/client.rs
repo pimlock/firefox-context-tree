@@ -189,13 +189,20 @@ pub fn display_name(client: &str) -> String {
     }
 }
 
-pub fn not_paired_message(client: &str) -> String {
-    let flag = if client == "cli" {
-        String::new()
+/// The command that pairs `client`: the default cli client needs no name.
+pub fn pair_command(client: &str) -> String {
+    if client == "cli" {
+        "context-tree pair".into()
     } else {
-        format!(" --client {client}")
-    };
-    format!("This client ({client}) is not paired. Run `context-tree pair{flag}` and approve the code in Firefox.")
+        format!("context-tree pair {client}")
+    }
+}
+
+pub fn not_paired_message(client: &str) -> String {
+    format!(
+        "This client ({client}) is not paired. Run `{}` and approve the code in Firefox.",
+        pair_command(client)
+    )
 }
 
 fn check_client_name(client: &str) -> Result<()> {
@@ -229,8 +236,9 @@ fn read_token(client: &str, path: &Path) -> Result<String> {
     let token = token.trim_end_matches('\n');
     if !is_token(token) {
         return Err(Error::NotAuthorized(format!(
-            "{} is not a valid token. Pair again with `context-tree pair --client {client}`.",
-            path.display()
+            "{} is not a valid token. Pair again with `{}`.",
+            path.display(),
+            pair_command(client)
         )));
     }
     Ok(token.to_owned())

@@ -38,16 +38,16 @@ Firefox doesn't let extensions open some pages, such as `about:` pages, `file://
 ### The CLI says Firefox is not connected (exit code 3)
 
 1. Run `context-tree doctor`. It checks the Firefox registration, the running host and your pairing, and says how to fix each problem.
-2. Run `context-tree install` again. This also replaces a registration left by an older version or by the old Python bridge.
+2. Run `context-tree setup` again. This also replaces a registration left by an older version or by the old Python bridge.
 3. Reload Context Tree in Firefox, or click **Connect local clients** in **Settings → Security → Local connection**. The command palette has it too.
 
 ### The CLI says it is not paired or not allowed (exit code 5)
 
-The client has no token, its pairing is still waiting, or you revoked it. Run `context-tree pair` (add `--client NAME` for another client) and approve the code in **Settings → Security → Clients**. If the client may read but not change tabs, pair again with `--write`, or tick **May propose changes to these contexts** under **Edit access**.
+The client has no token, its pairing is still waiting, or you revoked it. Run `context-tree pair` (or `context-tree pair NAME` for another client) and approve the code in **Settings → Security → Clients**. If the client may read but not change tabs, pair again with `--write`, or tick **May propose changes to these contexts** under **Edit access**.
 
 ### I upgraded from the Python bridge
 
-The `context-tree` command replaces the old Python bridge. Install it, run `context-tree install` (this removes the old bridge's files from `~/.context-tree`), and pair each tool again. Then revoke the old grant under **Settings → Security → Read-only access**.
+The `context-tree` command replaces the old Python bridge. Install it, run `context-tree setup` (this removes the old bridge's files from `~/.context-tree`), and pair each tool again. Then revoke the old grant under **Settings → Security → Read-only access**.
 
 ### My agent's batch was rejected
 

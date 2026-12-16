@@ -18,7 +18,7 @@ find_binary() {
 
 binary=$(find_binary)
 if [ -z "$binary" ]; then
-  install='brew install pimlock/tap/context-tree && context-tree install'
+  install='brew install pimlock/tap/context-tree && context-tree setup --no-pair'
   if [ "$1" = run ]; then
     printf '{"alfredworkflow":{"arg":"Install the context-tree command first: %s","variables":{"ct_output":"notify"}}}\n' "$install"
   else

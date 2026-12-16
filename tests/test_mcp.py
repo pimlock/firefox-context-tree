@@ -128,7 +128,7 @@ class McpTests(BridgeTestCase):
         mcp.initialize()
         result, _ = mcp.call("list_contexts", {})
         self.assertTrue(result["isError"])
-        self.assertIn("context-tree pair --client claude-code --write", text(result))
+        self.assertIn("context-tree pair claude-code --write", text(result))
         token = self.paired(firefox, "claude-code", write=True)
         result, _ = mcp.call("search_tabs", {"query": "login"})
         self.assertFalse(result.get("isError"))

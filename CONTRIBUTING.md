@@ -68,11 +68,11 @@ Or run individual checks by name, e.g. `scripts/test.sh js python`:
 
 ```sh
 (cd native-rs && cargo build --release)
-native-rs/target/release/context-tree install
+native-rs/target/release/context-tree setup
 native-rs/target/release/context-tree doctor
 ```
 
-`install` points Firefox at the binary it runs from, so run it again with the released binary (`context-tree install`) to switch back. `tests/bridge_fixture.py` plays a fake extension over native messaging, so the contract tests need no Firefox.
+`setup` points Firefox at the binary it runs from, so run it again with the released binary (`context-tree setup`) to switch back. `tests/bridge_fixture.py` plays a fake extension over native messaging, so the contract tests need no Firefox.
 
 The local API's schema is `api/v3.schema.json`, and `api/README.md` describes the transport. After editing the schema, regenerate the extension's copy and run the schema tests:
 

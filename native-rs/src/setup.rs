@@ -2,10 +2,12 @@ use std::fs;
 use std::io::Write;
 use std::os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
-use std::{env, io};
+use std::time::{Duration, Instant};
+use std::{env, io, thread};
 
 use serde_json::{Value, json};
 
+use crate::cli::{self, Args};
 use crate::client::{call, load_token, not_paired_message};
 use crate::host::{read_status, running_host};
 use crate::paths::{home, private_directory, root_dir, socket_path, uid};
@@ -21,7 +23,7 @@ pub fn manifest_path() -> Result<PathBuf> {
     } else if cfg!(target_os = "linux") {
         Ok(home().join(".mozilla/native-messaging-hosts").join(file))
     } else {
-        Err(format!("install does not support {} yet", env::consts::OS).into())
+        Err(format!("setup does not support {} yet", env::consts::OS).into())
     }
 }
 
@@ -92,7 +94,8 @@ fn python_leftovers() -> Vec<PathBuf> {
     found
 }
 
-pub fn install(out: &mut impl Write) -> Result<i32> {
+/// Writes the native messaging manifest that lets Firefox start this binary.
+fn register(out: &mut impl Write) -> Result<()> {
     let target = manifest_path()?;
     let executable = current_executable()?;
     private_directory(&root_dir())?;
@@ -102,7 +105,7 @@ pub fn install(out: &mut impl Write) -> Result<i32> {
     {
         return Err(format!(
             "{} registers a different program ({}). \
-             If it is an old Context Tree install, delete the file and run install again.",
+             If it is an old Context Tree install, delete the file and run `context-tree setup` again.",
             target.display(),
             previous.path
         )
@@ -139,15 +142,53 @@ pub fn install(out: &mut impl Write) -> Result<i32> {
     }
     writeln!(out, "Registered {}", target.display())?;
     writeln!(out, "Firefox will start {}", executable.display())?;
-    writeln!(
-        out,
-        "Reload Context Tree in Firefox or click Connect local clients in its settings."
-    )?;
-    writeln!(out, "Then pair this command line: context-tree pair")?;
-    Ok(0)
+    Ok(())
 }
 
-pub fn uninstall(out: &mut impl Write) -> Result<i32> {
+const RECONNECT: &str = "reload Context Tree in Firefox, or click Connect local clients in its settings";
+
+/// Registers this binary with Firefox, waits for Firefox to start it, and pairs the client (cli by default).
+/// Running it again repairs the registration and leaves a paired client as it is.
+pub fn setup(out: &mut impl Write, err: &mut impl Write, args: &Args) -> Result<i32> {
+    args.expect(0, 0)?;
+    if args.remove {
+        return unregister(out);
+    }
+    register(out)?;
+    if args.no_pair {
+        writeln!(
+            out,
+            "Next, {RECONNECT}. Then run `context-tree setup` to pair this command line."
+        )?;
+        return Ok(0);
+    }
+    if !firefox_connected() {
+        let not_connected = || {
+            Error::Unavailable(format!(
+                "Firefox is not connected yet. To finish, {RECONNECT}, then run `context-tree setup` again."
+            ))
+        };
+        if args.no_wait {
+            return Err(not_connected());
+        }
+        writeln!(out, "Waiting for Firefox to connect: {RECONNECT}.")?;
+        out.flush()?;
+        let deadline = Instant::now() + Duration::from_secs(args.wait.unwrap_or(300));
+        while !firefox_connected() {
+            if Instant::now() >= deadline {
+                return Err(not_connected());
+            }
+            thread::sleep(Duration::from_millis(500));
+        }
+    }
+    cli::pair(out, err, args)
+}
+
+fn firefox_connected() -> bool {
+    matches!(call("system.describe", json!({}), None), Ok(Ok(_)))
+}
+
+fn unregister(out: &mut impl Write) -> Result<i32> {
     let target = manifest_path()?;
     match read_manifest(&target) {
         None => writeln!(out, "{} is not registered.", target.display())?,
@@ -229,7 +270,7 @@ fn check_executable(path: &str) -> std::result::Result<(), String> {
 
 pub fn doctor(out: &mut impl Write, client: &str, json_output: bool) -> Result<i32> {
     let mut report = Report::default();
-    let fix = "Run `context-tree install`.";
+    let fix = "Run `context-tree setup`.";
     let target = match manifest_path() {
         Ok(target) => target,
         Err(error) => {
@@ -251,7 +292,7 @@ pub fn doctor(out: &mut impl Write, client: &str, json_output: bool) -> Result<i
             json_output,
             "fail",
             "manifest",
-            format!("{shown} is not valid JSON. Delete it, then run `context-tree install`."),
+            format!("{shown} is not valid JSON. Delete it, then run `context-tree setup`."),
         )?,
         Some(Some(Registration { path, value })) => {
             let mut problems = 0;

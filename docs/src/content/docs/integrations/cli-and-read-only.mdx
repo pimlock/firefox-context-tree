@@ -18,26 +18,30 @@ Every tool that connects pairs on its own. You choose, per client, which context
    ```sh
    brew install pimlock/tap/context-tree
    ```
-   On macOS or Linux without Homebrew, the install script downloads the latest release to `~/.local/bin`, checks its SHA-256, and registers it with Firefox:
+   On macOS or Linux without Homebrew, the install script downloads the latest release to `~/.local/bin`, checks its SHA-256, and registers it with Firefox (`context-tree setup --no-pair`):
    ```sh
    curl -fsSL https://pimlock.github.io/firefox-context-tree/install.sh | sh
    ```
    Pass a tag to install a specific release (`curl -fsSL https://pimlock.github.io/firefox-context-tree/install.sh | sh -s v1.4.0`). `CONTEXT_TREE_BIN_DIR` changes the folder, and `CONTEXT_TREE_SKIP_REGISTER=1` skips the registration.
-2. Register it with Firefox (the install script already did this):
+2. Set it up:
    ```sh
-   context-tree install
+   context-tree setup
    ```
-   This writes the native messaging manifest to `~/Library/Application Support/Mozilla/NativeMessagingHosts/context_tree.json` on macOS, or `~/.mozilla/native-messaging-hosts/context_tree.json` on Linux. It also replaces a registration left by an older version and removes files the old Python bridge left in `~/.context-tree`.
-3. Reload Context Tree in Firefox, or click **Connect local clients** in **Context Tree Settings → Security → Local connection**. The command palette has **Connect local clients** too.
+   This registers the command with Firefox: it writes the native messaging manifest to `~/Library/Application Support/Mozilla/NativeMessagingHosts/context_tree.json` on macOS, or `~/.mozilla/native-messaging-hosts/context_tree.json` on Linux. It also replaces a registration left by an older version and removes files the old Python bridge left in `~/.context-tree`.
+3. When `setup` says it is waiting for Firefox, reload Context Tree in Firefox, or click **Connect local clients** in **Context Tree Settings → Security → Local connection**. The command palette has **Connect local clients** too.
+4. `setup` then pairs this command line: it prints a pairing code and waits for you to approve it, as described in [Pair a client](#pair-a-client). Add `--write` (`context-tree setup --write`) if the command line should also propose changes.
 </Steps>
+
+Run `context-tree setup` again whenever something stops working. It repairs the registration and leaves a paired client as it is. `--no-pair` only registers, and `--no-wait` gives up instead of waiting for Firefox. `context-tree setup --remove` removes the registration.
 
 ## Pair a client
 
+`setup` pairs the command line, whose client name is `cli`. Pair every other tool as its own client, so you can give each its own access and revoke one without the others.
+
 <Steps>
-1. Ask to pair. Add `--write` if the client should also propose changes:
+1. Ask to pair, with the client's name. Add `--write` if the client should also propose changes:
    ```sh
-   context-tree pair
-   context-tree pair --write
+   context-tree pair claude-code --write --name "Claude Code"
    ```
    The command prints a pairing code and waits for you to approve it.
 2. In Firefox, open **Context Tree Settings → Security → Clients** (or run **Manage local clients** from the command palette). The request shows the client's name and the same code. Approve only if the codes match.
@@ -49,11 +53,7 @@ Every tool that connects pairs on its own. You choose, per client, which context
 4. Click **Approve pairing**. The command prints what the client may do and exits.
 </Steps>
 
-Each client has a name. The command line is `cli` unless you pass `--client NAME`, the MCP server defaults to `mcp`, and Alfred is `alfred`. Use a separate name for each tool, so you can give each its own access and revoke one without the others:
-
-```sh
-context-tree pair --client claude-code --write --name "Claude Code"
-```
+`context-tree pair` without a name pairs the command line again. The MCP server defaults to the client `mcp`, and Alfred is `alfred`. Other commands pick a client with `--client NAME`, for example `context-tree status --client claude-code`.
 
 `--name` sets the label Firefox shows (at most 60 characters). `--no-wait` prints the code and returns at once. A pairing request expires after 10 minutes. Running `pair` for a client that is already paired does nothing, unless you add `--write` to a read-only client. Add `--force` to pair again with a new token. When a paired client asks again, Firefox shows its current access on the request, and approving updates that client. Its old token keeps working until you approve, and stays if you reject or ignore the request.
 
@@ -112,7 +112,7 @@ If a command says Firefox is not connected, or **Connect local clients** fails, 
 context-tree doctor
 ```
 
-It checks the Firefox registration (including that it allows this extension and starts this binary), whether a host is running and why the last one stopped, the extension's protocol, and this client's pairing. Each problem comes with a fix. Most are fixed by running `context-tree install` again. If Firefox says the host is too old, update it (`brew upgrade context-tree`, or run the install script again), then run `context-tree install`.
+It checks the Firefox registration (including that it allows this extension and starts this binary), whether a host is running and why the last one stopped, the extension's protocol, and this client's pairing. Each problem comes with a fix. Most are fixed by running `context-tree setup` again. If Firefox says the host is too old, update it (`brew upgrade context-tree`, or run the install script again), then run `context-tree setup`.
 
 ## Exit codes
 

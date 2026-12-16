@@ -369,7 +369,7 @@
 	<key>readme</key>
 	<string>Search and switch Firefox tabs in Context Tree contexts, and change them with approval in Firefox.
 
-Needs only the context-tree command: brew install pimlock/tap/context-tree, then context-tree install. The workflow looks for it in /opt/homebrew/bin, /usr/local/bin, ~/.local/bin and PATH; set the CONTEXT_TREE_BIN variable to use another copy.
+Needs only the context-tree command: brew install pimlock/tap/context-tree, then context-tree setup. The workflow looks for it in /opt/homebrew/bin, /usr/local/bin, ~/.local/bin and PATH; set the CONTEXT_TREE_BIN variable to use another copy.
 
 The first search offers to pair Alfred: press Return, then compare the code in Firefox (Context Tree Settings → Security → Clients) and approve it. Alfred asks only to read. It asks for write access the first time you pick Close, Move or Note.
 

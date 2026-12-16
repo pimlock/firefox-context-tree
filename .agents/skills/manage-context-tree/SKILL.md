@@ -27,7 +27,7 @@ Exit status 3 means Firefox or the Context Tree host is not connected: the user 
 Exit status 5 means this client is not paired, is still waiting for approval, or may not do this. Ask the user to run, in their own terminal:
 
 ```sh
-context-tree pair --client agent --write --name "Agent"
+context-tree pair agent --write --name "Agent"
 ```
 
 and then compare the code in **Context Tree Settings → Security → Clients**, choose the contexts you may read, and click **Approve pairing**. Only the user chooses the scope and approves. Drop `--write` if the task only needs reading. When access is unavailable, keep working from other sources. Never read the Firefox profile or the token files in `~/.context-tree/clients/` as a fallback, and never print a token.

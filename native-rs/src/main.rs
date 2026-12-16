@@ -26,6 +26,7 @@ pub const VERSION: &str = match option_env!("CONTEXT_TREE_VERSION") {
 const USAGE: &str = "usage: context-tree COMMAND [ARGS] [--json] [--client NAME]
 
 Context Tree native messaging host, command line and MCP server.
+AI agents: run `context-tree agents` for how to read and change tabs with this command.
 
 setup:
   setup [--write] [--no-wait] [--no-pair]
@@ -54,12 +55,14 @@ change (needs a client paired with --write; you approve in Firefox):
 
 other:
   call METHOD [PARAMS_JSON] Send one raw protocol 3 request and print every reply line
-  mcp [--client NAME]       Run a stdio MCP server for AI agents (client defaults to mcp)
+  agents [--install]        Print the guide for AI agents; --install adds it as a skill for
+                            Claude Code (~/.claude/skills) and other agents (~/.agents/skills)
+  mcp [--client NAME]       Run a stdio MCP server for AI agents
   alfred ...                Alfred Script Filter output (used by the Alfred workflow)
   version                   Print the version
 
 --client NAME picks the credential in ~/.context-tree/clients/NAME.token
-(default: cli; alfred for the alfred commands; mcp for mcp).
+(default: cli, shared by your terminal, AI agents and mcp; alfred for the alfred commands).
 --json prints machine-readable output.
 
 exit status:
@@ -97,8 +100,20 @@ fn run(raw: &[String]) -> i32 {
         Err(error) => return report(Err(error), false),
     };
     let json = args.json;
-    report(dispatch(command, &args), json)
+    let outcome = match dispatch(command, &args) {
+        // Commands that use this client's access say what to do when Firefox refuses it.
+        Err(Error::NotAuthorized(message)) if USES_ACCESS.contains(&command.as_str()) => Err(Error::NotAuthorized(
+            client::explain_refusal(&args.client("cli"), &message, WRITES.contains(&command.as_str())),
+        )),
+        other => other,
+    };
+    report(outcome, json)
 }
+
+const USES_ACCESS: &[&str] = &[
+    "contexts", "context", "search", "focus", "open", "apply", "wait", "action", "cancel",
+];
+const WRITES: &[&str] = &["apply", "wait", "cancel"];
 
 fn report(outcome: Result<i32>, json: bool) -> i32 {
     match outcome {
@@ -144,9 +159,10 @@ fn dispatch(command: &str, args: &Args) -> Result<i32> {
         "cancel" => cli::cancel(out, args),
         "call" => cli::raw_call(out, args),
         #[cfg(feature = "mcp")]
-        "mcp" => mcp::serve(&args.client("mcp")),
+        "mcp" => mcp::serve(&args.client("cli")),
         #[cfg(not(feature = "mcp"))]
         "mcp" => Err("This build has no MCP server. Install a release build of context-tree.".into()),
+        "agents" => cli::agents(out, args),
         "version" | "--version" => cli::version(out, args),
         "help" | "--help" | "-h" => {
             write!(out, "{USAGE}")?;

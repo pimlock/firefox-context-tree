@@ -22,9 +22,9 @@ TOOLS = {
 
 
 class Mcp:
-    def __init__(self, case: BridgeTestCase, client: str) -> None:
+    def __init__(self, case: BridgeTestCase, client: str | None = None) -> None:
         self.process = subprocess.Popen(
-            [str(BIN), "mcp", "--client", client],
+            [str(BIN), "mcp", *(["--client", client] if client else [])],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -152,8 +152,8 @@ class McpTests(BridgeTestCase):
     def test_apply_changes_auto_approved_needs_no_further_call(self):
         firefox = self.firefox()
         firefox.auto_approve = True
-        self.paired(firefox, "mcp", write=True)
-        mcp = Mcp(self, "mcp")
+        self.paired(firefox, write=True)
+        mcp = Mcp(self)
         mcp.initialize()
         operations = [{"type": "close", "context": "PR reviews", "tabIds": ["t1", "t2"]}]
         result, _ = mcp.call("apply_changes", {"operations": operations, "reason": "Close merged PRs"})
@@ -166,8 +166,8 @@ class McpTests(BridgeTestCase):
 
     def test_apply_changes_waiting_for_approval_sends_the_code_as_progress(self):
         firefox = self.firefox()
-        self.paired(firefox, "mcp", write=True)
-        mcp = Mcp(self, "mcp")
+        self.paired(firefox, write=True)
+        mcp = Mcp(self)
         mcp.initialize()
         operations = [{"type": "note", "context": "c9", "tabId": "t1", "note": "merged"}]
         result, notes = mcp.call("apply_changes", {"operations": operations, "reason": "Mark", "wait_seconds": 1}, "p1")
@@ -193,8 +193,8 @@ class McpTests(BridgeTestCase):
 
     def test_bad_wait_seconds_and_read_only_clients_get_error_results(self):
         firefox = self.firefox()
-        self.paired(firefox, "mcp", write=False)
-        mcp = Mcp(self, "mcp")
+        self.paired(firefox, write=False)
+        mcp = Mcp(self)
         mcp.initialize()
         operations = [{"type": "close", "context": "c9", "all": True}]
         result, _ = mcp.call("apply_changes", {"operations": operations, "reason": "x", "wait_seconds": 999})

@@ -23,6 +23,7 @@ pub struct Args {
     pub force: bool,
     pub remove: bool,
     pub no_pair: bool,
+    pub install: bool,
     pub limit: Option<u64>,
     pub reason: Option<String>,
     pub wait: Option<u64>,
@@ -64,6 +65,7 @@ impl Args {
                 "--force" => args.force = true,
                 "--remove" => args.remove = true,
                 "--no-pair" => args.no_pair = true,
+                "--install" => args.install = true,
                 "--client" => args.client = Some(value()?),
                 "--name" => args.name = Some(value()?),
                 "--reason" => args.reason = Some(value()?),
@@ -112,6 +114,7 @@ pub fn pair(out: &mut impl Write, err: &mut impl Write, args: &Args) -> Result<i
         (None, _) => args.client("cli"),
     };
     let name = args.name.clone().unwrap_or_else(|| display_name(&client));
+    let mut waiting = None;
     if !args.force
         && token_path(&client).exists()
         && let Ok(token) = load_token(&client)
@@ -131,25 +134,26 @@ pub fn pair(out: &mut impl Write, err: &mut impl Write, args: &Args) -> Result<i
             }
             return Ok(0);
         }
-        if status["state"] == "pending" && !args.write {
-            let code = status["code"].as_str().unwrap_or_default();
-            if !args.json {
-                writeln!(out, "Pairing code: {code}")?;
-                writeln!(
-                    out,
-                    "Waiting for approval in Firefox (Context Tree Settings → Security → Clients)."
-                )?;
-            }
-            return wait_for_pairing(out, err, args, &client, &token, status["expiresAt"].as_u64(), code);
+        // The card in Firefox can grant write either way, so a first request that is still waiting is reused.
+        if status["state"] == "pending" {
+            waiting = Some(Pairing {
+                token,
+                code: status["code"].as_str().unwrap_or_default().to_owned(),
+                expires_at: status["expiresAt"].as_u64(),
+            });
         }
     }
-    // A request for more access that is still waiting is shown again rather than replaced by another one.
-    let pairing = match pending_pairing(&client).filter(|_| !args.force) {
-        Some((token, status)) => Pairing {
-            token,
-            code: status["code"].as_str().unwrap_or_default().to_owned(),
-            expires_at: status["expiresAt"].as_u64(),
-        },
+    // So is a request for more access that is still waiting.
+    let pairing = match waiting.or_else(|| {
+        pending_pairing(&client)
+            .filter(|_| !args.force)
+            .map(|(token, status)| Pairing {
+                token,
+                code: status["code"].as_str().unwrap_or_default().to_owned(),
+                expires_at: status["expiresAt"].as_u64(),
+            })
+    }) {
+        Some(pairing) => pairing,
         None => request_pairing(&client, &name, args.write)?,
     };
     if args.json && args.no_wait {
@@ -600,6 +604,38 @@ pub fn raw_call(out: &mut impl Write, args: &Args) -> Result<i32> {
             Ok(error.into_error().exit_code())
         }
     }
+}
+
+/// The guide for AI agents. The same file is this repository's skill, so both stay in step.
+const AGENT_SKILL: &str = include_str!("../../.agents/skills/manage-context-tree/SKILL.md");
+const SKILL_DIRS: &[&str] = &[".claude/skills", ".agents/skills"];
+
+/// The guide without its front matter, which only agents that load skills read.
+fn agent_guide() -> &'static str {
+    AGENT_SKILL
+        .strip_prefix("---\n")
+        .and_then(|rest| rest.split_once("\n---\n"))
+        .map_or(AGENT_SKILL, |(_, body)| body)
+        .trim_start()
+}
+
+/// Prints the agent guide, or installs it as a skill for Claude Code and agents that read ~/.agents/skills.
+pub fn agents(out: &mut impl Write, args: &Args) -> Result<i32> {
+    args.expect(0, 0)?;
+    if !args.install {
+        write!(out, "{}", agent_guide())?;
+        return Ok(0);
+    }
+    let home = std::env::var_os("HOME").ok_or("HOME is not set.")?;
+    for base in SKILL_DIRS {
+        let dir = std::path::Path::new(&home).join(base).join("manage-context-tree");
+        fs::create_dir_all(&dir)?;
+        let path = dir.join("SKILL.md");
+        let verb = if path.exists() { "Updated" } else { "Installed" };
+        fs::write(&path, AGENT_SKILL)?;
+        writeln!(out, "{verb} {}", path.display())?;
+    }
+    Ok(0)
 }
 
 pub fn version(out: &mut impl Write, args: &Args) -> Result<i32> {

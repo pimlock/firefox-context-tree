@@ -21,6 +21,7 @@ import subprocess
 import sys
 import time
 import unittest
+from pathlib import Path
 
 from bridge_fixture import (
     BIN,
@@ -384,6 +385,59 @@ class PairingTests(BridgeTestCase):
         result = self.cli("contexts", "--json")
         self.assertEqual(result.returncode, 5)
         self.assertEqual(json.loads(result.stdout)["error"]["kind"], "not_authorized")
+
+
+class AgentTests(BridgeTestCase):
+    """An agent with a shell shares the command line's access: it reads the guide, pairs itself, and follows errors."""
+
+    SKILL = Path(__file__).resolve().parents[1] / ".agents/skills/manage-context-tree/SKILL.md"
+
+    def test_the_guide_is_built_in_and_installs_as_a_skill(self):
+        self.assertIn("AI agents: run `context-tree agents`", self.cli("--help").stdout)
+        guide = self.cli("agents")
+        self.assertEqual(guide.returncode, 0, guide.stderr)
+        self.assertTrue(guide.stdout.startswith("# Manage Context Tree\n"), guide.stdout[:80])
+        self.assertNotIn("--client", guide.stdout)
+        installed = self.cli("agents", "--install")
+        self.assertEqual(installed.returncode, 0, installed.stderr)
+        for base in (".claude/skills", ".agents/skills"):
+            path = self.root / "home" / base / "manage-context-tree/SKILL.md"
+            self.assertEqual(path.read_text(), self.SKILL.read_text())
+            self.assertIn(f"Installed {path}", installed.stdout)
+        self.assertIn("Updated", self.cli("agents", "--install").stdout)
+
+    def test_an_agent_pairs_itself_by_following_the_errors(self):
+        firefox = self.firefox()
+        unpaired = self.cli("contexts")
+        self.assertEqual(unpaired.returncode, 5)
+        self.assertIn("`context-tree pair --write --no-wait`", unpaired.stderr)
+
+        started = self.cli("pair", "--write", "--no-wait")
+        self.assertEqual(started.returncode, 0, started.stderr)
+        [pair] = [r["request"] for r in firefox.requests if r["request"]["method"] == "client.pair"]
+        code = firefox.clients[pair["params"]["digest"]]["code"]
+        self.assertIn(f"Pairing code: {code}", started.stdout)
+
+        waiting = self.cli("contexts")
+        self.assertEqual(waiting.returncode, 5)
+        self.assertIn(f"waits for approval in Firefox: code {code}", waiting.stderr)
+        again = self.cli("pair", "--write", "--no-wait")
+        self.assertEqual(again.returncode, 0, again.stderr)
+        self.assertIn(f"Pairing code: {code}", again.stdout)
+        self.assertEqual(sum(r["request"]["method"] == "client.pair" for r in firefox.requests), 1)
+
+        firefox.approve_client("Command line")
+        finished = self.cli("pair", "--write", "--wait", "5")
+        self.assertEqual(finished.returncode, 0, finished.stderr)
+        self.assertEqual(self.cli("contexts").returncode, 0)
+
+    def test_a_read_only_agent_is_told_how_to_ask_for_write_access(self):
+        firefox = self.firefox()
+        self.paired(firefox, write=False)
+        result = self.cli("apply", "-", stdin=json.dumps([{"type": "close", "context": "c9", "all": True}]))
+        self.assertEqual(result.returncode, 5)
+        self.assertIn("may only read", result.stderr)
+        self.assertIn("To propose changes, run `context-tree pair --write --no-wait`", result.stderr)
 
 
 class ReadCommandTests(BridgeTestCase):

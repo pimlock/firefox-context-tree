@@ -259,13 +259,23 @@ fn check_executable(path: &str) -> std::result::Result<(), String> {
         if info.uid() != uid() && info.uid() != 0 {
             return Err(format!("{} belongs to another user", item.display()));
         }
-        let mode = info.permissions().mode();
-        // A sticky world-writable directory such as /tmp only lets owners replace their own files.
-        if mode & 0o022 != 0 && !(info.is_dir() && mode & 0o1000 != 0) {
+        if others_can_replace(info.permissions().mode(), info.gid(), info.is_dir()) {
             return Err(format!("other users can modify {}", item.display()));
         }
     }
     Ok(())
+}
+
+/// Groups whose members can already act as root, so their write access gives nothing away. Homebrew makes its
+/// folders writable by macOS's admin group (80).
+const ROOT_EQUIVALENT_GROUPS: &[u32] = if cfg!(target_os = "macos") { &[0, 80] } else { &[0] };
+
+fn others_can_replace(mode: u32, gid: u32, is_dir: bool) -> bool {
+    // A sticky directory such as /tmp only lets owners replace their own files.
+    if is_dir && mode & 0o1000 != 0 {
+        return false;
+    }
+    mode & 0o002 != 0 || (mode & 0o020 != 0 && !ROOT_EQUIVALENT_GROUPS.contains(&gid))
 }
 
 pub fn doctor(out: &mut impl Write, client: &str, json_output: bool) -> Result<i32> {
@@ -388,7 +398,8 @@ pub fn doctor(out: &mut impl Write, client: &str, json_output: bool) -> Result<i
             report.add(out, json_output, "fail", "extension", message)?;
         }
         Ok(Err(error)) => {
-            let message = format!("system.describe failed: {}. Update the extension.", error.message);
+            let reason = error.message.trim_end_matches('.');
+            let message = format!("system.describe failed: {reason}. Update the extension.");
             report.add(out, json_output, "fail", "extension", message)?;
         }
         Err(error) => report.add(out, json_output, "fail", "extension", error.to_string())?,
@@ -457,5 +468,20 @@ mod tests {
                 .contains("versioned")
         );
         fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn only_groups_that_can_act_as_root_may_write_to_the_binary_path() {
+        assert!(!others_can_replace(0o755, 20, true));
+        assert!(others_can_replace(0o775, 20, true), "a group that cannot become root");
+        assert!(!others_can_replace(0o775, 0, true));
+        assert_eq!(
+            others_can_replace(0o775, 80, true),
+            !cfg!(target_os = "macos"),
+            "Homebrew's admin folders"
+        );
+        assert!(others_can_replace(0o757, 80, true), "world-writable");
+        assert!(!others_can_replace(0o1777, 20, true), "sticky, like /tmp");
+        assert!(others_can_replace(0o1777, 20, false), "sticky means nothing on a file");
     }
 }

@@ -384,6 +384,18 @@ test("a named window that Firefox's Reopen Closed Window brings back after Close
   assert.deepEqual(saved(h, "work"), expected(bigTree()), "closing the reopened window keeps its tabs");
 });
 
+test("a reopened window is saved as soon as its selected page starts loading, before it finishes (#155)", async () => {
+  const {h, windowId} = await closeWholeWindow();
+  await h.firefox.browser.sessions.restore(`closed-window-${windowId}`);
+  await h.idle();
+  assert.deepEqual(saved(h, "work"), []);
+  h.firefox.finishLoading({until: "loading"});
+  await h.idle();
+  const selected = h.firefox.windowTabs(windowOf(h, "work")).find(item => item.active);
+  assert.equal(selected.status, "loading", "the page is still loading");
+  assert.deepEqual(saved(h, "work"), expected(bigTree()));
+});
+
 test("a reopened window with a tab that really is about:blank is saved again after a bounded wait (#155)", async () => {
   const tabs = [tab("r", null, {active: true}), tab("blank", "r", {url: "about:blank", active: false})];
   const {h, windowId} = await closeWholeWindow({tabs, reopenedPagesLoad: false});

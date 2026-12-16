@@ -1188,7 +1188,7 @@ browser.windows.onRemoved.addListener(windowId => stillOpenNotices.delete(window
 browser.windows.onRemoved.addListener(windowId => returningWindows.delete(windowId));
 browser.tabs.onUpdated.addListener(
   (_tabId, changes, tab) => {
-    if ((changes.url || changes.status === "complete") && returningWindows.has(tab.windowId)) checkReturnedContexts();
+    if ((changes.url || changes.status) && returningWindows.has(tab.windowId)) checkReturnedContexts();
   },
   {properties: ["status", "url"]},
 );

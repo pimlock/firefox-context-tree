@@ -90,7 +90,8 @@ function createClock(initialTime = Date.now()) {
 // Creates a simulated browser. `contexts` seeds storage["contexts.v1"]; each
 // id in `live` opens a window bound to that saved context with its tabs. `restoreTabsLazily` is Firefox's
 // browser.sessionstore.restore_tabs_lazily: a reopened window's inactive tabs come back discarded. With
-// `reopenedPagesLoad`, a reopened window's loaded tabs show about:blank, as in Firefox, until `finishLoading()`.
+// `reopenedPagesLoad`, a reopened window's loaded tabs show about:blank, as in Firefox, until `finishLoading()`
+// starts loading their pages.
 function createFirefox({
   contexts = {},
   live = [],
@@ -244,7 +245,7 @@ function createFirefox({
           const restoredTabs = closedTabs.map(({metadata, ...spec}) => {
             const discarded = restoreTabsLazily && !spec.active;
             const loading = reopenedPagesLoad &&
-              !discarded && {url: "about:blank", status: "loading", pendingUrl: spec.url};
+              !discarded && {url: "about:blank", status: "complete", pendingUrl: spec.url};
             const restored = insert(win.id, {...spec, discarded, ...loading});
             if (metadata) tabs.get(restored.id).metadata = clone(metadata);
             return restored;
@@ -433,14 +434,20 @@ function createFirefox({
     return {windowId: win.id, tabIds: ids};
   }
 
-  // The pages of reopened tabs commit their URLs and finish loading.
-  function finishLoading() {
+  // The pages of reopened tabs start loading, then finish. Like Firefox, a tab lists its page's URL once it reports
+  // {status: "loading"}, and no change of `url` is reported. `until: "loading"` stops after the first step.
+  function finishLoading({until = "complete"} = {}) {
     for (const item of tabs.values()) {
       if (item.pendingUrl === undefined) continue;
-      item.url = item.pendingUrl;
+      if (item.url === "about:blank") {
+        item.url = item.pendingUrl;
+        item.status = "loading";
+        events.tabs.onUpdated.fire(item.id, {status: "loading"}, clone(item));
+      }
+      if (until === "loading") continue;
       item.status = "complete";
       delete item.pendingUrl;
-      events.tabs.onUpdated.fire(item.id, {status: "complete", url: item.url}, clone(item));
+      events.tabs.onUpdated.fire(item.id, {status: "complete"}, clone(item));
     }
   }
 

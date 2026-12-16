@@ -691,6 +691,14 @@ class SetupTests(BridgeTestCase):
         levels = {check["check"]: check["level"] for check in report["checks"]}
         self.assertEqual(unpaired.returncode, 0, unpaired.stdout)
         self.assertEqual(levels, {"manifest": "ok", "host": "ok", "extension": "ok", "pairing": "warn"})
+        firefox.store_token("cli", "b" * 64)
+        forgotten = self.cli("doctor")
+        self.assertIn(
+            "warn Firefox no longer accepts client cli's token: it was revoked, or its pairing was rejected or "
+            "expired. Run `context-tree pair --write --no-wait` for a code",
+            forgotten.stdout,
+        )
+        self.assertNotIn("..", forgotten.stdout)
         self.paired(firefox)
         paired = self.cli("doctor")
         self.assertIn("Context Tree 1.4.0 in Firefox speaks protocol 3", paired.stdout)

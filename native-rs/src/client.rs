@@ -198,13 +198,17 @@ pub fn pair_command(client: &str) -> String {
     }
 }
 
-pub fn not_paired_message(client: &str) -> String {
+/// How to pair `client`, as one sentence an agent can follow.
+pub fn pairing_steps(client: &str) -> String {
+    let pair = pair_command(client);
     format!(
-        "This client ({client}) is not paired. Run `{} --write --no-wait` for a code, approve it in Firefox \
-         (Context Tree Settings → Security → Clients), then run `{} --write` to finish.",
-        pair_command(client),
-        pair_command(client)
+        "Run `{pair} --write --no-wait` for a code, approve it in Firefox \
+         (Context Tree Settings → Security → Clients), then run `{pair} --write` to finish."
     )
+}
+
+pub fn not_paired_message(client: &str) -> String {
+    format!("This client ({client}) is not paired. {}", pairing_steps(client))
 }
 
 /// Adds what to do next to a refusal: the code of a pairing that still waits, or how to ask for write access.

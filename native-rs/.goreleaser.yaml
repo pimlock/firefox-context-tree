@@ -72,10 +72,10 @@ homebrew_casks:
       $(brew --prefix)/bin/context-tree), then reload Context Tree and run `context-tree pair`.
     hooks:
       post:
-        # Until releases are notarised, let macOS start the binary that Homebrew downloaded.
-        install: |
-          if OS.mac?
-            system_command "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "#{staged_path}/context-tree"]
+        # Until a notarised release has shown Gatekeeper accepts it, let macOS start the binary Homebrew downloaded.
+        install_steps: |
+          on_macos do
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/context-tree"]
           end
     repository:
       owner: pimlock

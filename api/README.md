@@ -1,6 +1,6 @@
 # Local API schema
 
-`v3.schema.json` defines protocol 3 of the local socket API: the request and reply envelope, each method's params and result, and the error codes. It is the single source for the extension's validation, the MCP tool schemas and the API docs. The design is in `contribute/architecture/native-bridge.html` ("Modelling the API").
+`v3.schema.json` defines protocol 3 of the local socket API: the request and reply envelope, each method's params and result, and the error codes. It is the single source for the extension's validation, the MCP tool schemas and the API docs.
 
 ## Files
 

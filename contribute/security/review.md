@@ -4,7 +4,7 @@ Scope: `extension/`, `bridge/bridge.py`, `alfred/contexts.py`, and `scripts/sign
 
 ## Update: protocol 3 and the Rust host
 
-The Python bridge (`bridge/bridge.py`) and the Alfred client it served are gone. One Rust binary, `context-tree` (`native-rs/`), is the native messaging host, the command line, an MCP server and the Alfred backend. The socket speaks protocol 3 (`api/v3.schema.json`, `api/README.md`). The extension still accepts protocol 2 for one release. The design is in [`contribute/architecture/native-bridge.html`](../architecture/native-bridge.html). The threat model below replaces the original one; the findings and decisions after it are the 0.3.0 review, kept as a record.
+The Python bridge (`bridge/bridge.py`) and the Alfred client it served are gone. One Rust binary, `context-tree` (`native-rs/`), is the native messaging host, the command line, an MCP server and the Alfred backend. The socket speaks protocol 3 (`api/v3.schema.json`, `api/README.md`). The extension still accepts protocol 2 for one release. The threat model below replaces the original one; the findings and decisions after it are the 0.3.0 review, kept as a record.
 
 ### Assets (protocol 3)
 

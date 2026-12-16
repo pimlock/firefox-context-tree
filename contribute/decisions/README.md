@@ -10,7 +10,7 @@ Branch: `integration/agent-improvements`. It is based on `21f55f7` (main) and no
 | --- | --- | --- |
 | Architecture (mattpocock `improve-codebase-architecture`, run without user input) | `t3/6f028e4e` | [GLOSSARY.md](../../GLOSSARY.md), [architecture review report](../architecture/architecture-review.html), [ADRs 0001–0006](../adr/) |
 | Security review and hardening | `t3/06c749c5` | [security/review.md](../security/review.md) |
-| Python bridge, importer, Alfred | `t3/46840349` | [python-tooling.md](python-tooling.md) (bridge and Alfred parts superseded by the Rust host, see [native-bridge.html](../architecture/native-bridge.html)) |
+| Python bridge, importer, Alfred | `t3/46840349` | [python-tooling.md](python-tooling.md) (bridge and Alfred parts superseded by the Rust host in `native-rs/`) |
 | Testing and CI | `t3/9d53326e` | [testing-and-ci.md](testing-and-ci.md) |
 | Sidebar UX, accessibility, performance | `t3/f0bd5274` | [ui-accessibility-performance.md](ui-accessibility-performance.md) |
 | Internationalization (issue #4) | `feat/i18n` | [i18n.md](i18n.md) |

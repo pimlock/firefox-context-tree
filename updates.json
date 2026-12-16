@@ -3,6 +3,11 @@
     "context-tree@pimlock.github.io": {
       "updates": [
         {
+          "version": "0.19.2",
+          "update_link": "https://github.com/pimlock/firefox-context-tree/releases/download/v0.19.2/context_tree-0.19.2.xpi",
+          "update_hash": "sha256:8d6e660d2a7a081dff32e02ea18a692e9ed4c52d1d2217ff239bb69536195473"
+        },
+        {
           "version": "0.19.1",
           "update_link": "https://github.com/pimlock/firefox-context-tree/releases/download/v0.19.1/context_tree-0.19.1.xpi",
           "update_hash": "sha256:25bb474a98dcf6972de0edcf28568eea81ccedf290e5afb2c3882a4081a2fd3e"

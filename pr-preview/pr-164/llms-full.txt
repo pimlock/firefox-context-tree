@@ -393,7 +393,7 @@ The agent sees only open contexts unless you ticked **Allow reading saved contex
 
 > **Note**
 >
-> An agent can't create contexts or open new tabs. Create the destination context yourself first (name a window), then ask the agent to move tabs into it.
+> An agent can't create contexts or add tabs. It can open a parked context it may read, which brings back that context's window and tabs. To move tabs somewhere new, create the destination context yourself first (name a window), then ask the agent to move tabs into it.
 
 ## Why it's safe to try
 
@@ -402,7 +402,7 @@ The agent sees only open contexts unless you ticked **Allow reading saved contex
 - **Writing is exact.** A batch lists specific tab IDs. Firefox records those tabs when the batch is proposed and checks them again before it runs. If one changed, the batch stops and the agent has to propose a fresh one.
 - **Every batch runs once.** A retried request returns the same batch instead of running it twice, and each client has at most one pending batch.
 - **Everything is logged.** The **Action event log** in the command palette shows what ran, which client proposed it, and how it was approved.
-- **You can cut it off.** **Revoke** in **Security → Clients** stops a client at once.
+- **You can cut it off.** **Revoke** in **Security → Clients** stops a client at once, including a batch that is running: it stops before its next operation.
 
 Doing a big cleanup? You can [approve everything for 5 minutes](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-164/integrations/actions.md#five-minute-approval-window), or [approve some kinds of changes automatically](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-164/integrations/actions.md#approve-some-kinds-automatically), instead of approving each batch.
 
@@ -456,7 +456,7 @@ Each client has a name. The command line is `cli` unless you pass `--client NAME
 context-tree pair --client claude-code --write --name "Claude Code"
 ```
 
-`--name` sets the label Firefox shows (at most 60 characters). `--no-wait` prints the code and returns at once. A pairing request expires after 10 minutes. Running `pair` for a client that is already paired does nothing, unless you add `--write` to a read-only client. Add `--force` to pair again with a new token.
+`--name` sets the label Firefox shows (at most 60 characters). `--no-wait` prints the code and returns at once. A pairing request expires after 10 minutes. Running `pair` for a client that is already paired does nothing, unless you add `--write` to a read-only client. Add `--force` to pair again with a new token. When a paired client asks again, Firefox shows its current access on the request, and approving updates that client. Its old token keeps working until you approve, and stays if you reject or ignore the request.
 
 > **Caution**
 >
@@ -816,7 +816,7 @@ A request:
 | `v` | Always `3` |
 | `id` | 1 to 64 characters of `A–Z a–z 0–9 . _ : -`, echoed in every reply line |
 | `method` | One of the methods below |
-| `auth` | The client's 64-character hex token. Every method needs it except `client.pair` and `system.describe`. |
+| `auth` | The client's 64-character hex token. Every method needs it except `client.pair` and `system.describe`. On `client.pair`, a paired client's token asks to change that client's access: approving updates it, and the old token keeps working until then. |
 | `params` | An object, checked against the method's params definition. Use `{}` when a method takes none. |
 
 A reply line is one of:
@@ -837,7 +837,7 @@ An error has `code`, `message`, `retryable`, and sometimes `details`. `retryable
 | --- | --- |
 | `invalid_request` | The line is not strict JSON, too long, or the envelope is wrong |
 | `unknown_method` | The extension does not serve this method |
-| `invalid_params` | The params do not match the method's definition, or ask for something impossible |
+| `invalid_params` | The params do not match the method's definition, or ask for something impossible. `details.errors` lists up to 20 failing paths, and `details.more` counts the rest. Also returned when the reply would be too large for the connection: ask for less, for example with `tab.search`. |
 | `unauthorized` | The token is missing, unknown, revoked, or its pairing is still pending |
 | `forbidden` | The client is paired but its scopes do not allow this (for example notes, parked contexts or writes) |
 | `not_found` | No such context, tab or action for this client |

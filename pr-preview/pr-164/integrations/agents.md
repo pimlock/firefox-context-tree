@@ -77,7 +77,7 @@ The agent sees only open contexts unless you ticked **Allow reading saved contex
 
 > **Note**
 >
-> An agent can't create contexts or open new tabs. Create the destination context yourself first (name a window), then ask the agent to move tabs into it.
+> An agent can't create contexts or add tabs. It can open a parked context it may read, which brings back that context's window and tabs. To move tabs somewhere new, create the destination context yourself first (name a window), then ask the agent to move tabs into it.
 
 ## Why it's safe to try
 
@@ -86,6 +86,6 @@ The agent sees only open contexts unless you ticked **Allow reading saved contex
 - **Writing is exact.** A batch lists specific tab IDs. Firefox records those tabs when the batch is proposed and checks them again before it runs. If one changed, the batch stops and the agent has to propose a fresh one.
 - **Every batch runs once.** A retried request returns the same batch instead of running it twice, and each client has at most one pending batch.
 - **Everything is logged.** The **Action event log** in the command palette shows what ran, which client proposed it, and how it was approved.
-- **You can cut it off.** **Revoke** in **Security → Clients** stops a client at once.
+- **You can cut it off.** **Revoke** in **Security → Clients** stops a client at once, including a batch that is running: it stops before its next operation.
 
 Doing a big cleanup? You can [approve everything for 5 minutes](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-164/integrations/actions.md#five-minute-approval-window), or [approve some kinds of changes automatically](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-164/integrations/actions.md#approve-some-kinds-automatically), instead of approving each batch.

@@ -48,7 +48,7 @@ Each client has a name. The command line is `cli` unless you pass `--client NAME
 context-tree pair --client claude-code --write --name "Claude Code"
 ```
 
-`--name` sets the label Firefox shows (at most 60 characters). `--no-wait` prints the code and returns at once. A pairing request expires after 10 minutes. Running `pair` for a client that is already paired does nothing, unless you add `--write` to a read-only client. Add `--force` to pair again with a new token.
+`--name` sets the label Firefox shows (at most 60 characters). `--no-wait` prints the code and returns at once. A pairing request expires after 10 minutes. Running `pair` for a client that is already paired does nothing, unless you add `--write` to a read-only client. Add `--force` to pair again with a new token. When a paired client asks again, Firefox shows its current access on the request, and approving updates that client. Its old token keeps working until you approve, and stays if you reject or ignore the request.
 
 > **Caution**
 >

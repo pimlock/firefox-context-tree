@@ -93,7 +93,7 @@
 </tr>
 <tr>
 <td><code dir="auto">auth</code></td>
-<td>The client’s 64-character hex token. Every method needs it except <code dir="auto">client.pair</code> and <code dir="auto">system.describe</code>.</td>
+<td>The client’s 64-character hex token. Every method needs it except <code dir="auto">client.pair</code> and <code dir="auto">system.describe</code>. On <code dir="auto">client.pair</code>, a paired client’s token asks to change that client’s access: approving updates it, and the old token keeps working until then.</td>
 </tr>
 <tr>
 <td><code dir="auto">params</code></td>
@@ -124,7 +124,7 @@
 </tr>
 <tr>
 <td><code dir="auto">invalid_params</code></td>
-<td>The params do not match the method’s definition, or ask for something impossible</td>
+<td>The params do not match the method’s definition, or ask for something impossible. <code dir="auto">details.errors</code> lists up to 20 failing paths, and <code dir="auto">details.more</code> counts the rest. Also returned when the reply would be too large for the connection: ask for less, for example with <code dir="auto">tab.search</code>.</td>
 </tr>
 <tr>
 <td><code dir="auto">unauthorized</code></td>

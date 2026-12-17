@@ -561,7 +561,7 @@ test("one switch approves everything automatically, warns while it is on, and re
         messages.push(structuredClone(message));
         if (message.actionSettings === "set-policy") {
           if (refuse) return {ok: false, error: "Refused."};
-          assert.equal(message.policyId, policy.id);
+          if (message.enabled) assert.equal(message.policyId, policy.id);
           policy = {enabled: message.enabled, id: `p${messages.length}`};
         }
         return {ok: true, result: message.actionSettings === "policy" ? {...policy} : null};
@@ -599,6 +599,11 @@ test("one switch approves everything automatically, warns while it is on, and re
   const turningOn = everything.onchange();
   everything.checked = false;
   everything.onchange();
+  assert.deepEqual(
+    messages.filter(message => message.actionSettings === "set-policy").map(message => message.enabled),
+    [true, false, false, true, false],
+    "turning it off does not wait for turning it on",
+  );
   await turningOn;
   assert.deepEqual([policy.enabled, everything.checked], [false, false], "the last of two quick changes counts");
   assert.equal(get("action-state").textContent, "No actions awaiting approval.");

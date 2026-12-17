@@ -625,6 +625,178 @@ test("any access taken away stops a running batch that needs it, also one approv
   }
 });
 
+// Keeps the background's queue busy, as a long batch does, until release() is called. waiting() gives requests sent
+// meanwhile the time to check the client and join the queue.
+function holdQueue(h) {
+  h.h.run("void serialize(() => new Promise(resolve => { globalThis.__release = resolve; }))");
+  return {
+    waiting: () => new Promise(resolve => setTimeout(resolve, 20)),
+    release: () => h.h.run("__release()"),
+  };
+}
+
+const closeT3 = {operations: [{type: "close", context: "reviews", tabIds: ["t3"]}]};
+
+test("a read sent while a batch runs is refused once the client was revoked", async () => {
+  const h = await harness();
+  const client = await h.paired("Agent", ALL, ["note"]);
+  let revoked;
+  let read;
+  h.firefox.fault.setTabValue = (_id, _key, value) => {
+    if (value?.note === "first") {
+      revoked = h.h.message("options.html", {apiSettings: "revoke-client", clientId: client.id});
+      read = client.call("context.get", {context: "reviews"});
+    }
+    return false;
+  };
+  const submitted = await client.call("action.submit", {
+    operations: [
+      {type: "note", context: "reviews", tabId: "t3", note: "first"},
+      {type: "note", context: "reviews", tabId: "t2", note: "second"},
+    ],
+    idempotencyKey: key(1),
+  });
+  assert.equal((await revoked).ok, true);
+  assert.equal(valid("context.get", await read).error?.code, "unauthorized");
+  assert.equal(valid("action.submit", submitted).error?.code, "unauthorized", "nor does the batch's receipt go out");
+});
+
+test("revoking a client refuses each of its requests that waits, sent before or after the change", async () => {
+  for (const sentFirst of [true, false]) {
+    const h = await harness();
+    const client = await h.paired("Agent");
+    const pending = await client.call("action.submit", {...closeT3, idempotencyKey: key(1)});
+    const queue = holdQueue(h);
+    const send = () =>
+      [
+        ["context.list"],
+        ["context.get", {context: "reviews"}],
+        ["context.open", {context: "Trip"}],
+        ["tab.search", {query: "login"}],
+        ["tab.focus", {context: "Trip", tabId: "p1"}],
+        ["action.submit", {...closeT3, idempotencyKey: key(1)}],
+        ["action.submit", {...closeT3, idempotencyKey: key(2)}],
+        ["action.cancel", {actionId: pending.result.actionId}],
+      ].map(async ([method, params]) => [method, valid(method, await client.call(method, params)).error?.code]);
+    const revoke = () => h.settings("revoke-client", {clientId: client.id});
+    const early = sentFirst ? send() : [];
+    await queue.waiting();
+    const revoked = revoke();
+    const replies = sentFirst ? early : send();
+    await queue.waiting();
+    for (const method of ["client.status", "action.get"]) {
+      assert.equal((await client.call(method)).error?.code, "unauthorized", `${method} before the change is saved`);
+    }
+    queue.release();
+    await revoked;
+    for (const [method, code] of await Promise.all(replies)) {
+      assert.equal(code, "unauthorized", `${method}, sent first: ${sentFirst}`);
+    }
+    assert.equal(
+      [...h.firefox.windows.values()].some(win => win.contextId === "trip"),
+      false,
+      "no context was opened",
+    );
+    assert.deepEqual(
+      Object.values(h.storage["apiActions.v1"]).map(record => record.state),
+      ["rejected"],
+    );
+  }
+});
+
+test("narrowing a client's access limits its requests that wait, sent before or after the change", async () => {
+  for (const sentFirst of [true, false]) {
+    const h = await harness();
+    const client = await h.paired("Agent");
+    const queue = holdQueue(h);
+    const send = () =>
+      Promise.all([
+        client.call("context.list"),
+        client.call("context.get", {context: "reviews"}),
+        client.call("context.get", {context: "Trip"}),
+        client.call("tab.search", {query: "example"}),
+        client.call("tab.focus", {context: "reviews", tabId: "t1"}),
+        client.call("action.submit", {...closeT3, idempotencyKey: key(1)}),
+      ]);
+    const early = sentFirst ? send() : null;
+    await queue.waiting();
+    const scopes = {allContexts: false, contextIds: ["trip"], notes: false, parked: true, write: false};
+    const narrowed = h.settings("update-client", {clientId: client.id, scopes, autoApprove: []});
+    const replies = early ?? send();
+    await queue.waiting();
+    assert.deepEqual((await client.call("client.status")).result.scopes, scopes);
+    queue.release();
+    await narrowed;
+    const [list, reviews, trip, search, focus, submit] = await replies;
+    assert.deepEqual(
+      list.result.contexts.map(context => context.id),
+      ["trip"],
+    );
+    assert.equal(reviews.error?.code, "not_found");
+    assert.equal(Object.hasOwn(trip.result.tabs[0], "note"), false);
+    assert.deepEqual(
+      search.result.tabs.map(({tab: found}) => found.id),
+      ["p1"],
+    );
+    assert.equal(focus.error?.code, "not_found");
+    assert.equal(submit.error?.code, "forbidden");
+  }
+});
+
+test("a waiting request gets wider access once it is saved, and none through a token that was replaced", async () => {
+  const h = await harness();
+  const trip = {...ALL, allContexts: false, contextIds: ["trip"]};
+  const old = await h.paired("Agent", trip);
+  const list = async client => (await client.call("context.list")).result?.contexts.map(context => context.id);
+
+  let queue = holdQueue(h);
+  const before = list(old);
+  await queue.waiting();
+  const widened = h.settings("update-client", {clientId: old.id, scopes: ALL, autoApprove: []});
+  const after = list(old);
+  await queue.waiting();
+  queue.release();
+  await widened;
+  assert.deepEqual(await before, ["trip"]);
+  assert.deepEqual(await after, ["reviews", "trip"]);
+
+  const replacement = h.host.client("Agent", {write: true});
+  await h.host.request("client.pair", {name: "Agent", digest: replacement.digest, write: true}, {auth: old.token});
+  const {id} = (await h.settings("status")).clients.find(client => client.state === "pending");
+  queue = holdQueue(h);
+  const approved = h.settings("approve-pairing", {clientId: id, scopes: ALL, autoApprove: []});
+  const read = old.call("context.list");
+  await queue.waiting();
+  queue.release();
+  await approved;
+  assert.equal((await read).error?.code, "unauthorized");
+  assert.deepEqual(await list(replacement), ["reviews", "trip"]);
+});
+
+test("a client waiting for approval is refused when revoked, and told of the rejection when narrowed", async () => {
+  for (const method of ["action.wait", "action.submit"]) {
+    for (const [change, check] of [
+      [{apiSettings: "revoke-client"}, reply => assert.equal(reply.error?.code, "unauthorized")],
+      [
+        {apiSettings: "update-client", scopes: {...ALL, write: false}, autoApprove: []},
+        reply => assert.deepEqual([reply.result.state, reply.result.error.code], ["rejected", "forbidden"]),
+      ],
+    ]) {
+      const h = await harness();
+      const client = await h.paired("Agent");
+      const submit = {...closeT3, idempotencyKey: key(1)};
+      const params =
+        method === "action.wait"
+          ? {actionId: (await client.call("action.submit", submit)).result.actionId}
+          : {...submit, wait: "approval"};
+      const waiting = client.start(method, params);
+      await waiting.progress();
+      assert.equal((await h.h.message("options.html", {...change, clientId: client.id})).ok, true);
+      check(valid(method, (await waiting.reply).response));
+    }
+  }
+});
+
 test("a client whose chosen context was deleted can still be restricted", async () => {
   const h = await harness();
   const one = await h.paired("One", {...ALL, allContexts: false, contextIds: ["trip"]}, ["close"]);

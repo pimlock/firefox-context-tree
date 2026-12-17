@@ -22,6 +22,7 @@ context-tree call context.get '{"context":"PR reviews"}'
 - One connection per request. Write one JSON request on one line (at most 1 MB), then read reply lines until a final one, which has `ok` set to `true` or `false`. Methods that wait may send `progress` lines first.
 - The host gives a request 30 seconds, or `params.waitMs` plus 30 seconds when the request has a numeric `waitMs`. Then it replies with `unavailable`.
 - If a client disconnects while it waits, or the host stops waiting for Firefox, the host tells Firefox. A request that has not started yet never runs, and a batch submitted with `onDisconnect: "cancel"` is withdrawn. A client that only closes its sending side after the request still gets its reply.
+- A request uses the access the client has when it runs, not when it was sent. If you remove or narrow the access while a request waits, a removed client gets `unauthorized`, and a narrowed one gets only what it may still read or change.
 
 ### Envelope
 

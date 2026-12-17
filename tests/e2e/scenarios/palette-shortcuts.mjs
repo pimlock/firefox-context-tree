@@ -6,7 +6,7 @@ export default async function paletteShortcuts(ctx) {
   const {assert, log} = ctx;
   await ctx.openTab(ctx.pageUrl("Alpha page"));
 
-  const options = await ctx.openExtensionPage("options.html", {width: 900, height: 700});
+  const options = await ctx.openExtensionPage("options.html#shortcuts", {width: 900, height: 700});
   const platform = await options.evaluate(async () => (await browser.runtime.getPlatformInfo()).os);
   const installed = await options.evaluate(() => browser.commands.getAll());
   log("platform", platform);
@@ -17,10 +17,10 @@ export default async function paletteShortcuts(ctx) {
   if (palette.shortcut !== expectedKey) failures.push(`palette key is ${palette.shortcut}, not ${expectedKey}`);
 
   const row = ".shortcut-settings[data-command=open-command-palette]";
-  await options.$eval(row, element => element.scrollIntoView({block: "center"}));
-  const shown = await options.$eval(`${row} output`, output => output.textContent);
+  await options.waitForSelector(`${row} .keys`);
+  const shown = await options.$eval(`${row} .keys`, keys => keys.ariaLabel);
   log("settings shows", shown);
-  const expectedLabel = platform === "mac" ? "Control+Shift+P" : "Ctrl+Shift+,";
+  const expectedLabel = platform === "mac" ? "Control Shift P" : "Ctrl Shift ,";
   if (shown !== expectedLabel) failures.push(`Settings shows ${shown}, not ${expectedLabel}`);
   await ctx.shot(options, "settings-palette-key");
 

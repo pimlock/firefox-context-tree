@@ -33,57 +33,76 @@ browser.storage.onChanged.addListener((changes, area) => {
 });
 void refreshSearchSettings();
 
-const shortcutFields = document.getElementById("search-shortcuts-fields");
 const shortcutStatus = document.getElementById("search-shortcuts-status");
-const shortcutInputs = Object.fromEntries(
+const shortcutReset = document.getElementById("search-shortcuts-reset");
+const shortcutFields = Object.fromEntries(
   Object.keys(SearchShortcuts.defaults).map(source => [source, document.getElementById(`shortcut-${source}`)]),
 );
-let shortcutDraft;
+let sourceShortcuts;
+let recordingSource;
+let onMac = false;
 
-function showShortcutDraft(shortcuts) {
-  shortcutDraft = {...shortcuts};
-  for (const [source, input] of Object.entries(shortcutInputs)) {
-    input.value = SearchShortcuts.label(shortcutDraft[source]);
+function showSourceShortcuts() {
+  for (const [source, button] of Object.entries(shortcutFields)) {
+    const recording = source === recordingSource;
+    const shortcut = sourceShortcuts[source];
+    const keys = shortcut && !recording ? shortcutKeys(shortcut, onMac) : [];
+    button.replaceChildren(keys.length ? keyCaps(keys) : recording ? t("optionsPressKeys") : t("optionsNotAssigned"));
+    const label = document.getElementById(`shortcut-${source}-label`).textContent;
+    button.setAttribute(
+      "aria-label",
+      recording
+        ? t("optionsPressKeysFor", label)
+        : t("optionsChangeShortcut", [label, spokenKeys(keys) || t("optionsNotAssigned")]),
+    );
   }
+  const {defaults} = SearchShortcuts;
+  shortcutReset.hidden = Object.keys(defaults).every(source => sourceShortcuts[source] === defaults[source]);
 }
 
-for (const [source, input] of Object.entries(shortcutInputs)) {
-  input.onkeydown = event => {
-    if (!shortcutDraft || shortcutFields.disabled || event.isComposing) return;
+async function saveSourceShortcuts(change) {
+  shortcutStatus.textContent = "";
+  try {
+    const next = {...(await SearchShortcuts.load()), ...change};
+    await SearchShortcuts.save(next);
+    sourceShortcuts = next;
+  } catch (error) {
+    shortcutStatus.textContent = error.message;
+  }
+  showSourceShortcuts();
+}
+
+function recordShortcut(source) {
+  if (recordingSource === source) return;
+  recordingSource = source;
+  showSourceShortcuts();
+}
+
+for (const [source, button] of Object.entries(shortcutFields)) {
+  button.onclick = () => recordShortcut(source);
+  button.onblur = () => {
+    if (recordingSource === source) recordShortcut(undefined);
+  };
+  button.onkeydown = event => {
+    if (recordingSource !== source || event.isComposing) return;
+    const cancel = event.key === "Escape";
     const shortcut = event.key === "Backspace" || event.key === "Delete" ? "" : SearchShortcuts.fromEvent(event);
-    if (shortcut === null) return;
+    if (shortcut === null && !cancel) return;
     event.preventDefault();
     event.stopPropagation();
-    shortcutDraft[source] = shortcut;
-    input.value = SearchShortcuts.label(shortcut);
-    shortcutStatus.textContent = "";
+    recordShortcut(undefined);
+    if (!cancel) return saveSourceShortcuts({[source]: shortcut});
   };
 }
 
-document.getElementById("search-shortcuts-form").onsubmit = async event => {
-  event.preventDefault();
-  if (!shortcutDraft || shortcutFields.disabled) return;
-  shortcutFields.disabled = true;
-  try {
-    await SearchShortcuts.save(shortcutDraft);
-    shortcutStatus.textContent = t("searchShortcutsSaved");
-  } catch (error) {
-    shortcutStatus.textContent = error.message;
-  } finally {
-    shortcutFields.disabled = false;
-  }
+shortcutReset.onclick = async () => {
+  await saveSourceShortcuts(SearchShortcuts.defaults);
+  if (shortcutReset.hidden) shortcutFields.bookmarks.focus();
 };
 
-document.getElementById("search-shortcuts-reset").onclick = () => {
-  showShortcutDraft(SearchShortcuts.defaults);
-  shortcutStatus.textContent = t("searchShortcutsDefaults");
-};
-
-SearchShortcuts.load()
-  .then(shortcuts => {
-    showShortcutDraft(shortcuts);
-    shortcutFields.disabled = false;
-  })
-  .catch(error => {
-    shortcutStatus.textContent = error.message;
-  });
+Promise.all([SearchShortcuts.load(), browser.runtime.getPlatformInfo()]).then(([shortcuts, platform]) => {
+  onMac = platform.os === "mac";
+  sourceShortcuts = shortcuts;
+  showSourceShortcuts();
+  for (const button of Object.values(shortcutFields)) button.disabled = false;
+});

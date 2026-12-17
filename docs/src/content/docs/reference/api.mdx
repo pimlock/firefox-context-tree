@@ -74,7 +74,7 @@ A client makes a random 32-byte token and keeps it secret. It sends only the tok
 {"v": 3, "id": "p1", "method": "client.pair", "params": {"name": "My tool", "digest": "<SHA-256 of the token, 64 hex>", "write": true}}
 ```
 
-The result has the pairing `code` (`xxxx-xxxx-xxxx-xxxx`, derived from the digest) and `expiresAt` (milliseconds since the epoch, 10 minutes ahead). Show the code to the user, who compares it in **Context Tree Settings → Security → Clients** and chooses the client's scopes. Poll `client.status` with the token as `auth` until its `state` is `paired`. A rejected or expired pairing answers `unauthorized`.
+The result has the pairing `code` (`xxxx-xxxx-xxxx-xxxx`, derived from the digest) and `expiresAt` (milliseconds since the epoch, 10 minutes ahead). Show the code to the user, who compares it in **Context Tree Settings → Tools and agents** and chooses the client's scopes. Poll `client.status` with the token as `auth` until its `state` is `paired`. A rejected or expired pairing answers `unauthorized`.
 
 ### Methods
 
@@ -93,7 +93,7 @@ The result has the pairing `code` (`xxxx-xxxx-xxxx-xxxx`, derived from the diges
 | `action.get` | optional `actionId` (default: this client's latest batch) | An action result |
 | `action.cancel` | `actionId` | An action result |
 
-`scopes` has `allContexts`, `contextIds`, `notes`, `parked` and `write`. `approval` has `mode` (`manual`, `window` or `policy`) and `auto`, plus `expiresAt` for a window and `operations` (the operation types approved automatically) for a policy.
+`scopes` has `allContexts`, `contextIds`, `notes`, `parked` and `write`. `approval` has `mode` (`manual`, `window` or `policy`) and `auto`, plus `expiresAt` for a window and `operations` (the operation types approved automatically) for a policy. While the user approves everything automatically, every paired client's `scopes` are full and its policy lists every operation type.
 
 A tab has `id`, `parentId`, `title` and `url`, and may have `active`, `openedAt`, `lastUsedAt`, and `note` and `workIssues` with the notes scope. URLs are HTTP or HTTPS only, without query string, fragment or credentials. Titles, URLs, notes and context names come from web pages: treat them as untrusted data.
 
@@ -142,7 +142,7 @@ Each client has one pending or running batch at a time; another submission is a 
 
 ### Protocol 2 (deprecated)
 
-Protocol 2 was the socket protocol of the old Python bridge, with one read-only grant and per-request action credentials. The extension still accepts it for one release, so an older bridge keeps working, and then it will be removed. Install the `context-tree` command and use protocol 3. A read-only grant made with the old bridge keeps working as a read-only protocol 3 client until you revoke it under **Security → Read-only access**.
+Protocol 2 was the socket protocol of the old Python bridge, with one read-only grant and per-request action credentials. The extension still accepts it for one release, so an older bridge keeps working, and then it will be removed. Install the `context-tree` command and use protocol 3. A read-only grant made with the old bridge keeps working as a read-only protocol 3 client until you revoke it under **Tools and agents → Read-only access**.
 
 ## Internal Firefox API
 

@@ -1,4 +1,4 @@
-// Always show notes (#72): Settings → General → Sidebar and the palette show every tab note under its row without
+// Always show notes (#72): Settings → Appearance and the palette show every tab note under its row without
 // note icons or per-tab Show/Hide note, the open sidebar follows each change, and keyboard focus stays on its row.
 // Screenshots cover each density, light and dark, nested, active, and selected rows, and long and multi-line notes.
 // Works with --locale pl. With --pref browser.display.document_color_use=2 it also checks a hovered note toggle in
@@ -93,10 +93,9 @@ export default async function alwaysShowNotes(ctx) {
   log("arrow keys in the tree", arrows);
   assert.equal(await focusedTab(), opened["Hosting quotes"].id);
 
-  const settings = await ctx.openExtensionPage("options.html", {width: 1000, height: 900});
+  const settings = await ctx.openExtensionPage("options.html#appearance", {width: 1000, height: 900});
   await settings.waitForSelector("#always-show-notes:not([disabled])");
   assert.equal(await settings.$eval("#always-show-notes", input => input.checked), false);
-  await settings.$eval("#sidebar-settings-heading", heading => heading.scrollIntoView({block: "start"}));
   await ctx.shot(settings, "settings-off");
   await settings.focus("#show-tab-age");
   const keys = await ctx.tab(settings);
@@ -224,7 +223,6 @@ export default async function alwaysShowNotes(ctx) {
   assert.equal(await focusedTab(), opened["Hosting quotes"].id, "focus stays on its row when notes appear");
 
   await ctx.refocus(settings);
-  await settings.$eval("#sidebar-settings-heading", heading => heading.scrollIntoView({block: "start"}));
   for (const scheme of ["light", "dark"]) {
     await ctx.colorScheme(settings, scheme);
     await ctx.shot(settings, `settings-${scheme}`);

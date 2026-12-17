@@ -1,6 +1,6 @@
 // Fixes from the batch 2 review (#113) and the Settings order (#120): the move dialog in a 200 px sidebar, the
 // sidebar's Tab stops, the palette's scope prefix, Pin/Unpin and Undo close branch, tab ages in the palette, the
-// age example, and Settings → General in its new order.
+// age example, and the age example in Settings.
 export default async function reviewBatch2(ctx) {
   const {assert, log} = ctx;
   const failures = [];
@@ -201,7 +201,7 @@ export default async function reviewBatch2(ctx) {
   await palette.close();
 
   // With Show tab ages off, palette results have no badges.
-  const settings = await ctx.openExtensionPage("options.html", {width: 1000, height: 900});
+  const settings = await ctx.openExtensionPage("options.html#appearance", {width: 1000, height: 900});
   await settings.waitForSelector("#show-tab-age:not([disabled])");
   await settings.click("#show-tab-age");
   await settings.waitForFunction(() => !document.querySelector("#show-tab-age").checked);
@@ -213,24 +213,10 @@ export default async function reviewBatch2(ctx) {
   await ctx.shot(palette, "palette-ages-hidden");
   await palette.close();
 
-  // Settings → General in its new order, with the age example the badges use and Local connection in the nav.
+  // The age example in Settings is the one the badges use.
   await ctx.refocus(settings);
   await settings.click("#show-tab-age");
   await settings.waitForFunction(() => document.querySelector("#show-tab-age").checked);
-  const order = await settings.$$eval("section[aria-labelledby=general-heading] h3", headings =>
-    headings.map(heading => heading.textContent),
-  );
-  check(
-    "General order",
-    JSON.stringify(order) === JSON.stringify(["Sidebar", "Search", "Keyboard shortcuts", "Tabs & contexts"]),
-    order,
-  );
-  const nav = await settings.$$eval(".settings-nav a", links => links.map(link => link.textContent.trim()));
-  check(
-    "Local connection in the nav",
-    nav.some(text => text.startsWith("Local connection")),
-    nav,
-  );
   const example = await settings.evaluate(() => ({
     text: document.querySelector("#show-tab-age-description").textContent,
     examples: [window.ageLabel(Date.now() - 5 * 60000, Date.now()), window.ageLabel(0, 2 * 86400000)],
@@ -240,18 +226,6 @@ export default async function reviewBatch2(ctx) {
     example.text.includes(`such as ${example.examples[0]} or ${example.examples[1]},`),
     example,
   );
-  await ctx.shot(settings, "settings-top");
-  await settings.evaluate(() => document.querySelector("#tabs-contexts-heading")?.scrollIntoView({block: "center"}));
-  await ctx.shot(settings, "settings-tabs-and-contexts");
-  await settings.evaluate(() => document.querySelector('.settings-nav a[href="#bridge-heading"]')?.click());
-  await ctx.settle(300);
-  const bridgeTop = await settings.$eval("#bridge-heading", heading => Math.round(heading.getBoundingClientRect().top));
-  check("Local connection link scrolls to the card", bridgeTop >= 0 && bridgeTop < 300, bridgeTop);
-  await ctx.shot(settings, "settings-local-connection");
-  await ctx.colorScheme(settings, "light");
-  await settings.$eval("#top", top => top.scrollIntoView());
-  await ctx.shot(settings, "settings-top-light");
-
   log("failures", failures);
   assert.deepEqual(failures, []);
   assert.deepEqual(ctx.consoleErrors, []);

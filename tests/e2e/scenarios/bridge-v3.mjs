@@ -93,11 +93,20 @@ export default async function bridgeV3(ctx) {
   );
   assert.deepEqual(remaining, ["Pull request 101 · Fix login"]);
 
-  await settings.$eval("#policy-note", element => element.scrollIntoView({block: "center"}));
-  await settings.click("#policy-note");
+  // From now on this client may edit notes without asking.
+  const skips = "#client-list .client-access > div:last-child";
+  await settings.click('.settings-nav a[href="#tools"]');
+  await settings.click("#client-list summary");
+  await settings.click(`${skips} label:nth-of-type(3) input`);
   await settings.waitForFunction(
-    () => document.querySelector("#policy-note").checked && !document.querySelector("#policy-note").disabled,
+    selector =>
+      document.querySelector("#clients-status").textContent === "" &&
+      document.querySelector(`${selector} label:nth-of-type(3) input`).checked &&
+      document.querySelector("#client-list summary").textContent.includes(":"),
+    {},
+    skips,
   );
+  await ctx.shot(settings, "notes-without-asking");
   const [kept] = (await cli(["context", "PR reviews", "--json"])).json.tabs;
   const note = JSON.stringify([{type: "note", context: "PR reviews", tabId: kept.id, note: "review after lunch"}]);
   const automatic = await cli(["apply", "-", "--reason", "Remind me", "--json"], note);

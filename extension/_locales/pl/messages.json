@@ -44,9 +44,6 @@
   "navSettings": {
     "message": "Ustawienia Context Tree"
   },
-  "checkingAccess": {
-    "message": "Sprawdzanie dostępu"
-  },
   "searchSourceBookmarks": {
     "message": "Zakładki"
   },
@@ -400,12 +397,7 @@
     }
   },
   "sidebarMoveTabsTitle_one": {
-    "message": "Przenieś kartę",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      }
-    }
+    "message": "Przenieś kartę"
   },
   "sidebarMoveTabsTitle_few": {
     "message": "Przenieś $COUNT$ karty",
@@ -432,12 +424,7 @@
     }
   },
   "sidebarMoveBranchesTitle_one": {
-    "message": "Przenieś gałąź",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      }
-    }
+    "message": "Przenieś gałąź"
   },
   "sidebarMoveBranchesTitle_few": {
     "message": "Przenieś $COUNT$ gałęzie",
@@ -1595,44 +1582,11 @@
   "optionsSections": {
     "message": "Sekcje ustawień"
   },
-  "optionsGeneral": {
-    "message": "Ogólne"
-  },
-  "optionsGeneralNav": {
-    "message": "Skróty i preferencje"
-  },
-  "optionsSecurity": {
-    "message": "Bezpieczeństwo"
-  },
   "optionsReadOnly": {
     "message": "Dostęp tylko do odczytu"
   },
-  "optionsReadOnlyNav": {
-    "message": "Połączenia i zakres"
-  },
-  "optionsWrite": {
-    "message": "Dostęp do zapisu"
-  },
-  "optionsWriteNav": {
-    "message": "Działania i zatwierdzenia"
-  },
-  "optionsLocalConnectionNav": {
-    "message": "CLI, agenci i Alfred"
-  },
   "optionsActivity": {
     "message": "Aktywność"
-  },
-  "optionsAnalyticsNav": {
-    "message": "Dzienne liczby i najczęstsze działania"
-  },
-  "optionsEyebrow": {
-    "message": "Preferencje i uprawnienia"
-  },
-  "optionsDescription": {
-    "message": "Dostosuj panel boczny, wyszukiwanie, skróty, przenoszenie i parkowanie kart oraz wybierz, co połączone narzędzia mogą odczytywać i zmieniać."
-  },
-  "optionsGeneralDescription": {
-    "message": "Preferencje korzystania z Context Tree w Firefoksie."
   },
   "optionsTabsAndContexts": {
     "message": "Karty i konteksty"
@@ -1641,22 +1595,19 @@
     "message": "Pytaj przed zaparkowaniem kontekstu"
   },
   "optionsAskBeforeParkingDescription": {
-    "message": "Gdy wyłączone, parkowanie od razu zapisuje karty i zamyka okno. Strony, które ostrzegają przed zamknięciem, nadal zapytają. Niezapisany tekst na stronach, które nie ostrzegają przed zamknięciem, zostanie utracony bez tego przypomnienia."
+    "message": "Gdy wyłączone, parkowanie od razu zapisuje karty i zamyka okno. Niezapisany tekst na stronach może zostać utracony."
   },
   "optionsFollowMoves": {
     "message": "Przejdź do kontekstu docelowego po przeniesieniu kart"
   },
   "optionsFollowMovesDescription": {
-    "message": "Przenieś okno docelowe na wierzch i pokaż przeniesioną kartę."
-  },
-  "optionsSidebar": {
-    "message": "Panel boczny"
+    "message": "Przenosi okno docelowe na wierzch."
   },
   "optionsShowTabAge": {
     "message": "Pokazuj wiek kart"
   },
   "optionsShowTabAgeDescription": {
-    "message": "Pokazuj w panelu bocznym i palecie poleceń, jak dawno otwarto każdą kartę, np. $MINUTES$ lub $DAYS$. Po najechaniu na kartę nadal widać, kiedy ją otwarto.",
+    "message": "Jak dawno otwarto każdą kartę, np. $MINUTES$ lub $DAYS$, w panelu bocznym i palecie poleceń.",
     "placeholders": {
       "minutes": {
         "content": "$1"
@@ -1670,7 +1621,7 @@
     "message": "Zawsze pokazuj notatki"
   },
   "optionsAlwaysShowNotesDescription": {
-    "message": "Pokazuj notatkę każdej karty w jej wierszu. Gdy wyłączone, kliknij ikonę notatki karty, aby ją pokazać."
+    "message": "Pokazuj notatkę każdej karty w jej wierszu. Gdy wyłączone, kliknij ikonę notatki karty, aby ją przeczytać."
   },
   "optionsDensity": {
     "message": "Gęstość"
@@ -1678,26 +1629,17 @@
   "optionsDensityCompact": {
     "message": "Kompaktowa"
   },
-  "optionsDensityCompactDescription": {
-    "message": "Niższe wiersze i mniejszy tekst, więc mieści się więcej kart."
-  },
   "optionsDensityDefault": {
     "message": "Domyślna"
   },
-  "optionsDensityDefaultDescription": {
-    "message": "Standardowa wysokość wierszy i rozmiar tekstu."
-  },
   "optionsDensityComfortable": {
     "message": "Przestronna"
-  },
-  "optionsDensityComfortableDescription": {
-    "message": "Wyższe wiersze i większy tekst, łatwiejsze do czytania i klikania."
   },
   "optionsTabDividers": {
     "message": "Pokazuj linie między kartami"
   },
   "optionsTabDividersDescription": {
-    "message": "Rysuj cienką linię nad każdą kartą w drzewie."
+    "message": "Cienka linia nad każdą kartą w panelu bocznym."
   },
   "optionsSearch": {
     "message": "Wyszukiwanie"
@@ -1706,52 +1648,28 @@
     "message": "Uwzględniaj zakładki w wyszukiwaniu kart"
   },
   "optionsSearchBookmarksDescription": {
-    "message": "Przeszukuj tytuły, adresy URL i foldery zakładek razem z kartami."
+    "message": "Firefox zapyta o pozwolenie na odczyt zakładek."
   },
   "optionsToggleShortcuts": {
-    "message": "Skróty przełączników"
+    "message": "Włączaj i wyłączaj źródła podczas wyszukiwania"
   },
   "optionsToggleShortcutsHelp": {
-    "message": "Kliknij pole i naciśnij literę lub cyfrę z klawiszem Ctrl, Alt lub Meta. W systemie macOS Meta to Command. Naciśnij Backspace lub Delete, aby wyczyścić skrót."
-  },
-  "optionsUnassigned": {
-    "message": "Nieprzypisany"
-  },
-  "optionsSaveShortcuts": {
-    "message": "Zapisz skróty"
+    "message": "Kliknij skrót, a następnie naciśnij nowe klawisze. Backspace czyści skrót, Esc anuluje."
   },
   "optionsRestoreDefaults": {
     "message": "Przywróć domyślne"
   },
-  "optionsKeyboardShortcuts": {
-    "message": "Skróty klawiszowe"
-  },
   "optionsKeyboardShortcutsDescription": {
-    "message": "Skróty ustawisz, zmienisz lub usuniesz w Firefoksie."
+    "message": "Tymi skrótami zarządza Firefox."
   },
   "optionsEditInFirefox": {
     "message": "Edytuj w Firefoksie"
   },
-  "optionsOpenContextsShortcut": {
-    "message": "Skrót otwierania kontekstów"
-  },
-  "optionsPaletteShortcut": {
-    "message": "Skrót palety poleceń"
-  },
-  "optionsSearchTabsShortcut": {
-    "message": "Skrót wyszukiwania kart"
-  },
-  "optionsToggleSidebarShortcut": {
-    "message": "Skrót pokazywania/ukrywania panelu bocznego"
-  },
   "optionsNotAssigned": {
-    "message": "Nieprzypisany"
+    "message": "Nie ustawiono"
   },
   "optionsUnavailable": {
     "message": "Niedostępny"
-  },
-  "optionsSecurityDescription": {
-    "message": "Odczyt informacji o kartach i zmiana kart to osobne uprawnienia. Skonfiguruj każde z nich poniżej."
   },
   "searchBookmarkPermission": {
     "message": "Zezwól na dostęp do zakładek, aby uwzględniać je w wyszukiwaniu."
@@ -1759,41 +1677,20 @@
   "searchDuplicateShortcut": {
     "message": "Przypisz każdemu przełącznikowi inny skrót."
   },
-  "searchShortcutsSaved": {
-    "message": "Zapisano skróty."
-  },
-  "searchShortcutsDefaults": {
-    "message": "Przywrócono domyślne. Zapisz, aby je zastosować."
-  },
   "reviewDescription": {
     "message": "Pozwól połączonemu narzędziu CLI przeglądać karty internetowe w wybranych kontekstach."
-  },
-  "reviewShared": {
-    "message": "Udostępniane klientowi"
   },
   "reviewSharedDescription": {
     "message": "Nazwy kontekstów, tytuły kart, oczyszczone adresy stron i relacje w drzewie."
   },
-  "reviewPrivate": {
-    "message": "Zawsze prywatne"
-  },
   "reviewPrivateDescription": {
     "message": "Treść stron, ciasteczka, hasła i historia przeglądania. Notatki wymagają osobnego uprawnienia."
-  },
-  "reviewIncludedSummary": {
-    "message": "Które karty i adresy są uwzględniane?"
   },
   "reviewIncludedTabs": {
     "message": "Uwzględniane są otwarte karty internetowe w zatwierdzonych nazwanych kontekstach. Zapisane konteksty są uwzględniane tylko wtedy, gdy zezwolisz na ich odczyt. Okna prywatne są zawsze wykluczone."
   },
   "reviewIncludedAddresses": {
     "message": "Adresy stron nie zawierają parametrów zapytania, fragmentów ani osadzonych danych logowania. Dostęp tylko do odczytu nie może zmieniać kart, ale może przenieść uwzględnioną kartę na wierzch."
-  },
-  "reviewConnect": {
-    "message": "Połącz narzędzie CLI"
-  },
-  "reviewConnectHelp": {
-    "message": "Uruchom to polecenie w terminalu. Następnie przed zatwierdzeniem porównaj kod tutaj."
   },
   "reviewContextScope": {
     "message": "Zakres kontekstów"
@@ -1805,7 +1702,7 @@
     "message": "Uwzględnia obecne i przyszłe nazwane konteksty. Zapisane konteksty nadal wymagają uprawnienia poniżej."
   },
   "reviewContextsLegend": {
-    "message": "Konteksty, które ten klient może odczytać"
+    "message": "Konteksty, które może odczytać"
   },
   "reviewSavedContexts": {
     "message": "Zezwól na odczyt zapisanych kontekstów"
@@ -1836,15 +1733,6 @@
   },
   "reviewRevoke": {
     "message": "Cofnij dostęp"
-  },
-  "reviewBadgePairing": {
-    "message": "Żądanie parowania"
-  },
-  "reviewBadgeConnected": {
-    "message": "Połączono"
-  },
-  "reviewBadgeDisconnected": {
-    "message": "Nie połączono"
   },
   "reviewStatePairing": {
     "message": "Klient prosi o dostęp. Porównaj jego kod i wybierz uprawnienia poniżej."
@@ -1881,12 +1769,6 @@
   "reviewCanceled": {
     "message": "Anulowano parowanie."
   },
-  "actionDescription": {
-    "message": "Określ, kiedy narzędzia CLI mogą zmieniać karty, notatki i drzewa."
-  },
-  "actionSupported": {
-    "message": "Obsługiwane działania"
-  },
   "actionCapabilityMove": {
     "message": "Przenoszenie kart i gałęzi"
   },
@@ -1899,50 +1781,17 @@
   "actionCapabilityParents": {
     "message": "Zmiana rodziców"
   },
-  "actionBoundary": {
-    "message": "Działania mogą zmieniać otwarte i zapisane nazwane konteksty. Dostęp do zapisu nie daje dostępu do odczytu, treści stron, ciasteczek ani haseł."
-  },
-  "actionApprovalMode": {
-    "message": "Tryb zatwierdzania"
-  },
-  "actionModeDefault": {
-    "message": "Domyślnie każda partia wymaga Twojego zatwierdzenia."
-  },
-  "actionModeAlways": {
-    "message": "Automatyczne zatwierdzanie jest włączone. Wyłącz je poniżej, aby znów wymagać zatwierdzenia."
-  },
-  "actionModeTemporary": {
-    "message": "Automatyczne zatwierdzanie jest aktywne przez ograniczony czas. Możesz je zatrzymać poniżej."
-  },
-  "actionModeRequired": {
-    "message": "Każda partia czeka na Twoje zatwierdzenie. Powtarzające się zmiany możesz dopuścić jedną z opcji poniżej."
-  },
-  "actionTemporary": {
-    "message": "Dostęp tymczasowy"
-  },
   "actionTemporaryHeading": {
-    "message": "Zezwól na zmiany przez 5 minut"
+    "message": "Zatwierdzaj wszystko przez chwilę"
   },
   "actionTemporaryDescription": {
-    "message": "Każdy lokalny klient z dostępem do gniazda może wykonywać obsługiwane działania we wszystkich nazwanych kontekstach."
+    "message": "Dla narzędzi, które najpierw pytają. Pytanie wróci samo."
   },
   "actionApproveWindow": {
-    "message": "Zatwierdzaj wszystkie działania przez 5 minut"
-  },
-  "actionWindowHelpInitial": {
-    "message": "Oczekujące żądanie nie jest wymagane. Zatwierdzanie kończy się automatycznie."
-  },
-  "actionWindowHelpPolicy": {
-    "message": "Odznacz co najmniej jedno automatyczne zatwierdzanie powyżej, aby użyć okna pięciominutowego."
-  },
-  "actionWindowHelpActive": {
-    "message": "Okno zatwierdzania jest aktywne. Zakończy się automatycznie o czasie podanym poniżej."
-  },
-  "actionWindowHelpIdle": {
-    "message": "Kończy się automatycznie po pięciu minutach. Oczekujące żądanie nie jest wymagane."
+    "message": "Zezwól na 5 minut"
   },
   "actionWindowStateAll": {
-    "message": "Automatyczne zatwierdzanie dla wszystkich lokalnych klientów z dostępem do gniazda jest włączone do $TIME$.",
+    "message": "Każda zmiana jest zatwierdzana do $TIME$.",
     "placeholders": {
       "time": {
         "content": "$1"
@@ -1958,10 +1807,7 @@
     }
   },
   "actionStopWindow": {
-    "message": "Zatrzymaj automatyczne zatwierdzanie"
-  },
-  "actionOngoing": {
-    "message": "Dostęp stały"
+    "message": "Zatrzymaj teraz"
   },
   "actionApproveAllWarning": {
     "message": "Narzędzia mogą zamykać karty i nadpisywać notatki bez dodatkowego potwierdzenia. Cofnięcie nie jest gwarantowane."
@@ -1984,20 +1830,14 @@
   "actionRiskNoCode": {
     "message": "Te uprawnienia nie pozwalają wykonywać dowolnego kodu JavaScript ani poleceń powłoki."
   },
-  "actionRiskLocal": {
-    "message": "Obie opcje dopuszczają każdy lokalny program działający jako Twój użytkownik systemu i mający dostęp do gniazda. Opcja pięciominutowa wygasa automatycznie; automatyczne zatwierdzanie pozostaje włączone, dopóki go nie odznaczysz."
-  },
   "actionRiskRestore": {
     "message": "Przywrócenie zatwierdzania zatrzymuje pozostałe kroki po zakończeniu bieżącej operacji. Sprawdzanie migawek, potwierdzenia wykonania i ochrona przed powtórzeniem pozostają aktywne."
   },
   "actionPending": {
-    "message": "Oczekujące zatwierdzenia"
-  },
-  "actionPendingLabel": {
-    "message": "Przejrzyj przed wykonaniem"
+    "message": "Czeka na Twoje zatwierdzenie"
   },
   "actionPendingDescription": {
-    "message": "Porównaj kod każdego żądania z klientem, który je wysłał, i przejrzyj tutaj dokładne zmiany. Zatwierdzenie od razu wykonuje partię."
+    "message": "Porównaj kod każdego żądania z narzędziem, które je wysłało, i przejrzyj tutaj dokładne zmiany. Zatwierdzenie od razu wykonuje partię."
   },
   "actionNonePending": {
     "message": "Brak działań oczekujących na zatwierdzenie."
@@ -2010,21 +1850,6 @@
   },
   "actionReject": {
     "message": "Odrzuć żądanie"
-  },
-  "actionViewLog": {
-    "message": "Pokaż dziennik działań"
-  },
-  "actionViewLogDescription": {
-    "message": "Zatwierdzone działania, wyniki wykonania i błędy pojawiają się w tym osobnym dzienniku."
-  },
-  "actionBadgeAlways": {
-    "message": "Zawsze dozwolone"
-  },
-  "actionBadgeTemporary": {
-    "message": "Tymczasowo dozwolone"
-  },
-  "actionBadgeRequired": {
-    "message": "Wymaga zatwierdzenia"
   },
   "actionRequestSteps_one": {
     "message": "Żądanie $ID$: $COUNT$ krok czeka na zatwierdzenie.",
@@ -2737,29 +2562,11 @@
   "keyEscape": {
     "message": "esc"
   },
-  "optionsChecking": {
-    "message": "Sprawdzanie"
-  },
   "optionsConnected": {
     "message": "Połączono"
   },
-  "optionsNotConnected": {
-    "message": "Nie połączono"
-  },
   "optionsConnecting": {
     "message": "Łączenie…"
-  },
-  "optionsLocalClientsConnected": {
-    "message": "Połączono lokalnych klientów."
-  },
-  "optionsLocalConnection": {
-    "message": "Połączenie lokalne"
-  },
-  "optionsLocalConnectionDescription": {
-    "message": "Pozwala CLI, agentom i Alfredowi łączyć się z Context Tree. Każdy z nich nadal potrzebuje własnego dostępu. Firefox łączy się automatycznie przy uruchomieniu."
-  },
-  "optionsReconnectLocalClients": {
-    "message": "Połącz ponownie lokalnych klientów"
   },
   "paletteActions": {
     "message": "Działania"
@@ -3592,41 +3399,14 @@
       }
     }
   },
-  "clientSaved": {
-    "message": "Zapisano dostęp."
-  },
   "clientsTitle": {
-    "message": "Klienci"
-  },
-  "clientsNav": {
-    "message": "Sparowane narzędzia i ich dostęp"
-  },
-  "clientsDescription": {
-    "message": "Każde narzędzie korzystające z lokalnego połączenia, na przykład polecenie context-tree, jego serwer MCP lub Alfred, paruje się raz z własnym kodem. Wybierz, co może czytać i czy może proponować zmiany."
+    "message": "Co może każde narzędzie"
   },
   "clientsNone": {
-    "message": "Żaden klient nie jest sparowany. Narzędzie, które poprosi o sparowanie, pojawi się tu ze swoim kodem."
-  },
-  "bridgeDisconnect": {
-    "message": "Rozłącz"
-  },
-  "actionApproveTypes": {
-    "message": "Zatwierdzaj automatycznie"
-  },
-  "actionApproveTypesDescription": {
-    "message": "Partie złożone wyłącznie z zaznaczonych rodzajów działań wykonują się bez pytania, od każdego sparowanego klienta, który może proponować zmiany. Ustawienie zostaje po ponownym uruchomieniu, dopóki go nie odznaczysz."
-  },
-  "actionBadgeSome": {
-    "message": "Częściowo automatyczne"
-  },
-  "actionModeSome": {
-    "message": "Niektóre rodzaje zmian są zatwierdzane automatycznie. Pozostałe nadal wymagają Twojego zatwierdzenia."
+    "message": "Żadne narzędzie nie jest jeszcze połączone. To, które poprosi o połączenie, pojawi się tu ze swoim kodem."
   },
   "actionExpiryNote": {
     "message": "Zmiany w wybranych kontekstach unieważniają zatwierdzenie. Wykonanie może tymczasowo otworzyć zaparkowane konteksty. Ukończonych kroków nie można wycofać jako partii."
-  },
-  "clientWrite": {
-    "message": "Może proponować zmiany w tych kontekstach"
   },
   "clientAllContexts": {
     "message": "Wszystkie konteksty"
@@ -3640,14 +3420,8 @@
   "clientNotes": {
     "message": "notatki"
   },
-  "clientProposes": {
-    "message": "proponuje zmiany"
-  },
-  "clientReadsOnly": {
-    "message": "tylko odczyt"
-  },
   "clientPairingCode": {
-    "message": "Kod parowania: $CODE$. Zatwierdź tylko wtedy, gdy klient pokazuje ten sam kod.",
+    "message": "Kod parowania: $CODE$. Zatwierdź tylko wtedy, gdy narzędzie pokazuje ten sam kod.",
     "placeholders": {
       "code": {
         "content": "$1"
@@ -3669,7 +3443,7 @@
     "message": "Prosi o odczyt."
   },
   "clientPaired": {
-    "message": "Sparowano: $NAME$.",
+    "message": "Połączono: $NAME$.",
     "placeholders": {
       "name": {
         "content": "$1"
@@ -3680,15 +3454,12 @@
     "message": "Odrzuć"
   },
   "clientRejected": {
-    "message": "Odrzucono parowanie: $NAME$.",
+    "message": "Odrzucono żądanie: $NAME$.",
     "placeholders": {
       "name": {
         "content": "$1"
       }
     }
-  },
-  "clientEdit": {
-    "message": "Zmień dostęp"
   },
   "clientRevoke": {
     "message": "Odbierz dostęp"
@@ -3718,7 +3489,7 @@
     }
   },
   "actionRunsNow": {
-    "message": "Zatwierdzenie od razu to wykona, nawet jeśli klient przestał czekać."
+    "message": "Zatwierdzenie od razu to wykona, nawet jeśli narzędzie przestało czekać."
   },
   "actionRan": {
     "message": "Zatwierdzono i wykonano."
@@ -3735,13 +3506,13 @@
     "message": "Zarządzaj lokalnymi klientami"
   },
   "commandLocalClientsDetail": {
-    "message": "Zatwierdź lub odrzuć prośby o sparowanie, zmień dostęp klienta albo go odbierz."
+    "message": "Zatwierdź lub odrzuć narzędzia, które proszą o połączenie, zmień, co każde z nich może robić, albo odbierz dostęp."
   },
   "commandAutoApprove": {
     "message": "Wybierz automatyczne zatwierdzanie"
   },
   "commandAutoApproveDetail": {
-    "message": "Wybierz, jakie rodzaje zmian lokalni klienci mogą wprowadzać bez pytania."
+    "message": "Zatwierdzaj wszystko automatycznie albo wybierz, co każde narzędzie może robić bez pytania."
   },
   "commandDisconnectLocalClients": {
     "message": "Rozłącz lokalnych klientów"
@@ -3750,13 +3521,7 @@
     "message": "Zatrzymaj lokalny host i nie łącz ponownie, dopóki nie połączysz się sam."
   },
   "bridgeStateOff": {
-    "message": "Brak połączenia. Firefox nie połączy się ponownie, dopóki nie połączysz się sam."
-  },
-  "bridgeStateConnected": {
-    "message": "Połączono. Sparowani klienci mają dostęp do Context Tree."
-  },
-  "bridgeBadgeNotInstalled": {
-    "message": "Nie zainstalowano"
+    "message": "Brak połączenia."
   },
   "bridgeStateNotInstalled": {
     "message": "Host Context Tree nie jest zainstalowany albo Firefox nie może go znaleźć."
@@ -3766,9 +3531,6 @@
   },
   "bridgeInstallHelp": {
     "message": "Uruchom te polecenia w terminalu. Firefox połączy się sam, gdy host zostanie zainstalowany."
-  },
-  "bridgeBadgeUpdate": {
-    "message": "Wymaga aktualizacji"
   },
   "bridgeStateHostOutdated": {
     "message": "Zainstalowany host jest za stary dla tej wersji Context Tree."
@@ -3781,9 +3543,6 @@
   },
   "bridgeStateExtensionOutdated": {
     "message": "Zainstalowany host wymaga nowszego Context Tree. Zaktualizuj rozszerzenie w Menedżerze dodatków Firefoksa, a następnie połącz ponownie."
-  },
-  "bridgeBadgeProblem": {
-    "message": "Wymaga uwagi"
   },
   "bridgeStateAnotherHost": {
     "message": "Działa już inny host Context Tree, prawdopodobnie dla innego profilu Firefoksa."
@@ -3811,9 +3570,6 @@
       }
     }
   },
-  "bridgeDisconnected": {
-    "message": "Rozłączono lokalnych klientów."
-  },
   "clientSomeContexts_one": {
     "message": "$COUNT$ kontekst",
     "placeholders": {
@@ -3840,70 +3596,6 @@
   },
   "clientSomeContexts_other": {
     "message": "$COUNT$ kontekstu",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      }
-    }
-  },
-  "clientsBadgeWaiting_one": {
-    "message": "$COUNT$ czeka",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      }
-    }
-  },
-  "clientsBadgeWaiting_few": {
-    "message": "$COUNT$ czekają",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      }
-    }
-  },
-  "clientsBadgeWaiting_many": {
-    "message": "$COUNT$ czeka",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      }
-    }
-  },
-  "clientsBadgeWaiting_other": {
-    "message": "$COUNT$ czeka",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      }
-    }
-  },
-  "clientsBadgePaired_one": {
-    "message": "$COUNT$ sparowany",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      }
-    }
-  },
-  "clientsBadgePaired_few": {
-    "message": "$COUNT$ sparowane",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      }
-    }
-  },
-  "clientsBadgePaired_many": {
-    "message": "$COUNT$ sparowanych",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      }
-    }
-  },
-  "clientsBadgePaired_other": {
-    "message": "$COUNT$ sparowanego",
     "placeholders": {
       "count": {
         "content": "$1"
@@ -3980,7 +3672,7 @@
     "message": "Klient się zmienił. Odśwież ustawienia."
   },
   "clientApprove": {
-    "message": "Zatwierdź parowanie"
+    "message": "Zatwierdź"
   },
   "actionApproveRun": {
     "message": "Zatwierdź i wykonaj teraz"
@@ -3990,5 +3682,257 @@
   },
   "eventsApprovalPolicy": {
     "message": "Automatycznie dla tych rodzajów zmian"
+  },
+  "optionsHome": {
+    "message": "Początek"
+  },
+  "optionsAppearance": {
+    "message": "Wygląd"
+  },
+  "optionsShortcuts": {
+    "message": "Skróty"
+  },
+  "optionsTools": {
+    "message": "Narzędzia i agenci"
+  },
+  "optionsOftenChanged": {
+    "message": "Często zmieniane"
+  },
+  "optionsFind": {
+    "message": "Znajdź ustawienie"
+  },
+  "optionsNoMatches": {
+    "message": "Brak pasujących ustawień. Spróbuj krótszego słowa."
+  },
+  "optionsNeedsAnswer": {
+    "message": "Wymaga Twojej odpowiedzi"
+  },
+  "optionsOpensInNewTab": {
+    "message": "Otwiera się w nowej karcie"
+  },
+  "optionsToolsKeywords": {
+    "message": "połącz połączenie narzędzia komputer cli wiersz polecenia terminal agenci ai mcp alfred klienci sparowane parowanie kod dostęp odczyt zapis notatki zaparkowane konteksty zmiany zatwierdzaj zatwierdzanie wszystko automatycznie pytaj pytanie uprawnienia bezpieczeństwo prywatność ryzyko pięć minut rozłącz cofnij usuń"
+  },
+  "optionsDensityDescription": {
+    "message": "Wysokość wierszy i rozmiar tekstu w panelu bocznym."
+  },
+  "optionsPressKeys": {
+    "message": "Naciśnij klawisze…"
+  },
+  "optionsPressKeysFor": {
+    "message": "$LABEL$: naciśnij nowy skrót",
+    "placeholders": {
+      "label": {
+        "content": "$1"
+      }
+    }
+  },
+  "optionsChangeShortcut": {
+    "message": "$LABEL$: $KEYS$. Zmień skrót",
+    "placeholders": {
+      "label": {
+        "content": "$1"
+      },
+      "keys": {
+        "content": "$2"
+      }
+    }
+  },
+  "toolsConnect": {
+    "message": "Pozwól narzędziom na tym komputerze używać Context Tree"
+  },
+  "toolsConnectDescription": {
+    "message": "Polecenie context-tree, agenci AI i Alfred. Każde z nich łączy się kodem, który zatwierdzasz."
+  },
+  "toolsApproveEverything": {
+    "message": "Zatwierdzaj wszystko automatycznie"
+  },
+  "toolsApproveEverythingDescription": {
+    "message": "Każde połączone narzędzie może czytać i zmieniać wszystkie Twoje karty bez pytania."
+  },
+  "toolsChoose": {
+    "message": "Wybierz, co może każde narzędzie"
+  },
+  "toolsConnectAnother": {
+    "message": "Połącz kolejne narzędzie"
+  },
+  "toolsConnectAnotherHelp": {
+    "message": "Uruchom jedno z tych poleceń w terminalu, a następnie zatwierdź kod, który się tu pojawi. Pierwsze jest dla wiersza polecenia i agentów AI, którzy mają ten sam dostęp. Drugie jest dla Alfreda."
+  },
+  "toolsPrivacy": {
+    "message": "Co mogą czytać narzędzia"
+  },
+  "accessRead": {
+    "message": "Tylko odczyt"
+  },
+  "accessAsk": {
+    "message": "Najpierw pytaj"
+  },
+  "accessAuto": {
+    "message": "Nie pytaj"
+  },
+  "scopeAllContexts": {
+    "message": "Wszystkie konteksty, obecne i przyszłe"
+  },
+  "scopeParked": {
+    "message": "Także zaparkowane konteksty"
+  },
+  "scopeNotes": {
+    "message": "Notatki kart"
+  },
+  "clientsConnected": {
+    "message": "Połączone narzędzia"
+  },
+  "clientWantsAccess": {
+    "message": "„$NAME$” chce się połączyć",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "clientMay": {
+    "message": "Zmiany kart"
+  },
+  "clientGetsEverything": {
+    "message": "Otrzyma pełny dostęp, ponieważ wszystko jest zatwierdzane automatycznie."
+  },
+  "clientAboutCli": {
+    "message": "Agenci AI na tym komputerze mają ten sam dostęp"
+  },
+  "clientAboutAlfred": {
+    "message": "Wyszukiwanie kart i przełączanie kontekstów"
+  },
+  "clientChangesBy": {
+    "message": "Zmiany wprowadzane przez: $NAME$",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "clientSees": {
+    "message": "Co może zobaczyć"
+  },
+  "clientSkipAsking": {
+    "message": "Nie pytaj o"
+  },
+  "clientSkips": {
+    "message": "nie pyta o: $KINDS$",
+    "placeholders": {
+      "kinds": {
+        "content": "$1"
+      }
+    }
+  },
+  "clientAutoWarning": {
+    "message": "Może samo zamykać karty i zastępować notatki. Cofnięcie nie jest gwarantowane."
+  },
+  "clientRevokeName": {
+    "message": "Odbierz dostęp: $NAME$",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "bridgeTryAgain": {
+    "message": "Spróbuj ponownie"
+  },
+  "toolsAsk_one": {
+    "message": "$COUNT$ najpierw pyta",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "toolsAsk_few": {
+    "message": "$COUNT$ najpierw pytają",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "toolsAsk_many": {
+    "message": "$COUNT$ najpierw pyta",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "toolsAsk_other": {
+    "message": "$COUNT$ najpierw pyta",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "toolsAuto_one": {
+    "message": "$COUNT$ nigdy nie pyta",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "toolsAuto_few": {
+    "message": "$COUNT$ nigdy nie pytają",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "toolsAuto_many": {
+    "message": "$COUNT$ nigdy nie pyta",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "toolsAuto_other": {
+    "message": "$COUNT$ nigdy nie pyta",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "toolsRead_one": {
+    "message": "$COUNT$ tylko czyta",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "toolsRead_few": {
+    "message": "$COUNT$ tylko czytają",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "toolsRead_many": {
+    "message": "$COUNT$ tylko czyta",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "toolsRead_other": {
+    "message": "$COUNT$ tylko czyta",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
   }
 }

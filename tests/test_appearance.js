@@ -94,10 +94,9 @@ const firefoxIntl = Object.create(Intl, {
 
 function settings(values, globals = {}) {
   const fake = storage(values);
-  const radios = ["compact", "default", "comfortable"].map(value => new Control(`density-${value}`, {value}));
   const controls = Object.fromEntries(
     [
-      ...radios,
+      new Control("density"),
       new Control("show-tab-age"),
       new Control("show-tab-age-description"),
       new Control("tab-dividers"),
@@ -105,29 +104,24 @@ function settings(values, globals = {}) {
       new Control("sidebar-settings-status"),
     ].map(control => [control.id, control]),
   );
-  const document = {
-    getElementById: id => controls[id],
-    querySelectorAll: selector => (selector === 'input[name="density"]' ? radios : []),
-  };
+  const document = {getElementById: id => controls[id]};
   loadScript(["tab-age.js", "appearance-preferences.js", "sidebar-settings.js"], {
     browser: fake.browser,
     document,
     ...globals,
   });
-  const density = () => radios.find(radio => radio.checked)?.value;
-  return {...fake, controls, radios, density};
+  return {...fake, controls, density: () => controls.density.value};
 }
 
 test("the Sidebar settings show the stored appearance, save each change, and follow changes from elsewhere", async () => {
-  const {controls, radios, density, values, browser} = settings({[DENSITY]: "compact"});
+  const {controls, density, values, browser} = settings({[DENSITY]: "compact"});
   await settle();
-  assert.ok([...radios, controls["tab-dividers"]].every(control => !control.disabled));
+  assert.ok([controls.density, controls["tab-dividers"]].every(control => !control.disabled));
   assert.equal(density(), "compact");
   assert.equal(controls["tab-dividers"].checked, false);
 
-  for (const radio of radios) radio.checked = radio.value === "comfortable";
-  await radios[0].onchange();
-  await radios[2].onchange();
+  controls.density.value = "comfortable";
+  await controls.density.onchange();
   assert.equal(values[DENSITY], "comfortable");
 
   controls["tab-dividers"].checked = true;
@@ -182,13 +176,11 @@ test("the settings controls and the sidebar both load the appearance preferences
   assert.ok(sidebar.indexOf("appearance-preferences.js") < sidebar.indexOf("sidebar.js"));
 
   const html = read("options.html");
-  const section = html.slice(
-    html.indexOf('id="sidebar-settings-heading"'),
-    html.indexOf('id="sidebar-settings-status"'),
+  const section = html.slice(html.indexOf('<section id="appearance"'), html.indexOf('<section id="tabs"'));
+  assert.deepEqual(
+    [...section.matchAll(/<option value="(\w+)"/g)].map(match => match[1]),
+    ["compact", "default", "comfortable"],
   );
-  for (const value of ["compact", "default", "comfortable"]) {
-    assert.match(section, new RegExp(`<input id="density-${value}" type="radio" name="density" value="${value}"`));
-  }
   assert.match(section, /<input id="tab-dividers" type="checkbox"/);
   assert.match(section, /<input id="always-show-notes" type="checkbox"/);
   const palette = scripts("contexts.html");

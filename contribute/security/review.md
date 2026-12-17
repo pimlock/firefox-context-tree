@@ -33,7 +33,7 @@ Status of the deferred items under protocol 3: D1 is fixed (one thread per conne
 
 | Asset | Where it lives | Who should reach it |
 | --- | --- | --- |
-| Tab titles, URLs, tree, and notes | Firefox session values and `storage.local` (`contexts.v1`) | The Context Tree extension pages. A paired read-only client sees open web tabs in approved named contexts, with URLs stripped of credentials, query strings, and fragments. It sees approved contexts that are parked only with **Allow reading saved contexts**. It sees notes only with **Allow reading tab notes**. |
+| Tab titles, URLs, tree, and notes | Firefox session values and `storage.local` (`contexts.v1`) | The Context Tree extension pages. A paired read-only client sees open web tabs in approved named contexts, with URLs stripped of credentials, query strings, and fragments. It sees approved contexts that are parked only with **Parked contexts too**. It sees notes only with **Tab notes**. While the user has **Approve everything automatically** on, every paired protocol 3 client reads and changes all contexts, parked ones and notes included; pairing still needs its code approved. |
 | Approval policy, five-minute window, pending action, receipts | `storage.local` (`actionPolicy.v1`, `actionWindow.v1`, `actionAccess.v1`, `actionReceipts.v1`) | Only `options.html` can change these. `events.html` can read history. |
 | Read-only credential | `~/.context-tree/review.token` (0600). Firefox stores its SHA-256 digest. | The paired CLI |
 | Per-request action credentials | `~/.context-tree/action-<id>.token` (0600). Firefox stores digests. | The proposing CLI |

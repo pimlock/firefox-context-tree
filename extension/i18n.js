@@ -5,7 +5,8 @@
 // _locales/<lang>/messages.json and are read with browser.i18n.getMessage.
 //
 // Markup: data-i18n fills the text, and data-i18n-title, data-i18n-aria-label
-// and data-i18n-placeholder fill those attributes.
+// and data-i18n-placeholder fill those attributes. data-i18n-keywords fills
+// data-keywords, the words that find a block in Settings' search.
 // Script: t(key, subs) returns a message, tp(key, count, subs) picks the plural
 // form, and the format helpers use the browser's UI language.
 
@@ -19,6 +20,7 @@ const I18N_ATTRIBUTES = {
   "data-i18n-title": "title",
   "data-i18n-aria-label": "aria-label",
   "data-i18n-placeholder": "placeholder",
+  "data-i18n-keywords": "data-keywords",
 };
 
 function messageSubstitutions(subs) {

@@ -21,17 +21,9 @@ async function reviewCall(action, params = {}) {
 async function renderReviewAccess() {
   const {pending, grant, contexts} = await reviewCall("status");
   pairing = pending;
-  const badge = document.getElementById("review-badge");
-  badge.textContent = pending
-    ? t("reviewBadgePairing")
-    : grant
-      ? t("reviewBadgeConnected")
-      : t("reviewBadgeDisconnected");
-  badge.className = `badge ${pending ? "badge-warning" : grant ? "badge-success" : "badge-neutral"}`;
   // Only protocol 2 bridges use this single shared grant; hide it once nothing depends on it.
   const legacy = !!pending || !!grant;
   document.getElementById("review-section").hidden = !legacy;
-  document.getElementById("review-nav").hidden = !legacy;
   const state = document.getElementById("review-state");
   const fingerprint = document.getElementById("review-fingerprint");
   state.textContent = pending
@@ -44,7 +36,6 @@ async function renderReviewAccess() {
   fingerprint.hidden = !pending;
   fingerprint.textContent = pending ? t("reviewFingerprint", pending.code) : "";
   reviewForm.hidden = !pending && !grant;
-  document.getElementById("read-pair-help").hidden = !!grant || !!pending;
   document.getElementById("read-legacy-tags").hidden = !(grant?.includeTags && !grant?.includeNotes);
   document.getElementById("review-cancel").hidden = !pending;
   document.getElementById("review-revoke").hidden = !grant;
@@ -55,7 +46,7 @@ async function renderReviewAccess() {
       .sort((a, b) => a.name.localeCompare(b.name, uiLanguage))
       .map(context => {
         const label = document.createElement("label");
-        label.className = "review-check";
+        label.className = "check";
         const checkbox = document.createElement("input");
         checkbox.type = "checkbox";
         checkbox.value = context.id;

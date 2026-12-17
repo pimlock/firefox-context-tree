@@ -5,7 +5,7 @@ export default async function toggleSidebar(ctx) {
   const {assert, log} = ctx;
   await ctx.openTab(ctx.pageUrl("Alpha page"));
 
-  const options = await ctx.openExtensionPage("options.html", {width: 900, height: 700});
+  const options = await ctx.openExtensionPage("options.html#shortcuts", {width: 900, height: 700});
   const message = key => options.evaluate(name => browser.i18n.getMessage(name), key);
   const label = await message("commandToggleSidebar");
   const firstWindow = await options.evaluate(async () => (await browser.windows.getCurrent()).id);
@@ -15,11 +15,15 @@ export default async function toggleSidebar(ctx) {
     assert.equal(await isOpen(windowId), expected);
   };
 
+  const mac = await options.evaluate(async () => (await browser.runtime.getPlatformInfo()).os === "mac");
   const row = ".shortcut-settings[data-command=_execute_sidebar_action]";
   const shown = async expected => {
     await options.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
     await options.waitForFunction(
-      (selector, text) => document.querySelector(`${selector} output`).textContent === text,
+      (selector, text) => {
+        const output = document.querySelector(`${selector} output`);
+        return (output.querySelector(".keys")?.ariaLabel ?? output.textContent) === text;
+      },
       {timeout: 5000},
       row,
       expected,
@@ -70,7 +74,7 @@ export default async function toggleSidebar(ctx) {
 
   await ctx.refocus(options);
   await options.evaluate(() => browser.commands.update({name: "_execute_sidebar_action", shortcut: "Alt+Shift+Comma"}));
-  await shown("Alt+Shift+,");
+  await shown(mac ? "Option Shift ," : "Alt Shift ,");
   await ctx.shot(options, "settings-assigned");
 
   palette = await findCommand();

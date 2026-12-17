@@ -1,18 +1,20 @@
 "use strict";
 
-// Settings → Clients and the approval queue: pairing requests with their access choices, paired clients with
-// edit and revoke, and each client's pending batch, which runs as soon as it is approved.
+// Settings → Tools and agents: pairing requests with their access choices, what each paired client may do, and each
+// client's pending batch, which runs as soon as it is approved. A change to a paired client is saved at once.
 
 const clientPairings = document.getElementById("client-pairings");
 const clientList = document.getElementById("client-list");
 const clientStatus = document.getElementById("clients-status");
 const actionQueue = document.getElementById("action-queue");
-// The approval screen hides the Clients section, so a batch's outcome is shown under the queue.
 const actionStatus = document.getElementById("action-status");
+const CHANGE_TYPES = ["move", "close", "note", "reparent"];
 // A batch that takes another's place in the queue waits this long before its buttons work, so a click aimed at the
 // card that just left cannot approve the new one.
 const ACTION_ARM_MS = 1000;
-let clientUpdating = false;
+let clientWork = Promise.resolve();
+const clientChanges = new Set();
+let pairedClients = new Map();
 let clientExpiry;
 
 async function clientCall(action, params = {}) {
@@ -28,44 +30,55 @@ function clientElement(tag, text, className) {
   return element;
 }
 
-function clientCheck(label, checked, value) {
-  const row = clientElement("label", undefined, "review-check");
+function clientCheck(label, checked, focusKey, value) {
+  const row = clientElement("label", undefined, "check");
   const input = document.createElement("input");
   input.type = "checkbox";
   input.checked = checked;
+  input.focusKey = focusKey;
   if (value !== undefined) input.value = value;
   row.append(input, label);
   return {row, input};
 }
 
-// The access choices for one client. Write applies only to the contexts it may read.
-function scopeForm(scopes, contexts) {
-  const form = clientElement("div", undefined, "client-scopes");
-  const all = clientCheck(t("reviewAllContexts"), scopes.allContexts);
-  const list = clientElement("fieldset");
+function changeTypeLabel(type) {
+  return {
+    move: t("actionCapabilityMove"),
+    close: t("actionCapabilityClose"),
+    note: t("actionCapabilityNotes"),
+    reparent: t("actionCapabilityParents"),
+  }[type];
+}
+
+// How a client's changes are handled: it makes none, each batch asks first, or they all run without asking.
+function accessLevel({scopes, autoApprove = []}) {
+  if (!scopes.write) return "read";
+  return autoApprove.length === CHANGE_TYPES.length ? "auto" : "ask";
+}
+
+function levelAccess(level) {
+  return {write: level !== "read", autoApprove: level === "auto" ? [...CHANGE_TYPES] : []};
+}
+
+function levelLabel(level) {
+  return {read: t("accessRead"), ask: t("accessAsk"), auto: t("accessAuto")}[level];
+}
+
+// The contexts and details a client may read, shared by pairing requests and paired clients.
+function scopeChoices(scopes, contexts) {
+  const all = clientCheck(t("scopeAllContexts"), scopes.allContexts, "all");
+  const list = clientElement("fieldset", undefined, "context-choices");
   list.append(clientElement("legend", t("reviewContextsLegend")));
   const boxes = [...contexts]
     .sort((a, b) => a.name.localeCompare(b.name, uiLanguage))
-    .map(context => clientCheck(context.name, scopes.contextIds.includes(context.id), context.id));
+    .map(context =>
+      clientCheck(context.name, scopes.contextIds.includes(context.id), `context-${context.id}`, context.id),
+    );
   list.append(...boxes.map(box => box.row));
-  list.hidden = scopes.allContexts;
-  all.input.onchange = () => {
-    list.hidden = all.input.checked;
-  };
-  const parked = clientCheck(t("reviewSavedContexts"), scopes.parked);
-  const notes = clientCheck(t("reviewNotes"), scopes.notes);
-  const write = clientCheck(t("clientWrite"), scopes.write);
-  form.append(all.row, list, parked.row, notes.row, write.row);
-  return {
-    form,
-    scopes: () => ({
-      allContexts: all.input.checked,
-      contextIds: boxes.filter(box => box.input.checked).map(box => box.input.value),
-      parked: parked.input.checked,
-      notes: notes.input.checked,
-      write: write.input.checked,
-    }),
-  };
+  list.hidden = scopes.allContexts || !boxes.length;
+  const parked = clientCheck(t("scopeParked"), scopes.parked, "parked");
+  const notes = clientCheck(t("scopeNotes"), scopes.notes, "notes");
+  return {all, list, boxes, parked, notes, rows: [all.row, list, parked.row, notes.row]};
 }
 
 function scopeSummary(scopes) {
@@ -73,7 +86,15 @@ function scopeSummary(scopes) {
     scopes.allContexts ? t("clientAllContexts") : tp("clientSomeContexts", scopes.contextIds.length),
     scopes.parked ? t("clientParked") : t("clientOpenOnly"),
     ...(scopes.notes ? [t("clientNotes")] : []),
-    scopes.write ? t("clientProposes") : t("clientReadsOnly"),
+  ].join(" · ");
+}
+
+function accessSummary(client) {
+  const {autoApprove = []} = client;
+  const some = accessLevel(client) === "ask" && autoApprove.length > 0;
+  return [
+    scopeSummary(client.scopes),
+    ...(some ? [t("clientSkips", autoApprove.map(changeTypeLabel).join(", "))] : []),
   ].join(" · ");
 }
 
@@ -84,41 +105,101 @@ function clientButton(label, className, run) {
   return button;
 }
 
+// Changes run one at a time, in the order they were made, so quick choices in a row are all saved. The same button
+// pressed twice counts once.
 async function changeClients(action, params, message, status = clientStatus) {
-  if (clientUpdating) return;
-  clientUpdating = true;
-  status.textContent = "";
-  try {
-    const result = await clientCall(action, params);
-    await renderClients();
-    status.textContent = typeof message === "function" ? message(result) : message;
-  } catch (error) {
-    await renderClients().catch(() => {});
-    status.textContent = error.message;
-  } finally {
-    clientUpdating = false;
-  }
+  const key = typeof params === "function" ? Symbol(action) : `${action} ${params.clientId ?? params.actionId}`;
+  if (clientChanges.has(key)) return;
+  clientChanges.add(key);
+  const work = clientWork.then(async () => {
+    status.textContent = "";
+    try {
+      const result = await clientCall(action, typeof params === "function" ? params() : params);
+      await renderClients();
+      status.textContent = typeof message === "function" ? message(result) : message;
+    } catch (error) {
+      // The card shows the choice that was not saved, so build it again.
+      for (const card of clientList.children) card.key = undefined;
+      await renderClients().catch(() => {});
+      status.textContent = error.message;
+    }
+  });
+  clientWork = work;
+  await work;
+  clientChanges.delete(key);
+}
+
+// Saves a change to a paired client's access. It starts from the access saved last, not from the one on the card.
+function updateClient(clientId, change) {
+  const params = () => {
+    const {scopes, autoApprove = []} = pairedClients.get(clientId) ?? {scopes: {}};
+    const {autoApprove: types, ...next} = change({...scopes, autoApprove});
+    return {clientId, scopes: next, autoApprove: types};
+  };
+  return changeClients("update-client", params, "");
 }
 
 // A request from a paired client for different access starts from what that client may do now.
-function pairingCard(client, contexts, current) {
-  const card = clientElement("div", undefined, "client-card pairing");
+function pairingCard(client, contexts, current, approvesEverything) {
+  const card = clientElement("div", undefined, "card client-card pairing");
   const none = {allContexts: false, contextIds: [], parked: false, notes: false, write: false};
   const start = current?.scopes ?? none;
-  const choices = scopeForm({...start, write: start.write || client.write === true}, contexts);
+  const write = start.write || client.write === true;
+  const choices = scopeChoices(start, contexts);
+  choices.all.input.onchange = () => {
+    choices.list.hidden = choices.all.input.checked || !contexts.length;
+  };
+  const level = clientElement("select");
+  for (const value of ["read", "ask", "auto"]) {
+    const option = clientElement("option", levelLabel(value));
+    option.value = value;
+    level.append(option);
+  }
+  level.value = accessLevel({scopes: {write}, autoApprove: current?.autoApprove});
+  const levelRow = clientElement("label", undefined, "level-choice");
+  levelRow.append(t("clientMay"), level);
+  const form = clientElement("div", undefined, "client-scopes");
+  form.append(...choices.rows, levelRow);
+  // While everything is approved automatically, these choices would change nothing yet.
+  const access = () => {
+    if (approvesEverything) {
+      const scopes = current ? start : {...none, allContexts: true};
+      return {scopes: {...scopes, write}, autoApprove: current?.autoApprove ?? []};
+    }
+    const {write: mayWrite, autoApprove} = levelAccess(level.value);
+    return {
+      scopes: {
+        allContexts: choices.all.input.checked,
+        contextIds: choices.boxes.filter(box => box.input.checked).map(box => box.input.value),
+        parked: choices.parked.input.checked,
+        notes: choices.notes.input.checked,
+        write: mayWrite,
+      },
+      autoApprove:
+        level.value === "ask" && current && accessLevel(current) === "ask" ? (current.autoApprove ?? []) : autoApprove,
+    };
+  };
   card.append(
-    clientElement("h4", client.name),
+    clientElement("h2", t("clientWantsAccess", client.name)),
     clientElement("p", t("clientPairingCode", client.code), "client-code"),
     clientElement("p", client.write ? t("clientAsksWrite") : t("clientAsksRead"), "description"),
-    ...(current ? [clientElement("p", t("clientAlreadyHas", scopeSummary(current.scopes)), "description")] : []),
-    choices.form,
+    ...(current
+      ? [
+          clientElement(
+            "p",
+            t("clientAlreadyHas", `${levelLabel(accessLevel(current))} · ${accessSummary(current)}`),
+            "description",
+          ),
+        ]
+      : []),
+    approvesEverything ? clientElement("p", t("clientGetsEverything"), "warning") : form,
   );
   const actions = clientElement("div", undefined, "actions");
   actions.append(
     clientButton(t("clientApprove"), "primary", () =>
-      changeClients("approve-pairing", {clientId: client.id, scopes: choices.scopes()}, t("clientPaired", client.name)),
+      changeClients("approve-pairing", {clientId: client.id, ...access()}, t("clientPaired", client.name)),
     ),
-    clientButton(t("clientReject"), "quiet", () =>
+    clientButton(t("clientReject"), "", () =>
       changeClients("reject-pairing", {clientId: client.id}, t("clientRejected", client.name)),
     ),
   );
@@ -126,28 +207,144 @@ function pairingCard(client, contexts, current) {
   return card;
 }
 
-function clientCard(client, contexts) {
-  const card = clientElement("div", undefined, "client-card");
+// What the context-tree clients are for. Others show only the name they paired with.
+function clientAbout(name) {
+  return (
+    {"Command line": ["cli", t("clientAboutCli")], Alfred: ["search", t("clientAboutAlfred")]}[name] ?? ["plug", ""]
+  );
+}
+
+function clientHeading(client) {
+  const [icon, about] = clientAbout(client.name);
+  const heading = clientElement("div", undefined, "client-heading");
+  const names = clientElement("div", undefined, "row-text");
+  names.append(clientElement("h3", client.name), ...(about ? [clientElement("p", about, "description")] : []));
+  heading.append(clientElement("span", undefined, `client-icon icon-${icon}`), names);
+  return heading;
+}
+
+function removeButton(client) {
+  const button = clientButton(t("clientRevoke"), "danger quiet", () =>
+    changeClients("revoke-client", {clientId: client.id}, t("clientRevoked", client.name)),
+  );
+  button.setAttribute("aria-label", t("clientRevokeName", client.name));
+  button.focusKey = "remove";
+  return button;
+}
+
+// While everything is approved automatically, a tool's own access does not apply.
+function connectedCard(client) {
+  const card = clientElement("div", undefined, "card client-card client-summary");
   card.clientId = client.id;
-  card.append(clientElement("h4", client.name), clientElement("p", scopeSummary(client.scopes), "description"));
-  const edit = clientElement("details");
-  const choices = scopeForm(client.scopes, contexts);
-  edit.append(clientElement("summary", t("clientEdit")), choices.form);
-  const actions = clientElement("div", undefined, "actions");
-  const save = clientButton(t("reviewSave"), "primary", () =>
-    changeClients("update-client", {clientId: client.id, scopes: choices.scopes()}, t("clientSaved")),
-  );
-  actions.append(save);
-  edit.append(actions);
-  card.edit = edit;
-  card.save = save;
-  card.append(
-    edit,
-    clientButton(t("clientRevoke"), "danger quiet", () =>
-      changeClients("revoke-client", {clientId: client.id}, t("clientRevoked", client.name)),
-    ),
-  );
+  card.append(clientHeading(client), removeButton(client));
   return card;
+}
+
+function clientCard(client, contexts) {
+  const card = clientElement("div", undefined, "card client-card");
+  const current = accessLevel(client);
+  card.clientId = client.id;
+  const levels = clientElement("div", undefined, "segmented");
+  levels.setAttribute("role", "group");
+  levels.setAttribute("aria-label", t("clientChangesBy", client.name));
+  for (const level of ["read", "ask", "auto"]) {
+    const button = clientButton(levelLabel(level), "", () => {
+      if (level !== current) return updateClient(client.id, access => ({...access, ...levelAccess(level)}));
+    });
+    button.setAttribute("aria-pressed", String(level === current));
+    button.focusKey = level === current ? "level" : `level-${level}`;
+    levels.append(button);
+  }
+  const heading = clientHeading(client);
+  heading.append(levels);
+
+  const choices = scopeChoices(client.scopes, contexts);
+  const save = (input, change) => {
+    input.onchange = () => {
+      const {checked} = input;
+      return updateClient(client.id, access => change(access, checked));
+    };
+  };
+  // Turning this off keeps every context there is now, so the list starts from what the client already reads.
+  save(choices.all.input, (access, allContexts) => ({
+    ...access,
+    allContexts,
+    contextIds: allContexts ? [] : contexts.map(context => context.id),
+  }));
+  for (const {input} of choices.boxes) {
+    save(input, (access, checked) => ({
+      ...access,
+      contextIds: [...access.contextIds.filter(id => id !== input.value), ...(checked ? [input.value] : [])],
+    }));
+  }
+  save(choices.parked.input, (access, parked) => ({...access, parked}));
+  save(choices.notes.input, (access, notes) => ({...access, notes}));
+
+  const details = clientElement("details");
+  const summary = clientElement("summary", accessSummary(client));
+  summary.focusKey = "summary";
+  const columns = clientElement("div", undefined, "client-access");
+  const sees = clientElement("div");
+  sees.append(clientElement("h4", t("clientSees")), ...choices.rows);
+  columns.append(sees);
+  if (current === "ask") {
+    const skips = clientElement("div");
+    skips.append(clientElement("h4", t("clientSkipAsking")));
+    for (const type of CHANGE_TYPES) {
+      const {row, input} = clientCheck(changeTypeLabel(type), client.autoApprove?.includes(type) === true, type);
+      save(input, (access, checked) => ({
+        ...access,
+        autoApprove: CHANGE_TYPES.filter(item => (item === type ? checked : access.autoApprove.includes(item))),
+      }));
+      skips.append(row);
+    }
+    columns.append(skips);
+  }
+  details.append(summary, columns, removeButton(client));
+  card.edit = details;
+  card.append(heading, ...(current === "auto" ? [clientElement("p", t("clientAutoWarning"), "warning")] : []), details);
+  return card;
+}
+
+// Moving a card drops the focus inside it.
+function replaceCards(list, cards) {
+  if (cards.length === list.children.length && cards.every((card, index) => card === list.children[index])) return;
+  const active = document.activeElement;
+  list.replaceChildren(...cards);
+  if (active?.isConnected && active !== document.activeElement) active.focus({preventScroll: true});
+}
+
+function descendants(element) {
+  return [...(element.children ?? [])].flatMap(child => [child, ...descendants(child)]);
+}
+
+// A card whose client changed is rebuilt. Keep its details open and the focus on the same control, or on the level
+// when the change removed that control.
+function replaceClientCards(cards) {
+  const before = [...clientList.children];
+  const open = new Set(before.filter(card => card.edit?.open).map(card => card.clientId));
+  const focused = before.find(card => card.contains?.(document.activeElement));
+  const focusKey = document.activeElement?.focusKey;
+  replaceCards(clientList, cards);
+  for (const card of cards) {
+    if (before.includes(card)) continue;
+    if (card.edit && open.has(card.clientId)) card.edit.open = true;
+    if (!focusKey || card.clientId !== focused?.clientId) continue;
+    const controls = descendants(card);
+    const control = key => controls.find(item => item.focusKey === key);
+    (control(focusKey) ?? control("level") ?? control("remove")).focus();
+  }
+}
+
+// How many tools ask first, never ask, or only read, for the link on Home.
+function levelsSummary(clients) {
+  const count = level => clients.filter(client => accessLevel(client) === level).length;
+  const [ask, auto, read] = [count("ask"), count("auto"), count("read")];
+  return [
+    ...(ask ? [tp("toolsAsk", ask)] : []),
+    ...(auto ? [tp("toolsAuto", auto)] : []),
+    ...(read ? [tp("toolsRead", read)] : []),
+  ].join(", ");
 }
 
 function actionCard(record) {
@@ -159,7 +356,7 @@ function actionCard(record) {
     clientElement("p", t("actionCompareCode", record.code)),
     ...actionStepGroups(record),
     clientElement("p", t("actionExpiry", formatDate(record.expiresAt, {timeStyle: "medium"}))),
-    clientElement("p", t("actionRunsNow"), "persistent-warning"),
+    clientElement("p", t("actionRunsNow"), "description"),
   );
   const actions = clientElement("div", undefined, "actions");
   card.buttons = [
@@ -199,40 +396,37 @@ function reusedCard(list, data, build) {
 }
 
 async function renderClients() {
-  const {clients, actions, contexts} = await clientCall("status");
+  const {clients, actions, contexts, approvesEverything} = await clientCall("status");
   const pending = clients.filter(client => client.state === "pending");
   const paired = clients.filter(client => client.state === "paired");
-  const badge = document.getElementById("clients-badge");
-  badge.textContent = pending.length
-    ? tp("clientsBadgeWaiting", pending.length)
-    : paired.length
-      ? tp("clientsBadgePaired", paired.length)
-      : t("reviewBadgeDisconnected");
-  badge.className = `badge ${pending.length ? "badge-warning" : paired.length ? "badge-success" : "badge-neutral"}`;
-  const byId = new Map(paired.map(client => [client.id, client]));
-  clientPairings.replaceChildren(
-    ...pending.map(client => {
-      const current = byId.get(client.replaces);
-      return reusedCard(clientPairings, [client, current, contexts], () => pairingCard(client, contexts, current));
+  pairedClients = new Map(paired.map(client => [client.id, client]));
+  replaceCards(
+    clientPairings,
+    pending.map(client => {
+      const current = pairedClients.get(client.replaces);
+      return reusedCard(clientPairings, [client, current, contexts, approvesEverything], () =>
+        pairingCard(client, contexts, current, approvesEverything),
+      );
     }),
   );
-  // A card whose client changed elsewhere is rebuilt; keep its "Edit access" open and its save button focused.
-  const before = [...clientList.children];
-  const open = new Set(before.filter(card => card.edit?.open).map(card => card.clientId));
-  const focused = before.find(card => card.contains?.(document.activeElement))?.clientId;
-  clientList.replaceChildren(
-    ...paired.map(client => reusedCard(clientList, [client, contexts], () => clientCard(client, contexts))),
+  replaceClientCards(
+    paired.map(client =>
+      reusedCard(clientList, [client, contexts, approvesEverything], () =>
+        approvesEverything ? connectedCard(client) : clientCard(client, contexts),
+      ),
+    ),
   );
-  for (const card of clientList.children) {
-    if (!open.has(card.clientId) || before.includes(card)) continue;
-    card.edit.open = true;
-    if (card.clientId === focused) card.save.focus();
-  }
-  document.getElementById("clients-empty").hidden = clients.length > 0;
+  document.getElementById("clients-heading").textContent = approvesEverything
+    ? t("clientsConnected")
+    : t("clientsTitle");
+  document.getElementById("clients-empty").hidden = paired.length > 0;
+  document.getElementById("home-tools-link").hidden = approvesEverything === true || !paired.length;
+  document.getElementById("tools-summary").textContent = levelsSummary(paired);
   const shown = new Map([...actionQueue.children].map(card => [card.actionId, card]));
   if (actions.some(record => !shown.has(record.id))) actionStatus.textContent = "";
-  actionQueue.replaceChildren(
-    ...actions.map(record => shown.get(record.id) ?? armedCard(actionCard(record), shown.size > 0)),
+  replaceCards(
+    actionQueue,
+    actions.map(record => shown.get(record.id) ?? armedCard(actionCard(record), shown.size > 0)),
   );
   clearTimeout(clientExpiry);
   const next = Math.min(...pending.map(client => client.expiresAt), ...actions.map(record => record.expiresAt));
@@ -246,6 +440,7 @@ function refreshClients() {
 }
 
 browser.storage.onChanged.addListener(changes => {
-  if ((changes["apiClients.v1"] || changes["apiActions.v1"]) && !clientUpdating) refreshClients();
+  if (!changes["apiClients.v1"] && !changes["apiActions.v1"] && !changes["actionPolicy.v2"]) return;
+  if (!clientChanges.size) refreshClients();
 });
 refreshClients();

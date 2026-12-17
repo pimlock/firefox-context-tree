@@ -101,6 +101,7 @@ function harness({enabled = false, granted = false, allow = true, saved = false,
       },
     },
     runtime: {
+      getPlatformInfo: async () => ({os: "mac"}),
       sendMessage: async message => {
         messages.push(message);
         if (message.method === "context.list") return {ok: true, result: []};
@@ -141,6 +142,11 @@ function harness({enabled = false, granted = false, allow = true, saved = false,
     hasTabAge: () => false,
   });
   vm.runInContext(source("search-preferences.js"), sandbox);
+  vm.runInContext(source("shortcuts.js"), sandbox);
+  vm.runInContext(
+    "function spokenKeys() {} function keyCaps(keys) { return keys.map(key => key.symbol).join(' '); }",
+    sandbox,
+  );
   const keydown = event => {
     let prevented = false;
     let stopped = false;
@@ -188,29 +194,46 @@ test("settings save the bookmark preference and recover after permission denial"
   assert.match(denied.get("search-status").textContent, /Allow bookmark access/);
 });
 
-test("search shortcut settings save custom keys, reject duplicates, clear keys, and restore defaults", async () => {
+test("search shortcut settings save each recorded shortcut, reject duplicates, clear keys, and restore defaults", async () => {
   const h = harness();
+  const shown = field => [field.children].flat().join(" ");
   vm.runInContext(source("search-settings.js"), h.sandbox);
   await settle();
   const saved = h.get("shortcut-saved");
   const closed = h.get("shortcut-closed");
+  const reset = h.get("search-shortcuts-reset");
   const status = h.get("search-shortcuts-status");
-  const form = h.get("search-shortcuts-form");
-  const submit = () => form.onsubmit({preventDefault() {}});
   const send = (field, event) => field.onkeydown({preventDefault() {}, stopPropagation() {}, ...event});
-  assert.equal(saved.value, "Ctrl+Shift+1");
-  send(saved, {key: "b", ctrlKey: true});
-  await submit();
+  assert.equal(shown(saved), "⌃ ⇧ 1");
+  assert.equal(reset.hidden, true);
+
+  await send(saved, {key: "9", metaKey: true});
+  assert.equal(h.values["searchShortcuts.v1"], undefined, "keys count only after a click on the shortcut");
+  saved.onclick();
+  assert.equal(shown(saved), "Press keys…");
+  await send(saved, {key: "b", ctrlKey: true});
   assert.match(status.textContent, /different shortcut/);
   assert.equal(h.values["searchShortcuts.v1"], undefined);
-  send(saved, {key: "9", metaKey: true});
-  send(closed, {key: "Backspace"});
-  await submit();
-  assert.equal(h.values["searchShortcuts.v1"].saved, "Meta+9");
-  assert.equal(h.values["searchShortcuts.v1"].closed, "");
+  assert.equal(shown(saved), "⌃ ⇧ 1");
 
-  h.get("search-shortcuts-reset").onclick();
-  assert.equal(saved.value, "Ctrl+Shift+1");
-  await submit();
+  saved.onclick();
+  await send(saved, {key: "9", metaKey: true});
+  assert.equal(h.values["searchShortcuts.v1"].saved, "Meta+9");
+  assert.equal(shown(saved), "⌘ 9");
+  assert.equal(status.textContent, "");
+  closed.onclick();
+  await send(closed, {key: "Backspace"});
+  assert.equal(h.values["searchShortcuts.v1"].closed, "");
+  assert.equal(shown(closed), "Not set");
+
+  saved.onclick();
+  await send(saved, {key: "Escape"});
+  saved.onclick();
+  saved.onblur();
+  assert.equal(shown(saved), "⌘ 9", "Esc or leaving the field keeps the shortcut");
+
+  assert.equal(reset.hidden, false);
+  await reset.onclick();
   assert.equal(h.values["searchShortcuts.v1"].closed, "Control+Shift+2");
+  assert.equal(reset.hidden, true);
 });

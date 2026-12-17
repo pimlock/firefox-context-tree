@@ -46,9 +46,6 @@
   "navSettings": {
     "message": "Context Tree settings"
   },
-  "checkingAccess": {
-    "message": "Checking access"
-  },
   "searchSourceBookmarks": {
     "message": "Bookmarks"
   },
@@ -278,12 +275,7 @@
     }
   },
   "sidebarMoveTabsTitle_one": {
-    "message": "Move tab",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      }
-    }
+    "message": "Move tab"
   },
   "sidebarMoveTabsTitle_other": {
     "message": "Move $COUNT$ tabs",
@@ -294,12 +286,7 @@
     }
   },
   "sidebarMoveBranchesTitle_one": {
-    "message": "Move branch",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      }
-    }
+    "message": "Move branch"
   },
   "sidebarMoveBranchesTitle_other": {
     "message": "Move $COUNT$ branches",
@@ -1217,68 +1204,32 @@
   "optionsSections": {
     "message": "Settings sections"
   },
-  "optionsGeneral": {
-    "message": "General"
-  },
-  "optionsGeneralNav": {
-    "message": "Shortcuts and preferences"
-  },
-  "optionsSecurity": {
-    "message": "Security"
-  },
   "optionsReadOnly": {
     "message": "Read-only access"
-  },
-  "optionsReadOnlyNav": {
-    "message": "Connections and scope"
-  },
-  "optionsWrite": {
-    "message": "Write access"
-  },
-  "optionsWriteNav": {
-    "message": "Actions and approvals"
-  },
-  "optionsLocalConnectionNav": {
-    "message": "CLI, agents, and Alfred"
   },
   "optionsActivity": {
     "message": "Activity"
   },
-  "optionsAnalyticsNav": {
-    "message": "Daily counts and most used actions"
-  },
-  "optionsEyebrow": {
-    "message": "Preferences & permissions"
-  },
-  "optionsDescription": {
-    "message": "Set up the sidebar, search, shortcuts, and how tabs move and park, and choose what connected tools can read and change."
-  },
-  "optionsGeneralDescription": {
-    "message": "Preferences for using Context Tree in Firefox."
-  },
   "optionsTabsAndContexts": {
-    "message": "Tabs & contexts"
+    "message": "Tabs and contexts"
   },
   "optionsAskBeforeParking": {
     "message": "Ask before parking a context"
   },
   "optionsAskBeforeParkingDescription": {
-    "message": "When off, parking saves the tabs and closes the window right away. Pages that warn before closing still ask. Unsaved text in pages that don’t warn before closing is lost without this reminder."
+    "message": "When off, parking saves the tabs and closes the window right away. Unsaved text in pages may be lost."
   },
   "optionsFollowMoves": {
     "message": "Switch to the destination after moving tabs"
   },
   "optionsFollowMovesDescription": {
-    "message": "Bring the destination window forward and show a moved tab."
-  },
-  "optionsSidebar": {
-    "message": "Sidebar"
+    "message": "Brings the destination window forward."
   },
   "optionsShowTabAge": {
     "message": "Show tab ages"
   },
   "optionsShowTabAgeDescription": {
-    "message": "Show how long ago each tab was opened, such as $MINUTES$ or $DAYS$, in the sidebar and the command palette. Hovering a tab still shows when it was opened.",
+    "message": "How long ago each tab was opened, such as $MINUTES$ or $DAYS$, in the sidebar and the command palette.",
     "placeholders": {
       "minutes": {
         "content": "$1"
@@ -1292,7 +1243,7 @@
     "message": "Always show notes"
   },
   "optionsAlwaysShowNotesDescription": {
-    "message": "Show each tab's note inside its row. When off, click a tab's note icon to show its note."
+    "message": "Show each tab's note in its row. When off, click a tab's note icon to read it."
   },
   "optionsDensity": {
     "message": "Density"
@@ -1300,26 +1251,17 @@
   "optionsDensityCompact": {
     "message": "Compact"
   },
-  "optionsDensityCompactDescription": {
-    "message": "Shorter rows and smaller text, so more tabs fit."
-  },
   "optionsDensityDefault": {
     "message": "Default"
   },
-  "optionsDensityDefaultDescription": {
-    "message": "The standard row height and text size."
-  },
   "optionsDensityComfortable": {
     "message": "Comfortable"
-  },
-  "optionsDensityComfortableDescription": {
-    "message": "Taller rows and larger text, easier to read and click."
   },
   "optionsTabDividers": {
     "message": "Show lines between tabs"
   },
   "optionsTabDividersDescription": {
-    "message": "Draw a thin divider above each tab in the tree."
+    "message": "A thin divider above each tab in the sidebar."
   },
   "optionsSearch": {
     "message": "Search"
@@ -1328,52 +1270,28 @@
     "message": "Include bookmarks in tab search"
   },
   "optionsSearchBookmarksDescription": {
-    "message": "Search bookmark titles, URLs, and folders alongside tabs."
+    "message": "Firefox asks for permission to read bookmarks."
   },
   "optionsToggleShortcuts": {
-    "message": "Toggle shortcuts"
+    "message": "Turn sources on and off while searching"
   },
   "optionsToggleShortcutsHelp": {
-    "message": "Focus a field and press a letter or number with Ctrl, Alt, or Meta. On macOS, Meta is Command. Press Backspace or Delete to clear a shortcut."
-  },
-  "optionsUnassigned": {
-    "message": "Unassigned"
-  },
-  "optionsSaveShortcuts": {
-    "message": "Save shortcuts"
+    "message": "Click a shortcut, then press the new keys. Backspace clears it, Esc cancels."
   },
   "optionsRestoreDefaults": {
     "message": "Restore defaults"
   },
-  "optionsKeyboardShortcuts": {
-    "message": "Keyboard shortcuts"
-  },
   "optionsKeyboardShortcutsDescription": {
-    "message": "Use Firefox to set, change, or remove a shortcut."
+    "message": "Firefox manages these."
   },
   "optionsEditInFirefox": {
     "message": "Edit in Firefox"
   },
-  "optionsOpenContextsShortcut": {
-    "message": "Open Contexts shortcut"
-  },
-  "optionsPaletteShortcut": {
-    "message": "Command palette shortcut"
-  },
-  "optionsSearchTabsShortcut": {
-    "message": "Search tabs shortcut"
-  },
-  "optionsToggleSidebarShortcut": {
-    "message": "Toggle sidebar shortcut"
-  },
   "optionsNotAssigned": {
-    "message": "Not assigned"
+    "message": "Not set"
   },
   "optionsUnavailable": {
     "message": "Unavailable"
-  },
-  "optionsSecurityDescription": {
-    "message": "Reading tab information and changing tabs are separate permissions. Configure each below."
   },
   "searchBookmarkPermission": {
     "message": "Allow bookmark access to include bookmarks in search."
@@ -1381,41 +1299,20 @@
   "searchDuplicateShortcut": {
     "message": "Assign a different shortcut to each toggle."
   },
-  "searchShortcutsSaved": {
-    "message": "Shortcuts saved."
-  },
-  "searchShortcutsDefaults": {
-    "message": "Defaults restored. Save to apply them."
-  },
   "reviewDescription": {
     "message": "Let a connected CLI tool inspect the web tabs in contexts you choose."
-  },
-  "reviewShared": {
-    "message": "Shared with the client"
   },
   "reviewSharedDescription": {
     "message": "Context names, tab titles, sanitized web addresses, and tree relationships."
   },
-  "reviewPrivate": {
-    "message": "Always private"
-  },
   "reviewPrivateDescription": {
     "message": "Page contents, cookies, passwords, and browsing history. Notes need separate permission."
-  },
-  "reviewIncludedSummary": {
-    "message": "Which tabs and addresses are included?"
   },
   "reviewIncludedTabs": {
     "message": "Open web tabs in approved named contexts are included. Saved contexts are included only if you allow reading them. Private windows are always excluded."
   },
   "reviewIncludedAddresses": {
     "message": "Web addresses exclude query strings, fragments, and embedded credentials. Read-only access cannot change tabs, but it can bring an included tab to the front."
-  },
-  "reviewConnect": {
-    "message": "Connect a CLI tool"
-  },
-  "reviewConnectHelp": {
-    "message": "Run this command in a terminal. Then compare the code here before approving."
   },
   "reviewContextScope": {
     "message": "Context scope"
@@ -1427,7 +1324,7 @@
     "message": "Include current and future named contexts. Saved contexts still need the permission below."
   },
   "reviewContextsLegend": {
-    "message": "Contexts this client can read"
+    "message": "Contexts it can read"
   },
   "reviewSavedContexts": {
     "message": "Allow reading saved contexts"
@@ -1458,15 +1355,6 @@
   },
   "reviewRevoke": {
     "message": "Revoke access"
-  },
-  "reviewBadgePairing": {
-    "message": "Pairing requested"
-  },
-  "reviewBadgeConnected": {
-    "message": "Connected"
-  },
-  "reviewBadgeDisconnected": {
-    "message": "Not connected"
   },
   "reviewStatePairing": {
     "message": "A client is requesting access. Compare its code and choose permissions below."
@@ -1503,12 +1391,6 @@
   "reviewCanceled": {
     "message": "Pairing canceled."
   },
-  "actionDescription": {
-    "message": "Control when CLI tools can change tabs, notes, and trees."
-  },
-  "actionSupported": {
-    "message": "Supported actions"
-  },
   "actionCapabilityMove": {
     "message": "Move tabs & branches"
   },
@@ -1521,50 +1403,17 @@
   "actionCapabilityParents": {
     "message": "Change parents"
   },
-  "actionBoundary": {
-    "message": "Actions can change open and saved named contexts. Write access does not grant read-only access, page contents, cookies, or passwords."
-  },
-  "actionApprovalMode": {
-    "message": "Approval mode"
-  },
-  "actionModeDefault": {
-    "message": "Each batch needs your approval by default."
-  },
-  "actionModeAlways": {
-    "message": "Automatic approval is on. Turn it off below to require approval again."
-  },
-  "actionModeTemporary": {
-    "message": "Automatic approval is active for a limited time. You can stop it below."
-  },
-  "actionModeRequired": {
-    "message": "Each batch waits for your approval. Allow repeated changes with either option below."
-  },
-  "actionTemporary": {
-    "message": "Temporary access"
-  },
   "actionTemporaryHeading": {
-    "message": "Allow changes for 5 minutes"
+    "message": "Approve everything for a short while"
   },
   "actionTemporaryDescription": {
-    "message": "Any local client with socket access can perform supported actions in all named contexts."
+    "message": "For tools that ask first. Goes back to asking by itself."
   },
   "actionApproveWindow": {
-    "message": "Approve any actions for 5 minutes"
-  },
-  "actionWindowHelpInitial": {
-    "message": "No pending request is required. Approval ends automatically."
-  },
-  "actionWindowHelpPolicy": {
-    "message": "Uncheck at least one automatic approval above to use a five-minute window."
-  },
-  "actionWindowHelpActive": {
-    "message": "The approval window is active. It ends automatically at the time shown below."
-  },
-  "actionWindowHelpIdle": {
-    "message": "Ends automatically after five minutes. No pending request is required."
+    "message": "Allow for 5 minutes"
   },
   "actionWindowStateAll": {
-    "message": "Automatic approval for all local clients with socket access is enabled until $TIME$.",
+    "message": "Every change is approved until $TIME$.",
     "placeholders": {
       "time": {
         "content": "$1"
@@ -1580,10 +1429,7 @@
     }
   },
   "actionStopWindow": {
-    "message": "Stop automatic approval"
-  },
-  "actionOngoing": {
-    "message": "Ongoing access"
+    "message": "Stop now"
   },
   "actionApproveAllWarning": {
     "message": "Tools can close tabs and overwrite notes without another confirmation. Undo is not guaranteed."
@@ -1606,20 +1452,14 @@
   "actionRiskNoCode": {
     "message": "These permissions cannot execute arbitrary JavaScript or shell commands."
   },
-  "actionRiskLocal": {
-    "message": "Both options allow any local program running as your OS user with socket access. The five-minute option expires automatically; automatic approvals stay on until you uncheck them."
-  },
   "actionRiskRestore": {
     "message": "Restoring approvals stops remaining steps after the current operation finishes. Snapshot checks, execution receipts, and replay protection remain active."
   },
   "actionPending": {
-    "message": "Pending approvals"
-  },
-  "actionPendingLabel": {
-    "message": "Review before execution"
+    "message": "Waiting for your approval"
   },
   "actionPendingDescription": {
-    "message": "Compare each request's code with the client that sent it, and review the exact changes here. Approving runs the batch at once."
+    "message": "Compare each request's code with the tool that sent it, and review the exact changes here. Approving runs the batch at once."
   },
   "actionNonePending": {
     "message": "No actions awaiting approval."
@@ -1632,21 +1472,6 @@
   },
   "actionReject": {
     "message": "Reject request"
-  },
-  "actionViewLog": {
-    "message": "View action event log"
-  },
-  "actionViewLogDescription": {
-    "message": "Approved actions, execution results, and errors appear in this separate log."
-  },
-  "actionBadgeAlways": {
-    "message": "Always allowed"
-  },
-  "actionBadgeTemporary": {
-    "message": "Temporarily allowed"
-  },
-  "actionBadgeRequired": {
-    "message": "Approval required"
   },
   "actionRequestSteps_one": {
     "message": "Request $ID$: $COUNT$ step awaiting approval.",
@@ -2287,29 +2112,11 @@
   "keyEscape": {
     "message": "esc"
   },
-  "optionsChecking": {
-    "message": "Checking"
-  },
   "optionsConnected": {
     "message": "Connected"
   },
-  "optionsNotConnected": {
-    "message": "Not connected"
-  },
   "optionsConnecting": {
     "message": "Connecting…"
-  },
-  "optionsLocalClientsConnected": {
-    "message": "Local clients connected."
-  },
-  "optionsLocalConnection": {
-    "message": "Local connection"
-  },
-  "optionsLocalConnectionDescription": {
-    "message": "Lets the CLI, agents, and Alfred reach Context Tree. Each still needs its own access. Firefox connects automatically on startup."
-  },
-  "optionsReconnectLocalClients": {
-    "message": "Reconnect local clients"
   },
   "paletteActions": {
     "message": "Actions"
@@ -3004,41 +2811,14 @@
       }
     }
   },
-  "clientSaved": {
-    "message": "Access saved."
-  },
   "clientsTitle": {
-    "message": "Clients"
-  },
-  "clientsNav": {
-    "message": "Paired tools and their access"
-  },
-  "clientsDescription": {
-    "message": "Each tool that uses the local connection, such as the context-tree command, its MCP server or Alfred, pairs once with its own code. Choose what it may read, and whether it may propose changes."
+    "message": "What each tool can do"
   },
   "clientsNone": {
-    "message": "No clients are paired. A tool that asks to pair shows up here with its code."
-  },
-  "bridgeDisconnect": {
-    "message": "Disconnect"
-  },
-  "actionApproveTypes": {
-    "message": "Approve these automatically"
-  },
-  "actionApproveTypesDescription": {
-    "message": "Batches made only of the checked kinds run without asking, from any paired client that may propose changes. Stays on after restart until you uncheck them."
-  },
-  "actionBadgeSome": {
-    "message": "Partly automatic"
-  },
-  "actionModeSome": {
-    "message": "Some kinds of changes are approved automatically. Others still need your approval."
+    "message": "No tools are connected yet. One that asks to connect shows up here with its code."
   },
   "actionExpiryNote": {
     "message": "Changes to the selected contexts invalidate approval. Execution may open parked contexts temporarily. Completed steps cannot be rolled back as a batch."
-  },
-  "clientWrite": {
-    "message": "May propose changes to these contexts"
   },
   "clientAllContexts": {
     "message": "All contexts"
@@ -3052,14 +2832,8 @@
   "clientNotes": {
     "message": "notes"
   },
-  "clientProposes": {
-    "message": "proposes changes"
-  },
-  "clientReadsOnly": {
-    "message": "read only"
-  },
   "clientPairingCode": {
-    "message": "Pairing code: $CODE$. Approve only if the client shows the same code.",
+    "message": "Pairing code: $CODE$. Approve only if the tool shows the same code.",
     "placeholders": {
       "code": {
         "content": "$1"
@@ -3081,7 +2855,7 @@
     "message": "It asks to read."
   },
   "clientPaired": {
-    "message": "$NAME$ is paired.",
+    "message": "$NAME$ is connected.",
     "placeholders": {
       "name": {
         "content": "$1"
@@ -3092,21 +2866,18 @@
     "message": "Reject"
   },
   "clientRejected": {
-    "message": "Pairing of $NAME$ rejected.",
+    "message": "Request from $NAME$ rejected.",
     "placeholders": {
       "name": {
         "content": "$1"
       }
     }
   },
-  "clientEdit": {
-    "message": "Edit access"
-  },
   "clientRevoke": {
-    "message": "Revoke"
+    "message": "Remove access"
   },
   "clientRevoked": {
-    "message": "Access for $NAME$ revoked.",
+    "message": "Access for $NAME$ removed.",
     "placeholders": {
       "name": {
         "content": "$1"
@@ -3130,7 +2901,7 @@
     }
   },
   "actionRunsNow": {
-    "message": "Approving runs this now, even if the client has stopped waiting."
+    "message": "Approving runs this now, even if the tool has stopped waiting."
   },
   "actionRan": {
     "message": "Approved and done."
@@ -3147,13 +2918,13 @@
     "message": "Manage local clients"
   },
   "commandLocalClientsDetail": {
-    "message": "Approve or reject pairing requests, change a client's access, or revoke it."
+    "message": "Approve or reject tools that ask to connect, change what each one may do, or remove its access."
   },
   "commandAutoApprove": {
     "message": "Choose automatic approvals"
   },
   "commandAutoApproveDetail": {
-    "message": "Pick which kinds of changes local clients may make without asking."
+    "message": "Approve everything automatically, or choose what each tool may do without asking."
   },
   "commandDisconnectLocalClients": {
     "message": "Disconnect local clients"
@@ -3162,13 +2933,7 @@
     "message": "Stop the local host and stop reconnecting until you connect again."
   },
   "bridgeStateOff": {
-    "message": "Not connected. Firefox does not reconnect until you connect again."
-  },
-  "bridgeStateConnected": {
-    "message": "Connected. Paired clients can reach Context Tree."
-  },
-  "bridgeBadgeNotInstalled": {
-    "message": "Not installed"
+    "message": "Not connected."
   },
   "bridgeStateNotInstalled": {
     "message": "The Context Tree host is not installed, or Firefox cannot find it."
@@ -3178,9 +2943,6 @@
   },
   "bridgeInstallHelp": {
     "message": "Run these commands in a terminal. Firefox connects by itself once the host is installed."
-  },
-  "bridgeBadgeUpdate": {
-    "message": "Update needed"
   },
   "bridgeStateHostOutdated": {
     "message": "The installed host is too old for this version of Context Tree."
@@ -3193,9 +2955,6 @@
   },
   "bridgeStateExtensionOutdated": {
     "message": "The installed host needs a newer Context Tree. Update the extension in the Firefox Add-ons Manager, then connect again."
-  },
-  "bridgeBadgeProblem": {
-    "message": "Problem"
   },
   "bridgeStateAnotherHost": {
     "message": "Another Context Tree host is running, probably for another Firefox profile."
@@ -3223,9 +2982,6 @@
       }
     }
   },
-  "bridgeDisconnected": {
-    "message": "Local clients disconnected."
-  },
   "clientSomeContexts_one": {
     "message": "$COUNT$ context",
     "placeholders": {
@@ -3236,38 +2992,6 @@
   },
   "clientSomeContexts_other": {
     "message": "$COUNT$ contexts",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      }
-    }
-  },
-  "clientsBadgeWaiting_one": {
-    "message": "$COUNT$ waiting",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      }
-    }
-  },
-  "clientsBadgeWaiting_other": {
-    "message": "$COUNT$ waiting",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      }
-    }
-  },
-  "clientsBadgePaired_one": {
-    "message": "$COUNT$ paired",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      }
-    }
-  },
-  "clientsBadgePaired_other": {
-    "message": "$COUNT$ paired",
     "placeholders": {
       "count": {
         "content": "$1"
@@ -3344,7 +3068,7 @@
     "message": "The client changed. Refresh the settings."
   },
   "clientApprove": {
-    "message": "Approve pairing"
+    "message": "Approve"
   },
   "actionApproveRun": {
     "message": "Approve and run now"
@@ -3354,5 +3078,209 @@
   },
   "eventsApprovalPolicy": {
     "message": "Automatic for these kinds of changes"
+  },
+  "optionsHome": {
+    "message": "Home"
+  },
+  "optionsAppearance": {
+    "message": "Appearance"
+  },
+  "optionsShortcuts": {
+    "message": "Shortcuts"
+  },
+  "optionsTools": {
+    "message": "Tools and agents"
+  },
+  "optionsOftenChanged": {
+    "message": "Often changed"
+  },
+  "optionsFind": {
+    "message": "Find a setting"
+  },
+  "optionsNoMatches": {
+    "message": "No settings match. Try a shorter word."
+  },
+  "optionsNeedsAnswer": {
+    "message": "Needs your answer"
+  },
+  "optionsOpensInNewTab": {
+    "message": "Opens in a new tab"
+  },
+  "optionsToolsKeywords": {
+    "message": "connect connection tools computer cli command line terminal agents ai mcp alfred clients paired pairing code access read write notes parked contexts changes approve approval everything automatically ask asking permission security privacy risks five minutes disconnect revoke remove"
+  },
+  "optionsDensityDescription": {
+    "message": "Row height and text size in the sidebar."
+  },
+  "optionsPressKeys": {
+    "message": "Press keys…"
+  },
+  "optionsPressKeysFor": {
+    "message": "$LABEL$: press the new shortcut",
+    "placeholders": {
+      "label": {
+        "content": "$1"
+      }
+    }
+  },
+  "optionsChangeShortcut": {
+    "message": "$LABEL$: $KEYS$. Change shortcut",
+    "placeholders": {
+      "label": {
+        "content": "$1"
+      },
+      "keys": {
+        "content": "$2"
+      }
+    }
+  },
+  "toolsConnect": {
+    "message": "Let tools on this computer use Context Tree"
+  },
+  "toolsConnectDescription": {
+    "message": "The context-tree command, AI agents and Alfred. Each one connects with a code you approve."
+  },
+  "toolsApproveEverything": {
+    "message": "Approve everything automatically"
+  },
+  "toolsApproveEverythingDescription": {
+    "message": "Every connected tool can read and change all your tabs without asking."
+  },
+  "toolsChoose": {
+    "message": "Choose what each tool can do"
+  },
+  "toolsConnectAnother": {
+    "message": "Connect another tool"
+  },
+  "toolsConnectAnotherHelp": {
+    "message": "Run one of these in a terminal, then approve the code that appears here. The first is for the command line and AI agents, which share its access. The second is for Alfred."
+  },
+  "toolsPrivacy": {
+    "message": "What tools can read"
+  },
+  "toolsAsk_one": {
+    "message": "$COUNT$ asks first",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "toolsAsk_other": {
+    "message": "$COUNT$ ask first",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "toolsAuto_one": {
+    "message": "$COUNT$ never asks",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "toolsAuto_other": {
+    "message": "$COUNT$ never ask",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "toolsRead_one": {
+    "message": "$COUNT$ only reads",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "toolsRead_other": {
+    "message": "$COUNT$ only read",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "accessRead": {
+    "message": "Read only"
+  },
+  "accessAsk": {
+    "message": "Ask first"
+  },
+  "accessAuto": {
+    "message": "Don’t ask"
+  },
+  "scopeAllContexts": {
+    "message": "All contexts, now and later"
+  },
+  "scopeParked": {
+    "message": "Parked contexts too"
+  },
+  "scopeNotes": {
+    "message": "Tab notes"
+  },
+  "clientsConnected": {
+    "message": "Connected tools"
+  },
+  "clientWantsAccess": {
+    "message": "“$NAME$” wants to connect",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "clientMay": {
+    "message": "Changes to tabs"
+  },
+  "clientGetsEverything": {
+    "message": "It gets full access, because everything is approved automatically."
+  },
+  "clientAboutCli": {
+    "message": "AI agents on this computer share this access"
+  },
+  "clientAboutAlfred": {
+    "message": "Search tabs and switch contexts"
+  },
+  "clientChangesBy": {
+    "message": "Changes by $NAME$",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "clientSees": {
+    "message": "What it can see"
+  },
+  "clientSkipAsking": {
+    "message": "Skip asking for"
+  },
+  "clientSkips": {
+    "message": "doesn’t ask for: $KINDS$",
+    "placeholders": {
+      "kinds": {
+        "content": "$1"
+      }
+    }
+  },
+  "clientAutoWarning": {
+    "message": "Can close tabs and replace notes on its own. Undo is not guaranteed."
+  },
+  "clientRevokeName": {
+    "message": "Remove access for $NAME$",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "bridgeTryAgain": {
+    "message": "Try again"
   }
 }

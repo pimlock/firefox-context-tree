@@ -60,7 +60,7 @@ async function showApprovalScreen() {
   await createApprovalScreen(url);
 }
 
-// Opens the Write access section of Settings in a popup window, or focuses the one that is open. Only normal
+// Opens the waiting approvals of Settings in a popup window, or focuses the one that is open. Only normal
 // windows can hold a context, so the popup changes no tab tree and no action snapshot.
 function openApprovalScreen() {
   openingApprovalScreen ??= showApprovalScreen().finally(() => {

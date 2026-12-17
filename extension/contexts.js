@@ -725,7 +725,7 @@ function commandEntries() {
       t("commandAutoApprove"),
       t("commandAutoApproveDetail"),
       "gear",
-      () => finish(() => browser.tabs.create({url: browser.runtime.getURL("options.html#action-heading")})),
+      () => finish(() => browser.tabs.create({url: browser.runtime.getURL("options.html#approve-everything")})),
     ],
     [
       "action-event-log",

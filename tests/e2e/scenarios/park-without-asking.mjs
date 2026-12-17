@@ -57,17 +57,16 @@ export default async function parkWithoutAsking(ctx) {
   }
 
   // 1. Settings: asks by default; the checkbox turns it off with the keyboard.
-  const settings = await ctx.openExtensionPage("options.html", {width: 1000, height: 900});
+  const settings = await ctx.openExtensionPage("options.html#tabs", {width: 1000, height: 900});
   await settings.waitForSelector("#ask-before-parking:not([disabled])");
   assert.equal(await settings.$eval("#ask-before-parking", input => input.checked), true, "asks by default");
   assert.equal(
     await ctx.text(settings, "#ask-before-parking-description"),
     await message(settings, "optionsAskBeforeParkingDescription"),
   );
-  await settings.$eval("#tabs-contexts-heading", heading => heading.scrollIntoView({block: "center"}));
   await ctx.shot(settings, "settings-asks");
   await settings.focus("#follow-moved-tabs");
-  log("tab from follow moves", await ctx.tab(settings));
+  log("shift+tab from follow moves", await ctx.tab(settings, {shift: true}));
   assert.match(await ctx.focused(settings), /#ask-before-parking/);
   await settings.keyboard.press("Space");
   await settings.waitForFunction(() => !document.querySelector("#ask-before-parking").checked);

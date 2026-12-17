@@ -1096,10 +1096,10 @@ async function bridgeEnabled() {
 async function scheduleBridgeRetry(state) {
   clearTimeout(bridgeRetry);
   bridgeRetry = undefined;
-  if (BRIDGE_FINAL_STATES.has(state.state) || (await bridgeEnabled()) !== true) {
-    setBridgeState(state);
-    return;
-  }
+  const enabled = await bridgeEnabled();
+  // Firefox looks for the host at startup. Without one, and before anyone asked to connect, the connection is just off.
+  if (enabled === undefined && state.state === "notInstalled") return setBridgeState({state: "off"});
+  if (BRIDGE_FINAL_STATES.has(state.state) || enabled !== true) return setBridgeState(state);
   const seconds = BRIDGE_RETRY_SECONDS[Math.min(bridgeFailures, BRIDGE_RETRY_SECONDS.length - 1)];
   bridgeFailures++;
   setBridgeState({...state, retryAt: Date.now() + seconds * 1000});
@@ -1378,7 +1378,7 @@ browser.runtime.onMessage.addListener((message, sender) => {
     if (message.actionSettings === "revoke-window") requestActionWindowRevocation(message.windowId);
     // Turning automatic approval off stops a running batch before its next operation, even one that has not yet seen
     // the saved setting. Other changes take effect once saved.
-    if (message.actionSettings === "set-policy" && (message.enabled === false || message.operations?.length === 0))
+    if (message.actionSettings === "set-policy" && message.enabled === false)
       requestActionPolicyRevocation(message.policyId);
     return reviewResult(() => actionSettings(message));
   }
@@ -1392,7 +1392,7 @@ browser.runtime.onMessage.addListener((message, sender) => {
     if (sender.id !== browser.runtime.id || sender.url?.split("#")[0] !== browser.runtime.getURL("options.html")) {
       return Promise.resolve(errorReply(contextTreeError("approveInSettings")));
     }
-    return reviewResult(() => apiSettings(message));
+    return changeApiSettings(message, () => reviewResult(() => apiSettings(message)));
   }
   if (message?.bridge === "connect") return enableBridge();
   if (message?.bridge === "disconnect") return disableBridge();
@@ -1401,6 +1401,7 @@ browser.runtime.onMessage.addListener((message, sender) => {
 });
 void serialize(recoverActions)
   .then(() => serialize(recoverApiActions))
+  .then(() => serialize(migrateActionPolicy))
   .then(startBridge)
   .catch(() => {});
 void serialize(loadTabNodes).catch(() => {});

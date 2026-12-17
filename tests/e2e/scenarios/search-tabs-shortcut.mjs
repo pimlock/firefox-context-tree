@@ -4,14 +4,18 @@ export default async function searchTabsShortcut(ctx) {
   const {assert, log} = ctx;
   await ctx.openTab(ctx.pageUrl("Alpha page"));
 
-  const options = await ctx.openExtensionPage("options.html", {width: 900, height: 700});
+  const options = await ctx.openExtensionPage("options.html#shortcuts", {width: 900, height: 700});
   const message = key => options.evaluate(name => browser.i18n.getMessage(name), key);
   const notAssigned = await message("optionsNotAssigned");
+  const mac = await options.evaluate(async () => (await browser.runtime.getPlatformInfo()).os === "mac");
   const row = ".shortcut-settings[data-command=search-tabs]";
   const shown = async expected => {
     await options.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
     await options.waitForFunction(
-      (selector, text) => document.querySelector(`${selector} output`).textContent === text,
+      (selector, text) => {
+        const output = document.querySelector(`${selector} output`);
+        return (output.querySelector(".keys")?.ariaLabel ?? output.textContent) === text;
+      },
       {timeout: 5000},
       row,
       expected,
@@ -43,13 +47,13 @@ export default async function searchTabsShortcut(ctx) {
 
   await ctx.refocus(options);
   await setKey("Alt+Shift+Period");
-  await shown("Alt+Shift+.");
+  await shown(mac ? "Option Shift ." : "Alt Shift .");
   await ctx.shot(options, "settings-assigned");
   assert.equal(await commandKey(), "Alt+Shift+.");
 
   await ctx.refocus(options);
   await assert.rejects(setKey("K"), "Firefox refuses a key without a modifier");
-  await shown("Alt+Shift+.");
+  await shown(mac ? "Option Shift ." : "Alt Shift .");
   await setKey("");
   await shown(notAssigned);
   await setKey("Alt+Shift+K");

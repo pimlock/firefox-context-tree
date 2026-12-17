@@ -6,9 +6,7 @@ let actionExpiry;
 let actionWindowId;
 let actionPolicyId;
 let actionSettingsRevision = 0;
-let canApproveWindow = false;
-const POLICY_TYPES = ["move", "close", "note", "reparent"];
-const policyBoxes = POLICY_TYPES.map(type => document.getElementById(`policy-${type}`));
+const approveEverything = document.getElementById("approve-everything");
 
 async function callActionSettings(action, params = {}) {
   const reply = await browser.runtime.sendMessage({actionSettings: action, ...params});
@@ -59,12 +57,6 @@ function actionStepGroups(record) {
   });
 }
 
-// The operation types approved without asking. A policy saved before types existed covers them all.
-function policyTypes(policy) {
-  if (policy?.enabled !== true) return [];
-  return policy.operations ?? POLICY_TYPES;
-}
-
 async function renderActionSettings() {
   const revision = ++actionSettingsRevision;
   const [record, policy, grant] = await Promise.all([
@@ -73,12 +65,11 @@ async function renderActionSettings() {
     callActionSettings("window-status"),
   ]);
   if (revision !== actionSettingsRevision) return;
-  const automatic = policyTypes(policy);
-  const approvalsDisabled = automatic.length === POLICY_TYPES.length;
+  const approvalsDisabled = policy?.enabled === true;
   actionPolicyId = policy?.id ?? null;
-  policyBoxes.forEach((box, index) => {
-    box.checked = automatic.includes(POLICY_TYPES[index]);
-  });
+  approveEverything.checked = approvalsDisabled;
+  approveEverything.disabled = false;
+  document.getElementById("approve-everything-warning").hidden = !approvalsDisabled;
   const details = document.getElementById("action-details");
   const approve = document.getElementById("action-approve");
   const approveWindow = document.getElementById("action-approve-window");
@@ -86,22 +77,6 @@ async function renderActionSettings() {
   const state = document.getElementById("action-state");
   clearTimeout(actionExpiry);
   const activeWindow = !approvalsDisabled && grant?.expiresAt > Date.now();
-  const badge = document.getElementById("action-badge");
-  badge.textContent = approvalsDisabled
-    ? t("actionBadgeAlways")
-    : activeWindow
-      ? t("actionBadgeTemporary")
-      : automatic.length
-        ? t("actionBadgeSome")
-        : t("actionBadgeRequired");
-  badge.className = `badge ${automatic.length || activeWindow ? "badge-warning" : "badge-neutral"}`;
-  document.getElementById("action-mode").textContent = approvalsDisabled
-    ? t("actionModeAlways")
-    : activeWindow
-      ? t("actionModeTemporary")
-      : automatic.length
-        ? t("actionModeSome")
-        : t("actionModeRequired");
   document.getElementById("action-window").hidden = !activeWindow;
   actionWindowId = activeWindow ? grant.id : undefined;
   if (activeWindow) {
@@ -111,17 +86,12 @@ async function renderActionSettings() {
   }
   details.replaceChildren();
   const pending = !approvalsDisabled && record?.state === "pending" && record.expiresAt > Date.now();
-  canApproveWindow = !approvalsDisabled && !activeWindow;
+  const canApproveWindow = !approvalsDisabled && !activeWindow;
   details.hidden = !pending;
   approve.hidden = true;
-  approveWindow.hidden = false;
-  approveWindow.disabled = actionUpdating || !canApproveWindow;
+  approveWindow.disabled = actionUpdating;
+  document.getElementById("action-window-row").hidden = !canApproveWindow;
   reject.hidden = true;
-  document.getElementById("action-window-help").textContent = approvalsDisabled
-    ? t("actionWindowHelpPolicy")
-    : activeWindow
-      ? t("actionWindowHelpActive")
-      : t("actionWindowHelpIdle");
   actionRequestId = undefined;
   state.className = pending ? "status-panel" : "status-panel idle";
   if (!pending) {
@@ -152,11 +122,14 @@ function refreshActionSettings() {
 }
 
 async function changeActionSettings(action) {
-  if (actionUpdating) return;
+  if (actionUpdating) {
+    if (action === "set-policy") approveEverything.checked = !approveEverything.checked;
+    return;
+  }
   actionUpdating = true;
-  const buttons = ["action-approve", "action-approve-window", "action-reject", "action-window-revoke"]
-    .map(id => document.getElementById(id))
-    .concat(policyBoxes);
+  const buttons = ["action-approve", "action-approve-window", "action-reject", "action-window-revoke"].map(id =>
+    document.getElementById(id),
+  );
   buttons.forEach(button => {
     button.disabled = true;
   });
@@ -165,7 +138,7 @@ async function changeActionSettings(action) {
   try {
     const params =
       action === "set-policy"
-        ? {operations: POLICY_TYPES.filter((_type, index) => policyBoxes[index].checked), policyId: actionPolicyId}
+        ? {enabled: approveEverything.checked, policyId: actionPolicyId}
         : action === "revoke-window"
           ? {windowId: actionWindowId}
           : action === "approve-window"
@@ -178,7 +151,7 @@ async function changeActionSettings(action) {
       "approve-window": () => t("actionWindowEnabled"),
       "revoke-window": () => t("actionWindowStopped"),
       reject: () => t("actionRejected"),
-      "set-policy": () => (policyBoxes.some(box => box.checked) ? t("actionPolicyEnabled") : t("actionPolicyDisabled")),
+      "set-policy": () => (approveEverything.checked ? t("actionPolicyEnabled") : t("actionPolicyDisabled")),
     };
     status.textContent = messages[action]();
   } catch (error) {
@@ -187,8 +160,11 @@ async function changeActionSettings(action) {
   } finally {
     actionUpdating = false;
     buttons.forEach(button => {
-      button.disabled = button === document.getElementById("action-approve-window") && !canApproveWindow;
+      button.disabled = false;
     });
+    // Starting or stopping the five minutes swaps one button for the other.
+    const next = {"approve-window": "action-window-revoke", "revoke-window": "action-approve-window"}[action];
+    if (next) document.getElementById(next).focus();
   }
 }
 
@@ -196,9 +172,9 @@ document.getElementById("action-approve").onclick = () => changeActionSettings("
 document.getElementById("action-approve-window").onclick = () => changeActionSettings("approve-window");
 document.getElementById("action-window-revoke").onclick = () => changeActionSettings("revoke-window");
 document.getElementById("action-reject").onclick = () => changeActionSettings("reject");
-for (const box of policyBoxes) box.onchange = () => changeActionSettings("set-policy");
+approveEverything.onchange = () => changeActionSettings("set-policy");
 browser.storage.onChanged.addListener(changes => {
-  if ((changes["actionAccess.v1"] || changes["actionWindow.v1"] || changes["actionPolicy.v1"]) && !actionUpdating) {
+  if ((changes["actionAccess.v1"] || changes["actionWindow.v1"] || changes["actionPolicy.v2"]) && !actionUpdating) {
     document.getElementById("action-status").textContent = "";
     refreshActionSettings();
   }

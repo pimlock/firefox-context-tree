@@ -393,7 +393,8 @@ async function changedContexts(record) {
     if (!current) {
       changed.push({id: expected.id, name: expected.name});
     } else if (
-      JSON.stringify(touchedTabs(current.tabs, expected.ids, expected.all)) !== JSON.stringify(expected.tabs)
+      // Chrome's storage gives stored objects back with their keys sorted, so the order is not compared.
+      apiCanonical(touchedTabs(current.tabs, expected.ids, expected.all)) !== apiCanonical(expected.tabs)
     ) {
       changed.push({id: expected.id, name: expected.name, revision: await contextRevision(current.tabs)});
     }

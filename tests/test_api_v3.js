@@ -10,8 +10,9 @@ const {connectHost, schemaErrors} = require("./helpers/native");
 
 const ALL = {allContexts: true, contextIds: [], notes: true, parked: true, write: true};
 
-async function harness({contexts, live = ["reviews"]} = {}) {
+async function harness({contexts, live = ["reviews"], sortsStoredKeys = false} = {}) {
   const firefox = createFirefox({
+    sortsStoredKeys,
     live,
     contexts: contexts ?? {
       reviews: {
@@ -399,6 +400,17 @@ test("a request whose client gave up before it started, such as after the host t
     [...h.firefox.windows.values()].some(win => win.contextId === "trip"),
     false,
   );
+});
+
+test("an unchanged batch runs when storage gives objects back with sorted keys, as Chrome's does", async () => {
+  const h = await harness({sortsStoredKeys: true});
+  const client = await h.paired("Agent");
+  const submitted = await client.call("action.submit", {
+    operations: [{type: "close", context: "reviews", tabIds: ["t3"]}],
+    idempotencyKey: key(1),
+  });
+  const ran = await h.settings("approve-action", {actionId: submitted.result.actionId});
+  assert.equal(ran.state, "succeeded", JSON.stringify(ran));
 });
 
 test("the snapshot covers only the tabs a batch touches, and a stale batch ends with the contexts that changed", async () => {

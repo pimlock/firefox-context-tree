@@ -14,6 +14,17 @@ const {fakeI18n, loadI18n} = require("./i18n");
 const EXTENSION = join(__dirname, "..", "..", "extension");
 const clone = value => (value === undefined ? undefined : structuredClone(value));
 
+// Chrome's storage gives objects back with their keys in alphabetical order; Firefox keeps the order they were set in.
+function sortedKeys(value) {
+  if (Array.isArray(value)) return value.map(sortedKeys);
+  if (!value || typeof value !== "object") return value;
+  return Object.fromEntries(
+    Object.keys(value)
+      .sort()
+      .map(key => [key, sortedKeys(value[key])]),
+  );
+}
+
 function source(file) {
   return readFileSync(join(EXTENSION, file), "utf8");
 }
@@ -98,6 +109,7 @@ function createFirefox({
   clock = createClock(),
   restoreTabsLazily = true,
   reopenedPagesLoad = false,
+  sortsStoredKeys = false,
 } = {}) {
   const storage = {"contexts.v1": contexts, ...seed};
   const windows = new Map();
@@ -178,7 +190,7 @@ function createFirefox({
         },
         set: async values => {
           failIf("storageSet", values);
-          Object.assign(storage, clone(values));
+          Object.assign(storage, sortsStoredKeys ? sortedKeys(clone(values)) : clone(values));
         },
         remove: async key => {
           for (const name of Array.isArray(key) ? key : [key]) delete storage[name];

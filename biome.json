@@ -11,6 +11,8 @@
       "scripts/**/*.mjs",
       "tests/**/*.js",
       "tests/**/*.mjs",
+      "chrome/**/*.js",
+      "chrome/**/*.mjs",
       "!tests/desktop/image/user.js"
     ]
   },
@@ -226,9 +228,15 @@
       }
     },
     {
-      "includes": ["tests/e2e/**", "tests/perf/**"],
+      "includes": ["tests/e2e/**", "tests/perf/**", "tests/chrome/**"],
       "javascript": {
         "globals": ["browser"]
+      }
+    },
+    {
+      "includes": ["chrome/compat.js"],
+      "javascript": {
+        "globals": ["chrome"]
       }
     },
     {

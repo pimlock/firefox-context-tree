@@ -17,7 +17,7 @@ use std::process::ExitCode;
 use serde_json::json;
 
 use cli::Args;
-use protocol::{EXIT_USAGE, EXTENSION_ID, Error, Result};
+use protocol::{CHROME_EXTENSION_ORIGIN, EXIT_USAGE, EXTENSION_ID, Error, Result};
 
 pub const VERSION: &str = match option_env!("CONTEXT_TREE_VERSION") {
     Some(version) => version,
@@ -34,8 +34,13 @@ fn is_firefox_launch(args: &[String]) -> bool {
     args.first().is_some_and(|first| first.ends_with(".json")) && args.get(1).is_none_or(|id| id == EXTENSION_ID)
 }
 
+/// Chrome starts a native host with the calling extension's origin (and, on Windows, a parent window handle).
+fn is_chrome_launch(args: &[String]) -> bool {
+    args.first().is_some_and(|origin| origin == CHROME_EXTENSION_ORIGIN)
+}
+
 fn run(raw: &[String]) -> i32 {
-    if is_firefox_launch(raw) || raw.first().map(String::as_str) == Some("host") {
+    if is_firefox_launch(raw) || is_chrome_launch(raw) || raw.first().map(String::as_str) == Some("host") {
         return report(host::serve(), false);
     }
     // The Alfred workflow passes its query through unchanged, so alfred parses its own arguments.
@@ -139,5 +144,16 @@ mod tests {
         ])));
         assert!(!is_firefox_launch(&args(&["contexts"])));
         assert!(!is_firefox_launch(&[]));
+    }
+
+    #[test]
+    fn chrome_launch_arguments_select_host_mode() {
+        assert!(is_chrome_launch(&args(&[CHROME_EXTENSION_ORIGIN])));
+        assert!(is_chrome_launch(&args(&[CHROME_EXTENSION_ORIGIN, "--parent-window=0"])));
+        assert!(!is_chrome_launch(&args(&[
+            "chrome-extension://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/"
+        ])));
+        assert!(!is_chrome_launch(&args(&["contexts"])));
+        assert!(!is_chrome_launch(&[]));
     }
 }

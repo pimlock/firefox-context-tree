@@ -131,15 +131,21 @@ async function changeClients(action, params, message, status = clientStatus) {
   }
 }
 
+// Saving waits for a running batch. Show a paired client's new access now, so that the next change starts from it.
+function showAccess(clientId, {scopes, autoApprove}) {
+  const client = pairedClients.get(clientId);
+  if (!client) return;
+  pairedClients.set(clientId, {...client, scopes, autoApprove});
+  clientUpdates++;
+  showPairedClients();
+}
+
 // Saves a change to a paired client's access. It starts from the changes made before it, saved or not.
 function updateClient(clientId, change) {
   const client = pairedClients.get(clientId);
   if (!client) return;
   const {autoApprove, ...scopes} = change({...client.scopes, autoApprove: client.autoApprove ?? []});
-  pairedClients.set(clientId, {...client, scopes, autoApprove});
-  clientUpdates++;
-  // Saving waits for a running batch. Show the choice now, so that the next one starts from it.
-  showPairedClients();
+  showAccess(clientId, {scopes, autoApprove});
   return changeClients("update-client", {clientId, scopes, autoApprove}, "");
 }
 
@@ -210,9 +216,11 @@ function pairingCard(client, contexts, current, approvesEverything) {
   );
   const actions = clientElement("div", undefined, "actions");
   actions.append(
-    clientButton(t("clientApprove"), "primary", () =>
-      changeClients("approve-pairing", {clientId: client.id, ...access()}, t("clientPaired", client.name)),
-    ),
+    clientButton(t("clientApprove"), "primary", () => {
+      const approved = access();
+      showAccess(client.replaces, approved);
+      return changeClients("approve-pairing", {clientId: client.id, ...approved}, t("clientPaired", client.name));
+    }),
     clientButton(t("clientReject"), "", () =>
       changeClients("reject-pairing", {clientId: client.id}, t("clientRejected", client.name)),
     ),

@@ -299,6 +299,47 @@ test("a change is sent at once while a batch approved here still runs", async ()
   await approving;
 });
 
+test("a change made while a new pairing is being saved starts from the access just approved", async () => {
+  const scopes = {allContexts: true, contextIds: [], notes: true, parked: false, write: false};
+  const state = {
+    clients: [
+      {id: "c1", name: "Agent", state: "paired", code: "x", scopes, autoApprove: []},
+      {id: "c2", name: "Agent", state: "pending", code: "y", write: true, replaces: "c1", expiresAt: 1e15},
+    ],
+    actions: [],
+    contexts: [],
+  };
+  const {browser, updates} = settingsBrowser(state);
+  const {sendMessage} = browser.runtime;
+  let release;
+  const blocked = new Promise(resolve => {
+    release = resolve;
+  });
+  browser.runtime.sendMessage = async message => {
+    if (message.apiSettings !== "status") await blocked;
+    return sendMessage(message);
+  };
+  const {get} = page(["action-settings.js", "client-settings.js"], browser);
+  await settle();
+  const [request] = get("client-pairings").children;
+  checkbox(request, "Tab notes").checked = false;
+  const approving = button(request, "Approve").onclick();
+  const card = () => get("client-list").children[0];
+  assert.equal(checkbox(card(), "Tab notes").checked, false);
+  const parked = checkbox(card(), "Parked contexts too");
+  parked.checked = true;
+  const changing = parked.onchange();
+  release();
+  await Promise.all([approving, changing]);
+  assert.deepEqual(updates()[0].scopes, {
+    allContexts: true,
+    contextIds: [],
+    notes: false,
+    parked: true,
+    write: true,
+  });
+});
+
 test("while everything is approved, tools show no access choices, and a new one is approved without any", async () => {
   const scopes = {allContexts: false, contextIds: ["a"], notes: false, parked: false, write: false};
   const state = {

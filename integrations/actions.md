@@ -2,15 +2,15 @@
 
 > Propose exact batches of tab moves, closures, note edits, or reparenting, and approve them in Firefox.
 
-A paired client can propose an exact batch of tab operations. Firefox shows you the batch, with every tab it touches, and runs it when you approve. You can also let some kinds of changes run without asking.
+A paired client can propose an exact batch of tab operations. Firefox shows you the batch, with every tab it touches, and runs it when you approve. You can also let a tool make changes without asking.
 
-A client may propose changes only if you ticked **May propose changes to these contexts** when you [paired it](https://pimlock.github.io/firefox-context-tree/integrations/cli-and-read-only.md#pair-a-client). Pair with `--write` to ask for it:
+A client may propose changes only if it is set to **Ask first** or **Don’t ask**, which you choose when you [pair it](https://pimlock.github.io/firefox-context-tree/integrations/cli-and-read-only.md#pair-a-client) and can change later. Pair with `--write` to ask for it:
 
 ```sh
 context-tree pair --write
 ```
 
-A client can change only the contexts it may read. Changing a parked context needs **Allow reading saved contexts**, and setting a note needs **Allow reading tab notes**.
+A client can change only the contexts it may read. Changing a parked context needs **Parked contexts too**, and setting a note needs **Tab notes**.
 
 ## Propose and approve a batch
 
@@ -34,11 +34,11 @@ Write a JSON array of operations. For example, to move every tab and branch from
    The reason (at most 200 characters) is shown on the approval card. The file can also be an object, `{"operations": [...], "reason": "..."}`, and `-` reads it from standard input.
 2. If the batch needs your approval, the command prints a verification code and the action ID, and exits with code `4`:
    ```text
-   Not applied yet. Approve code 4f2a-91c0 in Firefox. Run “Approve action” in the Context Tree command palette, or open Context Tree Settings → Write access. Action 4f2a91c0….
+   Not applied yet. Approve code 4f2a-91c0 in Firefox. Run “Approve action” in the Context Tree command palette, or open Context Tree Settings → Tools and agents. Action 4f2a91c0….
    Then run: context-tree wait 4f2a91c0…
    ```
-3. In Firefox, run **Approve action** from the command palette. It opens **Write access** in its own window, so it does not change the tabs in the request. You can also open **Context Tree Settings → Security → Write access**.
-4. Under **Pending approvals**, find the card from your client. Compare the code, read the reason, and check each operation and its exact tab list.
+3. In Firefox, run **Approve action** from the command palette. It opens the approval screen in its own window, so it does not change the tabs in the request. Waiting batches also show at the top of Context Tree Settings, on **Home** and **Tools and agents**.
+4. Under **Waiting for your approval**, find the card from your client. Compare the code, read the reason, and check each operation and its exact tab list.
 5. Click **Approve and run now**. Firefox runs the batch at once, even if the client has stopped waiting. **Reject request** discards it.
 6. Get the result:
    ```sh
@@ -80,7 +80,7 @@ Each object in the JSON array needs a `type`:
 
 ## One batch per client
 
-Each client has at most one pending or running batch. Submitting another returns a `conflict` error until the first one is approved, rejected, cancelled or expired. **Pending approvals** lists one card per client, so batches from several tools queue side by side. AI agents and your terminal share the `cli` client, so they take turns: one pending batch between them.
+Each client has at most one pending or running batch. Submitting another returns a `conflict` error until the first one is approved, rejected, cancelled or expired. **Waiting for your approval** lists one card per client, so batches from several tools queue side by side. AI agents and your terminal share the `cli` client, so they take turns: one pending batch between them.
 
 `apply` sends each batch with a random idempotency key. If the call is retried with the same key, Firefox returns the existing batch instead of creating a second one.
 
@@ -94,25 +94,37 @@ Each client has at most one pending or running batch. Submitting another returns
 
 ## Automatic approvals
 
-**Context Tree Settings → Security → Write access** has two ways to skip the approval card. They apply to every paired client that may propose changes.
+**Context Tree Settings → Tools and agents** has three ways to skip the approval card.
 
 ### Five-minute approval window
 
-Click **Approve any actions for 5 minutes**. For five minutes, every batch from those clients is approved and runs inside the `apply` call. The deadline never extends. Click **Stop automatic approval** to end it early.
+Click **Allow for 5 minutes**. For five minutes, every batch from tools that may propose changes is approved and runs inside the `apply` call. The deadline never extends. Click **Stop now** to end it early.
 
-### Approve some kinds automatically
+### Per tool
 
-Under **Approve these automatically**, tick the kinds of changes that may run without asking: **Move tabs & branches**, **Close tabs**, **Edit notes**, **Change parents**. A batch made only of ticked kinds runs at once; any other batch still waits for you. The choice stays on after a restart until you untick it. Run **Choose automatic approvals** from the command palette to get there.
+Each connected tool has one of three levels:
+
+| Level | What the tool can do |
+| --- | --- |
+| **Read only** | Reads the contexts you chose and changes nothing |
+| **Ask first** | Proposes changes, and each batch waits for you |
+| **Don’t ask** | Makes any change in the contexts you chose without asking |
+
+A tool on **Ask first** can still skip the question for some kinds of changes. Open its details and tick them under **Skip asking for**: **Move tabs & branches**, **Close tabs**, **Edit notes**, **Change parents**. A batch made only of ticked kinds runs at once; any other batch still waits for you. Run **Choose automatic approvals** from the command palette to get there.
+
+### Approve everything automatically
+
+Turn on **Approve everything automatically** to let every paired client read all your contexts, including parked ones and notes, and change them without asking. A new client still needs its pairing code approved. Turning it off brings back the access and level each tool had.
 
 > **Caution**
 >
 > While automatic approval is on, a paired client can move or close tabs, replace notes, or reparent trees without asking. Closures can lose unsaved work, removing parked tabs may have no restore path, and nothing is rolled back.
 
-Automatic approval does not let a client read more than you allowed, and it never gives access to page contents, cookies, passwords, or JavaScript or shell execution. Only Firefox Settings can turn it on. Turning it off stops a running batch after its current operation.
+Except for **Approve everything automatically**, automatic approval does not let a client read more than you allowed. It never gives access to page contents, cookies, passwords, or JavaScript or shell execution. Only Context Tree's Settings can turn it on. Taking away access or automatic approval stops a running batch after its current operation.
 
 `context-tree status` shows the current approval mode.
 
 ## Event log and analytics
 
-- **Action event log** (from the command palette or **Security → Write access**) lists approved batches newest first, with the client's name, operation summaries, times, approval method, completed steps and errors.
+- **Action event log** (from the command palette or the menu in Settings) lists approved batches newest first, with the client's name, operation summaries, times, approval method, completed steps and errors.
 - **Action analytics** (from Settings, the command palette or the event log) shows daily counts and most-used actions over the last 7 or 30 days, stored in your Firefox profile.

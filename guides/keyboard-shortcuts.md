@@ -4,7 +4,7 @@
 
 ## Global shortcuts
 
-View or customize these under **Settings → General → Edit in Firefox**.
+View or customize these under **Settings → Shortcuts → Edit in Firefox**.
 
 | Action | macOS | Windows / Linux |
 | --- | --- | --- |

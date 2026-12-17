@@ -22,7 +22,7 @@ The agent never touches Firefox directly. It runs the `context-tree` command, an
    brew install pimlock/tap/context-tree
    context-tree setup --write
    ```
-   In **Context Tree Settings → Security → Clients**, compare the code, choose which contexts may be read, and click **Approve pairing**.
+   In **Context Tree Settings → Tools and agents**, compare the code, choose which contexts may be read, and click **Approve**.
 2. Ask your agent to use `context-tree`. It finds the rest itself: `context-tree --help` points it to `context-tree agents`, which prints the full guide, including how to propose changes and when to ask you to approve them.
 
    To have your agents know about Context Tree in every project without asking, install the guide as a skill:
@@ -56,7 +56,7 @@ The server gives the agent these tools:
 | `focus_tab` | Switches Firefox to a tab, opening a parked context first |
 | `open_context` | Brings a context's window to the front, opening it if parked |
 
-`apply_changes` either runs the batch at once, when you approve that kind of change automatically, or returns a verification code. The agent then asks you to approve the code in Firefox and calls `wait_for_action`. Approval happens only in Firefox, never in chat.
+`apply_changes` either runs the batch at once, when the command line may make that kind of change without asking, or returns a verification code. The agent then asks you to approve the code in Firefox and calls `wait_for_action`. Approval happens only in Firefox, never in chat.
 
 ## Things to ask
 
@@ -69,7 +69,7 @@ These all map to the [supported operations](https://pimlock.github.io/firefox-co
 
 For the first one, the agent reads your tabs, checks each PR (for example with `gh pr view`), and proposes a single `close` batch. You run **Approve action** from the command palette, compare the code, look over the list, and click **Approve and run now**.
 
-The agent sees only open contexts unless you ticked **Allow reading saved contexts**. Reading a saved context, or closing some of its tabs, leaves it parked. To change what agents and your terminal may do later, use **Edit access** on **Command line** in **Context Tree Settings → Security → Clients**.
+The agent sees only open contexts unless you ticked **Parked contexts too**. Reading a saved context, or closing some of its tabs, leaves it parked. To change what agents and your terminal may do later, use **Command line** in **Context Tree Settings → Tools and agents**. It has one of three levels: **Read only**, **Ask first** or **Don’t ask**.
 
 > **Note**
 >
@@ -82,6 +82,6 @@ The agent sees only open contexts unless you ticked **Allow reading saved contex
 - **Writing is exact.** A batch lists specific tab IDs. Firefox records those tabs when the batch is proposed and checks them again before it runs. If one changed, the batch stops and the agent has to propose a fresh one.
 - **Every batch runs once.** A retried request returns the same batch instead of running it twice, and each client has at most one pending batch.
 - **Everything is logged.** The **Action event log** in the command palette shows what ran, which client proposed it, and how it was approved. Agents and your terminal appear as **Command line**.
-- **You can cut it off.** **Revoke** on **Command line** in **Security → Clients** stops agents and your terminal at once, including a batch that is running: it stops before its next operation. Pair again with `context-tree pair`.
+- **You can cut it off.** **Remove access** on **Command line** in **Settings → Tools and agents** stops agents and your terminal at once, including a batch that is running: it stops before its next operation. Pair again with `context-tree pair`.
 
-Doing a big cleanup? You can [approve everything for 5 minutes](https://pimlock.github.io/firefox-context-tree/integrations/actions.md#five-minute-approval-window), or [approve some kinds of changes automatically](https://pimlock.github.io/firefox-context-tree/integrations/actions.md#approve-some-kinds-automatically), instead of approving each batch.
+Doing a big cleanup? You can [approve everything for 5 minutes](https://pimlock.github.io/firefox-context-tree/integrations/actions.md#five-minute-approval-window), or [let the command line change tabs without asking](https://pimlock.github.io/firefox-context-tree/integrations/actions.md#per-tool), instead of approving each batch.

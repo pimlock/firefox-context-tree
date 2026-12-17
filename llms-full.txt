@@ -84,7 +84,7 @@ The add-on ID is `context-tree@pimlock.github.io`, and its storage belongs to yo
 
 > **Tip**
 >
-> To customize shortcuts, open **Settings → General** and click **Edit in Firefox**.
+> To customize shortcuts, open **Settings → Shortcuts** and click **Edit in Firefox**.
 
 ## What a saved window contains
 
@@ -150,7 +150,7 @@ Tabs also carry **notes**, **pins**, **names** (shown instead of the page title)
 The optional `context-tree` command lets programs on your Mac or Linux machine, such as a terminal, Alfred or an AI agent, talk to Context Tree. Each pairing is a **client**: your terminal and AI agents share one, and Alfred has its own.
 
 - **Read access** shows the open tabs of the contexts you choose for that client, and their saved tabs and notes if you allow it.
-- **Approved actions** let a client propose an exact batch of moves, closes, notes or reparents. Nothing changes until you approve the batch in Firefox, or you let that kind of change run automatically.
+- **Approved actions** let a client propose an exact batch of moves, closes, notes or reparents. Nothing changes until you approve the batch in Firefox, or you let that client make changes without asking.
 
 [Working with AI agents](https://pimlock.github.io/firefox-context-tree/integrations/agents.md) explains how they fit together.
 
@@ -165,7 +165,7 @@ The top of the sidebar shows the current window's context name:
 - **Name or rename**: Click the pencil icon, double-click the name, or run **Name this window** / **Rename this context** from the command palette. Press **Enter** to save (leaving the window open) or **Esc** to cancel.
 - **New context**: Run **New context** from the command palette and type a name to open a new window saved under that name.
 - **Park context**: Parking saves the context's tabs and closes its window. Click the box icon beside the name, or run **Park context** from the command palette, and confirm. In an unnamed window, both ask for a name first. Reopen the context anytime from the **Contexts** panel.
-  - To park without the question, turn off **Settings → General → Tabs & contexts → Ask before parking a context**, or run **Don't ask before parking** in the command palette (**Ask before parking** turns it back on). Pages that warn before closing, such as an editor with unsaved changes, still ask. Unsaved text in pages that don't warn before closing is lost without this reminder.
+  - To park without the question, turn off **Settings → Tabs and contexts → Ask before parking a context**, or run **Don't ask before parking** in the command palette (**Ask before parking** turns it back on). Pages that warn before closing, such as an editor with unsaved changes, still ask. Unsaved text in pages that don't warn before closing is lost without this reminder.
   - If a page asks whether to leave, the command palette closes so you can see the question. Parking waits a few seconds for your answer; if the window is still open then, its tabs are already saved, and the window's sidebar says so, as does the palette the next time you open it there. After **Park & switch**, the window that stayed open comes back to the front. Choosing **Leave page**, even later, closes the window and parks the context. Choosing **Stay on page** keeps the window and the context open.
 
 Firefox doesn't let extensions open some pages, such as `about:` pages (for example Settings or Add-ons) and `file://` files. Context Tree still saves these tabs. When the context reopens, each one appears in its place in the tree as a placeholder page that shows the original title and URL. Click **Copy URL** on the page (or use **Copy URL** from the tab's menu or the command palette), then paste it into the address bar.
@@ -187,7 +187,7 @@ Run **Undo close branch** from the command palette to restore the latest branch 
 - Click a tab, then **Shift+click** another to select both and every visible tab between them. **Shift+click** again to adjust the range. Outside selection mode, **Shift+click** starts a range from the active tab.
 - Right-click any row (or selection) to move the tab or branch to another named context.
 
-By default, Context Tree moves tabs in the background. To follow moved tabs, enable **Settings → General → Tabs & contexts → Switch to the destination after moving tabs** (focusing the active tab if it moved, or the first selected tab otherwise).
+By default, Context Tree moves tabs in the background. To follow moved tabs, enable **Settings → Tabs and contexts → Switch to the destination after moving tabs** (focusing the active tab if it moved, or the first selected tab otherwise).
 
 ## Tab menu
 
@@ -210,12 +210,12 @@ Right-click a tab, or focus it and press **Shift+F10**, to open its menu. The or
 
 - **Names**: Right-click a tab and choose **Rename tab…**, or run **Rename tab…** in the command palette, to show your own name instead of the page title, for example a short name for a pinned tab. The name stays when the page changes its title or navigates. Hover over the row to see the page title, and search the sidebar or the palette by either one. To show the page title again, click **Use page title** in the dialog, or save an empty name. Names stay with tabs when moved, duplicated, or parked and reopened.
 
-- **Notes**: Right-click a tab and choose **Add note** or **Edit note**, or run **Add note…** or **Edit note…** in the command palette. Click a tab's note icon to toggle showing the note inside its row, under the title. To show every note without clicking, turn on **Settings → General → Sidebar → Always show notes**, or run **Show all notes** in the command palette; the note icons and the menu's **Show note** / **Hide note** are then gone. **Hide all notes** turns it off again and hides every note. Save an empty note to clear it. Notes stay with tabs when moved or when a context is parked and reopened.
-- **Age**: The sidebar and the command palette show a tab's age when Context Tree recorded its opening. Hover over the row for the exact date and time, and for when you last viewed the tab. Moving, unloading, parking, and reopening a saved context preserve both times. Older tabs without a recorded opening time have no age badge. To hide the badges, turn off **Settings → General → Sidebar → Show tab ages**, or run **Hide tab ages** in the command palette; hovering a row still shows when the tab was opened.
+- **Notes**: Right-click a tab and choose **Add note** or **Edit note**, or run **Add note…** or **Edit note…** in the command palette. Click a tab's note icon to toggle showing the note inside its row, under the title. To show every note without clicking, turn on **Settings → Appearance → Always show notes**, or run **Show all notes** in the command palette; the note icons and the menu's **Show note** / **Hide note** are then gone. **Hide all notes** turns it off again and hides every note. Save an empty note to clear it. Notes stay with tabs when moved or when a context is parked and reopened.
+- **Age**: The sidebar and the command palette show a tab's age when Context Tree recorded its opening. Hover over the row for the exact date and time, and for when you last viewed the tab. Moving, unloading, parking, and reopening a saved context preserve both times. Older tabs without a recorded opening time have no age badge. To hide the badges, turn off **Settings → Appearance → Show tab ages**, or run **Hide tab ages** in the command palette; hovering a row still shows when the tab was opened.
 
 ## Appearance
 
-Under **Settings → General → Sidebar**, choose how dense the tab tree is and whether rows have dividers. Open sidebars change right away.
+Under **Settings → Appearance**, choose how dense the tab tree is and whether rows have dividers. Open sidebars change right away.
 
 - **Show lines between tabs**: Draws a thin line above each tab in the tree. Off by default.
 - **Density**: **Compact** has shorter rows and smaller text, so more tabs fit; **Comfortable** has taller rows and larger text. **Default** is the standard size.
@@ -228,13 +228,13 @@ The command palette searches contexts, tabs, and commands in one place.
 
 - Open **Contexts**: **Command+Shift+.** on macOS (**Ctrl+Shift+.** elsewhere)
 - Open **Command palette**: **Control+Shift+P** on macOS (**Ctrl+Shift+,** elsewhere), or click the palette icon beside the sidebar search field (opens on **All**)
-- **Search tabs**: opens the palette on **Tabs**. It has no key until you set one under **Settings → General → Edit in Firefox**
+- **Search tabs**: opens the palette on **Tabs**. It has no key until you set one under **Settings → Shortcuts → Edit in Firefox**
 
 To show or hide the Context Tree sidebar in the current window, run **Toggle sidebar**. You can also [give it a key](https://pimlock.github.io/firefox-context-tree/guides/keyboard-shortcuts.md#global-shortcuts). To show or hide the tab age badges in the sidebar and the palette, run **Hide tab ages** or **Show tab ages**. To show every tab note in the sidebar, or go back to showing them one by one, run **Show all notes** or **Hide all notes**.
 
 > **Tip**
 >
-> To use a different key, open **Settings → General → Edit in Firefox**.
+> To use a different key, open **Settings → Shortcuts → Edit in Firefox**.
 
 ## Modes and prefixes
 
@@ -278,7 +278,7 @@ Use the toggles at the bottom of the palette (in **All** and **Tabs**) to includ
 | **Parked contexts** | **Ctrl+Shift+1** | Searches tabs inside parked contexts; selecting one reopens its context and focuses the tab. |
 | **Recently closed tabs** | **Ctrl+Shift+2** | Searches up to 50 recently closed Firefox tabs; selecting one restores the tab and its navigation history. |
 
-Toggle shortcuts use the **Control** key on macOS as well. Change or clear them under **Settings → General → Search → Toggle shortcuts**.
+Toggle shortcuts use the **Control** key on macOS as well. Change or clear them in **Settings → Search**: click a shortcut, then press the new keys, or Backspace to clear it.
 
 # Import from Sidebery
 
@@ -338,7 +338,7 @@ The agent never touches Firefox directly. It runs the `context-tree` command, an
    brew install pimlock/tap/context-tree
    context-tree setup --write
    ```
-   In **Context Tree Settings → Security → Clients**, compare the code, choose which contexts may be read, and click **Approve pairing**.
+   In **Context Tree Settings → Tools and agents**, compare the code, choose which contexts may be read, and click **Approve**.
 2. Ask your agent to use `context-tree`. It finds the rest itself: `context-tree --help` points it to `context-tree agents`, which prints the full guide, including how to propose changes and when to ask you to approve them.
 
    To have your agents know about Context Tree in every project without asking, install the guide as a skill:
@@ -372,7 +372,7 @@ The server gives the agent these tools:
 | `focus_tab` | Switches Firefox to a tab, opening a parked context first |
 | `open_context` | Brings a context's window to the front, opening it if parked |
 
-`apply_changes` either runs the batch at once, when you approve that kind of change automatically, or returns a verification code. The agent then asks you to approve the code in Firefox and calls `wait_for_action`. Approval happens only in Firefox, never in chat.
+`apply_changes` either runs the batch at once, when the command line may make that kind of change without asking, or returns a verification code. The agent then asks you to approve the code in Firefox and calls `wait_for_action`. Approval happens only in Firefox, never in chat.
 
 ## Things to ask
 
@@ -385,7 +385,7 @@ These all map to the [supported operations](https://pimlock.github.io/firefox-co
 
 For the first one, the agent reads your tabs, checks each PR (for example with `gh pr view`), and proposes a single `close` batch. You run **Approve action** from the command palette, compare the code, look over the list, and click **Approve and run now**.
 
-The agent sees only open contexts unless you ticked **Allow reading saved contexts**. Reading a saved context, or closing some of its tabs, leaves it parked. To change what agents and your terminal may do later, use **Edit access** on **Command line** in **Context Tree Settings → Security → Clients**.
+The agent sees only open contexts unless you ticked **Parked contexts too**. Reading a saved context, or closing some of its tabs, leaves it parked. To change what agents and your terminal may do later, use **Command line** in **Context Tree Settings → Tools and agents**. It has one of three levels: **Read only**, **Ask first** or **Don’t ask**.
 
 > **Note**
 >
@@ -398,9 +398,9 @@ The agent sees only open contexts unless you ticked **Allow reading saved contex
 - **Writing is exact.** A batch lists specific tab IDs. Firefox records those tabs when the batch is proposed and checks them again before it runs. If one changed, the batch stops and the agent has to propose a fresh one.
 - **Every batch runs once.** A retried request returns the same batch instead of running it twice, and each client has at most one pending batch.
 - **Everything is logged.** The **Action event log** in the command palette shows what ran, which client proposed it, and how it was approved. Agents and your terminal appear as **Command line**.
-- **You can cut it off.** **Revoke** on **Command line** in **Security → Clients** stops agents and your terminal at once, including a batch that is running: it stops before its next operation. Pair again with `context-tree pair`.
+- **You can cut it off.** **Remove access** on **Command line** in **Settings → Tools and agents** stops agents and your terminal at once, including a batch that is running: it stops before its next operation. Pair again with `context-tree pair`.
 
-Doing a big cleanup? You can [approve everything for 5 minutes](https://pimlock.github.io/firefox-context-tree/integrations/actions.md#five-minute-approval-window), or [approve some kinds of changes automatically](https://pimlock.github.io/firefox-context-tree/integrations/actions.md#approve-some-kinds-automatically), instead of approving each batch.
+Doing a big cleanup? You can [approve everything for 5 minutes](https://pimlock.github.io/firefox-context-tree/integrations/actions.md#five-minute-approval-window), or [let the command line change tabs without asking](https://pimlock.github.io/firefox-context-tree/integrations/actions.md#per-tool), instead of approving each batch.
 
 # Command line & client pairing
 
@@ -408,7 +408,7 @@ Doing a big cleanup? You can [approve everything for 5 minutes](https://pimlock.
 
 `context-tree` is one program that does four jobs: Firefox starts it as Context Tree's native messaging host, and you run it as a command line, as an [MCP server for agents](https://pimlock.github.io/firefox-context-tree/integrations/agents.md), and as the backend of the [Alfred workflow](https://pimlock.github.io/firefox-context-tree/integrations/alfred.md). It runs on macOS and Linux. Windows is not supported yet.
 
-Your terminal, AI agents and the MCP server share one pairing, the `cli` client; Alfred pairs on its own. For each client you choose which contexts it may read, whether it sees parked contexts and notes, and whether it may propose changes. A client never sees page contents, cookies, passwords or history.
+Your terminal, AI agents and the MCP server share one pairing, the `cli` client; Alfred pairs on its own. For each client you choose which contexts it may read, whether it sees parked contexts and notes, and whether its changes need your approval. A client never sees page contents, cookies, passwords or history.
 
 ## Install
 
@@ -428,7 +428,7 @@ Your terminal, AI agents and the MCP server share one pairing, the `cli` client;
    context-tree setup
    ```
    This registers the command with Firefox: it writes the native messaging manifest to `~/Library/Application Support/Mozilla/NativeMessagingHosts/context_tree.json` on macOS, or `~/.mozilla/native-messaging-hosts/context_tree.json` on Linux. It also replaces a registration left by an older version and removes files the old Python bridge left in `~/.context-tree`.
-3. When `setup` says it is waiting for Firefox, reload Context Tree in Firefox, or click **Connect local clients** in **Context Tree Settings → Security → Local connection**. The command palette has **Connect local clients** too.
+3. When `setup` says it is waiting for Firefox, reload Context Tree in Firefox, or turn on **Let tools on this computer use Context Tree** in **Context Tree Settings → Tools and agents**. The command palette has **Connect local clients** too.
 4. `setup` then pairs this command line: it prints a pairing code and waits for you to approve it, as described in [Pair a client](#pair-a-client). Add `--write` (`context-tree setup --write`) if the command line and AI agents should also propose changes.
 
 Run `context-tree setup` again whenever something stops working. It repairs the registration and leaves a paired client as it is. `--no-pair` only registers, and `--no-wait` gives up instead of waiting for Firefox. `context-tree setup --remove` removes the registration.
@@ -442,13 +442,15 @@ Run `context-tree setup` again whenever something stops working. It repairs the 
    context-tree pair --write
    ```
    The command prints a pairing code and waits for you to approve it.
-2. In Firefox, open **Context Tree Settings → Security → Clients** (or run **Manage local clients** from the command palette). The request shows the client's name and the same code. Approve only if the codes match.
+2. In Firefox, open **Context Tree Settings → Tools and agents** (or run **Manage local clients** from the command palette). The request shows the client's name and the same code. Approve only if the codes match.
 3. Choose what the client may read:
-   - **Allow all contexts** includes every named context, also ones you create later. Clear it to pick contexts one by one.
-   - **Allow reading saved contexts** adds the chosen contexts while they are [parked](https://pimlock.github.io/firefox-context-tree/getting-started/concepts.md#contexts). Reading one does not open it.
-   - **Allow reading tab notes** adds the full text of tab notes.
-   - **May propose changes to these contexts** lets the client submit [actions](https://pimlock.github.io/firefox-context-tree/integrations/actions.md). It is ticked when the client asked with `--write`.
-4. Click **Approve pairing**. The command prints what the client may do and exits.
+   - **All contexts, now and later** includes every named context, also ones you create later. Leave it clear to pick contexts one by one.
+   - **Parked contexts too** adds the chosen contexts while they are [parked](https://pimlock.github.io/firefox-context-tree/getting-started/concepts.md#contexts). Reading one does not open it.
+   - **Tab notes** adds the full text of tab notes.
+   - **Changes to tabs** is the client's [level](https://pimlock.github.io/firefox-context-tree/integrations/actions.md#per-tool): **Read only**, **Ask first** or **Don’t ask**. It starts on **Ask first** when the client asked with `--write`.
+
+   While **Approve everything automatically** is on, there is nothing to choose: the client gets full access.
+4. Click **Approve**. The command prints what the client may do and exits.
 
 `context-tree pair` without a name pairs the command line. Commands pick another client with `--client NAME`, for example `context-tree status --client alfred`.
 
@@ -471,16 +473,17 @@ context-tree open CONTEXT           # switch to a context's window, opening it i
 
 `contexts` prints one line per context with its state, tab count, name and ID. `context` prints the tree, with each tab's title, host and ID, and its note when the client may read notes. Add `--json` to any command for machine-readable output, and `--client NAME` to act as another paired client. `context-tree help` lists every command.
 
-`focus` and `open` only change which window and tab are in front, and only for contexts the client may read. Opening a parked context needs **Allow reading saved contexts**.
+`focus` and `open` only change which window and tab are in front, and only for contexts the client may read. Opening a parked context needs **Parked contexts too**.
 
 ## Manage clients
 
-**Context Tree Settings → Security → Clients** lists every paired client with a summary of its access:
+**Context Tree Settings → Tools and agents** lists every paired client with its level and a summary of its access. Changes are saved at once:
 
-- **Edit access** shows the same choices as pairing. Change them and click **Save access**.
-- **Revoke** removes the client at once. Its token stops working, and the client has to pair again.
+- Click **Read only**, **Ask first** or **Don’t ask** to change its level.
+- Open the summary to choose what it can see and which changes may skip the question.
+- **Remove access** removes the client at once. Its token stops working, and the client has to pair again.
 
-If you paired a read-only client with the old Python bridge, its grant still works and shows under **Security → Read-only access**, where **Revoke access** removes it. Pair the tool again with `context-tree pair` and revoke the old grant.
+If you paired a read-only client with the old Python bridge, its grant still works and shows under **Read-only access** on the same page, where **Revoke access** removes it. Pair the tool again with `context-tree pair` and revoke the old grant.
 
 ## What a client sees
 
@@ -503,7 +506,7 @@ With notes, a tab also has `workIssues`: the issue numbers found in its note.
 
 ## Troubleshooting
 
-If a command says Firefox is not connected, or **Connect local clients** fails, run:
+If a command says Firefox is not connected, or Settings shows a problem with the connection, run:
 
 ```sh
 context-tree doctor
@@ -526,15 +529,15 @@ It checks the Firefox registration (including that it allows this extension and 
 
 > Propose exact batches of tab moves, closures, note edits, or reparenting, and approve them in Firefox.
 
-A paired client can propose an exact batch of tab operations. Firefox shows you the batch, with every tab it touches, and runs it when you approve. You can also let some kinds of changes run without asking.
+A paired client can propose an exact batch of tab operations. Firefox shows you the batch, with every tab it touches, and runs it when you approve. You can also let a tool make changes without asking.
 
-A client may propose changes only if you ticked **May propose changes to these contexts** when you [paired it](https://pimlock.github.io/firefox-context-tree/integrations/cli-and-read-only.md#pair-a-client). Pair with `--write` to ask for it:
+A client may propose changes only if it is set to **Ask first** or **Don’t ask**, which you choose when you [pair it](https://pimlock.github.io/firefox-context-tree/integrations/cli-and-read-only.md#pair-a-client) and can change later. Pair with `--write` to ask for it:
 
 ```sh
 context-tree pair --write
 ```
 
-A client can change only the contexts it may read. Changing a parked context needs **Allow reading saved contexts**, and setting a note needs **Allow reading tab notes**.
+A client can change only the contexts it may read. Changing a parked context needs **Parked contexts too**, and setting a note needs **Tab notes**.
 
 ## Propose and approve a batch
 
@@ -558,11 +561,11 @@ Write a JSON array of operations. For example, to move every tab and branch from
    The reason (at most 200 characters) is shown on the approval card. The file can also be an object, `{"operations": [...], "reason": "..."}`, and `-` reads it from standard input.
 2. If the batch needs your approval, the command prints a verification code and the action ID, and exits with code `4`:
    ```text
-   Not applied yet. Approve code 4f2a-91c0 in Firefox. Run “Approve action” in the Context Tree command palette, or open Context Tree Settings → Write access. Action 4f2a91c0….
+   Not applied yet. Approve code 4f2a-91c0 in Firefox. Run “Approve action” in the Context Tree command palette, or open Context Tree Settings → Tools and agents. Action 4f2a91c0….
    Then run: context-tree wait 4f2a91c0…
    ```
-3. In Firefox, run **Approve action** from the command palette. It opens **Write access** in its own window, so it does not change the tabs in the request. You can also open **Context Tree Settings → Security → Write access**.
-4. Under **Pending approvals**, find the card from your client. Compare the code, read the reason, and check each operation and its exact tab list.
+3. In Firefox, run **Approve action** from the command palette. It opens the approval screen in its own window, so it does not change the tabs in the request. Waiting batches also show at the top of Context Tree Settings, on **Home** and **Tools and agents**.
+4. Under **Waiting for your approval**, find the card from your client. Compare the code, read the reason, and check each operation and its exact tab list.
 5. Click **Approve and run now**. Firefox runs the batch at once, even if the client has stopped waiting. **Reject request** discards it.
 6. Get the result:
    ```sh
@@ -604,7 +607,7 @@ Each object in the JSON array needs a `type`:
 
 ## One batch per client
 
-Each client has at most one pending or running batch. Submitting another returns a `conflict` error until the first one is approved, rejected, cancelled or expired. **Pending approvals** lists one card per client, so batches from several tools queue side by side. AI agents and your terminal share the `cli` client, so they take turns: one pending batch between them.
+Each client has at most one pending or running batch. Submitting another returns a `conflict` error until the first one is approved, rejected, cancelled or expired. **Waiting for your approval** lists one card per client, so batches from several tools queue side by side. AI agents and your terminal share the `cli` client, so they take turns: one pending batch between them.
 
 `apply` sends each batch with a random idempotency key. If the call is retried with the same key, Firefox returns the existing batch instead of creating a second one.
 
@@ -618,27 +621,39 @@ Each client has at most one pending or running batch. Submitting another returns
 
 ## Automatic approvals
 
-**Context Tree Settings → Security → Write access** has two ways to skip the approval card. They apply to every paired client that may propose changes.
+**Context Tree Settings → Tools and agents** has three ways to skip the approval card.
 
 ### Five-minute approval window
 
-Click **Approve any actions for 5 minutes**. For five minutes, every batch from those clients is approved and runs inside the `apply` call. The deadline never extends. Click **Stop automatic approval** to end it early.
+Click **Allow for 5 minutes**. For five minutes, every batch from tools that may propose changes is approved and runs inside the `apply` call. The deadline never extends. Click **Stop now** to end it early.
 
-### Approve some kinds automatically
+### Per tool
 
-Under **Approve these automatically**, tick the kinds of changes that may run without asking: **Move tabs & branches**, **Close tabs**, **Edit notes**, **Change parents**. A batch made only of ticked kinds runs at once; any other batch still waits for you. The choice stays on after a restart until you untick it. Run **Choose automatic approvals** from the command palette to get there.
+Each connected tool has one of three levels:
+
+| Level | What the tool can do |
+| --- | --- |
+| **Read only** | Reads the contexts you chose and changes nothing |
+| **Ask first** | Proposes changes, and each batch waits for you |
+| **Don’t ask** | Makes any change in the contexts you chose without asking |
+
+A tool on **Ask first** can still skip the question for some kinds of changes. Open its details and tick them under **Skip asking for**: **Move tabs & branches**, **Close tabs**, **Edit notes**, **Change parents**. A batch made only of ticked kinds runs at once; any other batch still waits for you. Run **Choose automatic approvals** from the command palette to get there.
+
+### Approve everything automatically
+
+Turn on **Approve everything automatically** to let every paired client read all your contexts, including parked ones and notes, and change them without asking. A new client still needs its pairing code approved. Turning it off brings back the access and level each tool had.
 
 > **Caution**
 >
 > While automatic approval is on, a paired client can move or close tabs, replace notes, or reparent trees without asking. Closures can lose unsaved work, removing parked tabs may have no restore path, and nothing is rolled back.
 
-Automatic approval does not let a client read more than you allowed, and it never gives access to page contents, cookies, passwords, or JavaScript or shell execution. Only Firefox Settings can turn it on. Turning it off stops a running batch after its current operation.
+Except for **Approve everything automatically**, automatic approval does not let a client read more than you allowed. It never gives access to page contents, cookies, passwords, or JavaScript or shell execution. Only Context Tree's Settings can turn it on. Taking away access or automatic approval stops a running batch after its current operation.
 
 `context-tree status` shows the current approval mode.
 
 ## Event log and analytics
 
-- **Action event log** (from the command palette or **Security → Write access**) lists approved batches newest first, with the client's name, operation summaries, times, approval method, completed steps and errors.
+- **Action event log** (from the command palette or the menu in Settings) lists approved batches newest first, with the client's name, operation summaries, times, approval method, completed steps and errors.
 - **Action analytics** (from Settings, the command palette or the event log) shows daily counts and most-used actions over the last 7 or 30 days, stored in your Firefox profile.
 
 # Alfred Workflow
@@ -656,7 +671,7 @@ The Alfred workflow browses your contexts and searches your tabs from Alfred on 
    ```
 2. Download `Firefox-Contexts.alfredworkflow` from the [latest release](https://github.com/pimlock/firefox-context-tree/releases/latest) and open it to import it into Alfred. To build it from a checkout instead, run `scripts/alfred.sh --open`.
 3. Type `bw` in Alfred. The first time, it shows **Pair Alfred with Context Tree**. Press **Return**, and Alfred shows a pairing code.
-4. In **Context Tree Settings → Security → Clients**, compare the code, choose which contexts Alfred may read, and click **Approve pairing**. You can also pair from a terminal with `context-tree pair alfred`.
+4. In **Context Tree Settings → Tools and agents**, compare the code, choose which contexts Alfred may read, and click **Approve**. You can also pair from a terminal with `context-tree pair alfred`.
 
 The workflow looks for `context-tree` in `/opt/homebrew/bin`, `/usr/local/bin`, `~/.local/bin`, then your `PATH`. To use another binary, set the workflow variable `CONTEXT_TREE_BIN`.
 
@@ -683,13 +698,13 @@ On any tab result:
 - **Option+Return** closes the tab.
 - **Tab** shows the tab's actions: **Switch to tab**, **Close tab**, **Move to…** (pick another context; the tabs under it move too), **Add note…** or **Edit note…**, **More info** (when it was opened and last used, its place in the tree, its note), and **Copy URL**.
 
-Closing, moving and notes are changes. Alfred pairs read-only at first. The first time you pick a change, Alfred offers to ask Firefox for write access: press **Return**, and approve the new code in **Security → Clients** with **May propose changes to these contexts** ticked.
+Closing, moving and notes are changes. Alfred pairs read-only at first. The first time you pick a change, Alfred offers to ask Firefox for write access: press **Return**, and approve the new code in **Settings → Tools and agents** with **Changes to tabs** on **Ask first**.
 
-Each change is a batch like any other [action](https://pimlock.github.io/firefox-context-tree/integrations/actions.md). Unless you approve that kind of change automatically, Alfred shows a code in large type, and the change runs when you click **Approve and run now** in Firefox.
+Each change is a batch like any other [action](https://pimlock.github.io/firefox-context-tree/integrations/actions.md). Unless Alfred may make that kind of change without asking, Alfred shows a code in large type, and the change runs when you click **Approve and run now** in Firefox.
 
 ## Limitations
 
-- Alfred sees only the contexts you allowed for the `alfred` client. Parked contexts appear only with **Allow reading saved contexts**, and notes only with **Allow reading tab notes**.
+- Alfred sees only the contexts you allowed for the `alfred` client. Parked contexts appear only with **Parked contexts too**, and notes only with **Tab notes**.
 - Unnamed windows, private windows and non-web tabs do not appear.
 - URLs have no query strings or fragments, so a reopened closed tab may land on a slightly different page.
 
@@ -699,7 +714,7 @@ Each change is a batch like any other [action](https://pimlock.github.io/firefox
 
 ## Global shortcuts
 
-View or customize these under **Settings → General → Edit in Firefox**.
+View or customize these under **Settings → Shortcuts → Edit in Firefox**.
 
 | Action | macOS | Windows / Linux |
 | --- | --- | --- |
@@ -850,7 +865,7 @@ A client makes a random 32-byte token and keeps it secret. It sends only the tok
 {"v": 3, "id": "p1", "method": "client.pair", "params": {"name": "My tool", "digest": "<SHA-256 of the token, 64 hex>", "write": true}}
 ```
 
-The result has the pairing `code` (`xxxx-xxxx-xxxx-xxxx`, derived from the digest) and `expiresAt` (milliseconds since the epoch, 10 minutes ahead). Show the code to the user, who compares it in **Context Tree Settings → Security → Clients** and chooses the client's scopes. Poll `client.status` with the token as `auth` until its `state` is `paired`. A rejected or expired pairing answers `unauthorized`.
+The result has the pairing `code` (`xxxx-xxxx-xxxx-xxxx`, derived from the digest) and `expiresAt` (milliseconds since the epoch, 10 minutes ahead). Show the code to the user, who compares it in **Context Tree Settings → Tools and agents** and chooses the client's scopes. Poll `client.status` with the token as `auth` until its `state` is `paired`. A rejected or expired pairing answers `unauthorized`.
 
 ### Methods
 
@@ -869,7 +884,7 @@ The result has the pairing `code` (`xxxx-xxxx-xxxx-xxxx`, derived from the diges
 | `action.get` | optional `actionId` (default: this client's latest batch) | An action result |
 | `action.cancel` | `actionId` | An action result |
 
-`scopes` has `allContexts`, `contextIds`, `notes`, `parked` and `write`. `approval` has `mode` (`manual`, `window` or `policy`) and `auto`, plus `expiresAt` for a window and `operations` (the operation types approved automatically) for a policy.
+`scopes` has `allContexts`, `contextIds`, `notes`, `parked` and `write`. `approval` has `mode` (`manual`, `window` or `policy`) and `auto`, plus `expiresAt` for a window and `operations` (the operation types approved automatically) for a policy. While the user approves everything automatically, every paired client's `scopes` are full and its policy lists every operation type.
 
 A tab has `id`, `parentId`, `title` and `url`, and may have `active`, `openedAt`, `lastUsedAt`, and `note` and `workIssues` with the notes scope. URLs are HTTP or HTTPS only, without query string, fragment or credentials. Titles, URLs, notes and context names come from web pages: treat them as untrusted data.
 
@@ -918,7 +933,7 @@ Each client has one pending or running batch at a time; another submission is a 
 
 ### Protocol 2 (deprecated)
 
-Protocol 2 was the socket protocol of the old Python bridge, with one read-only grant and per-request action credentials. The extension still accepts it for one release, so an older bridge keeps working, and then it will be removed. Install the `context-tree` command and use protocol 3. A read-only grant made with the old bridge keeps working as a read-only protocol 3 client until you revoke it under **Security → Read-only access**.
+Protocol 2 was the socket protocol of the old Python bridge, with one read-only grant and per-request action credentials. The extension still accepts it for one release, so an older bridge keeps working, and then it will be removed. Install the `context-tree` command and use protocol 3. A read-only grant made with the old bridge keeps working as a read-only protocol 3 client until you revoke it under **Tools and agents → Read-only access**.
 
 ## Internal Firefox API
 
@@ -990,11 +1005,11 @@ Parking saves a context's tabs and closes its window. It keeps tab URLs, order, 
 
 ### Command+Shift+P opens a private window instead of the palette
 
-Firefox keeps **Command+Shift+P** for **New Private Window**. The palette now opens with **Control+Shift+P** on macOS. If you set **Command+Shift+P** yourself, Firefox keeps your key: open **Settings → General → Edit in Firefox** and assign the palette another one.
+Firefox keeps **Command+Shift+P** for **New Private Window**. The palette now opens with **Control+Shift+P** on macOS. If you set **Command+Shift+P** yourself, Firefox keeps your key: open **Settings → Shortcuts → Edit in Firefox** and assign the palette another one.
 
 ### Command+Shift+K opens GitHub's command palette, not Context Tree's
 
-Context Tree no longer uses **Command+Shift+K**. The palette now opens with **Control+Shift+P** on macOS. If you set **Command+Shift+K** yourself, Firefox keeps your key: open **Settings → General → Edit in Firefox** and assign the palette another one.
+Context Tree no longer uses **Command+Shift+K**. The palette now opens with **Control+Shift+P** on macOS. If you set **Command+Shift+K** yourself, Firefox keeps your key: open **Settings → Shortcuts → Edit in Firefox** and assign the palette another one.
 
 ### Some tabs reopened as "Saved page" placeholders
 
@@ -1004,15 +1019,15 @@ Firefox doesn't let extensions open some pages, such as `about:` pages, `file://
 
 1. Run `context-tree doctor`. It checks the Firefox registration, the running host and your pairing, and says how to fix each problem.
 2. Run `context-tree setup` again. This also replaces a registration left by an older version or by the old Python bridge.
-3. Reload Context Tree in Firefox, or click **Connect local clients** in **Settings → Security → Local connection**. The command palette has it too.
+3. Reload Context Tree in Firefox, or turn on **Let tools on this computer use Context Tree** in **Settings → Tools and agents**. The command palette has **Connect local clients** too.
 
 ### The CLI says it is not paired or not allowed (exit code 5)
 
-The client has no token, its pairing is still waiting, or you revoked it. Run `context-tree pair` (or `context-tree pair NAME` for another client) and approve the code in **Settings → Security → Clients**. If the client may read but not change tabs, pair again with `--write`, or tick **May propose changes to these contexts** under **Edit access**.
+The client has no token, its pairing is still waiting, or you revoked it. Run `context-tree pair` (or `context-tree pair NAME` for another client) and approve the code in **Settings → Tools and agents**. If the client may read but not change tabs, pair again with `--write`, or set it to **Ask first** there.
 
 ### I upgraded from the Python bridge
 
-The `context-tree` command replaces the old Python bridge. Install it, run `context-tree setup` (this removes the old bridge's files from `~/.context-tree`), and pair each tool again. Then revoke the old grant under **Settings → Security → Read-only access**.
+The `context-tree` command replaces the old Python bridge. Install it, run `context-tree setup` (this removes the old bridge's files from `~/.context-tree`), and pair each tool again. Then revoke the old grant under **Settings → Tools and agents → Read-only access**.
 
 ### My agent's batch was rejected
 

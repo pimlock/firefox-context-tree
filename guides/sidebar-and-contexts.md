@@ -9,7 +9,7 @@ The top of the sidebar shows the current window's context name:
 - **Name or rename**: Click the pencil icon, double-click the name, or run **Name this window** / **Rename this context** from the command palette. Press **Enter** to save (leaving the window open) or **Esc** to cancel.
 - **New context**: Run **New context** from the command palette and type a name to open a new window saved under that name.
 - **Park context**: Parking saves the context's tabs and closes its window. Click the box icon beside the name, or run **Park context** from the command palette, and confirm. In an unnamed window, both ask for a name first. Reopen the context anytime from the **Contexts** panel.
-  - To park without the question, turn off **Settings → General → Tabs & contexts → Ask before parking a context**, or run **Don't ask before parking** in the command palette (**Ask before parking** turns it back on). Pages that warn before closing, such as an editor with unsaved changes, still ask. Unsaved text in pages that don't warn before closing is lost without this reminder.
+  - To park without the question, turn off **Settings → Tabs and contexts → Ask before parking a context**, or run **Don't ask before parking** in the command palette (**Ask before parking** turns it back on). Pages that warn before closing, such as an editor with unsaved changes, still ask. Unsaved text in pages that don't warn before closing is lost without this reminder.
   - If a page asks whether to leave, the command palette closes so you can see the question. Parking waits a few seconds for your answer; if the window is still open then, its tabs are already saved, and the window's sidebar says so, as does the palette the next time you open it there. After **Park & switch**, the window that stayed open comes back to the front. Choosing **Leave page**, even later, closes the window and parks the context. Choosing **Stay on page** keeps the window and the context open.
 
 Firefox doesn't let extensions open some pages, such as `about:` pages (for example Settings or Add-ons) and `file://` files. Context Tree still saves these tabs. When the context reopens, each one appears in its place in the tree as a placeholder page that shows the original title and URL. Click **Copy URL** on the page (or use **Copy URL** from the tab's menu or the command palette), then paste it into the address bar.
@@ -31,7 +31,7 @@ Run **Undo close branch** from the command palette to restore the latest branch 
 - Click a tab, then **Shift+click** another to select both and every visible tab between them. **Shift+click** again to adjust the range. Outside selection mode, **Shift+click** starts a range from the active tab.
 - Right-click any row (or selection) to move the tab or branch to another named context.
 
-By default, Context Tree moves tabs in the background. To follow moved tabs, enable **Settings → General → Tabs & contexts → Switch to the destination after moving tabs** (focusing the active tab if it moved, or the first selected tab otherwise).
+By default, Context Tree moves tabs in the background. To follow moved tabs, enable **Settings → Tabs and contexts → Switch to the destination after moving tabs** (focusing the active tab if it moved, or the first selected tab otherwise).
 
 ## Tab menu
 
@@ -54,12 +54,12 @@ Right-click a tab, or focus it and press **Shift+F10**, to open its menu. The or
 
 - **Names**: Right-click a tab and choose **Rename tab…**, or run **Rename tab…** in the command palette, to show your own name instead of the page title, for example a short name for a pinned tab. The name stays when the page changes its title or navigates. Hover over the row to see the page title, and search the sidebar or the palette by either one. To show the page title again, click **Use page title** in the dialog, or save an empty name. Names stay with tabs when moved, duplicated, or parked and reopened.
 
-- **Notes**: Right-click a tab and choose **Add note** or **Edit note**, or run **Add note…** or **Edit note…** in the command palette. Click a tab's note icon to toggle showing the note inside its row, under the title. To show every note without clicking, turn on **Settings → General → Sidebar → Always show notes**, or run **Show all notes** in the command palette; the note icons and the menu's **Show note** / **Hide note** are then gone. **Hide all notes** turns it off again and hides every note. Save an empty note to clear it. Notes stay with tabs when moved or when a context is parked and reopened.
-- **Age**: The sidebar and the command palette show a tab's age when Context Tree recorded its opening. Hover over the row for the exact date and time, and for when you last viewed the tab. Moving, unloading, parking, and reopening a saved context preserve both times. Older tabs without a recorded opening time have no age badge. To hide the badges, turn off **Settings → General → Sidebar → Show tab ages**, or run **Hide tab ages** in the command palette; hovering a row still shows when the tab was opened.
+- **Notes**: Right-click a tab and choose **Add note** or **Edit note**, or run **Add note…** or **Edit note…** in the command palette. Click a tab's note icon to toggle showing the note inside its row, under the title. To show every note without clicking, turn on **Settings → Appearance → Always show notes**, or run **Show all notes** in the command palette; the note icons and the menu's **Show note** / **Hide note** are then gone. **Hide all notes** turns it off again and hides every note. Save an empty note to clear it. Notes stay with tabs when moved or when a context is parked and reopened.
+- **Age**: The sidebar and the command palette show a tab's age when Context Tree recorded its opening. Hover over the row for the exact date and time, and for when you last viewed the tab. Moving, unloading, parking, and reopening a saved context preserve both times. Older tabs without a recorded opening time have no age badge. To hide the badges, turn off **Settings → Appearance → Show tab ages**, or run **Hide tab ages** in the command palette; hovering a row still shows when the tab was opened.
 
 ## Appearance
 
-Under **Settings → General → Sidebar**, choose how dense the tab tree is and whether rows have dividers. Open sidebars change right away.
+Under **Settings → Appearance**, choose how dense the tab tree is and whether rows have dividers. Open sidebars change right away.
 
 - **Show lines between tabs**: Draws a thin line above each tab in the tree. Off by default.
 - **Density**: **Compact** has shorter rows and smaller text, so more tabs fit; **Comfortable** has taller rows and larger text. **Default** is the standard size.

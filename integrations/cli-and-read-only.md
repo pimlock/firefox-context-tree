@@ -4,7 +4,7 @@
 
 `context-tree` is one program that does four jobs: Firefox starts it as Context Tree's native messaging host, and you run it as a command line, as an [MCP server for agents](https://pimlock.github.io/firefox-context-tree/integrations/agents.md), and as the backend of the [Alfred workflow](https://pimlock.github.io/firefox-context-tree/integrations/alfred.md). It runs on macOS and Linux. Windows is not supported yet.
 
-Your terminal, AI agents and the MCP server share one pairing, the `cli` client; Alfred pairs on its own. For each client you choose which contexts it may read, whether it sees parked contexts and notes, and whether it may propose changes. A client never sees page contents, cookies, passwords or history.
+Your terminal, AI agents and the MCP server share one pairing, the `cli` client; Alfred pairs on its own. For each client you choose which contexts it may read, whether it sees parked contexts and notes, and whether its changes need your approval. A client never sees page contents, cookies, passwords or history.
 
 ## Install
 
@@ -24,7 +24,7 @@ Your terminal, AI agents and the MCP server share one pairing, the `cli` client;
    context-tree setup
    ```
    This registers the command with Firefox: it writes the native messaging manifest to `~/Library/Application Support/Mozilla/NativeMessagingHosts/context_tree.json` on macOS, or `~/.mozilla/native-messaging-hosts/context_tree.json` on Linux. It also replaces a registration left by an older version and removes files the old Python bridge left in `~/.context-tree`.
-3. When `setup` says it is waiting for Firefox, reload Context Tree in Firefox, or click **Connect local clients** in **Context Tree Settings → Security → Local connection**. The command palette has **Connect local clients** too.
+3. When `setup` says it is waiting for Firefox, reload Context Tree in Firefox, or turn on **Let tools on this computer use Context Tree** in **Context Tree Settings → Tools and agents**. The command palette has **Connect local clients** too.
 4. `setup` then pairs this command line: it prints a pairing code and waits for you to approve it, as described in [Pair a client](#pair-a-client). Add `--write` (`context-tree setup --write`) if the command line and AI agents should also propose changes.
 
 Run `context-tree setup` again whenever something stops working. It repairs the registration and leaves a paired client as it is. `--no-pair` only registers, and `--no-wait` gives up instead of waiting for Firefox. `context-tree setup --remove` removes the registration.
@@ -38,13 +38,15 @@ Run `context-tree setup` again whenever something stops working. It repairs the 
    context-tree pair --write
    ```
    The command prints a pairing code and waits for you to approve it.
-2. In Firefox, open **Context Tree Settings → Security → Clients** (or run **Manage local clients** from the command palette). The request shows the client's name and the same code. Approve only if the codes match.
+2. In Firefox, open **Context Tree Settings → Tools and agents** (or run **Manage local clients** from the command palette). The request shows the client's name and the same code. Approve only if the codes match.
 3. Choose what the client may read:
-   - **Allow all contexts** includes every named context, also ones you create later. Clear it to pick contexts one by one.
-   - **Allow reading saved contexts** adds the chosen contexts while they are [parked](https://pimlock.github.io/firefox-context-tree/getting-started/concepts.md#contexts). Reading one does not open it.
-   - **Allow reading tab notes** adds the full text of tab notes.
-   - **May propose changes to these contexts** lets the client submit [actions](https://pimlock.github.io/firefox-context-tree/integrations/actions.md). It is ticked when the client asked with `--write`.
-4. Click **Approve pairing**. The command prints what the client may do and exits.
+   - **All contexts, now and later** includes every named context, also ones you create later. Leave it clear to pick contexts one by one.
+   - **Parked contexts too** adds the chosen contexts while they are [parked](https://pimlock.github.io/firefox-context-tree/getting-started/concepts.md#contexts). Reading one does not open it.
+   - **Tab notes** adds the full text of tab notes.
+   - **Changes to tabs** is the client's [level](https://pimlock.github.io/firefox-context-tree/integrations/actions.md#per-tool): **Read only**, **Ask first** or **Don’t ask**. It starts on **Ask first** when the client asked with `--write`.
+
+   While **Approve everything automatically** is on, there is nothing to choose: the client gets full access.
+4. Click **Approve**. The command prints what the client may do and exits.
 
 `context-tree pair` without a name pairs the command line. Commands pick another client with `--client NAME`, for example `context-tree status --client alfred`.
 
@@ -67,16 +69,17 @@ context-tree open CONTEXT           # switch to a context's window, opening it i
 
 `contexts` prints one line per context with its state, tab count, name and ID. `context` prints the tree, with each tab's title, host and ID, and its note when the client may read notes. Add `--json` to any command for machine-readable output, and `--client NAME` to act as another paired client. `context-tree help` lists every command.
 
-`focus` and `open` only change which window and tab are in front, and only for contexts the client may read. Opening a parked context needs **Allow reading saved contexts**.
+`focus` and `open` only change which window and tab are in front, and only for contexts the client may read. Opening a parked context needs **Parked contexts too**.
 
 ## Manage clients
 
-**Context Tree Settings → Security → Clients** lists every paired client with a summary of its access:
+**Context Tree Settings → Tools and agents** lists every paired client with its level and a summary of its access. Changes are saved at once:
 
-- **Edit access** shows the same choices as pairing. Change them and click **Save access**.
-- **Revoke** removes the client at once. Its token stops working, and the client has to pair again.
+- Click **Read only**, **Ask first** or **Don’t ask** to change its level.
+- Open the summary to choose what it can see and which changes may skip the question.
+- **Remove access** removes the client at once. Its token stops working, and the client has to pair again.
 
-If you paired a read-only client with the old Python bridge, its grant still works and shows under **Security → Read-only access**, where **Revoke access** removes it. Pair the tool again with `context-tree pair` and revoke the old grant.
+If you paired a read-only client with the old Python bridge, its grant still works and shows under **Read-only access** on the same page, where **Revoke access** removes it. Pair the tool again with `context-tree pair` and revoke the old grant.
 
 ## What a client sees
 
@@ -99,7 +102,7 @@ With notes, a tab also has `workIssues`: the issue numbers found in its note.
 
 ## Troubleshooting
 
-If a command says Firefox is not connected, or **Connect local clients** fails, run:
+If a command says Firefox is not connected, or Settings shows a problem with the connection, run:
 
 ```sh
 context-tree doctor

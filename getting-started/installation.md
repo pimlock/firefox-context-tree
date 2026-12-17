@@ -19,7 +19,7 @@ The add-on ID is `context-tree@pimlock.github.io`, and its storage belongs to yo
 
 > **Tip**
 >
-> To customize shortcuts, open **Settings → General** and click **Edit in Firefox**.
+> To customize shortcuts, open **Settings → Shortcuts** and click **Edit in Firefox**.
 
 ## What a saved window contains
 

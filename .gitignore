@@ -13,3 +13,5 @@ tests/e2e/node_modules/
 tests/e2e/artifacts/
 .claude/worktrees/
 tests/desktop/artifacts/
+tests/chrome/node_modules/
+tests/chrome/artifacts/

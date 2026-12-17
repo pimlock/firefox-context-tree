@@ -10,9 +10,10 @@ const {createClock, createFirefox, loadBackground, tab} = require("./helpers/fir
 const token = "a".repeat(64);
 const digest = require("node:crypto").createHash("sha256").update(token).digest("hex");
 
-function harness({live = [], sourceTabs, destinationTabs, initialTime = Date.now()} = {}) {
+function harness({live = [], sourceTabs, destinationTabs, initialTime = Date.now(), sortsStoredKeys = false} = {}) {
   const clock = createClock(initialTime);
   const firefox = createFirefox({
+    sortsStoredKeys,
     clock,
     live,
     contexts: {
@@ -302,6 +303,15 @@ test("failed initialization of an empty destination removes its temporary window
   assert.equal([...h.windows.values()][0].contextId, "source");
   assert.equal(h.storage["contexts.v1"].source.tabs.length, 2);
   assert.deepEqual(h.storage["contexts.v1"].destination.tabs, []);
+});
+
+test("approval and execution accept unchanged snapshots from a storage that sorts keys, as Chrome's does", async () => {
+  const h = harness({sortsStoredKeys: true});
+  const id = await h.prepare(moveAll);
+  const approval = await h.settings("approve", {id});
+  assert.equal(approval.ok, true, approval.error);
+  const result = await h.execute(id);
+  assert.equal(result.result?.state, "succeeded", JSON.stringify(result));
 });
 
 test("approval and execution both reject changed context snapshots", async () => {

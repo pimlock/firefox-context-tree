@@ -325,7 +325,8 @@ async function recoverActions() {
 async function checkActionSnapshots(record) {
   for (const expected of record.snapshots) {
     const current = actionSnapshot(await actionContext(expected.id));
-    invariant(JSON.stringify(current) === JSON.stringify(expected), "tabsChangedIn", expected.name);
+    // Rebuilt in one key order: Chrome's storage gives stored objects back with their keys sorted.
+    invariant(JSON.stringify(current) === JSON.stringify(actionSnapshot(expected)), "tabsChangedIn", expected.name);
   }
 }
 

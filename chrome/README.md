@@ -75,7 +75,9 @@ DevTools attached to the worker stops Chrome from restarting it.
 | `sidebar-shortcut` | real Ctrl+Shift+S opens the side panel; Settings and the palette show the keys |
 | `lifecycle` | binding survives a worker restart, real Ctrl+Shift+, opens the popup, park and reopen |
 
-## Known gaps
+## Limitations
+
+### Data
 
 - **Restarts and Reopen Closed Window lose window and tab values.** `storage.session` empties when Chrome quits, and
   reopened windows and tabs get new IDs. Besides each window's context binding, the tab values hold every tab's stable
@@ -83,18 +85,51 @@ DevTools attached to the worker stops Chrome from restarting it.
   with a flat tree and without their notes. Parked contexts are not affected: they live in `storage.local`. Firefox
   keeps these values. A real port needs to persist them and match windows and tabs again by their URLs on startup and
   on `sessions.onChanged`.
+- **No containers.** `cookieStoreId` is absent, and Sidebery imports drop container assignments.
+- **Recently closed holds at most 25 entries,** Chrome's limit, so undo and closed branches reach less far back than
+  in Firefox.
+- **Closed items cannot be forgotten.** `forgetClosedTab/Window` do nothing, so the approval popup and branches that
+  were undone stay in Chrome's recently closed list and its History menu.
+
+### Windows, panel and palette
+
 - **Tabs reopen loaded.** Chrome cannot create a discarded tab, so reopening a large context loads every tab. One
   option is to discard each tab after it is created, which may change its ID.
-- **The side panel cannot be closed or retitled from the extension.** Toggle sidebar only opens it, and
-  `setTitle` is a no-op.
+- **The side panel cannot be closed or retitled from the extension.** Toggle sidebar and its shortcut only open it,
+  and `setTitle` is a no-op, so the panel's title never shows the context's name.
+- **Toggle sidebar may do nothing right after a page opens.** A page learns its window ID asynchronously, and
+  `sidePanel.open` must run inside the key press or click, so it cannot wait for it.
+- **The palette popup is set for all windows at once.** Chrome sets the action popup per tab or globally, not per
+  window, so opening the palette in two windows at the same moment can show the wrong scope in one of them.
+
+### Wording and setup
+
 - **Firefox wording:** Settings says "Preferences for using Context Tree in Firefox". The placeholder for extension
   pages says Firefox cannot reopen them, but Chrome can, so a reopened context shows this placeholder for its
   `sidebar.html` tab. The pairing hint from `context-tree pair` also names Firefox.
 - **`context-tree setup` registers only Firefox.** The tests write Chrome's host manifest (`allowed_origins`) by hand.
   Each Chrome-family browser needs its own manifest location.
-- **No containers.** `cookieStoreId` is absent, and Sidebery imports drop container assignments.
-- **Distribution:** the Chrome Web Store assigns its own key and ID. The host would have to allow that ID, and the
-  `key` here would have to be replaced.
-- When the native host is installed, its port keeps the worker alive, so most users never hit worker restarts. Without
-  the host, Chrome stops the worker after 30 s idle, and the in-memory caches are rebuilt on the next event.
-  `lifecycle` covers this case, but long idle periods mid-operation are not tested.
+- **One native host at a time.** Firefox's and Chrome's hosts share `~/.context-tree/api.sock` and its lock, so only
+  the browser that starts first gets the CLI. The other's bridge reports that another host is running. Setting
+  `CONTEXT_TREE_SOCKET` in a wrapper script for one of them keeps them apart; `setup` cannot do this yet.
+- **The native host allows one extension ID,** the unpacked build's `dlnnjcldaipfcbliieliajbkgbbkhfpb`.
+
+### Distribution
+
+- **Chrome Web Store:** the store assigns its own key and ID. The host would have to allow that ID, and the `key`
+  here would have to be removed from the store build. The manifest's `version` and `author` have not been checked
+  against the store's rules.
+- **Unpinned build inputs:** `rsvg-convert` comes from the system, and the test image uses floating Debian and Rust
+  tags.
+
+### Not yet verified
+
+- **Tab IDs across discards.** If Chrome replaces a tab when it discards it, as Memory Saver may, values stored under
+  the old ID are lost. Nothing listens to `tabs.onReplaced`.
+- **Service worker idle.** When the native host is installed, its port keeps the worker alive, so most users never
+  hit worker restarts. Without the host, Chrome stops the worker after 30 s idle, and the in-memory caches are
+  rebuilt on the next event. `lifecycle` covers this case. Timers that wait for approvals or deadlines do not survive
+  a worker stop; long idle periods mid-operation are not tested.
+- **Closed windows in `sessions`.** Code that reads `windowId` from recently closed tabs assumes Firefox's meaning.
+- **macOS shortcut labels.** The palette and Settings show shortcuts as Chrome reports them; this was checked only on
+  Linux.

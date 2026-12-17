@@ -36,8 +36,10 @@ export default async function sidebarTree(ctx) {
   const row = name => `#tree [role=treeitem][aria-label="${name}"] > .row`;
   await sidebar.waitForSelector(row("Sibling page"));
   await sidebar.click(`${row("Sibling page")} .tab`);
+  // The click hides the sidebar's own tab, and Chrome runs no animation frames there, so poll with a timer.
   await sidebar.waitForFunction(
     async () => (await browser.tabs.query({active: true, currentWindow: true}))[0].title === "Sibling page",
+    {polling: 100},
   );
   assert.equal(await activeTitle(), "Sibling page", "clicking a row activates its tab");
 
@@ -64,7 +66,8 @@ export default async function sidebarTree(ctx) {
     target => target.url() === ctx.url("sidebar.html") && target !== sidebarTab,
     {timeout: 10000},
   );
-  await palette.keyboard.press("Enter");
+  // The command closes the palette's tab, sometimes before the key is released.
+  await palette.keyboard.press("Enter").catch(error => assert.equal(error.name, "TargetCloseError"));
   const panel = await (await panelOpened).asPage();
   await panel.waitForSelector("#tree [role=treeitem]");
   const panelRows = await panel.$$eval("#tree [role=treeitem]", items => items.map(item => item.ariaLabel));

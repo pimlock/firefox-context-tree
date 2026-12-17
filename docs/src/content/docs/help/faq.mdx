@@ -25,11 +25,11 @@ Parking saves a context's tabs and closes its window. It keeps tab URLs, order, 
 
 ### Command+Shift+P opens a private window instead of the palette
 
-Firefox keeps **Command+Shift+P** for **New Private Window**. The palette now opens with **Control+Shift+P** on macOS. If you set **Command+Shift+P** yourself, Firefox keeps your key: open **Settings → General → Edit in Firefox** and assign the palette another one.
+Firefox keeps **Command+Shift+P** for **New Private Window**. The palette now opens with **Control+Shift+P** on macOS. If you set **Command+Shift+P** yourself, Firefox keeps your key: open **Settings → Shortcuts → Edit in Firefox** and assign the palette another one.
 
 ### Command+Shift+K opens GitHub's command palette, not Context Tree's
 
-Context Tree no longer uses **Command+Shift+K**. The palette now opens with **Control+Shift+P** on macOS. If you set **Command+Shift+K** yourself, Firefox keeps your key: open **Settings → General → Edit in Firefox** and assign the palette another one.
+Context Tree no longer uses **Command+Shift+K**. The palette now opens with **Control+Shift+P** on macOS. If you set **Command+Shift+K** yourself, Firefox keeps your key: open **Settings → Shortcuts → Edit in Firefox** and assign the palette another one.
 
 ### Some tabs reopened as "Saved page" placeholders
 
@@ -39,15 +39,15 @@ Firefox doesn't let extensions open some pages, such as `about:` pages, `file://
 
 1. Run `context-tree doctor`. It checks the Firefox registration, the running host and your pairing, and says how to fix each problem.
 2. Run `context-tree setup` again. This also replaces a registration left by an older version or by the old Python bridge.
-3. Reload Context Tree in Firefox, or click **Connect local clients** in **Settings → Security → Local connection**. The command palette has it too.
+3. Reload Context Tree in Firefox, or turn on **Let tools on this computer use Context Tree** in **Settings → Tools and agents**. The command palette has **Connect local clients** too.
 
 ### The CLI says it is not paired or not allowed (exit code 5)
 
-The client has no token, its pairing is still waiting, or you revoked it. Run `context-tree pair` (or `context-tree pair NAME` for another client) and approve the code in **Settings → Security → Clients**. If the client may read but not change tabs, pair again with `--write`, or tick **May propose changes to these contexts** under **Edit access**.
+The client has no token, its pairing is still waiting, or you revoked it. Run `context-tree pair` (or `context-tree pair NAME` for another client) and approve the code in **Settings → Tools and agents**. If the client may read but not change tabs, pair again with `--write`, or set it to **Ask first** there.
 
 ### I upgraded from the Python bridge
 
-The `context-tree` command replaces the old Python bridge. Install it, run `context-tree setup` (this removes the old bridge's files from `~/.context-tree`), and pair each tool again. Then revoke the old grant under **Settings → Security → Read-only access**.
+The `context-tree` command replaces the old Python bridge. Install it, run `context-tree setup` (this removes the old bridge's files from `~/.context-tree`), and pair each tool again. Then revoke the old grant under **Settings → Tools and agents → Read-only access**.
 
 ### My agent's batch was rejected
 

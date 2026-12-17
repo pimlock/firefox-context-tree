@@ -7,7 +7,10 @@
   <link rel="stylesheet" href="options.css">
   <script src="i18n.js" defer></script>
   <script src="shortcuts.js" defer></script>
+  <script src="key-caps.js" defer></script>
   <script src="options.js" defer></script>
+  <script src="search-match.js" defer></script>
+  <script src="settings-pages.js" defer></script>
   <script src="search-preferences.js" defer></script>
   <script src="search-settings.js" defer></script>
   <script src="review-settings.js" defer></script>
@@ -22,274 +25,29 @@
 <body>
   <div class="settings-layout">
     <aside class="settings-sidebar">
-      <a class="brand" href="#top" data-i18n-aria-label="navSettings">
-        <img src="icon.svg" width="32" height="32" alt="" aria-hidden="true">
+      <a class="brand" href="#home" data-i18n-aria-label="navSettings">
+        <img src="icon.svg" width="28" height="28" alt="" aria-hidden="true">
         <span data-i18n="extensionName"></span>
       </a>
+      <input id="settings-search" type="search" autocomplete="off" data-i18n-placeholder="optionsFind" data-i18n-aria-label="optionsFind">
       <nav class="settings-nav" data-i18n-aria-label="optionsSections">
-        <a href="#general-heading"><span data-i18n="optionsGeneral"></span><span class="nav-detail" data-i18n="optionsGeneralNav"></span></a>
-        <p class="nav-label" data-i18n="optionsSecurity"></p>
-        <a href="#bridge-heading"><span data-i18n="optionsLocalConnection"></span><span class="nav-detail" data-i18n="optionsLocalConnectionNav"></span></a>
-        <a href="#clients-heading"><span data-i18n="clientsTitle"></span><span class="nav-detail" data-i18n="clientsNav"></span></a>
-        <a id="review-nav" href="#review-heading"><span data-i18n="optionsReadOnly"></span><span class="nav-detail" data-i18n="optionsReadOnlyNav"></span></a>
-        <a href="#action-heading"><span data-i18n="optionsWrite"></span><span class="nav-detail" data-i18n="optionsWriteNav"></span></a>
-        <p class="nav-label" data-i18n="optionsActivity"></p>
-        <a href="analytics.html" target="_blank" rel="noopener"><span data-i18n="commandActionAnalytics"></span><span class="nav-detail" data-i18n="optionsAnalyticsNav"></span></a>
+        <a href="#home" data-i18n="optionsHome"></a>
+        <a href="#appearance" data-i18n="optionsAppearance"></a>
+        <a href="#tabs" data-i18n="optionsTabsAndContexts"></a>
+        <a href="#search" data-i18n="optionsSearch"></a>
+        <a href="#shortcuts" data-i18n="optionsShortcuts"></a>
+        <a href="#tools"><span data-i18n="optionsTools"></span> <span class="dot dot-warning nav-attention" role="img" data-i18n-aria-label="optionsNeedsAnswer"></span></a>
       </nav>
-      <a class="sidebar-log" href="events.html" target="_blank" rel="noopener"><span data-i18n="commandActionEventLog"></span> <span aria-hidden="true">↗</span></a>
+      <nav class="settings-nav activity-nav" data-i18n-aria-label="optionsActivity">
+        <a href="events.html" target="_blank" rel="noopener" data-i18n-title="optionsOpensInNewTab"><span data-i18n="commandActionEventLog"></span> <span class="external-icon" aria-hidden="true"></span></a>
+        <a href="analytics.html" target="_blank" rel="noopener" data-i18n-title="optionsOpensInNewTab"><span data-i18n="commandActionAnalytics"></span> <span class="external-icon" aria-hidden="true"></span></a>
+      </nav>
     </aside>
-    <main id="top">
-      <header class="page-header">
-        <p class="eyebrow" data-i18n="optionsEyebrow"></p>
-        <h1 data-i18n="settingsTitle"></h1>
-        <p class="page-description" data-i18n="optionsDescription"></p>
-      </header>
-    <section class="settings-group" aria-labelledby="general-heading">
-      <div class="group-heading">
-        <h2 id="general-heading" data-i18n="optionsGeneral"></h2>
-        <p class="description" data-i18n="optionsGeneralDescription"></p>
-      </div>
-      <section aria-labelledby="sidebar-settings-heading">
-        <h3 id="sidebar-settings-heading" data-i18n="optionsSidebar"></h3>
-        <label class="review-check option-row">
-          <input id="show-tab-age" type="checkbox" aria-describedby="show-tab-age-description" disabled>
-          <span><strong data-i18n="optionsShowTabAge"></strong><span id="show-tab-age-description" class="option-description"></span></span>
-        </label>
-        <label class="review-check option-row">
-          <input id="always-show-notes" type="checkbox" aria-describedby="always-show-notes-description" disabled>
-          <span><strong data-i18n="optionsAlwaysShowNotes"></strong><span id="always-show-notes-description" class="option-description" data-i18n="optionsAlwaysShowNotesDescription"></span></span>
-        </label>
-        <label class="review-check option-row">
-          <input id="tab-dividers" type="checkbox" aria-describedby="tab-dividers-description" disabled>
-          <span><strong data-i18n="optionsTabDividers"></strong><span id="tab-dividers-description" class="option-description" data-i18n="optionsTabDividersDescription"></span></span>
-        </label>
-        <fieldset id="density-options">
-          <legend data-i18n="optionsDensity"></legend>
-          <div class="density-choices">
-            <label class="review-check option-row" for="density-compact">
-              <input id="density-compact" type="radio" name="density" value="compact" aria-describedby="density-compact-description" disabled>
-              <span><strong data-i18n="optionsDensityCompact"></strong><span id="density-compact-description" class="option-description" data-i18n="optionsDensityCompactDescription"></span></span>
-            </label>
-            <label class="review-check option-row" for="density-default">
-              <input id="density-default" type="radio" name="density" value="default" aria-describedby="density-default-description" disabled>
-              <span><strong data-i18n="optionsDensityDefault"></strong><span id="density-default-description" class="option-description" data-i18n="optionsDensityDefaultDescription"></span></span>
-            </label>
-            <label class="review-check option-row" for="density-comfortable">
-              <input id="density-comfortable" type="radio" name="density" value="comfortable" aria-describedby="density-comfortable-description" disabled>
-              <span><strong data-i18n="optionsDensityComfortable"></strong><span id="density-comfortable-description" class="option-description" data-i18n="optionsDensityComfortableDescription"></span></span>
-            </label>
-          </div>
-        </fieldset>
-        <p id="sidebar-settings-status" role="status"></p>
-      </section>
-      <section aria-labelledby="search-heading">
-        <h3 id="search-heading" data-i18n="optionsSearch"></h3>
-        <label class="review-check option-row">
-          <input id="search-bookmarks" type="checkbox" aria-describedby="search-bookmarks-description">
-          <span><strong data-i18n="optionsSearchBookmarks"></strong><span id="search-bookmarks-description" class="option-description" data-i18n="optionsSearchBookmarksDescription"></span></span>
-        </label>
-        <p id="search-status" role="status"></p>
-        <form id="search-shortcuts-form">
-          <fieldset id="search-shortcuts-fields" aria-describedby="search-shortcuts-help" disabled>
-            <legend data-i18n="optionsToggleShortcuts"></legend>
-            <p id="search-shortcuts-help" class="description" data-i18n="optionsToggleShortcutsHelp"></p>
-            <label class="shortcut" for="shortcut-bookmarks"><span data-i18n="searchSourceBookmarks"></span><input id="shortcut-bookmarks" type="text" data-i18n-placeholder="optionsUnassigned" readonly></label>
-            <label class="shortcut" for="shortcut-saved"><span data-i18n="searchSourceSaved"></span><input id="shortcut-saved" type="text" data-i18n-placeholder="optionsUnassigned" readonly></label>
-            <label class="shortcut" for="shortcut-closed"><span data-i18n="searchSourceClosed"></span><input id="shortcut-closed" type="text" data-i18n-placeholder="optionsUnassigned" readonly></label>
-            <div class="actions">
-              <button type="submit" class="primary" data-i18n="optionsSaveShortcuts"></button>
-              <button type="button" id="search-shortcuts-reset" data-i18n="optionsRestoreDefaults"></button>
-            </div>
-          </fieldset>
-          <p id="search-shortcuts-status" role="status"></p>
-        </form>
-      </section>
-      <section aria-labelledby="shortcuts-heading">
-        <div class="section-heading">
-          <div>
-            <h3 id="shortcuts-heading" data-i18n="optionsKeyboardShortcuts"></h3>
-            <p class="description" data-i18n="optionsKeyboardShortcutsDescription"></p>
-          </div>
-          <button id="edit" type="button"><span data-i18n="optionsEditInFirefox"></span> <span aria-hidden="true">↗</span></button>
-        </div>
-        <div class="shortcut-list">
-          <div class="shortcut-settings shortcut" data-command="_execute_browser_action">
-            <span data-i18n="commandOpenContexts"></span>
-            <output data-i18n-aria-label="optionsOpenContextsShortcut" data-i18n="loading"></output>
-          </div>
-          <div class="shortcut-settings shortcut" data-command="open-command-palette">
-            <span data-i18n="commandOpenPalette"></span>
-            <output data-i18n-aria-label="optionsPaletteShortcut" data-i18n="loading"></output>
-          </div>
-          <div class="shortcut-settings shortcut" data-command="search-tabs">
-            <span data-i18n="commandSearchTabs"></span>
-            <output data-i18n-aria-label="optionsSearchTabsShortcut" data-i18n="loading"></output>
-          </div>
-          <div class="shortcut-settings shortcut" data-command="_execute_sidebar_action">
-            <span data-i18n="commandToggleSidebar"></span>
-            <output data-i18n-aria-label="optionsToggleSidebarShortcut" data-i18n="loading"></output>
-          </div>
-        </div>
-        <p id="status" role="status"></p>
-      </section>
-      <section aria-labelledby="tabs-contexts-heading">
-        <h3 id="tabs-contexts-heading" data-i18n="optionsTabsAndContexts"></h3>
-        <label class="review-check option-row">
-          <input id="follow-moved-tabs" type="checkbox" disabled>
-          <span><strong data-i18n="optionsFollowMoves"></strong><span class="option-description" data-i18n="optionsFollowMovesDescription"></span></span>
-        </label>
-        <p id="move-settings-status" role="status"></p>
-        <label class="review-check option-row">
-          <input id="ask-before-parking" type="checkbox" aria-describedby="ask-before-parking-description" disabled>
-          <span><strong data-i18n="optionsAskBeforeParking"></strong><span id="ask-before-parking-description" class="option-description" data-i18n="optionsAskBeforeParkingDescription"></span></span>
-        </label>
-        <p id="park-settings-status" role="status"></p>
-      </section>
-    </section>
-    <section class="settings-group" aria-labelledby="security-heading">
-      <div class="group-heading">
-        <h2 id="security-heading" data-i18n="optionsSecurity"></h2>
-        <p class="description" data-i18n="optionsSecurityDescription"></p>
-      </div>
-      <section aria-labelledby="bridge-heading">
-        <div class="section-heading">
-          <div>
-            <h3 id="bridge-heading" data-i18n="optionsLocalConnection"></h3>
-            <p class="description" data-i18n="optionsLocalConnectionDescription"></p>
-          </div>
-          <span id="bridge-badge" class="badge badge-neutral" data-i18n="optionsChecking"></span>
-        </div>
-        <p id="bridge-state" class="status-panel" role="status" data-i18n="optionsChecking"></p>
-        <div id="bridge-help" class="connection-help" hidden>
-          <strong id="bridge-help-title"></strong>
-          <p id="bridge-help-text"></p>
-          <div id="bridge-commands" class="commands"></div>
-        </div>
-        <div class="actions">
-          <button id="bridge-connect" type="button" data-i18n="commandConnectLocalClients"></button>
-          <button id="bridge-disconnect" class="quiet" type="button" data-i18n="bridgeDisconnect" hidden></button>
-        </div>
-        <p id="bridge-status" role="status"></p>
-      </section>
-      <section aria-labelledby="clients-heading">
-        <div class="section-heading">
-          <div>
-            <h3 id="clients-heading" data-i18n="clientsTitle"></h3>
-            <p class="description" data-i18n="clientsDescription"></p>
-          </div>
-          <span id="clients-badge" class="badge badge-neutral" data-i18n="checkingAccess"></span>
-        </div>
+    <main id="settings-main">
+      <div id="requests">
         <div id="client-pairings"></div>
-        <p id="clients-empty" class="status-panel" data-i18n="clientsNone" hidden></p>
-        <div id="client-list"></div>
-        <p id="clients-status" role="status"></p>
-      </section>
-      <section id="review-section" aria-labelledby="review-heading">
-        <div class="section-heading">
-          <div>
-            <h3 id="review-heading" data-i18n="optionsReadOnly"></h3>
-            <p class="description" data-i18n="reviewDescription"></p>
-          </div>
-          <span id="review-badge" class="badge" data-i18n="checkingAccess"></span>
-        </div>
-        <div class="permission-grid">
-          <div><span class="permission-label" data-i18n="reviewShared"></span><p data-i18n="reviewSharedDescription"></p></div>
-          <div><span class="permission-label" data-i18n="reviewPrivate"></span><p data-i18n="reviewPrivateDescription"></p></div>
-        </div>
-        <details class="access-details">
-          <summary data-i18n="reviewIncludedSummary"></summary>
-          <p data-i18n="reviewIncludedTabs"></p>
-          <p data-i18n="reviewIncludedAddresses"></p>
-        </details>
-        <p id="review-state" class="status-panel" role="status"></p>
-        <div id="read-pair-help" class="connection-help"><strong data-i18n="reviewConnect"></strong><p data-i18n="reviewConnectHelp"></p><code dir="ltr">context-tree pair</code></div>
-        <p id="review-fingerprint" class="status-panel" hidden></p>
-        <form id="review-form" hidden>
-          <h4 data-i18n="reviewContextScope"></h4>
-          <label class="review-check option-row">
-            <input id="review-all-contexts" type="checkbox" aria-describedby="review-scope-description">
-            <span><strong data-i18n="reviewAllContexts"></strong><span id="review-scope-description" class="option-description" data-i18n="reviewAllContextsDescription"></span></span>
-          </label>
-          <fieldset id="review-context-selection">
-            <legend data-i18n="reviewContextsLegend"></legend>
-            <div class="actions selection-actions">
-              <button id="review-select-all" class="quiet" type="button" data-i18n="selectAll"></button>
-              <button id="review-deselect-all" class="quiet" type="button" data-i18n="deselectAll"></button>
-            </div>
-            <div id="review-contexts"></div>
-          </fieldset>
-          <label class="review-check option-row">
-            <input id="review-saved" type="checkbox" aria-describedby="review-saved-description">
-            <span><strong data-i18n="reviewSavedContexts"></strong><span id="review-saved-description" class="option-description" data-i18n="reviewSavedContextsDescription"></span></span>
-          </label>
-          <h4 data-i18n="reviewOptional"></h4>
-          <label class="review-check option-row">
-            <input id="review-notes" type="checkbox" aria-describedby="review-notes-description">
-            <span><strong data-i18n="reviewNotes"></strong><span id="review-notes-description" class="option-description" data-i18n="reviewNotesDescription"></span></span>
-          </label>
-          <p id="read-legacy-tags" class="description" data-i18n="reviewLegacyTags" hidden></p>
-          <div class="actions review-actions">
-            <button id="review-approve" class="primary" type="submit" data-i18n="reviewApprove"></button>
-            <button id="review-cancel" type="button" data-i18n="reviewCancel" hidden></button>
-            <button id="review-revoke" class="danger quiet" type="button" data-i18n="reviewRevoke" hidden></button>
-          </div>
-        </form>
-        <p id="review-status" role="status"></p>
-      </section>
-      <section id="approval-screen" aria-labelledby="action-heading">
-        <div class="section-heading">
-          <div>
-            <h3 id="action-heading" data-i18n="optionsWrite"></h3>
-            <p class="description" data-i18n="actionDescription"></p>
-          </div>
-          <span id="action-badge" class="badge" data-i18n="checkingAccess"></span>
-        </div>
-        <div class="capabilities" data-i18n-aria-label="actionSupported">
-          <span data-i18n="actionCapabilityMove"></span><span data-i18n="actionCapabilityClose"></span><span data-i18n="actionCapabilityNotes"></span><span data-i18n="actionCapabilityParents"></span>
-        </div>
-        <p class="description access-boundary" data-i18n="actionBoundary"></p>
-        <div class="approval-heading">
-          <h4 data-i18n="actionApprovalMode"></h4>
-          <p id="action-mode" class="description" role="status" data-i18n="actionModeDefault"></p>
-        </div>
-        <div class="approval-options">
-          <div class="temporary-approval">
-            <span class="mode-label" data-i18n="actionTemporary"></span>
-            <h5 data-i18n="actionTemporaryHeading"></h5>
-            <p class="description" data-i18n="actionTemporaryDescription"></p>
-            <div class="actions">
-              <button id="action-approve-window" type="button" aria-describedby="action-window-help" data-i18n="actionApproveWindow"></button>
-            </div>
-            <p id="action-window-help" class="option-description" data-i18n="actionWindowHelpInitial"></p>
-            <div id="action-window" class="approval-window" hidden>
-              <p id="action-window-state" role="status"></p>
-              <button id="action-window-revoke" class="danger" type="button" data-i18n="actionStopWindow"></button>
-            </div>
-          </div>
-          <fieldset id="action-policy" class="persistent-approval" aria-describedby="action-policy-description">
-            <legend class="mode-label" data-i18n="actionOngoing"></legend>
-            <p><strong data-i18n="actionApproveTypes"></strong><span id="action-policy-description" class="option-description" data-i18n="actionApproveTypesDescription"></span></p>
-            <label class="review-check"><input id="policy-move" type="checkbox"><span data-i18n="actionCapabilityMove"></span></label>
-            <label class="review-check"><input id="policy-close" type="checkbox"><span data-i18n="actionCapabilityClose"></span></label>
-            <label class="review-check"><input id="policy-note" type="checkbox"><span data-i18n="actionCapabilityNotes"></span></label>
-            <label class="review-check"><input id="policy-reparent" type="checkbox"><span data-i18n="actionCapabilityParents"></span></label>
-            <p class="persistent-warning" data-i18n="actionApproveAllWarning"></p>
-          </fieldset>
-        </div>
-        <details class="approval-risks">
-          <summary data-i18n="actionRisks"></summary>
-          <ul>
-            <li data-i18n="actionRiskClose"></li>
-            <li data-i18n="actionRiskPartial"></li>
-            <li data-i18n="actionRiskAgents"></li>
-            <li data-i18n="actionRiskSessions"></li>
-          </ul>
-          <p data-i18n="actionRiskNoCode"></p>
-          <p data-i18n="actionRiskLocal"></p>
-          <p data-i18n="actionRiskRestore"></p>
-        </details>
-        <div class="pending-approvals">
-          <div class="pending-heading"><h4 data-i18n="actionPending"></h4><span class="subtle-label" data-i18n="actionPendingLabel"></span></div>
+        <section id="approval-screen" class="card" aria-labelledby="action-heading">
+          <h2 id="action-heading" data-i18n="actionPending"></h2>
           <p class="description" data-i18n="actionPendingDescription"></p>
           <div id="action-queue"></div>
           <p id="action-state" class="status-panel" role="status" data-i18n="actionNonePending"></p>
@@ -298,11 +56,233 @@
             <button id="action-approve" class="primary" type="button" data-i18n="actionApprove" hidden></button>
             <button id="action-reject" class="quiet" type="button" data-i18n="actionReject" hidden></button>
           </div>
-          <p id="action-status" role="status"></p>
+          <div id="approval-window-slot"></div>
+        </section>
+      </div>
+      <section id="home" class="pane" aria-labelledby="home-title" hidden>
+        <h1 id="home-title" tabindex="-1" data-i18n="optionsHome"></h1>
+        <h2 data-i18n="optionsOftenChanged"></h2>
+        <div id="home-often" class="card"></div>
+        <h2 data-i18n="optionsTools"></h2>
+        <div class="card">
+          <div id="home-tools"></div>
+          <a id="home-tools-link" class="row needs-connection" href="#clients-heading">
+            <span class="row-text"><strong data-i18n="toolsChoose"></strong><span id="tools-summary" class="description"></span></span>
+            <span class="chevron" aria-hidden="true"></span>
+          </a>
         </div>
-        <div class="section-footer"><a href="events.html" target="_blank" rel="noopener"><span data-i18n="actionViewLog"></span> <span aria-hidden="true">↗</span></a><p class="description" data-i18n="actionViewLogDescription"></p></div>
       </section>
-    </section>
+      <section id="appearance" class="pane" aria-labelledby="appearance-title" hidden>
+        <h1 id="appearance-title" tabindex="-1" data-i18n="optionsAppearance"></h1>
+        <div class="card">
+          <label id="density-row" class="row" data-search>
+            <span class="row-text"><strong data-i18n="optionsDensity"></strong><span id="density-description" class="description" data-i18n="optionsDensityDescription"></span></span>
+            <select id="density" aria-describedby="density-description" disabled>
+              <option value="compact" data-i18n="optionsDensityCompact"></option>
+              <option value="default" data-i18n="optionsDensityDefault"></option>
+              <option value="comfortable" data-i18n="optionsDensityComfortable"></option>
+            </select>
+          </label>
+          <label id="show-tab-age-row" class="row" data-search>
+            <span class="row-text"><strong data-i18n="optionsShowTabAge"></strong><span id="show-tab-age-description" class="description"></span></span>
+            <input id="show-tab-age" type="checkbox" role="switch" aria-describedby="show-tab-age-description" disabled>
+          </label>
+          <label id="always-show-notes-row" class="row" data-search>
+            <span class="row-text"><strong data-i18n="optionsAlwaysShowNotes"></strong><span id="always-show-notes-description" class="description" data-i18n="optionsAlwaysShowNotesDescription"></span></span>
+            <input id="always-show-notes" type="checkbox" role="switch" aria-describedby="always-show-notes-description" disabled>
+          </label>
+          <label id="tab-dividers-row" class="row" data-search>
+            <span class="row-text"><strong data-i18n="optionsTabDividers"></strong><span id="tab-dividers-description" class="description" data-i18n="optionsTabDividersDescription"></span></span>
+            <input id="tab-dividers" type="checkbox" role="switch" aria-describedby="tab-dividers-description" disabled>
+          </label>
+        </div>
+      </section>
+      <section id="tabs" class="pane" aria-labelledby="tabs-title" hidden>
+        <h1 id="tabs-title" tabindex="-1" data-i18n="optionsTabsAndContexts"></h1>
+        <div class="card">
+          <label id="ask-before-parking-row" class="row" data-search>
+            <span class="row-text"><strong data-i18n="optionsAskBeforeParking"></strong><span id="ask-before-parking-description" class="description" data-i18n="optionsAskBeforeParkingDescription"></span></span>
+            <input id="ask-before-parking" type="checkbox" role="switch" aria-describedby="ask-before-parking-description" disabled>
+          </label>
+          <label id="follow-moved-tabs-row" class="row" data-search>
+            <span class="row-text"><strong data-i18n="optionsFollowMoves"></strong><span id="follow-moved-tabs-description" class="description" data-i18n="optionsFollowMovesDescription"></span></span>
+            <input id="follow-moved-tabs" type="checkbox" role="switch" aria-describedby="follow-moved-tabs-description" disabled>
+          </label>
+        </div>
+      </section>
+      <section id="search" class="pane" aria-labelledby="search-title" hidden>
+        <h1 id="search-title" tabindex="-1" data-i18n="optionsSearch"></h1>
+        <div class="card">
+          <label id="search-bookmarks-row" class="row" data-search>
+            <span class="row-text"><strong data-i18n="optionsSearchBookmarks"></strong><span id="search-bookmarks-description" class="description" data-i18n="optionsSearchBookmarksDescription"></span></span>
+            <input id="search-bookmarks" type="checkbox" role="switch" aria-describedby="search-bookmarks-description">
+          </label>
+        </div>
+        <div class="card">
+          <div class="row" data-search>
+            <span class="row-text"><strong data-i18n="optionsToggleShortcuts"></strong><span id="search-shortcuts-help" class="description" data-i18n="optionsToggleShortcutsHelp"></span></span>
+            <button type="button" id="search-shortcuts-reset" data-i18n="optionsRestoreDefaults" hidden></button>
+          </div>
+          <div class="row" data-search>
+            <span id="shortcut-bookmarks-label" data-i18n="searchSourceBookmarks"></span>
+            <button id="shortcut-bookmarks" class="shortcut-field" type="button" disabled></button>
+          </div>
+          <div class="row" data-search>
+            <span id="shortcut-saved-label" data-i18n="searchSourceSaved"></span>
+            <button id="shortcut-saved" class="shortcut-field" type="button" disabled></button>
+          </div>
+          <div class="row" data-search>
+            <span id="shortcut-closed-label" data-i18n="searchSourceClosed"></span>
+            <button id="shortcut-closed" class="shortcut-field" type="button" disabled></button>
+          </div>
+        </div>
+      </section>
+      <section id="shortcuts" class="pane" aria-labelledby="shortcuts-title" data-i18n-keywords="optionsShortcutsKeywords" hidden>
+        <h1 id="shortcuts-title" tabindex="-1" data-i18n="optionsShortcuts"></h1>
+        <div class="card">
+          <div class="shortcut-settings row" data-command="_execute_browser_action" data-search>
+            <span data-i18n="commandOpenContexts"></span>
+            <output data-i18n="loading"></output>
+          </div>
+          <div class="shortcut-settings row" data-command="open-command-palette" data-search>
+            <span data-i18n="commandOpenPalette"></span>
+            <output data-i18n="loading"></output>
+          </div>
+          <div class="shortcut-settings row" data-command="search-tabs" data-search>
+            <span data-i18n="commandSearchTabs"></span>
+            <output data-i18n="loading"></output>
+          </div>
+          <div class="shortcut-settings row" data-command="_execute_sidebar_action" data-search>
+            <span data-i18n="commandToggleSidebar"></span>
+            <output data-i18n="loading"></output>
+          </div>
+          <div class="row" data-search>
+            <span class="description" data-i18n="optionsKeyboardShortcutsDescription"></span>
+            <button id="edit" type="button"><span data-i18n="optionsEditInFirefox"></span> <span aria-hidden="true">↗</span></button>
+          </div>
+        </div>
+      </section>
+      <section id="tools" class="pane" aria-labelledby="tools-title" hidden>
+        <h1 id="tools-title" tabindex="-1" data-i18n="optionsTools"></h1>
+        <div class="tools-blocks" data-search data-i18n-keywords="optionsToolsKeywords">
+          <div id="tools-access" class="card">
+            <label class="row">
+              <span class="row-text">
+                <strong id="bridge-heading" data-i18n="toolsConnect"></strong>
+                <span id="bridge-enabled-description" class="description" data-i18n="toolsConnectDescription"></span>
+                <span id="bridge-state" class="connection-state" role="status" hidden></span>
+              </span>
+              <input id="bridge-enabled" type="checkbox" role="switch" aria-describedby="bridge-enabled-description" disabled>
+            </label>
+            <div id="bridge-help" class="connection-help" hidden>
+              <strong id="bridge-help-title"></strong>
+              <p id="bridge-help-text" class="description"></p>
+              <div id="bridge-commands" class="commands"></div>
+              <button id="bridge-connect" type="button" data-i18n="bridgeTryAgain"></button>
+            </div>
+            <label class="row needs-connection">
+              <span class="row-text">
+                <strong data-i18n="toolsApproveEverything"></strong>
+                <span id="approve-everything-description" class="description" data-i18n="toolsApproveEverythingDescription"></span>
+                <span id="approve-everything-warning" class="warning" data-i18n="actionApproveAllWarning" hidden></span>
+              </span>
+              <input id="approve-everything" type="checkbox" role="switch" aria-describedby="approve-everything-description approve-everything-warning" disabled>
+            </label>
+            <div id="action-window" class="row needs-connection" hidden>
+              <span><span class="dot dot-warning" aria-hidden="true"></span> <span id="action-window-state" role="status"></span></span>
+              <button id="action-window-revoke" type="button" data-i18n="actionStopWindow"></button>
+            </div>
+          </div>
+          <section class="needs-connection" aria-labelledby="clients-heading">
+            <h2 id="clients-heading" data-i18n="clientsTitle"></h2>
+            <p id="clients-empty" class="description" data-i18n="clientsNone" hidden></p>
+            <div id="client-list"></div>
+          </section>
+          <div class="card needs-connection">
+            <div id="action-window-row" class="row">
+              <span class="row-text"><strong data-i18n="actionTemporaryHeading"></strong><span id="action-window-help" class="description" data-i18n="actionTemporaryDescription"></span></span>
+              <button id="action-approve-window" type="button" aria-describedby="action-window-help" data-i18n="actionApproveWindow"></button>
+            </div>
+            <details class="disclosure">
+              <summary data-i18n="toolsConnectAnother"></summary>
+              <div class="disclosure-body">
+                <p class="description" data-i18n="toolsConnectAnotherHelp"></p>
+                <div id="pair-commands" class="commands"></div>
+              </div>
+            </details>
+            <details class="disclosure">
+              <summary data-i18n="toolsPrivacy"></summary>
+              <div class="disclosure-body description">
+                <p data-i18n="reviewSharedDescription"></p>
+                <p data-i18n="reviewPrivateDescription"></p>
+                <p data-i18n="reviewIncludedTabs"></p>
+                <p data-i18n="reviewIncludedAddresses"></p>
+              </div>
+            </details>
+            <details class="disclosure">
+              <summary data-i18n="actionRisks"></summary>
+              <ul class="disclosure-body description">
+                <li data-i18n="actionRiskClose"></li>
+                <li data-i18n="actionRiskPartial"></li>
+                <li data-i18n="actionRiskAgents"></li>
+                <li data-i18n="actionRiskSessions"></li>
+                <li data-i18n="actionRiskNoCode"></li>
+                <li data-i18n="actionRiskRestore"></li>
+              </ul>
+            </details>
+          </div>
+          <section id="review-section" class="card legacy-access" aria-labelledby="review-heading" hidden>
+            <h2 id="review-heading" data-i18n="optionsReadOnly"></h2>
+            <p class="description" data-i18n="reviewDescription"></p>
+            <p id="review-state" class="status-panel" role="status"></p>
+            <p id="review-fingerprint" class="status-panel" hidden></p>
+            <form id="review-form" hidden>
+              <h3 data-i18n="reviewContextScope"></h3>
+              <label class="check">
+                <input id="review-all-contexts" type="checkbox" aria-describedby="review-scope-description">
+                <span><strong data-i18n="reviewAllContexts"></strong><span id="review-scope-description" class="description" data-i18n="reviewAllContextsDescription"></span></span>
+              </label>
+              <fieldset id="review-context-selection">
+                <legend data-i18n="reviewContextsLegend"></legend>
+                <div class="actions selection-actions">
+                  <button id="review-select-all" class="quiet" type="button" data-i18n="selectAll"></button>
+                  <button id="review-deselect-all" class="quiet" type="button" data-i18n="deselectAll"></button>
+                </div>
+                <div id="review-contexts"></div>
+              </fieldset>
+              <label class="check">
+                <input id="review-saved" type="checkbox" aria-describedby="review-saved-description">
+                <span><strong data-i18n="reviewSavedContexts"></strong><span id="review-saved-description" class="description" data-i18n="reviewSavedContextsDescription"></span></span>
+              </label>
+              <h3 data-i18n="reviewOptional"></h3>
+              <label class="check">
+                <input id="review-notes" type="checkbox" aria-describedby="review-notes-description">
+                <span><strong data-i18n="reviewNotes"></strong><span id="review-notes-description" class="description" data-i18n="reviewNotesDescription"></span></span>
+              </label>
+              <p id="read-legacy-tags" class="description" data-i18n="reviewLegacyTags" hidden></p>
+              <div class="actions review-actions">
+                <button id="review-approve" class="primary" type="submit" data-i18n="reviewApprove"></button>
+                <button id="review-cancel" type="button" data-i18n="reviewCancel" hidden></button>
+                <button id="review-revoke" class="danger quiet" type="button" data-i18n="reviewRevoke" hidden></button>
+              </div>
+            </form>
+          </section>
+        </div>
+      </section>
+      <div id="activity-results" class="card" hidden></div>
+      <p id="settings-empty" class="description" role="status"></p>
+      <div id="settings-messages">
+        <p id="clients-status" role="status"></p>
+        <p id="action-status" role="status"></p>
+        <p id="review-status" role="status"></p>
+        <p id="bridge-status" role="status"></p>
+        <p id="sidebar-settings-status" role="status"></p>
+        <p id="park-settings-status" role="status"></p>
+        <p id="move-settings-status" role="status"></p>
+        <p id="search-status" role="status"></p>
+        <p id="search-shortcuts-status" role="status"></p>
+        <p id="status" role="status"></p>
+      </div>
     </main>
   </div>
 </body>

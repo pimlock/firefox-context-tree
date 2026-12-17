@@ -89,7 +89,7 @@ A local tool that pairs with Context Tree under its own name, such as `cli`, `al
 _Avoid_: App, consumer
 
 **Scopes**:
-What a paired **Client** may do: read all **Contexts** or chosen ones, also read **Parked contexts**, read **Tab notes**, and propose **Action requests** (write). The user picks them in Settings → Security → Clients and can edit or revoke them there.
+What a paired **Client** may do: read all **Contexts** or chosen ones, also read **Parked contexts**, read **Tab notes**, and propose **Action requests** (write), each kind of change with or without asking. The user picks them in Settings → Tools and agents and can edit or remove them there. While everything is approved automatically, every paired **Client** may read and change everything.
 _Avoid_: Permissions (in the API), grant
 
 **Review grant**:
@@ -109,7 +109,7 @@ The tabs an **Action request** touches (the named tabs, their **Branches**, and 
 _Avoid_: Baseline
 
 **Approval screen**:
-The popup window that shows only the Write access section of Settings, where the user approves or rejects an **Action request**. It is never bound to a **Context**, so it is in no **Tab tree** or **Action snapshot**.
+The popup window that shows only the waiting **Action requests** from Settings, where the user approves or rejects an **Action request**. It is never bound to a **Context**, so it is in no **Tab tree** or **Action snapshot**.
 _Avoid_: Approval window (a period of time, see below)
 
 **Approval window**:
@@ -117,7 +117,7 @@ A five-minute period, started only from Context Tree settings, during which **Ac
 _Avoid_: Session, lease, auto-approve timer
 
 **Approval policy**:
-The persistent "Approve these automatically" setting: the operation types whose batches run without asking until the user unticks them. It replaced the all-or-nothing "Approve all automatically".
+The persistent choice of what runs without asking: for each **Client**, the operation types in its level ("Don't ask", or "Skip asking for" under "Ask first"), or "Approve everything automatically" for all of them.
 _Avoid_: Unrestricted mode (the old receipt label), trust mode
 
 **Receipt**:

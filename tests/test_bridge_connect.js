@@ -213,3 +213,18 @@ test("without a previous connection, a failed start at launch does not keep retr
     [],
   );
 });
+
+test("without a host, the connection is off until someone asks to connect", async () => {
+  const firefox = createFirefox();
+  firefox.browser.runtime.connectNative = () => {
+    throw new Error("No such native application context_tree");
+  };
+  const h = loadBackground(firefox, {globals: manualTimers().globals});
+  await h.idle();
+  await settle();
+  const status = async () => (await h.message("options.html", {bridge: "status"})).bridge;
+  assert.deepEqual({...(await status())}, {state: "off"}, "nothing to fix for someone who never wanted tools");
+  await h.message("options.html", {bridge: "connect"});
+  await settle();
+  assert.equal((await status()).state, "notInstalled");
+});

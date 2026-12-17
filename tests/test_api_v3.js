@@ -43,14 +43,18 @@ async function harness({contexts, live = ["reviews"], sortsStoredKeys = false} =
     return reply.result;
   };
   // Pairs a client and approves it in Settings with the given scopes.
-  async function paired(name, scopes = ALL) {
+  async function paired(name, scopes = ALL, autoApprove = []) {
     const client = host.client(name, {write: scopes.write});
     assert.equal((await client.pair()).ok, true);
     const pending = (await settings("status")).clients.find(item => item.name === name && item.state === "pending");
-    await settings("approve-pairing", {clientId: pending.id, scopes});
+    await settings("approve-pairing", {clientId: pending.id, scopes, autoApprove});
+    client.id = pending.id;
     return client;
   }
-  return {firefox, h, host, settings, actionSettings, paired, storage: firefox.storage};
+  // Changes which operation types a paired client runs without asking.
+  const autoApprove = (client, types) =>
+    settings("update-client", {clientId: client.id, scopes: ALL, autoApprove: types});
+  return {firefox, h, host, settings, actionSettings, autoApprove, paired, storage: firefox.storage};
 }
 
 function valid(method, reply) {
@@ -94,7 +98,7 @@ test("a client pairs, reads, and has batches run when auto-approved or approved 
     {id: "trip", name: "Trip", state: "parked", tabCount: 1},
   ]);
 
-  await h.actionSettings("set-policy", {operations: ["note"], policyId: null});
+  await h.settings("update-client", {clientId: request.id, scopes: ALL, autoApprove: ["note"]});
   const noted = valid(
     "action.submit",
     await agent.call("action.submit", {
@@ -284,8 +288,7 @@ test("tab.focus and context.open bring a context to the front, opening a parked 
 
 test("the same idempotency key returns the first batch and never runs it twice", async () => {
   const h = await harness();
-  const client = await h.paired("Agent");
-  await h.actionSettings("set-policy", {operations: ["note"], policyId: null});
+  const client = await h.paired("Agent", ALL, ["note"]);
   const operations = [{type: "note", context: "reviews", tabId: "t3", note: "first"}];
   const first = valid("action.submit", await client.call("action.submit", {operations, idempotencyKey: key(7)}));
   assert.equal(first.result.state, "succeeded");
@@ -458,8 +461,7 @@ test("the snapshot covers only the tabs a batch touches, and a stale batch ends 
 
 test("automatic approval covers only the chosen operation types, or every type during a five-minute window", async () => {
   const h = await harness();
-  const client = await h.paired("Agent");
-  await h.actionSettings("set-policy", {operations: ["note", "reparent"], policyId: null});
+  const client = await h.paired("Agent", ALL, ["note", "reparent"]);
   const status = valid("client.status", await client.call("client.status"));
   assert.deepEqual(status.result.approval, {mode: "policy", auto: true, operations: ["note", "reparent"]});
   const mixed = await client.call("action.submit", {
@@ -485,8 +487,7 @@ test("automatic approval covers only the chosen operation types, or every type d
     {state: "succeeded", executed: true, progress: []},
   );
 
-  const policy = await h.actionSettings("policy");
-  await h.actionSettings("set-policy", {operations: [], policyId: policy.id});
+  await h.autoApprove(client, []);
   await h.actionSettings("approve-window", {scope: "all-clients"});
   const windowed = valid(
     "action.submit",
@@ -516,9 +517,8 @@ test("automatic approval covers only the chosen operation types, or every type d
 
 test("revoking a client stops its running batch before the next operation", async () => {
   const h = await harness();
-  const client = await h.paired("Agent");
+  const client = await h.paired("Agent", ALL, ["note"]);
   const [paired] = (await h.settings("status")).clients;
-  await h.actionSettings("set-policy", {operations: ["note"], policyId: null});
   h.firefox.fault.setTabValue = (_id, _key, value) => {
     if (value?.note === "first") delete h.storage["apiClients.v1"][paired.id];
     return false;
@@ -542,12 +542,12 @@ test("revoking a client stops its running batch before the next operation", asyn
 
 test("adding a type to automatic approval keeps a running batch going, and turning it off stops it", async () => {
   const h = await harness();
-  const client = await h.paired("Agent");
-  await h.actionSettings("set-policy", {operations: ["note"], policyId: null});
-  const run = async (n, operations) => {
-    const policyId = (await h.actionSettings("policy")).id;
+  const client = await h.paired("Agent", ALL, ["note"]);
+  const run = async (n, autoApprove) => {
     h.firefox.fault.setTabValue = (_id, _key, value) => {
-      if (value?.note === "first") h.h.message("options.html", {actionSettings: "set-policy", operations, policyId});
+      if (value?.note === "first") {
+        h.h.message("options.html", {apiSettings: "update-client", clientId: client.id, scopes: ALL, autoApprove});
+      }
       return false;
     };
     await client.call("action.submit", {
@@ -567,10 +567,166 @@ test("adding a type to automatic approval keeps a running batch going, and turni
   assert.deepEqual(await run(2, []), {state: "failed", completed: 1});
 });
 
+test("revoking a client or its write access in Settings stops its running batch before the next operation", async () => {
+  for (const change of [
+    {apiSettings: "revoke-client"},
+    {apiSettings: "update-client", scopes: {...ALL, write: false}, autoApprove: []},
+  ]) {
+    const h = await harness();
+    const client = await h.paired("Agent", ALL, ["note"]);
+    let saved;
+    h.firefox.fault.setTabValue = (_id, _key, value) => {
+      if (value?.note === "first") saved = h.h.message("options.html", {...change, clientId: client.id});
+      return false;
+    };
+    await client.call("action.submit", {
+      operations: [
+        {type: "note", context: "reviews", tabId: "t3", note: "first"},
+        {type: "note", context: "reviews", tabId: "t2", note: "second"},
+      ],
+      idempotencyKey: key(1),
+    });
+    h.firefox.fault.setTabValue = null;
+    assert.equal((await saved).ok, true);
+    const [record] = Object.values(h.storage["apiActions.v1"]);
+    assert.deepEqual([record.state, record.completed, record.errorCode], ["failed", 1, "apiAccessLost"]);
+  }
+});
+
+test("any access taken away stops a running batch that needs it, also one approved in Settings", async () => {
+  const none = {...ALL, allContexts: false, contextIds: ["trip"]};
+  for (const [change, approved] of [
+    [{apiSettings: "update-client", scopes: {...ALL, notes: false}, autoApprove: ["note"]}, false],
+    [{apiSettings: "update-client", scopes: none, autoApprove: ["note"]}, false],
+    [{apiSettings: "update-client", scopes: {...ALL, notes: false}, autoApprove: []}, true],
+    [{apiSettings: "revoke-client"}, true],
+  ]) {
+    const h = await harness();
+    const client = await h.paired("Agent", ALL, approved ? [] : ["note"]);
+    let saved;
+    h.firefox.fault.setTabValue = (_id, _key, value) => {
+      if (value?.note === "first") saved = h.h.message("options.html", {...change, clientId: client.id});
+      return false;
+    };
+    const submitted = await client.call("action.submit", {
+      operations: [
+        {type: "note", context: "reviews", tabId: "t3", note: "first"},
+        {type: "note", context: "reviews", tabId: "t2", note: "second"},
+      ],
+      idempotencyKey: key(1),
+    });
+    if (approved) {
+      await h.h.message("options.html", {apiSettings: "approve-action", actionId: submitted.result.actionId});
+    }
+    h.firefox.fault.setTabValue = null;
+    assert.equal((await saved).ok, true);
+    const [record] = Object.values(h.storage["apiActions.v1"]);
+    assert.deepEqual([record.state, record.completed, record.errorCode], ["failed", 1, "apiAccessLost"]);
+  }
+});
+
+test("a client whose chosen context was deleted can still be restricted", async () => {
+  const h = await harness();
+  const one = await h.paired("One", {...ALL, allContexts: false, contextIds: ["trip"]}, ["close"]);
+  const two = await h.paired("Two", {...ALL, allContexts: false, contextIds: ["reviews", "trip"]}, ["close"]);
+  delete h.storage["contexts.v1"].trip;
+  const clients = Object.fromEntries((await h.settings("status")).clients.map(client => [client.id, client]));
+  assert.deepEqual(structuredClone(clients[two.id].scopes.contextIds), ["reviews"]);
+  for (const {id} of [one, two]) {
+    await h.settings("update-client", {clientId: id, scopes: {...clients[id].scopes, write: false}, autoApprove: []});
+    assert.equal(h.storage["apiClients.v1"][id].scopes.write, false);
+    assert.deepEqual(structuredClone(h.storage["apiClients.v1"][id].autoApprove), []);
+  }
+  const scopes = {...ALL, allContexts: false, contextIds: ["reviews", "trip"], write: false};
+  await h.settings("update-client", {clientId: two.id, scopes, autoApprove: []});
+  assert.deepEqual(structuredClone(h.storage["apiClients.v1"][two.id].scopes.contextIds), ["reviews"]);
+  const reply = await h.h.message("options.html", {
+    apiSettings: "update-client",
+    clientId: two.id,
+    scopes: {...ALL, allContexts: false},
+    autoApprove: [],
+  });
+  assert.match(reply.error, /Choose at least one context/, "a client with contexts keeps at least one");
+});
+
+test("each client has its own automatic approval, and a read-only client has none", async () => {
+  const h = await harness();
+  const trusted = await h.paired("Trusted", ALL, ["note"]);
+  const careful = await h.paired("Careful");
+  const note = text => ({operations: [{type: "note", context: "reviews", tabId: "t3", note: text}]});
+  const ran = await trusted.call("action.submit", {...note("a"), idempotencyKey: key(1)});
+  assert.equal(ran.result.state, "succeeded");
+  const asks = await careful.call("action.submit", {...note("b"), idempotencyKey: key(2)});
+  assert.equal(asks.result.state, "pending");
+  assert.deepEqual((await careful.call("client.status")).result.approval, {mode: "manual", auto: false});
+  await h.settings("update-client", {
+    clientId: trusted.id,
+    scopes: {...ALL, write: false},
+    autoApprove: ["note", "close"],
+  });
+  const stored = h.storage["apiClients.v1"][trusted.id];
+  assert.deepEqual(structuredClone(stored.autoApprove), []);
+  for (const autoApprove of [["open"], "note"]) {
+    const reply = await h.h.message("options.html", {
+      apiSettings: "update-client",
+      clientId: careful.id,
+      scopes: ALL,
+      autoApprove,
+    });
+    assert.equal(reply.ok, false, "unknown types are refused");
+  }
+});
+
+test("approving everything lets every paired client read and change all contexts until it is turned off", async () => {
+  const h = await harness();
+  const narrow = {allContexts: false, contextIds: ["trip"], notes: false, parked: true, write: false};
+  const client = await h.paired("Reader", narrow);
+  const note = {operations: [{type: "note", context: "reviews", tabId: "t3", note: "from reader"}]};
+  assert.equal((await client.call("action.submit", {...note, idempotencyKey: key(1)})).error.code, "forbidden");
+
+  await h.actionSettings("set-policy", {enabled: true, policyId: null});
+  const status = valid("client.status", await client.call("client.status"));
+  assert.deepEqual(status.result.scopes, ALL);
+  assert.deepEqual(status.result.approval, {
+    mode: "policy",
+    auto: true,
+    operations: ["move", "close", "note", "reparent"],
+  });
+  assert.equal((await client.call("context.list")).result.contexts.length, 2);
+  const ran = valid("action.submit", await client.call("action.submit", {...note, idempotencyKey: key(2)}));
+  assert.equal(ran.result.state, "succeeded");
+  const stranger = h.host.client("Stranger", {write: true});
+  await stranger.pair();
+  assert.equal((await stranger.call("context.list")).error.code, "unauthorized", "pairing still needs its code");
+
+  await h.actionSettings("set-policy", {enabled: false, policyId: (await h.actionSettings("policy")).id});
+  assert.deepEqual((await client.call("client.status")).result.scopes, narrow, "its own access comes back");
+  assert.equal((await client.call("action.submit", {...note, idempotencyKey: key(3)})).error.code, "forbidden");
+});
+
+test("the old approval policy moves to the clients that may write, without giving any of them more access", async () => {
+  const types = ["move", "close", "note", "reparent"];
+  for (const [policy, expected] of [
+    [{id: "a".repeat(32), enabled: true, operations: ["close", "note"]}, ["close", "note"]],
+    [{id: "a".repeat(32), enabled: true}, types],
+    [{id: "a".repeat(32), enabled: false, operations: []}, []],
+  ]) {
+    const h = await harness();
+    const writer = await h.paired("Writer");
+    const reader = await h.paired("Reader", {...ALL, allContexts: false, contextIds: ["trip"], write: false});
+    const before = (await reader.call("client.status")).result;
+    h.storage["actionPolicy.v1"] = policy;
+    await h.h.call("migrateActionPolicy");
+    assert.equal(h.storage["actionPolicy.v1"], undefined);
+    assert.deepEqual(structuredClone(h.storage["apiClients.v1"][writer.id].autoApprove), expected);
+    assert.deepEqual((await reader.call("client.status")).result, before);
+    assert.equal((await h.actionSettings("policy")).enabled, false);
+  }
+});
+
 test("a failed step reports how far the batch got, and a restart marks a running batch interrupted", async () => {
   const h = await harness();
-  const client = await h.paired("Agent");
-  await h.actionSettings("set-policy", {operations: ["note", "reparent"], policyId: null});
+  const client = await h.paired("Agent", ALL, ["note", "reparent"]);
   const failed = valid(
     "action.submit",
     await client.call("action.submit", {
@@ -812,8 +968,7 @@ test("narrowing a client's access rejects the pending batch it no longer covers,
 
 test("writes reach only the tabs a client can read: all, branches, notes and parents skip local pages", async () => {
   const h = await harness();
-  const client = await h.paired("Agent");
-  await h.actionSettings("set-policy", {operations: ["move", "close", "note", "reparent"], policyId: null});
+  const client = await h.paired("Agent", ALL, ["move", "close", "note", "reparent"]);
   const tree = async () =>
     (await h.h.request("tree.get", {windowId: [...h.firefox.windows.keys()][0]})).result.map(item => item.id);
   const submit = async (operation, n) =>

@@ -8,6 +8,7 @@
 const API_PROTOCOL = 3;
 const API_CLIENTS_KEY = "apiClients.v1";
 const API_ACTIONS_KEY = "apiActions.v1";
+const API_OLD_POLICY_KEY = "actionPolicy.v1";
 const API_PAIR_MS = 10 * 60 * 1000;
 const API_PENDING_PAIRINGS = 5;
 const API_ACTION_LIMIT = 100;
@@ -20,7 +21,7 @@ const API_SEARCH_LIMIT = 50;
 const API_TICKET = /^[0-9a-f]{32}$/;
 const API_OPEN_STATES = new Set(["pending", "approved", "running"]);
 const API_HOW_TO =
-  "Run “Approve action” in the Context Tree command palette, or open Context Tree Settings → Write access.";
+  "Run “Approve action” in the Context Tree command palette, or open Context Tree Settings → Tools and agents.";
 const API_ERROR_CODES = new Map([
   ["apiInvalidRequest", "invalid_request"],
   ["apiUnknownMethod", "unknown_method"],
@@ -62,6 +63,9 @@ const API_RETRYABLE = new Set(["apiTooManyPairings", "apiActionPending", "tabsCh
 const apiWaiters = new Map();
 // ticket -> {cancelled, actionId, wake} for requests still being answered.
 const apiTickets = new Map();
+// clientId -> {write, autoApprove} for an access change made in Settings that is not saved yet, because it waits for
+// the batch that is running. It limits that batch right away.
+const apiNarrowed = new Map();
 
 function apiId() {
   return crypto.randomUUID().replaceAll("-", "");
@@ -135,6 +139,42 @@ async function apiClient(auth) {
   };
 }
 
+// What the client may do now: its own access, or everything while Settings approves everything automatically.
+async function currentAccess(client) {
+  if (client?.state !== "paired" || client.id === "legacy" || !activeActionPolicy(await actionPolicy())) return client;
+  return {...client, scopes: {allContexts: true, contextIds: [], notes: true, parked: true, write: true}};
+}
+
+// The operation types this client runs without asking, as chosen for it in Settings.
+function autoApproved(client) {
+  const limit = apiNarrowed.get(client.id);
+  return ACTION_TYPES.filter(
+    type => client.autoApprove?.includes(type) && (!limit || (limit.scopes.write && limit.autoApprove.includes(type))),
+  );
+}
+
+function autoApproves(client, types) {
+  const allowed = autoApproved(client);
+  return types.every(type => allowed.includes(type));
+}
+
+// Before approvals were chosen per client, one policy named the types approved for all of them. Each client that may
+// write keeps exactly those, and the policy ends, so that no client gains access.
+async function migrateActionPolicy() {
+  const policy = (await browser.storage.local.get(API_OLD_POLICY_KEY))[API_OLD_POLICY_KEY];
+  if (!policy) return;
+  if (policy.enabled === true) {
+    const clients = await apiClients();
+    for (const client of Object.values(clients)) {
+      if (client.state === "paired" && client.scopes.write) {
+        client.autoApprove = ACTION_TYPES.filter(type => policy.operations?.includes(type) ?? true);
+      }
+    }
+    await storeApiClients(clients);
+  }
+  await browser.storage.local.remove(API_OLD_POLICY_KEY);
+}
+
 // A request sent with a paired client's token asks for different access for that client: Settings starts from its
 // current access, and approving it updates that client, whose old token keeps working until then.
 async function pairClient({name, digest, write}, auth) {
@@ -163,7 +203,7 @@ async function pairClient({name, digest, write}, auth) {
 // How this client's batches are approved right now.
 async function approvalMode(client) {
   if (!client.scopes.write) return {mode: "manual", auto: false};
-  const operations = policyOperations(await actionPolicy());
+  const operations = activeActionPolicy(await actionPolicy()) ? [...ACTION_TYPES] : autoApproved(client);
   const grant = await actionWindow();
   if (operations.length < ACTION_TYPES.length && activeActionWindow(grant) && grant.scope === "all-clients") {
     return {mode: "window", auto: true, expiresAt: grant.expiresAt};
@@ -402,15 +442,19 @@ async function changedContexts(record) {
   return changed;
 }
 
-// The batch's own automatic approval, if a policy covers every operation type or a five-minute window is open.
-async function automaticApproval(types) {
+// The batch's own automatic approval, if everything is approved, its client runs every type in it without asking, or
+// a five-minute window is open.
+async function automaticApproval(client, types) {
   const policy = await actionPolicy();
-  if (policyCovers(policy, types)) {
+  if (activeActionPolicy(policy)) {
     return {
-      approvalMode: "policy",
+      approvalMode: "unrestricted",
       approvalPolicyId: policy.id,
-      approval: {mode: "policy", auto: true, operations: policyOperations(policy)},
+      approval: {mode: "policy", auto: true, operations: [...ACTION_TYPES]},
     };
+  }
+  if (autoApproves(client, types)) {
+    return {approvalMode: "policy", approval: {mode: "policy", auto: true, operations: autoApproved(client)}};
   }
   const grant = await actionWindow();
   if (activeActionWindow(grant) && grant.scope === "all-clients") {
@@ -444,7 +488,13 @@ async function finishedContexts(record) {
 // each step.
 async function executeApiAction(record) {
   record.completed = 0;
-  const stillAllowed = async current => invariant(await clientMayRun(current), "apiAccessLost");
+  const stillAllowed = async current => {
+    invariant(await clientMayRun(current), "apiAccessLost");
+    if (current.approvalMode !== "policy") return;
+    const client = (await apiClients())[current.clientId];
+    const types = current.steps.map(({operation}) => operation.type);
+    invariant(autoApproves(client, types), "policyRestored");
+  };
   await runActionSteps(
     record,
     record.steps,
@@ -491,7 +541,10 @@ async function submitAction(client, params, handle = {}) {
     completed: 0,
     approval: {mode: "manual", auto: false},
   };
-  const automatic = await automaticApproval(normalized.map(operation => operation.type));
+  const automatic = await automaticApproval(
+    client,
+    normalized.map(operation => operation.type),
+  );
   invariant(JSON.stringify(record).length <= 500000, "actionTooLarge");
   if (!automatic) {
     await storeApiAction(record);
@@ -519,10 +572,17 @@ async function endStaleAction(record) {
   throw error;
 }
 
-// Whether the client that submitted a batch may still make every change in it: it is paired with write access, and
-// each context and note it touches is still within its scopes.
+// Whether the client that submitted a batch may still make every change in it, also with a change to its access that
+// waits to be saved.
 async function clientMayRun(record) {
   const client = (await apiClients())[record.clientId];
+  const limit = apiNarrowed.get(record.clientId);
+  return (await accessCovers(client, record)) && (!limit || (await accessCovers({...client, ...limit}, record)));
+}
+
+// The client is paired with write access, and each context and note the batch touches is within its scopes.
+async function accessCovers(access, record) {
+  const client = await currentAccess(access);
   if (client?.state !== "paired" || !client.scopes.write) return false;
   const readable = new Set((await readableContexts(client)).map(({context}) => context.id));
   return record.steps.every(
@@ -787,7 +847,7 @@ async function answer(request, ticket, progress) {
   if (method.public) return method.run(request.auth, request.params, ticket, progress);
   const client = await apiClient(request.auth);
   if (!method.pending) invariant(client.state === "paired", "apiPairingPending");
-  return method.run(client, request.params, ticket, progress);
+  return method.run(await currentAccess(client), request.params, ticket, progress);
 }
 
 // Answers one protocol 3 request with its final Response, or null when the host cancelled its ticket first.
@@ -881,32 +941,76 @@ async function apiHistory() {
 
 // ---------- Settings ----------
 
-function clientScopes(input, items) {
+// Settings can still show a context deleted a moment ago, so unknown ids are left out instead of refused.
+// A client left with no context, because its contexts were deleted, can still be changed without choosing one.
+function clientScopes(input, items, current) {
   invariant(input && typeof input === "object", "invalidScopes");
   const {allContexts, contextIds = [], notes, parked, write} = input;
   invariant(
     [allContexts, notes, parked, write].every(value => typeof value === "boolean") &&
       Array.isArray(contextIds) &&
-      contextIds.every(id => typeof id === "string" && Object.hasOwn(items, id)),
+      contextIds.every(id => typeof id === "string"),
     "invalidScopes",
   );
-  invariant(allContexts || contextIds.length, "chooseContext");
-  return {allContexts, contextIds: allContexts ? [] : [...new Set(contextIds)], notes, parked, write};
+  const existing = [...new Set(contextIds)].filter(id => Object.hasOwn(items, id));
+  const hasNone = current?.allContexts === false && !current.contextIds.some(id => Object.hasOwn(items, id));
+  invariant(allContexts || existing.length || hasNone, "chooseContext");
+  return {allContexts, contextIds: allContexts ? [] : existing, notes, parked, write};
+}
+
+function clientAutoApprove(types = [], scopes = {}) {
+  invariant(Array.isArray(types) && types.every(type => ACTION_TYPES.includes(type)), "invalidScopes");
+  return scopes.write ? ACTION_TYPES.filter(type => types.includes(type)) : [];
+}
+
+// A chosen context can be deleted later, and its id then stays in the stored access.
+function existingScopes(scopes, items) {
+  return {...scopes, contextIds: scopes.contextIds.filter(id => Object.hasOwn(items, id))};
 }
 
 async function apiSettingsStatus() {
-  const [clients, actions, items] = await Promise.all([apiClients(), apiActions(), contexts()]);
+  const [clients, actions, items, policy] = await Promise.all([apiClients(), apiActions(), contexts(), actionPolicy()]);
   return {
+    approvesEverything: activeActionPolicy(policy),
     clients: Object.values(clients)
       .filter(liveClient)
       .sort((a, b) => a.createdAt - b.createdAt)
-      .map(({digest, ...client}) => ({...client, code: pairingCode(digest)})),
+      .map(({digest, ...client}) => ({
+        ...client,
+        ...(client.scopes && {scopes: existingScopes(client.scopes, items)}),
+        code: pairingCode(digest),
+      })),
     actions: Object.values(actions)
       .filter(record => actionState(record) === "pending")
       .sort((a, b) => a.createdAt - b.createdAt)
       .map(({request, touched, ...record}) => record),
     contexts: Object.values(items).map(({id, name}) => ({id, name})),
   };
+}
+
+// Saves a change made in Settings. One that takes access away stops the client's running batch before its next
+// operation; saving it waits for that batch.
+async function changeApiSettings(message, save) {
+  const {apiSettings: action, scopes, autoApprove} = message;
+  const clientId = action === "approve-pairing" ? (await apiClients())[message.clientId]?.replaces : message.clientId;
+  if (!clientId || !["update-client", "revoke-client", "approve-pairing"].includes(action)) return save();
+  const limit = {
+    ...(action === "revoke-client" && {state: "revoked"}),
+    scopes: {
+      allContexts: scopes?.allContexts === true,
+      contextIds: Array.isArray(scopes?.contextIds) ? scopes.contextIds : [],
+      notes: scopes?.notes === true,
+      parked: scopes?.parked === true,
+      write: scopes?.write === true,
+    },
+    autoApprove: Array.isArray(autoApprove) ? autoApprove : [],
+  };
+  apiNarrowed.set(clientId, limit);
+  try {
+    return await save();
+  } finally {
+    if (apiNarrowed.get(clientId) === limit) apiNarrowed.delete(clientId);
+  }
 }
 
 async function apiSettings(message) {
@@ -932,12 +1036,13 @@ async function apiSettings(message) {
   const approve = message.apiSettings === "approve-pairing";
   invariant(approve || message.apiSettings === "update-client", "unknownReviewAction");
   invariant(client && liveClient(client) && client.state === (approve ? "pending" : "paired"), "clientChanged");
-  const scopes = clientScopes(message.scopes, await contexts());
   const {expiresAt, replaces, ...rest} = client;
   // Approving a request for different access updates the client it came from, which keeps its id and batches.
   const id = approve && clients[replaces]?.state === "paired" ? replaces : client.id;
+  const scopes = clientScopes(message.scopes, await contexts(), clients[id].scopes);
+  const autoApprove = clientAutoApprove(message.autoApprove, scopes);
   delete clients[client.id];
-  clients[id] = {...rest, id, state: "paired", scopes, ...(approve ? {pairedAt: Date.now()} : {})};
+  clients[id] = {...rest, id, state: "paired", scopes, autoApprove, ...(approve ? {pairedAt: Date.now()} : {})};
   await storeApiClients(clients);
   for (const record of Object.values(await apiActions())) {
     if (record.clientId === id && actionState(record) === "pending" && !(await clientMayRun(record))) {

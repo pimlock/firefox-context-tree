@@ -13,7 +13,13 @@ class Element {
     this.children = [];
     this.hidden = false;
     this.checked = false;
+    this.dataset = {};
+    this.attributes = {};
   }
+  setAttribute(name, value) {
+    this.attributes[name] = value;
+  }
+  focus() {}
   append(...children) {
     this.children.push(...children);
   }
@@ -53,8 +59,10 @@ test("shortcut settings show current bindings and delegate editing to Firefox", 
   let shortcut = "Ctrl+Shift+Period";
   let searchTabs = "";
   let toggleSidebar = "";
+  const shown = output => output.children.map(child => child.attributes?.["aria-label"] ?? child).join();
   const document = {
     hidden: false,
+    createElement: tag => new Element(tag),
     querySelectorAll: () => rows,
     getElementById: id => (id === "edit" ? edit : id === "follow-moved-tabs" ? follow : status),
     addEventListener: (event, callback) => {
@@ -80,14 +88,14 @@ test("shortcut settings show current bindings and delegate editing to Firefox", 
     runtime: {getPlatformInfo: async () => ({os: "mac"})},
   };
   const sandbox = pageContext({document, browser});
-  for (const file of ["shortcuts.js", "options.js"]) {
+  for (const file of ["shortcuts.js", "key-caps.js", "options.js"]) {
     vm.runInContext(readFileSync(join(__dirname, "..", "extension", file), "utf8"), sandbox);
   }
   await new Promise(resolve => setImmediate(resolve));
-  assert.equal(outputs[0].textContent, "Command+Shift+.");
-  assert.equal(outputs[1].textContent, "Command+Shift+P");
-  assert.equal(outputs[2].textContent, "Not assigned");
-  assert.equal(outputs[3].textContent, "Not assigned");
+  assert.equal(shown(outputs[0]), "Shift Command .");
+  assert.equal(shown(outputs[1]), "Shift Command P");
+  assert.equal(shown(outputs[2]), "Not set");
+  assert.equal(shown(outputs[3]), "Not set");
   assert.equal(follow.checked, false);
   follow.checked = true;
   await follow.onchange();
@@ -99,9 +107,9 @@ test("shortcut settings show current bindings and delegate editing to Firefox", 
   toggleSidebar = "Ctrl+E";
   onVisibilityChange();
   await new Promise(resolve => setImmediate(resolve));
-  assert.equal(outputs[0].textContent, "Not assigned");
-  assert.equal(outputs[2].textContent, "Control+Alt+K");
-  assert.equal(outputs[3].textContent, "Command+E");
+  assert.equal(shown(outputs[0]), "Not set");
+  assert.equal(shown(outputs[2]), "Control Option K");
+  assert.equal(shown(outputs[3]), "Command E");
   assert.equal(status.textContent, "");
 });
 
@@ -153,15 +161,12 @@ test("Settings asks before parking by default, warns about unsaved text, and sav
   const html = read("options.html");
   assert.match(
     html,
-    /<input id="ask-before-parking" type="checkbox" aria-describedby="ask-before-parking-description"/,
+    /<input id="ask-before-parking" type="checkbox" role="switch" aria-describedby="ask-before-parking-description"/,
   );
   const scripts = [...html.matchAll(/<script src="([^"]+)"/g)].map(([, src]) => src);
   assert.ok(scripts.indexOf("park-preference.js") < scripts.indexOf("park-settings.js"));
   const messages = JSON.parse(read("_locales/en/messages.json"));
-  assert.match(
-    messages.optionsAskBeforeParkingDescription.message,
-    /^When off, parking saves.*is lost without this reminder\./,
-  );
+  assert.match(messages.optionsAskBeforeParkingDescription.message, /^When off, parking saves.*may be lost\./);
 
   const elements = new Map();
   const document = {
@@ -530,33 +535,34 @@ test("settings offer explicit five-minute approval and a revoke control while hi
   });
   vm.runInContext(readFileSync(join(__dirname, "..", "extension", "action-settings.js"), "utf8"), sandbox);
   await vm.runInContext("renderActionSettings()", sandbox);
-  assert.equal(get("action-approve-window").hidden, false);
+  assert.equal(get("action-window-row").hidden, false);
   assert.equal(get("action-window").hidden, true);
   await get("action-approve-window").onclick();
   assert.equal(get("action-window").hidden, false);
   assert.equal(get("action-details").hidden, true);
-  assert.equal(get("action-approve-window").hidden, false);
-  assert.equal(get("action-approve-window").disabled, true);
+  assert.equal(get("action-window-row").hidden, true);
   await get("action-window-revoke").onclick();
   assert.equal(get("action-window").hidden, true);
   assert.ok(messages.some(message => message.actionSettings === "revoke-window"));
 });
 
-test("automatic approval is chosen per operation type before any request and reflects the saved state", async () => {
+test("one switch approves everything automatically, warns while it is on, and reflects the saved state", async () => {
   const elements = new Map();
   const get = id => {
     if (!elements.has(id)) elements.set(id, new Element());
     return elements.get(id);
   };
-  let policy = {enabled: false, id: null, operations: []};
+  let policy = {enabled: false, id: null};
+  let refuse = false;
   const messages = [];
   const browser = {
     runtime: {
       sendMessage: async message => {
         messages.push(structuredClone(message));
         if (message.actionSettings === "set-policy") {
+          if (refuse) return {ok: false, error: "Refused."};
           assert.equal(message.policyId, policy.id);
-          policy = {enabled: message.operations.length > 0, id: `p${messages.length}`, operations: message.operations};
+          policy = {enabled: message.enabled, id: `p${messages.length}`};
         }
         return {ok: true, result: message.actionSettings === "policy" ? {...policy} : null};
       },
@@ -571,27 +577,31 @@ test("automatic approval is chosen per operation type before any request and ref
   });
   vm.runInContext(readFileSync(join(__dirname, "..", "extension", "action-settings.js"), "utf8"), sandbox);
   await vm.runInContext("renderActionSettings()", sandbox);
-  const types = ["move", "close", "note", "reparent"];
-  assert.deepEqual(
-    types.map(type => get(`policy-${type}`).checked),
-    [false, false, false, false],
-  );
-  assert.equal(get("action-badge").textContent, "Approval required");
-  get("policy-note").checked = true;
-  get("policy-reparent").checked = true;
-  await get("policy-reparent").onchange();
-  assert.deepEqual([...policy.operations], ["note", "reparent"]);
-  assert.equal(get("action-badge").textContent, "Partly automatic");
-  assert.equal(get("action-approve-window").disabled, false, "a window still covers the other types");
-  for (const type of types) get(`policy-${type}`).checked = true;
-  await get("policy-move").onchange();
-  assert.equal(get("action-badge").textContent, "Always allowed");
+  const everything = get("approve-everything");
+  assert.equal(everything.checked, false);
+  assert.equal(get("approve-everything-warning").hidden, true);
+  everything.checked = true;
+  await everything.onchange();
+  assert.equal(policy.enabled, true);
+  assert.equal(get("approve-everything-warning").hidden, false);
+  assert.equal(get("action-window-row").hidden, true, "five minutes add nothing while everything is approved");
   assert.match(get("action-state").textContent, /Approval prompts are disabled/);
-  for (const type of types) get(`policy-${type}`).checked = false;
-  await get("policy-close").onchange();
+  refuse = true;
+  everything.checked = false;
+  await everything.onchange();
+  assert.equal(everything.checked, true, "the switch shows what is in effect");
+  assert.equal(get("action-status").textContent, "Refused.");
+  refuse = false;
+  everything.checked = false;
+  await everything.onchange();
   assert.equal(policy.enabled, false);
+  everything.checked = true;
+  const turningOn = everything.onchange();
+  everything.checked = false;
+  everything.onchange();
+  await turningOn;
+  assert.deepEqual([policy.enabled, everything.checked], [false, false], "the last of two quick changes counts");
   assert.equal(get("action-state").textContent, "No actions awaiting approval.");
-  assert.equal(messages.filter(message => message.actionSettings === "set-policy").length, 3);
 });
 
 test("a delayed settings response cannot replace the latest approval policy display", async () => {
@@ -625,10 +635,10 @@ test("a delayed settings response cannot replace the latest approval policy disp
   });
   vm.runInContext(readFileSync(join(__dirname, "..", "extension", "action-settings.js"), "utf8"), sandbox);
   await vm.runInContext("renderActionSettings()", sandbox);
-  assert.equal(get("policy-close").checked, true);
+  assert.equal(get("approve-everything").checked, true);
   release();
   await new Promise(resolve => setImmediate(resolve));
-  assert.equal(get("policy-close").checked, true);
+  assert.equal(get("approve-everything").checked, true);
 });
 
 test("five-minute approval starts directly from settings without any request", async () => {
@@ -667,19 +677,17 @@ test("five-minute approval starts directly from settings without any request", a
   });
   vm.runInContext(readFileSync(join(__dirname, "..", "extension", "action-settings.js"), "utf8"), sandbox);
   await vm.runInContext("renderActionSettings()", sandbox);
-  assert.equal(get("action-approve-window").hidden, false);
+  assert.equal(get("action-window-row").hidden, false);
   assert.equal(get("action-approve-window").disabled, false);
-  assert.match(get("action-window-help").textContent, /No pending request is required/);
   await get("action-approve-window").onclick();
   assert.equal(get("action-window").hidden, false);
-  assert.equal(get("action-approve-window").disabled, true);
-  assert.equal(get("action-badge").textContent, "Temporarily allowed");
-  assert.match(get("action-window-state").textContent, /all local clients/);
+  assert.equal(get("action-window-row").hidden, true);
+  assert.match(get("action-window-state").textContent, /Every change is approved until/);
   assert.equal(messages.find(message => message.actionSettings === "approve-window").id, undefined);
   assert.equal(messages.find(message => message.actionSettings === "approve-window").scope, "all-clients");
   await get("action-window-revoke").onclick();
   assert.equal(get("action-window").hidden, true);
-  assert.equal(get("action-approve-window").disabled, false);
+  assert.equal(get("action-window-row").hidden, false);
 });
 
 test("legacy tag permission never selects full-note access and saving uses the explicit note choice", async () => {
@@ -709,7 +717,6 @@ test("legacy tag permission never selects full-note access and saving uses the e
   vm.runInContext(readFileSync(join(__dirname, "..", "extension", "review-settings.js"), "utf8"), sandbox);
   await vm.runInContext("renderReviewAccess()", sandbox);
   assert.equal(get("review-notes").checked, false);
-  assert.equal(get("review-badge").textContent, "Connected");
   assert.equal(get("read-legacy-tags").hidden, false);
   get("review-notes").checked = true;
   get("review-form").onsubmit({preventDefault() {}});
@@ -763,19 +770,46 @@ test("saved contexts stay off for an existing grant until the user saves the opt
   assert.match(get("review-state").textContent, /includes saved contexts/);
 });
 
-test("General lists Sidebar, Search, Keyboard shortcuts, then Tabs & contexts, and every card has a navigation entry (#120)", () => {
-  const html = readFileSync(join(__dirname, "..", "extension", "options.html"), "utf8");
-  const general = html.slice(html.indexOf('id="general-heading"'), html.indexOf('id="security-heading"'));
-  assert.deepEqual(
-    [...general.matchAll(/<h3 id="[^"]+" data-i18n="(\w+)"/g)].map(match => match[1]),
-    ["optionsSidebar", "optionsSearch", "optionsKeyboardShortcuts", "optionsTabsAndContexts"],
-  );
-  const tabsAndContexts = general.slice(general.indexOf('id="tabs-contexts-heading"'));
-  assert.ok(tabsAndContexts.includes('id="follow-moved-tabs"') && tabsAndContexts.includes('id="ask-before-parking"'));
+test("every settings page is in the menu, every address used elsewhere exists, and Home borrows existing rows", () => {
+  const read = file => readFileSync(join(__dirname, "..", "extension", file), "utf8");
+  const html = read("options.html");
+  const ids = [...html.matchAll(/\sid="([^"]+)"/g)].map(match => match[1]);
+  assert.equal(new Set(ids).size, ids.length, "ids are unique, so each control exists once");
+  const panes = [...html.matchAll(/<section id="(\w+)" class="pane"/g)].map(match => match[1]);
+  assert.deepEqual(panes, ["home", "appearance", "tabs", "search", "shortcuts", "tools"]);
   const nav = html.slice(html.indexOf('<nav class="settings-nav"'), html.indexOf("</nav>"));
   assert.deepEqual(
-    [...nav.matchAll(/href="#([\w-]+)"/g)].map(match => match[1]),
-    ["general-heading", "bridge-heading", "clients-heading", "review-heading", "action-heading"],
+    [...nav.matchAll(/href="#(\w+)"/g)].map(match => match[1]),
+    panes,
+  );
+  for (const file of ["contexts.js", "events.html", "analytics.html", "approval-screen.js", "options.html"]) {
+    for (const [, id] of read(file).matchAll(/(?:options\.html|href=")#([\w-]+)"/g))
+      assert.ok(ids.includes(id), `${file} #${id}`);
+  }
+  const shared = /const SHARED_ROWS = \{[\s\S]*?\n\};/.exec(read("settings-pages.js"))[0];
+  for (const [, id] of shared.matchAll(/"([\w-]+)"/g)) assert.ok(ids.includes(id), id);
+  assert.match(html, /<a href="events.html" target="_blank"/);
+  assert.match(html, /<a href="analytics.html" target="_blank"/);
+});
+
+test("a shortcut's keys are shown in the order and with the signs of the platform", () => {
+  const {shortcutKeys} = vm.runInNewContext(
+    `${readFileSync(join(__dirname, "..", "extension", "shortcuts.js"), "utf8")}; ({shortcutKeys})`,
+  );
+  const symbols = (shortcut, mac) =>
+    shortcutKeys(shortcut, mac)
+      .map(key => key.symbol)
+      .join(" ");
+  assert.equal(symbols("Ctrl+Shift+Period", true), "⇧ ⌘ .");
+  assert.equal(symbols("MacCtrl+Shift+P", true), "⌃ ⇧ P");
+  assert.equal(symbols("Control+Alt+Meta+9", true), "⌃ ⌥ ⌘ 9");
+  assert.equal(symbols("Ctrl+Shift+Comma", false), "Ctrl Shift ,");
+  assert.equal(symbols("Control+B", false), "Ctrl B");
+  assert.equal(
+    shortcutKeys("Ctrl+Alt+K", true)
+      .map(key => key.name)
+      .join(" "),
+    "Option Command K",
   );
 });
 
@@ -798,9 +832,7 @@ test("the protocol 2 read-only section shows only while an old bridge's grant or
   vm.runInContext(readFileSync(join(__dirname, "..", "extension", "review-settings.js"), "utf8"), sandbox);
   await vm.runInContext("renderReviewAccess()", sandbox);
   assert.equal(get("review-section").hidden, true);
-  assert.equal(get("review-nav").hidden, true);
   status = {grant: {contextIds: [], allContexts: true}, pending: null, contexts: []};
   await vm.runInContext("renderReviewAccess()", sandbox);
   assert.equal(get("review-section").hidden, false);
-  assert.equal(get("review-nav").hidden, false);
 });

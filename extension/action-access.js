@@ -3,7 +3,7 @@
 const ACTION_ACCESS_KEY = "actionAccess.v1";
 const ACTION_HISTORY_KEY = "actionReceipts.v1";
 const ACTION_WINDOW_KEY = "actionWindow.v1";
-const ACTION_POLICY_KEY = "actionPolicy.v1";
+const ACTION_POLICY_KEY = "actionPolicy.v2";
 const ACTION_WINDOW_MS = 5 * 60 * 1000;
 const ACTION_TTL_MS = 10 * 60 * 1000;
 const ACTION_ID = /^[0-9a-f]{32}$/;
@@ -20,23 +20,12 @@ function activeActionPolicy(policy) {
   );
 }
 
-// The operation types the policy approves without asking. A policy saved before types existed covers them all.
-function policyOperations(policy) {
-  if (!activeActionPolicy(policy)) return [];
-  return Array.isArray(policy.operations)
-    ? ACTION_TYPES.filter(type => policy.operations.includes(type))
-    : [...ACTION_TYPES];
-}
-
-function policyCovers(policy, types) {
-  const allowed = policyOperations(policy);
-  return types.length > 0 && types.every(type => allowed.includes(type));
-}
-
 function requestActionPolicyRevocation(id) {
   if (typeof id === "string" && ACTION_ID.test(id)) revokedActionPolicies.add(id);
 }
 
+// Settings → Approve everything automatically: every paired client may read and change all contexts without asking.
+// What one client may do without asking is stored with the client (see api-v3.js).
 async function actionPolicy() {
   return (await browser.storage.local.get(ACTION_POLICY_KEY))[ACTION_POLICY_KEY];
 }
@@ -239,8 +228,7 @@ async function prepareAction(operations, digest, windowToken) {
     completed: 0,
   };
   const policy = await actionPolicy();
-  const types = normalized.map(operation => operation.type);
-  if (policyCovers(policy, types)) {
+  if (activeActionPolicy(policy)) {
     Object.assign(record, {
       state: "approved",
       approvedAt: new Date().toISOString(),
@@ -287,7 +275,7 @@ async function actionWindow() {
 }
 
 async function checkActionAuthorization(record) {
-  if (record.approvalMode === "unrestricted" || record.approvalMode === "policy") {
+  if (record.approvalMode === "unrestricted") {
     const policy = await actionPolicy();
     invariant(activeActionPolicy(policy) && policy.id === record.approvalPolicyId, "policyRestored");
     return;
@@ -357,7 +345,7 @@ async function actionSettings(message) {
       : null;
   }
   if (message.actionSettings === "approve-window") {
-    invariant(policyOperations(await actionPolicy()).length < ACTION_TYPES.length, "policyActive");
+    invariant(!activeActionPolicy(await actionPolicy()), "policyActive");
     invariant(!activeActionWindow(await actionWindow()), "windowActive");
     const record = await actionRecord();
     const allClients = message.scope === "all-clients";
@@ -396,37 +384,22 @@ async function actionSettings(message) {
       enabled: !!activeActionPolicy(policy),
       id: policy?.id ?? null,
       enabledAt: policy?.enabledAt ?? null,
-      operations: policyOperations(policy),
     };
   }
   if (message.actionSettings === "set-policy") {
-    const operations = message.operations ?? (message.enabled === true ? ACTION_TYPES : []);
-    invariant(
-      (typeof message.enabled === "boolean" || message.operations !== undefined) &&
-        Array.isArray(operations) &&
-        operations.every(type => ACTION_TYPES.includes(type)),
-      "invalidPolicy",
-    );
+    const {enabled} = message;
+    invariant(typeof enabled === "boolean", "invalidPolicy");
     const previous = await actionPolicy();
     invariant((message.policyId ?? null) === (previous?.id ?? null), "policyChanged");
-    const enabled = operations.length > 0;
-    // Adding types keeps the policy, so batches it already approved keep running. Dropping one starts a new policy,
-    // which stops them before their next operation.
-    const before = policyOperations(previous);
-    const kept = enabled && before.length > 0 && before.every(type => operations.includes(type));
+    const kept = enabled && activeActionPolicy(previous);
     const policy = {
       id: kept ? previous.id : crypto.randomUUID().replaceAll("-", ""),
       enabled,
-      operations: ACTION_TYPES.filter(type => operations.includes(type)),
       ...(enabled && {enabledAt: kept ? previous.enabledAt : new Date().toISOString()}),
     };
     const record = await actionRecord();
     const changes = {[ACTION_POLICY_KEY]: policy};
-    if (
-      policyCovers(policy, record?.steps?.map(step => step.operation.type) ?? []) &&
-      ["pending", "approved"].includes(record.state) &&
-      record.expiresAt > Date.now()
-    ) {
+    if (enabled && ["pending", "approved"].includes(record?.state) && record.expiresAt > Date.now()) {
       changes[ACTION_ACCESS_KEY] = {
         ...record,
         state: "approved",

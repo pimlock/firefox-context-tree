@@ -121,7 +121,7 @@ pub fn pair(out: &mut impl Write, err: &mut impl Write, args: &Args) -> Result<i
         writeln!(out, "Pairing code: {}", pairing.code)?;
         writeln!(
             out,
-            "In Firefox, compare this code in Context Tree Settings → Security → Clients, choose what “{name}” may read, \
+            "In Firefox, compare this code in Context Tree Settings → Tools and agents, choose what “{name}” may read, \
              and approve it."
         )?;
     }

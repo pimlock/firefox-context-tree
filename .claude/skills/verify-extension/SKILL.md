@@ -97,8 +97,8 @@ folder of your own in the scratchpad, which other agents may share. Commit a sce
 | --- | --- | --- | --- |
 | Sidebar | `sidebar.html` | `openExtensionPage("sidebar.html", {width: 360, height: 700})` | Shows the tab's own window, so the sidebar tab itself appears in the tree. Rename: `#rename` → `#name` → Enter. Selection mode: `#select-mode`. "Move to…" opens `<dialog id="move-dialog">`. |
 | Command palette / Contexts popup | `contexts.html` | `openExtensionPage("contexts.html", {width: 900, height: 600})`, wait until `#status` is not `Loading…` | `#search`, `#results` (listbox). Prefixes: `@` contexts, `>` commands, `#` tabs. `→` opens actions on the active result; `Esc` steps back. |
-| Settings | `options.html` | `openExtensionPage("options.html")` | Approvals, local connection, search preferences, Sidebar section (`#show-tab-age`, `#tab-dividers`, density radios `input[name=density]`). |
-| Approval screen | `options.html#approval-screen` | Palette → **Approve action** | A popup window with only Write access. Find its page with `ctx.browser.pages()`, as in `approve-from-affected-window.mjs`. |
+| Settings | `options.html` | `openExtensionPage("options.html")` | One page per hash: `#home`, `#appearance` (`#density`, `#show-tab-age`, `#tab-dividers`), `#tabs`, `#search`, `#shortcuts`, `#tools` (connection, clients, approvals). Open the page a control is on; only Home's rows also show on Home. |
+| Approval screen | `options.html#approval-screen` | Palette → **Approve action** | A popup window with only the waiting requests. Find its page with `ctx.browser.pages()`, as in `approve-from-affected-window.mjs`. |
 | Other pages | `events.html`, `analytics.html`, `group.html` | same | |
 
 ### Recipes

@@ -203,7 +203,7 @@ pub fn pairing_steps(client: &str) -> String {
     let pair = pair_command(client);
     format!(
         "Run `{pair} --write --no-wait` for a code, approve it in Firefox \
-         (Context Tree Settings → Security → Clients), then run `{pair} --write` to finish."
+         (Context Tree Settings → Tools and agents), then run `{pair} --write` to finish."
     )
 }
 
@@ -232,13 +232,13 @@ pub fn explain_refusal(client: &str, message: &str, wants_write: bool) -> String
         let code = status["code"].as_str().unwrap_or_default();
         return format!(
             "This client's pairing waits for approval in Firefox: code {code} \
-             (Context Tree Settings → Security → Clients). Run `{pair} --write` to wait for it."
+             (Context Tree Settings → Tools and agents). Run `{pair} --write` to wait for it."
         );
     }
     if wants_write && status["scopes"]["write"] != true {
         return format!(
             "{message} To propose changes, run `{pair} --write --no-wait` for a code, approve it in Firefox \
-             with “May propose changes” ticked, then run `{pair} --write` to finish."
+             with changes set to “Ask first”, then run `{pair} --write` to finish."
         );
     }
     message.to_owned()

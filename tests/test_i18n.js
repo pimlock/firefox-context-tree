@@ -63,7 +63,9 @@ function scriptKeys() {
 }
 
 function htmlKeys(html) {
-  return [...html.matchAll(/\sdata-i18n(?:-title|-aria-label|-placeholder)?="([^"]*)"/g)].map(match => match[1]);
+  return [...html.matchAll(/\sdata-i18n(?:-title|-aria-label|-placeholder|-keywords)?="([^"]*)"/g)].map(
+    match => match[1],
+  );
 }
 
 // Returns the top-level arguments of every `name(...)` call as source strings.

@@ -33,7 +33,7 @@ Status of the deferred items under protocol 3: D1 is fixed (one thread per conne
 
 | Asset | Where it lives | Who should reach it |
 | --- | --- | --- |
-| Tab titles, URLs, tree, and notes | Firefox session values and `storage.local` (`contexts.v1`) | The Context Tree extension pages. A paired read-only client sees open web tabs in approved named contexts, with URLs stripped of credentials, query strings, and fragments. It sees approved contexts that are parked only with **Allow reading saved contexts**. It sees notes only with **Allow reading tab notes**. |
+| Tab titles, URLs, tree, and notes | Firefox session values and `storage.local` (`contexts.v1`) | The Context Tree extension pages. A paired read-only client sees open web tabs in approved named contexts, with URLs stripped of credentials, query strings, and fragments. It sees approved contexts that are parked only with **Parked contexts too**. It sees notes only with **Tab notes**. While the user has **Approve everything automatically** on, every paired protocol 3 client reads and changes all contexts, parked ones and notes included; pairing still needs its code approved. |
 | Approval policy, five-minute window, pending action, receipts | `storage.local` (`actionPolicy.v1`, `actionWindow.v1`, `actionAccess.v1`, `actionReceipts.v1`) | Only `options.html` can change these. `events.html` can read history. |
 | Read-only credential | `~/.context-tree/review.token` (0600). Firefox stores its SHA-256 digest. | The paired CLI |
 | Per-request action credentials | `~/.context-tree/action-<id>.token` (0600). Firefox stores digests. | The proposing CLI |
@@ -42,7 +42,7 @@ Status of the deferred items under protocol 3: D1 is fixed (one thread per conne
 Trust boundaries:
 
 1. **Web content → extension.** Page titles, URLs, favicons, bookmark names, and notes are untrusted. The extension has no content scripts, no host permissions, and no web-accessible resources. Web pages therefore reach the extension only through tab metadata.
-2. **Local socket client → bridge → Firefox.** The socket lives in an owner-only directory. Any process running as the user can connect. The bridge forwards `review.pair`, `review.tabs`, and `action.prepare|status|execute` only. Firefox enforces pairing, scope, approval, expiry, snapshots, and single execution. Without a read-only pairing, a client must not learn tab contents. Writes must not happen without a Firefox approval, an active five-minute window, or the opt-in **Approve all automatically** policy.
+2. **Local socket client → bridge → Firefox.** The socket lives in an owner-only directory. Any process running as the user can connect. The bridge forwards `review.pair`, `review.tabs`, and `action.prepare|status|execute` only. Firefox enforces pairing, scope, approval, expiry, snapshots, and single execution. Without a read-only pairing, a client must not learn tab contents. Writes must not happen without a Firefox approval, an active five-minute window, or an opt-in approval policy: the kinds of changes one client may make without asking, or **Approve everything automatically**.
 3. **Extension pages → background.** Only `options.html` (same extension ID, exact URL) can approve, open windows, change the policy, or change review grants. `events.html` is read-only.
 4. **Release tooling → AMO.** Signing secrets are passed to `npx web-ext`.
 

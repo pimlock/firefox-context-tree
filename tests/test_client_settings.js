@@ -16,6 +16,14 @@ class Element {
     this.hidden = false;
     this.checked = false;
     this.textContent = "";
+    this.dataset = {};
+    this.attributes = {};
+  }
+  setAttribute(name, value) {
+    this.attributes[name] = value;
+  }
+  focus() {
+    Element.focused = this;
   }
   append(...children) {
     this.children.push(...children);
@@ -51,6 +59,28 @@ function page(files, browser, document = {}) {
   });
   for (const file of files) vm.runInContext(source(file), sandbox);
   return {get, sandbox};
+}
+
+// A browser whose Settings messages answer from `state` and apply changes to it, as the background does.
+function settingsBrowser(state) {
+  const messages = [];
+  const browser = {
+    runtime: {
+      sendMessage: async message => {
+        messages.push(structuredClone(message));
+        if (message.apiSettings === "status") return {ok: true, result: structuredClone(state)};
+        const client = state.clients.find(item => item.id === message.clientId);
+        if (message.apiSettings === "update-client") {
+          if (!message.scopes.allContexts && !message.scopes.contextIds.length)
+            return {ok: false, error: "Choose one."};
+          Object.assign(client, structuredClone({scopes: message.scopes, autoApprove: message.autoApprove}));
+        }
+        return {ok: true, result: {}};
+      },
+    },
+    storage: {onChanged: {addListener: () => {}}},
+  };
+  return {browser, messages, updates: () => messages.filter(message => message.apiSettings === "update-client")};
 }
 
 const settle = () => new Promise(resolve => setImmediate(resolve));
@@ -89,26 +119,29 @@ test("a pairing request shows its code and access choices, and approving sends e
   assert.match(text(pairing), /Claude Code/);
   assert.match(text(pairing), /Pairing code: 0123-4567-89ab-cdef/);
   assert.match(text(pairing), /It asks to read and to propose changes/);
-  assert.equal(get("clients-badge").textContent, "1 waiting");
   checkbox(pairing, "Alpha").checked = true;
-  checkbox(pairing, "Allow reading tab notes").checked = true;
-  assert.equal(checkbox(pairing, "May propose changes to these contexts").checked, true, "write as requested");
-  await button(pairing, "Approve pairing").onclick();
+  checkbox(pairing, "Tab notes").checked = true;
+  const level = walk(pairing).find(item => item.tagName === "select");
+  assert.equal(level.value, "ask", "write as requested, and each change still asks");
+  assert.equal(checkbox(pairing, "All contexts, now and later").checked, false, "nothing is shared until chosen");
+  await button(pairing, "Approve").onclick();
   assert.deepEqual(
     messages.find(message => message.apiSettings === "approve-pairing"),
     {
       apiSettings: "approve-pairing",
       clientId: "c1",
       scopes: {allContexts: false, contextIds: ["a"], parked: false, notes: true, write: true},
+      autoApprove: [],
     },
   );
-  assert.equal(get("clients-status").textContent, "Claude Code is paired.");
+  assert.equal(get("clients-status").textContent, "Claude Code is connected.");
 
   const [paired] = get("client-list").children;
-  assert.match(text(paired), /1 context · open contexts only · notes · read only/);
-  await button(paired, "Revoke").onclick();
+  assert.match(text(paired), /1 context · open contexts only · notes/);
+  assert.equal(button(paired, "Read only").attributes["aria-pressed"], "true");
+  await button(paired, "Remove access").onclick();
   assert.deepEqual(messages.at(-2), {apiSettings: "revoke-client", clientId: "c2"});
-  assert.equal(get("clients-status").textContent, "Access for Alfred revoked.");
+  assert.equal(get("clients-status").textContent, "Access for Alfred removed.");
 });
 
 test("unsaved access choices survive updates, and a request for more access starts from the current access", async () => {
@@ -140,28 +173,208 @@ test("unsaved access choices survive updates, and a request for more access star
   const {get} = page(["action-settings.js", "client-settings.js"], browser);
   await settle();
   const [request] = get("client-pairings").children;
-  assert.match(text(request), /It already has: 1 context · open contexts only · notes · read only/);
+  assert.match(text(request), /It already has: Read only · 1 context · open contexts only · notes/);
   assert.deepEqual(
-    ["Alpha", "Zeta", "Allow reading tab notes", "May propose changes to these contexts"].map(
-      label => checkbox(request, label).checked,
-    ),
-    [true, false, true, true],
+    ["Alpha", "Zeta", "Tab notes"].map(label => checkbox(request, label).checked),
+    [true, false, true],
   );
   const [paired] = get("client-list").children;
   checkbox(request, "Zeta").checked = true;
-  checkbox(paired, "Allow reading tab notes").checked = false;
 
   changed({"apiActions.v1": {}});
   await settle();
   assert.equal(get("client-pairings").children[0], request);
   assert.equal(get("client-list").children[0], paired);
   assert.equal(checkbox(request, "Zeta").checked, true);
-  assert.equal(checkbox(paired, "Allow reading tab notes").checked, false);
 
   state.clients[0] = {...state.clients[0], scopes: {...read, notes: false}};
   changed({"apiClients.v1": {}});
   await settle();
   assert.notEqual(get("client-list").children[0], paired, "a client changed elsewhere shows its new access");
+});
+
+test("a tool's level and exceptions are saved at once, starting from the access saved last", async () => {
+  const scopes = {allContexts: true, contextIds: [], notes: false, parked: false, write: true};
+  const state = {
+    clients: [{id: "c1", name: "Command line", state: "paired", code: "x", scopes, autoApprove: []}],
+    actions: [],
+    contexts: [
+      {id: "a", name: "Alpha"},
+      {id: "b", name: "Beta"},
+    ],
+  };
+  const {browser, updates} = settingsBrowser(state);
+  const {get, sandbox} = page(["action-settings.js", "client-settings.js"], browser);
+  await settle();
+  const card = () => get("client-list").children[0];
+  const toggle = (label, checked) => {
+    const input = checkbox(card(), label);
+    input.checked = checked;
+    return input.onchange();
+  };
+  assert.equal(get("tools-summary").textContent, "1 asks first");
+
+  await Promise.all([toggle("Close tabs", true), toggle("Edit notes", true), toggle("Tab notes", true)]);
+  assert.deepEqual(state.clients[0].autoApprove, ["close", "note"], "quick choices in a row are all kept");
+  assert.equal(state.clients[0].scopes.notes, true);
+  assert.match(text(card()), /doesn’t ask for: Close tabs, Edit notes/);
+
+  await button(card(), "Don’t ask").onclick();
+  assert.deepEqual(state.clients[0].autoApprove, ["move", "close", "note", "reparent"]);
+  assert.match(text(card()), /Undo is not guaranteed/);
+  assert.equal(checkbox(card(), "Close tabs"), undefined);
+  await button(card(), "Read only").onclick();
+  assert.deepEqual([state.clients[0].scopes.write, state.clients[0].autoApprove], [false, []]);
+  assert.equal(get("tools-summary").textContent, "1 only reads");
+  await button(card(), "Ask first").onclick();
+  assert.deepEqual([state.clients[0].scopes.write, state.clients[0].autoApprove], [true, []]);
+
+  await toggle("All contexts, now and later", false);
+  assert.deepEqual(state.clients[0].scopes.contextIds, ["a", "b"], "the list starts from what it reads now");
+  await toggle("Alpha", false);
+  assert.deepEqual(state.clients[0].scopes.contextIds, ["b"]);
+  await toggle("Beta", false);
+  assert.deepEqual(state.clients[0].scopes.contextIds, ["b"]);
+  assert.equal(get("clients-status").textContent, "Choose one.");
+  assert.equal(checkbox(card(), "Beta").checked, true, "a choice that was not saved is undone");
+
+  const before = card();
+  before.edit.open = true;
+  before.contains = () => true;
+  sandbox.document.activeElement = checkbox(before, "Parked contexts too");
+  await toggle("Parked contexts too", true);
+  assert.notEqual(card(), before);
+  assert.equal(card().edit.open, true);
+  assert.equal(Element.focused, checkbox(card(), "Parked contexts too"), "focus stays on the changed control");
+  const count = updates().length;
+  await button(card(), "Ask first").onclick();
+  assert.equal(updates().length, count, "choosing the current level changes nothing");
+});
+
+test("a change is sent at once while a batch approved here still runs", async () => {
+  const scopes = {allContexts: true, contextIds: [], notes: true, parked: false, write: true};
+  const state = {
+    clients: [{id: "c1", name: "Agent", state: "paired", code: "x", scopes, autoApprove: []}],
+    actions: [
+      {id: "a1", clientId: "c1", clientName: "Agent", code: "4f2a-91c0", expiresAt: 1e15, steps: [], snapshots: []},
+    ],
+    contexts: [],
+  };
+  const {browser, updates} = settingsBrowser(state);
+  const {sendMessage} = browser.runtime;
+  let finishBatch;
+  browser.runtime.sendMessage = message =>
+    message.apiSettings === "approve-action"
+      ? new Promise(resolve => {
+          finishBatch = () => resolve({ok: true, result: {state: "succeeded"}});
+        })
+      : sendMessage(message);
+  const {get} = page(["action-settings.js", "client-settings.js"], browser);
+  await settle();
+  const approving = button(get("action-queue").children[0], "Approve and run now").onclick();
+  await settle();
+  await button(get("client-list").children[0], "Read only").onclick();
+  assert.equal(updates().length, 1);
+  assert.equal(state.clients[0].scopes.write, false);
+
+  // Saving waits for the batch too. The card follows each choice, so going back to the first one is also saved.
+  const level = label => button(get("client-list").children[0], label);
+  let release;
+  const blocked = new Promise(resolve => {
+    release = resolve;
+  });
+  const answer = browser.runtime.sendMessage;
+  browser.runtime.sendMessage = async message => {
+    await blocked;
+    return answer(message);
+  };
+  const first = level("Don’t ask").onclick();
+  assert.equal(level("Don’t ask").attributes["aria-pressed"], "true");
+  const second = level("Read only").onclick();
+  assert.equal(level("Read only").attributes["aria-pressed"], "true");
+  release();
+  await Promise.all([first, second]);
+  assert.deepEqual([state.clients[0].scopes.write, state.clients[0].autoApprove], [false, []]);
+  finishBatch();
+  await approving;
+});
+
+test("a change made while a new pairing is being saved starts from the access just approved", async () => {
+  const scopes = {allContexts: true, contextIds: [], notes: true, parked: false, write: false};
+  const state = {
+    clients: [
+      {id: "c1", name: "Agent", state: "paired", code: "x", scopes, autoApprove: []},
+      {id: "c2", name: "Agent", state: "pending", code: "y", write: true, replaces: "c1", expiresAt: 1e15},
+    ],
+    actions: [],
+    contexts: [],
+  };
+  const {browser, updates} = settingsBrowser(state);
+  const {sendMessage} = browser.runtime;
+  let release;
+  const blocked = new Promise(resolve => {
+    release = resolve;
+  });
+  browser.runtime.sendMessage = async message => {
+    if (message.apiSettings !== "status") await blocked;
+    return sendMessage(message);
+  };
+  const {get} = page(["action-settings.js", "client-settings.js"], browser);
+  await settle();
+  const [request] = get("client-pairings").children;
+  checkbox(request, "Tab notes").checked = false;
+  const approving = button(request, "Approve").onclick();
+  const card = () => get("client-list").children[0];
+  assert.equal(checkbox(card(), "Tab notes").checked, false);
+  const parked = checkbox(card(), "Parked contexts too");
+  parked.checked = true;
+  const changing = parked.onchange();
+  release();
+  await Promise.all([approving, changing]);
+  assert.deepEqual(updates()[0].scopes, {
+    allContexts: true,
+    contextIds: [],
+    notes: false,
+    parked: true,
+    write: true,
+  });
+});
+
+test("while everything is approved, tools show no access choices, and a new one is approved without any", async () => {
+  const scopes = {allContexts: false, contextIds: ["a"], notes: false, parked: false, write: false};
+  const state = {
+    approvesEverything: true,
+    clients: [
+      {id: "c1", name: "Alfred", state: "paired", code: "x", scopes, autoApprove: []},
+      {id: "c2", name: "Codex", state: "pending", code: "0123-4567-89ab-cdef", write: true, expiresAt: 1e15},
+    ],
+    actions: [],
+    contexts: [{id: "a", name: "Alpha"}],
+  };
+  const {browser, messages} = settingsBrowser(state);
+  const {get} = page(["action-settings.js", "client-settings.js"], browser);
+  await settle();
+  const [card] = get("client-list").children;
+  assert.equal(button(card, "Read only"), undefined);
+  assert.ok(button(card, "Remove access"));
+  assert.equal(get("clients-heading").textContent, "Connected tools");
+  assert.equal(get("home-tools-link").hidden, true);
+  const [request] = get("client-pairings").children;
+  assert.match(text(request), /0123-4567-89ab-cdef/);
+  assert.match(text(request), /It gets full access/);
+  assert.match(text(request), /After you turn that off: Ask first · all contexts · open contexts only\./i);
+  assert.equal(checkbox(request, "Tab notes"), undefined);
+  await button(request, "Approve").onclick();
+  assert.deepEqual(
+    messages.find(message => message.apiSettings === "approve-pairing"),
+    {
+      apiSettings: "approve-pairing",
+      clientId: "c2",
+      scopes: {allContexts: true, contextIds: [], parked: false, notes: false, write: true},
+      autoApprove: [],
+    },
+    "turning the switch off later leaves a tool that asks first",
+  );
 });
 
 test("the approval queue names the client and its reason, and says that approving runs the batch now", async () => {
@@ -290,7 +503,9 @@ test("the local connection shows its state with the commands that fix it, and ca
   };
   const {get} = page(["shortcuts.js", "options.js"], browser, {querySelectorAll: () => [], addEventListener: () => {}});
   await settle();
-  assert.equal(get("bridge-badge").textContent, "Not installed");
+  const enabled = get("bridge-enabled");
+  assert.equal(enabled.checked, true, "Firefox keeps trying while it is on");
+  assert.equal(get("settings-main").dataset.bridge, "notInstalled");
   assert.match(get("bridge-state").textContent, /not installed/);
   assert.match(get("bridge-state").textContent, /Trying again at/);
   assert.equal(get("bridge-help").hidden, false);
@@ -305,14 +520,17 @@ test("the local connection shows its state with the commands that fix it, and ca
     get("bridge-commands").children.map(row => row.children[0].textContent),
     ["context-tree doctor"],
   );
+  await get("bridge-connect").onclick();
+  assert.equal(messages.filter(message => message.bridge === "connect").length, 1);
   listener({bridgeState: {state: "connected", protocol: 3}});
-  assert.equal(get("bridge-badge").textContent, "Connected");
+  assert.equal(get("bridge-state").textContent, "Connected");
   assert.equal(get("bridge-help").hidden, true);
-  assert.equal(get("bridge-disconnect").hidden, false);
-  await get("bridge-disconnect").onclick();
+  enabled.checked = false;
+  await enabled.onchange();
   assert.ok(messages.some(message => message.bridge === "disconnect"));
-  assert.equal(get("bridge-disconnect").hidden, true);
-  assert.equal(get("bridge-status").textContent, "Local clients disconnected.");
+  assert.equal(enabled.checked, false);
+  assert.equal(get("bridge-state").hidden, true);
+  assert.equal(get("settings-main").dataset.bridge, "off");
 });
 
 test("palette commands lead to client management and automatic approvals, and disconnect local clients", async () => {
@@ -343,7 +561,7 @@ test("palette commands lead to client management and automatic approvals, and di
   await run("disconnect-local-clients");
   assert.deepEqual(opened, [
     "moz-extension://test/options.html#clients-heading",
-    "moz-extension://test/options.html#action-heading",
+    "moz-extension://test/options.html#approve-everything",
   ]);
   assert.deepEqual(structuredClone(messages.at(-1)), {bridge: "disconnect"});
 });

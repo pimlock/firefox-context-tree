@@ -4,12 +4,12 @@
 const showTabAge = document.getElementById("show-tab-age");
 const tabDividers = document.getElementById("tab-dividers");
 const alwaysShowNotes = document.getElementById("always-show-notes");
-const densityInputs = [...document.querySelectorAll('input[name="density"]')];
+const densityChoice = document.getElementById("density");
 const sidebarSettingsStatus = document.getElementById("sidebar-settings-status");
 document.getElementById("show-tab-age-description").textContent = t("optionsShowTabAgeDescription", ageExamples());
 
 function showDensity(density) {
-  for (const input of densityInputs) input.checked = input.value === density;
+  densityChoice.value = density;
 }
 
 async function loadSidebarSettings() {
@@ -24,7 +24,7 @@ async function loadSidebarSettings() {
     tabDividers.checked = dividers;
     alwaysShowNotes.checked = notes;
     showDensity(density);
-    for (const input of [showTabAge, tabDividers, alwaysShowNotes, ...densityInputs]) input.disabled = false;
+    for (const input of [showTabAge, tabDividers, alwaysShowNotes, densityChoice]) input.disabled = false;
   } catch (error) {
     sidebarSettingsStatus.textContent = error.message;
   }
@@ -62,15 +62,11 @@ alwaysShowNotes.onchange = () =>
       alwaysShowNotes.checked = !alwaysShowNotes.checked;
     },
   );
-for (const input of densityInputs) {
-  input.onchange = () => {
-    if (!input.checked) return;
-    return saveSidebarSetting(
-      () => SidebarDensityPreference.set(input.value),
-      () => SidebarDensityPreference.load().then(showDensity, () => {}),
-    );
-  };
-}
+densityChoice.onchange = () =>
+  saveSidebarSetting(
+    () => SidebarDensityPreference.set(densityChoice.value),
+    () => SidebarDensityPreference.load().then(showDensity, () => {}),
+  );
 browser.storage.onChanged.addListener((changes, area) => {
   if (area !== "local") return;
   if (changes[TabAgePreference.key]) showTabAge.checked = changes[TabAgePreference.key].newValue !== false;

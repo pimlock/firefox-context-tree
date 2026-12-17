@@ -18,7 +18,7 @@ export default async function savedContextReview(ctx) {
   };
   const listed = async () => (await read("contexts")).contexts.map(({id, state}) => [id, state]);
 
-  const settings = await ctx.openExtensionPage("options.html", {width: 1200, height: 900});
+  const settings = await ctx.openExtensionPage("options.html#tools", {width: 1200, height: 900});
   const windowIds = () => settings.evaluate(async () => (await browser.windows.getAll()).map(win => win.id).sort());
   const message = key => settings.evaluate(name => browser.i18n.getMessage(name), key);
   const scrollTo = selector => settings.$eval(selector, element => element.scrollIntoView({block: "center"}));
@@ -75,7 +75,7 @@ export default async function savedContextReview(ctx) {
   const scopeBox = async (card, label) => {
     const handle = await settings.evaluateHandle(
       (selector, text) =>
-        [...document.querySelectorAll(`${selector} .client-scopes label`)]
+        [...document.querySelectorAll(`${selector} label.check`)]
           .find(row => row.textContent === text)
           .querySelector("input"),
       card,
@@ -83,7 +83,7 @@ export default async function savedContextReview(ctx) {
     );
     return handle.asElement();
   };
-  const savedLabel = await message("reviewSavedContexts");
+  const savedLabel = await message("scopeParked");
   assert.equal(await (await scopeBox(request, savedLabel)).evaluate(input => input.checked), false);
   await (await scopeBox(request, "PR reviews")).click();
   await (await scopeBox(request, "Open work")).click();
@@ -98,7 +98,7 @@ export default async function savedContextReview(ctx) {
   assert.doesNotMatch(JSON.stringify(withoutOptIn), /PR reviews|Private plans|acme/);
   assert.equal((await cli(["context", "PR reviews"])).status, 5, "a parked context stays unreadable");
 
-  // Opt in with the keyboard only, in the client's "Edit access".
+  // Opt in with the keyboard only, on the client's card.
   const client = "#client-list .client-card";
   await settings.focus(`${client} summary`);
   await settings.keyboard.press("Enter");
@@ -108,25 +108,16 @@ export default async function savedContextReview(ctx) {
   const focusedLabel = () => settings.evaluate(() => document.activeElement.closest("label")?.textContent);
   assert.equal(await focusedLabel(), savedLabel);
   await settings.keyboard.press("Space");
+  const summaryHas = text =>
+    settings.waitForFunction(
+      (selector, part) => document.querySelector(`${selector} summary`).textContent.includes(part),
+      {},
+      client,
+      text,
+    );
+  await summaryHas(await message("clientParked"));
   assert.equal(await (await scopeBox(client, savedLabel)).evaluate(input => input.checked), true);
-  await scrollTo(client);
-  await ctx.shot(settings, "saved-contexts-checked-focus");
-  assert.deepEqual(await listed(), [[open, "open"]], "checking the box does nothing until it is saved");
-  const trail = await ctx.tab(settings, {times: 3});
-  log("focus trail", trail);
-  assert.match(trail[2], new RegExp(`^button "${await message("reviewSave")}"`));
-  await settings.keyboard.press("Enter");
-  const savedState = await message("clientSaved");
-  await settings.waitForFunction(
-    text => document.querySelector("#clients-status").textContent === text,
-    {},
-    savedState,
-  );
-  assert.match(
-    await ctx.focused(settings),
-    new RegExp(`^button "${await message("reviewSave")}"`),
-    "saving keeps Edit access open and focus on Save",
-  );
+  assert.equal(await focusedLabel(), savedLabel, "the choice is saved at once and keeps the focus");
   await scrollTo(client);
   await ctx.shot(settings, "access-saved");
 
@@ -189,25 +180,12 @@ export default async function savedContextReview(ctx) {
     ],
   );
 
-  const editAccess = async label => {
-    await settings.$eval(`${client} details`, details => {
-      details.open = true;
-    });
-    await (await scopeBox(client, label)).click();
-    await settings.evaluate(() => {
-      document.querySelector("#clients-status").textContent = "";
-    });
-    await settings.click(`${client} details .actions button.primary`);
-    await settings.waitForFunction(
-      text => document.querySelector("#clients-status").textContent === text,
-      {},
-      savedState,
-    );
-  };
-  await editAccess(await message("reviewNotes"));
+  await (await scopeBox(client, await message("scopeNotes"))).click();
+  await summaryHas(await message("clientNotes"));
   assert.equal((await read("context", prs)).tabs[1].note, "waiting for CI");
 
-  await editAccess(savedLabel);
+  await (await scopeBox(client, savedLabel)).click();
+  await summaryHas(await message("clientOpenOnly"));
   assert.deepEqual(await listed(), [[open, "open"]], "opting out hides parked contexts again");
 
   const palette = await ctx.openExtensionPage("contexts.html", {width: 900, height: 600});

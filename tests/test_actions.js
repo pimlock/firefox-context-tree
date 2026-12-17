@@ -962,11 +962,11 @@ test("restoring approvals invalidates waiting unrestricted requests even after t
   const h = harness();
   await h.settings("set-policy", {enabled: true, policyId: null});
   const id = await h.prepare(moveAll);
-  const oldPolicy = h.storage["actionPolicy.v1"].id;
+  const oldPolicy = h.storage["actionPolicy.v2"].id;
   await h.settings("set-policy", {enabled: false, policyId: oldPolicy});
   assert.equal((await h.execute(id)).ok, false);
   assert.equal(h.storage["actionAccess.v1"].state, "rejected");
-  const disabledId = h.storage["actionPolicy.v1"].id;
+  const disabledId = h.storage["actionPolicy.v2"].id;
   assert.equal((await h.settings("set-policy", {enabled: true, policyId: oldPolicy})).ok, false);
   await h.settings("set-policy", {enabled: true, policyId: disabledId});
   assert.equal((await h.execute(id)).ok, false);
@@ -982,7 +982,7 @@ test("switching approval-free mode on and off clears timed approval and does not
   assert.equal(h.storage["actionWindow.v1"], undefined);
   assert.equal(h.storage["actionAccess.v1"].approvalMode, "unrestricted");
   assert.equal((await h.execute(id)).result.state, "succeeded");
-  await h.settings("set-policy", {enabled: false, policyId: h.storage["actionPolicy.v1"].id});
+  await h.settings("set-policy", {enabled: false, policyId: h.storage["actionPolicy.v2"].id});
   const next = await h.request("action.prepare", {
     digest,
     windowToken: token,
@@ -1054,7 +1054,7 @@ test("restoring approvals during execution stops subsequent steps", async () => 
   const execution = h.execute(id);
   await operationStarted;
   const restored = listener(
-    {actionSettings: "set-policy", enabled: false, policyId: h.storage["actionPolicy.v1"].id},
+    {actionSettings: "set-policy", enabled: false, policyId: h.storage["actionPolicy.v2"].id},
     {id: "test-extension", url: "moz-extension://test/options.html"},
   );
   release();
@@ -1367,23 +1367,4 @@ test("tab notes read and write through the open window or the parked context", a
 test("contextTabTree rejects a request with neither a context ID nor a window ID", async () => {
   const h = harness();
   await assert.rejects(vm.runInContext("contextTabTree({windowId: null})", h.sandbox), /context ID or a window ID/);
-});
-
-test("a per-type policy approves protocol 2 batches only when it covers every operation type", async () => {
-  const h = harness();
-  await h.settings("set-policy", {operations: ["note"], policyId: null});
-  assert.deepEqual([...(await h.settings("policy")).result.operations], ["note"]);
-  const move = await h.request("action.prepare", {digest, operations: moveAll});
-  assert.equal(move.result.state, "pending");
-  await h.settings("reject", {id: move.result.id});
-  const note = await h.request("action.prepare", {
-    digest,
-    operations: [{type: "note", context: "destination", tabId: "docs", note: "auto"}],
-  });
-  assert.equal(note.result.state, "approved");
-  assert.equal((await h.execute(note.result.id)).result.state, "succeeded");
-  assert.equal(
-    (await h.settings("set-policy", {operations: ["open"], policyId: h.storage["actionPolicy.v1"].id})).ok,
-    false,
-  );
 });

@@ -1,4 +1,4 @@
-// Sidebar appearance (#20): Settings → General → Sidebar changes density and tab dividers, an open sidebar follows each
+// Sidebar appearance (#20): Settings → Appearance changes density and tab dividers, an open sidebar follows each
 // change without a reload, and a newly opened sidebar and Settings page show the saved choice. Works with --locale pl.
 const METRICS = {
   compact: {row: 24, font: "12px"},
@@ -74,35 +74,30 @@ export default async function sidebarAppearance(ctx) {
   await shows(sidebar, "default", false);
   await ctx.shot(sidebar, "sidebar-default");
 
-  const settings = await ctx.openExtensionPage("options.html", {width: 1000, height: 900});
+  const settings = await ctx.openExtensionPage("options.html#appearance", {width: 1000, height: 900});
   await settings.waitForSelector("#tab-dividers:not([disabled])");
   const controls = () =>
     settings.evaluate(() => ({
-      density: document.querySelector("input[name=density]:checked")?.value,
+      density: document.querySelector("#density").value,
       dividers: document.querySelector("#tab-dividers").checked,
       ages: document.querySelector("#show-tab-age").checked,
     }));
   assert.deepEqual(await controls(), {density: "default", dividers: false, ages: true});
-  await settings.$eval("#sidebar-settings-heading", heading => heading.scrollIntoView({block: "start"}));
   await ctx.shot(settings, "settings-default");
 
-  await settings.click("label[for=density-compact]");
+  await settings.select("#density", "compact");
   assert.deepEqual(await controls(), {density: "compact", dividers: false, ages: true});
   await shows(sidebar, "compact", false);
   await ctx.shot(sidebar, "sidebar-compact");
 
+  await settings.select("#density", "comfortable");
+  await settings.focus("#always-show-notes");
   const focusTrace = [await ctx.focused(settings)];
-  assert.match(focusTrace[0], /^input#density-compact/);
-  for (const expected of ["default", "comfortable"]) {
-    await settings.keyboard.press("ArrowDown");
-    focusTrace.push(await ctx.focused(settings));
-    assert.match(focusTrace.at(-1), new RegExp(`^input#density-${expected}`));
-  }
   assert.deepEqual(await controls(), {density: "comfortable", dividers: false, ages: true});
   await shows(sidebar, "comfortable", false);
   await ctx.shot(sidebar, "sidebar-comfortable");
 
-  focusTrace.push(...(await ctx.tab(settings, {shift: true})));
+  focusTrace.push(...(await ctx.tab(settings)));
   assert.match(focusTrace.at(-1), /^input#tab-dividers/);
   await settings.keyboard.press("Space");
   focusTrace.push(await ctx.focused(settings));
@@ -113,10 +108,10 @@ export default async function sidebarAppearance(ctx) {
   await shows(sidebar, "comfortable", true);
   await ctx.shot(sidebar, "sidebar-comfortable-dividers");
 
-  await settings.click("label[for=density-default]");
+  await settings.select("#density", "default");
   await shows(sidebar, "default", true);
   await ctx.shot(sidebar, "sidebar-default-dividers");
-  await settings.click("label[for=density-compact]");
+  await settings.select("#density", "compact");
   await shows(sidebar, "compact", true);
   await ctx.shot(sidebar, "sidebar-compact-dividers");
   await ctx.shot(settings, "settings-compact-dividers");
@@ -132,11 +127,11 @@ export default async function sidebarAppearance(ctx) {
   await until("tree rendered", async () => (await ctx.text(sidebar, "#tree")).includes("Calendar"));
   await shows(sidebar, "compact", true);
   await settings.close();
-  const reopened = await ctx.openExtensionPage("options.html", {width: 1000, height: 900});
+  const reopened = await ctx.openExtensionPage("options.html#appearance", {width: 1000, height: 900});
   await reopened.waitForSelector("#tab-dividers:not([disabled])");
   assert.deepEqual(
     await reopened.evaluate(() => ({
-      density: document.querySelector("input[name=density]:checked")?.value,
+      density: document.querySelector("#density").value,
       dividers: document.querySelector("#tab-dividers").checked,
     })),
     {density: "compact", dividers: true},
@@ -147,7 +142,6 @@ export default async function sidebarAppearance(ctx) {
   await ctx.shot(sidebar, "sidebar-compact-dividers-light");
   await ctx.refocus(reopened);
   await ctx.colorScheme(reopened, "light");
-  await reopened.$eval("#sidebar-settings-heading", heading => heading.scrollIntoView({block: "start"}));
   await ctx.shot(reopened, "settings-light");
 
   assert.deepEqual(ctx.consoleErrors, []);

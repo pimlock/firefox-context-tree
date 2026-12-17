@@ -14,15 +14,13 @@ export default async function sidebarShortcut(ctx) {
   ctx.screen("side-panel-from-shortcut");
 
   const options = await ctx.openExtensionPage("options.html");
-  await options.waitForFunction(
-    () => document.querySelector('[data-command="_execute_sidebar_action"] output').textContent !== "",
-  );
+  await options.waitForFunction(() => document.querySelector('[data-command="_execute_sidebar_action"] .keys'));
   const shown = await options.$$eval(".shortcut-settings", rows =>
-    Object.fromEntries(rows.map(row => [row.dataset.command, row.querySelector("output").textContent])),
+    Object.fromEntries(rows.map(row => [row.dataset.command, row.querySelector(".keys")?.ariaLabel])),
   );
   ctx.log("settings shortcuts", shown);
-  assert.equal(shown._execute_sidebar_action, "Ctrl+Shift+S");
-  assert.equal(shown._execute_browser_action, "Ctrl+Shift+.");
+  assert.equal(shown._execute_sidebar_action, "Ctrl Shift S");
+  assert.equal(shown._execute_browser_action, "Ctrl Shift .");
 
   const palette = await ctx.openExtensionPage("contexts.html", {width: 900, height: 600});
   await palette.waitForFunction(() => document.querySelector("#status").textContent !== "Loading…");

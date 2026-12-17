@@ -8,11 +8,9 @@ async function refreshShortcut() {
   const [commands, platform] = await Promise.all([browser.commands.getAll(), browser.runtime.getPlatformInfo()]);
   for (const row of shortcutSettings) {
     const command = commands.find(item => item.name === row.dataset.command);
-    row.querySelector("output").textContent = command?.shortcut
-      ? commandKeyLabel(command.shortcut, platform.os === "mac")
-      : command
-        ? t("optionsNotAssigned")
-        : t("optionsUnavailable");
+    const output = row.querySelector("output");
+    if (command?.shortcut) output.replaceChildren(keyCaps(shortcutKeys(command.shortcut, platform.os === "mac")));
+    else output.replaceChildren(command ? t("optionsNotAssigned") : t("optionsUnavailable"));
   }
 }
 
@@ -41,24 +39,14 @@ const BRIDGE_COMMANDS = {
 
 function bridgeTexts(state) {
   return {
-    off: [t("optionsNotConnected"), t("bridgeStateOff"), "", ""],
-    starting: [t("optionsConnecting"), t("optionsConnecting"), "", ""],
-    connected: [t("optionsConnected"), t("bridgeStateConnected"), "", ""],
-    notInstalled: [
-      t("bridgeBadgeNotInstalled"),
-      t("bridgeStateNotInstalled"),
-      t("bridgeInstall"),
-      t("bridgeInstallHelp"),
-    ],
-    hostOutdated: [
-      t("bridgeBadgeUpdate"),
-      t("bridgeStateHostOutdated"),
-      t("bridgeUpdateHost"),
-      t("bridgeUpdateHostHelp"),
-    ],
-    extensionOutdated: [t("bridgeBadgeUpdate"), t("bridgeStateExtensionOutdated"), "", ""],
-    anotherHost: [t("bridgeBadgeProblem"), t("bridgeStateAnotherHost"), t("bridgeCheck"), t("bridgeCheckHelp")],
-    failed: [t("bridgeBadgeProblem"), t("bridgeStateFailed"), t("bridgeCheck"), t("bridgeCheckHelp")],
+    off: [t("bridgeStateOff"), "", ""],
+    starting: [t("optionsConnecting"), "", ""],
+    connected: [t("optionsConnected"), "", ""],
+    notInstalled: [t("bridgeStateNotInstalled"), t("bridgeInstall"), t("bridgeInstallHelp")],
+    hostOutdated: [t("bridgeStateHostOutdated"), t("bridgeUpdateHost"), t("bridgeUpdateHostHelp")],
+    extensionOutdated: [t("bridgeStateExtensionOutdated"), "", ""],
+    anotherHost: [t("bridgeStateAnotherHost"), t("bridgeCheck"), t("bridgeCheckHelp")],
+    failed: [t("bridgeStateFailed"), t("bridgeCheck"), t("bridgeCheckHelp")],
   }[state];
 }
 
@@ -85,48 +73,48 @@ function commandRow(command) {
 
 function showBridge(status = {}) {
   const bridge = status.bridge ?? {state: status.connected ? "connected" : "off"};
-  const [badge, summary, helpTitle, helpText] = bridgeTexts(bridge.state) ?? bridgeTexts("failed");
-  $("bridge-badge").textContent = badge;
-  const good = bridge.state === "connected";
-  $("bridge-badge").className =
-    `badge ${good ? "badge-success" : bridge.state === "off" ? "badge-neutral" : "badge-warning"}`;
+  const {state} = bridge;
+  const [summary, helpTitle, helpText] = bridgeTexts(state) ?? bridgeTexts("failed");
   const details = [summary];
   if (bridge.error) details.push(replyError({ok: false, ...bridge}));
   if (bridge.retryAt) details.push(t("bridgeRetrying", formatDate(bridge.retryAt, {timeStyle: "medium"})));
+  $("settings-main").dataset.bridge = state;
+  $("bridge-enabled").checked = state !== "off";
+  $("bridge-enabled").disabled = false;
+  $("bridge-state").hidden = state === "off";
   $("bridge-state").textContent = details.join(" ");
-  const commands = BRIDGE_COMMANDS[bridge.state] ?? [];
-  $("bridge-help").hidden = !commands.length;
+  $("bridge-help").hidden = ["off", "starting", "connected"].includes(state);
   $("bridge-help-title").textContent = helpTitle;
   $("bridge-help-text").textContent = helpText;
-  $("bridge-commands").replaceChildren(...commands.map(commandRow));
-  $("bridge-connect").textContent = good ? t("optionsReconnectLocalClients") : t("commandConnectLocalClients");
-  $("bridge-connect").hidden = bridge.state === "starting";
-  $("bridge-disconnect").hidden = bridge.state === "off";
+  $("bridge-commands").replaceChildren(...(BRIDGE_COMMANDS[state] ?? []).map(commandRow));
 }
 
 async function refreshBridge() {
   showBridge(await browser.runtime.sendMessage({bridge: "status"}));
 }
 
-async function bridgeAction(id, message, done) {
-  const button = $(id);
-  if (button.disabled) return;
-  button.disabled = true;
-  $("bridge-status").textContent = message === "connect" ? t("optionsConnecting") : "";
+// Disabling the switch meanwhile would move keyboard focus to the page.
+let bridgeChanging = false;
+async function bridgeAction(message) {
+  if (bridgeChanging) return refreshBridge();
+  bridgeChanging = true;
+  $("bridge-status").textContent = "";
   try {
     const result = await browser.runtime.sendMessage({bridge: message});
-    if (!result.ok) throw new Error(replyError(result));
-    $("bridge-status").textContent = done;
+    await refreshBridge();
+    // Every other state explains itself next to the switch.
+    if (!result.ok && $("bridge-state").hidden) $("bridge-status").textContent = replyError(result);
   } catch (error) {
     $("bridge-status").textContent = error.message;
-  } finally {
-    button.disabled = false;
     await refreshBridge().catch(() => {});
+  } finally {
+    bridgeChanging = false;
   }
 }
 
-$("bridge-connect").onclick = () => bridgeAction("bridge-connect", "connect", t("optionsLocalClientsConnected"));
-$("bridge-disconnect").onclick = () => bridgeAction("bridge-disconnect", "disconnect", t("bridgeDisconnected"));
+$("bridge-enabled").onchange = () => bridgeAction($("bridge-enabled").checked ? "connect" : "disconnect");
+$("bridge-connect").onclick = () => bridgeAction("connect");
+$("pair-commands").replaceChildren(...["context-tree pair", "context-tree pair alfred"].map(commandRow));
 browser.runtime.onMessage?.addListener(message => {
   if (message?.bridgeState) showBridge({bridge: message.bridgeState});
 });
@@ -152,15 +140,12 @@ async function loadMovePreference() {
 }
 
 followMoves.onchange = async () => {
-  followMoves.disabled = true;
   moveSettingsStatus.textContent = "";
   try {
     await browser.storage.local.set({[followMovesKey]: followMoves.checked});
   } catch (error) {
     followMoves.checked = !followMoves.checked;
     moveSettingsStatus.textContent = error.message;
-  } finally {
-    followMoves.disabled = false;
   }
 };
 browser.storage.onChanged.addListener((changes, area) => {

@@ -134,11 +134,7 @@ export default async function approveFromAffectedWindow(ctx) {
   const usable = await approvals.$$eval("a, input, button, summary", elements =>
     elements.filter(element => element.checkVisibility()).map(element => element.id || element.tagName),
   );
-  assert.deepEqual(
-    usable,
-    ["action-approve-window", "policy-move", "policy-close", "policy-note", "policy-reparent", "SUMMARY"],
-    "no links or drafts",
-  );
+  assert.deepEqual(usable, ["action-approve-window"], "no links, drafts or other settings");
   assert.equal((await finished(first)).state, "succeeded");
   assert.deepEqual(await titles(destinationWindow), ["Paper", "Alpha"]);
   assert.deepEqual(

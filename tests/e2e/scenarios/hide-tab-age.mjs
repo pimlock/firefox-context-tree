@@ -13,10 +13,9 @@ export default async function hideTabAge(ctx) {
   assert.ok(shownAtStart > 0, "tab ages show by default");
   await ctx.shot(sidebar, "sidebar-ages-shown");
 
-  const settings = await ctx.openExtensionPage("options.html", {width: 1000, height: 900});
+  const settings = await ctx.openExtensionPage("options.html#appearance", {width: 1000, height: 900});
   await settings.waitForSelector("#show-tab-age:not([disabled])");
   assert.equal(await settings.$eval("#show-tab-age", input => input.checked), true);
-  await settings.$eval("#sidebar-settings-heading", heading => heading.scrollIntoView({block: "center"}));
   await ctx.shot(settings, "settings-checked");
 
   await settings.focus("#always-show-notes");

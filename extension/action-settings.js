@@ -121,9 +121,12 @@ function refreshActionSettings() {
   });
 }
 
+// The switch's last state, when it was changed while another change was being saved.
+let nextPolicy;
+
 async function changeActionSettings(action) {
   if (actionUpdating) {
-    if (action === "set-policy") approveEverything.checked = !approveEverything.checked;
+    if (action === "set-policy") nextPolicy = approveEverything.checked;
     return;
   }
   actionUpdating = true;
@@ -165,6 +168,12 @@ async function changeActionSettings(action) {
     // Starting or stopping the five minutes swaps one button for the other.
     const next = {"approve-window": "action-window-revoke", "revoke-window": "action-approve-window"}[action];
     if (next) document.getElementById(next).focus();
+    const wanted = nextPolicy;
+    nextPolicy = undefined;
+    if (wanted !== undefined && wanted !== approveEverything.checked) {
+      approveEverything.checked = wanted;
+      await changeActionSettings("set-policy");
+    }
   }
 }
 

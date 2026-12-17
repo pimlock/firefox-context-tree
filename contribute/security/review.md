@@ -42,7 +42,7 @@ Status of the deferred items under protocol 3: D1 is fixed (one thread per conne
 Trust boundaries:
 
 1. **Web content → extension.** Page titles, URLs, favicons, bookmark names, and notes are untrusted. The extension has no content scripts, no host permissions, and no web-accessible resources. Web pages therefore reach the extension only through tab metadata.
-2. **Local socket client → bridge → Firefox.** The socket lives in an owner-only directory. Any process running as the user can connect. The bridge forwards `review.pair`, `review.tabs`, and `action.prepare|status|execute` only. Firefox enforces pairing, scope, approval, expiry, snapshots, and single execution. Without a read-only pairing, a client must not learn tab contents. Writes must not happen without a Firefox approval, an active five-minute window, or the opt-in **Approve all automatically** policy.
+2. **Local socket client → bridge → Firefox.** The socket lives in an owner-only directory. Any process running as the user can connect. The bridge forwards `review.pair`, `review.tabs`, and `action.prepare|status|execute` only. Firefox enforces pairing, scope, approval, expiry, snapshots, and single execution. Without a read-only pairing, a client must not learn tab contents. Writes must not happen without a Firefox approval, an active five-minute window, or an opt-in approval policy: the kinds of changes one client may make without asking, or **Approve everything automatically**.
 3. **Extension pages → background.** Only `options.html` (same extension ID, exact URL) can approve, open windows, change the policy, or change review grants. `events.html` is read-only.
 4. **Release tooling → AMO.** Signing secrets are passed to `npx web-ext`.
 

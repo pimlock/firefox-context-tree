@@ -16,6 +16,7 @@ const clientChanges = new Set();
 // The paired clients with every change made so far, also the ones still being saved.
 let pairedClients = new Map();
 let clientUpdates = 0;
+let showPairedClients = () => {};
 let clientExpiry;
 
 async function clientCall(action, params = {}) {
@@ -119,8 +120,6 @@ async function changeClients(action, params, message, status = clientStatus) {
     await renderClients();
     status.textContent = typeof message === "function" ? message(result) : message;
   } catch (error) {
-    // The card shows the choice that was not saved, so build it again.
-    for (const card of clientList.children) card.key = undefined;
     await renderClients().catch(() => {});
     status.textContent = error.message;
   } finally {
@@ -139,6 +138,8 @@ function updateClient(clientId, change) {
   const {autoApprove, ...scopes} = change({...client.scopes, autoApprove: client.autoApprove ?? []});
   pairedClients.set(clientId, {...client, scopes, autoApprove});
   clientUpdates++;
+  // Saving waits for a running batch. Show the choice now, so that the next one starts from it.
+  showPairedClients();
   return changeClients("update-client", {clientId, scopes, autoApprove}, "");
 }
 
@@ -425,19 +426,23 @@ async function renderClients() {
       );
     }),
   );
-  replaceClientCards(
-    paired.map(client =>
-      reusedCard(clientList, [client, contexts, approvesEverything], () =>
-        approvesEverything ? connectedCard(client) : clientCard(client, contexts),
+  showPairedClients = () => {
+    const shown = [...pairedClients.values()];
+    replaceClientCards(
+      shown.map(client =>
+        reusedCard(clientList, [client, contexts, approvesEverything], () =>
+          approvesEverything ? connectedCard(client) : clientCard(client, contexts),
+        ),
       ),
-    ),
-  );
+    );
+    document.getElementById("tools-summary").textContent = levelsSummary(shown);
+  };
+  showPairedClients();
   document.getElementById("clients-heading").textContent = approvesEverything
     ? t("clientsConnected")
     : t("clientsTitle");
   document.getElementById("clients-empty").hidden = paired.length > 0;
   document.getElementById("home-tools-link").hidden = approvesEverything === true || !paired.length;
-  document.getElementById("tools-summary").textContent = levelsSummary(paired);
   const shown = new Map([...actionQueue.children].map(card => [card.actionId, card]));
   if (actions.some(record => !shown.has(record.id))) actionStatus.textContent = "";
   replaceCards(

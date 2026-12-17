@@ -120,6 +120,10 @@ export default async function bridgeV3(ctx) {
   assert.equal(opened.status, 0, opened.stderr);
   assert.equal(opened.json.opened, true);
 
+  // The reopened tab has its title once it has loaded.
+  await settings.waitForFunction(async () =>
+    (await browser.tabs.query({})).some(tab => tab.title === "Hotels in Lisbon"),
+  );
   const alfred = await cli(["alfred", "--client", "cli", "tabs", "lisbon"]);
   log("alfred tabs", alfred.stdout);
   assert.equal(alfred.status, 0, alfred.stderr);

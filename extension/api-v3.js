@@ -941,6 +941,7 @@ async function apiHistory() {
 
 // ---------- Settings ----------
 
+// Settings can still show a context deleted a moment ago, so unknown ids are left out instead of refused.
 // A client left with no context, because its contexts were deleted, can still be changed without choosing one.
 function clientScopes(input, items, current) {
   invariant(input && typeof input === "object", "invalidScopes");
@@ -948,12 +949,13 @@ function clientScopes(input, items, current) {
   invariant(
     [allContexts, notes, parked, write].every(value => typeof value === "boolean") &&
       Array.isArray(contextIds) &&
-      contextIds.every(id => typeof id === "string" && Object.hasOwn(items, id)),
+      contextIds.every(id => typeof id === "string"),
     "invalidScopes",
   );
+  const existing = [...new Set(contextIds)].filter(id => Object.hasOwn(items, id));
   const hasNone = current?.allContexts === false && !current.contextIds.some(id => Object.hasOwn(items, id));
-  invariant(allContexts || contextIds.length || hasNone, "chooseContext");
-  return {allContexts, contextIds: allContexts ? [] : [...new Set(contextIds)], notes, parked, write};
+  invariant(allContexts || existing.length || hasNone, "chooseContext");
+  return {allContexts, contextIds: allContexts ? [] : existing, notes, parked, write};
 }
 
 function clientAutoApprove(types = [], scopes = {}) {

@@ -276,6 +276,25 @@ test("a change is sent at once while a batch approved here still runs", async ()
   await button(get("client-list").children[0], "Read only").onclick();
   assert.equal(updates().length, 1);
   assert.equal(state.clients[0].scopes.write, false);
+
+  // Saving waits for the batch too. The card follows each choice, so going back to the first one is also saved.
+  const level = label => button(get("client-list").children[0], label);
+  let release;
+  const blocked = new Promise(resolve => {
+    release = resolve;
+  });
+  const answer = browser.runtime.sendMessage;
+  browser.runtime.sendMessage = async message => {
+    await blocked;
+    return answer(message);
+  };
+  const first = level("Don’t ask").onclick();
+  assert.equal(level("Don’t ask").attributes["aria-pressed"], "true");
+  const second = level("Read only").onclick();
+  assert.equal(level("Read only").attributes["aria-pressed"], "true");
+  release();
+  await Promise.all([first, second]);
+  assert.deepEqual([state.clients[0].scopes.write, state.clients[0].autoApprove], [false, []]);
   finishBatch();
   await approving;
 });

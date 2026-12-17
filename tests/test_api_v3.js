@@ -637,6 +637,9 @@ test("a client whose chosen context was deleted can still be restricted", async 
     assert.equal(h.storage["apiClients.v1"][id].scopes.write, false);
     assert.deepEqual(structuredClone(h.storage["apiClients.v1"][id].autoApprove), []);
   }
+  const scopes = {...ALL, allContexts: false, contextIds: ["reviews", "trip"], write: false};
+  await h.settings("update-client", {clientId: two.id, scopes, autoApprove: []});
+  assert.deepEqual(structuredClone(h.storage["apiClients.v1"][two.id].scopes.contextIds), ["reviews"]);
   const reply = await h.h.message("options.html", {
     apiSettings: "update-client",
     clientId: two.id,

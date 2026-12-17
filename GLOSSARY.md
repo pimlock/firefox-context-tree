@@ -117,7 +117,7 @@ A five-minute period, started only from Context Tree settings, during which **Ac
 _Avoid_: Session, lease, auto-approve timer
 
 **Approval policy**:
-The persistent "Approve these automatically" setting: the operation types whose batches run without asking until the user unticks them. It replaced the all-or-nothing "Approve all automatically".
+The persistent choice of what runs without asking: for each **Client**, the operation types in its level ("Don't ask", or "Skip asking for" under "Ask first"), or "Approve everything automatically" for all of them.
 _Avoid_: Unrestricted mode (the old receipt label), trust mode
 
 **Receipt**:

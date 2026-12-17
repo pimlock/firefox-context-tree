@@ -595,6 +595,12 @@ test("one switch approves everything automatically, warns while it is on, and re
   everything.checked = false;
   await everything.onchange();
   assert.equal(policy.enabled, false);
+  everything.checked = true;
+  const turningOn = everything.onchange();
+  everything.checked = false;
+  everything.onchange();
+  await turningOn;
+  assert.deepEqual([policy.enabled, everything.checked], [false, false], "the last of two quick changes counts");
   assert.equal(get("action-state").textContent, "No actions awaiting approval.");
 });
 

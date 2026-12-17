@@ -50,7 +50,7 @@ test("only the pending digest can be approved and only for saved contexts", asyn
   assert.equal((await h.settings({reviewSettings: "approve", digest: otherDigest, contextIds: ["work"]})).ok, false);
   assert.match(
     (await h.settings({reviewSettings: "approve", digest, contextIds: ["nope"]})).error,
-    /at least one saved context/,
+    /at least one context/,
   );
   assert.match(
     (await h.settings({reviewSettings: "approve", digest, contextIds: ["work"], allContexts: "yes"})).error,

@@ -149,7 +149,7 @@ async function currentAccess(client) {
 function autoApproved(client) {
   const limit = apiNarrowed.get(client.id);
   return ACTION_TYPES.filter(
-    type => client.autoApprove?.includes(type) && (!limit || (limit.write && limit.autoApprove.includes(type))),
+    type => client.autoApprove?.includes(type) && (!limit || (limit.scopes.write && limit.autoApprove.includes(type))),
   );
 }
 
@@ -572,11 +572,18 @@ async function endStaleAction(record) {
   throw error;
 }
 
-// Whether the client that submitted a batch may still make every change in it: it is paired with write access, and
-// each context and note it touches is still within its scopes.
+// Whether the client that submitted a batch may still make every change in it, also with a change to its access that
+// waits to be saved.
 async function clientMayRun(record) {
-  const client = await currentAccess((await apiClients())[record.clientId]);
-  if (client?.state !== "paired" || !client.scopes.write || apiNarrowed.get(client.id)?.write === false) return false;
+  const client = (await apiClients())[record.clientId];
+  const limit = apiNarrowed.get(record.clientId);
+  return (await accessCovers(client, record)) && (!limit || (await accessCovers({...client, ...limit}, record)));
+}
+
+// The client is paired with write access, and each context and note the batch touches is within its scopes.
+async function accessCovers(access, record) {
+  const client = await currentAccess(access);
+  if (client?.state !== "paired" || !client.scopes.write) return false;
   const readable = new Set((await readableContexts(client)).map(({context}) => context.id));
   return record.steps.every(
     ({operation}) =>
@@ -934,7 +941,8 @@ async function apiHistory() {
 
 // ---------- Settings ----------
 
-function clientScopes(input, items) {
+// A client left with no context, because its contexts were deleted, can still be changed without choosing one.
+function clientScopes(input, items, current) {
   invariant(input && typeof input === "object", "invalidScopes");
   const {allContexts, contextIds = [], notes, parked, write} = input;
   invariant(
@@ -943,13 +951,19 @@ function clientScopes(input, items) {
       contextIds.every(id => typeof id === "string" && Object.hasOwn(items, id)),
     "invalidScopes",
   );
-  invariant(allContexts || contextIds.length, "chooseContext");
+  const hasNone = current?.allContexts === false && !current.contextIds.some(id => Object.hasOwn(items, id));
+  invariant(allContexts || contextIds.length || hasNone, "chooseContext");
   return {allContexts, contextIds: allContexts ? [] : [...new Set(contextIds)], notes, parked, write};
 }
 
 function clientAutoApprove(types = [], scopes = {}) {
   invariant(Array.isArray(types) && types.every(type => ACTION_TYPES.includes(type)), "invalidScopes");
   return scopes.write ? ACTION_TYPES.filter(type => types.includes(type)) : [];
+}
+
+// A chosen context can be deleted later, and its id then stays in the stored access.
+function existingScopes(scopes, items) {
+  return {...scopes, contextIds: scopes.contextIds.filter(id => Object.hasOwn(items, id))};
 }
 
 async function apiSettingsStatus() {
@@ -959,7 +973,11 @@ async function apiSettingsStatus() {
     clients: Object.values(clients)
       .filter(liveClient)
       .sort((a, b) => a.createdAt - b.createdAt)
-      .map(({digest, ...client}) => ({...client, code: pairingCode(digest)})),
+      .map(({digest, ...client}) => ({
+        ...client,
+        ...(client.scopes && {scopes: existingScopes(client.scopes, items)}),
+        code: pairingCode(digest),
+      })),
     actions: Object.values(actions)
       .filter(record => actionState(record) === "pending")
       .sort((a, b) => a.createdAt - b.createdAt)
@@ -971,10 +989,18 @@ async function apiSettingsStatus() {
 // Saves a change made in Settings. One that takes access away stops the client's running batch before its next
 // operation; saving it waits for that batch.
 async function changeApiSettings(message, save) {
-  const {apiSettings: action, clientId, scopes, autoApprove} = message;
-  if (action !== "update-client" && action !== "revoke-client") return save();
+  const {apiSettings: action, scopes, autoApprove} = message;
+  const clientId = action === "approve-pairing" ? (await apiClients())[message.clientId]?.replaces : message.clientId;
+  if (!clientId || !["update-client", "revoke-client", "approve-pairing"].includes(action)) return save();
   const limit = {
-    write: action === "update-client" && scopes?.write === true,
+    ...(action === "revoke-client" && {state: "revoked"}),
+    scopes: {
+      allContexts: scopes?.allContexts === true,
+      contextIds: Array.isArray(scopes?.contextIds) ? scopes.contextIds : [],
+      notes: scopes?.notes === true,
+      parked: scopes?.parked === true,
+      write: scopes?.write === true,
+    },
     autoApprove: Array.isArray(autoApprove) ? autoApprove : [],
   };
   apiNarrowed.set(clientId, limit);
@@ -1008,11 +1034,11 @@ async function apiSettings(message) {
   const approve = message.apiSettings === "approve-pairing";
   invariant(approve || message.apiSettings === "update-client", "unknownReviewAction");
   invariant(client && liveClient(client) && client.state === (approve ? "pending" : "paired"), "clientChanged");
-  const scopes = clientScopes(message.scopes, await contexts());
-  const autoApprove = clientAutoApprove(message.autoApprove, scopes);
   const {expiresAt, replaces, ...rest} = client;
   // Approving a request for different access updates the client it came from, which keeps its id and batches.
   const id = approve && clients[replaces]?.state === "paired" ? replaces : client.id;
+  const scopes = clientScopes(message.scopes, await contexts(), clients[id].scopes);
+  const autoApprove = clientAutoApprove(message.autoApprove, scopes);
   delete clients[client.id];
   clients[id] = {...rest, id, state: "paired", scopes, autoApprove, ...(approve ? {pairedAt: Date.now()} : {})};
   await storeApiClients(clients);

@@ -1836,7 +1836,7 @@
     "message": "Invalid saved context permission."
   },
   "error_chooseContext": {
-    "message": "Choose at least one saved context."
+    "message": "Choose at least one context."
   },
   "error_reviewNotApproved": {
     "message": "Read-only access is not approved. Pair and approve a client in Context Tree settings."
@@ -1934,7 +1934,7 @@
     }
   },
   "error_policyActive": {
-    "message": "Turn off Approve all automatically before starting a timed window."
+    "message": "Turn off Approve everything automatically before starting a timed window."
   },
   "error_windowActive": {
     "message": "A five-minute approval window is already active."
@@ -3282,5 +3282,16 @@
   },
   "bridgeTryAgain": {
     "message": "Try again"
+  },
+  "optionsShortcutsKeywords": {
+    "message": "keyboard keys hotkeys"
+  },
+  "clientKeepsAccess": {
+    "message": "After you turn that off: $ACCESS$.",
+    "placeholders": {
+      "access": {
+        "content": "$1"
+      }
+    }
   }
 }

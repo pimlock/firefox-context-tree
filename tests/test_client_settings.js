@@ -251,6 +251,35 @@ test("a tool's level and exceptions are saved at once, starting from the access 
   assert.equal(updates().length, count, "choosing the current level changes nothing");
 });
 
+test("a change is sent at once while a batch approved here still runs", async () => {
+  const scopes = {allContexts: true, contextIds: [], notes: true, parked: false, write: true};
+  const state = {
+    clients: [{id: "c1", name: "Agent", state: "paired", code: "x", scopes, autoApprove: []}],
+    actions: [
+      {id: "a1", clientId: "c1", clientName: "Agent", code: "4f2a-91c0", expiresAt: 1e15, steps: [], snapshots: []},
+    ],
+    contexts: [],
+  };
+  const {browser, updates} = settingsBrowser(state);
+  const {sendMessage} = browser.runtime;
+  let finishBatch;
+  browser.runtime.sendMessage = message =>
+    message.apiSettings === "approve-action"
+      ? new Promise(resolve => {
+          finishBatch = () => resolve({ok: true, result: {state: "succeeded"}});
+        })
+      : sendMessage(message);
+  const {get} = page(["action-settings.js", "client-settings.js"], browser);
+  await settle();
+  const approving = button(get("action-queue").children[0], "Approve and run now").onclick();
+  await settle();
+  await button(get("client-list").children[0], "Read only").onclick();
+  assert.equal(updates().length, 1);
+  assert.equal(state.clients[0].scopes.write, false);
+  finishBatch();
+  await approving;
+});
+
 test("while everything is approved, tools show no access choices, and a new one is approved without any", async () => {
   const scopes = {allContexts: false, contextIds: ["a"], notes: false, parked: false, write: false};
   const state = {
@@ -273,6 +302,7 @@ test("while everything is approved, tools show no access choices, and a new one 
   const [request] = get("client-pairings").children;
   assert.match(text(request), /0123-4567-89ab-cdef/);
   assert.match(text(request), /It gets full access/);
+  assert.match(text(request), /After you turn that off: Ask first · all contexts · open contexts only\./i);
   assert.equal(checkbox(request, "Tab notes"), undefined);
   await button(request, "Approve").onclick();
   assert.deepEqual(

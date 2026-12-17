@@ -60,7 +60,7 @@
         </section>
       </div>
       <section id="home" class="pane" aria-labelledby="home-title" hidden>
-        <h1 id="home-title" data-i18n="optionsHome"></h1>
+        <h1 id="home-title" tabindex="-1" data-i18n="optionsHome"></h1>
         <h2 data-i18n="optionsOftenChanged"></h2>
         <div id="home-often" class="card"></div>
         <h2 data-i18n="optionsTools"></h2>
@@ -73,7 +73,7 @@
         </div>
       </section>
       <section id="appearance" class="pane" aria-labelledby="appearance-title" hidden>
-        <h1 id="appearance-title" data-i18n="optionsAppearance"></h1>
+        <h1 id="appearance-title" tabindex="-1" data-i18n="optionsAppearance"></h1>
         <div class="card">
           <label id="density-row" class="row" data-search>
             <span class="row-text"><strong data-i18n="optionsDensity"></strong><span id="density-description" class="description" data-i18n="optionsDensityDescription"></span></span>
@@ -98,7 +98,7 @@
         </div>
       </section>
       <section id="tabs" class="pane" aria-labelledby="tabs-title" hidden>
-        <h1 id="tabs-title" data-i18n="optionsTabsAndContexts"></h1>
+        <h1 id="tabs-title" tabindex="-1" data-i18n="optionsTabsAndContexts"></h1>
         <div class="card">
           <label id="ask-before-parking-row" class="row" data-search>
             <span class="row-text"><strong data-i18n="optionsAskBeforeParking"></strong><span id="ask-before-parking-description" class="description" data-i18n="optionsAskBeforeParkingDescription"></span></span>
@@ -111,7 +111,7 @@
         </div>
       </section>
       <section id="search" class="pane" aria-labelledby="search-title" hidden>
-        <h1 id="search-title" data-i18n="optionsSearch"></h1>
+        <h1 id="search-title" tabindex="-1" data-i18n="optionsSearch"></h1>
         <div class="card">
           <label id="search-bookmarks-row" class="row" data-search>
             <span class="row-text"><strong data-i18n="optionsSearchBookmarks"></strong><span id="search-bookmarks-description" class="description" data-i18n="optionsSearchBookmarksDescription"></span></span>
@@ -137,8 +137,8 @@
           </div>
         </div>
       </section>
-      <section id="shortcuts" class="pane" aria-labelledby="shortcuts-title" hidden>
-        <h1 id="shortcuts-title" data-i18n="optionsShortcuts"></h1>
+      <section id="shortcuts" class="pane" aria-labelledby="shortcuts-title" data-i18n-keywords="optionsShortcutsKeywords" hidden>
+        <h1 id="shortcuts-title" tabindex="-1" data-i18n="optionsShortcuts"></h1>
         <div class="card">
           <div class="shortcut-settings row" data-command="_execute_browser_action" data-search>
             <span data-i18n="commandOpenContexts"></span>
@@ -163,7 +163,7 @@
         </div>
       </section>
       <section id="tools" class="pane" aria-labelledby="tools-title" hidden>
-        <h1 id="tools-title" data-i18n="optionsTools"></h1>
+        <h1 id="tools-title" tabindex="-1" data-i18n="optionsTools"></h1>
         <div class="tools-blocks" data-search data-i18n-keywords="optionsToolsKeywords">
           <div id="tools-access" class="card">
             <label class="row">
@@ -269,6 +269,7 @@
           </section>
         </div>
       </section>
+      <div id="activity-results" class="card" hidden></div>
       <p id="settings-empty" class="description" role="status"></p>
       <div id="settings-messages">
         <p id="clients-status" role="status"></p>

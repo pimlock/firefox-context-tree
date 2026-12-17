@@ -593,6 +593,59 @@ test("revoking a client or its write access in Settings stops its running batch 
   }
 });
 
+test("any access taken away stops a running batch that needs it, also one approved in Settings", async () => {
+  const none = {...ALL, allContexts: false, contextIds: ["trip"]};
+  for (const [change, approved] of [
+    [{apiSettings: "update-client", scopes: {...ALL, notes: false}, autoApprove: ["note"]}, false],
+    [{apiSettings: "update-client", scopes: none, autoApprove: ["note"]}, false],
+    [{apiSettings: "update-client", scopes: {...ALL, notes: false}, autoApprove: []}, true],
+    [{apiSettings: "revoke-client"}, true],
+  ]) {
+    const h = await harness();
+    const client = await h.paired("Agent", ALL, approved ? [] : ["note"]);
+    let saved;
+    h.firefox.fault.setTabValue = (_id, _key, value) => {
+      if (value?.note === "first") saved = h.h.message("options.html", {...change, clientId: client.id});
+      return false;
+    };
+    const submitted = await client.call("action.submit", {
+      operations: [
+        {type: "note", context: "reviews", tabId: "t3", note: "first"},
+        {type: "note", context: "reviews", tabId: "t2", note: "second"},
+      ],
+      idempotencyKey: key(1),
+    });
+    if (approved) {
+      await h.h.message("options.html", {apiSettings: "approve-action", actionId: submitted.result.actionId});
+    }
+    h.firefox.fault.setTabValue = null;
+    assert.equal((await saved).ok, true);
+    const [record] = Object.values(h.storage["apiActions.v1"]);
+    assert.deepEqual([record.state, record.completed, record.errorCode], ["failed", 1, "apiAccessLost"]);
+  }
+});
+
+test("a client whose chosen context was deleted can still be restricted", async () => {
+  const h = await harness();
+  const one = await h.paired("One", {...ALL, allContexts: false, contextIds: ["trip"]}, ["close"]);
+  const two = await h.paired("Two", {...ALL, allContexts: false, contextIds: ["reviews", "trip"]}, ["close"]);
+  delete h.storage["contexts.v1"].trip;
+  const clients = Object.fromEntries((await h.settings("status")).clients.map(client => [client.id, client]));
+  assert.deepEqual(structuredClone(clients[two.id].scopes.contextIds), ["reviews"]);
+  for (const {id} of [one, two]) {
+    await h.settings("update-client", {clientId: id, scopes: {...clients[id].scopes, write: false}, autoApprove: []});
+    assert.equal(h.storage["apiClients.v1"][id].scopes.write, false);
+    assert.deepEqual(structuredClone(h.storage["apiClients.v1"][id].autoApprove), []);
+  }
+  const reply = await h.h.message("options.html", {
+    apiSettings: "update-client",
+    clientId: two.id,
+    scopes: {...ALL, allContexts: false},
+    autoApprove: [],
+  });
+  assert.match(reply.error, /Choose at least one context/, "a client with contexts keeps at least one");
+});
+
 test("each client has its own automatic approval, and a read-only client has none", async () => {
   const h = await harness();
   const trusted = await h.paired("Trusted", ALL, ["note"]);

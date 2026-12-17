@@ -10,6 +10,7 @@ const settingsSearch = document.getElementById("settings-search");
 const settingsLinks = [...document.querySelectorAll('.settings-nav a[href^="#"]')];
 const settingsMessages = document.getElementById("settings-messages");
 const homePane = document.getElementById("home");
+const activityResults = document.getElementById("activity-results");
 const SHARED_ROWS = {
   home: {
     "home-often": ["density-row", "show-tab-age-row", "ask-before-parking-row", "search-bookmarks-row"],
@@ -35,11 +36,27 @@ function placeSharedRows(view) {
 
 function rowText(pane, row) {
   const title = pane.querySelector("h1").textContent;
-  return `${title} ${row.dataset.keywords ?? row.textContent}`.toLowerCase();
+  return `${title} ${pane.dataset.keywords ?? ""} ${row.dataset.keywords ?? row.textContent}`.toLowerCase();
+}
+
+// The event log and analytics are pages of their own, so a search that names one shows its link.
+function showActivityResults(words) {
+  const links = [...document.querySelectorAll(".activity-nav a")].filter(link =>
+    words.every(word => link.textContent.toLowerCase().includes(word)),
+  );
+  activityResults.replaceChildren(
+    ...links.map(link => {
+      const copy = link.cloneNode(true);
+      copy.className = "row";
+      return copy;
+    }),
+  );
+  activityResults.hidden = !links.length || !words.length;
+  return !activityResults.hidden;
 }
 
 function showSearchResults(words) {
-  let found = false;
+  let found = showActivityResults(words);
   for (const pane of settingsPanes) {
     const rows = pane === homePane ? [] : [...pane.querySelectorAll("[data-search]")];
     for (const row of rows) {
@@ -70,6 +87,7 @@ function showSettings() {
     showSearchResults(words);
   } else {
     document.getElementById("settings-empty").textContent = "";
+    showActivityResults([]);
     for (const row of settingsMain.querySelectorAll(".no-match")) row.classList.remove("no-match");
     for (const item of settingsPanes) item.hidden = item !== pane;
     placeSharedRows(id === "approval-screen" ? id : pane.id);
@@ -87,13 +105,29 @@ function clearSettingsMessages() {
   for (const message of settingsMessages.children) if (message.textContent) message.textContent = "";
 }
 
+// A linked control can be hidden or disabled until its state has loaded. Focuses it then, unless the user went on.
+let linkedControl;
+function focusLinkedControl(element) {
+  element.focus({preventScroll: true});
+  if (document.activeElement === element) return;
+  linkedControl = new MutationObserver(() => {
+    if (document.activeElement === document.body) {
+      element.focus({preventScroll: true});
+      if (document.activeElement === element) element.scrollIntoView({block: "center"});
+    }
+    if (document.activeElement !== document.body) linkedControl.disconnect();
+  });
+  linkedControl.observe(settingsMain, {attributeFilter: ["disabled", "data-bridge"], subtree: true});
+}
+
 function openSettingsLink() {
+  linkedControl?.disconnect();
   settingsSearch.value = "";
   clearSettingsMessages();
   const {element, pane} = showSettings();
   if (!element || element === pane) return window.scrollTo(0, 0);
   element.scrollIntoView({block: "center"});
-  if (element.matches("input, select, button")) element.focus({preventScroll: true});
+  if (element.matches("input, select, button")) focusLinkedControl(element);
 }
 
 // Messages lie over the end of the page, so they go away by themselves. The approval screen keeps its result.

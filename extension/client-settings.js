@@ -12,9 +12,10 @@ const CHANGE_TYPES = ["move", "close", "note", "reparent"];
 // A batch that takes another's place in the queue waits this long before its buttons work, so a click aimed at the
 // card that just left cannot approve the new one.
 const ACTION_ARM_MS = 1000;
-let clientWork = Promise.resolve();
 const clientChanges = new Set();
+// The paired clients with every change made so far, also the ones still being saved.
 let pairedClients = new Map();
+let clientUpdates = 0;
 let clientExpiry;
 
 async function clientCall(action, params = {}) {
@@ -105,38 +106,40 @@ function clientButton(label, className, run) {
   return button;
 }
 
-// Changes run one at a time, in the order they were made, so quick choices in a row are all saved. The same button
-// pressed twice counts once.
+// A change is sent at once, also while a batch runs, so that taking access away can stop that batch. The background
+// saves changes in the order they were sent. The same button pressed twice counts once.
 async function changeClients(action, params, message, status = clientStatus) {
-  const key = typeof params === "function" ? Symbol(action) : `${action} ${params.clientId ?? params.actionId}`;
+  const key = action === "update-client" ? Symbol(action) : `${action} ${params.clientId ?? params.actionId}`;
   if (clientChanges.has(key)) return;
   clientChanges.add(key);
-  const work = clientWork.then(async () => {
-    status.textContent = "";
-    try {
-      const result = await clientCall(action, typeof params === "function" ? params() : params);
-      await renderClients();
-      status.textContent = typeof message === "function" ? message(result) : message;
-    } catch (error) {
-      // The card shows the choice that was not saved, so build it again.
-      for (const card of clientList.children) card.key = undefined;
-      await renderClients().catch(() => {});
-      status.textContent = error.message;
+  const pressed = document.activeElement;
+  status.textContent = "";
+  try {
+    const result = await clientCall(action, params);
+    await renderClients();
+    status.textContent = typeof message === "function" ? message(result) : message;
+  } catch (error) {
+    // The card shows the choice that was not saved, so build it again.
+    for (const card of clientList.children) card.key = undefined;
+    await renderClients().catch(() => {});
+    status.textContent = error.message;
+  } finally {
+    clientChanges.delete(key);
+    // Answering a request or removing a tool takes the pressed button away.
+    if (pressed?.isConnected === false && document.activeElement === document.body) {
+      document.querySelector(".pane:not([hidden]) h1")?.focus({preventScroll: true});
     }
-  });
-  clientWork = work;
-  await work;
-  clientChanges.delete(key);
+  }
 }
 
-// Saves a change to a paired client's access. It starts from the access saved last, not from the one on the card.
+// Saves a change to a paired client's access. It starts from the changes made before it, saved or not.
 function updateClient(clientId, change) {
-  const params = () => {
-    const {scopes, autoApprove = []} = pairedClients.get(clientId) ?? {scopes: {}};
-    const {autoApprove: types, ...next} = change({...scopes, autoApprove});
-    return {clientId, scopes: next, autoApprove: types};
-  };
-  return changeClients("update-client", params, "");
+  const client = pairedClients.get(clientId);
+  if (!client) return;
+  const {autoApprove, ...scopes} = change({...client.scopes, autoApprove: client.autoApprove ?? []});
+  pairedClients.set(clientId, {...client, scopes, autoApprove});
+  clientUpdates++;
+  return changeClients("update-client", {clientId, scopes, autoApprove}, "");
 }
 
 // A request from a paired client for different access starts from what that client may do now.
@@ -160,12 +163,13 @@ function pairingCard(client, contexts, current, approvesEverything) {
   levelRow.append(t("clientMay"), level);
   const form = clientElement("div", undefined, "client-scopes");
   form.append(...choices.rows, levelRow);
-  // While everything is approved automatically, these choices would change nothing yet.
+  // While everything is approved automatically, there is nothing to choose. This is what the client has afterwards.
+  const later = {
+    scopes: {...(current ? start : {...none, allContexts: true}), write},
+    autoApprove: current?.autoApprove ?? [],
+  };
   const access = () => {
-    if (approvesEverything) {
-      const scopes = current ? start : {...none, allContexts: true};
-      return {scopes: {...scopes, write}, autoApprove: current?.autoApprove ?? []};
-    }
+    if (approvesEverything) return later;
     const {write: mayWrite, autoApprove} = levelAccess(level.value);
     return {
       scopes: {
@@ -192,7 +196,16 @@ function pairingCard(client, contexts, current, approvesEverything) {
           ),
         ]
       : []),
-    approvesEverything ? clientElement("p", t("clientGetsEverything"), "warning") : form,
+    ...(approvesEverything
+      ? [
+          clientElement("p", t("clientGetsEverything"), "warning"),
+          clientElement(
+            "p",
+            t("clientKeepsAccess", `${levelLabel(accessLevel(later))} · ${accessSummary(later)}`),
+            "description",
+          ),
+        ]
+      : [form]),
   );
   const actions = clientElement("div", undefined, "actions");
   actions.append(
@@ -396,7 +409,10 @@ function reusedCard(list, data, build) {
 }
 
 async function renderClients() {
+  const updates = clientUpdates;
   const {clients, actions, contexts, approvesEverything} = await clientCall("status");
+  // A change made meanwhile is not in this answer. It renders again once it is saved.
+  if (updates !== clientUpdates) return;
   const pending = clients.filter(client => client.state === "pending");
   const paired = clients.filter(client => client.state === "paired");
   pairedClients = new Map(paired.map(client => [client.id, client]));

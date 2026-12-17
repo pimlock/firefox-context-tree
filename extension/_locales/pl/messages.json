@@ -2286,7 +2286,7 @@
     "message": "Nieprawidłowe uprawnienie do zapisanych kontekstów."
   },
   "error_chooseContext": {
-    "message": "Wybierz co najmniej jeden zapisany kontekst."
+    "message": "Wybierz co najmniej jeden kontekst."
   },
   "error_reviewNotApproved": {
     "message": "Dostęp tylko do odczytu nie jest zatwierdzony. Sparuj i zatwierdź klienta w ustawieniach Context Tree."
@@ -3931,6 +3931,17 @@
     "message": "$COUNT$ tylko czyta",
     "placeholders": {
       "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "optionsShortcutsKeywords": {
+    "message": "klawiatura klawisze"
+  },
+  "clientKeepsAccess": {
+    "message": "Po wyłączeniu tej opcji: $ACCESS$.",
+    "placeholders": {
+      "access": {
         "content": "$1"
       }
     }

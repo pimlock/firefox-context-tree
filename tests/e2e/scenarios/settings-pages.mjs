@@ -72,6 +72,10 @@ export default async function settingsPages(ctx) {
   await ctx.shot(settings, "search-results");
   await search("agent");
   assert.deepEqual(await visible(".pane"), ["tools"]);
+  await search("keyboard");
+  assert.ok((await visible(".pane")).includes("shortcuts"));
+  await search("event log");
+  assert.equal(await ctx.text(settings, "#activity-results"), "Action event log");
   await search("zzz");
   assert.deepEqual(await visible(".pane"), []);
   assert.match(await ctx.text(settings, "#settings-empty"), /No settings match/);
@@ -95,8 +99,10 @@ export default async function settingsPages(ctx) {
   assert.equal(await settings.$eval(".nav-attention", dot => dot.checkVisibility()), true);
   await ctx.shot(settings, "home-request");
   await settings.click("#client-pairings .client-scopes > label:first-child input");
-  await settings.click("#client-pairings .actions button.primary");
+  await settings.focus("#client-pairings .actions button.primary");
+  await settings.keyboard.press("Enter");
   await settings.waitForFunction(() => !document.querySelector("#client-pairings .client-card"));
+  await settings.waitForFunction(() => document.activeElement.id === "home-title");
   await ctx.shot(settings, "home-connected");
   await settings.click("#home-tools-link");
   await settings.waitForSelector("#client-list .segmented");
@@ -133,6 +139,12 @@ export default async function settingsPages(ctx) {
   await settings.waitForSelector("#client-list .segmented");
   assert.equal(await pressed(), "Read only", "the tool's own level is kept");
   await ctx.shot(settings, "tools-light");
+
+  // The palette's "Choose automatic approvals" opens this address, and the switch takes the focus once it is ready.
+  const linked = await ctx.openExtensionPage("options.html#approve-everything", {width: 1000, height: 700});
+  await linked.waitForFunction(() => document.activeElement.id === "approve-everything");
+  await linked.close();
+  await ctx.refocus(settings);
 
   await settings.click("#bridge-enabled");
   await settings.waitForSelector('#settings-main[data-bridge="off"]');

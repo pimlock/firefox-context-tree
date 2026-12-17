@@ -123,10 +123,18 @@ function refreshActionSettings() {
 
 // The switch's last state, when it was changed while another change was being saved.
 let nextPolicy;
+let turningPolicyOn = false;
+let turnedPolicyOff;
 
 async function changeActionSettings(action) {
   if (actionUpdating) {
-    if (action === "set-policy") nextPolicy = approveEverything.checked;
+    if (action === "set-policy") {
+      nextPolicy = approveEverything.checked;
+      // Saving can wait for a running batch. Turning it off must not, or a request waiting behind it runs unasked.
+      if (turningPolicyOn && !nextPolicy) {
+        turnedPolicyOff ??= callActionSettings("set-policy", {enabled: false, policyId: actionPolicyId});
+      }
+    }
     return;
   }
   actionUpdating = true;
@@ -147,7 +155,9 @@ async function changeActionSettings(action) {
           : action === "approve-window"
             ? {scope: "all-clients"}
             : {id: actionRequestId};
+    turningPolicyOn = params.enabled === true;
     await callActionSettings(action, params);
+    await turnedPolicyOff;
     await renderActionSettings();
     const messages = {
       approve: () => t("actionApproved"),
@@ -162,6 +172,8 @@ async function changeActionSettings(action) {
     status.textContent = error.message;
   } finally {
     actionUpdating = false;
+    turningPolicyOn = false;
+    turnedPolicyOff = undefined;
     buttons.forEach(button => {
       button.disabled = false;
     });

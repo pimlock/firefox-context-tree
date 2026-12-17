@@ -10,9 +10,11 @@ const ACTION_ID = /^[0-9a-f]{32}$/;
 const ACTION_TYPES = ["move", "close", "note", "reparent"];
 const revokedActionWindows = new Set();
 const revokedActionPolicies = new Set();
+let actionPolicyOffsWaiting = 0;
 
 function activeActionPolicy(policy) {
   return (
+    !actionPolicyOffsWaiting &&
     policy?.enabled === true &&
     typeof policy.id === "string" &&
     ACTION_ID.test(policy.id) &&
@@ -20,8 +22,18 @@ function activeActionPolicy(policy) {
   );
 }
 
-function requestActionPolicyRevocation(id) {
+// Turning automatic approval off counts from the moment it is asked, for whichever policy is saved by then. It stops a
+// running batch before its next operation and covers requests that wait behind it. Returns the save to queue.
+function turnActionPolicyOff(id, save) {
   if (typeof id === "string" && ACTION_ID.test(id)) revokedActionPolicies.add(id);
+  actionPolicyOffsWaiting++;
+  return async () => {
+    try {
+      return await save();
+    } finally {
+      actionPolicyOffsWaiting--;
+    }
+  };
 }
 
 // Settings → Approve everything automatically: every paired client may read and change all contexts without asking.
@@ -389,8 +401,10 @@ async function actionSettings(message) {
   if (message.actionSettings === "set-policy") {
     const {enabled} = message;
     invariant(typeof enabled === "boolean", "invalidPolicy");
+    // It was turned off again while this waited.
+    if (enabled && actionPolicyOffsWaiting) return {};
     const previous = await actionPolicy();
-    invariant((message.policyId ?? null) === (previous?.id ?? null), "policyChanged");
+    invariant(!enabled || (message.policyId ?? null) === (previous?.id ?? null), "policyChanged");
     const kept = enabled && activeActionPolicy(previous);
     const policy = {
       id: kept ? previous.id : crypto.randomUUID().replaceAll("-", ""),

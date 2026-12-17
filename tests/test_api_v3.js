@@ -704,6 +704,46 @@ test("approving everything lets every paired client read and change all contexts
   assert.equal((await client.call("action.submit", {...note, idempotencyKey: key(3)})).error.code, "forbidden");
 });
 
+test("turning off approving everything during a batch also covers a request that waits behind it", async () => {
+  for (const savedFirst of [false, true]) {
+    const h = await harness();
+    const busy = await h.paired("Busy", ALL, ["note"]);
+    const careful = await h.paired("Careful");
+    if (savedFirst) await h.actionSettings("set-policy", {enabled: true, policyId: null});
+    const replies = [];
+    h.firefox.fault.setTabValue = (_id, _key, value) => {
+      if (value?.note !== "first") return false;
+      const policy = enabled =>
+        h.h.message("options.html", {actionSettings: "set-policy", enabled, policyId: null}).then(reply => reply.ok);
+      if (!savedFirst) replies.push(policy(true));
+      replies.push(
+        careful.call("action.submit", {
+          operations: [{type: "close", context: "reviews", tabIds: ["t2"]}],
+          idempotencyKey: key(2),
+        }),
+      );
+      replies.push(policy(false));
+      return false;
+    };
+    await busy.call("action.submit", {
+      operations: [{type: "note", context: "reviews", tabId: "t3", note: "first"}],
+      idempotencyKey: key(1),
+    });
+    h.firefox.fault.setTabValue = null;
+    const results = await Promise.all(replies);
+    const submitted = results.find(reply => reply.result);
+    assert.equal(submitted.result.state, "pending", `switch on before the batch: ${savedFirst}`);
+    assert.deepEqual(
+      results.filter(reply => reply !== submitted),
+      savedFirst ? [true] : [true, true],
+    );
+    assert.equal((await h.actionSettings("policy")).enabled, false);
+    const {id} = await h.actionSettings("policy");
+    await h.actionSettings("set-policy", {enabled: true, policyId: id});
+    assert.equal((await h.actionSettings("policy")).enabled, true, "it can be turned on again");
+  }
+});
+
 test("the old approval policy moves to the clients that may write, without giving any of them more access", async () => {
   const types = ["move", "close", "note", "reparent"];
   for (const [policy, expected] of [

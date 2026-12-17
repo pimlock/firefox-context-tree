@@ -6,9 +6,15 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 IMAGE=context-tree-chrome:spike
-docker build -q -f tests/chrome/image/Dockerfile -t "$IMAGE" . >/dev/null 2>&1
+if ! log=$(docker build -q -f tests/chrome/image/Dockerfile -t "$IMAGE" . 2>&1); then
+  echo "$log" >&2
+  echo "Building the $IMAGE image failed." >&2
+  exit 1
+fi
 if [ $# -eq 0 ]; then set -- tests/chrome/scenarios/*.mjs; fi
 mkdir -p tests/chrome/artifacts
+# The container's user may have another UID than this checkout's owner, as on CI runners.
+chmod a+rwx tests/chrome/artifacts
 docker run --rm --init --shm-size=1g \
   -v "$PWD:/repo:ro" -v "$PWD/tests/chrome/artifacts:/out" -v context-tree-chrome-npm:/home/agent/.npm \
   "$IMAGE" bash -c '

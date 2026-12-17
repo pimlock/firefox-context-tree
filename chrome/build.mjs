@@ -1,7 +1,7 @@
 // Builds the Chrome (Manifest V3) extension from extension/: node chrome/build.mjs [--out DIR]
 // Needs rsvg-convert (librsvg) for the PNG icons Chrome requires.
 import {execFileSync} from "node:child_process";
-import {cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync} from "node:fs";
+import {cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync} from "node:fs";
 import {dirname, join, resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 import {parseArgs} from "node:util";
@@ -73,8 +73,16 @@ function renderIcons(out) {
   }
 }
 
-export function build(out) {
+// The build replaces its output folder, so it only ever deletes an empty folder or one it built before.
+function clearOutput(out) {
+  if (existsSync(out) && readdirSync(out).length && !existsSync(join(out, "background-sw.js"))) {
+    throw new Error(`${out} is not empty and not an earlier Chrome build; choose another --out`);
+  }
   rmSync(out, {recursive: true, force: true});
+}
+
+export function build(out) {
+  clearOutput(out);
   cpSync(SOURCE, out, {recursive: true});
   cpSync(join(ROOT, "chrome", "compat.js"), join(out, "compat.js"));
   const firefox = JSON.parse(readFileSync(join(SOURCE, "manifest.json"), "utf8"));

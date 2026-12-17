@@ -6,6 +6,8 @@
 #                              # tests against the release binary (python skips those when the binary is not built)
 #   scripts/test.sh e2e        # opt-in: drives the extension in a real Firefox (not run by default)
 #   scripts/test.sh desktop    # opt-in: drives the whole Firefox window in a Linux container (needs Docker)
+#   scripts/test.sh chrome     # opt-in, experimental: the Chrome build's unit tests, then a build (needs rsvg-convert)
+#   scripts/test.sh chrome-e2e # opt-in, experimental: the Chrome scenarios in Chromium in a container (needs Docker)
 # CI calls the same subcommands, so local and CI runs stay identical.
 # Tools and their versions come from mise.toml: run `mise install` once, then run this through mise
 # (`mise exec -- scripts/test.sh`) or from a shell where mise is activated.
@@ -51,6 +53,17 @@ run_lint() {
   echo "==> web-ext lint (web-ext $(web-ext --version))"
   # --self-hosted: the add-on ships its own update_url (GitHub Pages), which AMO-hosted add-ons may not.
   web-ext lint --self-hosted --source-dir extension
+  echo "==> Firefox package holds exactly the tracked files in extension/"
+  local artifacts
+  artifacts=$(mktemp -d)
+  web-ext build --source-dir extension --artifacts-dir "$artifacts" >/dev/null
+  if ! diff -u <(git ls-files extension | sed 's|^extension/||' | sort) \
+    <(unzip -Z1 "$artifacts"/*.zip | grep -v '/$' | sort); then
+    rm -rf "$artifacts"
+    echo "The package differs from extension/ (+ in the package only, - in git only)." >&2
+    return 1
+  fi
+  rm -rf "$artifacts"
 }
 
 run_rust() {
@@ -73,6 +86,20 @@ run_desktop() {
   node tests/desktop/smoke.mjs
 }
 
+run_chrome() {
+  echo "==> Chrome build, experimental (tests/chrome unit tests, chrome/build.mjs)"
+  node --test tests/chrome/test_*.mjs
+  local out
+  out=$(mktemp -d)
+  node chrome/build.mjs --out "$out/chrome" >/dev/null
+  rm -rf "$out"
+}
+
+run_chrome_e2e() {
+  echo "==> Chrome scenarios in Chromium, experimental (tests/chrome)"
+  tests/chrome/run.sh
+}
+
 checks=("$@")
 [ ${#checks[@]} -eq 0 ] && checks=(js jslint python pylint lint)
 for check in "${checks[@]}"; do
@@ -85,6 +112,11 @@ for check in "${checks[@]}"; do
     rust) run_rust ;;
     e2e) run_e2e ;;
     desktop) run_desktop ;;
-    *) echo "Unknown check: $check (expected js, jslint, python, pylint, lint, rust, e2e or desktop)" >&2; exit 2 ;;
+    chrome) run_chrome ;;
+    chrome-e2e) run_chrome_e2e ;;
+    *)
+      echo "Unknown check: $check (expected js, jslint, python, pylint, lint, rust, e2e, desktop, chrome or chrome-e2e)" >&2
+      exit 2
+      ;;
   esac
 done

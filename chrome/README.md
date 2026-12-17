@@ -1,4 +1,4 @@
-# Chrome build (spike)
+# Chrome build (experimental)
 
 The Firefox extension in `extension/` also runs in Chrome. The Chrome version is built from the same files and is not
 a fork. `chrome/build.mjs` writes `dist/chrome` with these changes:
@@ -22,6 +22,7 @@ a fork. `chrome/build.mjs` writes `dist/chrome` with these changes:
   | `extension.getViews({type: "sidebar"})` | the `sidebar.html` view whose window matches |
   | `tabs.create({discarded, title, cookieStoreId})` | those properties are dropped |
   | `tabs.onUpdated` filter, `tabs.discard([ids])` | filtered and looped in the shim |
+  | `sessions.getRecentlyClosed` | capped at Chrome's 25 entries; `lastModified` converted from seconds to milliseconds |
   | `contextualIdentities`, `forgetClosedTab/Window` | no-ops |
 
 The extension's own code changed in only one way, a bug that Chrome exposed. Chrome's storage gives objects back with
@@ -30,12 +31,29 @@ snapshots with `JSON.stringify`, so every approved CLI or agent action was rejec
 key order, and `tests/helpers/firefox.js` gained `sortsStoredKeys` to test this. The native host (`native-rs`) also
 recognizes Chrome's launch arguments (`chrome-extension://<id>/`).
 
+## Keeping Firefox unaffected
+
+Firefox ships `extension/` as it is, with no build step. The Chrome build only reads it, and everything Chrome-specific
+lives in `chrome/` and `tests/chrome/`. Firefox's own checks enforce this:
+
+- `tests/test_firefox_source.js` (in `scripts/test.sh js`) fails if anything in `extension/` calls `chrome.*`, loads
+  `compat.js` or `background-sw.js`, or holds files only the Chrome build adds, or if the manifest stops being
+  Firefox's Manifest V2.
+- `scripts/test.sh lint` builds the add-on with `web-ext build` and fails unless the package holds exactly the files
+  git tracks in `extension/`.
+
+The Chrome checks run apart from Firefox's: `scripts/test.sh` runs them only when asked, and CI runs them in their own
+workflow, `.github/workflows/chrome.yml`, so a Chrome failure never fails Firefox's CI.
+
 ## Testing
 
 ```sh
-tests/chrome/run.sh                                   # every scenario, in Chromium in a Linux container
+scripts/test.sh chrome                                # unit tests for build.mjs and compat.js, then a build
+scripts/test.sh chrome-e2e                            # every scenario, in Chromium in a Linux container
 tests/chrome/run.sh tests/chrome/scenarios/lifecycle.mjs
 ```
+
+`node chrome/build.mjs --out DIR` replaces DIR, so it refuses a folder that is neither empty nor an earlier build.
 
 `tests/chrome/image` contains Debian's Chromium, Xvfb, openbox and a `context-tree` binary built from this checkout.
 Chromium runs headed, so the real side panel, the action popup and the manifest shortcuts all work. The image uses
@@ -59,9 +77,12 @@ DevTools attached to the worker stops Chrome from restarting it.
 
 ## Known gaps
 
-- **Restarts and Reopen Closed Window lose context bindings.** `storage.session` empties when Chrome quits, and
-  reopened windows get new IDs, so open contexts come back as unnamed windows. Firefox keeps these values. A real port
-  needs to match windows to contexts by their tabs on startup and on `sessions.onChanged`.
+- **Restarts and Reopen Closed Window lose window and tab values.** `storage.session` empties when Chrome quits, and
+  reopened windows and tabs get new IDs. Besides each window's context binding, the tab values hold every tab's stable
+  ID, parent, fold state, label, note and opened time. So after a restart, open contexts come back as unnamed windows
+  with a flat tree and without their notes. Parked contexts are not affected: they live in `storage.local`. Firefox
+  keeps these values. A real port needs to persist them and match windows and tabs again by their URLs on startup and
+  on `sessions.onChanged`.
 - **Tabs reopen loaded.** Chrome cannot create a discarded tab, so reopening a large context loads every tab. One
   option is to discard each tab after it is created, which may change its ID.
 - **The side panel cannot be closed or retitled from the extension.** Toggle sidebar only opens it, and

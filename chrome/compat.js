@@ -101,10 +101,13 @@ const browser = (() => {
     setTabValue: tabValues.set,
     getTabValue: tabValues.get,
     removeTabValue: tabValues.remove,
-    getRecentlyClosed: (filter = {}) =>
-      chrome.sessions.getRecentlyClosed({
-        maxResults: Math.min(filter.maxResults ?? MAX_RECENTLY_CLOSED, MAX_RECENTLY_CLOSED),
-      }),
+    // Chrome gives lastModified in seconds, Firefox in milliseconds.
+    getRecentlyClosed: async (filter = {}) =>
+      (
+        await chrome.sessions.getRecentlyClosed({
+          maxResults: Math.min(filter.maxResults ?? MAX_RECENTLY_CLOSED, MAX_RECENTLY_CLOSED),
+        })
+      ).map(session => ({...session, lastModified: session.lastModified * 1000})),
     // Chrome cannot remove entries from its recently closed list.
     forgetClosedTab: async () => {},
     forgetClosedWindow: async () => {},

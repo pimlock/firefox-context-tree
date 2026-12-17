@@ -1,13 +1,12 @@
-"use strict";
+import assert from "node:assert/strict";
+import {existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import {test} from "node:test";
 
-const assert = require("node:assert/strict");
-const {readFileSync} = require("node:fs");
-const {join} = require("node:path");
-const {test} = require("node:test");
-
-const ROOT = join(__dirname, "..");
+const ROOT = join(import.meta.dirname, "..", "..");
 const firefox = JSON.parse(readFileSync(join(ROOT, "extension/manifest.json"), "utf8"));
-const load = () => import("../chrome/build.mjs");
+const load = () => import("../../chrome/build.mjs");
 
 test("the Chrome manifest is Manifest V3 with a side panel, an action and a fixed ID", async () => {
   const {chromeManifest} = await load();
@@ -55,4 +54,16 @@ test("every page loads the compatibility layer before its own scripts", async ()
   assert.equal(scripts.filter(name => name === "compat.js").length, 1);
   assert.match(html, /<script src="compat.js"><\/script>/, "not deferred, so it runs before the deferred scripts");
   assert.equal(withCompat("<p>no scripts</p>"), "<p>no scripts</p>");
+});
+
+test("the build refuses to delete a folder it did not build", async () => {
+  const {build} = await load();
+  const folder = mkdtempSync(join(tmpdir(), "chrome-out-"));
+  writeFileSync(join(folder, "notes.txt"), "keep me");
+  try {
+    assert.throws(() => build(folder), /not an earlier Chrome build/);
+    assert.ok(existsSync(join(folder, "notes.txt")));
+  } finally {
+    rmSync(folder, {recursive: true, force: true});
+  }
 });

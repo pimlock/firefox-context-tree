@@ -797,6 +797,28 @@ test("every settings page is in the menu, every address used elsewhere exists, a
   assert.match(html, /<a href="analytics.html" target="_blank"/);
 });
 
+test("the pages outside Settings share its sidebar: the logo, a link back, and each other, without the search", () => {
+  const read = file => readFileSync(join(__dirname, "..", "extension", file), "utf8");
+  const pages = ["tabs.html", "events.html", "analytics.html"];
+  for (const page of pages) {
+    const html = read(page);
+    const sidebar = html.slice(html.indexOf('<aside class="settings-sidebar">'), html.indexOf("</aside>"));
+    assert.match(sidebar, /<a class="brand" href="options\.html"[^>]*>\s*<img src="icon\.svg"/, page);
+    assert.match(sidebar, /<a href="options\.html">.*data-i18n="settingsTitle"/, page);
+    assert.doesNotMatch(html, /settings-search/, page);
+    const activity = sidebar.slice(sidebar.indexOf("activity-nav"));
+    assert.deepEqual(
+      [...activity.matchAll(/<a href="([\w.]+)"( aria-current="page")?/g)].map(([, href, current]) => [
+        href,
+        Boolean(current),
+      ]),
+      pages.map(href => [href, href === page]),
+      page,
+    );
+    assert.ok(html.indexOf("</aside>") < html.indexOf("<main"), `${page}: the sidebar comes before the page`);
+  }
+});
+
 test("a shortcut's keys are shown in the order and with the signs of the platform", () => {
   const {shortcutKeys} = vm.runInNewContext(
     `${readFileSync(join(__dirname, "..", "extension", "shortcuts.js"), "utf8")}; ({shortcutKeys})`,

@@ -117,9 +117,9 @@ export default async function yourTabs(ctx) {
   await ctx.shot(page, "your-tabs-overview");
 
   // Keyboard: Tab reaches the GitHub row, Enter opens its breakdown, and focus lands on its heading.
-  await page.focus(".events-navigation a");
+  await page.focus(".activity-nav a:last-child");
   const trail = await ctx.tab(page);
-  log("Tab from Settings link", trail);
+  log("Tab from the sidebar's last link", trail);
   assert.match(trail[0], /^a "github\.com, 7 /);
   await page.keyboard.press("Enter");
   await page.waitForSelector("#tabs-site:not([hidden])");
@@ -185,15 +185,37 @@ export default async function yourTabs(ctx) {
     await ctx.refocus(page);
   }
 
+  // The other pages outside Settings share its sidebar: logo, a link back, and the three pages.
+  for (const path of ["events.html", "analytics.html"]) {
+    const other = await ctx.openExtensionPage(path, {width: 1000, height: 700});
+    await other.waitForSelector(".settings-sidebar .brand img");
+    assert.deepEqual(await other.$$eval(".settings-sidebar a", links => links.map(link => link.getAttribute("href"))), [
+      "options.html",
+      "options.html",
+      ...(path === "events.html" ? ["options.html#action-heading"] : []),
+      "tabs.html",
+      "events.html",
+      "analytics.html",
+    ]);
+    assert.equal(await other.$eval(".activity-nav [aria-current=page]", link => link.getAttribute("href")), path);
+    assert.equal(await other.$("#settings-search"), null, "no search outside Settings");
+    await ctx.settle();
+    await ctx.shot(other, path.replace(".html", "-sidebar"));
+    await other.close();
+  }
+
   // Narrow windows: the counts wrap to two columns and nothing overflows sideways.
-  for (const [path, name] of [
-    ["tabs.html", "your-tabs-narrow"],
-    ["tabs.html#github.com", "your-tabs-github-narrow"],
-    ["options.html", "settings-home-narrow"],
+  for (const [path, name, ready] of [
+    ["tabs.html", "your-tabs-narrow", "#tab-counts li"],
+    ["tabs.html#github.com", "your-tabs-github-narrow", "#tabs-site:not([hidden])"],
+    ["options.html", "settings-home-narrow", "#home-tab-counts li"],
+    ["events.html", "events-narrow", "main h1"],
+    ["analytics.html", "analytics-narrow", "main h1"],
   ]) {
     const narrow = await ctx.openExtensionPage(path, {width: 380, height: 900});
-    await narrow.waitForSelector(".tab-counts li, #tabs-site:not([hidden])");
-    await narrow.$eval(".tab-counts, #tabs-site-heading", element => element.scrollIntoView({block: "start"}));
+    await narrow.waitForSelector(ready);
+    await narrow.$eval(ready, element => element.scrollIntoView({block: "center"}));
+    await ctx.settle();
     const overflow = await narrow.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );

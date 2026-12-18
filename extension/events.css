@@ -1,7 +1,9 @@
 .events-page { max-width: 960px; margin: 0 auto; padding: 36px 32px 64px; }
-.events-navigation { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px 24px; margin-bottom: 42px; font-size: 12px; }
-.events-navigation a:first-child { color: var(--muted); }
-.events-page .page-header { margin-bottom: 32px; }
+/* Beside the sidebar of Settings' layout, the page takes the column it is given. */
+.settings-layout > .events-page { max-width: none; margin: 0; padding: 0; }
+.settings-nav a[href="options.html"] { margin-bottom: 12px; }
+.settings-nav .back-arrow { color: var(--muted); }
+.events-page .page-header { margin-bottom: 8px; }
 .events-page .page-description { max-width: none; }
 .events-list-heading { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
 .events-list-heading h2 { display: flex; align-items: center; gap: 9px; font-size: 14px; letter-spacing: -.01em; }
@@ -37,7 +39,6 @@
 .events-footnote { color: var(--muted); font-size: 11px; margin: 20px 0 0; }
 @media (max-width: 560px) {
   .events-page { padding: 24px 16px 40px; }
-  .events-navigation { margin-bottom: 30px; }
   .events-list-heading { align-items: flex-start; flex-direction: column; }
   .event > summary { padding-block: 16px; padding-inline: 16px 38px; }
   .event > summary::after { inset-inline-end: 17px; top: 23px; }

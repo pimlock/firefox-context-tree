@@ -13,39 +13,52 @@
   <script src="tabs-page.js" defer></script>
 </head>
 <body>
-  <main class="events-page tabs-page">
-    <nav class="events-navigation" data-i18n-aria-label="yourTabsNavigation">
-      <a href="options.html"><span class="back-arrow" aria-hidden="true">←</span> <span data-i18n="navSettings"></span></a>
-    </nav>
-    <header class="page-header">
-      <h1 data-i18n="yourTabsTitle"></h1>
-      <p class="page-description" data-i18n="yourTabsDescription"></p>
-    </header>
-    <p id="tabs-status" class="events-status" role="status" data-i18n="yourTabsLoading"></p>
-    <div id="tabs-overview" class="tabs-sections" hidden>
-      <div class="card"><ul id="tab-counts" class="tab-counts" role="list"></ul></div>
-      <section aria-labelledby="tabs-sites-heading">
-        <h2 id="tabs-sites-heading" data-i18n="yourTabsBySite"></h2>
-        <div class="card">
-          <ul id="tabs-sites" class="tab-bars" role="list"></ul>
-          <p id="tabs-sites-empty" class="description tabs-note" data-i18n="yourTabsNoSites" hidden></p>
-          <p id="tabs-sites-more" class="description tabs-note" hidden></p>
-        </div>
-      </section>
-      <section aria-labelledby="tabs-duplicates-heading">
-        <h2 id="tabs-duplicates-heading" data-i18n="yourTabsDuplicates"></h2>
-        <div class="card">
-          <ul id="tabs-duplicates" class="tab-duplicates" role="list"></ul>
-          <p id="tabs-duplicates-empty" class="description tabs-note" data-i18n="yourTabsNoDuplicates" hidden></p>
-        </div>
-      </section>
-    </div>
-    <div id="tabs-site" class="tabs-sections" hidden>
-      <a id="tabs-site-back" class="tabs-back" href="#"><span aria-hidden="true">‹</span> <span data-i18n="yourTabsAllSites"></span></a>
-      <h2 id="tabs-site-heading" class="tabs-site-heading" tabindex="-1"></h2>
-      <div id="tabs-site-groups" class="tabs-sections"></div>
-      <p class="description" data-i18n="yourTabsSiteFootnote"></p>
-    </div>
-  </main>
+  <div class="settings-layout">
+    <aside class="settings-sidebar">
+      <a class="brand" href="options.html" data-i18n-aria-label="navSettings">
+        <img src="icon.svg" width="28" height="28" alt="" aria-hidden="true">
+        <span data-i18n="extensionName"></span>
+      </a>
+      <nav class="settings-nav" data-i18n-aria-label="yourTabsNavigation">
+        <a href="options.html"><span><span class="back-arrow" aria-hidden="true">←</span> <span data-i18n="settingsTitle"></span></span></a>
+      </nav>
+      <nav class="settings-nav activity-nav" data-i18n-aria-label="optionsActivity">
+        <a href="tabs.html" aria-current="page" data-i18n="yourTabsTitle"></a>
+        <a href="events.html" data-i18n="commandActionEventLog"></a>
+        <a href="analytics.html" data-i18n="commandActionAnalytics"></a>
+      </nav>
+    </aside>
+    <main class="events-page tabs-page">
+      <header class="page-header">
+        <h1 data-i18n="yourTabsTitle"></h1>
+        <p class="page-description" data-i18n="yourTabsDescription"></p>
+      </header>
+      <p id="tabs-status" class="events-status" role="status" data-i18n="yourTabsLoading"></p>
+      <div id="tabs-overview" class="tabs-sections" hidden>
+        <div class="card"><ul id="tab-counts" class="tab-counts" role="list"></ul></div>
+        <section aria-labelledby="tabs-sites-heading">
+          <h2 id="tabs-sites-heading" data-i18n="yourTabsBySite"></h2>
+          <div class="card">
+            <ul id="tabs-sites" class="tab-bars" role="list"></ul>
+            <p id="tabs-sites-empty" class="description tabs-note" data-i18n="yourTabsNoSites" hidden></p>
+            <p id="tabs-sites-more" class="description tabs-note" hidden></p>
+          </div>
+        </section>
+        <section aria-labelledby="tabs-duplicates-heading">
+          <h2 id="tabs-duplicates-heading" data-i18n="yourTabsDuplicates"></h2>
+          <div class="card">
+            <ul id="tabs-duplicates" class="tab-duplicates" role="list"></ul>
+            <p id="tabs-duplicates-empty" class="description tabs-note" data-i18n="yourTabsNoDuplicates" hidden></p>
+          </div>
+        </section>
+      </div>
+      <div id="tabs-site" class="tabs-sections" hidden>
+        <a id="tabs-site-back" class="tabs-back" href="#"><span aria-hidden="true">‹</span> <span data-i18n="yourTabsAllSites"></span></a>
+        <h2 id="tabs-site-heading" class="tabs-site-heading" tabindex="-1"></h2>
+        <div id="tabs-site-groups" class="tabs-sections"></div>
+        <p class="description" data-i18n="yourTabsSiteFootnote"></p>
+      </div>
+    </main>
+  </div>
 </body>
 </html>

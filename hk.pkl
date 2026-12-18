@@ -1,0 +1,50 @@
+amends "hk:/Config.pkl"
+
+local linters = new Mapping {
+  ["biome"] {
+    glob = List(
+      "extension/**/*.js",
+      "scripts/**/*.js",
+      "scripts/**/*.mjs",
+      "tests/**/*.js",
+      "tests/**/*.mjs",
+      "chrome/**/*.js",
+      "chrome/**/*.mjs",
+    )
+    exclude = List("tests/desktop/image/user.js")
+    check = "biome check --error-on-warnings {{ files }}"
+    fix = "biome check --write {{ files }}"
+  }
+  ["ruff-check"] {
+    glob = "**/*.py"
+    check = "uv run --locked ruff check {{ files }}"
+    fix = "uv run --locked ruff check --fix {{ files }}"
+  }
+  ["ruff-format"] {
+    glob = "**/*.py"
+    depends = List("ruff-check")
+    check = "uv run --locked ruff format --check {{ files }}"
+    fix = "uv run --locked ruff format {{ files }}"
+  }
+  ["cargo-fmt"] {
+    dir = "native-rs"
+    glob = "**/*.rs"
+    check = "cargo fmt --check"
+    fix = "cargo fmt"
+  }
+}
+
+hooks {
+  ["pre-commit"] {
+    fix = false
+    stash = "git"
+    steps = linters
+  }
+  ["check"] {
+    steps = linters
+  }
+  ["fix"] {
+    fix = true
+    steps = linters
+  }
+}

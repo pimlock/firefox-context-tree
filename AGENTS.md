@@ -3,3 +3,7 @@
 ## Command palette
 
 When adding or changing a user-facing action in a menu, button, or other control, add or update an equivalent command in the command palette. Use the same underlying operation and follow the palette's selection behavior.
+
+## Local checks and pre-commit hook
+
+[`hk.pkl`](hk.pkl) defines fast staged-file lint and format checks (Biome for JS, Ruff for Python, `cargo fmt --check` for `native-rs/`) using the pinned tools in `mise.toml`. Run `mise exec -- hk check` (or `mise exec -- hk fix` to apply formatting/safe fixes), install the git hook with `mise exec -- hk install`, and run the full check suite with `mise exec -- scripts/test.sh`.

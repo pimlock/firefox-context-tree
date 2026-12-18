@@ -27,7 +27,7 @@ const USAGE = `Usage:
   node tests/perf/bench.mjs compare HEAD.json --history history.jsonl [--window 7] [--min-runs 3]
                                     [--fail-on-regression] [--markdown FILE] [--issue FILE]
   node tests/perf/bench.mjs append history.jsonl RESULT.json [--window 7] [--min-runs 3]
-  node tests/perf/bench.mjs streak history.jsonl RESULT.json --since TIME [--state-reason REASON] [--clean-runs 3]
+  node tests/perf/bench.mjs streak history.jsonl --since TIME [--state-reason REASON] [--clean-runs 3]
                                    [--markdown FILE]
 
 run       launches a fresh headless Firefox per size (tests/e2e harness), runs every workload, writes one JSON result
@@ -37,9 +37,9 @@ compare   prints a per-metric table with thresholds. Exits 1 on a regression onl
           --min-runs of them before it can regress. --issue writes an issue body when something regressed.
 append    appends RESULT.json to a JSON Lines history file as one line, with whether it could be compared with
           the runs before it and which metrics regressed.
-streak    prints clean=true when the perf issue opened at --since (ISO time) can close: the last --clean-runs runs
-          comparable with RESULT.json's machine (the history must already end with RESULT.json) were each compared
-          and regressed nothing, and each metric that regressed since the issue opened is within thresholds of its
+streak    prints clean=true when the perf issue opened at --since (ISO time) can close: on each kind of machine
+          that recorded a regression since the issue opened, the last --clean-runs runs in the history were each
+          compared and regressed nothing, and each metric that regressed there is within thresholds of its
           baseline from before it first regressed, in each of them; else clean=false. A reason= line says why.
           An issue the nightly didn't open (no regression recorded just before --since) or one with a
           --state-reason (a reopened issue) is never clean. --markdown writes those metrics' comparison for the
@@ -200,10 +200,10 @@ function append() {
 }
 
 function streak() {
-  const [historyPath, resultPath] = positionals.slice(1);
-  if (!historyPath || !resultPath) throw new Error("streak needs a history file and a result file");
+  const [historyPath] = positionals.slice(1);
+  if (!historyPath) throw new Error("streak needs a history file");
   const {entries} = parseHistory(existsSync(historyPath) ? readFileSync(historyPath, "utf8") : "");
-  const check = closeCheck(entries, readJson(resultPath), {
+  const check = closeCheck(entries, {
     since: values.since,
     stateReason: values["state-reason"],
     runs: plain("clean-runs", values["clean-runs"]),

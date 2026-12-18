@@ -183,6 +183,7 @@ test("a regression notes when Firefox changed within the history", async () => {
   assert.equal(detection.firefoxChanged, true);
   const body = regressionIssueBody({result: head, detection, runUrl: "https://example.invalid/run/1"});
   assert.match(body, /Firefox changed/);
+  assert.match(body, /4 CPUs \(AMD EPYC 7763 64-Core Processor\)/);
   assert.match(body, /\| open\.tabs\.queue@400 \| 410 ms \| 2000 ms \|/);
   assert.match(body, /https:\/\/example\.invalid\/run\/1/);
 });
@@ -296,6 +297,7 @@ test("history lines written before the streak fields never count as clean", asyn
 const X = "sidebar.render@400";
 const Y = "palette.search@400";
 const SMALL = {...ENV, cpus: 2};
+const INTEL = {...ENV, cpuModel: "Intel(R) Xeon(R) 6975P-C"};
 
 /**
  * The nightly workflow's issue handling, night by night: append the run, open an issue when it regressed and none is
@@ -324,7 +326,7 @@ async function nightly() {
       if (entry.regressed.length) {
         issue ??= {createdAt: at(4, 30), stateReason: ""};
       } else if (issue) {
-        check = closeCheck(entries, run, {since: issue.createdAt, stateReason: issue.stateReason, runs: 3});
+        check = closeCheck(entries, {since: issue.createdAt, stateReason: issue.stateReason, runs: 3});
         if (check.close) close();
       }
       return {day, regressed: entry.regressed, check, open: issue !== null};
@@ -445,7 +447,10 @@ test("an issue never closes itself across a workload version change right after 
   const bumped = sim.nights(14, {[X]: 100}, {...ENV, workload: 2});
   assert.equal(closedOn(bumped), null);
   assert.ok(bumped.at(-1).open);
-  assert.match(bumped.at(-1).check.reason, /another kind of runner or workload version/);
+  assert.match(
+    bumped.at(-1).check.reason,
+    /^Not yet 3 clean runs in a row on: .*, workload 1\. .*close the issue by hand/,
+  );
 });
 
 test("an issue never closes itself from a runner other than the one that regressed", async () => {
@@ -454,11 +459,11 @@ test("an issue never closes itself from a runner other than the one that regress
   sim.night({[X]: 300});
   const other = sim.nights(14, {[X]: 100}, SMALL);
   assert.equal(closedOn(other), null);
-  assert.match(other.at(-1).check.reason, /another kind of runner or workload version/);
+  assert.match(other.at(-1).check.reason, /^Not yet 3 clean runs in a row on: AMD EPYC 7763 64-Core Processor, 4 CPUs/);
   assert.equal(closedOn(sim.nights(3, {[X]: 100})), 25, "three fixed nights on the runner that regressed close it");
 });
 
-test("a regression recorded on another runner while the issue is open leaves the close to a person", async () => {
+test("a regression on another runner while the issue is open waits for that runner's own fixed nights", async () => {
   const sim = await nightly();
   for (let i = 0; i < 7; i++) {
     sim.night({[X]: 100, [Y]: 100});
@@ -468,7 +473,25 @@ test("a regression recorded on another runner while the issue is open leaves the
   assert.deepEqual(sim.night({[X]: 100, [Y]: 300}, SMALL).regressed, [Y]);
   const nights = sim.nights(10, {[X]: 100, [Y]: 100});
   assert.equal(closedOn(nights), null);
-  assert.match(nights.at(-1).check.reason, /another kind of runner or workload version/);
+  assert.match(
+    nights.at(-1).check.reason,
+    /^Not yet 3 clean runs in a row on: AMD EPYC 7763 64-Core Processor, 2 CPUs/,
+  );
+  assert.equal(closedOn(sim.nights(3, {[X]: 100, [Y]: 100}, SMALL)), 29);
+});
+
+test("a regression seen on two CPU models closes once each is back on its own runner", async () => {
+  const sim = await nightly();
+  const alternate = (count, amd) =>
+    Array.from({length: count}, (_, i) => (i % 2 ? sim.night({[X]: amd / 2}, INTEL) : sim.night({[X]: amd})));
+  alternate(14, 200);
+  const slow = alternate(6, 300);
+  assert.deepEqual(slow[0].regressed, [X]);
+  assert.deepEqual(slow[1].regressed, [X]);
+  const fixed = alternate(20, 200);
+  assert.match(fixed[4].check.reason, /^Not yet 3 clean runs in a row on: Intel\(R\) Xeon\(R\) 6975P-C, 4 CPUs/);
+  assert.equal(closedOn(fixed), 26, "the third fixed night on the second CPU model closes it");
+  assert.match(fixed[5].check.reason, /sidebar\.render@400 on AMD EPYC 7763 64-Core Processor, 4 CPUs, workload 1/);
 });
 
 test("after an issue is closed by hand to accept a new level, an unrelated regression closes on its own fix", async () => {
@@ -545,19 +568,16 @@ test("the streak command passes the issue's state reason and checks its numeric 
   const dir = mkdtempSync(join(tmpdir(), "ct-perf-streak-"));
   t.after(() => rmSync(dir, {recursive: true, force: true}));
   let text = "";
-  let head;
   [100, 100, 100, 100, 300, 100, 100, 100].forEach((value, day) => {
-    head = result({[X]: value}, {...ENV, date: new Date(Date.UTC(2027, 0, day + 1, 3, 41)).toISOString()});
-    text = appendHistory(text, head);
+    const run = result({[X]: value}, {...ENV, date: new Date(Date.UTC(2027, 0, day + 1, 3, 41)).toISOString()});
+    text = appendHistory(text, run);
   });
   const history = join(dir, "history.jsonl");
-  const resultPath = join(dir, "result.json");
   writeFileSync(history, text);
-  writeFileSync(resultPath, JSON.stringify(head));
   const streak = (...args) =>
     spawnSync(
       process.execPath,
-      [join(__dirname, "perf/bench.mjs"), "streak", history, resultPath, "--since", "2027-01-05T04:30:00Z", ...args],
+      [join(__dirname, "perf/bench.mjs"), "streak", history, "--since", "2027-01-05T04:30:00Z", ...args],
       {encoding: "utf8"},
     );
 
@@ -580,9 +600,8 @@ test("the streak command passes the issue's state reason and checks its numeric 
 test("closing needs the time the issue opened", async () => {
   const {closeCheck, parseHistory} = await load();
   const {entries} = parseHistory(await historyOf([100, 100, 100, 300, 100, 100, 100]));
-  const head = result({"open.tabs.queue@400": 100});
-  assert.throws(() => closeCheck(entries, head, {}), /since/);
-  assert.throws(() => closeCheck(entries, head, {since: "yesterday"}), /since/);
+  assert.throws(() => closeCheck(entries, {}), /since/);
+  assert.throws(() => closeCheck(entries, {since: "yesterday"}), /since/);
 });
 
 test("the synthetic context is a tree of 20-tab branches with one active tab", async () => {

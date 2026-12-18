@@ -167,7 +167,7 @@ jobs:
             exit 0
           fi
           read -r number since state_reason <<< "$issue"
-          node tests/perf/bench.mjs streak data/history.jsonl "$OUT/result.json" --since "$since" \
+          node tests/perf/bench.mjs streak data/history.jsonl --since "$since" \
             --state-reason "$state_reason" --clean-runs "$CLEAN_NIGHTS" --markdown "$OUT/cleared.md" > "$OUT/streak.txt"
           reason="$(sed -n 's/^reason=//p' "$OUT/streak.txt")"
           echo "$reason"
@@ -176,7 +176,7 @@ jobs:
             exit 0
           fi
           {
-            echo "Closing: the last $CLEAN_NIGHTS comparable recorded runs had no regressed metric, and every metric that regressed since this issue opened is back within thresholds of its baseline from before it regressed. Latest run: $RUN_URL (commit ${GITHUB_SHA::7})."
+            echo "Closing: on each kind of runner that regressed since this issue opened, the last $CLEAN_NIGHTS recorded runs had no regressed metric, and every metric that regressed there is back within thresholds of its baseline from before it regressed. Latest run: $RUN_URL (commit ${GITHUB_SHA::7})."
             echo
             cat "$OUT/cleared.md"
           } > "$OUT/clean.md"

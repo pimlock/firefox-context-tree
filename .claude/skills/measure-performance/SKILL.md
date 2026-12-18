@@ -41,7 +41,8 @@ folder in the scratchpad.
   machine show up as noise. Run each side twice if a difference is near its threshold; alternate main and PR.
 - Results from different machines are not comparable. The history only compares runs with the same OS, CPU
   architecture, CPU count, CPU model and workload version. GitHub's 4-CPU Linux runners are sometimes an AMD EPYC
-  and sometimes a much faster Intel Xeon, so each builds its own baseline.
+  and sometimes a much faster Intel Xeon, so each builds its own baseline. With nights split between them, each
+  needs about 6 nights before it can flag a regression, and its 7-run window spans about two weeks.
 
 ## What it measures
 
@@ -119,11 +120,13 @@ and later runs compare clean against it. The issue stays open anyway until the r
 it.
 
 The issue closes itself only when the regression is gone. On each recorded night that regressed nothing, while a
-`perf` issue is open, the workflow runs `bench.mjs streak` with the issue's creation time, and both of these must hold:
+`perf` issue is open, the workflow runs `bench.mjs streak` with the issue's creation time. Each kind of runner (CPU
+model, CPU count, workload version) that recorded a regression since the issue opened is judged on its own runs, and
+for each of them both of these must hold:
 
-- the last 3 comparable recorded runs (`CLEAN_NIGHTS` in the workflow) were each `compared` with an empty `regressed`;
-- every metric that regressed since the issue opened is, in each of those runs, within thresholds of its own
-  baseline from before it *first* regressed since then. The regressions since the issue opened start at the run that
+- its last 3 recorded runs (`CLEAN_NIGHTS` in the workflow) were each `compared` with an empty `regressed`;
+- every metric that regressed on it since the issue opened is, in each of those runs, within thresholds of its own
+  baseline from before it *first* regressed there. The regressions since the issue opened start at the run that
   opened it. The workflow creates the issue right after recording that run, so it is the last history entry dated at
   or before the issue's creation time. A later regression, a worse step of the same metric, or one noisy night
   therefore adds a metric to check, but never moves an earlier metric's baseline.
@@ -133,9 +136,10 @@ baselines, and closes the issue. The step summary gets an `Auto-close:` line on 
 issue's creation time and whether it was reopened, the decision comes from the history alone:
 
 - A run that failed or was skipped never reaches the history, so it neither counts as clean nor breaks the streak.
-- Runs on other kinds of machines are ignored.
-- If any regression since the issue opened was recorded on another kind of runner or with another workload version,
-  the issue never closes itself; the step summary says so, and a person closes it.
+- Runs on kinds of machines that recorded no regression since the issue opened are ignored. A regression seen on both
+  CPU models closes only after 3 fixed nights on each, so it can take about a week when they alternate.
+- A kind of runner that stops running (an old workload version, a runner type GitHub stops handing out) never gets
+  its clean nights, so the issue stays open; the step summary names it, and a person closes it.
 - A `perf` issue opened by hand (the last history entry before its creation time isn't a regression) or reopened by
   hand (its `stateReason` is `REOPENED`) never closes itself either: a person opened it, so a person closes it.
 
@@ -143,8 +147,9 @@ issue's creation time and whether it was reopened, the decision comes from the h
 comment linking the reason, or when the summary says a person must decide. The next recorded regression opens a new
 issue. Each run's full result, with samples, is also a workflow artifact for 30 days.
 
-`bench.mjs streak history.jsonl result.json --since TIME [--state-reason REASON] [--clean-runs 3] [--markdown FILE]` prints `clean=true` or
-`clean=false` and a `reason=` line for the machine of `result.json`, whose result the history must already end with.
+`bench.mjs streak history.jsonl --since TIME [--state-reason REASON] [--clean-runs 3] [--markdown FILE]` prints
+`clean=true` or `clean=false` and a `reason=` line, judging each kind of runner that regressed since `--since` on its
+own runs in the history.
 
 To run it by hand: Actions → Performance → Run workflow (sizes and repeats are inputs). Only runs on main with the
 nightly inputs write to `perf-data` or touch the issue.

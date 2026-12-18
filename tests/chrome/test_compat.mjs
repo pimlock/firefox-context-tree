@@ -79,3 +79,72 @@ test("commands keep the Firefox names the pages look up", async () => {
   const names = (await browser.commands.getAll()).map(command => command.name);
   assert.deepEqual(names, ["_execute_browser_action", "_execute_sidebar_action", "open-command-palette"]);
 });
+
+// Loads compat.js as the service worker does and returns the Toggle sidebar command listener, the record it keeps and
+// the errors and warnings it logs.
+function loadWorkerCompat(sidePanelOpen) {
+  let onCommand;
+  const errors = [];
+  const warnings = [];
+  const chrome = fakeChrome({
+    commands: {getAll: async () => [], onCommand: {addListener: listener => (onCommand = listener)}},
+    sidePanel: {open: sidePanelOpen},
+  });
+  class ServiceWorkerGlobalScope {}
+  const context = vm.createContext({
+    chrome,
+    ServiceWorkerGlobalScope,
+    console: {error: message => errors.push(message), warn: message => warnings.push(message)},
+  });
+  context.self = Object.create(ServiceWorkerGlobalScope.prototype);
+  vm.runInContext(COMPAT, context);
+  return {
+    press: (command, tab) => onCommand(command, tab),
+    pressed: context.contextTreeSidebarCommands,
+    errors,
+    warnings,
+  };
+}
+
+const settled = () => new Promise(done => setImmediate(done));
+// Values made inside the vm context have its prototypes; a copy compares by structure.
+const plain = value => JSON.parse(JSON.stringify(value));
+
+test("the Toggle sidebar shortcut opens the side panel in the tab's window and records it", async () => {
+  const opened = [];
+  const worker = loadWorkerCompat(async options => opened.push(options));
+  worker.press("toggle-sidebar", {id: 5, windowId: 7});
+  // Chrome counts the shortcut as the user's action only while its event runs.
+  assert.equal(opened.length, 1, "the side panel opens inside the command event");
+  worker.press("open-command-palette", {id: 5, windowId: 7});
+  await settled();
+  assert.deepEqual(plain(opened), [{windowId: 7}]);
+  assert.deepEqual(plain(worker.pressed.map(({windowId, result}) => ({windowId, result}))), [
+    {windowId: 7, result: "opened"},
+  ]);
+  assert.deepEqual(worker.errors, []);
+});
+
+test("a Toggle sidebar shortcut that opens no side panel says why", async () => {
+  const worker = loadWorkerCompat(async () => {
+    throw new Error("`sidePanel.open()` may only be called in response to a user gesture.");
+  });
+  worker.press("toggle-sidebar", {id: 5, windowId: 7});
+  worker.press("toggle-sidebar", undefined);
+  await settled();
+  assert.deepEqual(plain(worker.pressed.map(entry => entry.result)), [
+    "failed: `sidePanel.open()` may only be called in response to a user gesture.",
+    "no tab",
+  ]);
+  // A failed open is a fault; a focused window without a tab, such as DevTools, is only a note.
+  assert.equal(worker.errors.length, 1);
+  assert.match(worker.errors[0], /did not open: `sidePanel.open\(\)` may only/);
+  assert.equal(worker.warnings.length, 1);
+  assert.match(worker.warnings[0], /has no tab/);
+});
+
+test("the record of Toggle sidebar presses keeps only the last few", () => {
+  const worker = loadWorkerCompat(async () => {});
+  for (let i = 0; i < 15; i += 1) worker.press("toggle-sidebar", {id: i, windowId: i});
+  assert.deepEqual(plain(worker.pressed.map(entry => entry.windowId)), [5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
+});

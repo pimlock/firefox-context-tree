@@ -107,7 +107,7 @@ export default async function yourTabs(ctx) {
   log("sites", sites);
   assert.deepEqual(sites, [
     ["github.com", 7, "A"],
-    ["127.0.0.1", 2, "DIV"],
+    [new URL(ctx.pageUrl("x")).host, 2, "DIV"],
     ["docs.google.com", 2, "A"],
     ["developer.mozilla.org", 1, "DIV"],
   ]);
@@ -208,6 +208,9 @@ export default async function yourTabs(ctx) {
   for (const [path, name, ready] of [
     ["tabs.html", "your-tabs-narrow", "#tab-counts li"],
     ["tabs.html#github.com", "your-tabs-github-narrow", "#tabs-site:not([hidden])"],
+    // A hash that names no site with open tabs, or cannot be decoded, shows the overview.
+    ["tabs.html#example.org", "your-tabs-unknown-site", "#tab-counts li"],
+    ["tabs.html#%", "your-tabs-bad-address", "#tab-counts li"],
     ["options.html", "settings-home-narrow", "#home-tab-counts li"],
     ["events.html", "events-narrow", "main h1"],
     ["analytics.html", "analytics-narrow", "main h1"],

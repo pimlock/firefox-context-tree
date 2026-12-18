@@ -11,17 +11,20 @@ async function readOpenTabs() {
 }
 
 // Calls show(tabs) now and after the open tabs change, and failed() when they cannot be read.
-function watchOpenTabs(show, failed = () => {}) {
+// With `titles`, a tab's new title counts as a change too.
+function watchOpenTabs(show, failed = () => {}, {titles = false} = {}) {
   let revision = 0;
   let timer;
   async function refresh() {
     const current = ++revision;
+    let tabs;
     try {
-      const tabs = await readOpenTabs();
-      if (current === revision) show(tabs);
+      tabs = await readOpenTabs();
     } catch {
       if (current === revision) failed();
+      return;
     }
+    if (current === revision) show(tabs);
   }
   const later = () => {
     clearTimeout(timer);
@@ -29,7 +32,7 @@ function watchOpenTabs(show, failed = () => {}) {
   };
   for (const event of ["onCreated", "onRemoved", "onAttached", "onDetached"]) browser.tabs[event].addListener(later);
   browser.tabs.onUpdated.addListener((_id, change) => {
-    if ("url" in change || "discarded" in change || "title" in change) later();
+    if ("url" in change || "discarded" in change || (titles && "title" in change)) later();
   });
   // A new tab's opening time is stored a moment after the tab appears.
   browser.runtime.onMessage.addListener(message => {

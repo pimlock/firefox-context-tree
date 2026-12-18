@@ -19,7 +19,8 @@ const KIND_LABELS = {
   forms: () => t("yourTabsKindForms"),
   other: () => t("yourTabsKindOther"),
 };
-let openTabs = [];
+// Undefined until the open tabs have been read, and again after a read failed.
+let openTabs;
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -100,7 +101,13 @@ function showSite(breakdown) {
 
 // The breakdown the address asks for, while that site still has open tabs.
 function requestedBreakdown() {
-  const breakdown = siteBreakdown(decodeURIComponent(location.hash.slice(1)), openTabs);
+  let site;
+  try {
+    site = decodeURIComponent(location.hash.slice(1));
+  } catch {
+    return null;
+  }
+  const breakdown = siteBreakdown(site, openTabs);
   return breakdown?.count ? breakdown : null;
 }
 
@@ -116,6 +123,7 @@ function render() {
 
 let shownSite = "";
 window.addEventListener("hashchange", () => {
+  if (!openTabs) return;
   const breakdown = render();
   if (breakdown) $("tabs-site-heading").focus();
   else [...$("tabs-sites").querySelectorAll("a")].find(link => link.hash === `#${shownSite}`)?.focus();
@@ -129,8 +137,10 @@ watchOpenTabs(
     shownSite = render()?.site ?? "";
   },
   () => {
+    openTabs = undefined;
     $("tabs-overview").hidden = true;
     $("tabs-site").hidden = true;
     $("tabs-status").textContent = t("yourTabsLoadFailed");
   },
+  {titles: true},
 );

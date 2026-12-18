@@ -37,6 +37,9 @@
 .event-warning { border-color: var(--warning-text); background: var(--warning); }
 .event-id { font: 10px/1.6 ui-monospace, SFMono-Regular, Consolas, monospace; color: var(--muted); margin: 20px 0 0; }
 .events-footnote { color: var(--muted); font-size: 11px; margin: 20px 0 0; }
+@media (max-width: 760px) {
+  .settings-nav a[href="options.html"] { margin-bottom: 0; }
+}
 @media (max-width: 560px) {
   .events-page { padding: 24px 16px 40px; }
   .events-list-heading { align-items: flex-start; flex-direction: column; }

@@ -69,6 +69,7 @@ test("Your tabs ranks sites by open tabs, without www. and without pages that ar
   ]);
   assert.equal(result.open - result.sites.reduce((sum, row) => sum + row.count, 0), 4);
   assert.equal(site("https://www.github.com/acme"), "github.com");
+  assert.equal(site("http://localhost:3000/a"), "localhost:3000", "a port is another site");
   assert.equal(site("about:blank"), null);
   assert.equal(site(undefined), null);
 });
@@ -76,7 +77,7 @@ test("Your tabs ranks sites by open tabs, without www. and without pages that ar
 test("GitHub tabs break down by repository and by kind, read from the address alone", () => {
   const {breakdown} = stats([
     open("https://github.com/acme/app/pull/7"),
-    open("https://github.com/acme/app/pull/7/files"),
+    open("https://github.com/Acme/App/pull/7/files"),
     open("https://github.com/acme/app/pulls?q=is%3Aopen"),
     open("https://github.com/acme/app/issues/12"),
     open("https://github.com/acme/app"),
@@ -117,6 +118,23 @@ test("GitHub tabs break down by repository and by kind, read from the address al
   });
   assert.equal(breakdown("example.com"), null, "a site without a breakdown has none");
   assert.equal(breakdown("constructor"), null);
+});
+
+test("path segments named like built-in properties are ordinary pages, and GitHub's own pages are not owners", () => {
+  const {breakdown} = stats([
+    open("https://github.com/constructor"),
+    open("https://github.com/acme/app/toString"),
+    open("https://github.com/acme/app/__proto__"),
+    open("https://github.com/solutions/ci-cd"),
+    open("https://docs.google.com/constructor/x"),
+  ]);
+  const [repositories, kinds] = breakdown("github.com").groups;
+  assert.deepEqual(repositories.rows, [
+    {name: "acme/app", count: 2},
+    {name: null, count: 2},
+  ]);
+  assert.deepEqual(kinds.rows, [{name: "other", count: 4}]);
+  assert.deepEqual(breakdown("docs.google.com").groups[0].rows, [{name: "other", count: 1}]);
 });
 
 test("Google Docs tabs break down by kind of document", () => {

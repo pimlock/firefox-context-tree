@@ -822,7 +822,8 @@ async function openTabOverview() {
     url: tab.url,
     title: tab.title,
     discarded: tab.discarded === true,
-    openedAt: stored[index]?.openedAt ?? openingTimes.get(tab.id) ?? null,
+    openedAt:
+      (Object.hasOwn(stored[index] ?? {}, "openedAt") ? stored[index].openedAt : openingTimes.get(tab.id)) ?? null,
   }));
 }
 

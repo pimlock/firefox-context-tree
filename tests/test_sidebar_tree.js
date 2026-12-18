@@ -221,7 +221,7 @@ const UPDATE_PROPERTIES = new Set([
   "url",
 ]);
 
-function sidebar({currentWindow = null, contexts = [], stored = {}, replies = {}} = {}) {
+function sidebar({currentWindow = null, contexts = [], stored = {}, replies = {}, getBrowserInfo} = {}) {
   const {document, stats} = fakeDocument();
   const messages = [];
   const listeners = [];
@@ -260,6 +260,7 @@ function sidebar({currentWindow = null, contexts = [], stored = {}, replies = {}
     i18n: fakeI18n(),
     sidebarAction: {setTitle: async ({windowId, title}) => sidebarTitles.push({windowId, title})},
     runtime: {
+      getBrowserInfo,
       onMessage: {addListener: listener => runtimeListeners.push(listener)},
       sendMessage: async message => {
         messages.push(message);
@@ -1072,21 +1073,51 @@ test("on Firefox 161+ a named context shows its name only in Firefox's header, w
   assert.deepEqual([rename.className, park.className], ["quiet", "quiet"], "borderless again in the name row");
 });
 
-test("if Firefox refuses the sidebar title, the name shows in our own header again", async () => {
-  const {run, document} = sidebar({contexts: [{id: "work", windowId: 7, name: "Work"}]});
-  const get = id => document.getElementById(id);
+// Lays out a sidebar whose runtime reports the given version, after its startup version check.
+async function headerSidebar(getBrowserInfo) {
+  const page = sidebar({contexts: [{id: "work", windowId: 7, name: "Work"}], getBrowserInfo});
+  const get = id => page.document.getElementById(id);
+  const flush = () => new Promise(resolve => setImmediate(resolve));
+  await flush();
   get("context-view").append(get("context-name"), get("rename"), get("park"));
   get("toolbar").append(get("select-mode"));
-  run(`windowId = 7; firefoxShowsName = true;
-    browser.sidebarAction.setTitle = () => Promise.reject(new Error("refused"));
+  page.run("windowId = 7");
+  const inRow = () => get("rename").parentElement === get("context-view");
+  return {...page, flush, inRow};
+}
+
+test("the startup version check puts a named context's buttons in the toolbar on Firefox 161+", async () => {
+  const {run, inRow} = await headerSidebar(async () => ({version: "161.0"}));
+  await run("render()");
+  assert.equal(inRow(), false);
+});
+
+test("before Firefox 161 the startup version check leaves a named context's row alone", async () => {
+  const {run, inRow} = await headerSidebar(async () => ({version: "160.0"}));
+  await run("render()");
+  assert.equal(inRow(), true);
+});
+
+test("if Firefox refuses the sidebar title, the name shows in our own header again", async () => {
+  const {run, flush, inRow, document} = await headerSidebar(async () => ({version: "161.0"}));
+  run(`browser.sidebarAction.setTitle = () => Promise.reject(new Error("refused"));
     console.error = () => {}`);
   await run("render()");
-  await new Promise(resolve => setImmediate(resolve));
-  assert.deepEqual(
-    get("context-view").childNodes.map(child => child.id),
-    ["context-name", "rename", "park"],
-  );
-  assert.equal(get("sidebar-header").className, "");
+  await flush();
+  assert.equal(inRow(), true);
+  assert.equal(document.getElementById("sidebar-header").className, "");
+});
+
+test("a version check that arrives after Firefox refused the title keeps our own header", async () => {
+  let report;
+  const {run, flush, inRow} = await headerSidebar(() => new Promise(resolve => (report = resolve)));
+  run(`browser.sidebarAction.setTitle = () => Promise.reject(new Error("refused"));
+    console.error = () => {}`);
+  await run("render()");
+  await flush();
+  report({version: "161.0"});
+  await flush();
+  assert.equal(inRow(), true);
 });
 
 // The palette's dialog markup and wording: the sidebar answers it the way <form method="dialog"> does.

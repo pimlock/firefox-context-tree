@@ -45,7 +45,7 @@ export default async function sidebarHeaderName(ctx) {
   assert.equal(unnamed.parkIn, "context-view");
   await ctx.shot(sidebar, "unnamed");
 
-  // Name it with the keyboard: the pencil keeps focus as it moves into the toolbar.
+  // Name it (type, then Enter): the pencil keeps focus as it moves into the toolbar.
   await sidebar.click("#rename");
   await sidebar.waitForSelector("#name-form:not([hidden])");
   await sidebar.keyboard.type("Header check");

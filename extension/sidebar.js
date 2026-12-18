@@ -9,6 +9,8 @@ let savingContext = false;
 let renaming = false;
 // Firefox's own sidebar header shows the name we give it with sidebarAction.setTitle.
 let firefoxShowsName = false;
+// Firefox refused that name, so its header does not show it.
+let titleRefused = false;
 // The name field is open to name this window before parking it.
 let parkingUnnamed = false;
 const SAVE_ICON = "m5 12 5 5 9-10";
@@ -1265,8 +1267,7 @@ async function render() {
     showContextName();
     browser.sidebarAction.setTitle({windowId, title: contextName || null}).catch(error => {
       console.error("Context Tree: could not update the sidebar title", error);
-      // Firefox's header no longer shows the name, so ours must.
-      firefoxShowsName = false;
+      titleRefused = true;
       layoutHeader();
     });
   }
@@ -1331,7 +1332,7 @@ async function firefoxShowsSidebarTitle() {
 // When Firefox's header shows a named context's name, ours is out of view and rename and park sit beside the search.
 // An unnamed window keeps its row, since Firefox's header then just says "Context Tree".
 function layoutHeader() {
-  const inToolbar = firefoxShowsName && Boolean(savedContextName);
+  const inToolbar = firefoxShowsName && !titleRefused && Boolean(savedContextName);
   const focused = document.activeElement;
   const buttons = [$("rename"), $("park")];
   const place = inToolbar ? $("toolbar") : $("context-view");

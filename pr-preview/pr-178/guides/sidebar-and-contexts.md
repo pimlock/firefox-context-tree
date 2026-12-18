@@ -10,7 +10,7 @@ Firefox's header at the top of the sidebar shows the current window's context na
 >
 > Before Firefox 161, the new sidebar's header doesn't reliably show the context name, so Context Tree keeps its own name row in named windows too. If you use Firefox's older sidebar style on those versions, you'll see the name twice.
 
-- **Name or rename**: Click the pencil icon, double-click the name in the **Unnamed window** row, or run **Name this window** / **Rename this context** from the command palette. The name field opens above the search box. Press **Enter** to save (leaving the window open) or **Esc** to cancel.
+- **Name or rename**: Click the pencil icon, double-click **Unnamed window** (or, before Firefox 161, the context name), or run **Name this window** / **Rename this context** from the command palette. The name field opens above the search box. Press **Enter** to save (leaving the window open) or **Esc** to cancel.
 - **New context**: Run **New context** from the command palette and type a name to open a new window saved under that name.
 - **Park context**: Parking saves the context's tabs and closes its window. Click the box icon, or run **Park context** from the command palette, and confirm. In an unnamed window, both ask for a name first. Reopen the context anytime from the **Contexts** panel.
   - To park without the question, turn off **Settings → Tabs and contexts → Ask before parking a context**, or run **Don't ask before parking** in the command palette (**Ask before parking** turns it back on). Pages that warn before closing, such as an editor with unsaved changes, still ask. Unsaved text in pages that don't warn before closing is lost without this reminder.

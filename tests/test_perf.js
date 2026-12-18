@@ -491,7 +491,52 @@ test("a regression seen on two CPU models closes once each is back on its own ru
   const fixed = alternate(20, 200);
   assert.match(fixed[4].check.reason, /^Not yet 3 clean runs in a row on: Intel\(R\) Xeon\(R\) 6975P-C, 4 CPUs/);
   assert.equal(closedOn(fixed), 26, "the third fixed night on the second CPU model closes it");
-  assert.match(fixed[5].check.reason, /sidebar\.render@400 on AMD EPYC 7763 64-Core Processor, 4 CPUs, workload 1/);
+  assert.match(
+    fixed[5].check.reason,
+    /: sidebar\.render@400 on AMD EPYC 7763 64-Core Processor, 4 CPUs, linux x64, workload 1; sidebar\.render@400 on Intel/,
+  );
+});
+
+function alternating(sim) {
+  return (count, amd, intel) =>
+    Array.from({length: count}, (_, i) => (i % 2 ? sim.night({[X]: intel}, INTEL) : sim.night({[X]: amd})));
+}
+
+test("a CPU model whose clean nights are still above its level from before it regressed keeps the issue open", async () => {
+  const sim = await nightly();
+  const alternate = alternating(sim);
+  alternate(14, 200, 100);
+  alternate(2, 300, 150);
+  const stuck = alternate(20, 200, 150);
+  assert.deepEqual(stuck.at(-1).regressed, [], "Intel's rolling baseline has absorbed the slower level");
+  assert.equal(closedOn(stuck), null);
+  assert.match(
+    stuck.at(-1).check.reason,
+    /^Not back .*: sidebar\.render@400 on Intel\(R\) Xeon\(R\) 6975P-C, [^;]*\.$/,
+  );
+  assert.equal(closedOn(alternate(6, 200, 100)), 42, "the third fixed Intel night closes it");
+});
+
+test("each CPU model's baseline is from before its own first regression of a metric", async () => {
+  const sim = await nightly();
+  const alternate = alternating(sim);
+  alternate(14, 200, 100);
+  assert.deepEqual(
+    alternate(2, 300, 125).map(night => night.regressed),
+    [[X], []],
+  );
+  const drift = [...alternate(14, 300, 125), ...alternate(2, 300, 175)];
+  assert.deepEqual(drift.at(-1).regressed, [X], "Intel regresses from 125, long after AMD did");
+  assert.ok(
+    drift.every(night => night.open),
+    "AMD stays slow, so both regressions belong to the same issue",
+  );
+  const fixed = alternate(6, 200, 140);
+  assert.equal(
+    closedOn(fixed),
+    38,
+    "140 is back within thresholds of 125, though not of Intel's 100 before AMD regressed",
+  );
 });
 
 test("after an issue is closed by hand to accept a new level, an unrelated regression closes on its own fix", async () => {

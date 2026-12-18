@@ -199,13 +199,13 @@ export function closeCheck(
   if (still.length) {
     return {
       close: false,
-      reason: `Not back within thresholds of the baseline from before each one regressed, in each of the last ${runs} runs: ${still.join(", ")}.`,
+      reason: `Not back within thresholds of the baseline from before each one regressed, in each of the last ${runs} runs: ${still.join("; ")}.`,
       rows,
     };
   }
   return {
     close: true,
-    reason: `Back within thresholds of the baseline from before each one regressed, in each of the last ${runs} runs: ${rows.map(row => row.name).join(", ")}.`,
+    reason: `Back within thresholds of the baseline from before each one regressed, in each of the last ${runs} runs: ${rows.map(row => row.name).join("; ")}.`,
     rows,
   };
 }
@@ -227,7 +227,7 @@ export function parseHistory(text) {
 }
 
 function runnerLabel(env) {
-  return `${env.cpuModel ?? "unknown CPU"}, ${env.cpus} CPUs, workload ${env.workload}`;
+  return `${env.cpuModel ?? "unknown CPU"}, ${env.cpus} CPUs, ${env.platform} ${env.arch}, workload ${env.workload}`;
 }
 
 /** Runs comparable with this environment: same OS, CPU architecture, CPU count, CPU model and workload version. */

@@ -3,10 +3,11 @@ name: Performance
 # Runs the benchmark in tests/perf nightly on main and on demand. Report-only: a regression never fails the run.
 # Each run on main with the nightly sizes and repeats appends its result to history.jsonl on the perf-data branch
 # (created on the first run), and a metric worse than the median of the last 7 runs by more than its threshold opens
-# or updates one issue labelled perf. The open perf issue closes itself after CLEAN_NIGHTS clean recorded runs in a
-# row on the same kind of runner, if every metric that regressed since it opened is also back within thresholds of its
-# baseline from before that metric first regressed. A perf issue opened or reopened by hand never closes itself; close
-# it by hand, and close one by hand to accept a regression. Other runs only write the step summary.
+# or updates one issue labelled perf. Runs are compared only with runs on the same kind of runner (CPU model and count,
+# workload version). The open perf issue closes itself once each kind of runner that regressed since it opened has
+# CLEAN_NIGHTS clean recorded runs in a row, and every metric that regressed on it is back within thresholds of its
+# baseline there from before that metric first regressed. A perf issue opened or reopened by hand never closes itself;
+# close it by hand, and close one by hand to accept a regression. Other runs only write the step summary.
 on:
   schedule:
     - cron: "41 3 * * *"

@@ -18,6 +18,7 @@ const API_REPLY_MS = 25000;
 const API_REPLY_BYTES = 900000;
 const API_DETAIL_ERRORS = 20;
 const API_SEARCH_LIMIT = 50;
+const NO_SCOPES = {allContexts: false, contextIds: [], notes: false, parked: false, write: false};
 const API_TICKET = /^[0-9a-f]{32}$/;
 const API_OPEN_STATES = new Set(["pending", "approved", "running"]);
 const API_HOW_TO =
@@ -63,8 +64,9 @@ const API_RETRYABLE = new Set(["apiTooManyPairings", "apiActionPending", "tabsCh
 const apiWaiters = new Map();
 // ticket -> {cancelled, actionId, wake} for requests still being answered.
 const apiTickets = new Map();
-// clientId -> {write, autoApprove} for an access change made in Settings that is not saved yet, because it waits for
-// the batch that is running. It limits that batch right away.
+// clientId -> a promise of {state, scopes, autoApprove} for each access change made in Settings that is not saved yet,
+// because it waits for the batch that is running. They limit that batch, and the client's other requests, right away.
+// A change that Settings would refuse resolves to null and limits nothing.
 const apiNarrowed = new Map();
 
 function apiId() {
@@ -145,12 +147,43 @@ async function currentAccess(client) {
   return {...client, scopes: {allContexts: true, contextIds: [], notes: true, parked: true, write: true}};
 }
 
+async function unsavedLimits(clientId) {
+  return (await Promise.all(apiNarrowed.get(clientId) ?? [])).filter(Boolean);
+}
+
+// The client without anything that the changes in Settings still waiting to be saved take away from it.
+function narrowedClient(client, limits) {
+  if (client?.state !== "paired" || !limits.length) return client;
+  invariant(!limits.some(limit => limit.state === "revoked"), "apiUnauthorized");
+  const allows = (scopes, id) => scopes.allContexts || scopes.contextIds.includes(id);
+  const all = [client, ...limits];
+  const every = scope => all.every(({scopes}) => scopes[scope]);
+  const write = every("write");
+  return {
+    ...client,
+    scopes: {
+      allContexts: every("allContexts"),
+      contextIds: [...new Set(all.flatMap(({scopes}) => scopes.contextIds))].filter(id =>
+        all.every(({scopes}) => allows(scopes, id)),
+      ),
+      notes: every("notes"),
+      parked: every("parked"),
+      write,
+    },
+    autoApprove: ACTION_TYPES.filter(type => write && all.every(({autoApprove}) => autoApprove?.includes(type))),
+  };
+}
+
+// The client a token belongs to, with what it may do at this moment.
+async function clientNow(auth, allowPending = false) {
+  const client = await apiClient(auth);
+  invariant(allowPending || client.state === "paired", "apiPairingPending");
+  return currentAccess(narrowedClient(client, await unsavedLimits(client.id)));
+}
+
 // The operation types this client runs without asking, as chosen for it in Settings.
 function autoApproved(client) {
-  const limit = apiNarrowed.get(client.id);
-  return ACTION_TYPES.filter(
-    type => client.autoApprove?.includes(type) && (!limit || (limit.scopes.write && limit.autoApprove.includes(type))),
-  );
+  return ACTION_TYPES.filter(type => client.autoApprove?.includes(type));
 }
 
 function autoApproves(client, types) {
@@ -491,7 +524,8 @@ async function executeApiAction(record) {
   const stillAllowed = async current => {
     invariant(await clientMayRun(current), "apiAccessLost");
     if (current.approvalMode !== "policy") return;
-    const client = (await apiClients())[current.clientId];
+    const stored = (await apiClients())[current.clientId];
+    const client = narrowedClient(stored, await unsavedLimits(current.clientId));
     const types = current.steps.map(({operation}) => operation.type);
     invariant(autoApproves(client, types), "policyRestored");
   };
@@ -576,8 +610,10 @@ async function endStaleAction(record) {
 // waits to be saved.
 async function clientMayRun(record) {
   const client = (await apiClients())[record.clientId];
-  const limit = apiNarrowed.get(record.clientId);
-  return (await accessCovers(client, record)) && (!limit || (await accessCovers({...client, ...limit}, record)));
+  for (const access of [client, ...(await unsavedLimits(record.clientId)).map(limit => ({...client, ...limit}))]) {
+    if (!(await accessCovers(access, record))) return false;
+  }
+  return true;
 }
 
 // The client is paired with write access, and each context and note the batch touches is within its scopes.
@@ -737,10 +773,11 @@ function pendingProgress(record) {
 }
 
 // Waits for approval when asked, telling the client the verification code first.
-async function awaitAction(record, waitMs, ticket, progress) {
+async function awaitAction(access, record, waitMs, ticket, progress) {
   if (ticket) ticket.actionId = record.id;
   if (actionState(record) === "pending") progress(pendingProgress(record));
   const latest = await waitForAction(record.id, waitMs, ticket);
+  await access();
   return apiActionResult(latest);
 }
 
@@ -779,9 +816,17 @@ function queued(ticket, work) {
   });
 }
 
+// Like queued, for work that needs the client's access. Settings can change it while the request waits, so it is looked
+// up when the work starts.
+function queuedFor(access, ticket, work) {
+  return queued(ticket, async () => work(await access()));
+}
+
+// Except for public methods, run gets a function that looks up the client with its access at that moment, and throws
+// when the client has none. Call it again after any wait, before using or returning anything the client may not see.
 const API_METHODS = {
   "client.pair": {public: true, run: (auth, params, ticket) => queued(ticket, () => pairClient(params, auth))},
-  "client.status": {pending: true, run: client => clientStatus(client)},
+  "client.status": {pending: true, run: async access => clientStatus(await access())},
   "system.describe": {
     public: true,
     run: async () => ({
@@ -790,35 +835,39 @@ const API_METHODS = {
       methods: Object.keys(API_SCHEMA.methods),
     }),
   },
-  "context.list": {run: (client, _params, ticket) => queued(ticket, () => listContexts(client))},
-  "context.get": {run: (client, params, ticket) => queued(ticket, () => getContext(client, params))},
-  "context.open": {run: (client, params, ticket) => queued(ticket, () => openClientContext(client, params))},
-  "tab.search": {run: (client, params, ticket) => queued(ticket, () => searchTabs(client, params))},
-  "tab.focus": {run: (client, params, ticket) => queued(ticket, () => focusTab(client, params))},
+  "context.list": {run: (access, _params, ticket) => queuedFor(access, ticket, listContexts)},
+  "context.get": {run: (access, params, ticket) => queuedFor(access, ticket, client => getContext(client, params))},
+  "context.open": {
+    run: (access, params, ticket) => queuedFor(access, ticket, client => openClientContext(client, params)),
+  },
+  "tab.search": {run: (access, params, ticket) => queuedFor(access, ticket, client => searchTabs(client, params))},
+  "tab.focus": {run: (access, params, ticket) => queuedFor(access, ticket, client => focusTab(client, params))},
   "action.submit": {
-    run: async (client, params, ticket, progress) => {
+    run: async (access, params, ticket, progress) => {
       const handle = {};
       const record = await submitted(
-        queued(ticket, () => submitAction(client, params, handle)),
+        queuedFor(access, ticket, client => submitAction(client, params, handle)),
         handle,
       );
       if (ticket) ticket.actionId = record.id;
       if (ticket?.cancelled) await cancelForDisconnect(ticket);
+      await access();
       if (params.wait !== "approval" || actionState(record) !== "pending") return apiActionResult(record);
-      return awaitAction(record, params.waitMs ?? API_DEFAULT_WAIT_MS, ticket, progress);
+      return awaitAction(access, record, params.waitMs ?? API_DEFAULT_WAIT_MS, ticket, progress);
     },
   },
   "action.wait": {
-    run: async (client, params, ticket, progress) => {
-      const record = await ownAction(client, params.actionId);
-      return awaitAction(record, params.waitMs ?? API_DEFAULT_WAIT_MS, ticket, progress);
+    run: async (access, params, ticket, progress) => {
+      const record = await ownAction(await access(), params.actionId);
+      return awaitAction(access, record, params.waitMs ?? API_DEFAULT_WAIT_MS, ticket, progress);
     },
   },
-  "action.get": {run: async (client, params) => apiActionResult(await ownAction(client, params.actionId))},
+  "action.get": {run: async (access, params) => apiActionResult(await ownAction(await access(), params.actionId))},
   "action.cancel": {
-    run: async (client, params, ticket) => {
-      await ownAction(client, params.actionId);
-      return apiActionResult(await queued(ticket, () => endApiAction(params.actionId, "cancelled", client.id)));
+    run: async (access, params, ticket) => {
+      await ownAction(await access(), params.actionId);
+      const cancel = client => endApiAction(params.actionId, "cancelled", client.id);
+      return apiActionResult(await queuedFor(access, ticket, cancel));
     },
   },
 };
@@ -845,9 +894,9 @@ async function answer(request, ticket, progress) {
   const errors = apiSchemaErrors(paramsDefinition(request.method), request.params);
   if (errors.length) throw apiErrorWith(contextTreeError("apiInvalidParams"), schemaDetails(errors));
   if (method.public) return method.run(request.auth, request.params, ticket, progress);
-  const client = await apiClient(request.auth);
-  if (!method.pending) invariant(client.state === "paired", "apiPairingPending");
-  return method.run(await currentAccess(client), request.params, ticket, progress);
+  const access = () => clientNow(request.auth, method.pending);
+  await access(); // A client without access is refused at once, instead of after the work it would wait for.
+  return method.run(access, request.params, ticket, progress);
 }
 
 // Answers one protocol 3 request with its final Response, or null when the host cancelled its ticket first.
@@ -988,28 +1037,38 @@ async function apiSettingsStatus() {
   };
 }
 
+// What a change made in Settings leaves its client once it is saved, or null for a change that would be refused.
+async function settingsLimit({apiSettings: action, clientId, scopes, autoApprove}) {
+  try {
+    const clients = await apiClients();
+    const client = clients[clientId];
+    const approve = action === "approve-pairing";
+    invariant(client && liveClient(client), "clientChanged");
+    if (action === "revoke-client") return {state: "revoked", scopes: NO_SCOPES, autoApprove: []};
+    invariant(client.state === (approve ? "pending" : "paired"), "clientChanged");
+    const target = approve ? clients[client.replaces] : client;
+    invariant(target?.state === "paired", "clientChanged");
+    const allowed = clientScopes(scopes, await contexts(), target.scopes);
+    return {scopes: allowed, autoApprove: clientAutoApprove(autoApprove, allowed)};
+  } catch {
+    return null;
+  }
+}
+
 // Saves a change made in Settings. One that takes access away stops the client's running batch before its next
-// operation; saving it waits for that batch.
+// operation, and limits its other requests; saving it waits for that batch.
 async function changeApiSettings(message, save) {
-  const {apiSettings: action, scopes, autoApprove} = message;
+  const {apiSettings: action} = message;
   const clientId = action === "approve-pairing" ? (await apiClients())[message.clientId]?.replaces : message.clientId;
   if (!clientId || !["update-client", "revoke-client", "approve-pairing"].includes(action)) return save();
-  const limit = {
-    ...(action === "revoke-client" && {state: "revoked"}),
-    scopes: {
-      allContexts: scopes?.allContexts === true,
-      contextIds: Array.isArray(scopes?.contextIds) ? scopes.contextIds : [],
-      notes: scopes?.notes === true,
-      parked: scopes?.parked === true,
-      write: scopes?.write === true,
-    },
-    autoApprove: Array.isArray(autoApprove) ? autoApprove : [],
-  };
-  apiNarrowed.set(clientId, limit);
+  const limit = settingsLimit(message);
+  const limits = apiNarrowed.get(clientId) ?? new Set();
+  apiNarrowed.set(clientId, limits.add(limit));
   try {
     return await save();
   } finally {
-    if (apiNarrowed.get(clientId) === limit) apiNarrowed.delete(clientId);
+    limits.delete(limit);
+    if (!limits.size && apiNarrowed.get(clientId) === limits) apiNarrowed.delete(clientId);
   }
 }
 

@@ -3293,5 +3293,231 @@
         "content": "$1"
       }
     }
+  },
+  "yourTabsPageTitle": {
+    "message": "Your tabs - Context Tree"
+  },
+  "yourTabsNavigation": {
+    "message": "Your tabs navigation"
+  },
+  "yourTabsTitle": {
+    "message": "Your tabs"
+  },
+  "yourTabsDescription": {
+    "message": "Counted on this computer from the tabs that are open now. Parked tabs and private windows are not counted."
+  },
+  "yourTabsLoading": {
+    "message": "Counting tabs…"
+  },
+  "yourTabsLoadFailed": {
+    "message": "Could not read your tabs."
+  },
+  "yourTabsOpen": {
+    "message": "Open tabs"
+  },
+  "yourTabsLoaded": {
+    "message": "Loaded"
+  },
+  "yourTabsDuplicates": {
+    "message": "Duplicates"
+  },
+  "yourTabsNoDuplicates": {
+    "message": "No page is open twice."
+  },
+  "yourTabsNew": {
+    "message": "New this week"
+  },
+  "yourTabsNewDescription": {
+    "message": "Opened in the last 7 days"
+  },
+  "yourTabsBySite": {
+    "message": "Open tabs by site"
+  },
+  "yourTabsNoSites": {
+    "message": "No open tab shows a website."
+  },
+  "yourTabsAllSites": {
+    "message": "All sites"
+  },
+  "yourTabsByRepository": {
+    "message": "By repository"
+  },
+  "yourTabsByKind": {
+    "message": "By kind"
+  },
+  "yourTabsNoRepository": {
+    "message": "Outside a repository"
+  },
+  "yourTabsKindPullRequests": {
+    "message": "Pull requests"
+  },
+  "yourTabsKindIssues": {
+    "message": "Issues"
+  },
+  "yourTabsKindCode": {
+    "message": "Code"
+  },
+  "yourTabsKindDocuments": {
+    "message": "Documents"
+  },
+  "yourTabsKindSpreadsheets": {
+    "message": "Spreadsheets"
+  },
+  "yourTabsKindPresentations": {
+    "message": "Presentations"
+  },
+  "yourTabsKindForms": {
+    "message": "Forms"
+  },
+  "yourTabsKindOther": {
+    "message": "Other pages"
+  },
+  "yourTabsSiteFootnote": {
+    "message": "Read from tab addresses. Context Tree does not contact the site."
+  },
+  "yourTabsSeeMore": {
+    "message": "Sites and duplicates"
+  },
+  "yourTabsSeeMoreDescription": {
+    "message": "See the sites with the most tabs and the pages that are open more than once."
+  },
+  "commandYourTabsDetail": {
+    "message": "See how many tabs are open, loaded and duplicated, and the sites with the most tabs."
+  },
+  "yourTabsSiteDetails": {
+    "message": "$SITE$, $TABS$. Show details",
+    "description": "Accessible name of a site's row. TABS is a count such as \"26 open tabs\".",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      },
+      "tabs": {
+        "content": "$2"
+      }
+    }
+  },
+  "yourTabsSiteHeading": {
+    "message": "$SITE$ · $TABS$",
+    "description": "Heading of a site's breakdown. TABS is a count such as \"26 open tabs\".",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      },
+      "tabs": {
+        "content": "$2"
+      }
+    }
+  },
+  "yourTabsInWindows_one": {
+    "message": "In $COUNT$ window",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "yourTabsInWindows_other": {
+    "message": "In $COUNT$ windows",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "yourTabsUnloaded_one": {
+    "message": "$COUNT$ unloaded",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "yourTabsUnloaded_other": {
+    "message": "$COUNT$ unloaded",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "yourTabsDuplicatePages_one": {
+    "message": "Extra copies of $COUNT$ page",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "yourTabsDuplicatePages_other": {
+    "message": "Extra copies of $COUNT$ pages",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "yourTabsElsewhere_one": {
+    "message": "$COUNT$ more tab on other sites and pages",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "yourTabsElsewhere_other": {
+    "message": "$COUNT$ more tabs on other sites and pages",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "yourTabsOpenCount_one": {
+    "message": "$COUNT$ open tab",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "yourTabsOpenCount_other": {
+    "message": "$COUNT$ open tabs",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "yourTabsCopies_one": {
+    "message": "$COUNT$ tab",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "yourTabsCopies_other": {
+    "message": "$COUNT$ tabs",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "yourTabsCopiesWindows_one": {
+    "message": "$COUNT$ window",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "yourTabsCopiesWindows_other": {
+    "message": "$COUNT$ windows",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
   }
 }

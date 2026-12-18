@@ -21,6 +21,8 @@
   <script src="sidebar-settings.js" defer></script>
   <script src="park-preference.js" defer></script>
   <script src="park-settings.js" defer></script>
+  <script src="tab-stats.js" defer></script>
+  <script src="tab-counts.js" defer></script>
 </head>
 <body>
   <div class="settings-layout">
@@ -39,6 +41,7 @@
         <a href="#tools"><span data-i18n="optionsTools"></span> <span class="dot dot-warning nav-attention" role="img" data-i18n-aria-label="optionsNeedsAnswer"></span></a>
       </nav>
       <nav class="settings-nav activity-nav" data-i18n-aria-label="optionsActivity">
+        <a href="tabs.html" target="_blank" rel="noopener" data-i18n-title="optionsOpensInNewTab"><span data-i18n="yourTabsTitle"></span> <span class="external-icon" aria-hidden="true"></span></a>
         <a href="events.html" target="_blank" rel="noopener" data-i18n-title="optionsOpensInNewTab"><span data-i18n="commandActionEventLog"></span> <span class="external-icon" aria-hidden="true"></span></a>
         <a href="analytics.html" target="_blank" rel="noopener" data-i18n-title="optionsOpensInNewTab"><span data-i18n="commandActionAnalytics"></span> <span class="external-icon" aria-hidden="true"></span></a>
       </nav>
@@ -69,6 +72,14 @@
           <a id="home-tools-link" class="row needs-connection" href="#clients-heading">
             <span class="row-text"><strong data-i18n="toolsChoose"></strong><span id="tools-summary" class="description"></span></span>
             <span class="chevron" aria-hidden="true"></span>
+          </a>
+        </div>
+        <h2 data-i18n="yourTabsTitle"></h2>
+        <div class="card">
+          <ul id="home-tab-counts" class="tab-counts" role="list"></ul>
+          <a class="row" href="tabs.html" target="_blank" rel="noopener" data-i18n-title="optionsOpensInNewTab">
+            <span class="row-text"><strong data-i18n="yourTabsSeeMore"></strong><span class="description" data-i18n="yourTabsSeeMoreDescription"></span></span>
+            <span class="external-icon" aria-hidden="true"></span>
           </a>
         </div>
       </section>

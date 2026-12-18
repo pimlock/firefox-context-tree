@@ -1,0 +1,69 @@
+"use strict";
+
+// The four counts of open tabs, shown on the "Your tabs" page and on Settings' Home. Needs i18n.js and tab-stats.js.
+
+const TAB_COUNTS_REFRESH_MS = 250;
+
+async function readOpenTabs() {
+  const reply = await browser.runtime.sendMessage({v: 1, method: "tab.overview"});
+  if (!reply?.ok) throw new Error(replyError(reply));
+  return reply.result;
+}
+
+// Calls show(tabs) now and after the open tabs change, and failed() when they cannot be read.
+function watchOpenTabs(show, failed = () => {}) {
+  let revision = 0;
+  let timer;
+  async function refresh() {
+    const current = ++revision;
+    try {
+      const tabs = await readOpenTabs();
+      if (current === revision) show(tabs);
+    } catch {
+      if (current === revision) failed();
+    }
+  }
+  const later = () => {
+    clearTimeout(timer);
+    timer = setTimeout(refresh, TAB_COUNTS_REFRESH_MS);
+  };
+  for (const event of ["onCreated", "onRemoved", "onAttached", "onDetached"]) browser.tabs[event].addListener(later);
+  browser.tabs.onUpdated.addListener((_id, change) => {
+    if ("url" in change || "discarded" in change || "title" in change) later();
+  });
+  // A new tab's opening time is stored a moment after the tab appears.
+  browser.runtime.onMessage.addListener(message => {
+    if (message?.tabNodeChanged !== undefined) later();
+  });
+  return refresh();
+}
+
+function tabCount(count, label, detail) {
+  const item = document.createElement("li");
+  const number = document.createElement("strong");
+  number.className = "tab-count";
+  number.textContent = formatNumber(count);
+  const name = document.createElement("span");
+  name.textContent = label;
+  const more = document.createElement("span");
+  more.className = "description";
+  more.textContent = detail;
+  item.append(number, name, more);
+  return item;
+}
+
+function showTabCounts(list, stats) {
+  list.replaceChildren(
+    tabCount(stats.open, t("yourTabsOpen"), tp("yourTabsInWindows", stats.windows)),
+    tabCount(stats.loaded, t("yourTabsLoaded"), tp("yourTabsUnloaded", stats.open - stats.loaded)),
+    tabCount(
+      stats.duplicates,
+      t("yourTabsDuplicates"),
+      stats.duplicates ? tp("yourTabsDuplicatePages", stats.duplicatePages.length) : t("yourTabsNoDuplicates"),
+    ),
+    tabCount(stats.newThisWeek, t("yourTabsNew"), t("yourTabsNewDescription")),
+  );
+}
+
+const homeTabCounts = document.getElementById("home-tab-counts");
+if (homeTabCounts) watchOpenTabs(tabs => showTabCounts(homeTabCounts, tabStats(tabs, Date.now())));

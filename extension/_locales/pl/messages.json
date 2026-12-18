@@ -3945,5 +3945,341 @@
         "content": "$1"
       }
     }
+  },
+  "yourTabsPageTitle": {
+    "message": "Twoje karty – Context Tree"
+  },
+  "yourTabsNavigation": {
+    "message": "Nawigacja strony Twoje karty"
+  },
+  "yourTabsTitle": {
+    "message": "Twoje karty"
+  },
+  "yourTabsDescription": {
+    "message": "Policzone na tym komputerze z kart, które są teraz otwarte. Zaparkowane karty i okna prywatne nie są liczone."
+  },
+  "yourTabsLoading": {
+    "message": "Liczenie kart…"
+  },
+  "yourTabsLoadFailed": {
+    "message": "Nie udało się odczytać kart."
+  },
+  "yourTabsOpen": {
+    "message": "Otwarte karty"
+  },
+  "yourTabsLoaded": {
+    "message": "Wczytane"
+  },
+  "yourTabsDuplicates": {
+    "message": "Duplikaty"
+  },
+  "yourTabsNoDuplicates": {
+    "message": "Żadna strona nie jest otwarta dwa razy."
+  },
+  "yourTabsNew": {
+    "message": "Nowe w tym tygodniu"
+  },
+  "yourTabsNewDescription": {
+    "message": "Otwarte w ciągu ostatnich 7 dni"
+  },
+  "yourTabsBySite": {
+    "message": "Otwarte karty według witryny"
+  },
+  "yourTabsNoSites": {
+    "message": "Żadna otwarta karta nie pokazuje witryny."
+  },
+  "yourTabsAllSites": {
+    "message": "Wszystkie witryny"
+  },
+  "yourTabsByRepository": {
+    "message": "Według repozytorium"
+  },
+  "yourTabsByKind": {
+    "message": "Według rodzaju"
+  },
+  "yourTabsNoRepository": {
+    "message": "Poza repozytorium"
+  },
+  "yourTabsKindPullRequests": {
+    "message": "Pull requesty"
+  },
+  "yourTabsKindIssues": {
+    "message": "Zgłoszenia"
+  },
+  "yourTabsKindCode": {
+    "message": "Kod"
+  },
+  "yourTabsKindDocuments": {
+    "message": "Dokumenty"
+  },
+  "yourTabsKindSpreadsheets": {
+    "message": "Arkusze"
+  },
+  "yourTabsKindPresentations": {
+    "message": "Prezentacje"
+  },
+  "yourTabsKindForms": {
+    "message": "Formularze"
+  },
+  "yourTabsKindOther": {
+    "message": "Inne strony"
+  },
+  "yourTabsSiteFootnote": {
+    "message": "Odczytane z adresów kart. Context Tree nie łączy się z witryną."
+  },
+  "yourTabsSeeMore": {
+    "message": "Witryny i duplikaty"
+  },
+  "yourTabsSeeMoreDescription": {
+    "message": "Zobacz witryny z największą liczbą kart i strony otwarte więcej niż raz."
+  },
+  "commandYourTabsDetail": {
+    "message": "Zobacz, ile kart jest otwartych, wczytanych i zduplikowanych oraz witryny z największą liczbą kart."
+  },
+  "yourTabsSiteDetails": {
+    "message": "$SITE$, $TABS$. Pokaż szczegóły",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      },
+      "tabs": {
+        "content": "$2"
+      }
+    }
+  },
+  "yourTabsSiteHeading": {
+    "message": "$SITE$ · $TABS$",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      },
+      "tabs": {
+        "content": "$2"
+      }
+    }
+  },
+  "yourTabsInWindows_one": {
+    "message": "W $COUNT$ oknie",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "yourTabsInWindows_few": {
+    "message": "W $COUNT$ oknach",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "yourTabsInWindows_many": {
+    "message": "W $COUNT$ oknach",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "yourTabsInWindows_other": {
+    "message": "W $COUNT$ okna",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "yourTabsUnloaded_one": {
+    "message": "$COUNT$ zwolniona",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "yourTabsUnloaded_few": {
+    "message": "$COUNT$ zwolnione",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "yourTabsUnloaded_many": {
+    "message": "$COUNT$ zwolnionych",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "yourTabsUnloaded_other": {
+    "message": "$COUNT$ zwolnionej",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "yourTabsDuplicatePages_one": {
+    "message": "Dodatkowe kopie $COUNT$ strony",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "yourTabsDuplicatePages_few": {
+    "message": "Dodatkowe kopie $COUNT$ stron",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "yourTabsDuplicatePages_many": {
+    "message": "Dodatkowe kopie $COUNT$ stron",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "yourTabsDuplicatePages_other": {
+    "message": "Dodatkowe kopie $COUNT$ strony",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "yourTabsElsewhere_one": {
+    "message": "Jeszcze $COUNT$ karta w innych witrynach i na innych stronach",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "yourTabsElsewhere_few": {
+    "message": "Jeszcze $COUNT$ karty w innych witrynach i na innych stronach",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "yourTabsElsewhere_many": {
+    "message": "Jeszcze $COUNT$ kart w innych witrynach i na innych stronach",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "yourTabsElsewhere_other": {
+    "message": "Jeszcze $COUNT$ karty w innych witrynach i na innych stronach",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "yourTabsOpenCount_one": {
+    "message": "$COUNT$ otwarta karta",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "yourTabsOpenCount_few": {
+    "message": "$COUNT$ otwarte karty",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "yourTabsOpenCount_many": {
+    "message": "$COUNT$ otwartych kart",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "yourTabsOpenCount_other": {
+    "message": "$COUNT$ otwartej karty",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "yourTabsCopies_one": {
+    "message": "$COUNT$ karta",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "yourTabsCopies_few": {
+    "message": "$COUNT$ karty",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "yourTabsCopies_many": {
+    "message": "$COUNT$ kart",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "yourTabsCopies_other": {
+    "message": "$COUNT$ karty",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "yourTabsCopiesWindows_one": {
+    "message": "$COUNT$ okno",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "yourTabsCopiesWindows_few": {
+    "message": "$COUNT$ okna",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "yourTabsCopiesWindows_many": {
+    "message": "$COUNT$ okien",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "yourTabsCopiesWindows_other": {
+    "message": "$COUNT$ okna",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
   }
 }

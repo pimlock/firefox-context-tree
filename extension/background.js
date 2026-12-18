@@ -813,6 +813,19 @@ async function nameTab(params) {
   return {name};
 }
 
+// Every open tab outside private windows, for the "Your tabs" page: where it is, what it shows, and when it opened.
+async function openTabOverview() {
+  const tabs = (await browser.tabs.query({})).filter(tab => !tab.incognito && !removedTabIds.has(tab.id));
+  const stored = await readTabNodes(tabs);
+  return tabs.map((tab, index) => ({
+    windowId: tab.windowId,
+    url: tab.url,
+    title: tab.title,
+    discarded: tab.discarded === true,
+    openedAt: stored[index]?.openedAt ?? openingTimes.get(tab.id) ?? null,
+  }));
+}
+
 async function dispatch({v, method, params = {}} = {}) {
   invariant(v === 1, "apiVersion");
   switch (method) {
@@ -853,6 +866,8 @@ async function dispatch({v, method, params = {}} = {}) {
     case "context.get": {
       return contextById(await contexts(), params.contextId);
     }
+    case "tab.overview":
+      return await openTabOverview();
     case "window.list":
       return await openWindows();
     case "context.list": {

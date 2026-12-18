@@ -226,9 +226,9 @@ export function parseHistory(text) {
   return {entries, skipped};
 }
 
-/** Runs comparable with this environment: same OS, CPU architecture, CPU count and workload version. */
+/** Runs comparable with this environment: same OS, CPU architecture, CPU count, CPU model and workload version. */
 export function comparable(entry, env) {
-  return ["platform", "arch", "cpus", "workload"].every(key => entry.env?.[key] === env?.[key]);
+  return ["platform", "arch", "cpus", "cpuModel", "workload"].every(key => entry.env?.[key] === env?.[key]);
 }
 
 /** What differs between two results' environments and configurations, as readable lines. */

@@ -14,6 +14,7 @@ const ENV = {
   platform: "linux",
   arch: "x64",
   cpus: 4,
+  cpuModel: "AMD EPYC 7763 64-Core Processor",
   workload: 1,
   firefox: "Mozilla Firefox 163.0b2",
   os: "Linux 6",
@@ -135,6 +136,20 @@ test("the history baseline is the median of the last runs on the same kind of ma
   const baseline = historyBaseline(entries, ENV, {window: 7});
   assert.equal(baseline.runs.length, 7);
   assert.deepEqual(baseline.metrics["tree.get@100"], {unit: "ms", median: 40, n: 7});
+});
+
+test("a night on a faster CPU model with the same CPU count is not part of the baseline", async () => {
+  const {appendHistory, detectRegressions, parseHistory} = await load();
+  const fast = {...ENV, cpuModel: "Intel(R) Xeon(R) 6975P-C"};
+  let text = "";
+  for (const value of [400, 410, 420]) text = appendHistory(text, result({"open.tabs.queue@400": value}));
+  for (const value of [200, 205, 210]) text = appendHistory(text, result({"open.tabs.queue@400": value}, fast));
+  const detection = detectRegressions(parseHistory(text).entries, result({"open.tabs.queue@400": 430}), {minRuns: 3});
+  assert.equal(detection.runs, 3);
+  assert.deepEqual(
+    detection.rows.map(row => [row.name, row.base, row.status]),
+    [["open.tabs.queue@400", 410, "ok"]],
+  );
 });
 
 test("a regression against history needs enough earlier runs", async () => {

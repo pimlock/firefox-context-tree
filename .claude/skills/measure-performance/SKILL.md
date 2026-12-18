@@ -40,7 +40,8 @@ folder in the scratchpad.
 - Run one Firefox at a time and keep the machine otherwise idle: other Firefox runs, builds or agents on the same
   machine show up as noise. Run each side twice if a difference is near its threshold; alternate main and PR.
 - Results from different machines are not comparable. The history only compares runs with the same OS, CPU
-  architecture, CPU count and workload version.
+  architecture, CPU count, CPU model and workload version. GitHub's 4-CPU Linux runners are sometimes an AMD EPYC
+  and sometimes a much faster Intel Xeon, so each builds its own baseline.
 
 ## What it measures
 

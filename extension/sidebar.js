@@ -1340,7 +1340,10 @@ function layoutHeader() {
     if (buttons.includes(focused)) focused.focus();
   }
   $("sidebar-header").classList.toggle("name-in-firefox", inToolbar);
-  for (const button of buttons) button.hidden = inToolbar && renaming;
+  for (const button of buttons) {
+    button.hidden = inToolbar && renaming;
+    button.classList.toggle("quiet", !inToolbar);
+  }
 }
 
 // Switches the header between the context name and its edit field.

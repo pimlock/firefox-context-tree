@@ -1055,6 +1055,7 @@ test("on Firefox 161+ a named context shows its name only in Firefox's header, w
   assert.deepEqual(ids(toolbar), ["rename", "park", "select-mode", "open-commands"]);
   assert.equal(get("sidebar-header").className, "name-in-firefox");
   assert.equal(document.activeElement, rename, "the pencil keeps focus as it moves");
+  assert.equal(rename.className + park.className, "", "bordered like the other toolbar buttons");
   await run("render()");
   assert.deepEqual(ids(toolbar), ["rename", "park", "select-mode", "open-commands"], "a later render leaves it");
 
@@ -1068,6 +1069,7 @@ test("on Firefox 161+ a named context shows its name only in Firefox's header, w
   assert.deepEqual(ids(view), ["context-name", "rename", "park"], "before 161 the header is unchanged");
   assert.deepEqual(ids(toolbar), ["select-mode", "open-commands"]);
   assert.equal(get("sidebar-header").className, "");
+  assert.deepEqual([rename.className, park.className], ["quiet", "quiet"], "borderless again in the name row");
 });
 
 test("if Firefox refuses the sidebar title, the name shows in our own header again", async () => {

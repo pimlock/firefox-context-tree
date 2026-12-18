@@ -76,11 +76,6 @@ export default async function sidebarHeaderName(ctx) {
   assert.match(await ctx.focused(sidebar), /^button#rename/, "Esc returns to the pencil");
   assert.deepEqual(await header(), named, "cancelling restores the compact header");
 
-  // The palette's rename goes through the same field.
-  await sidebar.evaluate("setRenaming(true)");
-  assert.equal((await header()).formShown, true);
-  await sidebar.evaluate("setRenaming(false)");
-
   // Firefox before 161 (or a version that cannot be read): the header looks as it always has.
   await sidebar.evaluate("firefoxShowsName = false; layoutHeader()");
   const older = await header();

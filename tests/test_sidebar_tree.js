@@ -1070,6 +1070,23 @@ test("on Firefox 161+ a named context shows its name only in Firefox's header, w
   assert.equal(get("sidebar-header").className, "");
 });
 
+test("if Firefox refuses the sidebar title, the name shows in our own header again", async () => {
+  const {run, document} = sidebar({contexts: [{id: "work", windowId: 7, name: "Work"}]});
+  const get = id => document.getElementById(id);
+  get("context-view").append(get("context-name"), get("rename"), get("park"));
+  get("toolbar").append(get("select-mode"));
+  run(`windowId = 7; firefoxShowsName = true;
+    browser.sidebarAction.setTitle = () => Promise.reject(new Error("refused"));
+    console.error = () => {}`);
+  await run("render()");
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(
+    get("context-view").childNodes.map(child => child.id),
+    ["context-name", "rename", "park"],
+  );
+  assert.equal(get("sidebar-header").className, "");
+});
+
 // The palette's dialog markup and wording: the sidebar answers it the way <form method="dialog"> does.
 function parkDialog(page) {
   const dialog = page.document.getElementById("park-dialog");

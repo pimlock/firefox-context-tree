@@ -1265,6 +1265,9 @@ async function render() {
     showContextName();
     browser.sidebarAction.setTitle({windowId, title: contextName || null}).catch(error => {
       console.error("Context Tree: could not update the sidebar title", error);
+      // Firefox's header no longer shows the name, so ours must.
+      firefoxShowsName = false;
+      layoutHeader();
     });
   }
   updateSaveButtons();
@@ -1341,7 +1344,6 @@ function layoutHeader() {
 }
 
 // Switches the header between the context name and its edit field.
-// Also called by the command palette through browser.extension.getViews().
 function setRenaming(on, park = false) {
   if (on && (windowId === undefined || savingContext)) return;
   const hadFocus = $("name-form").contains(document.activeElement);
@@ -1547,9 +1549,14 @@ browser.tabs.onActivated.addListener(info => {
 browser.tabs.onMoved.addListener((_tabId, info) => {
   if (info.windowId === windowId) scheduleRender();
 });
-Promise.all([browser.windows.getCurrent(), firefoxShowsSidebarTitle()]).then(([win, showsName]) => {
+// The header starts in the layout that always shows the name, so a slow or failed version check changes nothing.
+firefoxShowsSidebarTitle().then(showsName => {
+  if (!showsName) return;
+  firefoxShowsName = true;
+  layoutHeader();
+});
+browser.windows.getCurrent().then(win => {
   windowId = win.id;
-  firefoxShowsName = showsName;
   $("new-tab").disabled = false;
   scheduleRender();
   // Only properties the tree or its menu displays. Loading status and attention changes are ignored.

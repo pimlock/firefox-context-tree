@@ -102,9 +102,10 @@ button:disabled { opacity: .5; cursor: default; }
   white-space: nowrap;
 }
 .name-in-firefox #name-form[hidden] + .toolbar { margin-top: 0; }
-/* Four buttons would leave a narrow sidebar's search box too small to read, so it takes the row above them. */
+/* Four buttons would leave a narrow sidebar's search box too small to read, so it takes the row above them.
+   The width is inside the header's padding: 250px here is a 270px sidebar. */
 header { container: sidebar-header / inline-size; }
-@container sidebar-header (width < 270px) {
+@container sidebar-header (width < 250px) {
   .name-in-firefox .toolbar { flex-wrap: wrap; justify-content: flex-end; }
   .name-in-firefox .window-search { flex-basis: 100%; }
 }

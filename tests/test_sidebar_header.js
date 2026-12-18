@@ -9,7 +9,7 @@ const {pageContext} = require("./helpers/i18n");
 
 function sidebar(runtime) {
   const document = {
-    getElementById: () => ({setAttribute() {}, addEventListener() {}}),
+    getElementById: () => ({setAttribute() {}, addEventListener() {}, insertBefore() {}, classList: {toggle() {}}}),
     addEventListener() {},
   };
   const events = new Proxy({}, {get: () => ({addListener() {}})});

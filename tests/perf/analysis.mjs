@@ -134,33 +134,25 @@ export function cleanStreak(entries, env, runs = CLEAN_RUNS) {
 }
 
 /**
- * Whether the perf issue opened at `since` can close. The last `runs` runs comparable with `result` (which the history
- * already ends with) must be a clean streak, and every metric that regressed since the issue opened must be within
- * thresholds, in each of them, of its baseline from before its first regression since then. The rolling baseline
- * absorbs a regression that persists, so neither a streak nor a later regression's baseline can show it is gone.
+ * Whether the perf issue opened at `since` can close. Each kind of runner (and workload version) that recorded a
+ * regression since the issue opened is judged on its own runs: its last `runs` runs must be a clean streak, and every
+ * metric that regressed on it since then must be within thresholds, in each of those runs, of its baseline from before
+ * its first regression there. The rolling baseline absorbs a regression that persists, so neither a streak nor a later
+ * regression's baseline can show it is gone. A kind that no longer runs never shows it, so a person closes the issue.
  *
  * The workflow opens the issue in the run that records the regression, after recording it, so the last entry dated at
  * or before `since` is that regression. When it isn't, the issue was opened by hand (or its run wasn't recorded), and
  * a person decides. So do they for a reopened issue (any `stateReason`, such as REOPENED), whose `since` still points
- * at the regression it was closed for, and when a regression since then ran on another kind of runner or workload
- * version, with no baseline to check against.
+ * at the regression it was closed for.
  */
 export function closeCheck(
   entries,
-  result,
   {since, stateReason, runs = CLEAN_RUNS, window = 7, minRuns = 3, thresholds = THRESHOLDS} = {},
 ) {
   const opened = Date.parse(since);
   if (Number.isNaN(opened)) throw new Error(`closeCheck needs since, the time the issue opened, got ${since}`);
   if (stateReason) {
     return {close: false, reason: `The issue was reopened (${stateReason}), so a person closes it.`};
-  }
-  const streak = cleanStreak(entries, result.env, runs);
-  if (!streak.clean) {
-    return {
-      close: false,
-      reason: `${streak.cleanRuns} of the last ${runs} comparable recorded runs were compared and clean.`,
-    };
   }
   const regressions = entries.flatMap((entry, index) =>
     Array.isArray(entry.regressed) && entry.regressed.length ? [{entry, index}] : [],
@@ -175,37 +167,45 @@ export function closeCheck(
     };
   }
   const involved = regressions.slice(first);
-  if (involved.some(({entry}) => !comparable(entry, result.env))) {
+  const kinds = [];
+  for (const {entry} of involved) if (!kinds.some(env => comparable(entry, env))) kinds.push(entry.env);
+  const waiting = kinds.filter(env => !cleanStreak(entries, env, runs).clean);
+  if (waiting.length) {
     return {
       close: false,
-      reason:
-        "A regression recorded since the issue opened ran on another kind of runner or workload version, so these runs can't show it is gone. Close the issue by hand once it is fixed.",
+      reason: `Not yet ${runs} clean runs in a row on: ${waiting.map(runnerLabel).join("; ")}. A kind of runner that no longer runs (an old workload version, a runner type GitHub stopped handing out) never gets them, so then close the issue by hand.`,
     };
   }
-  const firstRegression = new Map();
-  for (const {entry, index} of involved) {
-    for (const name of entry.regressed) if (!firstRegression.has(name)) firstRegression.set(name, index);
-  }
-  const recent = entries.filter(entry => comparable(entry, result.env)).slice(-runs);
   const options = {window, minRuns, thresholds};
+  const named = (row, env) => (kinds.length > 1 ? {...row, name: `${row.name} on ${runnerLabel(env)}`} : row);
   const still = [];
   const rows = [];
-  for (const name of [...firstRegression.keys()].sort(byMetric)) {
-    const before = entries.slice(0, firstRegression.get(name));
-    const checked = recent.map(run => detectRegressions(before, run, options).rows.find(row => row.name === name));
-    if (checked.some(row => row?.status !== "ok" && row?.status !== "improved")) still.push(name);
-    if (checked.at(-1)) rows.push(checked.at(-1));
+  for (const env of kinds) {
+    const firstRegression = new Map();
+    for (const {entry, index} of involved) {
+      if (!comparable(entry, env)) continue;
+      for (const name of entry.regressed) if (!firstRegression.has(name)) firstRegression.set(name, index);
+    }
+    const recent = entries.filter(entry => comparable(entry, env)).slice(-runs);
+    for (const name of [...firstRegression.keys()].sort(byMetric)) {
+      const before = entries.slice(0, firstRegression.get(name));
+      const checked = recent.map(run => detectRegressions(before, run, options).rows.find(row => row.name === name));
+      if (checked.some(row => row?.status !== "ok" && row?.status !== "improved")) {
+        still.push(named({name}, env).name);
+      }
+      if (checked.at(-1)) rows.push(named(checked.at(-1), env));
+    }
   }
   if (still.length) {
     return {
       close: false,
-      reason: `Not back within thresholds of the baseline from before each one regressed, in each of the last ${runs} runs: ${still.join(", ")}.`,
+      reason: `Not back within thresholds of the baseline from before each one regressed, in each of the last ${runs} runs: ${still.join("; ")}.`,
       rows,
     };
   }
   return {
     close: true,
-    reason: `Back within thresholds of the baseline from before each one regressed, in each of the last ${runs} runs: ${rows.map(row => row.name).join(", ")}.`,
+    reason: `Back within thresholds of the baseline from before each one regressed, in each of the last ${runs} runs: ${rows.map(row => row.name).join("; ")}.`,
     rows,
   };
 }
@@ -226,9 +226,13 @@ export function parseHistory(text) {
   return {entries, skipped};
 }
 
-/** Runs comparable with this environment: same OS, CPU architecture, CPU count and workload version. */
+function runnerLabel(env) {
+  return `${env.cpuModel ?? "unknown CPU"}, ${env.cpus} CPUs, ${env.platform} ${env.arch}, workload ${env.workload}`;
+}
+
+/** Runs comparable with this environment: same OS, CPU architecture, CPU count, CPU model and workload version. */
 export function comparable(entry, env) {
-  return ["platform", "arch", "cpus", "workload"].every(key => entry.env?.[key] === env?.[key]);
+  return ["platform", "arch", "cpus", "cpuModel", "workload"].every(key => entry.env?.[key] === env?.[key]);
 }
 
 /** What differs between two results' environments and configurations, as readable lines. */
@@ -383,7 +387,7 @@ export function regressionIssueBody({result, detection, runUrl}) {
     "",
     `- Commit: ${env.commit ?? "unknown"}`,
     `- Run: ${runUrl ?? "local"}`,
-    `- ${env.firefox}, ${env.os}, ${env.cpus} CPUs`,
+    `- ${env.firefox}, ${env.os}, ${env.cpus} CPUs (${env.cpuModel ?? "unknown CPU"})`,
     `- Compared with ${detection.runs} earlier comparable runs`,
   ];
   if (detection.firefoxChanged) {

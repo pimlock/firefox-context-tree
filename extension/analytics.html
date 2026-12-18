@@ -12,36 +12,48 @@
   <script src="analytics-page.js" defer></script>
 </head>
 <body>
-  <main class="events-page">
-    <nav class="events-navigation" data-i18n-aria-label="analyticsNavigation">
-      <a href="options.html"><span class="back-arrow" aria-hidden="true">←</span> <span data-i18n="navSettings"></span></a>
-      <a href="events.html" data-i18n="commandActionEventLog"></a>
-    </nav>
-    <header class="page-header">
-      <h1 data-i18n="commandActionAnalytics"></h1>
-      <p class="page-description" data-i18n="analyticsDescription"></p>
-    </header>
-    <div class="analytics-controls">
-      <label for="analytics-range" data-i18n="analyticsDateRange"></label>
-      <select id="analytics-range">
-        <option value="7" data-i18n="analyticsLast7Days"></option>
-        <option value="30" data-i18n="analyticsLast30Days"></option>
-      </select>
-      <p id="analytics-total" role="status"></p>
-    </div>
-    <p id="analytics-status" class="events-status" role="status" data-i18n="analyticsLoading"></p>
-    <div id="analytics-results" class="analytics-grid" hidden>
-      <section aria-labelledby="analytics-daily-heading">
-        <h2 id="analytics-daily-heading" data-i18n="analyticsPerDay"></h2>
-        <ul id="analytics-daily" class="analytics-bars" role="list"></ul>
-      </section>
-      <section aria-labelledby="analytics-actions-heading">
-        <h2 id="analytics-actions-heading" data-i18n="analyticsMostUsed"></h2>
-        <ul id="analytics-actions" class="analytics-bars" role="list"></ul>
-        <p id="analytics-empty" class="description" data-i18n="analyticsEmpty" hidden></p>
-      </section>
-    </div>
-    <p class="events-footnote" data-i18n="analyticsFootnote"></p>
-  </main>
+  <div class="settings-layout">
+    <aside class="settings-sidebar">
+      <a class="brand" href="options.html" data-i18n-aria-label="navSettings">
+        <img src="icon.svg" width="28" height="28" alt="" aria-hidden="true">
+        <span data-i18n="extensionName"></span>
+      </a>
+      <nav class="settings-nav" data-i18n-aria-label="analyticsNavigation">
+        <a href="options.html"><span><span class="back-arrow" aria-hidden="true">←</span> <span data-i18n="settingsTitle"></span></span></a>
+      </nav>
+      <nav class="settings-nav activity-nav" data-i18n-aria-label="optionsActivity">
+        <a href="tabs.html" data-i18n="yourTabsTitle"></a>
+        <a href="events.html" data-i18n="commandActionEventLog"></a>
+        <a href="analytics.html" aria-current="page" data-i18n="commandActionAnalytics"></a>
+      </nav>
+    </aside>
+    <main class="events-page">
+      <header class="page-header">
+        <h1 data-i18n="commandActionAnalytics"></h1>
+        <p class="page-description" data-i18n="analyticsDescription"></p>
+      </header>
+      <div class="analytics-controls">
+        <label for="analytics-range" data-i18n="analyticsDateRange"></label>
+        <select id="analytics-range">
+          <option value="7" data-i18n="analyticsLast7Days"></option>
+          <option value="30" data-i18n="analyticsLast30Days"></option>
+        </select>
+        <p id="analytics-total" role="status"></p>
+      </div>
+      <p id="analytics-status" class="events-status" role="status" data-i18n="analyticsLoading"></p>
+      <div id="analytics-results" class="analytics-grid" hidden>
+        <section aria-labelledby="analytics-daily-heading">
+          <h2 id="analytics-daily-heading" data-i18n="analyticsPerDay"></h2>
+          <ul id="analytics-daily" class="analytics-bars" role="list"></ul>
+        </section>
+        <section aria-labelledby="analytics-actions-heading">
+          <h2 id="analytics-actions-heading" data-i18n="analyticsMostUsed"></h2>
+          <ul id="analytics-actions" class="analytics-bars" role="list"></ul>
+          <p id="analytics-empty" class="description" data-i18n="analyticsEmpty" hidden></p>
+        </section>
+      </div>
+      <p class="events-footnote" data-i18n="analyticsFootnote"></p>
+    </main>
+  </div>
 </body>
 </html>

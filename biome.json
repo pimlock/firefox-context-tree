@@ -214,8 +214,10 @@
           "SearchPreferences",
           "SearchShortcuts",
           "shortcutKeys",
+          "showTabCounts",
           "SidebarDensityPreference",
           "sidebarTabMenuSections",
+          "siteBreakdown",
           "sortContexts",
           "spokenKeys",
           "statusLineSubject",
@@ -223,10 +225,12 @@
           "tabAge",
           "TabAgePreference",
           "TabDividersPreference",
+          "tabStats",
           "tp",
           "TreeNav",
           "uiLanguage",
           "updateAge",
+          "watchOpenTabs",
           "writeTabLinks"
         ]
       }
@@ -265,8 +269,10 @@
         "extension/tab-actions.js",
         "extension/tab-age.js",
         "extension/tab-audio.js",
+        "extension/tab-counts.js",
         "extension/tab-links.js",
         "extension/tab-node-store.js",
+        "extension/tab-stats.js",
         "extension/tab-tree.js",
         "extension/undo.js"
       ],

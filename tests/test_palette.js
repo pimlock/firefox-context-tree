@@ -2058,3 +2058,16 @@ test("closing from tab results says how many tabs closed or were removed from a 
   await settle();
   assert.equal(status(savedPolish), "Usunięto 1 kartę z kontekstu „Trip”.");
 });
+
+test("Your tabs opens the page that counts the open tabs", async () => {
+  const h = await palette({scope: "commands"});
+  h.type("your tabs");
+  assert.equal(h.labels()[0], "Your tabs");
+  h.key("Enter");
+  await settle();
+  assert.deepEqual(
+    h.opened.map(tab => tab.url),
+    ["moz-extension://test/tabs.html"],
+  );
+  assert.equal(h.state.closed, true);
+});

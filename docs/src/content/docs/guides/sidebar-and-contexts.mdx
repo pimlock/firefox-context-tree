@@ -66,3 +66,16 @@ Under **Settings → Appearance**, choose how dense the tab tree is and whether 
 
 - **Show lines between tabs**: Draws a thin line above each tab in the tree. Off by default.
 - **Density**: **Compact** has shorter rows and smaller text, so more tabs fit; **Comfortable** has taller rows and larger text. **Default** is the standard size.
+
+## Your tabs
+
+**Your tabs** shows where your open tabs stand right now. Open it from the menu in **Settings**, or run **Your tabs** in the command palette. Settings' Home shows the same four counts.
+
+- **Open tabs**, and how many windows they are in.
+- **Loaded**: tabs that Firefox holds in memory. The rest are unloaded and load when you select them.
+- **Duplicates**: extra copies of pages that are open more than once, counted by exact address. Blank and new-tab pages are not counted. The page lists each such page with the number of tabs and windows it is in.
+- **New this week**: tabs opened in the last 7 days. Tabs without a recorded opening time are not counted.
+
+**Open tabs by site** lists the ten sites with the most tabs. `github.com` and `docs.google.com` open a breakdown: GitHub tabs by repository and by kind (pull requests, issues, code, other pages), Google Docs tabs by kind of document.
+
+The page counts tabs that are open now, in every window. Parked tabs are not counted, and Context Tree never sees private windows. Everything is read from tab addresses on your computer; Context Tree does not contact the sites. The counts follow your tabs as you open and close them.

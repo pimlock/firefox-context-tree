@@ -735,6 +735,13 @@ function commandEntries() {
       () => finish(() => browser.tabs.create({url: browser.runtime.getURL("events.html")})),
     ],
     [
+      "your-tabs",
+      t("yourTabsTitle"),
+      t("commandYourTabsDetail"),
+      "chart",
+      () => finish(() => browser.tabs.create({url: browser.runtime.getURL("tabs.html")})),
+    ],
+    [
       "action-analytics",
       t("commandActionAnalytics"),
       t("commandActionAnalyticsDetail"),

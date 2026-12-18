@@ -209,11 +209,30 @@ const browser = (() => {
     openShortcutSettings: () => chrome.tabs.create({url: "chrome://extensions/shortcuts"}),
   });
   // The shortcut counts as the user's action only while its event runs, so the panel opens before anything is awaited.
+  // Each press is recorded in globalThis.contextTreeSidebarCommands (the last few), and a failure is logged, so a
+  // shortcut that does nothing shows whether Chrome sent the command and why the panel did not open.
   if (inWorker) {
+    const pressed = [];
+    globalThis.contextTreeSidebarCommands = pressed;
     chrome.commands.onCommand.addListener((command, tab) => {
-      if (command === "toggle-sidebar" && tab?.windowId !== undefined) {
-        chrome.sidePanel.open({windowId: tab.windowId}).catch(() => {});
+      if (command !== "toggle-sidebar") return;
+      const entry = {at: Date.now(), windowId: tab?.windowId ?? null, result: "pending"};
+      pressed.push(entry);
+      if (pressed.length > 10) pressed.shift();
+      if (tab?.windowId === undefined) {
+        entry.result = "no tab";
+        console.error("Toggle sidebar: Chrome sent the shortcut without a tab, so no window to open the side panel in");
+        return;
       }
+      chrome.sidePanel.open({windowId: tab.windowId}).then(
+        () => {
+          entry.result = "opened";
+        },
+        error => {
+          entry.result = `failed: ${error?.message ?? error}`;
+          console.error(`Toggle sidebar: the side panel did not open: ${error?.message ?? error}`);
+        },
+      );
     });
   }
 

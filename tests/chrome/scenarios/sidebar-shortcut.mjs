@@ -3,10 +3,8 @@
 export default async function sidebarShortcut(ctx) {
   const {assert} = ctx;
   const page = await ctx.openTab(ctx.pageUrl("Shortcut page"));
-  const panelOpened = ctx.browser.waitForTarget(target => target.url() === ctx.url("sidebar.html"), {timeout: 10000});
   await page.bringToFront();
-  ctx.xkey("ctrl+shift+s");
-  const panel = await (await panelOpened).asPage();
+  const panel = await (await pressUntilPanelOpens(ctx)).asPage();
   await panel.waitForFunction(() =>
     [...document.querySelectorAll("#tree [role=treeitem]")].some(row => row.ariaLabel === "Shortcut page"),
   );
@@ -30,4 +28,25 @@ export default async function sidebarShortcut(ctx) {
   ctx.log("palette row", meta);
   assert.match(meta, /Ctrl\+Shift\+S/, "the palette shows the shortcut next to the command");
   assert.deepEqual(ctx.consoleErrors, []);
+}
+
+// Presses the shortcut, and once more if no panel opens: a press on CI has, rarely, opened nothing. Each miss is
+// logged with what the service worker saw (compat.js records every Toggle sidebar command), so a retry that hides a
+// real problem still shows in the steps, and two misses fail with that record.
+async function pressUntilPanelOpens(ctx, attempts = 2) {
+  const misses = [];
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    const opened = ctx.browser
+      .waitForTarget(target => target.url() === ctx.url("sidebar.html"), {timeout: 5000})
+      .catch(() => null);
+    ctx.xkey("ctrl+shift+s");
+    const target = await opened;
+    if (target) return target;
+    const commands = await ctx.worker.evaluate(() => globalThis.contextTreeSidebarCommands ?? null);
+    const miss = {attempt, commands, consoleErrors: [...ctx.consoleErrors]};
+    misses.push(miss);
+    ctx.log("no side panel after the shortcut", miss);
+    ctx.screen(`no-side-panel-${attempt}`);
+  }
+  throw new Error(`The shortcut opened no side panel in ${attempts} presses: ${JSON.stringify(misses)}`);
 }

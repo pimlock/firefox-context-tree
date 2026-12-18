@@ -209,19 +209,21 @@ const browser = (() => {
     openShortcutSettings: () => chrome.tabs.create({url: "chrome://extensions/shortcuts"}),
   });
   // The shortcut counts as the user's action only while its event runs, so the panel opens before anything is awaited.
-  // Each press is recorded in globalThis.contextTreeSidebarCommands (the last few), and a failure is logged, so a
-  // shortcut that does nothing shows whether Chrome sent the command and why the panel did not open.
+  // Each press is recorded in globalThis.contextTreeSidebarCommands (the last SIDEBAR_COMMANDS_KEPT), and a failure is
+  // logged, so a shortcut that does nothing shows whether Chrome sent the command and why the panel did not open.
   if (inWorker) {
+    const SIDEBAR_COMMANDS_KEPT = 10;
     const pressed = [];
     globalThis.contextTreeSidebarCommands = pressed;
     chrome.commands.onCommand.addListener((command, tab) => {
       if (command !== "toggle-sidebar") return;
       const entry = {at: Date.now(), windowId: tab?.windowId ?? null, result: "pending"};
       pressed.push(entry);
-      if (pressed.length > 10) pressed.shift();
+      if (pressed.length > SIDEBAR_COMMANDS_KEPT) pressed.shift();
+      // A window without a tab of its own, such as DevTools, can have focus: a note rather than a fault.
       if (tab?.windowId === undefined) {
         entry.result = "no tab";
-        console.error("Toggle sidebar: Chrome sent the shortcut without a tab, so no window to open the side panel in");
+        console.warn("Toggle sidebar: the focused window has no tab, so there is no side panel to open");
         return;
       }
       chrome.sidePanel.open({windowId: tab.windowId}).then(
@@ -229,8 +231,9 @@ const browser = (() => {
           entry.result = "opened";
         },
         error => {
-          entry.result = `failed: ${error?.message ?? error}`;
-          console.error(`Toggle sidebar: the side panel did not open: ${error?.message ?? error}`);
+          const reason = error?.message ?? error;
+          entry.result = `failed: ${reason}`;
+          console.error(`Toggle sidebar: the side panel did not open: ${reason}`);
         },
       );
     });

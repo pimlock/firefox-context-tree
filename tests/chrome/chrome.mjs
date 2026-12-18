@@ -59,7 +59,9 @@ function nativeHost(userDataDir, root) {
           done({status: error ? (error.code ?? 1) : 0, stdout, stderr}),
         );
         // The command may exit before reading its input; the pipe's EPIPE would otherwise crash the whole run.
-        child.stdin.on("error", () => {});
+        child.stdin.on("error", error => {
+          if (error.code !== "EPIPE") throw error;
+        });
         child.stdin.end(input ?? "");
       }),
   };

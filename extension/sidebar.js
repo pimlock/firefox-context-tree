@@ -7,6 +7,10 @@ let viewRevision = 0;
 let savedContextName;
 let savingContext = false;
 let renaming = false;
+// Firefox's own sidebar header shows the name we give it with sidebarAction.setTitle.
+let firefoxShowsName = false;
+// Firefox refused that name, so its header does not show it.
+let titleRefused = false;
 // The name field is open to name this window before parking it.
 let parkingUnnamed = false;
 const SAVE_ICON = "m5 12 5 5 9-10";
@@ -1263,6 +1267,8 @@ async function render() {
     showContextName();
     browser.sidebarAction.setTitle({windowId, title: contextName || null}).catch(error => {
       console.error("Context Tree: could not update the sidebar title", error);
+      titleRefused = true;
+      layoutHeader();
     });
   }
   updateSaveButtons();
@@ -1309,10 +1315,39 @@ function showContextName() {
   $("rename").title = label;
   $("rename").setAttribute("aria-label", label);
   updateSaveButtons();
+  layoutHeader();
+}
+
+// Firefox's new sidebar ignores the title we set before 161, and in 160 another extension's sidebar title can replace
+// ours. The old sidebar style shows it in every version, but extensions cannot tell which style is on.
+async function firefoxShowsSidebarTitle() {
+  try {
+    const info = await browser.runtime.getBrowserInfo?.();
+    return Number.parseInt(info?.version, 10) >= 161;
+  } catch {
+    return false;
+  }
+}
+
+// When Firefox's header shows a named context's name, ours is out of view and rename and park sit beside the search.
+// An unnamed window keeps its row, since Firefox's header then just says "Context Tree".
+function layoutHeader() {
+  const inToolbar = firefoxShowsName && !titleRefused && Boolean(savedContextName);
+  const focused = document.activeElement;
+  const buttons = [$("rename"), $("park")];
+  const place = inToolbar ? $("toolbar") : $("context-view");
+  if (buttons[0].parentElement !== place) {
+    for (const button of buttons) place.insertBefore(button, inToolbar ? $("select-mode") : null);
+    if (buttons.includes(focused)) focused.focus();
+  }
+  $("sidebar-header").classList.toggle("name-in-firefox", inToolbar);
+  for (const button of buttons) {
+    button.hidden = inToolbar && renaming;
+    button.classList.toggle("quiet", !inToolbar);
+  }
 }
 
 // Switches the header between the context name and its edit field.
-// Also called by the command palette through browser.extension.getViews().
 function setRenaming(on, park = false) {
   if (on && (windowId === undefined || savingContext)) return;
   const hadFocus = $("name-form").contains(document.activeElement);
@@ -1334,6 +1369,7 @@ function setRenaming(on, park = false) {
   $("name-form").hidden = !on;
   $("name").value = savedContextName ?? "";
   updateSaveButtons();
+  layoutHeader();
   if (on) {
     $("name").focus();
     $("name").select();
@@ -1516,6 +1552,12 @@ browser.tabs.onActivated.addListener(info => {
 });
 browser.tabs.onMoved.addListener((_tabId, info) => {
   if (info.windowId === windowId) scheduleRender();
+});
+// The header starts in the layout that always shows the name, so a slow or failed version check changes nothing.
+firefoxShowsSidebarTitle().then(showsName => {
+  if (!showsName) return;
+  firefoxShowsName = true;
+  layoutHeader();
 });
 browser.windows.getCurrent().then(win => {
   windowId = win.id;

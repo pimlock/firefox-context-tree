@@ -1034,6 +1034,42 @@ test("the sidebar title follows the current window's saved context name", async 
   ]);
 });
 
+test("on Firefox 161+ a named context shows its name only in Firefox's header, with rename and park by the search", async () => {
+  const current = {id: "work", windowId: 7, name: ""};
+  const {run, document} = sidebar({contexts: [current]});
+  const get = id => document.getElementById(id);
+  const [view, toolbar, rename, park] = ["context-view", "toolbar", "rename", "park"].map(get);
+  view.append(get("context-name"), rename, park);
+  toolbar.append(get("select-mode"), get("open-commands"));
+  const ids = node => node.childNodes.map(child => child.id);
+  run("windowId = 7; firefoxShowsName = true");
+
+  await run("render()");
+  assert.deepEqual(ids(view), ["context-name", "rename", "park"], "an unnamed window keeps its row");
+  assert.equal(get("sidebar-header").className, "");
+
+  rename.focus();
+  current.name = "Work";
+  await run("render()");
+  assert.deepEqual(ids(view), ["context-name"]);
+  assert.deepEqual(ids(toolbar), ["rename", "park", "select-mode", "open-commands"]);
+  assert.equal(get("sidebar-header").className, "name-in-firefox");
+  assert.equal(document.activeElement, rename, "the pencil keeps focus as it moves");
+  await run("render()");
+  assert.deepEqual(ids(toolbar), ["rename", "park", "select-mode", "open-commands"], "a later render leaves it");
+
+  run("setRenaming(true)");
+  assert.equal(get("name-form").hidden, false);
+  assert.equal(rename.hidden && park.hidden, true, "rename and park step aside while the field is open");
+  run("setRenaming(false)");
+  assert.equal(rename.hidden || park.hidden, false);
+
+  run("firefoxShowsName = false; layoutHeader()");
+  assert.deepEqual(ids(view), ["context-name", "rename", "park"], "before 161 the header is unchanged");
+  assert.deepEqual(ids(toolbar), ["select-mode", "open-commands"]);
+  assert.equal(get("sidebar-header").className, "");
+});
+
 // The palette's dialog markup and wording: the sidebar answers it the way <form method="dialog"> does.
 function parkDialog(page) {
   const dialog = page.document.getElementById("park-dialog");

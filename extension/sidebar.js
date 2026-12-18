@@ -7,6 +7,8 @@ let viewRevision = 0;
 let savedContextName;
 let savingContext = false;
 let renaming = false;
+// Firefox's own sidebar header shows the name we give it with sidebarAction.setTitle.
+let firefoxShowsName = false;
 // The name field is open to name this window before parking it.
 let parkingUnnamed = false;
 const SAVE_ICON = "m5 12 5 5 9-10";
@@ -1309,6 +1311,33 @@ function showContextName() {
   $("rename").title = label;
   $("rename").setAttribute("aria-label", label);
   updateSaveButtons();
+  layoutHeader();
+}
+
+// Firefox's new sidebar ignores the title we set before 161, and in 160 another extension's sidebar title can replace
+// ours. The old sidebar style shows it in every version, but extensions cannot tell which style is on.
+async function firefoxShowsSidebarTitle() {
+  try {
+    const info = await browser.runtime.getBrowserInfo?.();
+    return Number.parseInt(info?.version, 10) >= 161;
+  } catch {
+    return false;
+  }
+}
+
+// When Firefox's header shows a named context's name, ours is out of view and rename and park sit beside the search.
+// An unnamed window keeps its row, since Firefox's header then just says "Context Tree".
+function layoutHeader() {
+  const inToolbar = firefoxShowsName && Boolean(savedContextName);
+  const focused = document.activeElement;
+  const buttons = [$("rename"), $("park")];
+  const place = inToolbar ? $("toolbar") : $("context-view");
+  if (buttons[0].parentElement !== place) {
+    for (const button of buttons) place.insertBefore(button, inToolbar ? $("select-mode") : null);
+    if (buttons.includes(focused)) focused.focus();
+  }
+  $("sidebar-header").classList.toggle("name-in-firefox", inToolbar);
+  for (const button of buttons) button.hidden = inToolbar && renaming;
 }
 
 // Switches the header between the context name and its edit field.
@@ -1334,6 +1363,7 @@ function setRenaming(on, park = false) {
   $("name-form").hidden = !on;
   $("name").value = savedContextName ?? "";
   updateSaveButtons();
+  layoutHeader();
   if (on) {
     $("name").focus();
     $("name").select();
@@ -1517,8 +1547,9 @@ browser.tabs.onActivated.addListener(info => {
 browser.tabs.onMoved.addListener((_tabId, info) => {
   if (info.windowId === windowId) scheduleRender();
 });
-browser.windows.getCurrent().then(win => {
+Promise.all([browser.windows.getCurrent(), firefoxShowsSidebarTitle()]).then(([win, showsName]) => {
   windowId = win.id;
+  firefoxShowsName = showsName;
   $("new-tab").disabled = false;
   scheduleRender();
   // Only properties the tree or its menu displays. Loading status and attention changes are ignored.

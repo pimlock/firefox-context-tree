@@ -91,6 +91,23 @@ button:disabled { opacity: .5; cursor: default; }
   white-space: nowrap;
 }
 #context-name.unnamed { color: var(--muted); font-weight: 500; }
+/* Firefox's header shows the name: keep ours for screen readers only, and start with the search row. */
+.name-in-firefox #context-view {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.name-in-firefox #name-form[hidden] + .toolbar { margin-top: 0; }
+/* Four buttons would leave a narrow sidebar's search box too small to read, so it takes the row above them. */
+header { container: sidebar-header / inline-size; }
+@container sidebar-header (width < 270px) {
+  .name-in-firefox .toolbar { flex-wrap: wrap; justify-content: flex-end; }
+  .name-in-firefox .window-search { flex-basis: 100%; }
+}
 #name-form input { flex: 1; }
 .icon-button {
   display: grid;
@@ -99,6 +116,7 @@ button:disabled { opacity: .5; cursor: default; }
   height: 28px;
   padding: 0;
 }
+.icon-button[hidden] { display: none; }
 .icon-button.quiet { border-color: transparent; background: transparent; color: var(--muted); }
 .icon-button.quiet:hover:enabled { color: var(--fg); background: var(--row-hover); }
 .icon-button svg, .search-icon {

@@ -23,7 +23,7 @@
   <script src="sidebar.js" defer></script>
 </head>
 <body>
-  <header>
+  <header id="sidebar-header">
     <div id="context-view" class="context-row">
       <h1 id="context-name" class="unnamed" data-i18n="sidebarUnnamedWindow"></h1>
       <button id="rename" class="icon-button quiet" type="button" data-i18n-aria-label="sidebarNamePlaceholder" data-i18n-title="sidebarNamePlaceholder" disabled>
@@ -42,7 +42,7 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
       </button>
     </form>
-    <div class="toolbar">
+    <div id="toolbar" class="toolbar">
       <div class="window-search">
         <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg>
         <input id="filter" type="search" autocomplete="off" spellcheck="false" data-i18n-placeholder="commandSearchTabs" data-i18n-aria-label="sidebarSearch" aria-keyshortcuts="/">

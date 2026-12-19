@@ -1,4 +1,4 @@
-// Contexts sort the same way in the palette's list, its Move to… step, and the sidebar's Move to… dialog:
+// Contexts sort the same way in the palette's list and its Move to… step:
 // open before parked, each most recently used first (#56).
 const STORAGE_ORDER = ["Plan trip", "My plan", "Żagle plan", "Attic plan", "Plan garden", "Plan work"];
 const SORTED = ["Plan work", "My plan", "Plan garden", "Plan trip", "Attic plan", "Żagle plan"];
@@ -109,53 +109,7 @@ export default async function contextOrder(ctx) {
   const titles = async id => (await ctx.call(home, "tree.get", {windowId: id})).map(tab => tab.title);
   check("palette moved to the first row", (await titles(work)).includes("First page"), true);
 
-  // 3. Move to… in the sidebar. The move above can change which window was used last.
-  await focusWindow(myPlan);
-  await focusWindow(work);
-  await ctx.refocus(home);
-  const sidebar = await ctx.openExtensionPage("sidebar.html", {width: 360, height: 700});
-  await sidebar.waitForSelector("#tree [role=treeitem]");
-  await ctx.settle(500);
-  const options = () => sidebar.$$eval("#move-context .move-name", nodes => nodes.map(node => node.textContent));
-  const highlighted = () => sidebar.$eval("#move-context [aria-selected=true] .move-name", node => node.textContent);
-  async function openMove() {
-    await ctx.contextMenu(sidebar, '#tree [role=treeitem][aria-label="Second page"] .row');
-    await sidebar.waitForSelector("#tab-menu:not([hidden])");
-    for (let i = 0; i < 15 && !/Move tab to/.test(await ctx.focused(sidebar)); i++)
-      await sidebar.keyboard.press("ArrowDown");
-    assert.match(await ctx.focused(sidebar), /Move tab to/);
-    await sidebar.keyboard.press("Enter");
-    await sidebar.waitForFunction(() => document.querySelector("#move-dialog").open);
-  }
-  await openMove();
-  check("sidebar move", await options(), SORTED);
-  check("sidebar move highlight", await highlighted(), "Plan work");
-  await ctx.shot(sidebar, "sidebar-move");
-  await sidebar.keyboard.type("plan");
-  await ctx.settle();
-  check("sidebar move search", await options(), [...FOUND, "New context “plan”"]);
-  await ctx.shot(sidebar, "sidebar-move-search");
-  await sidebar.$eval("#move-search", input => input.select());
-  await sidebar.keyboard.press("Backspace");
-  await sidebar.keyboard.press("ArrowDown");
-  const before = await highlighted();
-
-  // Using another window while the dialog is open changes the order only the next time a list is built.
-  await focusWindow(myPlan);
-  await ctx.refocus(sidebar);
-  await ctx.settle(800);
-  check("sidebar order while open", await options(), SORTED);
-  check("sidebar highlight while open", await highlighted(), before);
-  assert.match(await ctx.focused(sidebar), /^input#move-search/);
-  await sidebar.keyboard.press("Escape");
-  await openMove();
-  check("sidebar reopened", (await options()).slice(0, 2), ["My plan", "Plan work"]);
-  await ctx.shot(sidebar, "sidebar-move-reopened");
-  await sidebar.keyboard.press("Enter");
-  await ctx.settle(1500);
-  check("sidebar moved to the first row", (await titles(myPlan)).includes("Second page"), true);
-
-  // 4. Parking from the palette moves the context down the open list and highlights the first row.
+  // 3. Parking from the palette moves the context down the open list and highlights the first row.
   await focusWindow(work);
   await ctx.refocus(home);
   palette = await openPalette();

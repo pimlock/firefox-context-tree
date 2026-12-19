@@ -88,6 +88,7 @@ const ICONS = {
   select: "m4 6 2 2 3-3M4 13l2 2 3-3M4 20l2 2 3-3M13 6h8M13 13h8M13 20h8",
   gear: "M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6ZM12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1",
   plus: "M12 5v14M5 12h14",
+  child: "M6 5v9h12M14 10l4 4-4 4",
   search: "M10.5 5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11ZM15 15l4 4",
   log: "M5 4h14v16H5zM9 9h6M9 13h6M9 17h3",
   chart: "M5 20V11M11 20V5M17 20v-6M3 20h18",
@@ -894,8 +895,8 @@ function startActions(item) {
   if (item?.actions) enter({type: "actions", item, list: item.actions()});
 }
 
-function startMove(targets, sourceWindowId) {
-  enter({type: "move", tabs: targets, sourceWindowId, descendants: false});
+function startMove(targets, sourceWindowId, descendants = false, extra = {}) {
+  enter({type: "move", tabs: targets, sourceWindowId, descendants, ...extra});
 }
 
 function startRename(context) {
@@ -1975,7 +1976,11 @@ search.onkeydown = event => {
       closeAction(item)?.();
     }
   } else if (event.key === "Escape") {
-    if (step) {
+    if (step?.closeOnEscape) {
+      event.preventDefault();
+      event.stopPropagation();
+      window.close();
+    } else if (step) {
       event.preventDefault();
       event.stopPropagation();
       goBack();
@@ -2116,21 +2121,44 @@ async function loadTabs() {
     );
 }
 
+function parseMoveHash(hash) {
+  if (!hash.startsWith("move?")) return null;
+  const params = new URLSearchParams(hash.slice("move?".length));
+  const tabIds = params.getAll("tab").filter(Boolean);
+  if (!tabIds.length) return null;
+  return {tabIds, descendants: params.get("descendants") === "1"};
+}
+
 async function initialize() {
   windowId = (await browser.windows.getCurrent()).id;
-  const [items, usage, bookmarksEnabled, tabAgeShown, notesShown, parkQuestion, stored, shortcuts, keys, notice] =
-    await Promise.all([
-      call("context.list"),
-      call("palette.usage").catch(() => ({})),
-      SearchPreferences.load(),
-      TabAgePreference.load(),
-      AlwaysShowNotesPreference.load(),
-      ParkConfirmPreference.load(),
-      browser.storage.local.get([...Object.values(tabSourceKeys), PREVIEW_HEIGHT_KEY, BRANCH_UNDO_KEY]),
-      SearchShortcuts.load(),
-      browser.commands.getAll().catch(() => []),
-      call("palette.notice").catch(() => null),
-    ]);
+  // openPalette puts the scope or direct move targets in the URL. The toolbar button and Open Contexts have none.
+  const requestedScope = location.hash.slice(1);
+  const moveRequest = parseMoveHash(requestedScope);
+  const [
+    items,
+    usage,
+    bookmarksEnabled,
+    tabAgeShown,
+    notesShown,
+    parkQuestion,
+    stored,
+    shortcuts,
+    keys,
+    notice,
+    windowTabs,
+  ] = await Promise.all([
+    call("context.list"),
+    call("palette.usage").catch(() => ({})),
+    SearchPreferences.load(),
+    TabAgePreference.load(),
+    AlwaysShowNotesPreference.load(),
+    ParkConfirmPreference.load(),
+    browser.storage.local.get([...Object.values(tabSourceKeys), PREVIEW_HEIGHT_KEY, BRANCH_UNDO_KEY]),
+    SearchShortcuts.load(),
+    browser.commands.getAll().catch(() => []),
+    call("palette.notice").catch(() => null),
+    moveRequest ? call("palette.tabs").catch(() => []) : null,
+  ]);
   contexts = items;
   commandUsage = usage;
   includeBookmarks = bookmarksEnabled;
@@ -2146,10 +2174,7 @@ async function initialize() {
   if (typeof stored[PREVIEW_HEIGHT_KEY] === "number") applyPreviewHeight(stored[PREVIEW_HEIGHT_KEY]);
   [sidebar] = browser.extension?.getViews?.({type: "sidebar", windowId}) ?? [];
   selection = Array.from(sidebar?.selectedTabs?.() ?? [], ({id, title, url}) => ({id, title, url}));
-  // openPalette puts the scope in the URL. The toolbar button and Open Contexts have none.
-  const requestedScope = location.hash.slice(1);
   scope = Object.hasOwn(SCOPES, requestedScope) ? requestedScope : "contexts";
-  status.textContent = notice ? `${t("windowStillOpen", notice.name)} ${t("windowStillOpenHint")}` : "";
   tabsLoad = loadTabs().then(
     () => {
       tabsLoad = null;
@@ -2160,8 +2185,24 @@ async function initialize() {
       status.textContent = t("paletteSourceError", [t("paletteScopeTabs"), error.message]);
     },
   );
-  render();
-  search.focus();
+  let moveTargets = [];
+  if (moveRequest) {
+    const byId = new Map((windowTabs ?? []).map(tab => [tab.tabId, tab]));
+    const seen = new Set();
+    for (const id of moveRequest.tabIds) {
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const tab = byId.get(id);
+      if (tab) moveTargets.push({id: tab.tabId, title: tab.title, url: tab.url});
+    }
+  }
+  if (moveTargets.length) {
+    startMove(moveTargets, windowId, moveRequest.descendants, {closeOnEscape: true});
+  } else {
+    render();
+    search.focus();
+  }
+  status.textContent = notice ? `${t("windowStillOpen", notice.name)} ${t("windowStillOpenHint")}` : "";
   await Promise.all([refreshBookmarks(), refreshRecentlyClosed()]);
 }
 

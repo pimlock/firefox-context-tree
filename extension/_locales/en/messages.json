@@ -134,12 +134,6 @@
   "sidebarPinnedTabs": {
     "message": "Pinned tabs"
   },
-  "sidebarDestinationContext": {
-    "message": "Destination context"
-  },
-  "sidebarMove": {
-    "message": "Move"
-  },
   "sidebarTabActions": {
     "message": "Tab actions"
   },
@@ -268,66 +262,6 @@
   },
   "sidebarSkippedTabs_other": {
     "message": "$COUNT$ skipped.",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      }
-    }
-  },
-  "sidebarMoveTabsTitle_one": {
-    "message": "Move tab"
-  },
-  "sidebarMoveTabsTitle_other": {
-    "message": "Move $COUNT$ tabs",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      }
-    }
-  },
-  "sidebarMoveBranchesTitle_one": {
-    "message": "Move branch"
-  },
-  "sidebarMoveBranchesTitle_other": {
-    "message": "Move $COUNT$ branches",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      }
-    }
-  },
-  "sidebarMovedTabs_one": {
-    "message": "Moved $COUNT$ tab to “$NAME$”.",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      },
-      "name": {
-        "content": "$2"
-      }
-    }
-  },
-  "sidebarMovedTabs_other": {
-    "message": "Moved $COUNT$ tabs to “$NAME$”.",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      },
-      "name": {
-        "content": "$2"
-      }
-    }
-  },
-  "sidebarMovedTabsUnnamed_one": {
-    "message": "Moved $COUNT$ tab to the context.",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      }
-    }
-  },
-  "sidebarMovedTabsUnnamed_other": {
-    "message": "Moved $COUNT$ tabs to the context.",
     "placeholders": {
       "count": {
         "content": "$1"
@@ -3594,6 +3528,44 @@
     "message": "Replace the note on \"$CONTEXT$\".",
     "placeholders": {
       "context": {
+        "content": "$1"
+      }
+    }
+  },
+  "sidebarMovedTabs_one": {
+    "message": "Moved $COUNT$ tab to “$NAME$”.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "name": {
+        "content": "$2"
+      }
+    }
+  },
+  "sidebarMovedTabs_other": {
+    "message": "Moved $COUNT$ tabs to “$NAME$”.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "name": {
+        "content": "$2"
+      }
+    }
+  },
+  "sidebarMovedTabsUnnamed_one": {
+    "message": "Moved $COUNT$ tab to the context.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "sidebarMovedTabsUnnamed_other": {
+    "message": "Moved $COUNT$ tabs to the context.",
+    "placeholders": {
+      "count": {
         "content": "$1"
       }
     }

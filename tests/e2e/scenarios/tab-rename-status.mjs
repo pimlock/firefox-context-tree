@@ -189,41 +189,6 @@ export default async function tabRenameStatus(ctx) {
   assert.equal(await ctx.text(palette, "#status"), "", "no message in the palette");
   await palette.close();
 
-  // Move to… a context with an 80-character name: the message quotes it on one line.
-  const imported = await ctx.call(narrow, "context.import", {
-    name: LONG_CONTEXT_NAME,
-    tabs: [
-      {
-        id: "1",
-        parentId: null,
-        title: "Kept",
-        url: ctx.pageUrl("Kept"),
-        active: true,
-        pinned: false,
-        folded: false,
-        containerId: null,
-      },
-    ],
-  });
-  await narrow.click(`${row(opened.Charlie)} > .row .tab-title`);
-  await ctx.refocus(narrow);
-  await chooseFromMenu(opened.Charlie, await label("menuMoveTab"));
-  await narrow.waitForFunction(() => document.querySelector("#move-dialog").open);
-  await narrow.keyboard.type("quarterly planning");
-  await ctx.settle(100);
-  await narrow.keyboard.press("Enter");
-  await until("moved", async () => (await footer()).text.length > 0);
-  const moved = await footer();
-  log("moved", moved);
-  assert.equal(moved.text, await narrow.evaluate(`tp("sidebarMovedTabs", 1, ${JSON.stringify(LONG_CONTEXT_NAME)})`));
-  assert.ok(moved.status < moved.fontSize * 1.6, `one line: ${moved.status}px`);
-  assert.equal(moved.widerThanSidebar, false, "nothing scrolls sideways");
-  assert.equal(moved.endVisible, true);
-  const target = (await ctx.call(narrow, "context.list")).find(context => context.id === imported.id);
-  assert.equal(target.tabs, 2, "the tab moved");
-  await ctx.refocus(narrow);
-  await ctx.shot(narrow, "moved-status");
-
   // Naming the window with an 80-character name: "Saved “…”." on one line.
   await narrow.click("#rename");
   await narrow.waitForSelector("#name:not([hidden])");
@@ -239,7 +204,7 @@ export default async function tabRenameStatus(ctx) {
   assert.equal(saved.endVisible, true);
   await ctx.shot(narrow, "saved-status");
 
-  // 200 px, Firefox's narrowest sidebar: rename and Move to… still show part of the name, its quotes and the full stop.
+  // 200 px, Firefox's narrowest sidebar: rename still shows part of the name, its quotes and the full stop.
   const tiny = await ctx.openExtensionPage("sidebar.html", {width: 200, height: 420});
   await tiny.waitForSelector(row(opened.Bravo));
   await ctx.refocus(tiny);
@@ -291,15 +256,6 @@ export default async function tabRenameStatus(ctx) {
   await until("renamed at 200 px", async () => (await rowTitle(tiny, opened.Bravo)) === LONG_TAB_NAME);
   await checkTiny("rename", await label("sidebarTabNamed", LONG_TAB_NAME));
   await ctx.shot(tiny, "rename-200px");
-  await chooseTiny(await label("menuMoveTab"));
-  await tiny.waitForFunction(() => document.querySelector("#move-dialog").open);
-  await tiny.keyboard.type("quarterly planning");
-  await ctx.settle(100);
-  await tiny.keyboard.press("Enter");
-  await until("moved at 200 px", async () => /\S/.test(await tiny.$eval("#status", status => status.textContent)));
-  await checkTiny("move", await tiny.evaluate(`tp("sidebarMovedTabs", 1, ${JSON.stringify(LONG_CONTEXT_NAME)})`));
-  await ctx.refocus(tiny);
-  await ctx.shot(tiny, "moved-200px");
 
   assert.deepEqual(ctx.consoleErrors, []);
 }

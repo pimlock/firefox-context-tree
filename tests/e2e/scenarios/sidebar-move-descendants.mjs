@@ -1,12 +1,15 @@
-// Sidebar → tab menu → Move tab to…: holding Alt+D ticks Include descendants once (#46).
+// Direct Move palette (#move?tab=...): holding Alt+D ticks Include descendants once and moves the branch (#46).
 export default async function sidebarMoveDescendants(ctx) {
   const {assert} = ctx;
   const sidebar = await ctx.openExtensionPage("sidebar.html", {width: 360, height: 700});
   const windowId = await sidebar.evaluate(async () => (await browser.windows.getCurrent()).id);
-  let parentId;
-  for (const part of ["Branch root", "Branch child"]) {
-    ({id: parentId} = await ctx.call(sidebar, "tab.open", {windowId, parentId, url: ctx.pageUrl(part), active: false}));
-  }
+  const root = await ctx.call(sidebar, "tab.open", {windowId, url: ctx.pageUrl("Branch root"), active: false});
+  await ctx.call(sidebar, "tab.open", {
+    windowId,
+    parentId: root.id,
+    url: ctx.pageUrl("Branch child"),
+    active: false,
+  });
   await ctx.call(sidebar, "context.import", {
     name: "Reading",
     tabs: [
@@ -22,19 +25,16 @@ export default async function sidebarMoveDescendants(ctx) {
       },
     ],
   });
-  const row = '#tree [role=treeitem][aria-label="Branch root"] .row';
-  await sidebar.waitForSelector(row);
   await ctx.settle(500);
 
-  await ctx.contextMenu(sidebar, row);
-  await sidebar.waitForSelector("#tab-menu:not([hidden])");
-  for (let i = 0; i < 15 && !/Move tab to/.test(await ctx.focused(sidebar)); i++)
-    await sidebar.keyboard.press("ArrowDown");
-  await sidebar.keyboard.press("Enter");
-  await sidebar.waitForFunction(() => document.querySelector("#move-dialog").open);
-  await sidebar.keyboard.type("Reading");
+  const palette = await ctx.openExtensionPage(`contexts.html#move?tab=${encodeURIComponent(root.id)}`, {
+    width: 780,
+    height: 580,
+  });
+  await palette.waitForFunction(() => document.body.dataset.step === "move");
+  await palette.keyboard.type("Reading");
 
-  await sidebar.evaluate(() => {
+  await palette.evaluate(() => {
     window.repeatFlags = [];
     window.addEventListener(
       "keydown",
@@ -44,18 +44,18 @@ export default async function sidebarMoveDescendants(ctx) {
       true,
     );
   });
-  await sidebar.keyboard.down("Alt");
-  await sidebar.keyboard.down("KeyD");
-  await sidebar.keyboard.down("KeyD");
-  await sidebar.keyboard.up("KeyD");
-  await sidebar.keyboard.up("Alt");
-  assert.deepEqual(await sidebar.evaluate(() => window.repeatFlags), [false, true]);
-  const checked = await sidebar.$eval("#move-children", box => box.checked);
-  const query = await sidebar.$eval("#move-search", input => input.value);
-  await ctx.shot(sidebar, "held-alt-d");
-  assert.match(await ctx.focused(sidebar), /^input#move-search/);
-  await sidebar.keyboard.press("Enter");
-  await sidebar.waitForFunction(() => /Moved/.test(document.querySelector("#status").textContent));
+  await palette.keyboard.down("Alt");
+  await palette.keyboard.down("KeyD");
+  await palette.keyboard.down("KeyD");
+  await palette.keyboard.up("KeyD");
+  await palette.keyboard.up("Alt");
+  assert.deepEqual(await palette.evaluate(() => window.repeatFlags), [false, true]);
+  const checked = await palette.$eval('#preview input[type="checkbox"]', box => box.checked);
+  const query = await palette.$eval("#search", input => input.value);
+  await ctx.shot(palette, "held-alt-d");
+  assert.match(await ctx.focused(palette), /^input#search/);
+  await palette.keyboard.press("Enter").catch(() => {});
+  await ctx.settle(1000);
 
   const target = (await ctx.call(sidebar, "context.list")).find(context => context.name === "Reading");
   const tree = await ctx.call(sidebar, "tree.get", {windowId: target.windowId});

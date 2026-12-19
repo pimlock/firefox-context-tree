@@ -1,6 +1,6 @@
 "use strict";
 
-// The sidebar's Move to… dialog: a filter field over the destination contexts.
+// The sidebar's Move to… routing to the command palette, and the tab note dialog.
 const assert = require("node:assert/strict");
 const {readFileSync} = require("node:fs");
 const {join} = require("node:path");
@@ -93,19 +93,29 @@ function fakeDocument() {
   return document;
 }
 
-const contexts = [
-  {id: "alpha", name: "Project Alpha", windowId: 7, tabs: 3},
-  {id: "trip", name: "Trip planning", windowId: null, tabs: 1},
-  {id: "research", name: "Alpha research", windowId: null, tabs: 2},
-];
-
-function sidebar({platform = "Linux"} = {}) {
+function sidebar({platform = "Linux", openPopupError = null} = {}) {
   const document = fakeDocument();
   const events = new Proxy({}, {get: () => ({addListener() {}})});
+  const popups = new Map();
+  const opened = [];
+  let openedSync = false;
   const browser = {
     tabs: events,
     storage: events,
     runtime: events,
+    browserAction: {
+      setPopup: async ({windowId, popup}) => {
+        if (popup === null) popups.delete(windowId);
+        else popups.set(windowId, popup);
+      },
+      openPopup: ({windowId}) => {
+        openedSync = true;
+        const popup = popups.get(windowId) ?? "contexts.html";
+        if (openPopupError) return Promise.reject(new Error(openPopupError));
+        opened.push({windowId, popup});
+        return Promise.resolve();
+      },
+    },
     windows: {
       onRemoved: events.onRemoved,
       getCurrent: () => new Promise(() => {}),
@@ -114,6 +124,7 @@ function sidebar({platform = "Linux"} = {}) {
   const context = pageContext({
     document,
     browser,
+    URLSearchParams,
     window: {addEventListener() {}},
     setInterval() {},
     getComputedStyle: () => ({}),
@@ -122,7 +133,7 @@ function sidebar({platform = "Linux"} = {}) {
     clearTimeout() {},
   });
   const run = code => vm.runInContext(code, context);
-  run(readFileSync(join(__dirname, "../extension/search-match.js"), "utf8"));
+  run(readFileSync(join(__dirname, "../extension/shortcuts.js"), "utf8"));
   run(readFileSync(join(__dirname, "../extension/status-line.js"), "utf8"));
   run(readFileSync(join(__dirname, "../extension/sidebar.js"), "utf8"));
   const calls = [];
@@ -130,218 +141,50 @@ function sidebar({platform = "Linux"} = {}) {
     calls.push(structuredClone({method, params}));
     return {moved: params.tabIds?.length};
   };
-  run("call = async (method, params) => recordCall(method, params); render = async () => {};");
-  context.targets = contexts;
-  run("moveTargets = targets");
+  run("windowId = 7; call = async (method, params) => recordCall(method, params); render = async () => {};");
   const get = id => document.getElementById(id);
-  const search = get("move-search");
-  const key = (name, extra = {}) => {
-    const event = {
-      key: name,
-      code: extra.code ?? "",
-      altKey: false,
-      ctrlKey: false,
-      metaKey: false,
-      shiftKey: false,
-      defaultPrevented: false,
-      preventDefault() {
-        this.defaultPrevented = true;
-      },
-      stopPropagation() {},
-      ...extra,
-    };
-    search.onkeydown(event);
-    if (!event.defaultPrevented) get("move-dialog").onkeydown?.(event);
-    return event;
+  return {
+    run,
+    get,
+    calls,
+    opened,
+    popups,
+    wasOpenedSync: () => openedSync,
+    document,
   };
-  const type = text => {
-    search.value = text;
-    search.oninput();
-  };
-  const options = () => get("move-context").children.map(option => option.children[0].textContent);
-  const highlighted = () => {
-    const index = get("move-context").children.findIndex(option => option.getAttribute("aria-selected") === "true");
-    return index < 0 ? null : options()[index];
-  };
-  return {run, get, search, key, type, options, highlighted, calls, document};
 }
 
-test("opening Move to… focuses an empty filter listing every destination with the first highlighted", () => {
-  const {run, get, search, options, highlighted, document} = sidebar();
-  run('showMoveDialog([{id: "t1"}])');
-  assert.equal(get("move-dialog").open, true);
-  assert.equal(document.activeElement, search);
-  assert.equal(search.value, "");
-  assert.deepEqual(options(), ["Project Alpha", "Trip planning", "Alpha research"]);
-  assert.equal(highlighted(), "Project Alpha");
-  assert.equal(search.getAttribute("aria-activedescendant"), get("move-context").children[0].id);
-  assert.equal(get("move-children").checked, false);
-});
-
-test("typing filters with the palette's rules, arrows move the highlight, and Enter moves there", async () => {
-  const {run, get, key, type, options, highlighted, calls} = sidebar();
-  run('showMoveDialog([{id: "t1"}, {id: "t2"}])');
-  type("alpha");
-  assert.deepEqual(options(), ["Alpha research", "Project Alpha", "New context “alpha”"]);
-  assert.equal(highlighted(), "Alpha research");
-  assert.equal(key("ArrowDown").defaultPrevented, true);
-  assert.equal(highlighted(), "Project Alpha");
-  key("ArrowDown");
-  key("ArrowDown");
-  assert.equal(highlighted(), "New context “alpha”");
-  key("ArrowUp");
-  key("ArrowUp");
-  key("ArrowUp");
-  assert.equal(highlighted(), "Alpha research");
-  key("ArrowDown");
-  assert.equal(key("Enter").defaultPrevented, true);
+test("openMovePalette opens the command palette directly in Move mode synchronously", async () => {
+  const {run, opened, popups, wasOpenedSync} = sidebar();
+  run('openMovePalette([{id: "t1"}])');
+  assert.equal(wasOpenedSync(), true);
   await settle();
-  assert.equal(get("move-dialog").open, false);
-  assert.deepEqual(calls, [
-    {method: "tab.move", params: {contextId: "alpha", tabIds: ["t1", "t2"], includeDescendants: false}},
-  ]);
-  assert.equal(get("status").textContent, "Moved 2 tabs to “Project Alpha”.");
-});
+  assert.deepEqual(opened, [{windowId: 7, popup: "contexts.html#move?tab=t1"}]);
+  assert.equal(popups.has(7), false);
 
-test("typed text that names no context is offered as a new context and moves the tabs there", async () => {
-  const {run, get, key, type, options, highlighted, calls} = sidebar();
-  run('savedContextName = "Current"');
-  run('showMoveDialog([{id: "t1"}, {id: "t2"}], true)');
-  assert.deepEqual(
-    options(),
-    ["Project Alpha", "Trip planning", "Alpha research"],
-    "no new-context row until a name is typed",
-  );
-  type("alpha");
-  assert.deepEqual(options(), ["Alpha research", "Project Alpha", "New context “alpha”"]);
-  type("trip planning");
-  assert.deepEqual(options(), ["Trip planning"], "an existing name is not offered as a new context");
-  type("current");
-  assert.deepEqual(options(), [], "nor is the current context's name");
-  type("  Reading list ");
-  assert.deepEqual(options(), ["New context “Reading list”"]);
-  assert.equal(highlighted(), "New context “Reading list”");
-  assert.equal(get("move-submit").disabled, false);
-  key("Enter");
+  run('openMovePalette([{id: "t1"}, {id: "t2"}], true)');
   await settle();
-  assert.equal(get("move-dialog").open, false);
-  assert.deepEqual(calls, [
-    {method: "tab.move", params: {newContextName: "Reading list", tabIds: ["t1", "t2"], includeDescendants: true}},
-  ]);
-  assert.equal(get("status").textContent, "Moved 2 tabs to “Reading list”.");
+  assert.deepEqual(opened[1], {windowId: 7, popup: "contexts.html#move?tab=t1&tab=t2&descendants=1"});
 });
 
-test("Move to… opens even when no other context exists, so a new one can be created", () => {
-  const {run, get, type, options} = sidebar();
-  run("moveTargets = []");
-  run('showMoveDialog([{id: "t1"}])');
-  assert.equal(get("move-dialog").open, true);
-  type("Fresh");
-  assert.deepEqual(options(), ["New context “Fresh”"]);
-});
-
-test("no match shows the empty state, disables Move, and Enter does nothing", async () => {
-  const {run, get, key, type, options, highlighted, calls} = sidebar();
-  run('showMoveDialog([{id: "t1"}])');
-  assert.equal(get("move-empty").hidden, true);
-  type("n".repeat(81));
-  assert.deepEqual(options(), []);
-  assert.equal(highlighted(), null);
-  assert.equal(get("move-empty").hidden, false);
-  assert.equal(get("move-submit").disabled, true);
-  key("Enter");
+test("openMovePalette ignores an empty tab list and #move-selected opens Move for selected tabs", async () => {
+  const {run, get, opened} = sidebar();
+  run("openMovePalette([])");
   await settle();
-  assert.equal(get("move-dialog").open, true);
-  assert.deepEqual(calls, []);
-  type("trip");
-  assert.equal(get("move-empty").hidden, true);
-  assert.equal(get("move-submit").disabled, false);
-});
+  assert.deepEqual(opened, []);
 
-test("Alt+D toggles Include descendants, Move branch pre-checks it, and Esc closes without moving", async () => {
-  const {run, get, key, calls} = sidebar();
-  run('showMoveDialog([{id: "t1"}], true)');
-  assert.equal(get("move-children").checked, true);
-  assert.equal(key("∂", {code: "KeyD", altKey: true}).defaultPrevented, true);
-  assert.equal(get("move-children").checked, false);
-  key("∂", {code: "KeyD", altKey: true});
-  assert.equal(get("move-children").checked, true);
-  key("d", {code: "KeyD"});
-  assert.equal(get("move-children").checked, true);
-  key("Escape");
+  run('orderedTabs = [{id: "t1"}, {id: "t2"}, {id: "t3"}]; selection.add("t1"); selection.add("t3");');
+  get("move-selected").onclick();
   await settle();
-  assert.equal(get("move-dialog").open, false);
-  assert.deepEqual(calls, []);
+  assert.deepEqual(opened, [{windowId: 7, popup: "contexts.html#move?tab=t1&tab=t3"}]);
 });
 
-test("the title says branch while Include descendants is checked (#113)", () => {
-  const {run, get, key} = sidebar();
-  run('showMoveDialog([{id: "t1"}], true)');
-  assert.equal(get("move-title").textContent, "Move branch");
-  key("∂", {code: "KeyD", altKey: true});
-  assert.equal(get("move-title").textContent, "Move tab");
-  get("move-children").checked = true;
-  get("move-children").onchange();
-  assert.equal(get("move-title").textContent, "Move branch");
-  run('showMoveDialog([{id: "t1"}, {id: "t2"}])');
-  assert.equal(get("move-title").textContent, "Move 2 tabs");
-  key("∂", {code: "KeyD", altKey: true});
-  assert.equal(get("move-title").textContent, "Move 2 branches");
-});
-
-test("the Include descendants key is written the platform's way (#113)", () => {
-  assert.equal(sidebar().get("move-children-key").textContent, "Alt+D");
-  assert.equal(sidebar({platform: "MacIntel"}).get("move-children-key").textContent, "⌥D");
-});
-
-test("holding Alt+D toggles Include descendants once and types nothing", () => {
-  const {run, get, key} = sidebar();
-  run('showMoveDialog([{id: "t1"}])');
-  key("∂", {code: "KeyD", altKey: true});
-  assert.equal(key("∂", {code: "KeyD", altKey: true, repeat: true}).defaultPrevented, true);
-  assert.equal(get("move-children").checked, true);
-});
-
-test("reopening resets the filter, and clicking a destination highlights it for the Move button", async () => {
-  const {run, get, search, type, options, highlighted, calls} = sidebar();
-  run('showMoveDialog([{id: "t1"}])');
-  type("trip");
-  get("move-dialog").close();
-  run('showMoveDialog([{id: "t1"}])');
-  assert.equal(search.value, "");
-  assert.equal(options().length, 3);
-  get("move-context").children[2].onclick();
-  assert.equal(highlighted(), "Alpha research");
-  get("move-form").onsubmit({preventDefault() {}});
+test("errors opening the move palette are shown in the sidebar status line", async () => {
+  const {run, get} = sidebar({openPopupError: "Popup blocked"});
+  run('orderedTabs = [{id: "t1"}]; selection.add("t1");');
+  get("move-selected").onclick();
   await settle();
-  assert.deepEqual(
-    calls.map(entry => entry.params.contextId),
-    ["research"],
-  );
-});
-
-test("destinations show whether they are open or saved, with full names available on hover", () => {
-  const {run, get} = sidebar();
-  run('showMoveDialog([{id: "t1"}])');
-  const [open, saved] = get("move-context").children;
-  assert.equal(open.children[1].textContent, "3 tabs");
-  assert.equal(saved.children[1].textContent, "Saved · 1 tab");
-  assert.equal(open.getAttribute("title"), "Project Alpha");
-  assert.equal(open.getAttribute("role"), "option");
-});
-
-test("keys that confirm an IME composition neither move the highlight nor commit the move", async () => {
-  const {run, get, key, type, highlighted, calls} = sidebar();
-  run('showMoveDialog([{id: "t1"}])');
-  type("とうきょう");
-  type("");
-  key("ArrowDown", {isComposing: true});
-  assert.equal(highlighted(), "Project Alpha");
-  assert.equal(key("Enter", {isComposing: true}).defaultPrevented, false);
-  key("Escape", {isComposing: true});
-  await settle();
-  assert.equal(get("move-dialog").open, true);
-  assert.deepEqual(calls, []);
+  assert.equal(get("status").textContent, "Popup blocked");
 });
 
 const noteKey = (get, extra) => {

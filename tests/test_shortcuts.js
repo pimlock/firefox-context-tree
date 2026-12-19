@@ -178,3 +178,33 @@ test("key labels use the platform's modifier names and the typed punctuation", (
   assert.equal(run('commandKeyLabel("MacCtrl+Alt+Comma", true)'), "Control+Alt+,");
   assert.equal(run('commandKeyLabel("Ctrl+Shift+F", false)'), "Ctrl+Shift+F");
 });
+
+test("openPaletteMove encodes tab IDs and descendants into the popup hash and opens synchronously", async () => {
+  const popups = new Map();
+  const opened = [];
+  let requestedSync = false;
+  const browser = {
+    browserAction: {
+      setPopup: async ({windowId, popup}) => {
+        if (popup === null) popups.delete(windowId);
+        else popups.set(windowId, popup);
+      },
+      openPopup: ({windowId}) => {
+        requestedSync = true;
+        opened.push({windowId, popup: popups.get(windowId)});
+        return Promise.resolve();
+      },
+    },
+  };
+  const {run} = loadScript("shortcuts.js", {browser, URLSearchParams});
+  run('openPaletteMove(7, ["t1"])');
+  assert.equal(requestedSync, true);
+  await settle();
+  assert.deepEqual(opened, [{windowId: 7, popup: "contexts.html#move?tab=t1"}]);
+  assert.equal(popups.has(7), false);
+
+  run('openPaletteMove(7, ["t1", "t2"], true)');
+  await settle();
+  assert.deepEqual(opened[1], {windowId: 7, popup: "contexts.html#move?tab=t1&tab=t2&descendants=1"});
+  assert.equal(popups.has(7), false);
+});

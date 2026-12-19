@@ -111,6 +111,14 @@
       <section id="tabs" class="pane" aria-labelledby="tabs-title" hidden>
         <h1 id="tabs-title" tabindex="-1" data-i18n="optionsTabsAndContexts"></h1>
         <div class="card">
+          <label id="new-tab-position-row" class="row" data-search>
+            <span class="row-text"><strong data-i18n="optionsNewTabPosition"></strong><span id="new-tab-position-description" class="description" data-i18n="optionsNewTabPositionDescription"></span></span>
+            <select id="new-tab-position" aria-describedby="new-tab-position-description" disabled>
+              <option value="root" data-i18n="optionsNewTabPositionRoot"></option>
+              <option value="child" data-i18n="optionsNewTabPositionChild"></option>
+              <option value="below" data-i18n="optionsNewTabPositionBelow"></option>
+            </select>
+          </label>
           <label id="ask-before-parking-row" class="row" data-search>
             <span class="row-text"><strong data-i18n="optionsAskBeforeParking"></strong><span id="ask-before-parking-description" class="description" data-i18n="optionsAskBeforeParkingDescription"></span></span>
             <input id="ask-before-parking" type="checkbox" role="switch" aria-describedby="ask-before-parking-description" disabled>
@@ -290,6 +298,7 @@
         <p id="sidebar-settings-status" role="status"></p>
         <p id="park-settings-status" role="status"></p>
         <p id="move-settings-status" role="status"></p>
+        <p id="new-tab-settings-status" role="status"></p>
         <p id="search-status" role="status"></p>
         <p id="search-shortcuts-status" role="status"></p>
         <p id="status" role="status"></p>

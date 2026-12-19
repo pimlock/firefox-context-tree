@@ -413,6 +413,9 @@
   "menuNewTabBelow": {
     "message": "New tab below"
   },
+  "menuNewChildTab": {
+    "message": "New child tab"
+  },
   "menuReloadTab": {
     "message": "Reload tab"
   },
@@ -666,6 +669,15 @@
   },
   "commandNewTabBelowSelectedDetail": {
     "message": "Open a new tab after the last selected tab, at the same level."
+  },
+  "commandNewChildTabCurrentDetail": {
+    "message": "Open a new tab inside the active tab."
+  },
+  "commandNewChildTabSelectedOneDetail": {
+    "message": "Open a new tab inside the selected tab."
+  },
+  "commandNewChildTabSelectedDetail": {
+    "message": "Open a new tab inside the last selected tab."
   },
   "commandReloadDetail": {
     "message": "Load again. Unloaded tabs load too."
@@ -1212,6 +1224,21 @@
   },
   "optionsTabsAndContexts": {
     "message": "Tabs and contexts"
+  },
+  "optionsNewTabPosition": {
+    "message": "Open new tabs"
+  },
+  "optionsNewTabPositionDescription": {
+    "message": "Where Firefox's new tab button and shortcut place a new tab."
+  },
+  "optionsNewTabPositionRoot": {
+    "message": "At the end of the window"
+  },
+  "optionsNewTabPositionChild": {
+    "message": "As a child of the current tab"
+  },
+  "optionsNewTabPositionBelow": {
+    "message": "Below the current tab"
   },
   "optionsAskBeforeParking": {
     "message": "Ask before parking a context"
@@ -2189,6 +2216,9 @@
   },
   "paletteNewTabBelowDetail": {
     "message": "Open a new tab after this one, at the same level."
+  },
+  "paletteNewChildTabDetail": {
+    "message": "Open a new tab inside this one."
   },
   "paletteDuplicateDetail": {
     "message": "Keep its history, name, and note."

@@ -611,6 +611,7 @@ test("the tab menu follows Firefox's order in sections", () => {
   page.run(`renderTree(${JSON.stringify(tabs)})`);
   assert.deepEqual(openMenu(page, "t0").labels, [
     "New tab below",
+    "New child tab",
     SEPARATOR,
     "Reload tab",
     "Mute tab",
@@ -635,6 +636,7 @@ test("the tab menu follows Firefox's order in sections", () => {
   page.run('selection.add("t1"); selection.add("t2"); renderTree(lastTree)');
   assert.deepEqual(openMenu(page, "t1").labels, [
     "New tab below",
+    "New child tab",
     SEPARATOR,
     "Reload selected tabs",
     "Mute selected tabs",
@@ -708,6 +710,7 @@ test("New tab below, Reload, Mute, and Reopen closed tab act on the clicked tab 
     return [method, params];
   };
   assert.deepEqual(await sent("t1", "New tab below"), ["tab.open", {windowId, url: "about:newtab", afterId: "t1"}]);
+  assert.deepEqual(await sent("t1", "New child tab"), ["tab.open", {windowId, url: "about:newtab", parentId: "t1"}]);
   assert.deepEqual(await sent("t0", "Reload tab"), ["tab.reload", {windowId, tabIds: ["t0"]}]);
   assert.deepEqual(await sent("t1", "Mute tab"), ["tab.mute", {windowId, tabIds: ["t1"], muted: true}]);
   assert.deepEqual(await sent("t2", "Unmute tab"), ["tab.mute", {windowId, tabIds: ["t2"], muted: false}]);
@@ -728,6 +731,8 @@ test("New tab below, Reload, Mute, and Reopen closed tab act on the clicked tab 
   );
   const below = await selected("t2", "New tab below");
   assert.deepEqual(below, ["tab.open", {windowId, url: "about:newtab", afterId: "t2"}]);
+  const child = await selected("t2", "New child tab");
+  assert.deepEqual(child, ["tab.open", {windowId, url: "about:newtab", parentId: "t2"}]);
 });
 
 test("a sidebar message clears when the tab it describes changes elsewhere, and a notice stays", async () => {

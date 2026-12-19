@@ -458,6 +458,7 @@ function openTabMenu(event, tab, anchor, restoreFocus = () => focusRow(tab.id)) 
     },
     {
       newTabBelow: target => call("tab.open", {url: "about:newtab", afterId: target.id}),
+      newChildTab: target => call("tab.open", {url: "about:newtab", parentId: target.id}),
       reload: target => reloadTabs(target),
       mute: (target, muted) => muteTabs(target, muted),
       pin: (target, pinned) => call("tab.pin", {tabId: target.id, pinned}),

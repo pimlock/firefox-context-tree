@@ -620,6 +620,9 @@
   "menuNewTabBelow": {
     "message": "Nowa karta poniżej"
   },
+  "menuNewChildTab": {
+    "message": "Nowa karta podrzędna"
+  },
   "menuReloadTab": {
     "message": "Odśwież kartę"
   },
@@ -902,6 +905,15 @@
   },
   "commandNewTabBelowSelectedDetail": {
     "message": "Otwórz nową kartę za ostatnią zaznaczoną kartą, na tym samym poziomie."
+  },
+  "commandNewChildTabCurrentDetail": {
+    "message": "Otwórz nową kartę wewnątrz aktywnej karty."
+  },
+  "commandNewChildTabSelectedOneDetail": {
+    "message": "Otwórz nową kartę wewnątrz zaznaczonej karty."
+  },
+  "commandNewChildTabSelectedDetail": {
+    "message": "Otwórz nową kartę wewnątrz ostatniej zaznaczonej karty."
   },
   "commandReloadDetail": {
     "message": "Wczytaj ponownie. Zwolnione karty też się wczytają."
@@ -1590,6 +1602,21 @@
   },
   "optionsTabsAndContexts": {
     "message": "Karty i konteksty"
+  },
+  "optionsNewTabPosition": {
+    "message": "Otwieraj nowe karty"
+  },
+  "optionsNewTabPositionDescription": {
+    "message": "Gdzie przycisk nowej karty i skrót Firefoksa umieszczają nową kartę."
+  },
+  "optionsNewTabPositionRoot": {
+    "message": "Na końcu okna"
+  },
+  "optionsNewTabPositionChild": {
+    "message": "Jako podrzędną bieżącej karty"
+  },
+  "optionsNewTabPositionBelow": {
+    "message": "Poniżej bieżącej karty"
   },
   "optionsAskBeforeParking": {
     "message": "Pytaj przed zaparkowaniem kontekstu"
@@ -2639,6 +2666,9 @@
   },
   "paletteNewTabBelowDetail": {
     "message": "Otwórz nową kartę za tą kartą, na tym samym poziomie."
+  },
+  "paletteNewChildTabDetail": {
+    "message": "Otwórz nową kartę wewnątrz tej karty."
   },
   "paletteDuplicateDetail": {
     "message": "Zachowaj historię, nazwę i notatkę."

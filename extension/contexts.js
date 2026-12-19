@@ -576,6 +576,15 @@ function tabActions(tab) {
             });
             if (tab.windowId !== windowId) await call("tab.reveal", {windowId: tab.windowId, tabId: opened.id});
           }),
+        newChildTab: () =>
+          finish(async () => {
+            const opened = await call("tab.open", {
+              windowId: tab.windowId,
+              url: "about:newtab",
+              parentId: tab.tabId,
+            });
+            if (tab.windowId !== windowId) await call("tab.reveal", {windowId: tab.windowId, tabId: opened.id});
+          }),
         duplicate: () => finish(() => call("tab.duplicate", live)),
         unload: () => finish(() => call("tab.unload", live)),
         closeBranch: target => closeTab(target, {includeDescendants: true}),
@@ -608,6 +617,11 @@ function commandEntries() {
         finish(async () => {
           const targets = await actionTabs();
           await call("tab.open", {url: "about:newtab", afterId: targets.at(-1).id});
+        }),
+      newChildTabSelection: () =>
+        finish(async () => {
+          const targets = await actionTabs();
+          await call("tab.open", {url: "about:newtab", parentId: targets.at(-1).id});
         }),
       reloadSelection: () => finish(() => tabAction("tab.reload")),
       muteSelection: muted => finish(() => tabAction("tab.mute", {muted})),

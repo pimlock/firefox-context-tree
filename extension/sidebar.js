@@ -615,6 +615,27 @@ setInterval(() => {
   for (const badge of $("tree").querySelectorAll(".tab-age")) updateAge(badge, now);
 }, 60000);
 
+const TAB_DRAG_TYPE = "application/x-context-tree-tab";
+const TAB_PINNED_DRAG_TYPE = "application/x-context-tree-pinned";
+
+function hasDragType(dataTransfer, type) {
+  const types = dataTransfer?.types;
+  if (!types) return false;
+  return typeof types.includes === "function" ? types.includes(type) : Array.from(types).includes(type);
+}
+
+function parseDragData(dataTransfer) {
+  const raw = dataTransfer?.getData?.(TAB_DRAG_TYPE);
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed && Number.isInteger(parsed.windowId) && typeof parsed.tabId === "string" && parsed.tabId) {
+      return parsed;
+    }
+  } catch {}
+  return null;
+}
+
 function setDropTarget(row, position) {
   if (dropTargetRow !== row) dropTargetRow?.removeAttribute("data-drop-target");
   dropTargetRow = row;
@@ -628,10 +649,11 @@ function endTabDrag() {
   scheduleRender();
 }
 
-// Returns `position` when the current tree allows placing `sourceId` there, otherwise null.
-function placement(sourceId, target, position) {
+// Returns `position` when the current tree allows placing `source` (tab ID or virtual {id, pinned}) there, otherwise null.
+function placement(source, target, position) {
   if (selectionMode) return null;
-  const allowed = TreeNav.canPlace(tabsById.get(sourceId), target, position, {
+  const node = typeof source === "string" ? tabsById.get(source) : source;
+  const allowed = TreeNav.canPlace(node, target, position, {
     parentOf: id => tabsById.get(id)?.parentId ?? null,
     firstUnpinnedId,
     lastPinnedId,
@@ -644,13 +666,23 @@ function rowEntry(target) {
 }
 
 function dropTarget(event) {
+  if (selectionMode) return {};
+  const crossWindow =
+    draggedTabId === undefined && Number.isInteger(windowId) && hasDragType(event.dataTransfer, TAB_DRAG_TYPE);
+  if (draggedTabId === undefined && !crossWindow) return {};
   const row = event.target?.closest?.("#tree .row");
-  const tab = row && tabsById.get(row.parentElement.dataset.tabId);
-  if (!tab || draggedTabId === undefined) return {};
+  if (!row) {
+    if (!crossWindow) return {};
+    if (hasDragType(event.dataTransfer, TAB_PINNED_DRAG_TYPE) && firstUnpinnedId !== undefined) return {};
+    return {row: treeElement, position: "append"};
+  }
+  const tab = tabsById.get(row.parentElement.dataset.tabId);
+  if (!tab) return {};
   const {top, height} = row.getBoundingClientRect();
   const line = row.querySelector(".tab")?.offsetHeight;
   const zone = TreeNav.dropZone(event.clientY - top, height, line && Math.min(height, line + row.clientTop * 2));
-  return {row, tab, position: placement(draggedTabId, tab, zone)};
+  const source = crossWindow ? {id: null, pinned: hasDragType(event.dataTransfer, TAB_PINNED_DRAG_TYPE)} : draggedTabId;
+  return {row, tab, position: placement(source, tab, zone)};
 }
 
 function setFocusedRow(id) {
@@ -677,11 +709,18 @@ function focusNeighbor(id) {
 }
 
 const treeElement = $("tree");
+const mainElement = treeElement.closest?.("main") ?? treeElement.parentElement;
 // Rows use delegated handlers so cached rows never hold stale tab objects.
 treeElement.ondragstart = event => {
   const entry = rowEntry(event.target);
   if (!entry || selectionMode || !event.target.closest(".tab, .note-preview")) return;
-  event.dataTransfer.setData("application/x-context-tree-tab", entry.dataset.tabId);
+  const tab = tabsById.get(entry.dataset.tabId);
+  if (!tab) return;
+  event.dataTransfer.setData(
+    TAB_DRAG_TYPE,
+    JSON.stringify({windowId, tabId: entry.dataset.tabId, pinned: !!tab.pinned}),
+  );
+  if (tab.pinned) event.dataTransfer.setData(TAB_PINNED_DRAG_TYPE, "1");
   if (event.target.closest(".note-preview")) {
     // Show the title line, not the note text, so a drag looks the same wherever it starts.
     const title = rowCache.get(entry.dataset.tabId).row.querySelector(".tab");
@@ -693,7 +732,7 @@ treeElement.ondragstart = event => {
   closeTabMenu();
 };
 treeElement.ondragend = endTabDrag;
-treeElement.ondragover = event => {
+function onDragOver(event) {
   const {row, position} = dropTarget(event);
   if (!position) {
     setDropTarget();
@@ -702,20 +741,57 @@ treeElement.ondragover = event => {
   event.preventDefault();
   event.dataTransfer.dropEffect = "move";
   setDropTarget(row, position);
-};
-treeElement.ondragleave = event => {
-  if (dropTargetRow && !(event.relatedTarget instanceof Node && dropTargetRow.contains(event.relatedTarget))) {
+}
+function onDragLeave(event) {
+  const scope = dropTargetRow === treeElement ? mainElement : dropTargetRow;
+  if (dropTargetRow && !(event.relatedTarget instanceof Node && scope?.contains(event.relatedTarget))) {
     setDropTarget();
   }
-};
-treeElement.ondrop = event => {
+}
+function onDrop(event) {
   const {tab, position} = dropTarget(event);
   if (!position) return;
   event.preventDefault();
-  const tabId = draggedTabId;
+  const localTabId = draggedTabId;
+  const payload = parseDragData(event.dataTransfer);
   endTabDrag();
+  setDropTarget();
+  if (payload && Number.isInteger(windowId) && payload.windowId !== windowId) {
+    const params = {
+      windowId: payload.windowId,
+      targetWindowId: windowId,
+      tabIds: [payload.tabId],
+      includeDescendants: true,
+      ...(tab && position !== "append" ? {targetId: tab.id, position} : {}),
+    };
+    void action(async () => {
+      const {moved} = await call("tab.move", params);
+      if (savedContextName) showNamedStatus(savedContextName, mark => tp("sidebarMovedTabs", moved, mark));
+      else showStatus(tp("sidebarMovedTabsUnnamed", moved));
+    });
+    return;
+  }
+  const tabId = localTabId ?? payload?.tabId;
+  if (!tabId || !tab || position === "append") return;
   void action(() => call("tab.place", {tabId, targetId: tab.id, position}));
+}
+treeElement.ondragover = event => {
+  event.stopPropagation?.();
+  onDragOver(event);
 };
+treeElement.ondragleave = event => {
+  event.stopPropagation?.();
+  onDragLeave(event);
+};
+treeElement.ondrop = event => {
+  event.stopPropagation?.();
+  onDrop(event);
+};
+if (mainElement && mainElement !== treeElement) {
+  mainElement.ondragover = onDragOver;
+  mainElement.ondragleave = onDragLeave;
+  mainElement.ondrop = onDrop;
+}
 treeElement.onmousedown = event => {
   // Row buttons are pointer shortcuts with keyboard equivalents; keep focus on the tree item.
   if (event.target.closest?.("[data-action]")) event.preventDefault();

@@ -187,12 +187,14 @@ function fakeDocument() {
   }
   document.body = new FakeElement("body");
   document.activeElement = document.body;
+  const main = new FakeElement("main");
+  document.body.append(main);
   const ids = new Map();
   document.getElementById = id => {
     if (!ids.has(id)) {
       const element = new FakeElement(id === "tree" ? "ul" : "div");
       element.id = id;
-      if (id === "tree") document.body.append(element);
+      if (id === "tree") main.append(element);
       ids.set(id, element);
     }
     return ids.get(id);
@@ -291,6 +293,7 @@ function sidebar({currentWindow = null, contexts = [], stored = {}, replies = {}
   }
   const run = code => vm.runInContext(code, context);
   const tree = document.getElementById("tree");
+  const main = tree.parentElement;
   const changeStorage = async changes => {
     for (const [key, {newValue}] of Object.entries(changes)) stored[key] = newValue;
     for (const listener of storageListeners) listener(changes, "local");
@@ -298,7 +301,19 @@ function sidebar({currentWindow = null, contexts = [], stored = {}, replies = {}
   };
   const announce = message =>
     runtimeListeners.map(listener => listener(message, {id: "context-tree@pimlock.github.io"}));
-  return {run, document, stats, messages, tree, listeners, sidebarTitles, windowListeners, changeStorage, announce};
+  return {
+    run,
+    document,
+    stats,
+    messages,
+    tree,
+    main,
+    listeners,
+    sidebarTitles,
+    windowListeners,
+    changeStorage,
+    announce,
+  };
 }
 
 test("the sidebar tree shows the stored density and dividers and follows changes", async () => {
@@ -476,7 +491,11 @@ test("a note looks and drags like the rest of its row: same tooltip, pointer, no
     setDragImage: (element, x, y) => dragImages.push({element, x, y}),
   };
   page.tree.ondragstart({target: noteOf("t5"), clientX: 30, clientY: 40, dataTransfer});
-  assert.equal(data.get("application/x-context-tree-tab"), "t5");
+  assert.deepEqual(JSON.parse(data.get("application/x-context-tree-tab")), {
+    tabId: "t5",
+    pinned: false,
+  });
+  assert.equal(data.has("application/x-context-tree-pinned"), false);
   assert.deepEqual(
     dragImages.map(({element}) => element),
     [titleOf("t5")],
@@ -521,6 +540,240 @@ test("dragging from the title line keeps the browser's own drag image", async ()
   page.tree.ondragstart({target: title, clientX: 0, clientY: 0, dataTransfer});
   assert.equal(page.run("draggedTabId"), "t1");
   assert.deepEqual(dragImages, []);
+});
+
+test("dragging a pinned tab sets both tab and pinned MIME types; cross-window drops move tabs and append in empty space", async () => {
+  const tabs = [
+    {
+      id: "p0",
+      parentId: null,
+      title: "Pinned",
+      url: "https://example.com/p0",
+      active: false,
+      pinned: true,
+      folded: false,
+    },
+    {
+      id: "u0",
+      parentId: null,
+      title: "Unpinned 0",
+      url: "https://example.com/u0",
+      active: true,
+      pinned: false,
+      folded: false,
+    },
+    {
+      id: "u1",
+      parentId: null,
+      title: "Unpinned 1",
+      url: "https://example.com/u1",
+      active: false,
+      pinned: false,
+      folded: false,
+    },
+  ];
+  const page = sidebar({
+    currentWindow: {id: 2, contextId: "work"},
+    contexts: [{id: "work", name: "Work", windowId: 2, tabs: 3}],
+    replies: {
+      "tree.get": () => tabs,
+      "tab.move": () => ({moved: 2, contextId: "work", windowId: 2}),
+    },
+  });
+  await page.run("windowId = 2; render()");
+  const rowOf = id => page.run(`rowCache.get("${id}").row`);
+
+  // ondragstart on a pinned tab writes JSON payload + pinned marker MIME type
+  const startData = new Map();
+  const startDt = {setData: (type, value) => startData.set(type, value)};
+  page.tree.ondragstart({target: rowOf("p0").querySelector(".tab"), clientX: 0, clientY: 0, dataTransfer: startDt});
+  assert.deepEqual(JSON.parse(startData.get("application/x-context-tree-tab")), {
+    windowId: 2,
+    tabId: "p0",
+    pinned: true,
+  });
+  assert.equal(startData.has("application/x-context-tree-pinned"), true);
+  page.tree.ondragend();
+
+  // Cross-window drag of an unpinned tab from window 9 over pinned row p0 (before) is rejected by pinned boundary
+  const makeCrossDt = (payload, pinned = false) => ({
+    types: pinned
+      ? ["application/x-context-tree-tab", "application/x-context-tree-pinned"]
+      : ["application/x-context-tree-tab"],
+    getData: type => (type === "application/x-context-tree-tab" ? JSON.stringify(payload) : ""),
+  });
+  let prevented = false;
+  page.tree.ondragover({
+    target: rowOf("p0").querySelector(".tab"),
+    clientY: 2,
+    dataTransfer: makeCrossDt({windowId: 9, tabId: "src1", pinned: false}),
+    preventDefault() {
+      prevented = true;
+    },
+  });
+  assert.equal(prevented, false);
+  assert.equal(rowOf("p0").hasAttribute("data-drop-target"), false);
+
+  // Cross-window drag of a pinned tab from window 9 over pinned row p0 (before) is accepted
+  const pinnedDt = makeCrossDt({windowId: 9, tabId: "srcP", pinned: true}, true);
+  page.tree.ondragover({
+    target: rowOf("p0").querySelector(".tab"),
+    clientY: 2,
+    dataTransfer: pinnedDt,
+    preventDefault() {
+      prevented = true;
+    },
+  });
+  assert.equal(prevented, true);
+  assert.equal(rowOf("p0").dataset.dropTarget, "before");
+
+  // Dropping sends tab.move with targetWindowId, targetId, position, clears drop target, and shows status
+  page.messages.length = 0;
+  page.tree.ondrop({
+    target: rowOf("p0").querySelector(".tab"),
+    clientY: 2,
+    dataTransfer: pinnedDt,
+    preventDefault() {},
+  });
+  await settle();
+  assert.equal(rowOf("p0").hasAttribute("data-drop-target"), false);
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(page.messages.filter(({method}) => method === "tab.move").map(({params}) => params))),
+    [
+      {
+        windowId: 9,
+        targetWindowId: 2,
+        tabIds: ["srcP"],
+        includeDescendants: true,
+        targetId: "p0",
+        position: "before",
+      },
+    ],
+  );
+  assert.match(page.document.getElementById("status").textContent, /Moved 2 tabs to “Work”/);
+
+  // Empty-space drop in <main> rejects a pinned tab when unpinned tabs exist below the pinned section
+  prevented = false;
+  page.main.ondragover({
+    target: page.main,
+    clientY: 200,
+    dataTransfer: pinnedDt,
+    preventDefault() {
+      prevented = true;
+    },
+  });
+  assert.equal(prevented, false);
+  assert.equal(page.tree.hasAttribute("data-drop-target"), false);
+
+  // Empty-space drop in <main> sets data-drop-target="append" on #tree and moves without targetId/position
+  const appendDt = makeCrossDt({windowId: 9, tabId: "srcU", pinned: false});
+  prevented = false;
+  page.main.ondragover({
+    target: page.main,
+    clientY: 200,
+    dataTransfer: appendDt,
+    preventDefault() {
+      prevented = true;
+    },
+  });
+  assert.equal(prevented, true);
+  assert.equal(page.tree.dataset.dropTarget, "append");
+
+  // Leaving <main> clears the append indicator
+  page.main.ondragleave({relatedTarget: null});
+  assert.equal(page.tree.hasAttribute("data-drop-target"), false);
+
+  // Re-enter <main> and drop
+  page.main.ondragover({
+    target: page.main,
+    clientY: 200,
+    dataTransfer: appendDt,
+    preventDefault() {},
+  });
+  assert.equal(page.tree.dataset.dropTarget, "append");
+
+  page.messages.length = 0;
+  page.main.ondrop({
+    target: page.main,
+    clientY: 200,
+    dataTransfer: appendDt,
+    preventDefault() {},
+  });
+  await settle();
+  assert.equal(page.tree.hasAttribute("data-drop-target"), false);
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(page.messages.filter(({method}) => method === "tab.move").map(({params}) => params))),
+    [
+      {
+        windowId: 9,
+        targetWindowId: 2,
+        tabIds: ["srcU"],
+        includeDescendants: true,
+      },
+    ],
+  );
+
+  // Unrelated drag type is ignored
+  prevented = false;
+  page.main.ondragover({
+    target: page.main,
+    clientY: 200,
+    dataTransfer: {types: ["text/uri-list"], getData: () => "https://example.com"},
+    preventDefault() {
+      prevented = true;
+    },
+  });
+  assert.equal(prevented, false);
+  assert.equal(page.tree.hasAttribute("data-drop-target"), false);
+
+  // Cross-window drop is disabled in selection mode
+  page.run("toggleSelectionMode()");
+  page.main.ondragover({
+    target: page.main,
+    clientY: 200,
+    dataTransfer: appendDt,
+    preventDefault() {
+      prevented = true;
+    },
+  });
+  assert.equal(prevented, false);
+  assert.equal(page.tree.hasAttribute("data-drop-target"), false);
+
+  // Unnamed window shows unnamed status and allows pinned empty-space drop when no unpinned tabs exist
+  const unnamed = sidebar({
+    currentWindow: {id: 3, contextId: null},
+    contexts: [],
+    replies: {
+      "tree.get": () => [tabs[0]],
+      "tab.move": () => ({moved: 1, contextId: null, windowId: 3}),
+    },
+  });
+  await unnamed.run("windowId = 3; render()");
+  prevented = false;
+  unnamed.main.ondragover({
+    target: unnamed.main,
+    clientY: 200,
+    dataTransfer: pinnedDt,
+    preventDefault() {
+      prevented = true;
+    },
+  });
+  assert.equal(prevented, true);
+  assert.equal(unnamed.tree.dataset.dropTarget, "append");
+  unnamed.main.ondrop({
+    target: unnamed.main,
+    clientY: 200,
+    dataTransfer: pinnedDt,
+    preventDefault() {},
+  });
+  await settle();
+  assert.match(unnamed.document.getElementById("status").textContent, /Moved 1 tab to the context\./);
+
+  // CSS styles include #tree[data-drop-target="append"] and forced-colors override
+  const css = readFileSync(join(__dirname, "../extension/sidebar.css"), "utf8");
+  assert.match(css, /#tree\[data-drop-target="append"\]::after/);
+  const forced = css.slice(css.indexOf("@media (forced-colors: active)"));
+  assert.match(forced, /#tree\[data-drop-target="append"\]::after/);
 });
 
 test("Always show notes shows every note under its row without icons or per-tab toggles, and follows changes", async () => {

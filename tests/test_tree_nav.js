@@ -102,6 +102,25 @@ test("placement keeps branches out of themselves and respects the pinned boundar
   assert.equal(TreeNav.canPlace(undefined, tab("a"), "inside", options), false);
 });
 
+test("cross-window virtual sources (id: null) respect the pinned boundary without cycle false positives", () => {
+  const parents = {a: null, b: "a", c: "b", p: null, q: null};
+  const options = {parentOf: id => parents[id], firstUnpinnedId: "a", lastPinnedId: "q"};
+  const tab = (id, pinned = false) => ({id, pinned});
+  const unpinned = {id: null, pinned: false};
+  const pinned = {id: null, pinned: true};
+  assert.equal(TreeNav.canPlace(unpinned, tab("a"), "before", options), true);
+  assert.equal(TreeNav.canPlace(unpinned, tab("c"), "inside", options), true);
+  assert.equal(TreeNav.canPlace(unpinned, tab("q", true), "after", options), true);
+  assert.equal(TreeNav.canPlace(unpinned, tab("p", true), "before", options), false);
+  assert.equal(TreeNav.canPlace(unpinned, tab("p", true), "after", options), false);
+  assert.equal(TreeNav.canPlace(unpinned, tab("p", true), "inside", options), true);
+  assert.equal(TreeNav.canPlace(pinned, tab("p", true), "before", options), true);
+  assert.equal(TreeNav.canPlace(pinned, tab("a"), "before", options), true);
+  assert.equal(TreeNav.canPlace(pinned, tab("b"), "before", options), false);
+  assert.equal(TreeNav.canPlace(pinned, tab("a"), "after", options), false);
+  assert.equal(TreeNav.canPlace(pinned, tab("b"), "inside", options), true);
+});
+
 test("drop zones split a row into quarters", () => {
   assert.equal(TreeNav.dropZone(0, 28), "before");
   assert.equal(TreeNav.dropZone(6.9, 28), "before");

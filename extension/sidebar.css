@@ -514,6 +514,7 @@ ul { margin: 0; padding: 0; list-style: none; }
 #move-dialog, #note-dialog, #tab-name-dialog, #park-dialog {
   position: fixed;
   width: min(270px, calc(100vw - 16px));
+  max-width: calc(100vw - 16px);
   padding: 14px;
   color: var(--fg);
   background:
@@ -596,6 +597,12 @@ ul { margin: 0; padding: 0; list-style: none; }
 }
 #move-context li:hover { background: var(--accent); }
 #move-context li[aria-selected="true"] { background: var(--accent); border-color: var(--accent-line); }
+#move-context li:hover .move-meta,
+#move-context li:hover .move-note,
+#move-context li[aria-selected="true"] .move-meta,
+#move-context li[aria-selected="true"] .move-note {
+  color: color-mix(in srgb, var(--fg) 25%, var(--muted));
+}
 .move-dot {
   grid-column: 1;
   grid-row: 1;
@@ -742,7 +749,13 @@ ul { margin: 0; padding: 0; list-style: none; }
   .note-marker:hover { forced-color-adjust: none; background: Highlight; color: HighlightText; }
   .selection-check { border-color: CanvasText; }
   [aria-selected="true"] > .row .selection-check { forced-color-adjust: none; background: HighlightText; color: Highlight; }
+  #move-submit:enabled,
+  #save-note:enabled,
+  #save-tab-name:enabled,
+  #park-confirm:enabled { border-color: Highlight; }
   #move-context li[aria-selected="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+  #move-context li[aria-selected="true"] .move-meta,
+  #move-context li[aria-selected="true"] .move-note { color: HighlightText; }
   .move-dot.open { forced-color-adjust: none; background: CanvasText; }
   .move-dot.saved { border-color: CanvasText; }
   #move-context li[aria-selected="true"] .move-dot.open { background: HighlightText; }

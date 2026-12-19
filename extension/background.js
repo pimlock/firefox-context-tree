@@ -1027,7 +1027,11 @@ async function dispatch({v, method, params = {}} = {}) {
       return await muteTabs(params);
     case "tab.move": {
       const preferences = await browser.storage.local.get("followMovedTabs.v1");
-      return await moveTabs(params, preferences["followMovedTabs.v1"] === true);
+      const follow =
+        typeof params.follow === "boolean"
+          ? params.follow
+          : params.targetWindowId === undefined && preferences["followMovedTabs.v1"] === true;
+      return await moveTabs(params, follow);
     }
     case "tab.focus": {
       const node = (await windowTree(params.windowId)).find(tab => tab.id === params.tabId);

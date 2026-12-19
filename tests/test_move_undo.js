@@ -614,3 +614,299 @@ test("a failed context.create removes its window and saves nothing", async () =>
   assert.equal(h.firefox.windows.size, 1);
   assert.deepEqual(Object.keys(h.firefox.storage["contexts.v1"]), ["work"]);
 });
+
+test("tab.move with targetWindowId places a branch before, after, and inside targets and updates saved contexts", async () => {
+  const h = setup({
+    contexts: {
+      work: {id: "work", name: "Work", tabs: branchy()},
+      later: {
+        id: "later",
+        name: "Later",
+        tabs: [tab("l1", null, {active: true}), tab("l1a", "l1"), tab("l2", null, {folded: true}), tab("l2a", "l2")],
+      },
+    },
+    live: ["work", "later"],
+  });
+  const source = windowOf(h, "work");
+  const dest = windowOf(h, "later");
+
+  // Drop branch a1+a11 inside folded l2 -> becomes last child of l2 and unfolds l2
+  const inside = await h.request("tab.move", {
+    windowId: source,
+    targetWindowId: dest,
+    tabIds: ["a1"],
+    includeDescendants: true,
+    targetId: "l2",
+    position: "inside",
+  });
+  assert.equal(inside.ok, true, inside.error);
+  assert.deepEqual(inside.result, {moved: 2, contextId: "later", windowId: dest});
+  const destAfterInside = await liveTree(h, dest);
+  assert.deepEqual(links(destAfterInside), [
+    ["l1", null],
+    ["l1a", "l1"],
+    ["l2", null],
+    ["l2a", "l2"],
+    ["a1", "l2"],
+    ["a11", "a1"],
+  ]);
+  assert.equal(destAfterInside.find(t => t.id === "l2").folded, false, "folded target unfolds on inside drop");
+  assert.deepEqual(links(h.firefox.storage["contexts.v1"].later.tabs), links(destAfterInside));
+  assert.deepEqual(links(h.firefox.storage["contexts.v1"].work.tabs), [
+    ["a", null],
+    ["a2", "a"],
+    ["b", null],
+  ]);
+
+  // Drop b before l1a -> becomes sibling under l1 right before l1a
+  const before = await h.request("tab.move", {
+    windowId: source,
+    targetWindowId: dest,
+    tabIds: ["b"],
+    includeDescendants: true,
+    targetId: "l1a",
+    position: "before",
+  });
+  assert.equal(before.ok, true, before.error);
+  assert.deepEqual(links(await liveTree(h, dest)), [
+    ["l1", null],
+    ["b", "l1"],
+    ["l1a", "l1"],
+    ["l2", null],
+    ["l2a", "l2"],
+    ["a1", "l2"],
+    ["a11", "a1"],
+  ]);
+
+  // Drop a+a2 after l1 -> becomes root sibling right after l1's branch (l1, b, l1a)
+  const after = await h.request("tab.move", {
+    windowId: source,
+    targetWindowId: dest,
+    tabIds: ["a"],
+    includeDescendants: true,
+    targetId: "l1",
+    position: "after",
+  });
+  assert.equal(after.ok, true, after.error);
+  assert.deepEqual(links(await liveTree(h, dest)), [
+    ["l1", null],
+    ["b", "l1"],
+    ["l1a", "l1"],
+    ["a", null],
+    ["a2", "a"],
+    ["l2", null],
+    ["l2a", "l2"],
+    ["a1", "l2"],
+    ["a11", "a1"],
+  ]);
+});
+
+test("tab.move with targetWindowId supports unnamed open windows and empty-area append", async () => {
+  const h = setup({
+    contexts: {work: {id: "work", name: "Work", tabs: [tab("w1", null, {active: true}), tab("w2")]}},
+    live: ["work"],
+  });
+  const source = windowOf(h, "work");
+  const unnamed = await h.firefox.browser.windows.create({url: "https://example.com/u1", focused: false});
+  const u1 = (await liveTree(h, unnamed.id))[0].id;
+
+  const reply = await h.request("tab.move", {
+    windowId: source,
+    targetWindowId: unnamed.id,
+    tabIds: ["w2"],
+    includeDescendants: true,
+  });
+  assert.equal(reply.ok, true, reply.error);
+  assert.deepEqual(reply.result, {moved: 1, contextId: null, windowId: unnamed.id});
+  assert.deepEqual(links(await liveTree(h, unnamed.id)), [
+    [u1, null],
+    ["w2", null],
+  ]);
+  assert.deepEqual(links(h.firefox.storage["contexts.v1"].work.tabs), [["w1", null]]);
+
+  // Move from unnamed back to bound context at root append
+  const back = await h.request("tab.move", {
+    windowId: unnamed.id,
+    targetWindowId: source,
+    tabIds: ["w2"],
+    includeDescendants: true,
+  });
+  assert.equal(back.ok, true, back.error);
+  assert.deepEqual(back.result, {moved: 1, contextId: "work", windowId: source});
+  assert.deepEqual(links(h.firefox.storage["contexts.v1"].work.tabs), [
+    ["w1", null],
+    ["w2", null],
+  ]);
+});
+
+test("tab.move with targetWindowId clamps pinned and unpinned tabs to the pinned boundary", async () => {
+  const h = setup({
+    contexts: {
+      work: {
+        id: "work",
+        name: "Work",
+        tabs: [tab("p1", null, {pinned: true}), tab("p1c", "p1"), tab("u1", null, {active: true})],
+      },
+      later: {
+        id: "later",
+        name: "Later",
+        tabs: [tab("dp1", null, {pinned: true}), tab("du1", null, {active: true}), tab("du2")],
+      },
+    },
+    live: ["work", "later"],
+  });
+  const source = windowOf(h, "work");
+  const dest = windowOf(h, "later");
+
+  // Moving pinned p1 with its unpinned child p1c before du1 puts p1 in pinned section and p1c at start of unpinned
+  const reply = await h.request("tab.move", {
+    windowId: source,
+    targetWindowId: dest,
+    tabIds: ["p1"],
+    includeDescendants: true,
+    targetId: "du1",
+    position: "before",
+  });
+  assert.equal(reply.ok, true, reply.error);
+  assert.deepEqual(links(await liveTree(h, dest)), [
+    ["dp1", null],
+    ["p1", null],
+    ["p1c", "p1"],
+    ["du1", null],
+    ["du2", null],
+  ]);
+
+  // Moving unpinned u1 inside pinned dp1 puts u1 at the start of the unpinned section with parent dp1
+  const reply2 = await h.request("tab.move", {
+    windowId: source,
+    targetWindowId: dest,
+    tabIds: ["u1"],
+    includeDescendants: true,
+    targetId: "dp1",
+    position: "inside",
+  });
+  assert.equal(reply2.ok, true, reply2.error);
+  assert.deepEqual(links(await liveTree(h, dest)), [
+    ["dp1", null],
+    ["p1", null],
+    ["u1", "dp1"],
+    ["p1c", "p1"],
+    ["du1", null],
+    ["du2", null],
+  ]);
+});
+
+test("tab.move with targetWindowId does not steal focus by default even when followMovedTabs is enabled", async () => {
+  const h = setup({
+    contexts: {
+      work: {id: "work", name: "Work", tabs: [tab("w1", null, {active: true}), tab("w2")]},
+      later: {id: "later", name: "Later", tabs: [tab("l1", null, {active: true})]},
+    },
+    live: ["work", "later"],
+  });
+  h.firefox.storage["followMovedTabs.v1"] = true;
+  const source = windowOf(h, "work");
+  const dest = windowOf(h, "later");
+  await h.firefox.browser.windows.update(source, {focused: true});
+
+  const reply = await h.request("tab.move", {
+    windowId: source,
+    targetWindowId: dest,
+    tabIds: ["w2"],
+    includeDescendants: true,
+    targetId: "l1",
+    position: "after",
+  });
+  assert.equal(reply.ok, true, reply.error);
+  assert.equal(h.firefox.windows.get(dest).focused, false);
+  assert.equal((await liveTree(h, dest)).find(t => t.active).id, "l1");
+});
+
+test("tab.move rejects invalid targetWindowId and placement parameters before moving anything", async () => {
+  const h = setup({
+    contexts: {
+      work: {id: "work", name: "Work", tabs: [tab("w1", null, {active: true})]},
+      later: {id: "later", name: "Later", tabs: [tab("l1", null, {active: true})]},
+    },
+    live: ["work", "later"],
+  });
+  const source = windowOf(h, "work");
+  const dest = windowOf(h, "later");
+
+  assert.equal(
+    (await h.request("tab.move", {windowId: source, targetWindowId: source, tabIds: ["w1"]})).code,
+    "moveSameContext",
+  );
+  assert.equal(
+    (await h.request("tab.move", {windowId: source, targetWindowId: 9999, tabIds: ["w1"]})).code,
+    "windowNotFound",
+  );
+  assert.equal(
+    (await h.request("tab.move", {windowId: source, contextId: "later", targetWindowId: dest, tabIds: ["w1"]})).code,
+    "moveDestination",
+  );
+  assert.equal(
+    (
+      await h.request("tab.move", {
+        windowId: source,
+        targetWindowId: dest,
+        tabIds: ["w1"],
+        targetId: "l1",
+        position: "diagonal",
+      })
+    ).code,
+    "invalidPlacement",
+  );
+  assert.equal(
+    (
+      await h.request("tab.move", {
+        windowId: source,
+        targetWindowId: dest,
+        tabIds: ["w1"],
+        targetId: "missing",
+        position: "before",
+      })
+    ).code,
+    "placementTabMissing",
+  );
+  assert.deepEqual(links(await liveTree(h, source)), [["w1", null]]);
+  assert.deepEqual(links(await liveTree(h, dest)), [["l1", null]]);
+});
+
+test("a failed placed targetWindowId move rolls back tabs, links, placeholder, and target fold state", async () => {
+  const h = setup({
+    contexts: {
+      work: {id: "work", name: "Work", tabs: [tab("w1", null, {active: true}), tab("w1a", "w1")]},
+      later: {id: "later", name: "Later", tabs: [tab("l1", null, {active: true, folded: true}), tab("l1a", "l1")]},
+    },
+    live: ["work", "later"],
+  });
+  const source = windowOf(h, "work");
+  const dest = windowOf(h, "later");
+  const beforeSource = h.firefox.windowTabs(source).map(t => [t.id, t.index]);
+  h.firefox.fault.storageSet = values => "contexts.v1" in values;
+
+  const reply = await h.request("tab.move", {
+    windowId: source,
+    targetWindowId: dest,
+    tabIds: ["w1"],
+    includeDescendants: true,
+    targetId: "l1",
+    position: "inside",
+  });
+  assert.equal(reply.ok, false);
+  assert.deepEqual(
+    h.firefox.windowTabs(source).map(t => [t.id, t.index]),
+    beforeSource,
+  );
+  assert.deepEqual(links(await liveTree(h, source)), [
+    ["w1", null],
+    ["w1a", "w1"],
+  ]);
+  const destAfter = await liveTree(h, dest);
+  assert.deepEqual(links(destAfter), [
+    ["l1", null],
+    ["l1a", "l1"],
+  ]);
+  assert.equal(destAfter.find(t => t.id === "l1").folded, true, "folded state of target is restored on rollback");
+});

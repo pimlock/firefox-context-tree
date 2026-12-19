@@ -157,6 +157,7 @@
           "validateParent",
           "WINDOW_KEY",
           "windowTree",
+          "withStoredParent",
           "writeTabNode"
         ]
       }

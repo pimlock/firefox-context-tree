@@ -92,12 +92,13 @@ body[data-step="note"] #crumb { padding-bottom: 10px; border-bottom: 1px solid v
 .label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .meta { flex: 0 1 auto; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 11.5px; }
 mark { background: none; color: var(--accent); font-weight: 650; }
-/* The close button overlays the end of the row on hover, so the label and meta never shift. The meta keeps room for it
-   (24px button + 4px inset - 8px row padding) so it never covers the age badge or speaker. */
+/* The row action button overlays the end of the row on hover, so the label and meta never shift. The meta keeps room
+   for it (24px button + 4px inset - 8px row padding) so it never covers the age badge or speaker. */
 .option:has(.close-row) .meta { min-width: 20px; text-align: end; }
-.close-row { position: absolute; inset-inline-end: 4px; top: 50%; transform: translateY(-50%); display: none; place-items: center; width: 24px; height: 24px; padding: 0; border-color: transparent; background: inherit; color: var(--muted); font-size: 16px; line-height: 1; }
-.option:hover .close-row { display: grid; }
-.option:hover:has(.close-row) .meta { visibility: hidden; }
+.close-row { position: absolute; inset-inline-end: 4px; top: 50%; transform: translateY(-50%); display: none; place-items: center; width: 24px; height: 24px; padding: 0; border-color: transparent; background: inherit; color: var(--muted); }
+.close-row svg { width: 14px; height: 14px; }
+.option:hover .close-row, .close-row:focus-visible { display: grid; }
+.option:hover:has(.close-row) .meta, .option:has(.close-row:focus-visible) .meta { visibility: hidden; }
 .close-row:hover:not(:disabled) { color: var(--fg); background: color-mix(in srgb, var(--fg) 12%, var(--bg)); }
 .empty { padding: 24px 12px; color: var(--muted); text-align: center; }
 
@@ -178,5 +179,6 @@ dialog form { display: flex; justify-content: flex-end; gap: 8px; }
   .option[aria-selected="true"] { outline: 2px solid Highlight; outline-offset: -2px; }
   #scopes button[aria-selected="true"], .chip[aria-pressed="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; }
   .dot { forced-color-adjust: none; background: CanvasText; }
+  .close-row:hover:not(:disabled) { border-color: Highlight; }
   .tree-row.current { outline: 2px solid Highlight; outline-offset: -2px; }
 }

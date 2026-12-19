@@ -259,6 +259,7 @@ function contextItem(context) {
     alt: () => openContext(context, true),
     closeLabel: open ? t("parkContext") : t("paletteDeletePermanentlyMenu"),
     closeTitle: open ? t("parkContextTooltip") : "",
+    closeIcon: open ? "park" : "close",
     close: () => confirmContextClose(context),
     actions: () => contextActions(context),
   };
@@ -442,6 +443,7 @@ function tabItem(tab) {
     primaryLabel: saved ? t("paletteReopenContext") : t("paletteGoToTab"),
     run: () => finish(() => call("tab.reveal", {tabId: tab.tabId, contextId: tab.contextId, windowId: tab.windowId})),
     closeLabel: saved ? t("paletteRemoveSavedTab") : t("menuCloseTab"),
+    closeIcon: "close",
     close: () => closeTab(tab),
     actions: () => tabActions(tab),
   };
@@ -1420,12 +1422,13 @@ function resultOption(item, index, now) {
   const meta = element("span", "meta", item.kind === "action" ? item.shortcut : (item.meta ?? ""));
   row.append(meta);
   if (item.close && (item.kind === "tab" || item.context?.windowId !== null)) {
-    const close = element("button", "close-row", "×");
+    const close = element("button", "close-row");
     close.type = "button";
     // Pointer shortcut. Keyboard users press Shift+Delete on the highlighted option.
     close.tabIndex = -1;
     close.title = item.closeTitle || item.closeLabel;
     close.setAttribute("aria-label", t("paletteCloseLabel", [item.closeLabel, item.label]));
+    close.append(icon(item.closeIcon ?? "close"));
     close.onclick = event => {
       event.stopPropagation();
       item.close();

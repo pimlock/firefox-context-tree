@@ -1828,6 +1828,50 @@ test("close buttons keep the query and the popup open, and failed closes keep th
   assert.equal(button().attributes["aria-label"], "Remove from saved context: Saved flight");
 });
 
+test("row quick-action button renders the park icon on open contexts and the close icon on tabs", async () => {
+  const iconPath = row => {
+    const button = row.children.find(node => node.className === "close-row");
+    if (!button) return null;
+    assert.equal(button.children.length, 1);
+    const [svg] = button.children;
+    assert.equal(svg.tagName, "SVG");
+    assert.equal(svg.attributes["aria-hidden"], "true");
+    assert.equal(svg.children.length, 1);
+    assert.equal(svg.children[0].tagName, "PATH");
+    return svg.children[0].attributes.d;
+  };
+
+  for (const scope of ["contexts", "all"]) {
+    const h = await palette({scope, stored: {"searchIncludeSavedContexts.v1": true}});
+    const icons = h.run("ICONS");
+    const rowByLabel = label =>
+      h.rows().find(row => row.children.find(n => n.className === "label").textContent === label);
+
+    const hereRow = rowByLabel("Here");
+    const docsRow = rowByLabel("Docs");
+    assert.equal(iconPath(hereRow), icons.park, `${scope}: current open context uses park icon`);
+    assert.equal(iconPath(docsRow), icons.park, `${scope}: other open context uses park icon`);
+    assert.equal(
+      docsRow.children.find(node => node.className === "close-row").attributes["aria-label"],
+      "Park context: Docs",
+    );
+    assert.equal(iconPath(rowByLabel("Trip")), null, `${scope}: parked context has no hover quick-action button`);
+
+    if (scope === "all") {
+      assert.equal(iconPath(rowByLabel("Home page")), icons.close, "all: live tab uses close icon");
+      h.type("saved flight");
+      assert.equal(iconPath(rowByLabel("Saved flight")), icons.close, "all: saved tab uses close icon");
+    }
+  }
+
+  const tabs = await palette({scope: "tabs", stored: {"searchIncludeSavedContexts.v1": true}});
+  const icons = tabs.run("ICONS");
+  const rowByLabel = label =>
+    tabs.rows().find(row => row.children.find(n => n.className === "label").textContent === label);
+  assert.equal(iconPath(rowByLabel("Home page")), icons.close, "tabs: live tab uses close icon");
+  assert.equal(iconPath(rowByLabel("Saved flight")), icons.close, "tabs: saved tab uses close icon");
+});
+
 test("Shift+Backspace also closes, for Mac keyboards without a Delete key", async () => {
   const h = await palette({scope: "tabs"});
   assert.equal(h.key("Backspace", {shiftKey: true}), true);

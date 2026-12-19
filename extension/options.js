@@ -152,3 +152,40 @@ browser.storage.onChanged.addListener((changes, area) => {
   if (area === "local" && changes[followMovesKey]) followMoves.checked = changes[followMovesKey].newValue === true;
 });
 void loadMovePreference();
+
+const newTabPosition = $("new-tab-position");
+const newTabPositionKey = "newTabPosition.v1";
+const newTabSettingsStatus = $("new-tab-settings-status");
+const NEW_TAB_POSITIONS = new Set(["root", "child", "below"]);
+const normalizeNewTabPosition = value => (NEW_TAB_POSITIONS.has(value) ? value : "root");
+let savedNewTabPosition = "root";
+
+async function loadNewTabPreference() {
+  try {
+    const values = await browser.storage.local.get(newTabPositionKey);
+    savedNewTabPosition = normalizeNewTabPosition(values[newTabPositionKey]);
+    newTabPosition.value = savedNewTabPosition;
+    newTabPosition.disabled = false;
+  } catch (error) {
+    newTabSettingsStatus.textContent = error.message;
+  }
+}
+
+newTabPosition.onchange = async () => {
+  newTabSettingsStatus.textContent = "";
+  const next = normalizeNewTabPosition(newTabPosition.value);
+  try {
+    await browser.storage.local.set({[newTabPositionKey]: next});
+    savedNewTabPosition = next;
+  } catch (error) {
+    newTabPosition.value = savedNewTabPosition;
+    newTabSettingsStatus.textContent = error.message;
+  }
+};
+browser.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && changes[newTabPositionKey]) {
+    savedNewTabPosition = normalizeNewTabPosition(changes[newTabPositionKey].newValue);
+    newTabPosition.value = savedNewTabPosition;
+  }
+});
+void loadNewTabPreference();

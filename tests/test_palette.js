@@ -883,6 +883,7 @@ test("→ opens a tab's actions, Esc returns with the query, and actions target 
     "Reload tab",
     "Duplicate tab",
     "New tab below",
+    "New child tab",
     "Unload tab",
     "Close branch",
     "Close tab",
@@ -1015,7 +1016,7 @@ test("the new tab commands follow the existing ones and use the selection, or th
   const tabs = defaultTabs();
   Object.assign(tabs[0], {pinned: true, muted: true});
   const listed = (await palette({scope: "commands", selection, tabs})).labels();
-  assert.deepEqual(listed.slice(0, 15), [
+  assert.deepEqual(listed.slice(0, 16), [
     "New tab",
     "Duplicate selected tabs",
     "Pin selected tabs",
@@ -1026,6 +1027,7 @@ test("the new tab commands follow the existing ones and use the selection, or th
     "Close selected tabs",
     "Add note…",
     "New tab below",
+    "New child tab",
     "Reload selected tabs",
     "Mute selected tabs",
     "Unmute selected tabs",
@@ -1046,10 +1048,12 @@ test("the new tab commands follow the existing ones and use the selection, or th
   const tabIds = ["h2", "h1"];
   const newTab = {windowId, url: "about:newtab"};
   assert.deepEqual(await sent("New tab below", "tab.open", {selection}), [{...newTab, afterId: "h1"}]);
+  assert.deepEqual(await sent("New child tab", "tab.open", {selection}), [{...newTab, parentId: "h1"}]);
   assert.deepEqual(await sent("Reload selected tabs", "tab.reload", {selection}), [{windowId, tabIds}]);
   assert.deepEqual(await sent("Mute selected tabs", "tab.mute", {selection}), [{windowId, tabIds, muted: true}]);
   assert.deepEqual(await sent("Unmute selected tabs", "tab.mute", {selection}), [{windowId, tabIds, muted: false}]);
   assert.deepEqual(await sent("New tab below", "tab.open"), [{...newTab, afterId: "h1"}]);
+  assert.deepEqual(await sent("New child tab", "tab.open"), [{...newTab, parentId: "h1"}]);
   assert.deepEqual(await sent("Reload tab", "tab.reload"), [{windowId, tabIds: ["h1"]}]);
   assert.deepEqual(await sent("Reopen closed tab", "tab.closed.restore"), [{windowId, latest: true}]);
 
@@ -1084,6 +1088,14 @@ test("a tab's actions reload, mute, and open a new tab in that tab's window", as
   assert.deepEqual(elsewhere.sent("tab.open"), [{windowId: 73, url: "about:newtab", afterId: "d1"}]);
   assert.deepEqual(elsewhere.sent("tab.reveal"), [{windowId: 73, tabId: "new"}], "shows the window with the new tab");
   assert.deepEqual((await run("child page", "New tab below")).sent("tab.reveal"), []);
+  const childElsewhere = await run("docs index", "New child tab");
+  assert.deepEqual(childElsewhere.sent("tab.open"), [{windowId: 73, url: "about:newtab", parentId: "d1"}]);
+  assert.deepEqual(
+    childElsewhere.sent("tab.reveal"),
+    [{windowId: 73, tabId: "new"}],
+    "shows the window with the new child tab",
+  );
+  assert.deepEqual((await run("child page", "New child tab")).sent("tab.reveal"), []);
 });
 
 test("rename checks names, renames any context, and names an unnamed window", async () => {

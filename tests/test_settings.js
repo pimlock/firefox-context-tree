@@ -53,6 +53,8 @@ test("shortcut settings show current bindings and delegate editing to Firefox", 
   const edit = new Element("button");
   const status = new Element("p");
   const follow = new Element("input");
+  const newTabPosition = new Element("select");
+  const newTabStatus = new Element("p");
   const preferences = {};
   let onVisibilityChange;
   let opened = false;
@@ -60,11 +62,17 @@ test("shortcut settings show current bindings and delegate editing to Firefox", 
   let searchTabs = "";
   let toggleSidebar = "";
   const shown = output => output.children.map(child => child.attributes?.["aria-label"] ?? child).join();
+  const byId = {
+    edit,
+    "follow-moved-tabs": follow,
+    "new-tab-position": newTabPosition,
+    "new-tab-settings-status": newTabStatus,
+  };
   const document = {
     hidden: false,
     createElement: tag => new Element(tag),
     querySelectorAll: () => rows,
-    getElementById: id => (id === "edit" ? edit : id === "follow-moved-tabs" ? follow : status),
+    getElementById: id => byId[id] ?? status,
     addEventListener: (event, callback) => {
       if (event === "visibilitychange") onVisibilityChange = callback;
     },
@@ -111,6 +119,72 @@ test("shortcut settings show current bindings and delegate editing to Firefox", 
   assert.equal(shown(outputs[2]), "Control Option K");
   assert.equal(shown(outputs[3]), "Command E");
   assert.equal(status.textContent, "");
+});
+
+test("Settings loads, validates, saves, and syncs the default new-tab position under Tabs and contexts", async () => {
+  const read = file => readFileSync(join(__dirname, "..", "extension", file), "utf8");
+  const html = read("options.html");
+  const tabsPane = html.match(/<section id="tabs"[\s\S]*?<\/section>/)?.[0] ?? "";
+  assert.match(tabsPane, /id="new-tab-position-row" class="row" data-search/);
+  assert.match(tabsPane, /<select id="new-tab-position"[\s\S]*?value="root"[\s\S]*?value="child"[\s\S]*?value="below"/);
+  assert.match(html, /<p id="new-tab-settings-status" role="status"><\/p>/);
+  assert.doesNotMatch(read("settings-pages.js"), /new-tab-position-row/);
+
+  const elements = new Map();
+  const document = {
+    hidden: false,
+    createElement: tag => new Element(tag),
+    querySelectorAll: () => [],
+    getElementById: id => {
+      if (!elements.has(id)) elements.set(id, new Element(id === "new-tab-position" ? "select" : "div"));
+      return elements.get(id);
+    },
+    addEventListener() {},
+  };
+  const preferences = {"newTabPosition.v1": "invalid"};
+  let failSet = false;
+  const listeners = [];
+  const browser = {
+    storage: {
+      local: {
+        get: async () => ({...preferences}),
+        set: async values => {
+          if (failSet) throw new Error("Storage write failed");
+          Object.assign(preferences, values);
+        },
+      },
+      onChanged: {addListener: listener => listeners.push(listener)},
+    },
+    commands: {getAll: async () => []},
+    runtime: {getPlatformInfo: async () => ({os: "mac"}), sendMessage: async () => ({ok: true, connected: false})},
+  };
+  const sandbox = pageContext({document, browser});
+  for (const file of ["shortcuts.js", "key-caps.js", "options.js"]) {
+    vm.runInContext(read(file), sandbox);
+  }
+  await new Promise(resolve => setImmediate(resolve));
+
+  const select = elements.get("new-tab-position");
+  const status = elements.get("new-tab-settings-status");
+  assert.equal(select.value, "root", "invalid stored values fall back to root");
+  assert.equal(select.disabled, false);
+
+  select.value = "child";
+  await select.onchange();
+  assert.equal(preferences["newTabPosition.v1"], "child");
+  assert.equal(status.textContent, "");
+
+  failSet = true;
+  select.value = "below";
+  await select.onchange();
+  assert.equal(select.value, "child", "reverts on storage failure");
+  assert.equal(status.textContent, "Storage write failed");
+
+  failSet = false;
+  for (const listener of listeners) listener({"newTabPosition.v1": {newValue: "below"}}, "local");
+  assert.equal(select.value, "below");
+  for (const listener of listeners) listener({"newTabPosition.v1": {newValue: "bogus"}}, "local");
+  assert.equal(select.value, "root");
 });
 
 test("Settings shows tab ages in the sidebar by default and saves the choice", async () => {

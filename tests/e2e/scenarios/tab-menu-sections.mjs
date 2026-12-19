@@ -90,7 +90,7 @@ export default async function tabMenuSections(ctx) {
   const labels = await openMenu("Branch root");
   ctx.log("menu", labels);
   assert.deepEqual(labels.join("|").split(`|${SEPARATOR}|`), [
-    "New tab below",
+    "New tab below|New child tab",
     "Reload tab|Mute tab|Pin tab|Unload tab|Duplicate tab",
     "Rename tab…|Edit note…|Show note",
     "Move tab to…|Move branch to…|Copy URL|Copy as Markdown|Select tab",
@@ -145,6 +145,14 @@ export default async function tabMenuSections(ctx) {
   await ctx.refocus(sidebar);
   const afterPinned = (await tree())[1];
   assert.deepEqual([known.has(afterPinned.id), afterPinned.pinned, afterPinned.parentId], [false, false, null]);
+
+  // New child tab: a child at the end of the clicked tab's branch.
+  await openMenu("Branch root");
+  await choose("New child tab");
+  await until("new child tab", async () => (await childrenOf("Branch root")).length === 4);
+  await ctx.refocus(sidebar);
+  const branchChildren = await childrenOf("Branch root");
+  assert.deepEqual([branchChildren[0], branchChildren[2]], ["Branch child", "Second child"]);
 
   // Reload: a loaded tab, then an unloaded one, which loads in the background.
   await sidebar.evaluate(() => {

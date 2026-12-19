@@ -352,7 +352,7 @@ ul { margin: 0; padding: 0; list-style: none; }
   position: fixed;
   z-index: 2;
   width: max-content;
-  min-width: 145px;
+  min-width: 190px;
   max-width: calc(100vw - 6px);
   overflow-y: auto;
   padding: 4px;
@@ -364,6 +364,7 @@ ul { margin: 0; padding: 0; list-style: none; }
 #tab-menu:not([hidden]) { display: grid; }
 #tab-menu button {
   border: 0;
+  padding: 5px 10px;
   text-align: start;
 }
 #tab-menu button:focus-visible,
@@ -445,7 +446,7 @@ ul { margin: 0; padding: 0; list-style: none; }
 #status .status-detail { display: block; white-space: normal; }
 #status .status-name { display: inline-block; vertical-align: bottom; overflow: hidden; text-overflow: ellipsis; }
 
-#move-dialog, #note-dialog, #tab-name-dialog, #park-dialog {
+#note-dialog, #tab-name-dialog, #park-dialog {
   width: min(270px, calc(100vw - 16px));
   padding: 12px;
   color: var(--fg);
@@ -453,8 +454,8 @@ ul { margin: 0; padding: 0; list-style: none; }
   border: 1px solid var(--line);
   border-radius: 9px;
 }
-#move-dialog::backdrop, #note-dialog::backdrop, #tab-name-dialog::backdrop, #park-dialog::backdrop { background: color-mix(in srgb, var(--fg) 24%, transparent); }
-#move-title, #note-title, #tab-name-title, #park-title { margin: 0 0 10px; font-size: 15px; }
+#note-dialog::backdrop, #tab-name-dialog::backdrop, #park-dialog::backdrop { background: color-mix(in srgb, var(--fg) 24%, transparent); }
+#note-title, #tab-name-title, #park-title { margin: 0 0 10px; font-size: 15px; }
 #park-title { overflow-wrap: anywhere; }
 .dialog-detail {
   margin: 6px 0 0;
@@ -468,49 +469,14 @@ ul { margin: 0; padding: 0; list-style: none; }
 #clear-tab-name[hidden] { display: none; }
 #tab-name-status { margin: 6px 0 0; }
 #tab-name-status:empty { display: none; }
-/* Anchored near the top so the field stays put while the list shrinks under it. */
-#move-dialog { margin-block-start: 12vh; }
-#move-dialog label[for="move-search"] { display: block; margin-bottom: 4px; }
-#move-context {
-  max-height: min(220px, 45vh);
-  overflow-y: auto;
-  margin: 6px 0 0;
-  padding: 3px;
-  list-style: none;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 6px;
-}
-#move-context:empty { display: none; }
-#move-context li {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  padding: 4px 6px;
-  border: 1px solid transparent;
-  border-radius: 5px;
-  cursor: default;
-}
-#move-context li:hover { background: var(--row-hover); }
-#move-context li[aria-selected="true"] { background: var(--accent); border-color: var(--accent-line); }
-.move-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.move-meta { flex: none; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
-/* The detail is too wide to share a line with the name, and the name has to be readable in full. */
-#move-context .move-new { flex-direction: column; align-items: stretch; gap: 0; }
-.move-new .move-name { flex: none; overflow-wrap: anywhere; white-space: normal; }
-#move-empty { margin: 6px 0 0; padding: 6px; color: var(--muted); }
-.move-option { display: flex; align-items: center; gap: 5px; margin: 9px 0; }
-.move-option input { flex: none; width: auto; }
-.move-option kbd { margin-inline-start: auto; }
-.move-option kbd, #save-note kbd {
+#save-note kbd {
   padding: 0 5px;
   border: 1px solid var(--line);
   border-bottom-width: 2px;
   border-radius: 4px;
-  font: 11px/16px ui-monospace, monospace;
+  font: 11px/14px ui-monospace, monospace;
   color: var(--muted);
 }
-#save-note kbd { line-height: 14px; }
 /* Lives inside its row, so the row's background, border and states cover it too. The note icon sits in the site icon's column. */
 .row:has(> .note-preview:not([hidden])) { height: auto; flex-wrap: wrap; }
 .row > .tab { height: calc(var(--row-height) - 2px); }
@@ -598,7 +564,6 @@ ul { margin: 0; padding: 0; list-style: none; }
   .note-marker:hover { forced-color-adjust: none; background: Highlight; color: HighlightText; }
   .selection-check { border-color: CanvasText; }
   [aria-selected="true"] > .row .selection-check { forced-color-adjust: none; background: HighlightText; color: Highlight; }
-  #move-context li[aria-selected="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; }
 }
 
 #tree.hide-tab-age .tab-age { display: none; }

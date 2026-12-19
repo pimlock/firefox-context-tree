@@ -1,6 +1,6 @@
-// Fixes from the batch 2 review (#113) and the Settings order (#120): the move dialog in a 200 px sidebar, the
-// sidebar's Tab stops, the palette's scope prefix, Pin/Unpin and Undo close branch, tab ages in the palette, the
-// age example, and the age example in Settings.
+// Fixes from the batch 2 review (#113) and the Settings order (#120): the sidebar's Tab stops, the tab menu and
+// selection bar in a 200 px sidebar, the palette's scope prefix, Pin/Unpin and Undo close branch, tab ages in the
+// palette, the age example, and the age example in Settings.
 export default async function reviewBatch2(ctx) {
   const {assert, log} = ctx;
   const failures = [];
@@ -53,45 +53,14 @@ export default async function reviewBatch2(ctx) {
   await ctx.call(sidebar, "tab.close", {windowId, tabIds: [pinned.id, ...filler]});
   await sidebar.waitForFunction(() => document.querySelector("#pinned-tabs").hidden);
 
-  // Move branch to… in a 200 px sidebar: the checkbox is visible and the title says branch.
+  // Tab menu in a 200 px sidebar.
   await ctx.contextMenu(sidebar, rootRow);
   await sidebar.waitForSelector("#tab-menu:not([hidden])");
   const menu = await sidebar.$$eval("#tab-menu [role=menuitem]", items => items.map(item => item.textContent));
   check("tab menu copies as Markdown", menu.includes("Copy as Markdown"), menu);
   await ctx.shot(sidebar, "tab-menu");
-  for (let i = 0; i < 20 && !/Move branch to/.test(await ctx.focused(sidebar)); i++)
-    await sidebar.keyboard.press("ArrowDown");
-  await sidebar.keyboard.press("Enter");
-  await sidebar.waitForFunction(() => document.querySelector("#move-dialog").open);
-  const dialog = () =>
-    sidebar.evaluate(() => ({
-      title: document.querySelector("#move-title").textContent,
-      checked: document.querySelector("#move-children").checked,
-      checkbox: Math.round(document.querySelector("#move-children").getBoundingClientRect().width),
-      key: document.querySelector("#move-children-key").textContent,
-      mac: /Mac/.test(navigator.platform),
-    }));
-  const branch = await dialog();
-  check(
-    "Move branch dialog",
-    branch.title === "Move branch" &&
-      branch.checked &&
-      branch.checkbox >= 12 &&
-      branch.key === (branch.mac ? "⌥D" : "Alt+D"),
-    branch,
-  );
-  await ctx.shot(sidebar, "move-branch-200px");
-  await sidebar.keyboard.down("Alt");
-  await sidebar.keyboard.press("KeyD");
-  await sidebar.keyboard.up("Alt");
-  const tab = await dialog();
-  check("Alt+D unchecks and the title says tab", tab.title === "Move tab" && !tab.checked, tab);
-  assert.match(await ctx.focused(sidebar), /^input#move-search/);
-  await ctx.colorScheme(sidebar, "light");
-  await ctx.shot(sidebar, "move-tab-200px-light");
-  await ctx.colorScheme(sidebar, "dark");
   await sidebar.keyboard.press("Escape");
-  await sidebar.waitForFunction(() => !document.querySelector("#move-dialog").open);
+  await sidebar.waitForFunction(() => document.querySelector("#tab-menu").hidden);
 
   // The selection bar says Copy as Markdown and fits.
   await sidebar.click("#select-mode");

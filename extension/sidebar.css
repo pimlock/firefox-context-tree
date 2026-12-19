@@ -120,6 +120,8 @@ header { container: sidebar-header / inline-size; }
 .icon-button[hidden] { display: none; }
 .icon-button.quiet { border-color: transparent; background: transparent; color: var(--muted); }
 .icon-button.quiet:hover:enabled { color: var(--fg); background: var(--row-hover); }
+#context-note.has-note { color: var(--brand); }
+#context-note.has-note:not(.quiet) { border-color: var(--accent-line); background: var(--accent); }
 .icon-button svg, .search-icon {
   width: 16px;
   height: 16px;

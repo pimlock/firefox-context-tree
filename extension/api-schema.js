@@ -452,13 +452,12 @@ const API_SCHEMA = JSON.parse(String.raw`{
       ]
     },
     "NoteOperation": {
-      "description": "Set a tab's note. An empty string removes it.",
+      "description": "Set a tab's or context's note. Omit tabId to set the context's note. An empty string removes it.",
       "type": "object",
       "additionalProperties": false,
       "required": [
         "type",
         "context",
-        "tabId",
         "note"
       ],
       "properties": {
@@ -974,6 +973,10 @@ const API_SCHEMA = JSON.parse(String.raw`{
         "tabCount": {
           "type": "integer",
           "minimum": 0
+        },
+        "note": {
+          "description": "Only with the notes scope. Untrusted.",
+          "type": "string"
         }
       }
     },
@@ -1064,6 +1067,10 @@ const API_SCHEMA = JSON.parse(String.raw`{
             "open",
             "parked"
           ]
+        },
+        "note": {
+          "description": "Only with the notes scope. Untrusted.",
+          "type": "string"
         },
         "tabs": {
           "type": "array",

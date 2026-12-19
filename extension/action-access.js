@@ -76,11 +76,17 @@ function actionTree(tree) {
 
 async function actionContext(id) {
   const {context, windowId, tabs} = await contextTabTree({contextId: id}, false);
-  return {id, name: context.name, windowId, tabs};
+  return {id, name: context.name, note: context.note ?? "", windowId, tabs};
 }
 
 function actionSnapshot(context) {
-  return {id: context.id, name: context.name, windowId: context.windowId, tabs: actionTree(context.tabs)};
+  return {
+    id: context.id,
+    name: context.name,
+    note: context.note ?? "",
+    windowId: context.windowId,
+    tabs: actionTree(context.tabs),
+  };
 }
 
 function sameActionTree(left, right) {
@@ -137,6 +143,10 @@ function simulateAction(operation, state, selectable) {
     }
     return transferred;
   }
+  if (operation.type === "note" && !operation.tabId) {
+    source.note = operation.note;
+    return [];
+  }
   const tab = tree.find(tab => tab.id === operation.tabId);
   invariant(tab && selectable(tab), "actionTabMissing");
   if (operation.type === "note") tab.note = operation.note;
@@ -165,7 +175,7 @@ async function actionSteps(normalized, state = {}, selectable = () => true) {
   const model = structuredClone(state);
   const steps = normalized.map(operation => {
     const ids = [operation.contextId, ...(operation.destinationId ? [operation.destinationId] : [])];
-    const before = ids.map(id => ({id, tabs: structuredClone(model[id].tabs)}));
+    const before = ids.map(id => ({id, note: model[id].note ?? "", tabs: structuredClone(model[id].tabs)}));
     const selected = simulateAction(operation, model, selectable);
     const {all, ...exact} = operation;
     return {
@@ -180,7 +190,7 @@ async function actionSteps(normalized, state = {}, selectable = () => true) {
       },
       tabs: selected.map(({id, title, url}) => ({id, title, url})),
       before,
-      after: ids.map(id => ({id, tabs: structuredClone(model[id].tabs)})),
+      after: ids.map(id => ({id, note: model[id].note ?? "", tabs: structuredClone(model[id].tabs)})),
     };
   });
   return {snapshots, steps, state};
@@ -212,12 +222,13 @@ async function prepareAction(operations, digest, windowToken) {
     const selection = ["all", "tabIds", "includeDescendants"];
     if (input.type === "move") actionFields(input, ["type", "source", "destination"], selection);
     if (input.type === "close") actionFields(input, ["type", "context"], selection);
-    if (input.type === "note") actionFields(input, ["type", "context", "tabId", "note"]);
+    if (input.type === "note") actionFields(input, ["type", "context", "note"], ["tabId"]);
     if (input.type === "reparent") actionFields(input, ["type", "context", "tabId", "parentId"]);
     if (Object.hasOwn(input, "all")) invariant(input.all === true, "actionAll");
     if (Object.hasOwn(input, "includeDescendants"))
       invariant(typeof input.includeDescendants === "boolean", "invalidBranchSelection");
-    if (["note", "reparent"].includes(input.type)) invariant(typeof input.tabId === "string", "invalidTabId");
+    if (input.type === "reparent" || (input.type === "note" && Object.hasOwn(input, "tabId")))
+      invariant(typeof input.tabId === "string", "invalidTabId");
     if (input.type === "note")
       invariant(typeof input.note === "string" && input.note.length <= 10000, "actionNoteLength");
     if (input.type === "reparent")
@@ -500,10 +511,15 @@ async function applyActionStep(step) {
   for (const expected of step.before) {
     current[expected.id] = await actionContext(expected.id);
     invariant(sameActionTree(current[expected.id].tabs, expected.tabs), "tabsChangedDuringExecution");
+    if (expected.note !== undefined) {
+      invariant((current[expected.id].note ?? "") === expected.note, "tabsChangedDuringExecution");
+    }
   }
   const source = current[operation.contextId];
   const destination = current[operation.destinationId];
-  if (Object.values(current).every(c => c.windowId === null)) {
+  if (operation.type === "note" && !operation.tabId) {
+    await contextNote({contextId: source.id, note: operation.note}, true);
+  } else if (Object.values(current).every(c => c.windowId === null)) {
     const items = await contexts();
     for (const expected of step.after) {
       items[expected.id] = {
@@ -596,7 +612,11 @@ async function applyActionStep(step) {
     if (step.after[0].tabs.length) await saveActionContext(source.id);
   }
   for (const expected of step.after) {
-    invariant(sameActionTree((await actionContext(expected.id)).tabs, expected.tabs), "resultDiffers", expected.id);
+    const actual = await actionContext(expected.id);
+    invariant(sameActionTree(actual.tabs, expected.tabs), "resultDiffers", expected.id);
+    if (expected.note !== undefined) {
+      invariant((actual.note ?? "") === expected.note, "resultDiffers", expected.id);
+    }
   }
 }
 
@@ -613,7 +633,11 @@ async function runActionSteps(record, steps, store, check = async () => {}) {
       await applyActionStep(step);
       record.completed++;
       await store(record);
-      await recordAnalytics(TOOL_ANALYTICS_ACTIONS.get(step.operation.type));
+      const analyticsAction =
+        step.operation.type === "note" && !step.operation.tabId
+          ? "context.note.set"
+          : TOOL_ANALYTICS_ACTIONS.get(step.operation.type);
+      await recordAnalytics(analyticsAction);
     }
     record.state = "succeeded";
   } catch (error) {

@@ -3519,5 +3519,53 @@
         "content": "$1"
       }
     }
+  },
+  "analyticsActionContextNoteSet": {
+    "message": "Edit context note"
+  },
+  "contextNote": {
+    "message": "Context note"
+  },
+  "sidebarContextNoteSaved": {
+    "message": "Context note saved."
+  },
+  "sidebarAddContextNote": {
+    "message": "Add context note"
+  },
+  "sidebarEditContextNote": {
+    "message": "Edit context note"
+  },
+  "paletteContextNoteDetail": {
+    "message": "Write a note for this context."
+  },
+  "commandContextNote": {
+    "message": "Add context note…"
+  },
+  "commandEditContextNote": {
+    "message": "Edit context note…"
+  },
+  "commandContextNoteDetail": {
+    "message": "Write or edit the note for “$NAME$”.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "eventsContextNote": {
+    "message": "Edit the note on \"$CONTEXT$\"",
+    "placeholders": {
+      "context": {
+        "content": "$1"
+      }
+    }
+  },
+  "actionStepContextNote": {
+    "message": "Replace the note on \"$CONTEXT$\".",
+    "placeholders": {
+      "context": {
+        "content": "$1"
+      }
+    }
   }
 }

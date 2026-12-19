@@ -4281,5 +4281,53 @@
         "content": "$1"
       }
     }
+  },
+  "analyticsActionContextNoteSet": {
+    "message": "Edycja notatki kontekstu"
+  },
+  "contextNote": {
+    "message": "Notatka kontekstu"
+  },
+  "sidebarContextNoteSaved": {
+    "message": "Zapisano notatkę kontekstu."
+  },
+  "sidebarAddContextNote": {
+    "message": "Dodaj notatkę kontekstu"
+  },
+  "sidebarEditContextNote": {
+    "message": "Edytuj notatkę kontekstu"
+  },
+  "paletteContextNoteDetail": {
+    "message": "Napisz notatkę do tego kontekstu."
+  },
+  "commandContextNote": {
+    "message": "Dodaj notatkę kontekstu…"
+  },
+  "commandEditContextNote": {
+    "message": "Edytuj notatkę kontekstu…"
+  },
+  "commandContextNoteDetail": {
+    "message": "Napisz lub edytuj notatkę kontekstu „$NAME$”.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "eventsContextNote": {
+    "message": "Edycja notatki kontekstu „$CONTEXT$”",
+    "placeholders": {
+      "context": {
+        "content": "$1"
+      }
+    }
+  },
+  "actionStepContextNote": {
+    "message": "Zastąp notatkę kontekstu „$CONTEXT$”.",
+    "placeholders": {
+      "context": {
+        "content": "$1"
+      }
+    }
   }
 }

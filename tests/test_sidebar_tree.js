@@ -1039,38 +1039,105 @@ test("on Firefox 161+ a named context shows its name only in Firefox's header, w
   const current = {id: "work", windowId: 7, name: ""};
   const {run, document} = sidebar({contexts: [current]});
   const get = id => document.getElementById(id);
-  const [view, toolbar, rename, park] = ["context-view", "toolbar", "rename", "park"].map(get);
-  view.append(get("context-name"), rename, park);
+  const [view, toolbar, rename, note, park] = ["context-view", "toolbar", "rename", "context-note", "park"].map(get);
+  view.append(get("context-name"), rename, note, park);
   toolbar.append(get("select-mode"), get("open-commands"));
   const ids = node => node.childNodes.map(child => child.id);
   run("windowId = 7; firefoxShowsName = true");
 
   await run("render()");
-  assert.deepEqual(ids(view), ["context-name", "rename", "park"], "an unnamed window keeps its row");
+  assert.deepEqual(ids(view), ["context-name", "rename", "context-note", "park"], "an unnamed window keeps its row");
   assert.equal(get("sidebar-header").className, "");
 
   rename.focus();
   current.name = "Work";
   await run("render()");
   assert.deepEqual(ids(view), ["context-name"]);
-  assert.deepEqual(ids(toolbar), ["rename", "park", "select-mode", "open-commands"]);
+  assert.deepEqual(ids(toolbar), ["rename", "context-note", "park", "select-mode", "open-commands"]);
   assert.equal(get("sidebar-header").className, "name-in-firefox");
   assert.equal(document.activeElement, rename, "the pencil keeps focus as it moves");
-  assert.equal(rename.className + park.className, "", "bordered like the other toolbar buttons");
+  assert.equal(rename.className + note.className + park.className, "", "bordered like the other toolbar buttons");
   await run("render()");
-  assert.deepEqual(ids(toolbar), ["rename", "park", "select-mode", "open-commands"], "a later render leaves it");
+  assert.deepEqual(
+    ids(toolbar),
+    ["rename", "context-note", "park", "select-mode", "open-commands"],
+    "a later render leaves it",
+  );
 
   run("setRenaming(true)");
   assert.equal(get("name-form").hidden, false);
-  assert.equal(rename.hidden && park.hidden, true, "rename and park step aside while the field is open");
+  assert.equal(
+    rename.hidden && note.hidden && park.hidden,
+    true,
+    "rename, note, and park step aside while the field is open",
+  );
   run("setRenaming(false)");
-  assert.equal(rename.hidden || park.hidden, false);
+  assert.equal(rename.hidden || note.hidden || park.hidden, false);
 
   run("firefoxShowsName = false; layoutHeader()");
-  assert.deepEqual(ids(view), ["context-name", "rename", "park"], "before 161 the header is unchanged");
+  assert.deepEqual(ids(view), ["context-name", "rename", "context-note", "park"], "before 161 the header is unchanged");
   assert.deepEqual(ids(toolbar), ["select-mode", "open-commands"]);
   assert.equal(get("sidebar-header").className, "");
-  assert.deepEqual([rename.className, park.className], ["quiet", "quiet"], "borderless again in the name row");
+  assert.deepEqual(
+    [rename.className, note.className, park.className],
+    ["quiet", "quiet", "quiet"],
+    "borderless again in the name row",
+  );
+});
+
+test("the sidebar context note button opens the note dialog for a named context and reflects existing notes", async () => {
+  const contexts = [];
+  const savedNotes = [];
+  const page = sidebar({
+    contexts,
+    replies: {
+      "context.note.set": params => {
+        savedNotes.push(structuredClone(params));
+        contexts[0].note = params.note;
+        return {note: params.note};
+      },
+    },
+  });
+  const get = id => page.document.getElementById(id);
+  const dialog = get("note-dialog");
+  dialog.showModal = () => {
+    dialog.open = true;
+  };
+  dialog.close = () => {
+    dialog.open = false;
+  };
+  page.run("windowId = 7");
+
+  await page.run("render()");
+  assert.equal(get("context-note").disabled, true, "disabled on an unnamed window");
+  assert.equal(get("context-note").className.includes("has-note"), false);
+
+  contexts.push({id: "work", windowId: 7, name: "Work", note: ""});
+  await page.run("render()");
+  assert.equal(get("context-note").disabled, false, "enabled on a named context");
+  assert.equal(get("context-note").className.includes("has-note"), false);
+  assert.equal(get("context-note").title, "Add context note");
+
+  get("context-note").onclick();
+  assert.equal(dialog.open, true);
+  assert.equal(get("note-title").textContent, "Context note");
+  assert.equal(get("tab-note").value, "");
+
+  get("tab-note").value = "Focus on auth PRs";
+  await page.run("saveNote()");
+  assert.equal(dialog.open, false);
+  assert.deepEqual(savedNotes, [{windowId: 7, contextId: "work", note: "Focus on auth PRs"}]);
+  assert.equal(get("status").textContent, "Context note saved.");
+
+  await page.run("render()");
+  assert.equal(get("context-note").className.includes("has-note"), true);
+  assert.equal(get("context-note").getAttribute("aria-label"), "Edit context note");
+  assert.equal(get("context-note").title, "Edit context note\nFocus on auth PRs");
+
+  // Editing a tab note still sets the Tab note heading.
+  page.run('editNote({id: "t1", note: "tab detail"})');
+  assert.equal(get("note-title").textContent, "Tab note");
+  assert.equal(get("tab-note").value, "tab detail");
 });
 
 // Lays out a sidebar whose runtime reports the given version, after its startup version check.

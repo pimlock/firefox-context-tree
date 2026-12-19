@@ -94,8 +94,8 @@ test("a client pairs, reads, and has batches run when auto-approved or approved 
 
   const list = valid("context.list", await agent.call("context.list"));
   assert.deepEqual(list.result.contexts, [
-    {id: "reviews", name: "PR reviews", state: "open", tabCount: 3},
-    {id: "trip", name: "Trip", state: "parked", tabCount: 1},
+    {id: "reviews", name: "PR reviews", state: "open", tabCount: 3, note: ""},
+    {id: "trip", name: "Trip", state: "parked", tabCount: 1, note: ""},
   ]);
 
   await h.settings("update-client", {clientId: request.id, scopes: ALL, autoApprove: ["note"]});
@@ -258,7 +258,7 @@ test("tab.search matches every word in title, address or note, gives the trail, 
     ["t1"],
   );
   const parked = valid("tab.search", await client.call("tab.search", {query: "flights"}));
-  assert.deepEqual(parked.result.tabs[0].context, {id: "trip", name: "Trip", state: "parked", tabCount: 1});
+  assert.deepEqual(parked.result.tabs[0].context, {id: "trip", name: "Trip", state: "parked", tabCount: 1, note: ""});
   const limited = valid("tab.search", await client.call("tab.search", {query: "", limit: 2}));
   assert.equal(limited.result.tabs.length, 2);
   const secret = valid("tab.search", await client.call("tab.search", {query: "secret"}));
@@ -1351,4 +1351,83 @@ test("a protocol 2 read-only pairing keeps working as a read-only protocol 3 cli
     (await legacy.call("action.submit", {operations: [parkedNote], idempotencyKey: key(1)})).error.code,
     "forbidden",
   );
+});
+
+test("context notes respect the notes scope on reads and support open/parked writes with staleness checks", async () => {
+  const h = await harness();
+  await h.h.request("context.note.set", {contextId: "reviews", note: "Focus on auth PRs"});
+  await h.h.request("context.note.set", {contextId: "trip", note: "Flights booked"});
+
+  // Without notes scope, context notes are omitted from context.list, context.get, and tab.search, and writes are forbidden.
+  const withoutNotes = await h.paired("NoNotes", {...ALL, notes: false});
+  const listNoNotes = valid("context.list", await withoutNotes.call("context.list"));
+  assert.equal(
+    listNoNotes.result.contexts.every(c => !Object.hasOwn(c, "note")),
+    true,
+  );
+  const getNoNotes = valid("context.get", await withoutNotes.call("context.get", {context: "reviews"}));
+  assert.equal(Object.hasOwn(getNoNotes.result, "note"), false);
+  const searchNoNotes = valid("tab.search", await withoutNotes.call("tab.search", {query: "flights"}));
+  assert.equal(Object.hasOwn(searchNoNotes.result.tabs[0].context, "note"), false);
+  const forbidden = await withoutNotes.call("action.submit", {
+    operations: [{type: "note", context: "reviews", note: "blocked"}],
+    idempotencyKey: key(1),
+  });
+  assert.equal(forbidden.error.code, "forbidden");
+
+  // With notes scope, reads include context notes and auto-approved note operations update open and parked contexts.
+  const agent = await h.paired("NotesAgent", ALL, ["note"]);
+  const listWithNotes = valid("context.list", await agent.call("context.list"));
+  assert.deepEqual(
+    listWithNotes.result.contexts.map(c => [c.id, c.note]),
+    [
+      ["reviews", "Focus on auth PRs"],
+      ["trip", "Flights booked"],
+    ],
+  );
+  const getWithNotes = valid("context.get", await agent.call("context.get", {context: "reviews"}));
+  assert.equal(getWithNotes.result.note, "Focus on auth PRs");
+  const searchWithNotes = valid("tab.search", await agent.call("tab.search", {query: "flights"}));
+  assert.equal(searchWithNotes.result.tabs[0].context.note, "Flights booked");
+
+  const updated = valid(
+    "action.submit",
+    await agent.call("action.submit", {
+      operations: [
+        {type: "note", context: "PR reviews", note: "Auth PRs merged"},
+        {type: "note", context: "Trip", note: ""},
+      ],
+      idempotencyKey: key(2),
+    }),
+  );
+  assert.equal(updated.result.state, "succeeded");
+  assert.deepEqual(updated.result.operations, [
+    {type: "note", context: {id: "reviews", name: "PR reviews"}, tabs: []},
+    {type: "note", context: {id: "trip", name: "Trip"}, tabs: []},
+  ]);
+  assert.equal((await h.h.request("context.note.get", {contextId: "reviews"})).result.note, "Auth PRs merged");
+  assert.equal((await h.h.request("context.note.get", {contextId: "trip"})).result.note, "");
+  assert.equal(Object.hasOwn(h.storage["contexts.v1"].trip, "note"), false);
+
+  // Manual approval detects staleness if the context's note changes before approval.
+  const manual = await h.paired("ManualAgent", ALL);
+  const pending = valid(
+    "action.submit",
+    await manual.call("action.submit", {
+      operations: [{type: "note", context: "reviews", note: "New note"}],
+      idempotencyKey: key(3),
+      wait: "none",
+    }),
+  );
+  assert.equal(pending.result.state, "pending");
+  await h.h.request("context.note.set", {contextId: "reviews", note: "Changed externally"});
+  const approved = await h.h.message("options.html", {
+    apiSettings: "approve-action",
+    actionId: pending.result.actionId,
+  });
+  assert.equal(approved.ok, false);
+  const stale = valid("action.get", await manual.call("action.get", {actionId: pending.result.actionId}));
+  assert.equal(stale.result.state, "rejected");
+  assert.equal(stale.result.error.code, "stale_snapshot");
+  assert.equal(stale.result.error.details.contexts[0].id, "reviews");
 });

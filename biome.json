@@ -148,6 +148,7 @@
           "SchemaCheck",
           "serialize",
           "tabMetadata",
+          "contextNote",
           "tabNote",
           "tokenDigest",
           "TOOL_ANALYTICS_ACTIONS",

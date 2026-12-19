@@ -261,14 +261,17 @@ pub fn contexts(out: &mut impl Write, args: &Args) -> Result<i32> {
         writeln!(out, "No contexts this client may read.")?;
     }
     for context in list {
-        writeln!(
-            out,
+        let mut line = format!(
             "{:<7}{:>4} tabs  {}  [{}]",
             context["state"].as_str().unwrap_or_default(),
             context["tabCount"],
             clean(context["name"].as_str().unwrap_or_default(), 80),
             context["id"].as_str().unwrap_or_default()
-        )?;
+        );
+        if let Some(note) = context["note"].as_str().filter(|note| !note.is_empty()) {
+            line.push_str(&format!("  note: {}", clean(note, 80)));
+        }
+        writeln!(out, "{line}")?;
     }
     Ok(0)
 }
@@ -311,6 +314,9 @@ pub fn context(out: &mut impl Write, args: &Args) -> Result<i32> {
         tabs.len(),
         result["id"].as_str().unwrap_or_default()
     )?;
+    if let Some(note) = result["note"].as_str().filter(|note| !note.is_empty()) {
+        writeln!(out, "  note: {}", clean(note, 200))?;
+    }
     for (tab, depth) in tree_order(&tabs) {
         writeln!(out, "{}{}", "  ".repeat(depth + 1), tab_line(tab))?;
     }

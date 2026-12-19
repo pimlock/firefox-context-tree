@@ -228,7 +228,7 @@ async function prepareAction(operations, digest, windowToken) {
     if (Object.hasOwn(input, "includeDescendants"))
       invariant(typeof input.includeDescendants === "boolean", "invalidBranchSelection");
     if (input.type === "reparent" || (input.type === "note" && Object.hasOwn(input, "tabId")))
-      invariant(typeof input.tabId === "string", "invalidTabId");
+      invariant(typeof input.tabId === "string" && input.tabId.length > 0, "invalidTabId");
     if (input.type === "note")
       invariant(typeof input.note === "string" && input.note.length <= 10000, "actionNoteLength");
     if (input.type === "reparent")

@@ -1430,4 +1430,21 @@ test("context notes respect the notes scope on reads and support open/parked wri
   assert.equal(stale.result.state, "rejected");
   assert.equal(stale.result.error.code, "stale_snapshot");
   assert.equal(stale.result.error.details.contexts[0].id, "reviews");
+
+  // Context-note validation errors: unknown context, note exceeding max length, and empty tabId.
+  const missingContext = await agent.call("action.submit", {
+    operations: [{type: "note", context: "NoSuchContext", note: "hi"}],
+    idempotencyKey: key(4),
+  });
+  assert.equal(missingContext.error.code, "not_found");
+  const tooLong = await agent.call("action.submit", {
+    operations: [{type: "note", context: "reviews", note: "x".repeat(10001)}],
+    idempotencyKey: key(5),
+  });
+  assert.equal(tooLong.error.code, "invalid_params");
+  const emptyTabId = await agent.call("action.submit", {
+    operations: [{type: "note", context: "reviews", tabId: "", note: "hi"}],
+    idempotencyKey: key(6),
+  });
+  assert.equal(emptyTabId.error.code, "invalid_params");
 });

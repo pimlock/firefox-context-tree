@@ -565,3 +565,43 @@ test("palette commands lead to client management and automatic approvals, and di
   ]);
   assert.deepEqual(structuredClone(messages.at(-1)), {bridge: "disconnect"});
 });
+
+test("approval step rendering describes a context note without a tab list and shows current and replacement notes", async () => {
+  const actions = [
+    {
+      id: "ctxnote01",
+      clientName: "Claude",
+      code: "ctxn-ote1",
+      createdAt: Date.now(),
+      expiresAt: Date.now() + 60000,
+      snapshots: [{id: "c1", name: "PR reviews"}],
+      steps: [
+        {
+          operation: {type: "note", contextId: "c1", note: "New summary"},
+          tabs: [],
+          before: [{id: "c1", note: "Old summary", tabs: []}],
+        },
+      ],
+    },
+  ];
+  const browser = {
+    runtime: {
+      sendMessage: async message =>
+        message.apiSettings === "status" ? {ok: true, result: {clients: [], actions, contexts: []}} : {ok: true},
+    },
+    storage: {onChanged: {addListener: () => {}}},
+  };
+  const {get} = page(["action-settings.js", "client-settings.js"], browser);
+  await settle();
+  const [card] = get("action-queue").children;
+  const details = walk(card).find(node => node.tagName === "details");
+  assert.ok(details);
+  assert.equal(
+    walk(details).some(node => node.tagName === "ul"),
+    false,
+    "context note step renders no empty tab list",
+  );
+  assert.match(text(details), /Replace the note on "PR reviews"\./);
+  assert.match(text(details), /Old summary/);
+  assert.match(text(details), /New summary/);
+});

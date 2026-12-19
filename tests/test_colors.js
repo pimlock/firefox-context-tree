@@ -49,3 +49,15 @@ test("the docs demo uses the extension's saved colour", () => {
   assert.match(demo, new RegExp(`\\[data-theme='light'\\] \\.hd \\{[^}]*--hd-saved: ${light};`));
   assert.match(read("docs/src/components/landing/Descent.astro"), new RegExp(`--hd-saved: ${light};`));
 });
+
+test("sidebar #tab-menu caps min-width for narrow sidebars and keeps foreground contrast on hovered Close items", () => {
+  const css = read("extension/sidebar.css");
+  const menuBlock = css.match(/#tab-menu\s*\{([^}]*)\}/);
+  assert.ok(menuBlock, "#tab-menu rule not found");
+  assert.match(menuBlock[1], /min-width:\s*min\([^,]+,\s*calc\(100vw - 6px\)\)/);
+  const dangerHover = css.match(
+    /#tab-menu button\[data-danger="true"\]:focus-visible,\s*#tab-menu button\[data-danger="true"\]:hover:enabled\s*\{([^}]*)\}/,
+  );
+  assert.ok(dangerHover, "#tab-menu danger hover rule not found");
+  assert.doesNotMatch(dangerHover[1], /\bcolor:/);
+});

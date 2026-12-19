@@ -652,6 +652,19 @@ test("dragging a pinned tab sets both tab and pinned MIME types; cross-window dr
   );
   assert.match(page.document.getElementById("status").textContent, /Moved 2 tabs to “Work”/);
 
+  // Empty-space drop in <main> rejects a pinned tab when unpinned tabs exist below the pinned section
+  prevented = false;
+  page.main.ondragover({
+    target: page.main,
+    clientY: 200,
+    dataTransfer: pinnedDt,
+    preventDefault() {
+      prevented = true;
+    },
+  });
+  assert.equal(prevented, false);
+  assert.equal(page.tree.hasAttribute("data-drop-target"), false);
+
   // Empty-space drop in <main> sets data-drop-target="append" on #tree and moves without targetId/position
   const appendDt = makeCrossDt({windowId: 9, tabId: "srcU", pinned: false});
   prevented = false;
@@ -664,6 +677,19 @@ test("dragging a pinned tab sets both tab and pinned MIME types; cross-window dr
     },
   });
   assert.equal(prevented, true);
+  assert.equal(page.tree.dataset.dropTarget, "append");
+
+  // Leaving <main> clears the append indicator
+  page.main.ondragleave({relatedTarget: null});
+  assert.equal(page.tree.hasAttribute("data-drop-target"), false);
+
+  // Re-enter <main> and drop
+  page.main.ondragover({
+    target: page.main,
+    clientY: 200,
+    dataTransfer: appendDt,
+    preventDefault() {},
+  });
   assert.equal(page.tree.dataset.dropTarget, "append");
 
   page.messages.length = 0;
@@ -712,6 +738,36 @@ test("dragging a pinned tab sets both tab and pinned MIME types; cross-window dr
   });
   assert.equal(prevented, false);
   assert.equal(page.tree.hasAttribute("data-drop-target"), false);
+
+  // Unnamed window shows unnamed status and allows pinned empty-space drop when no unpinned tabs exist
+  const unnamed = sidebar({
+    currentWindow: {id: 3, contextId: null},
+    contexts: [],
+    replies: {
+      "tree.get": () => [tabs[0]],
+      "tab.move": () => ({moved: 1, contextId: null, windowId: 3}),
+    },
+  });
+  await unnamed.run("windowId = 3; render()");
+  prevented = false;
+  unnamed.main.ondragover({
+    target: unnamed.main,
+    clientY: 200,
+    dataTransfer: pinnedDt,
+    preventDefault() {
+      prevented = true;
+    },
+  });
+  assert.equal(prevented, true);
+  assert.equal(unnamed.tree.dataset.dropTarget, "append");
+  unnamed.main.ondrop({
+    target: unnamed.main,
+    clientY: 200,
+    dataTransfer: pinnedDt,
+    preventDefault() {},
+  });
+  await settle();
+  assert.match(unnamed.document.getElementById("status").textContent, /Moved 1 tab to the context\./);
 
   // CSS styles include #tree[data-drop-target="append"] and forced-colors override
   const css = readFileSync(join(__dirname, "../extension/sidebar.css"), "utf8");

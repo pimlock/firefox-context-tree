@@ -820,6 +820,18 @@ test("tab.move with targetWindowId does not steal focus by default even when fol
   assert.equal(reply.ok, true, reply.error);
   assert.equal(h.firefox.windows.get(dest).focused, false);
   assert.equal((await liveTree(h, dest)).find(t => t.active).id, "l1");
+
+  // Explicit follow: true focuses the destination window and activates the moved tab
+  const followed = await h.request("tab.move", {
+    windowId: source,
+    targetWindowId: dest,
+    tabIds: ["w1"],
+    includeDescendants: true,
+    follow: true,
+  });
+  assert.equal(followed.ok, true, followed.error);
+  assert.equal(h.firefox.windows.get(dest).focused, true);
+  assert.equal((await liveTree(h, dest)).find(t => t.active).id, "w1");
 });
 
 test("tab.move rejects invalid targetWindowId and placement parameters before moving anything", async () => {
@@ -832,6 +844,7 @@ test("tab.move rejects invalid targetWindowId and placement parameters before mo
   });
   const source = windowOf(h, "work");
   const dest = windowOf(h, "later");
+  const privateWin = h.firefox.openWindow([tab("priv", null, {active: true})], {incognito: true});
 
   assert.equal(
     (await h.request("tab.move", {windowId: source, targetWindowId: source, tabIds: ["w1"]})).code,
@@ -839,6 +852,10 @@ test("tab.move rejects invalid targetWindowId and placement parameters before mo
   );
   assert.equal(
     (await h.request("tab.move", {windowId: source, targetWindowId: 9999, tabIds: ["w1"]})).code,
+    "windowNotFound",
+  );
+  assert.equal(
+    (await h.request("tab.move", {windowId: source, targetWindowId: privateWin.windowId, tabIds: ["w1"]})).code,
     "windowNotFound",
   );
   assert.equal(
@@ -856,6 +873,28 @@ test("tab.move rejects invalid targetWindowId and placement parameters before mo
       })
     ).code,
     "invalidPlacement",
+  );
+  assert.equal(
+    (
+      await h.request("tab.move", {
+        windowId: source,
+        targetWindowId: dest,
+        tabIds: ["w1"],
+        targetId: "l1",
+      })
+    ).code,
+    "invalidPlacement",
+  );
+  assert.equal(
+    (
+      await h.request("tab.move", {
+        windowId: source,
+        targetWindowId: dest,
+        tabIds: ["w1"],
+        position: "before",
+      })
+    ).code,
+    "placementTabMissing",
   );
   assert.equal(
     (

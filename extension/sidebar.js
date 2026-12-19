@@ -666,11 +666,14 @@ function rowEntry(target) {
 
 function dropTarget(event) {
   if (selectionMode) return {};
-  const crossWindow = draggedTabId === undefined && hasDragType(event.dataTransfer, TAB_DRAG_TYPE);
+  const crossWindow =
+    draggedTabId === undefined && Number.isInteger(windowId) && hasDragType(event.dataTransfer, TAB_DRAG_TYPE);
   if (draggedTabId === undefined && !crossWindow) return {};
   const row = event.target?.closest?.("#tree .row");
   if (!row) {
-    return crossWindow ? {row: treeElement, position: "append"} : {};
+    if (!crossWindow) return {};
+    if (hasDragType(event.dataTransfer, TAB_PINNED_DRAG_TYPE) && firstUnpinnedId !== undefined) return {};
+    return {row: treeElement, position: "append"};
   }
   const tab = tabsById.get(row.parentElement.dataset.tabId);
   if (!tab) return {};
@@ -739,7 +742,8 @@ function onDragOver(event) {
   setDropTarget(row, position);
 }
 function onDragLeave(event) {
-  if (dropTargetRow && !(event.relatedTarget instanceof Node && dropTargetRow.contains(event.relatedTarget))) {
+  const scope = dropTargetRow === treeElement ? mainElement : dropTargetRow;
+  if (dropTargetRow && !(event.relatedTarget instanceof Node && scope?.contains(event.relatedTarget))) {
     setDropTarget();
   }
 }
@@ -751,7 +755,7 @@ function onDrop(event) {
   const payload = parseDragData(event.dataTransfer);
   endTabDrag();
   setDropTarget();
-  if (payload && payload.windowId !== windowId) {
+  if (payload && Number.isInteger(windowId) && payload.windowId !== windowId) {
     const params = {
       windowId: payload.windowId,
       targetWindowId: windowId,

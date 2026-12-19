@@ -489,6 +489,47 @@ test("newTabPosition.v1 seeds active tabs on startup and ignores non-Cmd+T tabs,
   h.firefox.events.tabs.onCreated.fire(afterRemove);
   rows = await tree(h, windowId);
   assert.equal(rows.find(row => row.tabId === afterRemove.id).parentId, null);
+
+  // 5. Detaching the tracked active tab clears activeTabs for the old window.
+  h.firefox.events.tabs.onActivated.fire({windowId, tabId: tabA.id});
+  h.firefox.events.tabs.onDetached.fire(tabA.id, {oldWindowId: windowId, oldPosition: 0});
+  const afterDetach = await h.firefox.browser.tabs.create({windowId, url: "about:newtab", active: true});
+  h.firefox.events.tabs.onCreated.fire(afterDetach);
+  rows = await tree(h, windowId);
+  assert.equal(rows.find(row => row.tabId === afterDetach.id).parentId, null);
+});
+
+test("newTabPosition.v1 tracks newly created windows without onActivated and respects pinned active tabs", async () => {
+  // New window (Cmd+N): onCreated fires for the initial active tab without a prior onActivated.
+  const h = setup({storage: {"newTabPosition.v1": "child"}});
+  const {windowId, tabIds} = h.firefox.openWindow([{...page("first"), active: true, metadata: node("first")}]);
+  h.firefox.events.tabs.onCreated.fire(h.firefox.tabs.get(tabIds[0]));
+
+  const created = await h.firefox.browser.tabs.create({windowId, url: "about:newtab", active: true});
+  h.firefox.events.tabs.onCreated.fire(created);
+  const rows = await tree(h, windowId);
+  assert.equal(rows.find(row => row.tabId === created.id).parentId, "first");
+
+  // Pinned active tab with both "child" and "below" keeps the new tab after pinned tabs.
+  for (const mode of ["child", "below"]) {
+    const pinnedH = setup({storage: {"newTabPosition.v1": mode}});
+    const pinnedWin = pinnedH.firefox.openWindow([
+      {...page("pin1"), pinned: true, active: true, metadata: node("pin1")},
+      {...page("pin2"), pinned: true, metadata: node("pin2")},
+      {...page("root"), metadata: node("root")},
+    ]);
+    pinnedH.firefox.events.tabs.onActivated.fire({windowId: pinnedWin.windowId, tabId: pinnedWin.tabIds[0]});
+    const next = await pinnedH.firefox.browser.tabs.create({
+      windowId: pinnedWin.windowId,
+      url: "about:newtab",
+      active: true,
+    });
+    pinnedH.firefox.events.tabs.onCreated.fire(next);
+    const pinnedRows = await tree(pinnedH, pinnedWin.windowId);
+    const nextRow = pinnedRows.find(row => row.tabId === next.id);
+    assert.equal(nextRow.parentId, mode === "child" ? "pin1" : null);
+    assert.deepEqual(stripOrder(pinnedH, pinnedWin.windowId), ["pin1", "pin2", nextRow.id, "root"]);
+  }
 });
 
 test("tab.reload reloads every given tab, including unloaded ones, and nothing when one is gone", async () => {

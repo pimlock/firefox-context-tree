@@ -1286,6 +1286,7 @@ async function newTabPosition() {
 browser.tabs.onCreated.addListener(tab => {
   if (tab.incognito || tab.discarded) return;
   const previousTabId = activeTabs.get(tab.windowId);
+  if (tab.active) activeTabs.set(tab.windowId, tab.id);
   openingTimes.set(tab.id, Date.now());
   void serialize(async () => {
     try {
@@ -1380,7 +1381,10 @@ browser.tabs.onRemoved.addListener((tabId, {windowId, isWindowClosing}) => {
   forgetTabNode(tabId);
 });
 browser.tabs.onAttached.addListener(forgetTabNode);
-browser.tabs.onDetached.addListener(forgetTabNode);
+browser.tabs.onDetached.addListener((tabId, info) => {
+  if (info && activeTabs.get(info.oldWindowId) === tabId) activeTabs.delete(info.oldWindowId);
+  forgetTabNode(tabId);
+});
 
 // At most one check for reopened tabs waits in the queue, however many tabs open or close at once.
 let reopenCheck = null;

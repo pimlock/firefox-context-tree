@@ -6,6 +6,14 @@ on:
   push:
     branches: [main]
   pull_request:
+    paths:
+      - "chrome/**"
+      - "extension/**"
+      - "tests/chrome/**"
+      - "tests/e2e/scenarios/**"
+      - "scripts/test.sh"
+      - "mise.toml"
+      - ".github/workflows/chrome.yml"
   workflow_dispatch:
 
 permissions:

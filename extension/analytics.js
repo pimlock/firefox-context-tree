@@ -8,6 +8,7 @@ const ANALYTICS_ACTIONS = new Map([
   ["context.bind", "analyticsActionContextBind"],
   ["context.create", "analyticsActionContextCreate"],
   ["context.import", "analyticsActionContextImport"],
+  ["context.note.set", "analyticsActionContextNoteSet"],
   ["context.open", "analyticsActionContextOpen"],
   ["context.park", "analyticsActionContextPark"],
   ["context.rename", "analyticsActionContextRename"],

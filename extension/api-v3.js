@@ -301,22 +301,34 @@ function clientCanSee(tab) {
   return !!reviewUrl(tab.url);
 }
 
-function contextSummary({context, windowId}, tabs) {
-  return {id: context.id, name: context.name, state: windowId === null ? "parked" : "open", tabCount: tabs.length};
+function contextSummary({context, windowId}, tabs, scopes) {
+  return {
+    id: context.id,
+    name: context.name,
+    state: windowId === null ? "parked" : "open",
+    tabCount: tabs.length,
+    ...(scopes?.notes && {note: context.note ?? ""}),
+  };
 }
 
 async function listContexts(client) {
   const result = [];
   for (const entry of await readableContexts(client)) {
-    result.push(contextSummary(entry, clientTabs(client.scopes, await contextTree(entry))));
+    result.push(contextSummary(entry, clientTabs(client.scopes, await contextTree(entry)), client.scopes));
   }
   return {contexts: result};
 }
 
 async function getContext(client, {context}) {
   const entry = await resolveContext(client, context);
-  const {id, name, state} = contextSummary(entry, []);
-  return {id, name, state, tabs: clientTabs(client.scopes, await contextTree(entry))};
+  const {id, name, state, note} = contextSummary(entry, [], client.scopes);
+  return {
+    id,
+    name,
+    state,
+    ...(note !== undefined && {note}),
+    tabs: clientTabs(client.scopes, await contextTree(entry)),
+  };
 }
 
 async function searchTabs(client, {query, limit = API_SEARCH_LIMIT}) {
@@ -325,7 +337,7 @@ async function searchTabs(client, {query, limit = API_SEARCH_LIMIT}) {
   for (const entry of await readableContexts(client)) {
     const tabs = clientTabs(client.scopes, await contextTree(entry));
     const byId = new Map(tabs.map(tab => [tab.id, tab]));
-    const summary = contextSummary(entry, tabs);
+    const summary = contextSummary(entry, tabs, client.scopes);
     for (const tab of tabs) {
       const text = [tab.title, tab.url, client.scopes.notes ? tab.note : ""].join("\n").toLowerCase();
       if (!words.every(word => text.includes(word))) continue;
@@ -436,29 +448,33 @@ function touchedTabs(tree, ids, all) {
 
 function touchedSnapshot(normalized, steps, state) {
   const touched = new Map();
-  const add = (id, ids, all = false) => {
-    const entry = touched.get(id) ?? {id, name: state[id].name, ids: [], all: false};
+  const add = (id, ids, all = false, note = false) => {
+    const entry = touched.get(id) ?? {id, name: state[id].name, ids: [], all: false, note: false};
     entry.ids.push(...ids);
     entry.all ||= all;
+    entry.note ||= note;
     touched.set(id, entry);
   };
   steps.forEach(({operation}, index) => {
     if (["move", "close"].includes(operation.type)) add(operation.contextId, operation.tabIds, !!normalized[index].all);
+    else if (operation.type === "note" && !operation.tabId) add(operation.contextId, [], false, true);
     else add(operation.contextId, [operation.tabId, ...(operation.parentId ? [operation.parentId] : [])]);
     if (operation.destinationId) add(operation.destinationId, []);
   });
-  return [...touched.values()].map(entry => ({
+  return [...touched.values()].map(({note, ...entry}) => ({
     ...entry,
     ids: [...new Set(entry.ids)],
     tabs: touchedTabs(state[entry.id].tabs, entry.ids, entry.all),
+    ...(note && {contextNote: state[entry.id].note ?? ""}),
   }));
 }
 
-async function contextRevision(tabs) {
-  return (await tokenDigest(JSON.stringify(actionTree(tabs)))).slice(0, 16);
+async function contextRevision(tabs, note = "") {
+  const payload = note ? {tabs: actionTree(tabs), note} : actionTree(tabs);
+  return (await tokenDigest(JSON.stringify(payload))).slice(0, 16);
 }
 
-// The touched contexts whose touched tabs changed since the batch was submitted, with their current revision.
+// The touched contexts whose touched tabs or context note changed since the batch was submitted, with their current revision.
 async function changedContexts(record) {
   const changed = [];
   for (const expected of record.touched) {
@@ -467,9 +483,14 @@ async function changedContexts(record) {
       changed.push({id: expected.id, name: expected.name});
     } else if (
       // Chrome's storage gives stored objects back with their keys sorted, so the order is not compared.
-      apiCanonical(touchedTabs(current.tabs, expected.ids, expected.all)) !== apiCanonical(expected.tabs)
+      apiCanonical(touchedTabs(current.tabs, expected.ids, expected.all)) !== apiCanonical(expected.tabs) ||
+      (expected.contextNote !== undefined && (current.note ?? "") !== expected.contextNote)
     ) {
-      changed.push({id: expected.id, name: expected.name, revision: await contextRevision(current.tabs)});
+      changed.push({
+        id: expected.id,
+        name: expected.name,
+        revision: await contextRevision(current.tabs, current.note),
+      });
     }
   }
   return changed;
@@ -512,7 +533,7 @@ async function finishedContexts(record) {
     const current = await actionContext(id).catch(() => null);
     if (!current) continue;
     const tabCount = clientTabs({notes: false}, current.tabs).length;
-    result.push({id, revision: await contextRevision(current.tabs), tabCount});
+    result.push({id, revision: await contextRevision(current.tabs, current.note), tabCount});
   }
   return result;
 }

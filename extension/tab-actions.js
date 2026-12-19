@@ -34,6 +34,34 @@ const TAB_ACTIONS = [
     }),
   },
   {
+    id: "new-child-tab",
+    icon: "child",
+    menu: ({tab}, ops) => ({
+      label: t("menuNewChildTab"),
+      enabled: true,
+      run: () => ops.newChildTab(tab),
+    }),
+    item: ({source, tab}, ops) =>
+      source === "tab" || source === "unloaded"
+        ? {
+            label: t("menuNewChildTab"),
+            detail: t("paletteNewChildTabDetail"),
+            run: () => ops.newChildTab(tab),
+          }
+        : null,
+    command: ({byTarget}, ops) => ({
+      id: "new-child-tab",
+      label: t("menuNewChildTab"),
+      detail: byTarget(
+        t("commandNewChildTabCurrentDetail"),
+        t("commandNewChildTabSelectedOneDetail"),
+        t("commandNewChildTabSelectedDetail"),
+      ),
+      usesTabs: false,
+      run: () => ops.newChildTabSelection(),
+    }),
+  },
+  {
     id: "reload",
     icon: "reload",
     menu: ({tabs, multiple}, ops) => ({
@@ -428,7 +456,7 @@ const TAB_ACTIONS = [
 
 // Follows the order of Firefox's own tab menu. The sidebar draws a separator between sections.
 const SIDEBAR_MENU_SECTIONS = [
-  ["new-tab-below"],
+  ["new-tab-below", "new-child-tab"],
   ["reload", "mute", "pin", "unload", "duplicate"],
   ["rename", "note", "toggle-note"],
   ["move", "move-branch", "copy-url", "copy-markdown", "select"],
@@ -445,6 +473,7 @@ const PALETTE_ITEM_ORDER = [
   "reload",
   "duplicate",
   "new-tab-below",
+  "new-child-tab",
   "unload",
   "close-branch",
   "close",
@@ -459,6 +488,7 @@ const PALETTE_COMMAND_ORDER = [
   "note",
   "rename",
   "new-tab-below",
+  "new-child-tab",
   "reload",
   "mute",
   "reopen-closed-tab",

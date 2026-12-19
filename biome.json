@@ -148,6 +148,7 @@
           "SchemaCheck",
           "serialize",
           "tabMetadata",
+          "contextNote",
           "tabNote",
           "tokenDigest",
           "TOOL_ANALYTICS_ACTIONS",
@@ -157,6 +158,7 @@
           "validateParent",
           "WINDOW_KEY",
           "windowTree",
+          "withStoredParent",
           "writeTabNode"
         ]
       }

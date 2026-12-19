@@ -347,6 +347,9 @@
   "menuNewTabBelow": {
     "message": "New tab below"
   },
+  "menuNewChildTab": {
+    "message": "New child tab"
+  },
   "menuReloadTab": {
     "message": "Reload tab"
   },
@@ -600,6 +603,15 @@
   },
   "commandNewTabBelowSelectedDetail": {
     "message": "Open a new tab after the last selected tab, at the same level."
+  },
+  "commandNewChildTabCurrentDetail": {
+    "message": "Open a new tab inside the active tab."
+  },
+  "commandNewChildTabSelectedOneDetail": {
+    "message": "Open a new tab inside the selected tab."
+  },
+  "commandNewChildTabSelectedDetail": {
+    "message": "Open a new tab inside the last selected tab."
   },
   "commandReloadDetail": {
     "message": "Load again. Unloaded tabs load too."
@@ -1146,6 +1158,21 @@
   },
   "optionsTabsAndContexts": {
     "message": "Tabs and contexts"
+  },
+  "optionsNewTabPosition": {
+    "message": "Open new tabs"
+  },
+  "optionsNewTabPositionDescription": {
+    "message": "Where Firefox's new tab button and shortcut place a new tab."
+  },
+  "optionsNewTabPositionRoot": {
+    "message": "At the end of the window"
+  },
+  "optionsNewTabPositionChild": {
+    "message": "As a child of the current tab"
+  },
+  "optionsNewTabPositionBelow": {
+    "message": "Below the current tab"
   },
   "optionsAskBeforeParking": {
     "message": "Ask before parking a context"
@@ -2123,6 +2150,9 @@
   },
   "paletteNewTabBelowDetail": {
     "message": "Open a new tab after this one, at the same level."
+  },
+  "paletteNewChildTabDetail": {
+    "message": "Open a new tab inside this one."
   },
   "paletteDuplicateDetail": {
     "message": "Keep its history, name, and note."
@@ -3448,6 +3478,92 @@
   },
   "yourTabsCopiesWindows_other": {
     "message": "$COUNT$ windows",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "analyticsActionContextNoteSet": {
+    "message": "Edit context note"
+  },
+  "contextNote": {
+    "message": "Context note"
+  },
+  "sidebarContextNoteSaved": {
+    "message": "Context note saved."
+  },
+  "sidebarAddContextNote": {
+    "message": "Add context note"
+  },
+  "sidebarEditContextNote": {
+    "message": "Edit context note"
+  },
+  "paletteContextNoteDetail": {
+    "message": "Write a note for this context."
+  },
+  "commandContextNote": {
+    "message": "Add context note…"
+  },
+  "commandEditContextNote": {
+    "message": "Edit context note…"
+  },
+  "commandContextNoteDetail": {
+    "message": "Write or edit the note for “$NAME$”.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "eventsContextNote": {
+    "message": "Edit the note on \"$CONTEXT$\"",
+    "placeholders": {
+      "context": {
+        "content": "$1"
+      }
+    }
+  },
+  "actionStepContextNote": {
+    "message": "Replace the note on \"$CONTEXT$\".",
+    "placeholders": {
+      "context": {
+        "content": "$1"
+      }
+    }
+  },
+  "sidebarMovedTabs_one": {
+    "message": "Moved $COUNT$ tab to “$NAME$”.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "name": {
+        "content": "$2"
+      }
+    }
+  },
+  "sidebarMovedTabs_other": {
+    "message": "Moved $COUNT$ tabs to “$NAME$”.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "name": {
+        "content": "$2"
+      }
+    }
+  },
+  "sidebarMovedTabsUnnamed_one": {
+    "message": "Moved $COUNT$ tab to the context.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "sidebarMovedTabsUnnamed_other": {
+    "message": "Moved $COUNT$ tabs to the context.",
     "placeholders": {
       "count": {
         "content": "$1"

@@ -32,7 +32,8 @@ function actionStepGroups(record) {
     const summaries = {
       move: () => tp("actionStepMove", step.tabs.length, [context, contexts.get(op.destinationId)]),
       close: () => tp("actionStepClose", step.tabs.length, context),
-      note: () => t("actionStepNote", [names.get(op.tabId), context]),
+      note: () =>
+        op.tabId ? t("actionStepNote", [names.get(op.tabId), context]) : t("actionStepContextNote", context),
       reparent: () =>
         op.parentId === null
           ? t("actionStepReparentRoot", [names.get(op.tabId), context])
@@ -41,15 +42,19 @@ function actionStepGroups(record) {
     const group = document.createElement("details");
     group.open = true;
     group.append(actionText("summary", t("actionStepNumber", [formatNumber(index + 1), summaries[op.type]()])));
-    const tabs = document.createElement("ul");
-    for (const tab of step.tabs) {
-      const row = actionText("li", `${tab.title || tab.url}\n${tab.url}`);
-      row.className = "action-tab";
-      tabs.append(row);
+    if (step.tabs.length) {
+      const tabs = document.createElement("ul");
+      for (const tab of step.tabs) {
+        const row = actionText("li", `${tab.title || tab.url}\n${tab.url}`);
+        row.className = "action-tab";
+        tabs.append(row);
+      }
+      group.append(tabs);
     }
-    group.append(tabs);
     if (op.type === "note") {
-      const original = step.before[0].tabs.find(t => t.id === op.tabId)?.note ?? "";
+      const original = op.tabId
+        ? (step.before[0].tabs.find(t => t.id === op.tabId)?.note ?? "")
+        : (step.before[0].note ?? "");
       group.append(actionText("p", t("actionCurrentNote")), actionText("pre", original || t("actionEmptyNote")));
       group.append(actionText("p", t("actionReplacementNote")), actionText("pre", op.note || t("actionClearNote")));
     }

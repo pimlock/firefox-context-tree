@@ -344,6 +344,194 @@ test("tab.open with afterId adds a sibling after the tab's branch, and after pin
   assert.equal(gone.code, "tabMissing");
 });
 
+test("tab.open with parentId places the child at the end of the branch, unfolds a folded parent, and respects pinned tabs", async () => {
+  const h = setup();
+  const {windowId} = h.firefox.openWindow([
+    {...page("pin1"), pinned: true, metadata: node("pin1")},
+    {...page("pin2"), pinned: true, metadata: node("pin2")},
+    {...page("root"), metadata: node("root")},
+    {...page("folded"), active: true, metadata: node("folded", "root", {folded: true})},
+    {...page("child"), metadata: node("child", "folded")},
+    {...page("after"), metadata: node("after", "root")},
+  ]);
+  const openChild = async parentId => {
+    const reply = await h.request("tab.open", {windowId, url: "about:newtab", parentId});
+    assert.equal(reply.ok, true, reply.error);
+    return reply.result.id;
+  };
+
+  const added = await openChild("folded");
+  const rows = await tree(h, windowId);
+  assert.equal(rows.find(row => row.id === "folded").folded, false, "unfolds a folded parent");
+  assert.deepEqual(
+    rows.filter(row => row.parentId === "folded").map(row => row.id),
+    ["child", added],
+  );
+  assert.deepEqual(stripOrder(h, windowId), displayOrder(rows), "Firefox's tab strip agrees");
+  assert.equal(stripOrder(h, windowId)[5], added);
+
+  const pinnedChild = await openChild("pin1");
+  const rowsAfterPin = await tree(h, windowId);
+  assert.equal(rowsAfterPin.find(row => row.id === pinnedChild).parentId, "pin1");
+  assert.equal(stripOrder(h, windowId)[2], pinnedChild, "placed after all pinned tabs");
+});
+
+test("newTabPosition.v1 places Cmd+T new tabs as child or below the active tab, while root leaves them at the end", async () => {
+  const createFirefoxNewTab = async (h, windowId, previousTabId, overrides = {}) => {
+    const created = await h.firefox.browser.tabs.create({
+      windowId,
+      url: "about:newtab",
+      active: true,
+      ...overrides,
+    });
+    h.firefox.events.tabs.onCreated.fire(created);
+    if (created.active) h.firefox.events.tabs.onActivated.fire({windowId, tabId: created.id, previousTabId});
+    return created;
+  };
+
+  for (const mode of ["root", "child", "below"]) {
+    const h = setup({storage: {"newTabPosition.v1": mode}});
+    const {windowId, tabIds} = h.firefox.openWindow([
+      {...page("root"), metadata: node("root")},
+      {...page("branch"), active: true, metadata: node("branch", "root", {folded: true})},
+      {...page("leaf"), metadata: node("leaf", "branch")},
+      {...page("tail"), metadata: node("tail", "root")},
+    ]);
+    h.firefox.events.tabs.onActivated.fire({windowId, tabId: tabIds[1]});
+
+    const created = await createFirefoxNewTab(h, windowId, tabIds[1]);
+    const rows = await tree(h, windowId);
+    const createdRow = rows.find(row => row.tabId === created.id);
+    assert.ok(createdRow);
+    if (mode === "root") {
+      assert.equal(createdRow.parentId, null);
+      assert.equal(stripOrder(h, windowId).at(-1), createdRow.id);
+      assert.equal(rows.find(row => row.id === "branch").folded, true);
+    } else if (mode === "child") {
+      assert.equal(createdRow.parentId, "branch");
+      assert.equal(rows.find(row => row.id === "branch").folded, false, "unfolds folded parent");
+      assert.deepEqual(stripOrder(h, windowId), ["root", "branch", "leaf", createdRow.id, "tail"]);
+    } else {
+      assert.equal(createdRow.parentId, "root");
+      assert.equal(rows.find(row => row.id === "branch").folded, true);
+      assert.deepEqual(stripOrder(h, windowId), ["root", "branch", "leaf", createdRow.id, "tail"]);
+    }
+  }
+});
+
+test("newTabPosition.v1 seeds active tabs on startup and ignores non-Cmd+T tabs, extension-opened tabs, and closed active tabs", async () => {
+  const contexts = {
+    work: {
+      id: "work",
+      name: "Work",
+      tabs: [
+        {...tab("https://example.com/a", "a", {id: "a"}), active: false},
+        {...tab("https://example.com/b", "b", {id: "b"}), active: true},
+        {...tab("https://example.com/c", "c", {id: "c"}), active: false},
+      ],
+    },
+  };
+  const h = setup({contexts, live: ["work"], storage: {"newTabPosition.v1": "child"}});
+  // Let startup activeTabs seeding resolve before creating a tab.
+  await new Promise(resolve => setImmediate(resolve));
+  const [win] = await h.firefox.browser.windows.getAll();
+  const windowId = win.id;
+  const activeNativeId = h.firefox.windowTabs(windowId).find(item => item.active).id;
+
+  // Startup-seeded active tab works even without a prior onActivated event, and accepts about:blank.
+  const blank = await h.firefox.browser.tabs.create({windowId, url: "about:blank", active: true});
+  h.firefox.events.tabs.onCreated.fire(blank);
+  h.firefox.events.tabs.onActivated.fire({windowId, tabId: blank.id, previousTabId: activeNativeId});
+  let rows = await tree(h, windowId);
+  assert.equal(rows.find(row => row.tabId === blank.id).parentId, "b");
+
+  // Re-activate "a" for the guard checks.
+  const tabA = h.firefox.windowTabs(windowId).find(item => item.metadata?.id === "a");
+  h.firefox.events.tabs.onActivated.fire({windowId, tabId: tabA.id, previousTabId: blank.id});
+
+  // 1. Extension-opened root tab (sidebar + New tab / palette New tab) stays root at the end.
+  const extReply = await h.request("tab.open", {windowId, url: "about:newtab"});
+  assert.equal(extReply.ok, true);
+  h.firefox.events.tabs.onCreated.fire(h.firefox.tabs.get(extReply.result.tabId));
+  rows = await tree(h, windowId);
+  assert.equal(rows.find(row => row.id === extReply.result.id).parentId, null);
+
+  // 2. Tab with openerTabId, inactive tab, non-newtab URL, pinned tab, discarded tab, restored tab are ignored.
+  const ignoredCases = [
+    {url: "about:newtab", active: true, openerTabId: tabA.id},
+    {url: "about:newtab", active: false},
+    {url: "https://example.com/direct", active: true},
+    {url: "about:newtab", active: true, pinned: true},
+    {url: "about:newtab", active: true, discarded: true},
+  ];
+  for (const spec of ignoredCases) {
+    h.firefox.events.tabs.onActivated.fire({windowId, tabId: tabA.id});
+    const item = await h.firefox.browser.tabs.create({windowId, ...spec});
+    h.firefox.events.tabs.onCreated.fire(item);
+    rows = await tree(h, windowId);
+    const row = rows.find(entry => entry.tabId === item.id);
+    if (spec.openerTabId) assert.equal(row.parentId, "a", "openerTabId is handled by windowTree, not Cmd+T");
+    else assert.equal(row.parentId, null, `ignored ${JSON.stringify(spec)}`);
+  }
+
+  // 3. Restored tab with stored metadata is not moved.
+  h.firefox.events.tabs.onActivated.fire({windowId, tabId: tabA.id});
+  const restored = await h.firefox.browser.tabs.create({windowId, url: "about:newtab", active: true});
+  await h.firefox.browser.sessions.setTabValue(restored.id, "node", node("restored-id", null, {openedAt: 100}));
+  h.firefox.events.tabs.onCreated.fire(restored);
+  rows = await tree(h, windowId);
+  assert.equal(rows.find(row => row.id === "restored-id").parentId, null);
+
+  // 4. Removing the tracked active tab clears activeTabs for that window.
+  h.firefox.events.tabs.onActivated.fire({windowId, tabId: tabA.id});
+  h.firefox.events.tabs.onRemoved.fire(tabA.id, {windowId, isWindowClosing: false});
+  const afterRemove = await h.firefox.browser.tabs.create({windowId, url: "about:newtab", active: true});
+  h.firefox.events.tabs.onCreated.fire(afterRemove);
+  rows = await tree(h, windowId);
+  assert.equal(rows.find(row => row.tabId === afterRemove.id).parentId, null);
+
+  // 5. Detaching the tracked active tab clears activeTabs for the old window.
+  h.firefox.events.tabs.onActivated.fire({windowId, tabId: tabA.id});
+  h.firefox.events.tabs.onDetached.fire(tabA.id, {oldWindowId: windowId, oldPosition: 0});
+  const afterDetach = await h.firefox.browser.tabs.create({windowId, url: "about:newtab", active: true});
+  h.firefox.events.tabs.onCreated.fire(afterDetach);
+  rows = await tree(h, windowId);
+  assert.equal(rows.find(row => row.tabId === afterDetach.id).parentId, null);
+});
+
+test("newTabPosition.v1 tracks newly created windows without onActivated and respects pinned active tabs", async () => {
+  // New window (Cmd+N): onCreated fires for the initial active tab without a prior onActivated.
+  const h = setup({storage: {"newTabPosition.v1": "child"}});
+  const {windowId, tabIds} = h.firefox.openWindow([{...page("first"), active: true, metadata: node("first")}]);
+  h.firefox.events.tabs.onCreated.fire(h.firefox.tabs.get(tabIds[0]));
+
+  const created = await h.firefox.browser.tabs.create({windowId, url: "about:newtab", active: true});
+  h.firefox.events.tabs.onCreated.fire(created);
+  const rows = await tree(h, windowId);
+  assert.equal(rows.find(row => row.tabId === created.id).parentId, "first");
+
+  // Pinned active tab with both "child" and "below" keeps the new tab after pinned tabs.
+  for (const mode of ["child", "below"]) {
+    const pinnedH = setup({storage: {"newTabPosition.v1": mode}});
+    const pinnedWin = pinnedH.firefox.openWindow([
+      {...page("pin1"), pinned: true, active: true, metadata: node("pin1")},
+      {...page("pin2"), pinned: true, metadata: node("pin2")},
+      {...page("root"), metadata: node("root")},
+    ]);
+    pinnedH.firefox.events.tabs.onActivated.fire({windowId: pinnedWin.windowId, tabId: pinnedWin.tabIds[0]});
+    const next = await pinnedH.firefox.browser.tabs.create({
+      windowId: pinnedWin.windowId,
+      url: "about:newtab",
+      active: true,
+    });
+    pinnedH.firefox.events.tabs.onCreated.fire(next);
+    const pinnedRows = await tree(pinnedH, pinnedWin.windowId);
+    const nextRow = pinnedRows.find(row => row.tabId === next.id);
+    assert.equal(nextRow.parentId, mode === "child" ? "pin1" : null);
+    assert.deepEqual(stripOrder(pinnedH, pinnedWin.windowId), ["pin1", "pin2", nextRow.id, "root"]);
+  }
+});
+
 test("tab.reload reloads every given tab, including unloaded ones, and nothing when one is gone", async () => {
   const h = setup();
   const {windowId} = h.firefox.openWindow([
@@ -1385,4 +1573,60 @@ test("reopening a saved context keeps recorded opening times even though Firefox
       ["legacy", null, null],
     ],
   );
+});
+
+test("context.note.get and context.note.set store, list, validate, clear, and preserve context notes", async () => {
+  const h = setup({
+    contexts: {
+      work: {id: "work", name: "Work", tabs: [tab("w1", null, {active: true})]},
+      parked: {id: "parked", name: "Parked", tabs: [tab("p1", null, {active: true})]},
+    },
+    live: ["work"],
+  });
+  const [windowId] = h.firefox.windows.keys();
+
+  assert.deepEqual((await h.request("context.note.get", {contextId: "work"})).result, {note: ""});
+  const listedEmpty = (await h.request("context.list")).result;
+  assert.equal(listedEmpty.find(c => c.id === "work").note, "");
+  assert.equal(listedEmpty.find(c => c.id === "parked").note, "");
+
+  const setOpen = await h.request("context.note.set", {contextId: "work", note: "Sprint 42\nReview auth PRs"});
+  assert.equal(setOpen.ok, true, setOpen.error);
+  assert.deepEqual(setOpen.result, {note: "Sprint 42\nReview auth PRs"});
+  assert.deepEqual((await h.request("context.note.get", {contextId: "work"})).result, {
+    note: "Sprint 42\nReview auth PRs",
+  });
+  assert.equal(h.firefox.storage["contexts.v1"].work.note, "Sprint 42\nReview auth PRs");
+
+  const setParked = await h.request("context.note.set", {contextId: "parked", note: "Revisit next week"});
+  assert.equal(setParked.ok, true, setParked.error);
+  assert.equal((await h.request("context.list")).result.find(c => c.id === "parked").note, "Revisit next week");
+
+  // Analytics counts context.note.set.
+  const counts = Object.values(h.firefox.storage["actionAnalytics.v1"] ?? {});
+  assert.equal(
+    counts.reduce((sum, day) => sum + (day["context.note.set"] ?? 0), 0),
+    2,
+  );
+
+  // Length validation reuses noteLength error.
+  const tooLong = await h.request("context.note.set", {contextId: "work", note: "x".repeat(10001)});
+  assert.equal(tooLong.ok, false);
+  assert.equal(tooLong.code, "noteLength");
+  const notString = await h.request("context.note.set", {contextId: "work", note: 123});
+  assert.equal(notString.ok, false);
+  assert.equal(notString.code, "noteLength");
+
+  // Note survives rename and park/open.
+  assert.equal((await h.request("context.rename", {contextId: "work", name: "Work 2"})).ok, true);
+  assert.equal((await h.request("context.note.get", {contextId: "work"})).result.note, "Sprint 42\nReview auth PRs");
+  assert.equal((await h.request("context.park", {windowId})).ok, true);
+  assert.equal(h.firefox.storage["contexts.v1"].work.note, "Sprint 42\nReview auth PRs");
+
+  // Clearing removes the note property from storage.
+  const cleared = await h.request("context.note.set", {contextId: "work", note: ""});
+  assert.equal(cleared.ok, true, cleared.error);
+  assert.deepEqual(cleared.result, {note: ""});
+  assert.equal(Object.hasOwn(h.firefox.storage["contexts.v1"].work, "note"), false);
+  assert.equal((await h.request("context.list")).result.find(c => c.id === "work").note, "");
 });

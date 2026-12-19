@@ -8,6 +8,8 @@ const HOST = "context_tree";
 const CLOSED_TAB_LIMIT = 50;
 const CLOSED_PARENTS_KEY = "closedTabParents.v1";
 const CLOSED_PARENT_LIMIT = 200;
+const NEW_TAB_POSITION_KEY = "newTabPosition.v1";
+const NEW_TAB_URLS = new Set(["about:newtab", "about:blank"]);
 const WINDOW_CLOSE_WAIT_MS = 5000;
 const RETURNED_WINDOW_WAIT_MS = 10000;
 let pending = Promise.resolve();
@@ -15,6 +17,7 @@ let nativePort;
 let nativeConnection;
 let bridgeConnected = false;
 const openingTimes = new Map();
+const activeTabs = new Map();
 // Windows that stayed open after a park saved their tabs: window ID -> context name. The palette shows the notice the
 // next time it opens in that window.
 const stillOpenNotices = new Map();
@@ -798,6 +801,19 @@ async function tabNote(params, writing) {
   return {note: writing ? note : (tab.note ?? "")};
 }
 
+async function contextNote(params, writing) {
+  const {note} = params;
+  if (writing) {
+    invariant(typeof note === "string" && note.length <= 10000, "noteLength");
+  }
+  const items = await contexts();
+  const context = contextById(items, params.contextId);
+  if (!writing) return {note: context.note ?? ""};
+  const {note: _, ...rest} = context;
+  await save(items, note ? {...rest, note} : rest);
+  return {note};
+}
+
 // A blank name, or the page title itself, removes the name so the tab follows its page title again.
 async function nameTab(params) {
   invariant(typeof params.name === "string" && params.name.trim().length <= 200, "tabNameLength");
@@ -884,12 +900,16 @@ async function dispatch({v, method, params = {}} = {}) {
         const windowId = windows.find(win => win.contextId === context.id)?.id ?? null;
         return {
           ...context,
+          note: context.note ?? "",
           tabs: windowId === null ? tabs.length : liveCount(windowId),
           windowId,
           lastUsedAt: usage[context.id] ?? tabs.reduce((latest, tab) => Math.max(latest, tab.lastUsedAt ?? 0), 0),
         };
       });
     }
+    case "context.note.get":
+    case "context.note.set":
+      return await contextNote(params, method === "context.note.set");
     case "context.rename": {
       const items = await contexts();
       const context = contextById(items, params.contextId);
@@ -1002,7 +1022,8 @@ async function dispatch({v, method, params = {}} = {}) {
       const parent = tree.find(node => node.id === parentId);
       invariant(!parentId || parent, "parentNotFound");
       const options = {windowId: params.windowId, active: params.active !== false};
-      if (previous) options.index = Math.max(branchEnd(tree, previous.id), tree.filter(node => node.pinned).length);
+      const anchor = previous ?? parent;
+      if (anchor) options.index = Math.max(branchEnd(tree, anchor.id), tree.filter(node => node.pinned).length);
       if (params.url !== "about:newtab") options.url = params.url;
       if (parent) options.openerTabId = parent.tabId;
       const tab = await browser.tabs.create(options);
@@ -1013,6 +1034,9 @@ async function dispatch({v, method, params = {}} = {}) {
         folded: false,
         openedAt: openingTimes.get(tab.id) ?? Date.now(),
       });
+      if (!previous && parent?.folded) {
+        await writeTabNode(parent.tabId, {...(await withStoredParent(parent, params.windowId)), folded: false});
+      }
       return {id, tabId: tab.id};
     }
     case "tab.close":
@@ -1027,7 +1051,11 @@ async function dispatch({v, method, params = {}} = {}) {
       return await muteTabs(params);
     case "tab.move": {
       const preferences = await browser.storage.local.get("followMovedTabs.v1");
-      return await moveTabs(params, preferences["followMovedTabs.v1"] === true);
+      const follow =
+        typeof params.follow === "boolean"
+          ? params.follow
+          : params.targetWindowId === undefined && preferences["followMovedTabs.v1"] === true;
+      return await moveTabs(params, follow);
     }
     case "tab.focus": {
       const node = (await windowTree(params.windowId)).find(tab => tab.id === params.tabId);
@@ -1271,8 +1299,15 @@ async function startBridge() {
   return connectBridge();
 }
 
+async function newTabPosition() {
+  const value = (await browser.storage.local.get(NEW_TAB_POSITION_KEY))[NEW_TAB_POSITION_KEY];
+  return value === "child" || value === "below" ? value : "root";
+}
+
 browser.tabs.onCreated.addListener(tab => {
   if (tab.incognito || tab.discarded) return;
+  const previousTabId = activeTabs.get(tab.windowId);
+  if (tab.active) activeTabs.set(tab.windowId, tab.id);
   openingTimes.set(tab.id, Date.now());
   void serialize(async () => {
     try {
@@ -1280,7 +1315,34 @@ browser.tabs.onCreated.addListener(tab => {
       const stored = await readTabNode(current);
       await closedParentsLoaded;
       if (closedParents.has(stored?.id)) placeReopened({parents: true});
-      if (!Object.hasOwn(stored ?? {}, "openedAt")) await windowTree(current.windowId);
+      const tree = !Object.hasOwn(stored ?? {}, "openedAt") ? await windowTree(current.windowId) : null;
+      if (
+        !stored &&
+        !tab.pinned &&
+        !current.pinned &&
+        tab.openerTabId === undefined &&
+        current.openerTabId === undefined &&
+        tab.active === true &&
+        NEW_TAB_URLS.has(tab.url) &&
+        NEW_TAB_URLS.has(current.url) &&
+        previousTabId !== undefined &&
+        previousTabId !== current.id
+      ) {
+        const mode = await newTabPosition();
+        if (mode === "child" || mode === "below") {
+          const nodes = tree ?? (await windowTree(current.windowId));
+          const created = nodes.find(node => node.tabId === current.id);
+          const target = nodes.find(node => node.tabId === previousTabId);
+          if (created && target) {
+            await placeTab({
+              windowId: current.windowId,
+              tabId: created.id,
+              targetId: target.id,
+              position: mode === "child" ? "inside" : "after",
+            });
+          }
+        }
+      }
     } finally {
       openingTimes.delete(tab.id);
     }
@@ -1310,6 +1372,7 @@ function recordTabUse(windowId, tabId) {
 
 // The tab being left was viewed until now, so it is recorded too.
 browser.tabs.onActivated.addListener(({windowId, tabId, previousTabId}) => {
+  activeTabs.set(windowId, tabId);
   if (previousTabId !== undefined) recordTabUse(windowId, previousTabId);
   recordTabUse(windowId, tabId);
 });
@@ -1322,6 +1385,7 @@ browser.commands.onCommand.addListener((command, tab) => {
 });
 
 browser.windows.onRemoved.addListener(forgetWindowTabNodes);
+browser.windows.onRemoved.addListener(windowId => activeTabs.delete(windowId));
 browser.windows.onRemoved.addListener(windowId => stillOpenNotices.delete(windowId));
 browser.windows.onRemoved.addListener(windowId => returningWindows.delete(windowId));
 browser.tabs.onUpdated.addListener(
@@ -1330,14 +1394,18 @@ browser.tabs.onUpdated.addListener(
   },
   {properties: ["status", "url"]},
 );
-browser.tabs.onRemoved.addListener((tabId, {isWindowClosing}) => {
+browser.tabs.onRemoved.addListener((tabId, {windowId, isWindowClosing}) => {
+  if (activeTabs.get(windowId) === tabId) activeTabs.delete(windowId);
   removedTabIds.add(tabId);
   const node = cachedTabNode(tabId);
   if (node?.id && !isWindowClosing) rememberClosedParent(node.id, node.parentId);
   forgetTabNode(tabId);
 });
 browser.tabs.onAttached.addListener(forgetTabNode);
-browser.tabs.onDetached.addListener(forgetTabNode);
+browser.tabs.onDetached.addListener((tabId, info) => {
+  if (info && activeTabs.get(info.oldWindowId) === tabId) activeTabs.delete(info.oldWindowId);
+  forgetTabNode(tabId);
+});
 
 // At most one check for reopened tabs waits in the queue, however many tabs open or close at once.
 let reopenCheck = null;
@@ -1419,3 +1487,11 @@ void serialize(recoverActions)
   .then(startBridge)
   .catch(() => {});
 void serialize(loadTabNodes).catch(() => {});
+void browser.tabs
+  .query({active: true})
+  .then(tabs => {
+    for (const tab of tabs) {
+      if (!tab.incognito && !activeTabs.has(tab.windowId)) activeTabs.set(tab.windowId, tab.id);
+    }
+  })
+  .catch(() => {});

@@ -187,12 +187,14 @@ function fakeDocument() {
   }
   document.body = new FakeElement("body");
   document.activeElement = document.body;
+  const main = new FakeElement("main");
+  document.body.append(main);
   const ids = new Map();
   document.getElementById = id => {
     if (!ids.has(id)) {
       const element = new FakeElement(id === "tree" ? "ul" : "div");
       element.id = id;
-      if (id === "tree") document.body.append(element);
+      if (id === "tree") main.append(element);
       ids.set(id, element);
     }
     return ids.get(id);
@@ -292,6 +294,7 @@ function sidebar({currentWindow = null, contexts = [], stored = {}, replies = {}
   }
   const run = code => vm.runInContext(code, context);
   const tree = document.getElementById("tree");
+  const main = tree.parentElement;
   const changeStorage = async changes => {
     for (const [key, {newValue}] of Object.entries(changes)) stored[key] = newValue;
     for (const listener of storageListeners) listener(changes, "local");
@@ -299,7 +302,19 @@ function sidebar({currentWindow = null, contexts = [], stored = {}, replies = {}
   };
   const announce = message =>
     runtimeListeners.map(listener => listener(message, {id: "context-tree@pimlock.github.io"}));
-  return {run, document, stats, messages, tree, listeners, sidebarTitles, windowListeners, changeStorage, announce};
+  return {
+    run,
+    document,
+    stats,
+    messages,
+    tree,
+    main,
+    listeners,
+    sidebarTitles,
+    windowListeners,
+    changeStorage,
+    announce,
+  };
 }
 
 test("the sidebar tree shows the stored density and dividers and follows changes", async () => {
@@ -477,7 +492,11 @@ test("a note looks and drags like the rest of its row: same tooltip, pointer, no
     setDragImage: (element, x, y) => dragImages.push({element, x, y}),
   };
   page.tree.ondragstart({target: noteOf("t5"), clientX: 30, clientY: 40, dataTransfer});
-  assert.equal(data.get("application/x-context-tree-tab"), "t5");
+  assert.deepEqual(JSON.parse(data.get("application/x-context-tree-tab")), {
+    tabId: "t5",
+    pinned: false,
+  });
+  assert.equal(data.has("application/x-context-tree-pinned"), false);
   assert.deepEqual(
     dragImages.map(({element}) => element),
     [titleOf("t5")],
@@ -522,6 +541,240 @@ test("dragging from the title line keeps the browser's own drag image", async ()
   page.tree.ondragstart({target: title, clientX: 0, clientY: 0, dataTransfer});
   assert.equal(page.run("draggedTabId"), "t1");
   assert.deepEqual(dragImages, []);
+});
+
+test("dragging a pinned tab sets both tab and pinned MIME types; cross-window drops move tabs and append in empty space", async () => {
+  const tabs = [
+    {
+      id: "p0",
+      parentId: null,
+      title: "Pinned",
+      url: "https://example.com/p0",
+      active: false,
+      pinned: true,
+      folded: false,
+    },
+    {
+      id: "u0",
+      parentId: null,
+      title: "Unpinned 0",
+      url: "https://example.com/u0",
+      active: true,
+      pinned: false,
+      folded: false,
+    },
+    {
+      id: "u1",
+      parentId: null,
+      title: "Unpinned 1",
+      url: "https://example.com/u1",
+      active: false,
+      pinned: false,
+      folded: false,
+    },
+  ];
+  const page = sidebar({
+    currentWindow: {id: 2, contextId: "work"},
+    contexts: [{id: "work", name: "Work", windowId: 2, tabs: 3}],
+    replies: {
+      "tree.get": () => tabs,
+      "tab.move": () => ({moved: 2, contextId: "work", windowId: 2}),
+    },
+  });
+  await page.run("windowId = 2; render()");
+  const rowOf = id => page.run(`rowCache.get("${id}").row`);
+
+  // ondragstart on a pinned tab writes JSON payload + pinned marker MIME type
+  const startData = new Map();
+  const startDt = {setData: (type, value) => startData.set(type, value)};
+  page.tree.ondragstart({target: rowOf("p0").querySelector(".tab"), clientX: 0, clientY: 0, dataTransfer: startDt});
+  assert.deepEqual(JSON.parse(startData.get("application/x-context-tree-tab")), {
+    windowId: 2,
+    tabId: "p0",
+    pinned: true,
+  });
+  assert.equal(startData.has("application/x-context-tree-pinned"), true);
+  page.tree.ondragend();
+
+  // Cross-window drag of an unpinned tab from window 9 over pinned row p0 (before) is rejected by pinned boundary
+  const makeCrossDt = (payload, pinned = false) => ({
+    types: pinned
+      ? ["application/x-context-tree-tab", "application/x-context-tree-pinned"]
+      : ["application/x-context-tree-tab"],
+    getData: type => (type === "application/x-context-tree-tab" ? JSON.stringify(payload) : ""),
+  });
+  let prevented = false;
+  page.tree.ondragover({
+    target: rowOf("p0").querySelector(".tab"),
+    clientY: 2,
+    dataTransfer: makeCrossDt({windowId: 9, tabId: "src1", pinned: false}),
+    preventDefault() {
+      prevented = true;
+    },
+  });
+  assert.equal(prevented, false);
+  assert.equal(rowOf("p0").hasAttribute("data-drop-target"), false);
+
+  // Cross-window drag of a pinned tab from window 9 over pinned row p0 (before) is accepted
+  const pinnedDt = makeCrossDt({windowId: 9, tabId: "srcP", pinned: true}, true);
+  page.tree.ondragover({
+    target: rowOf("p0").querySelector(".tab"),
+    clientY: 2,
+    dataTransfer: pinnedDt,
+    preventDefault() {
+      prevented = true;
+    },
+  });
+  assert.equal(prevented, true);
+  assert.equal(rowOf("p0").dataset.dropTarget, "before");
+
+  // Dropping sends tab.move with targetWindowId, targetId, position, clears drop target, and shows status
+  page.messages.length = 0;
+  page.tree.ondrop({
+    target: rowOf("p0").querySelector(".tab"),
+    clientY: 2,
+    dataTransfer: pinnedDt,
+    preventDefault() {},
+  });
+  await settle();
+  assert.equal(rowOf("p0").hasAttribute("data-drop-target"), false);
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(page.messages.filter(({method}) => method === "tab.move").map(({params}) => params))),
+    [
+      {
+        windowId: 9,
+        targetWindowId: 2,
+        tabIds: ["srcP"],
+        includeDescendants: true,
+        targetId: "p0",
+        position: "before",
+      },
+    ],
+  );
+  assert.match(page.document.getElementById("status").textContent, /Moved 2 tabs to “Work”/);
+
+  // Empty-space drop in <main> rejects a pinned tab when unpinned tabs exist below the pinned section
+  prevented = false;
+  page.main.ondragover({
+    target: page.main,
+    clientY: 200,
+    dataTransfer: pinnedDt,
+    preventDefault() {
+      prevented = true;
+    },
+  });
+  assert.equal(prevented, false);
+  assert.equal(page.tree.hasAttribute("data-drop-target"), false);
+
+  // Empty-space drop in <main> sets data-drop-target="append" on #tree and moves without targetId/position
+  const appendDt = makeCrossDt({windowId: 9, tabId: "srcU", pinned: false});
+  prevented = false;
+  page.main.ondragover({
+    target: page.main,
+    clientY: 200,
+    dataTransfer: appendDt,
+    preventDefault() {
+      prevented = true;
+    },
+  });
+  assert.equal(prevented, true);
+  assert.equal(page.tree.dataset.dropTarget, "append");
+
+  // Leaving <main> clears the append indicator
+  page.main.ondragleave({relatedTarget: null});
+  assert.equal(page.tree.hasAttribute("data-drop-target"), false);
+
+  // Re-enter <main> and drop
+  page.main.ondragover({
+    target: page.main,
+    clientY: 200,
+    dataTransfer: appendDt,
+    preventDefault() {},
+  });
+  assert.equal(page.tree.dataset.dropTarget, "append");
+
+  page.messages.length = 0;
+  page.main.ondrop({
+    target: page.main,
+    clientY: 200,
+    dataTransfer: appendDt,
+    preventDefault() {},
+  });
+  await settle();
+  assert.equal(page.tree.hasAttribute("data-drop-target"), false);
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(page.messages.filter(({method}) => method === "tab.move").map(({params}) => params))),
+    [
+      {
+        windowId: 9,
+        targetWindowId: 2,
+        tabIds: ["srcU"],
+        includeDescendants: true,
+      },
+    ],
+  );
+
+  // Unrelated drag type is ignored
+  prevented = false;
+  page.main.ondragover({
+    target: page.main,
+    clientY: 200,
+    dataTransfer: {types: ["text/uri-list"], getData: () => "https://example.com"},
+    preventDefault() {
+      prevented = true;
+    },
+  });
+  assert.equal(prevented, false);
+  assert.equal(page.tree.hasAttribute("data-drop-target"), false);
+
+  // Cross-window drop is disabled in selection mode
+  page.run("toggleSelectionMode()");
+  page.main.ondragover({
+    target: page.main,
+    clientY: 200,
+    dataTransfer: appendDt,
+    preventDefault() {
+      prevented = true;
+    },
+  });
+  assert.equal(prevented, false);
+  assert.equal(page.tree.hasAttribute("data-drop-target"), false);
+
+  // Unnamed window shows unnamed status and allows pinned empty-space drop when no unpinned tabs exist
+  const unnamed = sidebar({
+    currentWindow: {id: 3, contextId: null},
+    contexts: [],
+    replies: {
+      "tree.get": () => [tabs[0]],
+      "tab.move": () => ({moved: 1, contextId: null, windowId: 3}),
+    },
+  });
+  await unnamed.run("windowId = 3; render()");
+  prevented = false;
+  unnamed.main.ondragover({
+    target: unnamed.main,
+    clientY: 200,
+    dataTransfer: pinnedDt,
+    preventDefault() {
+      prevented = true;
+    },
+  });
+  assert.equal(prevented, true);
+  assert.equal(unnamed.tree.dataset.dropTarget, "append");
+  unnamed.main.ondrop({
+    target: unnamed.main,
+    clientY: 200,
+    dataTransfer: pinnedDt,
+    preventDefault() {},
+  });
+  await settle();
+  assert.match(unnamed.document.getElementById("status").textContent, /Moved 1 tab to the context\./);
+
+  // CSS styles include #tree[data-drop-target="append"] and forced-colors override
+  const css = readFileSync(join(__dirname, "../extension/sidebar.css"), "utf8");
+  assert.match(css, /#tree\[data-drop-target="append"\]::after/);
+  const forced = css.slice(css.indexOf("@media (forced-colors: active)"));
+  assert.match(forced, /#tree\[data-drop-target="append"\]::after/);
 });
 
 test("Always show notes shows every note under its row without icons or per-tab toggles, and follows changes", async () => {
@@ -612,6 +865,7 @@ test("the tab menu follows Firefox's order in sections", () => {
   page.run(`renderTree(${JSON.stringify(tabs)})`);
   assert.deepEqual(openMenu(page, "t0").labels, [
     "New tab below",
+    "New child tab",
     SEPARATOR,
     "Reload tab",
     "Mute tab",
@@ -636,6 +890,7 @@ test("the tab menu follows Firefox's order in sections", () => {
   page.run('selection.add("t1"); selection.add("t2"); renderTree(lastTree)');
   assert.deepEqual(openMenu(page, "t1").labels, [
     "New tab below",
+    "New child tab",
     SEPARATOR,
     "Reload selected tabs",
     "Mute selected tabs",
@@ -709,6 +964,7 @@ test("New tab below, Reload, Mute, and Reopen closed tab act on the clicked tab 
     return [method, params];
   };
   assert.deepEqual(await sent("t1", "New tab below"), ["tab.open", {windowId, url: "about:newtab", afterId: "t1"}]);
+  assert.deepEqual(await sent("t1", "New child tab"), ["tab.open", {windowId, url: "about:newtab", parentId: "t1"}]);
   assert.deepEqual(await sent("t0", "Reload tab"), ["tab.reload", {windowId, tabIds: ["t0"]}]);
   assert.deepEqual(await sent("t1", "Mute tab"), ["tab.mute", {windowId, tabIds: ["t1"], muted: true}]);
   assert.deepEqual(await sent("t2", "Unmute tab"), ["tab.mute", {windowId, tabIds: ["t2"], muted: false}]);
@@ -729,6 +985,8 @@ test("New tab below, Reload, Mute, and Reopen closed tab act on the clicked tab 
   );
   const below = await selected("t2", "New tab below");
   assert.deepEqual(below, ["tab.open", {windowId, url: "about:newtab", afterId: "t2"}]);
+  const child = await selected("t2", "New child tab");
+  assert.deepEqual(child, ["tab.open", {windowId, url: "about:newtab", parentId: "t2"}]);
 });
 
 test("a sidebar message clears when the tab it describes changes elsewhere, and a notice stays", async () => {
@@ -1040,38 +1298,105 @@ test("on Firefox 161+ a named context shows its name only in Firefox's header, w
   const current = {id: "work", windowId: 7, name: ""};
   const {run, document} = sidebar({contexts: [current]});
   const get = id => document.getElementById(id);
-  const [view, toolbar, rename, park] = ["context-view", "toolbar", "rename", "park"].map(get);
-  view.append(get("context-name"), rename, park);
+  const [view, toolbar, rename, note, park] = ["context-view", "toolbar", "rename", "context-note", "park"].map(get);
+  view.append(get("context-name"), rename, note, park);
   toolbar.append(get("select-mode"), get("open-commands"));
   const ids = node => node.childNodes.map(child => child.id);
   run("windowId = 7; firefoxShowsName = true");
 
   await run("render()");
-  assert.deepEqual(ids(view), ["context-name", "rename", "park"], "an unnamed window keeps its row");
+  assert.deepEqual(ids(view), ["context-name", "rename", "context-note", "park"], "an unnamed window keeps its row");
   assert.equal(get("sidebar-header").className, "");
 
   rename.focus();
   current.name = "Work";
   await run("render()");
   assert.deepEqual(ids(view), ["context-name"]);
-  assert.deepEqual(ids(toolbar), ["rename", "park", "select-mode", "open-commands"]);
+  assert.deepEqual(ids(toolbar), ["rename", "context-note", "park", "select-mode", "open-commands"]);
   assert.equal(get("sidebar-header").className, "name-in-firefox");
   assert.equal(document.activeElement, rename, "the pencil keeps focus as it moves");
-  assert.equal(rename.className + park.className, "", "bordered like the other toolbar buttons");
+  assert.equal(rename.className + note.className + park.className, "", "bordered like the other toolbar buttons");
   await run("render()");
-  assert.deepEqual(ids(toolbar), ["rename", "park", "select-mode", "open-commands"], "a later render leaves it");
+  assert.deepEqual(
+    ids(toolbar),
+    ["rename", "context-note", "park", "select-mode", "open-commands"],
+    "a later render leaves it",
+  );
 
   run("setRenaming(true)");
   assert.equal(get("name-form").hidden, false);
-  assert.equal(rename.hidden && park.hidden, true, "rename and park step aside while the field is open");
+  assert.equal(
+    rename.hidden && note.hidden && park.hidden,
+    true,
+    "rename, note, and park step aside while the field is open",
+  );
   run("setRenaming(false)");
-  assert.equal(rename.hidden || park.hidden, false);
+  assert.equal(rename.hidden || note.hidden || park.hidden, false);
 
   run("firefoxShowsName = false; layoutHeader()");
-  assert.deepEqual(ids(view), ["context-name", "rename", "park"], "before 161 the header is unchanged");
+  assert.deepEqual(ids(view), ["context-name", "rename", "context-note", "park"], "before 161 the header is unchanged");
   assert.deepEqual(ids(toolbar), ["select-mode", "open-commands"]);
   assert.equal(get("sidebar-header").className, "");
-  assert.deepEqual([rename.className, park.className], ["quiet", "quiet"], "borderless again in the name row");
+  assert.deepEqual(
+    [rename.className, note.className, park.className],
+    ["quiet", "quiet", "quiet"],
+    "borderless again in the name row",
+  );
+});
+
+test("the sidebar context note button opens the note dialog for a named context and reflects existing notes", async () => {
+  const contexts = [];
+  const savedNotes = [];
+  const page = sidebar({
+    contexts,
+    replies: {
+      "context.note.set": params => {
+        savedNotes.push(structuredClone(params));
+        contexts[0].note = params.note;
+        return {note: params.note};
+      },
+    },
+  });
+  const get = id => page.document.getElementById(id);
+  const dialog = get("note-dialog");
+  dialog.showModal = () => {
+    dialog.open = true;
+  };
+  dialog.close = () => {
+    dialog.open = false;
+  };
+  page.run("windowId = 7");
+
+  await page.run("render()");
+  assert.equal(get("context-note").disabled, true, "disabled on an unnamed window");
+  assert.equal(get("context-note").className.includes("has-note"), false);
+
+  contexts.push({id: "work", windowId: 7, name: "Work", note: ""});
+  await page.run("render()");
+  assert.equal(get("context-note").disabled, false, "enabled on a named context");
+  assert.equal(get("context-note").className.includes("has-note"), false);
+  assert.equal(get("context-note").title, "Add context note");
+
+  get("context-note").onclick();
+  assert.equal(dialog.open, true);
+  assert.equal(get("note-title").textContent, "Context note");
+  assert.equal(get("tab-note").value, "");
+
+  get("tab-note").value = "Focus on auth PRs";
+  await page.run("saveNote()");
+  assert.equal(dialog.open, false);
+  assert.deepEqual(savedNotes, [{windowId: 7, contextId: "work", note: "Focus on auth PRs"}]);
+  assert.equal(get("status").textContent, "Context note saved.");
+
+  await page.run("render()");
+  assert.equal(get("context-note").className.includes("has-note"), true);
+  assert.equal(get("context-note").getAttribute("aria-label"), "Edit context note");
+  assert.equal(get("context-note").title, "Edit context note\nFocus on auth PRs");
+
+  // Editing a tab note still sets the Tab note heading.
+  page.run('editNote({id: "t1", note: "tab detail"})');
+  assert.equal(get("note-title").textContent, "Tab note");
+  assert.equal(get("tab-note").value, "tab detail");
 });
 
 // Lays out a sidebar whose runtime reports the given version, after its startup version check.

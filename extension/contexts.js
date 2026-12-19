@@ -88,6 +88,7 @@ const ICONS = {
   select: "m4 6 2 2 3-3M4 13l2 2 3-3M4 20l2 2 3-3M13 6h8M13 13h8M13 20h8",
   gear: "M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6ZM12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1",
   plus: "M12 5v14M5 12h14",
+  child: "M6 5v9h12M14 10l4 4-4 4",
   search: "M10.5 5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11ZM15 15l4 4",
   log: "M5 4h14v16H5zM9 9h6M9 13h6M9 17h3",
   chart: "M5 20V11M11 20V5M17 20v-6M3 20h18",
@@ -248,8 +249,9 @@ function contextItem(context) {
     group: "contexts",
     context,
     label: context.name,
+    note: context.note ?? "",
     meta: current ? t("paletteCurrentWindow") : open ? countLabel(context.tabs) : tp("paletteSavedTabs", context.tabs),
-    haystack: context.name.toLowerCase(),
+    haystack: `${context.name} ${context.note ?? ""}`.toLowerCase(),
     primaryLabel: current ? t("paletteRename") : open ? t("paletteSwitch") : t("paletteOpen"),
     run: () => (current ? startRename(context) : openContext(context)),
     altLabel: !open && canReplace() ? t("paletteParkAndSwitch") : null,
@@ -315,6 +317,11 @@ function contextActions(context) {
     );
     list.push(action(t("paletteRename"), "pen", t("paletteRenameDetail", context.name), () => startRename(context)));
   }
+  list.push(
+    action(context.note ? t("paletteEditNote") : t("paletteAddNote"), "note", t("paletteContextNoteDetail"), () =>
+      startContextNote(context),
+    ),
+  );
   list.push(
     action(t("paletteCopyAllMarkdown"), "copy", t("paletteCopyAllMarkdownDetail", count), () =>
       finish(() => copyContext(context)),
@@ -576,6 +583,15 @@ function tabActions(tab) {
             });
             if (tab.windowId !== windowId) await call("tab.reveal", {windowId: tab.windowId, tabId: opened.id});
           }),
+        newChildTab: () =>
+          finish(async () => {
+            const opened = await call("tab.open", {
+              windowId: tab.windowId,
+              url: "about:newtab",
+              parentId: tab.tabId,
+            });
+            if (tab.windowId !== windowId) await call("tab.reveal", {windowId: tab.windowId, tabId: opened.id});
+          }),
         duplicate: () => finish(() => call("tab.duplicate", live)),
         unload: () => finish(() => call("tab.unload", live)),
         closeBranch: target => closeTab(target, {includeDescendants: true}),
@@ -608,6 +624,11 @@ function commandEntries() {
         finish(async () => {
           const targets = await actionTabs();
           await call("tab.open", {url: "about:newtab", afterId: targets.at(-1).id});
+        }),
+      newChildTabSelection: () =>
+        finish(async () => {
+          const targets = await actionTabs();
+          await call("tab.open", {url: "about:newtab", parentId: targets.at(-1).id});
         }),
       reloadSelection: () => finish(() => tabAction("tab.reload")),
       muteSelection: muted => finish(() => tabAction("tab.mute", {muted})),
@@ -651,6 +672,17 @@ function commandEntries() {
       "pen",
       () => startRename(current ?? null),
     ],
+    ...(current
+      ? [
+          [
+            "context-note",
+            current.note ? t("commandEditContextNote") : t("commandContextNote"),
+            t("commandContextNoteDetail", current.name),
+            "note",
+            () => startContextNote(current),
+          ],
+        ]
+      : []),
     [
       "park-context",
       t("parkContext"),
@@ -900,6 +932,19 @@ async function startNote(tab) {
   }
 }
 
+async function startContextNote(context) {
+  enter({type: "note", context, note: null});
+  const noteStep = step;
+  try {
+    const {note} = await call("context.note.get", {contextId: context.id});
+    if (step !== noteStep) return;
+    noteStep.note = note;
+    renderPreview();
+  } catch (error) {
+    if (step === noteStep) status.textContent = error.message;
+  }
+}
+
 function renameProblem(name) {
   const context = step.context;
   if (!name) return t("paletteEnterName");
@@ -929,6 +974,11 @@ function commitRename() {
 }
 
 function commitNote(text) {
+  if (step.context) {
+    const {context} = step;
+    finish(() => call("context.note.set", {contextId: context.id, note: text}));
+    return;
+  }
   const {tab} = step;
   finish(() => call("tab.note.set", {tabId: tab.tabId, windowId: tab.windowId, contextId: tab.contextId, note: text}));
 }
@@ -989,8 +1039,9 @@ function moveDestinations() {
       kind: "destination",
       context,
       label: context.name,
+      note: context.note ?? "",
       meta: context.windowId !== null ? countLabel(context.tabs) : tp("paletteSavedTabs", context.tabs),
-      haystack: context.name.toLowerCase(),
+      haystack: `${context.name} ${context.note ?? ""}`.toLowerCase(),
       primaryLabel: t("paletteMoveHere"),
       run: () => {
         const {tabs: targets, sourceWindowId, descendants} = step;
@@ -1255,7 +1306,7 @@ function renderChrome() {
             ? renameTitle()
             : step.type === "tab-name"
               ? t("paletteRenameTabTitle", step.tab.title)
-              : t("paletteNoteForTitle", step.tab.title);
+              : t("paletteNoteForTitle", step.context ? step.context.name : step.tab.title);
   }
   $("scopes").hidden = !!step;
   for (const id of SCOPE_ORDER) $(`scope-${id}`).setAttribute("aria-selected", String(!step && scope === id));
@@ -1327,7 +1378,10 @@ function markTerms(node, text) {
 }
 
 function resultOption(item, index, now) {
-  const row = element("li", item.kind === "tab" && item.url ? "option has-url" : "option");
+  const hasUrl = item.kind === "tab" && !!item.url;
+  const noteExcerpt =
+    (item.kind === "context" || item.kind === "destination") && item.note ? item.note.replace(/\s+/g, " ").trim() : "";
+  const row = element("li", hasUrl ? "option has-url" : noteExcerpt ? "option has-note" : "option");
   row.id = `result-${index}`;
   row.dataset.kind = item.kind === "tab" ? item.source : item.kind;
   if (item.danger) row.dataset.danger = "true";
@@ -1344,11 +1398,16 @@ function resultOption(item, index, now) {
   label.title = item.label;
   markTerms(label, item.label);
   row.append(lead(item), label);
-  if (item.kind === "tab" && item.url) {
+  if (hasUrl) {
     const url = element("span", "row-url");
     url.title = item.url;
     markTerms(url, item.url);
     row.append(url);
+  } else if (noteExcerpt) {
+    const note = element("span", "row-note");
+    note.title = item.note;
+    markTerms(note, noteExcerpt);
+    row.append(note);
   }
   if (showTabAge && item.tab && hasTabAge(item.tab)) row.append(tabAge(item.tab, now));
   if (item.tab) {
@@ -1552,6 +1611,7 @@ function contextPreview(context, out, buttons) {
       buttons,
     ),
   );
+  if (context.note) out.push(element("p", "note-box", context.note));
   if (!tabs.length && tabsLoad) {
     out.push(element("p", "sub", t("paletteLoadingTabs")));
     return;
@@ -1693,8 +1753,9 @@ function renderPreview() {
     return;
   }
   if (step?.type === "note") {
-    const {tab} = step;
-    out.push(heading(tab.title), element("p", "url", tab.url ?? ""));
+    const title = step.context ? step.context.name : step.tab.title;
+    out.push(heading(title));
+    if (step.tab) out.push(element("p", "url", step.tab.url ?? ""));
     if (step.note === null) {
       out.push(element("p", "sub", t("paletteLoadingNote")));
       preview.replaceChildren(...out);
@@ -1705,7 +1766,7 @@ function renderPreview() {
     editor.maxLength = 10000;
     editor.rows = 8;
     editor.value = step.draft ?? step.note;
-    editor.setAttribute("aria-label", t("paletteNoteFor", tab.title));
+    editor.setAttribute("aria-label", t("paletteNoteFor", title));
     editor.oninput = () => {
       step.draft = editor.value;
     };
@@ -2141,7 +2202,7 @@ async function initialize() {
     render();
     search.focus();
   }
-  if (notice) status.textContent = `${t("windowStillOpen", notice.name)} ${t("windowStillOpenHint")}`;
+  status.textContent = notice ? `${t("windowStillOpen", notice.name)} ${t("windowStillOpenHint")}` : "";
   await Promise.all([refreshBookmarks(), refreshRecentlyClosed()]);
 }
 

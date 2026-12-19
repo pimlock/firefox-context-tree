@@ -318,10 +318,15 @@ impl Alfred {
             .filter(|(index, context)| {
                 words_match(
                     query,
-                    &format!("{} {}", index + 1, context["name"].as_str().unwrap_or_default()),
+                    &format!(
+                        "{} {} {}",
+                        index + 1,
+                        context["name"].as_str().unwrap_or_default(),
+                        context["note"].as_str().unwrap_or_default(),
+                    ),
                 )
             })
-            .map(|(index, context)| self.context_row(index + 1, context))
+            .map(|(index, context)| self.context_row(index + 1, context, query))
             .collect();
         Ok(if rows.is_empty() {
             vec![item("No matching contexts", "")]
@@ -330,7 +335,7 @@ impl Alfred {
         })
     }
 
-    fn context_row(&self, number: usize, context: &Value) -> Value {
+    fn context_row(&self, number: usize, context: &Value, query: &str) -> Value {
         let id = context["id"].as_str().unwrap_or_default();
         let name = clean(context["name"].as_str().unwrap_or_default(), 80);
         let count = context["tabCount"].as_u64().unwrap_or(0);
@@ -339,21 +344,35 @@ impl Alfred {
         } else {
             format!("{count} tabs")
         };
+        let note = context["note"]
+            .as_str()
+            .filter(|note| !note.is_empty())
+            .map(|note| format!("✎ {}", note_excerpt(note, query)));
         let open = join(&["open", id]);
         if context["state"] == "parked" {
+            let mut details = vec!["Parked".to_owned(), tabs];
+            if let Some(note) = note {
+                details.push(note);
+            }
+            details.push("Return to open it, Tab to browse its tabs".to_owned());
             self.with_icon(json!({
                 "uid": id,
                 "title": name,
-                "subtitle": format!("Parked · {tabs} · Return to open it, Tab to browse its tabs"),
+                "subtitle": details.join(" · "),
                 "arg": open,
                 "valid": true,
                 "autocomplete": format!("{number}/"),
             }))
         } else {
+            let mut details = vec![tabs];
+            if let Some(note) = note {
+                details.push(note);
+            }
+            details.push("Return or Tab to browse, ⌥Return to switch to its window".to_owned());
             self.with_icon(json!({
                 "uid": id,
                 "title": name,
-                "subtitle": format!("{tabs} · Return or Tab to browse, ⌥Return to switch to its window"),
+                "subtitle": details.join(" · "),
                 "valid": false,
                 "autocomplete": format!("{number}/"),
                 "mods": {"alt": {"arg": open, "subtitle": "Switch to this context's window", "valid": true}},
@@ -758,5 +777,28 @@ mod tests {
         assert!(words_match("pull FIX", "Fix login pull request"));
         assert!(!words_match("pull merge", "Fix login pull request"));
         assert!(words_match("", "anything"));
+    }
+
+    #[test]
+    fn context_row_shows_note_excerpt_in_subtitle() {
+        let alfred = Alfred::new("Alfred".into());
+        let open = json!({"id": "c1", "name": "Work", "state": "open", "tabCount": 3, "note": "Sprint 42\nAuth PRs"});
+        let row = alfred.context_row(1, &open, "auth");
+        assert!(
+            row["subtitle"].as_str().unwrap().contains("✎ Sprint 42 Auth PRs"),
+            "{row}"
+        );
+        let parked = json!({"id": "c2", "name": "Trip", "state": "parked", "tabCount": 1, "note": "Book train"});
+        let parked_row = alfred.context_row(2, &parked, "");
+        assert!(
+            parked_row["subtitle"]
+                .as_str()
+                .unwrap()
+                .contains("Parked · 1 tab · ✎ Book train"),
+            "{parked_row}"
+        );
+        let empty = json!({"id": "c3", "name": "Docs", "state": "open", "tabCount": 2, "note": ""});
+        let empty_row = alfred.context_row(3, &empty, "");
+        assert!(!empty_row["subtitle"].as_str().unwrap().contains('✎'), "{empty_row}");
     }
 }

@@ -7,3 +7,7 @@ When adding or changing a user-facing action in a menu, button, or other control
 ## Local checks and pre-commit hook
 
 [`hk.pkl`](hk.pkl) defines fast staged-file lint and format checks (Biome for JS, Ruff for Python, `cargo fmt --check` for `native-rs/`) using the pinned tools in `mise.toml`. Run `mise exec -- hk check` (or `mise exec -- hk fix` to apply formatting/safe fixes), install the git hook with `mise exec -- hk install`, and run the full check suite with `mise exec -- scripts/test.sh`.
+
+## Naming (issues, commits, and PRs)
+
+Use [Conventional Commits](https://www.conventionalcommits.org/) style (`type(optional-scope): concise lowercase description`, e.g. `feat:`, `fix:`, `docs:`, `refactor:`, `ci:`, `chore:`) for all commit messages, pull request titles, and GitHub issue titles.

@@ -1,6 +1,6 @@
 "use strict";
 
-// Modal dialogs (palette delete/close confirmation, sidebar note, rename, and park dialogs) keep
+// Modal dialogs (palette delete/close confirmation, sidebar Move to… and note dialogs) keep
 // Tab and Shift+Tab inside the dialog instead of letting focus escape to the browser UI.
 const assert = require("node:assert/strict");
 const {readFileSync, readdirSync} = require("node:fs");

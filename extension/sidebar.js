@@ -97,7 +97,10 @@ let typeaheadBuffer = "";
 let typeaheadTimer;
 let orderedTabs = [];
 let visibleTabs = [];
-let otherContexts = [];
+let moveTargets = [];
+let requestedMove = [];
+let moveMatches = [];
+let moveActive = 0;
 const selection = new Set();
 let selectionAnchor;
 const rangeAdditions = new Set();
@@ -200,14 +203,151 @@ async function muteTabs(tabs, muted) {
   showStatus(muted ? tp("sidebarMutedTabs", changed) : tp("sidebarUnmutedTabs", changed));
 }
 
-function openMovePalette(tabs, includeDescendants = false) {
+function showMoveDialog(tabs, includeDescendants = false) {
   if (!tabs.length) return;
-  return openPaletteMove(
-    windowId,
-    tabs.map(tab => tab.id),
-    includeDescendants,
-  );
+  requestedMove = tabs.map(tab => tab.id);
+  $("move-search").value = "";
+  $("move-children").checked = includeDescendants;
+  showMoveTitle();
+  renderMoveDestinations();
+  $("move-dialog").showModal();
+  $("move-search").focus();
 }
+
+function showMoveTitle() {
+  $("move-title").textContent = $("move-children").checked
+    ? tp("sidebarMoveBranchesTitle", requestedMove.length)
+    : tp("sidebarMoveTabsTitle", requestedMove.length);
+}
+
+// The typed text as a new destination, when it is a valid name no context uses yet.
+function newMoveContext() {
+  const name = $("move-search").value.trim();
+  if (!name || name.length > 80) return [];
+  const taken = [savedContextName ?? "", ...moveTargets.map(context => context.name)].some(
+    other => other.toLowerCase() === name.toLowerCase(),
+  );
+  return taken ? [] : [{newName: name, name}];
+}
+
+function renderMoveDestinations() {
+  const items = moveTargets.map(context => ({
+    context,
+    label: context.name,
+    haystack: `${context.name} ${context.note ?? ""}`.toLowerCase(),
+  }));
+  moveMatches = [
+    ...SearchMatch.filter(items, $("move-search").value, true).map(item => item.context),
+    ...newMoveContext(),
+  ];
+  $("move-context").replaceChildren(
+    ...moveMatches.map((context, index) => {
+      const option = document.createElement("li");
+      option.id = `move-option-${index}`;
+      option.setAttribute("role", "option");
+      const label = context.newName ? t("paletteMoveToNewContext", context.newName) : context.name;
+      option.setAttribute("title", label);
+      const name = document.createElement("span");
+      name.className = "move-name";
+      name.textContent = label;
+      const meta = document.createElement("span");
+      meta.className = "move-meta";
+      meta.textContent = context.newName
+        ? t("paletteMoveToNewContextDetail")
+        : context.windowId !== null
+          ? tp("paletteTabCount", context.tabs)
+          : tp("paletteSavedTabs", context.tabs);
+      if (context.newName) {
+        option.className = "move-new";
+        option.append(name, meta);
+      } else {
+        const dot = document.createElement("span");
+        dot.className = `move-dot ${context.windowId !== null ? "open" : "saved"}`;
+        dot.setAttribute("aria-hidden", "true");
+        const noteExcerpt = context.note ? context.note.replace(/\s+/g, " ").trim() : "";
+        if (noteExcerpt) {
+          option.className = "has-note";
+          const note = document.createElement("span");
+          note.className = "move-note";
+          note.textContent = noteExcerpt;
+          note.setAttribute("title", context.note);
+          option.append(dot, name, meta, note);
+        } else {
+          option.append(dot, name, meta);
+        }
+      }
+      option.onclick = () => highlightMove(index);
+      option.ondblclick = () => commitMove();
+      return option;
+    }),
+  );
+  $("move-empty").hidden = moveMatches.length > 0;
+  $("move-submit").disabled = !moveMatches.length;
+  highlightMove(0);
+}
+
+function highlightMove(index) {
+  moveActive = index;
+  const options = $("move-context").children;
+  for (let i = 0; i < options.length; i++) options[i].setAttribute("aria-selected", String(i === index));
+  if (options[index]) {
+    $("move-search").setAttribute("aria-activedescendant", options[index].id);
+    options[index].scrollIntoView({block: "nearest"});
+  } else {
+    $("move-search").removeAttribute("aria-activedescendant");
+  }
+}
+
+function commitMove() {
+  const context = moveMatches[moveActive];
+  if (!context) return;
+  const params = {
+    ...(context.newName ? {newContextName: context.newName} : {contextId: context.id}),
+    tabIds: requestedMove,
+    includeDescendants: $("move-children").checked,
+  };
+  $("move-dialog").close();
+  action(async () => {
+    const {moved} = await call("tab.move", params);
+    if (context.name) showNamedStatus(context.name, mark => tp("sidebarMovedTabs", moved, mark));
+    else showStatus(tp("sidebarMovedTabsUnnamed", moved));
+  });
+}
+
+$("move-children-key").textContent =
+  typeof navigator !== "undefined" && /Mac/.test(navigator.platform ?? "") ? "⌥D" : "Alt+D";
+$("move-children").onchange = showMoveTitle;
+$("move-search").oninput = renderMoveDestinations;
+$("move-context").onmousedown = event => event.preventDefault();
+$("move-search").onkeydown = event => {
+  if (event.isComposing) return;
+  if ((event.key === "ArrowDown" || event.key === "ArrowUp") && moveMatches.length) {
+    event.preventDefault();
+    const delta = event.key === "ArrowDown" ? 1 : -1;
+    highlightMove(Math.max(0, Math.min(moveMatches.length - 1, moveActive + delta)));
+  } else if (event.key === "Enter") {
+    event.preventDefault();
+    commitMove();
+  } else if (event.key === "Escape") {
+    event.preventDefault();
+    $("move-dialog").close();
+  }
+};
+$("move-dialog").onkeydown = event => {
+  if (event.isComposing) return;
+  if (event.altKey && !event.ctrlKey && !event.metaKey && event.code === "KeyD") {
+    event.preventDefault();
+    if (!event.repeat) {
+      $("move-children").checked = !$("move-children").checked;
+      showMoveTitle();
+    }
+  }
+};
+$("cancel-move").onclick = () => $("move-dialog").close();
+$("move-form").onsubmit = event => {
+  event.preventDefault();
+  commitMove();
+};
 
 let noteTarget;
 
@@ -368,7 +508,7 @@ function openTabMenu(event, tab, anchor, restoreFocus = () => focusRow(tab.id)) 
       note: target => editNote(target),
       rename: target => editTabName(target),
       toggleNote: target => toggleNote(target),
-      move: (target, includeDescendants) => openMovePalette(target, includeDescendants),
+      move: (target, includeDescendants) => showMoveDialog(target, includeDescendants),
       copy: (target, markdown) => copyTabs(target, markdown),
       toggleSelected: target => {
         setSelectionMode(true);
@@ -465,7 +605,7 @@ $("select-visible").onclick = () => {
 $("copy-url-selected").onclick = () => action(() => copyTabs(selectedTabs(), false));
 $("copy-selected").onclick = () => action(() => copyTabs(selectedTabs(), true));
 $("close-selected").onclick = () => action(() => closeTabs(selectedTabs()));
-$("move-selected").onclick = () => action(() => openMovePalette(selectedTabs()));
+$("move-selected").onclick = () => showMoveDialog(selectedTabs());
 $("new-tab").onclick = () => action(() => call("tab.open", {url: "about:newtab"}));
 
 function siteIcon(tab, cache = siteIcons) {
@@ -1239,7 +1379,7 @@ async function render() {
   const [tree, contexts] = await Promise.all([call("tree.get", {appearance: true}), call("context.list")]);
   if (revision !== viewRevision) return;
   const current = contexts.find(context => context.windowId === windowId);
-  otherContexts = contexts.filter(context => context.id !== current?.id);
+  moveTargets = sortContexts(contexts, uiLanguage).filter(context => context.id !== current?.id);
   savedContextId = current?.id ?? null;
   savedContextNote = current?.note ?? "";
   const contextName = current?.name ?? "";
@@ -1375,7 +1515,7 @@ function setRenaming(on, park = false) {
 let nameProblemShown = false;
 function nameInUse(name) {
   const lower = name.toLowerCase();
-  return otherContexts.some(context => context.name.toLowerCase() === lower);
+  return moveTargets.some(context => context.name.toLowerCase() === lower);
 }
 
 function clearNameProblem() {

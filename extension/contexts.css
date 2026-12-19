@@ -63,11 +63,12 @@ body[data-step="note"] #crumb { padding-bottom: 10px; border-bottom: 1px solid v
 .group { display: flex; justify-content: space-between; padding: 9px 9px 3px; color: var(--muted); font-size: 10.5px; font-weight: 650; letter-spacing: .05em; text-transform: uppercase; }
 .group-more { font-weight: 400; letter-spacing: 0; text-transform: none; }
 .option { position: relative; display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 5px 8px; border-radius: 7px; cursor: pointer; }
-.option.has-url { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; column-gap: 8px; row-gap: 1px; padding: 6px 8px; }
+.option.has-url, .option.has-note { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; column-gap: 8px; row-gap: 1px; padding: 6px 8px; }
 .option.has-url:has(.tab-age) { grid-template-columns: 18px minmax(0, 1fr) auto auto; }
-.option.has-url .lead { grid-column: 1; grid-row: 1 / -1; }
-.option.has-url .label { grid-column: 2; grid-row: 1; }
+.option.has-url .lead, .option.has-note .lead { grid-column: 1; grid-row: 1 / -1; }
+.option.has-url .label, .option.has-note .label { grid-column: 2; grid-row: 1; }
 .option.has-url .row-url { grid-column: 2; grid-row: 2; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font: 11px ui-monospace, monospace; }
+.option.has-note .row-note { grid-column: 2; grid-row: 2; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 11.5px; }
 .option.has-url .tab-age { grid-column: 3; grid-row: 1 / -1; }
 .option.has-url:has(.audio-icon) { grid-template-columns: 18px minmax(0, 1fr) auto auto; }
 .option.has-url:has(.tab-age):has(.audio-icon) { grid-template-columns: 18px minmax(0, 1fr) auto auto auto; }
@@ -76,7 +77,7 @@ body[data-step="note"] #crumb { padding-bottom: 10px; border-bottom: 1px solid v
 .option { --audio-icon: 14px; }
 .option .audio-icon { color: var(--accent); }
 .option .audio-icon[data-muted="true"] { color: var(--muted); }
-.option.has-url .meta { grid-column: -2 / -1; grid-row: 1 / -1; max-width: 180px; }
+.option.has-url .meta, .option.has-note .meta { grid-column: -2 / -1; grid-row: 1 / -1; max-width: 180px; }
 .option:hover { background: var(--hover); }
 .option[aria-selected="true"] { background: var(--active); }
 .lead { display: grid; place-items: center; flex: 0 0 18px; height: 18px; color: var(--muted); }

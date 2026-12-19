@@ -13,7 +13,8 @@ function eventText(tag, text, className) {
 function eventOperation(operation) {
   if (operation.type === "move") return tp("eventsMove", operation.tabs, [operation.context, operation.destination]);
   if (operation.type === "close") return tp("eventsClose", operation.tabs, operation.context);
-  if (operation.type === "note") return t("eventsNote", operation.context);
+  if (operation.type === "note")
+    return operation.tabs === 0 ? t("eventsContextNote", operation.context) : t("eventsNote", operation.context);
   if (operation.type === "reparent") return t("eventsReparent", operation.context);
   return t("eventsUnavailable");
 }

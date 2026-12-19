@@ -4,6 +4,7 @@
       "id": "c9",
       "name": "PR reviews",
       "state": "open",
+      "note": "Focus on auth PRs",
       "tabs": [
         {
           "id": "t1",

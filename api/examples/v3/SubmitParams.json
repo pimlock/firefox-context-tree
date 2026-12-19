@@ -11,6 +11,7 @@
       "operations": [
         {"type": "move", "source": "Inbox", "destination": "Research", "all": true, "includeDescendants": true},
         {"type": "note", "context": "Research", "tabId": "t9", "note": ""},
+        {"type": "note", "context": "Research", "note": "Summary of findings"},
         {"type": "reparent", "context": "Research", "tabId": "t9", "parentId": null},
         {"type": "reparent", "context": "Research", "tabId": "t8", "parentId": "t9"}
       ],

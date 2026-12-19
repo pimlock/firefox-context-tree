@@ -4,7 +4,9 @@ const $ = id => document.getElementById(id);
 let windowId;
 let refreshTimer;
 let viewRevision = 0;
+let savedContextId;
 let savedContextName;
+let savedContextNote = "";
 let savingContext = false;
 let renaming = false;
 // Firefox's own sidebar header shows the name we give it with sidebarAction.setTitle.
@@ -326,12 +328,25 @@ $("move-form").onsubmit = event => {
   commitMove();
 };
 
-let noteTabId;
+let noteTarget;
 
 function editNote(tab) {
-  noteTabId = tab.id;
+  noteTarget = {type: "tab", tabId: tab.id};
+  $("note-title").textContent = t("tabNote");
   const input = $("tab-note");
   input.value = tab.note ?? "";
+  $("note-status").textContent = "";
+  $("note-dialog").showModal();
+  input.focus();
+}
+
+function editContextNote() {
+  if (!savedContextId) return;
+  noteTarget = {type: "context", contextId: savedContextId};
+  $("note-title").textContent = t("contextNote");
+  const input = $("tab-note");
+  input.value = savedContextNote;
+  $("note-status").textContent = "";
   $("note-dialog").showModal();
   input.focus();
 }
@@ -359,10 +374,15 @@ async function saveNote() {
   const dialog = $("note-dialog");
   $("note-status").textContent = "";
   try {
-    await call("tab.note.set", {tabId: noteTabId, note: $("tab-note").value});
+    const isContext = noteTarget?.type === "context";
+    if (isContext) {
+      await call("context.note.set", {contextId: noteTarget.contextId, note: $("tab-note").value});
+    } else {
+      await call("tab.note.set", {tabId: noteTarget.tabId, note: $("tab-note").value});
+    }
     dialog.close();
     await action(async () => {
-      showStatus(t("sidebarNoteSaved"));
+      showStatus(isContext ? t("sidebarContextNoteSaved") : t("sidebarNoteSaved"));
     });
   } catch (error) {
     $("note-status").textContent = error.message;
@@ -1337,6 +1357,8 @@ async function render() {
   if (revision !== viewRevision) return;
   const current = contexts.find(context => context.windowId === windowId);
   moveTargets = sortContexts(contexts, uiLanguage).filter(context => context.id !== current?.id);
+  savedContextId = current?.id ?? null;
+  savedContextNote = current?.note ?? "";
   const contextName = current?.name ?? "";
   if (savedContextName !== contextName) {
     savedContextName = contextName;
@@ -1376,11 +1398,22 @@ function scheduleRender() {
   );
 }
 
+function updateContextNoteButton() {
+  const button = $("context-note");
+  const hasNote = Boolean(savedContextId && savedContextNote);
+  button.disabled = windowId === undefined || savingContext || !savedContextId;
+  button.classList.toggle("has-note", hasNote);
+  const label = hasNote ? t("sidebarEditContextNote") : t("sidebarAddContextNote");
+  button.setAttribute("aria-label", label);
+  button.title = hasNote ? `${label}\n${savedContextNote}` : label;
+}
+
 function updateSaveButtons() {
   const unavailable = windowId === undefined || savingContext;
   $("save").disabled = unavailable || !$("name").value.trim();
   $("park").disabled = unavailable;
   $("rename").disabled = unavailable;
+  updateContextNoteButton();
 }
 
 function showContextName() {
@@ -1411,7 +1444,7 @@ async function firefoxShowsSidebarTitle() {
 function layoutHeader() {
   const inToolbar = firefoxShowsName && !titleRefused && Boolean(savedContextName);
   const focused = document.activeElement;
-  const buttons = [$("rename"), $("park")];
+  const buttons = [$("rename"), $("context-note"), $("park")];
   const place = inToolbar ? $("toolbar") : $("context-view");
   if (buttons[0].parentElement !== place) {
     for (const button of buttons) place.insertBefore(button, inToolbar ? $("select-mode") : null);
@@ -1535,6 +1568,7 @@ $("name-form").onkeydown = event => {
 };
 $("cancel-rename").onclick = () => setRenaming(false);
 $("rename").onclick = () => setRenaming(true);
+$("context-note").onclick = () => editContextNote();
 $("context-name").ondblclick = () => setRenaming(true);
 $("park").onclick = () => (savedContextName ? void saveContext(true) : setRenaming(true, true));
 $("filter").oninput = () => {

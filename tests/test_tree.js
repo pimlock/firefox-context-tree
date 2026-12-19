@@ -1574,3 +1574,59 @@ test("reopening a saved context keeps recorded opening times even though Firefox
     ],
   );
 });
+
+test("context.note.get and context.note.set store, list, validate, clear, and preserve context notes", async () => {
+  const h = setup({
+    contexts: {
+      work: {id: "work", name: "Work", tabs: [tab("w1", null, {active: true})]},
+      parked: {id: "parked", name: "Parked", tabs: [tab("p1", null, {active: true})]},
+    },
+    live: ["work"],
+  });
+  const [windowId] = h.firefox.windows.keys();
+
+  assert.deepEqual((await h.request("context.note.get", {contextId: "work"})).result, {note: ""});
+  const listedEmpty = (await h.request("context.list")).result;
+  assert.equal(listedEmpty.find(c => c.id === "work").note, "");
+  assert.equal(listedEmpty.find(c => c.id === "parked").note, "");
+
+  const setOpen = await h.request("context.note.set", {contextId: "work", note: "Sprint 42\nReview auth PRs"});
+  assert.equal(setOpen.ok, true, setOpen.error);
+  assert.deepEqual(setOpen.result, {note: "Sprint 42\nReview auth PRs"});
+  assert.deepEqual((await h.request("context.note.get", {contextId: "work"})).result, {
+    note: "Sprint 42\nReview auth PRs",
+  });
+  assert.equal(h.firefox.storage["contexts.v1"].work.note, "Sprint 42\nReview auth PRs");
+
+  const setParked = await h.request("context.note.set", {contextId: "parked", note: "Revisit next week"});
+  assert.equal(setParked.ok, true, setParked.error);
+  assert.equal((await h.request("context.list")).result.find(c => c.id === "parked").note, "Revisit next week");
+
+  // Analytics counts context.note.set.
+  const counts = Object.values(h.firefox.storage["actionAnalytics.v1"] ?? {});
+  assert.equal(
+    counts.reduce((sum, day) => sum + (day["context.note.set"] ?? 0), 0),
+    2,
+  );
+
+  // Length validation reuses noteLength error.
+  const tooLong = await h.request("context.note.set", {contextId: "work", note: "x".repeat(10001)});
+  assert.equal(tooLong.ok, false);
+  assert.equal(tooLong.code, "noteLength");
+  const notString = await h.request("context.note.set", {contextId: "work", note: 123});
+  assert.equal(notString.ok, false);
+  assert.equal(notString.code, "noteLength");
+
+  // Note survives rename and park/open.
+  assert.equal((await h.request("context.rename", {contextId: "work", name: "Work 2"})).ok, true);
+  assert.equal((await h.request("context.note.get", {contextId: "work"})).result.note, "Sprint 42\nReview auth PRs");
+  assert.equal((await h.request("context.park", {windowId})).ok, true);
+  assert.equal(h.firefox.storage["contexts.v1"].work.note, "Sprint 42\nReview auth PRs");
+
+  // Clearing removes the note property from storage.
+  const cleared = await h.request("context.note.set", {contextId: "work", note: ""});
+  assert.equal(cleared.ok, true, cleared.error);
+  assert.deepEqual(cleared.result, {note: ""});
+  assert.equal(Object.hasOwn(h.firefox.storage["contexts.v1"].work, "note"), false);
+  assert.equal((await h.request("context.list")).result.find(c => c.id === "work").note, "");
+});

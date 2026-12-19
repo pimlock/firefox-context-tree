@@ -126,7 +126,8 @@ pub fn approval_summary(approval: &Value) -> String {
 }
 
 fn receipt_line(receipt: &Value) -> String {
-    let tabs = plural(receipt.get("tabs").and_then(Value::as_array).map_or(0, Vec::len), "tab");
+    let tab_count = receipt.get("tabs").and_then(Value::as_array).map_or(0, Vec::len);
+    let tabs = plural(tab_count, "tab");
     let context = context_name(&receipt["context"]);
     match s(receipt, "type") {
         "close" => format!("Closed {tabs} in {context}"),
@@ -134,6 +135,7 @@ fn receipt_line(receipt: &Value) -> String {
             "Moved {tabs} from {context} to {}",
             context_name(&receipt["destination"])
         ),
+        "note" if tab_count == 0 => format!("Set the note on {context}"),
         "note" => format!("Set the note on {tabs} in {context}"),
         "reparent" => format!("Re-parented {tabs} in {context}"),
         other => format!("{other} on {tabs} in {context}"),
@@ -288,6 +290,16 @@ mod tests {
             action_summary(&done),
             (
                 "Done. Closed 2 tabs in “PR reviews” (auto-approved).".into(),
+                Outcome::Done
+            )
+        );
+        let ctx_note = json!({"actionId": "a2", "state": "succeeded", "executed": true,
+            "approval": {"mode": "policy", "auto": true}, "completed": 1, "total": 1,
+            "operations": [{"type": "note", "context": {"id": "c9", "name": "PR reviews"}, "tabs": []}]});
+        assert_eq!(
+            action_summary(&ctx_note),
+            (
+                "Done. Set the note on “PR reviews” (auto-approved).".into(),
                 Outcome::Done
             )
         );

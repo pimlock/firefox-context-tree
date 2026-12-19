@@ -114,14 +114,14 @@ fn tools() -> Vec<Tool> {
         ),
         tool(
             "list_contexts",
-            "List the contexts (named Firefox windows) this client may read, open and parked, with tab counts.",
+            "List the contexts (named Firefox windows) this client may read, open and parked, with tab counts and note (with the notes scope).",
             json!({}),
             &[],
             Kind::Read,
         ),
         tool(
             "get_context",
-            "One context's tab tree: id, parentId, title, URL, note (with the notes scope), opened and last-used times.",
+            "One context's note (with the notes scope) and tab tree: id, parentId, title, URL, note (with the notes scope), opened and last-used times.",
             json!({"context": context()}),
             &["context"],
             Kind::Read,

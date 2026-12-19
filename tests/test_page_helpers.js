@@ -186,8 +186,12 @@ test("event log summaries describe single, uniform and mixed batches", async () 
   const move = {type: "move", context: "A", destination: "B", tabs: 1};
   const close = {type: "close", context: "A", tabs: 4};
   const reparent = {type: "reparent", context: "A"};
+  const tabNote = {type: "note", context: "A", tabs: 1};
+  const contextNote = {type: "note", context: "A", tabs: 0};
   assert.equal(describe({}), "Earlier action request");
   assert.equal(describe({operations: [move]}), 'Move 1 tab from "A" to "B"');
+  assert.equal(describe({operations: [tabNote]}), 'Edit a tab note in "A"');
+  assert.equal(describe({operations: [contextNote]}), 'Edit the note on "A"');
   assert.equal(describe({operations: [reparent, reparent, reparent]}), "3 tab parent changes");
   assert.equal(describe({operations: [close, move]}), 'Close 4 tabs in "A" + 1 more operation');
   assert.equal(describe({operations: [move, close, close]}), 'Move 1 tab from "A" to "B" + 2 more operations');

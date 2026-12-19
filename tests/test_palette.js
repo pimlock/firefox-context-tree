@@ -2083,3 +2083,89 @@ test("Your tabs opens the page that counts the open tabs", async () => {
   );
   assert.equal(h.state.closed, true);
 });
+
+test("context notes appear in palette rows, search, move destinations, preview, actions, and command editor", async () => {
+  const contexts = [
+    {id: "work", name: "Work", windowId: WINDOW, tabs: 3, lastUsedAt: 300, note: "Sprint 42\nAuth migration"},
+    {id: "docs", name: "Docs", windowId: 73, tabs: 2, lastUsedAt: 200, note: ""},
+    {id: "trip", name: "Trip", windowId: null, tabs: 1, lastUsedAt: 100, note: "Book train to Krakow"},
+  ];
+  const h = await palette({
+    scope: "contexts",
+    contexts,
+    replies: {
+      "context.note.get": ({contextId}) => ({
+        ok: true,
+        result: {note: contexts.find(c => c.id === contextId)?.note ?? ""},
+      }),
+      "context.note.set": ({note}) => ({ok: true, result: {note}}),
+    },
+  });
+
+  // Row renders single-line .row-note excerpt and .option.has-note for contexts with notes.
+  const workRow = h.rows()[0];
+  assert.equal(workRow.className, "option has-note");
+  const workNote = workRow.children.find(node => node.className === "row-note");
+  assert.equal(workNote.textContent, "Sprint 42 Auth migration");
+  assert.equal(workNote.title, "Sprint 42\nAuth migration");
+  assert.equal(h.rows()[1].className, "option");
+
+  // Preview shows .note-box with full multiline note.
+  const noteBox = h.get("preview").children.find(node => node.className === "note-box");
+  assert.equal(noteBox.textContent, "Sprint 42\nAuth migration");
+
+  // Searching matches text inside context notes and highlights the term.
+  h.type("krakow");
+  assert.deepEqual(h.labels(), ["Trip"]);
+  const tripNote = h.rows()[0].children.find(node => node.className === "row-note");
+  assert.equal(tripNote.title, "Book train to Krakow");
+  assert.equal(
+    tripNote.children.some(node => node.tagName === "MARK" && node.textContent === "Krakow"),
+    true,
+  );
+
+  // Context actions include "Edit note…" when a note exists, and opening it loads context.note.get and saves via context.note.set.
+  h.key("ArrowRight");
+  assert.equal(h.labels().includes("Edit note…"), true);
+  h.type("edit note");
+  h.key("Enter");
+  await settle();
+  assert.deepEqual(h.sent("context.note.get"), [{windowId: WINDOW, contextId: "trip"}]);
+  assert.equal(h.get("crumb-title").textContent, "Note for “Trip”");
+  const editor = h.get("note");
+  assert.equal(editor.value, "Book train to Krakow");
+
+  // Esc returns to actions without saving.
+  editor.onkeydown({key: "Escape", preventDefault() {}, stopPropagation() {}});
+  assert.deepEqual(h.sent("context.note.set"), []);
+  assert.equal(h.labels().includes("Edit note…"), true);
+
+  // Re-enter editor and save with Ctrl+Enter.
+  h.type("edit note");
+  h.key("Enter");
+  await settle();
+  const editor2 = h.get("note");
+  editor2.value = "Book train & hotel";
+  editor2.onkeydown({key: "Enter", ctrlKey: true, preventDefault() {}});
+  await settle();
+  assert.deepEqual(h.sent("context.note.set"), [{windowId: WINDOW, contextId: "trip", note: "Book train & hotel"}]);
+  assert.equal(h.state.closed, true);
+
+  // Top-level command exists for named current context and is absent on an unnamed window.
+  const cmdNamed = await palette({scope: "commands", contexts});
+  cmdNamed.type("context note");
+  assert.equal(cmdNamed.labels()[0], "Edit context note…");
+  const cmdUnnamed = await palette({scope: "commands", contexts: contexts.slice(1)});
+  cmdUnnamed.type("context note");
+  assert.deepEqual(cmdUnnamed.labels(), []);
+
+  // Move destinations search and show context notes too.
+  const move = await palette({scope: "commands", contexts});
+  move.type("move to");
+  move.key("Enter");
+  await settle();
+  move.type("krakow");
+  assert.equal(move.labels()[0], "Trip");
+  assert.equal(move.rows()[0].className, "option has-note");
+  assert.equal(move.rows()[0].children.find(node => node.className === "row-note").title, "Book train to Krakow");
+});

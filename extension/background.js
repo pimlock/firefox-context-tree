@@ -801,6 +801,19 @@ async function tabNote(params, writing) {
   return {note: writing ? note : (tab.note ?? "")};
 }
 
+async function contextNote(params, writing) {
+  const {note} = params;
+  if (writing) {
+    invariant(typeof note === "string" && note.length <= 10000, "noteLength");
+  }
+  const items = await contexts();
+  const context = contextById(items, params.contextId);
+  if (!writing) return {note: context.note ?? ""};
+  const {note: _, ...rest} = context;
+  await save(items, note ? {...rest, note} : rest);
+  return {note};
+}
+
 // A blank name, or the page title itself, removes the name so the tab follows its page title again.
 async function nameTab(params) {
   invariant(typeof params.name === "string" && params.name.trim().length <= 200, "tabNameLength");
@@ -887,12 +900,16 @@ async function dispatch({v, method, params = {}} = {}) {
         const windowId = windows.find(win => win.contextId === context.id)?.id ?? null;
         return {
           ...context,
+          note: context.note ?? "",
           tabs: windowId === null ? tabs.length : liveCount(windowId),
           windowId,
           lastUsedAt: usage[context.id] ?? tabs.reduce((latest, tab) => Math.max(latest, tab.lastUsedAt ?? 0), 0),
         };
       });
     }
+    case "context.note.get":
+    case "context.note.set":
+      return await contextNote(params, method === "context.note.set");
     case "context.rename": {
       const items = await contexts();
       const context = contextById(items, params.contextId);

@@ -654,6 +654,25 @@ ul { margin: 0; padding: 0; list-style: none; }
   align-items: center;
   gap: 6px;
 }
+#save-note-key {
+  gap: 2px;
+  padding-inline-start: 6px;
+  border-inline-start: 1px solid var(--accent-line);
+}
+#save-note-key .key {
+  min-width: auto;
+  height: auto;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  color: color-mix(in srgb, var(--fg) 68%, transparent);
+  font: 500 11.5px/1 system-ui, sans-serif;
+}
+#save-note-key .key:last-child {
+  font-size: 13.5px;
+  transform: translateY(-0.5px);
+}
 #note-dialog .controls button {
   min-height: 29px;
 }

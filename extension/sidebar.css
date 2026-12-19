@@ -366,7 +366,7 @@ ul { margin: 0; padding: 0; list-style: none; }
   position: fixed;
   z-index: 2;
   width: max-content;
-  min-width: 196px;
+  min-width: min(196px, calc(100vw - 6px));
   max-width: calc(100vw - 6px);
   overflow-y: auto;
   padding: 4px;
@@ -431,7 +431,6 @@ ul { margin: 0; padding: 0; list-style: none; }
 #tab-menu button[data-danger="true"]:focus-visible,
 #tab-menu button[data-danger="true"]:hover:enabled {
   background: color-mix(in srgb, var(--warning-line) 14%, transparent);
-  color: var(--warning-line);
 }
 #tab-menu button[data-danger="true"]:focus-visible::before,
 #tab-menu button[data-danger="true"]:hover:enabled::before { background: var(--warning-line); }

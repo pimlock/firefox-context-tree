@@ -305,7 +305,7 @@ test("holding Alt+D toggles Include descendants once and types nothing", () => {
   assert.equal(get("move-children").checked, true);
 });
 
-test("reopening resets the filter, and clicking a destination highlights it for the Move button", async () => {
+test("reopening resets the filter, and clicking a destination moves immediately", async () => {
   const {run, get, search, type, options, highlighted, calls} = sidebar();
   run('showMoveDialog([{id: "t1"}])');
   type("trip");
@@ -315,7 +315,7 @@ test("reopening resets the filter, and clicking a destination highlights it for 
   assert.equal(options().length, 3);
   get("move-context").children[2].onclick();
   assert.equal(highlighted(), "Alpha research");
-  get("move-form").onsubmit({preventDefault() {}});
+  assert.equal(get("move-dialog").open, false);
   await settle();
   assert.deepEqual(
     calls.map(entry => entry.params.contextId),

@@ -276,8 +276,10 @@ function renderMoveDestinations() {
           option.append(dot, name, meta);
         }
       }
-      option.onclick = () => highlightMove(index);
-      option.ondblclick = () => commitMove();
+      option.onclick = () => {
+        highlightMove(index);
+        commitMove();
+      };
       return option;
     }),
   );

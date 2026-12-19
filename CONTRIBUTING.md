@@ -3,7 +3,7 @@
 ## Prerequisites
 
 - **Firefox** (for manual testing)
-- **[mise](https://mise.jdx.dev/)**, which installs the rest at the versions in [`mise.toml`](mise.toml): Node.js, Python with uv, Rust with `rustfmt` and `clippy`, biome, web-ext and actionlint, plus zig, cargo-zigbuild and GoReleaser for release builds. CI and the release workflow use the same file.
+- **[mise](https://mise.jdx.dev/)**, which installs the rest at the versions in [`mise.toml`](mise.toml): Node.js, Python with uv, Rust with `rustfmt` and `clippy`, biome, web-ext, actionlint and hk, plus zig, cargo-zigbuild and GoReleaser for release builds. CI and the release workflow use the same file.
 
 ```sh
 mise install
@@ -67,6 +67,30 @@ Or run individual checks by name, e.g. `scripts/test.sh js python`:
 All of them come from `mise.toml`.
 
 `rust` is not part of the default run. The Python tests of the binary skip when `native-rs/target/release/context-tree` is missing, so run `scripts/test.sh rust` after changing `native-rs/`, `alfred/` or `scripts/install.sh`. CI runs it as its own job.
+
+### Pre-commit hook
+
+[`hk.pkl`](hk.pkl) configures fast staged-file lint and format checks using [hk](https://hk.jdx.dev/) and the pinned tools in `mise.toml`:
+
+- JavaScript: `biome check --error-on-warnings` on staged files covered by `biome.json`
+- Python: `uv run --locked ruff check` and `uv run --locked ruff format --check` on staged `.py` files
+- Rust: `cargo fmt --check` when `native-rs/` `.rs` files are staged
+
+Install the git hook once per checkout (or pass `--global` on Git 2.54+ to enable `hk` across repositories):
+
+```sh
+mise exec -- hk install
+```
+
+`HK_MISE=1` in `mise.toml` configures the installed hook to invoke `mise x`, so the pinned tools are used even when `mise` is not activated in the shell. You can also run the same checks or apply safe fixes on demand:
+
+```sh
+mise exec -- hk check        # check modified files
+mise exec -- hk check --all  # check all files
+mise exec -- hk fix          # apply formatting and safe fixes
+```
+
+To skip the hook for a single commit, run `HK=0 git commit` (or `git commit --no-verify`).
 
 ### The native host (`context-tree`)
 

@@ -227,6 +227,21 @@ test("plain Enter in the tab note dialog adds a line instead of saving", async (
   assert.deepEqual(calls, []);
 });
 
+test("opening another tab note clears an error from the previous dialog", async () => {
+  const {run, get} = sidebar();
+  run('call = async () => { throw new Error("Tab no longer exists."); }');
+  run('editNote({id: "t1", note: "First note"})');
+  await run("saveNote()");
+  assert.equal(get("note-status").textContent, "Tab no longer exists.");
+
+  get("note-dialog").close();
+  run("call = async () => ({})");
+  run('editNote({id: "t2", note: "Second note"})');
+  assert.equal(get("note-status").textContent, "");
+  assert.equal(get("note-dialog").open, true);
+  assert.equal(get("tab-note").value, "Second note");
+});
+
 test("Cmd+Enter while composing text in the tab note does not save", async () => {
   const {run, get, calls} = sidebar();
   run('editNote({id: "t1"})');

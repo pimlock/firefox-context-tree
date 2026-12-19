@@ -361,10 +361,12 @@ function openTabMenu(event, tab, anchor, restoreFocus = () => focusRow(tab.id)) 
   menu.replaceChildren(
     ...sections.flatMap((items, index) => [
       ...(index ? [document.createElement("hr")] : []),
-      ...items.map(({label, run, enabled}) => {
+      ...items.map(({id, icon, label, run, enabled}) => {
         const button = document.createElement("button");
         button.type = "button";
         button.setAttribute("role", "menuitem");
+        if (icon) button.dataset.icon = icon;
+        if (id === "close" || id === "close-branch") button.dataset.danger = "true";
         button.textContent = label;
         button.disabled = !enabled;
         button.onclick = () => {

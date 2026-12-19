@@ -359,7 +359,7 @@ ul { margin: 0; padding: 0; list-style: none; }
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--surface);
-  box-shadow: 0 6px 18px color-mix(in srgb, var(--fg) 18%, transparent);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.2), 0 1px 2px rgb(0 0 0 / 0.12);
 }
 #tab-menu:not([hidden]) { display: grid; }
 #tab-menu button {

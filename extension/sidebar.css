@@ -643,16 +643,33 @@ ul { margin: 0; padding: 0; list-style: none; }
 #move-empty { margin: 6px 0 0; padding: 6px; color: var(--muted); }
 .move-option { display: flex; align-items: center; gap: 5px; margin: 9px 0; }
 .move-option input { flex: none; width: auto; }
-.move-option kbd { margin-inline-start: auto; }
-.move-option kbd, #save-note kbd {
-  padding: 0 5px;
-  border: 1px solid var(--line);
-  border-bottom-width: 2px;
-  border-radius: 4px;
-  font: 11px/16px ui-monospace, monospace;
-  color: var(--muted);
+.keys {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
 }
-#save-note kbd { line-height: 14px; }
+.move-option .keys { margin-inline-start: auto; }
+#save-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+#note-dialog .controls button {
+  min-height: 29px;
+}
+.key {
+  display: inline-grid;
+  place-items: center;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  color: var(--fg);
+  font: 500 11.5px/1 system-ui, sans-serif;
+  background: var(--bg);
+  border: 1px solid color-mix(in srgb, var(--fg) 22%, transparent);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+}
 /* Lives inside its row, so the row's background, border and states cover it too. The note icon sits in the site icon's column. */
 .row:has(> .note-preview:not([hidden])) { height: auto; flex-wrap: wrap; }
 .row > .tab { height: calc(var(--row-height) - 2px); }

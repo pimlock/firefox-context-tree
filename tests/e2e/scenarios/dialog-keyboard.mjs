@@ -154,9 +154,9 @@ async function sidebarDialogs(ctx) {
   assert.equal(await openDialog(sidebar), "note-dialog");
   assert.equal(await focused(sidebar), "tab-note");
   const mac = await sidebar.evaluate(() => /Mac/.test(navigator.platform));
-  assert.equal(
-    await sidebar.evaluate(() => document.getElementById("save-note-key").textContent),
-    mac ? "⌘↵" : "Ctrl+↵",
+  assert.deepEqual(
+    await sidebar.evaluate(() => [...document.querySelectorAll("#save-note-key .key")].map(cap => cap.textContent)),
+    mac ? ["⌘", "↵"] : ["Ctrl", "↵"],
   );
   await sidebar.keyboard.press("End");
   await sidebar.keyboard.press("Enter");

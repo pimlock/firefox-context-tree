@@ -89,7 +89,7 @@
       <input id="move-search" type="text" role="combobox" aria-controls="move-context" aria-expanded="true" aria-autocomplete="list" autocomplete="off" spellcheck="false" data-i18n-placeholder="paletteSearchDestinations">
       <ul id="move-context" role="listbox" tabindex="-1" data-i18n-aria-label="sidebarDestinationContext"></ul>
       <p id="move-empty" data-i18n="paletteNoDestinations" hidden></p>
-      <label class="move-option"><input id="move-children" type="checkbox" aria-keyshortcuts="Alt+D"> <span data-i18n="includeDescendants"></span> <kbd id="move-children-key" aria-hidden="true"></kbd></label>
+      <label class="move-option"><input id="move-children" type="checkbox" aria-keyshortcuts="Alt+D"> <span data-i18n="includeDescendants"></span> <span id="move-children-key" class="keys" aria-hidden="true"></span></label>
       <div class="controls">
         <button id="cancel-move" type="button" data-i18n="cancel"></button>
         <button id="move-submit" type="submit" data-i18n="sidebarMove"></button>
@@ -103,7 +103,7 @@
       <p id="note-status" role="status"></p>
       <div class="controls">
         <button id="cancel-note" type="button" data-i18n="cancel"></button>
-        <button id="save-note" type="submit" aria-keyshortcuts="Meta+Enter Control+Enter"><span data-i18n="saveNote"></span> <kbd id="save-note-key" aria-hidden="true"></kbd></button>
+        <button id="save-note" type="submit" aria-keyshortcuts="Meta+Enter Control+Enter"><span data-i18n="saveNote"></span> <span id="save-note-key" class="keys" aria-hidden="true"></span></button>
       </div>
     </form>
   </dialog>

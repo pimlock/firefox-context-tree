@@ -68,7 +68,7 @@ export default async function reviewBatch2(ctx) {
       title: document.querySelector("#move-title").textContent,
       checked: document.querySelector("#move-children").checked,
       checkbox: Math.round(document.querySelector("#move-children").getBoundingClientRect().width),
-      key: document.querySelector("#move-children-key").textContent,
+      keys: [...document.querySelectorAll("#move-children-key .key")].map(cap => cap.textContent),
       mac: /Mac/.test(navigator.platform),
     }));
   const branch = await dialog();
@@ -77,7 +77,7 @@ export default async function reviewBatch2(ctx) {
     branch.title === "Move branch" &&
       branch.checked &&
       branch.checkbox >= 12 &&
-      branch.key === (branch.mac ? "⌥D" : "Alt+D"),
+      JSON.stringify(branch.keys) === JSON.stringify(branch.mac ? ["⌥", "D"] : ["Alt", "D"]),
     branch,
   );
   await ctx.shot(sidebar, "move-branch-200px");

@@ -316,8 +316,19 @@ function commitMove() {
   });
 }
 
-$("move-children-key").textContent =
-  typeof navigator !== "undefined" && /Mac/.test(navigator.platform ?? "") ? "⌥D" : "Alt+D";
+const isMac = typeof navigator !== "undefined" && /Mac/.test(navigator.platform ?? "");
+function renderKeyCaps(container, keys) {
+  if (!container || typeof document.createElement !== "function") return;
+  container.replaceChildren(
+    ...keys.map(symbol => {
+      const cap = document.createElement("kbd");
+      cap.className = "key";
+      cap.textContent = symbol;
+      return cap;
+    }),
+  );
+}
+renderKeyCaps($("move-children-key"), isMac ? ["⌥", "D"] : ["Alt", "D"]);
 $("move-children").onchange = showMoveTitle;
 $("move-search").oninput = renderMoveDestinations;
 $("move-context").onmousedown = event => event.preventDefault();
@@ -374,8 +385,7 @@ function editContextNote() {
   input.focus();
 }
 
-$("save-note-key").textContent =
-  typeof navigator !== "undefined" && /Mac/.test(navigator.platform ?? "") ? "⌘↵" : "Ctrl+↵";
+renderKeyCaps($("save-note-key"), isMac ? ["⌘", "↵"] : ["Ctrl", "↵"]);
 $("cancel-note").onclick = () => $("note-dialog").close();
 $("note-dialog").oncancel = event => {
   if ($("save-note").disabled) event.preventDefault();

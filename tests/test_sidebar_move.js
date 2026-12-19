@@ -293,8 +293,18 @@ test("the title says branch while Include descendants is checked (#113)", () => 
 });
 
 test("the Include descendants key is written the platform's way (#113)", () => {
-  assert.equal(sidebar().get("move-children-key").textContent, "Alt+D");
-  assert.equal(sidebar({platform: "MacIntel"}).get("move-children-key").textContent, "⌥D");
+  assert.deepEqual(
+    sidebar()
+      .get("move-children-key")
+      .children.map(cap => cap.textContent),
+    ["Alt", "D"],
+  );
+  assert.deepEqual(
+    sidebar({platform: "MacIntel"})
+      .get("move-children-key")
+      .children.map(cap => cap.textContent),
+    ["⌥", "D"],
+  );
 });
 
 test("holding Alt+D toggles Include descendants once and types nothing", () => {
@@ -419,6 +429,16 @@ test("Cmd+Enter while composing text in the tab note does not save", async () =>
 });
 
 test("Save note shows the platform's save shortcut", () => {
-  assert.equal(sidebar().get("save-note-key").textContent, "Ctrl+↵");
-  assert.equal(sidebar({platform: "MacIntel"}).get("save-note-key").textContent, "⌘↵");
+  assert.deepEqual(
+    sidebar()
+      .get("save-note-key")
+      .children.map(cap => cap.textContent),
+    ["Ctrl", "↵"],
+  );
+  assert.deepEqual(
+    sidebar({platform: "MacIntel"})
+      .get("save-note-key")
+      .children.map(cap => cap.textContent),
+    ["⌘", "↵"],
+  );
 });

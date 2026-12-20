@@ -281,7 +281,6 @@ function sidebar({currentWindow = null, contexts = [], stored = {}, replies = {}
     browser,
     Node: Object,
     Intl,
-    URLSearchParams,
     setTimeout,
     clearTimeout,
     window: {addEventListener: (type, listener) => windowListeners.push({type, listener}), innerHeight: 600},
@@ -1622,31 +1621,44 @@ test("the sidebar says when a park left its window open, whichever page started 
   assert.equal(unnamed.document.getElementById("context-view").hidden, false);
 });
 
-test("Move to… and Move branch to… in the tab menu open the command palette in Move mode", async () => {
-  const page = sidebar({
-    replies: {
-      "tree.get": () => [
-        {id: "t1", title: "Parent", url: "https://example.com/1", parentId: null, active: true},
-        {id: "t2", title: "Child", url: "https://example.com/2", parentId: "t1"},
-      ],
-    },
-  });
-  page.run("windowId = 7; var opened = []; openPalette = async (win, hash) => { opened.push([win, hash]); };");
-  await page.run("render()");
+test("Move to… lists open then parked contexts by recent use, and an update while it is open moves nothing", async () => {
+  const contexts = [
+    {id: "p-old", name: "Plan trip", windowId: null, tabs: 1, lastUsedAt: 10},
+    {id: "o-old", name: "My plan", windowId: 8, tabs: 1, lastUsedAt: 20},
+    {id: "here", name: "Here plan", windowId: 7, tabs: 2, lastUsedAt: 99},
+    {id: "p-new", name: "Plan garden", windowId: null, tabs: 1, lastUsedAt: 90},
+    {id: "o-new", name: "Plan work", windowId: 9, tabs: 1, lastUsedAt: 30},
+  ];
+  const {run, document, messages} = sidebar({contexts});
+  const list = document.getElementById("move-context");
+  const search = document.getElementById("move-search");
+  const dialog = document.getElementById("move-dialog");
+  dialog.showModal = dialog.close = () => {};
+  const label = option => option.children.find(child => child.className === "move-name").textContent;
+  const names = () => list.children.map(label);
+  const highlighted = () => label(list.children.find(option => option.getAttribute("aria-selected") === "true"));
+  const key = name => search.onkeydown({key: name, preventDefault() {}});
+  run("windowId = 7");
+  await run("render()");
+  run('showMoveDialog([{id: "t1"}])');
+  assert.deepEqual(names(), ["Plan work", "My plan", "Plan garden", "Plan trip"]);
+  assert.equal(highlighted(), "Plan work");
 
-  const click = (tabId, label) => {
-    const {menu} = openMenu(page, tabId);
-    const button = menu.children.find(item => item.textContent === label);
-    assert.ok(button, `menu item "${label}" exists`);
-    return button.onclick();
-  };
+  search.value = "plan";
+  search.oninput();
+  const found = ["Plan work", "Plan garden", "Plan trip", "My plan", "New context “plan”"];
+  assert.deepEqual(names(), found);
 
-  await click("t1", "Move tab to…");
-  await click("t1", "Move branch to…");
-  assert.deepEqual(structuredClone(page.run("opened")), [
-    [7, "move?tab=t1"],
-    [7, "move?tab=t1&descendants=1"],
-  ]);
+  key("ArrowDown");
+  contexts[0].lastUsedAt = 1000;
+  await run("render()");
+  assert.deepEqual(names(), found);
+  assert.equal(highlighted(), "Plan garden");
+  key("Enter");
+  assert.equal(messages.find(message => message.method === "tab.move").params.contextId, "p-new");
+
+  run('showMoveDialog([{id: "t1"}])');
+  assert.deepEqual(names(), ["Plan work", "My plan", "Plan trip", "Plan garden"], "reopening uses the latest order");
 });
 
 test("saving a name from the edit field binds the context and closes the editor", async () => {

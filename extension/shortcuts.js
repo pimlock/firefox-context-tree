@@ -9,13 +9,6 @@ function openPalette(windowId, scope) {
   return browser.browserAction.openPopup({windowId}).finally(() => setPopup(null));
 }
 
-function openPaletteMove(windowId, tabIds, includeDescendants = false) {
-  const params = new URLSearchParams();
-  for (const id of tabIds) params.append("tab", id);
-  if (includeDescendants) params.set("descendants", "1");
-  return openPalette(windowId, `move?${params}`);
-}
-
 // browser.commands reports "Ctrl+Shift+Period"; on macOS, its Ctrl is the Command key.
 function commandKeyLabel(shortcut, mac) {
   const labels = {Ctrl: mac ? "Command" : "Ctrl", MacCtrl: "Control", Period: ".", Comma: ","};

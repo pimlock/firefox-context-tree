@@ -134,6 +134,12 @@
   "sidebarPinnedTabs": {
     "message": "Pinned tabs"
   },
+  "sidebarDestinationContext": {
+    "message": "Destination context"
+  },
+  "sidebarMove": {
+    "message": "Move"
+  },
   "sidebarTabActions": {
     "message": "Tab actions"
   },
@@ -262,6 +268,28 @@
   },
   "sidebarSkippedTabs_other": {
     "message": "$COUNT$ skipped.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "sidebarMoveTabsTitle_one": {
+    "message": "Move tab"
+  },
+  "sidebarMoveTabsTitle_other": {
+    "message": "Move $COUNT$ tabs",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "sidebarMoveBranchesTitle_one": {
+    "message": "Move branch"
+  },
+  "sidebarMoveBranchesTitle_other": {
+    "message": "Move $COUNT$ branches",
     "placeholders": {
       "count": {
         "content": "$1"

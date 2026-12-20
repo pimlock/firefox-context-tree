@@ -262,7 +262,6 @@ async function palette({
     browser,
     document,
     Intl: intl,
-    URLSearchParams,
     structuredClone,
     location: {hash: scope && `#${scope}`},
     navigator: {
@@ -2127,48 +2126,6 @@ test("Your tabs opens the page that counts the open tabs", async () => {
     ["moz-extension://test/tabs.html"],
   );
   assert.equal(h.state.closed, true);
-});
-
-test("opening with #move?tab=... starts directly in Move with the requested tabs and descendants state", async () => {
-  const single = await palette({scope: "move?tab=h1"});
-  assert.equal(single.run("step.type"), "move");
-  assert.equal(single.run("step.descendants"), false);
-  assert.equal(single.get("crumb-title").textContent, "Move “Home page” to…");
-  assert.deepEqual(single.labels(), ["Docs", "Trip"]);
-  single.key("Enter");
-  await settle();
-  assert.deepEqual(single.sent("tab.move"), [
-    {windowId: WINDOW, contextId: "docs", tabIds: ["h1"], includeDescendants: false},
-  ]);
-  assert.equal(single.state.closed, true);
-
-  const branch = await palette({scope: "move?tab=h1&tab=h2&tab=missing&descendants=1"});
-  assert.equal(branch.run("step.type"), "move");
-  assert.equal(branch.run("step.descendants"), true);
-  assert.equal(branch.get("crumb-title").textContent, "Move 2 tabs to…");
-  branch.type("trip");
-  branch.key("Enter");
-  await settle();
-  assert.deepEqual(branch.sent("tab.move"), [
-    {windowId: WINDOW, contextId: "trip", tabIds: ["h1", "h2"], includeDescendants: true},
-  ]);
-});
-
-test("direct #move closes immediately on Escape, keeps the back button working, and falls back when no target exists", async () => {
-  const escaped = await palette({scope: "move?tab=h1"});
-  escaped.type("trip");
-  assert.equal(escaped.key("Escape"), true);
-  assert.equal(escaped.state.closed, true);
-
-  const backed = await palette({scope: "move?tab=h1"});
-  backed.get("back").onclick();
-  assert.equal(backed.run("step"), null);
-  assert.equal(backed.run("scope"), "contexts");
-  assert.equal(backed.state.closed, false);
-
-  const missing = await palette({scope: "move?tab=gone"});
-  assert.equal(missing.run("step"), null);
-  assert.equal(missing.run("scope"), "contexts");
 });
 
 test("context notes appear in palette rows, search, move destinations, preview, actions, and command editor", async () => {

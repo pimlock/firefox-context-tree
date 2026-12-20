@@ -107,6 +107,29 @@ async function sidebarDialogs(ctx) {
   await sidebar.waitForFunction(() => document.querySelector("#context-name").textContent === "Main");
   await ctx.settle(500);
 
+  await sidebarMenuItem(ctx, sidebar, "Move tab to");
+  assert.equal(await openDialog(sidebar), "move-dialog");
+  assert.equal(await focused(sidebar), "move-search");
+  assert.deepEqual(await tabs(sidebar, 5), [
+    "move-children",
+    "cancel-move",
+    "move-submit",
+    "move-search",
+    "move-children",
+  ]);
+  assert.deepEqual(await tabs(sidebar, 5, true), [
+    "move-search",
+    "move-submit",
+    "cancel-move",
+    "move-children",
+    "move-search",
+  ]);
+  await ctx.shot(sidebar, "sidebar-move-dialog");
+  await sidebar.keyboard.press("Escape");
+  await ctx.settle();
+  assert.equal(await openDialog(sidebar), null);
+  assert.equal(await sidebar.evaluate(() => document.activeElement.getAttribute("role")), "treeitem");
+
   await sidebarMenuItem(ctx, sidebar, "Add note");
   assert.equal(await openDialog(sidebar), "note-dialog");
   assert.equal(await focused(sidebar), "tab-note");
@@ -131,9 +154,9 @@ async function sidebarDialogs(ctx) {
   assert.equal(await openDialog(sidebar), "note-dialog");
   assert.equal(await focused(sidebar), "tab-note");
   const mac = await sidebar.evaluate(() => /Mac/.test(navigator.platform));
-  assert.equal(
-    await sidebar.evaluate(() => document.getElementById("save-note-key").textContent),
-    mac ? "⌘↵" : "Ctrl+↵",
+  assert.deepEqual(
+    await sidebar.evaluate(() => [...document.querySelectorAll("#save-note-key .key")].map(cap => cap.textContent)),
+    mac ? ["⌘", "↵"] : ["Ctrl", "↵"],
   );
   await sidebar.keyboard.press("End");
   await sidebar.keyboard.press("Enter");

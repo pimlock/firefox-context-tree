@@ -897,8 +897,8 @@ function startActions(item) {
   if (item?.actions) enter({type: "actions", item, list: item.actions()});
 }
 
-function startMove(targets, sourceWindowId, descendants = false, extra = {}) {
-  enter({type: "move", tabs: targets, sourceWindowId, descendants, ...extra});
+function startMove(targets, sourceWindowId) {
+  enter({type: "move", tabs: targets, sourceWindowId, descendants: false});
 }
 
 function startRename(context) {
@@ -1979,11 +1979,7 @@ search.onkeydown = event => {
       closeAction(item)?.();
     }
   } else if (event.key === "Escape") {
-    if (step?.closeOnEscape) {
-      event.preventDefault();
-      event.stopPropagation();
-      window.close();
-    } else if (step) {
+    if (step) {
       event.preventDefault();
       event.stopPropagation();
       goBack();
@@ -2124,44 +2120,21 @@ async function loadTabs() {
     );
 }
 
-function parseMoveHash(hash) {
-  if (!hash.startsWith("move?")) return null;
-  const params = new URLSearchParams(hash.slice("move?".length));
-  const tabIds = params.getAll("tab").filter(Boolean);
-  if (!tabIds.length) return null;
-  return {tabIds, descendants: params.get("descendants") === "1"};
-}
-
 async function initialize() {
   windowId = (await browser.windows.getCurrent()).id;
-  // openPalette puts the scope or direct move targets in the URL. The toolbar button and Open Contexts have none.
-  const requestedScope = location.hash.slice(1);
-  const moveRequest = parseMoveHash(requestedScope);
-  const [
-    items,
-    usage,
-    bookmarksEnabled,
-    tabAgeShown,
-    notesShown,
-    parkQuestion,
-    stored,
-    shortcuts,
-    keys,
-    notice,
-    windowTabs,
-  ] = await Promise.all([
-    call("context.list"),
-    call("palette.usage").catch(() => ({})),
-    SearchPreferences.load(),
-    TabAgePreference.load(),
-    AlwaysShowNotesPreference.load(),
-    ParkConfirmPreference.load(),
-    browser.storage.local.get([...Object.values(tabSourceKeys), PREVIEW_HEIGHT_KEY, BRANCH_UNDO_KEY]),
-    SearchShortcuts.load(),
-    browser.commands.getAll().catch(() => []),
-    call("palette.notice").catch(() => null),
-    moveRequest ? call("palette.tabs").catch(() => []) : null,
-  ]);
+  const [items, usage, bookmarksEnabled, tabAgeShown, notesShown, parkQuestion, stored, shortcuts, keys, notice] =
+    await Promise.all([
+      call("context.list"),
+      call("palette.usage").catch(() => ({})),
+      SearchPreferences.load(),
+      TabAgePreference.load(),
+      AlwaysShowNotesPreference.load(),
+      ParkConfirmPreference.load(),
+      browser.storage.local.get([...Object.values(tabSourceKeys), PREVIEW_HEIGHT_KEY, BRANCH_UNDO_KEY]),
+      SearchShortcuts.load(),
+      browser.commands.getAll().catch(() => []),
+      call("palette.notice").catch(() => null),
+    ]);
   contexts = items;
   commandUsage = usage;
   includeBookmarks = bookmarksEnabled;
@@ -2177,7 +2150,10 @@ async function initialize() {
   if (typeof stored[PREVIEW_HEIGHT_KEY] === "number") applyPreviewHeight(stored[PREVIEW_HEIGHT_KEY]);
   [sidebar] = browser.extension?.getViews?.({type: "sidebar", windowId}) ?? [];
   selection = Array.from(sidebar?.selectedTabs?.() ?? [], ({id, title, url}) => ({id, title, url}));
+  // openPalette puts the scope in the URL. The toolbar button and Open Contexts have none.
+  const requestedScope = location.hash.slice(1);
   scope = Object.hasOwn(SCOPES, requestedScope) ? requestedScope : "contexts";
+  status.textContent = notice ? `${t("windowStillOpen", notice.name)} ${t("windowStillOpenHint")}` : "";
   tabsLoad = loadTabs().then(
     () => {
       tabsLoad = null;
@@ -2188,24 +2164,8 @@ async function initialize() {
       status.textContent = t("paletteSourceError", [t("paletteScopeTabs"), error.message]);
     },
   );
-  let moveTargets = [];
-  if (moveRequest) {
-    const byId = new Map((windowTabs ?? []).map(tab => [tab.tabId, tab]));
-    const seen = new Set();
-    for (const id of moveRequest.tabIds) {
-      if (seen.has(id)) continue;
-      seen.add(id);
-      const tab = byId.get(id);
-      if (tab) moveTargets.push({id: tab.tabId, title: tab.title, url: tab.url});
-    }
-  }
-  if (moveTargets.length) {
-    startMove(moveTargets, windowId, moveRequest.descendants, {closeOnEscape: true});
-  } else {
-    render();
-    search.focus();
-  }
-  status.textContent = notice ? `${t("windowStillOpen", notice.name)} ${t("windowStillOpenHint")}` : "";
+  render();
+  search.focus();
   await Promise.all([refreshBookmarks(), refreshRecentlyClosed()]);
 }
 

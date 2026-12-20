@@ -1,6 +1,6 @@
 "use strict";
 
-// Search matching used by the command palette.
+// Search matching shared by the command palette and the sidebar's Move to… dialog.
 // Items carry a lowercase `haystack` and a display `label`.
 const SearchMatch = (() => {
   function terms(query) {

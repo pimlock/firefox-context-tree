@@ -126,7 +126,7 @@ scripts/test.sh e2e                                        # smoke scenario
 node tests/e2e/drive.mjs run path/to/scenario.mjs --out DIR
 ```
 
-`e2e` is opt-in and not part of the default `scripts/test.sh` run. On macOS it registers `native-rs/target/release/context-tree` in a temporary home, so build it first. See `.claude/skills/verify-extension/SKILL.md` for writing scenarios.
+`e2e` is opt-in and not part of the default `scripts/test.sh` run. On macOS it registers `native-rs/target/release/context-tree` in a temporary home, so build it first. See `.agents/skills/verify-extension/SKILL.md` for writing scenarios.
 
 ### Agent desktop
 
@@ -138,7 +138,7 @@ node tests/desktop/desktop.mjs start --view   # also prints a local URL for watc
 scripts/test.sh desktop                    # check that the desktop itself works
 ```
 
-It is for agent and exploratory testing, not CI. See `.claude/skills/explore-in-desktop/SKILL.md`. `policies.json` turns off updates of the extension; otherwise Firefox replaces the checkout's `0.0.0` with the published release about 30 seconds after it starts. Commands that read the screen fail if the installed files are not the ones the session started with. The next start rebuilds the image after any file in `tests/desktop/image` changes.
+It is for agent and exploratory testing, not CI. See `.agents/skills/explore-in-desktop/SKILL.md`. `policies.json` turns off updates of the extension; otherwise Firefox replaces the checkout's `0.0.0` with the published release about 30 seconds after it starts. Commands that read the screen fail if the installed files are not the ones the session started with. The next start rebuilds the image after any file in `tests/desktop/image` changes.
 
 **Updating Firefox.** The desktop image and the nightly benchmark (`.github/workflows/perf.yml`) install the same Firefox Developer Edition build with `tests/desktop/image/install_firefox.sh`. It refuses a tarball whose SHA-256 differs from the one committed in `tests/desktop/image/firefox.sha256`, which pins the version and one hash per architecture (`x86_64` for CI, `aarch64` for the desktop on arm64 hosts such as Apple silicon). To bump it, replace both lines in one PR:
 
@@ -148,7 +148,7 @@ base="https://download-installer.cdn.mozilla.net/pub/devedition/releases/$v"
 curl -fsSL "$base/SHA256SUMS" | grep -E "  linux-(x86_64|aarch64)/en-US/firefox-$v\.tar\.xz$" > tests/desktop/image/firefox.sha256
 ```
 
-Then check those hashes before committing them: download the two tarballs and compare `sha256sum`, and verify `SHA256SUMS.asc` with Mozilla's release signing key (`gpg --verify SHA256SUMS.asc SHA256SUMS`). Say in the PR how you checked them. `tests/test_firefox_pin.js` checks that both lines pin the same version. A new Firefox shifts every benchmark metric (see `.claude/skills/measure-performance/SKILL.md`).
+Then check those hashes before committing them: download the two tarballs and compare `sha256sum`, and verify `SHA256SUMS.asc` with Mozilla's release signing key (`gpg --verify SHA256SUMS.asc SHA256SUMS`). Say in the PR how you checked them. `tests/test_firefox_pin.js` checks that both lines pin the same version. A new Firefox shifts every benchmark metric (see `.agents/skills/measure-performance/SKILL.md`).
 
 GitHub Actions runs the default checks on every push to `main` and every pull request (`.github/workflows/ci.yml`).
 
@@ -158,7 +158,7 @@ GitHub Actions runs the default checks on every push to `main` and every pull re
 - **Python dependencies**: Python is left for the Sidebery importer and the tests. `uv run` installs the `dev` dependency group from `pyproject.toml` (`lz4`, `jsonschema`, `ruff`, `mypy`) into `.venv`. `bridge/sidebery.py` keeps its dependency in a PEP 723 header, so `uv run bridge/sidebery.py` runs in an isolated environment.
 - **JavaScript test harness**: Tests load the extension's plain scripts into a Node `vm` context without launching Firefox. `tests/helpers/firefox.js` provides the simulated WebExtensions browser (`createFirefox`) and loads background scripts in `manifest.json` order (`loadBackground`). Test behavior through the public entry points (`request()` for the internal API, `socket()` for protocol 2, `tests/helpers/native.js` for protocol 3, and captured browser events). Page scripts load via `loadScript` with only the globals they need.
 - **Fixtures**: Tests use synthetic Firefox session records. Keep real browser archives and converted files outside the repository.
-- **Keyboard shortcuts**: Firefox doesn't reserve extension shortcuts, so a page sees the keydown first. When a default is also a website's shortcut, a site that handles the key takes it from the extension, and one that doesn't loses it to the extension. Either way one side loses. Before choosing or changing one (`manifest.json` commands or in-page keys), check it on each OS against Firefox, the OS, and popular web apps such as GitHub, Google Docs, Gmail, Slack, Notion, Figma, Jira and VS Code for the Web, using their shortcut docs. The shortcut gotcha in `.claude/skills/verify-extension/SKILL.md` has the list. `tests/test_shortcuts.js` records the clashes found so far.
+- **Keyboard shortcuts**: Firefox doesn't reserve extension shortcuts, so a page sees the keydown first. When a default is also a website's shortcut, a site that handles the key takes it from the extension, and one that doesn't loses it to the extension. Either way one side loses. Before choosing or changing one (`manifest.json` commands or in-page keys), check it on each OS against Firefox, the OS, and popular web apps such as GitHub, Google Docs, Gmail, Slack, Notion, Figma, Jira and VS Code for the Web, using their shortcut docs. The shortcut gotcha in `.agents/skills/verify-extension/SKILL.md` has the list. `tests/test_shortcuts.js` records the clashes found so far.
 - **Terminology & internal docs**: See [`GLOSSARY.md`](GLOSSARY.md) and [`contribute/`](contribute/) (`adr/`, `architecture/`, `decisions/`, `security/`).
 
 ## Translations

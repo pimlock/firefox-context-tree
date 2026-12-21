@@ -405,7 +405,7 @@ export function regressionIssueBody({result, detection, runUrl}) {
     "",
     "</details>",
     "",
-    "This issue is updated by `.github/workflows/perf.yml` while metrics regress, and closed by it after a few clean recorded nights once every metric that regressed since it opened is back near its earlier level. Close it by hand if the regression is accepted. See `.claude/skills/measure-performance/SKILL.md` to reproduce.",
+    "This issue is updated by `.github/workflows/perf.yml` while metrics regress, and closed by it after a few clean recorded nights once every metric that regressed since it opened is back near its earlier level. Close it by hand if the regression is accepted. See `.agents/skills/measure-performance/SKILL.md` to reproduce.",
   );
   return lines.join("\n");
 }

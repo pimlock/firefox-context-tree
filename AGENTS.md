@@ -11,3 +11,7 @@ When adding or changing a user-facing action in a menu, button, or other control
 ## Naming (issues, commits, and PRs)
 
 Use [Conventional Commits](https://www.conventionalcommits.org/) style (`type(optional-scope): concise lowercase description`, e.g. `feat:`, `fix:`, `docs:`, `refactor:`, `ci:`, `chore:`) for all commit messages, pull request titles, and GitHub issue titles.
+
+## Attribution
+
+Never mention Claude or any AI agent in commits, PR descriptions, or issues (no author attribution, no `Co-Authored-By`, no "Generated with" footers).

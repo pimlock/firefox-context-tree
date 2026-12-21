@@ -37,7 +37,7 @@ If `doctor` fails, stop: a loop that cannot verify only produces unchecked work 
 
 **Implement.** Launch a `general-purpose` subagent (`isolation: "worktree"` when available) with:
 
-> Use the `implement-issue` skill (read `.claude/skills/implement-issue/SKILL.md` and the
+> Use the `implement-issue` skill (read `.agents/skills/implement-issue/SKILL.md` and the
 > `verify-extension` skill it references) to implement issue(s) #N[, #M] in <repo>. Product
 > decisions already made: <decisions or "none">. If you hit an open product decision, stop and report it with your
 > recommendation instead of guessing. Hand back: PR URL, head SHA, AC status, scenario path,
@@ -49,7 +49,7 @@ to every later reviewer as "settled; check they're implemented, don't re-litigat
 
 **Review.** Launch a **new** `general-purpose` subagent with:
 
-> Use the `review-pr` skill (read `.claude/skills/review-pr/SKILL.md` and the `verify-extension` skill)
+> Use the `review-pr` skill (read `.agents/skills/review-pr/SKILL.md` and the `verify-extension` skill)
 > to review PR #P for issue(s) #N[, #M] in <repo> at head SHA <sha>. You did not write it; don't
 > trust the PR body. Post the verdict on the PR with screenshots. Do the product pass, not just the
 > AC. Hand back: verdict, SHA, review comment URL, blocking and fix-now findings, every surfaced

@@ -129,7 +129,7 @@ jobs:
               git -C data rm -r --quiet --force .
               printf '%s\n' \
                 "Nightly results of .github/workflows/perf.yml, one JSON object per line in history.jsonl." \
-                "See .claude/skills/measure-performance/SKILL.md on main." > data/README.md
+                "See .agents/skills/measure-performance/SKILL.md on main." > data/README.md
             fi
             node tests/perf/bench.mjs append data/history.jsonl "$OUT/result.json"
             git -C data add -A

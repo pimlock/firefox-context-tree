@@ -221,6 +221,10 @@ If you delete a container in Firefox, saved tabs that were in it open without a 
 
 By default, Context Tree moves tabs in the background. When the destination needs a new window, Firefox shows it for a moment, and then the window you were in comes back to the front. To follow moved tabs, enable **Settings → Tabs and contexts → Switch to the destination after moving tabs** (focusing the active tab if it moved, or the first selected tab otherwise).
 
+## Narrow sidebar
+
+Drag the sidebar's edge to make it narrower. Below about 270 pixels, tab titles get the room: age badges are hidden, and pinned tabs and the actions of selection mode become icons. Hover over an icon for its name, or over a row for the tab's age. Right-click a tab or a selection for the same actions with their names, and look in the command palette for age badges.
+
 ## Tab menu
 
 Right-click a tab, or focus it and press **Shift+F10**, to open its menu. The order follows Firefox's own tab menu, with **Close tab** in the last section. Most of these are also in the command palette, as commands and in a tab's actions:

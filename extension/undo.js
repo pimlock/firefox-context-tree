@@ -16,9 +16,11 @@ async function closedWindowSessions() {
   );
 }
 
-// Stable IDs of the tabs open in Firefox's windows.
-async function openTabNodeIds() {
-  const tabs = (await browser.tabs.query({})).filter(tab => !tab.incognito && !removedTabIds.has(tab.id));
+// Stable IDs of the tabs open in Firefox's windows, or in the given ones.
+async function openTabNodeIds(windowIds) {
+  const tabs = (await browser.tabs.query({})).filter(
+    tab => !tab.incognito && !removedTabIds.has(tab.id) && (!windowIds || windowIds.has(tab.windowId)),
+  );
   return new Set((await readTabNodes(tabs)).flatMap(node => (node?.id ? [node.id] : [])));
 }
 

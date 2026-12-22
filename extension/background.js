@@ -638,9 +638,9 @@ async function closeTabs(params) {
     dissolved,
     targets.filter(tab => closed.has(tab.id)),
   );
-  // Only a close that Undo close branch covers, or one that names the context, empties it. After any other close the
-  // saved tabs are the only copy, so they stay.
-  const covered = canUndo && targets.length === tree.length;
+  // Only closing a branch that is the whole window, which Undo close branch covers, or a close that names the context
+  // empties it. After any other close, also of a group, the saved tabs can be the only copy, so they stay.
+  const covered = descendants.size > 0 && targets.length === tree.length;
   const empties = Boolean(contextId) && !remaining.size && (covered || context !== null);
   if (canUndo) {
     // Undo also makes Firefox forget the closed window, so it brings back every tab that closed with it.
@@ -661,12 +661,14 @@ async function closeTabs(params) {
   if (empties) {
     const saved = await contexts();
     if (Object.hasOwn(saved, contextId)) {
+      const savedAt = new Date().toISOString();
       emptiedTabs.set(contextId, {
+        savedAt,
         tabs: tree.filter(tab => tab !== unused).map(({tabId, ...node}) => node),
         groups: groupsOf(tree, groups),
       });
       const {groups: _, ...rest} = saved[contextId];
-      await save(saved, {...rest, tabs: [], savedAt: new Date().toISOString()});
+      await save(saved, {...rest, tabs: [], savedAt});
     }
   }
   return {closed: closed.size};

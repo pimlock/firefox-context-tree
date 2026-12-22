@@ -9,12 +9,15 @@ const RETURNED_WINDOW_SAVE_MS = 250;
 // Window session value: the stable ID of the blank tab that an empty context opened with.
 const BLANK_TAB_KEY = "blankTab";
 
-// Window ID -> {contextId, waiting, ended, closed, grouped, savedAt, retry}. `waiting` is false while the window shows no page
-// yet, which can take any time and saves nothing new. `closed` holds the stable IDs of tabs the user closed since,
-// and `grouped` those that have been in a Firefox tab group since.
+// Window ID -> {contextId, owner, waiting, ended, closed, grouped, savedAt, retry}. `owner` says that the context's saved
+// tabs are this window's. `waiting` is false while the window shows no page yet, which can take any time and saves
+// nothing new. `closed` holds the stable IDs of tabs the user closed since, and `grouped` those that have been in a
+// Firefox tab group since.
 const returningWindows = new Map();
-// Context ID -> the tabs and groups ({tabs, groups}) its window had when closing them emptied the context. Firefox lists a reopened window's tabs
-// one by one, and the selected one as about:blank until its page loads, so these fill in what is not known yet.
+// Context ID -> the tabs and groups its window had when closing them emptied the context, and the `savedAt` of the
+// context then ({tabs, groups, savedAt}), so that they count only until the context is saved again. Firefox lists a
+// reopened window's tabs one by one, and the selected one as about:blank until its page loads, so these fill in what is
+// not known yet.
 const emptiedTabs = new Map();
 
 // A blank or new tab without a name or note holds nothing worth saving.
@@ -113,17 +116,22 @@ const savedTabs = tabs => tabs.map(({tabId, ...node}) => node);
 // them while the window waits.
 async function completeReturnedTree(windowId, context, live) {
   const watch = returningWindows.get(windowId);
-  if (!watch || watch.contextId !== context.id || !live.tabs.length) {
+  if (!watch || watch.contextId !== context.id || !(live.tabs.length || context.tabs?.length)) {
     return {tabs: savedTabs(live.tabs), groups: groupsOf(live.tabs, live.groups)};
   }
   let known = {tabs: context.tabs ?? [], groups: context.groups ?? []};
   if (!known.tabs.length) {
     const emptied = emptiedTabs.get(context.id);
     const ids = new Set(emptied?.tabs.map(node => node.id));
-    if (live.tabs.some(node => ids.has(node.id))) known = emptied;
+    if (emptied?.savedAt === context.savedAt && live.tabs.some(node => ids.has(node.id))) known = emptied;
   }
   const here = new Set(live.tabs.map(node => node.id));
-  const elsewhere = known.tabs.some(node => !here.has(node.id)) ? await openTabNodeIds() : [];
+  let elsewhere = [];
+  if (known.tabs.some(node => !here.has(node.id))) {
+    // Tabs in another window of this context, such as one that Firefox reopened, still belong to it.
+    const others = (await openWindows()).filter(win => win.contextId !== context.id);
+    elsewhere = await openTabNodeIds(new Set(others.map(win => win.id)));
+  }
   const loaded = new Set(
     (await browser.tabs.query({windowId})).filter(tab => tab.status === "complete").map(tab => tab.id),
   );
@@ -182,6 +190,7 @@ async function saveReturnedWindow(windowId, contextId) {
     if (context.tabs.length) return;
     returningWindows.set(windowId, {
       contextId,
+      owner: false,
       waiting: false,
       ended: false,
       closed: new Set(),
@@ -192,8 +201,16 @@ async function saveReturnedWindow(windowId, contextId) {
   }
   const watch = returningWindows.get(windowId);
   const {ended} = watch;
-  const {snapshot} = await capture(context, windowId);
-  if (snapshot.tabs.length) {
+  const {snapshot, browserTabs} = await capture(context, windowId);
+  const here = new Set(browserTabs.map(node => node.id));
+  watch.owner ||= context.tabs.some(node => here.has(node.id));
+  if (!watch.owner && context.tabs.length) {
+    // The saved tabs came from another window of the context, or from a save without this window. They stay.
+    returningWindows.delete(windowId);
+    return;
+  }
+  // With only the unused blank tab left, tabs that the user closed are no longer saved.
+  if (snapshot.tabs.length || (browserTabs.length && context.tabs.length)) {
     if (!watch.waiting && !snapshot.tabs.every(isBlankTab)) {
       watch.waiting = true;
       setTimeout(() => {
@@ -214,11 +231,15 @@ async function saveReturnedWindow(windowId, contextId) {
         return;
       }
       await save(items, snapshot);
+      watch.owner = true;
       watch.savedAt = Date.now();
     }
     emptiedTabs.delete(contextId);
   }
-  if (ended) returningWindows.delete(windowId);
+  if (!ended) return;
+  returningWindows.delete(windowId);
+  // An empty context waits for its next page.
+  if (browserTabs.length && !snapshot.tabs.length) await saveReturnedWindow(windowId, contextId);
 }
 
 async function saveReturnedContexts() {

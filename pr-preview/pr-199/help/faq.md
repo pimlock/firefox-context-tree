@@ -36,8 +36,8 @@ Firefox doesn't let extensions open some pages, such as `about:` pages, `file://
 
 ### The CLI says Firefox is not connected (exit code 3)
 
-1. Run `context-tree doctor`. It checks the Firefox registration, the running host and your pairing, and says how to fix each problem.
-2. Run `context-tree setup` again. This also replaces a registration left by an older version or by the old Python bridge.
+1. Run `context-tree doctor` (after the install script, `~/.local/bin/context-tree doctor` works even if that folder is not on your `PATH`). It checks the Firefox registration, the running host and your pairing, and says how to fix each problem.
+2. Run `context-tree setup` again, the same way. This also replaces a registration left by an older version or by the old Python bridge.
 3. Reload Context Tree in Firefox, or turn on **Let tools on this computer use Context Tree** in **Settings → Tools and agents**. The command palette has **Connect local clients** too.
 
 ### The CLI says it is not paired or not allowed (exit code 5)

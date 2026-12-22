@@ -2129,12 +2129,6 @@
   "hintBack": {
     "message": "back"
   },
-  "hintOpen": {
-    "message": "open"
-  },
-  "hintRun": {
-    "message": "run"
-  },
   "hintSave": {
     "message": "save"
   },
@@ -2350,6 +2344,14 @@
   },
   "paletteNameWindowPreview": {
     "message": "Save this window’s tabs as a named context."
+  },
+  "paletteNoContexts": {
+    "message": "No contexts yet. Name this window to create one.",
+    "description": "Shown in the palette's Contexts view before any context exists, above the command Name this window."
+  },
+  "paletteTypeContextName": {
+    "message": "Type a name to create a context.",
+    "description": "Shown in the palette's Move to… step and the sidebar's Move to… dialog when there is no other context, before a name is typed."
   },
   "paletteNoDestinations": {
     "message": "No destinations match."

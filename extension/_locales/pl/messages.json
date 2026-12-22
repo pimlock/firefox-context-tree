@@ -2541,12 +2541,6 @@
   "hintBack": {
     "message": "wstecz"
   },
-  "hintOpen": {
-    "message": "otwórz"
-  },
-  "hintRun": {
-    "message": "uruchom"
-  },
   "hintSave": {
     "message": "zapisz"
   },
@@ -2782,6 +2776,14 @@
   },
   "paletteNameWindowPreview": {
     "message": "Zapisz karty tego okna jako nazwany kontekst."
+  },
+  "paletteNoContexts": {
+    "message": "Nie ma jeszcze kontekstów. Nazwij to okno, aby utworzyć pierwszy.",
+    "description": "Shown in the palette's Contexts view before any context exists, above the command Name this window."
+  },
+  "paletteTypeContextName": {
+    "message": "Wpisz nazwę, aby utworzyć kontekst.",
+    "description": "Shown in the palette's Move to… step and the sidebar's Move to… dialog when there is no other context, before a name is typed."
   },
   "paletteNoDestinations": {
     "message": "Brak pasujących kontekstów docelowych."

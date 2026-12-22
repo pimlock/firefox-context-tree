@@ -1,7 +1,7 @@
 "use strict";
 
-// The docs show the palette's macOS key in several spellings: "Control+Shift+P" in text and <kbd> glyphs on the
-// home page. A changed default must reach all of them (the home page kept ⌘⇧K after #71 changed the key).
+// The docs name macOS keys in words: "Control+Shift+P" in the shortcut table and on the home page. A changed
+// default must reach both (the home page kept ⌘⇧K after #71 changed the key).
 
 const assert = require("node:assert/strict");
 const {readFileSync, readdirSync} = require("node:fs");
@@ -35,7 +35,7 @@ function docFiles(dir) {
 }
 
 const read = path => readFileSync(join(root, path), "utf8");
-const withoutKbd = text => text.replace(/<\/?kbd>/g, "");
+const withoutKbd = text => text.replace(/<\/kbd><kbd>/g, "+").replace(/<\/?kbd>/g, "");
 
 // Keys come from macDefaults(), so Ctrl is already Command.
 function label(key) {
@@ -46,14 +46,12 @@ function label(key) {
     .join("+");
 }
 
-// macOS writes modifier glyphs in the order ⌃⌥⇧⌘.
-function glyphs(key) {
-  const names = {MacCtrl: "⌃", Alt: "⌥", Shift: "⇧", Command: "⌘"};
-  const parts = key.split("+");
-  const letter = parts.pop();
-  const order = Object.keys(names);
-  parts.sort((a, b) => order.indexOf(a) - order.indexOf(b));
-  return parts.map(part => names[part]).join("") + letter;
+// Not one of the words Control, Option, Shift and Command, or a Windows and Linux key without the macOS one beside it.
+function unclearMacKeys(line) {
+  // The legend for the symbols in Settings and the palette pairs each with its word.
+  const text = withoutKbd(line).replace(/⌃ Control|⌥ Option|⇧ Shift|⌘ Command/g, "");
+  if (/[⌃⌥⇧⌘]|\bCmd\b|\bOpt\+/.test(text)) return true;
+  return /\b(?:Ctrl|Alt)\+/.test(text) && !/\b(?:Control|Option|Command)\+/.test(text);
 }
 
 test("no page outside the change notes names an earlier macOS palette key", () => {
@@ -71,11 +69,25 @@ test("no page outside the change notes names an earlier macOS palette key", () =
   assert.deepEqual(found, []);
 });
 
-test("key labels and glyphs follow macOS", () => {
+test("the docs name macOS keys in words, also beside each Ctrl or Alt key (#97)", () => {
+  const unclear = docFiles(join(root, "docs", "src")).flatMap(file =>
+    readFileSync(file, "utf8")
+      .split("\n")
+      .filter(unclearMacKeys)
+      .map(line => `${relative(root, file)}: ${line.trim()}`),
+  );
+  assert.deepEqual(unclear, []);
+  for (const line of ["<kbd>⌃</kbd><kbd>B</kbd>", "**Cmd+B**", "**Alt+D**", "**Ctrl+B** (Control key on macOS too)"]) {
+    assert.ok(unclearMacKeys(line), line);
+  }
+  for (const line of ["**Option+D** (**Alt+D** elsewhere)", "**Shift+F10**", "**Control+B** or **Ctrl+B**"]) {
+    assert.ok(!unclearMacKeys(line), line);
+  }
+});
+
+test("key labels follow macOS", () => {
   assert.equal(label("MacCtrl+Shift+P"), "Control+Shift+P");
   assert.equal(label("Command+Alt+P"), "Command+Option+P");
-  assert.equal(glyphs("MacCtrl+Shift+P"), "⌃⇧P");
-  assert.equal(glyphs("Command+Alt+Shift+K"), "⌥⇧⌘K");
 });
 
 test("the shortcut table and the home page show the palette's macOS key", () => {
@@ -91,8 +103,8 @@ test("the shortcut table and the home page show the palette's macOS key", () => 
   );
   const home = "docs/src/content/docs/index.mdx";
   assert.ok(
-    withoutKbd(read(home)).includes(glyphs(macPaletteKey)),
-    `${home}: should show the palette key as ${glyphs(macPaletteKey)} (<kbd> glyphs)`,
+    withoutKbd(read(home)).includes(`On a Mac it's ${label(macPaletteKey)}.`),
+    `${home}: should show the palette key as ${label(macPaletteKey)}`,
   );
 });
 

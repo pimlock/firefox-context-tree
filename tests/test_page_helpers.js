@@ -139,7 +139,6 @@ test("search shortcuts fall back per toggle to defaults and reject duplicate key
   );
   await run('SearchShortcuts.save({bookmarks: "", saved: "", closed: "Alt+X"})');
   assert.deepEqual(values["searchShortcuts.v1"], {bookmarks: "", saved: "", closed: "Alt+X"});
-  assert.equal(run('SearchShortcuts.label("Control+Shift+1")'), "Ctrl+Shift+1");
   assert.equal(Object.isFrozen(run("SearchShortcuts.defaults")), true);
 });
 

@@ -499,7 +499,7 @@ async function createContextTab(node, windowId, index) {
     options.title = savedPageTitle(node) ?? node.url;
   }
   if (node.cookieStoreId) options.cookieStoreId = node.cookieStoreId;
-  const tab = await browser.tabs.create(options);
+  const tab = await createInContainer(options);
   try {
     await writeTabNode(tab.id, node);
     return tab;
@@ -776,6 +776,7 @@ async function paletteTabs(windowId, all, recent, includeNotes, includeUnnamed =
           pageTitle,
           folded,
           groupId,
+          cookieStoreId,
         }) => ({
           tabId,
           parentId: parentId ?? null,
@@ -796,6 +797,7 @@ async function paletteTabs(windowId, all, recent, includeNotes, includeUnnamed =
           windowId: id,
           contextId,
           ...(groupId && {groupId}),
+          ...(cookieStoreId && {cookieStoreId}),
           contextName: context?.name ?? null,
           ...(includeNotes ? {note: note ?? ""} : {}),
         }),
@@ -951,6 +953,8 @@ async function dispatch({v, method, params = {}} = {}) {
       stillOpenNotices.delete(params.windowId);
       return name === undefined ? null : {name};
     }
+    case "container.lost":
+      return takeLostContainers(params.windowId);
     case "palette.command-used":
       return await rememberPaletteCommand(params.commandId);
     case "palette.tabs":
@@ -1120,6 +1124,10 @@ async function dispatch({v, method, params = {}} = {}) {
       const parent = tree.find(node => node.id === parentId);
       invariant(!parentId || parent, "parentNotFound");
       const options = {windowId: params.windowId, active: params.active !== false};
+      if (params.containerId !== undefined) {
+        invariant(await containerExists(params.containerId), "containerMissing");
+        options.cookieStoreId = params.containerId;
+      }
       const anchor = previous ?? parent;
       const groupId = anchor?.groupId;
       if (anchor) {
@@ -1148,6 +1156,8 @@ async function dispatch({v, method, params = {}} = {}) {
       return await closeTabs(params);
     case "tab.duplicate":
       return await duplicateTabs(params);
+    case "tab.reopen-in-container":
+      return await reopenInContainer(params);
     case "tab.unload":
       return await unloadTabs(params);
     case "tab.reload":
@@ -1514,6 +1524,7 @@ browser.commands.onCommand.addListener((command, tab) => {
 browser.windows.onRemoved.addListener(forgetWindowTabNodes);
 browser.windows.onRemoved.addListener(windowId => activeTabs.delete(windowId));
 browser.windows.onRemoved.addListener(windowId => stillOpenNotices.delete(windowId));
+browser.windows.onRemoved.addListener(windowId => lostContainers.delete(windowId));
 browser.windows.onRemoved.addListener(windowId => returningWindows.delete(windowId));
 browser.tabs.onUpdated.addListener(
   (_tabId, changes, tab) => {

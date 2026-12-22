@@ -47,6 +47,8 @@ const ERROR_MESSAGES = Object.freeze({
   // Tab groups
   groupMissing: "This tab group is no longer open.",
   groupPinned: "Unpin a tab before adding it to a group.",
+  containerMissing: "This container no longer exists.",
+  containerPages: "Firefox cannot open these pages in a container.",
   groupTitleLength: "Use a group name of at most 200 characters.",
   groupColor: "Unknown tab group color.",
   noClosedBranch: "No closed branch to restore.",

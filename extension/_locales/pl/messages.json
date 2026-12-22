@@ -4701,5 +4701,116 @@
   },
   "sidebarGroupNoteSaved": {
     "message": "Zapisano notatkę grupy."
+  },
+  "menuNewTabInContainer": {
+    "message": "Nowa karta w kontenerze…"
+  },
+  "menuReopenInContainer": {
+    "message": "Otwórz ponownie w kontenerze…"
+  },
+  "menuReopenSelectedInContainer": {
+    "message": "Otwórz zaznaczone karty ponownie w kontenerze…"
+  },
+  "paletteNewTabInContainerDetail": {
+    "message": "Wybierz kontener i otwórz nową kartę pod tą."
+  },
+  "paletteReopenInContainerDetail": {
+    "message": "Wczytuje stronę od nowa. Karta zachowuje miejsce, nazwę i notatkę, ale nie historię."
+  },
+  "paletteContainerDetail": {
+    "message": "Wybierz kontener."
+  },
+  "containerNone": {
+    "message": "Bez kontenera"
+  },
+  "error_containerMissing": {
+    "message": "Ten kontener już nie istnieje."
+  },
+  "error_containerPages": {
+    "message": "Firefox nie może otworzyć tych stron w kontenerze."
+  },
+  "containerOfTab": {
+    "message": "Kontener: $NAME$",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "sidebarReopenedInContainer_one": {
+    "message": "Otwarto ponownie $COUNT$ kartę w „$NAME$”.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "name": {
+        "content": "$2"
+      }
+    }
+  },
+  "sidebarReopenedInContainer_few": {
+    "message": "Otwarto ponownie $COUNT$ karty w „$NAME$”.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "name": {
+        "content": "$2"
+      }
+    }
+  },
+  "sidebarReopenedInContainer_many": {
+    "message": "Otwarto ponownie $COUNT$ kart w „$NAME$”.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "name": {
+        "content": "$2"
+      }
+    }
+  },
+  "sidebarReopenedInContainer_other": {
+    "message": "Otwarto ponownie $COUNT$ karty w „$NAME$”.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "name": {
+        "content": "$2"
+      }
+    }
+  },
+  "containersLost_one": {
+    "message": "$COUNT$ karta otworzyła się bez kontenera, bo jej kontener usunięto w Firefoksie.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "containersLost_few": {
+    "message": "$COUNT$ karty otworzyły się bez kontenera, bo ich kontenery usunięto w Firefoksie.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "containersLost_many": {
+    "message": "$COUNT$ kart otworzyło się bez kontenera, bo ich kontenery usunięto w Firefoksie.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "containersLost_other": {
+    "message": "$COUNT$ karty otworzyło się bez kontenera, bo ich kontenery usunięto w Firefoksie.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
   }
 }

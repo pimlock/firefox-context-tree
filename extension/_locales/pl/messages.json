@@ -3542,7 +3542,7 @@
     "message": "Zainstalowany host wymaga nowszego Context Tree. Zaktualizuj rozszerzenie w Menedżerze dodatków Firefoksa, a następnie połącz ponownie."
   },
   "bridgeStateAnotherHost": {
-    "message": "Działa już inny host Context Tree, prawdopodobnie dla innego profilu Firefoksa."
+    "message": "Działa już inny host Context Tree, prawdopodobnie dla innej przeglądarki lub innego profilu."
   },
   "bridgeCheck": {
     "message": "Sprawdź instalację"

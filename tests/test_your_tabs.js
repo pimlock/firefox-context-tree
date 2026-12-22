@@ -7,7 +7,9 @@ const assert = require("node:assert/strict");
 const {readFileSync} = require("node:fs");
 const {join} = require("node:path");
 const {test} = require("node:test");
-const {createFirefox, loadBackground, loadScript} = require("./helpers/firefox");
+const vm = require("node:vm");
+const {createFirefox, loadBackground, loadScript, source} = require("./helpers/firefox");
+const {pageContext} = require("./helpers/i18n");
 
 const DAY = 86400000;
 const NOW = Date.UTC(2026, 11, 17, 12);
@@ -210,4 +212,202 @@ test("Your tabs is its own page, linked from Settings' menu and Home, which only
   for (const file of ["tab-stats.js", "tab-counts.js"]) assert.ok(scripts(options).includes(file), file);
   assert.deepEqual(scripts(read("tabs.html")), ["i18n.js", "tab-stats.js", "tab-counts.js", "tabs-page.js"]);
   assert.match(read("tabs.html"), /<a href="options\.html">/);
+});
+
+// A document where, as in Firefox, taking a node out of the page or moving it drops the focus.
+class Node {
+  constructor(document, tag) {
+    Object.assign(this, {document, tag, children: [], parentNode: null, hidden: false, own: "", style: {}, href: ""});
+    this.attributes = {};
+  }
+  get textContent() {
+    return this.own + this.children.map(child => child.textContent).join("");
+  }
+  set textContent(text) {
+    for (const child of [...this.children]) child.remove();
+    this.own = text;
+  }
+  get firstElementChild() {
+    return this.children[0] ?? null;
+  }
+  get nextSibling() {
+    return this.parentNode?.children[this.parentNode.children.indexOf(this) + 1] ?? null;
+  }
+  get isConnected() {
+    return this === this.document.body || Boolean(this.parentNode?.isConnected);
+  }
+  get hash() {
+    return this.href;
+  }
+  setAttribute(name, value) {
+    this.attributes[name] = value;
+  }
+  remove() {
+    if (this.contains(this.document.activeElement)) this.document.activeElement = this.document.body;
+    this.parentNode?.children.splice(this.parentNode.children.indexOf(this), 1);
+    this.parentNode = null;
+  }
+  insertBefore(node, next) {
+    node.remove();
+    this.children.splice(next ? this.children.indexOf(next) : this.children.length, 0, node);
+    node.parentNode = this;
+  }
+  append(...nodes) {
+    for (const node of nodes) this.insertBefore(node, null);
+  }
+  replaceChildren(...nodes) {
+    this.textContent = "";
+    this.append(...nodes);
+  }
+  contains(node) {
+    return node === this || this.children.some(child => child.contains(node));
+  }
+  closest() {
+    return this.hidden ? this : (this.parentNode?.closest() ?? null);
+  }
+  querySelectorAll(tag) {
+    return this.children.flatMap(child => [...(child.tag === tag ? [child] : []), ...child.querySelectorAll(tag)]);
+  }
+  querySelector(tag) {
+    return this.querySelectorAll(tag)[0] ?? null;
+  }
+  focus() {
+    this.document.activeElement = this;
+  }
+}
+
+// Loads the page's scripts on the elements of tabs.html that they use. `refresh(tabs)` is what follows a change of the
+// open tabs, `go(hash)` is following a link, and `go(hash, {event: false})` is before the page has heard of it.
+async function yourTabsPage(tabs, hash = "") {
+  const document = {createElement: tag => new Node(document, tag), getElementById: id => elements[id] ?? null};
+  document.body = document.activeElement = new Node(document, "body");
+  const elements = {};
+  const add = (parent, ...ids) => {
+    for (const id of ids) {
+      elements[id] = new Node(document, id);
+      parent.append(elements[id]);
+    }
+  };
+  add(document.body, "tabs-title", "tabs-status", "tabs-overview", "tabs-site");
+  add(elements["tabs-overview"], "tab-counts", "tabs-sites-heading", "tabs-sites", "tabs-sites-empty");
+  add(elements["tabs-overview"], "tabs-sites-more", "tabs-duplicates", "tabs-duplicates-empty");
+  add(elements["tabs-site"], "tabs-site-back", "tabs-site-heading", "tabs-site-groups");
+  const location = {hash, pathname: "/tabs.html"};
+  const listeners = {};
+  const timers = [];
+  const event = name => ({addListener: listener => (listeners[name] = listener)});
+  let reply = {ok: true, result: tabs};
+  const sandbox = pageContext({
+    document,
+    location,
+    URL,
+    history: {replaceState: () => (location.hash = "")},
+    setTimeout: callback => timers.push(callback),
+    clearTimeout: () => timers.splice(0),
+    browser: {
+      runtime: {sendMessage: async () => reply, onMessage: event("message")},
+      tabs: Object.fromEntries(
+        ["onCreated", "onRemoved", "onAttached", "onDetached", "onUpdated"].map(name => [name, event(name)]),
+      ),
+    },
+  });
+  sandbox.window = {addEventListener: (name, listener) => (listeners[name] = listener), scrollTo() {}};
+  for (const file of ["tab-stats.js", "tab-counts.js", "tabs-page.js"]) vm.runInContext(source(file), sandbox);
+  await new Promise(setImmediate);
+  return {
+    elements,
+    links: () => elements["tabs-sites"].querySelectorAll("a"),
+    link: site => elements["tabs-sites"].querySelectorAll("a").find(link => link.href === `#${site}`),
+    focused: () => document.activeElement,
+    go(to, {event: heard = true} = {}) {
+      location.hash = to;
+      if (heard) listeners.hashchange();
+    },
+    heard: () => listeners.hashchange(),
+    async refresh(next) {
+      reply = next ? {ok: true, result: next} : {ok: false, error: "no answer"};
+      listeners.onRemoved();
+      timers.shift()();
+      await new Promise(setImmediate);
+    },
+  };
+}
+
+const github = open("https://github.com/acme/app");
+const docs = open("https://docs.google.com/document/d/1/edit");
+const other = open("https://example.com/");
+
+test("a refresh of Your tabs keeps the focused site's row, also when its place changes", async () => {
+  const page = await yourTabsPage([github, github, docs, other]);
+  const row = page.link("docs.google.com");
+  row.focus();
+  await page.refresh([github, docs, docs, docs, other, other]);
+  assert.equal(page.links()[0], row, "the row moved to the top");
+  assert.equal(page.focused(), row);
+  assert.match(row.textContent, /3$/);
+  await page.refresh([other, other, github, github, docs]);
+  assert.deepEqual(
+    page.links().map(link => link.href),
+    ["#github.com", "#docs.google.com"],
+  );
+  assert.equal(page.focused(), row);
+});
+
+test("a site's row that goes away passes the focus to the other link, then to the list's heading", async () => {
+  const page = await yourTabsPage([github, docs, other]);
+  page.link("github.com").focus();
+  await page.refresh([docs, other]);
+  assert.equal(page.focused(), page.link("docs.google.com"));
+  await page.refresh([other]);
+  assert.equal(page.focused(), page.elements["tabs-sites-heading"]);
+  await page.refresh([github, other]);
+  assert.equal(page.focused(), page.elements["tabs-sites-heading"], "a new row does not take the focus");
+});
+
+test("a refresh of a site's breakdown keeps the focus, and the overview takes it when the site has no tabs", async () => {
+  const page = await yourTabsPage([github, docs], "#github.com");
+  const {"tabs-site-back": back, "tabs-sites-heading": heading, "tabs-site": site} = page.elements;
+  back.focus();
+  await page.refresh([github, github, docs]);
+  assert.equal(page.focused(), back);
+  await page.refresh([docs]);
+  assert.equal(page.focused(), heading);
+  await page.refresh([github, docs]);
+  assert.equal(site.hidden, true, "the site does not open by itself under the user's focus");
+  assert.equal(page.focused(), heading);
+  page.go("#github.com");
+  assert.equal(page.focused(), page.elements["tabs-site-heading"]);
+});
+
+test("a refresh between following a link and the page hearing of it does not undo the link", async () => {
+  const page = await yourTabsPage([github, docs]);
+  page.link("github.com").focus();
+  page.go("#github.com", {event: false});
+  await page.refresh([github, docs]);
+  page.heard();
+  assert.equal(page.elements["tabs-site"].hidden, false);
+  assert.equal(page.focused(), page.elements["tabs-site-heading"]);
+  page.elements["tabs-site-back"].focus();
+  page.go("", {event: false});
+  await page.refresh([github, docs]);
+  page.heard();
+  assert.equal(page.focused(), page.link("github.com"));
+});
+
+test("All sites focuses the list's heading when the site is not among those listed", async () => {
+  const more = Array.from({length: 11}, (_, index) => open(`https://a${index}.example/`));
+  const page = await yourTabsPage([github, ...more], "#github.com");
+  page.elements["tabs-site-back"].focus();
+  page.go("");
+  assert.equal(page.link("github.com"), undefined);
+  assert.equal(page.focused(), page.elements["tabs-sites-heading"]);
+});
+
+test("when the tabs cannot be read, Your tabs moves the focus from what it hides to its title", async () => {
+  const page = await yourTabsPage([github, docs]);
+  page.link("github.com").focus();
+  await page.refresh(null);
+  assert.equal(page.focused(), page.elements["tabs-title"]);
+  await page.refresh([github, docs]);
+  assert.equal(page.focused(), page.elements["tabs-title"]);
 });

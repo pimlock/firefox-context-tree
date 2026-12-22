@@ -1479,6 +1479,16 @@ test("renaming a saved tab without a known page title keeps its name and shows n
   assert.deepEqual(h.sent("tab.name.set"), [{tabId: "t1", windowId: null, contextId: "trip", name: "Imported name"}]);
 });
 
+test("an unnamed tab without a known page title keeps following it when its URL is saved unchanged", async () => {
+  const tabs = defaultTabs();
+  const saved = tabs.find(tab => tab.tabId === "t1");
+  Object.assign(saved, {title: saved.url, label: null, pageTitle: null});
+  const h = await renameFromActions(saved.url, tabs, {"searchIncludeSavedContexts.v1": true});
+  assert.equal(h.search.value, saved.url);
+  assert.doesNotMatch(h.get("preview").textContent, /Page title:|Saves as/);
+  assert.match(h.get("preview").textContent, /Shows the page title/);
+});
+
 test("Polish rename previews use the feminine form for a tab name", async () => {
   const pl = JSON.parse(readFileSync(join(root, "_locales/pl/messages.json"), "utf8"));
   assert.match(pl.paletteTabSavesAs.message, /^Zostanie zapisana jako/);

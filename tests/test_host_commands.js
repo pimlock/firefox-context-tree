@@ -4,7 +4,7 @@
 // connection errors that name them. tests/test_client_settings.js covers how Settings lists them.
 
 const assert = require("node:assert/strict");
-const {readFileSync} = require("node:fs");
+const {readdirSync, readFileSync} = require("node:fs");
 const {join} = require("node:path");
 const {test} = require("node:test");
 const {createFirefox, loadBackground, loadScript, settle} = require("./helpers/firefox");
@@ -16,7 +16,11 @@ const read = file => readFileSync(join(__dirname, "..", file), "utf8");
 
 function hostCommands(platform) {
   const {run} = loadScript("host-commands.js", {navigator: {platform}});
-  return structuredClone(run("({install: HOST_INSTALL, update: HOST_UPDATE, manifest: HOST_MANIFEST})"));
+  return structuredClone(
+    run(
+      "({install: HOST_INSTALL, update: HOST_UPDATE, setup: HOST_SETUP, doctor: HOST_DOCTOR, pair: HOST_PAIR, manifest: HOST_MANIFEST})",
+    ),
+  );
 }
 
 test("Linux installs and updates the host with the documented script; other platforms keep Homebrew", () => {
@@ -24,6 +28,9 @@ test("Linux installs and updates the host with the documented script; other plat
     assert.deepEqual(hostCommands(platform), {
       install: INSTALL_SCRIPT,
       update: INSTALL_SCRIPT,
+      setup: "~/.local/bin/context-tree setup",
+      doctor: "~/.local/bin/context-tree doctor",
+      pair: "~/.local/bin/context-tree pair",
       manifest: "~/.mozilla/native-messaging-hosts/context_tree.json",
     });
   }
@@ -31,6 +38,9 @@ test("Linux installs and updates the host with the documented script; other plat
     assert.deepEqual(hostCommands(platform), {
       install: "brew install pimlock/tap/context-tree",
       update: "brew upgrade context-tree",
+      setup: "context-tree setup",
+      doctor: "context-tree doctor",
+      pair: "context-tree pair",
       manifest: "~/Library/Application Support/Mozilla/NativeMessagingHosts/context_tree.json",
     });
   }
@@ -38,30 +48,39 @@ test("Linux installs and updates the host with the documented script; other plat
 
 test("the commands and manifest paths are the ones the docs and the install script give", () => {
   const docs = read("docs/src/content/docs/integrations/cli-and-read-only.mdx");
+  const readme = read("README.md");
   for (const platform of ["Linux x86_64", "MacIntel"]) {
-    const {install, update, manifest} = hostCommands(platform);
-    assert.ok(
-      docs.split("\n").some(line => line.trim() === install),
-      install,
-    );
+    const {install, update, setup, doctor, manifest} = hostCommands(platform);
+    for (const text of [docs, readme]) {
+      const lines = text.split("\n").map(line => line.trim());
+      assert.ok(lines.includes(install), install);
+      assert.ok(lines.includes(setup), setup);
+    }
+    // A copy button takes the whole block, so each platform has its own.
+    assert.ok(readme.includes(`\n\`\`\`sh\n${install}\n${setup}\n\`\`\`\n`), platform);
     assert.ok(docs.includes(manifest), manifest);
+    assert.ok(docs.split("\n").includes(doctor), doctor);
     if (platform === "MacIntel") assert.ok(docs.includes(`\`${update}\`, or run the install script again`));
   }
-  assert.ok(read("scripts/install.sh").includes(`#   ${INSTALL_SCRIPT}\n`));
-  assert.ok(read("README.md").includes(INSTALL_SCRIPT));
+  const script = read("scripts/install.sh");
+  assert.ok(script.includes(`#   ${INSTALL_SCRIPT}\n`));
+  const folder = script.match(/^bin_dir="\$\{CONTEXT_TREE_BIN_DIR:-\$HOME\/(.+)\}"$/m)[1];
+  assert.equal(hostCommands("Linux x86_64").setup, `~/${folder}/context-tree setup`);
 });
 
 test("connection errors name the platform's command and manifest, in English and Polish", async () => {
-  const errors = async (platform, protocols) => {
+  const errors = async (platform, {protocols, silent} = {}) => {
     const firefox = createFirefox();
-    const h = loadBackground(firefox, {globals: {navigator: {platform}}});
+    // The host gets 6 seconds to start; a silent one does not need them here.
+    const setTimeout = (callback, ms) => globalThis.setTimeout(callback, silent && ms === 6000 ? 0 : ms);
+    const h = loadBackground(firefox, {globals: {navigator: {platform}, setTimeout}});
     await h.idle();
     await settle();
     const port = fakePort();
     firefox.browser.runtime.connectNative = () => port;
     const connection = h.call("connectBridge");
     if (protocols) port.onMessage.fire({type: "hello", protocols, hostVersion: "0.1.0"});
-    else {
+    else if (!silent) {
       port.error = {message: "No such native application context_tree"};
       port.onDisconnect.fire(port);
     }
@@ -80,17 +99,35 @@ test("connection errors name the platform's command and manifest, in English and
   for (const text of await errors("Linux x86_64")) {
     assert.ok(text.includes(`\`${INSTALL_SCRIPT}\``), text);
     assert.ok(text.includes("~/.mozilla/native-messaging-hosts/context_tree.json"), text);
-    assert.doesNotMatch(text, /brew|Library/);
+    assert.ok(text.includes("`~/.local/bin/context-tree setup`"), text);
+    assert.ok(text.includes("`~/.local/bin/context-tree doctor`"), text);
+    assert.doesNotMatch(text, /brew|Library|`context-tree/);
   }
-  for (const text of await errors("Linux x86_64", [2])) {
+  for (const text of await errors("Linux x86_64", {protocols: [2]})) {
     assert.ok(text.includes(`\`${INSTALL_SCRIPT}\``), text);
-    assert.doesNotMatch(text, /brew/);
+    assert.ok(text.includes("`~/.local/bin/context-tree setup`"), text);
+    assert.doesNotMatch(text, /brew|`context-tree/);
+  }
+  for (const text of await errors("Linux x86_64", {silent: true})) {
+    assert.ok(text.includes("`~/.local/bin/context-tree doctor`"), text);
+    assert.doesNotMatch(text, /`context-tree/);
   }
   const [missing] = await errors("MacIntel");
   assert.equal(
     missing,
     'Firefox could not find a Context Tree host for this extension. Install it with `brew install pimlock/tap/context-tree`, then run `context-tree setup`. If it is installed, ~/Library/Application Support/Mozilla/NativeMessagingHosts/context_tree.json must list "context-tree@pimlock.github.io" in allowed_extensions; `context-tree doctor` checks this.',
   );
-  const [outdated] = await errors("MacIntel", [2]);
+  const [outdated] = await errors("MacIntel", {protocols: [2]});
   assert.equal(outdated, "Update the local host with `brew upgrade context-tree`, then run `context-tree setup`.");
+  const [silent] = await errors("MacIntel", {silent: true});
+  assert.equal(silent, "The local host did not start. Run `context-tree doctor` to check the installation.");
+});
+
+test("no page or message names a context-tree command except through host-commands.js", () => {
+  const extension = join(__dirname, "../extension");
+  const files = readdirSync(extension, {recursive: true}).filter(file => /\.(js|html|json)$/.test(file));
+  const naming = files.filter(file =>
+    /context-tree (setup|doctor|pair)\b/.test(readFileSync(join(extension, file), "utf8")),
+  );
+  assert.deepEqual(naming, []);
 });

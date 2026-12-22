@@ -1787,21 +1787,29 @@
     }
   },
   "error_hostDidNotStart": {
-    "message": "The local host did not start. Run `context-tree doctor` to check the installation."
+    "message": "The local host did not start. Run `$DOCTOR$` to check the installation.",
+    "placeholders": {
+      "doctor": {
+        "content": "$1"
+      }
+    }
   },
   "error_hostDisconnected": {
     "message": "The local host disconnected."
   },
   "error_hostOutdated": {
-    "message": "Update the local host with `$COMMAND$`, then run `context-tree setup`.",
+    "message": "Update the local host with `$COMMAND$`, then run `$SETUP$`.",
     "placeholders": {
       "command": {
         "content": "$1"
+      },
+      "setup": {
+        "content": "$2"
       }
     }
   },
   "error_hostNotFound": {
-    "message": "Firefox could not find a Context Tree host for this extension. Install it with `$COMMAND$`, then run `context-tree setup`. If it is installed, $MANIFEST$ must list \"$EXTENSION$\" in allowed_extensions; `context-tree doctor` checks this.",
+    "message": "Firefox could not find a Context Tree host for this extension. Install it with `$COMMAND$`, then run `$SETUP$`. If it is installed, $MANIFEST$ must list \"$EXTENSION$\" in allowed_extensions; `$DOCTOR$` checks this.",
     "placeholders": {
       "manifest": {
         "content": "$1"
@@ -1811,6 +1819,12 @@
       },
       "command": {
         "content": "$3"
+      },
+      "setup": {
+        "content": "$4"
+      },
+      "doctor": {
+        "content": "$5"
       }
     }
   },
@@ -2033,6 +2047,9 @@
   },
   "error_importLabel": {
     "message": "Invalid tab label."
+  },
+  "error_importPageTitle": {
+    "message": "Invalid page title."
   },
   "error_importContainer": {
     "message": "Invalid container assignment."

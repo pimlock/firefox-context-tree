@@ -29,7 +29,12 @@ class Element {
     this.children.push(...children);
   }
   replaceChildren(...children) {
+    const removed = this.children;
     this.children = children;
+    if (removed.some(child => child.contains?.(Element.focused))) Element.focused = undefined;
+  }
+  contains(element) {
+    return walk(this).includes(element);
   }
 }
 
@@ -51,7 +56,17 @@ function page(files, browser, document = {}) {
     return elements.get(id);
   };
   const sandbox = pageContext({
-    document: {getElementById: get, createElement: tag => new Element(tag), ...document},
+    document: {
+      getElementById: get,
+      createElement: tag => new Element(tag),
+      get activeElement() {
+        return Element.focused;
+      },
+      set activeElement(element) {
+        Element.focused = element;
+      },
+      ...document,
+    },
     browser,
     navigator: browser.navigator,
     setTimeout: () => 0,
@@ -523,6 +538,10 @@ test("the local connection shows its state with the commands that fix it, and ca
     get("bridge-commands").children.map(row => row.children[0].textContent),
     ["context-tree doctor"],
   );
+  assert.deepEqual(
+    get("pair-commands").children.map(row => row.children[0].textContent),
+    ["context-tree pair", "context-tree pair alfred"],
+  );
   await get("bridge-connect").onclick();
   assert.equal(messages.filter(message => message.bridge === "connect").length, 1);
   listener({bridgeState: {state: "connected", protocol: 3}});
@@ -536,7 +555,7 @@ test("the local connection shows its state with the commands that fix it, and ca
   assert.equal(get("settings-main").dataset.bridge, "off");
 });
 
-test("on Linux, Settings installs and updates the host with the install script", async () => {
+test("on Linux, Settings installs and updates the host with the install script, and gives its path in every command", async () => {
   const script = "curl -fsSL https://pimlock.github.io/firefox-context-tree/install.sh | sh";
   const copied = [];
   let listener;
@@ -556,13 +575,80 @@ test("on Linux, Settings installs and updates the host with the install script",
   });
   await settle();
   const commands = () => get("bridge-commands").children.map(row => row.children[0].textContent);
-  assert.deepEqual(commands(), [script, "context-tree setup"]);
+  assert.deepEqual(commands(), [script, "~/.local/bin/context-tree setup"]);
   await get("bridge-commands").children[0].children[1].onclick();
   assert.deepEqual(copied, [script]);
 
   listener({bridgeState: {state: "hostOutdated"}});
   assert.equal(get("bridge-help-title").textContent, "Update the host");
-  assert.deepEqual(commands(), [script, "context-tree setup"]);
+  assert.deepEqual(commands(), [script, "~/.local/bin/context-tree setup"]);
+
+  for (const state of ["failed", "anotherHost"]) {
+    listener({bridgeState: {state}});
+    assert.deepEqual(commands(), ["~/.local/bin/context-tree doctor"], state);
+  }
+  await get("bridge-commands").children[0].children[1].onclick();
+  const pair = get("pair-commands").children;
+  const shown = ["~/.local/bin/context-tree pair", "~/.local/bin/context-tree pair alfred"];
+  assert.deepEqual(
+    pair.map(row => row.children[0].textContent),
+    shown,
+  );
+  for (const row of pair) await row.children[1].onclick();
+  assert.deepEqual(copied.slice(1), ["~/.local/bin/context-tree doctor", ...shown]);
+});
+
+test("a connection retry keeps the help, the focused button and Copied; a different state moves focus to the switch", async () => {
+  let listener;
+  const browser = {
+    runtime: {
+      sendMessage: async () => ({ok: true, bridge: {state: "starting"}}),
+      onMessage: {addListener: callback => (listener = callback)},
+      getPlatformInfo: async () => ({os: "mac"}),
+    },
+    commands: {getAll: async () => []},
+    storage: {local: {get: async () => ({})}, onChanged: {addListener: () => {}}},
+    navigator: {clipboard: {writeText: async () => {}}},
+  };
+  const {get} = page(["shortcuts.js", "host-commands.js", "options.js"], browser, {
+    querySelectorAll: () => [],
+    addEventListener: () => {},
+  });
+  const help = get("bridge-help");
+  help.append(get("bridge-commands"), get("bridge-connect"));
+  help.hidden = true;
+  await settle();
+  const show = bridgeState => listener({bridgeState});
+  const copyButton = () => get("bridge-commands").children[0].children[1];
+  assert.equal(help.hidden, true, "a first attempt has nothing to help with yet");
+
+  show({state: "notInstalled", retryAt: Date.now()});
+  const copy = copyButton();
+  copy.focus();
+  await copy.onclick();
+  for (const focused of [copy, get("bridge-connect")]) {
+    focused.focus();
+    show({state: "starting"});
+    assert.equal(get("bridge-state").textContent, "Connecting…");
+    assert.equal(help.hidden, false, "hiding the help would drop the focus");
+    show({state: "notInstalled", retryAt: Date.now()});
+    assert.equal(Element.focused, focused);
+    assert.equal(copyButton(), copy);
+    assert.equal(copy.textContent, "Copied");
+  }
+
+  copy.focus();
+  show({state: "failed"});
+  assert.equal(Element.focused, get("bridge-enabled"), "the focused Copy button is gone");
+  get("bridge-connect").focus();
+  show({state: "starting"});
+  show({state: "connected"});
+  assert.equal(help.hidden, true);
+  assert.equal(Element.focused, get("bridge-enabled"), "the focused button is hidden");
+
+  show({state: "notInstalled"});
+  assert.equal(copyButton().textContent, "Copy", "a new problem starts over");
+  assert.equal(Element.focused, get("bridge-enabled"));
 });
 
 test("palette commands lead to client management and automatic approvals, and disconnect local clients", async () => {

@@ -1098,6 +1098,33 @@ test("a named tab shows its name, keeps the page title in its tooltip, and searc
   }
 });
 
+test("a named tab without a known page title shows no page title in its tooltip, description, search or dialog", async () => {
+  const page = sidebar();
+  const tabs = namedTabs();
+  tabs[1].pageTitle = null;
+  page.run(`windowId = 7; renderTree(${JSON.stringify(tabs)})`);
+  const named = treeItems(page.tree)[1];
+  assert.match(named.querySelector(".tab").title, /^Budget · (?!Page title)/);
+  assert.doesNotMatch(named.getAttribute("aria-description") ?? "", /Page title/);
+
+  const filter = page.document.getElementById("filter");
+  filter.value = "null";
+  page.run("renderTree(lastTree)");
+  assert.equal(treeItems(page.tree).length, 0, "the missing page title is not searched as text");
+  filter.value = "";
+  page.run("renderTree(lastTree)");
+
+  const dialog = page.document.getElementById("tab-name-dialog");
+  dialog.showModal = () => {};
+  const line = page.document.getElementById("tab-name-page");
+  await openMenu(page, "t1").choose("Rename tab…");
+  assert.deepEqual([line.hidden, line.textContent], [true, ""]);
+  page.run(`renderTree(${JSON.stringify(tabs)})`);
+  await openMenu(page, "t0").choose("Rename tab…");
+  assert.equal(line.hidden, false);
+  assert.match(line.textContent, /^Page title: /);
+});
+
 test("Rename tab… opens a dialog with the name, saves a new one, and Use page title removes it", async () => {
   // Like the background, a name equal to the page title is no name.
   const titles = new Map(namedTabs().map(tab => [tab.id, tab.pageTitle]));

@@ -538,7 +538,8 @@ function editTabName(tab) {
   nameTabLabel = tab.label || null;
   const input = $("tab-name");
   input.value = tab.title;
-  $("tab-name-page").textContent = t("tabNamePageTitle", tab.pageTitle ?? tab.title);
+  $("tab-name-page").textContent = tab.pageTitle ? t("tabNamePageTitle", tab.pageTitle) : "";
+  $("tab-name-page").hidden = !tab.pageTitle;
   $("clear-tab-name").hidden = !tab.label;
   $("tab-name-status").textContent = "";
   $("tab-name-dialog").showModal();
@@ -1398,7 +1399,7 @@ function pinIcon() {
 }
 
 function tabTooltip(tab, name = tab.title) {
-  return [name, tab.label && t("tabNamePageTitle", tab.pageTitle)].filter(Boolean).join(" · ");
+  return [name, tab.label && tab.pageTitle && t("tabNamePageTitle", tab.pageTitle)].filter(Boolean).join(" · ");
 }
 
 function renderPinnedTabs(tabs) {
@@ -1643,7 +1644,9 @@ function renderTree(tabs) {
   const matches = new Set();
   if (filter) {
     for (const tab of tabs) {
-      if (`${tab.title} ${tab.label ? tab.pageTitle : ""} ${tab.url} ${tab.note ?? ""}`.toLowerCase().includes(filter))
+      if (
+        `${tab.title} ${(tab.label && tab.pageTitle) || ""} ${tab.url} ${tab.note ?? ""}`.toLowerCase().includes(filter)
+      )
         includeBranch(matches, tab.id, byId);
     }
     // A group found by its name or note shows all of its tabs.
@@ -1717,7 +1720,7 @@ function renderTree(tabs) {
         : view.name;
       setAttr(cached.entry, "aria-label", label);
       const description = [
-        tab.label && t("tabNamePageTitle", tab.pageTitle),
+        tab.label && tab.pageTitle && t("tabNamePageTitle", tab.pageTitle),
         audioDescription(tab),
         hasTabAge(tab) && view.age,
         tab.note && t("sidebarHasNote"),

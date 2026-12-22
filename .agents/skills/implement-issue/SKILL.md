@@ -99,8 +99,8 @@ or shortcuts changed.
 
 ### 9. PR
 
-- Conventional Commits title: `feat(scope): …` / `fix(scope): …`, lowercase. End commit messages with
-  the session's attribution trailer.
+- Conventional Commits title: `feat(scope): …` / `fix(scope): …`, lowercase. Follow the Attribution
+  section of `AGENTS.md` in commits and PR text.
 - Body:
 
 ```md

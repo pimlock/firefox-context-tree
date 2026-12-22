@@ -70,10 +70,11 @@ tar -xzf "$work/$archive" -C "$work/unpacked"
 [ -f "$work/unpacked/context-tree" ] || fail "$archive does not contain context-tree."
 mkdir -p "$bin_dir"
 chmod 755 "$work/unpacked/context-tree"
+bin="$bin_dir/context-tree"
 # Replace atomically, so a running host keeps its old binary until it restarts.
 cp "$work/unpacked/context-tree" "$bin_dir/.context-tree.new"
-mv -f "$bin_dir/.context-tree.new" "$bin_dir/context-tree"
-echo "Installed $("$bin_dir/context-tree" version) to $bin_dir/context-tree"
+mv -f "$bin_dir/.context-tree.new" "$bin"
+echo "Installed $("$bin" version) to $bin"
 
 case ":$PATH:" in
   *":$bin_dir:"*) ;;
@@ -81,7 +82,16 @@ case ":$PATH:" in
 esac
 
 if [ "${CONTEXT_TREE_SKIP_REGISTER:-}" = 1 ]; then
-  echo "Run $bin_dir/context-tree setup to register it with Firefox and pair it."
+  # As setup does: the name if this shell finds the new binary by it, else the full path as one word.
+  command="$bin"
+  if [ "$(command -v context-tree)" = "$bin" ]; then
+    command=context-tree
+  else
+    case "$bin" in
+      *[!A-Za-z0-9/._+@%:,-]*) command="'$(printf '%s' "$bin" | sed "s/'/'\\\\''/g")'" ;;
+    esac
+  fi
+  echo "Run \`$command setup\` to register it with Firefox and pair it."
 else
-  "$bin_dir/context-tree" setup --no-pair
+  "$bin" setup --no-pair
 fi

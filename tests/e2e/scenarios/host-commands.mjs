@@ -1,4 +1,5 @@
-// Settings names the commands that install and update the native host on this platform, and copies them exactly.
+// Settings names the commands that install, update, check and pair the native host on this platform, and copies them
+// exactly.
 // Shows this computer's commands. For the Linux ones on a Mac, run it with
 //   --pref general.platform.override="Linux x86_64"
 import {chmodSync, readFileSync, rmSync, writeFileSync} from "node:fs";
@@ -6,10 +7,20 @@ import {join} from "node:path";
 
 const SCRIPT = "curl -fsSL https://pimlock.github.io/firefox-context-tree/install.sh | sh";
 const EXPECTED = {
-  linux: {notInstalled: SCRIPT, hostOutdated: SCRIPT, absent: /brew|Library/},
+  linux: {
+    notInstalled: SCRIPT,
+    hostOutdated: SCRIPT,
+    setup: "~/.local/bin/context-tree setup",
+    doctor: "~/.local/bin/context-tree doctor",
+    pair: "~/.local/bin/context-tree pair",
+    absent: /brew|Library|`context-tree/,
+  },
   mac: {
     notInstalled: "brew install pimlock/tap/context-tree",
     hostOutdated: "brew upgrade context-tree",
+    setup: "context-tree setup",
+    doctor: "context-tree doctor",
+    pair: "context-tree pair",
     absent: /curl|\.mozilla/,
   },
 };
@@ -22,6 +33,9 @@ sys.stdout.buffer.write(struct.pack("=I", len(hello)) + hello)
 sys.stdout.buffer.flush()
 sys.stdin.buffer.read()
 `;
+
+// A host that starts but never says hello, so the extension gives up on it after 6 seconds.
+const SILENT_HOST = "#!/usr/bin/env python3\nimport sys\nsys.stdin.buffer.read()\n";
 
 export default async function hostCommands(ctx) {
   const {assert, log} = ctx;
@@ -54,9 +68,10 @@ export default async function hostCommands(ctx) {
     const commands = await settings.$$eval("#bridge-commands code", items => items.map(item => item.textContent));
     const message = await ctx.text(settings, "#bridge-state");
     log(state, {commands, message});
-    assert.deepEqual(commands, [expected[state], "context-tree setup"]);
+    assert.deepEqual(commands, [expected[state], expected.setup]);
     assert.doesNotMatch(message, expected.absent);
     assert.ok(message.includes(expected[state]), "the explanation names the same command");
+    assert.ok(message.includes(`\`${expected.setup}\``), "and the same setup command");
     assert.equal(await fits(settings), true, "nothing is cut off or overflows");
     await ctx.shot(settings, state);
 
@@ -65,12 +80,7 @@ export default async function hostCommands(ctx) {
     await ctx.tab(settings);
     const copy = () => settings.evaluate(() => document.activeElement === document.querySelector(".command button"));
     assert.equal(await copy(), true, await ctx.focused(settings));
-    await settings.evaluate(() => {
-      const {clipboard} = navigator;
-      window.copied = [];
-      const write = Clipboard.prototype.writeText;
-      clipboard.writeText = text => write.call(clipboard, text).then(() => window.copied.push(text));
-    });
+    await settings.evaluate(() => window.copied.splice(0));
     await settings.keyboard.press("Enter");
     await settings.waitForFunction(() => window.copied.length === 1);
     assert.deepEqual(await settings.evaluate(() => window.copied), [expected[state]]);
@@ -93,6 +103,35 @@ export default async function hostCommands(ctx) {
     await settings.click("#bridge-enabled");
   };
 
+  // Keyboard only: presses every Copy button of a list, and returns the commands it shows.
+  const copies = async list => {
+    const rows = await settings.$$(`${list} .command`);
+    const copied = [];
+    await settings.evaluate(() => window.copied.splice(0));
+    for (const row of rows) {
+      await (await row.$("button")).focus();
+      await settings.keyboard.press("Enter");
+      await settings.waitForFunction(count => window.copied.length === count, {}, copied.length + 1);
+      copied.push(await row.$eval("code", code => code.textContent));
+    }
+    assert.deepEqual(await settings.evaluate(() => window.copied), copied, "Copy takes what is shown");
+    return copied;
+  };
+  // Pairing shows once the host is connected.
+  await waitForState(settings, "connected");
+  await settings.evaluate(() => {
+    const {clipboard} = navigator;
+    window.copied = [];
+    const write = Clipboard.prototype.writeText;
+    clipboard.writeText = text => write.call(clipboard, text).then(() => window.copied.push(text));
+  });
+  await settings.$eval("#pair-commands", list => {
+    list.closest("details").open = true;
+    list.scrollIntoView({block: "center"});
+  });
+  assert.deepEqual(await copies("#pair-commands"), [expected.pair, `${expected.pair} alfred`]);
+  await ctx.shot(settings, "pair");
+
   const host = join(ctx.bridgeDir, "old-host.py");
   writeFileSync(host, OLD_HOST);
   chmodSync(host, 0o755);
@@ -104,16 +143,24 @@ export default async function hostCommands(ctx) {
   await ctx.shot(settings, "hostOutdated-light");
   await ctx.colorScheme(settings, "dark");
 
+  writeFileSync(host, SILENT_HOST);
+  await reconnect();
+  await settings.waitForFunction(() => document.querySelector("#settings-main").dataset.bridge === "failed", {
+    timeout: 15000,
+  });
+  const failed = await ctx.text(settings, "#bridge-state");
+  log("failed", failed);
+  assert.ok(failed.includes(`\`${expected.doctor}\``), failed);
+  assert.deepEqual(await copies("#bridge-commands"), [expected.doctor]);
+  assert.equal(await fits(settings), true, "nothing is cut off or overflows");
+  await ctx.shot(settings, "failed");
+
   rmSync(manifest);
   await reconnect();
   await waitForState(settings, "notInstalled");
-  // Each automatic retry redraws the commands, so let the pending one finish without another.
-  await settings.evaluate(() => browser.storage.local.set({"bridge.v1": {enabled: false}}));
-  await settings.waitForFunction(async () => {
-    const {bridge} = await browser.runtime.sendMessage({bridge: "status"});
-    return bridge.state === "notInstalled" && !bridge.retryAt;
-  });
   await check("notInstalled");
+  const error = await ctx.text(settings, "#bridge-state");
+  assert.ok(error.includes(`\`${expected.doctor}\``), error);
 
   assert.deepEqual(ctx.consoleErrors, []);
 }

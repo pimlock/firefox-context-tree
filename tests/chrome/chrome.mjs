@@ -53,6 +53,7 @@ function nativeHost(userDataDir, root) {
   );
   return {
     env,
+    manifest: join(manifests, "context_tree.json"),
     run: (args, input) =>
       new Promise(done => {
         const child = execFile(binary, args, {env: {...process.env, ...env}}, (error, stdout, stderr) =>
@@ -136,6 +137,7 @@ export async function launch({extensionDir, outDir, viewport = null, attachWorke
     outDir,
     url: path => base + path.replace(/^\//, ""),
     pageUrl: pages.pageUrl,
+    hostManifest: host.manifest,
     bridge: (...args) => host.run(args),
     bridgeWithInput: (input, ...args) => host.run(args, input),
     log(step, data) {

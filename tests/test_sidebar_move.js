@@ -465,3 +465,14 @@ test("Save note shows the platform's save shortcut", () => {
     ["⌘", "↵"],
   );
 });
+
+test("Move to… finds a Polish name typed without Polish letters (#258)", () => {
+  const {run, type, options, highlighted} = sidebar();
+  run('moveTargets = [{id: "l", name: "Wyjazd do Łodzi", windowId: null, tabs: 1}]');
+  run('showMoveDialog([{id: "t1"}])');
+  for (const text of ["lodzi", "łodzi"]) {
+    type(text);
+    assert.deepEqual(options(), ["Wyjazd do Łodzi", `New context “${text}”`]);
+    assert.equal(highlighted(), "Wyjazd do Łodzi");
+  }
+});

@@ -36,7 +36,7 @@ function placeSharedRows(view) {
 
 function rowText(pane, row) {
   const title = pane.querySelector("h1").textContent;
-  return `${title} ${pane.dataset.keywords ?? ""} ${row.dataset.keywords ?? row.textContent}`.toLowerCase();
+  return SearchMatch.fold(`${title} ${pane.dataset.keywords ?? ""} ${row.dataset.keywords ?? row.textContent}`);
 }
 
 // A block with a word list is also found by its titles, but only from their start. A word inside one, such as "short"
@@ -45,13 +45,15 @@ function startsTitle(row, words) {
   const titles = [...row.querySelectorAll("h2, h3, strong, summary")].filter(
     title => title.dataset.i18n && !row.contains(title.closest("[hidden]")),
   );
-  return titles.some(title => SearchMatch.terms(title.textContent).join(" ").startsWith(words.join(" ")));
+  return titles.some(title =>
+    SearchMatch.terms(SearchMatch.fold(title.textContent)).join(" ").startsWith(words.join(" ")),
+  );
 }
 
 // The event log and analytics are pages of their own, so a search that names one shows its link.
 function showActivityResults(words) {
   const links = [...document.querySelectorAll(".activity-nav a")].filter(link =>
-    words.every(word => link.textContent.toLowerCase().includes(word)),
+    words.every(word => SearchMatch.fold(link.textContent).includes(word)),
   );
   activityResults.replaceChildren(
     ...links.map(link => {
@@ -85,7 +87,7 @@ function linkedPane(element) {
 }
 
 function showSettings() {
-  const words = SearchMatch.terms(settingsSearch.value);
+  const words = SearchMatch.terms(SearchMatch.fold(settingsSearch.value));
   const id = location.hash.slice(1);
   const active = document.activeElement;
   placeSharedRows("");

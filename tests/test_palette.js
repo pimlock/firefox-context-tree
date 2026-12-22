@@ -177,6 +177,8 @@ async function palette({
   platform = "Linux",
   locale = "en",
   intl = Intl,
+  typed = "",
+  frames = null,
   toggleSidebar = async state => {
     state.sidebarToggles++;
   },
@@ -188,7 +190,7 @@ async function palette({
   const messages = [];
   const opened = [];
   const listeners = new Map();
-  const state = {closed: false, granted, requests: 0, reads: 0, clipboard: null, sidebarToggles: 0};
+  const state = {closed: false, granted, requests: 0, reads: 0, clipboard: null, sidebarToggles: 0, now: 0};
   const browser = {
     extension: {
       getViews: () =>
@@ -291,7 +293,16 @@ async function palette({
       },
     },
     setInterval: () => {},
+    performance: {now: () => state.now},
+    requestAnimationFrame: callback => (frames ? frames.push(callback) : callback()),
+    ResizeObserver: class {
+      constructor(callback) {
+        state.resized = callback;
+      }
+      observe() {}
+    },
   });
+  document.getElementById("search").value = typed;
   loadI18n(sandbox, locale);
   for (const file of [
     "context-order.js",
@@ -2628,6 +2639,288 @@ test("a tab's actions use the groups of the tab's own window", async () => {
   assert.deepEqual(h.sent("group.add"), [{windowId: 73, tabIds: ["d1"], groupId: 7}]);
 });
 
+// Holds back the replies the palette waits for before it can show anything.
+function heldReplies() {
+  const waiting = [];
+  let held = true;
+  const answer = () => ({ok: true, result: defaultContexts()});
+  const replies = {
+    "context.list": () => (held ? new Promise(resolve => waiting.push(() => resolve(answer()))) : answer()),
+  };
+  return {
+    replies,
+    load: async () => {
+      held = false;
+      for (const reply of waiting) reply();
+      await settle();
+    },
+  };
+}
+
+test("text typed before the palette has loaded gives results once it has, in every view (#252)", async () => {
+  for (const [scope, text, expectedScope, label] of [
+    ["", "trip", "contexts", "Trip"],
+    ["", "#docs index", "tabs", "Docs index"],
+    ["", ">settings", "commands", "Settings"],
+    ["all", "docs", "all", "Docs"],
+    ["all", "@trip", "contexts", "Trip"],
+    ["tabs", "docs index", "tabs", "Docs index"],
+    ["commands", ">settings", "commands", "Settings"],
+  ]) {
+    for (const early of [true, false]) {
+      const {replies, load} = heldReplies();
+      // `early` text is in the field before the palette's script has run.
+      const h = await palette({scope, replies, typed: early ? text : ""});
+      if (!early) h.type(text);
+      assert.equal(h.get("status").textContent, "", "nothing clears or adds a message");
+      assert.deepEqual([h.labels(), emptyText(h)], [[], []], "nothing claims there are no matches yet");
+      const before = h.messages.length;
+      h.key("Enter");
+      h.key("Enter", {ctrlKey: true});
+      h.key("Delete", {shiftKey: true});
+      await load();
+      const name = `${scope || "popup"}: ${text}`;
+      assert.equal(h.run("scope"), expectedScope, name);
+      assert.equal(h.labels()[0], label, name);
+      assert.equal(h.search.value, text.replace(/^[@>#]/, ""), name);
+      const ran = h.messages.slice(before).filter(message => /open|reveal|park|close$|used/.test(message.method));
+      assert.deepEqual([ran, h.opened, h.state.closed, h.run("step")], [[], [], false, null], name);
+      h.key("Enter");
+      await settle();
+      assert.equal(h.state.closed, true, `${name}: Enter works once the results are there`);
+    }
+  }
+});
+
+test("the view chosen before the palette has loaded stays chosen (#252)", async () => {
+  const {replies, load} = heldReplies();
+  const h = await palette({scope: "all", replies: {...replies, "palette.notice": () => ({ok: true, result: null})}});
+  assert.equal(h.get("scope-all").getAttribute("aria-selected"), "true");
+  h.get("status").textContent = "Loading…";
+  h.key("Tab");
+  h.key("Tab");
+  assert.equal(h.get("status").textContent, "Loading…");
+  await load();
+  assert.equal(h.run("scope"), "commands");
+  assert.equal(h.get("status").textContent, "");
+});
+
+test("Enter pressed before the loaded results were drawn runs nothing (#252)", async () => {
+  const {replies, load} = heldReplies();
+  const frames = [];
+  const h = await palette({replies, frames});
+  h.type("docs");
+  h.state.now = 100;
+  await load();
+  assert.deepEqual(h.labels(), ["Docs"]);
+  h.key("Enter", {timeStamp: 101});
+  h.key("Delete", {shiftKey: true, timeStamp: 101});
+  h.state.now = 110;
+  for (const frame of frames.splice(0)) frame();
+  h.key("Enter", {timeStamp: 105});
+  h.key("Enter", {timeStamp: 120, repeat: true});
+  await settle();
+  assert.deepEqual(h.sent("context.open"), []);
+  assert.equal(h.get("park-dialog").onclose, undefined);
+  h.key("Enter", {timeStamp: 120});
+  await settle();
+  assert.deepEqual(h.sent("context.open"), [{contextId: "docs", windowId: WINDOW}]);
+});
+
+test("tabs that load later hold back Enter only when they change the highlighted row (#252)", async () => {
+  for (const [scope, text, runs] of [
+    ["contexts", "docs", true],
+    ["all", "page", false],
+  ]) {
+    let tabsLoaded;
+    const frames = [];
+    const h = await palette({
+      scope,
+      frames,
+      replies: {"palette.tabs": () => new Promise(resolve => (tabsLoaded = resolve))},
+    });
+    h.type(text);
+    for (const frame of frames.splice(0)) frame();
+    tabsLoaded({ok: true, result: defaultTabs()});
+    await settle();
+    assert.equal(h.labels()[0], runs ? "Docs" : "Home page");
+    h.key("Enter", {timeStamp: 1});
+    await settle();
+    assert.equal(h.state.closed, runs, scope);
+  }
+});
+
+test("after a failed load the commands still work, with the error showing (#252)", async () => {
+  const h = await palette({
+    typed: ">settings",
+    replies: {"context.list": () => ({ok: false, error: "Storage failed"})},
+  });
+  assert.equal(h.get("status").textContent, "Storage failed");
+  assert.equal(h.labels()[0], "Settings");
+});
+
+test("the highlighted row is scrolled into view after the preview is drawn and when the list resizes (#256)", async () => {
+  const h = await palette({scope: "commands"});
+  const seen = [];
+  for (const row of h.rows())
+    row.scrollIntoView = () => seen.push([row.id, h.get("preview").textContent.includes(row.children[1].textContent)]);
+  h.key("ArrowDown");
+  assert.deepEqual(seen.splice(0), [["result-1", true]]);
+  h.state.resized();
+  assert.deepEqual(seen, [["result-1", true]]);
+});
+
+test("on first run the typed text starts the name, selected, and only a second Enter saves it (#251)", async () => {
+  const h = await palette({contexts: []});
+  h.type("  work ");
+  h.key("Enter");
+  assert.equal(h.run("step.type"), "rename");
+  assert.equal(h.search.value, "work");
+  assert.deepEqual([h.search.selectionStart, h.search.selectionEnd], [0, 4]);
+  h.key("Enter", {repeat: true});
+  await settle();
+  assert.deepEqual(h.sent("context.bind"), [], "holding Enter saves nothing");
+  h.key("Escape");
+  assert.equal(h.search.value, "  work ");
+  h.key("Enter");
+  h.key("Enter");
+  await settle();
+  assert.deepEqual(h.sent("context.bind"), [{name: "work", windowId: WINDOW}]);
+
+  const empty = await palette({contexts: []});
+  empty.key("Enter");
+  assert.deepEqual([empty.run("step.type"), empty.search.value], ["rename", ""]);
+
+  const command = await palette({contexts: [], scope: "commands"});
+  command.type("name this");
+  command.key("Enter");
+  assert.deepEqual([command.run("step.type"), command.search.value], ["rename", ""], "a search for the command");
+});
+
+test("palette results mark the Polish letters a query without them found (#258)", async () => {
+  const marks = node =>
+    node.tagName === "MARK" ? [node.textContent] : (node.children ?? []).flatMap(child => marks(child));
+  for (const form of ["NFC", "NFD"]) {
+    const name = "Wyjazd do Łodzi – żółw".normalize(form);
+    const h = await palette({
+      contexts: [...defaultContexts(), {id: "l", name, windowId: null, tabs: 1}],
+      tabs: [{...defaultTabs()[0], title: name}],
+    });
+    for (const [query, marked] of [
+      ["lodzi", "Łodzi"],
+      ["zolw", "żółw"],
+      ["żółw", "żółw"],
+    ]) {
+      for (const view of ["contexts", "tabs"]) {
+        h.run(`setScope("${view}")`);
+        h.type(query);
+        assert.deepEqual(h.labels(), [name]);
+        assert.deepEqual(h.rows().flatMap(marks), [marked.normalize(form)]);
+      }
+    }
+  }
+});
+
+// A palette whose tabs arrive only when `load` is called.
+async function lateTabs(options = {}) {
+  const {tabs = defaultTabs(), ...rest} = options;
+  let reply;
+  const frames = [];
+  const h = await palette({
+    ...rest,
+    frames,
+    replies: {"palette.tabs": () => (reply ? {ok: true, result: tabs} : new Promise(resolve => (reply = resolve)))},
+  });
+  const draw = () => {
+    for (const frame of frames.splice(0)) frame();
+  };
+  draw();
+  const highlighted = () => h.rows()[h.run("active")]?.children[1].textContent ?? null;
+  return {
+    ...h,
+    draw,
+    highlighted,
+    goTo: label => {
+      for (let i = 0; i < 60 && highlighted() !== label; i++) h.key("ArrowDown");
+      assert.equal(highlighted(), label);
+    },
+    load: async () => {
+      reply({ok: true, result: tabs});
+      await settle();
+    },
+  };
+}
+
+test("a highlight the user moved stays on its result when more arrive, and the best match stays otherwise (#252)", async () => {
+  const byKey = await lateTabs({scope: "all"});
+  for (let i = 0; i < 4; i++) byKey.key("ArrowDown");
+  const chosen = byKey.highlighted();
+  assert.equal(byKey.run("matches[active].kind"), "command");
+  await byKey.load();
+  assert.deepEqual(byKey.groups(), ["Contexts", "Tabs", "Commands"]);
+  assert.equal(byKey.highlighted(), chosen);
+  assert.equal(byKey.search.getAttribute("aria-activedescendant"), `result-${byKey.run("active")}`);
+
+  const byMouse = await lateTabs({scope: "all"});
+  byMouse.rows()[4].onmousemove();
+  const hovered = byMouse.highlighted();
+  await byMouse.load();
+  assert.equal(byMouse.highlighted(), hovered);
+
+  for (const move of [() => {}, h => (h.key("ArrowDown"), h.type("page")), h => h.key("ArrowUp")]) {
+    const h = await lateTabs({scope: "all", contexts: []});
+    h.type("page");
+    move(h);
+    await h.load();
+    assert.equal(h.highlighted(), "Home page", "the best match");
+    h.key("Enter", {timeStamp: -1});
+    assert.deepEqual(h.sent("tab.reveal"), [], "Enter waits until it is drawn");
+    h.draw();
+    h.key("Enter", {timeStamp: 1});
+    await settle();
+    assert.equal(h.sent("tab.reveal").length, 1);
+  }
+});
+
+test("when the highlighted result is gone, the highlight goes to a neighbour, and Enter waits for it (#252)", async () => {
+  // While the tabs load, both Pin and Unpin are listed. Then only the one that applies is.
+  const h = await lateTabs({scope: "commands", tabs: [{...defaultTabs()[0], pinned: true}]});
+  h.goTo("Pin tab");
+  await h.load();
+  assert.equal(h.highlighted(), "Unpin tab");
+  h.key("Enter", {timeStamp: -1});
+  await settle();
+  assert.deepEqual(h.sent("tab.pin"), []);
+  h.draw();
+  h.key("Enter", {timeStamp: 1});
+  await settle();
+  assert.deepEqual(
+    h.sent("tab.pin").map(({pinned}) => pinned),
+    [false],
+  );
+
+  // In All, open tabs push a bookmark out of the few tabs listed. The highlight stays among the tabs.
+  const pushed = await lateTabs({
+    scope: "all",
+    granted: true,
+    stored: {"searchIncludeBookmarks.v1": true},
+  });
+  pushed.goTo("Matching bookmark");
+  await pushed.load();
+  assert.equal(pushed.labels().includes("Matching bookmark"), false);
+  assert.equal(pushed.run("matches[active].group"), "tabs");
+});
+
+test("Esc returns to the same result when more arrived during the step (#252)", async () => {
+  const h = await lateTabs({scope: "commands"});
+  h.goTo("New context");
+  h.key("Enter");
+  assert.equal(h.run("step.type"), "rename");
+  await h.load();
+  h.key("Escape");
+  assert.equal(h.highlighted(), "New context");
+});
+
 const CONTAINERS = [
   {
     cookieStoreId: "firefox-container-1",
@@ -2721,4 +3014,77 @@ test("the palette stays open to say which tabs were not reopened in a container"
   await settle();
   assert.match(h.get("status").textContent, /^1 tab was left as it is/);
   assert.equal(h.state.closed, false);
+});
+
+test("the container step follows the palette's rules: polish letters, a moved highlight, held Enter", async () => {
+  const containers = ["Zakupy", "Księgowość", "Łąka"].map((name, index) => ({
+    ...CONTAINERS[0],
+    cookieStoreId: `firefox-container-${index + 1}`,
+    name,
+  }));
+  const h = await lateTabs({scope: "commands", containers});
+  h.type("New tab in container…");
+  h.key("Enter");
+  h.key("Enter", {repeat: true});
+  assert.equal(h.run("step.type"), "actions");
+  for (const query of ["ksiegowosc", "KSIĘGOWOŚĆ"]) {
+    h.type(query);
+    assert.deepEqual(h.labels(), ["Księgowość"]);
+  }
+  h.type("");
+  h.goTo("Łąka");
+  await h.load();
+  assert.equal(h.highlighted(), "Łąka", "tabs that arrive during the step leave the highlight");
+  h.key("Enter");
+  await settle();
+  assert.deepEqual(
+    h.sent("tab.open").map(({containerId}) => containerId),
+    ["firefox-container-3"],
+  );
+
+  const back = await lateTabs({scope: "commands", containers});
+  back.goTo("New tab in container…");
+  back.key("Enter");
+  await back.load();
+  back.key("Escape");
+  assert.equal(back.highlighted(), "New tab in container…");
+});
+
+test("holding Shift+Delete or Shift+Backspace closes at most one result, and none when held since before loading", async () => {
+  const closed = h => [
+    ...h.sent("tab.close").map(({tabIds}) => tabIds[0]),
+    ...h.sent("context.park").map(({contextId}) => contextId),
+    ...h.sent("context.delete").map(({contextId}) => contextId),
+  ];
+  const press = async (h, name, repeat = false) => {
+    assert.equal(h.key(name, {shiftKey: true, repeat, timeStamp: 1}), true, "the key never edits the text");
+    await settle();
+  };
+  const views = [
+    ["tabs", "page", ["h1", "h2"]],
+    ["all", "page", ["h1", "h2"]],
+    ["contexts", "", ["here", "docs"]],
+  ];
+  for (const name of ["Delete", "Backspace"]) {
+    for (const [scope, text, expected] of views) {
+      const {replies, load} = heldReplies();
+      const replied = {
+        ...replies,
+        "tab.close": () => ({ok: true, result: {closed: 1}}),
+      };
+      const h = await palette({scope, replies: replied, stored: {"askBeforeParking.v1": false}});
+      h.type(text);
+      h.key(name, {shiftKey: true});
+      await load();
+      for (let i = 0; i < 5; i++) await press(h, name, true);
+      assert.deepEqual(closed(h), [], `${scope}: held since before loading`);
+
+      await press(h, name);
+      for (let i = 0; i < 5; i++) await press(h, name, true);
+      assert.deepEqual(closed(h), expected.slice(0, 1), `${scope}: held on a result`);
+
+      await press(h, name);
+      assert.deepEqual(closed(h), expected, `${scope}: a separate press`);
+    }
+  }
 });

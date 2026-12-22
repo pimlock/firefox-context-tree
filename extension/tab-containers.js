@@ -68,6 +68,8 @@ async function reopenInContainer({windowId, tabIds, containerId}) {
 async function replaceTab(target, index, windowId, containerId) {
   const node = await withStoredParent(target, windowId);
   const groups = target.groupId ? await windowGroups(windowId) : [];
+  // A page that failed to load shows Firefox's error title, which is not the page's.
+  const {pageTitle} = savedTreeNode(target);
   const discarded = target.discarded && !target.active && !target.pinned && /^https?:/.test(target.url);
   const tab = await browser.tabs.create({
     windowId,
@@ -77,8 +79,9 @@ async function replaceTab(target, index, windowId, containerId) {
     cookieStoreId: containerId,
     ...(target.muted && {muted: true}),
     ...(target.url !== "about:newtab" && {url: target.url}),
-    ...(discarded && {discarded, title: target.pageTitle}),
+    ...(discarded && {discarded, title: pageTitle ?? target.url}),
   });
+  seedPageTitle(tab.id, target.url, pageTitle);
   if (target.url !== "about:newtab") rememberAddress(tab.id, target.url);
   // Firefox reopens a closed tab with the ID it closed with. So the tab that closes, whichever it is, first gets an ID of
   // its own: it then comes back beside the other one, and does not take over its place and children.

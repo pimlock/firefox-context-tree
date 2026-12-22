@@ -34,7 +34,8 @@ run       launches a fresh headless Firefox per size (tests/e2e harness), runs e
           (default tests/e2e/artifacts/perf/result-<time>.json) and prints its path.
 compare   prints a per-metric table with thresholds. Exits 1 on a regression only with --fail-on-regression.
           Against --history, the baseline is the median of the last --window comparable runs; a metric needs
-          --min-runs of them before it can regress. --issue writes an issue body when something regressed.
+          --min-runs of them before it can regress. --issue writes the text of a new issue, or of a
+          comment on the open one, when something regressed.
 append    appends RESULT.json to a JSON Lines history file as one line, with whether it could be compared with
           the runs before it and which metrics regressed.
 streak    prints clean=true when the perf issue opened at --since (ISO time) can close: on each kind of machine

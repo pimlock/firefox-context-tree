@@ -1,0 +1,284 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const test = require("node:test");
+const {createFirefox, loadBackground, tab} = require("./helpers/firefox");
+
+// A window bound to the context "home" with the given tabs, and helpers that read it as a user sees it.
+function setup(tabs, options = {}) {
+  const contexts = {
+    home: {id: "home", name: "Home", tabs},
+    ...options.contexts,
+  };
+  const firefox = createFirefox({contexts, live: ["home"], ...options.firefox});
+  const background = loadBackground(firefox);
+  const windowId = [...firefox.windows.keys()][0];
+  const request = async (method, params = {}) => {
+    const reply = await background.request(method, {windowId, ...params});
+    assert.equal(reply.ok, true, `${method}: ${reply.error}`);
+    return reply.result;
+  };
+  const names = new Map();
+  const nativeStrip = (id = windowId) =>
+    firefox
+      .windowTabs(id)
+      .map(item => `${item.metadata?.id ?? "?"}${item.groupId ? `:${names.get(item.groupId) ?? "new"}` : ""}`)
+      .join(" ");
+  const group = async (name, tabIds, extra = {}) => {
+    const created = await request("group.create", {tabIds, title: name, ...extra});
+    names.set(created.id, name);
+    return created.id;
+  };
+  const parents = async (id = windowId) =>
+    Object.fromEntries((await request("tree.get", {windowId: id})).map(node => [node.id, node.parentId]));
+  const contextWindow = contextId => [...firefox.windows.values()].find(win => win.contextId === contextId)?.id;
+  return {firefox, background, windowId, request, nativeStrip, group, parents, contextWindow};
+}
+
+const row = (...ids) => ids.map(id => tab(id));
+
+test("grouping a tab takes its branch and creates Firefox's own group", async () => {
+  const {request, group, nativeStrip, parents} = setup([...row("a", "b"), tab("b1", "b"), ...row("c")]);
+  const id = await group("Trip", ["b"], {color: "green"});
+
+  assert.equal(nativeStrip(), "a b:Trip b1:Trip c");
+  assert.deepEqual(await request("group.list"), [{id, title: "Trip", color: "green", collapsed: false, note: ""}]);
+  assert.deepEqual(await parents(), {a: null, b: null, b1: "b", c: null});
+});
+
+test("grouping tabs that are apart brings them together at the first one", async () => {
+  const {group, nativeStrip} = setup(row("a", "b", "c", "d"));
+  await group("G", ["d", "b"]);
+  assert.equal(nativeStrip(), "a b:G d:G c");
+});
+
+test("a group made from inside a branch goes after the branch, and its tabs return when ungrouped", async () => {
+  const {request, group, nativeStrip, parents} = setup([
+    tab("p"),
+    tab("p1", "p"),
+    tab("p2", "p"),
+    tab("p3", "p"),
+    tab("z"),
+  ]);
+  const groupId = await group("G", ["p2"]);
+  assert.equal(nativeStrip(), "p p1 p3 p2:G z");
+  assert.equal((await parents()).p2, null);
+
+  await request("group.ungroup", {groupId});
+  assert.equal((await parents()).p2, "p");
+  assert.deepEqual(await request("group.list"), []);
+});
+
+test("a tab whose parent is outside its group shows under its nearest ancestor inside it", async () => {
+  const {firefox, parents} = setup([tab("a"), tab("b", "a"), tab("c", "b")]);
+  const [a, b, c] = firefox.windowTabs([...firefox.windows.keys()][0]).map(item => item.id);
+  await firefox.browser.tabs.group({tabIds: [a, c]});
+  assert.deepEqual(await parents(), {a: null, b: null, c: "a"});
+  await firefox.browser.tabs.group({tabIds: [b]});
+  assert.equal((await parents()).c, "a");
+});
+
+test("pinned tabs cannot be grouped", async () => {
+  const {background, windowId, nativeStrip} = setup([tab("a", null, {pinned: true}), tab("b")]);
+  const reply = await background.request("group.create", {windowId, tabIds: ["a"]});
+  assert.equal(reply.code, "groupPinned");
+  assert.equal(nativeStrip(), "a b");
+});
+
+test("dropping a tab beside a grouped tab joins the group; dropping it outside leaves", async () => {
+  const {request, group, nativeStrip, parents} = setup([...row("a", "b", "c", "d"), tab("d1", "d")]);
+  await group("G", ["b", "c"]);
+
+  await request("tab.place", {tabId: "d", targetId: "c", position: "after"});
+  assert.equal(nativeStrip(), "a b:G c:G d:G d1:G");
+  assert.equal((await parents()).d1, "d");
+
+  await request("tab.place", {tabId: "d", targetId: "a", position: "before"});
+  assert.equal(nativeStrip(), "d d1 a b:G c:G");
+
+  await request("tab.place", {tabId: "a", targetId: "b", position: "inside"});
+  assert.equal(nativeStrip(), "d d1 b:G a:G c:G");
+  assert.equal((await parents()).a, "b");
+
+  await request("tab.place", {tabId: "b", targetId: "d", position: "after"});
+  assert.equal(nativeStrip(), "d d1 b a c:G");
+});
+
+test("moving a tab across a group never pulls the group's tabs apart", async () => {
+  const {request, group, nativeStrip} = setup(row("a", "b", "c", "d", "e"));
+  const id = await group("G", ["b", "c", "d"]);
+  await request("tab.place", {tabId: "a", targetId: "e", position: "before"});
+  assert.equal(nativeStrip(), "b:G c:G d:G a e");
+  await request("tab.place", {tabId: "e", targetId: "b", position: "before"});
+  assert.equal(nativeStrip(), "e:G b:G c:G d:G a");
+  assert.equal((await request("group.list"))[0].id, id);
+});
+
+test("a new tab below a grouped tab joins its group, and one below the tab before it does not", async () => {
+  const {request, group, firefox, windowId} = setup(row("a", "b", "c"));
+  const id = await group("G", ["b"]);
+  const joined = await request("tab.open", {url: "about:newtab", afterId: "b"});
+  const outside = await request("tab.open", {url: "about:newtab", afterId: "a"});
+  const byId = new Map(firefox.windowTabs(windowId).map(item => [item.id, item]));
+  assert.equal(byId.get(joined.tabId).groupId, id);
+  assert.equal(byId.get(outside.tabId).groupId, undefined);
+});
+
+test("a group's name, color, folding and note can change", async () => {
+  const {background, windowId, request, group} = setup(row("a", "b"));
+  const groupId = await group("G", ["b"]);
+  await request("group.update", {groupId, title: " Trip ", color: "red", collapsed: true});
+  await request("group.note.set", {groupId, note: "Book by Friday"});
+  assert.deepEqual(await request("group.list"), [
+    {id: groupId, title: "Trip", color: "red", collapsed: true, note: "Book by Friday"},
+  ]);
+  const bad = params => background.request("group.update", {windowId, groupId, ...params});
+  assert.equal((await bad({color: "teal"})).code, "groupColor");
+  assert.equal((await bad({title: "x".repeat(201)})).code, "groupTitleLength");
+  assert.equal((await background.request("group.note.set", {windowId, groupId: 1, note: ""})).code, "groupMissing");
+});
+
+test("parking and reopening a context brings its groups and their notes back", async () => {
+  const {firefox, request, group, nativeStrip, contextWindow} = setup([tab("a"), tab("b"), tab("b1", "b"), tab("c")]);
+  const groupId = await group("Trip", ["b"], {color: "pink"});
+  await request("group.update", {groupId, collapsed: true});
+  await request("group.note.set", {groupId, note: "Remember"});
+  await request("context.park");
+
+  const saved = firefox.storage["contexts.v1"].home;
+  assert.deepEqual(saved.groups, [{id: groupId, title: "Trip", color: "pink", collapsed: true, note: "Remember"}]);
+  assert.deepEqual(
+    saved.tabs.map(item => item.groupId),
+    [undefined, groupId, groupId, undefined],
+  );
+
+  await request("context.open", {contextId: "home"});
+  const windowId = contextWindow("home");
+  assert.equal(nativeStrip(windowId), "a b:new b1:new c");
+  const [group2] = await request("group.list", {windowId});
+  assert.notEqual(group2.id, groupId);
+  assert.deepEqual({...group2, id: 0}, {id: 0, title: "Trip", color: "pink", collapsed: true, note: "Remember"});
+});
+
+test("saving a context whose groups are gone drops them from the saved context", async () => {
+  const {firefox, request, group} = setup(row("a", "b"));
+  const groupId = await group("G", ["a"]);
+  await request("context.save");
+  assert.equal(firefox.storage["contexts.v1"].home.groups.length, 1);
+  await request("group.ungroup", {groupId});
+  await request("context.save");
+  assert.equal("groups" in firefox.storage["contexts.v1"].home, false);
+});
+
+test("a whole group moves to another context with its note; part of one moves as plain tabs", async () => {
+  const {request, group, nativeStrip, contextWindow} = setup(row("a", "b", "c", "d"), {
+    contexts: {away: {id: "away", name: "Away", tabs: [tab("x", null, {active: true})]}},
+  });
+  const groupId = await group("G", ["b", "c"]);
+  await request("group.note.set", {groupId, note: "Kept"});
+  await request("group.move", {groupId, contextId: "away"});
+  assert.equal(nativeStrip(), "a d");
+  const away = contextWindow("away");
+  assert.equal(nativeStrip(away), "x b:new c:new");
+  const [moved] = await request("group.list", {windowId: away});
+  assert.equal(moved.title, "G");
+  assert.equal(moved.note, "Kept");
+
+  await request("tab.move", {windowId: away, contextId: "home", tabIds: ["b"]});
+  assert.equal(nativeStrip(), "a d b");
+  assert.equal(nativeStrip(away), "x c:new");
+});
+
+test("a failed move puts the group back", async () => {
+  const {firefox, background, windowId, request, group, nativeStrip} = setup(row("a", "b", "c", "d"), {
+    contexts: {away: {id: "away", name: "Away", tabs: [tab("x", null, {active: true})]}},
+  });
+  const groupId = await group("G", ["b", "c"]);
+  await request("group.note.set", {groupId, note: "Kept"});
+  firefox.fault.storageSet = values => "contexts.v1" in values;
+  const reply = await background.request("group.move", {windowId, groupId, contextId: "away"});
+  assert.equal(reply.ok, false);
+  firefox.fault.storageSet = null;
+  assert.equal(nativeStrip(), "a b:new c:new d");
+  const [restored] = await request("group.list");
+  assert.equal(restored.title, "G");
+  assert.equal(restored.note, "Kept");
+});
+
+test("closing a group closes its tabs, and Undo brings the group back in place", async () => {
+  const {request, group, nativeStrip} = setup(row("a", "b", "c", "d"));
+  const groupId = await group("G", ["b", "c"], {color: "cyan"});
+  await request("group.note.set", {groupId, note: "Kept"});
+  assert.deepEqual(await request("group.close", {groupId}), {closed: 2});
+  assert.equal(nativeStrip(), "a d");
+
+  await request("branch.undo");
+  assert.equal(nativeStrip(), "a b:new c:new d");
+  const [restored] = await request("group.list");
+  assert.deepEqual({...restored, id: 0}, {id: 0, title: "G", color: "cyan", collapsed: false, note: "Kept"});
+});
+
+test("Undo close branch puts tabs back in the group that stayed open", async () => {
+  const {request, group, nativeStrip} = setup([tab("a"), tab("b"), tab("b1", "b"), tab("c"), tab("d")]);
+  await group("G", ["a", "b", "c"]);
+  await request("tab.close", {tabIds: ["b"], includeDescendants: true});
+  assert.equal(nativeStrip(), "a:G c:G d");
+  await request("branch.undo");
+  assert.equal(nativeStrip(), "a:G b:G b1:G c:G d");
+});
+
+test("a group can move past tabs, branches and other groups, but never into one", async () => {
+  const {request, group, nativeStrip} = setup([tab("a"), tab("a1", "a"), ...row("b", "c", "d")]);
+  const g = await group("G", ["b"]);
+  const h = await group("H", ["c", "d"]);
+  await request("group.place", {groupId: g, targetGroupId: h, position: "after"});
+  assert.equal(nativeStrip(), "a a1 c:H d:H b:G");
+  await request("group.place", {groupId: g, targetId: "a", position: "before"});
+  assert.equal(nativeStrip(), "b:G a a1 c:H d:H");
+  await request("group.place", {groupId: h, targetId: "b", position: "before"});
+  assert.equal(nativeStrip(), "c:H d:H b:G a a1");
+  await request("group.place", {groupId: h, targetId: "a", position: "after"});
+  assert.equal(nativeStrip(), "b:G a a1 c:H d:H");
+});
+
+test("closing tabs of a parked context drops a group without tabs", async () => {
+  const {firefox, request, group} = setup(row("a", "b", "c"));
+  await group("G", ["b"]);
+  await request("context.park");
+  await request("tab.close", {contextId: "home", tabIds: ["b"]});
+  assert.equal("groups" in firefox.storage["contexts.v1"].home, false);
+});
+
+test("approved changes from a client keep whole groups and refuse a parent in another group", async () => {
+  const {firefox, background, request, group} = setup(row("a", "b", "c", "d"), {
+    contexts: {away: {id: "away", name: "Away", tabs: [tab("x", null, {active: true})]}},
+  });
+  await group("G", ["b", "c"]);
+  await request("context.park");
+  const state = await background.call("actionSteps", [
+    {type: "move", contextId: "home", destinationId: "away", tabIds: ["b", "c"]},
+  ]);
+  await background.call("applyActionStep", JSON.parse(JSON.stringify(state.steps[0])));
+  const {home, away} = firefox.storage["contexts.v1"];
+  assert.equal("groups" in home, false);
+  assert.deepEqual(
+    away.groups.map(item => item.title),
+    ["G"],
+  );
+  await assert.rejects(
+    background.call("actionSteps", [{type: "reparent", contextId: "away", tabId: "x", parentId: "b"}]),
+    /same Firefox tab group/,
+  );
+});
+
+test("a window that Firefox does not close keeps its groups", async () => {
+  const {firefox, background, windowId, request, group, nativeStrip} = setup(row("a", "b", "c"));
+  const groupId = await group("G", ["b"]);
+  await request("group.note.set", {groupId, note: "Kept"});
+  firefox.browser.windows.remove = async () => {
+    throw new Error("Simulated close failure");
+  };
+  assert.equal((await background.request("context.park", {windowId})).ok, false);
+  assert.equal(nativeStrip(), "a b:new c");
+  assert.equal((await request("group.list"))[0].note, "Kept");
+});

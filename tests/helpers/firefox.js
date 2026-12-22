@@ -121,6 +121,8 @@ function createFirefox({
   // Closed Window gives back.
   const closedWindows = new Map();
   const identities = [];
+  // Group ID -> its details. Tabs carry `groupId`, and a group without tabs is gone, as in Firefox.
+  const groups = new Map();
   const fault = {setTabValue: null, setWindowValue: null, tabsMove: null, storageSet: null};
   let sequence = 0;
   let writes = 0;
@@ -135,12 +137,46 @@ function createFirefox({
     if (check && check(...args)) throw new Error(`Simulated ${name} failure`);
   };
 
+  // As Firefox 163 does: a tab placed between two tabs of a group joins it.
+  function groupBetween(windowId, index) {
+    const list = windowTabs(windowId);
+    const before = list[index - 1]?.groupId;
+    return before !== undefined && before === list[index]?.groupId ? before : undefined;
+  }
+
+  function setGroup(item, groupId) {
+    if (groupId === undefined) delete item.groupId;
+    else item.groupId = groupId;
+  }
+
+  // Puts tabs next to each other at `index`, counted without them.
+  function regroup(ids, windowId, index, groupId) {
+    const moving = ids.map(id => tabs.get(id));
+    const from = new Set(moving.map(item => item.windowId));
+    const rest = windowTabs(windowId).filter(item => !ids.includes(item.id));
+    for (const item of moving) {
+      item.windowId = windowId;
+      setGroup(item, groupId);
+    }
+    [...rest.slice(0, index), ...moving, ...rest.slice(index)].forEach((item, position) => {
+      item.index = position;
+    });
+    for (const id of from) reindex(id);
+  }
+
+  function groupInfo(id) {
+    const windowId = [...tabs.values()].find(item => item.groupId === id)?.windowId;
+    if (!groups.has(id) || windowId === undefined) throw new Error(`No group with id: ${id}`);
+    return {id, windowId, ...groups.get(id)};
+  }
+
   function insert(windowId, options) {
     const current = windowTabs(windowId);
     const index =
       options.index === undefined || options.index < 0 || options.index > current.length
         ? current.length
         : options.index;
+    const joined = groupBetween(windowId, index);
     for (const item of current) if (item.index >= index) item.index++;
     const {discarded = false, ...rest} = options;
     const item = {
@@ -156,6 +192,7 @@ function createFirefox({
       id: ++sequence,
       index,
     };
+    if (options.groupId === undefined) setGroup(item, joined);
     tabs.set(item.id, item);
     return clone(item);
   }
@@ -169,6 +206,12 @@ function createFirefox({
       onMoved: new FakeEvent(),
       onAttached: new FakeEvent(),
       onDetached: new FakeEvent(),
+    },
+    tabGroups: {
+      onCreated: new FakeEvent(),
+      onMoved: new FakeEvent(),
+      onRemoved: new FakeEvent(),
+      onUpdated: new FakeEvent(),
     },
     windows: {onFocusChanged: new FakeEvent(), onRemoved: new FakeEvent(), onCreated: new FakeEvent()},
     runtime: {onMessage: new FakeEvent(), onInstalled: new FakeEvent(), onStartup: new FakeEvent()},
@@ -385,13 +428,66 @@ function createFirefox({
         failIf("tabsMove", id, windowId, index);
         const item = tabs.get(id);
         const from = item.windowId;
+        const list = windowTabs(windowId);
+        const target = index < 0 ? list.length - 1 : Math.min(index, list.length - 1);
+        // Within a window, the moved tab takes the group of the tab whose place it takes.
+        const taken = from === windowId ? list[target] : undefined;
+        const joined = taken?.id === id ? item.groupId : taken?.groupId;
         tabs.delete(id);
         reindex(from);
-        const native = insert(windowId, {...item, windowId, index});
+        const {groupId: _, ...ungrouped} = item;
+        const native = insert(windowId, {...ungrouped, windowId, index});
         tabs.delete(native.id);
         tabs.set(id, {...native, id});
+        if (from === windowId) setGroup(tabs.get(id), joined);
         if (from !== windowId && !windowTabs(from).length) windows.delete(from);
         return clone(tabs.get(id));
+      },
+      group: async ({tabIds, groupId, createProperties}) => {
+        const ids = [tabIds].flat();
+        for (const id of ids) tabs.get(id).pinned = false;
+        if (groupId === undefined) {
+          const windowId = createProperties?.windowId ?? tabs.get(ids[0]).windowId;
+          const first = tabs.get(ids.find(id => tabs.get(id).windowId === windowId));
+          const list = windowTabs(windowId);
+          let at = first ? first.index : list.length;
+          if (first?.groupId !== undefined && list[at - 1]?.groupId === first.groupId) {
+            at = list.findLastIndex(item => item.groupId === first.groupId) + 1;
+          }
+          const index = list.slice(0, at).filter(item => !ids.includes(item.id)).length;
+          const id = 1797904000000000 + ++sequence;
+          groups.set(id, {title: "", color: "blue", collapsed: false});
+          regroup(ids, windowId, index, id);
+          return id;
+        }
+        const {windowId} = groupInfo(groupId);
+        const members = windowTabs(windowId).filter(item => item.groupId === groupId && !ids.includes(item.id));
+        const first = members[0];
+        const isBefore = id => tabs.get(id).windowId === windowId && first && tabs.get(id).index < first.index;
+        const order = [...ids.filter(isBefore), ...members.map(item => item.id), ...ids.filter(id => !isBefore(id))];
+        const list = windowTabs(windowId);
+        const index = list
+          .slice(
+            0,
+            list.findIndex(item => item.groupId === groupId),
+          )
+          .filter(item => !order.includes(item.id)).length;
+        regroup(order, windowId, index, groupId);
+        return groupId;
+      },
+      ungroup: async tabIds => {
+        const leaving = Map.groupBy(
+          [tabIds].flat().filter(id => tabs.get(id).groupId !== undefined),
+          id => tabs.get(id).groupId,
+        );
+        for (const [groupId, ids] of leaving) {
+          const {windowId} = groupInfo(groupId);
+          const list = windowTabs(windowId);
+          const first = list.findIndex(item => item.groupId === groupId);
+          const ordered = list.filter(item => ids.includes(item.id)).map(item => item.id);
+          const staying = list.filter(item => item.groupId === groupId && !ids.includes(item.id)).length;
+          regroup(ordered, windowId, ordered[0] === list[first].id ? first : first + staying, undefined);
+        }
       },
       discard: async ids => {
         for (const id of Array.isArray(ids) ? ids : [ids]) {
@@ -400,6 +496,34 @@ function createFirefox({
         }
       },
       ...events.tabs,
+    },
+    tabGroups: {
+      query: async ({windowId} = {}) =>
+        [...groups.keys()]
+          .filter(id => [...tabs.values()].some(item => item.groupId === id))
+          .map(groupInfo)
+          .filter(group => windowId === undefined || group.windowId === windowId),
+      get: async id => groupInfo(id),
+      update: async (id, {title, color, collapsed}) => {
+        groupInfo(id);
+        Object.assign(groups.get(id), clone(JSON.parse(JSON.stringify({title, color, collapsed}))));
+        return groupInfo(id);
+      },
+      move: async (id, {windowId = groupInfo(id).windowId, index}) => {
+        const ids = windowTabs(groupInfo(id).windowId)
+          .filter(item => item.groupId === id)
+          .map(item => item.id);
+        const rest = windowTabs(windowId).filter(item => !ids.includes(item.id));
+        const at = index < 0 ? rest.length : Math.min(index, rest.length);
+        if (rest[at]?.pinned)
+          throw new Error("Cannot move the group to an index that is in the middle of pinned tabs.");
+        if (rest[at - 1]?.groupId !== undefined && rest[at - 1].groupId === rest[at]?.groupId) {
+          throw new Error("Cannot move the group to an index that is in the middle of another group.");
+        }
+        regroup(ids, windowId, at, id);
+        return groupInfo(id);
+      },
+      ...events.tabGroups,
     },
     contextualIdentities: {
       query: async () => clone(identities),

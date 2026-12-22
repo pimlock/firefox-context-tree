@@ -42,6 +42,11 @@ const ERROR_MESSAGES = Object.freeze({
   pinnedBoolean: "Expected a boolean pinned value.",
   mutedBoolean: "Expected a boolean muted value.",
   foldedBoolean: "Expected a boolean folded value.",
+  // Tab groups
+  groupMissing: "This tab group is no longer open.",
+  groupPinned: "Unpin a tab before adding it to a group.",
+  groupTitleLength: "Use a group name of at most 200 characters.",
+  groupColor: "Unknown tab group color.",
   noClosedBranch: "No closed branch to restore.",
   noClosedTab: "No closed tab to reopen in this window.",
   // Moving tabs
@@ -101,6 +106,7 @@ const ERROR_MESSAGES = Object.freeze({
   invalidBranchSelection: "Invalid branch selection.",
   invalidTabId: "Invalid tab ID.",
   actionNoteLength: "Notes must contain at most 10000 characters.",
+  actionAcrossGroups: "A tab and its parent must be in the same Firefox tab group.",
   invalidParentId: "Invalid parent ID.",
   invalidWindowCredential: "Invalid approval window credential.",
   actionTooLarge: "This request is too large. Submit a smaller batch.",

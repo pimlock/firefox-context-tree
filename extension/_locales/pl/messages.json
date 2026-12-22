@@ -2146,6 +2146,18 @@
   "error_noClosedTab": {
     "message": "Brak zamkniętej karty do przywrócenia w tym oknie."
   },
+  "error_groupMissing": {
+    "message": "Ta grupa kart nie jest już otwarta."
+  },
+  "error_groupPinned": {
+    "message": "Odepnij kartę, zanim dodasz ją do grupy."
+  },
+  "error_groupTitleLength": {
+    "message": "Nazwa grupy może mieć najwyżej 200 znaków."
+  },
+  "error_groupColor": {
+    "message": "Nieznany kolor grupy kart."
+  },
   "error_noClosedBranch": {
     "message": "Brak zamkniętej gałęzi do przywrócenia."
   },
@@ -2301,6 +2313,9 @@
   },
   "error_actionNoteLength": {
     "message": "Notatki mogą mieć najwyżej 10000 znaków."
+  },
+  "error_actionAcrossGroups": {
+    "message": "Karta i jej karta nadrzędna muszą być w tej samej grupie kart Firefoksa."
   },
   "error_invalidParentId": {
     "message": "Nieprawidłowy identyfikator rodzica."

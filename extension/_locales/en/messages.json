@@ -1734,6 +1734,18 @@
   "error_noClosedTab": {
     "message": "No closed tab to reopen in this window."
   },
+  "error_groupMissing": {
+    "message": "This tab group is no longer open."
+  },
+  "error_groupPinned": {
+    "message": "Unpin a tab before adding it to a group."
+  },
+  "error_groupTitleLength": {
+    "message": "Use a group name of at most 200 characters."
+  },
+  "error_groupColor": {
+    "message": "Unknown tab group color."
+  },
   "error_noClosedBranch": {
     "message": "No closed branch to restore."
   },
@@ -1889,6 +1901,9 @@
   },
   "error_actionNoteLength": {
     "message": "Notes must contain at most 10000 characters."
+  },
+  "error_actionAcrossGroups": {
+    "message": "A tab and its parent must be in the same Firefox tab group."
   },
   "error_invalidParentId": {
     "message": "Invalid parent ID."

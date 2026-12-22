@@ -122,7 +122,8 @@ function simulateAction(operation, state, selectable) {
   const source = state[operation.contextId];
   const tree = source.tabs;
   if (operation.type === "move" || operation.type === "close") {
-    const {transferred, remaining} = actionSelection(operation, tree, selectable);
+    const {transferred: chosen, remaining} = actionSelection(operation, tree, selectable);
+    const transferred = wholeGroupsOnly(chosen, tree);
     const sourceActive = remaining.find(tab => tab.active)?.id ?? remaining[0]?.id;
     for (const tab of remaining) tab.active = tab.id === sourceActive;
     source.tabs = remaining;
@@ -157,6 +158,10 @@ function simulateAction(operation, state, selectable) {
       "parentNotFound",
     );
     validateParent(byId, tab.id, operation.parentId);
+    invariant(
+      operation.parentId === null || byId.get(operation.parentId).groupId === tab.groupId,
+      "actionAcrossGroups",
+    );
     tab.parentId = operation.parentId;
   }
   return [tab];
@@ -521,9 +526,13 @@ async function applyActionStep(step) {
     await contextNote({contextId: source.id, note: operation.note}, true);
   } else if (Object.values(current).every(c => c.windowId === null)) {
     const items = await contexts();
+    const saved = step.after.flatMap(expected => items[expected.id].groups ?? []);
     for (const expected of step.after) {
+      const {groups: _, ...rest} = items[expected.id];
+      const groups = groupsOf(expected.tabs, saved);
       items[expected.id] = {
-        ...items[expected.id],
+        ...rest,
+        ...(groups.length && {groups}),
         tabs: expected.tabs.map(({tabId, ...tab}) => tab),
         savedAt: new Date().toISOString(),
       };

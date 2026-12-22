@@ -343,7 +343,7 @@ uv run bridge/sidebery.py /path/to/sessionstore.jsonlz4 --window 2 --name "Resea
 >
 > The generated JSON file contains private tab URLs and titles. Keep output files outside the repository.
 
-- A tab's custom Sidebery title becomes its [tab name](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-199/guides/sidebar-and-contexts.md#tab-names-notes-and-age). Its page title is unknown until the tab is opened, so until it loads, Firefox's tab strip shows its URL.
+- A tab's custom Sidebery title becomes its [tab name](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-199/guides/sidebar-and-contexts.md#tab-names-notes-and-age). The page's own title is kept next to it, so Firefox's tab strip shows that title before the tab loads. If the session file has no title for the page, or the import file was made by an older version of the script, the tab strip shows the URL until the tab loads.
 - `--output /path/to/import.json` is required. The script only converts; it never opens or changes Firefox.
 - Installing the payload as a parked context needs the internal `context.import` method. The local API and the `context-tree` command do not accept imports.
 - The importer reads Firefox's saved session data (`sessionstore.jsonlz4`), not Sidebery's standalone snapshot JSON format.
@@ -457,11 +457,17 @@ Your terminal, AI agents and the MCP server share one pairing, the `cli` client;
    curl -fsSL https://pimlock.github.io/firefox-context-tree/install.sh | sh
    ```
    Pass a tag to install a specific release (`curl -fsSL https://pimlock.github.io/firefox-context-tree/install.sh | sh -s v1.4.0`). `CONTEXT_TREE_BIN_DIR` changes the folder, and `CONTEXT_TREE_SKIP_REGISTER=1` skips the registration.
-2. Set it up:
+2. Set it up. After Homebrew:
    ```sh
    context-tree setup
    ```
-   This registers the command with Firefox: it writes the native messaging manifest to `~/Library/Application Support/Mozilla/NativeMessagingHosts/context_tree.json` on macOS, or `~/.mozilla/native-messaging-hosts/context_tree.json` on Linux. It also replaces a registration left by an older version and removes files the old Python bridge left in `~/.context-tree`.
+   After the install script, use the full path, which also works while `~/.local/bin` is not on your `PATH`:
+   ```sh
+   ~/.local/bin/context-tree setup
+   ```
+   If you set `CONTEXT_TREE_BIN_DIR`, use that folder instead. The other examples on this page need the folder on your `PATH`.
+
+   `setup` registers the command with Firefox: it writes the native messaging manifest to `~/Library/Application Support/Mozilla/NativeMessagingHosts/context_tree.json` on macOS, or `~/.mozilla/native-messaging-hosts/context_tree.json` on Linux. It also replaces a registration left by an older version and removes files the old Python bridge left in `~/.context-tree`.
 3. When `setup` says it is waiting for Firefox, reload Context Tree in Firefox, or turn on **Let tools on this computer use Context Tree** in **Context Tree Settings → Tools and agents**. The command palette has **Connect local clients** too.
 4. `setup` then pairs this command line: it prints a pairing code and waits for you to approve it, as described in [Pair a client](#pair-a-client). Add `--write` (`context-tree setup --write`) if the command line and AI agents should also propose changes.
 
@@ -978,7 +984,7 @@ These methods are available only to Context Tree's own Firefox pages (sidebar, p
 | --- | --- |
 | `window.list`, `context.list` | None |
 | `context.get` | `contextId` |
-| `context.import` | `name`, `tabs`, optional `containers` and `createContainers` |
+| `context.import` | `name`, `tabs`, optional `containers` and `createContainers`. A tab with a `label` can carry its page's own title in `pageTitle` |
 | `context.bind` | `windowId`, `name` |
 | `context.create` | `name` — opens a new focused window saved as a context with that name |
 | `context.rename` | `contextId`, `name` — renames an open or saved context without changing its tabs |
@@ -993,7 +999,7 @@ These methods are available only to Context Tree's own Firefox pages (sidebar, p
 | `branch.undo` | None |
 | `tab.note.get` | `tabId`, and `windowId` or `contextId` |
 | `tab.note.set` | `tabId`, `note` (empty string clears), and `windowId` or `contextId` |
-| `tab.name.set` | `tabId`, `name` (at most 200 characters; empty, or the page title itself, clears), and `windowId` or `contextId` |
+| `tab.name.set` | `tabId`, `name` (at most 200 characters; empty, the page title itself, or the URL while the page title is unknown, clears), and `windowId` or `contextId` |
 | `tab.open` | `windowId`, `url`, optional `active`, and `parentId` or `afterId` (opens a sibling after that tab) |
 | `tab.duplicate` | `windowId`, `tabIds` |
 | `tab.move` | Source `windowId`, destination `contextId` or `newContextName` (opens a new context in a background window), `tabIds`, optional `includeDescendants` |

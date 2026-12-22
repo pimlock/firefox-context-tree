@@ -42,6 +42,11 @@ const ERROR_MESSAGES = Object.freeze({
   pinnedBoolean: "Expected a boolean pinned value.",
   mutedBoolean: "Expected a boolean muted value.",
   foldedBoolean: "Expected a boolean folded value.",
+  // Tab groups
+  groupMissing: "This tab group is no longer open.",
+  groupPinned: "Unpin a tab before adding it to a group.",
+  groupTitleLength: "Use a group name of at most 200 characters.",
+  groupColor: "Unknown tab group color.",
   noClosedBranch: "No closed branch to restore.",
   noClosedTab: "No closed tab to reopen in this window.",
   // Moving tabs
@@ -56,12 +61,12 @@ const ERROR_MESSAGES = Object.freeze({
   moveFocusFailed: "Tabs moved to $1, but Firefox could not focus its window: $2",
   // Saving (warnings returned with a successful result)
   // CLI bridge and settings messages
-  hostDidNotStart: "The local host did not start. Run `context-tree doctor` to check the installation.",
+  hostDidNotStart: "The local host did not start. Run `$1` to check the installation.",
   hostDisconnected: "The local host disconnected.",
   hostOutdated: "Update the local host with `$1`, then run `$2`.",
   extensionOutdated: "The local host needs a newer Context Tree. Update the extension in the Firefox Add-ons Manager.",
   hostNotFound:
-    'Firefox could not find a Context Tree host for this extension. Install it with `$3`, then run `$4`. If it is installed, $1 must list "$2" in allowed_extensions; `context-tree doctor` checks this.',
+    'Firefox could not find a Context Tree host for this extension. Install it with `$3`, then run `$4`. If it is installed, $1 must list "$2" in allowed_extensions; `$5` checks this.',
   eventLogReadOnly: "The action event log is read-only.",
   approveInSettings: "Actions can only be approved in Context Tree settings.",
   reviewInSettings: "Review access can only be managed in Context Tree settings.",
@@ -101,6 +106,7 @@ const ERROR_MESSAGES = Object.freeze({
   invalidBranchSelection: "Invalid branch selection.",
   invalidTabId: "Invalid tab ID.",
   actionNoteLength: "Notes must contain at most 10000 characters.",
+  actionAcrossGroups: "A tab and its parent must be in the same Firefox tab group.",
   invalidParentId: "Invalid parent ID.",
   invalidWindowCredential: "Invalid approval window credential.",
   actionTooLarge: "This request is too large. Submit a smaller batch.",

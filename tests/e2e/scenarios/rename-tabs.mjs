@@ -63,6 +63,7 @@ export default async function renameTabs(ctx) {
       tab("child", "Article", {parentId: "group"}),
       tab("unknown", "Holiday", {label: "Holiday"}),
       tab("legacy", "Old group", {group: true}),
+      tab("reverted", "First name", {group: true}),
     ],
   });
   const {id: savedId} = await ctx.call(setup, "context.import", {
@@ -70,6 +71,20 @@ export default async function renameTabs(ctx) {
     tabs: [tab("plan", "Trip plans", {group: true, active: true}), tab("map", "Map", {parentId: "plan"})],
   });
   await setup.evaluate(() => browser.storage.local.set({"searchIncludeSavedContexts.v1": true}));
+
+  // Two group pages as an earlier version saved them after a rename: the row's name changed, the page's URL did not.
+  await setup.evaluate(
+    async (id, names) => {
+      const {"contexts.v1": contexts} = await browser.storage.local.get("contexts.v1");
+      for (const item of contexts[id].tabs) {
+        const name = names[item.title];
+        if (name) Object.assign(item, {label: name, title: name, pageTitle: item.title});
+      }
+      await browser.storage.local.set({"contexts.v1": contexts});
+    },
+    contextId,
+    {"Old group": "New group", "First name": "Later name"},
+  );
 
   const {windowId} = await ctx.call(setup, "context.open", {contextId});
   const tree = () => ctx.call(setup, "tree.get", {windowId, appearance: true});
@@ -79,7 +94,8 @@ export default async function renameTabs(ctx) {
   );
   const byTitle = Object.fromEntries((await tree()).map(node => [node.title, node]));
   const group = byTitle["Reading list"];
-  const legacy = byTitle["Old group"];
+  const legacy = byTitle["New group"];
+  const reverted = byTitle["Later name"];
   const holiday = byTitle.Holiday;
   await ctx.call(setup, "tab.note.set", {windowId, tabId: group.id, note: "Read these first"});
   const long = await ctx.call(setup, "tab.open", {windowId, url: ctx.pageUrl(LONG_TITLE), active: false});
@@ -95,7 +111,17 @@ export default async function renameTabs(ctx) {
     page.evaluate(selector => document.querySelector(selector)?.textContent ?? null, `${row(id)} > .row .tab-title`);
   const openRename = async (id, page = sidebar) => {
     await page.waitForSelector(row(id));
-    await ctx.contextMenu(page, `${row(id)} > .row`);
+    // The sidebar can redraw the row between finding it and clicking it.
+    let failure;
+    await until("the row's menu", () =>
+      ctx.contextMenu(page, `${row(id)} > .row`).then(
+        () => true,
+        error => {
+          failure = error;
+          return false;
+        },
+      ),
+    ).then(opened => assert.ok(opened, failure?.message));
     await page.waitForSelector("#tab-menu:not([hidden])");
     for (let i = 0; i < 25 && (await ctx.focused(page)) !== `button[role=menuitem] "${renameLabel}"`; i++) {
       await page.keyboard.press("ArrowDown");
@@ -341,6 +367,7 @@ export default async function renameTabs(ctx) {
   const shapeBefore = await shape();
   const agree = async (what, name) => {
     await until(`${what}: tab title`, async () => (await native()).title === name, 40);
+    await until(`${what}: row`, async () => (await rowTitle(group.id)) === name, 100);
     const {url, title} = await native();
     check(
       what,
@@ -418,7 +445,12 @@ export default async function renameTabs(ctx) {
 
   // An unloaded group page is renamed too.
   await setup.evaluate(id => browser.tabs.discard(id), group.tabId);
-  await until("unloaded", async () => (await native()).discarded);
+  await until("unloaded row", () =>
+    sidebar.evaluate(
+      selector => document.querySelector(selector)?.dataset.discarded === "true",
+      `${row(group.id)} > .row`,
+    ),
+  );
   await openRename(group.id);
   await sidebar.keyboard.type("Evening reading");
   await sidebar.keyboard.press("Enter");
@@ -429,29 +461,7 @@ export default async function renameTabs(ctx) {
   check("position after renaming it unloaded", await shape(), shapeBefore);
 
   // A group page renamed by an earlier version: its row has the new name and its page the old one.
-  const nameRowOnly = async name => {
-    await setup.evaluate(
-      async (id, value) => {
-        const stored = await browser.sessions.getTabValue(id, "node");
-        await browser.sessions.setTabValue(id, "node", {...stored, label: value});
-      },
-      legacy.tabId,
-      name,
-    );
-    // The background caches session values; moving the tab out of the window and back makes it read this one.
-    await setup.evaluate(
-      async (id, home) => {
-        const {index} = await browser.tabs.get(id);
-        await browser.windows.create({tabId: id, focused: false});
-        await browser.tabs.move(id, {windowId: home, index});
-      },
-      legacy.tabId,
-      windowId,
-    );
-    await ctx.refocus(sidebar);
-  };
-  await nameRowOnly("New group");
-  await until("legacy row", async () => (await rowTitle(legacy.id)) === "New group");
+  assert.equal(await rowTitle(legacy.id), "New group");
   assert.equal((await native(legacy.tabId)).title, "Old group");
   await openRename(legacy.id);
   await sidebar.keyboard.press("Enter");
@@ -459,15 +469,14 @@ export default async function renameTabs(ctx) {
   await until("legacy page follows", async () => (await native(legacy.tabId)).title === "New group", 40);
   check("a group renamed earlier, saved unchanged", (await native(legacy.tabId)).url, groupPage("New group"));
 
-  // It gets its page's own name back: the row changes, and the status says so.
-  await nameRowOnly("Later name");
-  await until("row with the later name", async () => (await rowTitle(legacy.id)) === "Later name");
-  await openRename(legacy.id);
-  await sidebar.keyboard.type("New group");
+  // Another one gets its page's own name back: the row changes, and the status says so.
+  assert.equal(await rowTitle(reverted.id), "Later name");
+  await openRename(reverted.id);
+  await sidebar.keyboard.type("First name");
   await sidebar.keyboard.press("Enter");
   await closed();
-  await until("row with the page's name", async () => (await rowTitle(legacy.id)) === "New group");
-  check("the page's own name back: status", await status(), await label("sidebarTabNamed", "New group"));
+  await until("row with the page's name", async () => (await rowTitle(reverted.id)) === "First name");
+  check("the page's own name back: status", await status(), await label("sidebarTabNamed", "First name"));
   await ctx.shot(sidebar, "group-own-name-back");
 
   // Park and reopen.

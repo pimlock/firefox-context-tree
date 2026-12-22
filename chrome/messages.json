@@ -1,0 +1,16 @@
+{
+  "en": {
+    "bridgeStateNotInstalled": "The Context Tree host is not installed, or Chrome cannot find it.",
+    "bridgeInstallHelp": "Run this command in a terminal and register the host with Chrome by hand, then try again.",
+    "bridgeUpdateHostHelp": "Run this command in a terminal, then connect again.",
+    "error_hostNotFound": "Chrome could not find a Context Tree host for this extension. Install it with `$COMMAND$`. `context-tree setup` registers it only with Firefox, so create $MANIFEST$ yourself. It must start the host and list \"chrome-extension://$EXTENSION$/\" in allowed_origins.",
+    "error_hostOutdated": "Update the local host with `$COMMAND$`, then connect again."
+  },
+  "pl": {
+    "bridgeStateNotInstalled": "Host Context Tree nie jest zainstalowany albo Chrome nie może go znaleźć.",
+    "bridgeInstallHelp": "Uruchom to polecenie w terminalu i ręcznie zarejestruj hosta w Chrome, a następnie spróbuj ponownie.",
+    "bridgeUpdateHostHelp": "Uruchom to polecenie w terminalu, a następnie połącz ponownie.",
+    "error_hostNotFound": "Chrome nie znalazł hosta Context Tree dla tego rozszerzenia. Zainstaluj go poleceniem `$COMMAND$`. `context-tree setup` rejestruje go tylko w Firefoksie, więc utwórz plik $MANIFEST$ samodzielnie. Musi on uruchamiać hosta i zawierać „chrome-extension://$EXTENSION$/” w allowed_origins.",
+    "error_hostOutdated": "Zaktualizuj lokalny host poleceniem `$COMMAND$`, a następnie połącz ponownie."
+  }
+}

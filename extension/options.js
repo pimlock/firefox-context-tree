@@ -29,10 +29,10 @@ async function run(callback) {
 
 $("edit").onclick = () => run(() => browser.commands.openShortcutSettings());
 
-// What to run in a terminal for each connection state.
+// What to run in a terminal for each connection state. The Chrome build has no setup command.
 const BRIDGE_COMMANDS = {
-  notInstalled: [HOST_INSTALL, "context-tree setup"],
-  hostOutdated: [HOST_UPDATE, "context-tree setup"],
+  notInstalled: [HOST_INSTALL, HOST_SETUP].filter(Boolean),
+  hostOutdated: [HOST_UPDATE, HOST_SETUP].filter(Boolean),
   anotherHost: ["context-tree doctor"],
   failed: ["context-tree doctor"],
 };
@@ -71,6 +71,14 @@ function commandRow(command) {
   return row;
 }
 
+// New rows would drop the focus and "Copied", so they stay until the commands change.
+let shownCommands = [];
+function showCommands(commands) {
+  if (commands.join("\n") === shownCommands.join("\n")) return;
+  shownCommands = commands;
+  $("bridge-commands").replaceChildren(...commands.map(commandRow));
+}
+
 function showBridge(status = {}) {
   const bridge = status.bridge ?? {state: status.connected ? "connected" : "off"};
   const {state} = bridge;
@@ -78,15 +86,20 @@ function showBridge(status = {}) {
   const details = [summary];
   if (bridge.error) details.push(replyError({ok: false, ...bridge}));
   if (bridge.retryAt) details.push(t("bridgeRetrying", formatDate(bridge.retryAt, {timeStyle: "medium"})));
-  $("settings-main").dataset.bridge = state;
   $("bridge-enabled").checked = state !== "off";
   $("bridge-enabled").disabled = false;
   $("bridge-state").hidden = state === "off";
   $("bridge-state").textContent = details.join(" ");
-  $("bridge-help").hidden = ["off", "starting", "connected"].includes(state);
+  const help = $("bridge-help");
+  // Another attempt often ends the same way. Hiding the help until then would drop the focus inside it.
+  if (state === "starting" && !help.hidden) return;
+  $("settings-main").dataset.bridge = state;
+  const focused = help.contains(document.activeElement) ? document.activeElement : null;
+  help.hidden = ["off", "starting", "connected"].includes(state);
   $("bridge-help-title").textContent = helpTitle;
   $("bridge-help-text").textContent = helpText;
-  $("bridge-commands").replaceChildren(...(BRIDGE_COMMANDS[state] ?? []).map(commandRow));
+  showCommands(BRIDGE_COMMANDS[state] ?? []);
+  if (focused && (help.hidden || !help.contains(focused))) $("bridge-enabled").focus({preventScroll: true});
 }
 
 async function refreshBridge() {

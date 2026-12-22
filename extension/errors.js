@@ -58,10 +58,10 @@ const ERROR_MESSAGES = Object.freeze({
   // CLI bridge and settings messages
   hostDidNotStart: "The local host did not start. Run `context-tree doctor` to check the installation.",
   hostDisconnected: "The local host disconnected.",
-  hostOutdated: "Update the local host with `$1`, then run `context-tree setup`.",
+  hostOutdated: "Update the local host with `$1`, then run `$2`.",
   extensionOutdated: "The local host needs a newer Context Tree. Update the extension in the Firefox Add-ons Manager.",
   hostNotFound:
-    'Firefox could not find a Context Tree host for this extension. Install it with `$3`, then run `context-tree setup`. If it is installed, $1 must list "$2" in allowed_extensions; `context-tree doctor` checks this.',
+    'Firefox could not find a Context Tree host for this extension. Install it with `$3`, then run `$4`. If it is installed, $1 must list "$2" in allowed_extensions; `context-tree doctor` checks this.',
   eventLogReadOnly: "The action event log is read-only.",
   approveInSettings: "Actions can only be approved in Context Tree settings.",
   reviewInSettings: "Review access can only be managed in Context Tree settings.",
@@ -165,6 +165,7 @@ const ERROR_MESSAGES = Object.freeze({
   importTitle: "Each imported tab needs a title.",
   importUrl: "An imported tab needs a URL.",
   importLabel: "Invalid tab label.",
+  importPageTitle: "Invalid page title.",
   importContainer: "Invalid container assignment.",
   importBooleans: "Active, pinned and folded must be booleans.",
   importPinnedOrder: "Pinned tabs must precede other tabs.",

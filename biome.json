@@ -109,6 +109,7 @@
           "groupUrl",
           "HOST_INSTALL",
           "HOST_MANIFEST",
+          "HOST_SETUP",
           "HOST_UPDATE",
           "importContext",
           "invariant",
@@ -209,6 +210,7 @@
           "formatRelativeTime",
           "hasTabAge",
           "HOST_INSTALL",
+          "HOST_SETUP",
           "HOST_UPDATE",
           "keyCaps",
           "lastViewedLabel",
@@ -259,6 +261,7 @@
     },
     {
       "includes": [
+        "chrome/host-commands.js",
         "extension/action-access.js",
         "extension/analytics.js",
         "extension/api-schema.js",

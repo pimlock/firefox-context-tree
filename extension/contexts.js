@@ -1739,7 +1739,7 @@ function renderPreview() {
   }
   if (step?.type === "tab-name") {
     const {tab} = step;
-    // A saved tab can have no known page title; then nothing it is called counts as its page title.
+    // An unloaded or saved tab can have no known page title; then its URL stands in for it.
     const pageTitle = tab.pageTitle;
     const name = search.value.trim();
     const problem = tabNameProblem(name);
@@ -1750,7 +1750,7 @@ function renderPreview() {
         "p",
         problem ? "warning" : "sub",
         problem ||
-          (!name || (pageTitle && name === pageTitle)
+          (!name || name === (pageTitle || tab.url)
             ? t("paletteTabNameShowsPageTitle")
             : name === tab.label
               ? t("paletteUnchanged")

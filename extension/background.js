@@ -1182,7 +1182,9 @@ function bridgeError(message) {
   if (!message?.includes("No such native application")) return bridgeFailure("failed", {ok: false, error: message});
   return bridgeFailure(
     "notInstalled",
-    errorReply(contextTreeError("hostNotFound", HOST_MANIFEST, browser.runtime.id, HOST_INSTALL, HOST_SETUP)),
+    errorReply(
+      contextTreeError("hostNotFound", HOST_MANIFEST, browser.runtime.id, HOST_INSTALL, HOST_SETUP, HOST_DOCTOR),
+    ),
   );
 }
 
@@ -1227,7 +1229,7 @@ function connectBridge() {
     let ready = false;
     let protocol;
     const timeout = setTimeout(() => {
-      fail(bridgeFailure("failed", errorReply(contextTreeError("hostDidNotStart"))));
+      fail(bridgeFailure("failed", errorReply(contextTreeError("hostDidNotStart", HOST_DOCTOR))));
       port.disconnect();
     }, 6000);
 

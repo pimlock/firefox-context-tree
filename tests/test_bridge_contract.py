@@ -14,6 +14,7 @@ The whole flow, as a user and the extension see it:
 import hashlib
 import json
 import os
+import shutil
 import signal
 import socket
 import stat
@@ -25,10 +26,12 @@ from pathlib import Path
 
 from bridge_fixture import (
     BIN,
+    CHROME_ORIGIN,
     EXTENSION,
     FRAME,
     WAIT,
     BridgeTestCase,
+    FakeFirefox,
     Future,
     bridge_env,
     check,
@@ -112,6 +115,27 @@ class HandshakeTests(BridgeTestCase):
         self.assertIn(f"PID {first.process.pid}", reply["error"])
         self.assertNotEqual(second.process.wait(WAIT), 0)
         self.assertTrue((self.root / "api.sock").is_socket())
+
+    def test_the_doctor_command_settings_shows_fits_the_browser_and_platform(self):
+        self.firefox()
+        installed = self.root / "home/.local/bin/context-tree"
+        installed.parent.mkdir(parents=True)
+        shutil.copy2(BIN, installed)
+        firefox_args = [str(self.root / "context_tree.json"), EXTENSION]
+        doctor = (
+            "`context-tree doctor` shows" if sys.platform == "darwin" else "`~/.local/bin/context-tree doctor` shows"
+        )
+        for args, expected in ((firefox_args, doctor), ([CHROME_ORIGIN], None)):
+            second = FakeFirefox(self.root, *args, binary=installed)
+            self.addCleanup(second.kill)
+            second.hello()
+            second.send({"type": "accept", "protocol": 3, "extensionVersion": "1.4.0"})
+            error = second.receive()["error"]
+            self.assertIn("already running", error)
+            if expected:
+                self.assertIn(expected, error)
+            else:
+                self.assertNotIn("doctor", error, "doctor checks only Firefox's registration")
 
     def test_sigterm_removes_the_socket(self):
         firefox = self.firefox()
@@ -672,6 +696,62 @@ class SetupTests(BridgeTestCase):
         self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
         self.assertTrue(self.manifest_path().exists())
         self.assertIn("then run `context-tree setup` again", result.stderr)
+
+    def copy_of_binary(self, folder: str) -> Path:
+        binary = self.root / folder / "context-tree"
+        binary.parent.mkdir(parents=True)
+        shutil.copy2(BIN, binary)
+        return binary
+
+    def test_the_next_step_works_in_the_shell_that_ran_setup(self):
+        system = "/usr/bin:/bin"
+        plain = self.copy_of_binary("bin")
+        spaced = self.copy_of_binary("it's my dir")
+        (self.root / "linked").mkdir()
+        (self.root / "linked/context-tree").symlink_to(plain)
+        other = self.root / "other/context-tree"
+        other.parent.mkdir()
+        other.write_text("#!/bin/sh\necho a different context-tree\n")
+        not_executable = self.root / "plain-file/context-tree"
+        not_executable.parent.mkdir()
+        not_executable.write_text("")
+        other.chmod(0o755)
+        for label, binary, path, expected in (
+            ("off PATH", plain, system, str(plain)),
+            ("on PATH", plain, f"{system}:{plain.parent}", "context-tree"),
+            ("linked from PATH", plain, f"{plain.parent.parent / 'linked'}:{system}", "context-tree"),
+            ("another one first", plain, f"{other.parent}:{plain.parent}:{system}", str(plain)),
+            ("another one later", plain, f"{plain.parent}:{other.parent}:{system}", "context-tree"),
+            ("a file that cannot run first", plain, f"{not_executable.parent}:{plain.parent}:{system}", "context-tree"),
+            ("spaces and a quote, off PATH", spaced, system, f"'{self.root}/it'\\''s my dir/context-tree'"),
+            ("spaces and a quote, on PATH", spaced, f"{spaced.parent}:{system}", "context-tree"),
+        ):
+            with self.subTest(label):
+                env = bridge_env(self.root, PATH=path)
+                run = [str(binary), "setup", "--no-pair"]
+                first = subprocess.run(run, capture_output=True, text=True, env=env, timeout=WAIT)
+                self.assertEqual(first.returncode, 0, first.stderr)
+                self.assertIn(f"Then run `{expected} setup` to pair", first.stdout)
+                command = first.stdout.split("Then run `")[1].split("`")[0]
+                shell = ["sh", "-c", f"{command} --no-wait"]
+                then = subprocess.run(shell, capture_output=True, text=True, env=env, timeout=WAIT)
+                self.assertEqual(then.returncode, 3, then.stdout + then.stderr)
+                started = then.stdout.split("Firefox will start ")[1].splitlines()[0]
+                self.assertTrue(binary.samefile(started), started)
+                self.assertIn(f"then run `{expected} setup` again", then.stderr)
+
+    def test_hints_after_setup_name_the_full_path_too(self):
+        binary = self.copy_of_binary("bin")
+        env = bridge_env(self.root, PATH="/usr/bin:/bin")
+
+        def run(*args: str) -> subprocess.CompletedProcess[str]:
+            return subprocess.run([str(binary), *args], capture_output=True, text=True, env=env, timeout=WAIT)
+
+        self.assertIn(f"Run `{binary} setup`.", run("doctor").stdout)
+        self.assertIn(f"run `{binary} doctor`", run("status").stderr)
+        self.firefox()
+        self.assertIn(f"Run `{binary} pair --write --no-wait`", run("doctor").stdout)
+        self.assertIn(f"Run `{binary} status`", run("pair", "--wait", "0").stderr)
 
     def test_setup_refuses_to_replace_another_program(self):
         self.manifest_path().parent.mkdir(parents=True)

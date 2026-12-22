@@ -29,12 +29,12 @@ async function run(callback) {
 
 $("edit").onclick = () => run(() => browser.commands.openShortcutSettings());
 
-// What to run in a terminal for each connection state. The Chrome build has no setup command.
+// What to run in a terminal for each connection state. The Chrome build has neither setup nor doctor.
 const BRIDGE_COMMANDS = {
   notInstalled: [HOST_INSTALL, HOST_SETUP].filter(Boolean),
   hostOutdated: [HOST_UPDATE, HOST_SETUP].filter(Boolean),
-  anotherHost: ["context-tree doctor"],
-  failed: ["context-tree doctor"],
+  anotherHost: [HOST_DOCTOR].filter(Boolean),
+  failed: [HOST_DOCTOR].filter(Boolean),
 };
 
 function bridgeTexts(state) {
@@ -127,7 +127,7 @@ async function bridgeAction(message) {
 
 $("bridge-enabled").onchange = () => bridgeAction($("bridge-enabled").checked ? "connect" : "disconnect");
 $("bridge-connect").onclick = () => bridgeAction("connect");
-$("pair-commands").replaceChildren(...["context-tree pair", "context-tree pair alfred"].map(commandRow));
+$("pair-commands").replaceChildren(...[HOST_PAIR, `${HOST_PAIR} alfred`].map(commandRow));
 browser.runtime.onMessage?.addListener(message => {
   if (message?.bridgeState) showBridge({bridge: message.bridgeState});
 });

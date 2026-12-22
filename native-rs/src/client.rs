@@ -12,12 +12,17 @@ use sha2::{Digest, Sha256};
 use crate::host::read_status;
 use crate::paths::{check_private_directory, clients_dir, private_directory, root_dir, socket_dir, socket_path, uid};
 use crate::peercred::peer_uid;
+use crate::program::program;
 use crate::protocol::{
     Error, LineError, PROTOCOL, Result, hex, is_token, parse_object, random_hex, read_line, request_timeout, str_field,
 };
 
-pub const CONNECT_HINT: &str = "Start Firefox with Context Tree; it connects the host on its own. \
-     If it still fails, run `context-tree doctor`.";
+fn connect_hint() -> String {
+    format!(
+        "Start Firefox with Context Tree; it connects the host on its own. If it still fails, run `{} doctor`.",
+        program()
+    )
+}
 
 /// An error reply from Firefox or the host, as the schema's `Error` definition describes it.
 #[derive(Debug, Clone)]
@@ -57,9 +62,12 @@ pub fn call_with_progress(
     let limit = Some(request_timeout(wait_ms) + Duration::from_secs(5));
     stream.set_read_timeout(limit)?;
     stream.set_write_timeout(limit)?;
-    (&stream)
-        .write_all(&encoded)
-        .map_err(|_| Error::Unavailable(format!("The Context Tree host closed the connection. {CONNECT_HINT}")))?;
+    (&stream).write_all(&encoded).map_err(|_| {
+        Error::Unavailable(format!(
+            "The Context Tree host closed the connection. {}",
+            connect_hint()
+        ))
+    })?;
     let mut reader = BufReader::new(&stream);
     loop {
         let line = read_line(&mut reader).map_err(|error| match error {
@@ -68,7 +76,7 @@ pub fn call_with_progress(
                     "Timed out waiting for the Context Tree host. Check that Firefox is responsive.".into(),
                 )
             }
-            LineError::Closed => Error::Unavailable(format!("{} {CONNECT_HINT}", error.message())),
+            LineError::Closed => Error::Unavailable(format!("{} {}", error.message(), connect_hint())),
             _ => Error::Failure(error.message()),
         })?;
         let Some(mut reply) = parse_object(&line) else {
@@ -120,8 +128,9 @@ pub fn unavailable_message() -> String {
         );
     }
     format!(
-        "Context Tree is not connected (no socket at {}). {CONNECT_HINT}",
-        path.display()
+        "Context Tree is not connected (no socket at {}). {}",
+        path.display(),
+        connect_hint()
     )
 }
 
@@ -191,10 +200,11 @@ pub fn display_name(client: &str) -> String {
 
 /// The command that pairs `client`: the default cli client needs no name.
 pub fn pair_command(client: &str) -> String {
+    let program = program();
     if client == "cli" {
-        "context-tree pair".into()
+        format!("{program} pair")
     } else {
-        format!("context-tree pair {client}")
+        format!("{program} pair {client}")
     }
 }
 

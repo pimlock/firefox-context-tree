@@ -7,6 +7,7 @@ mod host;
 mod mcp;
 mod paths;
 mod peercred;
+mod program;
 mod protocol;
 mod render;
 mod setup;
@@ -40,8 +41,9 @@ fn is_chrome_launch(args: &[String]) -> bool {
 }
 
 fn run(raw: &[String]) -> i32 {
-    if is_firefox_launch(raw) || is_chrome_launch(raw) || raw.first().map(String::as_str) == Some("host") {
-        return report(host::serve(), false);
+    let chrome = is_chrome_launch(raw);
+    if is_firefox_launch(raw) || chrome || raw.first().map(String::as_str) == Some("host") {
+        return report(host::serve(chrome), false);
     }
     // The Alfred workflow passes its query through unchanged, so alfred parses its own arguments.
     if let Some(("alfred", rest)) = raw.split_first().map(|(first, rest)| (first.as_str(), rest)) {

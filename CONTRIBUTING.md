@@ -21,6 +21,17 @@ mise exec -- web-ext run --source-dir extension
 
 `web-ext` launches a separate Firefox window with the local extension loaded into a fresh profile, leaving your regular Firefox profile untouched. Saving a file under `extension/` reloads the add-on automatically; press **R** in the terminal to reload manually, or **Ctrl+C** to stop.
 
+`web-ext` looks for release Firefox. With only Developer Edition installed, add `--firefox=deved`.
+
+To keep your test contexts between runs, use the profile made for that:
+
+```sh
+scripts/try.sh                    # this checkout
+scripts/try.sh ../other-worktree  # another checkout, same profile
+```
+
+It installs the checkout's extension in a separate Developer Edition or Nightly profile, next to your everyday Firefox. Quit and run it again after changing code. See `.agents/skills/try-extension/SKILL.md`.
+
 If you prefer an existing test profile, open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on**, and select `extension/manifest.json`.
 
 ### Manual smoke checklist

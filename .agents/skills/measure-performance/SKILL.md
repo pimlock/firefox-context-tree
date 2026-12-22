@@ -112,8 +112,8 @@ jq -r '[.date, .commit[0:7], .metrics["open.tabs.queue@400"].median] | @tsv' <di
 
 The nightly compares its result with the median of the last 7 comparable runs (a metric needs at least 3) before
 appending it. When a metric regresses past its threshold it opens one issue labelled `perf`, or, if one is open,
-replaces its description with the latest table and comments with the run link. It never fails the run because of a
-regression.
+comments on it with that night's run link and table. The description stays the table of the night that opened the
+issue. It never fails the run because of a regression.
 
 A regression that persists is flagged for only a few nights: the rolling 7-run median then absorbs the slower level,
 and later runs compare clean against it. The issue stays open anyway until the regression is gone or someone closes

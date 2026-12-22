@@ -2205,16 +2205,24 @@
     "message": "Lokalny host się rozłączył."
   },
   "error_hostOutdated": {
-    "message": "Zaktualizuj lokalny host poleceniem `brew upgrade context-tree`, a następnie uruchom `context-tree setup`."
+    "message": "Zaktualizuj lokalny host poleceniem `$COMMAND$`, a następnie uruchom `context-tree setup`.",
+    "placeholders": {
+      "command": {
+        "content": "$1"
+      }
+    }
   },
   "error_hostNotFound": {
-    "message": "Firefox nie znalazł hosta Context Tree dla tego rozszerzenia. Zainstaluj go poleceniem `brew install pimlock/tap/context-tree`, a następnie uruchom `context-tree setup`. Jeśli host jest zainstalowany, $MANIFEST$ musi zawierać „$EXTENSION$” w allowed_extensions; sprawdza to `context-tree doctor`.",
+    "message": "Firefox nie znalazł hosta Context Tree dla tego rozszerzenia. Zainstaluj go poleceniem `$COMMAND$`, a następnie uruchom `context-tree setup`. Jeśli host jest zainstalowany, $MANIFEST$ musi zawierać „$EXTENSION$” w allowed_extensions; sprawdza to `context-tree doctor`.",
     "placeholders": {
       "manifest": {
         "content": "$1"
       },
       "extension": {
         "content": "$2"
+      },
+      "command": {
+        "content": "$3"
       }
     }
   },

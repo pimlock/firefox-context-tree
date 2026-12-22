@@ -1793,16 +1793,24 @@
     "message": "The local host disconnected."
   },
   "error_hostOutdated": {
-    "message": "Update the local host with `brew upgrade context-tree`, then run `context-tree setup`."
+    "message": "Update the local host with `$COMMAND$`, then run `context-tree setup`.",
+    "placeholders": {
+      "command": {
+        "content": "$1"
+      }
+    }
   },
   "error_hostNotFound": {
-    "message": "Firefox could not find a Context Tree host for this extension. Install it with `brew install pimlock/tap/context-tree`, then run `context-tree setup`. If it is installed, $MANIFEST$ must list \"$EXTENSION$\" in allowed_extensions; `context-tree doctor` checks this.",
+    "message": "Firefox could not find a Context Tree host for this extension. Install it with `$COMMAND$`, then run `context-tree setup`. If it is installed, $MANIFEST$ must list \"$EXTENSION$\" in allowed_extensions; `context-tree doctor` checks this.",
     "placeholders": {
       "manifest": {
         "content": "$1"
       },
       "extension": {
         "content": "$2"
+      },
+      "command": {
+        "content": "$3"
       }
     }
   },

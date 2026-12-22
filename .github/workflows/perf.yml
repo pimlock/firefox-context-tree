@@ -3,11 +3,12 @@ name: Performance
 # Runs the benchmark in tests/perf nightly on main and on demand. Report-only: a regression never fails the run.
 # Each run on main with the nightly sizes and repeats appends its result to history.jsonl on the perf-data branch
 # (created on the first run), and a metric worse than the median of the last 7 runs by more than its threshold opens
-# or updates one issue labelled perf. Runs are compared only with runs on the same kind of runner (CPU model and count,
-# workload version). The open perf issue closes itself once each kind of runner that regressed since it opened has
-# CLEAN_NIGHTS clean recorded runs in a row, and every metric that regressed on it is back within thresholds of its
-# baseline there from before that metric first regressed. A perf issue opened or reopened by hand never closes itself;
-# close it by hand, and close one by hand to accept a regression. Other runs only write the step summary.
+# one issue labelled perf, or comments on the open one and leaves its body as it is. Runs are compared only with runs
+# on the same kind of runner (CPU model and count, workload version). The open perf issue closes itself once each kind
+# of runner that regressed since it opened has CLEAN_NIGHTS clean recorded runs in a row, and every metric that
+# regressed on it is back within thresholds of its baseline there from before that metric first regressed. A perf
+# issue opened or reopened by hand never closes itself; close it by hand, and close one by hand to accept a
+# regression. Other runs only write the step summary.
 on:
   schedule:
     - cron: "41 3 * * *"
@@ -35,7 +36,7 @@ jobs:
     permissions:
       # Push history.jsonl to the perf-data branch.
       contents: write
-      # Create the perf label and open or update the regression issue.
+      # Create the perf label and open, comment on or close the regression issue.
       issues: write
     env:
       GH_TOKEN: ${{ github.token }}
@@ -142,7 +143,7 @@ jobs:
           done
           echo "::error::Could not push the result to perf-data."
           exit 1
-      - name: Open or update the regression issue
+      - name: Open or comment on the regression issue
         if: env.RECORD == 'true' && steps.compare.outputs.regressed == 'true'
         continue-on-error: true
         run: |
@@ -150,8 +151,8 @@ jobs:
           gh label create perf --color D93F0B --description "Performance regression found by the nightly benchmark" 2>/dev/null || true
           number="$(gh issue list --label perf --state open --limit 1 --json number --jq '.[0].number // empty')"
           if [ -n "$number" ]; then
-            gh issue edit "$number" --body-file "$issue"
-            gh issue comment "$number" --body "Still regressed in $RUN_URL (commit ${GITHUB_SHA::7}). The description has the latest table."
+            # The body stays the table of the night that opened the issue.
+            gh issue comment "$number" --body-file "$issue"
           else
             gh issue create --label perf --body-file "$issue" \
               --title "fix(perf): nightly benchmark regressed past its thresholds"

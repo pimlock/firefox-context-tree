@@ -15,6 +15,8 @@ Firefox's header at the top of the sidebar shows the current window's context na
 - **Park context**: Parking saves the context's tabs and closes its window. Click the box icon, or run **Park context** from the command palette, and confirm. In an unnamed window, both ask for a name first. Reopen the context anytime from the **Contexts** panel.
   - To park without the question, turn off **Settings → Tabs and contexts → Ask before parking a context**, or run **Don't ask before parking** in the command palette (**Ask before parking** turns it back on). Pages that warn before closing, such as an editor with unsaved changes, still ask. Unsaved text in pages that don't warn before closing is lost without this reminder.
   - If a page asks whether to leave, the command palette closes so you can see the question. Parking waits a few seconds for your answer; if the window is still open then, its tabs are already saved, and the window's sidebar says so, as does the palette the next time you open it there. After **Park & switch**, the window that stayed open comes back to the front. Choosing **Leave page**, even later, closes the window and parks the context. Choosing **Stay on page** keeps the window and the context open.
+  - If a page can't be reached when you park, Context Tree saves the title the page had before, not Firefox's error title. If it never knew one, it saves the address.
+  - A tab whose site has not answered yet has no address that Context Tree could save. Parking waits two seconds for it. If the page still doesn't show, nothing is saved or closed, and a message names the tab, as **New Tab** when you typed the address in a new tab: wait for the page or close the tab, then park again. **Park & switch** does the same.
 
 Firefox doesn't let extensions open some pages, such as `about:` pages (for example Settings or Add-ons) and `file://` files. Context Tree still saves these tabs. When the context reopens, each one appears in its place in the tree as a placeholder page that shows the original title and URL. Click **Copy URL** on the page (or use **Copy URL** from the tab's menu or the command palette), then paste it into the address bar.
 
@@ -44,13 +46,28 @@ Right-click a group's name, or focus it and press **Shift+F10**, for its menu, w
 
 Groups come back with their tabs, names, colors, and notes when you park and reopen a context. When you move only some of a group's tabs to another context, those tabs leave the group. As in Firefox, pinned tabs can't be in a group, and groups can't contain other groups.
 
+## Container tabs
+
+A tab in one of Firefox's containers shows the container's icon in its color. Hover over it for the name. Create, rename, and delete containers in Firefox: open its settings and search for **Containers**.
+
+- **Open a tab in a container**: Right-click a tab, choose **New tab in container…**, and pick the container. A new child tab and a duplicate stay in the original tab's container.
+- **Change a tab's container**: Choose **Reopen in container…** in its menu, or **No container** there to take it out. Firefox can't change the container of an open page, so the page loads again and starts without its history. The tab keeps its place, children, name, note, and group. **Reopen closed tab** brings the old one back beside it, with its history and without the children. If the page asks whether to leave and you stay, nothing changes. A tab that still waits for its site stays as it is, so try again when the page shows.
+
+The command palette has both commands, for the active tab or the selection, and in a tab's actions. They are missing while Firefox has no containers. Pages such as Firefox's settings and extension pages can't be reopened in a container.
+
+If you delete a container in Firefox, saved tabs that were in it open without a container. The window's sidebar says how many, or the palette the next time you open it there. When a tool's approved batch opened them, the event log says it.
+
 ## Multi-select and moving tabs
 
 - Click the selection icon beside the sidebar search field, or choose **Select tabs in the sidebar** in the command palette, to select multiple tabs to group, move, close, reload, mute, unload, or copy.
 - Click a tab, then **Shift+click** another to select both and every visible tab between them. **Shift+click** again to adjust the range. Outside selection mode, **Shift+click** starts a range from the active tab.
 - Right-click any row (or selection) to move the tab or branch to another named context.
 
-By default, Context Tree moves tabs in the background. To follow moved tabs, enable **Settings → Tabs and contexts → Switch to the destination after moving tabs** (focusing the active tab if it moved, or the first selected tab otherwise).
+By default, Context Tree moves tabs in the background. When the destination needs a new window, Firefox shows it for a moment, and then the window you were in comes back to the front. To follow moved tabs, enable **Settings → Tabs and contexts → Switch to the destination after moving tabs** (focusing the active tab if it moved, or the first selected tab otherwise).
+
+## Narrow sidebar
+
+Drag the sidebar's edge to make it narrower. Below about 270 pixels, tab titles get the room: age badges are hidden, and pinned tabs and the actions of selection mode become icons. Hover over an icon for its name, or over a row for the tab's age. Right-click a tab or a selection for the same actions with their names, and look in the command palette for age badges.
 
 ## Tab menu
 
@@ -62,7 +79,7 @@ Right-click a tab, or focus it and press **Shift+F10**, to open its menu. The or
 - **Pin tab / Unpin tab**: Pinned shortcuts stay fixed below the sidebar controls while you scroll.
 - **Duplicate tab**: Creates a sibling copy that keeps the tab's navigation history, name, and note.
 - **Unload tab**: Frees page memory while keeping the tab in its branch. Select multiple rows to unload them together. Unloaded tabs show a crescent marker and reload when selected (Firefox keeps the active tab loaded).
-- **Reopen closed tab**: Restores the last tab closed in this window, with its navigation history. Choose it again for the tab closed before that. After **Close branch**, this brings the tabs back one by one, often children first. Each tab goes back to its place, and a child rejoins its parent when the parent is back; use [**Undo close branch**](#undo-close-branch) to restore the whole branch at once. Tabs reopened from Firefox's **History** menu come back the same way, and Firefox's own **Reopen Closed Tab** shortcut brings back the whole branch. It never reopens closed windows or tabs from other windows; to find those tabs, search [recently closed tabs](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-206/guides/command-palette.md#search-toggles) in the palette.
+- **Reopen closed tab**: Restores the last tab closed in this window, with its navigation history. Choose it again for the tab closed before that. Tabs you closed together in Context Tree go back to their original order. After **Close branch**, this brings the tabs back one by one, often children first. Each tab goes back to its place, and a child rejoins its parent when the parent is back; use [**Undo close branch**](#undo-close-branch) to restore the whole branch at once. Tabs reopened from Firefox's **History** menu come back the same way, and Firefox's own **Reopen Closed Tab** shortcut brings back the whole branch. It never reopens closed windows or tabs from other windows; to find those tabs, search [recently closed tabs](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-206/guides/command-palette.md#search-toggles) in the palette.
 - **New tab**: Click **+ New tab** after the last row (or run **New tab** from the command palette) to open a new tab in the current window.
 
 **Reload tab**, **Mute tab**, **Unload tab**, and **Duplicate tab** apply to every selected tab when you right-click one of them. They don't include the descendants of a folded tab.

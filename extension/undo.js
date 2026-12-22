@@ -36,7 +36,7 @@ async function branchSessions(windowId, tabs, earlier) {
 
 // When the branch was every tab of its window, Firefox closed the window and recorded it as a closed window instead
 // of closed tabs: the newest closed window that was not there before the close.
-async function saveBranchUndo(windowId, contextId, tree, tabs, closed, earlier, earlierWindows) {
+async function saveBranchUndo(windowId, contextId, tree, tabs, closed, earlier, earlierWindows, groups = []) {
   const sessions = await branchSessions(windowId, tabs, earlier);
   const windowSession = earlierWindows
     ? ((await closedWindowSessions()).find(sessionId => !earlierWindows.has(sessionId)) ?? null)
@@ -56,6 +56,7 @@ async function saveBranchUndo(windowId, contextId, tree, tabs, closed, earlier, 
       order,
       tabs: tabs.map(({tabId, ...node}) => node),
       links,
+      groups: groupsOf(tabs, groups),
       sessions,
       windowSession,
     },
@@ -116,7 +117,13 @@ async function undoClosedBranch() {
     await browser.storage.local.remove(BRANCH_UNDO_KEY);
     throw contextTreeError("noClosedBranch");
   }
-  const undo = {...stored, tabs: stored.tabs.filter(node => !open.has(node.id))};
+  // The group may have changed after the branch closed, and closed too.
+  const closed = new Map((await closedGroups()).map(({group}) => [group.id, group]));
+  const undo = {
+    ...stored,
+    tabs: stored.tabs.filter(node => !open.has(node.id)),
+    groups: stored.groups?.map(group => closed.get(group.id) ?? group),
+  };
   const windows = await openWindows();
   const live = windows.find(win => (undo.contextId ? win.contextId === undo.contextId : win.id === undo.windowId));
   const items = await contexts();
@@ -131,6 +138,7 @@ async function undoClosedBranch() {
   let windowId = live?.id;
   const created = [];
   const changed = [];
+  const members = [];
   try {
     if (live) {
       for (const [index, node] of merged.entries()) {
@@ -138,17 +146,28 @@ async function undoClosedBranch() {
         if (!original) {
           const tab = await createContextTab(node, windowId, index);
           created.push(tab.id);
+          members.push({tabId: tab.id, groupId: node.groupId});
           if (selection.id === node.id) await browser.tabs.update(tab.id, {active: true});
         } else if (original.parentId !== node.parentId) {
           changed.push(original);
           await writeTabNode(node.tabId, node);
         }
       }
+      if ([...merged, ...undo.tabs].some(tab => tab.groupId)) await applyGroups(windowId, members, undo.groups);
+      await forgetClosedGroupTabs(new Set(undo.tabs.map(tab => tab.id)));
     } else {
       const tabs = merged.map(node => ({...node, active: node.id === selection.id}));
-      windowId = await openContext({...context, tabs}, windows, false);
+      const groups = groupsOf(tabs, [...(context?.groups ?? []), ...(undo.groups ?? [])]);
+      windowId = await openContext({...context, tabs, groups}, windows, false);
       // Close branch on every tab of the window saved the context with no tabs; the restored tabs are saved again.
-      if (context && !context.tabs.length) await save(items, {...context, tabs, savedAt: new Date().toISOString()});
+      if (context && !context.tabs.length) {
+        await save(items, {
+          ...context,
+          tabs,
+          ...(groups.length && {groups}),
+          savedAt: new Date().toISOString(),
+        });
+      }
     }
     await browser.windows.update(windowId, {focused: true});
     await browser.storage.local.remove(BRANCH_UNDO_KEY);
@@ -203,7 +222,9 @@ async function placeReopenedTabs() {
       others.filter(item => !closed.has(item.id) || placed.has(item.id)).map(item => [item.id, item.pinned]),
     );
     const position = recordedPosition(undo.order, index, others, settled);
-    if (position !== tree.indexOf(node)) await moveNativeTab(node, live.id, position);
+    if (position !== tree.indexOf(node)) {
+      await reorderTabs(live.id, tree, [...others.slice(0, position), node, ...others.slice(position)], [node]);
+    }
   }
   if (everyTabBack) await browser.storage.local.remove(BRANCH_UNDO_KEY);
   else await browser.storage.local.set({[BRANCH_UNDO_KEY]: {...undo, placed: [...placed]}});

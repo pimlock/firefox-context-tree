@@ -93,6 +93,7 @@ export default async function tabMenuSections(ctx) {
     "New tab below|New child tab",
     "Reload tab|Mute tab|Pin tab|Unload tab|Duplicate tab",
     "Rename tab…|Edit note…|Show note",
+    "Add to new group…",
     "Move tab to…|Move branch to…|Copy URL|Copy as Markdown|Select tab",
     "Close tab|Close branch|Reopen closed tab",
   ]);

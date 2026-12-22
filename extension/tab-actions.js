@@ -163,6 +163,76 @@ const TAB_ACTIONS = [
         : null,
   },
   {
+    id: "add-to-new-group",
+    icon: "group",
+    menu: ({tabs}, ops) => ({
+      label: t("menuAddToNewGroup"),
+      enabled: !tabs.some(item => item.pinned),
+      run: () => ops.newGroup(tabs),
+    }),
+  },
+  {
+    id: "add-to-group",
+    icon: "group",
+    // `groups` holds the groups that do not have all of the tabs yet. The palette's step also makes new groups.
+    menu: ({tabs, groups}, ops) =>
+      groups?.length
+        ? {
+            label: t("menuAddToGroup"),
+            enabled: !tabs.some(item => item.pinned),
+            submenu: () => ops.chooseGroup(tabs, groups),
+          }
+        : null,
+    item: ({source, tab}, ops) =>
+      (source === "tab" || source === "unloaded") && !tab.pinned
+        ? {
+            label: t("menuAddToGroup"),
+            detail: t("paletteAddToGroupDetail"),
+            run: () => ops.addToGroup([tab]),
+          }
+        : null,
+    command: ({byTarget, pinned}, ops) =>
+      pinned === true
+        ? null
+        : {
+            id: "add-to-group",
+            label: byTarget(t("commandGroupCurrent"), t("commandGroupSelectedOne"), t("commandGroupSelected")),
+            detail: t("paletteAddToGroupDetail"),
+            usesTabs: true,
+            run: () => ops.groupSelection(),
+          },
+  },
+  {
+    id: "remove-from-group",
+    icon: "ungroup",
+    menu: ({tabs}, ops) =>
+      tabs.some(item => item.groupId)
+        ? {
+            label: t("menuRemoveFromGroup"),
+            enabled: true,
+            run: () => ops.removeFromGroup(tabs),
+          }
+        : null,
+    item: ({source, tab}, ops) =>
+      (source === "tab" || source === "unloaded") && tab.groupId
+        ? {
+            label: t("menuRemoveFromGroup"),
+            detail: t("paletteRemoveFromGroupDetail"),
+            run: () => ops.removeFromGroup([tab]),
+          }
+        : null,
+    command: ({grouped}, ops) =>
+      grouped
+        ? {
+            id: "remove-from-group",
+            label: t("menuRemoveFromGroup"),
+            detail: t("paletteRemoveFromGroupDetail"),
+            usesTabs: true,
+            run: () => ops.ungroupSelection(),
+          }
+        : null,
+  },
+  {
     id: "copy-url",
     icon: "copy",
     menu: ({tabs, multiple}, ops) => ({
@@ -459,11 +529,14 @@ const SIDEBAR_MENU_SECTIONS = [
   ["new-tab-below", "new-child-tab"],
   ["reload", "mute", "pin", "unload", "duplicate"],
   ["rename", "note", "toggle-note"],
+  ["add-to-new-group", "add-to-group", "remove-from-group"],
   ["move", "move-branch", "copy-url", "copy-markdown", "select"],
   ["close", "close-branch", "reopen-closed-tab"],
 ];
 const PALETTE_ITEM_ORDER = [
   "move",
+  "add-to-group",
+  "remove-from-group",
   "copy-url",
   "copy-markdown",
   "note",
@@ -482,6 +555,8 @@ const PALETTE_COMMAND_ORDER = [
   "duplicate",
   "pin",
   "move",
+  "add-to-group",
+  "remove-from-group",
   "copy-url",
   "copy-markdown",
   "close",

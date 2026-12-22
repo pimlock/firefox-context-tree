@@ -71,6 +71,22 @@ function branchEnd(tree, id) {
   return end + 1;
 }
 
+// Single-tab moves ({id, index}, where index is the tab's index after the move) that turn the `current` order of IDs
+// into `desired`, which holds the same IDs, by moving only the IDs in `moving`. The others must keep their order.
+function blockMoves(current, desired, moving) {
+  const order = [...current];
+  const moves = [];
+  desired.forEach((id, index) => {
+    if (!moving.has(id)) return;
+    const from = order.indexOf(id);
+    order.splice(from, 1);
+    const to = index ? order.indexOf(desired[index - 1]) + 1 : 0;
+    order.splice(to, 0, id);
+    if (to !== from) moves.push({id, index: to});
+  });
+  return moves;
+}
+
 // Single-tab moves ({id, index}, where index is the tab's index after the move) that turn the
 // `current` order of IDs into `desired`, which holds the same IDs. Picks the shorter of moving
 // tabs leftward from the start or rightward from the end.

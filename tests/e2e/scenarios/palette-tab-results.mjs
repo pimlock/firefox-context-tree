@@ -199,7 +199,7 @@ export default async function paletteTabResults(ctx) {
   await until("message", async () => (await status(palette)) !== "");
   assert.equal(await status(palette), `${await plural("sidebarClosedTabs", 2)} ${hint}`);
   assert.equal(await palette.evaluate(() => window.closeCalls), 0, "Close branch keeps the palette open");
-  assert.equal(await palette.evaluate(() => document.body.dataset.step ?? ""), "", "back on the results");
+  await until("back on the results", () => palette.evaluate(() => document.body.dataset.step === undefined));
   assert.match(await ctx.focused(palette), /^input#search/);
   assert.equal(await palette.$eval("#search", input => input.value), "branch page", "the query is kept");
   await ctx.shot(palette, "closed-branch-from-actions");

@@ -50,7 +50,7 @@ Groups come back with their tabs, names, colors, and notes when you park and reo
 A tab in one of Firefox's containers shows the container's icon in its color. Hover over it for the name. Create, rename, and delete containers in Firefox: open its settings and search for **Containers**.
 
 - **Open a tab in a container**: Right-click a tab, choose **New tab in container…**, and pick the container. A new child tab and a duplicate stay in the original tab's container.
-- **Change a tab's container**: Choose **Reopen in container…** in its menu, or **No container** there to take it out. Firefox can't change the container of an open page, so the page loads again and starts without its history. The tab keeps its place, children, name, note, and group. **Reopen closed tab** brings back the old one. If the page asks whether to leave and you stay, nothing changes. A tab that still waits for its site stays as it is, so try again when the page shows.
+- **Change a tab's container**: Choose **Reopen in container…** in its menu, or **No container** there to take it out. Firefox can't change the container of an open page, so the page loads again and starts without its history. The tab keeps its place, children, name, note, and group. **Reopen closed tab** brings the old one back beside it, with its history and without the children. If the page asks whether to leave and you stay, nothing changes. A tab that still waits for its site stays as it is, so try again when the page shows.
 
 The command palette has both commands, for the active tab or the selection, and in a tab's actions. They are missing while Firefox has no containers. Pages such as Firefox's settings and extension pages can't be reopened in a container.
 

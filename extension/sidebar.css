@@ -905,6 +905,7 @@ ul { margin: 0; padding: 0; list-style: none; }
   .tab { gap: 5px; padding-inline-end: 2px; }
   /* Narrower than in a wide sidebar, but as tall as the row allows. */
   .close-tab, .note-marker, .audio-toggle { flex-basis: 18px; width: 18px; height: calc(var(--row-height) - 4px); margin-inline-end: 0; }
+  .tab .container-mark { flex-basis: 12px; width: 12px; height: 12px; margin-inline-start: -2px; }
   .row:has(> .twist) { --note-twist: 16px; }
   .row:has(.pin-icon) { --note-pin: 16px; }
   .row:has(.selection-check) { --note-check: 18px; }
@@ -932,6 +933,8 @@ ul { margin: 0; padding: 0; list-style: none; }
   /* A tab with a cross in it: a bare cross would read as "leave selection mode". */
   #close-selected { --action-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 5h18v14H3zM9.5 9.500l5 5M14.5 9.500l-5 5'/%3E%3C/svg%3E"); }
 
+  #tab-menu { scrollbar-width: thin; }
+  #tab-menu button { gap: 5px; padding-inline: 6px 3px; }
   #move-dialog, #note-dialog, #tab-name-dialog, #group-dialog, #park-dialog { padding: 12px 10px; }
   .move-meta { grid-column: 2 / -1; grid-row: 2; }
   .move-note { grid-row: 3; }

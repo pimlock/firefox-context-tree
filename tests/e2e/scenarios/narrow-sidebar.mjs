@@ -1,7 +1,7 @@
 // The sidebar at 200px, the narrowest Firefox allows, up to 340px, the width Firefox opens it with. In a narrow one a
 // row with a speaker, a note and a cross still shows about 12 characters of its title, no button label wraps, pinned
 // tabs and selection actions become icons that keep their names, and every action still works with the mouse, the
-// keyboard and the row's menu (#115). A group page without a name isn't called a tab group (#242).
+// keyboard and the row's menu (#115). A tab in a container keeps its container's icon. A group page without a name isn't called a tab group (#242).
 // Every width is checked with a scrollbar that floats over the page and with one that takes up width, whichever the
 // machine uses. Works with --locale pl.
 
@@ -11,6 +11,10 @@ const SCROLLBARS = {overlay: 1, classic: 0};
 const PINNED = ["Mail inbox", "Team calendar", "Project radio", "Status board"];
 const PARENT = "Quarterly planning overview";
 const CHILD = "Conference livestream today";
+// Tabs in one of Firefox's containers: with a speaker and a note, with nothing else, and pinned.
+const CONTAINER_FULL = "Savings account overview";
+const CONTAINER_PLAIN = "Invoices from last year";
+const CONTAINERS = {[CONTAINER_FULL]: "Banking", [CONTAINER_PLAIN]: "Work", [PINNED[1]]: "Work"};
 const DEEP = ["Level two research page", "Level three research page", "Level four research page", "Level five page"];
 
 export default async function narrowSidebar(ctx) {
@@ -37,11 +41,18 @@ export default async function narrowSidebar(ctx) {
     url.hostname = `${title.split(" ")[0].toLowerCase()}.localhost`;
     return url.href;
   };
+  const containerIds = await setup.evaluate(async () =>
+    Object.fromEntries((await browser.contextualIdentities.query({})).map(item => [item.name, item.cookieStoreId])),
+  );
   const ids = {};
   const open = async (title, parent) => {
-    ids[title] = (await call("tab.open", {url: siteUrl(title), active: false, parentId: ids[parent]})).id;
+    const container = CONTAINERS[title] && {containerId: containerIds[CONTAINERS[title]]};
+    const {id} = await call("tab.open", {url: siteUrl(title), active: false, parentId: ids[parent], ...container});
+    ids[title] = id;
   };
   for (const title of PINNED) await open(title);
+  await open(CONTAINER_FULL);
+  await open(CONTAINER_PLAIN);
   await open(PARENT);
   await open(CHILD, PARENT);
   for (const [i, title] of DEEP.entries()) await open(title, DEEP[i - 1] ?? PARENT);
@@ -53,9 +64,9 @@ export default async function narrowSidebar(ctx) {
     "Close me by menu",
   ])
     await open(title);
-  await until("titles", async () => (await call("tree.get")).filter(tab => ids[tab.title]).length === 15);
+  await until("titles", async () => (await call("tree.get")).filter(tab => ids[tab.title]).length === 17);
   for (const title of PINNED) await call("tab.pin", {tabId: ids[title], pinned: true});
-  for (const title of [PARENT, CHILD, DEEP[0]]) {
+  for (const title of [PARENT, CHILD, DEEP[0], CONTAINER_FULL]) {
     await call("tab.note.set", {tabId: ids[title], note: "Compare both offers before Friday"});
     await call("tab.mute", {tabIds: [ids[title]], muted: true});
   }
@@ -104,7 +115,8 @@ export default async function narrowSidebar(ctx) {
         rowsWithoutClose: [...document.querySelectorAll("#tree [data-tab-id] > .row")].filter(
           row => !row.querySelector(".close-tab") || !shown(row.querySelector(".close-tab")),
         ).length,
-        wrapped: [...document.querySelectorAll("button")]
+        // Long menu items may wrap; menuCut checks that they show in full.
+        wrapped: [...document.querySelectorAll("button:not([role^=menuitem])")]
           .filter(button => shown(button) && button.textContent.trim() && lines(button))
           .map(button => button.textContent.trim()),
         destinations: [...document.querySelectorAll("#move-dialog[open] .move-name")].map(chars),
@@ -112,6 +124,12 @@ export default async function narrowSidebar(ctx) {
         smallestButton: [...document.querySelectorAll("#tree .close-tab, #tree .note-marker, #tree .audio-toggle")]
           .map(button => button.getBoundingClientRect())
           .reduce(([w, h], box) => [Math.min(w, box.width), Math.min(h, box.height)], [99, 99]),
+        containers: [...document.querySelectorAll(".tab .container-mark, #pinned-tabs .container-mark")]
+          .filter(mark => shown(mark) && mark.getBoundingClientRect().width >= 12)
+          .map(mark => mark.title),
+        menuCut: [...document.querySelectorAll("#tab-menu:not([hidden]) button")]
+          .filter(item => item.scrollWidth > item.clientWidth || item.getBoundingClientRect().right > innerWidth)
+          .map(item => item.textContent),
         pinned: height("#pinned-tabs"),
         selection: height("#selection-actions"),
         sideways: Math.max(
@@ -127,6 +145,7 @@ export default async function narrowSidebar(ctx) {
     log(name, seen);
     check(`${name}: labels on one line`, !seen.wrapped.length, seen.wrapped);
     check(`${name}: nothing scrolls sideways`, seen.sideways <= 0, seen.sideways);
+    check(`${name}: the row menu shows its items in full`, !seen.menuCut.length, seen.menuCut);
     await ctx.shot(page, name);
     return seen;
   };
@@ -158,10 +177,20 @@ export default async function narrowSidebar(ctx) {
     const narrow = NARROW.includes(width);
     const page = await openSidebar(width);
     const rows = await look(page, `${at}-rows`);
+    const containers = [];
+    for (const name of [CONTAINERS[PINNED[1]], ...Object.values(CONTAINERS)])
+      containers.push(await label("containerOfTab", name));
+    check(
+      `${at}: every tab in a container is marked`,
+      JSON.stringify(rows.containers.toSorted()) === JSON.stringify(containers.toSorted()),
+      rows.containers,
+    );
     check(`${at}: scrollbar`, scrollbar === "overlay" ? rows.scrollbar === 0 : rows.scrollbar > 0, rows.scrollbar);
     if (width === 200) {
       check(`${at}: titles`, rows.titles[PARENT] >= 12 && rows.titles[CHILD] >= 12, rows.titles);
       check(`${at}: row buttons are easy to hit`, rows.smallestButton[0] >= 18 && rows.smallestButton[1] >= 24, rows);
+      check(`${at}: a title next to a container`, rows.titles[CONTAINER_FULL] >= 11, rows.titles);
+      check(`${at}: a title next to only a container`, rows.titles[CONTAINER_PLAIN] >= 14, rows.titles);
       check(`${at}: a title five levels deep`, rows.titles[DEEP[3]] >= 8, rows.titles);
       check(`${at}: pinned tabs`, rows.pinned <= 45, rows.pinned);
     }
@@ -196,6 +225,23 @@ export default async function narrowSidebar(ctx) {
     if (width === 200) check(`${at}: selection bar`, none.selection <= 90, none.selection);
     await page.click("#select-visible");
     await page.click("#select-mode");
+
+    if (width === 200) {
+      // The menu of a tab in a container, and the containers to choose from.
+      await page.evaluate(id => window.focusRow(id), ids[CONTAINER_FULL]);
+      await ctx.settle(200);
+      await ctx.contextMenu(page, row(CONTAINER_FULL));
+      await look(page, `${at}-menu`);
+      const reopen = await label("menuReopenInContainer");
+      await page.evaluate(
+        text => [...document.querySelectorAll("#tab-menu button")].find(item => item.textContent === text).click(),
+        reopen,
+      );
+      await look(page, `${at}-containers`);
+      const choices = await page.$$eval("#tab-menu button", items => items.map(item => item.textContent));
+      check(`${at}: containers to choose`, choices.includes("Work") && !choices.includes("Banking"), choices);
+      await page.keyboard.press("Escape");
+    }
 
     // The dialogs, opened from a row's menu.
     const menu = async (title, key) => {
@@ -265,9 +311,10 @@ export default async function narrowSidebar(ctx) {
     buttons.map(b => [b.innerText.trim(), b.title]),
   );
   log("pinned", pinned);
+  const inWork = await label("containerOfTab", CONTAINERS[PINNED[1]]);
   assert.deepEqual(
     pinned.map(([, title]) => title),
-    PINNED,
+    PINNED.map(title => (CONTAINERS[title] ? `${title} · ${inWork}` : title)),
   );
   await page.focus("#open-commands");
   const [first, second] = await ctx.tab(page, {times: 2});

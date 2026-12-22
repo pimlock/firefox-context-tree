@@ -110,6 +110,7 @@ function createFirefox({
   restoreTabsLazily = true,
   reopenedPagesLoad = false,
   sortsStoredKeys = false,
+  enforceContainers = false,
 } = {}) {
   const storage = {"contexts.v1": contexts, ...seed};
   const windows = new Map();
@@ -121,6 +122,7 @@ function createFirefox({
   // Closed Window gives back.
   const closedWindows = new Map();
   const identities = [];
+  let containerSequence = 0;
   // Group ID -> its details. Tabs carry `groupId`, and a group without tabs is gone, as in Firefox.
   const groups = new Map();
   const fault = {setTabValue: null, setWindowValue: null, tabsMove: null, storageSet: null};
@@ -198,6 +200,7 @@ function createFirefox({
       index,
     };
     if (options.groupId === undefined) setGroup(item, joined);
+    if (joined !== undefined) groups.get(joined).collapsed = false;
     tabs.set(item.id, item);
     return clone(item);
   }
@@ -370,6 +373,10 @@ function createFirefox({
       },
       create: async options => {
         assertOpenable(options.url);
+        const store = options.cookieStoreId ?? "firefox-default";
+        if (enforceContainers && !["firefox-default", ...identities.map(item => item.cookieStoreId)].includes(store)) {
+          throw new Error(`No cookie store exists with ID ${store}`);
+        }
         const windowId = options.windowId ?? [...windows.values()].find(win => win.focused)?.id;
         return insert(windowId, {...options, windowId});
       },
@@ -539,7 +546,7 @@ function createFirefox({
     contextualIdentities: {
       query: async () => clone(identities),
       create: async details => {
-        const identity = {...details, cookieStoreId: `firefox-container-${identities.length + 1}`};
+        const identity = {...details, cookieStoreId: `firefox-container-${++containerSequence}`};
         identities.push(identity);
         return clone(identity);
       },

@@ -54,7 +54,11 @@ function fakeDocument() {
           },
         },
       );
-      this.style = {};
+      this.style = {
+        setProperty: (name, value) => {
+          this.style[name] = value;
+        },
+      };
       this.className = "";
       this.classList = {
         add: name => {
@@ -224,12 +228,20 @@ const UPDATE_PROPERTIES = new Set([
   "url",
 ]);
 
-function sidebar({currentWindow = null, contexts = [], stored = {}, replies = {}, getBrowserInfo} = {}) {
+function sidebar({
+  currentWindow = null,
+  contexts = [],
+  containers = [],
+  stored = {},
+  replies = {},
+  getBrowserInfo,
+} = {}) {
   const {document, stats} = fakeDocument();
   const messages = [];
   const listeners = [];
   const storageListeners = [];
   const runtimeListeners = [];
+  const containerListeners = [];
   const sidebarTitles = [];
   const windowListeners = [];
   const events = new Proxy(
@@ -248,6 +260,10 @@ function sidebar({currentWindow = null, contexts = [], stored = {}, replies = {}
   const browser = {
     tabs: events,
     tabGroups: new Proxy({}, {get: () => ({addListener() {}})}),
+    contextualIdentities: {
+      query: async () => containers,
+      onUpdated: {addListener: listener => containerListeners.push(listener)},
+    },
     storage: {
       onChanged: {
         addListener(listener) {
@@ -316,6 +332,10 @@ function sidebar({currentWindow = null, contexts = [], stored = {}, replies = {}
     windowListeners,
     changeStorage,
     announce,
+    containersChanged: async () => {
+      for (const listener of containerListeners) listener();
+      await settle();
+    },
   };
 }
 
@@ -2202,4 +2222,67 @@ test("closing a group's only tab moves the focus to a row that stays", () => {
   run('tabGroups[1].collapsed = false; renderTree(lastTree); focusRow("f")');
   key("f", "Delete");
   assert.equal(run("focusedId"), "e");
+});
+
+const WORK = {cookieStoreId: "firefox-container-2", name: "Work", colorCode: "#f4682c", iconUrl: "resource://c/b.svg"};
+const PERSONAL = {
+  cookieStoreId: "firefox-container-1",
+  name: "Personal",
+  colorCode: "#455fe7",
+  iconUrl: "resource://c/p.svg",
+};
+
+async function containerTree(containers = [PERSONAL, {...WORK}]) {
+  const page = sidebar({containers});
+  await settle();
+  const tabs = makeTabs(3);
+  tabs[0].cookieStoreId = WORK.cookieStoreId;
+  tabs[1].url = "about:config";
+  page.run(`windowId = 7; renderTree(${JSON.stringify(tabs)})`);
+  const menu = page.document.getElementById("tab-menu");
+  const open = id => {
+    page.run(`openTabMenu({preventDefault() {}}, tabsById.get("${id}"), rowCache.get("${id}").row)`);
+    return label => menu.querySelectorAll("button").find(button => button.textContent === label);
+  };
+  const labels = () => menu.querySelectorAll("button").map(button => button.textContent);
+  return {...page, open, labels, containers};
+}
+
+test("a tab in a container shows its icon and says its name, and follows a change in Firefox", async () => {
+  const {tree, containers, containersChanged} = await containerTree();
+  const [first, second] = treeItems(tree);
+  const mark = first.querySelector(".container-mark");
+  assert.equal(mark.title, "Container: Work");
+  assert.equal(mark.style["--container-icon"], 'url("resource://c/b.svg")');
+  assert.match(first.getAttribute("aria-description"), /^Container: Work/);
+  assert.equal(second.querySelector(".container-mark"), null);
+
+  containers[1].name = "Office";
+  await containersChanged();
+  assert.equal(first.querySelector(".container-mark").title, "Container: Office");
+  containers.pop();
+  await containersChanged();
+  assert.equal(first.querySelector(".container-mark"), null);
+});
+
+test("the tab menu opens a new tab in a container or reopens the tab in another one", async () => {
+  const {document, open, labels, messages} = await containerTree();
+  const sent = method => messages.filter(item => item.method === method).map(({params}) => ({...params}));
+  assert.equal(open("t1")("Reopen in container…").disabled, true, "Firefox does not open about:config in a container");
+  open("t0")("Reopen in container…").onclick();
+  assert.deepEqual(labels(), ["No container", "Personal"], "the tab's own container is no choice");
+  open("t0")("New tab in container…").onclick();
+  assert.deepEqual(labels(), ["No container", "Personal", "Work"]);
+  assert.deepEqual(sent("tab.open"), [], "nothing happens before a container is chosen");
+  await document.getElementById("tab-menu").querySelectorAll("button").at(-1).onclick();
+  assert.deepEqual(sent("tab.open"), [
+    {windowId: 7, url: "about:newtab", afterId: "t0", containerId: WORK.cookieStoreId},
+  ]);
+});
+
+test("without containers the tab menu has no container actions", async () => {
+  const {open} = await containerTree([]);
+  const item = open("t0");
+  assert.equal(item("New tab in container…"), undefined);
+  assert.equal(item("Reopen in container…"), undefined);
 });

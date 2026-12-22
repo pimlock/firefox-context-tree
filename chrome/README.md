@@ -118,7 +118,7 @@ DevTools attached to the worker stops Chrome from restarting it.
   with a flat tree and without their notes. Parked contexts are not affected: they live in `storage.local`. Firefox
   keeps these values. A real port needs to persist them and match windows and tabs again by their URLs on startup and
   on `sessions.onChanged`.
-- **No containers.** `cookieStoreId` is absent, and Sidebery imports drop container assignments.
+- **No containers.** `cookieStoreId` is absent, the container icons and commands do not show, and Sidebery imports drop container assignments.
 - **Recently closed holds at most 25 entries,** Chrome's limit, so undo and closed branches reach less far back than
   in Firefox.
 - **Closed items cannot be forgotten.** `forgetClosedTab/Window` do nothing, so the approval popup and branches that

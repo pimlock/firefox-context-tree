@@ -1,0 +1,18 @@
+/* A tab's container: Firefox's icon in the container's color, which is made darker or lighter to stand out from the
+   background. "No container" has no color. */
+.container-mark, [data-icon="container-choice"] {
+  --container-ink: light-dark(
+    color-mix(in srgb, var(--container-color, #5a6e64) 68%, black),
+    color-mix(in srgb, var(--container-color, #8ea398) 74%, white)
+  );
+}
+.container-mark {
+  flex: 0 0 14px;
+  width: 14px;
+  height: 14px;
+  background: var(--container-ink);
+  mask: var(--container-icon) center / contain no-repeat;
+}
+@media (forced-colors: active) {
+  .container-mark { forced-color-adjust: none; background: CanvasText; }
+}

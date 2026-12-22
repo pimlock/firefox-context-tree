@@ -43,8 +43,9 @@ folder in the scratchpad.
 - Results from different machines are not comparable, and the VM is a machine of its own: never compare its numbers with
   ones measured on the Mac itself, also not with the noise table below. Measure both sides again in the VM. The
   history only compares runs with the same OS, CPU architecture, CPU count, CPU model and workload version. GitHub's
-  4-CPU Linux runners are sometimes an AMD EPYC and sometimes a much faster Intel Xeon, so each builds its own baseline. With nights split between them, each
-  needs about 6 nights before it can flag a regression, and its 7-run window spans about two weeks.
+  4-CPU Linux runners are sometimes an AMD EPYC and sometimes a much faster Intel Xeon, so each builds its own
+  baseline. With nights split between them, each needs about 6 nights before it can flag a regression, and its 7-run
+  window spans about two weeks.
 
 ## What it measures
 

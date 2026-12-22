@@ -53,9 +53,9 @@ or dialogs. The interface font there is Inter, close to GNOME's; text has other 
 on one of these, write "not verified on macOS" and what exactly, in the PR and the report. `--pref
 general.platform.override=MacIntel` shows the pages' texts and key names for macOS, but not how macOS behaves.
 
-`narrow-sidebar` fails on `main` in the VM: at 200px the move dialog's **Include descendants** row is wider than the
-dialog, because Linux shows the key as `Alt` `D`. It is a real layout bug, so don't change the check. Any other line in
-its error is new.
+`narrow-sidebar` fails on `main` in the VM: at 200px the move dialog's **Include descendants** row is 2px too
+wide, because Linux shows its key as `Alt` `D` (`nothing scrolls sideways: 2`, twice). It is a real layout bug, and
+larger with wider fonts, so don't change the check. Any other line in its error is new.
 
 ## Writing a scenario
 

@@ -1524,7 +1524,7 @@ browser.tabs.onRemoved.addListener((tabId, {windowId, isWindowClosing}) => {
   rememberClosedTab(tabId, isWindowClosing ? null : node?.id);
   forgetTabNode(tabId);
 });
-browser.tabs.onAttached.addListener(forgetTabNode);
+browser.tabs.onAttached.addListener(moveTabNode);
 browser.tabs.onAttached.addListener(tabId => {
   tabGroupIds.delete(tabId);
   browser.tabs.get(tabId).then(noteTabGroup, () => {});
@@ -1539,7 +1539,6 @@ void browser.tabs
   .catch(() => {});
 browser.tabs.onDetached.addListener((tabId, info) => {
   if (info && activeTabs.get(info.oldWindowId) === tabId) activeTabs.delete(info.oldWindowId);
-  forgetTabNode(tabId);
 });
 
 // At most one check for reopened tabs waits in the queue, however many tabs open or close at once.

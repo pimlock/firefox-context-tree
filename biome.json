@@ -135,6 +135,7 @@
           "modifyTab",
           "moveGroup",
           "moveNativeTab",
+          "moveTabNode",
           "moveTabs",
           "namedContext",
           "nativeMoves",

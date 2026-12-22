@@ -118,7 +118,7 @@ test("a read that Firefox answers after a write does not overwrite the written v
   assert.equal((await read(id)).note, "new");
 });
 
-test("removing, attaching, or detaching a tab, or closing its window, forgets its cached node", async () => {
+test("removing a tab, or closing its window, forgets its cached node", async () => {
   const firefox = createFirefox();
   const {
     windowId,
@@ -129,8 +129,6 @@ test("removing, attaching, or detaching a tab, or closing its window, forgets it
   const read = async () => plain(await h.call("readTabNode", {id, windowId}));
   const events = [
     () => firefox.events.tabs.onRemoved.fire(id, {windowId, isWindowClosing: false}),
-    () => firefox.events.tabs.onAttached.fire(id, {newWindowId: windowId, newPosition: 0}),
-    () => firefox.events.tabs.onDetached.fire(id, {oldWindowId: windowId, oldPosition: 0}),
     () => firefox.events.windows.onRemoved.fire(windowId),
   ];
   for (const [index, fire] of events.entries()) {
@@ -142,6 +140,81 @@ test("removing, attaching, or detaching a tab, or closing its window, forgets it
     fire();
     assert.equal((await read()).note, note);
     assert.equal(firefox.reads(), before + 1);
+  }
+});
+
+// Moves a tab out to a new window as Firefox does. It reports the tab in the new window at once, but the tab's session
+// value follows only when the window has painted: until then Firefox answers as if none were stored, and then the old
+// value replaces whatever was written meanwhile. finish() is that later moment.
+async function moveToNewWindow(firefox, id) {
+  const tab = firefox.tabs.get(id);
+  const oldWindowId = tab.windowId;
+  const {metadata} = tab;
+  const {windowId} = firefox.openWindow();
+  firefox.events.tabs.onDetached.fire(id, {oldWindowId, oldPosition: tab.index});
+  delete tab.metadata;
+  Object.assign(tab, {windowId, index: 0});
+  firefox.events.tabs.onAttached.fire(id, {newWindowId: windowId, newPosition: 0});
+  return {
+    windowId,
+    finish: () => {
+      tab.metadata = metadata;
+    },
+  };
+}
+
+test("a tab that moves to a new window keeps its ID, name, note, parent and age", async () => {
+  const firefox = createFirefox();
+  const moving = node("b", {parentId: "a", label: "Name", note: "Note", openedAt: 5, lastUsedAt: 6});
+  const {
+    windowId: home,
+    tabIds: [, id],
+  } = firefox.openWindow([
+    {url: "https://example.com/a", metadata: node("a")},
+    {url: "https://example.com/b", metadata: moving},
+  ]);
+  const h = loadBackground(firefox);
+  await h.idle();
+  const stored = async windowId => {
+    const {result} = await h.request("tree.get", {windowId});
+    const {id: nodeId, label, note, openedAt, lastUsedAt} = result.find(tab => tab.tabId === id);
+    return {id: nodeId, label, note, openedAt, lastUsedAt};
+  };
+  const expected = {id: "b", label: "Name", note: "Note", openedAt: 5, lastUsedAt: 6};
+
+  const {windowId, finish} = await moveToNewWindow(firefox, id);
+  assert.deepEqual(await stored(windowId), expected, "while Firefox has no value for the tab");
+  finish();
+  await h.idle();
+  assert.deepEqual(await stored(windowId), expected);
+
+  await firefox.browser.tabs.move(id, {windowId: home, index: 1});
+  firefox.events.windows.onRemoved.fire(windowId);
+  assert.deepEqual(await stored(home), expected);
+  await h.request("tab.fold", {windowId: home, tabId: "b", folded: true});
+  assert.deepEqual(plain(firefox.tabs.get(id).metadata), {...moving, folded: true}, "Firefox stores it all too");
+});
+
+test("a new tab and a duplicate still get their own IDs, also after moving to a new window", async () => {
+  const firefox = createFirefox();
+  const {
+    windowId: home,
+    tabIds: [original],
+  } = firefox.openWindow([{url: "https://example.com/a", active: true, metadata: node("a", {label: "Name"})}]);
+  const h = loadBackground(firefox);
+  await h.idle();
+  const copy = await firefox.browser.tabs.duplicate(original);
+  const fresh = await firefox.browser.tabs.create({windowId: home, url: "https://example.com/new"});
+  const tree = (await h.request("tree.get", {windowId: home})).result;
+  const ids = new Map(tree.map(tab => [tab.tabId, tab.id]));
+  assert.equal(ids.get(original), "a");
+  assert.equal(new Set(ids.values()).size, 3);
+
+  for (const tab of [copy, fresh]) {
+    const {windowId, finish} = await moveToNewWindow(firefox, tab.id);
+    assert.equal((await h.request("tree.get", {windowId})).result[0].id, ids.get(tab.id));
+    finish();
+    assert.equal((await h.request("tree.get", {windowId})).result[0].id, ids.get(tab.id));
   }
 });
 

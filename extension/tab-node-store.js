@@ -10,7 +10,8 @@
 //   for that tab happened while Firefox was answering.
 // - A write updates the cache only after Firefox accepted it. A failed write drops the entry,
 //   so the next read asks Firefox again.
-// - Callers invalidate on tabs.onRemoved, tabs.onAttached/onDetached, and windows.onRemoved.
+// - Callers invalidate on tabs.onRemoved and windows.onRemoved. A tab that moves to another window keeps its entry
+//   (moveTabNode): only this extension writes the value, and Firefox cannot always read it during the move.
 //
 // Every accepted write is announced to the extension's pages as {tabNodeChanged: tabId}, so a page
 // showing the tab (the sidebar) refreshes whichever page or client made the change.
@@ -103,6 +104,14 @@ function cachedTabNode(tabId) {
 function forgetTabNode(tabId) {
   tabNodeCache.delete(tabId);
   assignedTabIds.delete(tabId);
+}
+
+// Firefox reports a tab moved to a new window as attached before it carries the tab's session value over, which
+// happens once that window has painted. Until then it answers as if nothing were stored, and a tab read as new then
+// would get a new ID and lose its name, note and parent.
+function moveTabNode(tabId, {newWindowId}) {
+  const entry = tabNodeCache.get(tabId);
+  if (entry) entry.windowId = newWindowId;
 }
 
 function forgetWindowTabNodes(windowId) {

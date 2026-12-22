@@ -20,6 +20,9 @@ class Element {
     this.attributes[name] = value;
   }
   focus() {}
+  contains() {
+    return false;
+  }
   append(...children) {
     this.children.push(...children);
   }

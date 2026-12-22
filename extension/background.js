@@ -247,14 +247,20 @@ async function readWindowTree(windowId, appearance, persist) {
     }
   }
   return tabs.map((tab, index) => {
-    const pageTitle = placeholderTarget(tab.url)?.title || tab.title || treeUrl(tab.url) || "New tab";
+    const url = treeUrl(tab.url);
+    const placeholder = placeholderTarget(tab.url);
+    // A placeholder without a title stands for a tab titled with its URL, also before the placeholder page loads.
+    const shownTitle = placeholder?.title || placeholder?.url || tab.title || url || "New tab";
+    // An unloaded tab opened before its page title was known is titled with its exact URL. The shortened address
+    // that Firefox gives a page that loaded without a title counts as that page's title.
+    const pageTitle = tab.discarded && isUrlTitle(shownTitle, url) ? null : shownTitle;
     return {
       ...nodes[index],
       parentId: parents[index],
       tabId: tab.id,
-      title: nodes[index].label || pageTitle,
+      title: nodes[index].label || pageTitle || url,
       pageTitle,
-      url: treeUrl(tab.url),
+      url,
       pinned: tab.pinned,
       ...(appearance && {
         favIconUrl: tab.favIconUrl ?? null,
@@ -269,12 +275,18 @@ async function readWindowTree(windowId, appearance, persist) {
   });
 }
 
+// Whether a title is only the tab's URL, in any spelling that leads to the same address.
+function isUrlTitle(title, url) {
+  return title === url || (URL.canParse(title) && URL.canParse(url) && new URL(title).href === new URL(url).href);
+}
+
 // The page title of a saved tab, whose `title` is its name when it has one, or null when it is unknown. Tabs saved
-// before names existed and imported tabs have no `pageTitle`. Their `title` is the page title, unless it equals the
-// label: older saved tabs stored the label as the title, and Sidebery imports a custom title as both.
+// before names existed and some imported tabs have no `pageTitle`. Their `title` is the page title, unless it equals
+// the label: older saved tabs stored the label as the title, and Sidebery imports a custom title as both. A title
+// that is only the URL counts as unknown. Callers fall back to the URL, never to `title`, which can be the name.
 function savedPageTitle(node) {
-  if (node.pageTitle) return node.pageTitle;
-  return node.label && node.title === node.label ? null : (node.title ?? null);
+  const title = node.pageTitle || (node.label && node.title === node.label ? null : node.title);
+  return title && !isUrlTitle(title, node.url) ? title : null;
 }
 
 function groupUrl() {
@@ -300,7 +312,7 @@ function placeholderPage() {
 // extension, so those tabs reopen as a placeholder page that carries the original URL and title.
 function openableUrl(node) {
   if (canReopen(node.url)) return node.url;
-  return `${placeholderPage()}#${new URLSearchParams({url: node.url ?? "", title: savedPageTitle(node) ?? node.title ?? ""})}`;
+  return `${placeholderPage()}#${new URLSearchParams({url: node.url ?? "", title: savedPageTitle(node) ?? ""})}`;
 }
 
 function placeholderTarget(url) {
@@ -698,7 +710,7 @@ async function paletteTabs(windowId, all, recent, includeNotes, includeUnnamed =
           tabId,
           parentId: parentId ?? null,
           title: label || title,
-          pageTitle: pageTitle ?? savedPageTitle({title, label}),
+          pageTitle: id === null ? savedPageTitle({title, label, pageTitle, url}) : pageTitle,
           label: label || null,
           url,
           active,
@@ -814,13 +826,14 @@ async function contextNote(params, writing) {
   return {note};
 }
 
-// A blank name, or the page title itself, removes the name so the tab follows its page title again.
+// A blank name, or the page title itself (the URL while it is unknown), removes the name so the tab follows its page
+// title again.
 async function nameTab(params) {
   invariant(typeof params.name === "string" && params.name.trim().length <= 200, "tabNameLength");
   let name = params.name.trim();
   await editTabNode(params, (tab, parked) => {
-    const pageTitle = tab.pageTitle ?? savedPageTitle(tab);
-    if (name === pageTitle) name = "";
+    const pageTitle = parked ? savedPageTitle(tab) : tab.pageTitle;
+    if (pageTitle ? name === pageTitle : isUrlTitle(name, tab.url)) name = "";
     if (!parked) return {label: name || null};
     // A parked tab has no window to read its page title from, so its saved title follows the name. Without a known
     // page title, a removed name leaves the URL until the tab is opened again.
@@ -1127,7 +1140,7 @@ function bridgeError(message) {
   if (!message?.includes("No such native application")) return bridgeFailure("failed", {ok: false, error: message});
   return bridgeFailure(
     "notInstalled",
-    errorReply(contextTreeError("hostNotFound", HOST_MANIFEST, browser.runtime.id, HOST_INSTALL)),
+    errorReply(contextTreeError("hostNotFound", HOST_MANIFEST, browser.runtime.id, HOST_INSTALL, HOST_SETUP)),
   );
 }
 
@@ -1199,7 +1212,7 @@ function connectBridge() {
       fail(
         newer
           ? bridgeFailure("extensionOutdated", errorReply(contextTreeError("extensionOutdated")))
-          : bridgeFailure("hostOutdated", errorReply(contextTreeError("hostOutdated", HOST_UPDATE))),
+          : bridgeFailure("hostOutdated", errorReply(contextTreeError("hostOutdated", HOST_UPDATE, HOST_SETUP))),
       );
       port.disconnect();
     }
@@ -1236,7 +1249,7 @@ function connectBridge() {
       }
       if (message?.type === "ready" && !ready) {
         if (message.protocol !== (protocol ?? REVIEW_BRIDGE_PROTOCOL)) {
-          fail(bridgeFailure("hostOutdated", errorReply(contextTreeError("hostOutdated", HOST_UPDATE))));
+          fail(bridgeFailure("hostOutdated", errorReply(contextTreeError("hostOutdated", HOST_UPDATE, HOST_SETUP))));
           port.disconnect();
           return;
         }

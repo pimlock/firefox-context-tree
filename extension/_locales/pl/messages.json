@@ -2193,15 +2193,18 @@
     "message": "Lokalny host się rozłączył."
   },
   "error_hostOutdated": {
-    "message": "Zaktualizuj lokalny host poleceniem `$COMMAND$`, a następnie uruchom `context-tree setup`.",
+    "message": "Zaktualizuj lokalny host poleceniem `$COMMAND$`, a następnie uruchom `$SETUP$`.",
     "placeholders": {
       "command": {
         "content": "$1"
+      },
+      "setup": {
+        "content": "$2"
       }
     }
   },
   "error_hostNotFound": {
-    "message": "Firefox nie znalazł hosta Context Tree dla tego rozszerzenia. Zainstaluj go poleceniem `$COMMAND$`, a następnie uruchom `context-tree setup`. Jeśli host jest zainstalowany, $MANIFEST$ musi zawierać „$EXTENSION$” w allowed_extensions; sprawdza to `context-tree doctor`.",
+    "message": "Firefox nie znalazł hosta Context Tree dla tego rozszerzenia. Zainstaluj go poleceniem `$COMMAND$`, a następnie uruchom `$SETUP$`. Jeśli host jest zainstalowany, $MANIFEST$ musi zawierać „$EXTENSION$” w allowed_extensions; sprawdza to `context-tree doctor`.",
     "placeholders": {
       "manifest": {
         "content": "$1"
@@ -2211,6 +2214,9 @@
       },
       "command": {
         "content": "$3"
+      },
+      "setup": {
+        "content": "$4"
       }
     }
   },
@@ -2430,6 +2436,9 @@
   },
   "error_importLabel": {
     "message": "Nieprawidłowa etykieta karty."
+  },
+  "error_importPageTitle": {
+    "message": "Nieprawidłowy tytuł strony."
   },
   "error_importContainer": {
     "message": "Nieprawidłowe przypisanie kontenera."

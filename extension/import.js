@@ -22,6 +22,7 @@ function validateTree(rows, containers) {
     invariant(row.group === true || (typeof row.url === "string" && row.url), "importUrl");
     invariant(row.parentId === null || typeof row.parentId === "string", "invalidParentId");
     invariant(row.label === undefined || typeof row.label === "string", "importLabel");
+    invariant(row.pageTitle === undefined || typeof row.pageTitle === "string", "importPageTitle");
     invariant(row.containerId === null || containerIds.has(row.containerId), "importContainer");
     invariant(
       [row.active, row.pinned, row.folded].every(value => typeof value === "boolean"),
@@ -83,6 +84,7 @@ async function importContext({name, tabs, containers = [], createContainers = fa
       parentId: ids.get(tab.parentId) ?? null,
       title: tab.title,
       label: tab.group ? tab.title : tab.label,
+      ...(!tab.group && tab.pageTitle && {pageTitle: tab.pageTitle}),
       url: tab.group ? groupUrl() + "#" + encodeURIComponent(tab.title) : tab.url,
       active: tab.active,
       pinned: tab.pinned,

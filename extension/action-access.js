@@ -547,6 +547,7 @@ async function applyActionStep(step) {
   } else if (operation.type === "move") {
     const opened = [];
     let destinationPlaceholder;
+    const focusedId = await focusedWindowId();
     try {
       for (const context of [source, destination]) {
         if (context.windowId === null) {
@@ -565,6 +566,7 @@ async function applyActionStep(step) {
             context.windowId = await openContext(contextById(await contexts(), context.id), await openWindows(), false);
             opened.push(context);
           }
+          await returnFocus(focusedId, context.windowId);
           const actual = (await actionContext(context.id)).tabs.filter(tab => tab.tabId !== destinationPlaceholder);
           invariant(sameActionTree(actual, context.tabs), "tabsChangedWhileOpening");
         }

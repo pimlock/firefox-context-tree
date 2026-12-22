@@ -1,6 +1,11 @@
 "use strict";
 
 const BRANCH_UNDO_KEY = "branchUndo.v1";
+const CLOSED_TOGETHER_LIMIT = 10;
+
+// The latest closes of several tabs at once, oldest first: {windowId, order, tabs, placed}, as in the record that
+// saveBranchUndo stores. They last until the background restarts.
+const closedTogether = [];
 
 // The recently closed tabs of a window, as Firefox lists them, newest first.
 async function closedTabSessions(windowId) {
@@ -71,6 +76,8 @@ async function forgetBranchSessions(undo) {
     if (sessions.has(sessionId)) await browser.sessions.forgetClosedTab(undo.windowId, sessionId).catch(() => {});
   }
   if (undo.windowSession) await browser.sessions.forgetClosedWindow(undo.windowSession).catch(() => {});
+  const restored = new Set(undo.tabs.map(tab => tab.id));
+  for (const record of closedTogether) record.tabs = record.tabs.filter(tab => !restored.has(tab.id));
 }
 
 // Where the tab at `index` of the recorded order goes among `tabs`, so that the tabs keep their recorded order.
@@ -197,35 +204,66 @@ async function placeReopenedTabs() {
   const live = (await openWindows()).find(win =>
     undo.contextId ? win.contextId === undo.contextId : win.id === undo.windowId,
   );
-  const closed = new Set(undo.tabs.map(node => node.id));
   if (!live) {
     // The branch's tabs are back in another window, for example the one Firefox's Reopen Closed Window opened.
     const open = await openTabNodeIds();
-    if ([...closed].every(id => open.has(id))) await browser.storage.local.remove(BRANCH_UNDO_KEY);
+    if (undo.tabs.every(({id}) => open.has(id))) await browser.storage.local.remove(BRANCH_UNDO_KEY);
     return;
   }
-  const placed = new Set(undo.placed);
   const present = new Set((await windowTree(live.id)).map(node => node.id));
-  const back = undo.order.flatMap((node, index) =>
+  const placed = await placeBack(live.id, undo, present);
+  if (undo.tabs.every(({id}) => present.has(id))) await browser.storage.local.remove(BRANCH_UNDO_KEY);
+  else if (placed) await browser.storage.local.set({[BRANCH_UNDO_KEY]: {...undo, placed}});
+}
+
+// Moves the tabs of a close that are `present` in the window again, and were not placed before, to their recorded
+// places. Returns the IDs of every tab placed so far, or null when there was none to place.
+async function placeBack(windowId, {order, tabs, placed: earlier}, present) {
+  const closed = new Set(tabs.map(node => node.id));
+  const placed = new Set(earlier);
+  const back = order.flatMap((node, index) =>
     closed.has(node.id) && !placed.has(node.id) && present.has(node.id) ? [index] : [],
   );
-  const everyTabBack = [...closed].every(id => present.has(id));
-  if (!back.length && !everyTabBack) return;
+  if (!back.length) return null;
   for (const index of back) {
-    const {id, pinned} = undo.order[index];
+    const {id, pinned} = order[index];
     placed.add(id);
-    const tree = await windowTree(live.id);
+    const tree = await windowTree(windowId);
     const node = tree.find(item => item.id === id);
     if (node?.pinned !== pinned) continue;
     const others = tree.filter(item => item !== node);
     const settled = new Map(
       others.filter(item => !closed.has(item.id) || placed.has(item.id)).map(item => [item.id, item.pinned]),
     );
-    const position = recordedPosition(undo.order, index, others, settled);
+    const position = recordedPosition(order, index, others, settled);
     if (position !== tree.indexOf(node)) {
-      await reorderTabs(live.id, tree, [...others.slice(0, position), node, ...others.slice(position)], [node]);
+      await reorderTabs(windowId, tree, [...others.slice(0, position), node, ...others.slice(position)], [node]);
     }
   }
-  if (everyTabBack) await browser.storage.local.remove(BRANCH_UNDO_KEY);
-  else await browser.storage.local.set({[BRANCH_UNDO_KEY]: {...undo, placed: [...placed]}});
+  return [...placed];
+}
+
+function rememberClosedTogether(windowId, tree, tabs) {
+  if (tabs.length < 2) return;
+  const order = tree.map(({id, parentId, pinned}) => ({id, parentId, pinned}));
+  closedTogether.push({windowId, order, tabs: tabs.map(({id}) => ({id}))});
+  if (closedTogether.length > CLOSED_TOGETHER_LIMIT) closedTogether.shift();
+}
+
+// Does for every recent close of several tabs, also without a branch, what placeReopenedTabs does for the latest
+// closed branch. Tabs closed in the same millisecond need it when Firefox's own commands reopen some of them, as
+// Firefox starts with the one that closed first.
+async function placeTabsClosedTogether() {
+  if (!closedTogether.length) return;
+  const open = new Set((await openWindows()).map(win => win.id));
+  const present = new Map();
+  for (const record of [...closedTogether]) {
+    const {windowId, tabs} = record;
+    if (open.has(windowId) && !present.has(windowId)) {
+      present.set(windowId, new Set((await windowTree(windowId)).map(node => node.id)));
+    }
+    const ids = present.get(windowId);
+    if (ids) record.placed = (await placeBack(windowId, record, ids)) ?? record.placed;
+    if (!ids || tabs.every(({id}) => ids.has(id))) closedTogether.splice(closedTogether.indexOf(record), 1);
+  }
 }

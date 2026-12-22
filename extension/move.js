@@ -26,6 +26,26 @@ async function openNewContextWindow(context) {
   }
 }
 
+// The windows that had focus, latest first.
+let recentWindowIds = [];
+browser.windows.onFocusChanged.addListener(windowId => {
+  if (windowId === browser.windows.WINDOW_ID_NONE) return;
+  recentWindowIds = [windowId, ...recentWindowIds.filter(id => id !== windowId)].slice(0, 10);
+});
+
+async function focusedWindowId() {
+  return (await browser.windows.getAll()).find(win => win.focused)?.id;
+}
+
+// Firefox puts every new window in front, also with `focused: false`. If the window `openedId` still is, focus goes back
+// to the window that had it last: `focusedId`, which had it before the new one opened, or one the user has gone to since
+// then. A new window can take focus from that one again while it starts.
+async function returnFocus(focusedId, openedId) {
+  if (focusedId === undefined || (await focusedWindowId()) !== openedId) return;
+  const windowId = recentWindowIds.find(id => id !== openedId) ?? focusedId;
+  await browser.windows.update(windowId, {focused: true}).catch(() => {});
+}
+
 async function moveTabs(
   {windowId, contextId, newContextName, targetWindowId, tabIds, includeDescendants = false, targetId, position},
   follow = false,
@@ -70,6 +90,7 @@ async function moveTabs(
   const destinationTabs = liveDestination ? await windowTree(liveDestination.id) : destination.tabs;
   const destinationIds = new Set(destinationTabs.map(tab => tab.id));
   invariant(!transferred.some(tab => destinationIds.has(tab.id)), "moveDuplicateTab");
+  const focusedId = liveDestination ? undefined : await focusedWindowId();
   if (placing) invariant(destinationIds.has(targetId), "placementTabMissing");
 
   const {targetId: destinationWindowId, blankId} = creating
@@ -80,6 +101,7 @@ async function moveTabs(
   const destinationTree = creating ? [] : liveDestination ? destinationTabs : await windowTree(destinationWindowId);
   const placementTarget = placing ? destinationTree.find(tab => tab.id === targetId) : null;
   if (placing) invariant(placementTarget, "placementTabMissing");
+  if (!follow) await returnFocus(focusedId, destinationWindowId);
   let pinned = destinationTree.filter(tab => tab.pinned).length;
   let placeholder;
   let unfoldedTarget = false;
@@ -148,6 +170,7 @@ async function moveTabs(
     }
   } catch (error) {
     try {
+      if (follow) await returnFocus(focusedId, destinationWindowId);
       const targetIds = new Set((await browser.tabs.query({windowId: destinationWindowId})).map(tab => tab.id));
       const transferredIds = new Set(transferred.map(tab => tab.tabId));
       for (const [index, tab] of tree.entries()) {

@@ -691,6 +691,11 @@ async function closeTabs(params) {
   const live = await browser.windows.get(liveId).catch(() => null);
   const remaining = new Set(live ? (await browser.tabs.query({windowId: liveId})).map(tab => tab.id) : []);
   const closed = new Set(targets.filter(tab => !remaining.has(tab.tabId)).map(tab => tab.id));
+  rememberClosedTogether(
+    liveId,
+    tree,
+    targets.filter(tab => closed.has(tab.id)),
+  );
   await rememberClosedGroups(
     dissolved,
     targets.filter(tab => closed.has(tab.id)),
@@ -821,11 +826,13 @@ async function recentlyClosedTabs() {
     }));
 }
 
-// Closed windows are skipped: they hold whole contexts, not a tab of this one.
+// Closed windows are skipped: they hold whole contexts, not a tab of this one. Of tabs closed in the same millisecond,
+// the one that closed last has the highest session ID: Firefox lists it last, while Chrome, which knows only the
+// second, lists it first.
 async function latestClosedTab(windowId) {
   const closed = (await browser.sessions.getRecentlyClosed({}))
     .filter(({tab}) => tab?.sessionId && !tab.incognito && tab.windowId === windowId)
-    .sort((a, b) => b.lastModified - a.lastModified);
+    .sort((a, b) => b.lastModified - a.lastModified || b.tab.sessionId - a.tab.sessionId);
   invariant(closed.length, "noClosedTab");
   return closed[0].tab.sessionId;
 }
@@ -1551,8 +1558,10 @@ function placeReopened({parents, created}) {
     void serialize(async () => {
       const check = reopenCheck;
       reopenCheck = null;
-      await placeReopenedTabs().catch(() => {});
+      // Groups first: a tab that joins a group goes to its edge, and is then placed among the group's tabs.
       await regroupReopenedTabs().catch(() => {});
+      await placeReopenedTabs().catch(() => {});
+      await placeTabsClosedTogether().catch(() => {});
       await saveReturnedContexts().catch(() => {});
       if (check.parents || (await reopensClosedParent(check.created))) await placeReopenedParents();
     }).catch(() => {});

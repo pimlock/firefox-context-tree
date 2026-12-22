@@ -161,6 +161,35 @@ for (const live of [["source"], ["destination"], ["source", "destination"]]) {
   });
 }
 
+for (const [live, destinationTabs] of [
+  [["source"], undefined],
+  [["source"], []],
+  [["destination"], undefined],
+  [["source", "destination"], undefined],
+]) {
+  const kind = destinationTabs ? "an empty destination" : "tabs in both contexts";
+  test(`an approved move with live contexts ${live.join(", ")} and ${kind} does not take focus (#249)`, async () => {
+    const h = harness({live, destinationTabs});
+    const {windows} = h.sandbox.browser;
+    const home = await windows.create({url: "https://example.com/home"});
+    const focused = [];
+    const update = windows.update;
+    h.sandbox.browser.windows.update = async (id, options) => {
+      if (options.focused) focused.push(id);
+      return update(id, options);
+    };
+    const id = await h.prepare(moveAll);
+    await h.settings("approve", {id});
+    const result = await h.execute(id);
+    assert.equal(result.result.state, "succeeded", JSON.stringify(result));
+    assert.equal(h.windows.get(home.id).focused, true);
+    assert.equal(
+      focused.every(windowId => windowId === home.id),
+      true,
+    );
+  });
+}
+
 for (const live of [["source"], ["source", "destination"]]) {
   test(`moving a web tab leaves debugging tabs open and saved with live contexts ${live.join(", ")}`, async () => {
     const h = harness({

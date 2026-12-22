@@ -483,14 +483,21 @@ export default async function closeParentAndWindowBranch(ctx) {
 
     await ctx.refocus(sidebar);
     await inFirefox(`win.document.getElementById("History:UndoCloseWindow").doCommand();`);
-    await until("Firefox reopened the Kilo window", async () => Boolean(await kiloWindow()));
-    const reopened = await kiloWindow();
+    // Kilo root has no title for a moment while it loads, so keep the window found here instead of asking again.
+    let reopened;
+    await until("Firefox reopened the Kilo window", async () => {
+      reopened = await kiloWindow();
+      return reopened;
+    });
     const handled = await until("Kilo root handled at the reopen", async () => !(await remembered())).then(
       () => true,
       () => false,
     );
     ctx.log("Kilo root handled at the reopen", handled);
     const kiloTitles = async () => (await native(reopened)).map(tab => tab.title);
+    await until("Kilo root loaded again", async () =>
+      (await native(reopened)).some(tab => tab.title === pages[0] && tab.status === "complete"),
+    );
     assert.deepEqual(await kiloTitles(), pages);
 
     // A tab opened between the root and its children, as a drag in Firefox's tab bar can do.

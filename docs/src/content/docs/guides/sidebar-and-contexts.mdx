@@ -53,7 +53,7 @@ Groups come back with their tabs, names, colors, and notes when you park and reo
 - Click a tab, then **Shift+click** another to select both and every visible tab between them. **Shift+click** again to adjust the range. Outside selection mode, **Shift+click** starts a range from the active tab.
 - Right-click any row (or selection) to move the tab or branch to another named context.
 
-By default, Context Tree moves tabs in the background. To follow moved tabs, enable **Settings → Tabs and contexts → Switch to the destination after moving tabs** (focusing the active tab if it moved, or the first selected tab otherwise).
+By default, Context Tree moves tabs in the background. When the destination needs a new window, Firefox shows it for a moment, and then the window you were in comes back to the front. To follow moved tabs, enable **Settings → Tabs and contexts → Switch to the destination after moving tabs** (focusing the active tab if it moved, or the first selected tab otherwise).
 
 ## Tab menu
 
@@ -65,7 +65,7 @@ Right-click a tab, or focus it and press **Shift+F10**, to open its menu. The or
 - **Pin tab / Unpin tab**: Pinned shortcuts stay fixed below the sidebar controls while you scroll.
 - **Duplicate tab**: Creates a sibling copy that keeps the tab's navigation history, name, and note.
 - **Unload tab**: Frees page memory while keeping the tab in its branch. Select multiple rows to unload them together. Unloaded tabs show a crescent marker and reload when selected (Firefox keeps the active tab loaded).
-- **Reopen closed tab**: Restores the last tab closed in this window, with its navigation history. Choose it again for the tab closed before that. After **Close branch**, this brings the tabs back one by one, often children first. Each tab goes back to its place, and a child rejoins its parent when the parent is back; use [**Undo close branch**](#undo-close-branch) to restore the whole branch at once. Tabs reopened from Firefox's **History** menu come back the same way, and Firefox's own **Reopen Closed Tab** shortcut brings back the whole branch. It never reopens closed windows or tabs from other windows; to find those tabs, search [recently closed tabs](../command-palette/#search-toggles) in the palette.
+- **Reopen closed tab**: Restores the last tab closed in this window, with its navigation history. Choose it again for the tab closed before that. Tabs you closed together in Context Tree go back to their original order. After **Close branch**, this brings the tabs back one by one, often children first. Each tab goes back to its place, and a child rejoins its parent when the parent is back; use [**Undo close branch**](#undo-close-branch) to restore the whole branch at once. Tabs reopened from Firefox's **History** menu come back the same way, and Firefox's own **Reopen Closed Tab** shortcut brings back the whole branch. It never reopens closed windows or tabs from other windows; to find those tabs, search [recently closed tabs](../command-palette/#search-toggles) in the palette.
 - **New tab**: Click **+ New tab** after the last row (or run **New tab** from the command palette) to open a new tab in the current window.
 
 **Reload tab**, **Mute tab**, **Unload tab**, and **Duplicate tab** apply to every selected tab when you right-click one of them. They don't include the descendants of a folded tab.

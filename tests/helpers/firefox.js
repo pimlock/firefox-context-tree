@@ -125,6 +125,7 @@ function createFirefox({
   const groups = new Map();
   const fault = {setTabValue: null, setWindowValue: null, tabsMove: null, storageSet: null};
   let sequence = 0;
+  let closedSequence = 0;
   let writes = 0;
   let reads = 0;
   const windowTabs = id => [...tabs.values()].filter(item => item.windowId === id).sort((a, b) => a.index - b.index);
@@ -333,11 +334,12 @@ function createFirefox({
         return clone({...windows.get(id), values: undefined});
       },
       getLastFocused: async () => clone([...windows.values()].find(win => win.focused) ?? [...windows.values()].at(-1)),
+      // Like Firefox, a new window is always in front: `focused: false` is ignored.
       create: async (options = {}) => {
         assertOpenable(options.url);
-        const {type = "normal", focused = type === "popup"} = options;
-        if (focused) for (const other of windows.values()) other.focused = false;
-        const win = {id: ++sequence, incognito: false, type, focused, state: "normal", values: {}};
+        const {type = "normal"} = options;
+        for (const other of windows.values()) other.focused = false;
+        const win = {id: ++sequence, incognito: false, type, focused: true, state: "normal", values: {}};
         windows.set(win.id, win);
         insert(win.id, {url: options.url ?? "about:blank", active: true});
         return clone({...win, values: undefined});
@@ -378,7 +380,8 @@ function createFirefox({
         return insert(source.windowId, {...clone(source), index: source.index + 1, active});
       },
       // Like Firefox, removing every tab of a window closes the window, which is recorded as one closed
-      // window instead of closed tabs, and each removed tab fires tabs.onRemoved.
+      // window instead of closed tabs, and each removed tab fires tabs.onRemoved. Closed tabs are listed newest first,
+      // but those closed in the same millisecond in the order they closed. Their session IDs count up.
       remove: async ids => {
         const removing = new Set(Array.isArray(ids) ? ids : [ids]);
         const closingWindows = new Set(
@@ -401,9 +404,11 @@ function createFirefox({
           const item = tabs.get(id);
           const win = item?.windowId;
           if (item && !closingWindows.has(win)) {
-            const sessionId = `closed-${id}`;
+            const sessionId = String(++closedSequence);
             const {url, title, index} = item;
-            recentlyClosed.unshift({lastModified: clock.now(), tab: {sessionId, url, title, windowId: win, index}});
+            const entry = {lastModified: clock.now(), tab: {sessionId, url, title, windowId: win, index}};
+            const older = recentlyClosed.findIndex(({lastModified}) => lastModified < entry.lastModified);
+            recentlyClosed.splice(older < 0 ? recentlyClosed.length : older, 0, entry);
             if (item.metadata) closedValues.set(sessionId, clone(item.metadata));
           }
           tabs.delete(id);

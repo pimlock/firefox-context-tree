@@ -551,7 +551,7 @@ async function applyActionStep(step) {
       for (const context of [source, destination]) {
         if (context.windowId === null) {
           if (!context.tabs.length) {
-            const window = await browser.windows.create({url: "about:blank", focused: false});
+            const window = await openBlankWindow();
             context.windowId = window.id;
             opened.push(context);
             try {
@@ -562,7 +562,12 @@ async function applyActionStep(step) {
               throw error;
             }
           } else {
-            context.windowId = await openContext(contextById(await contexts(), context.id), await openWindows(), false);
+            context.windowId = await openContext(
+              contextById(await contexts(), context.id),
+              await openWindows(),
+              false,
+              true,
+            );
             opened.push(context);
           }
           const actual = (await actionContext(context.id)).tabs.filter(tab => tab.tabId !== destinationPlaceholder);

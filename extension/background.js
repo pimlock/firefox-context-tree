@@ -386,11 +386,7 @@ async function capture(context, windowId) {
   const used = unused ? pruneTree(tree, id => id !== unused.id) : tree;
   const activeId = (used.find(tab => tab.active) ?? used[0])?.id;
   const live = {
-    tabs: withKnownAddresses(used).map(tab => ({
-      ...savedTreeNode(tab, context.tabs),
-      tabId: tab.tabId,
-      active: tab.id === activeId,
-    })),
+    tabs: used.map(tab => ({...tab, active: tab.id === activeId})),
     groups: used.some(tab => tab.groupId) ? await windowGroups(windowId) : [],
   };
   const {tabs, groups} = await completeReturnedTree(windowId, context, live);
@@ -636,7 +632,8 @@ async function closeTabs(params) {
   const ids = new Set(params.tabIds);
   const {items, context, windowId: liveId, tabs} = await contextTabTree(params);
   const parked = liveId === null;
-  const known = parked ? {tabs, groups: []} : await withKnownTabs(liveId, tabs);
+  const contextId = parked ? context.id : await browser.sessions.getWindowValue(liveId, WINDOW_KEY);
+  const known = parked ? {tabs, groups: []} : await closingTabs(liveId, tabs, (await contexts())[contextId]);
   const tree = known.tabs;
   const branchRoots =
     params.includeDescendants === true
@@ -664,12 +661,9 @@ async function closeTabs(params) {
   }
 
   const undoable = params.undoable === true;
-  const branchTabs = withKnownAddresses(
-    targets.filter(tab => undoable || branchRoots.has(tab.id) || descendants.has(tab.id)),
-  ).map(tab => ({...savedTreeNode(tab), tabId: tab.tabId}));
+  const branchTabs = targets.filter(tab => undoable || branchRoots.has(tab.id) || descendants.has(tab.id));
   const canUndo = undoable || descendants.size > 0;
   const groups = targets.some(tab => tab.groupId) ? [...known.groups, ...(await windowGroups(liveId))] : [];
-  const contextId = await browser.sessions.getWindowValue(liveId, WINDOW_KEY);
   const unused = await unusedBlankTab(liveId, tree);
   const earlier = canUndo ? new Set((await closedTabSessions(liveId)).map(tab => tab.sessionId)) : null;
   const earlierWindows = canUndo ? new Set(await closedWindowSessions()) : null;
@@ -1544,10 +1538,12 @@ browser.windows.onRemoved.addListener(windowId => lostContainers.delete(windowId
 browser.windows.onRemoved.addListener(windowId => returningWindows.delete(windowId));
 browser.tabs.onUpdated.addListener(
   (_tabId, changes, tab) => {
-    const better = changes.url || changes.title || changes.status === "complete" || changes.groupId !== undefined;
+    // Only its icon tells that a page failed to load, and that its title is Firefox's.
+    const loads = changes.url || changes.title || changes.favIconUrl || changes.status === "complete";
+    const better = loads || changes.groupId !== undefined;
     if (better && returningWindows.has(tab.windowId)) checkReturnedContexts();
   },
-  {properties: ["groupId", "status", "title", "url"]},
+  {properties: ["favIconUrl", "groupId", "status", "title", "url"]},
 );
 browser.tabGroups.onUpdated.addListener(({windowId}) => {
   if (returningWindows.has(windowId)) checkReturnedContexts();

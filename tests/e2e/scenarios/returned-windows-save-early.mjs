@@ -5,7 +5,9 @@ import {createServer} from "node:http";
 // finishes loading or sends its title late (#208), and an opened empty context (#162). The blank tab that an empty
 // context opens with is never saved, and saving stops after a bounded wait. No save drops a tab from its Firefox tab
 // group because the group is not back yet. A page in a context's blank window does not replace the tabs saved from its
-// other window, a page the user closed does not stay saved, and tabs closed long ago do not come back.
+// other window, a page the user closed does not stay saved, and tabs closed long ago do not come back. Every save, and
+// each way back, keeps the tabs' containers, and a deleted container does not take its tab along. A reopened window can
+// be parked before its page loads.
 export default async function returnedWindowsSaveEarly(ctx) {
   const {assert, log} = ctx;
   const failures = [];
@@ -175,6 +177,85 @@ export default async function returnedWindowsSaveEarly(ctx) {
         for (const saved of all) assert.deepEqual(saved, expected);
       });
     }
+
+    await soft("a reopened window parked before its page loads keeps its pages and titles", async () => {
+      const {id, before} = await returned("Parked early", [page("late", "Early root"), page("page", "Early leaf")]);
+      await ctx.call(control, "context.park", {windowId: await windowOf(id)});
+      assert.equal(await windowOf(id), null);
+      assert.deepEqual(await stored(id), before);
+    });
+
+    await soft("every save and each way back keeps the tabs' containers", async () => {
+      const [personal, work] = await control.evaluate(async () => {
+        const stores = [];
+        for (const [name, color] of [
+          ["Early personal", "blue"],
+          ["Early work", "orange"],
+        ]) {
+          const identity = await browser.contextualIdentities.create({name, color, icon: "briefcase"});
+          stores.push(identity.cookieStoreId);
+        }
+        return stores;
+      });
+      const pages = [page("late", "Contained root"), page("page", "Contained leaf")];
+      const windowId = await control.evaluate(
+        async ({pages, stores}) => {
+          const win = await browser.windows.create({url: pages[0].url, cookieStoreId: stores[0], focused: false});
+          await browser.tabs.create({windowId: win.id, url: pages[1].url, cookieStoreId: stores[1], active: false});
+          return win.id;
+        },
+        {pages, stores: [personal, work]},
+      );
+      const loaded = win => async () => {
+        const tabs = await native(win);
+        return tabs.length === 2 && tabs.every((tab, i) => tab.title === pages[i].title && tab.status === "complete");
+      };
+      await until("the contained pages", loaded(windowId));
+      const [root, leaf] = await ctx.call(control, "tree.get", {windowId});
+      await ctx.call(control, "tab.reparent", {windowId, tabId: leaf.id, parentId: root.id});
+      const {id} = await ctx.call(control, "context.bind", {windowId, name: "Contained"});
+      const stores = tabs => tabs.map(tab => tab.cookieStoreId);
+      const savedStores = async () => stores((await ctx.call(control, "context.get", {contextId: id})).tabs);
+      const both = [personal, work];
+      assert.deepEqual(await savedStores(), both);
+      const close = async () => {
+        await ctx.settle(500);
+        await ctx.call(control, "tab.close", {
+          windowId: await windowOf(id),
+          tabIds: [root.id],
+          includeDescendants: true,
+        });
+        await until("the contained window closed", async () => (await windowOf(id)) === null);
+        assert.deepEqual(await savedStores(), []);
+      };
+      for (const back of ["undo", "undo into the reopened context", "Reopen Closed Window"]) {
+        await close();
+        if (back === "Reopen Closed Window") {
+          await ctx.settle(300);
+          await reopenClosedWindow();
+          await until(back, async () => (await windowOf(id)) !== null);
+        } else {
+          if (back !== "undo") await ctx.call(control, "context.open", {contextId: id});
+          await ctx.call(control, "branch.undo");
+        }
+        await until(`the pages after ${back}`, loaded(await windowOf(id)));
+        assert.deepEqual(stores(await native(await windowOf(id))), both, back);
+        assert.deepEqual(await savedStores(), both, back);
+      }
+      const all = await control.evaluate(
+        contextId => window.contextSaves.map(items => items[contextId]?.tabs).filter(tabs => tabs?.length),
+        id,
+      );
+      for (const tabs of all) assert.deepEqual(stores(tabs), both);
+
+      await close();
+      await control.evaluate(store => browser.contextualIdentities.remove(store).then(() => {}), work);
+      const {windowId: restored} = await ctx.call(control, "branch.undo");
+      await until("both pages without the deleted container", loaded(restored));
+      assert.deepEqual(stores(await native(restored)), [personal, "firefox-default"]);
+      assert.deepEqual(await stored(id), pages);
+      await closeWindow(id);
+    });
 
     // An empty context, opened from the palette's list with Enter.
     const openEmpty = async name => {

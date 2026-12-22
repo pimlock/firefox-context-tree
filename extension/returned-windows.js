@@ -35,19 +35,34 @@ async function unusedBlankTab(windowId, tree) {
   return null;
 }
 
-// The tab as it is now, except that a known page and title stay until the tab shows something better.
+// A tab whose page has moved on to another address keeps the known page until the new one has a title or has loaded. So
+// does one that showed about:blank when the window was read and has begun to load since.
 function keepKnownPage(node, known, settled) {
-  if (!known) return node;
+  if (!known || node.url === known.url || NEW_TAB_URLS.has(known.url)) return node;
   const title = savedPageTitle(known);
-  const knownIsPage = !NEW_TAB_URLS.has(known.url);
-  const losesPage = node.url === "about:blank" && known.url !== "about:blank";
-  const losesTitle =
-    (!node.pageTitle || isAddressTitle(node.pageTitle, node.url)) &&
-    title &&
-    !isAddressTitle(title, known.url) &&
-    (node.url === known.url || (knownIsPage && !settled));
-  if (!losesPage && !losesTitle) return node;
+  if (node.url !== "about:blank") {
+    if (!title || settled || (node.pageTitle && !isAddressTitle(node.pageTitle, node.url))) return node;
+  }
   return {...node, url: known.url, pageTitle: title, title: node.label || title || known.url};
+}
+
+// Tells what is known about tabs that Firefox reopened and that still show about:blank, as for a tab that Context Tree
+// opened itself. So their address and title are saved, and the context can be parked before their pages load.
+async function rememberReturnedPages(windowId, tree, known) {
+  const ids = new Map(tree.map(node => [node.tabId, node.id]));
+  const pages = new Map(known.map(node => [node.id, node]));
+  // Nothing may happen between this answer and the loop: a page that loads clears its address.
+  for (const {id, url} of await browser.tabs.query({windowId})) {
+    const page = url === "about:blank" && pages.get(ids.get(id));
+    if (!page || NEW_TAB_URLS.has(page.url)) continue;
+    rememberAddress(id, page.url);
+    seedPageTitle(id, page.url, savedPageTitle(page));
+  }
+}
+
+// The window's tabs as they are stored, with the best known page of each.
+function storedTabs(tabs, savedTabs) {
+  return withKnownAddresses(tabs).map(tab => ({...savedTreeNode(tab, savedTabs), tabId: tab.tabId}));
 }
 
 // The tab in its Firefox tab group. Firefox can list a tab before it, or Context Tree, puts it back in its group. Until
@@ -94,14 +109,14 @@ function returnedTree(live, recorded, {gone, settled, groupSettled}) {
   return activeId ? tabs.map(node => ({...node, active: node.id === activeId})) : tabs;
 }
 
-const savedTabs = tabs => tabs.map(({tabId, ...node}) => node);
+const withoutTabIds = tabs => tabs.map(({tabId, ...node}) => node);
 
 // What a window's context should hold: its tabs and groups ({tabs, groups}), completed with what is already known about
 // them while the window waits.
 async function completeReturnedTree(windowId, context, live) {
   const watch = returningWindows.get(windowId);
   if (!watch || watch.contextId !== context.id || !(live.tabs.length || context.tabs?.length)) {
-    return {tabs: savedTabs(live.tabs), groups: groupsOf(live.tabs, live.groups)};
+    return {tabs: withoutTabIds(storedTabs(live.tabs, context.tabs)), groups: groupsOf(live.tabs, live.groups)};
   }
   let known = {tabs: context.tabs ?? [], groups: context.groups ?? []};
   if (!known.tabs.length) {
@@ -119,27 +134,31 @@ async function completeReturnedTree(windowId, context, live) {
   const loaded = new Set(
     (await browser.tabs.query({windowId})).filter(tab => tab.status === "complete").map(tab => tab.id),
   );
-  const tabs = returnedTree(live.tabs, known.tabs, {
+  await rememberReturnedPages(windowId, live.tabs, known.tabs);
+  const tabs = returnedTree(storedTabs(live.tabs, known.tabs), known.tabs, {
     gone: new Set([...watch.closed, ...elsewhere]),
     settled: node => watch.ended || loaded.has(node.tabId),
     groupSettled: node => watch.ended || watch.grouped.has(node.id),
   });
   for (const node of live.tabs) if (node.groupId) watch.grouped.add(node.id);
-  return {tabs: savedTabs(tabs), groups: groupsOf(tabs, [...known.groups, ...live.groups])};
+  return {tabs: withoutTabIds(tabs), groups: groupsOf(tabs, [...known.groups, ...live.groups])};
 }
 
-// The window's tabs with the pages and groups saved for them, for a close while they still load. `groups` are the saved
-// groups.
-async function withKnownTabs(windowId, tree) {
-  const watch = returningWindows.get(windowId);
-  const context = watch && (await contexts())[watch.contextId];
-  if (!context) return {tabs: tree, groups: []};
+// The tabs of a window that closes, as Undo close branch should bring them back, and the context's saved groups. A tab
+// whose address nobody knows is recorded as Firefox shows it: closing neither waits for it nor is refused.
+async function closingTabs(windowId, tree, context) {
+  const tabs = storedTabs(tree, context?.tabs);
+  const watch = context && returningWindows.get(windowId);
+  if (!watch || watch.contextId !== context.id) return {tabs, groups: []};
   const saved = new Map(context.tabs.map(node => [node.id, node]));
-  const tabs = tree.map(node => {
-    const before = saved.get(node.id);
-    return keepKnownGroup(keepKnownPage(node, before, false), before, watch.ended || watch.grouped.has(node.id));
-  });
-  return {tabs, groups: context.groups ?? []};
+  return {
+    tabs: tabs.map(node => {
+      const before = saved.get(node.id);
+      const groupSettled = watch.ended || watch.grouped.has(node.id);
+      return keepKnownGroup(keepKnownPage(node, before, watch.ended), before, groupSettled);
+    }),
+    groups: context.groups ?? [],
+  };
 }
 
 function sameSaved(a, b) {
@@ -158,6 +177,7 @@ function sameSaved(a, b) {
         node.folded === true,
         node.active === true,
         node.groupId ?? null,
+        node.cookieStoreId ?? null,
       ]),
     ]);
   return shown(a) === shown(b);

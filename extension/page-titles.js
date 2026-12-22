@@ -21,7 +21,7 @@ function shortAddress(url) {
 
 function isAddressTitle(title, url) {
   if (isUrlTitle(title, url)) return true;
-  if (!URL.canParse(`http://${title}`)) return false;
+  if (!URL.canParse(url) || !URL.canParse(`http://${title}`)) return false;
   const [short, full] = [shortAddress(`http://${title}`), shortAddress(url)];
   return title.length >= MAX_TAB_TITLE ? full.startsWith(short) : short === full;
 }
@@ -59,14 +59,17 @@ function forgetPageTitle(tabId) {
   pageTitles.delete(tabId);
 }
 
-// A tree node as it is stored: a page that failed to load keeps its own title, from this session or from the same tab
-// in the saved context, and falls back to its URL when that is unknown.
+// A tree node as it is stored: a page that failed to load, or that has not sent its title yet, keeps its own title, from
+// this session or from the same tab in the saved context. A failed page falls back to its URL when that is unknown.
 function savedTreeNode({tabId, ...node}, savedTabs = []) {
-  const known = pageTitles.get(tabId);
-  if (!known?.failed || known.url !== node.url) return node;
+  const remembered = pageTitles.get(tabId);
+  const known = remembered?.url === node.url ? remembered : null;
+  const untitled = !node.pageTitle || isAddressTitle(node.pageTitle, node.url);
+  if (!known?.failed && !untitled) return node;
   const saved = savedTabs.find(tab => tab.id === node.id && tab.url === node.url);
   const savedTitle = saved && savedPageTitle(saved);
   // Earlier versions could save the error page's title.
-  const pageTitle = known.title ?? (savedTitle === node.pageTitle ? null : savedTitle) ?? null;
+  const pageTitle = known?.title ?? (savedTitle === node.pageTitle ? null : savedTitle) ?? null;
+  if (!known?.failed && !pageTitle) return node;
   return {...node, pageTitle, title: node.label || pageTitle || node.url};
 }

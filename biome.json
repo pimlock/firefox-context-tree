@@ -234,7 +234,7 @@
           "WINDOW_KEY",
           "windowTree",
           "withKnownAddresses",
-          "withKnownTabs",
+          "closingTabs",
           "withStoredParent",
           "writeTabNode",
           "isAddressTitle"

@@ -45,7 +45,7 @@ Press **→** on a context or tab (with the cursor at the end of your query) to 
 
 ### Closing from search
 
-- Click **×** beside a tab result (or press **Shift+Delete** / **Shift+Backspace**) to close it without leaving the palette. For an open tab, the palette then says how many tabs closed. On a saved context's tab, this removes the tab without opening the context, and the palette says which context it was removed from. There is no undo for this. Closing a parent keeps its children attached to the nearest surviving ancestor.
+- Click **×** beside a tab result (or press **Shift+Delete** / **Shift+Backspace**) to close it without leaving the palette. Holding the key closes only one. For an open tab, the palette then says how many tabs closed. On a saved context's tab, this removes the tab without opening the context, and the palette says which context it was removed from. There is no undo for this. Closing a parent keeps its children attached to the nearest surviving ancestor.
 - Click **×** beside an open context (or press **Shift+Delete** / **Shift+Backspace**) and confirm **Park context** to save its tabs and close its window. With **Ask before parking** turned off, it parks right away. A repeated Shift+Delete right after parking does nothing, so it can't turn into **Delete permanently**. To park the current window, you can also run the **Park context** command.
 - On a saved context, press **Shift+Delete** or choose **Delete permanently…** to remove it after confirming the saved tab count.
 

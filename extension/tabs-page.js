@@ -29,74 +29,119 @@ function element(tag, className, text) {
   return node;
 }
 
+function setText(node, text) {
+  if (node.textContent !== text) node.textContent = text;
+}
+
+// Shows `rows` as the children of `parent`. A row that is shown already, by its key, keeps its element, and the element
+// with the focus is never moved, because moving it would drop the focus.
+function syncRows(parent, rows, keyOf, build, update) {
+  const shown = new Map(Array.from(parent.children, node => [node.rowKey, node]));
+  const nodes = rows.map(row => {
+    const key = keyOf(row);
+    const node = shown.get(key) ?? build(row);
+    node.rowKey = key;
+    update(node, row);
+    return node;
+  });
+  for (const node of shown.values()) if (!nodes.includes(node)) node.remove();
+  const focused = nodes.findIndex(node => node.contains(document.activeElement));
+  const fixed = focused < 0 ? nodes.length : focused;
+  for (let index = fixed - 1; index >= 0; index--) {
+    const next = nodes[index + 1] ?? null;
+    if (nodes[index].parentNode !== parent || nodes[index].nextSibling !== next)
+      parent.insertBefore(nodes[index], next);
+  }
+  for (let index = fixed + 1; index < nodes.length; index++) {
+    if (nodes[index - 1].nextSibling !== nodes[index]) parent.insertBefore(nodes[index], nodes[index - 1].nextSibling);
+  }
+}
+
 // A row of a bar chart: name, bar, count. With `href`, the row is a link to the breakdown.
-function barRow(label, count, max, href) {
+function buildBarRow({label, href}) {
   const item = element("li");
   const row = element(href ? "a" : "div", "tab-bar");
-  if (href) {
-    row.href = href;
-    row.setAttribute("aria-label", t("yourTabsSiteDetails", [label, tp("yourTabsOpenCount", count)]));
-  }
+  if (href) row.href = href;
   const track = element("span", "tab-bar-track");
   track.setAttribute("aria-hidden", "true");
-  const bar = element("span");
-  bar.style.width = `${(count / max) * 100}%`;
-  track.append(bar);
+  track.append(element("span"));
   const arrow = element("span", href ? "chevron" : "");
   arrow.setAttribute("aria-hidden", "true");
-  row.append(
-    element("span", "tab-bar-name", label),
-    track,
-    element("span", "tab-bar-count", formatNumber(count)),
-    arrow,
-  );
+  row.append(element("span", "tab-bar-name", label), track, element("span", "tab-bar-count"), arrow);
   item.append(row);
   return item;
 }
 
-function duplicateRow(page) {
+function updateBarRow(item, {label, count, href}, most) {
+  const row = item.firstElementChild;
+  const [, track, number] = row.children;
+  if (href) row.setAttribute("aria-label", t("yourTabsSiteDetails", [label, tp("yourTabsOpenCount", count)]));
+  track.firstElementChild.style.width = `${(count / most) * 100}%`;
+  setText(number, formatNumber(count));
+}
+
+function showBars(list, rows) {
+  const most = Math.max(1, ...rows.map(row => row.count));
+  syncRows(
+    list,
+    rows,
+    row => row.label,
+    buildBarRow,
+    (item, row) => updateBarRow(item, row, most),
+  );
+}
+
+function buildDuplicateRow() {
   const item = element("li", "row");
   const text = element("span", "row-text");
-  const where = [page.site, tp("yourTabsCopies", page.tabs), tp("yourTabsCopiesWindows", page.windows)];
-  text.append(element("strong", "", page.title), element("span", "description", where.filter(Boolean).join(" · ")));
+  text.append(element("strong"), element("span", "description"));
   item.append(text);
   return item;
+}
+
+function updateDuplicateRow(item, page) {
+  const [title, where] = item.firstElementChild.children;
+  const copies = [page.site, tp("yourTabsCopies", page.tabs), tp("yourTabsCopiesWindows", page.windows)];
+  setText(title, page.title);
+  setText(where, copies.filter(Boolean).join(" · "));
 }
 
 function showOverview(stats) {
   showTabCounts($("tab-counts"), stats);
   const sites = stats.sites.slice(0, SITES_SHOWN);
-  const most = Math.max(1, ...sites.map(row => row.count));
-  $("tabs-sites").replaceChildren(
-    ...sites.map(row => barRow(row.site, row.count, most, row.known ? `#${row.site}` : undefined)),
+  showBars(
+    $("tabs-sites"),
+    sites.map(({site, count, known}) => ({label: site, count, href: known ? `#${site}` : undefined})),
   );
   const elsewhere = stats.open - sites.reduce((sum, row) => sum + row.count, 0);
   $("tabs-sites-empty").hidden = sites.length > 0;
   $("tabs-sites-more").hidden = elsewhere === 0 || sites.length === 0;
   $("tabs-sites-more").textContent = tp("yourTabsElsewhere", elsewhere);
-  $("tabs-duplicates").replaceChildren(...stats.duplicatePages.map(duplicateRow));
+  syncRows($("tabs-duplicates"), stats.duplicatePages, page => page.url, buildDuplicateRow, updateDuplicateRow);
   $("tabs-duplicates-empty").hidden = stats.duplicatePages.length > 0;
 }
 
-function showSite(breakdown) {
-  $("tabs-site-heading").textContent = t("yourTabsSiteHeading", [
-    breakdown.site,
-    tp("yourTabsOpenCount", breakdown.count),
-  ]);
-  $("tabs-site-groups").replaceChildren(
-    ...breakdown.groups.map(group => {
-      const section = element("section");
-      const list = element("ul", "tab-bars");
-      list.setAttribute("role", "list");
-      const most = Math.max(1, ...group.rows.map(row => row.count));
-      const label = name => (group.named ? (name ?? t("yourTabsNoRepository")) : KIND_LABELS[name]());
-      list.append(...group.rows.map(row => barRow(label(row.name), row.count, most)));
-      const card = element("div", "card");
-      card.append(list);
-      section.append(element("h3", "", GROUP_TITLES[group.id]()), card);
-      return section;
-    }),
+function buildGroup(group) {
+  const section = element("section");
+  const list = element("ul", "tab-bars");
+  list.setAttribute("role", "list");
+  const card = element("div", "card");
+  card.append(list);
+  section.append(element("h3", "", GROUP_TITLES[group.id]()), card);
+  return section;
+}
+
+function updateGroup(section, group) {
+  const label = name => (group.named ? (name ?? t("yourTabsNoRepository")) : KIND_LABELS[name]());
+  showBars(
+    section.querySelector("ul"),
+    group.rows.map(row => ({label: label(row.name), count: row.count})),
   );
+}
+
+function showSite(breakdown) {
+  setText($("tabs-site-heading"), t("yourTabsSiteHeading", [breakdown.site, tp("yourTabsOpenCount", breakdown.count)]));
+  syncRows($("tabs-site-groups"), breakdown.groups, group => group.id, buildGroup, updateGroup);
 }
 
 // The breakdown the address asks for, while that site still has open tabs.
@@ -121,26 +166,52 @@ function render() {
   return breakdown;
 }
 
+const isShown = node => node.isConnected && !node.closest("[hidden]");
 let shownSite = "";
-window.addEventListener("hashchange", () => {
-  if (!openTabs) return;
+let shownHash;
+
+// Shows the open tabs. The focus moves only when the user went to another view, or when its control went away.
+function show(navigated) {
+  const focused = document.activeElement;
+  const previousSite = shownSite;
   const breakdown = render();
-  if (breakdown) $("tabs-site-heading").focus();
-  else [...$("tabs-sites").querySelectorAll("a")].find(link => link.hash === `#${shownSite}`)?.focus();
   shownSite = breakdown?.site ?? "";
-  window.scrollTo(0, 0);
+  shownHash = location.hash;
+  const changedView = shownSite !== previousSite;
+  if (changedView) window.scrollTo(0, 0);
+  if (isShown(focused) && !(navigated && changedView)) return;
+  if (breakdown) {
+    $("tabs-site-heading").focus();
+    return;
+  }
+  // Never another site's row: an Enter meant for the one that went away would open it.
+  const row = [...$("tabs-sites").querySelectorAll("a")].find(link => link.hash === `#${previousSite}`);
+  // Going back shows the row; a refresh does not scroll.
+  (row ?? $("tabs-sites-heading")).focus({preventScroll: !changedView});
+}
+
+window.addEventListener("hashchange", () => {
+  if (openTabs) show(true);
 });
 
 watchOpenTabs(
   tabs => {
     openTabs = tabs;
-    shownSite = render()?.site ?? "";
+    // The address can still name a site whose tabs were all closed. If one opens again while the user is in the
+    // overview, stay there. An address not shown yet is a row the user has just opened.
+    const inOverview = isShown($("tabs-overview")) && $("tabs-overview").contains(document.activeElement);
+    if (inOverview && location.hash && location.hash === shownHash) {
+      history.replaceState(null, "", location.pathname);
+    }
+    show(false);
   },
   () => {
     openTabs = undefined;
+    const focused = document.activeElement;
     $("tabs-overview").hidden = true;
     $("tabs-site").hidden = true;
     $("tabs-status").textContent = t("yourTabsLoadFailed");
+    if (!isShown(focused)) $("tabs-title").focus();
   },
   {titles: true},
 );

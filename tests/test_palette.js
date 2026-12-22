@@ -264,6 +264,7 @@ async function palette({
     browser,
     document,
     Intl: intl,
+    URL,
     structuredClone,
     location: {hash: scope && `#${scope}`},
     navigator: {
@@ -1652,7 +1653,94 @@ test("Rename tab… in a tab's actions edits the name in the search field and sa
   assert.deepEqual(saved.sent("tab.name.set"), [{tabId: "t1", windowId: null, contextId: "trip", name: "Outbound"}]);
 });
 
-test("renaming a saved tab without a known page title keeps its name and shows no page title", async () => {
+test("the rename step accepts a page title over 200 characters unchanged and says when the URL will show", async () => {
+  const change = fields => {
+    const tabs = defaultTabs();
+    const docs = tabs.find(tab => tab.tabId === "d1");
+    Object.assign(docs, {label: null, pageTitle: docs.title}, fields(docs));
+    return tabs;
+  };
+  const title = "Zebra handbook ".repeat(20);
+  const long = await renameFromActions(
+    "zebra",
+    change(() => ({title, pageTitle: title})),
+  );
+  assert.match(long.get("preview").textContent, /Shows the page title\./);
+  assert.doesNotMatch(long.get("preview").textContent, /at most 200/);
+  long.key("Enter");
+  await settle();
+  assert.deepEqual([long.sent("tab.name.set"), long.state.closed], [[], true]);
+
+  const unknown = await renameFromActions(
+    "zebra",
+    change(() => ({title: "Zebra", label: "Zebra", pageTitle: null})),
+  );
+  unknown.type("");
+  assert.match(unknown.get("preview").textContent, /Shows the URL\./);
+});
+
+test("the palette shows a name that is also the page title once, and says when a page without a title shows its URL", async () => {
+  const change = fields => {
+    const tabs = defaultTabs();
+    Object.assign(
+      tabs.find(tab => tab.tabId === "d1"),
+      fields,
+    );
+    return tabs;
+  };
+  const group = await palette({
+    scope: "tabs",
+    tabs: change({title: "Zebra", label: "Zebra", pageTitle: "Zebra", group: true}),
+  });
+  group.type("zebra");
+  assert.equal(group.labels()[0], "Zebra");
+  assert.doesNotMatch(group.get("preview").textContent, /Page title/);
+  const title = fields => group.run(`treeItem(${JSON.stringify(fields)}).children[0].children[1].title`);
+  assert.equal(title({title: "Zebra", label: "Zebra", pageTitle: "Zebra"}), "Zebra");
+  assert.equal(title({title: "Zebra", label: "Zebra", pageTitle: "Horse"}), "Zebra · Page title: Horse");
+
+  const url = "https://www.example.com/untitled";
+  for (const [pageTitle, line] of [
+    ["example.com/untitled", /Shows the URL\./],
+    ["example.com", /Shows the page title\./],
+  ]) {
+    const h = await renameFromActions("zebra", change({url, title: "Zebra", label: "Zebra", pageTitle}));
+    h.type("");
+    assert.match(h.get("preview").textContent, line);
+  }
+});
+
+test("the rename step of a group page offers no page title and asks for a name", async () => {
+  const group = extra => {
+    const tabs = defaultTabs();
+    Object.assign(
+      tabs.find(tab => tab.tabId === "d1"),
+      {title: "Zebra", label: null, pageTitle: "Zebra", group: true},
+      extra,
+    );
+    return tabs;
+  };
+  const h = await renameFromActions("zebra", group());
+  assert.doesNotMatch(h.get("preview").textContent, /page title/i);
+  assert.match(h.get("preview").textContent, /Unchanged\./);
+  h.type(" ");
+  assert.match(h.get("preview").textContent, /Enter a name\./);
+  h.key("Enter");
+  await settle();
+  assert.deepEqual(h.sent("tab.name.set"), []);
+  assert.equal(h.get("status").textContent, "Enter a name.");
+
+  const stale = await renameFromActions("zebra", group({label: "Zebra", pageTitle: "Old name"}));
+  assert.match(stale.get("preview").textContent, /Saves as “Zebra”/);
+  stale.type("Old name");
+  assert.match(stale.get("preview").textContent, /Saves as “Old name”/, "the row takes the page's own name");
+  stale.type("Zebra");
+  stale.key("Enter");
+  await settle();
+  assert.equal(stale.sent("tab.name.set")[0].name, "Zebra");
+});
+
+test("saving a saved tab's name unchanged without a known page title keeps its name and shows no page title", async () => {
   const tabs = defaultTabs();
   Object.assign(
     tabs.find(tab => tab.tabId === "t1"),
@@ -1664,7 +1752,7 @@ test("renaming a saved tab without a known page title keeps its name and shows n
   assert.match(h.get("preview").textContent, /Unchanged/);
   h.key("Enter");
   await settle();
-  assert.deepEqual(h.sent("tab.name.set"), [{tabId: "t1", windowId: null, contextId: "trip", name: "Imported name"}]);
+  assert.deepEqual([h.sent("tab.name.set"), h.state.closed], [[], true]);
 });
 
 test("an unnamed tab without a known page title keeps following it when its URL is saved unchanged", async () => {
@@ -1674,7 +1762,10 @@ test("an unnamed tab without a known page title keeps following it when its URL 
   const h = await renameFromActions(saved.url, tabs, {"searchIncludeSavedContexts.v1": true});
   assert.equal(h.search.value, saved.url);
   assert.doesNotMatch(h.get("preview").textContent, /Page title:|Saves as/);
-  assert.match(h.get("preview").textContent, /Shows the page title/);
+  assert.match(h.get("preview").textContent, /Shows the URL\./);
+  h.key("Enter");
+  await settle();
+  assert.deepEqual(h.sent("tab.name.set"), []);
 });
 
 test("Polish rename previews use the feminine form for a tab name", async () => {
@@ -1703,9 +1794,10 @@ test("the rename command names the current tab or the one selected tab, and is m
 
   const one = await run([{id: "h2", title: "Child page", url: "https://example.com/child"}], "Rename selected tab…");
   assert.equal(one.search.value, "Child page");
+  one.type("Child");
   one.key("Enter");
   await settle();
-  assert.deepEqual(one.sent("tab.name.set"), [{tabId: "h2", windowId: WINDOW, contextId: "here", name: "Child page"}]);
+  assert.deepEqual(one.sent("tab.name.set"), [{tabId: "h2", windowId: WINDOW, contextId: "here", name: "Child"}]);
 
   const several = await palette({
     scope: "commands",

@@ -85,7 +85,7 @@ async function importContext({name, tabs, containers = [], createContainers = fa
       title: tab.title,
       label: tab.group ? tab.title : tab.label,
       ...(!tab.group && tab.pageTitle && {pageTitle: tab.pageTitle}),
-      url: tab.group ? groupUrl() + "#" + encodeURIComponent(tab.title) : tab.url,
+      url: tab.group ? groupPageUrl(tab.title) : tab.url,
       active: tab.active,
       pinned: tab.pinned,
       folded: tab.folded,

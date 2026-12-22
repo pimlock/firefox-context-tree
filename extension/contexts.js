@@ -1029,6 +1029,8 @@ function startParkUnnamed() {
 
 function startTabName(tab) {
   enter({type: "tab-name", tab}, tab.title);
+  step.value = search.value;
+  renderPreview();
   search.select();
 }
 
@@ -1101,9 +1103,30 @@ function commitNote(text) {
   finish(() => call("tab.note.set", {tabId: tab.tabId, windowId: tab.windowId, contextId: tab.contextId, note: text}));
 }
 
+function tabNameUnchanged() {
+  return search.value === step.value && !groupPageOutdated(step.tab);
+}
+
 function tabNameProblem(name) {
-  if (name.length <= 200) return "";
-  return step.group ? t("error_groupTitleLength") : t("paletteTabNameTooLong");
+  if (step.group) return name.length > 200 ? t("error_groupTitleLength") : "";
+  const {tab} = step;
+  if (tabNameUnchanged()) return "";
+  if (tab.group && !name) return t("paletteEnterName");
+  // Page titles and imported names can be longer than a new name may be.
+  return name.length > 200 && name !== tab.pageTitle && name !== tab.label ? t("paletteTabNameTooLong") : "";
+}
+
+// What saving the name in the field does.
+function tabNameResult(name) {
+  const {tab} = step;
+  const unchanged = tabNameUnchanged();
+  if (!tab.group && (!name || name === (tab.pageTitle || tab.url) || (unchanged && !tab.label))) {
+    return showsUrlUnnamed(tab) ? t("paletteTabNameShowsUrl") : t("paletteTabNameShowsPageTitle");
+  }
+  // While a group page shows an older name than its row, saving changes one of them.
+  return unchanged || (!groupPageOutdated(tab) && name === (tab.group ? tab.pageTitle : tab.label))
+    ? t("paletteUnchanged")
+    : t("paletteTabSavesAs", name);
 }
 
 function commitTabName() {
@@ -1118,6 +1141,7 @@ function commitTabName() {
     finish(() => call("group.update", {groupId: group.id, title: name}));
     return;
   }
+  if (tabNameUnchanged()) return finish(() => {});
   finish(() => call("tab.name.set", {tabId: tab.tabId, windowId: tab.windowId, contextId: tab.contextId, name}));
 }
 
@@ -1657,7 +1681,7 @@ function treeItem(tab, {current = false, hidden = 0} = {}) {
   const row = element("div", current ? "tree-row current" : "tree-row");
   if (current) row.setAttribute("aria-current", "true");
   const title = element("span", "tree-title", tab.title);
-  title.title = tab.label && tab.pageTitle ? `${tab.title} · ${t("tabNamePageTitle", tab.pageTitle)}` : tab.title;
+  title.title = [tab.title, otherPageTitle(tab)].filter(Boolean).join(" · ");
   row.append(siteIcon(tab), title);
   if (tab.note) {
     const note = element("span", "tree-note", "📝");
@@ -1772,7 +1796,8 @@ function tabPreview(item, out, buttons) {
     out.push(previewHead(info, buttons));
     return;
   }
-  if (tab.label && tab.pageTitle) info.push(element("p", "sub", t("tabNamePageTitle", tab.pageTitle)));
+  const pageTitle = otherPageTitle(tab);
+  if (pageTitle) info.push(element("p", "sub", pageTitle));
   const siblings = treeSiblings(tab);
   const parent = siblings.find(other => other.tabId === tab.parentId);
   const kids = childrenOf(tab, siblings);
@@ -1882,24 +1907,15 @@ function renderPreview() {
   }
   if (step?.type === "tab-name") {
     const {tab} = step;
-    // An unloaded or saved tab can have no known page title; then its URL stands in for it.
-    const pageTitle = tab.pageTitle;
+    // A group page's name is its page title, so there is no other title to show or go back to.
+    const pageTitle = tab.group ? null : tab.pageTitle;
     const name = search.value.trim();
     const problem = tabNameProblem(name);
     out.push(
       heading(t("paletteRenameTabTitle", tab.title)),
       pageTitle && element("p", "sub", t("tabNamePageTitle", pageTitle)),
-      element(
-        "p",
-        problem ? "warning" : "sub",
-        problem ||
-          (!name || name === (pageTitle || tab.url)
-            ? t("paletteTabNameShowsPageTitle")
-            : name === tab.label
-              ? t("paletteUnchanged")
-              : t("paletteTabSavesAs", name)),
-      ),
-      element("p", "sub", t("tabNameHint")),
+      element("p", problem ? "warning" : "sub", problem || tabNameResult(name)),
+      !tab.group && element("p", "sub", t("tabNameHint")),
       hintRow([
         ["Enter", t("sidebarSave")],
         ["esc", t("paletteBack")],

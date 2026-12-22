@@ -38,7 +38,7 @@ Context Tree shows Firefox's own tab groups. A group in the sidebar and in Firef
 - **Move a group**: Drag its name up or down, or into another window's sidebar. **Move group to…** in its menu moves it to another context.
 - **Collapse a group**: Click its name.
 - **Group note**: Right-click the group's name and choose **Add group note…**. Click the note icon to show the note under the name. **Always show notes** applies to group notes too. Firefox itself does not show the note.
-- **Ungroup** removes the group and keeps its tabs open. **Close group** closes them all; run **Undo close branch** in the command palette to bring the group back.
+- **Ungroup** removes the group and keeps its tabs open. **Close group** closes them all; run **Undo close branch** in the command palette to bring the group back. **Reopen closed tab** also puts a tab back in its group, with the group's name, color, and note.
 
 Right-click a group's name, or focus it and press **Shift+F10**, for its menu, which also renames the group and changes its color. The command palette has the same commands for the group of the active tab or selection, and **Add current tab to group…**.
 

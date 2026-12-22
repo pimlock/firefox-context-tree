@@ -1,7 +1,7 @@
 // Settings names the commands that install, update, check and pair the native host on this platform, and copies them
 // exactly. Outside macOS, neither Settings nor the palette mentions Alfred.
-// Shows this computer's commands. For the Linux ones on a Mac, run it with
-//   --pref general.platform.override="Linux x86_64"
+// Shows Linux's commands in the VM. For the macOS ones, run it with
+//   --pref general.platform.override=MacIntel
 import {chmodSync, readFileSync, rmSync, writeFileSync} from "node:fs";
 import {join} from "node:path";
 
@@ -43,10 +43,7 @@ const SILENT_HOST = "#!/usr/bin/env python3\nimport sys\nsys.stdin.buffer.read()
 
 export default async function hostCommands(ctx) {
   const {assert, log} = ctx;
-  const manifest = join(
-    ctx.bridgeDir,
-    "home/Library/Application Support/Mozilla/NativeMessagingHosts/context_tree.json",
-  );
+  const manifest = ctx.hostManifest;
   const registration = JSON.parse(readFileSync(manifest, "utf8"));
   const settings = await ctx.openExtensionPage("options.html#tools", {width: 1200, height: 900});
   const platform = await settings.evaluate(() => navigator.platform);

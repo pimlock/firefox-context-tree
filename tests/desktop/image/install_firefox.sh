@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Installs the Firefox Developer Edition build pinned in firefox.sha256 into the directory given (as <dir>/firefox),
-# after checking the tarball against the SHA-256 committed there. Used by this Dockerfile and .github/workflows/perf.yml.
+# after checking the tarball against the SHA-256 committed there. Used by this Dockerfile, tests/e2e/image and
+# .github/workflows/perf.yml.
 #   FIREFOX_ARCH    Linux architecture to install (default: uname -m)
 #   FIREFOX_MIRROR  where the releases are (default: Mozilla's CDN); the pinned SHA-256 is checked either way
 set -euo pipefail

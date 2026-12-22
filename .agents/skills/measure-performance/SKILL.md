@@ -6,7 +6,8 @@ description: Measures Context Tree's speed and memory in a real headless Firefox
 # Measure performance
 
 `tests/perf/bench.mjs` runs fixed, synthetic workloads in a fresh headless Firefox through the e2e harness
-(`tests/e2e/firefox.mjs`: same isolated profile and native host as `drive.mjs`). It writes one JSON result. The
+(`tests/e2e/firefox.mjs`: same isolated profile and native host as a scenario). It writes one JSON result. Locally it runs
+in the Linux VM, through `node tests/e2e/vm.mjs bench`; `bench.mjs run` itself refuses to start Firefox on macOS. The
 nightly workflow `.github/workflows/perf.yml` runs it on main and keeps every result on the `perf-data` branch.
 
 ## When to run it
@@ -24,24 +25,25 @@ Not needed for copy, CSS-only tweaks, docs, or settings pages.
 ## Run it
 
 ```sh
-npm --prefix tests/e2e ci                                   # once per checkout
-# run checks --sizes (positive multiples of 20) and --repeats (whole number >= 1) before starting Firefox
-node tests/perf/bench.mjs run --out <dir>/pr.json           # this checkout's extension/
-node tests/e2e/drive.mjs baseline --out <dir>/main          # origin/main's extension/
-node tests/perf/bench.mjs run --extension <dir>/main/extension --out <dir>/main.json
+# bench checks --sizes (positive multiples of 20) and --repeats (whole number >= 1) before starting Firefox
+node tests/e2e/vm.mjs bench --out <dir>/pr.json             # this checkout's extension/
+node tests/e2e/vm.mjs baseline --out <dir>/main             # origin/main's extension/
+node tests/e2e/vm.mjs bench --extension <dir>/main/extension --out <dir>/main.json
 node tests/perf/bench.mjs compare <dir>/main.json <dir>/pr.json
 ```
 
 To review a PR from the main checkout, pass `--extension ../ct-review-<PR>/extension`. Keep `<dir>` in your own
 folder in the scratchpad.
 
-- A full run (`--sizes 100,400,1000 --repeats 5`) takes about 6 minutes on an M3 Pro. For a quick look use
+- A full run (`--sizes 100,400,1000 --repeats 5`) takes about 7 minutes in the VM on an M3 Pro. For a quick look use
   `--sizes 400 --repeats 3`; compare only runs made with the same sizes.
-- Run one Firefox at a time and keep the machine otherwise idle: other Firefox runs, builds or agents on the same
-  machine show up as noise. Run each side twice if a difference is near its threshold; alternate main and PR.
-- Results from different machines are not comparable. The history only compares runs with the same OS, CPU
-  architecture, CPU count, CPU model and workload version. GitHub's 4-CPU Linux runners are sometimes an AMD EPYC
-  and sometimes a much faster Intel Xeon, so each builds its own baseline. With nights split between them, each
+- `vm.mjs bench` takes both places for a Firefox, so it waits for scenario runs and they wait for it. Desktop sessions
+  and builds still run next to it and show up as noise; it names the other containers. Run each side twice if a
+  difference is near its threshold; alternate main and PR.
+- Results from different machines are not comparable, and the VM is a machine of its own: never compare its numbers with
+  ones measured on the Mac itself, also not with the noise table below. Measure both sides again in the VM. The
+  history only compares runs with the same OS, CPU architecture, CPU count, CPU model and workload version. GitHub's
+  4-CPU Linux runners are sometimes an AMD EPYC and sometimes a much faster Intel Xeon, so each builds its own baseline. With nights split between them, each
   needs about 6 nights before it can flag a regression, and its 7-run window spans about two weeks.
 
 ## What it measures
@@ -156,8 +158,9 @@ nightly inputs write to `perf-data` or touch the issue.
 
 ## Run-to-run noise behind the thresholds
 
-Measured on an M3 Pro (12 CPUs), Firefox Developer Edition 163.0b2, December 2026: two full runs of the final
-benchmark back to back, plus two earlier runs of the same workloads, one of them while other agents' Firefox runs
+Measured on macOS before the benchmark moved to the VM, on an M3 Pro (12 CPUs) with Firefox Developer Edition 163.0b2,
+December 2026. The noise of a quiet VM has not been measured yet. The runs: two full runs of the final benchmark
+back to back, plus two earlier runs of the same workloads, one of them while other agents' Firefox runs
 pushed the load average to about 20. "Pair" is the largest gap between the two final runs at any size; "with load" is
 the largest gap across all four.
 

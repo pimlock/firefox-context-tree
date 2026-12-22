@@ -30,6 +30,7 @@ It needs Firefox Developer Edition or Nightly, because release Firefox refuses u
 A branch that changes stored data can leave the shared profile in a state that an older branch does not expect. Use
 `CT_TRY_DIR=/some/new/folder` for such a branch.
 
-For your own checks, use `verify-extension` (headless, repeatable) or `explore-in-desktop` (a whole desktop in a
-container), not this profile. For reloading on every save, use `web-ext run` as in `CONTRIBUTING.md`; its profile is
+This is the one place where a Firefox opens on the user's Mac: they look at it themselves, and it isn't a test. For your
+own checks, use `verify-extension` (headless, repeatable) or `explore-in-desktop` (a whole desktop), which run in the
+Linux VM, not this profile. For reloading on every save, use `web-ext run` as in `CONTRIBUTING.md`; its profile is
 thrown away.

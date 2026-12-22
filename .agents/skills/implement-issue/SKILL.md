@@ -1,6 +1,6 @@
 ---
 name: implement-issue
-description: Implements one GitHub issue (or a group of related issues) of Context Tree end to end in an isolated worktree — clarifies acceptance criteria, writes a failing test first, implements, runs all checks, proves the change in real Firefox, and opens a PR with evidence. Use when asked to work on, fix, or build a specific issue, or when the backlog loop hands over an issue.
+description: Implements one GitHub issue (or a group of related issues) of Context Tree end to end in an isolated worktree — clarifies acceptance criteria, writes a failing test first, implements, runs all checks, proves the change in real Firefox (in the Linux VM), and opens a PR with evidence. Use when asked to work on, fix, or build a specific issue, or when the backlog loop hands over an issue.
 ---
 
 # Implement an issue
@@ -53,7 +53,7 @@ Work in your own worktree, never in the main checkout:
 
 ```sh
 git fetch origin && git worktree add ../ct-<N>-<slug> -b <type>/<N>-<slug> origin/main
-cd ../ct-<N>-<slug> && npm --prefix tests/e2e ci
+cd ../ct-<N>-<slug>
 ```
 
 (If you were started with `isolation: worktree`, you are already isolated: just branch from origin/main.)
@@ -85,9 +85,10 @@ folder of your own in the scratchpad, use your own container names, and stop or 
 
 ### 7. Prove it in real Firefox
 
-Follow the `verify-extension` skill. Write a scenario that walks every AC through the real UI,
+Follow the `verify-extension` skill. Firefox runs only in the Linux VM, through `node tests/e2e/vm.mjs`, never on the
+Mac. Write a scenario that walks every AC through the real UI,
 including the keyboard path, and screenshots each state. For a bug, first reproduce it against
-`drive.mjs baseline` (scenario fails), then show it passes with your change. Run it, then **open each PNG and look at it**.
+`vm.mjs baseline` (scenario fails), then show it passes with your change. Run it, then **open each PNG and look at it**.
 Fix what looks wrong (clipping, focus ring missing, misalignment, overflow) before moving on.
 If the flow is worth protecting, commit the scenario under `tests/e2e/scenarios/`.
 
@@ -119,8 +120,9 @@ Closes #M   <- grouped PR: one line per issue
 
 ## Verification
 - `scripts/test.sh`: <counts>, all passing
-- Real Firefox (<version>): `node tests/e2e/drive.mjs run <scenario>` → ok, 0 console errors
+- Real Firefox (<version>, Linux VM): `node tests/e2e/vm.mjs run <scenario>` → ok, 0 console errors
 - Not covered: <anything you checked neither in the harness nor on the desktop>
+- Not verified on macOS: <shortcuts, fonts, menus the change depends on, or "nothing depends on it">
 ```
 
 - Attach screenshots in a PR comment, run from inside the checkout:
@@ -154,7 +156,7 @@ on the PR with what changed. Every push invalidates the previous review.
 
 ### When asked to catch up with main
 
-`git merge origin/main` (no rebase, no force-push), then run `scripts/test.sh` and **every** scenario in
-`tests/e2e/scenarios/`, not just yours: other PRs' scenarios may encode expectations your change
+`git merge origin/main` (no rebase, no force-push), then run `scripts/test.sh` and **every** scenario
+(`node tests/e2e/vm.mjs run --all`), not just yours: other PRs' scenarios may encode expectations your change
 legitimately alters. Update such an expectation only when the new behavior is the intended one; if the
 other feature and yours really disagree, stop and report it.

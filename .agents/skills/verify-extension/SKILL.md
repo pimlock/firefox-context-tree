@@ -1,6 +1,6 @@
 ---
 name: verify-extension
-description: Drives the Context Tree extension in a real Firefox (headless, fresh profile) to prove a change works as a user sees it, and captures screenshots and console errors as evidence. Use when verifying a feature or bug fix end to end, reviewing a PR, reproducing a UI bug, or whenever someone asks "does it actually work / how does it look".
+description: Drives the Context Tree extension in a real Firefox (headless, fresh profile, in a Linux VM) to prove a change works as a user sees it, and captures screenshots and console errors as evidence. Use when verifying a feature or bug fix end to end, reviewing a PR, reproducing a UI bug, or whenever someone asks "does it actually work / how does it look".
 ---
 
 # Verify the extension in real Firefox
@@ -13,32 +13,49 @@ Use this headless harness by default. Also use the `explore-in-desktop` skill fo
 behavior depends on Firefox around the page: real presses of `manifest.json` shortcuts, the real toolbar popup
 or sidebar panel, tooltips, native dialogs, or Firefox's own menus.
 
-## The lever: `tests/e2e/drive.mjs`
+## The lever: `tests/e2e/vm.mjs`
 
 ```sh
-npm --prefix tests/e2e ci                      # once per checkout/worktree
-node tests/e2e/drive.mjs doctor                # Firefox found, extension loads, harness OK
-node tests/e2e/drive.mjs run path/to/scenario.mjs --out DIR   # run a scenario, write PNGs + report.json
-node tests/e2e/drive.mjs shot sidebar.html --out DIR          # quick look at one page
-node tests/e2e/drive.mjs baseline --out DIR    # extract origin/main's extension/ for a before/after run
+node tests/e2e/vm.mjs doctor                   # what is missing; then Firefox starts and the extension loads
+node tests/e2e/vm.mjs run path/to/scenario.mjs --out DIR   # run a scenario, write PNGs + report.json
+node tests/e2e/vm.mjs run smoke your-tabs      # committed scenarios, by name
+node tests/e2e/vm.mjs run --all --out DIR      # every committed scenario, each in DIR/<name>; about 12 minutes
+node tests/e2e/vm.mjs shot sidebar.html --out DIR          # quick look at one page
+node tests/e2e/vm.mjs baseline --out DIR       # extract origin/main's extension/ for a before/after run
 scripts/test.sh e2e                            # committed smoke scenario
 ```
+
+**Firefox runs only in the Linux VM, never on the Mac**: many launches make macOS hang. `vm.mjs` starts the VM when needed
+and needs no `npm ci` or `cargo build` in the checkout. It runs the checkout it is in, with uncommitted changes, in a
+container of its own, so several worktrees can use it at once. At most two runs have a Firefox at the same time, over all
+of them; a run that says `Waiting` continues by itself. `drive.mjs` is what runs inside the container. It refuses to run
+on macOS; don't look for a way around that.
 
 | Option | Use |
 | --- | --- |
 | `--extension DIR` | Load another checkout's `extension/` (a PR worktree, or a `baseline` dir). `report.json` records which folder was loaded — check it. |
 | `--locale pl` | Render another locale. Headless Firefox is en-US only, so the harness swaps that locale's messages in as the default. |
 | `--pref KEY=VALUE` | Extra Firefox pref, repeatable (values parsed as JSON when possible). |
+| `--repeat N` | Run each scenario N times, for one that fails now and then. Each run gets `<name>-<n>`. |
+| `--jobs N` | Run up to 2 scenarios at once. Timing is less steady, and other checkouts wait longer. |
 
-`--headed` shows the window (only when a human is watching). Default output is
-`tests/e2e/artifacts/<scenario>/` (gitignored). `report.json` holds `ok`, `error`, `consoleErrors`, and
+Default output is `tests/e2e/artifacts/<scenario>/` (gitignored). `report.json` holds `ok`, `error`, `consoleErrors`, and
 the `steps` you logged with `ctx.log`.
 
 Each run launches Firefox with a fresh temporary profile, installs `extension/` as a temporary add-on
-over WebDriver BiDi, and pins its UUID, so nothing touches the user's profile. On macOS it also registers
-this checkout's `context-tree` binary (`native-rs/target/release/context-tree`; build it with
-`(cd native-rs && cargo build --release)`) in a temporary home with its own socket, so runs never start the
-user's installed native host. On other systems only the socket is isolated and `ctx.bridge` cannot connect.
+over WebDriver BiDi, and pins its UUID. It also registers this checkout's `context-tree` binary, which `vm.mjs` builds
+when `native-rs/` changed, in a temporary home with its own socket.
+
+### What the VM can't show
+
+It is Firefox on Linux, so it can't show macOS shortcuts and key names (Command, Option), macOS fonts, focus rules, menus
+or dialogs. The interface font there is Inter, close to GNOME's; text has other widths on a Mac. When a change depends
+on one of these, write "not verified on macOS" and what exactly, in the PR and the report. `--pref
+general.platform.override=MacIntel` shows the pages' texts and key names for macOS, but not how macOS behaves.
+
+`narrow-sidebar` fails on `main` in the VM: at 200px the move dialog's **Include descendants** row is wider than the
+dialog, because Linux shows the key as `Alt` `D`. It is a real layout bug, so don't change the check. Any other line in
+its error is new.
 
 ## Writing a scenario
 
@@ -60,6 +77,7 @@ A scenario is an ES module whose default export receives `ctx` (see `tests/e2e/f
 | `colorScheme(page, "light")` | Switches one extension page to `"light"` or `"dark"`; throws if it did not switch. Other pages keep their theme. |
 | `bridge(...args)` | Runs this checkout's `context-tree` binary against this Firefox over real native messaging; returns `{status, stdout, stderr}`. Plan files can go in `ctx.bridgeDir`. |
 | `bridgeWithInput(input, ...args)` | Same, with `input` on stdin (for `apply -`). |
+| `hostManifest` | Path of the manifest in which Firefox finds the native host. Rewrite or remove it to replace the host; Firefox reads it on every connection. |
 | `log(step, data)` | Records a step in `report.json` — use it for focus traces and before/after values. |
 | `outDir` | The run's output directory, for extra files (traces, JSON dumps). Don't invent env vars for it. |
 | `settle(ms)` | Short wait after an action that animates or re-renders. |
@@ -70,7 +88,8 @@ A scenario is an ES module whose default export receives `ctx` (see `tests/e2e/f
 | `assert` | `node:assert/strict`. Throw to fail. |
 
 Template: copy `tests/e2e/scenarios/smoke.mjs`. Put throwaway scenarios and `--out` dirs in a
-folder of your own in the scratchpad, which other agents may share. Commit a scenario under
+folder of your own in the scratchpad, which other agents may share. `vm.mjs` copies in the `.mjs`, `.js` and `.json` files
+of that folder, so a scenario can import those, and nothing else from outside the checkout. Commit a scenario under
 `tests/e2e/scenarios/` only when it protects a flow worth re-running.
 
 ### Rules for a scenario that counts as evidence
@@ -86,7 +105,7 @@ folder of your own in the scratchpad, which other agents may share. Commit a sce
    Take a screenshot of every state an acceptance criterion mentions (before / during / after).
 5. **Check side effects, not just the UI.** After a move or delete, re-read state (reload the page or
    `ctx.call(page, "context.list")`) and assert it changed.
-6. **No unexpected console errors.** `drive.mjs` fails the run on any error in `consoleErrors`, whenever it happened, so a
+6. **No unexpected console errors.** The run fails on any error in `consoleErrors`, whenever it happened, so a
    scenario needs no check of its own. For an error that belongs to the scenario, call `ctx.expectErrors` with its exact
    page and message and a comment naming the problem; the run then also fails if that error doesn't happen.
    `assert.deepEqual(ctx.consoleErrors, [])` in a scenario only fails earlier, at that step.
@@ -181,9 +200,9 @@ folder of your own in the scratchpad, which other agents may share. Commit a sce
 - `accessibility.tabfocus` does not emulate macOS Full Keyboard Access (Tab still reaches buttons).
   Don't claim macOS-specific keyboard behavior from harness runs.
 - Some background errors come back in English even under `--locale pl`.
-- `--pref 'general.platform.override="Linux x86_64"'` makes `navigator.platform` report Linux, in extension pages and
-  the background, but not `runtime.getPlatformInfo()`. A scenario can replace the native host by rewriting the manifest
-  in `ctx.bridgeDir`; Firefox reads it again on every connection. See `host-commands.mjs`.
+- `--pref general.platform.override=MacIntel` makes `navigator.platform` report macOS, in extension pages and the
+  background, but not `runtime.getPlatformInfo()`. A scenario can replace the native host by rewriting
+  `ctx.hostManifest`. See `host-commands.mjs`.
 - Firefox's `Intl` is not Node's: a narrow minute is `5min` in Firefox and `5m` in Node. Compare against the page's
   own formatter (for example `window.ageLabel(...)` in `page.evaluate`) instead of literal strings, and fake the
   Firefox output in `vm` tests when the difference matters.

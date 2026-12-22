@@ -130,20 +130,24 @@ To build the Alfred workflow from a checkout, run `scripts/alfred.sh --open`. Re
 
 ### End-to-end checks in real Firefox
 
-`tests/e2e/` drives the unpacked extension in a headless Firefox (Developer Edition, Nightly, or release 140+; override with `FIREFOX_BIN`) with a fresh profile over WebDriver BiDi, and saves screenshots and console errors:
+`tests/e2e/` drives the unpacked extension in a headless Firefox with a fresh profile over WebDriver BiDi, and saves screenshots and console errors. Run it in a container:
 
 ```sh
-npm --prefix tests/e2e ci
-node tests/e2e/drive.mjs doctor
+node tests/e2e/vm.mjs doctor                               # what is missing
 scripts/test.sh e2e                                        # smoke scenario
-node tests/e2e/drive.mjs run path/to/scenario.mjs --out DIR
+node tests/e2e/vm.mjs run path/to/scenario.mjs --out DIR
+node tests/e2e/vm.mjs run --all                            # every scenario, about 12 minutes
 ```
 
-`e2e` is opt-in and not part of the default `scripts/test.sh` run. On macOS it registers `native-rs/target/release/context-tree` in a temporary home, so build it first. See `.agents/skills/verify-extension/SKILL.md` for writing scenarios.
+On macOS this needs Colima and the Docker command (`brew install colima docker`). `vm.mjs` creates and starts a Linux VM of its own, the Colima profile `ct-test` (up to 6 CPUs and 12 GB of memory, 40 GB of disk), and leaves your other Colima profiles, Docker context and containers alone. `colima stop ct-test` frees its memory. On Linux it uses the local Docker. The first run builds an image and the native host, which takes a few minutes; after that a short scenario takes about 5 seconds. Each run copies this checkout, with uncommitted changes, into a container of its own, so worktrees don't get in each other's way. At most two runs have a Firefox at the same time; others wait.
+
+`e2e` is opt-in and not part of the default `scripts/test.sh` run. See `.agents/skills/verify-extension/SKILL.md` for writing scenarios.
+
+**No test starts Firefox on macOS.** Many launches in a row hang macOS's `launchservicesd`, and with it the whole Mac. `tests/e2e/drive.mjs` and `tests/perf/bench.mjs run`, which start Firefox on the computer they run on, are what runs inside the container and in CI, and they refuse to run on macOS. The VM can't show macOS shortcuts, fonts, or menus. For a check that needs those, prefer opening Firefox by hand (`scripts/try.sh` or `web-ext run`, which are for people and not affected). A person who really has to run one scenario on a Mac can set `CT_A_PERSON_CHECKS_FIREFOX_ON_THIS_MAC=yes` for that command, after `npm --prefix tests/e2e ci` and `(cd native-rs && cargo build --release)`. Agents must never set it.
 
 ### Agent desktop
 
-`tests/desktop/` runs Firefox Developer Edition and the extension on a Linux desktop in a disposable container. Agents operate the whole window with real mouse and keyboard input, including the sidebar panel, toolbar popup, shortcuts, and Firefox's own menus, which the end-to-end harness cannot reach. It needs Docker (on macOS, `brew install colima docker` and `colima start`):
+`tests/desktop/` runs Firefox Developer Edition and the extension on a Linux desktop in a disposable container. Agents operate the whole window with real mouse and keyboard input, including the sidebar panel, toolbar popup, shortcuts, and Firefox's own menus, which the end-to-end harness cannot reach. It needs the same things as the end-to-end checks and, on macOS, runs in the same VM:
 
 ```sh
 node tests/desktop/desktop.mjs             # list the commands
@@ -153,7 +157,7 @@ scripts/test.sh desktop                    # check that the desktop itself works
 
 It is for agent and exploratory testing, not CI. See `.agents/skills/explore-in-desktop/SKILL.md`. `policies.json` turns off updates of the extension; otherwise Firefox replaces the checkout's `0.0.0` with the published release about 30 seconds after it starts. Commands that read the screen fail if the installed files are not the ones the session started with. The next start rebuilds the image after any file in `tests/desktop/image` changes.
 
-**Updating Firefox.** The desktop image and the nightly benchmark (`.github/workflows/perf.yml`) install the same Firefox Developer Edition build with `tests/desktop/image/install_firefox.sh`. It refuses a tarball whose SHA-256 differs from the one committed in `tests/desktop/image/firefox.sha256`, which pins the version and one hash per architecture (`x86_64` for CI, `aarch64` for the desktop on arm64 hosts such as Apple silicon). To bump it, replace both lines in one PR:
+**Updating Firefox.** The desktop image, the end-to-end image (`tests/e2e/image`) and the nightly benchmark (`.github/workflows/perf.yml`) install the same Firefox Developer Edition build with `tests/desktop/image/install_firefox.sh`. It refuses a tarball whose SHA-256 differs from the one committed in `tests/desktop/image/firefox.sha256`, which pins the version and one hash per architecture (`x86_64` for CI, `aarch64` for containers on arm64 hosts such as Apple silicon). To bump it, replace both lines in one PR:
 
 ```sh
 v=164.0b1  # the new version

@@ -293,6 +293,12 @@
       }
     },
     {
+      "includes": ["tests/e2e/extension-errors.mjs"],
+      "javascript": {
+        "globals": ["Cc", "Ci", "Cu", "Services", "addMessageListener", "sendAsyncMessage"]
+      }
+    },
+    {
       "includes": ["chrome/compat.js"],
       "javascript": {
         "globals": ["chrome"]

@@ -63,7 +63,10 @@ A scenario is an ES module whose default export receives `ctx` (see `tests/e2e/f
 | `log(step, data)` | Records a step in `report.json` — use it for focus traces and before/after values. |
 | `outDir` | The run's output directory, for extra files (traces, JSON dumps). Don't invent env vars for it. |
 | `settle(ms)` | Short wait after an action that animates or re-renders. |
-| `consoleErrors` | Collected `console.error` and uncaught errors from web pages. Errors from extension pages are not recorded, so an empty list says nothing about them. |
+| `consoleErrors` | Every `console.error`, uncaught error, unhandled rejection and script that fails to load, of the extension's own pages (in a tab, the real sidebar panel or the real toolbar popup) and its background script, as `[page] message (file:line)`; plus `console.error` and uncaught errors of web pages opened with `openTab`. |
+| `expectErrors(...messages)` | Names errors the scenario causes on purpose, each as in `consoleErrors` without the `(file:line)`. |
+| `flushConsoleErrors()` | Waits until `consoleErrors` has every extension error that has already happened; without it they arrive within about 100 ms. |
+| `inFirefox(expression)` | Runs JavaScript in Firefox's chrome scope and returns its value (a string, number or boolean). |
 | `assert` | `node:assert/strict`. Throw to fail. |
 
 Template: copy `tests/e2e/scenarios/smoke.mjs`. Put throwaway scenarios and `--out` dirs in a
@@ -83,7 +86,10 @@ folder of your own in the scratchpad, which other agents may share. Commit a sce
    Take a screenshot of every state an acceptance criterion mentions (before / during / after).
 5. **Check side effects, not just the UI.** After a move or delete, re-read state (reload the page or
    `ctx.call(page, "context.list")`) and assert it changed.
-6. **End with `assert.deepEqual(ctx.consoleErrors, [])`** unless an error is expected and explained.
+6. **No unexpected console errors.** `drive.mjs` fails the run on any error in `consoleErrors`, whenever it happened, so a
+   scenario needs no check of its own. For an error that belongs to the scenario, call `ctx.expectErrors` with its exact
+   page and message and a comment naming the problem; the run then also fails if that error doesn't happen.
+   `assert.deepEqual(ctx.consoleErrors, [])` in a scenario only fails earlier, at that step.
 7. **Compare against main when it matters.** For a bug fix, run the same scenario against
    `baseline` (must fail) and the change (must pass). Soft-check and `ctx.log` before throwing, so one
    scenario produces comparable traces for both.
@@ -177,8 +183,12 @@ folder of your own in the scratchpad, which other agents may share. Commit a sce
 - Firefox's `Intl` is not Node's: a narrow minute is `5min` in Firefox and `5m` in Node. Compare against the page's
   own formatter (for example `window.ageLabel(...)` in `page.evaluate`) instead of literal strings, and fake the
   Firefox output in `vm` tests when the difference matters.
-- Errors from extension pages and the background script are not captured in `consoleErrors`. If something silently
-  does nothing, check the reply of `ctx.call` and the page's `#status` / `role=status` text.
+- `consoleErrors` has only what the extension's code logged with `console.error` or threw without catching, and scripts
+  that failed to load. Other messages
+  Firefox itself writes about the extension are left out, e.g. an unknown `i18n.getMessage` key, an ignored
+  `windows.create` option, or a page that closed during a `browser.*` call. So are warnings, and errors the extension
+  catches and shows. If something silently does nothing, check the reply of
+  `ctx.call` and the page's `#status` / `role=status` text.
 
 ## Improving this skill
 

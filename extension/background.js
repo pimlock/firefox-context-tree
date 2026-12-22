@@ -12,6 +12,8 @@ const NEW_TAB_POSITION_KEY = "newTabPosition.v1";
 const NEW_TAB_URLS = new Set(["about:newtab", "about:blank"]);
 const WINDOW_CLOSE_WAIT_MS = 5000;
 const RETURNED_WINDOW_WAIT_MS = 10000;
+const GROUP_RENAME_WAIT_MS = 2000;
+const GROUP_RENAME_POLL_MS = 20;
 let pending = Promise.resolve();
 let nativePort;
 let nativeConnection;
@@ -246,7 +248,8 @@ async function readWindowTree(windowId, appearance, persist) {
     const url = treeUrl(tab.url);
     const placeholder = placeholderTarget(tab.url);
     // A placeholder without a title stands for a tab titled with its URL, also before the placeholder page loads.
-    const shownTitle = placeholder?.title || placeholder?.url || tab.title || url || "New tab";
+    const shownTitle =
+      groupPageName(tab.url) || placeholder?.title || placeholder?.url || tab.title || url || "New tab";
     // An unloaded tab opened before its page title was known is titled with its exact URL. The shortened address
     // that Firefox gives a page that loaded without a title counts as that page's title.
     const pageTitle = tab.discarded && isUrlTitle(shownTitle, url) ? null : shownTitle;
@@ -263,7 +266,7 @@ async function readWindowTree(windowId, appearance, persist) {
         discarded: tab.discarded,
         muted: tab.mutedInfo?.muted === true,
         audible: tab.audible === true,
-        group: tab.url?.startsWith(groupUrl() + "#") ?? false,
+        group: isGroupPage(tab.url),
       }),
       active: tab.active,
       cookieStoreId: tab.cookieStoreId,
@@ -282,12 +285,43 @@ function isUrlTitle(title, url) {
 // the label: older saved tabs stored the label as the title, and Sidebery imports a custom title as both. A title
 // that is only the URL counts as unknown. Callers fall back to the URL, never to `title`, which can be the name.
 function savedPageTitle(node) {
-  const title = node.pageTitle || (node.label && node.title === node.label ? null : node.title);
+  const title =
+    groupPageName(node.url) || node.pageTitle || (node.label && node.title === node.label ? null : node.title);
   return title && !isUrlTitle(title, node.url) ? title : null;
 }
 
 function groupUrl() {
   return browser.runtime.getURL("group.html");
+}
+
+function isGroupPage(url) {
+  return typeof url === "string" && url.startsWith(groupUrl() + "#");
+}
+
+// A name cut in the middle of an emoji has half a character, which cannot be encoded as it is.
+function groupPageUrl(name) {
+  return `${groupUrl()}#${encodeURIComponent(name.toWellFormed())}`;
+}
+
+// The name in a group page's URL, which the page shows as its heading and title, or null when there is none.
+function groupPageName(url) {
+  if (!isGroupPage(url)) return null;
+  try {
+    return decodeURIComponent(url.slice(groupUrl().length + 1)) || null;
+  } catch {
+    return null;
+  }
+}
+
+// Gives an open group page its new name without a new entry in the tab's history. Firefox shows about:blank for a
+// moment when the tab was unloaded, so this waits for the new URL: a park right after it then saves that one.
+async function renameGroupTab(tabId, name) {
+  await browser.tabs.update(tabId, {url: groupPageUrl(name), loadReplace: true});
+  for (let waited = 0; groupPageName((await browser.tabs.get(tabId)).url) !== name; waited += GROUP_RENAME_POLL_MS) {
+    if (waited >= GROUP_RENAME_WAIT_MS) return false;
+    await new Promise(resolve => setTimeout(resolve, GROUP_RENAME_POLL_MS));
+  }
+  return true;
 }
 
 function canReopen(url) {
@@ -752,6 +786,7 @@ async function paletteTabs(windowId, all, recent, includeNotes, includeUnnamed =
           active,
           pinned: pinned === true,
           folded: folded === true,
+          group: isGroupPage(url),
           favIconUrl: favIconUrl ?? null,
           lastUsedAt,
           openedAt,
@@ -830,13 +865,11 @@ async function editTabNode({windowId, contextId, tabId}, changes) {
   invariant(tab, "tabMissing");
   if (!changes) return tab;
   const parked = liveId === null;
+  const changed = await changes(tab, parked);
   if (parked) {
-    await save(items, {
-      ...context,
-      tabs: tabs.map(node => (node === tab ? {...node, ...changes(node, parked)} : node)),
-    });
+    await save(items, {...context, tabs: tabs.map(node => (node === tab ? {...node, ...changed} : node))});
   } else {
-    await writeTabNode(tab.tabId, {...(await withStoredParent(tab, liveId)), ...changes(tab, parked)});
+    await writeTabNode(tab.tabId, {...(await withStoredParent(tab, liveId)), ...changed});
   }
   return tab;
 }
@@ -864,13 +897,22 @@ async function contextNote(params, writing) {
 }
 
 // A blank name, or the page title itself (the URL while it is unknown), removes the name so the tab follows its page
-// title again.
+// title again. A group page's name is its page title, so renaming one changes the page, and it cannot be blank.
 async function nameTab(params) {
-  invariant(typeof params.name === "string" && params.name.trim().length <= 200, "tabNameLength");
-  let name = params.name.trim();
-  await editTabNode(params, (tab, parked) => {
+  invariant(typeof params.name === "string", "tabNameLength");
+  let name = params.name.trim().toWellFormed();
+  await editTabNode(params, async (tab, parked) => {
     const pageTitle = parked ? savedPageTitle(tab) : tab.pageTitle;
-    if (pageTitle ? name === pageTitle : isUrlTitle(name, tab.url)) name = "";
+    const isPageTitle = pageTitle ? name === pageTitle : isUrlTitle(name, tab.url);
+    // Page titles and imported names can be longer than a new name may be.
+    invariant(name.length <= 200 || isPageTitle || name === tab.label, "tabNameLength");
+    if (isGroupPage(tab.url)) {
+      invariant(name, "groupPageNameRequired");
+      if (parked) return {url: groupPageUrl(name), label: null, title: name, pageTitle: name};
+      const renamed = groupPageName(tab.url) === name || (await renameGroupTab(tab.tabId, name));
+      return {label: renamed ? null : name};
+    }
+    if (isPageTitle) name = "";
     if (!parked) return {label: name || null};
     // A parked tab has no window to read its page title from, so its saved title follows the name. Without a known
     // page title, a removed name leaves the URL until the tab is opened again.

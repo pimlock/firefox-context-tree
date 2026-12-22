@@ -35,6 +35,7 @@ const ERROR_MESSAGES = Object.freeze({
   closedTabUnavailable: "This tab is no longer available to restore. Refresh the closed tabs list.",
   noteLength: "Use a note of at most 10,000 characters.",
   tabNameLength: "Use a tab name of at most 200 characters.",
+  groupPageNameRequired: "Enter a name for this page.",
   deleteOpenContext: "Park the context before deleting it.",
   savedTabCountChanged: "The saved tab count changed. Reopen Contexts to review it.",
   windowContextChanged: "This window no longer belongs to the selected context.",

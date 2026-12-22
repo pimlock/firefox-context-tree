@@ -319,7 +319,7 @@ const TAB_ACTIONS = [
       tab
         ? {
             label: t("menuRenameTab"),
-            detail: tab.label && tab.pageTitle ? t("tabNamePageTitle", tab.pageTitle) : t("paletteRenameTabDetail"),
+            detail: tab.group ? t("paletteRenameGroupPageDetail") : otherPageTitle(tab) || t("paletteRenameTabDetail"),
             run: () => ops.rename(tab),
           }
         : null,
@@ -619,4 +619,35 @@ function paletteTabCommands(context, ops) {
     }
   }
   return out;
+}
+
+// Whether a group page still shows an older name than its row: renaming one used to leave the page as it was.
+function groupPageOutdated(tab) {
+  return tab.group === true && !!tab.label && tab.label !== tab.pageTitle;
+}
+
+// The "Page title: …" line of a named tab, or "" when its page title is unknown or the same as the name.
+function otherPageTitle(tab) {
+  return tab.label && tab.pageTitle && tab.pageTitle !== tab.label ? t("tabNamePageTitle", tab.pageTitle) : "";
+}
+
+// Whether a tab without a name shows its URL, because its page title is unknown or only the URL.
+function showsUrlUnnamed(tab) {
+  return !tab.pageTitle || tab.pageTitle === tab.url || isShortenedUrl(tab.pageTitle, tab.url);
+}
+
+const FIREFOX_URL_TITLE_LENGTH = 256;
+
+// Whether a title is what Firefox shows for a page without one: the page's URL without its scheme and "www.", with
+// some characters decoded. It always has the slash after the host, which is in lower case, so a page titled
+// "example.com" or "Example.com/" has a title of its own. Firefox cuts such a title at 256 characters.
+function isShortenedUrl(title, url) {
+  const slash = title.indexOf("/");
+  const host = title.slice(0, slash);
+  if (slash < 0 || host !== host.toLowerCase() || !URL.canParse(url)) return false;
+  const full = `${new URL(url).protocol}//${title}`;
+  if (!URL.canParse(full)) return false;
+  const shown = new URL(full).href;
+  const address = new URL(url).href.replace(/^([^:]+:\/\/)www\./, "$1");
+  return shown === address || (title.length === FIREFOX_URL_TITLE_LENGTH && address.startsWith(shown));
 }

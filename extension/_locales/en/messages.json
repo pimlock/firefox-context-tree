@@ -3979,11 +3979,14 @@
     }
   },
   "error_tabsNotLoaded": {
-    "message": "Some tabs have not loaded yet, so their addresses cannot be saved: $TABS$. Wait until they show, or close them, then try again.",
+    "message": "Some tabs have not loaded yet, so their addresses cannot be saved. Wait until they show, or close them, then try again. Not loaded: $TABS$",
     "placeholders": {
       "tabs": {
         "content": "$1"
       }
     }
+  },
+  "waitingForTabs": {
+    "message": "Waiting for tabs to load…"
   }
 }

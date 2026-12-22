@@ -63,6 +63,21 @@ export default async function parkLoadingTabs(ctx) {
   ctx.log("parked right after opening", {ms: Date.now() - started});
   assert.deepEqual(await savedUrls(parked.id), [ctx.pageUrl("First"), soon]);
 
+  // An address typed on the start page of a new window.
+  const fresh = await call("context.create", {name: "Fresh"});
+  await until("the start page", async () => (await tabs(fresh.windowId))[0].status === "complete");
+  ctx.log("start page", (await tabs(fresh.windowId))[0].url);
+  await ctx.inFirefox(`(() => {
+    const win = Services.wm.getMostRecentWindow("navigator:browser");
+    win.gURLBar.value = ${JSON.stringify(slow("Typed", 6000))};
+    win.gURLBar.handleCommand();
+  })()`);
+  await until("it loads", async () => (await tabs(fresh.windowId))[0].status === "loading");
+  assert.equal((await attempt("context.park", {windowId: fresh.windowId})).code, "tabsNotLoaded");
+  await until("the typed page", async () => (await tabs(fresh.windowId))[0].url === slow("Typed", 6000));
+  await call("context.park", {windowId: fresh.windowId});
+  assert.deepEqual(await savedUrls(fresh.id), [slow("Typed", 6000)]);
+
   // The message in the sidebar.
   const here = await control.evaluate(async () => (await browser.windows.getCurrent()).id);
   await call("context.bind", {windowId: here, name: "Third"});
@@ -79,8 +94,11 @@ export default async function parkLoadingTabs(ctx) {
   await sidebar.click("#park");
   await sidebar.waitForFunction(() => document.querySelector("#park-dialog").open);
   await sidebar.click("#park-confirm");
+  const waiting = await sidebar.evaluate(() => browser.i18n.getMessage("waitingForTabs"));
+  await until("the sidebar says that it waits", async () => (await ctx.text(sidebar, "#status")) === waiting);
   const expected = await sidebar.evaluate(() => browser.i18n.getMessage("error_tabsNotLoaded", ["X"]).split("X")[0]);
   await until("the sidebar says why", async () => (await ctx.text(sidebar, "#status")).includes(expected.trim()));
+  assert.match(await ctx.focused(sidebar), /^button#park/, "the focus goes back to Park");
   await ctx.shot(sidebar, "not-loaded");
   assert.deepEqual(ctx.consoleErrors, []);
 }

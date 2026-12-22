@@ -48,6 +48,8 @@ test("parking and switching stop, and change nothing, while an address is unknow
     {...SLOW, title: "New Tab"},
     {...SLOW, status: "complete"},
     {...SLOW, url: "about:newtab"},
+    {...SLOW, url: "about:home", title: "New Tab"},
+    {...SLOW, url: "chrome://browser/content/blanktab.html", title: "New Tab"},
   ]) {
     for (const [method, params] of [
       ["context.park", {}],
@@ -58,7 +60,7 @@ test("parking and switching stop, and change nothing, while an address is unknow
       Object.assign(h.native("b"), state);
       const reply = await h.request(method, params);
       assert.equal(reply.code, "tabsNotLoaded", `${method} ${JSON.stringify(state)}`);
-      assert.deepEqual(reply.params, [`“${state.title}”`]);
+      assert.deepEqual(reply.params, [state.title]);
       assert.deepEqual(h.saved(), before);
       assert.deepEqual([...h.firefox.windows.keys()], [h.windowId], "no window opened or closed");
     }
@@ -140,4 +142,26 @@ test("a waiting tab is told from a blank page by the title that Firefox gives it
     assert.equal(waits(title), true, title);
   for (const title of ["", undefined, "New Tab", "Nowa karta", "Untitled", "Draft no. 2", "Total: 5", "Notes: a/b"])
     assert.equal(waits(title), false, String(title));
+});
+
+test("the message names three tabs at most, shortens long names, and says while it waits", async () => {
+  const h = setup([tab("a", null, {active: true}), tab("b"), tab("c"), tab("d"), tab("e")]);
+  for (const id of ["b", "c", "d", "e"])
+    Object.assign(h.native(id), {...SLOW, title: `${id}.example/${"x".repeat(80)}`});
+  const sent = [];
+  h.firefox.browser.runtime.sendMessage = async message => sent.push(message);
+  const {params} = await h.request("context.park");
+  const name = id => `${id}.example/${"x".repeat(50)}…`;
+  assert.deepEqual(params, [`${name("b")}, ${name("c")}, ${name("d")}, …`]);
+  assert.deepEqual(
+    sent.flatMap(message => message.waitingForTabs ?? []),
+    [h.windowId],
+    "said once",
+  );
+});
+
+test("a start page that is not loading anything parks at once", async () => {
+  const h = setup([tab("a", null, {active: true})]);
+  Object.assign(h.native("a"), {url: "about:home", status: "complete", title: "New Tab"});
+  assert.equal((await h.request("context.park")).ok, true);
 });

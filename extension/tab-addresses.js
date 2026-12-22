@@ -1,13 +1,14 @@
 "use strict";
 
 // The addresses of tabs whose site has not answered yet. Until it does, Firefox reports about:blank as the tab's URL, or
-// about:newtab for an address typed in a new tab. The address is at most in the tab's title, without its scheme and
+// the new tab or start page for an address typed there. The address is at most in the tab's title, without its scheme and
 // "www.", and cut off at 256 characters, so a title only tells that such a tab waits. The exact address is known for the
 // tabs that Context Tree opened.
 
 const ADDRESS_WAIT_MS = 2000;
 const ADDRESS_POLL_MS = 50;
-const BLANK_URL = /^about:(blank|newtab)$/;
+// chrome://…/blanktab.html is the start page when the homepage is set to blank.
+const BLANK_URL = /^(about:(blank|newtab|home)|chrome:\/\/browser\/content\/blanktab\.html)$/;
 // A title that Firefox made from an address: a host with a dot, an IPv6 address, or any name with a port or a path.
 const ADDRESS_TITLE = /^(\S+@)?(\[[\da-f:]+\]|[^\s/?#:]+\.[^\s/?#:]+|[^\s/?#:]+(?=[:/]))(:\d+)?([/?#]\S*)?$/i;
 // Native tab ID -> the URL that Context Tree opened it with, until Firefox reports the tab's own.
@@ -26,8 +27,8 @@ function knownAddress({id, url}) {
 }
 
 // Whether the tab has an address that Firefox does not report. Just after a tab opens, Firefox 140 still calls it
-// complete, so its title counts too. A tab stopped or unloaded before its site answered keeps
-// waiting: it loads when it is reloaded or selected.
+// complete, so its title counts too. By its title, a link's tab that was stopped or unloaded before its site answered still
+// waits: it loads when it is reloaded or selected.
 function awaitsSite({url, status, title}) {
   return BLANK_URL.test(url) && (status === "loading" || ADDRESS_TITLE.test(title ?? ""));
 }
@@ -44,7 +45,7 @@ function withKnownAddresses(nodes) {
 function tabNames(tabs) {
   const names = tabs.slice(0, 3).map(({title, url}) => {
     const name = title || url;
-    return `“${name.length > 60 ? `${name.slice(0, 60)}…` : name}”`;
+    return name.length > 60 ? `${name.slice(0, 60)}…` : name;
   });
   return names.join(", ") + (tabs.length > names.length ? ", …" : "");
 }
@@ -58,6 +59,7 @@ async function waitForAddresses(windowId, tabIds) {
     );
     if (!waiting.length) return;
     invariant(waited < ADDRESS_WAIT_MS, "tabsNotLoaded", tabNames(waiting));
+    if (!waited) browser.runtime.sendMessage({waitingForTabs: windowId}).catch(() => {});
     await new Promise(resolve => setTimeout(resolve, ADDRESS_POLL_MS));
   }
 }

@@ -4849,11 +4849,14 @@
     }
   },
   "error_tabsNotLoaded": {
-    "message": "Niektóre karty jeszcze się nie wczytały, więc nie można zapisać ich adresów: $TABS$. Poczekaj, aż się pojawią, lub zamknij je i spróbuj ponownie.",
+    "message": "Niektóre karty jeszcze się nie wczytały, więc nie można zapisać ich adresów. Poczekaj, aż się pojawią, lub zamknij je i spróbuj ponownie. Nie wczytały się: $TABS$",
     "placeholders": {
       "tabs": {
         "content": "$1"
       }
     }
+  },
+  "waitingForTabs": {
+    "message": "Czekam, aż karty się wczytają…"
   }
 }

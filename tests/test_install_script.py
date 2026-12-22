@@ -6,7 +6,7 @@ import subprocess
 import sys
 import tarfile
 
-from bridge_fixture import BIN, REPO, BridgeTestCase, bridge_env
+from bridge_fixture import BIN, CONNECT_SWITCH, REPO, BridgeTestCase, bridge_env
 
 SCRIPT = REPO / "scripts/install.sh"
 SYSTEM_PATH = "/usr/bin:/bin:/usr/sbin:/sbin"
@@ -40,6 +40,7 @@ class InstallScriptTests(BridgeTestCase):
         self.assertIn(f"to {installed}", result.stdout)
         self.assertIn("Registered", result.stdout)
         self.assertIn(f"Firefox will start {installed}", result.stdout)
+        self.assertIn(f"or turn on {CONNECT_SWITCH}.", result.stdout)
 
     def test_the_setup_command_settings_shows_works_without_the_folder_on_path(self):
         self.assertEqual(self.install(self.release()).returncode, 0)

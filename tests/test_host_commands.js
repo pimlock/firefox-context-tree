@@ -18,7 +18,7 @@ function hostCommands(platform) {
   const {run} = loadScript("host-commands.js", {navigator: {platform}});
   return structuredClone(
     run(
-      "({install: HOST_INSTALL, update: HOST_UPDATE, setup: HOST_SETUP, doctor: HOST_DOCTOR, pair: HOST_PAIR, manifest: HOST_MANIFEST})",
+      "({install: HOST_INSTALL, update: HOST_UPDATE, setup: HOST_SETUP, doctor: HOST_DOCTOR, pair: HOST_PAIR, alfred: HOST_PAIR_ALFRED, manifest: HOST_MANIFEST})",
     ),
   );
 }
@@ -31,6 +31,7 @@ test("Linux installs and updates the host with the documented script; other plat
       setup: "~/.local/bin/context-tree setup",
       doctor: "~/.local/bin/context-tree doctor",
       pair: "~/.local/bin/context-tree pair",
+      alfred: "",
       manifest: "~/.mozilla/native-messaging-hosts/context_tree.json",
     });
   }
@@ -41,6 +42,8 @@ test("Linux installs and updates the host with the documented script; other plat
       setup: "context-tree setup",
       doctor: "context-tree doctor",
       pair: "context-tree pair",
+      // Alfred runs only on macOS.
+      alfred: platform === "MacIntel" ? "context-tree pair alfred" : "",
       manifest: "~/Library/Application Support/Mozilla/NativeMessagingHosts/context_tree.json",
     });
   }
@@ -66,6 +69,42 @@ test("the commands and manifest paths are the ones the docs and the install scri
   assert.ok(script.includes(`#   ${INSTALL_SCRIPT}\n`));
   const folder = script.match(/^bin_dir="\$\{CONTEXT_TREE_BIN_DIR:-\$HOME\/(.+)\}"$/m)[1];
   assert.equal(hostCommands("Linux x86_64").setup, `~/${folder}/context-tree setup`);
+});
+
+test("the switch that setup, doctor and the docs name is the one in Settings, and the palette has the command", () => {
+  const messages = JSON.parse(read("extension/_locales/en/messages.json"));
+  const label = messages.toolsConnect.message;
+  const page = messages.optionsTools.message;
+  const command = messages.commandConnectLocalClients.message;
+  const tools = read("extension/options.html").split('<section id="tools"')[1].split("</section>")[0];
+  assert.match(tools, /<h1 [^>]*data-i18n="optionsTools"/);
+  const row = tools.split("<label").find(part => part.includes('id="bridge-enabled"'));
+  assert.ok(row.includes('data-i18n="toolsConnect"'), "the switch's label");
+  assert.ok(read("native-rs/src/setup.rs").includes(`turn on “${label}” in Context Tree Settings → ${page}`));
+
+  const docs = join(__dirname, "../docs/src/content/docs");
+  const texts = [
+    "README.md",
+    "scripts/install.sh",
+    ...["alfred", "native-rs/src"].flatMap(folder =>
+      readdirSync(join(__dirname, "..", folder)).map(file => `${folder}/${file}`),
+    ),
+    ...readdirSync(docs, {recursive: true})
+      .filter(file => file.endsWith(".mdx"))
+      .map(file => `docs/src/content/docs/${file}`),
+  ];
+  let named = 0;
+  for (const file of texts) {
+    for (const line of read(file).split("\n")) {
+      if (line.includes(command)) assert.match(line, new RegExp(`palette has \\*\\*${command}\\*\\*`), file);
+      const [, control, place] = line.match(/turn on \*\*(Let .+?)\*\* in \*\*(.+?)\*\*/) ?? [];
+      if (!control) continue;
+      assert.equal(control, label, file);
+      assert.match(place, new RegExp(`Settings → ${page}$`), file);
+      named++;
+    }
+  }
+  assert.equal(named, 2, "the CLI page and the FAQ");
 });
 
 test("connection errors name the platform's command and manifest, in English and Polish", async () => {

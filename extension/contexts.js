@@ -821,7 +821,7 @@ function commandEntries() {
     [
       "connect-local-clients",
       t("commandConnectLocalClients"),
-      t("commandConnectLocalClientsDetail"),
+      HOST_PAIR_ALFRED ? t("commandConnectLocalClientsDetail") : t("commandConnectLocalClientsDetailNoAlfred"),
       "plug",
       () =>
         finish(async () => {

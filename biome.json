@@ -244,6 +244,7 @@
           "HOST_DOCTOR",
           "HOST_INSTALL",
           "HOST_PAIR",
+          "HOST_PAIR_ALFRED",
           "HOST_SETUP",
           "HOST_UPDATE",
           "keyCaps",

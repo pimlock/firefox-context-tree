@@ -15,7 +15,7 @@ function hostCommands(file, platform) {
   vm.runInContext(read(file), context);
   return {
     ...vm.runInContext(
-      "({install: HOST_INSTALL, update: HOST_UPDATE, setup: HOST_SETUP, doctor: HOST_DOCTOR, pair: HOST_PAIR, manifest: HOST_MANIFEST})",
+      "({install: HOST_INSTALL, update: HOST_UPDATE, setup: HOST_SETUP, doctor: HOST_DOCTOR, pair: HOST_PAIR, alfred: HOST_PAIR_ALFRED, manifest: HOST_MANIFEST})",
       context,
     ),
   };
@@ -27,13 +27,14 @@ test("the Chrome build installs the host as Firefox's does, but names Chrome's m
     ["Linux x86_64", "~/.config/google-chrome/NativeMessagingHosts/context_tree.json"],
     ["MacIntel", "~/Library/Application Support/Google/Chrome/NativeMessagingHosts/context_tree.json"],
   ]) {
-    const {install, update, pair} = hostCommands("extension/host-commands.js", platform);
+    const {install, update, pair, alfred} = hostCommands("extension/host-commands.js", platform);
     assert.deepEqual(hostCommands("chrome/host-commands.js", platform), {
       install,
       update,
       setup: "",
       doctor: "",
       pair,
+      alfred,
       manifest,
     });
     assert.ok(read("chrome/README.md").includes(manifest), manifest);
@@ -57,6 +58,12 @@ test("every language gets Chrome's text for the host, with only the placeholders
     for (const key of ["error_hostDidNotStart", "bridgeCheckHelp"]) {
       assert.ok(changed.includes(key), `${locale} ${key} names doctor, which checks only Firefox`);
     }
+    // Firefox's host and every Chrome profile's share one lock, and the reply does not say who holds it.
+    assert.match(
+      chrome.bridgeStateAnotherHost.message,
+      {en: /another browser or profile/, pl: /innej przeglądarki lub innego profilu/}[locale],
+    );
+    assert.doesNotMatch(chrome.bridgeStateAnotherHost.message, /Firefo/);
     assert.match(chrome.error_hostNotFound.message, /chrome-extension:\/\/\$EXTENSION\$\/.*allowed_origins/);
   }
   assert.deepEqual(keys.pl, keys.en);

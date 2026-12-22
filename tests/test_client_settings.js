@@ -538,6 +538,10 @@ test("the local connection shows its state with the commands that fix it, and ca
     get("bridge-commands").children.map(row => row.children[0].textContent),
     ["context-tree doctor"],
   );
+  assert.deepEqual(
+    get("pair-commands").children.map(row => row.children[0].textContent),
+    ["context-tree pair", "context-tree pair alfred"],
+  );
   await get("bridge-connect").onclick();
   assert.equal(messages.filter(message => message.bridge === "connect").length, 1);
   listener({bridgeState: {state: "connected", protocol: 3}});
@@ -551,7 +555,7 @@ test("the local connection shows its state with the commands that fix it, and ca
   assert.equal(get("settings-main").dataset.bridge, "off");
 });
 
-test("on Linux, Settings installs and updates the host with the install script", async () => {
+test("on Linux, Settings installs and updates the host with the install script, and gives its path in every command", async () => {
   const script = "curl -fsSL https://pimlock.github.io/firefox-context-tree/install.sh | sh";
   const copied = [];
   let listener;
@@ -578,6 +582,20 @@ test("on Linux, Settings installs and updates the host with the install script",
   listener({bridgeState: {state: "hostOutdated"}});
   assert.equal(get("bridge-help-title").textContent, "Update the host");
   assert.deepEqual(commands(), [script, "~/.local/bin/context-tree setup"]);
+
+  for (const state of ["failed", "anotherHost"]) {
+    listener({bridgeState: {state}});
+    assert.deepEqual(commands(), ["~/.local/bin/context-tree doctor"], state);
+  }
+  await get("bridge-commands").children[0].children[1].onclick();
+  const pair = get("pair-commands").children;
+  const shown = ["~/.local/bin/context-tree pair", "~/.local/bin/context-tree pair alfred"];
+  assert.deepEqual(
+    pair.map(row => row.children[0].textContent),
+    shown,
+  );
+  for (const row of pair) await row.children[1].onclick();
+  assert.deepEqual(copied.slice(1), ["~/.local/bin/context-tree doctor", ...shown]);
 });
 
 test("a connection retry keeps the help, the focused button and Copied; a different state moves focus to the switch", async () => {

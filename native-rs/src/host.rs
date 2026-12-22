@@ -18,6 +18,7 @@ use signal_hook::iterator::Signals;
 
 use crate::paths::{host_status_path, lock_path, private_directory, socket_dir, socket_path, uid, write_private};
 use crate::peercred::peer_uid;
+use crate::program::program_in_settings;
 use crate::protocol::{
     FrameError, LINE_TOO_LONG, LineError, MAX_MESSAGE, Object, PROTOCOL, Result, TIMEOUT, check_envelope, error_reply,
     parse_object, parse_strict, random_hex, read_frame, read_line, request_timeout, str_field, write_frame,
@@ -175,7 +176,7 @@ fn open_lock() -> io::Result<File> {
 }
 
 /// Waits up to two seconds for the lock, so an extension reload can replace a host that is exiting.
-fn take_lock(lock: &File) -> std::result::Result<(), String> {
+fn take_lock(lock: &File, chrome: bool) -> std::result::Result<(), String> {
     let deadline = Instant::now() + LOCK_WAIT;
     loop {
         match lock.try_lock() {
@@ -185,10 +186,15 @@ fn take_lock(lock: &File) -> std::result::Result<(), String> {
             }
             Err(TryLockError::WouldBlock) => {
                 let owner = read_pid(lock).map_or_else(String::new, |pid| format!(" (PID {pid})"));
+                // doctor checks only Firefox's registration.
+                let details = if chrome {
+                    String::new()
+                } else {
+                    format!(" `{} doctor` shows details.", program_in_settings())
+                };
                 return Err(format!(
                     "Another Context Tree host is already running{owner}, probably for another Firefox profile. \
-                     Close that Firefox window or stop the process, then reconnect. \
-                     `context-tree doctor` shows details."
+                     Close that Firefox window or stop the process, then reconnect.{details}"
                 ));
             }
             Err(TryLockError::Error(error)) => return Err(error.to_string()),
@@ -214,7 +220,7 @@ fn listen(socket: &PathBuf) -> std::result::Result<UnixListener, String> {
     listener.map_err(|error| format!("Cannot listen on {}: {error}", socket.display()))
 }
 
-pub fn serve() -> Result<i32> {
+pub fn serve(chrome: bool) -> Result<i32> {
     let input = spawn_reader();
     let extension_version = match handshake(&input) {
         Ok(version) => version,
@@ -232,7 +238,7 @@ pub fn serve() -> Result<i32> {
         Ok(lock) => lock,
         Err(error) => return fail(format!("Cannot open {}: {error}", lock_path().display())),
     };
-    if let Err(message) = take_lock(&lock) {
+    if let Err(message) = take_lock(&lock, chrome) {
         return fail(message);
     }
     lock.set_len(0)?;

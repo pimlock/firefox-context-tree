@@ -30,6 +30,7 @@ REPO = Path(__file__).resolve().parent.parent
 BIN = Path(os.environ.get("CONTEXT_TREE_BIN", REPO / "native-rs/target/release/context-tree"))
 SCHEMA = json.loads((REPO / "api/v3.schema.json").read_text())
 EXTENSION = "context-tree@pimlock.github.io"
+CHROME_ORIGIN = "chrome-extension://dlnnjcldaipfcbliieliajbkgbbkhfpb/"
 FRAME = struct.Struct("=I")
 WAIT = 10
 NOW_MS = 1_765_800_000_000
@@ -72,6 +73,8 @@ def private_root() -> Iterator[Path]:
 def bridge_env(root: Path, **extra: str) -> dict[str, str]:
     env = {
         **os.environ,
+        # The binary names itself by its full path unless this shell would find it as `context-tree`.
+        "PATH": f"{BIN.resolve().parent}{os.pathsep}{os.environ.get('PATH', os.defpath)}",
         "CONTEXT_TREE_SOCKET": str(root / "api.sock"),
         "HOME": str(root / "home"),
         "CONTEXT_TREE_NO_ACTIVATE": "1",
@@ -159,10 +162,10 @@ class Action:
 class FakeFirefox:
     """The extension's side of the native port: a running host process and its stdio."""
 
-    def __init__(self, root: Path, *args: str, env: dict[str, str] | None = None) -> None:
+    def __init__(self, root: Path, *args: str, env: dict[str, str] | None = None, binary: Path = BIN) -> None:
         self.root = root
         self.process = subprocess.Popen(
-            [str(BIN), *(args or ("host",))],
+            [str(binary), *(args or ("host",))],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,

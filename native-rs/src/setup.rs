@@ -11,6 +11,7 @@ use crate::cli::{self, Args};
 use crate::client::{call, load_token, not_paired_message, pairing_steps};
 use crate::host::{read_status, running_host};
 use crate::paths::{home, private_directory, root_dir, socket_path, uid};
+use crate::program::program;
 use crate::protocol::{EXIT_FAILURE, EXTENSION_ID, Error, HOST_NAME, PROTOCOL, Result, str_field};
 use crate::render::{approval_summary, scopes_summary};
 
@@ -46,7 +47,7 @@ pub fn stable_executable(path: &Path) -> io::Result<PathBuf> {
     std::path::absolute(path)
 }
 
-fn current_executable() -> io::Result<PathBuf> {
+pub fn current_executable() -> io::Result<PathBuf> {
     stable_executable(&env::current_exe()?)
 }
 
@@ -105,9 +106,10 @@ fn register(out: &mut impl Write) -> Result<()> {
     {
         return Err(format!(
             "{} registers a different program ({}). \
-             If it is an old Context Tree install, delete the file and run `context-tree setup` again.",
+             If it is an old Context Tree install, delete the file and run `{} setup` again.",
             target.display(),
-            previous.path
+            previous.path,
+            program()
         )
         .into());
     }
@@ -158,14 +160,16 @@ pub fn setup(out: &mut impl Write, err: &mut impl Write, args: &Args) -> Result<
     if args.no_pair {
         writeln!(
             out,
-            "Next, {RECONNECT}. Then run `context-tree setup` to pair this command line."
+            "Next, {RECONNECT}. Then run `{} setup` to pair this command line.",
+            program()
         )?;
         return Ok(0);
     }
     if !firefox_connected() {
         let not_connected = || {
             Error::Unavailable(format!(
-                "Firefox is not connected yet. To finish, {RECONNECT}, then run `context-tree setup` again."
+                "Firefox is not connected yet. To finish, {RECONNECT}, then run `{} setup` again.",
+                program()
             ))
         };
         if args.no_wait {
@@ -280,7 +284,8 @@ fn others_can_replace(mode: u32, gid: u32, is_dir: bool) -> bool {
 
 pub fn doctor(out: &mut impl Write, client: &str, json_output: bool) -> Result<i32> {
     let mut report = Report::default();
-    let fix = "Run `context-tree setup`.";
+    let setup = format!("{} setup", program());
+    let fix = format!("Run `{setup}`.");
     let target = match manifest_path() {
         Ok(target) => target,
         Err(error) => {
@@ -302,7 +307,7 @@ pub fn doctor(out: &mut impl Write, client: &str, json_output: bool) -> Result<i
             json_output,
             "fail",
             "manifest",
-            format!("{shown} is not valid JSON. Delete it, then run `context-tree setup`."),
+            format!("{shown} is not valid JSON. Delete it, then run `{setup}`."),
         )?,
         Some(Some(Registration { path, value })) => {
             let mut problems = 0;

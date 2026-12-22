@@ -15,20 +15,27 @@ function hostCommands(file, platform) {
   vm.runInContext(read(file), context);
   return {
     ...vm.runInContext(
-      "({install: HOST_INSTALL, update: HOST_UPDATE, setup: HOST_SETUP, manifest: HOST_MANIFEST})",
+      "({install: HOST_INSTALL, update: HOST_UPDATE, setup: HOST_SETUP, doctor: HOST_DOCTOR, pair: HOST_PAIR, manifest: HOST_MANIFEST})",
       context,
     ),
   };
 }
 
 // https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging#native-messaging-host-location
-test("the Chrome build installs the host as Firefox's does, but names Chrome's manifest and no setup", () => {
+test("the Chrome build installs the host as Firefox's does, but names Chrome's manifest and no setup or doctor", () => {
   for (const [platform, manifest] of [
     ["Linux x86_64", "~/.config/google-chrome/NativeMessagingHosts/context_tree.json"],
     ["MacIntel", "~/Library/Application Support/Google/Chrome/NativeMessagingHosts/context_tree.json"],
   ]) {
-    const {install, update} = hostCommands("extension/host-commands.js", platform);
-    assert.deepEqual(hostCommands("chrome/host-commands.js", platform), {install, update, setup: "", manifest});
+    const {install, update, pair} = hostCommands("extension/host-commands.js", platform);
+    assert.deepEqual(hostCommands("chrome/host-commands.js", platform), {
+      install,
+      update,
+      setup: "",
+      doctor: "",
+      pair,
+      manifest,
+    });
     assert.ok(read("chrome/README.md").includes(manifest), manifest);
   }
 });
@@ -46,6 +53,9 @@ test("every language gets Chrome's text for the host, with only the placeholders
       for (const [, name] of chrome[key].message.matchAll(/\$(\w+)\$/g)) {
         assert.ok(chrome[key].placeholders?.[name.toLowerCase()], `${locale} ${key} $${name}$`);
       }
+    }
+    for (const key of ["error_hostDidNotStart", "bridgeCheckHelp"]) {
+      assert.ok(changed.includes(key), `${locale} ${key} names doctor, which checks only Firefox`);
     }
     assert.match(chrome.error_hostNotFound.message, /chrome-extension:\/\/\$EXTENSION\$\/.*allowed_origins/);
   }

@@ -51,6 +51,17 @@ export default async function hostNotFound(ctx) {
   );
   await check("forbidden", "Access to the specified native messaging host is forbidden.");
 
+  // A host that starts and stops: `doctor` checks only Firefox, so there is no command to run.
+  writeFileSync(ctx.hostManifest, JSON.stringify({...registration, path: "/bin/true"}));
+  await reconnect();
+  await waitForState("failed");
+  const failed = await ctx.text(settings, "#bridge-help");
+  log("failed", failed);
+  assert.equal(await settings.$$eval("#bridge-commands code", items => items.length), 0);
+  assert.match(failed, /manifest you created for Chrome/);
+  assert.doesNotMatch(`${await ctx.text(settings, "#bridge-state")} ${failed}`, /doctor|command/);
+  await ctx.shot(settings, "failed");
+
   writeFileSync(ctx.hostManifest, JSON.stringify(registration));
   await settings.click("#bridge-connect");
   await waitForState("connected");

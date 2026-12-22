@@ -9,6 +9,7 @@ use crate::client::{
     ApiError, Pairing, call, call_ok, call_with_progress, display_name, idempotency_key, load_token, pair_command,
     pending_pairing, request_pairing, token_path,
 };
+use crate::program::program;
 use crate::protocol::{EXIT_FAILURE, EXIT_PENDING, Error, PROTOCOL, Result, is_action_id};
 use crate::render::{Outcome, action_summary, approval_summary, clean, host_of, scopes_summary};
 
@@ -187,7 +188,8 @@ fn wait_for_pairing(
     } else {
         writeln!(
             err,
-            "Still waiting for approval of code {code}. Run `context-tree status` to check later."
+            "Still waiting for approval of code {code}. Run `{} status` to check later.",
+            program()
         )?;
     }
     Ok(EXIT_PENDING)
@@ -460,7 +462,7 @@ fn report_action(out: &mut impl Write, args: &Args, reply: crate::client::Reply)
         writeln!(out, "{summary}")?;
         if let Outcome::Pending { .. } | Outcome::Running = outcome {
             let id = result["actionId"].as_str().unwrap_or_default();
-            writeln!(out, "Then run: context-tree wait {id}")?;
+            writeln!(out, "Then run: {} wait {id}", program())?;
         }
     }
     Ok(match outcome {

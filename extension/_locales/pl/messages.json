@@ -2187,7 +2187,12 @@
     }
   },
   "error_hostDidNotStart": {
-    "message": "Lokalny host się nie uruchomił. Uruchom `context-tree doctor`, aby sprawdzić instalację."
+    "message": "Lokalny host się nie uruchomił. Uruchom `$DOCTOR$`, aby sprawdzić instalację.",
+    "placeholders": {
+      "doctor": {
+        "content": "$1"
+      }
+    }
   },
   "error_hostDisconnected": {
     "message": "Lokalny host się rozłączył."
@@ -2204,7 +2209,7 @@
     }
   },
   "error_hostNotFound": {
-    "message": "Firefox nie znalazł hosta Context Tree dla tego rozszerzenia. Zainstaluj go poleceniem `$COMMAND$`, a następnie uruchom `$SETUP$`. Jeśli host jest zainstalowany, $MANIFEST$ musi zawierać „$EXTENSION$” w allowed_extensions; sprawdza to `context-tree doctor`.",
+    "message": "Firefox nie znalazł hosta Context Tree dla tego rozszerzenia. Zainstaluj go poleceniem `$COMMAND$`, a następnie uruchom `$SETUP$`. Jeśli host jest zainstalowany, $MANIFEST$ musi zawierać „$EXTENSION$” w allowed_extensions; sprawdza to `$DOCTOR$`.",
     "placeholders": {
       "manifest": {
         "content": "$1"
@@ -2217,6 +2222,9 @@
       },
       "setup": {
         "content": "$4"
+      },
+      "doctor": {
+        "content": "$5"
       }
     }
   },

@@ -248,8 +248,11 @@ async function readWindowTree(windowId, appearance, persist) {
   }
   return tabs.map((tab, index) => {
     const url = treeUrl(tab.url);
-    const shownTitle = placeholderTarget(tab.url)?.title || tab.title || url || "New tab";
-    // Firefox titles an unloaded tab with its URL until the page's title is known.
+    const placeholder = placeholderTarget(tab.url);
+    // A placeholder without a title stands for a tab titled with its URL, also before the placeholder page loads.
+    const shownTitle = placeholder?.title || placeholder?.url || tab.title || url || "New tab";
+    // An unloaded tab opened before its page title was known is titled with its exact URL. The shortened address
+    // that Firefox gives a page that loaded without a title counts as that page's title.
     const pageTitle = tab.discarded && isUrlTitle(shownTitle, url) ? null : shownTitle;
     return {
       ...nodes[index],
@@ -280,7 +283,7 @@ function isUrlTitle(title, url) {
 // The page title of a saved tab, whose `title` is its name when it has one, or null when it is unknown. Tabs saved
 // before names existed and some imported tabs have no `pageTitle`. Their `title` is the page title, unless it equals
 // the label: older saved tabs stored the label as the title, and Sidebery imports a custom title as both. A title
-// that is only the URL was saved before the page's title was known.
+// that is only the URL counts as unknown. Callers fall back to the URL, never to `title`, which can be the name.
 function savedPageTitle(node) {
   const title = node.pageTitle || (node.label && node.title === node.label ? null : node.title);
   return title && !isUrlTitle(title, node.url) ? title : null;
@@ -309,7 +312,7 @@ function placeholderPage() {
 // extension, so those tabs reopen as a placeholder page that carries the original URL and title.
 function openableUrl(node) {
   if (canReopen(node.url)) return node.url;
-  return `${placeholderPage()}#${new URLSearchParams({url: node.url ?? "", title: savedPageTitle(node) ?? node.title ?? ""})}`;
+  return `${placeholderPage()}#${new URLSearchParams({url: node.url ?? "", title: savedPageTitle(node) ?? ""})}`;
 }
 
 function placeholderTarget(url) {

@@ -138,6 +138,7 @@ export async function launch({extensionDir, outDir, viewport = null, attachWorke
     url: path => base + path.replace(/^\//, ""),
     pageUrl: pages.pageUrl,
     hostManifest: host.manifest,
+    hostEnv: host.env,
     bridge: (...args) => host.run(args),
     bridgeWithInput: (input, ...args) => host.run(args, input),
     log(step, data) {

@@ -27,6 +27,7 @@ from pathlib import Path
 from bridge_fixture import (
     BIN,
     CHROME_ORIGIN,
+    CONNECT_SWITCH,
     EXTENSION,
     FRAME,
     WAIT,
@@ -134,7 +135,10 @@ class HandshakeTests(BridgeTestCase):
             self.assertIn("already running", error)
             if expected:
                 self.assertIn(expected, error)
+                self.assertIn("probably for another Firefox profile. Close that Firefox window or", error)
             else:
+                self.assertIn("probably for another browser or profile. Close that browser or profile, or", error)
+                self.assertNotIn("Firefox", error, "any browser's host may hold the lock")
                 self.assertNotIn("doctor", error, "doctor checks only Firefox's registration")
 
     def test_sigterm_removes_the_socket(self):
@@ -696,6 +700,16 @@ class SetupTests(BridgeTestCase):
         self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
         self.assertTrue(self.manifest_path().exists())
         self.assertIn("then run `context-tree setup` again", result.stderr)
+
+    def test_setup_and_doctor_name_the_switch_in_settings(self):
+        turn_on = f"or turn on {CONNECT_SWITCH}"
+        doctor = self.cli("doctor").stdout
+        self.assertIn(f"No host is running. Start Firefox with Context Tree, {turn_on}.", doctor)
+        reconnect = f"reload Context Tree in Firefox, {turn_on}"
+        self.assertIn(f"Next, {reconnect}. Then run", self.cli("setup", "--no-pair").stdout)
+        self.assertIn(f"To finish, {reconnect}, then run", self.cli("setup", "--no-wait").stderr)
+        waited = self.cli("setup", "--wait", "0")
+        self.assertIn(f"Waiting for Firefox to connect: {reconnect}.", waited.stdout)
 
     def copy_of_binary(self, folder: str) -> Path:
         binary = self.root / folder / "context-tree"

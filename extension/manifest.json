@@ -28,6 +28,7 @@
     "cookies",
     "nativeMessaging",
     "contextualIdentities",
+    "tabGroups",
     "clipboardWrite"
   ],
   "optional_permissions": [
@@ -40,6 +41,7 @@
       "import.js",
       "tab-tree.js",
       "tab-node-store.js",
+      "tab-groups.js",
       "move.js",
       "undo.js",
       "returned-windows.js",

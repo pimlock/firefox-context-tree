@@ -706,6 +706,106 @@ test("tabs opened beside the unused blank tab of an empty context are saved with
   assert.equal(savedPages(h).length, 2, "parking does not save the blank tab either");
 });
 
+// A window of root > t1 > t2 with t1 and t2 in the group "Trip", emptied by closing it as one branch.
+const closeGroupedWindow = async () => {
+  const h = await openEmpty();
+  const urls = ["root", "t1", "t2"].map(id => `https://example.com/${id}`);
+  const ids = [];
+  for (const url of urls) {
+    const {result} = await h.h.request("tab.open", {windowId: h.windowId, url, parentId: ids.at(-1)});
+    ids.push(result.id);
+  }
+  await runTimers(h.h);
+  await h.h.request("group.create", {windowId: h.windowId, tabIds: ids.slice(1), title: "Trip", color: "red"});
+  const [{id: groupId}] = (await h.h.request("group.list", {windowId: h.windowId})).result;
+  await h.h.request("group.note.set", {windowId: h.windowId, groupId, note: "Book"});
+  await h.h.firefox.browser.tabs.remove(h.blank.id);
+  await h.h.request("context.save", {windowId: h.windowId});
+  const before = groupedTabs(h.h);
+  assert.deepEqual(before, {tabs: ["root", "t1:Trip", "t2:Trip<t1"], groups: [["Trip", "red", "Book"]]});
+  const reply = await h.h.request("tab.close", {
+    windowId: h.windowId,
+    contextId: "work",
+    tabIds: ids,
+    includeDescendants: true,
+  });
+  assert.equal(reply.ok, true, reply.error);
+  assert.deepEqual(groupedTabs(h.h), {tabs: [], groups: []});
+  return {...h, before};
+};
+const groupedTabs = (h, context = h.firefox.storage["contexts.v1"].work) => {
+  const names = new Map((context.groups ?? []).map(({id, title}) => [id, title]));
+  const page = ({url}) => url.replace("https://example.com/", "");
+  const pages = new Map(context.tabs.map(node => [node.id, page(node)]));
+  return {
+    tabs: context.tabs.map(
+      node =>
+        page(node) +
+        (node.groupId ? `:${names.get(node.groupId)}` : "") +
+        (node.parentId ? `<${pages.get(node.parentId)}` : ""),
+    ),
+    groups: (context.groups ?? []).map(({title, color, note}) => [title, color, note]),
+  };
+};
+
+for (const restorer of ["Context Tree", "Firefox"]) {
+  test(`every save of a reopened window keeps its tab groups, which ${restorer} restores after its tabs (#163)`, async () => {
+    const {h, windowId, before} = await closeGroupedWindow();
+    if (restorer === "Firefox") delete h.firefox.storage["closedGroups.v1"];
+    const saves = [];
+    h.firefox.fault.storageSet = values => {
+      if (values["contexts.v1"]) saves.push(groupedTabs(h, structuredClone(values["contexts.v1"].work)));
+      return false;
+    };
+    await h.firefox.browser.sessions.restore(`closed-window-${windowId}`);
+    await h.idle();
+    assert.deepEqual(saves[0], before, "the first save");
+    const reopened = windowOf(h, "work");
+    const tree = await liveTree(h, reopened);
+    if (restorer === "Firefox") {
+      assert.equal(tree[1].groupId, undefined, "Firefox has not restored the group yet");
+      for (const node of tree.slice(1)) {
+        const [group] = (await h.request("group.list", {windowId: reopened})).result;
+        const id = await h.firefox.browser.tabs.group({
+          tabIds: [node.tabId],
+          ...(group ? {groupId: group.id} : {createProperties: {windowId: reopened}}),
+        });
+        await h.firefox.browser.tabGroups.update(id, {title: "Trip", color: "red", collapsed: false});
+        await h.request("group.note.set", {windowId: reopened, groupId: id, note: "Book"});
+        await runTimers(h, 300);
+      }
+    }
+    await runTimers(h, 300);
+    for (const save of saves) assert.deepEqual(save, before);
+    assert.equal(h.firefox.storage["contexts.v1"].work.groups.length, 1);
+    const [group] = (await h.request("group.list", {windowId: reopened})).result;
+    assert.equal(h.firefox.storage["contexts.v1"].work.groups[0].id, group.id, "the saved group is the open one");
+
+    await h.request("group.ungroup", {windowId: reopened, groupId: group.id});
+    await runTimers(h, 300);
+    assert.deepEqual(
+      groupedTabs(h),
+      {tabs: ["root", "t1<root", "t2<t1"], groups: []},
+      "a group the user removes is gone",
+    );
+  });
+}
+
+test("undo close branch brings groups back into a new window and into the reopened empty context, and saves them (#160)", async () => {
+  for (const reopenFirst of [false, true]) {
+    const {h, before} = await closeGroupedWindow();
+    if (reopenFirst) await h.request("context.open", {contextId: "work"});
+    const reply = await h.request("branch.undo");
+    assert.equal(reply.ok, true, reply.error);
+    assert.deepEqual(groupedTabs(h), before);
+    const [group] = (await h.request("group.list", {windowId: reply.result.windowId})).result;
+    assert.deepEqual([group.title, group.color, group.note], ["Trip", "red", "Book"]);
+    await runTimers(h, 300);
+    await runTimers(h);
+    assert.deepEqual(groupedTabs(h), before);
+  }
+});
+
 test("parking or closing a reopened window while its page loads keeps the page (#163)", async () => {
   for (const leave of ["context.park", "tab.close"]) {
     const {h, windowId} = await closeWholeWindow();

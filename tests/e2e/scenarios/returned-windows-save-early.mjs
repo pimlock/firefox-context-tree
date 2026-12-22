@@ -3,7 +3,8 @@ import {createServer} from "node:http";
 // A window bound to a context with no saved tabs is saved as soon as it has tabs, and again as pages load and titles
 // arrive, so closing it at any moment keeps what was there: a reopened window (#163), also with a page that never
 // finishes loading or sends its title late (#208), and an opened empty context (#162). The blank tab that an empty
-// context opens with is never saved, and saving stops after a bounded wait.
+// context opens with is never saved, and saving stops after a bounded wait. No save drops a tab from its Firefox tab
+// group because the group is not back yet.
 export default async function returnedWindowsSaveEarly(ctx) {
   const {assert, log} = ctx;
   const failures = [];
@@ -72,14 +73,31 @@ export default async function returnedWindowsSaveEarly(ctx) {
     // Counts how often the background writes the contexts.
     await control.evaluate(() => {
       window.contextWrites = 0;
+      window.contextSaves = [];
       browser.storage.onChanged.addListener(changes => {
-        if (changes["contexts.v1"]) window.contextWrites++;
+        if (!changes["contexts.v1"]) return;
+        window.contextWrites++;
+        window.contextSaves.push(changes["contexts.v1"].newValue);
       });
     });
     const writes = () => control.evaluate(() => window.contextWrites);
 
+    // Every save of a context so far, and its saved state now, as "title:group < parent".
+    const grouped = (tabs, groups = []) =>
+      tabs.map(({title, parentId, groupId}) => {
+        const parent = tabs.find(tab => tab.id === parentId);
+        const group = groupId && groups.find(({id}) => id === groupId);
+        return [title, groupId && `:${group?.title} ${group?.color} ${group?.note}`, parent && ` < ${parent.title}`]
+          .filter(Boolean)
+          .join("");
+      });
+    const saves = async id =>
+      (await control.evaluate(contextId => window.contextSaves.map(all => all[contextId]).filter(Boolean), id)).map(
+        ({tabs, groups}) => grouped(tabs, groups),
+      );
+
     // A named window with these pages, emptied by closing it as one branch and brought back by Firefox.
-    const returned = async (name, pages) => {
+    const returned = async (name, pages, group) => {
       const windowId = await control.evaluate(
         async urls => (await browser.windows.create({url: urls, focused: false})).id,
         pages.map(page => page.url),
@@ -92,6 +110,14 @@ export default async function returnedWindowsSaveEarly(ctx) {
       const tree = await ctx.call(control, "tree.get", {windowId});
       for (const node of tree.slice(1)) {
         await ctx.call(control, "tab.reparent", {windowId, tabId: node.id, parentId: tree[0].id});
+      }
+      if (group) {
+        const {id: groupId} = await ctx.call(control, "group.create", {
+          windowId,
+          tabIds: tree.map(node => node.id),
+          ...group,
+        });
+        await ctx.call(control, "group.note.set", {windowId, groupId, note: "Book"});
       }
       const {id} = await ctx.call(control, "context.bind", {windowId, name});
       const before = await stored(id);
@@ -128,6 +154,24 @@ export default async function returnedWindowsSaveEarly(ctx) {
         assert.deepEqual(saved, before);
         // Naming the window and emptying the context write once each.
         assert.ok(count <= 6, `${count} writes`);
+      });
+    }
+
+    for (const wait of [0, 3000]) {
+      await soft(`every save of a reopened window keeps its tab group (closed after ${wait} ms)`, async () => {
+        const name = `Uniform ${wait}`;
+        const pages = [page("late", `${name} root`), page("page", `${name} one`), page("page", `${name} two`)];
+        const {id} = await returned(name, pages, {title: "Trip", color: "red"});
+        await ctx.settle(wait);
+        await closeWindow(id);
+        const all = (await saves(id)).filter(tabs => tabs.length);
+        log(`${name}: saves`, all);
+        const [root] = pages;
+        const group = ":Trip red Book";
+        const expected = pages.map(({title}, i) => `${title}${group}${i ? ` < ${root.title}` : ""}`);
+        // The first save is from naming the window. The others are from after it came back.
+        assert.ok(all.length > 1);
+        for (const saved of all) assert.deepEqual(saved, expected);
       });
     }
 

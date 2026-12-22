@@ -62,7 +62,10 @@ async function moveTabs(
     tabIds.every(id => tree.some(tab => tab.id === id)),
     "moveTabMissing",
   );
-  const {transferred, remaining} = partitionTree(tree, tabIds, includeDescendants === true);
+  const {transferred: chosen, remaining} = partitionTree(tree, tabIds, includeDescendants === true);
+  // A group that moves with all of its tabs stays a group; other tabs leave theirs.
+  const transferred = wholeGroupsOnly(chosen, tree);
+  const groups = tree.some(tab => tab.groupId) ? await windowGroups(windowId) : [];
 
   const destinationTabs = liveDestination ? await windowTree(liveDestination.id) : destination.tabs;
   const destinationIds = new Set(destinationTabs.map(tab => tab.id));
@@ -89,7 +92,7 @@ async function moveTabs(
           ? destinationTree.indexOf(placementTarget)
           : branchEnd(destinationTree, placementTarget.id);
       let pinnedIndex = Math.min(at, pinned);
-      let unpinnedIndex = Math.max(at, pinned);
+      let unpinnedIndex = groupSlot(destinationTree, Math.max(at, pinned), placementTarget.groupId);
       for (const tab of transferred) {
         if (tab.pinned) {
           await moveNativeTab(tab, destinationWindowId, pinnedIndex++);
@@ -102,6 +105,13 @@ async function moveTabs(
       for (const tab of transferred) {
         await moveNativeTab(tab, destinationWindowId, tab.pinned ? pinned++ : -1);
       }
+    }
+
+    if ([...tree, ...destinationTree].some(tab => tab.groupId)) {
+      // Tabs placed at a tab of a group join that group, as Firefox does not nest groups.
+      const joined = placementTarget?.groupId;
+      const members = transferred.map(tab => ({tabId: tab.tabId, groupId: (!tab.pinned && joined) || tab.groupId}));
+      await applyGroups(destinationWindowId, members, [...groups, ...(await windowGroups(destinationWindowId))]);
     }
 
     const parentId = placementTarget ? (position === "inside" ? placementTarget.id : placementTarget.parentId) : null;
@@ -146,6 +156,7 @@ async function moveTabs(
           await moveNativeTab(tab, windowId, index);
         }
       }
+      if (groups.length) await applyGroups(windowId, tree, groups);
       await applyTreeLinks(tree);
       if (unfoldedTarget) {
         await writeTabNode(placementTarget.tabId, {

@@ -974,7 +974,7 @@
     "message": "Cofnij zamknięcie gałęzi"
   },
   "commandUndoDetail": {
-    "message": "Przywróć ostatnio zamkniętą gałąź."
+    "message": "Przywróć ostatnio zamkniętą gałąź lub grupę."
   },
   "commandApproveAction": {
     "message": "Zatwierdź działanie"
@@ -2146,6 +2146,18 @@
   "error_noClosedTab": {
     "message": "Brak zamkniętej karty do przywrócenia w tym oknie."
   },
+  "error_groupMissing": {
+    "message": "Ta grupa kart nie jest już otwarta."
+  },
+  "error_groupPinned": {
+    "message": "Odepnij kartę, zanim dodasz ją do grupy."
+  },
+  "error_groupTitleLength": {
+    "message": "Nazwa grupy może mieć najwyżej 200 znaków."
+  },
+  "error_groupColor": {
+    "message": "Nieznany kolor grupy kart."
+  },
   "error_noClosedBranch": {
     "message": "Brak zamkniętej gałęzi do przywrócenia."
   },
@@ -2323,6 +2335,9 @@
   },
   "error_actionNoteLength": {
     "message": "Notatki mogą mieć najwyżej 10000 znaków."
+  },
+  "error_actionAcrossGroups": {
+    "message": "Karta i jej karta nadrzędna muszą być w tej samej grupie kart Firefoksa."
   },
   "error_invalidParentId": {
     "message": "Nieprawidłowy identyfikator rodzica."
@@ -4395,5 +4410,284 @@
         "content": "$1"
       }
     }
+  },
+  "groupUnnamed": {
+    "message": "Grupa bez nazwy"
+  },
+  "groupColor": {
+    "message": "Kolor grupy"
+  },
+  "groupChangeColor": {
+    "message": "Zmień kolor grupy…"
+  },
+  "groupColorBlue": {
+    "message": "Niebieski"
+  },
+  "groupColorPurple": {
+    "message": "Fioletowy"
+  },
+  "groupColorCyan": {
+    "message": "Błękitny"
+  },
+  "groupColorOrange": {
+    "message": "Pomarańczowy"
+  },
+  "groupColorYellow": {
+    "message": "Żółty"
+  },
+  "groupColorPink": {
+    "message": "Różowy"
+  },
+  "groupColorGreen": {
+    "message": "Zielony"
+  },
+  "groupColorGrey": {
+    "message": "Szary"
+  },
+  "groupColorRed": {
+    "message": "Czerwony"
+  },
+  "groupNewTab": {
+    "message": "Nowa karta w grupie"
+  },
+  "groupNewTabDetail": {
+    "message": "Otwórz nową kartę jako ostatnią w grupie."
+  },
+  "groupCollapse": {
+    "message": "Zwiń grupę"
+  },
+  "groupExpand": {
+    "message": "Rozwiń grupę"
+  },
+  "groupCollapseDetail": {
+    "message": "Pasek kart Firefoksa też się zmieni."
+  },
+  "groupRename": {
+    "message": "Zmień nazwę grupy…"
+  },
+  "groupRenameDetail": {
+    "message": "Pasek kart Firefoksa pokazuje tę samą nazwę."
+  },
+  "groupRenameTitle": {
+    "message": "Zmień nazwę grupy"
+  },
+  "groupAddNote": {
+    "message": "Dodaj notatkę grupy…"
+  },
+  "groupEditNote": {
+    "message": "Edytuj notatkę grupy…"
+  },
+  "groupNoteDetail": {
+    "message": "Napisz notatkę dla całej grupy."
+  },
+  "groupNoteTitle": {
+    "message": "Notatka grupy"
+  },
+  "groupMove": {
+    "message": "Przenieś grupę do…"
+  },
+  "groupMoveDetail": {
+    "message": "Przenieś całą grupę do innego kontekstu."
+  },
+  "groupUngroup": {
+    "message": "Rozgrupuj"
+  },
+  "groupUngroupDetail": {
+    "message": "Usuń grupę i pozostaw jej karty otwarte."
+  },
+  "groupClose": {
+    "message": "Zamknij grupę"
+  },
+  "groupNewTitle": {
+    "message": "Nowa grupa"
+  },
+  "groupCreate": {
+    "message": "Utwórz grupę"
+  },
+  "groupNameLabel": {
+    "message": "Nazwa grupy"
+  },
+  "menuAddToNewGroup": {
+    "message": "Dodaj do nowej grupy…"
+  },
+  "menuAddToGroup": {
+    "message": "Dodaj do grupy…"
+  },
+  "menuRemoveFromGroup": {
+    "message": "Usuń z grupy"
+  },
+  "sidebarGroupSelected": {
+    "message": "Grupuj…"
+  },
+  "sidebarGroupNesting": {
+    "message": "Grupy nie można umieścić w karcie ani w innej grupie."
+  },
+  "paletteAddToGroupDetail": {
+    "message": "Wybierz grupę lub wpisz nazwę, aby ją utworzyć. Gałęzie pozostają razem."
+  },
+  "paletteRemoveFromGroupDetail": {
+    "message": "Wyjmij kartę i jej karty potomne z grupy."
+  },
+  "commandGroupCurrent": {
+    "message": "Dodaj bieżącą kartę do grupy…"
+  },
+  "commandGroupSelectedOne": {
+    "message": "Dodaj zaznaczoną kartę do grupy…"
+  },
+  "commandGroupSelected": {
+    "message": "Dodaj zaznaczone karty do grupy…"
+  },
+  "paletteSearchGroups": {
+    "message": "Znajdź grupę lub nazwij nową"
+  },
+  "paletteNewGroup": {
+    "message": "Nowa grupa"
+  },
+  "paletteNewGroupDetail": {
+    "message": "Tworzy grupę na pasku kart tego okna."
+  },
+  "paletteAddHere": {
+    "message": "Dodaj tutaj"
+  },
+  "paletteGrouping": {
+    "message": "Dodawanie do grupy:"
+  },
+  "paletteNewGroupNamed": {
+    "message": "Nowa grupa „$NAME$”",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "groupMoveTitle": {
+    "message": "Przenieś grupę „$NAME$”",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "sidebarGroupLabel": {
+    "message": "$NAME$, grupa kart, $COUNT$",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      },
+      "count": {
+        "content": "$2"
+      }
+    }
+  },
+  "groupCloseDetail_one": {
+    "message": "Zamyka $COUNT$ kartę. Cofnięcie zamknięcia gałęzi przywraca grupę.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "groupCloseDetail_few": {
+    "message": "Zamyka $COUNT$ karty. Cofnięcie zamknięcia gałęzi przywraca grupę.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "groupCloseDetail_many": {
+    "message": "Zamyka $COUNT$ kart. Cofnięcie zamknięcia gałęzi przywraca grupę.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "groupCloseDetail_other": {
+    "message": "Zamyka $COUNT$ karty. Cofnięcie zamknięcia gałęzi przywraca grupę.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "sidebarGroupedTabs_one": {
+    "message": "Dodano $COUNT$ kartę do grupy „$NAME$”.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "name": {
+        "content": "$2"
+      }
+    }
+  },
+  "sidebarGroupedTabs_few": {
+    "message": "Dodano $COUNT$ karty do grupy „$NAME$”.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "name": {
+        "content": "$2"
+      }
+    }
+  },
+  "sidebarGroupedTabs_many": {
+    "message": "Dodano $COUNT$ kart do grupy „$NAME$”.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "name": {
+        "content": "$2"
+      }
+    }
+  },
+  "sidebarGroupedTabs_other": {
+    "message": "Dodano $COUNT$ karty do grupy „$NAME$”.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "name": {
+        "content": "$2"
+      }
+    }
+  },
+  "sidebarUngroupedTabs_one": {
+    "message": "Rozgrupowano $COUNT$ kartę.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "sidebarUngroupedTabs_few": {
+    "message": "Rozgrupowano $COUNT$ karty.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "sidebarUngroupedTabs_many": {
+    "message": "Rozgrupowano $COUNT$ kart.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "sidebarUngroupedTabs_other": {
+    "message": "Rozgrupowano $COUNT$ karty.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "sidebarGroupNoteSaved": {
+    "message": "Zapisano notatkę grupy."
   }
 }

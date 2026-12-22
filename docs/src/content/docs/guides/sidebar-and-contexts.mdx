@@ -26,15 +26,30 @@ Firefox doesn't let extensions open some pages, such as `about:` pages (for exam
 - Links opened in new tabs appear as children under their opener when Firefox exposes that relationship.
 - Click a branch arrow to fold or expand a subtree.
 - **Drag and drop**: Drag a tab to the top or bottom edge of another row to place it before or after that branch, or drop it in the middle to make it the last child. You can also drag a tab from one open window's sidebar into another window's sidebar—onto a row to place it there, or into the empty space below the tree to append it at root level. Its children move with it, and Firefox's tab bar shows the tabs in the same order as the tree.
-- **Closing branches**: Closing a folded tab closes the parent and all of its descendants. Right-click any parent and choose **Close branch** to close the entire branch even while expanded. When closing a branch closes every tab of a context's window, the context stays saved with no tabs until you undo it. Closing the last tabs one by one in the sidebar, or as a selection without a folded branch, keeps the tabs the context had saved. Closing the last tab from the palette's tab results empties the context. Opening an empty context gives you a new window with a blank tab, and the first pages you load there are saved in the context. The blank tab itself is not.
+- **Closing branches**: Closing a folded tab closes the parent and all of its descendants. Right-click any parent and choose **Close branch** to close the entire branch even while expanded. When closing a branch closes every tab of a context's window, the context stays saved with no tabs until you undo it. Closing a [tab group](#tab-groups) that holds every tab of the window does the same. Closing the last tabs one by one in the sidebar, or as a selection without a folded branch, keeps the tabs the context had saved. Closing the last tab from the palette's tab results empties the context. Opening an empty context gives you a new window with a blank tab, and the first pages you load there are saved in the context. The blank tab itself is not.
 
 ### Undo close branch
 
 Run **Undo close branch** from the command palette to restore the latest branch with reopenable pages closed through Context Tree to its original context and position. It recreates tabs from their saved URLs and tree metadata (Firefox navigation history and in-page drafts are not restored). Tabs of the branch that you already reopened with **Reopen closed tab** stay as they are, and the rest of the branch is restored around them. After an undo, **Reopen closed tab** and Firefox's **Reopen Closed Tab** no longer bring the branch back a second time. When the branch was every tab of its window, Firefox closed the window. The undo then restores the whole window, including tabs outside the branch that were selected and closed with it, and Firefox's **Reopen Closed Window** no longer opens a second copy; if you use **Reopen Closed Window** first, the branch is back and there is nothing left to undo. If you opened the empty context again in the meantime, the undo adds the tabs to that window and closes its blank tab if you haven't used it. Either way, when the window of a named context comes back, the tabs that came back are saved in the context again, so closing the window later keeps them. They are saved right away, and again for about 10 seconds while their pages load. Tabs you open after that are not saved when you close the window; park the context instead to keep them. Once every tab of the branch is back, there is nothing left to undo, and the palette no longer lists the command.
 
+## Tab groups
+
+Context Tree shows Firefox's own tab groups. A group in the sidebar and in Firefox's tab bar is the same group, so its tabs, name, color, and whether it is collapsed always match, whichever side you change. Each group is a colored card in the sidebar, and the tabs in it keep their tree.
+
+- **Create a group**: Right-click a tab, or a selection, and choose **Add to new group…**. Child tabs come along. In selection mode, **Group…** does the same. A group made from inside a branch goes below that branch, and its tabs go back when you ungroup them.
+- **Add or remove tabs**: Drag a tab onto a group's name, or beside a tab in the group. Drag it out to remove it. The tab's menu has **Add to group…** and **Remove from group**.
+- **Move a group**: Drag its name up or down, or into another window's sidebar. **Move group to…** in its menu moves it to another context.
+- **Collapse a group**: Click its name.
+- **Group note**: Right-click the group's name and choose **Add group note…**. Click the note icon to show the note under the name. **Always show notes** applies to group notes too. Firefox itself does not show the note.
+- **Ungroup** removes the group and keeps its tabs open. **Close group** closes them all; run **Undo close branch** in the command palette to bring the group back. **Reopen closed tab** also puts a tab back in its group, with the group's name, color, and note.
+
+Right-click a group's name, or focus it and press **Shift+F10**, for its menu, which also renames the group and changes its color. The command palette has the same commands for the group of the active tab or selection, and **Add current tab to group…**.
+
+Groups come back with their tabs, names, colors, and notes when you park and reopen a context. When you move only some of a group's tabs to another context, those tabs leave the group. As in Firefox, pinned tabs can't be in a group, and groups can't contain other groups.
+
 ## Multi-select and moving tabs
 
-- Click the selection icon beside the sidebar search field, or choose **Select tabs in the sidebar** in the command palette, to select multiple tabs to move, close, reload, mute, unload, or copy.
+- Click the selection icon beside the sidebar search field, or choose **Select tabs in the sidebar** in the command palette, to select multiple tabs to group, move, close, reload, mute, unload, or copy.
 - Click a tab, then **Shift+click** another to select both and every visible tab between them. **Shift+click** again to adjust the range. Outside selection mode, **Shift+click** starts a range from the active tab.
 - Right-click any row (or selection) to move the tab or branch to another named context.
 

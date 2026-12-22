@@ -9,10 +9,11 @@ const RETURNED_WINDOW_SAVE_MS = 250;
 // Window session value: the stable ID of the blank tab that an empty context opened with.
 const BLANK_TAB_KEY = "blankTab";
 
-// Window ID -> {contextId, waiting, ended, closed, savedAt, retry}. `waiting` is false while the window shows no page
-// yet, which can take any time and saves nothing new. `closed` holds the stable IDs of tabs the user closed since.
+// Window ID -> {contextId, waiting, ended, closed, grouped, savedAt, retry}. `waiting` is false while the window shows no page
+// yet, which can take any time and saves nothing new. `closed` holds the stable IDs of tabs the user closed since,
+// and `grouped` those that have been in a Firefox tab group since.
 const returningWindows = new Map();
-// Context ID -> the tabs its window had when closing them emptied the context. Firefox lists a reopened window's tabs
+// Context ID -> the tabs and groups ({tabs, groups}) its window had when closing them emptied the context. Firefox lists a reopened window's tabs
 // one by one, and the selected one as about:blank until its page loads, so these fill in what is not known yet.
 const emptiedTabs = new Map();
 
@@ -62,55 +63,97 @@ function keepKnownPage(node, known, settled) {
   return {...node, url: known.url, pageTitle: title, title: node.label || title || known.url};
 }
 
+// The tab in its Firefox tab group. Firefox can list a tab before it, or Context Tree, puts it back in its group. Until
+// it has been in a group while the window waits, it keeps the known one, and its parent there.
+function keepKnownGroup(node, known, settled) {
+  if (node.groupId || !known?.groupId || node.pinned || settled) return node;
+  return {...node, groupId: known.groupId, parentId: known.parentId ?? null};
+}
+
+// A group that Context Tree makes again has a new ID, so the known tabs follow those that are back in it.
+function followGroups(known, liveById) {
+  const ids = new Map();
+  for (const {id, groupId} of known) {
+    const now = groupId && liveById.get(id)?.groupId;
+    if (now && !ids.has(groupId)) ids.set(groupId, now);
+  }
+  return ids.size
+    ? known.map(node => (ids.has(node.groupId) ? {...node, groupId: ids.get(node.groupId)} : node))
+    : known;
+}
+
 // The window's tabs, with the known tabs that are not back yet at their recorded places. `gone` tabs are not expected.
-function returnedTree(live, known, {gone, settled}) {
-  const knownById = new Map(known.map(node => [node.id, node]));
+function returnedTree(live, recorded, {gone, settled, groupSettled}) {
   const liveById = new Map(live.map(node => [node.id, node]));
+  const known = followGroups(recorded, liveById);
+  const knownById = new Map(known.map(node => [node.id, node]));
   const missing = known.filter(node => !liveById.has(node.id) && !gone.has(node.id));
   const missingIds = new Set(missing.map(node => node.id));
   const links = known
     .filter(node => liveById.has(node.id) && missingIds.has(node.parentId))
     .map(({id, parentId}) => ({id, parentId, promotedParent: liveById.get(id).parentId}));
-  const tabs = restoredTree(
-    {order: known, tabs: missing, links},
-    live.map(node => keepKnownPage(node, knownById.get(node.id), settled(node))),
-  );
+  const back = live.map(node => {
+    const before = knownById.get(node.id);
+    return keepKnownGroup(keepKnownPage(node, before, settled(node)), before, groupSettled(node));
+  });
+  // A tab in its group whose parent is not back in it yet shows no parent.
+  const pending = new Set(back.filter(node => node.groupId && !liveById.get(node.id).groupId).map(node => node.id));
+  const linked = back.map(node => {
+    const parentId = knownById.get(node.id)?.parentId;
+    return !node.parentId && pending.has(parentId) ? {...node, parentId} : node;
+  });
+  const tabs = restoredTree({order: known, tabs: missing, links}, linked);
   const activeId = missing.find(node => node.active)?.id;
   return activeId ? tabs.map(node => ({...node, active: node.id === activeId})) : tabs;
 }
 
-// What a waiting window's context should hold: `live` completed with what is already known about its tabs.
+const savedTabs = tabs => tabs.map(({tabId, ...node}) => node);
+
+// What a window's context should hold: its tabs and groups ({tabs, groups}), completed with what is already known about
+// them while the window waits.
 async function completeReturnedTree(windowId, context, live) {
   const watch = returningWindows.get(windowId);
-  if (!watch || watch.contextId !== context.id || !live.length) return live;
-  let known = context.tabs ?? [];
-  if (!known.length) {
-    const emptied = emptiedTabs.get(context.id) ?? [];
-    const ids = new Set(emptied.map(node => node.id));
-    if (live.some(node => ids.has(node.id))) known = emptied;
+  if (!watch || watch.contextId !== context.id || !live.tabs.length) {
+    return {tabs: savedTabs(live.tabs), groups: groupsOf(live.tabs, live.groups)};
   }
-  const here = new Set(live.map(node => node.id));
-  const elsewhere = known.some(node => !here.has(node.id)) ? await openTabNodeIds() : [];
+  let known = {tabs: context.tabs ?? [], groups: context.groups ?? []};
+  if (!known.tabs.length) {
+    const emptied = emptiedTabs.get(context.id);
+    const ids = new Set(emptied?.tabs.map(node => node.id));
+    if (live.tabs.some(node => ids.has(node.id))) known = emptied;
+  }
+  const here = new Set(live.tabs.map(node => node.id));
+  const elsewhere = known.tabs.some(node => !here.has(node.id)) ? await openTabNodeIds() : [];
   const loaded = new Set(
     (await browser.tabs.query({windowId})).filter(tab => tab.status === "complete").map(tab => tab.id),
   );
-  return returnedTree(live, known, {
+  const tabs = returnedTree(live.tabs, known.tabs, {
     gone: new Set([...watch.closed, ...elsewhere]),
     settled: node => watch.ended || loaded.has(node.tabId),
+    groupSettled: node => watch.ended || watch.grouped.has(node.id),
   });
+  for (const node of live.tabs) if (node.groupId) watch.grouped.add(node.id);
+  return {tabs: savedTabs(tabs), groups: groupsOf(tabs, [...known.groups, ...live.groups])};
 }
 
-// The window's tabs with the pages saved for them, for a close while they still load.
-async function withKnownPages(windowId, tree) {
+// The window's tabs with the pages and groups saved for them, for a close while they still load. `groups` are the saved
+// groups.
+async function withKnownTabs(windowId, tree) {
   const watch = returningWindows.get(windowId);
-  if (!watch) return tree;
-  const saved = new Map((await contexts())[watch.contextId]?.tabs.map(node => [node.id, node]));
-  return tree.map(node => keepKnownPage(node, saved.get(node.id), false));
+  const context = watch && (await contexts())[watch.contextId];
+  if (!context) return {tabs: tree, groups: []};
+  const saved = new Map(context.tabs.map(node => [node.id, node]));
+  const tabs = tree.map(node => {
+    const before = saved.get(node.id);
+    return keepKnownGroup(keepKnownPage(node, before, false), before, watch.ended || watch.grouped.has(node.id));
+  });
+  return {tabs, groups: context.groups ?? []};
 }
 
-function sameSavedTabs(a, b) {
-  const shown = tabs =>
-    JSON.stringify(
+function sameSaved(a, b) {
+  const shown = ({tabs, groups = []}) =>
+    JSON.stringify([
+      groups.map(({id, title, color, collapsed, note}) => [id, title, color, collapsed, note]),
       tabs.map(node => [
         node.id,
         node.parentId ?? null,
@@ -122,8 +165,9 @@ function sameSavedTabs(a, b) {
         node.pinned === true,
         node.folded === true,
         node.active === true,
+        node.groupId ?? null,
       ]),
-    );
+    ]);
   return shown(a) === shown(b);
 }
 
@@ -141,6 +185,7 @@ async function saveReturnedWindow(windowId, contextId) {
       waiting: false,
       ended: false,
       closed: new Set(),
+      grouped: new Set(),
       savedAt: 0,
       retry: false,
     });
@@ -156,7 +201,7 @@ async function saveReturnedWindow(windowId, contextId) {
         checkReturnedContexts();
       }, RETURNED_WINDOW_WAIT_MS);
     }
-    if (!sameSavedTabs(snapshot.tabs, context.tabs)) {
+    if (!sameSaved(snapshot, context)) {
       const since = Date.now() - watch.savedAt;
       if (!ended && since < RETURNED_WINDOW_SAVE_MS) {
         if (!watch.retry) {

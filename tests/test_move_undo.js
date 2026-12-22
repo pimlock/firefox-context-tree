@@ -1023,6 +1023,59 @@ for (const [name, destination] of [
     });
     assert.equal((await pulled.move(destination)).ok, true);
     assert.equal(pulled.focused(), pulled.third);
+
+    // The user can also go there just as focus is given back.
+    const late = focusSetup();
+    await late.focus(late.source);
+    late.onCreate(created => late.focus(created.id));
+    const {windows} = late.firefox.browser;
+    const {update} = windows;
+    windows.update = async id => {
+      windows.update = update;
+      await late.focus(late.third);
+      await late.focus(id);
+    };
+    assert.equal((await late.move(destination)).ok, true);
+    assert.equal(late.focused(), late.third);
+  });
+
+  test(`a user who goes to the destination while the move to ${name} runs stays there (#249)`, async () => {
+    for (const {follow, fails} of [{follow: false}, {follow: false, fails: true}, {follow: true, fails: true}]) {
+      const h = focusSetup();
+      await h.focus(h.source);
+      let opened;
+      h.onCreate(({id}) => {
+        opened = id;
+        if (follow) h.firefox.events.windows.onFocusChanged.fire(id);
+      });
+      const {move} = h.firefox.browser.tabs;
+      let moves = 0;
+      h.firefox.browser.tabs.move = async (...args) => {
+        if (!moves++) {
+          if (!follow) assert.equal(h.focused(), h.source, "focus is back before the first tab moves");
+          await h.focus(h.third);
+          await h.focus(opened);
+          if (fails) throw new Error("Simulated failure");
+        }
+        return move(...args);
+      };
+      const reply = await h.move({...destination, follow});
+      assert.equal(reply.ok, !fails, reply.error);
+      if (h.firefox.windows.has(opened)) assert.equal(h.focused(), opened);
+    }
+  });
+
+  test(`a third window that closes while the move to ${name} runs leaves the source window in front (#249)`, async () => {
+    const h = focusSetup();
+    await h.focus(h.source);
+    h.onCreate(async created => {
+      await h.focus(h.third);
+      await h.firefox.browser.windows.remove(h.third);
+      h.firefox.events.windows.onRemoved.fire(h.third);
+      await h.focus(created.id);
+    });
+    assert.equal((await h.move(destination)).ok, true);
+    assert.equal(h.focused(), h.source);
   });
 
   for (const follow of [false, true]) {

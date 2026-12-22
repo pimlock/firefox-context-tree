@@ -1010,6 +1010,40 @@ for (const commands of [
   });
 }
 
+for (const branch of [false, true]) {
+  const kind = branch ? "branch" : "selection";
+  test(`a tab of a closed ${kind} that was open in another window stays where the user puts it (#238)`, async () => {
+    const h = setup();
+    const {windowId} = h.firefox.openWindow(
+      ["a", "b", "c", "d", "z"].map(id => ({
+        ...page(id),
+        active: id === "z",
+        metadata: node(id, branch && id === "c" ? "b" : null),
+      })),
+    );
+    const other = h.firefox.openWindow([{...page("other"), active: true, metadata: node("other")}]);
+    await h.request("tab.close", {windowId, tabIds: branch ? ["b"] : ["b", "c"], includeDescendants: branch});
+    // Firefox's History menu in the other window reopens a tab there.
+    const {tab: closed} = h.firefox.recentlyClosed[0];
+    closed.windowId = other.windowId;
+    const {tab: reopened} = await h.firefox.browser.sessions.restore(closed.sessionId);
+    await h.idle();
+    await h.firefox.browser.tabs.move(reopened.id, {windowId, index: -1});
+    await h.idle();
+    const placed = stripOrder(h, windowId);
+    assert.deepEqual(placed, ["a", "d", "z", "b"]);
+    const tab = await h.firefox.browser.tabs.create({windowId, url: "https://example.com/new"});
+    h.firefox.events.tabs.onCreated.fire(tab);
+    await h.idle();
+    assert.deepEqual(stripOrder(h, windowId).slice(0, 4), placed);
+    await reopenWith(h, windowId, ["tree"]);
+    assert.deepEqual(
+      stripOrder(h, windowId).filter(id => id === "b" || id === "z"),
+      ["z", "b"],
+    );
+  });
+}
+
 test("a reopened tab of a closed selection that the user moved stays where it is (#238)", async () => {
   const h = setup();
   const {windowId} = h.firefox.openWindow(

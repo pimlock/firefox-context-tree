@@ -210,19 +210,20 @@ async function placeReopenedTabs() {
     if (undo.tabs.every(({id}) => open.has(id))) await browser.storage.local.remove(BRANCH_UNDO_KEY);
     return;
   }
-  const present = new Set((await windowTree(live.id)).map(node => node.id));
-  const placed = await placeBack(live.id, undo, present);
-  if (undo.tabs.every(({id}) => present.has(id))) await browser.storage.local.remove(BRANCH_UNDO_KEY);
+  const open = await openTabNodeIds();
+  const placed = await placeBack(live.id, undo, open);
+  if (undo.tabs.every(({id}) => open.has(id))) await browser.storage.local.remove(BRANCH_UNDO_KEY);
   else if (placed) await browser.storage.local.set({[BRANCH_UNDO_KEY]: {...undo, placed}});
 }
 
-// Moves the tabs of a close that are `present` in the window again, and were not placed before, to their recorded
-// places. Returns the IDs of every tab placed so far, or null when there was none to place.
-async function placeBack(windowId, {order, tabs, placed: earlier}, present) {
+// Moves the tabs of a close that are `open` again, and were not placed before, to their recorded places in the window. A
+// tab that is open in another window counts as placed, so it stays where the user puts it when it comes back here.
+// Returns the IDs of every tab placed so far, or null when there was none to place.
+async function placeBack(windowId, {order, tabs, placed: earlier}, open) {
   const closed = new Set(tabs.map(node => node.id));
   const placed = new Set(earlier);
   const back = order.flatMap((node, index) =>
-    closed.has(node.id) && !placed.has(node.id) && present.has(node.id) ? [index] : [],
+    closed.has(node.id) && !placed.has(node.id) && open.has(node.id) ? [index] : [],
   );
   if (!back.length) return null;
   for (const index of back) {
@@ -255,15 +256,11 @@ function rememberClosedTogether(windowId, tree, tabs) {
 // Firefox starts with the one that closed first.
 async function placeTabsClosedTogether() {
   if (!closedTogether.length) return;
-  const open = new Set((await openWindows()).map(win => win.id));
-  const present = new Map();
+  const windowIds = new Set((await openWindows()).map(win => win.id));
+  const open = await openTabNodeIds();
   for (const record of [...closedTogether]) {
-    const {windowId, tabs} = record;
-    if (open.has(windowId) && !present.has(windowId)) {
-      present.set(windowId, new Set((await windowTree(windowId)).map(node => node.id)));
-    }
-    const ids = present.get(windowId);
-    if (ids) record.placed = (await placeBack(windowId, record, ids)) ?? record.placed;
-    if (!ids || tabs.every(({id}) => ids.has(id))) closedTogether.splice(closedTogether.indexOf(record), 1);
+    const live = windowIds.has(record.windowId);
+    if (live) record.placed = (await placeBack(record.windowId, record, open)) ?? record.placed;
+    if (!live || record.tabs.every(({id}) => open.has(id))) closedTogether.splice(closedTogether.indexOf(record), 1);
   }
 }

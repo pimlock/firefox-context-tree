@@ -190,6 +190,26 @@ for (const [live, destinationTabs] of [
   });
 }
 
+for (const destinationTabs of [undefined, []]) {
+  test(`focus is back before an approved move fills ${destinationTabs ? "an empty" : "a parked"} context (#249)`, async () => {
+    const h = harness({live: ["source"], destinationTabs});
+    const {tabs, windows} = h.sandbox.browser;
+    const home = await windows.create({url: "https://example.com/home"});
+    const inFront = new Set();
+    for (const name of ["create", "move"]) {
+      const original = tabs[name];
+      tabs[name] = async (...args) => {
+        inFront.add([...h.windows.values()].find(win => win.focused)?.id);
+        return original(...args);
+      };
+    }
+    const id = await h.prepare(moveAll);
+    await h.settings("approve", {id});
+    assert.equal((await h.execute(id)).result.state, "succeeded");
+    assert.deepEqual([...inFront], [home.id]);
+  });
+}
+
 for (const live of [["source"], ["source", "destination"]]) {
   test(`moving a web tab leaves debugging tabs open and saved with live contexts ${live.join(", ")}`, async () => {
     const h = harness({

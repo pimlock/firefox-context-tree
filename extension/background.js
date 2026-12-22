@@ -509,14 +509,15 @@ async function createContextTab(node, windowId, index) {
   }
 }
 
-async function openContext(context, windows, focus = true) {
+// `keepFocus` leaves the window that is in front there. Without it, a new window comes to the front, whatever `focus` is.
+async function openContext(context, windows, focus = true, keepFocus = false) {
   const existing = context.id && windows.find(win => win.contextId === context.id);
   if (existing) {
     if (focus) await browser.windows.update(existing.id, {focused: true});
     return existing.id;
   }
 
-  const created = await browser.windows.create({url: "about:blank", focused: focus});
+  const created = await openBlankWindow(!keepFocus);
   try {
     const [placeholder] = await browser.tabs.query({windowId: created.id});
     let selected;

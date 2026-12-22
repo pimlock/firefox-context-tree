@@ -144,6 +144,27 @@ export default async function reopenTogether(ctx) {
     await ctx.refocus(sidebar);
     await ctx.shot(sidebar, group ? "grouped-back" : "ungrouped-back");
   }
+
+  // A tab that Firefox's History menu reopened in another window, and that the user then put at the end of this one,
+  // stays there when another tab opens.
+  await closeSelection();
+  const other = await sidebar.evaluate(async url => (await browser.windows.create({url})).id, ctx.pageUrl("Other"));
+  await inFirefox(`
+    const other = ExtensionParent.apiManager.global.windowTracker.getWindow(${other});
+    win.SessionStore.undoCloseTab(win, 0, other);`);
+  const inOther = async () =>
+    (await ctx.call(sidebar, "tree.get", {windowId: other})).filter(tab => TOGETHER.includes(names.get(tab.id)));
+  await until("a tab is back in the other window", async () => (await inOther()).length === 1);
+  await ctx.settle(300);
+  const [visitor] = await inOther();
+  await sidebar.evaluate((id, target) => browser.tabs.move(id, {windowId: target, index: -1}), visitor.tabId, windowId);
+  const expected = `A E ${names.get(visitor.id)}`;
+  const placed = async () => (await strip()).replaceAll(":Trip", "");
+  await until("the tab is at the end", async () => (await placed()) === expected || placed());
+  await call("tab.open", {url: ctx.pageUrl("Unrelated"), active: false});
+  await ctx.settle(500);
+  assert.equal(await placed(), expected, "opening another tab moves nothing");
+
   assert.deepEqual(failures, []);
   assert.deepEqual(ctx.consoleErrors, []);
 }

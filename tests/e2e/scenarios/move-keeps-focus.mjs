@@ -34,10 +34,10 @@ export default async function moveKeepsFocus(ctx) {
   };
 
   let count = 0;
-  const parkContext = async name => {
+  const parkContext = async (name, tabs = 3) => {
     await ctx.call(sidebar, "context.import", {
       name,
-      tabs: [1, 2, 3].map(id => ({
+      tabs: Array.from({length: tabs}, (_, index) => index + 1).map(id => ({
         id: String(id),
         parentId: null,
         title: `${name} ${id}`,
@@ -102,6 +102,50 @@ export default async function moveKeepsFocus(ctx) {
   await onNextWindow(`await browser.windows.update(${third}, {focused: true});`);
   await moveTab("Elsewhere");
   await expectFocus("move while the user goes to a third window", "third");
+
+  // The same at the moment focus is given back, about 20 ms after the new window opens.
+  for (const delay of [8, 12, 16, 20, 24]) {
+    await onNextWindow(`setTimeout(() => browser.windows.update(${third}, {focused: true}), ${delay});`);
+    await moveTab(`Brief ${delay}`);
+    await expectFocus(`move while the user goes to a third window after ${delay} ms`, "third");
+  }
+
+  // The destination has many tabs to open. Meanwhile the user goes to a third window and then to the destination, and
+  // stays there. The new window is in front for a moment only.
+  const wander = `
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    const opened = performance.now();
+    const back = new Promise(resolve => {
+      const returned = next => {
+        if (next === -1 || next === id) return;
+        browser.windows.onFocusChanged.removeListener(returned);
+        resolve(Math.round(performance.now() - opened));
+      };
+      browser.windows.onFocusChanged.addListener(returned);
+    });
+    window.inFront = await Promise.race([back, wait(150)]);
+    await wait(100);
+    await browser.windows.update(${third}, {focused: true});
+    await wait(50);
+    await browser.windows.update(id, {focused: true});
+    window.wandered = document.querySelector("#status").textContent === "";`;
+  await parkContext("Long list", 250);
+  await onNextWindow(wander);
+  await moveTab("Long list");
+  assert.equal(await sidebar.evaluate(() => window.wandered), true, "the user moved on before the move ended");
+  log("ms the new window was in front", await sidebar.evaluate(() => window.inFront ?? null));
+  if ((await sidebar.evaluate(() => window.inFront)) === undefined) failures.push("focus was not given back at once");
+  await expectFocus("move while the user goes to the destination", "Long list");
+
+  // The user's third window closes again before the move ends.
+  await onNextWindow(`
+    const win = await browser.windows.create({url: ${JSON.stringify(ctx.pageUrl("Short visit"))}});
+    await browser.windows.remove(win.id);
+    window.closedInTime = document.querySelector("#status").textContent === "";`);
+  await parkContext("Visited", 250);
+  await moveTab("Visited");
+  assert.equal(await sidebar.evaluate(() => window.closedInTime), true, "the window closed before the move ended");
+  await expectFocus("move while a third window opens and closes", "source");
 
   // The moved tab closes as the destination opens, so the move fails.
   await onNextWindow("await browser.tabs.remove(window.movingTab);");

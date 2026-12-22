@@ -6,10 +6,16 @@ import {join} from "node:path";
 
 const SCRIPT = "curl -fsSL https://pimlock.github.io/firefox-context-tree/install.sh | sh";
 const EXPECTED = {
-  linux: {notInstalled: SCRIPT, hostOutdated: SCRIPT, absent: /brew|Library/},
+  linux: {
+    notInstalled: SCRIPT,
+    hostOutdated: SCRIPT,
+    setup: "~/.local/bin/context-tree setup",
+    absent: /brew|Library|`context-tree setup`/,
+  },
   mac: {
     notInstalled: "brew install pimlock/tap/context-tree",
     hostOutdated: "brew upgrade context-tree",
+    setup: "context-tree setup",
     absent: /curl|\.mozilla/,
   },
 };
@@ -54,9 +60,10 @@ export default async function hostCommands(ctx) {
     const commands = await settings.$$eval("#bridge-commands code", items => items.map(item => item.textContent));
     const message = await ctx.text(settings, "#bridge-state");
     log(state, {commands, message});
-    assert.deepEqual(commands, [expected[state], "context-tree setup"]);
+    assert.deepEqual(commands, [expected[state], expected.setup]);
     assert.doesNotMatch(message, expected.absent);
     assert.ok(message.includes(expected[state]), "the explanation names the same command");
+    assert.ok(message.includes(`\`${expected.setup}\``), "and the same setup command");
     assert.equal(await fits(settings), true, "nothing is cut off or overflows");
     await ctx.shot(settings, state);
 
@@ -107,12 +114,6 @@ export default async function hostCommands(ctx) {
   rmSync(manifest);
   await reconnect();
   await waitForState(settings, "notInstalled");
-  // Each automatic retry redraws the commands, so let the pending one finish without another.
-  await settings.evaluate(() => browser.storage.local.set({"bridge.v1": {enabled: false}}));
-  await settings.waitForFunction(async () => {
-    const {bridge} = await browser.runtime.sendMessage({bridge: "status"});
-    return bridge.state === "notInstalled" && !bridge.retryAt;
-  });
   await check("notInstalled");
 
   assert.deepEqual(ctx.consoleErrors, []);

@@ -19,11 +19,17 @@ Your terminal, AI agents and the MCP server share one pairing, the `cli` client;
    curl -fsSL https://pimlock.github.io/firefox-context-tree/install.sh | sh
    ```
    Pass a tag to install a specific release (`curl -fsSL https://pimlock.github.io/firefox-context-tree/install.sh | sh -s v1.4.0`). `CONTEXT_TREE_BIN_DIR` changes the folder, and `CONTEXT_TREE_SKIP_REGISTER=1` skips the registration.
-2. Set it up:
+2. Set it up. After Homebrew:
    ```sh
    context-tree setup
    ```
-   This registers the command with Firefox: it writes the native messaging manifest to `~/Library/Application Support/Mozilla/NativeMessagingHosts/context_tree.json` on macOS, or `~/.mozilla/native-messaging-hosts/context_tree.json` on Linux. It also replaces a registration left by an older version and removes files the old Python bridge left in `~/.context-tree`.
+   After the install script, use the full path, which also works while `~/.local/bin` is not on your `PATH`:
+   ```sh
+   ~/.local/bin/context-tree setup
+   ```
+   If you set `CONTEXT_TREE_BIN_DIR`, use that folder instead. The other examples on this page use the short name, which needs the folder on your `PATH`. Without it, use the full path there too. `setup` and the other commands print the full path in their next steps when the short name would not work, and Settings always shows it on Linux.
+
+   `setup` registers the command with Firefox: it writes the native messaging manifest to `~/Library/Application Support/Mozilla/NativeMessagingHosts/context_tree.json` on macOS, or `~/.mozilla/native-messaging-hosts/context_tree.json` on Linux. It also replaces a registration left by an older version and removes files the old Python bridge left in `~/.context-tree`.
 3. When `setup` says it is waiting for Firefox, reload Context Tree in Firefox, or turn on **Let tools on this computer use Context Tree** in **Context Tree Settings → Tools and agents**. The command palette has **Connect local clients** too.
 4. `setup` then pairs this command line: it prints a pairing code and waits for you to approve it, as described in [Pair a client](#pair-a-client). Add `--write` (`context-tree setup --write`) if the command line and AI agents should also propose changes.
 
@@ -106,6 +112,12 @@ If a command says Firefox is not connected, or Settings shows a problem with the
 
 ```sh
 context-tree doctor
+```
+
+After the install script, the full path works too:
+
+```sh
+~/.local/bin/context-tree doctor
 ```
 
 It checks the Firefox registration (including that it allows this extension and starts this binary), whether a host is running and why the last one stopped, the extension's protocol, and this client's pairing. Each problem comes with a fix. Most are fixed by running `context-tree setup` again. If Firefox says the host is too old, update it (`brew upgrade context-tree`, or run the install script again), then run `context-tree setup`.

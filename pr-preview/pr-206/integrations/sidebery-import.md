@@ -27,7 +27,7 @@ uv run bridge/sidebery.py /path/to/sessionstore.jsonlz4 --window 2 --name "Resea
 >
 > The generated JSON file contains private tab URLs and titles. Keep output files outside the repository.
 
-- A tab's custom Sidebery title becomes its [tab name](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-206/guides/sidebar-and-contexts.md#tab-names-notes-and-age). Its page title is unknown until the tab is opened, so until it loads, Firefox's tab strip shows its URL.
+- A tab's custom Sidebery title becomes its [tab name](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-206/guides/sidebar-and-contexts.md#tab-names-notes-and-age). The page's own title is kept next to it, so Firefox's tab strip shows that title before the tab loads. If the session file has no title for the page, or the import file was made by an older version of the script, the tab strip shows the URL until the tab loads.
 - `--output /path/to/import.json` is required. The script only converts; it never opens or changes Firefox.
 - Installing the payload as a parked context needs the internal `context.import` method. The local API and the `context-tree` command do not accept imports.
 - The importer reads Firefox's saved session data (`sessionstore.jsonlz4`), not Sidebery's standalone snapshot JSON format.

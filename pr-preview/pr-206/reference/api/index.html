@@ -276,7 +276,7 @@
 </tr>
 <tr>
 <td><code dir="auto">context.import</code></td>
-<td><code dir="auto">name</code>, <code dir="auto">tabs</code>, optional <code dir="auto">containers</code> and <code dir="auto">createContainers</code></td>
+<td><code dir="auto">name</code>, <code dir="auto">tabs</code>, optional <code dir="auto">containers</code> and <code dir="auto">createContainers</code>. A tab with a <code dir="auto">label</code> can carry its page’s own title in <code dir="auto">pageTitle</code></td>
 </tr>
 <tr>
 <td><code dir="auto">context.bind</code></td>
@@ -336,7 +336,7 @@
 </tr>
 <tr>
 <td><code dir="auto">tab.name.set</code></td>
-<td><code dir="auto">tabId</code>, <code dir="auto">name</code> (at most 200 characters; empty, or the page title itself, clears), and <code dir="auto">windowId</code> or <code dir="auto">contextId</code></td>
+<td><code dir="auto">tabId</code>, <code dir="auto">name</code> (at most 200 characters; empty, the page title itself, or the URL while the page title is unknown, clears), and <code dir="auto">windowId</code> or <code dir="auto">contextId</code></td>
 </tr>
 <tr>
 <td><code dir="auto">tab.open</code></td>

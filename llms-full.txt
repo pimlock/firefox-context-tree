@@ -202,6 +202,17 @@ Right-click a group's name, or focus it and press **Shift+F10**, for its menu, w
 
 Groups come back with their tabs, names, colors, and notes when you park and reopen a context. When you move only some of a group's tabs to another context, those tabs leave the group. As in Firefox, pinned tabs can't be in a group, and groups can't contain other groups.
 
+## Container tabs
+
+A tab in one of Firefox's containers shows the container's icon in its color. Hover over it for the name. Create, rename, and delete containers in Firefox: open its settings and search for **Containers**.
+
+- **Open a tab in a container**: Right-click a tab, choose **New tab in container…**, and pick the container. A new child tab and a duplicate stay in the original tab's container.
+- **Change a tab's container**: Choose **Reopen in container…** in its menu, or **No container** there to take it out. Firefox can't change the container of an open page, so the page loads again and starts without its history. The tab keeps its place, children, name, note, and group. **Reopen closed tab** brings back the old one. If the page asks whether to leave and you stay, nothing changes. A tab that still waits for its site stays as it is, so try again when the page shows.
+
+The command palette has both commands, for the active tab or the selection, and in a tab's actions. They are missing while Firefox has no containers. Pages such as Firefox's settings and extension pages can't be reopened in a container.
+
+If you delete a container in Firefox, saved tabs that were in it open without a container. The window's sidebar says how many, or the palette the next time you open it there. When a tool's approved batch opened them, the event log says it.
+
 ## Multi-select and moving tabs
 
 - Click the selection icon beside the sidebar search field, or choose **Select tabs in the sidebar** in the command palette, to select multiple tabs to group, move, close, reload, mute, unload, or copy.
@@ -286,7 +297,7 @@ The preview pane at the bottom shows the highlighted result: a context's branche
 ## Result ordering
 
 - **Tabs**: Searches open tabs across windows by name, page title, URL, context name, or note, most recently viewed first. A tab counts as viewed while it is the active tab of the focused window. As in the sidebar, a speaker marks a tab that plays sound, crossed out when it is muted. The preview shows when each tab was opened and last viewed.
-- **Commands**: Frequently used commands rise to the top. Tab commands operate on the current sidebar selection, or on the active tab when nothing is selected. **Reopen closed tab** restores the last tab closed in the current window. Only the commands that apply are listed: **Pin tab** or **Unpin tab** and **Mute tab** or **Unmute tab** (both when the selected tabs differ), **Add note…** or **Edit note…**, **Undo close branch** only while there is a closed branch or group to restore, and the [tab group](https://pimlock.github.io/firefox-context-tree/guides/sidebar-and-contexts.md#tab-groups) commands, such as **Rename group…** and **Close group**, only while the active tab or the selection is in one group.
+- **Commands**: Frequently used commands rise to the top. Tab commands operate on the current sidebar selection, or on the active tab when nothing is selected. **Reopen closed tab** restores the last tab closed in the current window. Only the commands that apply are listed: **Pin tab** or **Unpin tab** and **Mute tab** or **Unmute tab** (both when the selected tabs differ), **Add note…** or **Edit note…**, **Undo close branch** only while there is a closed branch or group to restore, and the [tab group](https://pimlock.github.io/firefox-context-tree/guides/sidebar-and-contexts.md#tab-groups) commands, such as **Rename group…** and **Close group**, only while the active tab or the selection is in one group. **New tab in container…** and **Reopen in container…** are listed while Firefox has [containers](https://pimlock.github.io/firefox-context-tree/guides/sidebar-and-contexts.md#container-tabs).
 - **Contexts**: Lists the current window first, then other open contexts, then parked contexts. Open and parked contexts are each ordered by recent use. **Move to…** uses the same order and leaves out the context the tabs are in. When you search, names that start with your query come first. Until you have a context, it offers **Name this window**.
 
 ## Action drill-down
@@ -1041,6 +1052,10 @@ No. Context Tree makes no network requests and declares no data collection. Cont
 ### Which Firefox versions are supported?
 
 Firefox 140 or newer, on any desktop platform. The `context-tree` command, which the CLI and AI agents use, runs on macOS and Linux. The Alfred workflow needs macOS. Windows is not supported yet.
+
+### Why does Firefox say "Context Tree requires Container Tabs"?
+
+Context Tree shows which container a tab is in, opens and reopens tabs in containers, and matches containers in a Sidebery import. While an extension with that permission is installed, Firefox keeps **Use Container Tabs** on and shows that message. Firefox doesn't let extensions ask for the permission later, only when needed. If you don't use containers, nothing else changes for you.
 
 ### Can I use it alongside Sidebery or Tree Style Tab?
 

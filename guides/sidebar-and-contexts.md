@@ -44,6 +44,17 @@ Right-click a group's name, or focus it and press **Shift+F10**, for its menu, w
 
 Groups come back with their tabs, names, colors, and notes when you park and reopen a context. When you move only some of a group's tabs to another context, those tabs leave the group. As in Firefox, pinned tabs can't be in a group, and groups can't contain other groups.
 
+## Container tabs
+
+A tab in one of Firefox's containers shows the container's icon in its color. Hover over it for the name. Create, rename, and delete containers in Firefox: open its settings and search for **Containers**.
+
+- **Open a tab in a container**: Right-click a tab, choose **New tab in container…**, and pick the container. A new child tab and a duplicate stay in the original tab's container.
+- **Change a tab's container**: Choose **Reopen in container…** in its menu, or **No container** there to take it out. Firefox can't change the container of an open page, so the page loads again and starts without its history. The tab keeps its place, children, name, note, and group. **Reopen closed tab** brings back the old one. If the page asks whether to leave and you stay, nothing changes. A tab that still waits for its site stays as it is, so try again when the page shows.
+
+The command palette has both commands, for the active tab or the selection, and in a tab's actions. They are missing while Firefox has no containers. Pages such as Firefox's settings and extension pages can't be reopened in a container.
+
+If you delete a container in Firefox, saved tabs that were in it open without a container. The window's sidebar says how many, or the palette the next time you open it there. When a tool's approved batch opened them, the event log says it.
+
 ## Multi-select and moving tabs
 
 - Click the selection icon beside the sidebar search field, or choose **Select tabs in the sidebar** in the command palette, to select multiple tabs to group, move, close, reload, mute, unload, or copy.

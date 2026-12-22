@@ -29,3 +29,71 @@ test("terms splits a query into lowercase words", () => {
   assert.deepEqual(SearchMatch.terms(" Foo  bAR "), ["foo", "bar"]);
   assert.deepEqual(SearchMatch.terms(""), []);
 });
+
+test("Polish text is found with and without Polish letters, also when they are written as two characters", () => {
+  const names = ["Pozwól narzędziom", "Łódź", "Zażółć gęślą jaźń", "Ćma Ńandu Świt"];
+  const plain = ["pozwol narzedziom", "lodz", "zazolc gesla jazn", "cma nandu swit"];
+  for (const form of ["NFC", "NFD"]) {
+    const list = names.map(name => item(name.normalize(form)));
+    names.forEach((name, index) => {
+      for (const query of [plain[index], name, name.normalize("NFD"), name.toUpperCase(), plain[index].toUpperCase()]) {
+        assert.deepEqual(labels(SearchMatch.filter(list, query)), [list[index].label], `${form}: ${query}`);
+      }
+    });
+  }
+  assert.deepEqual(labels(SearchMatch.filter([item("Lodz")], "łódź")), ["Lodz"]);
+});
+
+test("matches as typed keep their order and come before matches with other Polish letters", () => {
+  const list = ["Łoś", "Wyjazd los", "Łosoś", "Los Angeles", "Kłos"].map(item);
+  assert.deepEqual(labels(SearchMatch.filter(list, "los")), ["Wyjazd los", "Los Angeles", "Łoś", "Łosoś", "Kłos"]);
+  assert.deepEqual(labels(SearchMatch.filter(list, "los", true)), [
+    "Los Angeles",
+    "Wyjazd los",
+    "Łoś",
+    "Łosoś",
+    "Kłos",
+  ]);
+  assert.deepEqual(labels(SearchMatch.filter(["Lodz", "Do łódź"].map(item), "łódź", true)), ["Do łódź", "Lodz"]);
+});
+
+test("letters of other languages match only as typed", () => {
+  for (const [text, query] of [
+    ["Hawaï", "hawai"],
+    ["Größe", "grosse"],
+    ["Malmö", "malmo"],
+    ["йод", "иод"],
+    ["ガス", "カス"],
+    ["각", "가"],
+    ["हिन्दी", "हन्द"],
+  ]) {
+    assert.deepEqual(SearchMatch.filter([item(text)], query), [], `${query} is not ${text}`);
+    assert.equal(SearchMatch.filter([item(text)], text).length, 1);
+    assert.equal(SearchMatch.find(text, query), null);
+  }
+});
+
+test("find returns the matched letters of the original text", () => {
+  const found = (text, query) => {
+    const range = SearchMatch.find(text, SearchMatch.terms(query)[0]);
+    return range && text.slice(...range);
+  };
+  for (const [text, query, expected] of [
+    ["Do Łodzi", "lodz", "Łodz"],
+    ["Zażółć gęślą", "gesla", "gęślą"],
+    ["Zażółć gęślą".normalize("NFD"), "gesla", "gęślą".normalize("NFD")],
+    ["Zażółć gęślą".normalize("NFD"), "gęślą", "gęślą".normalize("NFD")],
+    ["wuż".normalize("NFD"), "wuz", "wuż".normalize("NFD")],
+    ["żuk".normalize("NFD"), "uk", "uk"],
+    ["lodz i łódź", "łódź", "łódź"],
+    ["łódź i lodz", "lodz", "lodz"],
+    ["İİ Łódź", "lodz", "Łódź"],
+    ["İİ plan", "plan", "plan"],
+    ["İstanbul", "i", "İ"],
+    ["İstanbul", "stan", "stan"],
+    ["Project Alpha", "alpha", "Alpha"],
+    ["Project", "alpha", null],
+  ]) {
+    assert.equal(found(text, query), expected, `${query} in ${text}`);
+  }
+});

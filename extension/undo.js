@@ -36,7 +36,7 @@ async function branchSessions(windowId, tabs, earlier) {
 
 // When the branch was every tab of its window, Firefox closed the window and recorded it as a closed window instead
 // of closed tabs: the newest closed window that was not there before the close.
-async function saveBranchUndo(windowId, contextId, tree, tabs, closed, earlier, earlierWindows) {
+async function saveBranchUndo(windowId, contextId, tree, tabs, closed, earlier, earlierWindows, emptied) {
   const sessions = await branchSessions(windowId, tabs, earlier);
   const windowSession = earlierWindows
     ? ((await closedWindowSessions()).find(sessionId => !earlierWindows.has(sessionId)) ?? null)
@@ -58,6 +58,7 @@ async function saveBranchUndo(windowId, contextId, tree, tabs, closed, earlier, 
       links,
       sessions,
       windowSession,
+      emptied,
     },
   });
 }
@@ -107,6 +108,13 @@ function restoredTree(undo, current) {
   });
 }
 
+// Closes the given tabs unless one of them has started loading a page.
+async function closeBlankTabs(nodes) {
+  const tabs = await Promise.all(nodes.map(node => browser.tabs.get(node.tabId)));
+  if (tabs.some(tab => tab.status === "loading" || !isBlankTab(tab))) return;
+  await browser.tabs.remove(tabs.map(tab => tab.id));
+}
+
 async function undoClosedBranch() {
   const stored = (await browser.storage.local.get(BRANCH_UNDO_KEY))[BRANCH_UNDO_KEY];
   invariant(stored, "noClosedBranch");
@@ -128,6 +136,14 @@ async function undoClosedBranch() {
   const added = merged.filter(tab => !originals.has(tab.id));
   const previousSelection = current.find(tab => tab.active);
   const selection = added.find(tab => tab.active) ?? previousSelection ?? merged.find(tab => tab.active) ?? merged[0];
+  // When the close emptied the context, its saved tabs get the branch back, next to those saved since then.
+  const refills = context && (stored.emptied || !context.tabs.length);
+  const blank = live && refills && current.every(isBlankTab) ? current : [];
+  const base = refills && (context.tabs.length ? context.tabs : current.filter(tab => !isBlankTab(tab)));
+  // Tabs of the branch that are open in another window stay there, and are not saved here as well.
+  const here = new Set(current.map(tab => tab.id));
+  const returning = stored.tabs.filter(node => !open.has(node.id) || here.has(node.id));
+  const refilled = refills && restoredTree({...stored, tabs: returning}, base);
   let windowId = live?.id;
   const created = [];
   const changed = [];
@@ -147,12 +163,16 @@ async function undoClosedBranch() {
     } else {
       const tabs = merged.map(node => ({...node, active: node.id === selection.id}));
       windowId = await openContext({...context, tabs}, windows, false);
-      // Close branch on every tab of the window saved the context with no tabs; the restored tabs are saved again.
-      if (context && !context.tabs.length) await save(items, {...context, tabs, savedAt: new Date().toISOString()});
+    }
+    if (refills) {
+      const activeId = refilled.some(tab => tab.id === selection.id) ? selection.id : refilled[0].id;
+      const tabs = refilled.map(({tabId, ...node}) => ({...node, active: node.id === activeId}));
+      await save(items, {...context, tabs, savedAt: new Date().toISOString()});
     }
     await browser.windows.update(windowId, {focused: true});
     await browser.storage.local.remove(BRANCH_UNDO_KEY);
     await forgetBranchSessions(undo);
+    if (blank.length) await closeBlankTabs(blank).catch(() => {});
   } catch (error) {
     if (!live && windowId !== undefined) {
       await browser.windows.remove(windowId).catch(() => {});

@@ -339,6 +339,11 @@ async function contextTabTree({contextId, windowId}, persist = true) {
   };
 }
 
+// A blank or new tab without a name or note holds nothing worth saving.
+function isBlankTab({url, label, note}) {
+  return NEW_TAB_URLS.has(url) && !label && !note;
+}
+
 async function capture(context, windowId) {
   const tree = await windowTree(windowId);
   const selected = tree.find(tab => tab.active) ?? tree[0];
@@ -348,6 +353,13 @@ async function capture(context, windowId) {
     tabs: tree.map(({tabId, ...node}) => ({...node, active: node.id === selected.id})),
   };
   return {snapshot, browserTabs: tree, summary: {saved: true, tabs: tree.length}};
+}
+
+// As capture, but a saved context with no tabs stays empty while its window shows only blank tabs.
+async function captureOpened(context, windowId) {
+  const captured = await capture(context, windowId);
+  if (context.tabs?.length !== 0 || !captured.browserTabs.every(isBlankTab)) return captured;
+  return {...captured, snapshot: {...captured.snapshot, tabs: []}, summary: {saved: true, tabs: 0}};
 }
 
 // Close branch on every tab of a named window saves its context with no tabs, as Firefox closes the window. When
@@ -370,9 +382,14 @@ async function saveReturnedContexts() {
     }
     if (!(await windowTree(id)).length) continue;
     const {snapshot} = await capture(context, id);
-    if (snapshot.tabs.every(tab => NEW_TAB_URLS.has(tab.url))) {
+    if (snapshot.tabs.every(isBlankTab)) {
       returningWindows.set(id, null);
       continue;
+    }
+    // The first page of an empty context is saved once it has loaded, when its title is known.
+    if (returningWindows.get(id) === null) {
+      const open = await browser.tabs.query({windowId: id});
+      if (open.some(tab => tab.status === "loading")) continue;
     }
     const since = returningWindows.get(id) ?? Date.now();
     if (snapshot.tabs.some(tab => tab.url === "about:blank") && Date.now() - since < RETURNED_WINDOW_WAIT_MS) {
@@ -493,7 +510,7 @@ function namedContext(items, window, input) {
 }
 
 async function park(context, window, items) {
-  const {snapshot, browserTabs, summary} = await capture(context, window.id);
+  const {snapshot, browserTabs, summary} = await captureOpened(context, window.id);
   await save(items, snapshot);
   if (window.contextId !== context.id) {
     await browser.sessions.setWindowValue(window.id, WINDOW_KEY, context.id);
@@ -631,12 +648,18 @@ async function closeTabs(params) {
   const live = await browser.windows.get(liveId).catch(() => null);
   const remaining = new Set(live ? (await browser.tabs.query({windowId: liveId})).map(tab => tab.id) : []);
   const closed = new Set(targets.filter(tab => !remaining.has(tab.tabId)).map(tab => tab.id));
+  // Only a branch close that Undo close branch covers, or one that names the context, empties it. After any other
+  // close the saved tabs are the only copy, so they stay.
+  const covered = canUndo && targets.length === tree.length;
+  const empties = Boolean(contextId) && !remaining.size && (covered || context !== null);
   if (canUndo) {
     // Undo also makes Firefox forget the closed window, so it brings back every tab that closed with it.
     const tabs = (remaining.size ? branchTabs : targets).filter(tab => closed.has(tab.id));
-    if (tabs.length) await saveBranchUndo(liveId, contextId, tree, tabs, closed, earlier, live ? null : earlierWindows);
+    if (tabs.length) {
+      await saveBranchUndo(liveId, contextId, tree, tabs, closed, earlier, live ? null : earlierWindows, empties);
+    }
   }
-  if (contextId && !remaining.size) {
+  if (empties) {
     const saved = await contexts();
     if (Object.hasOwn(saved, contextId)) {
       await save(saved, {...saved[contextId], tabs: [], savedAt: new Date().toISOString()});
@@ -992,7 +1015,7 @@ async function dispatch({v, method, params = {}} = {}) {
           : undefined);
       const win = boundWindow(windows, windowId);
       const context = contextById(items, win.contextId);
-      const {snapshot, browserTabs, summary} = await capture(context, win.id);
+      const {snapshot, browserTabs, summary} = await captureOpened(context, win.id);
       if (method === "context.save") {
         await save(items, snapshot);
         return {id: context.id, ...summary};
@@ -1401,10 +1424,7 @@ browser.windows.onRemoved.addListener(windowId => stillOpenNotices.delete(window
 browser.windows.onRemoved.addListener(windowId => returningWindows.delete(windowId));
 browser.tabs.onUpdated.addListener(
   (_tabId, changes, tab) => {
-    // The first page of an empty context is saved once it has loaded, when its title is known.
-    const wait = returningWindows.get(tab.windowId);
-    if (wait === undefined) return;
-    if (changes.status === "complete" || (changes.url && wait !== null)) checkReturnedContexts();
+    if ((changes.url || changes.status === "complete") && returningWindows.has(tab.windowId)) checkReturnedContexts();
   },
   {properties: ["status", "url"]},
 );

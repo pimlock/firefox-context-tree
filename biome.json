@@ -112,6 +112,7 @@
           "HOST_UPDATE",
           "importContext",
           "invariant",
+          "isBlankTab",
           "issueTags",
           "loadTabNodes",
           "migrateActionPolicy",

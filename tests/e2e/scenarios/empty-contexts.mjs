@@ -1,5 +1,6 @@
 // Closing every tab of a named window empties its saved context, whether the close came from the sidebar's Close
-// branch, a palette command or a palette tab result, and Undo close branch saves the tabs again (#160). Removing the
+// branch, a palette command or a palette tab result, and Undo close branch saves the tabs again (#160). Closing the last
+// tabs in the sidebar without a branch, which has no undo, keeps the saved tabs. Removing the
 // last tab of a saved context says that the context is empty (#142). An empty context opens as a window with a blank
 // tab from the palette and from a client, stays empty until a page loads there, and takes moved tabs (#162).
 export default async function emptyContexts(ctx) {
@@ -220,18 +221,83 @@ export default async function emptyContexts(ctx) {
     assert.equal(focused, windowId, `${name}'s window is in front`);
     return windowId;
   };
-  await soft("Undo close branch adds the branch to the reopened empty window", async () => {
-    const windowId = await openEmpty(charlie);
+  const undoInto = async ({id, pages}, windowId) => {
     const undo = await openPalette(`>${await message("commandUndo")}`);
     await undo.keyboard.press("Enter");
-    await until("Charlie's pages are back", async () => {
+    await until("the branch's pages are back", async () => {
       const titles = await pageTitles(windowId);
-      return charlie.pages.every(title => titles.includes(title));
+      return pages.every(title => titles.includes(title));
     });
-    assert.equal(await windowOf(charlie.id), windowId);
+    assert.equal(await windowOf(id), windowId);
     await undo.close().catch(() => {});
+  };
+  await soft("Undo close branch fills the reopened empty window and saves the branch at once", async () => {
+    const windowId = await openEmpty(charlie);
+    await undoInto(charlie, windowId);
+    const saved = await stored(charlie.id);
+    log("Charlie right after the undo", {saved, open: await pageTitles(windowId)});
+    assert.deepEqual(saved, charlie.pages);
+    await until("the blank tab is gone", async () => (await native(windowId)).length === charlie.pages.length);
+    assert.deepEqual(await pageTitles(windowId), charlie.pages);
+    await closeWindow(charlie.id);
+    assert.deepEqual(await stored(charlie.id), charlie.pages);
   });
   await closeWindow(charlie.id);
+
+  await soft("Undo close branch keeps a page that loaded in the reopened context", async () => {
+    const echo = await namedWindow("Echo");
+    const palette = await openPalette("#Echo root");
+    await act(palette, closeBranch);
+    await until("Echo's window closed", async () => (await windowOf(echo.id)) === null);
+    await palette.close();
+    const windowId = await openEmpty(echo);
+    const [blank] = await native(windowId);
+    await control.evaluate(({id, url}) => browser.tabs.update(id, {url}).then(() => {}), {
+      id: blank.id,
+      url: ctx.pageUrl("Echo page"),
+    });
+    await until("the page is saved", async () => (await stored(echo.id)).length === 1);
+    await undoInto(echo, windowId);
+    await closeWindow(echo.id);
+    const saved = await stored(echo.id);
+    log("Echo after the undo and closing its window", saved);
+    assert.deepEqual([...saved].sort(), [...echo.pages, "Echo page"].sort());
+  });
+
+  // Delta: three of four tabs close in Firefox, then the sidebar's × closes the last. The saved tabs are the only copy.
+  // Then all tabs are selected and closed. The sidebar page is a tab of the window, and it is not saved.
+  for (const [name, how] of [
+    ["Delta", "×"],
+    ["Foxtrot", "Close selected"],
+  ]) {
+    await soft(`${how} on a window's last tabs keeps the saved tabs`, async () => {
+      const {id, windowId, pages, rootId} = await namedWindow(name);
+      await control.evaluate(id => browser.windows.update(id, {focused: true}).then(() => {}), windowId);
+      const page = await ctx.openExtensionPage("sidebar.html", {width: 360, height: 600});
+      await page.waitForFunction(() => document.querySelectorAll("#tree [role=treeitem]").length === 3);
+      if (how === "×") {
+        await control.evaluate(
+          ids => browser.tabs.remove(ids),
+          (await native(windowId)).filter(tab => pages.includes(tab.title)).map(tab => tab.id),
+        );
+        await page.waitForFunction(() => document.querySelectorAll("#tree [role=treeitem]").length === 1);
+        await page.hover("#tree [role=treeitem] > .row");
+        await ctx.shot(page, "last-tab-in-sidebar");
+        await Promise.race([page.click("#tree .close-tab").catch(() => {}), ctx.settle(2000)]);
+      } else {
+        assert.equal(
+          await page.$eval(`#tree [data-tab-id="${rootId}"]`, row => row.getAttribute("aria-expanded")),
+          "true",
+        );
+        await page.click("#select-mode");
+        await page.click("#select-visible");
+        await ctx.shot(page, "all-tabs-selected-in-sidebar");
+        await Promise.race([page.click("#close-selected").catch(() => {}), ctx.settle(2000)]);
+      }
+      await until(`${name}'s window closed`, async () => (await windowOf(id)) === null);
+      assert.deepEqual(await stored(id), pages);
+    });
+  }
 
   await soft("an empty context's Open action says that it is empty", async () => {
     const palette = await openPalette("@Alpha");
@@ -252,6 +318,22 @@ export default async function emptyContexts(ctx) {
     await ctx.settle(11000);
     assert.deepEqual(await stored(alpha.id), [], "the blank tab is not saved");
     await closeWindow(alpha.id);
+    assert.deepEqual(await stored(alpha.id), []);
+  });
+  await soft("parking an untouched empty context keeps it empty", async () => {
+    await openEmpty(alpha);
+    const palette = await openPalette("@Alpha");
+    await act(palette, await message("parkContext"));
+    await ctx.settle(300);
+    await ctx.shot(palette, "park-empty-context");
+    assert.match((await ctx.tab(palette))[0], /^button#park-confirm/);
+    await palette.keyboard.press("Enter");
+    await until("Alpha is parked", async () => (await windowOf(alpha.id)) === null);
+    await until("the palette lists Alpha as parked", async () => (await status(palette)) !== "");
+    await ctx.settle(300);
+    await ctx.shot(palette, "parked-empty-context");
+    assert.equal((await ctx.text(palette, "#preview")).includes("New Tab"), false, "no blank tab in the preview");
+    await palette.close();
     assert.deepEqual(await stored(alpha.id), []);
   });
   await soft("the first page that loads in an opened empty context is saved", async () => {

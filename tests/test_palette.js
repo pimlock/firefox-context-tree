@@ -779,6 +779,22 @@ test("parking with a query typed keeps the query and highlights the first match"
   assert.equal(h.get("park-title").textContent, "Park “Plan work”?");
 });
 
+test("a context parked with no tabs no longer lists its blank tab (#162)", async () => {
+  const h = await palette({
+    scope: "commands",
+    replies: {"context.park": () => ({ok: true, result: {saved: true, tabs: 0}})},
+  });
+  const dialog = h.get("park-dialog");
+  dialog.showModal = () => {};
+  h.type("park context");
+  h.key("Enter");
+  await settle();
+  dialog.returnValue = "park";
+  await dialog.onclose();
+  assert.equal(h.run("contexts.find(context => context.id === 'here').tabs"), 0);
+  assert.equal(h.run("tabs.filter(tab => tab.contextId === 'here').length"), 0);
+});
+
 test("a repeated Shift+Delete right after parking does not offer to delete the parked context (#83)", async () => {
   const h = await palette({contexts: unorderedContexts()});
   const dialog = h.get("park-dialog");

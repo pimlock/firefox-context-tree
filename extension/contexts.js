@@ -399,6 +399,8 @@ async function closeContext(context, deleting) {
       if (result.saved) {
         context.windowId = null;
         context.tabs = result.tabs;
+        // An untouched empty context stays empty: its blank tab was not saved.
+        if (!result.tabs) tabs = tabs.filter(tab => tab.contextId !== context.id);
         for (const tab of tabs) if (tab.contextId === context.id) tab.windowId = null;
       }
       status.textContent = t("contextParked", context.name);

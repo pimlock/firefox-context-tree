@@ -43,14 +43,15 @@ function tp(key, count, subs = []) {
   );
 }
 
-// Translates a background error or warning code (see errors.js). Plural codes take the count as $1.
+// Translates a background error or warning code (see errors.js). A number as the first param is a count, which picks the
+// plural form. Firefox logs an error for every key it does not find, so this looks up only the form the message has.
 // Falls back to the English text the background sent.
 function codedMessage(code, params = [], fallback = "") {
   if (typeof code !== "string" || !/^\w+$/.test(code)) return fallback;
   const key = `error_${code}`;
-  const values = messageSubstitutions(params);
-  if (browser.i18n.getMessage(`${key}_other`, values)) return tp(key, Number(values[0]), values.slice(1));
-  return browser.i18n.getMessage(key, values) || fallback;
+  const [count, ...rest] = params;
+  const message = typeof count === "number" ? tp(key, count, rest) : t(key, params);
+  return message === key ? fallback : message;
 }
 
 // The message for a failed reply: {ok: false, error, code?, params?}.

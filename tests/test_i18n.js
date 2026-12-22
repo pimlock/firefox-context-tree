@@ -276,6 +276,62 @@ test("pages translate coded errors and warnings, and fall back to the English te
   );
 });
 
+// An i18n that records the keys Firefox would log as "Unknown localization message". No error counts something yet,
+// so `error_exampleCount` stands for one that does, with the forms of another message.
+function recordingI18n(locale) {
+  const i18n = fakeI18n(locale);
+  const unknown = [];
+  const getMessage = (key, substitutions) => {
+    const text = i18n.getMessage(key.replace("error_exampleCount", "sidebarClosedTabs"), substitutions);
+    if (!text) unknown.push(key);
+    return text;
+  };
+  return {unknown, sandbox: pageContext({browser: {i18n: {...i18n, getMessage}}}, locale)};
+}
+
+test("translating an error asks Firefox for no unknown message, with and without a plural form", () => {
+  const params = ["2024", "b", "c", "d", "e"];
+  for (const locale of localeNames()) {
+    const {unknown, sandbox} = recordingI18n(locale);
+    const messages = readMessages(locale);
+    for (const code of Object.keys(errorMessages())) {
+      sandbox.reply = {ok: false, error: "fallback", code, params};
+      const expected = resolvePlaceholders(messages[`error_${code}`]).replace(
+        /\$(\d)/g,
+        (_, index) => params[index - 1],
+      );
+      assert.equal(vm.runInContext("replyError(reply)", sandbox), expected, `${locale} ${code}`);
+    }
+    assert.deepEqual(unknown, [], locale);
+  }
+
+  const counted = locale => {
+    const {unknown, sandbox} = recordingI18n(locale);
+    const texts = [1, 2, 5, 12, 22, 25].map(count => {
+      sandbox.reply = {ok: false, error: "fallback", code: "exampleCount", params: [count]};
+      return vm.runInContext("replyError(reply)", sandbox);
+    });
+    assert.deepEqual(unknown, [], locale);
+    return texts;
+  };
+  assert.deepEqual(counted("en").slice(0, 2), ["Closed 1 tab.", "Closed 2 tabs."]);
+  assert.deepEqual(counted("pl"), [
+    "Zamknięto 1 kartę.",
+    "Zamknięto 2 karty.",
+    "Zamknięto 5 kart.",
+    "Zamknięto 12 kart.",
+    "Zamknięto 22 karty.",
+    "Zamknięto 25 kart.",
+  ]);
+});
+
+test("an error keeps a count as a number, so that pages can pick its plural form", () => {
+  const h = loadBackground(createFirefox());
+  const error = h.run('contextTreeError("moveFocusFailed", 5, {toString: () => "x"})');
+  assert.deepEqual([...error.params], [5, "x"]);
+  assert.equal(error.message, "Tabs moved to 5, but Firefox could not focus its window: x");
+});
+
 test("Polish plurals pick the one, few and many forms", () => {
   const sandbox = pageContext({}, "pl");
   const closed = count => vm.runInContext(`tp("sidebarClosedTabs", ${count})`, sandbox);

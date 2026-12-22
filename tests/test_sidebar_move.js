@@ -240,8 +240,13 @@ test("Move to… opens even when no other context exists, so a new one can be cr
   run("moveTargets = []");
   run('showMoveDialog([{id: "t1"}])');
   assert.equal(get("move-dialog").open, true);
+  assert.equal(get("move-empty").hidden, false);
+  assert.equal(get("move-empty").textContent, "Type a name to create a context.");
   type("Fresh");
   assert.deepEqual(options(), ["New context “Fresh”"]);
+  assert.equal(get("move-empty").hidden, true);
+  type("n".repeat(81));
+  assert.equal(get("move-empty").textContent, "No destinations match.");
 });
 
 test("no match shows the empty state, disables Move, and Enter does nothing", async () => {

@@ -137,4 +137,5 @@ export default async function sidebarHeaderName(ctx) {
     "the buttons share the row below the search box",
   );
   assert.equal(layout.overflow, false, "nothing scrolls sideways");
+  assert.deepEqual(ctx.consoleErrors, []);
 }

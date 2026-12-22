@@ -29,7 +29,7 @@ export default async function sidebarHeaderName(ctx) {
           document.querySelector("#park").parentElement.id || document.querySelector("#park").parentElement.className,
         renameShown: shown(document.querySelector("#rename")),
         noteShown: shown(document.querySelector("#context-note")),
-        matchesToolbar: ["#rename", "#context-note", "#park"].every(
+        matchesToolbar: ["#rename", "#context-note", "#park"].filter(
           selector =>
             getComputedStyle(document.querySelector(selector)).borderColor ===
             getComputedStyle(document.querySelector("#select-mode")).borderColor,
@@ -70,7 +70,11 @@ export default async function sidebarHeaderName(ctx) {
     "open-commands",
   ]);
   assert.equal(named.renameShown && named.noteShown && named.parkShown, true);
-  assert.equal(named.matchesToolbar, true, "rename, note and park are bordered like the toolbar's buttons");
+  assert.deepEqual(
+    named.matchesToolbar,
+    ["#rename", "#context-note", "#park"],
+    "rename, note and park are bordered like the toolbar's buttons",
+  );
   assert.ok(named.headerHeight < unnamed.headerHeight, `the header gives back a row: ${named.headerHeight}`);
   assert.match(await ctx.focused(sidebar), /^button#rename/, "focus stays on the pencil");
   assert.equal(
@@ -104,7 +108,7 @@ export default async function sidebarHeaderName(ctx) {
   log("before 161", older);
   assert.equal(older.headingShown, true);
   assert.equal(older.renameIn, "context-view");
-  assert.equal(older.matchesToolbar, false, "borderless again in the name row");
+  assert.deepEqual(older.matchesToolbar, [], "borderless again in the name row");
   assert.equal(older.noteIn, "context-view");
   assert.equal(older.parkIn, "context-view");
   assert.deepEqual(older.toolbarOrder, ["window-search", "select-mode", "open-commands"]);

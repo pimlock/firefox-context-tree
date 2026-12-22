@@ -3006,7 +3006,7 @@
     "message": "The installed host needs a newer Context Tree. Update the extension in the Firefox Add-ons Manager, then connect again."
   },
   "bridgeStateAnotherHost": {
-    "message": "Another Context Tree host is running, probably for another Firefox profile."
+    "message": "Another Context Tree host is running, probably for another browser or profile."
   },
   "bridgeCheck": {
     "message": "Check the installation"

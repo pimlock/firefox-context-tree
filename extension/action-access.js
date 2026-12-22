@@ -553,6 +553,12 @@ async function applyActionStep(step, lost = () => {}) {
     }
     await browser.storage.local.set({[DATA_KEY]: items});
   } else if (operation.type === "move") {
+    // A parked destination is parked again after the move, which a tab without a known address would stop half way.
+    if (source.windowId !== null && destination.windowId === null) {
+      const moving = new Set(operation.tabIds);
+      const native = source.tabs.filter(tab => moving.has(tab.id)).map(tab => tab.tabId);
+      await waitForAddresses(source.windowId, new Set(native));
+    }
     const opened = [];
     let destinationPlaceholder;
     try {

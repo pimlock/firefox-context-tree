@@ -16,7 +16,9 @@ const read = file => readFileSync(join(__dirname, "..", file), "utf8");
 
 function hostCommands(platform) {
   const {run} = loadScript("host-commands.js", {navigator: {platform}});
-  return structuredClone(run("({install: HOST_INSTALL, update: HOST_UPDATE, manifest: HOST_MANIFEST})"));
+  return structuredClone(
+    run("({install: HOST_INSTALL, update: HOST_UPDATE, setup: HOST_SETUP, manifest: HOST_MANIFEST})"),
+  );
 }
 
 test("Linux installs and updates the host with the documented script; other platforms keep Homebrew", () => {
@@ -24,6 +26,7 @@ test("Linux installs and updates the host with the documented script; other plat
     assert.deepEqual(hostCommands(platform), {
       install: INSTALL_SCRIPT,
       update: INSTALL_SCRIPT,
+      setup: "~/.local/bin/context-tree setup",
       manifest: "~/.mozilla/native-messaging-hosts/context_tree.json",
     });
   }
@@ -31,6 +34,7 @@ test("Linux installs and updates the host with the documented script; other plat
     assert.deepEqual(hostCommands(platform), {
       install: "brew install pimlock/tap/context-tree",
       update: "brew upgrade context-tree",
+      setup: "context-tree setup",
       manifest: "~/Library/Application Support/Mozilla/NativeMessagingHosts/context_tree.json",
     });
   }
@@ -38,17 +42,21 @@ test("Linux installs and updates the host with the documented script; other plat
 
 test("the commands and manifest paths are the ones the docs and the install script give", () => {
   const docs = read("docs/src/content/docs/integrations/cli-and-read-only.mdx");
+  const readme = read("README.md");
   for (const platform of ["Linux x86_64", "MacIntel"]) {
-    const {install, update, manifest} = hostCommands(platform);
-    assert.ok(
-      docs.split("\n").some(line => line.trim() === install),
-      install,
-    );
+    const {install, update, setup, manifest} = hostCommands(platform);
+    for (const text of [docs, readme]) {
+      const lines = text.split("\n").map(line => line.trim());
+      assert.ok(lines.includes(install), install);
+      assert.ok(lines.includes(setup), setup);
+    }
     assert.ok(docs.includes(manifest), manifest);
     if (platform === "MacIntel") assert.ok(docs.includes(`\`${update}\`, or run the install script again`));
   }
-  assert.ok(read("scripts/install.sh").includes(`#   ${INSTALL_SCRIPT}\n`));
-  assert.ok(read("README.md").includes(INSTALL_SCRIPT));
+  const script = read("scripts/install.sh");
+  assert.ok(script.includes(`#   ${INSTALL_SCRIPT}\n`));
+  const folder = script.match(/^bin_dir="\$\{CONTEXT_TREE_BIN_DIR:-\$HOME\/(.+)\}"$/m)[1];
+  assert.equal(hostCommands("Linux x86_64").setup, `~/${folder}/context-tree setup`);
 });
 
 test("connection errors name the platform's command and manifest, in English and Polish", async () => {
@@ -80,11 +88,13 @@ test("connection errors name the platform's command and manifest, in English and
   for (const text of await errors("Linux x86_64")) {
     assert.ok(text.includes(`\`${INSTALL_SCRIPT}\``), text);
     assert.ok(text.includes("~/.mozilla/native-messaging-hosts/context_tree.json"), text);
-    assert.doesNotMatch(text, /brew|Library/);
+    assert.ok(text.includes("`~/.local/bin/context-tree setup`"), text);
+    assert.doesNotMatch(text, /brew|Library|`context-tree setup`/);
   }
   for (const text of await errors("Linux x86_64", [2])) {
     assert.ok(text.includes(`\`${INSTALL_SCRIPT}\``), text);
-    assert.doesNotMatch(text, /brew/);
+    assert.ok(text.includes("`~/.local/bin/context-tree setup`"), text);
+    assert.doesNotMatch(text, /brew|`context-tree setup`/);
   }
   const [missing] = await errors("MacIntel");
   assert.equal(

@@ -44,14 +44,15 @@ safe to merge — not to admire it and not to nitpick it.
 gh pr view <PR> --json number,title,headRefName,headRefOid,body,closingIssuesReferences
 git fetch origin pull/<PR>/head:review-<PR>
 git worktree add ../ct-review-<PR> review-<PR>
-node tests/e2e/drive.mjs baseline --out <your folder>/main   # main's extension, for before/after
+node tests/e2e/vm.mjs baseline --out <your folder>/main   # main's extension, for before/after
 ```
 
 The scratchpad and Docker are shared with other agents. Keep your files (scenarios, `--out` dirs, `review.md`) in a
 new folder of your own in the scratchpad, use your own container names, and stop or remove only what you started.
 
-Run the harness from the main checkout with `--extension ../ct-review-<PR>/extension` (or `npm --prefix
-tests/e2e ci` inside the review worktree). Record `headRefOid` — your verdict applies to that SHA only.
+Run the harness inside the review worktree, so that the PR's own scenarios, harness and native host are used; for main's
+extension, add `--extension <your folder>/main/extension`. Firefox runs only in the Linux VM, through
+`node tests/e2e/vm.mjs`, never on the Mac. Record `headRefOid` — your verdict applies to that SHA only.
 If this is a re-review after a fix round, read the previous review, check each finding is fixed, focus
 exploration on `git diff <old-sha>..<new-sha>`, and still re-run the full checks at the new SHA.
 
@@ -79,7 +80,7 @@ don't just re-run the implementer's. Exercise:
 - the state after the action (reload or re-query; side effects, not just UI);
 - edge cases: no matches, many items (scroll), long names, Esc/cancel mid-flow, repeat the action;
 - speed and memory, when the PR touches background listeners, the tree, storage, sidebar/palette rendering, or bulk tab handling: compare it with main using the `measure-performance` skill;
-- regressions in neighbours: **every** committed scenario in `tests/e2e/scenarios/` at this SHA, and
+- regressions in neighbours: **every** committed scenario at this SHA (`node tests/e2e/vm.mjs run --all`), and
   flows sharing the code.
 
 Open every screenshot with Read and look at it.
@@ -176,10 +177,11 @@ gh pr comment <PR> --body-file review.md --attach './01-state.png#what it shows'
 
 ### Verification
 - scripts/test.sh: ...
-- Real Firefox <version>, scenario: <steps summary>, all committed scenarios: <result>, console errors: 0
+- Real Firefox <version> (Linux VM), scenario: <steps summary>, all committed scenarios: <result>, console errors: 0
 - Product pass: <what you checked, or n/a>
 - Notes: <unproven suspicions, harmless observations, notes for the coordinator>
 - Not covered: ...
+- Not verified on macOS: <shortcuts, fonts, menus the change depends on, or "nothing depends on it">
 ```
 
 (`gh pr review --approve` is refused on your own PRs, which is why the verdict is a comment.)

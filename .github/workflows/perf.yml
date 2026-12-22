@@ -78,7 +78,7 @@ jobs:
       # The harness registers this checkout's context-tree binary as the native host.
       - name: Build the native host
         run: cd native-rs && cargo build --release --locked
-      # The build and its SHA-256 are pinned in tests/desktop/image/firefox.sha256, shared with the desktop image.
+      # The build and its SHA-256 are pinned in tests/desktop/image/firefox.sha256, shared with the images in tests/.
       # Bump deliberately: a new Firefox shifts every metric.
       - name: Install Firefox Developer Edition
         run: |

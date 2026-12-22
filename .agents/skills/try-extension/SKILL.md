@@ -30,6 +30,7 @@ It needs Firefox Developer Edition or Nightly, because release Firefox refuses u
 A branch that changes stored data can leave the shared profile in a state that an older branch does not expect. Use
 `CT_TRY_DIR=/some/new/folder` for such a branch.
 
-For your own checks, use `verify-extension` (headless, repeatable) or `explore-in-desktop` (a whole desktop in a
-container), not this profile. For reloading on every save, use `web-ext run` as in `CONTRIBUTING.md`; its profile is
-thrown away.
+This script is for the user, who looks at that Firefox themselves; it isn't a test. For your own checks, use
+`verify-extension` (headless, repeatable) or `explore-in-desktop` (a whole desktop), which run in the Linux VM. A user who
+wants a reload on every save can run `web-ext run` as in `CONTRIBUTING.md`, with a profile that is thrown away; never run
+that one yourself.

@@ -177,10 +177,10 @@ GitHub Actions runs the default checks on every push to `main` and every pull re
 
 The extension ships English (`en`, the default) and Polish (`pl`). Firefox picks the language from its own UI language and falls back to English. Messages live in `extension/_locales/<lang>/messages.json` and are edited by hand. The decisions are in [`contribute/decisions/i18n.md`](contribute/decisions/i18n.md).
 
-- Pages load `i18n.js` before their other scripts. In HTML, `data-i18n` sets an element's text, and `data-i18n-title`, `data-i18n-aria-label`, and `data-i18n-placeholder` set those attributes. `data-i18n-keywords` sets the words that find a block in Settings' search. Every setting's row in `options.html` has `data-search`, so the search finds it. In scripts, `t("key", subs)` returns a message.
+- Pages load `i18n.js` before their other scripts. In HTML, `data-i18n` sets an element's text, and `data-i18n-title`, `data-i18n-aria-label`, and `data-i18n-placeholder` set those attributes. `data-i18n-keywords` sets the words that find a block in Settings' search, besides the start of any title in it. Every setting's row in `options.html` has `data-search`, so the search finds it. In scripts, `t("key", subs)` returns a message.
 - Counts use `tp("key", count, subs)`. Each plural message has one key per plural category of the language, such as `key_one` and `key_other` in English or `key_one`, `key_few`, `key_many`, and `key_other` in Polish. The formatted count is `$1`.
 - Dates, times, numbers, and tab ages use `Intl` with the browser's UI language.
-- Background errors keep their English text for the CLI and the local socket. Replies to the extension's own pages also carry a stable `code` and `params`, defined in `extension/errors.js`, and the pages show the matching `error_<code>` message.
+- Background errors keep their English text for the CLI and the local socket. Replies to the extension's own pages also carry a stable `code` and `params`, defined in `extension/errors.js`, and the pages show the matching `error_<code>` message. A count goes first in `params`, as a number, and picks the plural form.
 
 To add a language, copy `extension/_locales/en` to `extension/_locales/<lang>`, translate each `message`, and give every plural message the categories that `new Intl.PluralRules("<lang>").resolvedOptions().pluralCategories` lists. Keep the placeholders. `tests/test_i18n.js` checks that every locale has the same messages and placeholders, that pages use only existing messages, and that page markup has no untranslated text.
 

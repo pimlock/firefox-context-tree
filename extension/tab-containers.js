@@ -80,9 +80,12 @@ async function replaceTab(target, index, windowId, containerId) {
     ...(discarded && {discarded, title: target.pageTitle}),
   });
   if (target.url !== "about:newtab") rememberAddress(tab.id, target.url);
+  const keepOldTab = async () => {
+    await writeTabNode(target.tabId, node);
+    if (target.active) await browser.tabs.update(target.tabId, {active: true});
+    await browser.tabs.remove(tab.id);
+  };
   try {
-    // The old tab keeps the ID until it is closed, so nothing is lost if closing it fails.
-    await writeTabNode(tab.id, {...node, id: crypto.randomUUID()});
     if (target.groupId) {
       await applyGroups(windowId, [{tabId: tab.id, groupId: target.groupId}], groups);
       // Firefox expands a collapsed group when a tab opens in it.
@@ -90,20 +93,17 @@ async function replaceTab(target, index, windowId, containerId) {
         await browser.tabGroups.update(target.groupId, {collapsed: true});
       }
     }
-    // Its ID stays in use, so it is no closed parent (see rememberClosedParent).
-    forgetTabNode(target.tabId);
+    // The old tab gets an ID of its own before it closes, because Firefox reopens it with the ID it closed with. It then
+    // comes back beside the new tab, and does not take over the new tab's place and children.
+    await writeTabNode(target.tabId, {...node, id: crypto.randomUUID(), folded: false});
+    await writeTabNode(tab.id, node);
     await browser.tabs.remove(target.tabId);
   } catch (error) {
-    await browser.tabs.remove(tab.id).catch(() => {});
+    await keepOldTab().catch(() => {});
     throw error;
   }
   // A page can ask before it closes. After "Stay on page" the old tab stays, and the new one is not needed.
   const stayed = !removedTabIds.has(target.tabId) && (await browser.tabs.get(target.tabId).catch(() => null));
-  if (stayed) {
-    if (target.active) await browser.tabs.update(target.tabId, {active: true});
-    await browser.tabs.remove(tab.id);
-    return false;
-  }
-  await writeTabNode(tab.id, node);
-  return true;
+  if (stayed) await keepOldTab();
+  return !stayed;
 }

@@ -213,3 +213,73 @@ test("a client's batch works on a parked context whose container was deleted, an
     ],
   );
 });
+
+// Firefox's own Reopen Closed Tab, or Context Tree's, for the latest closed tab.
+const reopeners = {
+  Firefox: ({firefox}) => firefox.browser.sessions.restore(firefox.recentlyClosed[0].tab.sessionId),
+  "Context Tree": ({request}) => request("tab.closed.restore", {latest: true}),
+};
+
+test("the old tab comes back beside the tab in the container, which keeps its place and children", async () => {
+  for (const [name, reopen] of Object.entries(reopeners)) {
+    const h = await setup([
+      tab("p"),
+      tab("b", "p", {note: "Read", label: "Mine", folded: true}),
+      tab("b1", "b"),
+      tab("c", null, {active: true}),
+    ]);
+    await h.request("tab.reopen-in-container", {tabIds: ["b"], containerId: WORK});
+    await reopen(h);
+    const tree = [...(await h.tree()).values()];
+    assert.deepEqual(
+      tree.map(node => [node.id.length > 2 ? "old" : node.id, node.parentId, node.cookieStoreId === WORK]),
+      [
+        ["p", null, false],
+        ["old", "p", false],
+        ["b", "p", true],
+        ["b1", "b", false],
+        ["c", null, false],
+      ],
+      name,
+    );
+    const [, old, moved] = tree;
+    assert.deepEqual([old.note, old.label, old.folded], ["Read", "Mine", false]);
+    assert.deepEqual([moved.note, moved.label, moved.folded], ["Read", "Mine", true]);
+  }
+});
+
+test("the old tab of a group comes back into the group, also after the group was closed and came back", async () => {
+  const h = await setup([tab("a"), tab("g"), tab("h")]);
+  const group = await h.request("group.create", {tabIds: ["g", "h"], title: "Trip"});
+  await h.request("tab.reopen-in-container", {tabIds: ["g"], containerId: WORK});
+  await h.request("tree.get");
+  await h.request("group.close", {groupId: group.id});
+  await h.request("branch.undo");
+  const old = h.firefox.recentlyClosed.find(entry => entry.tab?.title === "g");
+  await h.firefox.browser.sessions.restore(old.tab.sessionId);
+  for (let i = 0; i < 3; i++) await h.request("tree.get");
+  const groups = await h.request("group.list");
+  assert.deepEqual(
+    groups.map(item => item.title),
+    ["Trip"],
+  );
+  assert.equal([...(await h.tree()).values()].filter(node => node.groupId === groups[0].id).length, 3);
+});
+
+test("a reopen that fails half way leaves the tab as it was", async () => {
+  const h = await setup([tab("a", null, {active: true, note: "n"}), tab("a1", "a")]);
+  const before = [...(await h.tree()).values()];
+  const {remove} = h.firefox.browser.tabs;
+  const [kept] = h.firefox.windowTabs(h.windowId);
+  h.firefox.browser.tabs.remove = async id => {
+    if (id === kept.id) throw new Error("Firefox said no");
+    return remove(id);
+  };
+  const reply = await h.background.request("tab.reopen-in-container", {
+    windowId: h.windowId,
+    tabIds: ["a"],
+    containerId: WORK,
+  });
+  assert.equal(reply.ok, false);
+  assert.deepEqual([...(await h.tree()).values()], before);
+});

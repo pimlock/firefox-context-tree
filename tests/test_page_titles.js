@@ -147,6 +147,23 @@ test("a page with its own icon, and a PDF with Firefox's icon, save the title th
   }
 });
 
+test("a failed page reopened in a container keeps its own title", async () => {
+  const h = setup([saved("home", "Home", {active: true})]);
+  const windowId = await h.open();
+  const {cookieStoreId: containerId} = await h.firefox.browser.contextualIdentities.create({name: "Work"});
+  const {id} = await h.firefox.browser.tabs.create({windowId, url: "https://example.com/new"});
+  h.load(h.firefox.tabs.get(id), "New page");
+  const {result} = await h.request("tree.get", {windowId});
+  await h.fail(h.firefox.tabs.get(id));
+  await h.firefox.browser.tabs.discard(id);
+  const tabIds = [result.find(tab => tab.tabId === id).id];
+  const reply = await h.request("tab.reopen-in-container", {windowId, tabIds, containerId});
+  assert.equal(reply.ok, true, reply.error);
+  await h.park(windowId);
+  assert.deepEqual(h.saved()[1], {title: "New page", pageTitle: "New page", label: null});
+  assert.equal(h.firefox.storage["contexts.v1"].work.tabs[1].cookieStoreId, containerId);
+});
+
 test("Undo close branch brings a failed page back with its own title", async () => {
   const h = setup([saved("home", "Home", {active: true}), saved("report", "Weekly report")]);
   const windowId = await h.open();

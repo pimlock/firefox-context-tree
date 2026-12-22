@@ -43,6 +43,7 @@
       "tab-node-store.js",
       "page-titles.js",
       "tab-groups.js",
+      "tab-containers.js",
       "move.js",
       "undo.js",
       "analytics.js",

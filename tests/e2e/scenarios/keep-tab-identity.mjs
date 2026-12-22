@@ -241,8 +241,17 @@ export default async function keepTabIdentity(ctx) {
 
   // --- Unloaded tabs, and what is left after the extension restarts ---
   await ctx.refocus(sidebar);
-  const make = async (title, {home = windowId, unload = true} = {}) => {
-    const {id, tabId} = await ctx.call(sidebar, "tab.open", {windowId: home, url: ctx.pageUrl(title), active: false});
+  const containerId = await sidebar.evaluate(
+    async () =>
+      (await browser.contextualIdentities.create({name: "Keep", color: "blue", icon: "briefcase"})).cookieStoreId,
+  );
+  const make = async (title, {home = windowId, unload = true, container} = {}) => {
+    const {id, tabId} = await ctx.call(sidebar, "tab.open", {
+      windowId: home,
+      url: ctx.pageUrl(title),
+      active: false,
+      ...(container && {containerId}),
+    });
     await until(`${title} loads`, () =>
       sidebar.evaluate(
         async (id, title) => {
@@ -256,7 +265,7 @@ export default async function keepTabIdentity(ctx) {
     await ctx.call(sidebar, "tab.name.set", {windowId: home, tabId: id, name: `My ${title}`});
     await ctx.call(sidebar, "tab.note.set", {windowId: home, tabId: id, note: `Note ${title}`});
     if (unload) await sidebar.evaluate(id => browser.tabs.discard(id), tabId);
-    return {tabId, stored: await inFirefox(tabId)};
+    return {tabId, container: container ? containerId : "firefox-default", stored: await inFirefox(tabId)};
   };
   const cases = {};
 
@@ -266,7 +275,7 @@ export default async function keepTabIdentity(ctx) {
     ctx.pageUrl("Closing window"),
   );
   await make("Closed one", {home: closing, unload: false});
-  await make("Closed two", {home: closing, unload: false});
+  await make("Closed two", {home: closing, unload: false, container: true});
   await sidebar.evaluate(id => browser.windows.remove(id), closing);
   await until("Firefox lists the closed window", () =>
     sidebar.evaluate(async () => Boolean((await browser.sessions.getRecentlyClosed({maxResults: 1}))[0]?.window)),
@@ -281,7 +290,11 @@ export default async function keepTabIdentity(ctx) {
     reopened,
   );
   assert.equal(unread.discarded, true);
-  cases["reopened and never shown, to a new window"] = {tabId: unread.id, stored: await inFirefox(unread.id)};
+  cases["in a container, reopened and never shown, to a new window"] = {
+    tabId: unread.id,
+    container: containerId,
+    stored: await inFirefox(unread.id),
+  };
   await ctx.inFirefox(`{
     const tab = ${TABS}.tabTracker.getTab(${unread.id});
     tab.documentGlobal.gBrowser.replaceTabWithWindow(tab);
@@ -295,6 +308,7 @@ export default async function keepTabIdentity(ctx) {
   const dragged = await make("Dragged");
   const draggedLoaded = await make("Dragged loaded", {unload: false});
   const moved1 = await make("Moved");
+  const contained = await make("Contained", {container: true});
   const unfocused = await make("Unfocused");
   const thereAndBack = await make("There and back");
   const [chosen, alsoChosen] = [await make("Chosen", {unload: false}), await make("Also chosen")];
@@ -302,12 +316,13 @@ export default async function keepTabIdentity(ctx) {
     "Firefox's own move, to an open window": dragged,
     "Firefox's own move, loaded": draggedLoaded,
     "tabs.move, to an open window": moved1,
+    "in a container, to an open window": contained,
     "windows.create, unfocused": unfocused,
     "to an open window and straight back": thereAndBack,
     "first of a selection, to a new window": chosen,
     "second of a selection, to a new window": alsoChosen,
   });
-  for (const {tabId} of [dragged, draggedLoaded]) {
+  for (const {tabId} of [dragged, draggedLoaded, contained]) {
     await ctx.inFirefox(`{
       const {tabTracker, windowTracker} = ${TABS};
       windowTracker.getWindow(${other}).gBrowser.adoptTab(tabTracker.getTab(${tabId}), {tabIndex: 1});
@@ -349,18 +364,19 @@ export default async function keepTabIdentity(ctx) {
   await ctx.settle(1500);
   const restarted = await ctx.openExtensionPage("contexts.html", {width: 900, height: 600});
   for (const item of Object.values(cases)) {
-    const {windowId: at} = await restarted.evaluate(async id => {
-      const {windowId} = await browser.tabs.get(id);
-      return {windowId};
+    const [at, container] = await restarted.evaluate(async id => {
+      const {windowId, cookieStoreId} = await browser.tabs.get(id);
+      return [windowId, cookieStoreId];
     }, item.tabId);
+    item.sameContainer = container === item.container;
     const node = (await ctx.call(restarted, "tree.get", {windowId: at})).find(tab => tab.tabId === item.tabId);
     item.afterRestart = {id: node.id, label: node.label, note: node.note, openedAt: node.openedAt};
   }
-  const kept = Object.entries(cases).map(([name, {stored, afterMove, afterRestart}]) => {
+  const kept = Object.entries(cases).map(([name, {stored, afterMove, afterRestart, sameContainer}]) => {
     const {parentId, ...shown} = stored;
-    return [name, isDeepStrictEqual(afterMove, stored), isDeepStrictEqual(afterRestart, shown)];
+    return [name, isDeepStrictEqual(afterMove, stored), isDeepStrictEqual(afterRestart, shown), sameContainer];
   });
-  ctx.log("case, kept in Firefox, kept after a restart", kept);
+  ctx.log("case, kept in Firefox, kept after a restart, same container", kept);
   const sidebarTab = await restarted.evaluate(
     async (windowId, url) => (await browser.tabs.create({windowId, url, active: true})).id,
     other,
@@ -374,7 +390,7 @@ export default async function keepTabIdentity(ctx) {
   failures.push(() =>
     assert.deepEqual(
       kept,
-      kept.map(([name]) => [name, true, true]),
+      kept.map(([name]) => [name, true, true, true]),
     ),
   );
   assert.ok(

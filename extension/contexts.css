@@ -76,6 +76,7 @@ body[data-step="note"] #crumb { padding-bottom: 10px; border-bottom: 1px solid v
 .option.has-url .tab-age ~ .audio-icon { grid-column: 4; }
 .option { --audio-icon: 14px; }
 .option .audio-icon { color: var(--accent); }
+.label > .container-mark { display: inline-block; margin-inline-end: 6px; vertical-align: -2px; }
 .option .audio-icon[data-muted="true"] { color: var(--muted); }
 .option.has-url .meta, .option.has-note .meta { grid-column: -2 / -1; grid-row: 1 / -1; max-width: 180px; }
 .option:hover { background: var(--hover); }

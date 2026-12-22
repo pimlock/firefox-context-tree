@@ -61,6 +61,71 @@ const TAB_ACTIONS = [
       run: () => ops.newChildTabSelection(),
     }),
   },
+  // Both container actions are left out when Firefox has no containers. The next step picks the container.
+  {
+    id: "new-tab-in-container",
+    icon: "container",
+    menu: ({tab, containers}, ops) =>
+      containers
+        ? {
+            label: t("menuNewTabInContainer"),
+            enabled: true,
+            submenu: () => ops.newTabInContainer(tab),
+          }
+        : null,
+    item: ({source, tab, containers}, ops) =>
+      containers && (source === "tab" || source === "unloaded")
+        ? {
+            label: t("menuNewTabInContainer"),
+            detail: t("paletteNewTabInContainerDetail"),
+            run: () => ops.newTabInContainer(tab),
+          }
+        : null,
+    command: ({byTarget, containers}, ops) =>
+      containers
+        ? {
+            id: "new-tab-in-container",
+            label: t("menuNewTabInContainer"),
+            detail: byTarget(
+              t("commandNewTabBelowCurrentDetail"),
+              t("commandNewTabBelowSelectedOneDetail"),
+              t("commandNewTabBelowSelectedDetail"),
+            ),
+            usesTabs: false,
+            run: () => ops.newTabInContainerSelection(),
+          }
+        : null,
+  },
+  {
+    id: "reopen-in-container",
+    icon: "container",
+    menu: ({tabs, multiple, containers}, ops) =>
+      containers
+        ? {
+            label: multiple ? t("menuReopenSelectedInContainer") : t("menuReopenInContainer"),
+            enabled: tabs.some(opensInContainer),
+            submenu: () => ops.reopenInContainer(tabs),
+          }
+        : null,
+    item: ({source, tab, containers}, ops) =>
+      containers && (source === "tab" || source === "unloaded") && opensInContainer(tab)
+        ? {
+            label: t("menuReopenInContainer"),
+            detail: t("paletteReopenInContainerDetail"),
+            run: () => ops.reopenInContainer([tab]),
+          }
+        : null,
+    command: ({byTarget, containers}, ops) =>
+      containers
+        ? {
+            id: "reopen-in-container",
+            label: byTarget(t("menuReopenInContainer"), t("menuReopenInContainer"), t("menuReopenSelectedInContainer")),
+            detail: t("paletteReopenInContainerDetail"),
+            usesTabs: true,
+            run: () => ops.reopenSelectionInContainer(),
+          }
+        : null,
+  },
   {
     id: "reload",
     icon: "reload",
@@ -526,8 +591,8 @@ const TAB_ACTIONS = [
 
 // Follows the order of Firefox's own tab menu. The sidebar draws a separator between sections.
 const SIDEBAR_MENU_SECTIONS = [
-  ["new-tab-below", "new-child-tab"],
-  ["reload", "mute", "pin", "unload", "duplicate"],
+  ["new-tab-below", "new-child-tab", "new-tab-in-container"],
+  ["reload", "mute", "pin", "unload", "duplicate", "reopen-in-container"],
   ["rename", "note", "toggle-note"],
   ["add-to-new-group", "add-to-group", "remove-from-group"],
   ["move", "move-branch", "copy-url", "copy-markdown", "select"],
@@ -545,8 +610,10 @@ const PALETTE_ITEM_ORDER = [
   "mute",
   "reload",
   "duplicate",
+  "reopen-in-container",
   "new-tab-below",
   "new-child-tab",
+  "new-tab-in-container",
   "unload",
   "close-branch",
   "close",
@@ -564,8 +631,10 @@ const PALETTE_COMMAND_ORDER = [
   "rename",
   "new-tab-below",
   "new-child-tab",
+  "new-tab-in-container",
   "reload",
   "mute",
+  "reopen-in-container",
   "reopen-closed-tab",
 ];
 

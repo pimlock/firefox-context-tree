@@ -16,6 +16,7 @@ function sidebar(runtime) {
   const browser = {
     tabs: events,
     tabGroups: events,
+    contextualIdentities: {query: async () => []},
     storage: events,
     runtime: new Proxy(runtime, {get: (target, key) => target[key] ?? events[key]}),
     windows: {
@@ -26,6 +27,7 @@ function sidebar(runtime) {
   const context = pageContext({document, browser, window: {addEventListener() {}}, setInterval() {}});
   const run = code => vm.runInContext(code, context);
   run(readFileSync(join(__dirname, "../extension/status-line.js"), "utf8"));
+  run(readFileSync(join(__dirname, "../extension/container-marks.js"), "utf8"));
   run(readFileSync(join(__dirname, "../extension/sidebar.js"), "utf8"));
   return run;
 }

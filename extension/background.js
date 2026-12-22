@@ -500,7 +500,7 @@ async function createContextTab(node, windowId, index) {
     options.title = savedPageTitle(node) ?? node.url;
   }
   if (node.cookieStoreId) options.cookieStoreId = node.cookieStoreId;
-  const tab = await browser.tabs.create(options);
+  const tab = await createInContainer(options);
   // The page may fail to load before Firefox knows its title.
   seedPageTitle(tab.id, node.url, savedPageTitle(node));
   try {
@@ -512,14 +512,15 @@ async function createContextTab(node, windowId, index) {
   }
 }
 
-async function openContext(context, windows, focus = true) {
+// `keepFocus` leaves the window that is in front there. Without it, a new window comes to the front, whatever `focus` is.
+async function openContext(context, windows, focus = true, keepFocus = false) {
   const existing = context.id && windows.find(win => win.contextId === context.id);
   if (existing) {
     if (focus) await browser.windows.update(existing.id, {focused: true});
     return existing.id;
   }
 
-  const created = await browser.windows.create({url: "about:blank", focused: focus});
+  const created = await openBlankWindow(!keepFocus);
   try {
     const [placeholder] = await browser.tabs.query({windowId: created.id});
     let selected;
@@ -696,6 +697,11 @@ async function closeTabs(params) {
   const live = await browser.windows.get(liveId).catch(() => null);
   const remaining = new Set(live ? (await browser.tabs.query({windowId: liveId})).map(tab => tab.id) : []);
   const closed = new Set(targets.filter(tab => !remaining.has(tab.tabId)).map(tab => tab.id));
+  rememberClosedTogether(
+    liveId,
+    tree,
+    targets.filter(tab => closed.has(tab.id)),
+  );
   await rememberClosedGroups(
     dissolved,
     targets.filter(tab => closed.has(tab.id)),
@@ -781,6 +787,7 @@ async function paletteTabs(windowId, all, recent, includeNotes, includeUnnamed =
           pageTitle,
           folded,
           groupId,
+          cookieStoreId,
         }) => ({
           tabId,
           parentId: parentId ?? null,
@@ -801,6 +808,7 @@ async function paletteTabs(windowId, all, recent, includeNotes, includeUnnamed =
           windowId: id,
           contextId,
           ...(groupId && {groupId}),
+          ...(cookieStoreId && {cookieStoreId}),
           contextName: context?.name ?? null,
           ...(includeNotes ? {note: note ?? ""} : {}),
         }),
@@ -826,11 +834,13 @@ async function recentlyClosedTabs() {
     }));
 }
 
-// Closed windows are skipped: they hold whole contexts, not a tab of this one.
+// Closed windows are skipped: they hold whole contexts, not a tab of this one. Of tabs closed in the same millisecond,
+// the one that closed last has the highest session ID: Firefox lists it last, while Chrome, which knows only the
+// second, lists it first.
 async function latestClosedTab(windowId) {
   const closed = (await browser.sessions.getRecentlyClosed({}))
     .filter(({tab}) => tab?.sessionId && !tab.incognito && tab.windowId === windowId)
-    .sort((a, b) => b.lastModified - a.lastModified);
+    .sort((a, b) => b.lastModified - a.lastModified || b.tab.sessionId - a.tab.sessionId);
   invariant(closed.length, "noClosedTab");
   return closed[0].tab.sessionId;
 }
@@ -956,6 +966,8 @@ async function dispatch({v, method, params = {}} = {}) {
       stillOpenNotices.delete(params.windowId);
       return name === undefined ? null : {name};
     }
+    case "container.lost":
+      return takeLostContainers(params.windowId);
     case "palette.command-used":
       return await rememberPaletteCommand(params.commandId);
     case "palette.tabs":
@@ -1125,6 +1137,10 @@ async function dispatch({v, method, params = {}} = {}) {
       const parent = tree.find(node => node.id === parentId);
       invariant(!parentId || parent, "parentNotFound");
       const options = {windowId: params.windowId, active: params.active !== false};
+      if (params.containerId !== undefined) {
+        invariant(await containerExists(params.containerId), "containerMissing");
+        options.cookieStoreId = params.containerId;
+      }
       const anchor = previous ?? parent;
       const groupId = anchor?.groupId;
       if (anchor) {
@@ -1153,6 +1169,8 @@ async function dispatch({v, method, params = {}} = {}) {
       return await closeTabs(params);
     case "tab.duplicate":
       return await duplicateTabs(params);
+    case "tab.reopen-in-container":
+      return await reopenInContainer(params);
     case "tab.unload":
       return await unloadTabs(params);
     case "tab.reload":
@@ -1519,6 +1537,7 @@ browser.commands.onCommand.addListener((command, tab) => {
 browser.windows.onRemoved.addListener(forgetWindowTabNodes);
 browser.windows.onRemoved.addListener(windowId => activeTabs.delete(windowId));
 browser.windows.onRemoved.addListener(windowId => stillOpenNotices.delete(windowId));
+browser.windows.onRemoved.addListener(windowId => lostContainers.delete(windowId));
 browser.windows.onRemoved.addListener(windowId => returningWindows.delete(windowId));
 browser.tabs.onUpdated.addListener(
   (_tabId, changes, tab) => {
@@ -1569,8 +1588,10 @@ function placeReopened({parents, created}) {
     void serialize(async () => {
       const check = reopenCheck;
       reopenCheck = null;
-      await placeReopenedTabs().catch(() => {});
+      // Groups first: a tab that joins a group goes to its edge, and is then placed among the group's tabs.
       await regroupReopenedTabs().catch(() => {});
+      await placeReopenedTabs().catch(() => {});
+      await placeTabsClosedTogether().catch(() => {});
       await saveReturnedContexts().catch(() => {});
       const parentIsBack = await reopensClosedParent(check.created);
       if (check.parents || parentIsBack) await placeReopenedParents();

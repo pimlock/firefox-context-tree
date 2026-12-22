@@ -75,8 +75,8 @@ A named, colored set of neighboring tabs that Firefox itself keeps, with a note 
 _Avoid_: Folder, section, **Branch** (a parent tab with its descendants)
 
 **Group page**:
-An extension page that stands in for a Sidebery group as a **Tab node**. Its name and its page title are the same thing: renaming it changes the page's heading, title, and URL.
-_Avoid_: Folder tab
+An extension page that stands in for a Sidebery group as a **Tab node**. Its name and its page title are the same thing: renaming it changes the page's heading, title, and URL. It can sit inside a **Tab group**, which is Firefox's own and has a separate name.
+_Avoid_: Folder tab, group (a **Tab group** is different)
 
 **Branch undo**:
 The record of the latest closed **Branch** that can be recreated in its original **Context** and position.

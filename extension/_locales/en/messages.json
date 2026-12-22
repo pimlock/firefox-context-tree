@@ -2812,8 +2812,8 @@
   "paletteRenameTabDetail": {
     "message": "Show your own name instead of the page title."
   },
-  "paletteRenameGroupDetail": {
-    "message": "Change the name of this group page."
+  "paletteRenameGroupPageDetail": {
+    "message": "Change the name of this page."
   },
   "commandRenameTabCurrent": {
     "message": "Rename tab…"
@@ -2844,8 +2844,8 @@
   "error_tabNameLength": {
     "message": "Use a tab name of at most 200 characters."
   },
-  "error_groupNameRequired": {
-    "message": "Enter a name for the group page."
+  "error_groupPageNameRequired": {
+    "message": "Enter a name for this page."
   },
   "paletteTabSavesAs": {
     "message": "Saves as “$NAME$”.",

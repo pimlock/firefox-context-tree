@@ -391,7 +391,7 @@ export default async function renameTabs(ctx) {
   await sidebar.keyboard.press("Backspace");
   await sidebar.keyboard.press("Enter");
   await ctx.settle(300);
-  check("a blank group name", await ctx.text(sidebar, "#tab-name-status"), await label("error_groupNameRequired"));
+  check("a blank group name", await ctx.text(sidebar, "#tab-name-status"), await label("error_groupPageNameRequired"));
   if (await dialogOpen()) {
     assert.match(await ctx.focused(sidebar), /^input#tab-name/);
     await ctx.shot(sidebar, "group-blank-name");
@@ -460,6 +460,21 @@ export default async function renameTabs(ctx) {
   await agree("renamed while unloaded", "Evening reading");
   check("position after renaming it unloaded", await shape(), shapeBefore);
 
+  // A group page inside one of Firefox's own tab groups stays in it, and the tab group keeps its own name.
+  const tabGroup = await setup.evaluate(
+    async (tabId, window) => {
+      const groupId = await browser.tabs.group({tabIds: [tabId], createProperties: {windowId: window}});
+      await browser.tabGroups.update(groupId, {title: "Firefox group"});
+      return groupId;
+    },
+    legacy.tabId,
+    windowId,
+  );
+  const inTabGroup = async () => {
+    const {title} = await setup.evaluate(id => browser.tabGroups.get(id), tabGroup);
+    return [(await native(legacy.tabId)).groupId === tabGroup, title];
+  };
+
   // A group page renamed by an earlier version: its row has the new name and its page the old one.
   assert.equal(await rowTitle(legacy.id), "New group");
   assert.equal((await native(legacy.tabId)).title, "Old group");
@@ -468,6 +483,23 @@ export default async function renameTabs(ctx) {
   await closed();
   await until("legacy page follows", async () => (await native(legacy.tabId)).title === "New group", 40);
   check("a group renamed earlier, saved unchanged", (await native(legacy.tabId)).url, groupPage("New group"));
+
+  check("still in its Firefox tab group", await inTabGroup(), [true, "Firefox group"]);
+  await setup.evaluate(id => browser.tabs.discard(id), legacy.tabId);
+  await until("unloaded in its tab group", async () => (await native(legacy.tabId)).discarded);
+  await until("unloaded row in its tab group", () =>
+    sidebar.evaluate(
+      selector => document.querySelector(selector)?.dataset.discarded === "true",
+      `${row(legacy.id)} > .row`,
+    ),
+  );
+  await openRename(legacy.id);
+  await sidebar.keyboard.type("Grouped page");
+  await sidebar.keyboard.press("Enter");
+  await closed();
+  await until("renamed in its tab group", async () => (await native(legacy.tabId)).title === "Grouped page");
+  check("still in it when renamed unloaded", await inTabGroup(), [true, "Firefox group"]);
+  await ctx.shot(sidebar, "group-page-in-tab-group");
 
   // Another one gets its page's own name back: the row changes, and the status says so.
   assert.equal(await rowTitle(reverted.id), "Later name");

@@ -319,7 +319,7 @@ const TAB_ACTIONS = [
       tab
         ? {
             label: t("menuRenameTab"),
-            detail: tab.group ? t("paletteRenameGroupDetail") : otherPageTitle(tab) || t("paletteRenameTabDetail"),
+            detail: tab.group ? t("paletteRenameGroupPageDetail") : otherPageTitle(tab) || t("paletteRenameTabDetail"),
             run: () => ops.rename(tab),
           }
         : null,

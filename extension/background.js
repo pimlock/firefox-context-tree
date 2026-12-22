@@ -907,7 +907,7 @@ async function nameTab(params) {
     // Page titles and imported names can be longer than a new name may be.
     invariant(name.length <= 200 || isPageTitle || name === tab.label, "tabNameLength");
     if (isGroupPage(tab.url)) {
-      invariant(name, "groupNameRequired");
+      invariant(name, "groupPageNameRequired");
       if (parked) return {url: groupPageUrl(name), label: null, title: name, pageTitle: name};
       const renamed = groupPageName(tab.url) === name || (await renameGroupTab(tab.tabId, name));
       return {label: renamed ? null : name};

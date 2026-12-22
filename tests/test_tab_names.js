@@ -433,7 +433,7 @@ test("renaming an open group page changes its address in place and keeps its pos
   );
   assert.deepEqual([tree[1].pageTitle, tree[1].url, tree[1].group], [special, groupUrl(special), true]);
 
-  assert.equal((await name("  ")).code, "groupNameRequired");
+  assert.equal((await name("  ")).code, "groupPageNameRequired");
   assert.equal((await name("x".repeat(201))).code, "tabNameLength");
   assert.equal((await name("cut emoji \ud83c")).ok, true, "half a character does not break the address");
   await name(special);
@@ -466,7 +466,7 @@ test("renaming a saved group page stores its new address, so it reopens with the
   const [saved, child] = h.firefox.storage["contexts.v1"].old.tabs;
   assert.deepEqual([saved.url, saved.title, saved.note], [groupUrl("Weekend reading"), "Weekend reading", "Soon"]);
   assert.equal(child.parentId, "g");
-  assert.equal((await name("")).code, "groupNameRequired");
+  assert.equal((await name("")).code, "groupPageNameRequired");
 
   const here = h.firefox.openWindow([{...page("here"), active: true, metadata: node("here")}]).windowId;
   const listed = (await h.request("palette.tabs", {windowId: here, all: true})).result;

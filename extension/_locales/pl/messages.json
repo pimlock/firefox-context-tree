@@ -3362,8 +3362,8 @@
   "paletteRenameTabDetail": {
     "message": "Pokaż własną nazwę zamiast tytułu strony."
   },
-  "paletteRenameGroupDetail": {
-    "message": "Zmień nazwę tej strony grupy."
+  "paletteRenameGroupPageDetail": {
+    "message": "Zmień nazwę tej strony."
   },
   "commandRenameTabCurrent": {
     "message": "Zmień nazwę karty…"
@@ -3394,8 +3394,8 @@
   "error_tabNameLength": {
     "message": "Nazwa karty może mieć najwyżej 200 znaków."
   },
-  "error_groupNameRequired": {
-    "message": "Wpisz nazwę strony grupy."
+  "error_groupPageNameRequired": {
+    "message": "Wpisz nazwę tej strony."
   },
   "paletteTabSavesAs": {
     "message": "Zostanie zapisana jako „$NAME$”.",

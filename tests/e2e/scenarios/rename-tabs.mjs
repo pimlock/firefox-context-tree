@@ -184,9 +184,11 @@ export default async function renameTabs(ctx) {
           .includes(value.toLowerCase()),
       text,
     );
+  const loadingText = await label("loading");
   const openPalette = async query => {
     const page = await ctx.openExtensionPage("contexts.html", {width: 900, height: 600});
-    await waitFor(page, "the palette", () => document.querySelector("#status").textContent !== "Loading…");
+    // Keys typed before the palette has loaded are lost, so this compares with the translated text.
+    await waitFor(page, "the palette", text => document.querySelector("#status").textContent !== text, loadingText);
     await page.type("#search", query);
     await selectedResult(page, query.slice(1));
     await ctx.settle();
@@ -523,6 +525,12 @@ export default async function renameTabs(ctx) {
     },
     legacy.tabId,
     windowId,
+  );
+  // Its header moves the rows below it, so a click before it is drawn can land on it.
+  await until("the tab group's header", () =>
+    sidebar.evaluate(() =>
+      [...document.querySelectorAll("#tree .tab-title")].some(title => title.textContent === "Firefox group"),
+    ),
   );
   const inTabGroup = async () => {
     const {title} = await setup.evaluate(id => browser.tabGroups.get(id), tabGroup);

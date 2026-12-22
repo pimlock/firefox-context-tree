@@ -47,13 +47,16 @@ function listenInProcess(base) {
 
   Services.console.registerListener({
     observe(error) {
-      // An uncaught error or rejection carries the value that was thrown. Without one, it's a message Firefox's own code
-      // wrote about the page, e.g. that it closed while a browser.* call was still running.
-      if (!(error instanceof Ci.nsIScriptError) || !error.hasException) return;
+      if (!(error instanceof Ci.nsIScriptError)) return;
+      // An uncaught error carries the value that was thrown. So does a rejection, except while its page is going away.
+      // Anything else is a message Firefox's own code wrote about the page, e.g. that it closed while a browser.* call
+      // was still running. Of those, only a script that failed to load counts.
+      const failedToLoad = error.category === "Script Loader";
+      if (!error.hasException && !error.isPromiseRejection && !failedToLoad) return;
       // Some errors name no document; they count when they come from one of the extension's scripts.
       const page = error.innerWindowID ? addressOf(error.innerWindowID) : isOurs(error.sourceName) && base;
       if (!page) return;
-      const kind = error.isPromiseRejection ? "unhandled rejection" : "uncaught";
+      const kind = failedToLoad ? "script" : error.isPromiseRejection ? "unhandled rejection" : "uncaught";
       send({page, kind, text: error.errorMessage, file: error.sourceName, line: error.lineNumber});
     },
   });
@@ -112,6 +115,22 @@ function format({page, kind, text, file, line}, base) {
 }
 
 /**
+ * Compares recorded errors with the ones a scenario expects, each `[page] message` without the `(file:line)`. Every
+ * expected error accounts for one recorded error. Returns the recorded ones left over, and the expected ones not found.
+ */
+export function compareErrors(recorded, expected) {
+  const missing = [...expected];
+  const unexpected = recorded.filter(line => {
+    const index = missing.findIndex(
+      message => line.startsWith(message) && /^( \([^()]*:\d+\))?$/.test(line.slice(message.length)),
+    );
+    if (index >= 0) missing.splice(index, 1);
+    return index < 0;
+  });
+  return {unexpected, missing};
+}
+
+/**
  * Starts recording; call it before the extension is installed, to include errors from its startup. `inFirefox` runs an
  * expression in Firefox's chrome scope. New errors are appended to `target` within about 100 ms; `flush` waits for all
  * that have already happened.
@@ -147,7 +166,18 @@ export async function recordExtensionErrors({inFirefox, base, target}) {
   })();
 
   return {
-    flush: () => pull(`await ${ERRORS}.sync();`),
+    async flush() {
+      for (let attempt = 1; ; attempt++) {
+        try {
+          return await pull(`await ${ERRORS}.sync();`);
+        } catch (error) {
+          // The window it ran in closed. Nothing is lost: another window reads the same list.
+          if (attempt === 5 || !/no such frame|DiscardedBrowsingContext|no longer exist/i.test(error.message))
+            throw error;
+          await new Promise(done => setTimeout(done, 100));
+        }
+      }
+    },
     async stop() {
       stopped = true;
       await polling;

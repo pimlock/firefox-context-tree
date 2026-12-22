@@ -5,11 +5,11 @@ import {join} from "node:path";
 // background script, once each, and nothing from anyone else (#239). The errors are injected into the unchanged pages.
 export default async function extensionErrors(ctx) {
   const {assert} = ctx;
-  const expected = [];
+  const expected = ctx.expectedErrors;
   // The injected code's own file and line tell nothing here.
   const recorded = () => ctx.consoleErrors.map(line => line.replace(/ \([^()]*:\d+\)$/, "")).sort();
   const expect = (source, marker) =>
-    expected.push(
+    ctx.expectErrors(
       `[${source}] ${marker} console Error: reason {"tabs":2}`,
       `[${source}] uncaught: Error: ${marker} thrown`,
       `[${source}] unhandled rejection: Error: ${marker} rejected`,
@@ -100,6 +100,56 @@ export default async function extensionErrors(ctx) {
     await check();
   }
 
+  // Errors in a page's last handlers. Firefox reports a rejection there without its value.
+  for (let index = 0; index < 5; index++) {
+    const page = `tabs.html#leaving-${index}`;
+    const leaving = await ctx.openExtensionPage(page);
+    await leaving.evaluate(() => {
+      window.addEventListener("pagehide", () => {
+        console.error("leaving console");
+        throw new Error("leaving thrown");
+      });
+      window.addEventListener("pagehide", async () => {
+        throw new Error("leaving rejected");
+      });
+      // Still running when the page closes, which Firefox reports in a message of its own.
+      browser.runtime.sendMessage({v: 1, method: "context.list"});
+      window.close();
+    });
+    ctx.expectErrors(
+      `[${page}] leaving console`,
+      `[${page}] uncaught: Error: leaving thrown`,
+      `[${page}] unhandled rejection: Error: leaving rejected`,
+    );
+  }
+  const unloadedMessages = () =>
+    ctx.inFirefox(
+      `Services.console.getMessageArray().filter(({message}) => message.includes("after context unloaded")).length`,
+    );
+  for (let tries = 0; !(await unloadedMessages()) && tries < 50; tries++) await ctx.settle(100);
+  assert.ok(await unloadedMessages(), "Firefox wrote its own message about a closed page");
+  await check();
+
+  // Scripts that don't exist.
+  for (const [view, source] of [
+    ["page", "options.html"],
+    ["background", "background script"],
+  ]) {
+    await settings.evaluate(
+      type =>
+        new Promise(done => {
+          const {document} = type === "page" ? window : browser.extension.getBackgroundPage();
+          const script = document.createElement("script");
+          script.src = "missing.js";
+          script.onerror = done;
+          document.head.append(script);
+        }).then(() => {}),
+      view,
+    );
+    ctx.expectErrors(`[${source}] script: Loading failed for the <script> with source “${ctx.url("missing.js")}”.`);
+    await check();
+  }
+
   // Errors reach the list without a flush too, and keep coming when the first window has closed.
   await settings.evaluate(async () => {
     const {id, windowId} = await browser.tabs.getCurrent();
@@ -142,7 +192,7 @@ export default async function extensionErrors(ctx) {
   const url = ctx.pageUrl("Web page");
   const web = await ctx.openTab(url);
   await web.evaluate(() => console.error("from the web page"));
-  expected.push(`[${url}] from the web page`);
+  ctx.expectErrors(`[${url}] from the web page`);
   for (let tries = 0; ctx.consoleErrors.length < expected.length && tries < 50; tries++) await ctx.settle(100);
   await check();
 }

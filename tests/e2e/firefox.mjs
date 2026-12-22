@@ -175,6 +175,9 @@ export async function launch({
   const inFirefox = async expression => {
     const {connection} = browser;
     const {result: tree} = await connection.send("browsingContext.getTree", {"moz:scope": "chrome", maxDepth: 0});
+    if (!tree.contexts.length) {
+      throw new Error("No Firefox window is open, so the harness can't reach Firefox. A scenario must keep one open.");
+    }
     const {result: reply} = await connection.send("script.evaluate", {
       expression,
       target: {context: tree.contexts[0].context},
@@ -186,6 +189,7 @@ export async function launch({
   const extensionDir = locale ? localizedExtension(locale) : EXTENSION_DIR;
   const base = `moz-extension://${uuid}/`;
   const consoleErrors = [];
+  const expectedErrors = [];
   const extensionErrors = recordErrors && (await recordExtensionErrors({inFirefox, base, target: consoleErrors}));
   await browser.installExtension(extensionDir);
   const pages = await startPageServer();
@@ -209,6 +213,13 @@ export async function launch({
      * pages and background script, and from the web pages openTab opened (without the place).
      */
     consoleErrors,
+
+    /**
+     * Names errors this scenario causes on purpose, each exactly as in consoleErrors but without the `(file:line)`.
+     * The run fails on every error that is not expected, and on every expected one that did not happen.
+     */
+    expectErrors: (...messages) => expectedErrors.push(...messages),
+    expectedErrors,
 
     /** Waits until consoleErrors has every error of the extension that has already happened. */
     async flushConsoleErrors() {

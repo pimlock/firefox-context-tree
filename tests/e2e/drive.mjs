@@ -18,9 +18,9 @@ Options for run/shot:
 
 A scenario is an ES module exporting \`default async function (ctx)\`, where ctx is the session from
 firefox.mjs (openExtensionPage, openTab, pageUrl, call, shot, text, focused, tab, contextMenu, refocus,
-colorScheme, settle, consoleErrors, flushConsoleErrors, inFirefox) plus \`assert\` and \`log(step, data)\`
-(written to report.json).
-Throwing fails the run. Screenshots and report.json go to --out (default: tests/e2e/artifacts/<name>).`;
+colorScheme, settle, consoleErrors, expectErrors, flushConsoleErrors, inFirefox) plus \`assert\` and
+\`log(step, data)\` (written to report.json).
+Throwing fails the run, and so does an error in the console that the scenario did not pass to expectErrors. Screenshots and report.json go to --out (default: tests/e2e/artifacts/<name>).`;
 
 const {values, positionals} = parseArgs({
   allowPositionals: true,
@@ -38,6 +38,7 @@ const {values, positionals} = parseArgs({
 // firefox.mjs reads CT_EXTENSION_DIR at import time, so it is imported after parsing --extension.
 if (values.extension) process.env.CT_EXTENSION_DIR = resolve(values.extension);
 const {EXTENSION_DIR, REPO_ROOT, findFirefox, firefoxVersion, launch} = await import("./firefox.mjs");
+const {compareErrors} = await import("./extension-errors.mjs");
 const [command, target] = positionals;
 
 function check(name, fn) {
@@ -124,11 +125,11 @@ async function run(scenarioPath, {name, body}) {
   let failure = null;
   try {
     await body({...session, assert, log});
-    // The scenario's own check can run before Firefox has handed over the last errors.
-    const checked = session.consoleErrors.length;
+    // Here and not only in each scenario, whose own check can run before Firefox has handed over the last errors.
     await session.flushConsoleErrors();
-    const late = session.consoleErrors.slice(checked);
-    if (late.length) throw new Error(`Errors after the scenario's last check:\n${late.join("\n")}`);
+    const {unexpected, missing} = compareErrors(session.consoleErrors, session.expectedErrors);
+    if (unexpected.length) throw new Error(`Unexpected errors in the console:\n${unexpected.join("\n")}`);
+    if (missing.length) throw new Error(`Expected errors that did not happen:\n${missing.join("\n")}`);
   } catch (error) {
     failure = error;
     await session.flushConsoleErrors().catch(() => {});

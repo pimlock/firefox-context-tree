@@ -67,7 +67,7 @@ Free text attached to a **Tab node** that travels with it across moves and parki
 _Avoid_: Comment, annotation
 
 **Tab name**:
-A name the user gives a **Tab node**, shown instead of its page title until removed. It travels with the tab across moves and parking. Stored as the node's `label`, which is also how a **Group page** keeps its name.
+A name the user gives a **Tab node**, shown instead of its page title until removed. It travels with the tab across moves and parking. Stored as the node's `label`. A **Group page** keeps its name in its own URL instead.
 _Avoid_: Label (in the UI), alias, custom title
 
 **Tab group**:
@@ -75,8 +75,8 @@ A named, colored set of neighboring tabs that Firefox itself keeps, with a note 
 _Avoid_: Folder, section, **Branch** (a parent tab with its descendants)
 
 **Group page**:
-An extension page that stands in for a Sidebery group as a labelled **Tab node**.
-_Avoid_: Folder tab
+An extension page that stands in for a Sidebery group as a **Tab node**. Its name and its page title are the same thing: renaming it changes the page's heading, title, and URL. It can sit inside a **Tab group**, which is Firefox's own and has a separate name.
+_Avoid_: Folder tab, group (a **Tab group** is different)
 
 **Branch undo**:
 The record of the latest closed **Branch** that can be recreated in its original **Context** and position.

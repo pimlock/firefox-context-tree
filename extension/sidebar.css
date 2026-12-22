@@ -640,6 +640,13 @@ ul { margin: 0; padding: 0; list-style: none; }
   font-size: 12px;
   overflow-wrap: anywhere;
 }
+/* A page title can be thousands of characters long; the buttons under it stay in view. */
+#tab-name-page:not([hidden]) {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
 #tab-name-dialog .controls, #group-dialog .controls { margin-top: 10px; }
 #park-dialog .controls { justify-content: flex-end; margin-top: 12px; }
 #clear-tab-name { display: block; margin-top: 8px; padding: 2px 8px; font-size: 12px; }

@@ -3353,6 +3353,9 @@
   "sidebarTabNameCleared": {
     "message": "Karta znów pokazuje tytuł strony."
   },
+  "sidebarTabShowsUrl": {
+    "message": "Karta pokazuje teraz swój adres URL."
+  },
   "sidebarPlayingAudio": {
     "message": "Odtwarza dźwięk"
   },
@@ -3361,6 +3364,9 @@
   },
   "paletteRenameTabDetail": {
     "message": "Pokaż własną nazwę zamiast tytułu strony."
+  },
+  "paletteRenameGroupPageDetail": {
+    "message": "Zmień nazwę tej strony."
   },
   "commandRenameTabCurrent": {
     "message": "Zmień nazwę karty…"
@@ -3382,11 +3388,17 @@
   "paletteTabNameShowsPageTitle": {
     "message": "Pokaże tytuł strony."
   },
+  "paletteTabNameShowsUrl": {
+    "message": "Pokaże adres URL."
+  },
   "paletteTabNameTooLong": {
     "message": "Użyj najwyżej 200 znaków."
   },
   "error_tabNameLength": {
     "message": "Nazwa karty może mieć najwyżej 200 znaków."
+  },
+  "error_groupPageNameRequired": {
+    "message": "Wpisz nazwę tej strony."
   },
   "paletteTabSavesAs": {
     "message": "Zostanie zapisana jako „$NAME$”.",

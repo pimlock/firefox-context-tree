@@ -64,6 +64,13 @@ test("recently closed asks Chrome for at most its own limit of entries", async (
   assert.deepEqual(asked, [25, 25]);
 });
 
+test("a tab update leaves out Firefox's loadReplace, which Chrome refuses", async () => {
+  const updates = [];
+  const tabs = {...fakeChrome().tabs, update: async (...args) => updates.push(args)};
+  await loadCompat(fakeChrome({tabs})).tabs.update(7, {url: "group.html#Trip", loadReplace: true});
+  assert.deepEqual(structuredClone(updates), [[7, {url: "group.html#Trip"}]]);
+});
+
 test("commands keep the Firefox names the pages look up", async () => {
   const browser = loadCompat(
     fakeChrome({

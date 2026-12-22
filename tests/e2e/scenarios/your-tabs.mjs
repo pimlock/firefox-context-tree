@@ -85,6 +85,24 @@ export default async function yourTabs(ctx) {
   // The page itself.
   const page = await ctx.openExtensionPage("tabs.html", {width: 1000, height: 1000});
   await page.waitForSelector("#tab-counts li");
+  // The page renders again 250 ms after a tab changes, and its own opening is such a change. That replaces the rows,
+  // with the keyboard focus on them, so start once the page has not rendered for a second.
+  await page.evaluate(
+    () =>
+      new Promise(done => {
+        let timer;
+        const observer = new MutationObserver(() => restart());
+        const restart = () => {
+          clearTimeout(timer);
+          timer = setTimeout(() => {
+            observer.disconnect();
+            done();
+          }, 1000);
+        };
+        observer.observe(document.querySelector("#tab-counts"), {childList: true});
+        restart();
+      }),
+  );
   const all = await page.evaluate(() => browser.tabs.query({}));
   const counts = await numbers(page, "#tab-counts");
   log("page counts", counts);

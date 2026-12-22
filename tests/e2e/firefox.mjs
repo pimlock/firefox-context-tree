@@ -228,7 +228,8 @@ export async function launch({
     /**
      * Waits for an extension page that something else opened (a command, a link, `browser.tabs.create`) and returns
      * its Page. Use it instead of `browser.pages()`, which can miss such a page. `url` is the full URL, or a list of
-     * accepted ones; `ready` runs in the page and must return true before the page counts as open.
+     * accepted ones; `ready` runs in the page and must return true before the page counts as open. If several tabs
+     * match, it returns the first ready one in Firefox's list, which need not be the newest.
      */
     async openedPage(url, {ready = () => true, timeout = 5000} = {}) {
       const urls = [url].flat();

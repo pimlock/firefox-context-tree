@@ -24,5 +24,4 @@ export default async function openedPages(ctx) {
     ctx.openedPage(ctx.url("tabs.html#never"), {ready: () => false, timeout: 2000}),
     /the page is open but not ready/,
   );
-  assert.deepEqual(ctx.consoleErrors, []);
 }

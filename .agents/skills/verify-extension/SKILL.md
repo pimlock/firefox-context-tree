@@ -63,7 +63,7 @@ A scenario is an ES module whose default export receives `ctx` (see `tests/e2e/f
 | `log(step, data)` | Records a step in `report.json` — use it for focus traces and before/after values. |
 | `outDir` | The run's output directory, for extra files (traces, JSON dumps). Don't invent env vars for it. |
 | `settle(ms)` | Short wait after an action that animates or re-renders. |
-| `consoleErrors` | Collected `console.error` and uncaught errors from every page. |
+| `consoleErrors` | Collected `console.error` and uncaught errors from web pages. Errors from extension pages are not recorded, so an empty list says nothing about them. |
 | `assert` | `node:assert/strict`. Throw to fail. |
 
 Template: copy `tests/e2e/scenarios/smoke.mjs`. Put throwaway scenarios and `--out` dirs in a
@@ -177,8 +177,8 @@ folder of your own in the scratchpad, which other agents may share. Commit a sce
 - Firefox's `Intl` is not Node's: a narrow minute is `5min` in Firefox and `5m` in Node. Compare against the page's
   own formatter (for example `window.ageLabel(...)` in `page.evaluate`) instead of literal strings, and fake the
   Firefox output in `vm` tests when the difference matters.
-- Background-script errors are not captured in `consoleErrors`. If something silently does nothing,
-  check the reply of `ctx.call` and the page's `#status` / `role=status` text.
+- Errors from extension pages and the background script are not captured in `consoleErrors`. If something silently
+  does nothing, check the reply of `ctx.call` and the page's `#status` / `role=status` text.
 
 ## Improving this skill
 

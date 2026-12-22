@@ -31,8 +31,8 @@ $("edit").onclick = () => run(() => browser.commands.openShortcutSettings());
 
 // What to run in a terminal for each connection state.
 const BRIDGE_COMMANDS = {
-  notInstalled: ["brew install pimlock/tap/context-tree", "context-tree setup"],
-  hostOutdated: ["brew upgrade context-tree", "context-tree setup"],
+  notInstalled: [HOST_INSTALL, "context-tree setup"],
+  hostOutdated: [HOST_UPDATE, "context-tree setup"],
   anotherHost: ["context-tree doctor"],
   failed: ["context-tree doctor"],
 };

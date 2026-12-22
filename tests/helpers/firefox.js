@@ -445,6 +445,8 @@ function createFirefox({
         tabs.set(id, {...native, id});
         if (from === windowId) setGroup(tabs.get(id), joined);
         if (from !== windowId && !windowTabs(from).length) windows.delete(from);
+        if (from !== windowId)
+          events.tabs.onAttached.fire(id, {newWindowId: windowId, newPosition: tabs.get(id).index});
         return clone(tabs.get(id));
       },
       group: async ({tabIds, groupId, createProperties}) => {

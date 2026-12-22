@@ -518,3 +518,34 @@ test("an undo uses the details that the group had when its last tabs closed", as
   assert.equal(h.nativeStrip(), "a c:new b:new b1:new");
   assert.equal((await h.request("group.list")).length, 1);
 });
+
+test("a tab that left its group for another window does not go back into it", async () => {
+  const h = setup(row("a", "b", "c"), {
+    contexts: {away: {id: "away", name: "Away", tabs: [tab("x", null, {active: true})]}},
+    firefox: {live: ["home", "away"]},
+  });
+  const mine = await h.group("Mine", ["b", "c"]);
+  await h.request("group.note.set", {groupId: mine, note: "Kept"});
+  const away = h.contextWindow("away");
+  await h.request("tab.move", {tabIds: ["b"], contextId: "away"});
+  await h.request("tab.close", {windowId: away, tabIds: ["b"]});
+  await h.request("tree.get");
+  await h.request("group.close", {groupId: mine});
+  await reopen(h, "b", "c");
+  assert.deepEqual(await h.request("group.list", {windowId: away}), []);
+  assert.deepEqual(await details(h.request), ["Mine/Kept"]);
+});
+
+test("a closed group survives when Firefox closes its only reopened tab", async () => {
+  const h = setup(row("a", "b", "c"));
+  const groupId = await h.group("G", ["b", "c"]);
+  await h.request("group.note.set", {groupId, note: "Kept"});
+  await h.request("group.close", {groupId});
+  await reopen(h, "c");
+  await h.firefox.browser.tabs.remove(h.firefox.windowTabs(h.windowId).find(item => item.metadata.id === "c").id);
+  h.firefox.events.sessions.onChanged.fire();
+  await h.request("tree.get");
+  await reopen(h, "c", "b");
+  assert.deepEqual(await details(h.request), ["G/Kept"]);
+  assert.equal(h.nativeStrip(), "a b:new c:new");
+});

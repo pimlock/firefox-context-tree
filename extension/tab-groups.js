@@ -14,6 +14,7 @@ const GROUP_NOTES_KEY = "tabGroupNotes.v1";
 const GROUP_NOTE_LIMIT = 200;
 const CLOSED_GROUPS_KEY = "closedGroups.v1";
 const CLOSED_GROUP_LIMIT = 200;
+const CLOSED_GROUP_TAB_LIMIT = 500;
 const GROUP_COLORS = new Set(["blue", "purple", "cyan", "orange", "yellow", "pink", "green", "grey", "red"]);
 
 function groupRecord({id, title, color, collapsed}, note) {
@@ -157,7 +158,7 @@ async function rememberClosedGroups(groups, tabs, open = false) {
   const stored = (await closedGroups()).map(item => ({...item, tabIds: item.tabIds.filter(id => !ids.has(id))}));
   for (const item of added) {
     const earlier = stored.find(({group}) => group.id === item.group.id);
-    if (earlier) item.tabIds.unshift(...earlier.tabIds);
+    if (earlier) item.tabIds = [...earlier.tabIds, ...item.tabIds].slice(-CLOSED_GROUP_TAB_LIMIT);
   }
   const replaced = new Set(added.map(({group}) => group.id));
   const others = stored.filter(({group, tabIds}) => tabIds.length && !replaced.has(group.id));
@@ -201,7 +202,8 @@ async function regroupReopenedTabs() {
   }
 }
 
-// Native tab ID -> its group, for tabs.onRemoved, which does not tell.
+// Native tab ID -> its group, for tabs.onRemoved, which does not tell. A tab that changes windows leaves its group
+// without a tabs.onUpdated event, while the tabs of a group that moves stay in it.
 const tabGroupIds = new Map();
 
 function noteTabGroup({id, groupId}) {
@@ -216,9 +218,12 @@ function rememberClosedTab(tabId, id) {
   tabGroupIds.delete(tabId);
   if (!groupId || !id) return;
   void serialize(async () => {
+    const note = (await groupNotes()).get(groupId);
     const group = await browser.tabGroups.get(groupId).catch(() => null);
-    if (group)
-      await rememberClosedGroups([groupRecord(group, (await groupNotes()).get(groupId))], [{id, groupId}], true);
+    if (group) return rememberClosedGroups([groupRecord(group, note)], [{id, groupId}], true);
+    // The last open tab of a group that has other closed tabs: the group closed with it, and nobody ungrouped it.
+    const earlier = (await closedGroups()).find(item => item.group.id === groupId);
+    if (earlier) await rememberClosedGroups([{...earlier.group, note: note ?? ""}], [{id, groupId}]);
   }).catch(() => {});
 }
 

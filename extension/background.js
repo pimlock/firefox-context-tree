@@ -1483,6 +1483,10 @@ browser.tabs.onRemoved.addListener((tabId, {windowId, isWindowClosing}) => {
   forgetTabNode(tabId);
 });
 browser.tabs.onAttached.addListener(forgetTabNode);
+browser.tabs.onAttached.addListener(tabId => {
+  tabGroupIds.delete(tabId);
+  browser.tabs.get(tabId).then(noteTabGroup, () => {});
+});
 browser.tabs.onCreated.addListener(noteTabGroup);
 browser.tabs.onUpdated.addListener((_tabId, _changes, tab) => noteTabGroup(tab), {properties: ["groupId"]});
 void browser.tabs

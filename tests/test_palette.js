@@ -262,6 +262,7 @@ async function palette({
     browser,
     document,
     Intl: intl,
+    URL,
     structuredClone,
     location: {hash: scope && `#${scope}`},
     navigator: {
@@ -1483,6 +1484,37 @@ test("the rename step accepts a page title over 200 characters unchanged and say
   );
   unknown.type("");
   assert.match(unknown.get("preview").textContent, /Shows the URL\./);
+});
+
+test("the palette shows a name that is also the page title once, and says when a page without a title shows its URL", async () => {
+  const change = fields => {
+    const tabs = defaultTabs();
+    Object.assign(
+      tabs.find(tab => tab.tabId === "d1"),
+      fields,
+    );
+    return tabs;
+  };
+  const group = await palette({
+    scope: "tabs",
+    tabs: change({title: "Zebra", label: "Zebra", pageTitle: "Zebra", group: true}),
+  });
+  group.type("zebra");
+  assert.equal(group.labels()[0], "Zebra");
+  assert.doesNotMatch(group.get("preview").textContent, /Page title/);
+  const title = fields => group.run(`treeItem(${JSON.stringify(fields)}).children[0].children[1].title`);
+  assert.equal(title({title: "Zebra", label: "Zebra", pageTitle: "Zebra"}), "Zebra");
+  assert.equal(title({title: "Zebra", label: "Zebra", pageTitle: "Horse"}), "Zebra · Page title: Horse");
+
+  const url = "https://www.example.com/untitled";
+  for (const [pageTitle, line] of [
+    ["example.com/untitled", /Shows the URL\./],
+    ["example.com", /Shows the page title\./],
+  ]) {
+    const h = await renameFromActions("zebra", change({url, title: "Zebra", label: "Zebra", pageTitle}));
+    h.type("");
+    assert.match(h.get("preview").textContent, line);
+  }
 });
 
 test("the rename step of a group page offers no page title and asks for a name", async () => {

@@ -1546,7 +1546,7 @@ function treeItem(tab, {current = false, hidden = 0} = {}) {
   const row = element("div", current ? "tree-row current" : "tree-row");
   if (current) row.setAttribute("aria-current", "true");
   const title = element("span", "tree-title", tab.title);
-  title.title = tab.label && tab.pageTitle ? `${tab.title} · ${t("tabNamePageTitle", tab.pageTitle)}` : tab.title;
+  title.title = [tab.title, otherPageTitle(tab)].filter(Boolean).join(" · ");
   row.append(siteIcon(tab), title);
   if (tab.note) {
     const note = element("span", "tree-note", "📝");
@@ -1661,7 +1661,8 @@ function tabPreview(item, out, buttons) {
     out.push(previewHead(info, buttons));
     return;
   }
-  if (tab.label && tab.pageTitle) info.push(element("p", "sub", t("tabNamePageTitle", tab.pageTitle)));
+  const pageTitle = otherPageTitle(tab);
+  if (pageTitle) info.push(element("p", "sub", pageTitle));
   const siblings = treeSiblings(tab);
   const parent = siblings.find(other => other.tabId === tab.parentId);
   const kids = childrenOf(tab, siblings);

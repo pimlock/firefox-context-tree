@@ -249,11 +249,7 @@ const TAB_ACTIONS = [
       tab
         ? {
             label: t("menuRenameTab"),
-            detail: tab.group
-              ? t("paletteRenameGroupDetail")
-              : tab.label && tab.pageTitle
-                ? t("tabNamePageTitle", tab.pageTitle)
-                : t("paletteRenameTabDetail"),
+            detail: tab.group ? t("paletteRenameGroupDetail") : otherPageTitle(tab) || t("paletteRenameTabDetail"),
             run: () => ops.rename(tab),
           }
         : null,
@@ -555,7 +551,23 @@ function groupPageOutdated(tab) {
   return tab.group === true && !!tab.label && tab.label !== tab.pageTitle;
 }
 
+// The "Page title: …" line of a named tab, or "" when its page title is unknown or the same as the name.
+function otherPageTitle(tab) {
+  return tab.label && tab.pageTitle && tab.pageTitle !== tab.label ? t("tabNamePageTitle", tab.pageTitle) : "";
+}
+
 // Whether a tab without a name shows its URL, because its page title is unknown or only the URL.
 function showsUrlUnnamed(tab) {
-  return !tab.pageTitle || tab.pageTitle === tab.url;
+  return !tab.pageTitle || tab.pageTitle === tab.url || isShortenedUrl(tab.pageTitle, tab.url);
+}
+
+// Whether a title is what Firefox shows for a page without one: the page's URL without its scheme and "www.", with
+// some characters decoded. It always has the slash after the host, which is in lower case, so a page titled
+// "example.com" or "Example.com/" has a title of its own.
+function isShortenedUrl(title, url) {
+  const slash = title.indexOf("/");
+  const host = title.slice(0, slash);
+  if (slash < 0 || host !== host.toLowerCase() || !URL.canParse(url)) return false;
+  const full = `${new URL(url).protocol}//${title}`;
+  return URL.canParse(full) && new URL(full).href === new URL(url).href.replace(/^([^:]+:\/\/)www\./, "$1");
 }

@@ -218,6 +218,7 @@
           "messageLanguage",
           "openedLabel",
           "openPalette",
+          "otherPageTitle",
           "paletteTabCommands",
           "paletteTabItemActions",
           "ParkConfirmPreference",

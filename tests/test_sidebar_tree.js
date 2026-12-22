@@ -281,6 +281,7 @@ function sidebar({currentWindow = null, contexts = [], stored = {}, replies = {}
     browser,
     Node: Object,
     Intl,
+    URL,
     setTimeout,
     clearTimeout,
     window: {addEventListener: (type, listener) => windowListeners.push({type, listener}), innerHeight: 600},
@@ -1212,6 +1213,54 @@ test("Use page title says the tab shows its URL when its page title is unknown",
     await h.get("clear-tab-name").onclick();
     assert.equal(h.get("status").textContent, "The tab now shows its URL.");
   }
+});
+
+test("Use page title says the tab shows its URL when Firefox made the page's title from its URL", async () => {
+  const cases = [
+    ["https://www.example.com/some/report?x=1", "example.com/some/report?x=1", true],
+    ["http://example.com/", "example.com/", true],
+    ["http://xn--w-uga1v8h.example/x", "żółw.example/x", true],
+    ["http://example.com/hash#a%20b", "example.com/hash#a b", true],
+    ["http://example.com/%3Cq%3E", "example.com/<q>", true],
+    ["https://example.com/", "example.com", false],
+    ["https://example.com/", "Example.com/", false],
+    ["https://www.example.com/a", "www.example.com/a", false],
+    ["https://example.com/pricing", "example.com/docs", false],
+    ["https://example.com/a", "a/b testing", false],
+    ["about:config", "Advanced/Preferences", false],
+  ];
+  for (const [url, pageTitle, showsUrl] of cases) {
+    const tabs = namedTabs();
+    Object.assign(tabs[1], {url, pageTitle});
+    const h = renameDialog(tabs);
+    await h.rename("t1");
+    await h.get("clear-tab-name").onclick();
+    assert.equal(
+      h.get("status").textContent,
+      showsUrl ? "The tab now shows its URL." : "The tab shows its page title again.",
+      `${pageTitle} at ${url}`,
+    );
+  }
+});
+
+test("a name that is also the page title is shown once in the row's tooltip and description", () => {
+  const page = sidebar();
+  const tabs = namedTabs();
+  tabs[1].pageTitle = tabs[1].label;
+  page.run(`windowId = 7; renderTree(${JSON.stringify(tabs)})`);
+  const row = treeItems(page.tree)[1];
+  assert.doesNotMatch(row.querySelector(".tab").title, /Page title/);
+  assert.doesNotMatch(row.getAttribute("aria-description") ?? "", /Page title/);
+});
+
+test("a group page that gets its page's own name back reports the rename", async () => {
+  const tabs = namedTabs().map(tab => ({...tab, group: true}));
+  const h = renameDialog(tabs);
+  await h.rename("t1");
+  h.get("tab-name").value = "Q3 spreadsheet - Sheets";
+  await h.submit();
+  assert.deepEqual(h.sent(), ["Q3 spreadsheet - Sheets"]);
+  assert.equal(h.get("status").textContent, "Tab renamed to “Q3 spreadsheet - Sheets”.");
 });
 
 test("saving a page title over 200 characters unchanged closes the dialog without naming the tab", async () => {

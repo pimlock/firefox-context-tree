@@ -454,13 +454,13 @@ async function saveTabName(name) {
   $("tab-name-status").textContent = "";
   try {
     const tab = nameTarget;
-    const before = (tab.group ? tab.pageTitle : tab.label) || null;
+    const before = tab.label || (tab.group ? tab.pageTitle : null);
     const unchanged = name === nameTabValue && !groupPageOutdated(tab);
     const named = unchanged ? before : (await call("tab.name.set", {tabId: tab.id, name}))?.name || null;
     $("tab-name-dialog").close();
     await action(async () => {
-      // A tab that keeps the name it had, or keeps having none, has nothing to report.
-      if (named === before) return;
+      // A tab that keeps the name it had, or keeps having none, has nothing to report, unless its page caught up.
+      if (named === before && !groupPageOutdated(tab)) return;
       if (named) showNamedStatus(named, mark => t("sidebarTabNamed", mark));
       else
         showStatus(showsUrlUnnamed(tabsById.get(tab.id) ?? tab) ? t("sidebarTabShowsUrl") : t("sidebarTabNameCleared"));
@@ -1065,7 +1065,7 @@ function pinIcon() {
 }
 
 function tabTooltip(tab, name = tab.title) {
-  return [name, tab.label && tab.pageTitle && t("tabNamePageTitle", tab.pageTitle)].filter(Boolean).join(" · ");
+  return [name, otherPageTitle(tab)].filter(Boolean).join(" · ");
 }
 
 function renderPinnedTabs(tabs) {
@@ -1337,7 +1337,7 @@ function renderTree(tabs) {
         : view.name;
       setAttr(cached.entry, "aria-label", label);
       const description = [
-        tab.label && tab.pageTitle && t("tabNamePageTitle", tab.pageTitle),
+        otherPageTitle(tab),
         audioDescription(tab),
         hasTabAge(tab) && view.age,
         tab.note && t("sidebarHasNote"),

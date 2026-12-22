@@ -1,7 +1,10 @@
 // Renaming tabs in the sidebar's dialog and the palette's step. A very long page title leaves the buttons in view, also
 // at 200 px (#219). The status says the URL shows when the page title is unknown (#220). A page title over 200
 // characters saved unchanged names nothing, and a longer new name is refused (#221). Renaming a group page, open,
-// unloaded or saved, changes its row, heading, Firefox tab title and URL together (#108). Works with --locale pl.
+// unloaded or saved, changes its row, heading, Firefox tab title and URL together (#108), and its name shows once.
+// Works with --locale pl.
+
+import {createServer} from "node:http";
 
 const LONG_TITLE = `${"Quarterly planning notes for the autumn release ".repeat(21)}end`;
 const SPECIAL = "R&D 100% #1 / “świat” 🌲?";
@@ -26,6 +29,16 @@ export default async function renameTabs(ctx) {
     problems.push(`Timed out: ${what}`);
     return false;
   };
+
+  // Pages without a title, and one whose own title looks like an address. The harness server titles every page.
+  const server = createServer((request, response) => {
+    const own = new URL(request.url, "http://localhost").searchParams.get("own");
+    response.writeHead(200, {"content-type": "text/html; charset=utf-8"});
+    response.end(`<!doctype html>${own ? `<title>${own}</title>` : ""}<p>Synthetic page</p>`);
+  });
+  await new Promise(done => server.listen(0, "127.0.0.1", done));
+  server.unref();
+  const untitledSite = `127.0.0.1:${server.address().port}`;
 
   const setup = await ctx.openExtensionPage("sidebar.html", {width: 360, height: 640});
   const label = (key, ...subs) => setup.evaluate(`t(${JSON.stringify(key)}, ${JSON.stringify(subs)})`);
@@ -77,7 +90,9 @@ export default async function renameTabs(ctx) {
   assert.equal(await sidebar.evaluate(async () => (await browser.windows.getCurrent()).id), windowId);
   const renameLabel = await label("menuRenameTab");
   const row = id => `#tree [data-tab-id="${id}"]`;
-  const rowTitle = (id, page = sidebar) => page.$eval(`${row(id)} > .row .tab-title`, title => title.textContent);
+  // Null while the tab has no row: the sidebar adds one a moment after the tab opens or comes back to the window.
+  const rowTitle = (id, page = sidebar) =>
+    page.evaluate(selector => document.querySelector(selector)?.textContent ?? null, `${row(id)} > .row .tab-title`);
   const openRename = async (id, page = sidebar) => {
     await page.waitForSelector(row(id));
     await ctx.contextMenu(page, `${row(id)} > .row`);
@@ -222,6 +237,74 @@ export default async function renameTabs(ctx) {
   check("the status agrees", await status(), await label("sidebarTabShowsUrl"));
   await ctx.shot(sidebar, "unknown-title-status");
 
+  // #220: a loaded page without a title. Firefox titles it with a shortened URL, which is what the row shows.
+  for (const [what, path, title, message, line] of [
+    [
+      "untitled",
+      "/some/untitled-report",
+      `${untitledSite}/some/untitled-report`,
+      "sidebarTabShowsUrl",
+      "paletteTabNameShowsUrl",
+    ],
+    [
+      "address as title",
+      "/?own=example.com/docs",
+      "example.com/docs",
+      "sidebarTabNameCleared",
+      "paletteTabNameShowsPageTitle",
+    ],
+  ]) {
+    const {id} = await ctx.call(setup, "tab.open", {windowId, url: `http://${untitledSite}${path}`, active: false});
+    await until(`${what}: loaded`, async () => (await node(id)).pageTitle === title);
+    await openRename(id);
+    await sidebar.keyboard.type(`Named ${what}`);
+    await sidebar.keyboard.press("Enter");
+    await closed();
+    await until(`${what}: named`, async () => (await rowTitle(id)) === `Named ${what}`);
+    palette = await paletteRename(`#named ${what}`);
+    await palette.keyboard.press("Backspace");
+    await ctx.settle();
+    check(`${what}: palette`, (await ctx.text(palette, "#preview")).includes(await label(line)), true);
+    await palette.close();
+    await ctx.refocus(sidebar);
+    await openRename(id);
+    await sidebar.click("#clear-tab-name");
+    await closed();
+    await until(`${what}: row`, async () => (await rowTitle(id)) === title);
+    check(`${what}: status`, await status(), await label(message));
+    if (what === "untitled") await ctx.shot(sidebar, "untitled-page-status");
+    await ctx.call(setup, "tab.close", {windowId, tabIds: [id]});
+  }
+
+  // An imported group page has its name as its page title too; it is shown once.
+  const pageTitleLabel = (await label("tabNamePageTitle", "")).trim();
+  check(
+    "imported group: tooltip and description",
+    await sidebar.$eval(
+      row(group.id),
+      (item, text) => {
+        const parts = [item.querySelector(".tab").title, item.getAttribute("aria-description") ?? ""];
+        return parts.map(part => part.includes(text));
+      },
+      pageTitleLabel,
+    ),
+    [false, false],
+  );
+  for (const name of ["Reading list", "Trip plans"]) {
+    palette = await openPalette(`#${name}`);
+    preview = await palette.$eval("#preview", box =>
+      [box.textContent, ...[...box.querySelectorAll("[title]")].map(item => item.title)].join(" | "),
+    );
+    check(
+      `imported group in the palette: ${name}`,
+      [preview.includes(name), preview.includes(pageTitleLabel)],
+      [true, false],
+    );
+    await ctx.shot(palette, `palette-imported-${name.split(" ")[0].toLowerCase()}`);
+    await palette.close();
+  }
+  await ctx.refocus(sidebar);
+
   // #108: an open group page. Its heading and tab title are read from the page itself.
   const native = async (id = group.tabId) => setup.evaluate(tabId => browser.tabs.get(tabId), id);
   const heading = (id = group.tabId) =>
@@ -346,21 +429,28 @@ export default async function renameTabs(ctx) {
   check("position after renaming it unloaded", await shape(), shapeBefore);
 
   // A group page renamed by an earlier version: its row has the new name and its page the old one.
-  await setup.evaluate(async id => {
-    const value = await browser.sessions.getTabValue(id, "node");
-    await browser.sessions.setTabValue(id, "node", {...value, label: "New group"});
-  }, legacy.tabId);
-  // The background caches session values; moving the tab in and out of a window makes it read this one.
-  await setup.evaluate(
-    async (id, home) => {
-      const {index} = await browser.tabs.get(id);
-      await browser.windows.create({tabId: id, focused: false});
-      await browser.tabs.move(id, {windowId: home, index});
-    },
-    legacy.tabId,
-    windowId,
-  );
-  await ctx.refocus(sidebar);
+  const nameRowOnly = async name => {
+    await setup.evaluate(
+      async (id, value) => {
+        const stored = await browser.sessions.getTabValue(id, "node");
+        await browser.sessions.setTabValue(id, "node", {...stored, label: value});
+      },
+      legacy.tabId,
+      name,
+    );
+    // The background caches session values; moving the tab out of the window and back makes it read this one.
+    await setup.evaluate(
+      async (id, home) => {
+        const {index} = await browser.tabs.get(id);
+        await browser.windows.create({tabId: id, focused: false});
+        await browser.tabs.move(id, {windowId: home, index});
+      },
+      legacy.tabId,
+      windowId,
+    );
+    await ctx.refocus(sidebar);
+  };
+  await nameRowOnly("New group");
   await until("legacy row", async () => (await rowTitle(legacy.id)) === "New group");
   assert.equal((await native(legacy.tabId)).title, "Old group");
   await openRename(legacy.id);
@@ -368,6 +458,17 @@ export default async function renameTabs(ctx) {
   await closed();
   await until("legacy page follows", async () => (await native(legacy.tabId)).title === "New group", 40);
   check("a group renamed earlier, saved unchanged", (await native(legacy.tabId)).url, groupPage("New group"));
+
+  // It gets its page's own name back: the row changes, and the status says so.
+  await nameRowOnly("Later name");
+  await until("row with the later name", async () => (await rowTitle(legacy.id)) === "Later name");
+  await openRename(legacy.id);
+  await sidebar.keyboard.type("New group");
+  await sidebar.keyboard.press("Enter");
+  await closed();
+  await until("row with the page's name", async () => (await rowTitle(legacy.id)) === "New group");
+  check("the page's own name back: status", await status(), await label("sidebarTabNamed", "New group"));
+  await ctx.shot(sidebar, "group-own-name-back");
 
   // Park and reopen.
   await ctx.refocus(setup);

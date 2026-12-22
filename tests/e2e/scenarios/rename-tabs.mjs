@@ -311,6 +311,8 @@ export default async function renameTabs(ctx) {
   await sidebar.click("#clear-tab-name");
   await closed();
   await until("status", async () => (await status()) !== "");
+  // The sidebar sets the status before it redraws the row.
+  await until("row with the URL", async () => (await rowTitle(holiday.id)) === holiday.url);
   check("the row shows the URL", await rowTitle(holiday.id), holiday.url);
   check("the status agrees", await status(), await label("sidebarTabShowsUrl"));
   await ctx.shot(sidebar, "unknown-title-status");

@@ -12,6 +12,10 @@ No. Context Tree makes no network requests and declares no data collection. Cont
 
 Firefox 140 or newer, on any desktop platform. The `context-tree` command, which the CLI and AI agents use, runs on macOS and Linux. The Alfred workflow needs macOS. Windows is not supported yet.
 
+### Why does Firefox say "Context Tree requires Container Tabs"?
+
+Context Tree shows which container a tab is in, opens and reopens tabs in containers, and matches containers in a Sidebery import. While an extension with that permission is installed, Firefox keeps **Use Container Tabs** on and shows that message. Firefox doesn't let extensions ask for the permission later, only when needed. If you don't use containers, nothing else changes for you.
+
 ### Can I use it alongside Sidebery or Tree Style Tab?
 
 Yes, but two tree-tab sidebars will compete for your attention. To move over, [import a Sidebery window](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-263/integrations/sidebery-import.md) as a parked context.

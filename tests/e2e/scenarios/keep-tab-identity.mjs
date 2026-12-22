@@ -1,0 +1,177 @@
+// What is stored for a tab is not lost:
+// - A tab that moves to a new window, and straight back, keeps its ID, name, note, parent and age (#241). Firefox
+//   carries the tab's session value over only when the new window has painted, so the tree is read all the while, as
+//   an open sidebar does.
+// - Parking after a page failed to load keeps the page title known before (#218).
+import {createServer} from "node:http";
+
+const MOVES = 200;
+
+export default async function keepTabIdentity(ctx) {
+  const {assert} = ctx;
+  const sidebar = await ctx.openExtensionPage("sidebar.html", {width: 360, height: 640});
+  const windowId = await sidebar.evaluate(async () => (await browser.windows.getCurrent()).id);
+  const until = async (label, check) => {
+    for (let attempt = 0; attempt < 150; attempt++) {
+      if (await check()) return;
+      await ctx.settle(100);
+    }
+    throw new Error(`Timed out: ${label}`);
+  };
+
+  const open = (title, parentId) =>
+    ctx.call(sidebar, "tab.open", {windowId, url: ctx.pageUrl(title), active: false, parentId});
+  const parent = await open("Parent");
+  const mover = await open("Mover", parent.id);
+  const named = {windowId, tabId: mover.id};
+  await ctx.call(sidebar, "tab.name.set", {...named, name: "Tax return"});
+  await ctx.call(sidebar, "tab.note.set", {...named, note: "Due in April"});
+  await until("the page loads", () =>
+    sidebar.evaluate(async id => (await browser.tabs.get(id)).title === "Mover", mover.tabId),
+  );
+
+  const identity = ({id, label, note, parentId, openedAt}) => ({id, label, note, parentId, openedAt});
+  const inWindow = async (id, tabId) =>
+    identity((await ctx.call(sidebar, "tree.get", {windowId: id})).find(tab => tab.tabId === tabId));
+  // What Firefox itself stores, past the extension's cache.
+  const inFirefox = async tabId =>
+    identity(await sidebar.evaluate(id => browser.sessions.getTabValue(id, "node"), tabId));
+  const before = await inWindow(windowId, mover.tabId);
+  assert.deepEqual([before.label, before.note, before.parentId], ["Tax return", "Due in April", parent.id]);
+  await ctx.shot(sidebar, "before-moves");
+
+  // Reads the home window's tree over and over while the tab moves to a new window, and back if `back`.
+  const move = (tabId, back) =>
+    sidebar.evaluate(
+      async (id, home, back) => {
+        let moving = true;
+        const reads = (async () => {
+          while (moving) await browser.runtime.sendMessage({v: 1, method: "tree.get", params: {windowId: home}});
+        })();
+        const {index} = await browser.tabs.get(id);
+        const created = await browser.windows.create({tabId: id, focused: !back});
+        if (back) await browser.tabs.move(id, {windowId: home, index});
+        moving = false;
+        await reads;
+        return created.id;
+      },
+      tabId,
+      windowId,
+      back,
+    );
+
+  const lost = [];
+  let last = JSON.stringify(before);
+  for (let i = 0; i < MOVES; i++) {
+    await move(mover.tabId, true);
+    const [shown, stored] = [await inWindow(windowId, mover.tabId), await inFirefox(mover.tabId)];
+    if ([shown, stored].some(value => JSON.stringify(value) !== last)) lost.push({i, shown, stored});
+    last = JSON.stringify(stored);
+  }
+  ctx.log("moves out and back", {moves: MOVES, changed: lost.length, first: lost[0]});
+
+  // An unloaded tab moved to a window of its own, which gets the focus.
+  await sidebar.evaluate(id => browser.tabs.discard(id), mover.tabId);
+  const newWindowId = await move(mover.tabId, false);
+  await ctx.settle(500);
+  const {parentId: _, ...moved} = await inWindow(newWindowId, mover.tabId);
+  ctx.log("unloaded tab in its own window", moved);
+
+  // A copy made by Firefox starts with a copy of the stored value; it gets its own ID and keeps it.
+  await ctx.refocus(sidebar);
+  const copyId = await sidebar.evaluate(
+    async id => (await browser.tabs.duplicate(id, {active: false})).id,
+    parent.tabId,
+  );
+  const copy = await inWindow(windowId, copyId);
+  assert.notEqual(copy.id, parent.id);
+  await move(copyId, true);
+  assert.equal((await inWindow(windowId, copyId)).id, copy.id);
+  assert.equal((await inWindow(windowId, parent.tabId)).id, parent.id);
+
+  await sidebar.evaluate((id, home) => browser.tabs.move(id, {windowId: home, index: -1}), mover.tabId, windowId);
+  await ctx.refocus(sidebar);
+  await ctx.settle(500);
+  await ctx.shot(sidebar, "after-moves");
+
+  // --- Failed loads ---
+  let online = true;
+  const server = createServer((request, response) => {
+    if (!online) return request.socket.destroy();
+    const title = decodeURIComponent(request.url.slice(1));
+    response.writeHead(200, {"content-type": "text/html; charset=utf-8", "cache-control": "no-store"});
+    response.end(`<!doctype html><title>${title}</title>`);
+  });
+  await new Promise(done => server.listen(0, "127.0.0.1", done));
+  const site = title => `http://127.0.0.1:${server.address().port}/${encodeURIComponent(title)}`;
+  try {
+    const palette = await ctx.openExtensionPage("contexts.html", {width: 900, height: 600});
+    const tabsOf = id => palette.evaluate(windowId => browser.tabs.query({windowId}), id);
+    const loaded = (id, check) => until("pages settle", async () => (await tabsOf(id)).every(check));
+    const saved = async contextId => (await ctx.call(palette, "context.get", {contextId})).tabs;
+
+    const first = await palette.evaluate(async url => (await browser.windows.create({url})).id, site("Weekly report"));
+    await loaded(first, tab => tab.title === "Weekly report" && tab.status === "complete");
+    const {id: contextId} = await ctx.call(palette, "context.park", {windowId: first, name: "Reports"});
+
+    online = false;
+    const {windowId: second} = await ctx.call(palette, "context.open", {contextId});
+    const isFailed = tab => tab.favIconUrl === "chrome://global/skin/icons/info.svg";
+    await loaded(second, isFailed);
+    // A page that loaded after the last save, and then failed to reload.
+    online = true;
+    const extra = await palette.evaluate(
+      async (id, url) => (await browser.tabs.create({windowId: id, url})).id,
+      second,
+      site("Meeting notes"),
+    );
+    await until("the second page loads", async () =>
+      (await tabsOf(second)).some(
+        tab => tab.id === extra && tab.title === "Meeting notes" && tab.status === "complete",
+      ),
+    );
+    online = false;
+    await palette.evaluate(id => browser.tabs.reload(id), extra);
+    await loaded(second, isFailed);
+    ctx.log(
+      "titles in Firefox after the failed loads",
+      (await tabsOf(second)).map(tab => tab.title),
+    );
+    await ctx.call(palette, "context.park", {windowId: second});
+    const titles = (await saved(contextId)).map(tab => tab.title);
+    ctx.log("saved titles after the failed loads", titles);
+
+    await palette.evaluate(() => browser.storage.local.set({"searchIncludeSavedContexts.v1": true}));
+    const search = await ctx.openExtensionPage("contexts.html", {width: 900, height: 600});
+    await search.type("#search", "#report");
+    await ctx.settle(500);
+    const results = await ctx.text(search, "#results");
+    await ctx.shot(search, "palette-parked-tab");
+
+    // The page works again: its title is read from the page as before.
+    online = true;
+    const {windowId: third} = await ctx.call(palette, "context.open", {contextId});
+    await palette.evaluate(
+      async (id, url) => {
+        const [tab] = await browser.tabs.query({windowId: id});
+        await browser.tabs.update(tab.id, {url, active: true});
+      },
+      third,
+      site("Monthly report"),
+    );
+    await until("the new page loads", async () => (await tabsOf(third)).some(tab => tab.title === "Monthly report"));
+    await ctx.call(palette, "context.park", {windowId: third});
+    const later = (await saved(contextId)).map(tab => tab.title);
+    ctx.log("saved titles after a later load", later);
+
+    // Checked last, so that a run on a version with these bugs reports all of them.
+    assert.deepEqual(titles, ["Weekly report", "Meeting notes"]);
+    assert.match(results, /Weekly report/);
+    assert.equal(later[0], "Monthly report");
+  } finally {
+    server.close();
+  }
+  assert.equal(lost.length, 0, `${lost.length} of ${MOVES} moves lost what is stored for the tab`);
+  assert.deepEqual([moved.id, moved.label, moved.note], [before.id, "Tax return", "Due in April"]);
+  assert.deepEqual(ctx.consoleErrors, []);
+}

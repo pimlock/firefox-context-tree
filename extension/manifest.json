@@ -41,6 +41,7 @@
       "import.js",
       "tab-tree.js",
       "tab-node-store.js",
+      "page-titles.js",
       "tab-groups.js",
       "move.js",
       "undo.js",

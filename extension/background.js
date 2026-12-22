@@ -245,6 +245,7 @@ async function readWindowTree(windowId, appearance, persist) {
     }
   }
   return tabs.map((tab, index) => {
+    if (tab.status !== "loading") rememberPageTitle(tab);
     const url = treeUrl(tab.url);
     const placeholder = placeholderTarget(tab.url);
     // A placeholder without a title stands for a tab titled with its URL, also before the placeholder page loads.
@@ -391,7 +392,7 @@ async function capture(context, windowId) {
     ...rest,
     ...(groups.length && {groups}),
     savedAt: new Date().toISOString(),
-    tabs: tree.map(({tabId, ...node}) => ({...node, active: node.id === selected.id})),
+    tabs: tree.map(tab => ({...savedTreeNode(tab, context.tabs), active: tab.id === selected.id})),
   };
   return {snapshot, browserTabs: tree, summary: {saved: true, tabs: tree.length}};
 }
@@ -500,6 +501,8 @@ async function createContextTab(node, windowId, index) {
   }
   if (node.cookieStoreId) options.cookieStoreId = node.cookieStoreId;
   const tab = await browser.tabs.create(options);
+  // The page may fail to load before Firefox knows its title.
+  rememberPageTitle({id: tab.id, url: node.url, title: savedPageTitle(node)});
   try {
     await writeTabNode(tab.id, node);
     return tab;
@@ -678,7 +681,9 @@ async function closeTabs(params) {
   }
 
   const undoable = params.undoable === true;
-  const branchTabs = targets.filter(tab => undoable || branchRoots.has(tab.id) || descendants.has(tab.id));
+  const branchTabs = targets
+    .filter(tab => undoable || branchRoots.has(tab.id) || descendants.has(tab.id))
+    .map(tab => ({...savedTreeNode(tab), tabId: tab.tabId}));
   const canUndo = undoable || descendants.size > 0;
   const groups = canUndo && targets.some(tab => tab.groupId) ? await windowGroups(liveId) : [];
   const contextId = canUndo && (await browser.sessions.getWindowValue(liveId, WINDOW_KEY));
@@ -1523,7 +1528,15 @@ browser.tabs.onRemoved.addListener((tabId, {windowId, isWindowClosing}) => {
   if (node?.id && !isWindowClosing) rememberClosedParent(node.id, node.parentId);
   rememberClosedTab(tabId, isWindowClosing ? null : node?.id);
   forgetTabNode(tabId);
+  forgetPageTitle(tabId);
 });
+// While a page loads, its tab can still have the title of the page before it, until Firefox reports a new one.
+browser.tabs.onUpdated.addListener(
+  (_tabId, changes, tab) => {
+    if (changes.title || changes.favIconUrl || changes.status === "complete") rememberPageTitle(tab);
+  },
+  {properties: ["title", "favIconUrl", "status"]},
+);
 browser.tabs.onAttached.addListener(moveTabNode);
 browser.tabs.onAttached.addListener(tabId => {
   tabGroupIds.delete(tabId);

@@ -77,7 +77,7 @@ button { cursor: pointer; }
 button:hover { background: var(--surface); }
 button:disabled { opacity: .5; cursor: default; }
 :focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
-.controls { display: flex; gap: 5px; align-items: center; }
+.controls { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
 .context-row { display: flex; gap: 4px; align-items: center; min-height: 28px; }
 .context-row[hidden] { display: none; }
 #context-name {
@@ -353,12 +353,12 @@ ul { margin: 0; padding: 0; list-style: none; }
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
 }
 .selection-summary button { padding-block: 2px; }
 #selection-actions { margin-top: 7px; }
 .selection-summary { margin-bottom: 5px; color: var(--muted); }
-#selection-actions .controls { flex-wrap: wrap; }
 #select-mode[aria-pressed="true"],
 .row[data-selected="true"] {
   border-color: var(--accent-line);
@@ -889,3 +889,45 @@ ul { margin: 0; padding: 0; list-style: none; }
 }
 
 #tree.hide-tab-age .tab-age { display: none; }
+
+/* A narrow sidebar: Firefox opens it 340px wide and lets it shrink to 200px. This starts at the width where the header
+   wraps too. Every control stays. What goes is the age badge, which the row's tooltip, its accessible description and
+   the palette's results still have, and the names of pinned tabs and selection actions, which become tooltips. */
+@media (width < 270px) {
+  main { padding-inline: 3px 6px; }
+  #tree .tab-age { display: none; }
+  .tree-branch { --indent: 12px; }
+  .twist { width: 16px; flex-basis: 16px; }
+  .row:has(> .twist) { --note-twist: 16px; }
+  .close-tab, .note-marker, .audio-toggle { flex-basis: 20px; width: 20px; margin-inline-end: 0; }
+  .group-row .note-preview { padding-inline-start: 20px; }
+
+  #pinned-shortcuts { display: flex; flex-wrap: wrap; }
+  #pinned-tabs button { justify-content: center; gap: 3px; min-width: 30px; height: 28px; padding: 0 5px; }
+  #pinned-tabs .tab-title { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+
+  /* Always two lines, so that the rows under the pointer stay put when the count's width changes. */
+  .selection-summary { flex-direction: column; align-items: flex-start; gap: 4px; }
+  #selection-actions .controls button { flex: 1 1 28px; display: grid; place-items: center; height: 28px; padding: 0; font-size: 0; }
+  #selection-actions .controls button::before {
+    content: "";
+    width: 16px;
+    height: 16px;
+    background: currentColor;
+    mask: var(--action-icon) center / contain no-repeat;
+  }
+  #copy-url-selected { --action-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.7-5.700l-1.3 1.300M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.7 5.700l1.3-1.3'/%3E%3C/svg%3E"); }
+  #copy-selected { --action-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 17V7l4.5 5L12 7v10M18.5 7v10m-3-3 3 3 3-3'/%3E%3C/svg%3E"); }
+  #group-selected { --action-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 5h16v14H4zM4 10h16M8 14.5h8'/%3E%3C/svg%3E"); }
+  #move-selected { --action-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12h14m-5-5 5 5-5 5'/%3E%3C/svg%3E"); }
+  /* A tab with a cross in it: a bare cross would read as "leave selection mode". */
+  #close-selected { --action-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 5h18v14H3zM9.5 9.500l5 5M14.5 9.500l-5 5'/%3E%3C/svg%3E"); }
+
+  #move-dialog, #note-dialog, #tab-name-dialog, #group-dialog, #park-dialog { padding: 12px 10px; }
+  .move-meta { grid-column: 2 / -1; grid-row: 2; }
+  .move-note { grid-row: 3; }
+}
+@media (width < 270px) and (forced-colors: active) {
+  #selection-actions .controls button::before { forced-color-adjust: none; background: ButtonText; }
+  #selection-actions .controls button:disabled::before { background: GrayText; }
+}

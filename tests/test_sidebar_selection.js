@@ -54,3 +54,15 @@ test("ranges preserve individual selections and restart when the anchor is hidde
   run('setSelectionMode(false); setSelectionMode(true); selectRange("b")');
   assert.deepEqual(selected(), ["b"]);
 });
+
+test("every selection action has a tooltip, because a narrow sidebar shows only its icon", () => {
+  const html = readFileSync(join(__dirname, "../extension/sidebar.html"), "utf8");
+  const css = readFileSync(join(__dirname, "../extension/sidebar.css"), "utf8");
+  const [actions] = html.match(/<div id="selection-actions"[\s\S]*?<\/header>/);
+  const buttons = [...actions.split('class="controls"')[1].matchAll(/<button id="([\w-]+)"[^>]*>/g)];
+  assert.equal(buttons.length, 5);
+  for (const [tag, id] of buttons) {
+    assert.match(tag, /data-i18n="\w+" data-i18n-title="\w+"/, id);
+    assert.match(css, new RegExp(`#${id} \\{ --action-icon: url`), id);
+  }
+});

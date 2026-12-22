@@ -1,0 +1,281 @@
+// The sidebar at 200px, the narrowest Firefox allows, up to 340px, the width Firefox opens it with. In a narrow one a
+// row with a speaker, a note and a cross still shows about 12 characters of its title, no button label wraps, pinned
+// tabs and selection actions become icons that keep their names, and every action still works with the mouse, the
+// keyboard and the row's menu (#115). A group page without a name isn't called a tab group (#242).
+// Works with --locale pl.
+
+const NARROW = [200, 260];
+const WIDE = [270, 340];
+const PINNED = ["Mail inbox", "Team calendar", "Project radio", "Status board"];
+const PARENT = "Quarterly planning overview";
+const CHILD = "Conference livestream today";
+const DEEP = ["Level two research page", "Level three research page", "Level four research page", "Level five page"];
+
+export default async function narrowSidebar(ctx) {
+  const {assert, log} = ctx;
+  const problems = [];
+  const check = (what, ok, seen) => {
+    if (!ok) problems.push(`${what}: ${JSON.stringify(seen)}`);
+  };
+  const setup = await ctx.openExtensionPage("sidebar.html", {width: 340, height: 600});
+  const windowId = await setup.evaluate(async () => (await browser.windows.getCurrent()).id);
+  const call = (method, params = {}) => ctx.call(setup, method, {windowId, ...params});
+  const until = async (what, done) => {
+    for (let i = 0; i < 100; i++) {
+      if (await done()) return;
+      await ctx.settle(50);
+    }
+    throw new Error(`Timed out: ${what}`);
+  };
+  const label = (key, subs) => setup.evaluate((k, s) => window.t(k, s), key, subs);
+
+  // Each page has its own site, so that pinned tabs have different letters for icons.
+  const siteUrl = title => {
+    const url = new URL(ctx.pageUrl(title));
+    url.hostname = `${title.split(" ")[0].toLowerCase()}.localhost`;
+    return url.href;
+  };
+  const ids = {};
+  const open = async (title, parent) => {
+    ids[title] = (await call("tab.open", {url: siteUrl(title), active: false, parentId: ids[parent]})).id;
+  };
+  for (const title of PINNED) await open(title);
+  await open(PARENT);
+  await open(CHILD, PARENT);
+  for (const [i, title] of DEEP.entries()) await open(title, DEEP[i - 1] ?? PARENT);
+  for (const title of [
+    "Flights to Lisbon",
+    "Hotels in Alfama",
+    "Close me by mouse",
+    "Close me by key",
+    "Close me by menu",
+  ])
+    await open(title);
+  await until("titles", async () => (await call("tree.get")).filter(tab => ids[tab.title]).length === 15);
+  for (const title of PINNED) await call("tab.pin", {tabId: ids[title], pinned: true});
+  for (const title of [PARENT, CHILD, DEEP[0]]) {
+    await call("tab.note.set", {tabId: ids[title], note: "Compare both offers before Friday"});
+    await call("tab.mute", {tabIds: [ids[title]], muted: true});
+  }
+  await call("tab.mute", {tabIds: [ids["Project radio"]], muted: true});
+  await call("group.create", {
+    tabIds: [ids["Flights to Lisbon"], ids["Hotels in Alfama"]],
+    title: "Lisbon trip planning",
+  });
+  for (const [title, name] of [
+    ["Groceries", "Errands and groceries"],
+    ["Trams", "Lisbon trip research"],
+  ]) {
+    const other = await setup.evaluate(async url => (await browser.windows.create({url})).id, ctx.pageUrl(title));
+    await until(`${title} loaded`, async () =>
+      (await ctx.call(setup, "tree.get", {windowId: other})).some(tab => tab.title === title),
+    );
+    await ctx.call(setup, "context.park", {windowId: other, name});
+  }
+
+  const measure = page =>
+    page.evaluate(() => {
+      const shown = node => node.checkVisibility() && node.getBoundingClientRect().width > 1;
+      const text = document.createElement("canvas").getContext("2d");
+      // How many characters of its text an element shows before the ellipsis, or all of them.
+      const chars = element => {
+        const {fontWeight, fontSize, fontFamily} = getComputedStyle(element);
+        text.font = `${fontWeight} ${fontSize} ${fontFamily}`;
+        const full = element.textContent;
+        const fits = value => text.measureText(value).width <= element.clientWidth + 1;
+        if (fits(full)) return full.length;
+        return [...full].findLastIndex((_, i) => fits(`${full.slice(0, i)}…`));
+      };
+      const lines = element => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        const boxes = [...range.getClientRects()].filter(box => box.width > 1);
+        return boxes.length ? Math.max(...boxes.map(b => b.top)) >= Math.min(...boxes.map(b => b.bottom)) : false;
+      };
+      const height = selector => Math.round(document.querySelector(selector).getBoundingClientRect().height);
+      const main = document.querySelector("main");
+      return {
+        titles: Object.fromEntries(
+          [...document.querySelectorAll("#tree .tab-title")].map(e => [e.textContent, chars(e)]),
+        ),
+        ages: [...document.querySelectorAll("#tree .tab-age")].filter(shown).length,
+        rowsWithoutClose: [...document.querySelectorAll("#tree [data-tab-id] > .row")].filter(
+          row => !row.querySelector(".close-tab") || !shown(row.querySelector(".close-tab")),
+        ).length,
+        wrapped: [...document.querySelectorAll("button")]
+          .filter(button => shown(button) && button.textContent.trim() && lines(button))
+          .map(button => button.textContent.trim()),
+        destinations: [...document.querySelectorAll("#move-dialog[open] .move-name")].map(chars),
+        pinned: height("#pinned-tabs"),
+        selection: height("#selection-actions"),
+        sideways: Math.max(
+          document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          main.scrollWidth - main.clientWidth,
+          ...[...document.querySelectorAll("dialog[open] form, dialog[open]")].map(e => e.scrollWidth - e.clientWidth),
+        ),
+      };
+    });
+  const look = async (page, name) => {
+    await ctx.settle(150);
+    const seen = await measure(page);
+    log(name, seen);
+    check(`${name}: labels on one line`, !seen.wrapped.length, seen.wrapped);
+    check(`${name}: nothing scrolls sideways`, seen.sideways <= 0, seen.sideways);
+    await ctx.shot(page, name);
+    return seen;
+  };
+  const row = title => `[data-tab-id="${ids[title]}"] > .row`;
+  const chooseFromMenu = async (page, title, key) => {
+    await page.evaluate(id => window.focusRow(id), ids[title]);
+    await ctx.contextMenu(page, row(title));
+    const text = await label(key);
+    const found = await page.evaluate(name => {
+      const item = [...document.querySelectorAll("#tab-menu:not([hidden]) button")].find(b => b.textContent === name);
+      item?.click();
+      return !!item;
+    }, text);
+    assert.ok(found, `the menu of ${title} has ${text}`);
+  };
+  const openSidebar = async width => {
+    const page = await ctx.openExtensionPage("sidebar.html", {width, height: 560});
+    await until("rows", () => page.evaluate(() => document.querySelectorAll("#tree .close-tab").length > 15));
+    return page;
+  };
+
+  for (const width of [...NARROW, ...WIDE]) {
+    const narrow = NARROW.includes(width);
+    const page = await openSidebar(width);
+    const rows = await look(page, `${width}-rows`);
+    if (width === 200) {
+      check("200: titles", rows.titles[PARENT] >= 11 && rows.titles[CHILD] >= 11, rows.titles);
+      check("200: a title five levels deep", rows.titles[DEEP[3]] >= 8, rows.titles);
+      check("200: pinned tabs", rows.pinned <= 45, rows.pinned);
+    }
+    check(`${width}: ages`, narrow ? rows.ages === 0 : rows.ages > 10, rows.ages);
+    check(`${width}: every row has its cross`, rows.rowsWithoutClose === 0, rows.rowsWithoutClose);
+    if (narrow) {
+      const tooltip = await page.$eval(`[data-tab-id="${ids[PARENT]}"] .tab`, row => row.title);
+      const opened = (await label("tabOpenedAt", "|")).split("|")[0];
+      check(`${width}: the tooltip has the age`, tooltip.includes(opened), tooltip);
+    }
+
+    if (width === 200) {
+      for (const density of ["compact", "comfortable"]) {
+        await page.evaluate(name => (document.querySelector("#tree").dataset.density = name), density);
+        const seen = await look(page, `200-${density}`);
+        check(`200 ${density}: titles`, seen.titles[PARENT] >= 10, seen.titles);
+      }
+      await page.evaluate(() => delete document.querySelector("#tree").dataset.density);
+      await setup.evaluate(() => browser.storage.local.set({"sidebarAlwaysShowNotes.v1": true}));
+      await page.waitForSelector(".note-preview:not([hidden])");
+      await look(page, "200-notes");
+      await setup.evaluate(() => browser.storage.local.set({"sidebarAlwaysShowNotes.v1": false}));
+      await page.waitForSelector(".note-marker");
+    }
+
+    // Selection mode, with nothing and with everything selected.
+    await page.click("#select-mode");
+    const none = await look(page, `${width}-none-selected`);
+    await page.click("#select-visible");
+    await until("selected", () => page.$eval("#close-selected", button => !button.disabled));
+    await look(page, `${width}-all-selected`);
+    if (width === 200) check("200: selection bar", none.selection <= 90, none.selection);
+    await page.click("#select-visible");
+    await page.click("#select-mode");
+
+    // The dialogs, opened from a row's menu.
+    const menu = async (title, key) => {
+      await chooseFromMenu(page, title, key);
+      await page.waitForSelector("dialog[open]");
+    };
+    for (const [name, key] of [
+      ["move", "menuMoveTab"],
+      ["note", "menuEditNote"],
+      ["rename", "menuRenameTab"],
+      ["new-group", "menuAddToNewGroup"],
+    ]) {
+      await menu(name === "note" ? PARENT : "Close me by key", key);
+      const seen = await look(page, `${width}-${name}`);
+      if (name === "move") {
+        check(
+          `${width}: destinations`,
+          !narrow || (seen.destinations.length === 2 && seen.destinations.every(n => n >= 12)),
+          seen.destinations,
+        );
+      }
+      await page.keyboard.press("Escape");
+      await page.waitForSelector("dialog[open]", {hidden: true});
+    }
+    await page.close();
+  }
+  log("problems", problems);
+
+  // In a 200px sidebar every action works with the keyboard and the mouse, and icons keep their names.
+  const page = await openSidebar(200);
+  const actions = [
+    "menuCopyUrls",
+    "sidebarCopyMarkdown",
+    "sidebarGroupSelected",
+    "sidebarMoveTo",
+    "sidebarCloseSelected",
+  ];
+  await page.focus("#select-mode");
+  await page.keyboard.press("Space");
+  await page.evaluate(id => window.toggleTab(id), ids["Close me by key"]);
+  await page.focus("#select-visible");
+  const stops = await ctx.tab(page, {times: 5});
+  log("Tab through the selection actions", stops);
+  for (const [i, key] of actions.entries()) assert.ok(stops[i].includes(await label(key)), `${stops[i]} is ${key}`);
+  const tooltips = await page.$$eval("#selection-actions .controls button", buttons => buttons.map(b => b.title));
+  check("tooltips name the actions", tooltips.every(Boolean), tooltips);
+  await ctx.shot(page, "200-action-focused");
+  await ctx.tab(page, {shift: true});
+  await page.keyboard.press("Enter");
+  await page.waitForSelector("#move-dialog[open]");
+  assert.match(await ctx.focused(page), /#move-search/);
+  await page.keyboard.press("Escape");
+  await page.click("#select-mode");
+
+  const has = async title => (await call("tree.get")).some(tab => tab.id === ids[title]);
+  await page.click(`${row("Close me by mouse")} .close-tab`);
+  await until("closed with its cross", async () => !(await has("Close me by mouse")));
+  await chooseFromMenu(page, "Close me by menu", "menuCloseTab");
+  await until("closed from the menu", async () => !(await has("Close me by menu")));
+  await page.evaluate(id => window.focusRow(id), ids["Close me by key"]);
+  await page.keyboard.press("Delete");
+  await until("closed with Delete", async () => !(await has("Close me by key")));
+  assert.match(await ctx.focused(page), /treeitem|^li/, "focus stays in the tree");
+
+  // A pinned tab is an icon with its name: Tab reaches it and Enter opens it.
+  const pinned = await page.$$eval("#pinned-shortcuts button", buttons =>
+    buttons.map(b => [b.innerText.trim(), b.title]),
+  );
+  log("pinned", pinned);
+  assert.deepEqual(
+    pinned.map(([, title]) => title),
+    PINNED,
+  );
+  await page.focus("#open-commands");
+  const [first, second] = await ctx.tab(page, {times: 2});
+  log("Tab to the pinned tabs", [first, second]);
+  assert.ok(first.includes(PINNED[0]) && second.includes(PINNED[1]));
+  await ctx.shot(page, "200-pinned-focused");
+  await page.keyboard.press("Enter");
+  await until("the pinned tab is active", async () =>
+    (await call("tree.get")).some(tab => tab.id === ids[PINNED[1]] && tab.active),
+  );
+
+  // #242: a group page without a name.
+  const group = await ctx.openExtensionPage("group.html", {width: 600, height: 300});
+  const named = await group.evaluate(() => [document.title, document.querySelector("#group-name").textContent]);
+  log("nameless group page", named);
+  await ctx.shot(group, "nameless-group-page");
+  const expected = (await label("localeCode")) === "pl" ? "Strona grupy" : "Group page";
+  check(
+    "nameless group page",
+    named.every(name => name === expected),
+    named,
+  );
+
+  assert.deepEqual(problems, []);
+}

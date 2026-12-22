@@ -70,6 +70,10 @@ _Avoid_: Comment, annotation
 A name the user gives a **Tab node**, shown instead of its page title until removed. It travels with the tab across moves and parking. Stored as the node's `label`, which is also how a **Group page** keeps its name.
 _Avoid_: Label (in the UI), alias, custom title
 
+**Tab group**:
+A named, colored set of neighboring tabs that Firefox itself keeps, with a note added by Context Tree. It is not a **Tab node**: it sits at the top level and holds its own **Tab tree**.
+_Avoid_: Folder, section, **Branch** (a parent tab with its descendants)
+
 **Group page**:
 An extension page that stands in for a Sidebery group as a labelled **Tab node**.
 _Avoid_: Folder tab

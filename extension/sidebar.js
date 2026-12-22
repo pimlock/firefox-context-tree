@@ -87,6 +87,9 @@ const pinnedSiteIcons = new Map();
 const rowCache = new Map();
 const pinnedButtons = new Map();
 let tabsById = new Map();
+// Firefox's tab groups of this window, as group.list returns them, and the shown ones by row ID.
+let tabGroups = [];
+let groupsById = new Map();
 let firstUnpinnedId;
 let lastPinnedId;
 // Visible rows in display order for keyboard navigation (see tree-nav.js).
@@ -99,6 +102,7 @@ let orderedTabs = [];
 let visibleTabs = [];
 let moveTargets = [];
 let requestedMove = [];
+let requestedGroup;
 let moveMatches = [];
 let moveActive = 0;
 const selection = new Set();
@@ -109,6 +113,7 @@ const collapsedSearchNotes = new Set();
 let alwaysShowNotes = false;
 let restoreMenuFocus;
 let draggedTabId;
+let draggedGroupId;
 let dropTargetRow;
 
 function setSelectionMode(on) {
@@ -138,6 +143,7 @@ function selectionChanged() {
   $("copy-selected").disabled = !hasLinks;
   $("close-selected").disabled = count === 0;
   $("move-selected").disabled = count === 0;
+  $("group-selected").disabled = !count || orderedTabs.some(tab => selection.has(tab.id) && tab.pinned);
   const allVisible = visibleTabs.length && visibleTabs.every(id => selection.has(id));
   $("select-visible").textContent = allVisible ? t("sidebarDeselectVisible") : t("sidebarSelectVisible");
   $("select-visible").disabled = !visibleTabs.length;
@@ -203,8 +209,89 @@ async function muteTabs(tabs, muted) {
   showStatus(muted ? tp("sidebarMutedTabs", changed) : tp("sidebarUnmutedTabs", changed));
 }
 
-function showMoveDialog(tabs, includeDescendants = false) {
+function groupRowId(group) {
+  return `group:${group.id}`;
+}
+
+function groupTabs(group) {
+  return orderedTabs.filter(tab => tab.groupId === group.id);
+}
+
+const groupOperations = {
+  newTab: async group => {
+    const last = groupTabs(group).findLast(tab => !tab.parentId);
+    await call("tab.open", {url: "about:newtab", afterId: last?.id});
+    if (group.collapsed) await call("group.update", {groupId: group.id, collapsed: false});
+  },
+  collapse: (group, collapsed) => call("group.update", {groupId: group.id, collapsed}),
+  rename: group => showGroupDialog({group}),
+  color: (group, color) => call("group.update", {groupId: group.id, color}),
+  note: group => editGroupNote(group),
+  move: group => showMoveDialog(groupTabs(group), false, group),
+  ungroup: async group => {
+    const {removed} = await call("group.ungroup", {groupId: group.id});
+    showStatus(tp("sidebarUngroupedTabs", removed));
+  },
+  close: async group => {
+    const {closed} = await call("group.close", {groupId: group.id});
+    showStatus(tp("sidebarClosedTabs", closed));
+  },
+};
+
+async function addToGroup(tabs, group) {
+  const {added} = await call("group.add", {groupId: group.id, tabIds: tabs.map(tab => tab.id)});
+  showNamedStatus(groupName(group), mark => tp("sidebarGroupedTabs", added, mark));
+}
+
+async function removeFromGroup(tabs) {
+  const {removed} = await call("group.remove", {
+    tabIds: tabs.filter(tab => tab.groupId).map(tab => tab.id),
+  });
+  showStatus(tp("sidebarUngroupedTabs", removed));
+}
+
+// Names a new group of `tabs`, or renames `group`.
+let groupRequest;
+function showGroupDialog({tabs, group}) {
+  groupRequest = {tabIds: tabs?.map(tab => tab.id), group};
+  $("group-title").textContent = group ? t("groupRenameTitle") : t("groupNewTitle");
+  $("save-group").textContent = group ? t("sidebarSave") : t("groupCreate");
+  $("group-name").value = group?.title ?? "";
+  $("group-status").textContent = "";
+  $("group-dialog").showModal();
+  $("group-name").focus();
+  $("group-name").select();
+}
+
+$("cancel-group").onclick = () => $("group-dialog").close();
+$("group-form").onsubmit = async event => {
+  event.preventDefault();
+  const button = $("save-group");
+  if (button.disabled) return;
+  button.disabled = true;
+  $("group-status").textContent = "";
+  const title = $("group-name").value.trim();
+  const {tabIds, group} = groupRequest;
+  try {
+    const result = group
+      ? await call("group.update", {groupId: group.id, title})
+      : await call("group.create", {tabIds, title});
+    $("group-dialog").close();
+    await action(async () => {
+      if (!group) showNamedStatus(groupName(result), mark => tp("sidebarGroupedTabs", result.added, mark));
+    });
+  } catch (error) {
+    $("group-status").textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+};
+
+// With `group`, the tabs are the whole group, which stays one.
+function showMoveDialog(tabs, includeDescendants = false, group = undefined) {
   if (!tabs.length) return;
+  requestedGroup = group;
+  $("move-children-option").hidden = !!group;
   requestedMove = tabs.map(tab => tab.id);
   $("move-search").value = "";
   $("move-children").checked = includeDescendants;
@@ -215,9 +302,11 @@ function showMoveDialog(tabs, includeDescendants = false) {
 }
 
 function showMoveTitle() {
-  $("move-title").textContent = $("move-children").checked
-    ? tp("sidebarMoveBranchesTitle", requestedMove.length)
-    : tp("sidebarMoveTabsTitle", requestedMove.length);
+  $("move-title").textContent = requestedGroup
+    ? t("groupMoveTitle", groupName(requestedGroup))
+    : $("move-children").checked
+      ? tp("sidebarMoveBranchesTitle", requestedMove.length)
+      : tp("sidebarMoveTabsTitle", requestedMove.length);
 }
 
 // The typed text as a new destination, when it is a valid name no context uses yet.
@@ -305,12 +394,14 @@ function commitMove() {
   if (!context) return;
   const params = {
     ...(context.newName ? {newContextName: context.newName} : {contextId: context.id}),
-    tabIds: requestedMove,
-    includeDescendants: $("move-children").checked,
+    ...(requestedGroup
+      ? {groupId: requestedGroup.id}
+      : {tabIds: requestedMove, includeDescendants: $("move-children").checked}),
   };
+  const method = requestedGroup ? "group.move" : "tab.move";
   $("move-dialog").close();
   action(async () => {
-    const {moved} = await call("tab.move", params);
+    const {moved} = await call(method, params);
     if (context.name) showNamedStatus(context.name, mark => tp("sidebarMovedTabs", moved, mark));
     else showStatus(tp("sidebarMovedTabsUnnamed", moved));
   });
@@ -350,7 +441,7 @@ $("move-dialog").onkeydown = event => {
   if (event.isComposing) return;
   if (event.altKey && !event.ctrlKey && !event.metaKey && event.code === "KeyD") {
     event.preventDefault();
-    if (!event.repeat) {
+    if (!event.repeat && !requestedGroup) {
       $("move-children").checked = !$("move-children").checked;
       showMoveTitle();
     }
@@ -385,6 +476,16 @@ function editContextNote() {
   input.focus();
 }
 
+function editGroupNote(group) {
+  noteTarget = {type: "group", groupId: group.id};
+  $("note-title").textContent = t("groupNoteTitle");
+  const input = $("tab-note");
+  input.value = group.note;
+  $("note-status").textContent = "";
+  $("note-dialog").showModal();
+  input.focus();
+}
+
 renderKeyCaps($("save-note-key"), isMac ? ["⌘", "↵"] : ["Ctrl", "↵"]);
 $("cancel-note").onclick = () => $("note-dialog").close();
 $("note-dialog").oncancel = event => {
@@ -408,14 +509,19 @@ async function saveNote() {
   $("note-status").textContent = "";
   try {
     const isContext = noteTarget?.type === "context";
+    const isGroup = noteTarget?.type === "group";
     if (isContext) {
       await call("context.note.set", {contextId: noteTarget.contextId, note: $("tab-note").value});
+    } else if (isGroup) {
+      await call("group.note.set", {groupId: noteTarget.groupId, note: $("tab-note").value});
     } else {
       await call("tab.note.set", {tabId: noteTarget.tabId, note: $("tab-note").value});
     }
     dialog.close();
     await action(async () => {
-      showStatus(isContext ? t("sidebarContextNoteSaved") : t("sidebarNoteSaved"));
+      showStatus(
+        isContext ? t("sidebarContextNoteSaved") : isGroup ? t("sidebarGroupNoteSaved") : t("sidebarNoteSaved"),
+      );
     });
   } catch (error) {
     $("note-status").textContent = error.message;
@@ -494,9 +600,6 @@ function toggleNote(tab) {
 }
 
 function openTabMenu(event, tab, anchor, restoreFocus = () => focusRow(tab.id)) {
-  event.preventDefault();
-  const menu = $("tab-menu");
-  restoreMenuFocus = restoreFocus;
   const tabs = selection.has(tab.id) ? orderedTabs.filter(item => selection.has(item.id)) : [tab];
   const multiple = tabs.length > 1;
   const isBranch = orderedTabs.some(item => item.parentId === tab.id);
@@ -509,6 +612,7 @@ function openTabMenu(event, tab, anchor, restoreFocus = () => focusRow(tab.id)) 
       noteShown: rowCache.get(tab.id)?.preview?.hidden === false,
       alwaysShowNotes,
       selected: selection.has(tab.id),
+      groups: tabGroups.filter(group => tabs.some(item => item.groupId !== group.id)),
     },
     {
       newTabBelow: target => call("tab.open", {url: "about:newtab", afterId: target.id}),
@@ -522,6 +626,17 @@ function openTabMenu(event, tab, anchor, restoreFocus = () => focusRow(tab.id)) 
       rename: target => editTabName(target),
       toggleNote: target => toggleNote(target),
       move: (target, includeDescendants) => showMoveDialog(target, includeDescendants),
+      newGroup: target => showGroupDialog({tabs: target}),
+      chooseGroup: (target, groups) => [
+        groups.map(group => ({
+          id: "group",
+          color: group.color,
+          label: groupName(group),
+          enabled: true,
+          run: () => addToGroup(target, group),
+        })),
+      ],
+      removeFromGroup: target => removeFromGroup(target),
       copy: (target, markdown) => copyTabs(target, markdown),
       toggleSelected: target => {
         setSelectionMode(true);
@@ -532,18 +647,78 @@ function openTabMenu(event, tab, anchor, restoreFocus = () => focusRow(tab.id)) 
       reopenClosedTab: () => call("tab.closed.restore", {latest: true}),
     },
   );
+  showMenu(event, sections, anchor, restoreFocus);
+}
+
+function openGroupMenu(event, group, anchor) {
+  const id = groupRowId(group);
+  const sections = groupActionSections(group, groupTabs(group).length, groupOperations).map(items =>
+    items.map(item => (item.id === "group-color" ? {...item, colors: group} : item)),
+  );
+  if (group.note && !alwaysShowNotes) {
+    const shown = rowCache.get(id)?.preview?.hidden === false;
+    sections[1].push({
+      id: "toggle-note",
+      icon: "note",
+      label: shown ? t("hideNote") : t("showNote"),
+      run: () => toggleNote({id}),
+    });
+  }
+  showMenu(event, sections, anchor, () => focusRow(id));
+}
+
+// The group's colors as one line of the menu.
+function colorSwatches(group) {
+  const line = document.createElement("div");
+  line.className = "menu-colors";
+  line.setAttribute("role", "group");
+  line.setAttribute("aria-label", t("groupColor"));
+  line.append(
+    ...[...groupColors()].map(([color, label]) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.setAttribute("role", "menuitemradio");
+      button.setAttribute("aria-checked", String(group.color === color));
+      button.setAttribute("aria-label", label);
+      button.title = label;
+      button.dataset.groupColor = color;
+      button.onclick = () => {
+        closeTabMenu(true);
+        return action(() => groupOperations.color(group, color));
+      };
+      return button;
+    }),
+  );
+  return line;
+}
+
+// Items are {id, icon, label, run, enabled}. `submenu` returns the sections that replace the menu's, `colors` is a
+// group whose color the item picks, and `color` marks an item that stands for a group.
+function showMenu(event, sections, anchor, restoreFocus) {
+  event.preventDefault();
+  const menu = $("tab-menu");
+  restoreMenuFocus = restoreFocus;
   menu.replaceChildren(
     ...sections.flatMap((items, index) => [
       ...(index ? [document.createElement("hr")] : []),
-      ...items.map(({id, icon, label, run, enabled}) => {
+      ...items.map(({id, icon, label, run, enabled = true, submenu, colors, color, danger}) => {
+        if (colors) return colorSwatches(colors);
         const button = document.createElement("button");
         button.type = "button";
         button.setAttribute("role", "menuitem");
         if (icon) button.dataset.icon = icon;
-        if (id === "close" || id === "close-branch") button.dataset.danger = "true";
+        if (color) button.dataset.groupColor = color;
+        if (submenu) button.setAttribute("aria-haspopup", "menu");
+        if (danger || id === "close" || id === "close-branch") button.dataset.danger = "true";
         button.textContent = label;
         button.disabled = !enabled;
         button.onclick = () => {
+          if (submenu) {
+            const {left, top} = menu.style;
+            const at = {clientX: Number.parseFloat(left), clientY: Number.parseFloat(top), preventDefault() {}};
+            showMenu(at, submenu(), anchor, restoreFocus);
+            return undefined;
+          }
           closeTabMenu(true);
           return action(run);
         };
@@ -579,9 +754,28 @@ $("tab-menu").onkeydown = event => {
     if (event.key === "Escape") event.preventDefault();
     return;
   }
-  const items = [...$("tab-menu").querySelectorAll("button:not(:disabled)")];
+  const focused = document.activeElement;
+  const swatches = focused?.parentElement?.className === "menu-colors" ? [...focused.parentElement.children] : [];
+  if (swatches.length && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
+    const back = (event.key === "ArrowLeft") !== (getComputedStyle(focused).direction === "rtl");
+    swatches[(swatches.indexOf(focused) + (back ? -1 : 1) + swatches.length) % swatches.length].focus();
+    event.preventDefault();
+    return;
+  }
+  if (event.key === "ArrowRight" && focused?.getAttribute?.("aria-haspopup") === "menu") {
+    focused.onclick();
+    event.preventDefault();
+    return;
+  }
+  // The colors are one stop for the up and down keys.
+  const items = [...$("tab-menu").querySelectorAll("button:not(:disabled)")].filter(
+    item => item === focused || !swatches.includes(item),
+  );
+  const colors = items.filter(item => item !== focused && item.getAttribute("role") === "menuitemradio");
+  const stop = colors.find(item => item.getAttribute("aria-checked") === "true") ?? colors[0];
+  for (const item of colors) if (item !== stop) items.splice(items.indexOf(item), 1);
   if (!items.length) return;
-  const index = items.indexOf(document.activeElement);
+  const index = items.indexOf(focused);
   const next = {
     ArrowDown: (index + 1) % items.length,
     ArrowUp: (index - 1 + items.length) % items.length,
@@ -618,6 +812,7 @@ $("select-visible").onclick = () => {
 $("copy-url-selected").onclick = () => action(() => copyTabs(selectedTabs(), false));
 $("copy-selected").onclick = () => action(() => copyTabs(selectedTabs(), true));
 $("close-selected").onclick = () => action(() => closeTabs(selectedTabs()));
+$("group-selected").onclick = () => showGroupDialog({tabs: selectedTabs()});
 $("move-selected").onclick = () => showMoveDialog(selectedTabs());
 $("new-tab").onclick = () => action(() => call("tab.open", {url: "about:newtab"}));
 
@@ -673,6 +868,7 @@ setInterval(() => {
 
 const TAB_DRAG_TYPE = "application/x-context-tree-tab";
 const TAB_PINNED_DRAG_TYPE = "application/x-context-tree-pinned";
+const GROUP_DRAG_TYPE = "application/x-context-tree-group";
 
 function hasDragType(dataTransfer, type) {
   const types = dataTransfer?.types;
@@ -681,12 +877,12 @@ function hasDragType(dataTransfer, type) {
 }
 
 function parseDragData(dataTransfer) {
-  const raw = dataTransfer?.getData?.(TAB_DRAG_TYPE);
+  const raw = dataTransfer?.getData?.(TAB_DRAG_TYPE) || dataTransfer?.getData?.(GROUP_DRAG_TYPE);
   if (!raw) return null;
   try {
     const parsed = JSON.parse(raw);
-    if (parsed && Number.isInteger(parsed.windowId) && typeof parsed.tabId === "string" && parsed.tabId) {
-      return parsed;
+    if (parsed && Number.isInteger(parsed.windowId)) {
+      if (Number.isInteger(parsed.groupId) || (typeof parsed.tabId === "string" && parsed.tabId)) return parsed;
     }
   } catch {}
   return null;
@@ -698,9 +894,14 @@ function setDropTarget(row, position) {
   if (row && row.dataset.dropTarget !== position) row.dataset.dropTarget = position;
 }
 
+function isDragging() {
+  return draggedTabId !== undefined || draggedGroupId !== undefined;
+}
+
 function endTabDrag() {
-  if (draggedTabId === undefined) return;
+  if (!isDragging()) return;
   draggedTabId = undefined;
+  draggedGroupId = undefined;
   setDropTarget();
   scheduleRender();
 }
@@ -709,6 +910,8 @@ function endTabDrag() {
 function placement(source, target, position) {
   if (selectionMode) return null;
   const node = typeof source === "string" ? tabsById.get(source) : source;
+  // A pinned tab cannot join a group, so it would not show under a grouped tab.
+  if (position === "inside" && node?.pinned && target?.groupId) return null;
   const allowed = TreeNav.canPlace(node, target, position, {
     parentOf: id => tabsById.get(id)?.parentId ?? null,
     firstUnpinnedId,
@@ -721,16 +924,50 @@ function rowEntry(target) {
   return target?.closest?.('#tree [role="treeitem"]') ?? null;
 }
 
+// A group goes before or after a whole top-level branch or another group.
+function groupDropTarget(event) {
+  let entry = rowEntry(event.target);
+  while (entry && entry.parentElement !== treeElement) entry = rowEntry(entry.parentElement);
+  const last = treeElement.lastElementChild;
+  if (!entry && last && event.clientY >= last.getBoundingClientRect().bottom) entry = last;
+  const tab = tabsById.get(entry?.dataset.tabId);
+  const group = groupsById.get(entry?.dataset.groupId);
+  if ((!tab && !group) || tab?.pinned || group?.id === draggedGroupId) return {};
+  const {top, height} = entry.getBoundingClientRect();
+  return {row: entry, tab, group, position: event.clientY - top < height / 2 ? "before" : "after"};
+}
+
+// Below the rows, a dragged tab goes after the last group. Without a group there, the last row takes the drop.
+function dropAfterLastGroup(event) {
+  const last = treeElement.lastElementChild;
+  const group = groupsById.get(last?.dataset.groupId);
+  if (!group || tabsById.get(draggedTabId)?.pinned || event.clientY < last.getBoundingClientRect().bottom) return {};
+  return {row: treeElement, group, position: "append"};
+}
+
 function dropTarget(event) {
   if (selectionMode) return {};
+  if (draggedGroupId !== undefined) return groupDropTarget(event);
+  if (hasDragType(event.dataTransfer, GROUP_DRAG_TYPE)) {
+    return Number.isInteger(windowId) ? {row: treeElement, position: "append"} : {};
+  }
   const crossWindow =
     draggedTabId === undefined && Number.isInteger(windowId) && hasDragType(event.dataTransfer, TAB_DRAG_TYPE);
   if (draggedTabId === undefined && !crossWindow) return {};
   const row = event.target?.closest?.("#tree .row");
   if (!row) {
-    if (!crossWindow) return {};
+    if (!crossWindow) return dropAfterLastGroup(event);
     if (hasDragType(event.dataTransfer, TAB_PINNED_DRAG_TYPE) && firstUnpinnedId !== undefined) return {};
     return {row: treeElement, position: "append"};
+  }
+  const group = groupsById.get(row.parentElement.dataset.groupId);
+  if (group) {
+    const pinned = crossWindow
+      ? hasDragType(event.dataTransfer, TAB_PINNED_DRAG_TYPE)
+      : tabsById.get(draggedTabId)?.pinned;
+    if (pinned) return {};
+    const {top, height} = row.getBoundingClientRect();
+    return {row, group, position: !crossWindow && event.clientY - top < height / 3 ? "before" : "inside"};
   }
   const tab = tabsById.get(row.parentElement.dataset.tabId);
   if (!tab) return {};
@@ -760,7 +997,11 @@ function focusRow(id) {
 function focusNeighbor(id) {
   if (focusedId !== id) return;
   const index = treeItems.findIndex(item => item.id === id);
-  const neighbor = treeItems[index + 1] ?? treeItems[index - 1];
+  // The row of a group whose only tab this is disappears with it.
+  const groupId = tabsById.get(id)?.groupId;
+  const lastOfGroup = groupId && orderedTabs.filter(tab => tab.groupId === groupId).length === 1;
+  const stays = item => !(lastOfGroup && item.id === groupRowId({id: groupId}));
+  const neighbor = treeItems[index + 1] ?? treeItems.slice(0, Math.max(index, 0)).findLast(stays);
   if (neighbor) setFocusedRow(neighbor.id);
 }
 
@@ -771,20 +1012,25 @@ treeElement.ondragstart = event => {
   const entry = rowEntry(event.target);
   if (!entry || selectionMode || !event.target.closest(".tab, .note-preview")) return;
   const tab = tabsById.get(entry.dataset.tabId);
-  if (!tab) return;
-  event.dataTransfer.setData(
-    TAB_DRAG_TYPE,
-    JSON.stringify({windowId, tabId: entry.dataset.tabId, pinned: !!tab.pinned}),
-  );
-  if (tab.pinned) event.dataTransfer.setData(TAB_PINNED_DRAG_TYPE, "1");
+  const group = groupsById.get(entry.dataset.groupId);
+  if (!tab && !group) return;
+  if (group) event.dataTransfer.setData(GROUP_DRAG_TYPE, JSON.stringify({windowId, groupId: group.id}));
+  else {
+    event.dataTransfer.setData(
+      TAB_DRAG_TYPE,
+      JSON.stringify({windowId, tabId: entry.dataset.tabId, pinned: !!tab.pinned}),
+    );
+  }
+  if (tab?.pinned) event.dataTransfer.setData(TAB_PINNED_DRAG_TYPE, "1");
   if (event.target.closest(".note-preview")) {
     // Show the title line, not the note text, so a drag looks the same wherever it starts.
-    const title = rowCache.get(entry.dataset.tabId).row.querySelector(".tab");
+    const title = rowCache.get(entry.dataset.groupId ?? entry.dataset.tabId).row.querySelector(".tab");
     const {left, width, height} = title.getBoundingClientRect();
     event.dataTransfer.setDragImage(title, Math.min(Math.max(event.clientX - left, 0), width), height / 2);
   }
   event.dataTransfer.effectAllowed = "move";
-  draggedTabId = entry.dataset.tabId;
+  if (group) draggedGroupId = group.id;
+  else draggedTabId = entry.dataset.tabId;
   closeTabMenu();
 };
 treeElement.ondragend = endTabDrag;
@@ -805,29 +1051,44 @@ function onDragLeave(event) {
   }
 }
 function onDrop(event) {
-  const {tab, position} = dropTarget(event);
+  const {tab, group, position} = dropTarget(event);
   if (!position) return;
   event.preventDefault();
   const localTabId = draggedTabId;
+  const localGroupId = draggedGroupId;
   const payload = parseDragData(event.dataTransfer);
   endTabDrag();
   setDropTarget();
   if (payload && Number.isInteger(windowId) && payload.windowId !== windowId) {
+    const wholeGroup = payload.groupId !== undefined;
+    const last = group && groupTabs(group).findLast(item => !item.parentId);
     const params = {
       windowId: payload.windowId,
       targetWindowId: windowId,
-      tabIds: [payload.tabId],
-      includeDescendants: true,
-      ...(tab && position !== "append" ? {targetId: tab.id, position} : {}),
+      ...(wholeGroup ? {groupId: payload.groupId} : {tabIds: [payload.tabId], includeDescendants: true}),
+      ...(last
+        ? {targetId: last.id, position: "after"}
+        : tab && position !== "append"
+          ? {targetId: tab.id, position}
+          : {}),
     };
     void action(async () => {
-      const {moved} = await call("tab.move", params);
+      const {moved} = await call(wholeGroup ? "group.move" : "tab.move", params);
       if (savedContextName) showNamedStatus(savedContextName, mark => tp("sidebarMovedTabs", moved, mark));
       else showStatus(tp("sidebarMovedTabsUnnamed", moved));
     });
     return;
   }
+  const target = group ? {targetGroupId: group.id} : {targetId: tab?.id};
+  if (localGroupId !== undefined) {
+    void action(() => call("group.place", {groupId: localGroupId, ...target, position}));
+    return;
+  }
   const tabId = localTabId ?? payload?.tabId;
+  if (tabId && group) {
+    void action(() => call("tab.place", {tabId, ...target, position: position === "append" ? "after" : position}));
+    return;
+  }
   if (!tabId || !tab || position === "append") return;
   void action(() => call("tab.place", {tabId, targetId: tab.id, position}));
 }
@@ -854,9 +1115,18 @@ treeElement.onmousedown = event => {
 };
 treeElement.onclick = event => {
   const entry = rowEntry(event.target);
+  const command = event.target.closest("[data-action]")?.dataset.action;
+  const group = entry && groupsById.get(entry.dataset.groupId);
+  if (group) {
+    if (command === "note") toggleNote({id: entry.dataset.groupId});
+    else if (event.target.closest(".row")) {
+      setFocusedRow(entry.dataset.groupId);
+      if (!renderedFilter) void action(() => groupOperations.collapse(group, !group.collapsed));
+    }
+    return;
+  }
   const tab = entry && tabsById.get(entry.dataset.tabId);
   if (!tab) return;
-  const command = event.target.closest("[data-action]")?.dataset.action;
   if (command === "fold") {
     void action(() => call("tab.fold", {tabId: tab.id, folded: !tab.folded}));
   } else if (command === "note") {
@@ -875,6 +1145,12 @@ treeElement.onclick = event => {
 };
 treeElement.oncontextmenu = event => {
   const entry = rowEntry(event.target);
+  const group = entry && groupsById.get(entry.dataset.groupId);
+  if (group && (event.target === entry || event.target.closest(".row"))) {
+    setFocusedRow(entry.dataset.groupId);
+    openGroupMenu(event, group, rowCache.get(entry.dataset.groupId).row);
+    return;
+  }
   const tab = entry && tabsById.get(entry.dataset.tabId);
   if (!tab || (event.target !== entry && !event.target.closest(".row"))) return;
   setFocusedRow(tab.id);
@@ -884,7 +1160,7 @@ treeElement.onkeydown = event => {
   if (event.isComposing) return;
   const entry = rowEntry(event.target);
   if (!entry || event.target !== entry) return;
-  const index = treeItems.findIndex(item => item.id === entry.dataset.tabId);
+  const index = treeItems.findIndex(item => item.id === (entry.dataset.groupId ?? entry.dataset.tabId));
   if (index < 0) return;
   setFocusedRow(treeItems[index].id);
   // The title line, not the row: a shown note makes the row taller than its neighbours.
@@ -901,8 +1177,74 @@ treeElement.onkeydown = event => {
   runTreeCommand(command, index);
 };
 
+// Shift+arrows onto a group's row, coming from the row at `index`. A group's name is no tab, so the range ends at the
+// next tab toward its start.
+function selectRangeToGroup(id, index) {
+  if (!selectionMode) {
+    setSelectionMode(true);
+    selectionAnchor = treeItems[index].id;
+  }
+  const at = treeItems.findIndex(item => item.id === id);
+  const anchor = treeItems.findIndex(item => item.id === selectionAnchor);
+  const between = anchor < at ? treeItems.slice(Math.max(anchor, 0), at).reverse() : treeItems.slice(at, anchor + 1);
+  const end = anchor < 0 ? undefined : between.find(item => tabsById.has(item.id));
+  if (end) selectRange(end.id);
+  else renderTree(lastTree);
+}
+
+// Keyboard commands for a group's row. `index` is the row that had the focus.
+function runGroupCommand(command, group, index) {
+  const id = groupRowId(group);
+  if (command.type === "range") {
+    setFocusedRow(id);
+    selectRangeToGroup(id, index);
+  }
+  if (command.type === "focus" || command.type === "range") focusRow(id);
+  else if (command.type === "close") {
+    const index = treeItems.findIndex(item => item.id === id);
+    const next = treeItems.slice(index + 1).find(item => item.level === 1) ?? treeItems[index - 1];
+    if (next) setFocusedRow(next.id);
+    void action(() => groupOperations.close(group));
+  } else if (["expand", "collapse", "activate", "toggle"].includes(command.type) && !renderedFilter) {
+    void action(() => groupOperations.collapse(group, !group.collapsed));
+  }
+}
+
+// Alt+Shift+arrows, when the moved row or the one it moves past is a group.
+function placeAtGroup(source, target, position) {
+  const group = groupsById.get(source.id);
+  const targetGroup = groupsById.get(target.id);
+  const nested = group && position === "inside";
+  if (nested || source.pinned || target.pinned) {
+    showStatus(nested ? t("sidebarGroupNesting") : t("sidebarPinnedBoundary"));
+    statusLine.rendered(statusLineSubject(lastTree, savedContextName, tabGroups));
+    return;
+  }
+  const at = targetGroup ? {targetGroupId: targetGroup.id} : {targetId: target.id};
+  void action(() =>
+    group
+      ? call("group.place", {groupId: group.id, ...at, position})
+      : call("tab.place", {tabId: source.id, ...at, position}),
+  );
+}
+
 function runTreeCommand(command, index) {
   const item = treeItems[command.index ?? index];
+  if (command.type === "exit-selection") {
+    setSelectionMode(false);
+    renderTree(lastTree);
+    return;
+  }
+  if (command.type === "place") {
+    const target = treeItems[command.target];
+    if (target && (groupsById.has(item.id) || groupsById.has(target.id))) {
+      placeAtGroup(item, target, command.position);
+      return;
+    }
+  } else if (command.type !== "typeahead" && groupsById.has(item?.id)) {
+    runGroupCommand(command, groupsById.get(item.id), index);
+    return;
+  }
   const tab = tabsById.get(item?.id);
   if (command.type !== "typeahead" && !tab) return;
   switch (command.type) {
@@ -938,16 +1280,12 @@ function runTreeCommand(command, index) {
       focusNeighbor(tab.id);
       void action(() => closeTabs([tab]));
       break;
-    case "exit-selection":
-      setSelectionMode(false);
-      renderTree(lastTree);
-      break;
     case "place": {
       const target = tabsById.get(treeItems[command.target]?.id);
       if (!target || !placement(tab.id, target, command.position)) {
         showStatus(t("sidebarPinnedBoundary"));
         // No action renders after it, so the tree as shown is the state it describes.
-        statusLine.rendered(statusLineSubject(lastTree, savedContextName));
+        statusLine.rendered(statusLineSubject(lastTree, savedContextName, tabGroups));
         break;
       }
       void action(() => call("tab.place", {tabId: tab.id, targetId: target.id, position: command.position}));
@@ -977,6 +1315,7 @@ function updateActiveRows(tabs) {
   const byId = new Map(tabs.map(tab => [tab.id, tab]));
   const activePath = new Set();
   includeBranch(activePath, active, byId);
+  if (byId.get(active)?.groupId) activePath.add(groupRowId({id: byId.get(active).groupId}));
   for (const [id, {entry, row, group}] of rowCache) {
     setAttr(entry, "aria-current", id === active ? "true" : null);
     const onPath = String(activePath.has(id));
@@ -1005,11 +1344,15 @@ const rowFields = [
   "pageTitle",
   "audible",
   "muted",
+  "groupId",
 ];
 
-function refreshTree(tabs) {
-  if (draggedTabId !== undefined) return;
+function refreshTree(tabs, groups = []) {
+  if (isDragging()) return;
+  const sameGroups = JSON.stringify(groups) === JSON.stringify(tabGroups);
+  tabGroups = groups;
   const sameRows =
+    sameGroups &&
     $("filter").value.trim().toLowerCase() === renderedFilter &&
     tabs.length === lastTree.length &&
     tabs.every((tab, index) => rowFields.every(field => tab[field] === lastTree[index][field]));
@@ -1206,8 +1549,50 @@ function buildRow(tab, view, now) {
   return {row, preview};
 }
 
+// The row at the top of a group's card.
+function buildGroupRow(group, view) {
+  const row = document.createElement("div");
+  row.className = "row group-row";
+  const twist = rowButton("twist", "fold");
+  twist.title = view.expanded ? t("sidebarCollapse") : t("sidebarExpand");
+  twist.setAttribute("aria-expanded", String(view.expanded));
+  twist.disabled = view.filtered;
+  const focus = document.createElement("div");
+  focus.className = "tab";
+  focus.title = view.name;
+  focus.draggable = !view.selectionMode;
+  const title = document.createElement("span");
+  title.className = "tab-title";
+  title.textContent = view.name;
+  const count = document.createElement("span");
+  count.className = "branch-count";
+  count.textContent = formatNumber(view.count);
+  count.title = tp("paletteTabCount", view.count);
+  count.setAttribute("aria-hidden", "true");
+  focus.append(title, count);
+  row.append(twist, focus);
+  let preview = null;
+  if (group.note) {
+    preview = document.createElement("div");
+    preview.id = `note-group-${group.id}`;
+    preview.className = "note-preview";
+    preview.textContent = group.note;
+    preview.title = view.name;
+    preview.draggable = focus.draggable;
+    preview.hidden = !view.noteOpen;
+    if (!alwaysShowNotes) {
+      const marker = rowButton("note-marker", "note");
+      marker.title = view.noteOpen ? t("hideNote") : t("showNote");
+      marker.setAttribute("aria-expanded", String(view.noteOpen));
+      row.append(marker);
+    }
+    row.append(preview);
+  }
+  return {row, preview};
+}
+
 function renderTree(tabs) {
-  if (draggedTabId !== undefined) return;
+  if (isDragging()) return;
   const tree = $("tree");
   const now = Date.now();
   const hadFocus = tree.contains(document.activeElement);
@@ -1218,6 +1603,8 @@ function renderTree(tabs) {
   treeItems = [];
   const byId = new Map(tabs.map(tab => [tab.id, tab]));
   tabsById = byId;
+  const usedGroups = new Set(tabs.map(tab => tab.groupId));
+  groupsById = new Map(tabGroups.filter(group => usedGroups.has(group.id)).map(group => [groupRowId(group), group]));
   const firstUnpinnedIndex = tabs.findIndex(tab => !tab.pinned);
   firstUnpinnedId = tabs[firstUnpinnedIndex]?.id;
   lastPinnedId = (firstUnpinnedIndex >= 0 ? tabs[firstUnpinnedIndex - 1] : tabs.at(-1))?.id;
@@ -1228,10 +1615,10 @@ function renderTree(tabs) {
     if (!byId.has(id)) selection.delete(id);
   }
   for (const id of expandedNotes) {
-    if (!byId.get(id)?.note) expandedNotes.delete(id);
+    if (!(byId.get(id) ?? groupsById.get(id))?.note) expandedNotes.delete(id);
   }
   for (const [id, cached] of rowCache) {
-    if (!byId.has(id)) {
+    if (!byId.has(id) && !groupsById.has(id)) {
       cached.entry.remove();
       rowCache.delete(id);
     }
@@ -1261,6 +1648,11 @@ function renderTree(tabs) {
         `${tab.title} ${(tab.label && tab.pageTitle) || ""} ${tab.url} ${tab.note ?? ""}`.toLowerCase().includes(filter)
       )
         includeBranch(matches, tab.id, byId);
+    }
+    // A group found by its name or note shows all of its tabs.
+    for (const group of groupsById.values()) {
+      if (!`${groupName(group)} ${group.note}`.toLowerCase().includes(filter)) continue;
+      for (const tab of tabs) if (tab.groupId === group.id) matches.add(tab.id);
     }
   }
 
@@ -1360,25 +1752,86 @@ function renderTree(tabs) {
     return entry;
   }
 
+  function groupItem(group, members) {
+    const id = groupRowId(group);
+    const name = groupName(group);
+    const count = tabs.filter(tab => tab.groupId === group.id).length;
+    const expanded = !group.collapsed || !!filter;
+    const noteMatch = !!filter && group.note.toLowerCase().includes(filter);
+    treeItems.push({id, level: 1, expandable: true, expanded, label: name, pinned: false});
+    const view = {
+      name,
+      count,
+      expanded,
+      filtered: !!filter,
+      selectionMode,
+      noteOpen:
+        !!group.note && (alwaysShowNotes || expandedNotes.has(id) || (noteMatch && !collapsedSearchNotes.has(id))),
+    };
+    let cached = rowCache.get(id);
+    if (!cached) {
+      const entry = document.createElement("li");
+      entry.className = "tab-group";
+      entry.setAttribute("role", "treeitem");
+      entry.setAttribute("aria-level", "1");
+      entry.dataset.groupId = id;
+      const list = document.createElement("ul");
+      list.className = "group-tabs";
+      list.setAttribute("role", "group");
+      cached = {entry, group: list};
+      rowCache.set(id, cached);
+    }
+    const key = JSON.stringify([group, view, alwaysShowNotes]);
+    if (cached.key !== key) {
+      Object.assign(cached, buildGroupRow(group, view), {key});
+      setAttr(cached.entry, "data-group-color", group.color);
+      setAttr(cached.entry, "aria-expanded", String(expanded));
+      setAttr(cached.entry, "aria-label", t("sidebarGroupLabel", [name, tp("paletteTabCount", count)]));
+      setAttr(cached.entry, "aria-description", group.note ? t("sidebarHasNote") : null);
+      setAttr(cached.entry, "aria-describedby", view.noteOpen ? cached.preview.id : null);
+    }
+    setAttr(cached.entry, "tabindex", id === focusedId ? "0" : "-1");
+    if (expanded) {
+      syncChildren(
+        cached.group,
+        members.map(tab => item(tab, 2)),
+      );
+    }
+    syncChildren(cached.entry, expanded ? [cached.row, cached.group] : [cached.row]);
+    return cached.entry;
+  }
+
+  // The top level: tabs without a group, and each group at the place of its first tab.
+  function topLevel(shown) {
+    const members = Map.groupBy(shown, tab => groupsById.get(groupRowId({id: tab.groupId})));
+    const placed = new Set();
+    return shown.flatMap(tab => {
+      const group = groupsById.get(groupRowId({id: tab.groupId}));
+      if (!group) return [item(tab, 1)];
+      if (placed.has(group)) return [];
+      placed.add(group);
+      return [groupItem(group, members.get(group))];
+    });
+  }
+
   const roots = children.get(null) ?? [];
   function collect(tab) {
     orderedTabs.push(tab);
     (children.get(tab.id) ?? []).forEach(collect);
   }
   roots.forEach(collect);
-  syncChildren(
-    tree,
-    roots.filter(tab => !filter || matches.has(tab.id)).map(tab => item(tab, 1)),
-  );
+  syncChildren(tree, topLevel(roots.filter(tab => !filter || matches.has(tab.id))));
 
-  const visible = new Set(visibleTabs);
+  const visible = new Set(treeItems.map(row => row.id));
   if (!visible.has(focusedId)) {
     let fallback;
     for (let id = focusedId; id && !fallback; id = (byId.get(id) ?? previousById.get(id))?.parentId) {
       if (visible.has(id)) fallback = id;
     }
+    const lost = byId.get(focusedId) ?? previousById.get(focusedId);
+    if (!fallback && visible.has(groupRowId({id: lost?.groupId}))) fallback = groupRowId({id: lost.groupId});
     const active = tabs.find(tab => tab.active)?.id;
-    setFocusedRow(fallback ?? (visible.has(active) ? active : visibleTabs[0]));
+    setFocusedRow(fallback ?? (visible.has(active) ? active : treeItems[0]?.id));
   }
   renderPinnedTabs(tabs);
   updateActiveRows(tabs);
@@ -1391,7 +1844,11 @@ function renderTree(tabs) {
 async function render() {
   if (windowId === undefined) return;
   const revision = ++viewRevision;
-  const [tree, contexts] = await Promise.all([call("tree.get", {appearance: true}), call("context.list")]);
+  const [tree, contexts, groups] = await Promise.all([
+    call("tree.get", {appearance: true}),
+    call("context.list"),
+    call("group.list"),
+  ]);
   if (revision !== viewRevision) return;
   const current = contexts.find(context => context.windowId === windowId);
   moveTargets = sortContexts(contexts, uiLanguage).filter(context => context.id !== current?.id);
@@ -1409,8 +1866,8 @@ async function render() {
     });
   }
   updateSaveButtons();
-  refreshTree(tree);
-  statusLine.rendered(statusLineSubject(tree, contextName));
+  refreshTree(tree, groups);
+  statusLine.rendered(statusLineSubject(tree, contextName, groups));
   if (renderError !== undefined && $("status").textContent === renderError) statusLine.clear();
   renderError = undefined;
 }
@@ -1702,6 +2159,11 @@ browser.tabs.onActivated.addListener(info => {
 browser.tabs.onMoved.addListener((_tabId, info) => {
   if (info.windowId === windowId) scheduleRender();
 });
+for (const event of ["onCreated", "onMoved", "onRemoved", "onUpdated"]) {
+  browser.tabGroups[event].addListener(group => {
+    if (group.windowId === windowId) scheduleRender();
+  });
+}
 // The header starts in the layout that always shows the name, so a slow or failed version check changes nothing.
 firefoxShowsSidebarTitle().then(showsName => {
   if (!showsName) return;
@@ -1716,7 +2178,7 @@ browser.windows.getCurrent().then(win => {
   // Firefox rejects unknown property names, so keep this list to tabs.UpdatePropertyName values.
   const filter = {
     windowId,
-    properties: ["title", "url", "favIconUrl", "pinned", "discarded", "hidden", "mutedInfo", "audible"],
+    properties: ["title", "url", "favIconUrl", "pinned", "discarded", "hidden", "mutedInfo", "audible", "groupId"],
   };
   try {
     browser.tabs.onUpdated.addListener(scheduleRender, filter);

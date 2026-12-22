@@ -12,6 +12,7 @@
   <script src="dialog-focus.js" defer></script>
   <script src="tab-links.js" defer></script>
   <script src="tab-actions.js" defer></script>
+  <script src="group-actions.js" defer></script>
   <script src="tab-age.js" defer></script>
   <script src="tab-audio.js" defer></script>
   <script src="park-preference.js" defer></script>
@@ -69,6 +70,7 @@
       <div class="controls">
         <button id="copy-url-selected" type="button" data-i18n="menuCopyUrls" disabled></button>
         <button id="copy-selected" type="button" data-i18n="sidebarCopyMarkdown" disabled></button>
+        <button id="group-selected" type="button" data-i18n="sidebarGroupSelected" disabled></button>
         <button id="move-selected" type="button" data-i18n="sidebarMoveTo" disabled></button>
         <button id="close-selected" type="button" data-i18n="sidebarCloseSelected" data-i18n-title="sidebarCloseSelectedTitle" disabled></button>
       </div>
@@ -89,7 +91,7 @@
       <input id="move-search" type="text" role="combobox" aria-controls="move-context" aria-expanded="true" aria-autocomplete="list" autocomplete="off" spellcheck="false" data-i18n-placeholder="paletteSearchDestinations">
       <ul id="move-context" role="listbox" tabindex="-1" data-i18n-aria-label="sidebarDestinationContext"></ul>
       <p id="move-empty" data-i18n="paletteNoDestinations" hidden></p>
-      <label class="move-option"><input id="move-children" type="checkbox" aria-keyshortcuts="Alt+D"> <span data-i18n="includeDescendants"></span> <span id="move-children-key" class="keys" aria-hidden="true"></span></label>
+      <label id="move-children-option" class="move-option"><input id="move-children" type="checkbox" aria-keyshortcuts="Alt+D"> <span data-i18n="includeDescendants"></span> <span id="move-children-key" class="keys" aria-hidden="true"></span></label>
       <div class="controls">
         <button id="cancel-move" type="button" data-i18n="cancel"></button>
         <button id="move-submit" type="submit" data-i18n="sidebarMove"></button>
@@ -118,6 +120,17 @@
       <div class="controls">
         <button id="cancel-tab-name" type="button" data-i18n="cancel"></button>
         <button id="save-tab-name" type="submit" data-i18n="tabNameSave"></button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="group-dialog" aria-labelledby="group-title">
+    <form id="group-form">
+      <h2 id="group-title"></h2>
+      <input id="group-name" maxlength="200" autocomplete="off" aria-labelledby="group-title" data-i18n-placeholder="groupUnnamed">
+      <p id="group-status" role="status"></p>
+      <div class="controls">
+        <button id="cancel-group" type="button" data-i18n="cancel"></button>
+        <button id="save-group" type="submit"></button>
       </div>
     </form>
   </dialog>

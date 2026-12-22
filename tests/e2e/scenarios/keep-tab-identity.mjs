@@ -274,8 +274,8 @@ export default async function keepTabIdentity(ctx) {
     async url => (await browser.windows.create({url, focused: false})).id,
     ctx.pageUrl("Closing window"),
   );
-  await make("Closed one", {home: closing, unload: false});
-  await make("Closed two", {home: closing, unload: false, container: true});
+  await make("Closed one", {home: closing, unload: false, container: true});
+  await make("Closed two", {home: closing, unload: false});
   await sidebar.evaluate(id => browser.windows.remove(id), closing);
   await until("Firefox lists the closed window", () =>
     sidebar.evaluate(async () => Boolean((await browser.sessions.getRecentlyClosed({maxResults: 1}))[0]?.window)),

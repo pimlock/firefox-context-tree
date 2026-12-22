@@ -483,7 +483,7 @@ export default async function closeParentAndWindowBranch(ctx) {
 
     await ctx.refocus(sidebar);
     await inFirefox(`win.document.getElementById("History:UndoCloseWindow").doCommand();`);
-    // Kilo root has no title for a moment while it loads, so keep the window found here instead of asking again.
+    // Right after the reopen, a second lookup by title can find nothing, so keep the window found here.
     let reopened;
     await until("Firefox reopened the Kilo window", async () => {
       reopened = await kiloWindow();

@@ -49,6 +49,7 @@
       "api-schema.js",
       "api-v3.js",
       "shortcuts.js",
+      "host-commands.js",
       "approval-screen.js",
       "background.js"
     ]

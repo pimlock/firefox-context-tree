@@ -19,8 +19,8 @@ export default async function closeParentAndWindowBranch(ctx) {
   };
   const sidebar = await ctx.openExtensionPage("sidebar.html", {width: 360, height: 600});
   const windowId = await sidebar.evaluate(async () => (await browser.windows.getCurrent()).id);
-  const until = async (label, check, attempts = 50) => {
-    for (let attempt = 0; attempt < attempts; attempt++) {
+  const until = async (label, check) => {
+    for (let attempt = 0; attempt < 50; attempt++) {
       if (await check()) return;
       await ctx.settle(100);
     }
@@ -527,23 +527,10 @@ export default async function closeParentAndWindowBranch(ctx) {
       windowId: reopened,
       url: kiloUrl,
     });
-    let kiloSidebar;
-    await until(
-      "the Kilo window's sidebar page",
-      async () => {
-        for (const candidate of await ctx.browser.pages()) {
-          const ready = await candidate
-            .evaluate(
-              url => location.href === url && document.querySelectorAll("#tree [role=treeitem]").length === 5,
-              kiloUrl,
-            )
-            .catch(() => false);
-          if (ready) kiloSidebar = candidate;
-        }
-        return kiloSidebar;
-      },
-      150,
-    );
+    const kiloSidebar = await ctx.openedPage(kiloUrl, {
+      ready: () => document.querySelectorAll("#tree [role=treeitem]").length === 5,
+      timeout: 15000,
+    });
     const kiloRows = await kiloSidebar.$$eval("#tree [role=treeitem]", items =>
       items.map(row => `${row.querySelector(".tab-title")?.textContent.trim()}/${row.getAttribute("aria-level")}`),
     );

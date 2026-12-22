@@ -76,15 +76,10 @@ export default async function yourTabs(ctx) {
   assert.match(await ctx.text(palette, "#results"), new RegExp(await message("yourTabsTitle")));
   await ctx.shot(palette, "palette-your-tabs");
   await palette.keyboard.press("Enter");
-  let opened;
-  for (let attempt = 0; attempt < 50 && !opened; attempt++) {
-    for (const page of await ctx.browser.pages()) {
-      const here = await page.evaluate(() => location.href).catch(() => "");
-      if (here === ctx.url("tabs.html")) opened = page;
-    }
-    if (!opened) await ctx.settle(100);
-  }
-  assert.ok(opened, "the palette command opened tabs.html");
+  const opened = await ctx.openedPage(ctx.url("tabs.html"));
+  // Closing the selected tab would select an unloaded tab next to it. Firefox would then load that site, and the page
+  // below would render again in the middle of a check.
+  await ctx.refocus(settings);
   await opened.close();
 
   // The page itself.
@@ -227,5 +222,13 @@ export default async function yourTabs(ctx) {
     await narrow.close();
   }
 
+  const loadedSites = await page.evaluate(
+    async urls => {
+      const tabs = await browser.tabs.query({});
+      return tabs.filter(tab => urls.includes(tab.url) && !tab.discarded).map(tab => tab.url);
+    },
+    SITE_TABS.map(([url]) => url),
+  );
+  assert.deepEqual(loadedSites, [], "no tab on a real site was loaded");
   assert.deepEqual(ctx.consoleErrors, []);
 }

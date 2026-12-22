@@ -162,6 +162,10 @@ folder of your own in the scratchpad, which other agents may share. Commit a sce
 - There is no `ContextMenu` key, and synthetic Shift+F10 doesn't fire `contextmenu`; use `ctx.contextMenu`.
 - After a move or reopen focuses another window, synthetic Enter stops activating buttons and
   `page.bringToFront()` fails; call `ctx.refocus(page)`.
+- `windows.create` always focuses the new window, also with `focused: false`, and the new window can take focus once
+  more while it starts. Record `windows.onFocusChanged` and wait about 500 ms before asserting which window has focus.
+- Tabs closed together often close in the same millisecond, more so when they are unloaded. A scenario about their
+  order repeats the close until `lastModified` ties; see `reopen-together.mjs`.
 - Type-to-find in the sidebar tree joins keystrokes typed within ~1 s into one search; wait 1.2 s
   between separate searches.
 - **Shortcuts:** neither the harness nor the desktop shows clashes with websites: their test pages

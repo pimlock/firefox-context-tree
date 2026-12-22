@@ -24,7 +24,11 @@ function fakeDocument() {
       this.children = [];
       this.attributes = {};
       this.dataset = {};
-      this.style = {};
+      this.style = {
+        setProperty: (name, value) => {
+          this.style[name] = value;
+        },
+      };
       this.hidden = false;
       this.value = "";
       this.text = "";
@@ -44,6 +48,9 @@ function fakeDocument() {
     set textContent(value) {
       this.text = String(value);
       this.children = [];
+    }
+    prepend(...nodes) {
+      this.children.unshift(...nodes);
     }
     append(...nodes) {
       this.children.push(...nodes.filter(node => node !== undefined && node !== null && node !== ""));
@@ -164,6 +171,7 @@ async function palette({
   granted = false,
   allow = true,
   tabGroups = [],
+  containers = [],
   closedTabs = [],
   replies = {},
   platform = "Linux",
@@ -230,6 +238,7 @@ async function palette({
         removeListener: listener => windowListeners.delete(listener),
       },
     },
+    contextualIdentities: {query: async () => containers},
     commands: {getAll: async () => keys},
     sidebarAction: {toggle: () => toggleSidebar(state)},
     tabs: {
@@ -291,6 +300,7 @@ async function palette({
     "group-actions.js",
     "tab-age.js",
     "tab-audio.js",
+    "container-marks.js",
     "appearance-preferences.js",
     "park-preference.js",
     "search-preferences.js",
@@ -2657,4 +2667,99 @@ test("a tab's actions use the groups of the tab's own window", async () => {
   h.key("Enter");
   await settle();
   assert.deepEqual(h.sent("group.add"), [{windowId: 73, tabIds: ["d1"], groupId: 7}]);
+});
+
+const CONTAINERS = [
+  {
+    cookieStoreId: "firefox-container-1",
+    name: "Personal",
+    colorCode: "#455fe7",
+    iconUrl: "resource://c/fingerprint.svg",
+  },
+  {cookieStoreId: "firefox-container-2", name: "Work", colorCode: "#f4682c", iconUrl: "resource://c/briefcase.svg"},
+];
+
+test("container commands ask for a container and act on the active tab or the selection", async () => {
+  const plain = await palette({scope: "commands"});
+  plain.type("container");
+  assert.deepEqual(plain.labels(), [], "without containers in Firefox there is nothing to choose");
+
+  const tabs = defaultTabs().map(tab => (tab.tabId === "h1" ? {...tab, cookieStoreId: "firefox-container-2"} : tab));
+  const open = async (label, extra = {}) => {
+    const h = await palette({scope: "commands", containers: CONTAINERS, tabs, ...extra});
+    h.type(label);
+    assert.equal(h.labels()[0], label);
+    h.key("Enter");
+    await settle();
+    return h;
+  };
+  const create = await open("New tab in container…");
+  assert.deepEqual(create.labels(), ["No container", "Personal", "Work"]);
+  create.type("pers");
+  create.key("Enter");
+  await settle();
+  assert.deepEqual(create.sent("tab.open"), [
+    {windowId: WINDOW, url: "about:newtab", afterId: "h1", containerId: "firefox-container-1"},
+  ]);
+
+  const reopen = await open("Reopen in container…");
+  assert.deepEqual(reopen.labels(), ["No container", "Personal"], "the tab's own container is no choice");
+  reopen.key("Enter");
+  await settle();
+  assert.deepEqual(reopen.sent("tab.reopen-in-container"), [
+    {windowId: WINDOW, tabIds: ["h1"], containerId: "firefox-default"},
+  ]);
+
+  const selection = ["h1", "h2"].map(id => ({id, title: id, url: `https://example.com/${id}`}));
+  const several = await open("Reopen selected tabs in container…", {selection});
+  assert.deepEqual(several.labels(), ["No container", "Personal", "Work"], "the tabs are in different containers");
+  several.type("work");
+  several.key("Enter");
+  await settle();
+  assert.deepEqual(several.sent("tab.reopen-in-container"), [
+    {windowId: WINDOW, tabIds: ["h1", "h2"], containerId: "firefox-container-2"},
+  ]);
+});
+
+test("a tab result shows its container, and its actions offer the others in the tab's own window", async () => {
+  const tabs = defaultTabs().map(tab => (tab.tabId === "d1" ? {...tab, cookieStoreId: "firefox-container-2"} : tab));
+  const h = await palette({scope: "tabs", containers: CONTAINERS, tabs});
+  h.type("docs index");
+  const row = h.rows()[0];
+  const mark = row.children.find(node => node.className === "label").children[0];
+  assert.equal(mark.className, "container-mark");
+  assert.equal(mark.style["--container-icon"], 'url("resource://c/briefcase.svg")');
+  assert.equal(row.getAttribute("aria-description"), "Container: Work");
+
+  h.key("ArrowRight");
+  h.type("Reopen in container");
+  h.key("Enter");
+  h.type("Personal");
+  h.key("Enter");
+  await settle();
+  assert.deepEqual(h.sent("tab.reopen-in-container"), [
+    {windowId: 73, tabIds: ["d1"], containerId: "firefox-container-1"},
+  ]);
+});
+
+test("the palette says once that tabs lost their deleted container", async () => {
+  const h = await palette({
+    replies: {
+      "palette.notice": () => ({ok: true, result: null}),
+      "container.lost": () => ({ok: true, result: {tabs: 2}}),
+    },
+  });
+  assert.match(h.get("status").textContent, /^2 tabs opened without a container/);
+});
+
+test("the palette stays open to say which tabs were not reopened in a container", async () => {
+  const replies = {"tab.reopen-in-container": () => ({ok: true, result: {reopened: 1, loading: 1}})};
+  const h = await palette({scope: "commands", containers: CONTAINERS, replies});
+  h.type("Reopen in container");
+  h.key("Enter");
+  h.type("Work");
+  h.key("Enter");
+  await settle();
+  assert.match(h.get("status").textContent, /^1 tab was left as it is/);
+  assert.equal(h.state.closed, false);
 });

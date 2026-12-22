@@ -159,6 +159,21 @@ test("placeholders are defined, used, and the same in every locale", () => {
   }
 });
 
+test("a group page without a name is not called a tab group, which is Firefox's own (GLOSSARY.md)", () => {
+  const keys = [...read("group.html").matchAll(/data-i18n="(\w+)"/g)].map(([, key]) => key);
+  assert.ok(keys.includes("groupTitle"));
+  for (const locale of localeNames()) {
+    const messages = readMessages(locale);
+    const [, firefoxTerm] = messages.sidebarGroupLabel.message.split(", ");
+    for (const key of keys) {
+      assert.ok(
+        !messages[key].message.toLowerCase().includes(firefoxTerm),
+        `${locale} ${key}: ${messages[key].message}`,
+      );
+    }
+  }
+});
+
 test("translations are not left in English", () => {
   const same = Object.keys(english).filter(key => readMessages("pl")[key]?.message === english[key].message);
   // Names and key labels that Polish also writes this way, and messages that are only placeholders.
@@ -376,6 +391,7 @@ test("the command palette is fully translated in Polish and keeps its English la
     const sandbox = pageContext({document: {getElementById: () => ({})}, browser: {}}, locale);
     const source = read("contexts.js");
     vm.runInContext(read("tab-actions.js"), sandbox);
+    vm.runInContext(read("container-marks.js"), sandbox);
     vm.runInContext(read("tab-age.js"), sandbox);
     vm.runInContext(read("host-commands.js"), sandbox);
     vm.runInContext(source.slice(0, source.indexOf("// ---------- Steps ----------")), sandbox);

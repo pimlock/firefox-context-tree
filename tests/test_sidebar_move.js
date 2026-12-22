@@ -105,6 +105,7 @@ function sidebar({platform = "Linux"} = {}) {
   const browser = {
     tabs: events,
     tabGroups: events,
+    contextualIdentities: {query: async () => []},
     storage: events,
     runtime: events,
     windows: {
@@ -125,6 +126,7 @@ function sidebar({platform = "Linux"} = {}) {
   const run = code => vm.runInContext(code, context);
   run(readFileSync(join(__dirname, "../extension/search-match.js"), "utf8"));
   run(readFileSync(join(__dirname, "../extension/status-line.js"), "utf8"));
+  run(readFileSync(join(__dirname, "../extension/container-marks.js"), "utf8"));
   run(readFileSync(join(__dirname, "../extension/sidebar.js"), "utf8"));
   const calls = [];
   context.recordCall = (method, params) => {

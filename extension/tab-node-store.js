@@ -10,7 +10,9 @@
 //   for that tab happened while Firefox was answering.
 // - A write updates the cache only after Firefox accepted it. A failed write drops the entry,
 //   so the next read asks Firefox again.
-// - Callers invalidate on tabs.onRemoved, tabs.onAttached/onDetached, and windows.onRemoved.
+// - Callers invalidate on tabs.onRemoved and windows.onRemoved. A tab that moves to another window keeps its entry
+//   and has its value stored again (startTabNodeMove, finishTabNodeMove): only this extension writes the value, and
+//   Firefox can lose it in the move.
 //
 // Every accepted write is announced to the extension's pages as {tabNodeChanged: tabId}, so a page
 // showing the tab (the sidebar) refreshes whichever page or client made the change.
@@ -19,10 +21,15 @@
 // stores an ID or the tab is forgotten, so reads that don't write still agree with each other.
 
 const TAB_KEY = "node";
+const MOVE_POLL_MS = 50;
+const MOVE_WAIT_MS = 10000;
 // tabId -> {version, windowId, value?}. "value" is present only when the entry is a cache hit.
 const tabNodeCache = new Map();
 // tabId -> stable ID generated for a tab whose session value has none of its own yet.
 const assignedTabIds = new Map();
+// tabId -> {oldWindowId, since} of its latest move to another window, until its value is stored again.
+const movedTabs = new Map();
+let storingMovedTabs = false;
 
 function tabMetadata({id, parentId, folded, label, openedAt, lastUsedAt, note}) {
   return {
@@ -103,6 +110,61 @@ function cachedTabNode(tabId) {
 function forgetTabNode(tabId) {
   tabNodeCache.delete(tabId);
   assignedTabIds.delete(tabId);
+  movedTabs.delete(tabId);
+}
+
+// Firefox does not keep a tab's session value safe while the tab moves to another window. A loaded tab in a new window
+// is reported as attached before Firefox carries the value over, once that window has painted, and the old value then
+// replaces what was written meanwhile. An unloaded tab loses its value for good, at that same moment or, in a window
+// that was already open, at once. So the cached value is kept, and stored again when the move is over.
+function startTabNodeMove(tabId, oldWindowId) {
+  movedTabs.set(tabId, {oldWindowId, since: Date.now()});
+}
+
+async function finishTabNodeMove(tabId, newWindowId) {
+  const entry = tabNodeCache.get(tabId);
+  if (entry) entry.windowId = newWindowId;
+  if (storingMovedTabs) return;
+  storingMovedTabs = true;
+  try {
+    while (movedTabs.size) {
+      const over = await finishedMoves();
+      for (const id of over) movedTabs.delete(id);
+      // In the queue no other write is under way, so the cache has the newest value.
+      if (over.length) await serialize(() => Promise.all(over.map(storeCachedTabNode)));
+      else await new Promise(resolve => setTimeout(resolve, MOVE_POLL_MS));
+    }
+  } finally {
+    storingMovedTabs = false;
+  }
+}
+
+// The tabs whose move is over: until then, Firefox lists a tab in the window it leaves too.
+async function finishedMoves() {
+  const moves = [...movedTabs];
+  const windowIds = [...new Set(moves.map(([, move]) => move.oldWindowId))];
+  const listed = new Map(
+    await Promise.all(
+      windowIds.map(async windowId => {
+        const tabs = await browser.tabs.query({windowId}).catch(() => []);
+        return [windowId, new Set(tabs.map(tab => tab.id))];
+      }),
+    ),
+  );
+  return moves
+    .filter(
+      ([tabId, move]) =>
+        // A tab that has moved again meanwhile waits for that move.
+        movedTabs.get(tabId) === move &&
+        (!listed.get(move.oldWindowId).has(tabId) || Date.now() - move.since > MOVE_WAIT_MS),
+    )
+    .map(([tabId]) => tabId);
+}
+
+// The tab can be closed already, or be moving again, which stores the value later.
+async function storeCachedTabNode(tabId) {
+  const value = cachedTabNode(tabId);
+  if (value) await browser.sessions.setTabValue(tabId, TAB_KEY, value).catch(() => {});
 }
 
 function forgetWindowTabNodes(windowId) {

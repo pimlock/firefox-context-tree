@@ -93,6 +93,13 @@ function sameActionTree(left, right) {
   return JSON.stringify(actionTree(left)) === JSON.stringify(actionTree(right));
 }
 
+// Like sameActionTree, but a deleted container counts as none: a tab saved in one opens without it.
+async function sameOpenedTree(left, right) {
+  const known = await containerIds();
+  const opened = tabs => tabs.map(tab => (known.has(tab.cookieStoreId) ? tab : {...tab, cookieStoreId: NO_CONTAINER}));
+  return sameActionTree(opened(left), opened(right));
+}
+
 // The tabs a move or close takes. Only selectable tabs can be named or taken by `all` or with their descendants.
 function actionSelection(operation, tree, selectable) {
   invariant(
@@ -287,7 +294,7 @@ async function prepareAction(operations, digest, windowToken) {
   }
   invariant(JSON.stringify(record).length <= 500000, "actionTooLarge");
   const history = (await browser.storage.local.get(ACTION_HISTORY_KEY))[ACTION_HISTORY_KEY] ?? [];
-  if (existing) history.push({...actionReceipt(existing), ...actionErrorCode(existing), digest: existing.digest});
+  if (existing) history.push({...actionReceipt(existing), ...actionLogDetails(existing), digest: existing.digest});
   await browser.storage.local.set({[ACTION_ACCESS_KEY]: record, [ACTION_HISTORY_KEY]: history.slice(-50)});
   return {
     id: record.id,
@@ -458,7 +465,7 @@ async function actionSettings(message) {
           ["approved", "running", "succeeded", "failed", "interrupted"].includes(entry.state),
       )
       .reverse()
-      .map(entry => ({...actionReceipt(entry), ...actionErrorCode(entry)}))
+      .map(entry => ({...actionReceipt(entry), ...actionLogDetails(entry)}))
       .concat(await apiHistory())
       .map((entry, order) => ({entry, order, time: Date.parse(entry.startedAt ?? entry.approvedAt ?? entry.createdAt)}))
       .sort((a, b) => (b.time || 0) - (a.time || 0) || a.order - b.order)
@@ -510,12 +517,13 @@ async function saveActionContext(id) {
   await save(items, snapshot ?? {...items[id], tabs: [], savedAt: new Date().toISOString()});
 }
 
-async function applyActionStep(step) {
+// Calls `lost` with the number of tabs that opened without their container, because it was deleted.
+async function applyActionStep(step, lost = () => {}) {
   const operation = step.operation;
   const current = {};
   for (const expected of step.before) {
     current[expected.id] = await actionContext(expected.id);
-    invariant(sameActionTree(current[expected.id].tabs, expected.tabs), "tabsChangedDuringExecution");
+    invariant(await sameOpenedTree(current[expected.id].tabs, expected.tabs), "tabsChangedDuringExecution");
     if (expected.note !== undefined) {
       invariant((current[expected.id].note ?? "") === expected.note, "tabsChangedDuringExecution");
     }
@@ -545,13 +553,19 @@ async function applyActionStep(step) {
     }
     await browser.storage.local.set({[DATA_KEY]: items});
   } else if (operation.type === "move") {
+    // A parked destination is parked again after the move, which a tab without a known address would stop half way.
+    if (source.windowId !== null && destination.windowId === null) {
+      const moving = new Set(operation.tabIds);
+      const native = source.tabs.filter(tab => moving.has(tab.id)).map(tab => tab.tabId);
+      await waitForAddresses(source.windowId, new Set(native));
+    }
     const opened = [];
     let destinationPlaceholder;
     try {
       for (const context of [source, destination]) {
         if (context.windowId === null) {
           if (!context.tabs.length) {
-            const window = await browser.windows.create({url: "about:blank", focused: false});
+            const window = await openBlankWindow();
             context.windowId = window.id;
             opened.push(context);
             try {
@@ -562,11 +576,18 @@ async function applyActionStep(step) {
               throw error;
             }
           } else {
-            context.windowId = await openContext(contextById(await contexts(), context.id), await openWindows(), false);
+            context.windowId = await openContext(
+              contextById(await contexts(), context.id),
+              await openWindows(),
+              false,
+              true,
+            );
             opened.push(context);
+            // This window closes again, so the event log says it instead.
+            lost(takeLostContainers(context.windowId).tabs);
           }
           const actual = (await actionContext(context.id)).tabs.filter(tab => tab.tabId !== destinationPlaceholder);
-          invariant(sameActionTree(actual, context.tabs), "tabsChangedWhileOpening");
+          invariant(await sameOpenedTree(actual, context.tabs), "tabsChangedWhileOpening");
         }
       }
       await moveTabs({
@@ -628,7 +649,7 @@ async function applyActionStep(step) {
   }
   for (const expected of step.after) {
     const actual = await actionContext(expected.id);
-    invariant(sameActionTree(actual.tabs, expected.tabs), "resultDiffers", expected.id);
+    invariant(await sameOpenedTree(actual.tabs, expected.tabs), "resultDiffers", expected.id);
     if (expected.note !== undefined) {
       invariant((actual.note ?? "") === expected.note, "resultDiffers", expected.id);
     }
@@ -645,7 +666,9 @@ async function runActionSteps(record, steps, store, check = async () => {}) {
     for (const step of steps) {
       await checkActionAuthorization(record);
       await check(record);
-      await applyActionStep(step);
+      await applyActionStep(step, tabs => {
+        if (tabs) record.lostContainers = (record.lostContainers ?? 0) + tabs;
+      });
       record.completed++;
       await store(record);
       const analyticsAction =
@@ -698,9 +721,13 @@ function actionReceipt(record) {
   };
 }
 
-// Lets the event log translate a stored failure. Socket receipts keep only the English error.
-function actionErrorCode(record) {
-  return record.errorCode ? {errorCode: record.errorCode, errorParams: record.errorParams ?? []} : {};
+// What only the event log shows: the code of a stored failure, to translate it, as socket receipts keep only the
+// English error, and the tabs that lost their container.
+function actionLogDetails(record) {
+  return {
+    ...(record.errorCode && {errorCode: record.errorCode, errorParams: record.errorParams ?? []}),
+    ...(record.lostContainers && {lostContainers: record.lostContainers}),
+  };
 }
 
 async function actionResponse(record) {

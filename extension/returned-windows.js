@@ -35,23 +35,6 @@ async function unusedBlankTab(windowId, tree) {
   return null;
 }
 
-// Whether a title is empty or only the tab's address. Firefox shows an address without its scheme until the page's
-// title arrives, and cuts a long one in the middle.
-function isAddressTitle(title, url) {
-  if (!title || isUrlTitle(title, url)) return true;
-  const bare = text => {
-    const short = text.replace(/^[a-z-]+:\/\//i, "").replace(/\/$/, "");
-    try {
-      return decodeURI(short);
-    } catch {
-      return short;
-    }
-  };
-  const address = bare(url);
-  const [start, end] = bare(title).split("…");
-  return end === undefined ? start === address : address.startsWith(start) && address.endsWith(end);
-}
-
 // The tab as it is now, except that a known page and title stay until the tab shows something better.
 function keepKnownPage(node, known, settled) {
   if (!known) return node;
@@ -59,7 +42,8 @@ function keepKnownPage(node, known, settled) {
   const knownIsPage = !NEW_TAB_URLS.has(known.url);
   const losesPage = node.url === "about:blank" && known.url !== "about:blank";
   const losesTitle =
-    isAddressTitle(node.pageTitle, node.url) &&
+    (!node.pageTitle || isAddressTitle(node.pageTitle, node.url)) &&
+    title &&
     !isAddressTitle(title, known.url) &&
     (node.url === known.url || (knownIsPage && !settled));
   if (!losesPage && !losesTitle) return node;

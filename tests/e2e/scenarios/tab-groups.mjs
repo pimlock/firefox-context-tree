@@ -97,6 +97,42 @@ export default async function (ctx) {
   await until("Firefox's Reopen Closed Tab regroups them", "A C D:Work B:Journey B1:Journey", strip);
   await until("with its note", "Book by Friday", async () => (await call("group.list")).at(-1).note);
 
+  // The group's tabs closed one by one or as a selection, with nothing for Undo to restore, and as a whole window.
+  const reopenTab = () => inFirefox(`win.document.getElementById("History:UndoCloseTab").doCommand();`);
+  await call("tab.close", {tabIds: [ids.D]});
+  await until("a group's only tab closes", "A C B:Journey B1:Journey", strip);
+  await reopenTab();
+  await until("and is back in its group", "A C D:Work B:Journey B1:Journey", strip);
+  const {windowId: other} = await call("group.move", {
+    groupId: (await call("group.list")).at(-1).id,
+    newContextName: "Alone",
+  });
+  await until("a group is alone in its window", "B:Journey B1:Journey", () => strip(other));
+  const [alone] = await ctx.call(page, "group.list", {windowId: other});
+  await ctx.call(page, "group.close", {windowId: other, groupId: alone.id});
+  await inFirefox(`win.SessionStore.undoCloseWindow(0);`);
+  const aloneWindow = async () =>
+    (await ctx.call(page, "context.list")).find(context => context.name === "Alone").windowId;
+  await until("Firefox reopens the window with the group", "B:Journey B1:Journey", async () =>
+    strip(await aloneWindow()),
+  );
+  await until("and its note", ["Book by Friday"], async () =>
+    (await ctx.call(page, "group.list", {windowId: await aloneWindow()})).map(group => group.note),
+  );
+  await ctx.call(page, "group.move", {
+    windowId: await aloneWindow(),
+    groupId: (await ctx.call(page, "group.list", {windowId: await aloneWindow()}))[0].id,
+    targetWindowId: windowId,
+  });
+  await until("the group is back here", "A C D:Work B:Journey B1:Journey", strip);
+  const [journey] = (await call("tree.get")).filter(tab => tab.id === ids.B);
+  await call("tab.close", {tabIds: [journey.id, ids.B1]});
+  await until("a whole group closes as a selection", "A C D:Work", strip);
+  await call("tab.closed.restore", {latest: true});
+  await call("tab.closed.restore", {latest: true});
+  await until("Context Tree's Reopen closed tab regroups them", "A C D:Work B:Journey B1:Journey", strip);
+  assert.equal((await call("group.list")).at(-1).note, "Book by Friday");
+
   // Move the whole group to a new context, park that context and open it again.
   const moving = (await call("group.list")).at(-1);
   const {contextId, windowId: away} = await call("group.move", {groupId: moving.id, newContextName: "Away"});
@@ -118,7 +154,9 @@ export default async function (ctx) {
   assert.equal(back.note, "Book by Friday");
   assert.equal(back.collapsed, closing.collapsed);
 
-  await call("group.ungroup", {groupId: work.id});
+  const [reopenedWork] = await call("group.list");
+  assert.deepEqual([reopenedWork.title, reopenedWork.color], ["Work", "red"]);
+  await call("group.ungroup", {groupId: reopenedWork.id});
   await until("Ungroup keeps the tabs", "A C D", strip);
   assert.deepEqual(ctx.consoleErrors, []);
 }

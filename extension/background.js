@@ -386,7 +386,7 @@ function checkReturnedContexts() {
   void serialize(saveReturnedContexts).catch(() => {});
 }
 
-async function closeCapturedWindow(windowId, original, {id, name}) {
+async function closeCapturedWindow(windowId, original, {name}) {
   const current = await browser.tabs.query({windowId});
   const same =
     current.length === original.length &&
@@ -402,7 +402,12 @@ async function closeCapturedWindow(windowId, original, {id, name}) {
   // The palette in this window closes, so it does not cover the page's leave prompt.
   browser.runtime.sendMessage({windowClosing: windowId}).catch(() => {});
   const groups = await dissolveGroups(windowId, original);
-  if (groups.length) await rememberDissolved(id);
+  await rememberClosedGroups(groups, original);
+  const regroup = async () => {
+    if (!groups.length) return;
+    await applyGroups(windowId, original, groups).catch(() => {});
+    await forgetClosedGroupTabs(new Set(original.map(tab => tab.id))).catch(() => {});
+  };
   // While a page's leave prompt is open, windows.remove waits for the answer, and after "Stay on page" it never
   // settles. Requests run one at a time, so the wait is bounded. A later "Leave" still closes the window, and the
   // context, already saved, is then parked.
@@ -411,7 +416,7 @@ async function closeCapturedWindow(windowId, original, {id, name}) {
     browser.windows.remove(windowId).then(
       () => true,
       async error => {
-        if (groups.length) await applyGroups(windowId, original, groups).catch(() => {});
+        await regroup();
         throw error;
       },
     ),
@@ -421,7 +426,7 @@ async function closeCapturedWindow(windowId, original, {id, name}) {
   ]);
   clearTimeout(timer);
   if (!closed) {
-    if (groups.length) await applyGroups(windowId, original, groups).catch(() => {});
+    await regroup();
     stillOpenNotices.set(windowId, name);
     browser.runtime.sendMessage({windowStillOpen: windowId, name}).catch(() => {});
   }
@@ -476,6 +481,7 @@ async function openContext(context, windows, focus = true) {
       members.push({tabId: tab.id, groupId: node.groupId});
     }
     if (context.groups?.length) await applyGroups(created.id, members, context.groups);
+    await forgetClosedGroupTabs(new Set(context.tabs.map(node => node.id)));
     if (selected !== undefined) await browser.tabs.update(selected, {active: true});
     await browser.tabs.remove(placeholder.id);
     if (context.id) await browser.sessions.setWindowValue(created.id, WINDOW_KEY, context.id);
@@ -638,15 +644,23 @@ async function closeTabs(params) {
   await browser.tabs.remove(targets.map(tab => tab.tabId));
   const live = await browser.windows.get(liveId).catch(() => null);
   const remaining = new Set(live ? (await browser.tabs.query({windowId: liveId})).map(tab => tab.id) : []);
-  if (live && dissolved.length) {
-    const kept = targets.filter(tab => remaining.has(tab.tabId));
-    await applyGroups(liveId, kept, dissolved);
-  }
   const closed = new Set(targets.filter(tab => !remaining.has(tab.tabId)).map(tab => tab.id));
+  await rememberClosedGroups(
+    dissolved,
+    targets.filter(tab => closed.has(tab.id)),
+  );
   if (canUndo) {
     const tabs = branchTabs.filter(tab => closed.has(tab.id));
     if (tabs.length)
       await saveBranchUndo(liveId, contextId, tree, tabs, closed, earlier, live ? null : earlierWindows, groups);
+  }
+  // After the records, which follow the group when tabs that stayed make it again.
+  if (dissolved.length && closed.size < targets.length) {
+    await applyGroups(
+      liveId,
+      targets.filter(tab => !closed.has(tab.id)),
+      dissolved,
+    );
   }
   if (context && !remaining.size) {
     await save(await contexts(), {...context, tabs: [], savedAt: new Date().toISOString()});
@@ -1469,7 +1483,7 @@ function placeReopened({parents, created}) {
       const check = reopenCheck;
       reopenCheck = null;
       await placeReopenedTabs().catch(() => {});
-      await regroupReturnedContexts().catch(() => {});
+      await regroupReopenedTabs().catch(() => {});
       await saveReturnedContexts().catch(() => {});
       if (check.parents || (await reopensClosedParent(check.created))) await placeReopenedParents();
     }).catch(() => {});

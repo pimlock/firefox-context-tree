@@ -527,13 +527,19 @@ async function applyActionStep(step) {
   } else if (Object.values(current).every(c => c.windowId === null)) {
     const items = await contexts();
     const saved = step.after.flatMap(expected => items[expected.id].groups ?? []);
+    // An earlier step may have opened and parked a context, which gave its groups new IDs after this step was planned.
+    const groupIds = new Map(step.after.flatMap(({id}) => items[id].tabs.map(tab => [tab.id, tab.groupId])));
     for (const expected of step.after) {
       const {groups: _, ...rest} = items[expected.id];
-      const groups = groupsOf(expected.tabs, saved);
+      const tabs = expected.tabs.map(({tabId, groupId, ...tab}) => ({
+        ...tab,
+        ...(groupId && groupIds.get(tab.id) && {groupId: groupIds.get(tab.id)}),
+      }));
+      const groups = groupsOf(tabs, saved);
       items[expected.id] = {
         ...rest,
         ...(groups.length && {groups}),
-        tabs: expected.tabs.map(({tabId, ...tab}) => tab),
+        tabs,
         savedAt: new Date().toISOString(),
       };
     }

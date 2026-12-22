@@ -148,6 +148,7 @@ async function undoClosedBranch() {
         }
       }
       if ([...merged, ...undo.tabs].some(tab => tab.groupId)) await applyGroups(windowId, members, undo.groups);
+      await forgetClosedGroupTabs(new Set(undo.tabs.map(tab => tab.id)));
     } else {
       const tabs = merged.map(node => ({...node, active: node.id === selection.id}));
       const groups = groupsOf(tabs, [...(context?.groups ?? []), ...(undo.groups ?? [])]);
@@ -218,13 +219,6 @@ async function placeReopenedTabs() {
     if (position !== tree.indexOf(node)) {
       await reorderTabs(live.id, tree, [...others.slice(0, position), node, ...others.slice(position)], [node]);
     }
-  }
-  if (everyTabBack && undo.groups?.length) {
-    const recorded = new Map(undo.tabs.map(node => [node.id, node.groupId]));
-    const members = (await windowTree(live.id))
-      .filter(node => recorded.get(node.id) && !node.groupId && !node.pinned)
-      .map(node => ({tabId: node.tabId, groupId: recorded.get(node.id)}));
-    await applyGroups(live.id, members, undo.groups);
   }
   if (everyTabBack) await browser.storage.local.remove(BRANCH_UNDO_KEY);
   else await browser.storage.local.set({[BRANCH_UNDO_KEY]: {...undo, placed: [...placed]}});

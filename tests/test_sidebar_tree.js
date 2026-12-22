@@ -2029,3 +2029,32 @@ test("a group dragged from another window moves whole, and a tab dropped on a gr
   const [{targetId, position, tabIds}] = page.sent("tab.move");
   assert.deepEqual([targetId, position, [...tabIds]], ["d", "after", ["x"]]);
 });
+
+test("Shift+arrows select across a group's name, both ways", () => {
+  const {run, key} = groupedTree();
+  const shift = {shiftKey: true};
+  const selected = () => Array.from(run("[...selection]")).sort().join("");
+  key("a", "ArrowDown", shift);
+  assert.equal(selected(), "a");
+  assert.equal(run("focusedId"), "group:7");
+  key("group:7", "ArrowDown", shift);
+  key("b", "ArrowDown", shift);
+  assert.equal(selected(), "abc");
+  key("c", "ArrowUp", shift);
+  key("b", "ArrowUp", shift);
+  assert.equal(selected(), "a", "going back over the name takes the group's first tab out");
+
+  run("setSelectionMode(false)");
+  key("e", "ArrowUp", shift);
+  assert.equal(selected(), "de");
+  run("setSelectionMode(false)");
+  key("group:7", "ArrowDown", shift);
+  assert.equal(selected(), "b", "a range that starts on a group's name starts at the next tab");
+});
+
+test("closing a group's only tab moves the focus to a row that stays", () => {
+  const {run, key} = groupedTree();
+  run('tabGroups[1].collapsed = false; renderTree(lastTree); focusRow("f")');
+  key("f", "Delete");
+  assert.equal(run("focusedId"), "e");
+});

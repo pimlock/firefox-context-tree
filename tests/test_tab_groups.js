@@ -280,7 +280,14 @@ test("a window that Firefox does not close keeps its groups", async () => {
   };
   assert.equal((await background.request("context.park", {windowId})).ok, false);
   assert.equal(nativeStrip(), "a b:new c");
-  assert.equal((await request("group.list"))[0].note, "Kept");
+  const [kept] = await request("group.list");
+  assert.equal(kept.note, "Kept");
+
+  await request("group.ungroup", {groupId: kept.id});
+  firefox.events.sessions.onChanged.fire();
+  await request("tree.get");
+  await request("tree.get");
+  assert.deepEqual(await request("group.list"), [], "the user's Ungroup is not undone later");
 });
 
 test("a tab can go before, after, or into a group, also when it is the group's only tab", async () => {
@@ -305,4 +312,128 @@ test("new groups take colors that the window does not use yet", async () => {
     (await request("group.list")).map(item => item.color),
     ["blue", "purple"],
   );
+});
+
+test("tabs of a closed group come back into one group, one by one, with either Reopen closed tab", async () => {
+  const {firefox, request, group, nativeStrip} = setup(row("a", "b", "c"));
+  const groupId = await group("G", ["b", "c"]);
+  await request("group.note.set", {groupId, note: "Kept"});
+  await request("tab.close", {tabIds: ["b", "c"]});
+  assert.equal((await request("tab.closed.list")).length, 2, "Context Tree's list of closed tabs has them");
+  const settled = () => request("tree.get").then(() => request("tree.get"));
+  await request("tab.closed.restore", {latest: true});
+  await settled();
+  await firefox.browser.sessions.restore(firefox.recentlyClosed[0].tab.sessionId);
+  await settled();
+  assert.equal(nativeStrip(), "a b:new c:new");
+  assert.deepEqual(
+    (await request("group.list")).map(item => [item.title, item.note]),
+    [["G", "Kept"]],
+  );
+  assert.deepEqual(firefox.storage["closedGroups.v1"], [], "no record is left behind");
+});
+
+test("two groups closed one after the other both come back", async () => {
+  const {firefox, request, group} = setup(row("a", "b", "c"));
+  await request("group.close", {groupId: await group("First", ["b"])});
+  await request("group.close", {groupId: await group("Second", ["c"])});
+  await request("branch.undo");
+  await firefox.browser.sessions.restore(firefox.recentlyClosed.find(entry => entry.tab.title === "b").tab.sessionId);
+  await request("tree.get");
+  await request("tree.get");
+  assert.deepEqual((await request("group.list")).map(item => item.title).sort(), ["First", "Second"]);
+});
+
+test("a tab that a client moved out of a parked group does not get the group back", async () => {
+  const {firefox, background, request, group, contextWindow} = setup(row("a", "b", "c"), {
+    contexts: {away: {id: "away", name: "Away", tabs: [tab("x", null, {active: true})]}},
+  });
+  await group("G", ["b", "c"]);
+  await request("context.park");
+  const {steps} = await background.call("actionSteps", [
+    {type: "move", contextId: "home", destinationId: "away", tabIds: ["b"]},
+  ]);
+  await background.call("applyActionStep", JSON.parse(JSON.stringify(steps[0])));
+  await request("context.open", {contextId: "away"});
+  const windowId = contextWindow("away");
+  firefox.events.sessions.onChanged.fire();
+  await request("tree.get", {windowId});
+  await request("tree.get", {windowId});
+  assert.equal((await request("tree.get", {windowId})).length, 2);
+  assert.deepEqual(await request("group.list", {windowId}), []);
+});
+
+test("an undo after parking and reopening joins the group that is open now", async () => {
+  const {request, group, contextWindow} = setup([tab("a"), tab("b"), tab("c"), tab("c1", "c")]);
+  const groupId = await group("G", ["b", "c"]);
+  await request("group.note.set", {groupId, note: "Kept"});
+  await request("tab.close", {tabIds: ["c"], includeDescendants: true});
+  await request("context.park");
+  await request("context.open", {contextId: "home"});
+  await request("branch.undo");
+  const windowId = contextWindow("home");
+  const groups = await request("group.list", {windowId});
+  assert.deepEqual(
+    groups.map(item => [item.title, item.note]),
+    [["G", "Kept"]],
+  );
+  const tree = await request("tree.get", {windowId});
+  assert.deepEqual(
+    tree.filter(node => node.groupId === groups[0].id).map(node => node.id),
+    ["b", "c", "c1"],
+  );
+});
+
+test("a client's later step keeps the groups of a context that an earlier step opened and parked", async () => {
+  const {firefox, background, request, group} = setup(row("a", "b", "c"), {
+    contexts: {away: {id: "away", name: "Away", tabs: [tab("x", null, {active: true}), tab("y")]}},
+  });
+  const groupId = await group("G", ["a", "b"]);
+  await request("group.note.set", {groupId, note: "Kept"});
+  await request("context.park");
+  await request("context.open", {contextId: "away"});
+  const {steps} = await background.call("actionSteps", [
+    {type: "move", contextId: "away", destinationId: "home", tabIds: ["y"]},
+    {type: "note", contextId: "home", tabId: "c", note: "hi"},
+  ]);
+  for (const step of steps) await background.call("applyActionStep", JSON.parse(JSON.stringify(step)));
+  const {home} = firefox.storage["contexts.v1"];
+  assert.equal(home.tabs.find(node => node.id === "c").note, "hi");
+  assert.deepEqual(
+    home.groups.map(item => [item.title, item.note]),
+    [["G", "Kept"]],
+  );
+  assert.deepEqual(
+    home.tabs.filter(node => node.groupId === home.groups[0].id).map(node => node.id),
+    ["a", "b"],
+  );
+});
+
+test("removing a selection from its group leaves out pinned tabs", async () => {
+  const {request, group, nativeStrip} = setup([tab("p", null, {pinned: true}), tab("p1", "p"), ...row("a", "b")]);
+  await group("G", ["p1", "a"]);
+  assert.deepEqual(await request("group.remove", {tabIds: ["p", "a"]}), {removed: 1});
+  assert.equal(nativeStrip(), "p p1:G a b");
+  assert.deepEqual(await request("group.remove", {tabIds: ["p"]}), {removed: 0});
+});
+
+test("a group's only tab gets its group back when Firefox reopens it", async () => {
+  const {firefox, request, group, nativeStrip} = setup(row("a", "b"));
+  const groupId = await group("G", ["b"], {color: "pink"});
+  await request("group.note.set", {groupId, note: "Kept"});
+  await request("tab.close", {tabIds: ["b"]});
+  assert.deepEqual(await request("group.list"), []);
+  await firefox.browser.sessions.restore(firefox.recentlyClosed[0].tab.sessionId);
+  await request("tree.get");
+  await request("tree.get");
+  assert.equal(nativeStrip(), "a b:new");
+  const [{title, color, note}] = await request("group.list");
+  assert.deepEqual([title, color, note], ["G", "pink", "Kept"]);
+
+  await request("group.ungroup", {groupId: (await request("group.list"))[0].id});
+  await firefox.browser.tabs.create({windowId: [...firefox.windows.keys()][0]});
+  firefox.events.sessions.onChanged.fire();
+  await request("tree.get");
+  await request("tree.get");
+  assert.deepEqual(await request("group.list"), [], "the user's Ungroup is not undone later");
 });

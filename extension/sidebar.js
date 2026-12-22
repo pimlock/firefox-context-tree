@@ -996,7 +996,11 @@ function focusRow(id) {
 function focusNeighbor(id) {
   if (focusedId !== id) return;
   const index = treeItems.findIndex(item => item.id === id);
-  const neighbor = treeItems[index + 1] ?? treeItems[index - 1];
+  // The row of a group whose only tab this is disappears with it.
+  const groupId = tabsById.get(id)?.groupId;
+  const lastOfGroup = groupId && orderedTabs.filter(tab => tab.groupId === groupId).length === 1;
+  const stays = item => !(lastOfGroup && item.id === groupRowId({id: groupId}));
+  const neighbor = treeItems[index + 1] ?? treeItems.slice(0, Math.max(index, 0)).findLast(stays);
   if (neighbor) setFocusedRow(neighbor.id);
 }
 
@@ -1172,9 +1176,28 @@ treeElement.onkeydown = event => {
   runTreeCommand(command, index);
 };
 
-// Keyboard commands for a group's row.
-function runGroupCommand(command, group) {
+// Shift+arrows onto a group's row, coming from the row at `index`. A group's name is no tab, so the range ends at the
+// next tab toward its start.
+function selectRangeToGroup(id, index) {
+  if (!selectionMode) {
+    setSelectionMode(true);
+    selectionAnchor = treeItems[index].id;
+  }
+  const at = treeItems.findIndex(item => item.id === id);
+  const anchor = treeItems.findIndex(item => item.id === selectionAnchor);
+  const between = anchor < at ? treeItems.slice(Math.max(anchor, 0), at).reverse() : treeItems.slice(at, anchor + 1);
+  const end = anchor < 0 ? undefined : between.find(item => tabsById.has(item.id));
+  if (end) selectRange(end.id);
+  else renderTree(lastTree);
+}
+
+// Keyboard commands for a group's row. `index` is the row that had the focus.
+function runGroupCommand(command, group, index) {
   const id = groupRowId(group);
+  if (command.type === "range") {
+    setFocusedRow(id);
+    selectRangeToGroup(id, index);
+  }
   if (command.type === "focus" || command.type === "range") focusRow(id);
   else if (command.type === "close") {
     const index = treeItems.findIndex(item => item.id === id);
@@ -1218,7 +1241,7 @@ function runTreeCommand(command, index) {
       return;
     }
   } else if (command.type !== "typeahead" && groupsById.has(item?.id)) {
-    runGroupCommand(command, groupsById.get(item.id));
+    runGroupCommand(command, groupsById.get(item.id), index);
     return;
   }
   const tab = tabsById.get(item?.id);

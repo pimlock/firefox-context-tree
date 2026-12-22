@@ -12,7 +12,8 @@
 
 const GROUP_NOTES_KEY = "tabGroupNotes.v1";
 const GROUP_NOTE_LIMIT = 200;
-const DISSOLVED_KEY = "dissolvedContexts.v1";
+const CLOSED_GROUPS_KEY = "closedGroups.v1";
+const CLOSED_GROUP_LIMIT = 200;
 const GROUP_COLORS = new Set(["blue", "purple", "cyan", "orange", "yellow", "pink", "green", "grey", "red"]);
 
 function groupRecord({id, title, color, collapsed}, note) {
@@ -79,11 +80,13 @@ async function openGroup(windowId, groupId) {
 }
 
 // Puts each member ({tabId, groupId}) in its group, or in none. A group that is not open in the window is created from
-// its record in `groups`. Members of one group must already be next to each other, in order.
+// its record in `groups`. Members of one group must already be next to each other, in order. Returns the new ID of each
+// created group by its recorded one.
 async function applyGroups(windowId, members, groups) {
   const current = new Map((await browser.tabs.query({windowId})).map(tab => [tab.id, tab.groupId]));
   const open = new Set((await browser.tabGroups.query({windowId})).map(group => group.id));
   const present = members.filter(member => current.has(member.tabId));
+  const created = new Map();
   const leaving = present.filter(member => !member.groupId && current.get(member.tabId) > 0);
   if (leaving.length) await browser.tabs.ungroup(leaving.map(member => member.tabId));
   for (const group of groupsOf(present, groups)) {
@@ -96,12 +99,33 @@ async function applyGroups(windowId, members, groups) {
     const id = await browser.tabs.group({createProperties: {windowId}, tabIds: tabs.map(member => member.tabId)});
     await browser.tabGroups.update(id, {title: group.title, color: group.color, collapsed: group.collapsed});
     if (group.note) await saveGroupNote(id, group.note);
+    created.set(group.id, id);
+  }
+  if (created.size) await renameRecordedGroups(created);
+  return created;
+}
+
+// A group made from a record has a new ID. The other records of the group follow it, so that tabs that come back later
+// join the group that is open now instead of making a second one.
+async function renameRecordedGroups(ids) {
+  const {[CLOSED_GROUPS_KEY]: closed, [BRANCH_UNDO_KEY]: undo} = await browser.storage.local.get([
+    CLOSED_GROUPS_KEY,
+    BRANCH_UNDO_KEY,
+  ]);
+  const known = ({id}) => ids.has(id);
+  const renamed = group => (known(group) ? {...group, id: ids.get(group.id)} : group);
+  if (closed?.some(({group}) => known(group))) {
+    await browser.storage.local.set({[CLOSED_GROUPS_KEY]: closed.map(item => ({...item, group: renamed(item.group)}))});
+  }
+  if (undo?.groups?.some(known)) {
+    const tabs = undo.tabs.map(tab => (ids.has(tab.groupId) ? {...tab, groupId: ids.get(tab.groupId)} : tab));
+    await browser.storage.local.set({[BRANCH_UNDO_KEY]: {...undo, groups: undo.groups.map(renamed), tabs}});
   }
 }
 
-// Firefox saves a copy of every group that closes in its own list of groups, and reopening a context makes new groups,
-// so each park would leave one more copy there. Context Tree has its own record of the groups it closes, so it
-// ungroups their tabs first. Returns the records of the groups whose tabs are all closing.
+// When a group's tabs all close together, Firefox moves them from its list of closed tabs, which Context Tree reads, to
+// its own list of groups, which extensions cannot read, and each park would leave one more copy there. So Context Tree
+// ungroups such tabs before it closes them, and rememberClosedGroups keeps the groups. Returns their records.
 async function dissolveGroups(windowId, closing) {
   const ids = new Set(closing.map(tab => tab.tabId));
   const tabs = (await browser.tabs.query({windowId})).filter(tab => tab.groupId > 0);
@@ -114,31 +138,53 @@ async function dissolveGroups(windowId, closing) {
   return groups;
 }
 
-// Firefox's Reopen Closed Window brings a parked context's window back without the groups that parking dissolved.
-async function rememberDissolved(contextId) {
-  const stored = (await browser.storage.local.get(DISSOLVED_KEY))[DISSOLVED_KEY] ?? [];
-  await browser.storage.local.set({[DISSOLVED_KEY]: [...stored.filter(id => id !== contextId), contextId]});
+// The groups that closed tabs were in, as [{group, tabIds}] with the tabs' own IDs. However a tab comes back, with
+// Firefox's or Context Tree's commands, alone or with its window, it joins its group again.
+async function closedGroups() {
+  return (await browser.storage.local.get(CLOSED_GROUPS_KEY))[CLOSED_GROUPS_KEY] ?? [];
 }
 
-async function regroupReturnedContexts() {
-  const stored = (await browser.storage.local.get(DISSOLVED_KEY))[DISSOLVED_KEY];
-  if (!stored?.length) return;
-  const items = await contexts();
-  const waiting = new Set(stored.filter(id => items[id]?.groups?.length));
-  for (const {id, contextId} of await openWindows()) {
-    if (!waiting.has(contextId)) continue;
-    const {tabs, groups} = items[contextId];
-    const live = new Map((await windowTree(id)).map(node => [node.id, node]));
-    const grouped = tabs.filter(node => node.groupId);
-    // The tabs of a window that is coming back may not all be readable yet; its next tab event checks again.
-    if (!grouped.every(node => live.has(node.id))) continue;
-    if (!grouped.some(node => live.get(node.id).groupId)) {
-      const members = grouped.map(node => ({tabId: live.get(node.id).tabId, groupId: node.groupId}));
-      await applyGroups(id, members, groups);
+async function rememberClosedGroups(groups, tabs) {
+  const added = groups
+    .map(group => ({group, tabIds: tabs.filter(tab => tab.groupId === group.id).map(tab => tab.id)}))
+    .filter(({tabIds}) => tabIds.length);
+  if (!added.length) return;
+  await browser.storage.local.set({
+    [CLOSED_GROUPS_KEY]: [...(await closedGroups()), ...added].slice(-CLOSED_GROUP_LIMIT),
+  });
+}
+
+// For tabs that are open again in the groups they belong in.
+async function forgetClosedGroupTabs(ids) {
+  const stored = await closedGroups();
+  if (!stored.some(({tabIds}) => tabIds.some(id => ids.has(id)))) return;
+  const left = stored.map(({group, tabIds}) => ({group, tabIds: tabIds.filter(id => !ids.has(id))}));
+  await browser.storage.local.set({[CLOSED_GROUPS_KEY]: left.filter(({tabIds}) => tabIds.length)});
+}
+
+async function regroupReopenedTabs() {
+  const stored = await closedGroups();
+  if (!stored.length) return;
+  const tabs = (await browser.tabs.query({})).filter(tab => !tab.incognito && !removedTabIds.has(tab.id));
+  const nodes = await readTabNodes(tabs);
+  const open = new Map(tabs.map((tab, index) => [nodes[index]?.id, tab]));
+  const back = stored.map(({tabIds}) => tabIds.filter(id => open.has(id)));
+  // Each tab is handled once, so one that the user ungroups later stays ungrouped.
+  await forgetClosedGroupTabs(new Set(back.flat()));
+  const renamed = new Map();
+  for (const [index, ids] of back.entries()) {
+    const joining = ids.map(id => open.get(id)).filter(tab => !(tab.groupId > 0) && !tab.pinned);
+    for (const [windowId, members] of Map.groupBy(joining, tab => tab.windowId)) {
+      const {group} = stored[index];
+      const id = renamed.get(group.id) ?? group.id;
+      const made = await applyGroups(
+        windowId,
+        members.map(tab => ({tabId: tab.id, groupId: id})),
+        [{...group, id}],
+      );
+      for (const [from, to] of made) renamed.set(group.id, to).set(from, to);
     }
-    waiting.delete(contextId);
   }
-  if (waiting.size !== stored.length) await browser.storage.local.set({[DISSOLVED_KEY]: [...waiting]});
 }
 
 // Moves the tabs of a window from the `tree` order to the `desired` one, where some tabs may have a new group. Without
@@ -214,7 +260,10 @@ async function addToGroup({windowId, groupId, tabIds, includeDescendants = true}
 }
 
 async function removeFromGroup({windowId, tabIds, includeDescendants = true}) {
-  const targets = (await groupTargets(windowId, tabIds, includeDescendants)).filter(tab => tab.groupId);
+  // Pinned tabs are in no group, so a selection may hold them.
+  const chosen = (await liveTabTargets(windowId, tabIds)).filter(tab => !tab.pinned).map(tab => tab.id);
+  if (!chosen.length) return {removed: 0};
+  const targets = (await groupTargets(windowId, chosen, includeDescendants)).filter(tab => tab.groupId);
   if (targets.length) await browser.tabs.ungroup(targets.map(tab => tab.tabId));
   return {removed: targets.length};
 }

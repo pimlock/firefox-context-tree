@@ -504,7 +504,7 @@ ul { margin: 0; padding: 0; list-style: none; }
   background: var(--group);
 }
 #tab-menu button[data-group-color] { overflow-wrap: anywhere; }
-.menu-colors { display: flex; justify-content: space-between; padding: 3px 4px; }
+.menu-colors { display: flex; flex-wrap: wrap; justify-content: space-between; padding: 3px 4px; }
 #tab-menu .menu-colors button { display: grid; place-items: center; width: 20px; height: 22px; padding: 0; }
 .menu-colors button::before { content: ""; width: 12px; height: 12px; border-radius: 50%; background: var(--group); }
 .menu-colors button[aria-checked="true"]::before { outline: 2px solid var(--fg); outline-offset: 2px; }

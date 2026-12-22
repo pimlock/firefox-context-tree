@@ -188,12 +188,88 @@ test("an unloaded tab whose name is its only title reopens titled with its URL, 
   assert.deepEqual(row, {
     id: "b",
     title: "Custom from Sidebery",
-    pageTitle: "https://example.com/b",
+    pageTitle: null,
     label: "Custom from Sidebery",
   });
   assert.deepEqual((await h.request("tab.name.set", {windowId, tabId: "b", name: "Custom from Sidebery"})).result, {
     name: "Custom from Sidebery",
   });
+});
+
+test("an unloaded tab titled with its URL has no known page title, and parking never saves the URL as one", async () => {
+  const h = setup({contexts: {work: {id: "work", name: "Work", tabs: []}}});
+  const url = id => `https://example.com/${id}`;
+  const {windowId} = h.firefox.openWindow(
+    [
+      {...page("here"), active: true, metadata: node("here")},
+      {url: url("named"), title: url("named"), discarded: true, metadata: node("named", {label: "Spec"})},
+      {url: url("plain"), title: url("plain"), discarded: true, metadata: node("plain")},
+      {url: "https://example.com/", title: "https://example.com", discarded: true, metadata: node("root")},
+      {...page("titled"), discarded: true, metadata: node("titled")},
+      {url: url("loaded"), title: url("loaded"), metadata: node("loaded")},
+    ],
+    {contextId: "work"},
+  );
+  const expected = [
+    ["here", "here page", "here page"],
+    ["named", "Spec", null],
+    ["plain", url("plain"), null],
+    ["root", "https://example.com/", null],
+    ["titled", "titled page", "titled page"],
+    ["loaded", url("loaded"), url("loaded")],
+  ];
+  assert.deepEqual(
+    (await rows(h, windowId)).map(({id, title, pageTitle}) => [id, title, pageTitle]),
+    expected,
+  );
+  const listed = async () =>
+    (await h.request("palette.tabs", {windowId: h.firefox.openWindow().windowId, all: true})).result
+      .filter(item => item.contextId === "work")
+      .map(({tabId, title, pageTitle}) => [tabId, title, pageTitle]);
+  assert.deepEqual(await listed(), expected, "the palette agrees with the sidebar");
+
+  assert.equal((await h.request("context.park", {windowId})).ok, true);
+  const saved = h.firefox.storage["contexts.v1"].work.tabs;
+  assert.deepEqual(
+    saved.map(({id, title, pageTitle}) => [id, title, pageTitle]),
+    expected,
+  );
+  assert.deepEqual((await listed()).slice(0, 5), expected.slice(0, 5));
+
+  const reopened = (await h.request("context.open", {contextId: "work"})).result.windowId;
+  await h.idle();
+  assert.deepEqual(
+    (await rows(h, reopened)).slice(1, 5).map(({id, title, pageTitle}) => [id, title, pageTitle]),
+    expected.slice(1, 5),
+  );
+});
+
+test("a URL that an earlier version saved as a page title is not shown as one", async () => {
+  const url = "https://example.com/a";
+  const h = setup({
+    contexts: {
+      old: {id: "old", name: "Old", tabs: [tab("a", null, {title: "Spec", label: "Spec", pageTitle: url})]},
+    },
+  });
+  const {windowId} = h.firefox.openWindow([{...page("here"), active: true, metadata: node("here")}]);
+  const listed = (await h.request("palette.tabs", {windowId, all: true})).result.find(item => item.contextId === "old");
+  assert.deepEqual([listed.title, listed.pageTitle], ["Spec", null]);
+});
+
+test("saving an unloaded tab's URL unchanged does not turn it into a name", async () => {
+  const url = "https://example.com/a";
+  const h = setup({contexts: {old: {id: "old", name: "Old", tabs: [tab("a", null, {title: url})]}}});
+  const {windowId} = h.firefox.openWindow([
+    {...page("here"), active: true, metadata: node("here")},
+    {url, title: url, discarded: true, metadata: node("a")},
+  ]);
+  for (const place of [{windowId}, {contextId: "old"}]) {
+    const reply = await h.request("tab.name.set", {...place, tabId: "a", name: url});
+    assert.deepEqual(reply.result, {name: ""});
+  }
+  await h.request("tab.name.set", {contextId: "old", tabId: "a", name: "Spec"});
+  const [saved] = h.firefox.storage["contexts.v1"].old.tabs;
+  assert.deepEqual([saved.label, saved.title, saved.pageTitle], ["Spec", "Spec", undefined]);
 });
 
 test("tree.get and palette tabs report which open tabs play sound", async () => {

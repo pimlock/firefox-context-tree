@@ -60,6 +60,23 @@ class SideberyImportTest(unittest.TestCase):
         self.assertEqual(leaf["containerId"], "42")
         self.assertEqual(result["containers"], [{"id": "42", "name": "Research", "color": "blue", "icon": "briefcase"}])
 
+    def test_keeps_the_page_title_next_to_a_custom_title(self):
+        named = tab("https://example.invalid/named", {"id": 1, "customTitle": "Spec"})
+        plain = tab("https://example.invalid/plain", {"id": 2})
+        untitled = {**named, "entries": [{"url": "https://example.invalid/untitled"}], "index": 1}
+        untitled["extData"] = {SIDE_BERY: json.dumps({"id": 3, "customTitle": "Notes"})}
+        group = tab("moz-extension://old-addon/sidebery/group.html#List", {"id": 4, "customTitle": "Reading"})
+        rows = convert({"tabs": [named, plain, untitled, group], "selected": 1}, "Research")["tabs"]
+        self.assertEqual(
+            [(row["title"], row.get("label"), row.get("pageTitle")) for row in rows],
+            [
+                ("Spec", "Spec", "Current page"),
+                ("Current page", None, None),
+                ("Notes", "Notes", None),
+                ("Reading", "Reading", None),
+            ],
+        )
+
     def test_rejects_missing_parent_or_container_definition(self):
         child = tab("about:blank", {"id": 7, "parentId": 51}, userContextId=42)
         with self.assertRaisesRegex(ValueError, "missing Sidebery parent"):

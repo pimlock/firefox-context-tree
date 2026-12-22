@@ -247,14 +247,17 @@ async function readWindowTree(windowId, appearance, persist) {
     }
   }
   return tabs.map((tab, index) => {
-    const pageTitle = placeholderTarget(tab.url)?.title || tab.title || treeUrl(tab.url) || "New tab";
+    const url = treeUrl(tab.url);
+    const shownTitle = placeholderTarget(tab.url)?.title || tab.title || url || "New tab";
+    // Firefox titles an unloaded tab with its URL until the page's title is known.
+    const pageTitle = tab.discarded && isUrlTitle(shownTitle, url) ? null : shownTitle;
     return {
       ...nodes[index],
       parentId: parents[index],
       tabId: tab.id,
-      title: nodes[index].label || pageTitle,
+      title: nodes[index].label || pageTitle || url,
       pageTitle,
-      url: treeUrl(tab.url),
+      url,
       pinned: tab.pinned,
       ...(appearance && {
         favIconUrl: tab.favIconUrl ?? null,
@@ -269,12 +272,18 @@ async function readWindowTree(windowId, appearance, persist) {
   });
 }
 
+// Whether a title is only the tab's URL, in any spelling that leads to the same address.
+function isUrlTitle(title, url) {
+  return title === url || (URL.canParse(title) && URL.canParse(url) && new URL(title).href === new URL(url).href);
+}
+
 // The page title of a saved tab, whose `title` is its name when it has one, or null when it is unknown. Tabs saved
-// before names existed and imported tabs have no `pageTitle`. Their `title` is the page title, unless it equals the
-// label: older saved tabs stored the label as the title, and Sidebery imports a custom title as both.
+// before names existed and some imported tabs have no `pageTitle`. Their `title` is the page title, unless it equals
+// the label: older saved tabs stored the label as the title, and Sidebery imports a custom title as both. A title
+// that is only the URL was saved before the page's title was known.
 function savedPageTitle(node) {
-  if (node.pageTitle) return node.pageTitle;
-  return node.label && node.title === node.label ? null : (node.title ?? null);
+  const title = node.pageTitle || (node.label && node.title === node.label ? null : node.title);
+  return title && !isUrlTitle(title, node.url) ? title : null;
 }
 
 function groupUrl() {
@@ -698,7 +707,7 @@ async function paletteTabs(windowId, all, recent, includeNotes, includeUnnamed =
           tabId,
           parentId: parentId ?? null,
           title: label || title,
-          pageTitle: pageTitle ?? savedPageTitle({title, label}),
+          pageTitle: id === null ? savedPageTitle({title, label, pageTitle, url}) : pageTitle,
           label: label || null,
           url,
           active,
@@ -814,13 +823,14 @@ async function contextNote(params, writing) {
   return {note};
 }
 
-// A blank name, or the page title itself, removes the name so the tab follows its page title again.
+// A blank name, or the page title itself (the URL while it is unknown), removes the name so the tab follows its page
+// title again.
 async function nameTab(params) {
   invariant(typeof params.name === "string" && params.name.trim().length <= 200, "tabNameLength");
   let name = params.name.trim();
   await editTabNode(params, (tab, parked) => {
-    const pageTitle = tab.pageTitle ?? savedPageTitle(tab);
-    if (name === pageTitle) name = "";
+    const pageTitle = parked ? savedPageTitle(tab) : tab.pageTitle;
+    if (pageTitle ? name === pageTitle : isUrlTitle(name, tab.url)) name = "";
     if (!parked) return {label: name || null};
     // A parked tab has no window to read its page title from, so its saved title follows the name. Without a known
     // page title, a removed name leaves the URL until the tab is opened again.

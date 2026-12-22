@@ -2115,6 +2115,31 @@ test("closing from tab results says how many tabs closed or were removed from a 
   assert.equal(status(savedPolish), "Usunięto 1 kartę z kontekstu „Trip”.");
 });
 
+for (const [locale, message] of [
+  ["en", "Removed the last tab from “Trip”; the context is empty."],
+  ["pl", "Usunięto ostatnią kartę z kontekstu „Trip”. Kontekst jest teraz pusty."],
+]) {
+  test(`removing the last tab of a saved context says that the context is empty (${locale}, #142)`, async () => {
+    const contexts = defaultContexts();
+    const h = await palette({
+      scope: "tabs",
+      locale,
+      contexts,
+      stored: {"searchIncludeSavedContexts.v1": true},
+      replies: {
+        "tab.close": () => {
+          contexts.find(context => context.id === "trip").tabs = 0;
+          return {ok: true, result: {closed: 1}};
+        },
+      },
+    });
+    h.type("saved flight");
+    h.key("Delete", {shiftKey: true});
+    await settle();
+    assert.equal(h.get("status").textContent, message);
+  });
+}
+
 test("Your tabs opens the page that counts the open tabs", async () => {
   const h = await palette({scope: "commands"});
   h.type("your tabs");

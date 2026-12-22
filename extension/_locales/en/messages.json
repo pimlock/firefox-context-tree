@@ -2214,6 +2214,15 @@
       }
     }
   },
+  "paletteRemovedLastSavedTab": {
+    "message": "Removed the last tab from “$NAME$”; the context is empty.",
+    "description": "Shown in the palette instead of “Removed N tabs from …” after the last tab of a saved (parked) context was removed. The context is kept. $NAME$ is the context's name.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
   "paletteRemovedSavedTabs_one": {
     "message": "Removed $COUNT$ tab from “$NAME$”.",
     "description": "Shown in the palette after tabs were removed from a saved (parked) context. $NAME$ is the context's name.",
@@ -2391,6 +2400,9 @@
         "content": "$1"
       }
     }
+  },
+  "paletteOpenEmptyDetail": {
+    "message": "This context is empty. Open it with a blank tab."
   },
   "paletteReopenAll": {
     "message": "Reopen all $TABS$.",

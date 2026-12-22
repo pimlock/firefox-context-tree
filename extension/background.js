@@ -21,8 +21,8 @@ const activeTabs = new Map();
 // Windows that stayed open after a park saved their tabs: window ID -> context name. The palette shows the notice the
 // next time it opens in that window.
 const stillOpenNotices = new Map();
-// Windows that came back bound to a context with no saved tabs, while one of their tabs still shows about:blank:
-// window ID -> when the wait began.
+// Windows bound to a context with no saved tabs that wait to be saved: window ID -> when the wait for a tab that still
+// shows about:blank began, or null while no tab shows a page.
 const returningWindows = new Map();
 // Native IDs of removed tabs. Firefox fires tabs.onRemoved when a tab starts closing, but
 // tabs.query can still list it until the close finishes, while its session value is already
@@ -353,6 +353,7 @@ async function capture(context, windowId) {
 // Close branch on every tab of a named window saves its context with no tabs, as Firefox closes the window. When
 // Firefox's Reopen Closed Window brings the window back bound to the context, the tabs that came back are saved again,
 // so that closing it later keeps them. Contexts that still have saved tabs are left as they are.
+// An empty context opens as a window with a blank tab. It stays empty until a page loads in that window.
 // Firefox lists a reopened window's selected tab as about:blank for a moment while its page loads, so the save waits
 // until the captured tabs show no about:blank, or RETURNED_WINDOW_WAIT_MS for a tab that really is about:blank.
 async function saveReturnedContexts() {
@@ -369,9 +370,13 @@ async function saveReturnedContexts() {
     }
     if (!(await windowTree(id)).length) continue;
     const {snapshot} = await capture(context, id);
+    if (snapshot.tabs.every(tab => NEW_TAB_URLS.has(tab.url))) {
+      returningWindows.set(id, null);
+      continue;
+    }
     const since = returningWindows.get(id) ?? Date.now();
     if (snapshot.tabs.some(tab => tab.url === "about:blank") && Date.now() - since < RETURNED_WINDOW_WAIT_MS) {
-      if (!returningWindows.has(id)) {
+      if (returningWindows.get(id) !== since) {
         returningWindows.set(id, since);
         setTimeout(checkReturnedContexts, RETURNED_WINDOW_WAIT_MS);
       }
@@ -449,6 +454,7 @@ async function createContextTab(node, windowId, index) {
   }
 }
 
+// Opens a context's saved tabs in a new window, or a blank tab when it has none.
 async function openContext(context, windows, focus = true) {
   const existing = context.id && windows.find(win => win.contextId === context.id);
   if (existing) {
@@ -458,14 +464,16 @@ async function openContext(context, windows, focus = true) {
 
   const created = await browser.windows.create({url: "about:blank", focused: focus});
   try {
-    const [placeholder] = await browser.tabs.query({windowId: created.id});
-    let selected;
-    for (const [index, node] of context.tabs.entries()) {
-      const tab = await createContextTab(node, created.id, index + 1);
-      if (node.active) selected = tab.id;
+    if (context.tabs.length) {
+      const [placeholder] = await browser.tabs.query({windowId: created.id});
+      let selected;
+      for (const [index, node] of context.tabs.entries()) {
+        const tab = await createContextTab(node, created.id, index + 1);
+        if (node.active) selected = tab.id;
+      }
+      if (selected !== undefined) await browser.tabs.update(selected, {active: true});
+      await browser.tabs.remove(placeholder.id);
     }
-    if (selected !== undefined) await browser.tabs.update(selected, {active: true});
-    await browser.tabs.remove(placeholder.id);
     if (context.id) await browser.sessions.setWindowValue(created.id, WINDOW_KEY, context.id);
     return created.id;
   } catch (error) {
@@ -614,7 +622,7 @@ async function closeTabs(params) {
 
   const branchTabs = targets.filter(tab => branchRoots.has(tab.id) || descendants.has(tab.id));
   const canUndo = descendants.size > 0;
-  const contextId = canUndo && (await browser.sessions.getWindowValue(liveId, WINDOW_KEY));
+  const contextId = await browser.sessions.getWindowValue(liveId, WINDOW_KEY);
   const earlier = canUndo ? new Set((await closedTabSessions(liveId)).map(tab => tab.sessionId)) : null;
   const earlierWindows = canUndo ? new Set(await closedWindowSessions()) : null;
   for (const tab of targets) rememberClosedParent(tab.id, (await withStoredParent(tab, liveId)).parentId);
@@ -624,11 +632,15 @@ async function closeTabs(params) {
   const remaining = new Set(live ? (await browser.tabs.query({windowId: liveId})).map(tab => tab.id) : []);
   const closed = new Set(targets.filter(tab => !remaining.has(tab.tabId)).map(tab => tab.id));
   if (canUndo) {
-    const tabs = branchTabs.filter(tab => closed.has(tab.id));
+    // Undo also makes Firefox forget the closed window, so it brings back every tab that closed with it.
+    const tabs = (remaining.size ? branchTabs : targets).filter(tab => closed.has(tab.id));
     if (tabs.length) await saveBranchUndo(liveId, contextId, tree, tabs, closed, earlier, live ? null : earlierWindows);
   }
-  if (context && !remaining.size) {
-    await save(await contexts(), {...context, tabs: [], savedAt: new Date().toISOString()});
+  if (contextId && !remaining.size) {
+    const saved = await contexts();
+    if (Object.hasOwn(saved, contextId)) {
+      await save(saved, {...saved[contextId], tabs: [], savedAt: new Date().toISOString()});
+    }
   }
   return {closed: closed.size};
 }
@@ -1390,7 +1402,10 @@ browser.windows.onRemoved.addListener(windowId => stillOpenNotices.delete(window
 browser.windows.onRemoved.addListener(windowId => returningWindows.delete(windowId));
 browser.tabs.onUpdated.addListener(
   (_tabId, changes, tab) => {
-    if ((changes.url || changes.status === "complete") && returningWindows.has(tab.windowId)) checkReturnedContexts();
+    // The first page of an empty context is saved once it has loaded, when its title is known.
+    const wait = returningWindows.get(tab.windowId);
+    if (wait === undefined) return;
+    if (changes.status === "complete" || (changes.url && wait !== null)) checkReturnedContexts();
   },
   {properties: ["status", "url"]},
 );

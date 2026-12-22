@@ -86,7 +86,7 @@ The result has the pairing `code` (`xxxx-xxxx-xxxx-xxxx`, derived from the diges
 | `system.describe` | none | `protocol` (3), `extensionVersion`, `methods` |
 | `context.list` | none | `contexts`: `id`, `name`, `state` (`open` or `parked`), `tabCount` |
 | `context.get` | `context` (ID or exact name) | `id`, `name`, `state`, `tabs` |
-| `context.open` | `context` | `context` (`id`, `name`), `opened` (true if it was parked) |
+| `context.open` | `context` | `context` (`id`, `name`), `opened` (true if it was parked). A context with no saved tabs opens as a window with a blank tab |
 | `tab.search` | `query` (at most 200 characters), optional `limit` (1–200) | `tabs`: each with `context`, `tab`, and `trail` (ancestor titles, outermost first) |
 | `tab.focus` | `context`, `tabId` | Same as `context.open` |
 | `action.submit` | `operations`, `idempotencyKey`, optional `wait`, `waitMs`, `reason`, `onDisconnect` | An action result |

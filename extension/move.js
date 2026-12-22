@@ -12,7 +12,7 @@ async function moveNativeTab(tab, windowId, index) {
   invariant(moved?.id === tab.tabId && moved.windowId === windowId, "moveFailed", tab.title);
 }
 
-// A new, unfocused window bound to a context that is not saved yet. Its blank tab is removed once
+// A new, unfocused window bound to a context that has no tabs yet. Its blank tab is removed once
 // the moved tabs arrive.
 async function openNewContextWindow(context) {
   const created = await browser.windows.create({url: "about:blank", focused: false});
@@ -69,12 +69,13 @@ async function moveTabs(
   invariant(!transferred.some(tab => destinationIds.has(tab.id)), "moveDuplicateTab");
   if (placing) invariant(destinationIds.has(targetId), "placementTabMissing");
 
-  const {targetId: destinationWindowId, blankId} = creating
+  const fillsEmpty = creating || (!liveDestination && !destination.tabs.length);
+  const {targetId: destinationWindowId, blankId} = fillsEmpty
     ? await openNewContextWindow(destination)
     : toWindow
       ? {targetId: liveDestination.id}
       : {targetId: await openContext(destination, windows, false)};
-  const destinationTree = creating ? [] : liveDestination ? destinationTabs : await windowTree(destinationWindowId);
+  const destinationTree = fillsEmpty ? [] : liveDestination ? destinationTabs : await windowTree(destinationWindowId);
   const placementTarget = placing ? destinationTree.find(tab => tab.id === targetId) : null;
   if (placing) invariant(placementTarget, "placementTabMissing");
   let pinned = destinationTree.filter(tab => tab.pinned).length;
@@ -118,11 +119,11 @@ async function moveTabs(
     const originalParents = new Map(tree.map(tab => [tab.id, tab.parentId]));
     await applyTreeLinks(remaining.filter(tab => tab.parentId !== originalParents.get(tab.id)));
     const selected =
-      follow || creating
+      follow || fillsEmpty
         ? (transferred.find(tab => tab.active) ?? transferred.find(tab => tab.id === tabIds[0]))
         : destinationTree.find(tab => tab.active);
     if (selected) await browser.tabs.update(selected.tabId, {active: true});
-    if (creating) await browser.tabs.remove(blankId);
+    if (fillsEmpty) await browser.tabs.remove(blankId);
 
     if (destination || source) {
       const next = {...items};
@@ -154,12 +155,12 @@ async function moveTabs(
       }
       const selected = tree.find(tab => tab.active);
       if (selected) await browser.tabs.update(selected.tabId, {active: true});
-      if (!creating) {
+      if (!fillsEmpty) {
         const destActive = destinationTree.find(tab => tab.active);
         if (destActive) await browser.tabs.update(destActive.tabId, {active: true});
       }
       if (placeholder) await browser.tabs.remove(placeholder.id);
-      if (creating) await browser.windows.remove(destinationWindowId).catch(() => {});
+      if (fillsEmpty) await browser.windows.remove(destinationWindowId).catch(() => {});
     } catch {
       throw contextTreeError("moveRollbackFailed");
     }

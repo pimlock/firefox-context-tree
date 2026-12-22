@@ -136,6 +136,9 @@ folder of your own in the scratchpad, which other agents may share. Commit a sce
   (`History:UndoCloseTab`); see `inFirefox` in `tests/e2e/scenarios/reopen-closed-branch.mjs`.
 - Dragging with `page.mouse` silently does nothing: `dragstart` and `dragover` fire, but `drop` and `dragend` never
   do, and no error is reported. Test drag and drop in `explore-in-desktop`.
+- A tab opened with `browser.tabs.create` from an extension page is sometimes missing from `ctx.browser.pages()`. To drive
+  an extension page in another window, focus that window first and call `openExtensionPage`: it opens the page there.
+  See `empty-contexts.mjs`.
 - `page.setViewport` fails once an extension page has loaded ("privileged scope"). Pass the size to
   `openExtensionPage`, and open a new page for each width.
 - In a tab, `browser.extension.getViews({type: "sidebar"})` is empty, so the palette sees no sidebar

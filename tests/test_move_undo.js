@@ -437,6 +437,138 @@ test("a named window reopened after closing normally keeps its last saved tabs u
   assert.deepEqual(saved(h, "work"), expected(tabs));
 });
 
+// #160: every surface closes a whole named window with the same result, whether or not it sends the context.
+for (const [surface, params] of [
+  ["the sidebar's Close branch", {tabIds: ["r"], includeFoldedBranches: true, includeDescendants: true}],
+  ["the palette's close command", {tabIds: ["r", "c"], includeFoldedBranches: true}],
+  ["the palette's tab results", {tabIds: ["r"], includeDescendants: true, contextId: "work"}],
+]) {
+  test(`closing every tab of a named window from ${surface} empties its context, and undo saves them again (#160)`, async () => {
+    const tabs = [tab("r", null, {active: true}), tab("c", "r")];
+    const h = setup({contexts: {work: {id: "work", name: "Work", note: "Keep", tabs}}, live: ["work"]});
+    h.firefox.openWindow([{url: "https://example.com/elsewhere"}]);
+    const reply = await h.request("tab.close", {windowId: windowOf(h, "work"), ...params});
+    assert.equal(reply.ok, true, reply.error);
+    assert.deepEqual(saved(h, "work"), []);
+    const {name, note} = h.firefox.storage["contexts.v1"].work;
+    assert.deepEqual({name, note}, {name: "Work", note: "Keep"});
+    if (!params.includeDescendants) return;
+    const undone = await h.request("branch.undo");
+    assert.equal(undone.ok, true, undone.error);
+    assert.deepEqual(saved(h, "work"), expected(tabs));
+  });
+}
+
+test("closing some tabs of a named window, or all tabs of an unnamed one, empties no context (#160)", async () => {
+  const tabs = [tab("r", null, {active: true}), tab("c", "r")];
+  const h = setup({contexts: {work: {id: "work", name: "Work", tabs}}, live: ["work"]});
+  const other = h.firefox.openWindow([{url: "https://example.com/other"}]);
+  await h.request("tab.close", {windowId: windowOf(h, "work"), tabIds: ["c"]});
+  const [{id}] = await liveTree(h, other.windowId);
+  await h.request("tab.close", {windowId: other.windowId, tabIds: [id]});
+  assert.equal(h.firefox.windows.has(other.windowId), false);
+  assert.deepEqual(saved(h, "work"), expected(tabs));
+});
+
+for (const named of [true, false]) {
+  test(`undo brings back every tab closed with a branch when the window closed (${named ? "named" : "unnamed"}, #160)`, async () => {
+    const tabs = [tab("r", null, {active: true, folded: true}), tab("c", "r"), tab("alone")];
+    const h = setup(named ? {contexts: {work: {id: "work", name: "Work", tabs}}, live: ["work"]} : {});
+    h.firefox.openWindow([{url: "https://example.com/elsewhere"}]);
+    const windowId = named
+      ? windowOf(h, "work")
+      : h.firefox.openWindow(tabs.map(({id, parentId, folded, url}) => ({url, metadata: {id, parentId, folded}})))
+          .windowId;
+    await h.request("tab.close", {windowId, tabIds: ["r", "alone"], includeFoldedBranches: true});
+    assert.equal(h.firefox.windows.has(windowId), false);
+    const reply = await h.request("branch.undo");
+    assert.equal(reply.ok, true, reply.error);
+    assert.deepEqual(links(await liveTree(h, reply.result.windowId)), links(tabs));
+    if (named) assert.deepEqual(saved(h, "work"), expected(tabs));
+  });
+}
+
+// #162: an empty context opens as a window with a blank tab.
+const openEmpty = async () => {
+  const h = setup({contexts: {work: {id: "work", name: "Work", tabs: []}}});
+  h.firefox.openWindow([{url: "https://example.com/elsewhere"}]);
+  const reply = await h.request("context.open", {contextId: "work"});
+  assert.equal(reply.ok, true, reply.error);
+  const {windowId} = reply.result;
+  const [blank] = h.firefox.windowTabs(windowId);
+  h.firefox.events.tabs.onCreated.fire(structuredClone(blank));
+  await h.idle();
+  return {h, windowId, blank};
+};
+
+test("opening an empty context opens a window with a blank tab, and opening it again focuses that window (#162)", async () => {
+  const {h, windowId} = await openEmpty();
+  assert.equal(windowOf(h, "work"), windowId);
+  assert.equal(h.firefox.windows.get(windowId).focused, true);
+  assert.deepEqual(
+    h.firefox.windowTabs(windowId).map(item => item.url),
+    ["about:blank"],
+  );
+  const again = await h.request("context.open", {contextId: "work"});
+  assert.equal(again.result.windowId, windowId);
+  assert.equal(h.firefox.windows.size, 2);
+});
+
+test("switching to an empty context parks the current one (#162)", async () => {
+  const tabs = [tab("r", null, {active: true})];
+  const h = setup({
+    contexts: {now: {id: "now", name: "Now", tabs}, work: {id: "work", name: "Work", tabs: []}},
+    live: ["now"],
+  });
+  const reply = await h.request("context.switch", {windowId: windowOf(h, "now"), contextId: "work"});
+  assert.equal(reply.ok, true, reply.error);
+  assert.equal(windowOf(h, "now"), undefined);
+  assert.equal(windowOf(h, "work"), reply.result.windowId);
+  assert.deepEqual(saved(h, "now"), expected(tabs));
+});
+
+test("an opened empty context stays empty until a page loads in it, and then saves that page (#162)", async () => {
+  const {h, windowId, blank} = await openEmpty();
+  assert.deepEqual(saved(h, "work"), []);
+  const page = {url: "https://example.com/first", title: "First"};
+  Object.assign(h.firefox.tabs.get(blank.id), page);
+  const fire = changes => h.firefox.events.tabs.onUpdated.fire(blank.id, changes, h.firefox.windowTabs(windowId)[0]);
+  fire({url: page.url});
+  await h.idle();
+  assert.deepEqual(saved(h, "work"), [], "the page has not loaded, so its title may not be known");
+  fire({status: "complete"});
+  await h.idle();
+  const [stored] = h.firefox.storage["contexts.v1"].work.tabs;
+  assert.deepEqual({url: stored.url, title: stored.title}, page);
+});
+
+test("undo close branch after its emptied context was opened again adds the branch to that window (#162)", async () => {
+  const {h} = await closeWholeWindow();
+  const {windowId} = (await h.request("context.open", {contextId: "work"})).result;
+  const reply = await h.request("branch.undo");
+  assert.equal(reply.ok, true, reply.error);
+  assert.equal(reply.result.windowId, windowId);
+  const tree = await liveTree(h, windowId);
+  assert.deepEqual(links(tree.filter(item => item.url !== "about:blank")), links(bigTree()));
+});
+
+test("moving tabs to an empty saved context leaves no blank tab with them (#162)", async () => {
+  const tabs = [tab("r", null, {active: true}), tab("c", "r"), tab("stay")];
+  const h = setup({
+    contexts: {now: {id: "now", name: "Now", tabs}, work: {id: "work", name: "Work", tabs: []}},
+    live: ["now"],
+  });
+  const reply = await h.request("tab.move", {
+    windowId: windowOf(h, "now"),
+    contextId: "work",
+    tabIds: ["r"],
+    includeDescendants: true,
+  });
+  assert.equal(reply.ok, true, reply.error);
+  assert.deepEqual(links(await liveTree(h, windowOf(h, "work"))), links(tabs.slice(0, 2)));
+  assert.deepEqual(saved(h, "work"), expected(tabs.slice(0, 2)));
+});
+
 test("undo close branch does not restore a tab of the branch that is open in another window (#134)", async () => {
   const h = setup();
   const other = h.firefox.openWindow([{url: "https://example.com/elsewhere"}]);

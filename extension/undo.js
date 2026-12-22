@@ -255,6 +255,12 @@ async function placeBack(windowId, {order, tabs, placed: earlier}, open) {
     closed.has(node.id) && !placed.has(node.id) && open.has(node.id) ? [index] : [],
   );
   if (!back.length) return null;
+  // Firefox reopens a whole window with its tabs in order. Placing them one by one could take a tab out of its group.
+  if (back.length === order.length) {
+    const ids = new Set(order.map(({id}) => id));
+    const present = (await windowTree(windowId)).flatMap(({id}) => (ids.has(id) ? [id] : []));
+    if (present.length === order.length && order.every(({id}, index) => id === present[index])) return [...closed];
+  }
   for (const index of back) {
     const {id, pinned} = order[index];
     placed.add(id);

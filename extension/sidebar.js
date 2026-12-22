@@ -2116,6 +2116,8 @@ async function saveContext(closing) {
   savingContext = false;
   if (saved && renaming) setRenaming(false);
   updateSaveButtons();
+  // The dialog gave the focus back while the button was disabled.
+  if (closing && !saved && document.activeElement === document.body) $(renaming ? "name" : "park").focus();
 }
 
 $("name").oninput = () => {
@@ -2209,6 +2211,7 @@ browser.storage.onChanged.addListener((changes, area) => {
 browser.runtime.onMessage.addListener(message => {
   if (lastTree.some(tab => tab.tabId === message?.tabNodeChanged)) scheduleRender();
   if (windowId !== undefined && message?.windowStillOpen === windowId) showStillOpen(message.name);
+  if (savingContext && message?.waitingForTabs === windowId) showStatus(t("waitingForTabs"));
   if (windowId !== undefined && message?.containersLost === windowId) showLostContainers().catch(showContainerError);
 });
 for (const event of [

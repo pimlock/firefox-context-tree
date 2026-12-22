@@ -82,8 +82,14 @@ async function startPageServer() {
     const url = new URL(request.url, "http://127.0.0.1");
     const title = url.searchParams.get("title") || decodeURIComponent(url.pathname.slice(1)) || "Page";
     const escaped = title.replace(/[&<>"]/g, char => `&#${char.charCodeAt(0)};`);
-    response.writeHead(200, {"content-type": "text/html; charset=utf-8"});
-    response.end(`<!doctype html><title>${escaped}</title><h1>${escaped}</h1>`);
+    // `slow=<ms>` answers late; until then Firefox does not report the page's address.
+    setTimeout(
+      () => {
+        response.writeHead(200, {"content-type": "text/html; charset=utf-8"});
+        response.end(`<!doctype html><title>${escaped}</title><h1>${escaped}</h1>`);
+      },
+      Number(url.searchParams.get("slow")) || 0,
+    );
   });
   await new Promise(done => server.listen(0, "127.0.0.1", done));
   const {port} = server.address();

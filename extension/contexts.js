@@ -2417,6 +2417,7 @@ async function initialize() {
 // A park that closes this window closes the palette first, so it does not cover a page's leave prompt.
 browser.runtime.onMessage.addListener(message => {
   if (windowId !== undefined && message?.windowClosing === windowId) window.close();
+  if (busy && message?.waitingForTabs !== undefined) status.textContent = t("waitingForTabs");
 });
 
 initialize().catch(error => {

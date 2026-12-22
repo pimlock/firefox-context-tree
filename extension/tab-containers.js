@@ -19,11 +19,14 @@ async function containerExists(id) {
 // so such a tab opens without a container, and the window's sidebar or palette says so.
 async function createInContainer(options) {
   try {
-    return await browser.tabs.create(options);
+    const tab = await browser.tabs.create(options);
+    rememberAddress(tab.id, options.url);
+    return tab;
   } catch (error) {
     if (!options.cookieStoreId || (await containerExists(options.cookieStoreId))) throw error;
     const {cookieStoreId: _, ...rest} = options;
     const tab = await browser.tabs.create(rest);
+    rememberAddress(tab.id, options.url);
     lostContainers.set(options.windowId, (lostContainers.get(options.windowId) ?? 0) + 1);
     browser.runtime.sendMessage({containersLost: options.windowId}).catch(() => {});
     return tab;
@@ -53,17 +56,13 @@ async function reopenInContainer({windowId, tabIds, containerId}) {
   for (const target of targets) {
     if (target.cookieStoreId === containerId) continue;
     const tab = await browser.tabs.get(target.tabId);
-    if (awaitsSite(tab)) loading++;
-    else if (await replaceTab({...target, url: treeUrl(tab.url)}, tab.index, windowId, containerId)) reopened++;
+    const address = knownAddress(tab);
+    if (awaitsSite(tab) && !address) loading++;
+    else if (await replaceTab({...target, url: treeUrl(address ?? tab.url)}, tab.index, windowId, containerId))
+      reopened++;
   }
   invariant(reopened || !loading, "containerLoading");
   return {reopened, loading};
-}
-
-// Until a site answers, Firefox shows about:blank or the new tab page as the tab's URL, and the address only in its
-// title. Reopening the tab then would lose the address.
-function awaitsSite({url, status, title}) {
-  return /^about:(blank|newtab)$/.test(url) && (status === "loading" || /[./]/.test(title ?? ""));
 }
 
 async function replaceTab(target, index, windowId, containerId) {
@@ -83,6 +82,7 @@ async function replaceTab(target, index, windowId, containerId) {
     ...(discarded && {discarded, title: pageTitle ?? target.url}),
   });
   seedPageTitle(tab.id, target.url, pageTitle);
+  if (target.url !== "about:newtab") rememberAddress(tab.id, target.url);
   try {
     // The old tab keeps the ID until it is closed, so nothing is lost if closing it fails.
     await writeTabNode(tab.id, {...node, id: crypto.randomUUID()});

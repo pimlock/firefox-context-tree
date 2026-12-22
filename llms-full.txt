@@ -294,6 +294,7 @@ The tabs along the top choose what the palette searches: **All**, **Contexts**, 
 - Type `@`, `>`, or `#` in an empty search field to jump directly to **Contexts**, **Commands**, or **Tabs**. The prefix of the mode you are in keeps that mode, so `>rename` in **Commands** searches for "rename".
 - Press **Tab** or **Shift+Tab** to cycle between modes.
 - Press **Backspace** in an empty search field to return to **All**.
+- You can start typing before the palette has finished loading. The results appear by themselves once it has. When more results arrive later, a highlight you have moved stays on its result.
 - In **All**, a few results of each kind appear; press **Tab** to expand every result of the highlighted kind.
 
 The preview pane at the bottom shows the highlighted result: a context's branches and sizes, a tab's place in its tree, its note, its page title when it has a name, and whether it plays sound or is muted, or the tabs a command will affect. Drag its top edge to make it taller or shorter, or double-click the edge to reset its height. The palette remembers the height.
@@ -304,7 +305,9 @@ The preview pane at the bottom shows the highlighted result: a context's branche
 
 - **Tabs**: Searches open tabs across windows by name, page title, URL, context name, or note, most recently viewed first. A tab counts as viewed while it is the active tab of the focused window. As in the sidebar, a speaker marks a tab that plays sound, crossed out when it is muted. The preview shows when each tab was opened and last viewed.
 - **Commands**: Frequently used commands rise to the top. Tab commands operate on the current sidebar selection, or on the active tab when nothing is selected. **Reopen closed tab** restores the last tab closed in the current window. Only the commands that apply are listed: **Pin tab** or **Unpin tab** and **Mute tab** or **Unmute tab** (both when the selected tabs differ), **Add note…** or **Edit note…**, **Undo close branch** only while there is a closed branch or group to restore, and the [tab group](https://pimlock.github.io/firefox-context-tree/guides/sidebar-and-contexts.md#tab-groups) commands, such as **Rename group…** and **Close group**, only while the active tab or the selection is in one group. **New tab in container…** and **Reopen in container…** are listed while Firefox has [containers](https://pimlock.github.io/firefox-context-tree/guides/sidebar-and-contexts.md#container-tabs).
-- **Contexts**: Lists the current window first, then other open contexts, then parked contexts. Open and parked contexts are each ordered by recent use. **Move to…** uses the same order and leaves out the context the tabs are in. When you search, names that start with your query come first. Until you have a context, it offers **Name this window**.
+- **Contexts**: Lists the current window first, then other open contexts, then parked contexts. Open and parked contexts are each ordered by recent use. **Move to…** uses the same order and leaves out the context the tabs are in. When you search, names that start with your query come first. Until you have a context, it offers **Name this window**: type a name and press **Enter** to carry it to the name field, then **Enter** again to save it.
+
+Polish letters are optional: `lodz` also finds "Łódź". Matches spelled the way you typed them come first. The sidebar's search, its **Move to…** dialog, and the search in **Settings** ignore Polish letters the same way.
 
 ## Action drill-down
 
@@ -315,7 +318,7 @@ Press **→** on a context or tab (with the cursor at the end of your query) to 
 
 ### Closing from search
 
-- Click **×** beside a tab result (or press **Shift+Delete** / **Shift+Backspace**) to close it without leaving the palette. For an open tab, the palette then says how many tabs closed. On a saved context's tab, this removes the tab without opening the context, and the palette says which context it was removed from. There is no undo for this. Closing a parent keeps its children attached to the nearest surviving ancestor.
+- Click **×** beside a tab result (or press **Shift+Delete** / **Shift+Backspace**) to close it without leaving the palette. Holding the key closes only one. For an open tab, the palette then says how many tabs closed. On a saved context's tab, this removes the tab without opening the context, and the palette says which context it was removed from. There is no undo for this. Closing a parent keeps its children attached to the nearest surviving ancestor.
 - Click **×** beside an open context (or press **Shift+Delete** / **Shift+Backspace**) and confirm **Park context** to save its tabs and close its window. With **Ask before parking** turned off, it parks right away. A repeated Shift+Delete right after parking does nothing, so it can't turn into **Delete permanently**. To park the current window, you can also run the **Park context** command.
 - On a saved context, press **Shift+Delete** or choose **Delete permanently…** to remove it after confirming the saved tab count.
 

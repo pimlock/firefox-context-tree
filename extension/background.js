@@ -11,7 +11,6 @@ const CLOSED_PARENT_LIMIT = 200;
 const NEW_TAB_POSITION_KEY = "newTabPosition.v1";
 const NEW_TAB_URLS = new Set(["about:newtab", "about:blank"]);
 const WINDOW_CLOSE_WAIT_MS = 5000;
-const RETURNED_WINDOW_WAIT_MS = 10000;
 let pending = Promise.resolve();
 let nativePort;
 let nativeConnection;
@@ -21,9 +20,6 @@ const activeTabs = new Map();
 // Windows that stayed open after a park saved their tabs: window ID -> context name. The palette shows the notice the
 // next time it opens in that window.
 const stillOpenNotices = new Map();
-// Windows bound to a context with no saved tabs that wait to be saved: window ID -> when the wait for a tab that still
-// shows about:blank began, or null while no tab shows a page.
-const returningWindows = new Map();
 // Native IDs of removed tabs. Firefox fires tabs.onRemoved when a tab starts closing, but
 // tabs.query can still list it until the close finishes, while its session value is already
 // gone ("Invalid tab ID"). Native tab IDs are not reused within a session.
@@ -351,73 +347,20 @@ async function contextTabTree({contextId, windowId}, persist = true) {
   };
 }
 
-// A blank or new tab without a name or note holds nothing worth saving.
-function isBlankTab({url, label, note}) {
-  return NEW_TAB_URLS.has(url) && !label && !note;
-}
-
+// The unused blank tab of an empty context is not saved.
 async function capture(context, windowId) {
   const tree = await windowTree(windowId);
-  const selected = tree.find(tab => tab.active) ?? tree[0];
+  const unused = await unusedBlankTab(windowId, tree);
+  const used = unused ? pruneTree(tree, id => id !== unused.id) : tree;
+  const activeId = (used.find(tab => tab.active) ?? used[0])?.id;
+  const live = used.map(tab => ({...tab, active: tab.id === activeId}));
+  const tabs = (await completeReturnedTree(windowId, context, live)).map(({tabId, ...node}) => node);
   const snapshot = {
     ...context,
     savedAt: new Date().toISOString(),
-    tabs: tree.map(({tabId, ...node}) => ({...node, active: node.id === selected.id})),
+    tabs,
   };
-  return {snapshot, browserTabs: tree, summary: {saved: true, tabs: tree.length}};
-}
-
-// As capture, but a saved context with no tabs stays empty while its window shows only blank tabs.
-async function captureOpened(context, windowId) {
-  const captured = await capture(context, windowId);
-  if (context.tabs?.length !== 0 || !captured.browserTabs.every(isBlankTab)) return captured;
-  return {...captured, snapshot: {...captured.snapshot, tabs: []}, summary: {saved: true, tabs: 0}};
-}
-
-// Close branch on every tab of a named window saves its context with no tabs, as Firefox closes the window. When
-// Firefox's Reopen Closed Window brings the window back bound to the context, the tabs that came back are saved again,
-// so that closing it later keeps them. Contexts that still have saved tabs are left as they are.
-// An empty context opens as a window with a blank tab. It stays empty until a page loads in that window.
-// Firefox lists a reopened window's selected tab as about:blank for a moment while its page loads, so the save waits
-// until the captured tabs show no about:blank, or RETURNED_WINDOW_WAIT_MS for a tab that really is about:blank.
-async function saveReturnedContexts() {
-  if (!Object.values(await contexts()).some(context => !context.tabs.length)) {
-    returningWindows.clear();
-    return;
-  }
-  for (const {id, contextId} of await openWindows()) {
-    const items = await contexts();
-    const context = contextId && items[contextId];
-    if (!context || context.tabs.length) {
-      returningWindows.delete(id);
-      continue;
-    }
-    if (!(await windowTree(id)).length) continue;
-    const {snapshot} = await capture(context, id);
-    if (snapshot.tabs.every(isBlankTab)) {
-      returningWindows.set(id, null);
-      continue;
-    }
-    // The first page of an empty context is saved once it has loaded, when its title is known.
-    if (returningWindows.get(id) === null) {
-      const open = await browser.tabs.query({windowId: id});
-      if (open.some(tab => tab.status === "loading")) continue;
-    }
-    const since = returningWindows.get(id) ?? Date.now();
-    if (snapshot.tabs.some(tab => tab.url === "about:blank") && Date.now() - since < RETURNED_WINDOW_WAIT_MS) {
-      if (returningWindows.get(id) !== since) {
-        returningWindows.set(id, since);
-        setTimeout(checkReturnedContexts, RETURNED_WINDOW_WAIT_MS);
-      }
-      continue;
-    }
-    returningWindows.delete(id);
-    await save(items, snapshot);
-  }
-}
-
-function checkReturnedContexts() {
-  void serialize(saveReturnedContexts).catch(() => {});
+  return {snapshot, browserTabs: tree, summary: {saved: true, tabs: tabs.length}};
 }
 
 async function closeCapturedWindow(windowId, original, name) {
@@ -504,6 +447,10 @@ async function openContext(context, windows, focus = true) {
       await browser.tabs.remove(placeholder.id);
     }
     if (context.id) await browser.sessions.setWindowValue(created.id, WINDOW_KEY, context.id);
+    if (!context.tabs.length) {
+      const [blank] = await windowTree(created.id);
+      await browser.sessions.setWindowValue(created.id, BLANK_TAB_KEY, blank.id);
+    }
     return created.id;
   } catch (error) {
     await browser.windows.remove(created.id).catch(() => {});
@@ -522,7 +469,7 @@ function namedContext(items, window, input) {
 }
 
 async function park(context, window, items) {
-  const {snapshot, browserTabs, summary} = await captureOpened(context, window.id);
+  const {snapshot, browserTabs, summary} = await capture(context, window.id);
   await save(items, snapshot);
   if (window.contextId !== context.id) {
     await browser.sessions.setWindowValue(window.id, WINDOW_KEY, context.id);
@@ -625,8 +572,9 @@ async function placeTab({windowId, tabId, targetId, position}) {
 async function closeTabs(params) {
   invariant(Array.isArray(params.tabIds) && params.tabIds.every(id => typeof id === "string"), "tabIdList");
   const ids = new Set(params.tabIds);
-  const {items, context, windowId: liveId, tabs: tree} = await contextTabTree(params);
+  const {items, context, windowId: liveId, tabs} = await contextTabTree(params);
   const parked = liveId === null;
+  const tree = parked ? tabs : await withKnownPages(liveId, tabs);
   const branchRoots =
     params.includeDescendants === true
       ? new Set(ids)
@@ -652,6 +600,7 @@ async function closeTabs(params) {
   const branchTabs = targets.filter(tab => branchRoots.has(tab.id) || descendants.has(tab.id));
   const canUndo = descendants.size > 0;
   const contextId = await browser.sessions.getWindowValue(liveId, WINDOW_KEY);
+  const unused = await unusedBlankTab(liveId, tree);
   const earlier = canUndo ? new Set((await closedTabSessions(liveId)).map(tab => tab.sessionId)) : null;
   const earlierWindows = canUndo ? new Set(await closedWindowSessions()) : null;
   for (const tab of targets) rememberClosedParent(tab.id, (await withStoredParent(tab, liveId)).parentId);
@@ -666,7 +615,7 @@ async function closeTabs(params) {
   const empties = Boolean(contextId) && !remaining.size && (covered || context !== null);
   if (canUndo) {
     // Undo also makes Firefox forget the closed window, so it brings back every tab that closed with it.
-    const tabs = (remaining.size ? branchTabs : targets).filter(tab => closed.has(tab.id));
+    const tabs = (remaining.size ? branchTabs : targets).filter(tab => closed.has(tab.id) && tab !== unused);
     if (tabs.length) {
       await saveBranchUndo(liveId, contextId, tree, tabs, closed, earlier, live ? null : earlierWindows, empties);
     }
@@ -674,6 +623,10 @@ async function closeTabs(params) {
   if (empties) {
     const saved = await contexts();
     if (Object.hasOwn(saved, contextId)) {
+      emptiedTabs.set(
+        contextId,
+        tree.filter(tab => tab !== unused).map(({tabId, ...node}) => node),
+      );
       await save(saved, {...saved[contextId], tabs: [], savedAt: new Date().toISOString()});
     }
   }
@@ -835,6 +788,7 @@ async function editTabNode({windowId, contextId, tabId}, changes) {
     });
   } else {
     await writeTabNode(tab.tabId, {...(await withStoredParent(tab, liveId)), ...changes(tab, parked)});
+    checkReturnedContexts();
   }
   return tab;
 }
@@ -1028,7 +982,7 @@ async function dispatch({v, method, params = {}} = {}) {
           : undefined);
       const win = boundWindow(windows, windowId);
       const context = contextById(items, win.contextId);
-      const {snapshot, browserTabs, summary} = await captureOpened(context, win.id);
+      const {snapshot, browserTabs, summary} = await capture(context, win.id);
       if (method === "context.save") {
         await save(items, snapshot);
         return {id: context.id, ...summary};
@@ -1437,15 +1391,20 @@ browser.windows.onRemoved.addListener(windowId => stillOpenNotices.delete(window
 browser.windows.onRemoved.addListener(windowId => returningWindows.delete(windowId));
 browser.tabs.onUpdated.addListener(
   (_tabId, changes, tab) => {
-    if ((changes.url || changes.status === "complete") && returningWindows.has(tab.windowId)) checkReturnedContexts();
+    if ((changes.url || changes.title || changes.status === "complete") && returningWindows.has(tab.windowId)) {
+      checkReturnedContexts();
+    }
   },
-  {properties: ["status", "url"]},
+  {properties: ["status", "title", "url"]},
 );
 browser.tabs.onRemoved.addListener((tabId, {windowId, isWindowClosing}) => {
   if (activeTabs.get(windowId) === tabId) activeTabs.delete(windowId);
   removedTabIds.add(tabId);
   const node = cachedTabNode(tabId);
-  if (node?.id && !isWindowClosing) rememberClosedParent(node.id, node.parentId);
+  if (node?.id && !isWindowClosing) {
+    rememberClosedParent(node.id, node.parentId);
+    noteReturnedTabClosed(windowId, node.id);
+  }
   forgetTabNode(tabId);
 });
 browser.tabs.onAttached.addListener(forgetTabNode);

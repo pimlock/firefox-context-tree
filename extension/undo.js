@@ -108,11 +108,10 @@ function restoredTree(undo, current) {
   });
 }
 
-// Closes the given tabs unless one of them has started loading a page.
-async function closeBlankTabs(nodes) {
-  const tabs = await Promise.all(nodes.map(node => browser.tabs.get(node.tabId)));
-  if (tabs.some(tab => tab.status === "loading" || !isBlankTab(tab))) return;
-  await browser.tabs.remove(tabs.map(tab => tab.id));
+// Closes a blank tab unless it has started loading a page.
+async function closeBlankTab({tabId}) {
+  const tab = await browser.tabs.get(tabId);
+  if (tab.status !== "loading" && isBlankTab(tab)) await browser.tabs.remove(tabId);
 }
 
 async function undoClosedBranch() {
@@ -127,6 +126,8 @@ async function undoClosedBranch() {
   const undo = {...stored, tabs: stored.tabs.filter(node => !open.has(node.id))};
   const windows = await openWindows();
   const live = windows.find(win => (undo.contextId ? win.contextId === undo.contextId : win.id === undo.windowId));
+  // A reopened window that still waits is saved first, so that the branch joins its latest tabs.
+  if (live) await saveReturnedContexts();
   const items = await contexts();
   const context = undo.contextId ? contextById(items, undo.contextId) : null;
   const restoredEntireWindow = stored.tabs.length === undo.order.length && context?.savedAt === undo.savedAt;
@@ -138,8 +139,8 @@ async function undoClosedBranch() {
   const selection = added.find(tab => tab.active) ?? previousSelection ?? merged.find(tab => tab.active) ?? merged[0];
   // When the close emptied the context, its saved tabs get the branch back, next to those saved since then.
   const refills = context && (stored.emptied || !context.tabs.length);
-  const blank = live && refills && current.every(isBlankTab) ? current : [];
-  const base = refills && (context.tabs.length ? context.tabs : current.filter(tab => !isBlankTab(tab)));
+  const blank = live && refills ? await unusedBlankTab(live.id, current) : null;
+  const base = refills && (context.tabs.length ? context.tabs : current.filter(tab => tab !== blank));
   // Tabs of the branch that are open in another window stay there, and are not saved here as well.
   const here = new Set(current.map(tab => tab.id));
   const returning = stored.tabs.filter(node => !open.has(node.id) || here.has(node.id));
@@ -172,7 +173,7 @@ async function undoClosedBranch() {
     await browser.windows.update(windowId, {focused: true});
     await browser.storage.local.remove(BRANCH_UNDO_KEY);
     await forgetBranchSessions(undo);
-    if (blank.length) await closeBlankTabs(blank).catch(() => {});
+    if (blank) await closeBlankTab(blank).catch(() => {});
   } catch (error) {
     if (!live && windowId !== undefined) {
       await browser.windows.remove(windowId).catch(() => {});

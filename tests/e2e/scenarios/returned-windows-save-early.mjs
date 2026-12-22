@@ -1,0 +1,240 @@
+import {createServer} from "node:http";
+
+// A window bound to a context with no saved tabs is saved as soon as it has tabs, and again as pages load and titles
+// arrive, so closing it at any moment keeps what was there: a reopened window (#163), also with a page that never
+// finishes loading or sends its title late (#208), and an opened empty context (#162). The blank tab that an empty
+// context opens with is never saved, and saving stops after a bounded wait.
+export default async function returnedWindowsSaveEarly(ctx) {
+  const {assert, log} = ctx;
+  const failures = [];
+  const soft = async (label, check) => {
+    try {
+      await check();
+      log(`ok: ${label}`);
+    } catch (error) {
+      failures.push(`${label}: ${error.message}`);
+      log(`FAILED: ${label}`, error.message);
+    }
+  };
+  // /hang never finishes loading: its image gets no answer. /late sends its title after 2.5 s.
+  const server = createServer(async (request, response) => {
+    const {pathname, searchParams} = new URL(request.url, "http://localhost");
+    if (pathname === "/image") return;
+    const title = searchParams.get("title");
+    response.writeHead(200, {"content-type": "text/html; charset=utf-8", "cache-control": "no-store"});
+    response.write(`<!doctype html><!--${"x".repeat(2000)}-->`);
+    if (pathname === "/late") await new Promise(done => setTimeout(done, 2500));
+    response.end(`<title>${title}</title><h1>${title}</h1>${pathname === "/hang" ? '<img src="/image">' : ""}`);
+  });
+  await new Promise(done => server.listen(0, "127.0.0.1", done));
+  const url = (kind, title) => `http://127.0.0.1:${server.address().port}/${kind}?title=${encodeURIComponent(title)}`;
+
+  try {
+    const control = await ctx.openExtensionPage("sidebar.html", {width: 360, height: 600});
+    const home = await control.evaluate(async () => (await browser.windows.getCurrent()).id);
+    await ctx.call(control, "context.bind", {windowId: home, name: "Home base"});
+    const until = async (what, check) => {
+      for (let attempt = 0; attempt < 400; attempt++) {
+        const value = await check();
+        if (value) return value;
+        await ctx.settle(25);
+      }
+      throw new Error(`Timed out: ${what}`);
+    };
+    const stored = async id =>
+      (await ctx.call(control, "context.get", {contextId: id})).tabs.map(({title, url}) => ({title, url}));
+    const windowOf = async id =>
+      (await ctx.call(control, "context.list")).find(context => context.id === id)?.windowId ?? null;
+    const native = windowId => control.evaluate(id => browser.tabs.query({windowId: id}), windowId);
+    const closeWindow = async id => {
+      const windowId = await windowOf(id);
+      if (windowId === null) return;
+      await control.evaluate(win => browser.windows.remove(win), windowId);
+      await until("the window closed", async () => (await windowOf(id)) === null);
+      await ctx.settle(300);
+    };
+    const reopenClosedWindow = async () => {
+      await ctx.refocus(control);
+      const tabId = await control.evaluate(async () => (await browser.tabs.getCurrent()).id);
+      const {connection} = ctx.browser;
+      const {result: chrome} = await connection.send("browsingContext.getTree", {"moz:scope": "chrome"});
+      const {result: reply} = await connection.send("script.evaluate", {
+        expression: `{
+          const {ExtensionParent} = ChromeUtils.importESModule("resource://gre/modules/ExtensionParent.sys.mjs");
+          const win = ExtensionParent.apiManager.global.tabTracker.getTab(${tabId}).ownerDocument.defaultView;
+          win.document.getElementById("History:UndoCloseWindow").doCommand();
+        }`,
+        target: {context: chrome.contexts[0].context},
+        awaitPromise: false,
+      });
+      assert.notEqual(reply.type, "exception", JSON.stringify(reply.exceptionDetails));
+    };
+    // Counts how often the background writes the contexts.
+    await control.evaluate(() => {
+      window.contextWrites = 0;
+      browser.storage.onChanged.addListener(changes => {
+        if (changes["contexts.v1"]) window.contextWrites++;
+      });
+    });
+    const writes = () => control.evaluate(() => window.contextWrites);
+
+    // A named window with these pages, emptied by closing it as one branch and brought back by Firefox.
+    const returned = async (name, pages) => {
+      const windowId = await control.evaluate(
+        async urls => (await browser.windows.create({url: urls, focused: false})).id,
+        pages.map(page => page.url),
+      );
+      await until(`${name}'s titles`, async () =>
+        (await native(windowId)).every(
+          (tab, i) => tab.title === (pages[i].title || tab.title) && tab.url === pages[i].url,
+        ),
+      );
+      const tree = await ctx.call(control, "tree.get", {windowId});
+      for (const node of tree.slice(1)) {
+        await ctx.call(control, "tab.reparent", {windowId, tabId: node.id, parentId: tree[0].id});
+      }
+      const {id} = await ctx.call(control, "context.bind", {windowId, name});
+      const before = await stored(id);
+      await ctx.call(control, "tab.close", {
+        windowId,
+        contextId: id,
+        tabIds: [tree[0].id],
+        includeDescendants: true,
+      });
+      await until(`${name}'s window closed`, async () => (await windowOf(id)) === null);
+      assert.deepEqual(await stored(id), []);
+      await ctx.settle(300);
+      await reopenClosedWindow();
+      await until(`${name}'s window is back`, async () => (await windowOf(id)) !== null);
+      return {id, before};
+    };
+    const page = (kind, title) => ({title, url: url(kind, title)});
+    for (const [name, pages, wait] of [
+      ["Oscar", [page("page", "Oscar root"), {title: "", url: "about:blank"}], 0],
+      ["Papa", [page("late", "Papa root"), page("page", "Papa leaf")], 0],
+      ["Quebec", [page("late", "Quebec root"), page("page", "Quebec leaf")], 3000],
+      ["Romeo", [page("hang", "Romeo board")], 0],
+      ["Sierra", [page("hang", "Sierra board")], 13000],
+      ["Tango", Array.from({length: 12}, (_, i) => page("page", `Tango ${i + 1}`)), 3000],
+    ]) {
+      await soft(`${name}: a reopened window closed after ${wait} ms keeps its tabs`, async () => {
+        const start = await writes();
+        const {id, before} = await returned(name, pages);
+        await ctx.settle(wait);
+        const count = (await writes()) - start;
+        await closeWindow(id);
+        const saved = await stored(id);
+        log(`${name} after ${wait} ms`, {saved, writes: count});
+        assert.deepEqual(saved, before);
+        // Naming the window and emptying the context write once each.
+        assert.ok(count <= 6, `${count} writes`);
+      });
+    }
+
+    // An empty context, opened from the palette's list with Enter.
+    const openEmpty = async name => {
+      const {id} = await ctx.call(control, "context.import", {
+        name,
+        containers: [],
+        tabs: [
+          {
+            id: "1",
+            parentId: null,
+            title: "Gone",
+            url: url("page", "Gone"),
+            active: true,
+            pinned: false,
+            folded: false,
+            containerId: null,
+          },
+        ],
+      });
+      const [{id: tabId}] = (await ctx.call(control, "context.get", {contextId: id})).tabs;
+      await ctx.call(control, "tab.close", {contextId: id, windowId: null, tabIds: [tabId]});
+      await ctx.refocus(control);
+      const palette = await ctx.openExtensionPage("contexts.html", {width: 900, height: 600});
+      await palette.waitForFunction(() => document.querySelector("#status").textContent !== "Loading…");
+      await palette.evaluate(() => {
+        window.close = () => {};
+      });
+      await palette.keyboard.type(`@${name}`);
+      await ctx.settle(300);
+      await palette.keyboard.press("Enter");
+      const windowId = await until(`${name} opened`, () => windowOf(id));
+      await palette.close();
+      const [blank] = await native(windowId);
+      return {id, windowId, blank};
+    };
+    const load = (tabId, address) =>
+      control.evaluate(({id, url}) => browser.tabs.update(id, {url}).then(() => {}), {id: tabId, url: address});
+    const create = (windowId, address) =>
+      control.evaluate(options => browser.tabs.create(options).then(tab => tab.id), {
+        windowId,
+        active: false,
+        ...(address && {url: address}),
+      });
+
+    for (const wait of [0, 3000, 13000]) {
+      await soft(`a page opened beside the blank tab is saved alone (closed after ${wait} ms)`, async () => {
+        const {id, windowId} = await openEmpty(`Beside ${wait}`);
+        const beside = page("page", `Beside page ${wait}`);
+        await create(windowId, beside.url);
+        await until("the page's title", async () => (await native(windowId)).some(tab => tab.title === beside.title));
+        // The save that follows a title waits up to 250 ms.
+        await ctx.settle(Math.max(wait, 400));
+        await closeWindow(id);
+        assert.deepEqual(await stored(id), [beside]);
+      });
+      await soft(`a first page that never finishes loading is saved (closed after ${wait} ms)`, async () => {
+        const {id, windowId, blank} = await openEmpty(`Board ${wait}`);
+        const board = page("hang", `Live board ${wait}`);
+        await load(blank.id, board.url);
+        await until("the page", async () => (await native(windowId))[0].url === board.url);
+        await ctx.settle(wait || 100);
+        await closeWindow(id);
+        const saved = await stored(id);
+        log(`first page that never finishes, after ${wait} ms`, saved);
+        assert.deepEqual(wait ? saved : saved.map(tab => tab.url), wait ? [board] : [board.url]);
+      });
+    }
+    await soft("a first page that sends its title late is saved with it", async () => {
+      const {id, windowId, blank} = await openEmpty("Late title");
+      const late = page("late", "Late page");
+      await load(blank.id, late.url);
+      await until("the page", async () => (await native(windowId))[0].url === late.url);
+      await until("the first save", async () => (await stored(id)).length === 1);
+      log("saved before the title arrived", await stored(id));
+      await ctx.settle(3500);
+      await closeWindow(id);
+      assert.deepEqual(await stored(id), [late]);
+    });
+    await soft("after the wait, later tabs are not saved until the context is parked", async () => {
+      const {id, windowId, blank} = await openEmpty("Settled");
+      const first = page("page", "Settled page");
+      await load(blank.id, first.url);
+      await until("the page is saved", async () => (await stored(id))[0]?.title === first.title);
+      await ctx.settle(10500);
+      const before = await writes();
+      await create(windowId, url("page", "Settled later"));
+      await ctx.settle(1500);
+      assert.equal(await writes(), before);
+      assert.deepEqual(await stored(id), [first]);
+      await closeWindow(id);
+    });
+
+    await ctx.refocus(control);
+    const list = await ctx.openExtensionPage("contexts.html#contexts", {width: 900, height: 600});
+    await list.waitForFunction(() => document.querySelector("#status").textContent !== "Loading…");
+    await list.keyboard.type("Sierra");
+    await ctx.settle(300);
+    await ctx.shot(list, "never-loading-page-kept");
+    await list.close();
+
+    log("failures", failures);
+    assert.deepEqual(failures, []);
+    assert.deepEqual(ctx.consoleErrors, []);
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+}

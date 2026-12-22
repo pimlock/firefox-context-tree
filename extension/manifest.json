@@ -42,6 +42,7 @@
       "tab-node-store.js",
       "move.js",
       "undo.js",
+      "returned-windows.js",
       "analytics.js",
       "review-access.js",
       "action-access.js",

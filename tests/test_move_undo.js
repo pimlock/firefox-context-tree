@@ -339,6 +339,7 @@ const bigTree = () => [
   ...Array.from({length: 10}, (_, i) => tab(`t${i + 1}`, "root", {active: i === 5})),
   tab("t11", "t10"),
 ];
+const timerList = (firefox, timers) => (run, ms) => timers.push({run, at: firefox.clock.now() + ms});
 const closeWholeWindow = async ({tabs = bigTree(), reopenedPagesLoad = true} = {}) => {
   const firefox = createFirefox({
     contexts: {work: {id: "work", name: "Work", tabs}},
@@ -348,7 +349,7 @@ const closeWholeWindow = async ({tabs = bigTree(), reopenedPagesLoad = true} = {
   });
   // The wait for a reopened page runs on this list instead of a real timer.
   const timers = [];
-  const h = {firefox, timers, ...loadBackground(firefox, {globals: {setTimeout: callback => timers.push(callback)}})};
+  const h = {firefox, timers, ...loadBackground(firefox, {globals: {setTimeout: timerList(firefox, timers)}})};
   firefox.openWindow([{url: "https://example.com/elsewhere"}]);
   const windowId = windowOf(h, "work");
   const reply = await h.request("tab.close", {
@@ -370,31 +371,99 @@ const saved = (h, id) =>
   }));
 const expected = tabs => tabs.map(({id, parentId, url, active}) => ({id, parentId, url, active: active === true}));
 
-test("a named window that Firefox's Reopen Closed Window brings back after Close branch emptied it is saved again once its pages load (#155)", async () => {
+const savedPages = (h, id = "work") => h.firefox.storage["contexts.v1"][id].tabs.map(({url, title}) => ({url, title}));
+// Runs the timers that are due, as the background's checks and the end of its wait.
+const runTimers = async (h, ms = 10000) => {
+  h.firefox.clock.advance(ms);
+  const due = h.timers.filter(timer => timer.at <= h.firefox.clock.now());
+  h.timers.splice(0, Infinity, ...h.timers.filter(timer => !due.includes(timer)));
+  for (const timer of due) timer.run();
+  await h.idle();
+};
+const update = async (h, id, values, changes = values) => {
+  Object.assign(h.firefox.tabs.get(id), values);
+  h.firefox.events.tabs.onUpdated.fire(id, changes, structuredClone(h.firefox.tabs.get(id)));
+  await h.idle();
+};
+
+test("a named window that Firefox's Reopen Closed Window brings back after Close branch emptied it is saved at once, with its pages (#155, #163)", async () => {
   const {h, windowId} = await closeWholeWindow();
   await h.firefox.browser.sessions.restore(`closed-window-${windowId}`);
   await h.idle();
   const selected = h.firefox.windowTabs(windowOf(h, "work")).find(item => item.active);
   assert.equal(selected.url, "about:blank", "Firefox has not started loading the selected tab's page yet");
-  assert.deepEqual(saved(h, "work"), [], "nothing is saved while the selected tab shows about:blank");
+  assert.deepEqual(saved(h, "work"), expected(bigTree()), "the selected tab is saved with the page it had");
   h.firefox.finishLoading();
   await h.idle();
+  await runTimers(h);
   assert.deepEqual(saved(h, "work"), expected(bigTree()));
   await h.firefox.browser.windows.remove(windowOf(h, "work"));
   assert.deepEqual(saved(h, "work"), expected(bigTree()), "closing the reopened window keeps its tabs");
 });
 
-test("a reopened window with a tab that really is about:blank is saved again after a bounded wait (#155)", async () => {
+test("a reopened window with a tab that really is about:blank is saved at once (#155, #163)", async () => {
   const tabs = [tab("r", null, {active: true}), tab("blank", "r", {url: "about:blank", active: false})];
   const {h, windowId} = await closeWholeWindow({tabs, reopenedPagesLoad: false});
   await h.firefox.browser.sessions.restore(`closed-window-${windowId}`);
   await h.idle();
-  assert.deepEqual(saved(h, "work"), []);
-  assert.equal(h.timers.length, 1);
-  h.firefox.clock.advance(10000);
-  h.timers.shift()();
-  await h.idle();
   assert.deepEqual(saved(h, "work"), expected(tabs));
+});
+
+test("tabs that a reopened window has not listed yet stay saved in their places, and tabs closed there do not (#163)", async () => {
+  const {h, windowId} = await closeWholeWindow();
+  await h.firefox.browser.sessions.restore(`closed-window-${windowId}`);
+  const reopened = windowOf(h, "work");
+  const [root, ...rest] = h.firefox.windowTabs(reopened);
+  for (const {id} of rest) h.firefox.tabs.delete(id);
+  await h.idle();
+  assert.deepEqual(saved(h, "work"), expected(bigTree()), "only the root is back");
+  for (const item of rest) h.firefox.tabs.set(item.id, item);
+  await runTimers(h, 300);
+  assert.deepEqual(saved(h, "work"), expected(bigTree()));
+  const leaf = (await liveTree(h, reopened)).find(node => node.id === "t11");
+  await h.firefox.browser.tabs.remove(leaf.tabId);
+  await h.idle();
+  await runTimers(h, 300);
+  assert.deepEqual(saved(h, "work"), expected(bigTree().filter(node => node.id !== "t11")));
+  assert.equal(h.firefox.windowTabs(reopened)[0].id, root.id);
+});
+
+test("a reopened window whose page is not known is saved again when the page and its title arrive (#208)", async () => {
+  const {h, windowId} = await closeWholeWindow();
+  h.run("emptiedTabs.clear()"); // As after a restart.
+  await h.firefox.browser.sessions.restore(`closed-window-${windowId}`);
+  await h.idle();
+  const {id} = h.firefox.windowTabs(windowOf(h, "work")).find(item => item.active);
+  const of = () => savedPages(h)[6];
+  await update(h, id, {url: "https://example.com/t6", title: "example.com/t6", status: "loading"});
+  await runTimers(h, 300);
+  assert.equal(of().url, "https://example.com/t6");
+  await update(h, id, {title: "Page six"});
+  await runTimers(h, 300);
+  assert.deepEqual(of(), {url: "https://example.com/t6", title: "Page six"});
+  await update(h, id, {title: "example.com/t6"});
+  await runTimers(h, 300);
+  assert.deepEqual(of(), {url: "https://example.com/t6", title: "Page six"}, "an address does not replace a title");
+});
+
+test("many changes in a reopened window are saved in few writes (#163)", async () => {
+  const {h, windowId} = await closeWholeWindow();
+  let writes = 0;
+  h.firefox.fault.storageSet = values => {
+    if ("contexts.v1" in values) writes++;
+    return false;
+  };
+  await h.firefox.browser.sessions.restore(`closed-window-${windowId}`);
+  await h.idle();
+  assert.equal(writes, 1);
+  for (let round = 0; round < 5; round++) {
+    for (const {id} of h.firefox.windowTabs(windowOf(h, "work"))) await update(h, id, {title: `Round ${round}`});
+  }
+  assert.equal(writes, 1, "changes right after a save wait");
+  await runTimers(h, 300);
+  assert.equal(writes, 2);
+  await runTimers(h);
+  assert.equal(writes, 2, "nothing changed since");
 });
 
 test("a named window that Undo close branch brings back after Close branch emptied it is saved again (#155)", async () => {
@@ -526,7 +595,12 @@ for (const named of [true, false]) {
 
 // #162: an empty context opens as a window with a blank tab.
 const openEmpty = async () => {
-  const h = setup({contexts: {work: {id: "work", name: "Work", tabs: []}}});
+  const firefox = createFirefox({
+    contexts: {work: {id: "work", name: "Work", tabs: []}},
+    clock: createClock(Date.UTC(2026, 2, 1)),
+  });
+  const timers = [];
+  const h = {firefox, timers, ...loadBackground(firefox, {globals: {setTimeout: timerList(firefox, timers)}})};
   h.firefox.openWindow([{url: "https://example.com/elsewhere"}]);
   const reply = await h.request("context.open", {contextId: "work"});
   assert.equal(reply.ok, true, reply.error);
@@ -563,21 +637,87 @@ test("switching to an empty context parks the current one (#162)", async () => {
   assert.deepEqual(saved(h, "now"), expected(tabs));
 });
 
-test("an opened empty context stays empty until a page loads in it, and then saves that page (#162)", async () => {
+test("the first page of an opened empty context is saved at once, and again when its title arrives (#162)", async () => {
   const {h, windowId, blank} = await openEmpty();
   assert.deepEqual(saved(h, "work"), []);
-  const page = {url: "https://example.com/first", title: "First"};
-  Object.assign(h.firefox.tabs.get(blank.id), {...page, title: "example.com/first", status: "loading"});
-  const fire = changes => h.firefox.events.tabs.onUpdated.fire(blank.id, changes, h.firefox.windowTabs(windowId)[0]);
-  fire({url: page.url});
-  h.firefox.events.sessions.onChanged.fire();
-  await h.idle();
-  assert.deepEqual(saved(h, "work"), [], "the page has not loaded, so its title may not be known");
-  Object.assign(h.firefox.tabs.get(blank.id), {title: page.title, status: "complete"});
-  fire({status: "complete"});
-  await h.idle();
-  const [stored] = h.firefox.storage["contexts.v1"].work.tabs;
-  assert.deepEqual({url: stored.url, title: stored.title}, page);
+  const url = "https://example.com/first";
+  await update(h, blank.id, {url, title: "example.com/first", status: "loading"});
+  assert.deepEqual(savedPages(h), [{url, title: "example.com/first"}]);
+  await update(h, blank.id, {title: "First"});
+  await runTimers(h, 300);
+  assert.deepEqual(savedPages(h), [{url, title: "First"}]);
+  await h.firefox.browser.windows.remove(windowId);
+  assert.deepEqual(savedPages(h), [{url, title: "First"}]);
+});
+
+test("the wait ends for a page that never finishes loading, which stays saved (#162)", async () => {
+  const {h, windowId, blank} = await openEmpty();
+  const page = {url: "https://example.com/board", title: "Board"};
+  await update(h, blank.id, {...page, status: "loading"});
+  assert.deepEqual(savedPages(h), [page]);
+  await runTimers(h);
+  assert.equal(h.run("returningWindows.size"), 0);
+  assert.deepEqual(h.timers, []);
+  await h.request("tab.open", {windowId, url: "https://example.com/later"});
+  await update(h, blank.id, {title: "Changed later"});
+  assert.deepEqual(savedPages(h), [page], "a window that no longer waits is not saved");
+});
+
+test("a blank tab of an empty context that gets a name or note is saved (#162)", async () => {
+  for (const [method, values, field] of [
+    ["tab.name.set", {name: "Keep"}, "label"],
+    ["tab.note.set", {note: "Keep"}, "note"],
+  ]) {
+    const {h, windowId} = await openEmpty();
+    const [{id}] = await liveTree(h, windowId);
+    assert.equal((await h.request(method, {windowId, tabId: id, ...values})).ok, true);
+    await h.idle();
+    assert.equal(h.firefox.storage["contexts.v1"].work.tabs[0]?.[field], "Keep");
+  }
+});
+
+test("tabs opened beside the unused blank tab of an empty context are saved without it (#162)", async () => {
+  const {h, windowId, blank} = await openEmpty();
+  const opened = async url => {
+    const created = await h.firefox.browser.tabs.create({windowId, url, title: url});
+    h.firefox.events.tabs.onCreated.fire(created);
+    await h.idle();
+    return created;
+  };
+  const newTab = await opened("about:newtab");
+  assert.deepEqual(
+    savedPages(h).map(({url}) => url),
+    ["about:newtab"],
+    "a tab the user opened is saved",
+  );
+  await runTimers(h);
+  await update(h, newTab.id, {url: "https://example.com/late", title: "Late"});
+  assert.deepEqual(savedPages(h), [{url: "https://example.com/late", title: "Late"}], "however late its page loads");
+  await opened("https://example.com/beside");
+  await runTimers(h, 300);
+  await runTimers(h);
+  assert.deepEqual(
+    savedPages(h).map(({url}) => url),
+    ["https://example.com/late", "https://example.com/beside"],
+  );
+  assert.equal(h.firefox.tabs.has(blank.id), true);
+  const reply = await h.request("context.park", {windowId});
+  assert.equal(reply.result.tabs, 2);
+  assert.equal(savedPages(h).length, 2, "parking does not save the blank tab either");
+});
+
+test("parking or closing a reopened window while its page loads keeps the page (#163)", async () => {
+  for (const leave of ["context.park", "tab.close"]) {
+    const {h, windowId} = await closeWholeWindow();
+    await h.firefox.browser.sessions.restore(`closed-window-${windowId}`);
+    await h.idle();
+    const reopened = windowOf(h, "work");
+    const params = leave === "tab.close" ? {tabIds: ["root"], includeDescendants: true} : {};
+    const reply = await h.request(leave, {windowId: reopened, ...params});
+    assert.equal(reply.ok, true, reply.error);
+    if (leave === "tab.close") assert.equal((await h.request("branch.undo")).ok, true);
+    assert.deepEqual(saved(h, "work"), expected(bigTree()), leave);
+  }
 });
 
 const reopenEmptied = async () => {

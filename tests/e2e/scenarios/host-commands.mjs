@@ -13,6 +13,8 @@ const EXPECTED = {
     setup: "~/.local/bin/context-tree setup",
     doctor: "~/.local/bin/context-tree doctor",
     pair: "~/.local/bin/context-tree pair",
+    pairAlfred: [],
+    pairHelp: {en: /^Run this in a terminal/, pl: /^Uruchom to polecenie/},
     absent: /brew|Library|`context-tree/,
   },
   mac: {
@@ -21,6 +23,8 @@ const EXPECTED = {
     setup: "context-tree setup",
     doctor: "context-tree doctor",
     pair: "context-tree pair",
+    pairAlfred: ["context-tree pair alfred"],
+    pairHelp: {en: /The second is for Alfred\.$/, pl: /Drugie jest dla Alfreda\.$/},
     absent: /curl|\.mozilla/,
   },
 };
@@ -129,7 +133,14 @@ export default async function hostCommands(ctx) {
     list.closest("details").open = true;
     list.scrollIntoView({block: "center"});
   });
-  assert.deepEqual(await copies("#pair-commands"), [expected.pair, `${expected.pair} alfred`]);
+  assert.deepEqual(await copies("#pair-commands"), [expected.pair, ...expected.pairAlfred]);
+  const pairHelp = await ctx.text(settings, "#pair-help");
+  log("pair help", pairHelp);
+  assert.match(pairHelp, expected.pairHelp[await settings.evaluate(() => document.documentElement.lang)]);
+  if (!expected.pairAlfred.length) {
+    const block = await settings.$eval("#pair-commands", list => list.closest("details").textContent);
+    assert.doesNotMatch(block, /alfred/i);
+  }
   await ctx.shot(settings, "pair");
 
   const host = join(ctx.bridgeDir, "old-host.py");

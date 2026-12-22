@@ -3172,6 +3172,9 @@
   "toolsConnectAnotherHelp": {
     "message": "Run one of these in a terminal, then approve the code that appears here. The first is for the command line and AI agents, which share its access. The second is for Alfred."
   },
+  "toolsConnectAnotherHelpNoAlfred": {
+    "message": "Run this in a terminal, then approve the code that appears here. It is for the command line and AI agents, which share its access."
+  },
   "toolsPrivacy": {
     "message": "What tools can read"
   },

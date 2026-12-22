@@ -3738,6 +3738,9 @@
   "toolsConnectAnotherHelp": {
     "message": "Uruchom jedno z tych poleceń w terminalu, a następnie zatwierdź kod, który się tu pojawi. Pierwsze jest dla wiersza polecenia i agentów AI, którzy mają ten sam dostęp. Drugie jest dla Alfreda."
   },
+  "toolsConnectAnotherHelpNoAlfred": {
+    "message": "Uruchom to polecenie w terminalu, a następnie zatwierdź kod, który się tu pojawi. Jest ono dla wiersza polecenia i agentów AI, którzy mają ten sam dostęp."
+  },
   "toolsPrivacy": {
     "message": "Co mogą czytać narzędzia"
   },

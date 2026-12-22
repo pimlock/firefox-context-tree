@@ -18,6 +18,56 @@ const TEXTS = {
 const SIZE = {width: 780, height: 580};
 const LONG_TITLE = "Quarterly planning and research notes ".repeat(27).trim();
 
+// Runs in the page: what the footer cuts off, and what it only shortens.
+function footerState() {
+  const rect = node => node.getBoundingClientRect();
+  const inside = (node, box) => rect(node).left >= rect(box).left - 1 && rect(node).right <= rect(box).right + 1;
+  const footer = document.querySelector("footer");
+  const box = document.querySelector("#key-hints");
+  const hints = [...box.children].filter(hint => hint.offsetWidth);
+  const parts = [...document.querySelectorAll(".chip, #key-hints, #settings")].filter(part => part.offsetWidth);
+  const overlap = (a, b) =>
+    rect(a).left < rect(b).right - 1 &&
+    rect(b).left < rect(a).right - 1 &&
+    rect(a).top < rect(b).bottom - 1 &&
+    rect(b).top < rect(a).bottom - 1;
+  const problems = [];
+  for (const part of parts) {
+    if (!inside(part, footer) || rect(part).bottom > innerHeight) problems.push(`off the page: ${part.id}`);
+    if (parts.some(other => other !== part && overlap(part, other))) problems.push(`overlaps: ${part.id}`);
+  }
+  for (const hint of hints) {
+    if (rect(hint).top >= rect(box).bottom) problems.push(`dropped hint: ${hint.textContent}`);
+    if (!inside(hint, box)) problems.push(`cut hint: ${hint.textContent}`);
+    if (!inside(hint.querySelector("kbd"), hint)) problems.push(`cut key: ${hint.textContent}`);
+  }
+  const middles = parts.map(part => (rect(part).top + rect(part).bottom) / 2);
+  return {
+    hints: hints.map(hint => hint.textContent),
+    problems,
+    rows: middles.filter((middle, index) => !index || Math.abs(middle - middles[index - 1]) > 3).length,
+    shortened: hints.some(hint => hint.scrollWidth > hint.clientWidth + 1),
+  };
+}
+
+// Text size only, as Firefox's Zoom Text Only does.
+async function textZoom(ctx, page, value) {
+  const tabId = await page.evaluate(async () => (await browser.tabs.getCurrent()).id);
+  const {connection} = ctx.browser;
+  const {result: tree} = await connection.send("browsingContext.getTree", {"moz:scope": "chrome"});
+  const {result: reply} = await connection.send("script.evaluate", {
+    expression: `{
+      const {ExtensionParent} = ChromeUtils.importESModule("resource://gre/modules/ExtensionParent.sys.mjs");
+      const tab = ExtensionParent.apiManager.global.tabTracker.getTab(${tabId});
+      tab.linkedBrowser.browsingContext.textZoom = ${value};
+    }`,
+    target: {context: tree.contexts[0].context},
+    awaitPromise: false,
+  });
+  if (reply.type === "exception") throw new Error(`textZoom: ${reply.exceptionDetails.text}`);
+  await ctx.settle();
+}
+
 export default async function palettePolish(ctx) {
   const {assert, log} = ctx;
   // Checks are collected, so a run against an older version reports every one that fails.
@@ -222,9 +272,12 @@ export default async function palettePolish(ctx) {
 
   // ---- #97: key names in the footer and beside commands
   await page.evaluate(() => browser.commands.update({name: "search-tabs", shortcut: "Ctrl+Alt+Period"}));
+  const openAll = async () => {
+    page = await ctx.openExtensionPage("contexts.html#all", SIZE);
+    await page.waitForSelector("#results [role=option]");
+  };
   await page.close();
-  page = await ctx.openExtensionPage("contexts.html#all", SIZE);
-  await page.waitForSelector("#results [role=option]");
+  await openAll();
   const chips = await page.$$eval(".chip", items =>
     items.map(chip => [chip.querySelector("kbd").textContent, chip.title.split(": ")[1]]),
   );
@@ -245,40 +298,16 @@ export default async function palettePolish(ctx) {
   );
   await ctx.shot(page, "footer-keys");
   // The hints name the highlighted result's action, so their width changes from row to row.
-  const footer = [];
+  const footers = [];
   const count = (await page.$$("#results [role=option]")).length;
   for (let i = 0; i < count; i++) {
-    footer.push(
-      await page.evaluate(() => {
-        const rect = node => node.getBoundingClientRect();
-        const hints = rect(document.querySelector("#key-hints"));
-        const visible = [...document.querySelectorAll("#key-hints > :not(.optional)")].map(node => {
-          const {top, bottom, left, right} = rect(node);
-          if (top >= hints.bottom) return "dropped";
-          return left >= hints.left - 1 && right <= hints.right + 1 && bottom <= hints.bottom + 1 ? "whole" : "cut";
-        });
-        const parts = [...document.querySelectorAll(".chip, #key-hints, #settings")].map(rect);
-        return {
-          action: document.querySelector("#key-hints").firstChild.textContent,
-          oneRow:
-            parts.every(({top, bottom}) => Math.abs((top + bottom - parts[0].top - parts[0].bottom) / 2) < 3) &&
-            parts.every(({left}, index) => left >= (parts[index - 1]?.right ?? 0)) &&
-            parts.at(-1).right <= innerWidth,
-          hints: visible,
-        };
-      }),
-    );
+    footers.push(await page.evaluate(footerState));
     await page.keyboard.press("ArrowDown");
   }
-  log("footer per result", footer);
+  log("footer per result", footers);
   check(
-    "the footer is one row, and its hints are whole",
-    footer.filter(({oneRow, hints}) => !oneRow || hints[0] !== "whole" || hints.includes("cut")),
-    [],
-  );
-  check(
-    "the actions hint fits beside the chips",
-    footer.filter(({hints}) => hints.includes("dropped")).map(({action}) => action),
+    "the footer is one row, with nothing cut or shortened",
+    footers.filter(({rows, problems, shortened}) => rows !== 1 || problems.length || shortened),
     [],
   );
   await page.keyboard.press("PageUp");
@@ -287,6 +316,16 @@ export default async function palettePolish(ctx) {
     "the close key",
     await page.$$eval("#preview .actions kbd", keys => keys.map(key => [key.textContent, key.ariaLabel])[1]),
     mac ? ["⇧⌫", "Shift Backspace"] : ["Shift+Del", "Shift Delete"],
+  );
+  check(
+    "the other keys are read out by name",
+    await page.$$eval("#preview .actions kbd", keys =>
+      [keys[0], keys.at(-1)].map(key => [key.textContent, key.ariaLabel]),
+    ),
+    [
+      ["↵", "Enter"],
+      ["→", "Right Arrow"],
+    ],
   );
   await type("zzzz");
   check("without a match, Enter is not offered", await offers(), {hints: [], buttons: 0});
@@ -300,6 +339,65 @@ export default async function palettePolish(ctx) {
     mac ? ["⌥⌘.", "Option Command ."] : ["Ctrl+Alt+.", "Ctrl Alt ."],
   );
   await ctx.shot(page, "command-key");
+
+  // ---- The footer with little room: longer source keys, larger text, and a long group name
+  await ctx.call(page, "context.import", {
+    name: "Parked trip",
+    tabs: [
+      {
+        id: "1",
+        parentId: null,
+        title: "Parked hotel list",
+        url: ctx.pageUrl("Parked hotel list"),
+        active: true,
+        pinned: false,
+        folded: false,
+        containerId: null,
+      },
+    ],
+  });
+  const defaults = {bookmarks: "Control+B", saved: "Control+Shift+1", closed: "Control+Shift+2"};
+  for (const [name, keys] of [
+    ["default keys", defaults],
+    ["one longer key", {...defaults, bookmarks: "Control+Alt+Shift+B"}],
+    [
+      "three longer keys",
+      {bookmarks: "Control+Alt+Shift+B", saved: "Control+Alt+Shift+1", closed: "Control+Alt+Shift+2"},
+    ],
+  ]) {
+    await page.evaluate(
+      shortcuts => browser.storage.local.set({"searchShortcuts.v1": shortcuts, "searchIncludeSavedContexts.v1": true}),
+      keys,
+    );
+    await page.close();
+    page = await ctx.openExtensionPage("contexts.html#tabs", SIZE);
+    await page.waitForSelector("#results [role=option]");
+    await type("parked hotel");
+    for (const zoom of [1, 1.25, 1.5, 2]) {
+      await textZoom(ctx, page, zoom);
+      const state = await page.evaluate(footerState);
+      const label = `${name}, ${zoom * 100}% text`;
+      log(`footer: ${label}`, state);
+      check(`the footer keeps its keys and chips (${label})`, [state.problems, state.hints.length], [[], 2]);
+      if (zoom === 1 || zoom === 2) await ctx.shot(page, `footer-${name.replaceAll(" ", "-")}-${zoom * 100}`);
+    }
+  }
+  await page.close();
+  await openAll();
+  await type(">");
+  await type(await message("commandGroupCurrent"));
+  await page.keyboard.press("Enter");
+  await page.waitForSelector("body[data-step=group]");
+  await type("m".repeat(150));
+  const longGroup = await page.evaluate(footerState);
+  log("footer: long group name", longGroup);
+  check(
+    "a long group name is shortened and the keys stay",
+    [longGroup.problems, longGroup.hints.length, longGroup.shortened],
+    [[], 2, true],
+  );
+  await ctx.shot(page, "footer-long-group-name");
+  await page.keyboard.press("Escape");
 
   // ---- #210: the whole connection error
   rmSync(join(ctx.bridgeDir, "home/Library/Application Support/Mozilla/NativeMessagingHosts/context_tree.json"), {

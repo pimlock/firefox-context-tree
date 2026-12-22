@@ -9,7 +9,7 @@ const results = $("results");
 const preview = $("preview");
 const status = $("status");
 const IS_MAC = typeof navigator !== "undefined" && /Mac/.test(navigator.platform ?? "");
-const MOD = IS_MAC ? "⌘" : "Ctrl+";
+const MOD_ENTER = IS_MAC ? "Meta+Enter" : "Control+Enter";
 // Mac keyboards usually lack a Delete key, so Shift+Backspace closes too. It has no editing role of its own.
 const CLOSE_KEY = IS_MAC ? "Shift+Backspace" : "Shift+Delete";
 
@@ -297,13 +297,13 @@ function contextActions(context) {
   else if (open)
     list.push(
       action(t("paletteSwitchToWindow"), "window", t("paletteSwitchToWindowDetail"), () => openContext(context), {
-        shortcut: "↵",
+        shortcut: "Enter",
       }),
     );
   else {
     list.push(
       action(t("paletteOpenInNewWindow"), "window", t("paletteReopenAll", count), () => openContext(context), {
-        shortcut: "↵",
+        shortcut: "Enter",
       }),
     );
     if (canReplace()) {
@@ -313,7 +313,7 @@ function contextActions(context) {
           "replace",
           t("paletteParkAndSwitchDetail", currentContext().name),
           () => openContext(context, true),
-          {shortcut: `${MOD}↵`},
+          {shortcut: MOD_ENTER},
         ),
       );
     }
@@ -490,7 +490,7 @@ function bookmarkItem(bookmark) {
     primaryLabel: t("paletteOpenInNewTab"),
     run: open,
     actions: () => [
-      action(t("paletteOpenInNewTab"), "window", t("paletteOpenInNewTabDetail"), open, {shortcut: "↵"}),
+      action(t("paletteOpenInNewTab"), "window", t("paletteOpenInNewTabDetail"), open, {shortcut: "Enter"}),
       ...linkItemActions({source: "bookmark", title: bookmark.title, url: bookmark.url}, {copy: copyLinks}),
     ],
   };
@@ -510,7 +510,7 @@ function closedItem({sessionId, title, url, closedAt}) {
     primaryLabel: t("paletteRestore"),
     run: restore,
     actions: () => [
-      action(t("paletteRestore"), "undo", t("paletteRestoreDetail"), restore, {shortcut: "↵"}),
+      action(t("paletteRestore"), "undo", t("paletteRestoreDetail"), restore, {shortcut: "Enter"}),
       ...linkItemActions({source: "closed", title, url}, {copy: copyLinks}),
     ],
   };
@@ -564,14 +564,14 @@ function tabActions(tab) {
   const live = {windowId: tab.windowId, tabIds: [tab.tabId]};
   const primary = saved
     ? action(t("paletteReopenAndShow"), "window", t("paletteReopenAndShowDetail", tab.contextName), reveal, {
-        shortcut: "↵",
+        shortcut: "Enter",
       })
     : action(
         t("paletteGoToTab"),
         "window",
         tab.windowId === windowId ? t("paletteGoToTabHere") : t("paletteGoToTabThere", tab.contextName),
         reveal,
-        {shortcut: "↵"},
+        {shortcut: "Enter"},
       );
   return [
     primary,
@@ -1628,10 +1628,10 @@ function actionButtons(item) {
     button.onclick = () => run();
     box.append(button);
   };
-  add("↵", item.primaryLabel, () => activate(active), {primary: true});
-  if (item.altLabel) add(`${MOD}↵`, item.altLabel, item.alt, {title: item.altTitle});
+  add("Enter", item.primaryLabel, () => activate(active), {primary: true});
+  if (item.altLabel) add(MOD_ENTER, item.altLabel, item.alt, {title: item.altTitle});
   if (closeAction(item) && item.closeLabel) add(CLOSE_KEY, item.closeLabel, item.close, {title: item.closeTitle});
-  if (item.actions) add("→", t("paletteAllActions"), () => startActions(item));
+  if (item.actions) add("Right Arrow", t("paletteAllActions"), () => startActions(item));
   return box;
 }
 
@@ -1854,7 +1854,7 @@ function renderPreview() {
     );
     out.push(
       hintRow([
-        ["↵", step.park ? t("parkContext") : t("sidebarSave")],
+        ["Enter", step.park ? t("parkContext") : t("sidebarSave")],
         ["esc", t("paletteBack")],
       ]),
     );
@@ -1873,7 +1873,7 @@ function renderPreview() {
           (name === step.group.title ? t("paletteUnchanged") : t("paletteTabSavesAs", name || t("groupUnnamed"))),
       ),
       hintRow([
-        ["↵", t("sidebarSave")],
+        ["Enter", t("sidebarSave")],
         ["esc", t("paletteBack")],
       ]),
     );
@@ -1901,7 +1901,7 @@ function renderPreview() {
       ),
       element("p", "sub", t("tabNameHint")),
       hintRow([
-        ["↵", t("sidebarSave")],
+        ["Enter", t("sidebarSave")],
         ["esc", t("paletteBack")],
       ]),
     );
@@ -1940,7 +1940,7 @@ function renderPreview() {
     out.push(
       editor,
       hintRow([
-        [`${MOD}↵`, t("saveNote")],
+        [MOD_ENTER, t("saveNote")],
         ["esc", t("paletteBack")],
       ]),
     );
@@ -2009,7 +2009,7 @@ function hintRow(pairs) {
   const box = element("p", "hint-row");
   for (const [key, label] of pairs) {
     const part = element("span");
-    part.append(element("kbd", "", key), ` ${label}`);
+    part.append(shortcutLabel("kbd", "", key), ` ${label}`);
     box.append(part);
   }
   return box;
@@ -2019,16 +2019,16 @@ function renderHints() {
   const item = matches[active];
   const lower = label => label.toLocaleLowerCase(messageLanguage);
   // With nothing highlighted, Enter does nothing.
-  const enterHint = item ? [["↵", lower(item.primaryLabel)]] : [];
+  const enterHint = item ? [["Enter", lower(item.primaryLabel)]] : [];
   const pairs =
     step?.type === "rename" || step?.type === "tab-name"
       ? [
-          ["↵", step.park ? lower(t("parkContext")) : t("hintSave")],
+          ["Enter", step.park ? lower(t("parkContext")) : t("hintSave")],
           ["esc", t("hintBack")],
         ]
       : step?.type === "note"
         ? [
-            [`${MOD}↵`, t("hintSave")],
+            [MOD_ENTER, t("hintSave")],
             ["esc", t("hintBack")],
           ]
         : step
@@ -2039,7 +2039,7 @@ function renderHints() {
     ...pairs.map(([key, label, optional]) => {
       // Optional hints hide while the source filters share the footer.
       const part = element("span", optional ? "optional" : "");
-      part.append(element("kbd", "", key), ` ${label}`);
+      part.append(shortcutLabel("kbd", "", key), ` ${label}`);
       return part;
     }),
   );

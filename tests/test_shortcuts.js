@@ -180,5 +180,7 @@ test("a shortcut as text is all signs on macOS and all words elsewhere", () => {
   assert.equal(run('shortcutText("Control+Shift+1", false)'), "Ctrl+Shift+1");
   assert.equal(run('shortcutText("Shift+Delete", false)'), "Shift+Del");
   assert.equal(run('shortcutText("Shift+Backspace", true)'), "⇧⌫");
+  assert.equal(run('shortcutText("Control+Enter", false)'), "Ctrl+↵");
+  assert.equal(run('shortcutText("Meta+Enter", true)'), "⌘↵");
   assert.equal(run('shortcutText("", false)'), "");
 });

@@ -1014,6 +1014,37 @@ test("the close key is Shift+Del on Windows and Linux and ⇧⌫ on macOS", asyn
   }
 });
 
+test("Enter is read out by name, alone and with a modifier", async () => {
+  const keys = node =>
+    node.attributes?.role === "img"
+      ? [[node.textContent, node.attributes["aria-label"]]]
+      : (node.children ?? []).flatMap(child => keys(child));
+  for (const [platform, locale, text, name] of [
+    ["Linux x86_64", "en", "Ctrl+↵", "Ctrl Enter"],
+    ["Win32", "pl", "Ctrl+↵", "Ctrl Enter"],
+    ["MacIntel", "en", "⌘↵", "Command Enter"],
+    ["MacIntel", "pl", "⌘↵", "Command Enter"],
+  ]) {
+    const h = await palette({platform, locale});
+    h.type("trip");
+    const buttons = keys(h.get("preview"));
+    assert.deepEqual(buttons.slice(0, 2), [
+      ["↵", "Enter"],
+      [text, name],
+    ]);
+    assert.deepEqual(buttons.at(-1), ["→", "Right Arrow"]);
+    h.key("ArrowRight");
+    assert.deepEqual(h.rows().slice(0, 2).flatMap(keys), [
+      ["↵", "Enter"],
+      [text, name],
+    ]);
+    h.key("Escape");
+    h.run("startContextNote(contexts[2])");
+    await settle();
+    assert.deepEqual(keys(h.get("preview"))[0], [text, name]);
+  }
+});
+
 test("Enter is offered only while something is highlighted", async () => {
   const hints = h => h.get("key-hints").children.map(node => node.textContent);
   const buttons = node =>

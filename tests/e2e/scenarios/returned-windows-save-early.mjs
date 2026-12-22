@@ -396,6 +396,35 @@ export default async function returnedWindowsSaveEarly(ctx) {
         assert.deepEqual(await stored(context.id), context.pages);
       });
     }
+    for (const [name, wait, pageFirst] of [
+      ["Late return a", 2000, true],
+      ["Late return b", 12000, false],
+    ]) {
+      await soft(`${name}: tabs that come back after a page was saved in the context are saved too`, async () => {
+        const context = await trip(name);
+        await closeBranch(context);
+        const {windowId: pageWindow} = await ctx.call(control, "context.open", {contextId: context.id});
+        const other = page("page", `${name} other`);
+        const [blank] = await native(pageWindow);
+        await load(blank.id, other.url);
+        await until("the page is saved", async () => (await stored(context.id))[0]?.title === other.title);
+        await reopenClosedWindow();
+        await until("both windows", async () => (await windowsOf(context.id)).length === 2);
+        await ctx.settle(wait);
+        const reopened = (await windowsOf(context.id)).find(id => id !== pageWindow);
+        for (const id of pageFirst ? [pageWindow, reopened] : [reopened, pageWindow]) {
+          await control.evaluate(win => browser.windows.remove(win), id);
+          await ctx.settle(500);
+        }
+        const saved = await stored(context.id);
+        log(`${name}: saved`, saved);
+        assert.deepEqual(
+          saved.filter(tab => tab.title !== other.title),
+          context.pages,
+        );
+        assert.equal(saved.length, 5);
+      });
+    }
     for (const address of [url("page", "Closed on purpose"), undefined]) {
       await soft(`${address ? "a page" : "a new tab"} closed by the user does not stay saved`, async () => {
         const {id, windowId, blank} = await openEmpty(`Closed ${address ? "page" : "new tab"}`);

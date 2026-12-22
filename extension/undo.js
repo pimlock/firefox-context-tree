@@ -223,6 +223,28 @@ async function undoClosedBranch() {
   return {windowId, restored: added.length};
 }
 
+// A branch whose close emptied its context can come back with Firefox's Reopen Closed Window after another page was saved
+// there. Its tabs then join the saved ones, as after Undo close branch, and their window waits for later titles and
+// addresses. An empty context is saved with its window.
+async function saveReturnedBranch(undo) {
+  const items = undo.emptied ? await contexts() : {};
+  const context = Object.hasOwn(items, undo.contextId) ? items[undo.contextId] : null;
+  if (!context?.tabs.length) return;
+  const windows = (await openWindows()).filter(win => win.contextId === context.id);
+  const here = await openTabNodeIds(new Set(windows.map(win => win.id)));
+  const saved = new Set(context.tabs.map(node => node.id));
+  const tabs = undo.tabs.filter(({id}) => here.has(id) && !saved.has(id)).map(node => ({...node, active: false}));
+  if (!tabs.length) return;
+  const merged = restoredTree({...undo, tabs}, context.tabs);
+  const groups = groupsOf(merged, [...(context.groups ?? []), ...(undo.groups ?? [])]);
+  const {groups: _, ...rest} = context;
+  await save(items, {...rest, tabs: merged, ...(groups.length && {groups}), savedAt: new Date().toISOString()});
+  for (const {id} of windows) {
+    const open = await openTabNodeIds(new Set([id]));
+    if (!returningWindows.has(id) && tabs.some(node => open.has(node.id))) waitForWindow(id, context.id, true);
+  }
+}
+
 // Firefox reopens a closed tab at the index it had when it closed. That restores the original order only
 // when the tabs come back in reverse closing order, which Firefox does not keep for tabs closed together.
 // Each tab of the latest closed branch that is back moves once to its recorded place among the other
@@ -241,8 +263,10 @@ async function placeReopenedTabs() {
   }
   const open = await openTabNodeIds();
   const placed = await placeBack(live.id, undo, open);
-  if (undo.tabs.every(({id}) => open.has(id))) await browser.storage.local.remove(BRANCH_UNDO_KEY);
-  else if (placed) await browser.storage.local.set({[BRANCH_UNDO_KEY]: {...undo, placed}});
+  if (undo.tabs.every(({id}) => open.has(id))) {
+    await saveReturnedBranch(undo);
+    await browser.storage.local.remove(BRANCH_UNDO_KEY);
+  } else if (placed) await browser.storage.local.set({[BRANCH_UNDO_KEY]: {...undo, placed}});
 }
 
 // Moves the tabs of a close that are `open` again, and were not placed before, to their recorded places in the window. A

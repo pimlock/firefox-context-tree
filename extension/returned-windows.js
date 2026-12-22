@@ -183,6 +183,19 @@ function sameSaved(a, b) {
   return shown(a) === shown(b);
 }
 
+function waitForWindow(windowId, contextId, owner = false) {
+  returningWindows.set(windowId, {
+    contextId,
+    owner,
+    waiting: false,
+    ended: false,
+    closed: new Set(),
+    grouped: new Set(),
+    savedAt: 0,
+    retry: false,
+  });
+}
+
 async function saveReturnedWindow(windowId, contextId) {
   const items = await contexts();
   const context = contextId && items[contextId];
@@ -192,16 +205,7 @@ async function saveReturnedWindow(windowId, contextId) {
   if (!context) return;
   if (!returningWindows.has(windowId)) {
     if (context.tabs.length) return;
-    returningWindows.set(windowId, {
-      contextId,
-      owner: false,
-      waiting: false,
-      ended: false,
-      closed: new Set(),
-      grouped: new Set(),
-      savedAt: 0,
-      retry: false,
-    });
+    waitForWindow(windowId, contextId);
   }
   const watch = returningWindows.get(windowId);
   const {ended} = watch;

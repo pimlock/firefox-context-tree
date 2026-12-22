@@ -58,9 +58,6 @@ general.platform.override=MacIntel` shows the pages' texts and key names for mac
 wide, because Linux shows its key as `Alt` `D` (`nothing scrolls sideways: 2`, twice). It is a real layout bug, and
 larger with wider fonts, so don't change the check. Any other line in its error is new.
 
-`reopened-window-saves-context` fails in about one of six runs in the VM, also on older `main`: a reopened tab is saved
-under its address instead of its title. Run it with `--repeat 10` before blaming a change for it.
-
 ## Writing a scenario
 
 A scenario is an ES module whose default export receives `ctx` (see `tests/e2e/firefox.mjs`):

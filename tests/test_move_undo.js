@@ -738,6 +738,95 @@ for (const dragged of [false, true]) {
   });
 }
 
+const FIRST = "https://example.com/first";
+const branchNodes = (h, ids) =>
+  h.firefox.storage["contexts.v1"].work.tabs
+    .filter(node => ids.includes(node.id))
+    .map(({id, parentId, url, title, label, note, pinned, cookieStoreId}) => {
+      return {id, parentId, url, title, label, note, pinned, cookieStoreId};
+    });
+
+for (const pageWindow of ["open", "closed"]) {
+  test(`tabs that Reopen Closed Window brings back join a page saved in the context since (page's window ${pageWindow}, #163)`, async () => {
+    const tabs = [
+      tab("pin", null, {
+        active: true,
+        pinned: true,
+        label: "Named",
+        title: "Named",
+        pageTitle: "Pin",
+        note: "Pin note",
+      }),
+      tab("a", "pin", {cookieStoreId: "firefox-container-1"}),
+      tab("b", "a", {label: "Bee", title: "Bee", pageTitle: "b"}),
+      tab("c", "pin", {note: "C note"}),
+    ];
+    const ids = tabs.map(node => node.id);
+    const {h, windowId: closedId} = await closeWholeWindow({tabs, reopenedPagesLoad: false});
+    const before = h.run("structuredClone(emptiedTabs.get('work').tabs)");
+    const {windowId: pageWindowId} = (await h.request("context.open", {contextId: "work"})).result;
+    const [blank] = h.firefox.windowTabs(pageWindowId);
+    h.firefox.events.tabs.onCreated.fire(blank);
+    await h.idle();
+    await update(h, blank.id, {url: FIRST, title: "First"});
+    await runTimers(h);
+    assert.deepEqual(savedUrls(h), [FIRST]);
+    if (pageWindow === "closed") await h.firefox.browser.windows.remove(pageWindowId);
+
+    await h.firefox.browser.sessions.restore(`closed-window-${closedId}`);
+    await h.idle();
+    const check = () => {
+      const stored = branchNodes(h, ids);
+      assert.deepEqual(
+        stored,
+        structuredClone(before).map(({id, parentId, url, title, label, note, pinned, cookieStoreId}) => {
+          return {id, parentId, url, title, label, note, pinned, cookieStoreId};
+        }),
+      );
+      assert.deepEqual(savedUrls(h).sort(), [...tabs.map(node => node.url), FIRST].sort());
+      assert.equal(h.firefox.storage["contexts.v1"].work.tabs.filter(node => node.active).length, 1);
+    };
+    check();
+    assert.equal((await h.request("branch.undo")).code, "noClosedBranch");
+
+    // A page that changes its title is saved again while the window waits, and a tab the user closes is not kept.
+    const reopened = [...h.firefox.windows.values()].findLast(win => win.contextId === "work").id;
+    const live = await liveTree(h, reopened);
+    await update(h, live.find(node => node.id === "c").tabId, {title: "Better title"});
+    await runTimers(h, 300);
+    assert.equal(branchNodes(h, ["c"])[0].title, "Better title");
+    await h.firefox.browser.tabs.remove(live.find(node => node.id === "b").tabId);
+    await h.idle();
+    await runTimers(h, 300);
+    assert.deepEqual(branchNodes(h, ["b"]), []);
+    await runTimers(h);
+    const kept = savedUrls(h);
+    assert.equal(kept.length, 4);
+
+    // Closing the window and reopening it once more adds nothing.
+    await h.firefox.browser.tabs.remove(h.firefox.windowTabs(reopened).map(item => item.id));
+    await h.firefox.browser.sessions.restore(`closed-window-${reopened}`);
+    await h.idle();
+    await runTimers(h, 300);
+    assert.deepEqual(savedUrls(h), kept);
+  });
+}
+
+test("a tab group that comes back with its window joins a page saved in the context since (#163)", async () => {
+  const {h, windowId: closedId, before} = await closeGroupedWindow();
+  const {windowId} = (await h.request("context.open", {contextId: "work"})).result;
+  await fakeOpen(h, windowId, FIRST);
+  await runTimers(h);
+  await h.firefox.browser.sessions.restore(`closed-window-${closedId}`);
+  await h.idle();
+  const stored = groupedTabs(h);
+  assert.deepEqual({...stored, tabs: stored.tabs.filter(name => name !== "first")}, before);
+  await runTimers(h, 300);
+  await runTimers(h);
+  assert.equal(h.firefox.storage["contexts.v1"].work.tabs.length, 4);
+  assert.deepEqual(groupedTabs(h).groups, before.groups);
+});
+
 test("a page the user closed does not stay saved when only the blank tab is left, and the next one is saved (#162)", async () => {
   for (const url of ["https://example.com/closed", "about:newtab"]) {
     const {h, windowId, blank} = await openEmpty();

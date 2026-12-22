@@ -229,6 +229,7 @@
           "updateGroup",
           "validateParent",
           "waitForAddresses",
+          "waitForWindow",
           "wholeGroupsOnly",
           "windowGroups",
           "WINDOW_KEY",

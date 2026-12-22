@@ -46,7 +46,4 @@ const SearchShortcuts = {
       .filter(Boolean)
       .join("+");
   },
-  label(shortcut) {
-    return shortcut.replace("Control+", "Ctrl+");
-  },
 };

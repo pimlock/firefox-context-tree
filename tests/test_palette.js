@@ -295,6 +295,7 @@ async function palette({
     "search-preferences.js",
     "search-match.js",
     "shortcuts.js",
+    "key-caps.js",
     "host-commands.js",
     "contexts.js",
   ]) {
@@ -520,10 +521,13 @@ test("the notes command shows or hides every note in the sidebar, like the Setti
 });
 
 test("commands with a shortcut show its key only when one is set", async () => {
-  const meta = async keys => {
-    const h = await palette({scope: "commands", keys});
-    const entries = h.run("commandEntries().filter(entry => entry.meta).map(({id, meta}) => [id, meta])");
-    return structuredClone(entries);
+  const meta = async (keys, platform = "Linux") => {
+    const h = await palette({scope: "commands", keys, platform});
+    return h
+      .rows()
+      .map(row => [row.children[1].textContent, row.children.find(node => node.className === "meta")])
+      .filter(([, node]) => node.textContent)
+      .map(([label, node]) => [label, node.textContent, node.attributes["aria-label"]]);
   };
   assert.deepEqual(
     await meta([
@@ -539,10 +543,13 @@ test("commands with a shortcut show its key only when one is set", async () => {
       {name: "_execute_sidebar_action", shortcut: "Ctrl+Alt+Comma"},
     ]),
     [
-      ["toggle-sidebar", "Ctrl+Alt+,"],
-      ["search-tabs", "Ctrl+Alt+."],
+      ["Toggle sidebar", "Ctrl+Alt+,", "Ctrl Alt ,"],
+      ["Search tabs", "Ctrl+Alt+.", "Ctrl Alt ."],
     ],
   );
+  assert.deepEqual(await meta([{name: "search-tabs", shortcut: "MacCtrl+Alt+Shift+Period"}], "MacIntel"), [
+    ["Search tabs", "⌃⌥⇧.", "Control Option Shift ."],
+  ]);
 });
 
 test("prefixes, Tab, and Backspace switch scopes without losing the query", async () => {
@@ -959,6 +966,97 @@ test("Alt+D includes descendants wherever focus is in the move step", async () =
   h.key("Enter");
   await settle();
   assert.deepEqual(h.sent("tab.move"), [{windowId: 73, contextId: "trip", tabIds: ["d1"], includeDescendants: true}]);
+});
+
+test("the footer's source keys and the move step's key are named the platform's way (#97)", async () => {
+  const shown = async platform => {
+    const h = await palette({scope: "tabs", platform});
+    const chip = ["bookmarks", "saved"].map(id => [h.get(`key-${id}`).textContent, h.get(`toggle-${id}`).title]);
+    h.type("docs index");
+    h.key("ArrowRight");
+    h.type("move");
+    h.key("Enter");
+    const option = h.get("preview").children.find(node => node.className === "option-row");
+    const key = option.children.at(-1);
+    return [...chip, [key.textContent, key.attributes["aria-label"]]];
+  };
+  assert.deepEqual(await shown("MacIntel"), [
+    ["⌃B", "Shortcut: Control+B"],
+    ["⌃⇧1", "Shortcut: Control+Shift+1"],
+    ["⌥D", "Option D"],
+  ]);
+  for (const platform of ["Linux x86_64", "Win32"]) {
+    assert.deepEqual(await shown(platform), [
+      ["Ctrl+B", "Shortcut: Ctrl+B"],
+      ["Ctrl+Shift+1", "Shortcut: Ctrl+Shift+1"],
+      ["Alt+D", "Alt D"],
+    ]);
+  }
+});
+
+const emptyText = h =>
+  h
+    .get("results")
+    .children.filter(row => row.className === "empty")
+    .map(row => row.textContent);
+
+test("without named contexts, Contexts offers to name this window (#116)", async () => {
+  for (const [locale, text, label] of [
+    ["en", "No contexts yet. Name this window to create one.", "Name this window"],
+    ["pl", "Nie ma jeszcze kontekstów. Nazwij to okno, aby utworzyć pierwszy.", "Nazwij to okno"],
+  ]) {
+    const h = await palette({contexts: [], locale});
+    assert.deepEqual(emptyText(h), [text]);
+    assert.deepEqual(h.labels(), [label]);
+    assert.match(h.get("preview").textContent, new RegExp(label));
+    h.type("work");
+    assert.deepEqual(emptyText(h), [text], "a query has nothing to match either");
+    h.key("Enter");
+    assert.equal(h.run("step.type"), "rename");
+    h.type("Work");
+    h.key("Enter");
+    await settle();
+    assert.deepEqual(h.sent("context.bind"), [{name: "Work", windowId: WINDOW}]);
+  }
+  const named = await palette();
+  assert.deepEqual(emptyText(named), []);
+  named.type("nothing like it");
+  assert.deepEqual(emptyText(named), ["No matches."]);
+});
+
+test("the Contexts view doesn't claim there are no contexts when they failed to load", async () => {
+  const h = await palette({replies: {"context.list": () => ({ok: false, error: "Storage failed"})}});
+  h.type("work");
+  assert.deepEqual(emptyText(h), ["No matches."]);
+  assert.deepEqual(h.labels(), []);
+});
+
+test("Move to… without another context asks for a name and still shows what moves (#116)", async () => {
+  const here = defaultContexts().slice(0, 1);
+  for (const [locale, contexts, text] of [
+    ["en", [], "Type a name to create a context."],
+    ["en", here, "Type a name to create a context."],
+    ["pl", [], "Wpisz nazwę, aby utworzyć kontekst."],
+  ]) {
+    const h = await palette({scope: "commands", contexts, locale});
+    await h.run('commandEntries().find(entry => entry.id === "move").run()');
+    assert.equal(h.run("step.type"), "move");
+    assert.deepEqual(emptyText(h), [text]);
+    assert.match(h.get("preview").textContent, /Home page/);
+    assert.equal(h.get("preview").children.at(-1).className, "option-row");
+    h.type("Fresh");
+    assert.deepEqual(emptyText(h), []);
+    h.key("Enter");
+    await settle();
+    assert.deepEqual(
+      h.sent("tab.move").map(({newContextName}) => newContextName),
+      ["Fresh"],
+    );
+  }
+  const h = await palette({scope: "commands"});
+  await h.run('commandEntries().find(entry => entry.id === "move").run()');
+  h.type("n".repeat(81));
+  assert.deepEqual(emptyText(h), ["No destinations match."]);
 });
 
 test("holding Alt+D toggles Include descendants once and types nothing", async () => {
@@ -1625,7 +1723,7 @@ test("saved and recently closed sources combine, and late closed-tab replies are
 
 test("source shortcuts work in All and Tabs, ignore repeats, and do nothing elsewhere", async () => {
   const h = await palette({scope: "all", stored: {"searchShortcuts.v1": {bookmarks: "", saved: "Meta+9", closed: ""}}});
-  assert.equal(h.get("key-saved").textContent, "Meta9");
+  assert.equal(h.get("key-saved").textContent, "Meta+9");
   assert.equal(h.get("toggle-saved").attributes["aria-keyshortcuts"], "Meta+9");
   assert.equal(h.get("key-closed").hidden, true);
   assert.equal(h.windowKey({key: "@", code: "Digit2", shiftKey: true}), false);

@@ -33,7 +33,7 @@ svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width:
 
 /* Breadcrumb for steps such as Move to… or an item's actions. */
 #crumb { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 10px 16px 0; font-size: 12px; color: var(--muted); }
-#back { padding: 0; border: 0; background: none; color: inherit; }
+#back { flex: none; padding: 0; border: 0; background: none; color: inherit; white-space: nowrap; }
 #back:hover { background: none; color: var(--fg); }
 #crumb-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg); font-weight: 600; }
 
@@ -153,15 +153,16 @@ footer { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min
 .chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 99px; color: var(--muted); font-size: 11px; white-space: nowrap; }
 .chip kbd { font-size: 9.5px; padding: 0 3px; }
 .chip[aria-pressed="true"] { color: var(--accent); border-color: var(--accent-line); background: var(--active); }
-.spacer { flex: 1; }
-#status { margin: 0; min-width: 0; max-height: 3.2em; overflow-y: auto; overflow-wrap: anywhere; color: var(--fg); }
+/* Up to 6 whole lines, which fit in the space clampPreviewHeight keeps free. Longer text scrolls. */
+#status { margin: 0; min-width: 0; max-height: 8.4em; line-height: 1.4; overflow-y: auto; overflow-wrap: anywhere; color: var(--fg); }
 #status:empty { display: none; }
 /* A message gets a row of its own above the chips, so long text never runs over them. */
 #status:not(:empty) { order: -1; flex: 1 0 100%; }
 #status:not(:empty) + #key-hints { display: none; }
-#key-hints { display: flex; gap: 10px; min-width: 0; overflow: hidden; white-space: nowrap; }
+/* Hints that don't fit beside the chips wrap onto a second line, which is cut off, so only whole hints show. */
+#key-hints { flex: 1 1 0; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; height: 1.5em; padding-block: 1px; min-width: 0; overflow: hidden; white-space: nowrap; }
 #search-sources:not([hidden]) ~ #key-hints .optional { display: none; }
-footer .icon { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border-color: transparent; background: transparent; color: var(--muted); }
+footer .icon { margin-inline-start: auto; display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border-color: transparent; background: transparent; color: var(--muted); }
 
 dialog { max-width: 420px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--fg); }
 dialog h2 { margin: 0 0 8px; font-size: 15px; overflow-wrap: anywhere; }

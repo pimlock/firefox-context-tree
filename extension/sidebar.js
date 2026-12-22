@@ -373,6 +373,9 @@ function renderMoveDestinations() {
     }),
   );
   $("move-empty").hidden = moveMatches.length > 0;
+  $("move-empty").textContent = $("move-search").value.trim()
+    ? t("paletteNoDestinations")
+    : t("paletteTypeContextName");
   $("move-submit").disabled = !moveMatches.length;
   highlightMove(0);
 }

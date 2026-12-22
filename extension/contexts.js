@@ -33,6 +33,7 @@ let windowId;
 let scope = "contexts";
 let step = null;
 let contexts = [];
+let contextsLoaded = false;
 let tabs = [];
 // Firefox's tab groups in this window.
 let groups = [];
@@ -854,7 +855,7 @@ function commandEntries() {
       label,
       detail,
       icon: iconName,
-      meta: commandKeys[BUILT_IN_SHORTCUTS[id] ?? id] ?? "",
+      keys: commandKeys[BUILT_IN_SHORTCUTS[id] ?? id],
       usesTabs: usesTabs === true,
       haystack: `${label} ${detail}`.toLowerCase(),
       primaryLabel: t("paletteRun"),
@@ -1274,17 +1275,12 @@ async function toggleTabSource(source) {
   if (source === "closed" && enabled) await refreshRecentlyClosed();
 }
 
-// "Control+Shift+1" becomes "⌃⇧1" on macOS and "Ctrl⇧1" elsewhere, so the footer chips stay short.
-function compactShortcut(shortcut) {
-  const symbols = IS_MAC
-    ? {Control: "⌃", Alt: "⌥", Shift: "⇧", Meta: "⌘"}
-    : {Control: "Ctrl", Alt: "Alt", Shift: "⇧", Meta: "Meta"};
-  return shortcut
-    ? shortcut
-        .split("+")
-        .map(part => symbols[part] ?? part)
-        .join("")
-    : "";
+// A shortcut's keys as text. Screen readers get their names instead of the macOS symbols.
+function shortcutLabel(tag, className, shortcut) {
+  const label = element(tag, className, shortcutText(shortcut, IS_MAC));
+  label.setAttribute("role", "img");
+  label.setAttribute("aria-label", spokenKeys(shortcutKeys(shortcut, IS_MAC)));
+  return label;
 }
 
 function updateSourceToggles() {
@@ -1300,8 +1296,9 @@ function updateSourceToggles() {
     if (shortcut) toggle.setAttribute("aria-keyshortcuts", shortcut);
     else toggle.removeAttribute("aria-keyshortcuts");
     const hint = $(`key-${source}`);
-    hint.textContent = compactShortcut(shortcut);
-    toggle.title = shortcut ? t("paletteShortcutTitle", SearchShortcuts.label(shortcut)) : "";
+    hint.textContent = shortcutText(shortcut, IS_MAC);
+    const names = shortcutKeys(shortcut, IS_MAC).map(key => key.name);
+    toggle.title = shortcut ? t("paletteShortcutTitle", names.join("+")) : "";
     hint.hidden = !shortcut;
   }
 }
@@ -1325,12 +1322,17 @@ function tabItems() {
   ];
 }
 
+function hasNoContexts() {
+  return !step && scope === "contexts" && contextsLoaded && !contexts.length;
+}
+
 function computeMatches() {
   groupTotals = {};
   if (step?.type === "actions") return filtered(step.list);
   if (step?.type === "move") return [...filtered(moveDestinations(), true), ...newContextDestination()];
   if (step?.type === "group") return groupChoices();
   if (step) return [];
+  if (hasNoContexts()) return commandEntries().filter(command => command.id === "rename");
   if (scope === "contexts") return filtered(contextItems(), true);
   if (scope === "commands") return filtered(commandEntries(), true);
   if (scope === "tabs") return filtered(tabItems());
@@ -1368,6 +1370,7 @@ function render({keepActive = false} = {}) {
   renderedCount = 0;
   results.replaceChildren();
   results.hidden = step?.type === "rename" || step?.type === "tab-name" || step?.type === "note";
+  if (hasNoContexts()) results.append(element("li", "empty", t("paletteNoContexts")));
   renderMore(Math.max(active, 0));
   if (!matches.length && !results.hidden) {
     results.append(
@@ -1375,7 +1378,9 @@ function render({keepActive = false} = {}) {
         "li",
         "empty",
         step?.type === "move"
-          ? t("paletteNoDestinations")
+          ? search.value.trim()
+            ? t("paletteNoDestinations")
+            : t("paletteTypeContextName")
           : tabsLoad && !tabs.length && scope === "tabs"
             ? t("paletteLoadingTabs")
             : t("paletteNoMatches"),
@@ -1547,7 +1552,9 @@ function resultOption(item, index, now) {
       row.setAttribute("aria-description", audioDescription(item.tab));
     }
   }
-  const meta = element("span", "meta", item.kind === "action" ? item.shortcut : (item.meta ?? ""));
+  const meta = item.keys
+    ? shortcutLabel("span", "meta", item.keys)
+    : element("span", "meta", item.kind === "action" ? item.shortcut : (item.meta ?? ""));
   row.append(meta);
   if (item.close && (item.kind === "tab" || item.context?.windowId !== null)) {
     const close = element("button", "close-row");
@@ -1953,7 +1960,7 @@ function renderPreview() {
       out.push(box);
     }
   }
-  if (!item) {
+  if (!item && step?.type !== "move") {
     preview.replaceChildren(element("p", "sub", t("paletteNothingToPreview")));
     return;
   }
@@ -1965,7 +1972,6 @@ function renderPreview() {
   }
   if (step?.type === "move" && step.group) {
     out.push(element("p", "sub", t("paletteMoving")), targetList(step.tabs));
-    out.push(element("p", "sub", t("paletteInto", item.context.name)));
   } else if (step?.type === "move") {
     out.push(element("p", "sub", t("paletteMoving")), targetList(step.tabs));
     const option = element("label", "option-row");
@@ -1976,9 +1982,14 @@ function renderPreview() {
       step.descendants = checkbox.checked;
       search.focus();
     };
-    option.append(checkbox, ` ${t("includeDescendants")} `, element("kbd", "", "Alt+D"));
-    out.push(option, element("p", "sub", t("paletteInto", item.context.name)));
+    option.append(checkbox, ` ${t("includeDescendants")} `, shortcutLabel("kbd", "", "Alt+D"));
+    out.push(option);
   }
+  if (!item) {
+    preview.replaceChildren(...out);
+    return;
+  }
+  if (step?.type === "move") out.push(element("p", "sub", t("paletteInto", item.context.name)));
   const buttons = !step || step.type === "move" ? actionButtons(item) : null;
   if (item.kind === "context" || item.kind === "destination") contextPreview(item.context, out, buttons);
   else if (item.kind === "tab") tabPreview(item, out, buttons);
@@ -2294,15 +2305,14 @@ async function initialize() {
     ]);
   groups = open;
   contexts = items;
+  contextsLoaded = true;
   commandUsage = usage;
   includeBookmarks = bookmarksEnabled;
   showTabAge = tabAgeShown;
   alwaysShowNotes = notesShown;
   askBeforeParking = parkQuestion;
   searchShortcuts = shortcuts;
-  commandKeys = Object.fromEntries(
-    keys.filter(({shortcut}) => shortcut).map(({name, shortcut}) => [name, commandKeyLabel(shortcut, IS_MAC)]),
-  );
+  commandKeys = Object.fromEntries(keys.map(({name, shortcut}) => [name, shortcut]));
   for (const [source, key] of Object.entries(tabSourceKeys)) tabSources[source] = stored[key] === true;
   branchUndoAvailable = stored[BRANCH_UNDO_KEY] !== undefined;
   if (typeof stored[PREVIEW_HEIGHT_KEY] === "number") applyPreviewHeight(stored[PREVIEW_HEIGHT_KEY]);

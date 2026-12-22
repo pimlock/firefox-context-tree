@@ -172,9 +172,11 @@ test("shortcuts are not counted as actions or as palette command use", async () 
   assert.deepEqual(structuredClone(h.storage), before);
 });
 
-test("key labels use the platform's modifier names and the typed punctuation", () => {
+test("a shortcut as text is all signs on macOS and all words elsewhere", () => {
   const {run} = loadScript("shortcuts.js");
-  assert.equal(run('commandKeyLabel("Ctrl+Shift+Period", true)'), "Command+Shift+.");
-  assert.equal(run('commandKeyLabel("MacCtrl+Alt+Comma", true)'), "Control+Alt+,");
-  assert.equal(run('commandKeyLabel("Ctrl+Shift+F", false)'), "Ctrl+Shift+F");
+  assert.equal(run('shortcutText("Ctrl+Shift+Period", true)'), "⇧⌘.");
+  assert.equal(run('shortcutText("MacCtrl+Alt+Comma", true)'), "⌃⌥,");
+  assert.equal(run('shortcutText("Ctrl+Shift+Comma", false)'), "Ctrl+Shift+,");
+  assert.equal(run('shortcutText("Control+Shift+1", false)'), "Ctrl+Shift+1");
+  assert.equal(run('shortcutText("", false)'), "");
 });

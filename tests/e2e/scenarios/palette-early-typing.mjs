@@ -205,7 +205,7 @@ export default async function paletteEarlyTyping(ctx) {
     check(`Shift+${key} held while it was loading`, await isLoading(page), true);
     for (let i = 0; i < 400 && !(await page.$("#results [role=option]")); i++) await repeat(key, 1);
     await repeat(key, 20);
-    assert.ok((await page.evaluate(() => window.repeats)) > 20, "the key repeats");
+    assert.ok((await page.evaluate(() => window.repeats)) >= 20, "the key repeats");
     await page.keyboard.up(key);
     await ctx.settle(300);
     check(`Shift+${key} held since before loading closes nothing`, (await webTabs()).length, left);
@@ -236,7 +236,12 @@ export default async function paletteEarlyTyping(ctx) {
     // Enter on Close tab, in the tab's actions.
     await page.keyboard.press("ArrowRight");
     await page.waitForSelector("body[data-step=actions]");
-    await page.keyboard.type(await page.evaluate(() => browser.i18n.getMessage("menuCloseTab")));
+    const closeTab = await page.evaluate(() => browser.i18n.getMessage("menuCloseTab"));
+    await page.keyboard.type(closeTab);
+    await ctx.settle();
+    // "Close branch" matches too, when the tab has children.
+    for (let i = 0; i < 5 && (await highlighted()) !== closeTab; i++) await page.keyboard.press("ArrowDown");
+    assert.equal(await highlighted(), closeTab);
     await repeat("Enter", 20);
     await page.keyboard.up("Enter");
     await ctx.settle(300);

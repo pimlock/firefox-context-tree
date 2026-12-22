@@ -88,6 +88,37 @@ export default async function containerTabs(ctx) {
   assert.equal(inbox.note, "Reply to Ana");
   assert.equal(tree.find(tab => tab.id === ids.Mail).parentId, ids.Inbox, "its child stays under it");
 
+  // The tab it replaced comes back beside it, with Firefox's and with Context Tree's command (#279).
+  const inboxTree = async () =>
+    (await call("tree.get"))
+      .filter(tab => /Inbox|Mail/.test(tab.url))
+      .map(tab => {
+        const title = new URL(tab.url).searchParams.get("title");
+        const known = Object.values(ids).includes(tab.id);
+        return `${title}:${names.get(tab.cookieStoreId) ?? "-"}${known ? "" : " new"}${tab.parentId ? " child" : ""}`;
+      });
+  for (const [how, reopen] of [
+    [
+      "Firefox",
+      () =>
+        ctx.inFirefox(`(() => {
+          const {ExtensionParent} = ChromeUtils.importESModule("resource://gre/modules/ExtensionParent.sys.mjs");
+          const {windowTracker} = ExtensionParent.apiManager.global;
+          windowTracker.getWindow(${windowId}).document.getElementById("History:UndoCloseTab").doCommand();
+        })()`),
+    ],
+    ["Context Tree", () => call("tab.closed.restore", {latest: true})],
+  ]) {
+    await reopen();
+    await until(`${how} reopens the old tab`, ["Inbox:- new", "Inbox:Work", "Mail:- child"], inboxTree);
+    const old = (await call("tree.get")).find(tab => /Inbox/.test(tab.url) && tab.id !== ids.Inbox);
+    assert.equal(old.note, "Reply to Ana");
+    await call("tab.close", {tabIds: [old.id]});
+    await until("closed again", ["Inbox:Work", "Mail:- child"], inboxTree);
+  }
+  // The reopened tabs came to the front.
+  await ctx.refocus(page);
+
   await choose(ids.Bank, "menuReopenInContainer", "Personal");
   await until("a group's only tab", "Inbox:Work Mail:- Bank:Personal Wiki:-", strip);
   assert.deepEqual(

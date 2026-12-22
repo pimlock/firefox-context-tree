@@ -83,9 +83,16 @@ async function replaceTab(target, index, windowId, containerId) {
   });
   seedPageTitle(tab.id, target.url, pageTitle);
   if (target.url !== "about:newtab") rememberAddress(tab.id, target.url);
+  // Firefox reopens a closed tab with the ID it closed with. So the tab that closes, whichever it is, first gets an ID of
+  // its own: it then comes back beside the other one, and does not take over its place and children.
+  const ownNode = () => ({...node, id: crypto.randomUUID(), folded: false});
+  const keepOldTab = async () => {
+    await writeTabNode(tab.id, ownNode()).catch(() => {});
+    await writeTabNode(target.tabId, node);
+    if (target.active) await browser.tabs.update(target.tabId, {active: true});
+    await browser.tabs.remove(tab.id);
+  };
   try {
-    // The old tab keeps the ID until it is closed, so nothing is lost if closing it fails.
-    await writeTabNode(tab.id, {...node, id: crypto.randomUUID()});
     if (target.groupId) {
       await applyGroups(windowId, [{tabId: tab.id, groupId: target.groupId}], groups);
       // Firefox expands a collapsed group when a tab opens in it.
@@ -93,20 +100,15 @@ async function replaceTab(target, index, windowId, containerId) {
         await browser.tabGroups.update(target.groupId, {collapsed: true});
       }
     }
-    // Its ID stays in use, so it is no closed parent (see rememberClosedParent).
-    forgetTabNode(target.tabId);
+    await writeTabNode(target.tabId, ownNode());
+    await writeTabNode(tab.id, node);
     await browser.tabs.remove(target.tabId);
   } catch (error) {
-    await browser.tabs.remove(tab.id).catch(() => {});
+    await keepOldTab().catch(() => {});
     throw error;
   }
   // A page can ask before it closes. After "Stay on page" the old tab stays, and the new one is not needed.
   const stayed = !removedTabIds.has(target.tabId) && (await browser.tabs.get(target.tabId).catch(() => null));
-  if (stayed) {
-    if (target.active) await browser.tabs.update(target.tabId, {active: true});
-    await browser.tabs.remove(tab.id);
-    return false;
-  }
-  await writeTabNode(tab.id, node);
-  return true;
+  if (stayed) await keepOldTab();
+  return !stayed;
 }

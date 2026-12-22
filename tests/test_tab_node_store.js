@@ -170,9 +170,14 @@ function moveToWindow(firefox, id, {windowId = firefox.openWindow().windowId, un
   return {windowId, finish};
 }
 
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+
 // Waits until the store has written a moved tab's value again.
 async function movesStored(h) {
-  while (h.run("storingMovedTabs")) await new Promise(resolve => setTimeout(resolve, 5));
+  for (let waited = 0; h.run("storingMovedTabs"); waited += 5) {
+    assert.ok(waited < 2000, "the store still waits for a move to end");
+    await wait(5);
+  }
   await h.idle();
 }
 
@@ -242,19 +247,73 @@ test("a note written while the tab moves replaces the value Firefox carries over
   assert.equal(stored().note, "Newer");
 });
 
-test("a note written while a moved tab's value is stored again is not overwritten", async () => {
+test("a note whose write is still under way when the move ends is not lost", async () => {
   const {firefox, h, id, stored} = await movingTab();
+  const {windowId, finish} = moveToWindow(firefox, id);
   const {setTabValue} = firefox.browser.sessions;
-  let edit;
+  const written = Promise.withResolvers();
+  const answer = Promise.withResolvers();
+  // Firefox stores the note at once and answers late. The old value replaces the note in between.
   firefox.browser.sessions.setTabValue = async (...args) => {
-    edit ??= h.request("tab.note.set", {windowId: firefox.tabs.get(id).windowId, tabId: "b", note: "Newer"});
-    await settle();
-    return setTabValue(...args);
+    firefox.browser.sessions.setTabValue = setTabValue;
+    await setTabValue(...args);
+    written.resolve();
+    await answer.promise;
+  };
+  const edit = h.request("tab.note.set", {windowId, tabId: "b", note: "Newer"});
+  await written.promise;
+  finish();
+  assert.equal(stored().note, "Note");
+  // The store sees that the move is over while the note still waits for its answer.
+  for (let waited = 0; h.run("movedTabs.size") && waited < 2000; waited += 5) await wait(5);
+  assert.equal(h.run("movedTabs.size"), 0);
+  await settle();
+  answer.resolve();
+  assert.equal((await edit).ok, true);
+  await movesStored(h);
+  assert.equal(stored().note, "Newer");
+});
+
+test("a tab that moves again while Firefox answers about its first move waits for the second one", async () => {
+  const {firefox, h, home, id, stored} = await movingTab();
+  const {query} = firefox.browser.tabs;
+  const answer = Promise.withResolvers();
+  firefox.browser.tabs.query = async filter => {
+    const tabs = await query(filter);
+    if (filter?.windowId === home) await answer.promise;
+    return tabs;
   };
   moveToWindow(firefox, id, {unloaded: true, open: true});
+  const second = moveToWindow(firefox, id, {unloaded: true});
+  answer.resolve();
+  // Longer than the store waits between two questions.
+  await wait(120);
+  assert.equal(stored(), undefined, "nothing is written while the tab still moves");
+  second.finish();
   await movesStored(h);
-  await edit;
-  assert.equal(stored().note, "Newer");
+  assert.deepEqual(stored(), moving);
+});
+
+test("a tab keeps its value when the window it left closes at once", async () => {
+  const {firefox, h, home, id, stored} = await movingTab();
+  moveToWindow(firefox, id, {unloaded: true, open: true});
+  firefox.events.windows.onRemoved.fire(home);
+  await movesStored(h);
+  assert.deepEqual(stored(), moving);
+});
+
+test("a move that Firefox never ends is given up after 10 seconds, and the value is stored", async t => {
+  const {firefox, h, id, stored} = await movingTab();
+  const {finish} = moveToWindow(firefox, id, {unloaded: true});
+  // Without the limit, the store would ask forever, and this test would never end.
+  t.after(finish);
+  firefox.clock.advance(10000);
+  await wait(120);
+  assert.equal(stored(), undefined);
+  assert.equal(h.run("storingMovedTabs"), true);
+  firefox.clock.advance(1);
+  await movesStored(h);
+  assert.deepEqual(stored(), moving);
 });
 
 test("a tab closed while it moves is not written again", async () => {

@@ -186,10 +186,27 @@ export default async function yourTabs(ctx) {
   assert.match(await page.evaluate(() => window.focusAfterBack), /^github\.com, 7 /);
   assert.equal(await page.evaluate(() => location.hash), "");
 
-  // The counts follow the tabs: closing the second window's copy leaves one extra copy.
+  // The page still refreshes for what happened before. Wait until it no longer does, so that only the tab that closes
+  // next can change the counts. The focus stays on the row meanwhile.
+  await page.evaluate(() => {
+    window.lastRefresh = performance.now();
+    const read = window.readOpenTabs;
+    window.readOpenTabs = () => {
+      window.lastRefresh = performance.now();
+      return read();
+    };
+  });
+  await page.waitForFunction(() => performance.now() - window.lastRefresh > 1500, {polling: 100});
+  assert.match(await ctx.focused(page), /^a "github\.com, 7 /, "focus once the page has settled");
+  assert.deepEqual(await numbers(page, "#tab-counts"), counts, "nothing has changed yet");
+
+  // The counts follow the tabs: closing the second window's copy leaves one extra copy, and the focus stays.
   await page.evaluate(id => browser.windows.remove(id), second);
-  await page.waitForFunction(() => document.querySelectorAll("#tab-counts .tab-count")[2].textContent === "1");
+  await page.waitForFunction(() => document.querySelectorAll("#tab-counts .tab-count")[2].textContent === "1", {
+    timeout: 5000,
+  });
   assert.equal((await numbers(page, "#tab-counts"))[0], all.length - 2);
+  assert.match(await ctx.focused(page), /^a "github\.com, 6 /, "focus after a refresh");
   await ctx.refocus(page);
 
   for (const scheme of ["light", "dark"]) {

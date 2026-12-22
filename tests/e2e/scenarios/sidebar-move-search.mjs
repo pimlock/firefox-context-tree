@@ -147,7 +147,10 @@ export default async function sidebarMoveSearch(ctx) {
       };
     });
     assert.ok(box.bar > 0, "the list shows a scrollbar");
-    await sidebar.mouse.click(box.left + 2, box.bottom - 2);
+    // Half-way down: the list's rounded corners are outside it, so a press there reaches the dialog instead.
+    const padding = [box.left + 2, (box.top + box.bottom) / 2];
+    assert.equal(await sidebar.evaluate((x, y) => document.elementFromPoint(x, y).id, ...padding), "move-context");
+    await sidebar.mouse.click(...padding);
     assert.match(await focused(), /id="move-search"/);
     const barX = box.right - 1 - box.bar / 2;
     await sidebar.mouse.move(barX, box.top + 12);

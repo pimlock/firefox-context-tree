@@ -555,8 +555,10 @@ async function duplicateTabs({windowId, tabIds}) {
   return {duplicated: targets.length};
 }
 
-async function placeTab({windowId, tabId, targetId, position}) {
+// Places a tab with its branch beside a target tab, or beside or inside a Firefox tab group.
+async function placeTab({windowId, tabId, targetId, targetGroupId, position}) {
   invariant(["before", "after", "inside"].includes(position), "invalidPlacement");
+  if (targetGroupId !== undefined) return placeTabAtGroup({windowId, tabId, targetGroupId, position});
   const tree = await windowTree(windowId);
   const byId = new Map(tree.map(tab => [tab.id, tab]));
   const node = byId.get(tabId);
@@ -713,6 +715,7 @@ async function paletteTabs(windowId, all, recent, includeNotes, includeUnnamed =
           label,
           pageTitle,
           folded,
+          groupId,
         }) => ({
           tabId,
           parentId: parentId ?? null,
@@ -731,6 +734,7 @@ async function paletteTabs(windowId, all, recent, includeNotes, includeUnnamed =
           audible: id !== null && audible,
           windowId: id,
           contextId,
+          ...(groupId && {groupId}),
           contextName: context?.name ?? null,
           ...(includeNotes ? {note: note ?? ""} : {}),
         }),

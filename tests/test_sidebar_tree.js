@@ -213,6 +213,7 @@ const UPDATE_PROPERTIES = new Set([
   "autoDiscardable",
   "discarded",
   "favIconUrl",
+  "groupId",
   "hidden",
   "isArticle",
   "mutedInfo",
@@ -246,6 +247,7 @@ function sidebar({currentWindow = null, contexts = [], stored = {}, replies = {}
   );
   const browser = {
     tabs: events,
+    tabGroups: new Proxy({}, {get: () => ({addListener() {}})}),
     storage: {
       onChanged: {
         addListener(listener) {
@@ -876,6 +878,8 @@ test("the tab menu follows Firefox's order in sections", () => {
     "Edit note…",
     "Show note",
     SEPARATOR,
+    "Add to new group…",
+    SEPARATOR,
     "Move tab to…",
     "Move branch to…",
     "Copy URL",
@@ -898,6 +902,8 @@ test("the tab menu follows Firefox's order in sections", () => {
     "Duplicate selected tabs",
     SEPARATOR,
     "Add note…",
+    SEPARATOR,
+    "Add to new group…",
     SEPARATOR,
     "Move selected tabs to…",
     "Copy URLs",
@@ -1881,4 +1887,145 @@ test("startup registers a valid tabs.onUpdated filter and requests the first ren
     messages.some(message => message.method === "tree.get"),
     "first render requested the tree",
   );
+});
+
+const GROUPS = [
+  {id: 7, title: "Lisbon", color: "blue", collapsed: false, note: "Flights booked"},
+  {id: 8, title: "", color: "red", collapsed: true, note: ""},
+];
+
+// a, [b > c, d] in group 7, e, [f] in group 8.
+function groupedTree(replies = {}) {
+  const page = sidebar({replies});
+  const tabs = [
+    ["a", null],
+    ["b", null, 7],
+    ["c", "b", 7],
+    ["d", null, 7],
+    ["e", null],
+    ["f", null, 8],
+  ].map(([id, parentId, groupId], index) => ({...makeTabs(1)[0], id, parentId, title: id, active: !index, groupId}));
+  page.run(`windowId = 7; tabGroups = ${JSON.stringify(GROUPS)}; renderTree(${JSON.stringify(tabs)})`);
+  const key = (id, name, extra = {}) => {
+    const target = page.run(`rowCache.get("${id}").entry`);
+    page.tree.onkeydown({key: name, target, preventDefault() {}, ...extra});
+  };
+  const sent = method => page.messages.filter(item => item.method === method).map(({params}) => ({...params}));
+  return {...page, key, sent, tabs};
+}
+
+test("a group is one expandable tree item that holds its tabs' own tree", () => {
+  const {tree} = groupedTree();
+  const shape = treeItems(tree).map(item => [
+    item.getAttribute("data-group-id") ?? item.getAttribute("data-tab-id"),
+    item.getAttribute("aria-level"),
+    item.getAttribute("aria-expanded"),
+  ]);
+  assert.deepEqual(shape, [
+    ["a", "1", null],
+    ["group:7", "1", "true"],
+    ["b", "2", "true"],
+    ["c", "3", null],
+    ["d", "2", null],
+    ["e", "1", null],
+    ["group:8", "1", "false"],
+  ]);
+  const [, lisbon, , , , , unnamed] = treeItems(tree);
+  assert.equal(lisbon.getAttribute("aria-label"), "Lisbon, tab group, 3 tabs");
+  assert.equal(unnamed.getAttribute("aria-label"), "Unnamed group, tab group, 1 tab");
+  assert.equal(lisbon.getAttribute("data-group-color"), "blue");
+  assert.equal(lisbon.querySelector(".note-preview").hidden, true);
+});
+
+test("the group row works from the keyboard: fold, move, and close", async () => {
+  const {run, key, sent} = groupedTree();
+  key("group:7", "ArrowLeft");
+  key("group:8", "Enter");
+  assert.deepEqual(
+    sent("group.update").map(({groupId, collapsed}) => [groupId, collapsed]),
+    [
+      [7, true],
+      [8, false],
+    ],
+  );
+  const shift = {altKey: true, shiftKey: true};
+  key("group:7", "ArrowUp", shift);
+  key("e", "ArrowUp", shift);
+  key("e", "ArrowRight", shift);
+  key("b", "ArrowLeft", shift);
+  assert.deepEqual(sent("group.place"), [{windowId: 7, groupId: 7, targetId: "a", position: "before"}]);
+  assert.deepEqual(
+    sent("tab.place").map(({tabId, targetGroupId, position}) => [tabId, targetGroupId, position]),
+    [
+      ["e", 7, "before"],
+      ["e", 7, "inside"],
+      ["b", 7, "after"],
+    ],
+  );
+  key("group:7", "ArrowRight", shift);
+  assert.match(run('$("status").textContent'), /cannot go inside/);
+  key("group:7", "Delete");
+  assert.deepEqual(sent("group.close"), [{windowId: 7, groupId: 7}]);
+});
+
+test("the group menu lists the shared actions with the colors on one line", async () => {
+  const page = groupedTree();
+  page.tree.oncontextmenu({target: page.run('rowCache.get("group:7").row'), preventDefault() {}});
+  const menu = page.document.getElementById("tab-menu");
+  const labels = menu.children.filter(item => item.tagName === "BUTTON").map(item => item.textContent);
+  assert.deepEqual(labels, [
+    "New tab in group",
+    "Collapse group",
+    "Rename group…",
+    "Edit group note…",
+    "Show note",
+    "Move group to…",
+    "Ungroup",
+    "Close group",
+  ]);
+  const colors = menu.children.find(item => item.className === "menu-colors").children;
+  assert.equal(colors.length, 9);
+  assert.equal(colors[0].getAttribute("aria-checked"), "true");
+  await colors[8].onclick();
+  assert.deepEqual(page.sent("group.update"), [{windowId: 7, groupId: 7, color: "red"}]);
+});
+
+test("Add to group… lists the other groups in the same menu", async () => {
+  const page = groupedTree({"group.add": () => ({added: 2})});
+  const {menu} = openMenu(page, "b");
+  menu.children.find(item => item.textContent === "Add to group…").onclick();
+  assert.equal(menu.hidden, false);
+  assert.deepEqual(
+    menu.children.map(item => item.textContent),
+    ["Unnamed group"],
+  );
+  await menu.children[0].onclick();
+  assert.equal(menu.hidden, true);
+  const [params] = page.sent("group.add");
+  assert.equal(params.groupId, 8);
+  assert.deepEqual([...params.tabIds], ["b"]);
+});
+
+test("search finds a group by its name or note and shows its tabs", () => {
+  const {run, tree} = groupedTree();
+  run('$("filter").value = "flights"; renderTree(lastTree)');
+  const ids = treeItems(tree).map(item => item.getAttribute("data-group-id") ?? item.getAttribute("data-tab-id"));
+  assert.deepEqual(ids, ["group:7", "b", "c", "d"]);
+  assert.equal(tree.querySelector(".note-preview").hidden, false);
+});
+
+test("a group dragged from another window moves whole, and a tab dropped on a group's name joins it", async () => {
+  const page = groupedTree({"group.move": () => ({moved: 3}), "tab.move": () => ({moved: 1})});
+  const drop = (type, payload, target) => {
+    const dataTransfer = {types: [type], getData: name => (name === type ? JSON.stringify(payload) : "")};
+    const event = {target, clientY: 2, dataTransfer, preventDefault() {}};
+    page.tree.ondragover(event);
+    page.tree.ondrop(event);
+  };
+  const header = page.run('rowCache.get("group:7").row');
+  drop("application/x-context-tree-group", {windowId: 9, groupId: 3}, header);
+  assert.deepEqual(page.sent("group.move"), [{windowId: 9, targetWindowId: 7, groupId: 3}]);
+  drop("application/x-context-tree-tab", {windowId: 9, tabId: "x", pinned: false}, header);
+  const [{targetId, position, tabIds}] = page.sent("tab.move");
+  assert.deepEqual([targetId, position, [...tabIds]], ["d", "after", ["x"]]);
 });

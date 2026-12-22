@@ -3,9 +3,9 @@
 const STATUS_LINE_CLEAR_MS = 8000;
 
 // What a sidebar message can be about: which tabs the window has, in what order and under which parent, whether each
-// is muted, unloaded, pinned, folded, named, or has a note, and the context's name. Page loads, titles, and switching
+// is muted, unloaded, pinned, folded, named, grouped, or has a note, the groups, and the context's name. Page loads, titles, and switching
 // tabs are left out, so they keep a message.
-function statusLineSubject(tabs, contextName) {
+function statusLineSubject(tabs, contextName, groups = []) {
   return JSON.stringify([
     contextName ?? "",
     tabs.map(tab => [
@@ -17,7 +17,9 @@ function statusLineSubject(tabs, contextName) {
       Boolean(tab.folded),
       tab.label ?? "",
       tab.note ?? "",
+      tab.groupId ?? null,
     ]),
+    groups.map(group => [group.id, group.title, group.color, group.collapsed, group.note]),
   ]);
 }
 

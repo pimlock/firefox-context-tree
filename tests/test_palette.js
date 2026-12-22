@@ -163,6 +163,7 @@ async function palette({
   stored = {},
   granted = false,
   allow = true,
+  tabGroups = [],
   closedTabs = [],
   replies = {},
   platform = "Linux",
@@ -251,6 +252,7 @@ async function palette({
           "palette.usage": {},
           "palette.tabs": params.all ? tabs : tabs.filter(tab => tab.windowId === WINDOW),
           "tab.closed.list": closedTabs,
+          "group.list": tabGroups,
           "tab.note.get": {note: "Old note"},
           "context.park": {saved: true, tabs: 2, warning: ""},
         }[message.method];
@@ -285,6 +287,7 @@ async function palette({
     "context-order.js",
     "tab-links.js",
     "tab-actions.js",
+    "group-actions.js",
     "tab-age.js",
     "tab-audio.js",
     "appearance-preferences.js",
@@ -874,6 +877,7 @@ test("→ opens a tab's actions, Esc returns with the query, and actions target 
   assert.deepEqual(h.labels(), [
     "Go to tab",
     "Move to…",
+    "Add to group…",
     "Copy URL",
     "Copy as Markdown",
     "Add note…",
@@ -1016,12 +1020,13 @@ test("the new tab commands follow the existing ones and use the selection, or th
   const tabs = defaultTabs();
   Object.assign(tabs[0], {pinned: true, muted: true});
   const listed = (await palette({scope: "commands", selection, tabs})).labels();
-  assert.deepEqual(listed.slice(0, 16), [
+  assert.deepEqual(listed.slice(0, 17), [
     "New tab",
     "Duplicate selected tabs",
     "Pin selected tabs",
     "Unpin selected tabs",
     "Move selected tabs to…",
+    "Add selected tabs to group…",
     "Copy URLs of selected tabs",
     "Copy selected tabs as Markdown",
     "Close selected tabs",
@@ -2212,4 +2217,97 @@ test("context notes appear in palette rows, search, move destinations, preview, 
   assert.equal(move.labels()[0], "Trip");
   assert.equal(move.rows()[0].className, "option has-note");
   assert.equal(move.rows()[0].children.find(node => node.className === "row-note").title, "Book train to Krakow");
+});
+
+const TRIP = {id: 7, title: "Lisbon", color: "blue", collapsed: false, note: "Flights booked"};
+const groupedTabs = () => defaultTabs().map(tab => (tab.windowId === WINDOW ? {...tab, groupId: TRIP.id} : tab));
+
+test("group commands act on the group of the active tab, and are missing without one", async () => {
+  const plain = await palette({scope: "commands"});
+  plain.type("group");
+  assert.deepEqual(plain.labels(), ["Add current tab to group…"]);
+
+  const open = () => palette({scope: "commands", tabGroups: [TRIP], tabs: groupedTabs()});
+  const run = async (label, h) => {
+    h.type(label);
+    assert.equal(h.labels()[0], label);
+    h.key("Enter");
+    await settle();
+    return h;
+  };
+  assert.deepEqual((await run("Close group", await open())).sent("group.close"), [{windowId: WINDOW, groupId: 7}]);
+  assert.deepEqual((await run("Ungroup", await open())).sent("group.ungroup"), [{windowId: WINDOW, groupId: 7}]);
+  assert.deepEqual((await run("Collapse group", await open())).sent("group.update"), [
+    {windowId: WINDOW, groupId: 7, collapsed: true},
+  ]);
+
+  const rename = await run("Rename group…", await open());
+  assert.equal(rename.search.value, "Lisbon");
+  rename.type("Porto");
+  rename.key("Enter");
+  await settle();
+  assert.deepEqual(rename.sent("group.update"), [{windowId: WINDOW, groupId: 7, title: "Porto"}]);
+
+  const note = await run("Edit group note…", await open());
+  assert.equal(note.get("note").value, "Flights booked");
+  note.get("note").value = "Done";
+  note.get("note").onkeydown({key: "Enter", ctrlKey: true, preventDefault() {}});
+  await settle();
+  assert.deepEqual(note.sent("group.note.set"), [{windowId: WINDOW, groupId: 7, note: "Done"}]);
+
+  const color = await run("Change group color…", await open());
+  color.type("Red");
+  color.key("Enter");
+  await settle();
+  assert.deepEqual(color.sent("group.update"), [{windowId: WINDOW, groupId: 7, color: "red"}]);
+
+  const move = await run("Move group to…", await open());
+  assert.equal(move.get("crumb-title").textContent, "Move group “Lisbon”");
+  move.type("Trip");
+  move.key("Enter");
+  await settle();
+  assert.deepEqual(move.sent("group.move"), [{windowId: WINDOW, contextId: "trip", groupId: 7}]);
+  assert.deepEqual(move.sent("tab.move"), []);
+});
+
+test("Add to group… takes the selection to an existing group or a new one", async () => {
+  const selection = [
+    {id: "h1", title: "Home page", url: "https://example.com/home"},
+    {id: "h2", title: "Child page", url: "https://example.com/child"},
+  ];
+  const open = async () => {
+    const h = await palette({scope: "commands", tabGroups: [TRIP], selection});
+    h.type("Add selected tabs to group");
+    h.key("Enter");
+    await settle();
+    return h;
+  };
+  const existing = await open();
+  assert.deepEqual(existing.labels(), ["Lisbon", "New group"]);
+  existing.key("Enter");
+  await settle();
+  assert.deepEqual(existing.sent("group.add"), [{windowId: WINDOW, tabIds: ["h1", "h2"], groupId: 7}]);
+
+  const created = await open();
+  created.type("Reading");
+  assert.deepEqual(created.labels(), ["New group “Reading”"]);
+  created.key("Enter");
+  await settle();
+  assert.deepEqual(created.sent("group.create"), [{windowId: WINDOW, tabIds: ["h1", "h2"], title: "Reading"}]);
+});
+
+test("a tab's actions use the groups of the tab's own window", async () => {
+  const h = await palette({
+    scope: "tabs",
+    replies: {"group.list": ({windowId}) => ({ok: true, result: windowId === 73 ? [TRIP] : []})},
+  });
+  h.type("Docs index");
+  h.key("ArrowRight");
+  h.type("Add to group");
+  h.key("Enter");
+  await settle();
+  assert.deepEqual(h.labels(), ["Lisbon", "New group"]);
+  h.key("Enter");
+  await settle();
+  assert.deepEqual(h.sent("group.add"), [{windowId: 73, tabIds: ["d1"], groupId: 7}]);
 });

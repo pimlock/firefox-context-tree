@@ -776,7 +776,7 @@
     "message": "Undo close branch"
   },
   "commandUndoDetail": {
-    "message": "Restore the most recently closed branch."
+    "message": "Restore the most recently closed branch or group."
   },
   "commandApproveAction": {
     "message": "Approve action"
@@ -3612,5 +3612,230 @@
         "content": "$1"
       }
     }
+  },
+  "groupUnnamed": {
+    "message": "Unnamed group"
+  },
+  "groupColor": {
+    "message": "Group color"
+  },
+  "groupChangeColor": {
+    "message": "Change group color…"
+  },
+  "groupColorBlue": {
+    "message": "Blue"
+  },
+  "groupColorPurple": {
+    "message": "Purple"
+  },
+  "groupColorCyan": {
+    "message": "Cyan"
+  },
+  "groupColorOrange": {
+    "message": "Orange"
+  },
+  "groupColorYellow": {
+    "message": "Yellow"
+  },
+  "groupColorPink": {
+    "message": "Pink"
+  },
+  "groupColorGreen": {
+    "message": "Green"
+  },
+  "groupColorGrey": {
+    "message": "Gray"
+  },
+  "groupColorRed": {
+    "message": "Red"
+  },
+  "groupNewTab": {
+    "message": "New tab in group"
+  },
+  "groupNewTabDetail": {
+    "message": "Open a new tab as the group's last tab."
+  },
+  "groupCollapse": {
+    "message": "Collapse group"
+  },
+  "groupExpand": {
+    "message": "Expand group"
+  },
+  "groupCollapseDetail": {
+    "message": "Firefox's tab bar follows."
+  },
+  "groupRename": {
+    "message": "Rename group…"
+  },
+  "groupRenameDetail": {
+    "message": "Firefox's tab bar shows the same name."
+  },
+  "groupRenameTitle": {
+    "message": "Rename group"
+  },
+  "groupAddNote": {
+    "message": "Add group note…"
+  },
+  "groupEditNote": {
+    "message": "Edit group note…"
+  },
+  "groupNoteDetail": {
+    "message": "Write a note for the whole group."
+  },
+  "groupNoteTitle": {
+    "message": "Group note"
+  },
+  "groupMove": {
+    "message": "Move group to…"
+  },
+  "groupMoveDetail": {
+    "message": "Move the whole group to another context."
+  },
+  "groupUngroup": {
+    "message": "Ungroup"
+  },
+  "groupUngroupDetail": {
+    "message": "Remove the group and keep its tabs open."
+  },
+  "groupClose": {
+    "message": "Close group"
+  },
+  "groupNewTitle": {
+    "message": "New group"
+  },
+  "groupCreate": {
+    "message": "Create group"
+  },
+  "groupNameLabel": {
+    "message": "Group name"
+  },
+  "menuAddToNewGroup": {
+    "message": "Add to new group…"
+  },
+  "menuAddToGroup": {
+    "message": "Add to group…"
+  },
+  "menuRemoveFromGroup": {
+    "message": "Remove from group"
+  },
+  "sidebarGroupSelected": {
+    "message": "Group…"
+  },
+  "sidebarGroupNesting": {
+    "message": "A group cannot go inside a tab or another group."
+  },
+  "paletteAddToGroupDetail": {
+    "message": "Choose a group, or type a name to create one. Branches stay together."
+  },
+  "paletteRemoveFromGroupDetail": {
+    "message": "Take the tab and its child tabs out of the group."
+  },
+  "commandGroupCurrent": {
+    "message": "Add current tab to group…"
+  },
+  "commandGroupSelectedOne": {
+    "message": "Add selected tab to group…"
+  },
+  "commandGroupSelected": {
+    "message": "Add selected tabs to group…"
+  },
+  "paletteSearchGroups": {
+    "message": "Find a group or name a new one"
+  },
+  "paletteNewGroup": {
+    "message": "New group"
+  },
+  "paletteNewGroupDetail": {
+    "message": "Creates a group in this window's tab bar."
+  },
+  "paletteAddHere": {
+    "message": "Add here"
+  },
+  "paletteGrouping": {
+    "message": "Adding to a group:"
+  },
+  "paletteNewGroupNamed": {
+    "message": "New group “$NAME$”",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "groupMoveTitle": {
+    "message": "Move group “$NAME$”",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "sidebarGroupLabel": {
+    "message": "$NAME$, tab group, $COUNT$",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      },
+      "count": {
+        "content": "$2"
+      }
+    }
+  },
+  "groupCloseDetail_one": {
+    "message": "Closes $COUNT$ tab. Undo close branch brings the group back.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "groupCloseDetail_other": {
+    "message": "Closes $COUNT$ tabs. Undo close branch brings the group back.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "sidebarGroupedTabs_one": {
+    "message": "Added $COUNT$ tab to “$NAME$”.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "name": {
+        "content": "$2"
+      }
+    }
+  },
+  "sidebarGroupedTabs_other": {
+    "message": "Added $COUNT$ tabs to “$NAME$”.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "name": {
+        "content": "$2"
+      }
+    }
+  },
+  "sidebarUngroupedTabs_one": {
+    "message": "Ungrouped $COUNT$ tab.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "sidebarUngroupedTabs_other": {
+    "message": "Ungrouped $COUNT$ tabs.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "sidebarGroupNoteSaved": {
+    "message": "Group note saved."
   }
 }

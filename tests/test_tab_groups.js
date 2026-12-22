@@ -282,3 +282,27 @@ test("a window that Firefox does not close keeps its groups", async () => {
   assert.equal(nativeStrip(), "a b:new c");
   assert.equal((await request("group.list"))[0].note, "Kept");
 });
+
+test("a tab can go before, after, or into a group, also when it is the group's only tab", async () => {
+  const {request, group, nativeStrip} = setup([...row("a", "b"), tab("p"), tab("p1", "p"), tab("z")]);
+  const groupId = await group("G", ["b"]);
+  await request("tab.place", {tabId: "p1", targetGroupId: groupId, position: "inside"});
+  assert.equal(nativeStrip(), "a b:G p1:G p z");
+  await request("tab.place", {tabId: "p1", targetGroupId: groupId, position: "before"});
+  assert.equal(nativeStrip(), "a p1 b:G p z");
+  await request("tab.place", {tabId: "a", targetGroupId: groupId, position: "after"});
+  assert.equal(nativeStrip(), "p1 b:G a p z");
+  await request("tab.place", {tabId: "b", targetGroupId: groupId, position: "after"});
+  assert.equal(nativeStrip(), "p1 b a p z");
+  assert.deepEqual(await request("group.list"), []);
+});
+
+test("new groups take colors that the window does not use yet", async () => {
+  const {request, group} = setup(row("a", "b", "c"));
+  await group("One", ["a"]);
+  await group("Two", ["b"]);
+  assert.deepEqual(
+    (await request("group.list")).map(item => item.color),
+    ["blue", "purple"],
+  );
+});

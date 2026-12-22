@@ -34,6 +34,8 @@ let scope = "contexts";
 let step = null;
 let contexts = [];
 let tabs = [];
+// Firefox's tab groups in this window.
+let groups = [];
 let tabsLoad;
 let sidebar;
 let selection = [];
@@ -88,6 +90,8 @@ const ICONS = {
   select: "m4 6 2 2 3-3M4 13l2 2 3-3M4 20l2 2 3-3M13 6h8M13 13h8M13 20h8",
   gear: "M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6ZM12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1",
   plus: "M12 5v14M5 12h14",
+  group: "M4 5h16v14H4zM4 10h16M8 14.5h8",
+  ungroup: "M4 9V5h4M16 5h4v4M20 15v4h-4M8 19H4v-4",
   child: "M6 5v9h12M14 10l4 4-4 4",
   search: "M10.5 5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11ZM15 15l4 4",
   log: "M5 4h14v16H5zM9 9h6M9 13h6M9 17h3",
@@ -201,6 +205,17 @@ function targetsShare(field) {
   if (!known.length || known.some(tab => !tab)) return null;
   if (known.every(tab => tab[field] === true)) return true;
   return known.every(tab => tab[field] !== true) ? false : null;
+}
+
+// The group that holds every tab the commands apply to, if there is one.
+function targetGroup() {
+  const ids = new Set(previewTargets().map(tab => tab.id));
+  const found = new Set(tabs.filter(tab => tab.windowId === windowId && ids.has(tab.tabId)).map(tab => tab.groupId));
+  return found.size === 1 ? groups.find(group => found.has(group.id)) : undefined;
+}
+
+function windowTabsOf(group) {
+  return tabs.filter(tab => tab.windowId === windowId && tab.groupId === group.id);
 }
 
 // Picks the wording for the current tab, one selected tab, or several selected tabs.
@@ -596,6 +611,8 @@ function tabActions(tab) {
           }),
         duplicate: () => finish(() => call("tab.duplicate", live)),
         unload: () => finish(() => call("tab.unload", live)),
+        addToGroup: () => startGroupPick([{id: tab.tabId, title: tab.title, url: tab.url}], tab.windowId),
+        removeFromGroup: () => finish(() => call("group.remove", live)),
         closeBranch: target => closeTab(target, {includeDescendants: true}),
         close: target => closeTab(target),
       },
@@ -618,6 +635,9 @@ function commandEntries() {
       pinned: targetsShare("pinned"),
       muted: targetsShare("muted"),
       activeNote: !!activeTab?.note,
+      grouped: tabs.some(
+        tab => tab.windowId === windowId && tab.groupId && previewTargets().some(target => target.id === tab.tabId),
+      ),
     },
     {
       duplicateSelection: () => finish(() => tabAction("tab.duplicate")),
@@ -636,6 +656,8 @@ function commandEntries() {
       muteSelection: muted => finish(() => tabAction("tab.mute", {muted})),
       reopenClosedTab: () => finish(() => call("tab.closed.restore", {latest: true})),
       moveSelection: async () => startMove(await actionTabs(), windowId),
+      groupSelection: async () => startGroupPick(await actionTabs(), windowId),
+      ungroupSelection: () => finish(() => tabAction("group.remove")),
       copySelection: markdown =>
         finish(async () => {
           if (!(await writeTabLinks(await actionTabs(), markdown))) throw new Error(t("paletteNoLinks"));
@@ -657,6 +679,12 @@ function commandEntries() {
       },
     },
   ).map(command => [command.id, command.label, command.detail, command.icon, command.run, command.usesTabs]);
+  const group = targetGroup();
+  const groupCommands = group
+    ? groupActionSections(group, windowTabsOf(group).length, groupOperations)
+        .flat()
+        .map(({id, label, detail, icon: iconName, run}) => [id, label, detail, iconName, run])
+    : [];
   const commands = [
     [
       "new-tab",
@@ -666,6 +694,7 @@ function commandEntries() {
       () => finish(() => call("tab.open", {url: "about:newtab"})),
     ],
     ...tabCommands,
+    ...groupCommands,
     ["new-context", t("commandNewContext"), t("commandNewContextDetail"), "plus", () => startCreate()],
     [
       "rename",
@@ -841,6 +870,87 @@ function commandEntries() {
     }));
 }
 
+// ---------- Tab groups ----------
+const groupOperations = {
+  newTab: group =>
+    finish(async () => {
+      const tree = await call("tree.get");
+      const last = tree.findLast(tab => tab.groupId === group.id && !tab.parentId);
+      await call("tab.open", {url: "about:newtab", afterId: last?.id});
+      if (group.collapsed) await call("group.update", {groupId: group.id, collapsed: false});
+    }),
+  collapse: (group, collapsed) => finish(() => call("group.update", {groupId: group.id, collapsed})),
+  rename: group => {
+    enter({type: "tab-name", group}, group.title);
+    search.select();
+  },
+  color: group =>
+    enter({
+      type: "actions",
+      item: {kind: "command", label: groupName(group), detail: t("groupChangeColor")},
+      list: [...groupColors()].map(([color, label]) =>
+        action(label, group.color === color ? "check" : "group", "", () =>
+          finish(() => call("group.update", {groupId: group.id, color})),
+        ),
+      ),
+    }),
+  note: group => enter({type: "note", group, note: group.note}),
+  move: group =>
+    enter({
+      type: "move",
+      group,
+      tabs: windowTabsOf(group).map(tab => ({id: tab.tabId, title: tab.title, url: tab.url})),
+      sourceWindowId: windowId,
+      descendants: false,
+    }),
+  ungroup: group => finish(() => call("group.ungroup", {groupId: group.id})),
+  close: group => finish(() => call("group.close", {groupId: group.id})),
+};
+
+// Chooses the group for tabs of one window: one of its groups, or a new one with the typed name.
+async function startGroupPick(targets, targetWindowId) {
+  enter({type: "group", tabs: targets, windowId: targetWindowId, groups: null});
+  const groupStep = step;
+  try {
+    const list = await call("group.list", {windowId: targetWindowId});
+    // A group that already has all of the tabs is no choice.
+    const ids = new Set(targets.map(target => target.id));
+    const current = tabs.filter(tab => tab.windowId === targetWindowId && ids.has(tab.tabId));
+    groupStep.groups = list.filter(group => !current.length || current.some(tab => tab.groupId !== group.id));
+    if (step === groupStep) render({keepActive: true});
+  } catch (error) {
+    if (step === groupStep) status.textContent = error.message;
+  }
+}
+
+function groupChoices() {
+  const {tabs: targets, windowId: targetWindowId, groups: list} = step;
+  const name = search.value.trim();
+  const params = {windowId: targetWindowId, tabIds: targets.map(tab => tab.id)};
+  const choice = (label, iconName, detail, run) => ({...action(label, iconName, detail, run), kind: "group-choice"});
+  return [
+    ...filtered(
+      (list ?? []).map(group => ({
+        ...choice(groupName(group), "group", group.note.replace(/\s+/g, " ").trim(), () =>
+          finish(() => call("group.add", {...params, groupId: group.id})),
+        ),
+        primaryLabel: t("paletteAddHere"),
+      })),
+      true,
+    ),
+    ...(name.length > 200
+      ? []
+      : [
+          choice(
+            name ? t("paletteNewGroupNamed", name) : t("paletteNewGroup"),
+            "plus",
+            t("paletteNewGroupDetail"),
+            () => finish(() => call("group.create", {...params, title: name})),
+          ),
+        ]),
+  ];
+}
+
 // ---------- Steps ----------
 // Steps stack on top of the list. Each remembers where it came from, so Esc or ← returns there
 // with the same query and highlight.
@@ -976,6 +1086,11 @@ function commitRename() {
 }
 
 function commitNote(text) {
+  if (step.group) {
+    const {group} = step;
+    finish(() => call("group.note.set", {groupId: group.id, note: text}));
+    return;
+  }
   if (step.context) {
     const {context} = step;
     finish(() => call("context.note.set", {contextId: context.id, note: text}));
@@ -986,7 +1101,8 @@ function commitNote(text) {
 }
 
 function tabNameProblem(name) {
-  return name.length > 200 ? t("paletteTabNameTooLong") : "";
+  if (name.length <= 200) return "";
+  return step.group ? t("error_groupTitleLength") : t("paletteTabNameTooLong");
 }
 
 function commitTabName() {
@@ -996,7 +1112,11 @@ function commitTabName() {
     status.textContent = problem;
     return;
   }
-  const {tab} = step;
+  const {tab, group} = step;
+  if (group) {
+    finish(() => call("group.update", {groupId: group.id, title: name}));
+    return;
+  }
   finish(() => call("tab.name.set", {tabId: tab.tabId, windowId: tab.windowId, contextId: tab.contextId, name}));
 }
 
@@ -1004,6 +1124,23 @@ function renameTitle() {
   if (step.create) return t("commandNewContext");
   if (step.park) return t("parkContext");
   return step.context ? t("paletteRenameTitle", step.context.name) : t("paletteNameWindow");
+}
+
+// What a step names, or writes a note for.
+function stepTitle() {
+  return step.context ? step.context.name : step.group ? groupName(step.group) : step.tab.title;
+}
+
+// Moves the step's tabs, or its whole group.
+function commitMoveTo(destination) {
+  const {tabs: targets, sourceWindowId, descendants, group} = step;
+  finish(() =>
+    call(group ? "group.move" : "tab.move", {
+      windowId: sourceWindowId,
+      ...destination,
+      ...(group ? {groupId: group.id} : {tabIds: targets.map(tab => tab.id), includeDescendants: descendants}),
+    }),
+  );
 }
 
 // The typed text as a new destination, when it is a valid name no context uses yet.
@@ -1019,17 +1156,7 @@ function newContextDestination() {
       label: t("paletteMoveToNewContext", name),
       detail: t("paletteMoveToNewContextDetail"),
       primaryLabel: t("paletteCreateAndMove"),
-      run: () => {
-        const {tabs: targets, sourceWindowId, descendants} = step;
-        finish(() =>
-          call("tab.move", {
-            windowId: sourceWindowId,
-            newContextName: name,
-            tabIds: targets.map(tab => tab.id),
-            includeDescendants: descendants,
-          }),
-        );
-      },
+      run: () => commitMoveTo({newContextName: name}),
     },
   ];
 }
@@ -1045,17 +1172,7 @@ function moveDestinations() {
       meta: context.windowId !== null ? countLabel(context.tabs) : tp("paletteSavedTabs", context.tabs),
       haystack: `${context.name} ${context.note ?? ""}`.toLowerCase(),
       primaryLabel: t("paletteMoveHere"),
-      run: () => {
-        const {tabs: targets, sourceWindowId, descendants} = step;
-        finish(() =>
-          call("tab.move", {
-            windowId: sourceWindowId,
-            contextId: context.id,
-            tabIds: targets.map(tab => tab.id),
-            includeDescendants: descendants,
-          }),
-        );
-      },
+      run: () => commitMoveTo({contextId: context.id}),
     }));
 }
 
@@ -1212,6 +1329,7 @@ function computeMatches() {
   groupTotals = {};
   if (step?.type === "actions") return filtered(step.list);
   if (step?.type === "move") return [...filtered(moveDestinations(), true), ...newContextDestination()];
+  if (step?.type === "group") return groupChoices();
   if (step) return [];
   if (scope === "contexts") return filtered(contextItems(), true);
   if (scope === "commands") return filtered(commandEntries(), true);
@@ -1274,12 +1392,16 @@ function renderChrome() {
       : step?.type === "rename"
         ? t("paletteContextName")
         : step?.type === "tab-name"
-          ? t("paletteTabName")
-          : step?.type === "actions"
-            ? t("paletteSearchActions")
-            : step?.type === "note"
-              ? t("paletteNote")
-              : SCOPES[scope].placeholder;
+          ? step.group
+            ? t("groupNameLabel")
+            : t("paletteTabName")
+          : step?.type === "group"
+            ? t("paletteSearchGroups")
+            : step?.type === "actions"
+              ? t("paletteSearchActions")
+              : step?.type === "note"
+                ? t("paletteNote")
+                : SCOPES[scope].placeholder;
   search.placeholder = placeholder;
   search.setAttribute("aria-label", placeholder);
   search.readOnly = step?.type === "note";
@@ -1289,7 +1411,9 @@ function renderChrome() {
   const glyph = $("glyph");
   glyph.replaceChildren();
   if (step)
-    glyph.append(icon({actions: "move", move: "move", rename: "pen", "tab-name": "pen", note: "note"}[step.type]));
+    glyph.append(
+      icon({actions: "move", move: "move", rename: "pen", "tab-name": "pen", note: "note", group: "group"}[step.type]),
+    );
   else if (SCOPES[scope].prefix) glyph.textContent = SCOPES[scope].prefix;
   else glyph.append(icon("search"));
 
@@ -1300,15 +1424,19 @@ function renderChrome() {
     $("crumb-title").textContent =
       step.type === "actions"
         ? step.item.label
-        : step.type === "move"
-          ? step.tabs.length === 1
-            ? t("paletteMoveOneTitle", step.tabs[0].title)
-            : tp("paletteMoveTabsTitle", step.tabs.length)
-          : step.type === "rename"
-            ? renameTitle()
-            : step.type === "tab-name"
-              ? t("paletteRenameTabTitle", step.tab.title)
-              : t("paletteNoteForTitle", step.context ? step.context.name : step.tab.title);
+        : step.type === "group"
+          ? t("menuAddToGroup")
+          : step.type === "move"
+            ? step.group
+              ? t("groupMoveTitle", groupName(step.group))
+              : step.tabs.length === 1
+                ? t("paletteMoveOneTitle", step.tabs[0].title)
+                : tp("paletteMoveTabsTitle", step.tabs.length)
+            : step.type === "rename"
+              ? renameTitle()
+              : step.type === "tab-name"
+                ? t("paletteRenameTabTitle", stepTitle())
+                : t("paletteNoteForTitle", stepTitle());
   }
   $("scopes").hidden = !!step;
   for (const id of SCOPE_ORDER) $(`scope-${id}`).setAttribute("aria-selected", String(!step && scope === id));
@@ -1727,6 +1855,25 @@ function renderPreview() {
     preview.replaceChildren(...out);
     return;
   }
+  if (step?.type === "tab-name" && step.group) {
+    const name = search.value.trim();
+    const problem = tabNameProblem(name);
+    out.push(
+      heading(t("paletteRenameTabTitle", stepTitle())),
+      element(
+        "p",
+        problem ? "warning" : "sub",
+        problem ||
+          (name === step.group.title ? t("paletteUnchanged") : t("paletteTabSavesAs", name || t("groupUnnamed"))),
+      ),
+      hintRow([
+        ["↵", t("sidebarSave")],
+        ["esc", t("paletteBack")],
+      ]),
+    );
+    preview.replaceChildren(...out);
+    return;
+  }
   if (step?.type === "tab-name") {
     const {tab} = step;
     // A saved tab can have no known page title; then nothing it is called counts as its page title.
@@ -1756,7 +1903,7 @@ function renderPreview() {
     return;
   }
   if (step?.type === "note") {
-    const title = step.context ? step.context.name : step.tab.title;
+    const title = stepTitle();
     out.push(heading(title));
     if (step.tab) out.push(element("p", "url", step.tab.url ?? ""));
     if (step.note === null) {
@@ -1810,7 +1957,16 @@ function renderPreview() {
     preview.replaceChildren(element("p", "sub", t("paletteNothingToPreview")));
     return;
   }
-  if (step?.type === "move") {
+  if (step?.type === "group") {
+    out.push(element("p", "sub", t("paletteGrouping")), targetList(step.tabs));
+    if (item.detail) out.push(element("p", "sub", item.detail));
+    preview.replaceChildren(...out);
+    return;
+  }
+  if (step?.type === "move" && step.group) {
+    out.push(element("p", "sub", t("paletteMoving")), targetList(step.tabs));
+    out.push(element("p", "sub", t("paletteInto", item.context.name)));
+  } else if (step?.type === "move") {
     out.push(element("p", "sub", t("paletteMoving")), targetList(step.tabs));
     const option = element("label", "option-row");
     const checkbox = element("input");
@@ -1954,7 +2110,7 @@ search.onkeydown = event => {
     event.key === "ArrowLeft" &&
     plain &&
     !event.shiftKey &&
-    (step?.type === "actions" || step?.type === "move") &&
+    (step?.type === "actions" || step?.type === "move" || step?.type === "group") &&
     search.selectionStart === 0 &&
     search.selectionEnd === 0
   ) {
@@ -2122,7 +2278,7 @@ async function loadTabs() {
 
 async function initialize() {
   windowId = (await browser.windows.getCurrent()).id;
-  const [items, usage, bookmarksEnabled, tabAgeShown, notesShown, parkQuestion, stored, shortcuts, keys, notice] =
+  const [items, usage, bookmarksEnabled, tabAgeShown, notesShown, parkQuestion, stored, shortcuts, keys, notice, open] =
     await Promise.all([
       call("context.list"),
       call("palette.usage").catch(() => ({})),
@@ -2134,7 +2290,9 @@ async function initialize() {
       SearchShortcuts.load(),
       browser.commands.getAll().catch(() => []),
       call("palette.notice").catch(() => null),
+      call("group.list").catch(() => []),
     ]);
+  groups = open;
   contexts = items;
   commandUsage = usage;
   includeBookmarks = bookmarksEnabled;

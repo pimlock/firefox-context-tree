@@ -20,7 +20,7 @@ Checked in Firefox Developer Edition 163:
 - Firefox owns an open group: its tabs, name, color and folding. `tab-groups.js` reads them on every request and keeps no copy that could disagree.
 - Context Tree adds the group's note, stored by group ID in `tabGroupNotes.v1`.
 - A saved context stores `groups`, and its grouped tabs a `groupId`. Reopening creates new groups with new IDs and copies the notes.
-- Groups are at the top level of the sidebar, and each holds its own tree. A tab whose parent is outside its group shows under its nearest ancestor in the group, or at the group's top level. The stored parent stays, so ungrouping puts the tab back.
+- Groups are at the top level of the sidebar, drawn as cards, and each holds its own tree. A tab whose parent is outside its group shows under its nearest ancestor in the group, or at the group's top level. The stored parent stays, so ungrouping puts the tab back.
 - After every reorder, `applyGroups` sets the membership that the tree asks for. With groups in the window, only the dragged branch moves, because a tab that moves alone leaves its group.
 - Before Context Tree closes a whole group or parks a window, it dissolves the groups, so that Firefox's list does not gain a copy each time. If the window stays open, or Firefox reopens it, the groups are made again from the record.
 
@@ -28,7 +28,7 @@ Checked in Firefox Developer Edition 163:
 
 - **Groups of our own, stored in tab metadata.** Rejected: they would not show in Firefox's tab strip, and they would be a second kind of group beside Firefox's.
 - **Group pages (`group.html`), as the Sidebery import makes.** Rejected: each is an extra tab, and Firefox does not see a group. They stay for imports.
-- **Groups nested in branches.** Rejected: Firefox's groups are flat, so the sidebar would show a place that the tab strip cannot.
+- **Groups nested in branches or in other groups.** Rejected: Firefox's groups are flat, so the sidebar would show a place that the tab strip cannot. Tabs nest inside a group, which covers the need.
 
 ## Consequences
 

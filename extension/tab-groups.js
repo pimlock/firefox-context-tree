@@ -159,14 +159,16 @@ async function reorderTabs(windowId, tree, desired, moving) {
 // that branch, so that the group does not split it.
 async function createGroup({windowId, tabIds, includeDescendants = true, title, color}) {
   const targets = await groupTargets(windowId, tabIds, includeDescendants);
-  const details = groupDetails({title, color});
+  const used = new Set((await browser.tabGroups.query({windowId})).map(group => group.color));
+  const unused = [...GROUP_COLORS].find(name => !used.has(name)) ?? "blue";
+  const details = groupDetails({title, color: color ?? unused});
   const tree = await windowTree(windowId);
   const [first] = targets;
   const groupId = await browser.tabs.group({
     createProperties: {windowId},
     tabIds: targets.map(tab => tab.tabId),
   });
-  if (Object.keys(details).length) await browser.tabGroups.update(groupId, details);
+  await browser.tabGroups.update(groupId, details);
   if (!first.groupId && first.parentId) {
     const byId = new Map(tree.map(tab => [tab.id, tab]));
     let root = first;
@@ -178,7 +180,7 @@ async function createGroup({windowId, tabIds, includeDescendants = true, title, 
       await browser.tabGroups.move(groupId, {index: Math.max(end, rest.filter(tab => tab.pinned).length)});
     }
   }
-  return openGroup(windowId, groupId);
+  return {...(await openGroup(windowId, groupId)), added: targets.length};
 }
 
 // The tabs, and with includeDescendants their branches, in the order the sidebar shows them. Firefox unpins a pinned
@@ -257,6 +259,28 @@ async function placeGroup({windowId, groupId, targetId, targetGroupId, position}
     : groupSlot(rest, branchEnd(rest, targetId));
   const pinned = rest.filter(tab => tab.pinned).length;
   await browser.tabGroups.move(groupId, {index: Math.max(position === "before" ? first : after, pinned)});
+  return {};
+}
+
+// Places a tab with its branch at the top level before or after a group, or as the group's last tab.
+async function placeTabAtGroup({windowId, tabId, targetGroupId, position}) {
+  await openGroup(windowId, targetGroupId);
+  const tree = await windowTree(windowId);
+  const node = tree.find(tab => tab.id === tabId);
+  invariant(node, "placementTabMissing");
+  invariant(!node.pinned, "groupPinned");
+  const below = descendantIds(tree, [node.id]);
+  const block = tree.filter(tab => tab === node || (below.has(tab.id) && !tab.pinned));
+  const rest = tree.filter(tab => !block.includes(tab));
+  const edge =
+    position === "before"
+      ? tree.findIndex(tab => tab.groupId === targetGroupId)
+      : tree.findLastIndex(tab => tab.groupId === targetGroupId) + 1;
+  const at = tree.slice(0, edge).filter(tab => !block.includes(tab)).length;
+  const groupId = position === "inside" ? targetGroupId : undefined;
+  const desired = [...rest.slice(0, at), ...block.map(tab => ({...tab, groupId})), ...rest.slice(at)];
+  await reorderTabs(windowId, tree, desired, block);
+  if ((await withStoredParent(node, windowId)).parentId) await writeTabNode(node.tabId, {...node, parentId: null});
   return {};
 }
 

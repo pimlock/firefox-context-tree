@@ -23,6 +23,7 @@ a fork. `chrome/build.mjs` writes `dist/chrome` with these changes:
   | `tabs.create({discarded, title, cookieStoreId})` | those properties are dropped |
   | `tabs.onUpdated` filter, `tabs.discard([ids])` | filtered and looped in the shim |
   | `sessions.getRecentlyClosed` | capped at Chrome's 25 entries; `lastModified` converted from seconds to milliseconds |
+  | tab group IDs that survive a restart | none: a group's note is lost when Chrome restarts, unless its context was parked |
   | `contextualIdentities`, `forgetClosedTab/Window` | no-ops |
 
 The extension's own code changed in only one way, a bug that Chrome exposed. Chrome's storage gives objects back with

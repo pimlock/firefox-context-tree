@@ -15,6 +15,7 @@ function sidebar(runtime) {
   const events = new Proxy({}, {get: () => ({addListener() {}})});
   const browser = {
     tabs: events,
+    tabGroups: events,
     storage: events,
     runtime: new Proxy(runtime, {get: (target, key) => target[key] ?? events[key]}),
     windows: {

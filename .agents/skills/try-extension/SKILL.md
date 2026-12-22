@@ -28,7 +28,7 @@ It needs Firefox Developer Edition or Nightly, because release Firefox refuses u
 3. Ask before `--reset`: it deletes the profile's contexts.
 
 A branch that changes stored data can leave the shared profile in a state that an older branch does not expect. Use
-`CT_TRY_DIR=/some/other/folder` for such a branch.
+`CT_TRY_DIR=/some/new/folder` for such a branch.
 
 For your own checks, use `verify-extension` (headless, repeatable) or `explore-in-desktop` (a whole desktop in a
 container), not this profile. For reloading on every save, use `web-ext run` as in `CONTRIBUTING.md`; its profile is

@@ -8,6 +8,7 @@
 # Nightly, as release Firefox refuses unsigned add-ons); CT_TRY_DIR picks another place for the profile. Arguments
 # after -- go to Firefox.
 set -euo pipefail
+unset CDPATH
 
 fail() {
   echo "$1" >&2
@@ -39,11 +40,19 @@ done
 [ -n "$firefox" ] || fail "No Firefox Developer Edition or Nightly found. Set FIREFOX_BIN."
 
 dir="${CT_TRY_DIR:-$HOME/.local/share/context-tree-try}"
+mkdir -p "$dir"
+# One spelling of the path, so that the check below finds a running Firefox however CT_TRY_DIR was written.
+dir="$(cd "$dir" && pwd -P)"
 profile="$dir/profile"
-if pgrep -f -- "--profile $profile" >/dev/null; then
+# pgrep takes a regular expression.
+pattern="$(printf '%s' "$profile" | sed 's/[][\.*^$+?(){}|]/\\&/g')"
+if pgrep -f -- "--profile $pattern" >/dev/null; then
   fail "This profile is already open. Quit that Firefox first, then run this again."
 fi
-if [ "$reset" = true ]; then rm -rf "$profile"; fi
+if [ "$reset" = true ] && [ -e "$profile" ]; then
+  grep -qs "Written by scripts/try.sh" "$profile/user.js" || fail "Not deleting $profile: this script did not make it."
+  rm -rf "$profile"
+fi
 
 pages=()
 if [ ! -d "$profile" ]; then

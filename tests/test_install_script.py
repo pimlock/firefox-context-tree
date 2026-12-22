@@ -40,6 +40,14 @@ class InstallScriptTests(BridgeTestCase):
         self.assertIn("Registered", result.stdout)
         self.assertIn(f"Firefox will start {installed}", result.stdout)
 
+    def test_the_setup_command_settings_shows_works_without_the_folder_on_path(self):
+        self.assertEqual(self.install(self.release()).returncode, 0)
+        env = bridge_env(self.root, PATH="/usr/bin:/bin")
+        command = "~/.local/bin/context-tree setup --no-pair"
+        result = subprocess.run(["sh", "-c", command], capture_output=True, text=True, env=env, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Registered", result.stdout)
+
     def test_a_checksum_mismatch_installs_nothing(self):
         result = self.install(self.release(corrupt=True))
         self.assertEqual(result.returncode, 1)

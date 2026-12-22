@@ -1182,7 +1182,7 @@ function bridgeError(message) {
   if (!message?.includes("No such native application")) return bridgeFailure("failed", {ok: false, error: message});
   return bridgeFailure(
     "notInstalled",
-    errorReply(contextTreeError("hostNotFound", HOST_MANIFEST, browser.runtime.id, HOST_INSTALL)),
+    errorReply(contextTreeError("hostNotFound", HOST_MANIFEST, browser.runtime.id, HOST_INSTALL, HOST_SETUP)),
   );
 }
 
@@ -1254,7 +1254,7 @@ function connectBridge() {
       fail(
         newer
           ? bridgeFailure("extensionOutdated", errorReply(contextTreeError("extensionOutdated")))
-          : bridgeFailure("hostOutdated", errorReply(contextTreeError("hostOutdated", HOST_UPDATE))),
+          : bridgeFailure("hostOutdated", errorReply(contextTreeError("hostOutdated", HOST_UPDATE, HOST_SETUP))),
       );
       port.disconnect();
     }
@@ -1291,7 +1291,7 @@ function connectBridge() {
       }
       if (message?.type === "ready" && !ready) {
         if (message.protocol !== (protocol ?? REVIEW_BRIDGE_PROTOCOL)) {
-          fail(bridgeFailure("hostOutdated", errorReply(contextTreeError("hostOutdated", HOST_UPDATE))));
+          fail(bridgeFailure("hostOutdated", errorReply(contextTreeError("hostOutdated", HOST_UPDATE, HOST_SETUP))));
           port.disconnect();
           return;
         }

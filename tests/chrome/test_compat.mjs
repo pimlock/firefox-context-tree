@@ -155,3 +155,23 @@ test("the record of Toggle sidebar presses keeps only the last few", () => {
   for (let i = 0; i < 15; i += 1) worker.press("toggle-sidebar", {id: i, windowId: i});
   assert.deepEqual(plain(worker.pressed.map(entry => entry.windowId)), [5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
 });
+
+test("a native host Chrome cannot start fails with Firefox's one message for it; other errors stay as they are", () => {
+  const firefox = "No such native application context_tree";
+  for (const [chromeMessage, expected] of [
+    ["Specified native messaging host not found.", firefox],
+    ["Access to the specified native messaging host is forbidden.", firefox],
+    ["Native host has exited.", "Native host has exited."],
+  ]) {
+    let disconnect;
+    const chrome = fakeChrome();
+    chrome.runtime.connectNative = () => ({onDisconnect: {addListener: listener => (disconnect = listener)}});
+    const port = loadCompat(chrome).runtime.connectNative("context_tree");
+    let error;
+    port.onDisconnect.addListener(closed => (error = closed.error?.message));
+    chrome.runtime.lastError = {message: chromeMessage};
+    disconnect();
+    assert.equal(error, expected);
+    assert.equal(port.error.message, expected, "the port the extension holds has it too");
+  }
+});

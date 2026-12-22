@@ -45,6 +45,13 @@ const browser = (() => {
     return reply;
   }
 
+  // Chrome tells a missing native host from one whose manifest does not allow the extension. Firefox has one message
+  // for both, which the extension explains.
+  const HOST_NOT_FOUND = new Set([
+    "Specified native messaging host not found.",
+    "Access to the specified native messaging host is forbidden.",
+  ]);
+
   // Firefox fills port.error when a native host disconnects; Chrome only sets runtime.lastError during the event.
   function connectNative(name) {
     const port = chrome.runtime.connectNative(name);
@@ -52,7 +59,10 @@ const browser = (() => {
       addListener: listener =>
         port.onDisconnect.addListener(() => {
           const error = chrome.runtime.lastError;
-          if (error) port.error = {message: error.message};
+          if (error) {
+            const missing = HOST_NOT_FOUND.has(error.message);
+            port.error = {message: missing ? `No such native application ${name}` : error.message};
+          }
           listener(port);
         }),
     };

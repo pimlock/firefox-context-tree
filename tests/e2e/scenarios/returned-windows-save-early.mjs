@@ -334,7 +334,14 @@ export default async function returnedWindowsSaveEarly(ctx) {
       const context = await trip("Ghost");
       await closeBranch(context);
       const {windowId} = await ctx.call(control, "branch.undo");
-      await until("the tabs are back", async () => (await native(windowId)).length === 4);
+      // Firefox reopens a window that closes before its pages load with an empty tab.
+      await until("the pages are back", async () => {
+        const tabs = await native(windowId);
+        return (
+          tabs.length === 4 && tabs.every((tab, i) => tab.title === context.pages[i].title && tab.status === "complete")
+        );
+      });
+      await ctx.settle(500);
       await ctx.call(control, "tab.close", {windowId, tabIds: [context.lastId]});
       await ctx.call(control, "context.park", {windowId});
       const {tabs} = await ctx.call(control, "context.get", {contextId: context.id});

@@ -2431,6 +2431,9 @@
   "error_importLabel": {
     "message": "Nieprawidłowa etykieta karty."
   },
+  "error_importPageTitle": {
+    "message": "Nieprawidłowy tytuł strony."
+  },
   "error_importContainer": {
     "message": "Nieprawidłowe przypisanie kontenera."
   },

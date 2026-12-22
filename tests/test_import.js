@@ -63,6 +63,44 @@ test("an imported context is saved parked with fresh IDs and its tree, selection
   );
 });
 
+test("an imported tab keeps its page title next to its name, and files without page titles still import", async () => {
+  const h = setup();
+  const named = {title: "Spec", label: "Spec"};
+  const reply = await h.request("context.import", {
+    name: "Research",
+    tabs: [
+      row("open", null, {active: true}),
+      row("new", null, {...named, pageTitle: "Real page title"}),
+      row("old", null, named),
+      row("url", null, {...named, pageTitle: "https://example.com/url"}),
+    ],
+  });
+  assert.equal(reply.ok, true, reply.error);
+  const {windowId} = (await h.request("context.open", {contextId: reply.result.id})).result;
+  await h.idle();
+  assert.deepEqual(
+    h.firefox
+      .windowTabs(windowId)
+      .slice(1)
+      .map(({title, discarded}) => [title, discarded]),
+    [
+      ["Real page title", true],
+      ["https://example.com/old", true],
+      ["https://example.com/url", true],
+    ],
+    "Firefox's tab strip shows the page title, or the URL while it is unknown",
+  );
+  const tree = (await h.request("tree.get", {windowId})).result;
+  assert.deepEqual(
+    tree.slice(1).map(({title, label, pageTitle}) => [title, label, pageTitle]),
+    [
+      ["Spec", "Spec", "Real page title"],
+      ["Spec", "Spec", null],
+      ["Spec", "Spec", null],
+    ],
+  );
+});
+
 const invalid = {
   "no tabs": [[], [], /at least one tab/],
   "duplicate tab IDs": [[row("a", null, {active: true}), row("a")], [], /Tab IDs must be unique/],
@@ -81,6 +119,7 @@ const invalid = {
     /exactly one selected tab/,
   ],
   "non-boolean flags": [[row("a", null, {active: "yes"})], [], /must be booleans/],
+  "a page title that is not text": [[row("a", null, {active: true, pageTitle: 7})], [], /Invalid page title/],
   "an unknown container": [[row("a", null, {active: true, containerId: "c9"})], [], /Invalid container assignment/],
   "duplicate container IDs": [
     [row("a", null, {active: true})],

@@ -170,6 +170,9 @@ def convert(window: Mapping[str, Any], name: str, containers_file: Path | None =
             row["url"] = url
         if meta.get("customTitle"):
             row["label"] = meta["customTitle"]
+            page_title = entry.get("title")
+            if not group and page_title and isinstance(page_title, str):
+                row["pageTitle"] = page_title
         rows.append(row)
     check_acyclic({row["id"]: row["parentId"] for row in rows})
     return {"name": name, "tabs": rows, "containers": container_specs(containers_file, container_ids)}

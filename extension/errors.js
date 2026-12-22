@@ -165,6 +165,7 @@ const ERROR_MESSAGES = Object.freeze({
   importTitle: "Each imported tab needs a title.",
   importUrl: "An imported tab needs a URL.",
   importLabel: "Invalid tab label.",
+  importPageTitle: "Invalid page title.",
   importContainer: "Invalid container assignment.",
   importBooleans: "Active, pinned and folded must be booleans.",
   importPinnedOrder: "Pinned tabs must precede other tabs.",

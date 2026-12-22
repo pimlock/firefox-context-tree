@@ -8,7 +8,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       python3 python3-gi websockify x11-utils x11vnc xclip xdotool xvfb xz-utils \
     && rm -rf /var/lib/apt/lists/*
 
-# The Firefox build and its SHA-256 are pinned in firefox.sha256 (shared with .github/workflows/perf.yml).
+# The Firefox build and its SHA-256 are pinned in firefox.sha256 (shared with tests/e2e/image and .github/workflows/perf.yml).
 COPY install_firefox.sh firefox.sha256 /tmp/firefox-install/
 RUN bash /tmp/firefox-install/install_firefox.sh /opt \
     && rm -rf /tmp/firefox-install \

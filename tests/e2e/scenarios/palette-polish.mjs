@@ -1,9 +1,8 @@
 // The palette on first run, with a very long tab title, with a long connection error, and its key names.
-// Run it with --locale pl too. For Windows and Linux key names on a Mac, add
-//   --pref general.platform.override=Win32
+// Run it with --locale pl too. For the key names on macOS, add
+//   --pref general.platform.override=MacIntel
 // The real toolbar popup is checked only with --pref extensions.openPopupWithoutUserGesture.enabled=true
 import {rmSync} from "node:fs";
-import {join} from "node:path";
 
 const TEXTS = {
   en: {
@@ -400,9 +399,7 @@ export default async function palettePolish(ctx) {
   await page.keyboard.press("Escape");
 
   // ---- #210: the whole connection error
-  rmSync(join(ctx.bridgeDir, "home/Library/Application Support/Mozilla/NativeMessagingHosts/context_tree.json"), {
-    force: true,
-  });
+  rmSync(ctx.hostManifest);
   await page.evaluate(() => browser.runtime.sendMessage({bridge: "disconnect"}));
   await page.$eval("#search", field => field.select());
   await type(await message("commandConnectLocalClients"));

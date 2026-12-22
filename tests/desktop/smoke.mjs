@@ -12,7 +12,7 @@ try {
   await desktop.key("Return");
   await desktop.waitFor({on: "Rename context", role: "button"});
   const headings = (await desktop.ui()).filter(item => item.role === "heading" && item.name === "Smoke context");
-  assert.equal(headings.length, 2, "both the sidebar and Firefox's own sidebar header show the new name");
+  assert.equal(headings.length, 1, "the new name shows once, in Firefox's own sidebar header");
 
   await desktop.open("http://localhost:8000/alpha?title=Alpha");
   await desktop.waitFor({on: "Alpha", role: "tree item"});

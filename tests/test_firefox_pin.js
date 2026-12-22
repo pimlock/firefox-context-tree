@@ -31,15 +31,19 @@ test("one Firefox version is pinned, with a SHA-256 for each Linux architecture"
   assert.equal(new Set(entries.map(entry => entry.version)).size, 1, "both architectures pin the same version");
 });
 
-test("the perf workflow and the desktop image install Firefox from the pinned SHA-256 only", () => {
+test("the perf workflow and both images install Firefox from the pinned SHA-256 only", () => {
   const dockerfile = read("tests/desktop/image/Dockerfile");
+  const harness = read("tests/e2e/image/Dockerfile");
   const workflow = read(".github/workflows/perf.yml");
   assert.match(dockerfile, /COPY install_firefox\.sh firefox\.sha256 /);
   assert.match(dockerfile, /install_firefox\.sh \/opt/);
+  assert.match(harness, /COPY desktop\/image\/install_firefox\.sh desktop\/image\/firefox\.sha256 /);
+  assert.match(harness, /install_firefox\.sh \/opt/);
   assert.match(workflow, /bash tests\/desktop\/image\/install_firefox\.sh "\$RUNNER_TEMP"/);
   const [{version}] = pinned();
   for (const [name, text] of [
-    ["Dockerfile", dockerfile],
+    ["the desktop's Dockerfile", dockerfile],
+    ["the harness's Dockerfile", harness],
     ["perf.yml", workflow],
   ]) {
     assert.doesNotMatch(text, /SHA256SUMS/, `${name} trusts a checksum file from the download server`);

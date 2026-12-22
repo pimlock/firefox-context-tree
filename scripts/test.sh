@@ -4,7 +4,7 @@
 #   scripts/test.sh js python  # only the named checks
 #   scripts/test.sh rust       # opt-in: context-tree fmt, clippy and unit tests, then the contract, MCP and Alfred
 #                              # tests against the release binary (python skips those when the binary is not built)
-#   scripts/test.sh e2e        # opt-in: drives the extension in a real Firefox (not run by default)
+#   scripts/test.sh e2e        # opt-in: drives the extension in a real Firefox in a Linux container (needs Docker)
 #   scripts/test.sh desktop    # opt-in: drives the whole Firefox window in a Linux container (needs Docker)
 #   scripts/test.sh chrome     # opt-in, experimental: the Chrome build's unit tests, then a build (needs rsvg-convert)
 #   scripts/test.sh chrome-e2e # opt-in, experimental: the Chrome scenarios in Chromium in a container (needs Docker)
@@ -76,9 +76,8 @@ run_rust() {
 }
 
 run_e2e() {
-  echo "==> End-to-end smoke in real Firefox (tests/e2e)"
-  [ -d tests/e2e/node_modules ] || npm --prefix tests/e2e ci --silent
-  node tests/e2e/drive.mjs run tests/e2e/scenarios/smoke.mjs
+  echo "==> End-to-end smoke in real Firefox in a Linux container (tests/e2e)"
+  node tests/e2e/vm.mjs run smoke
 }
 
 run_desktop() {

@@ -14,8 +14,11 @@ subagent** so the reviewer never inherits the implementer's assumptions.
 
 ```sh
 git -C <repo> fetch origin && git -C <repo> status --short   # main checkout stays untouched
-gh auth status && node tests/e2e/drive.mjs doctor
+gh auth status && node tests/e2e/vm.mjs doctor
 ```
+
+Firefox runs only in the Linux VM that `vm.mjs` and `desktop.mjs` start, never on the Mac; tell every subagent so. The VM
+takes two Firefox runs at once, so more agents than that wait for each other.
 
 The user approves each merge in chat, per PR ("merge 67") or in advance ("merge 55 once the review
 approves it"). Bring merge-ready PRs to the user and merge on their go-ahead. Merging also needs
@@ -41,7 +44,8 @@ If `doctor` fails, stop: a loop that cannot verify only produces unchecked work 
 > `verify-extension` skill it references) to implement issue(s) #N[, #M] in <repo>. Product
 > decisions already made: <decisions or "none">. If you hit an open product decision, stop and report it with your
 > recommendation instead of guessing. Hand back: PR URL, head SHA, AC status, scenario path,
-> artifacts dir, anything not verified, and the "Noticed" list.
+> artifacts dir, anything not verified, and the "Noticed" list. Firefox runs only through
+> `node tests/e2e/vm.mjs` or `tests/desktop/desktop.mjs`, never on the Mac.
 
 If it returns a product question: ask the user (one `AskUserQuestion` with the implementer's options and
 recommendation), then resume the same subagent (`SendMessage`) with the decision. Pass settled decisions
@@ -52,7 +56,8 @@ to every later reviewer as "settled; check they're implemented, don't re-litigat
 > Use the `review-pr` skill (read `.agents/skills/review-pr/SKILL.md` and the `verify-extension` skill)
 > to review PR #P for issue(s) #N[, #M] in <repo> at head SHA <sha>. You did not write it; don't
 > trust the PR body. Post the verdict on the PR with screenshots. Do the product pass, not just the
-> AC. Hand back: verdict, SHA, review comment URL, blocking and fix-now findings, every surfaced
+> AC. Firefox runs only through `node tests/e2e/vm.mjs` or `tests/desktop/desktop.mjs`, never on
+> the Mac. Hand back: verdict, SHA, review comment URL, blocking and fix-now findings, every surfaced
 > item, Notes, artifacts dir.
 
 Do not give the reviewer the implementer's report beyond the PR number and SHA. Do give it the known
@@ -100,7 +105,7 @@ On `NEEDS_DECISION`, ask the user, relay the answer to the implementer, and re-r
    user's own merges. If the head already contains it (`git merge-base --is-ancestor origin/main
    <sha>` succeeds), the reviewer's run of every scenario at that SHA covers it. Otherwise test-merge
    it in a throwaway worktree (`git worktree add --detach <tmp> <sha>`, `git merge origin/main`) and
-   run `scripts/test.sh` plus **every** committed scenario in `tests/e2e/scenarios/`. GitHub's "clean merge" only means no textual conflict: in the first loop run,
+   run `scripts/test.sh` plus **every** committed scenario (`node tests/e2e/vm.mjs run --all`). GitHub's "clean merge" only means no textual conflict: in the first loop run,
    two PRs merged cleanly but one's scenario broke against the other's UI. Any failure goes back to the
    implementer (merge `origin/main` into the branch, fix, push), which voids the verdict as usual.
 6. **The user said to merge it, and the go-ahead still fits.** An advance go-ahead covers the fix

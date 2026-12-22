@@ -1,12 +1,12 @@
 #!/usr/bin/env node
-import {execFile, spawn} from "node:child_process";
-import {createHash, randomBytes} from "node:crypto";
-import {existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync} from "node:fs";
+import {randomBytes} from "node:crypto";
+import {existsSync, mkdirSync, readdirSync, realpathSync, writeFileSync} from "node:fs";
 import {basename, dirname, join, resolve} from "node:path";
 import {fileURLToPath} from "node:url";
-import {parseArgs, promisify} from "node:util";
+import {parseArgs} from "node:util";
+import {MAX_FIREFOXES, REPO_ROOT, VM_PROFILE, docker, ensureImage} from "../vm/docker.mjs";
 
-export const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+export {REPO_ROOT};
 const IMAGE_DIR = join(REPO_ROOT, "tests/desktop/image");
 const LABEL = "context-tree-desktop";
 const BUTTONS = {left: "1", middle: "2", right: "3"};
@@ -29,23 +29,9 @@ const USAGE = `Usage: node tests/desktop/desktop.mjs <command> [--name SESSION]
   logs                                            output of Firefox and the desktop
 
 --name defaults to this checkout's folder name, so each worktree has its own session.
---on matches the whole accessible name. --view prints a local URL for watching the desktop.`;
-
-const run = promisify(execFile);
-
-async function docker(args, options = {}) {
-  try {
-    const {stdout} = await run("docker", args, {maxBuffer: 64 * 1024 * 1024, ...options});
-    return stdout;
-  } catch (error) {
-    if (error.code === "ENOENT") throw new Error("docker not found. On macOS: brew install colima docker");
-    const detail = String(error.stderr || error.message).trim();
-    if (/cannot connect to the docker daemon|failed to connect to the docker api/i.test(detail)) {
-      throw new Error(`Docker is not running. On macOS: colima start\n${detail}`);
-    }
-    throw new Error(detail);
-  }
-}
+--on matches the whole accessible name. --view prints a local URL for watching the desktop.
+On macOS the containers are in the Colima VM of tests/e2e/vm.mjs (profile ${VM_PROFILE}), which starts when needed. At most
+${MAX_FIREFOXES} sessions run at once, over all checkouts.`;
 
 const sleep = ms => new Promise(done => setTimeout(done, ms));
 
@@ -89,27 +75,9 @@ function choice(options, value) {
   return options[value];
 }
 
-/** The tag follows the image files, so editing one of them rebuilds the image on the next start. */
-async function ensureImage() {
-  const hash = createHash("sha256");
-  for (const file of readdirSync(IMAGE_DIR, {withFileTypes: true})
-    .filter(entry => entry.isFile())
-    .map(entry => entry.name)
-    .sort()) {
-    hash
-      .update(`${file}\0`)
-      .update(readFileSync(join(IMAGE_DIR, file)))
-      .update("\0");
-  }
-  const tag = `${LABEL}:${hash.digest("hex").slice(0, 12)}`;
-  if ((await docker(["images", "--quiet", tag])).trim()) return tag;
-  console.error(`Building ${tag} (a few minutes the first time)…`);
-  await new Promise((done, fail) => {
-    const build = spawn("docker", ["build", "--tag", tag, IMAGE_DIR], {stdio: ["ignore", 2, 2]});
-    build.on("error", fail);
-    build.on("exit", code => (code === 0 ? done() : fail(new Error(`docker build failed (${code})`))));
-  });
-  return tag;
+export function desktopImage() {
+  const files = readdirSync(IMAGE_DIR, {withFileTypes: true}).filter(entry => entry.isFile());
+  return {name: LABEL, root: IMAGE_DIR, files: files.map(entry => entry.name)};
 }
 
 export function connect(name) {
@@ -204,10 +172,18 @@ export async function start({name, extension = join(REPO_ROOT, "extension"), siz
   if (!/^\d{3,4}x\d{3,4}$/.test(size)) throw new Error(`--size expects WIDTHxHEIGHT, got "${size}"`);
   const desktop = connect(name);
   const {container} = desktop;
-  if ((await docker(["ps", "--all", "--quiet", "--filter", `name=^/?${container.replaceAll(".", "\\.")}$`])).trim()) {
+  const format = ["--filter", `label=${LABEL}`, "--format", "{{.State}} {{.Names}}"];
+  const sessions = (await docker(["ps", "--all", ...format], {start: true})).split("\n").filter(Boolean);
+  if (sessions.some(line => line.split(" ")[1] === container)) {
     throw new Error(`${container} already exists. Stop it first, or pass another --name.`);
   }
-  const image = await ensureImage();
+  const running = sessions.filter(line => line.startsWith("running ")).map(line => line.split(" ")[1]);
+  if (running.length >= MAX_FIREFOXES) {
+    throw new Error(
+      `At most ${MAX_FIREFOXES} sessions can run, and these do: ${running.join(", ")}. Wait for one to stop.`,
+    );
+  }
+  const tag = await ensureImage(desktopImage());
   // VNC uses only the first 8 characters of a password.
   const password = view ? randomBytes(4).toString("hex") : "";
   await docker([
@@ -226,7 +202,7 @@ export async function start({name, extension = join(REPO_ROOT, "extension"), siz
     "--env",
     `SCREEN_SIZE=${size}`,
     ...(view ? ["--env", `VIEW_PASSWORD=${password}`, "--publish", "127.0.0.1::6080"] : []),
-    image,
+    tag,
   ]);
   // Copied rather than mounted: the container cannot change the checkout, and remote Docker hosts work too.
   try {
@@ -356,8 +332,7 @@ async function main() {
       break;
     }
     case "logs": {
-      const {stdout, stderr} = await run("docker", ["logs", desktop.container]);
-      console.log(stdout + stderr);
+      console.log(await docker(["logs", desktop.container], {stderr: true}));
       break;
     }
     default:

@@ -1,8 +1,8 @@
 export const SCHEMA = 1;
 
 // Bump when a workload changes what it measures (sizes, steps, synthetic data), so the history starts a new baseline
-// instead of reporting the change as a regression.
-export const WORKLOAD_VERSION = 1;
+// instead of reporting the change as a regression. 2: the extension also connects to its native host on Linux.
+export const WORKLOAD_VERSION = 2;
 
 const COARSE = [
   {pattern: /^memory\.extensionProcess@/, note: "the whole extension process, shared with Firefox's built-in add-ons"},

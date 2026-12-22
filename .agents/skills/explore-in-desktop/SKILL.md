@@ -10,7 +10,8 @@ skill when the behavior depends on Firefox around the extension pages (real pres
 toolbar popup or sidebar panel, tooltips, native dialogs, Firefox's own menus), for drag and drop, or to explore
 without a script.
 
-Needs Docker. On macOS: `brew install colima docker`, then `colima start`.
+`node tests/e2e/vm.mjs doctor` says what is missing. On macOS the desktop runs in the same Linux VM as the harness, which
+starts when needed; don't start Colima's default profile for it.
 
 ## Loop
 
@@ -36,7 +37,8 @@ Report what you did, what you saw, and the screenshots. When you find a bug, rep
 
 ## Sessions
 
-- Agents share one Docker. The session name defaults to the checkout's folder name, so worktrees do not collide. Two
+- Agents share one Docker, and at most two desktop sessions can run at once. If both are taken, wait; don't stop another
+  agent's session. The session name defaults to the checkout's folder name, so worktrees do not collide. Two
   agents in one checkout need different `--name` values, passed to every command. Stop only sessions you started, and
   leave other containers and images alone.
 - Every start is a fresh profile. The extension is copied in at start, so `stop` and `start` after changing code.
@@ -60,7 +62,7 @@ Report what you did, what you saw, and the screenshots. When you find a bug, rep
 
 ## Limits
 
-- This is Firefox on Linux. It cannot show Command shortcuts, macOS focus rules, or macOS fonts and menus. Say so when
-  a change depends on them.
+- This is Firefox on Linux. It cannot show Command shortcuts, macOS focus rules, or macOS fonts and menus. When a
+  change depends on them, report that part as not verified.
 - The native host is not installed, so the bridge CLI does not connect. Use `ctx.bridge` in `verify-extension`.
 - The container has internet access. Do not sign in to accounts in it.

@@ -24,12 +24,15 @@ function setup(tabs) {
     firefox,
     find,
     change,
-    // The steps Firefox 163 takes when a load fails: address, error title, and the icon about 100 ms later.
-    async fail(item, icon = ERROR_ICON) {
+    // The steps Firefox 163 takes when a load fails: the address, one or two error titles, and the icon about 100 ms
+    // later.
+    async fail(item, icon = ERROR_ICON, titles = [ERROR_TITLE]) {
       change(item, {title: item.url.replace(/^https?:\/\/(www\.)?/, "")});
       change(item, {status: "complete"});
-      change(item, {title: ERROR_TITLE});
-      await h.idle();
+      for (const title of titles) {
+        change(item, {title});
+        await h.request("tree.get", {windowId: item.windowId});
+      }
       change(item, {favIconUrl: icon});
     },
     load(item, title) {
@@ -54,11 +57,19 @@ function setup(tabs) {
 
 const saved = (id, title, extra = {}) => tab(id, null, {title, pageTitle: title, ...extra});
 
-for (const icon of ["info", "warning", "blocked"]) {
-  test(`parking keeps the saved page title after a failed load with Firefox's ${icon} icon`, async () => {
+for (const [failure, icon, titles] of [
+  ["an unreachable page", "info", [ERROR_TITLE]],
+  ["a certificate error", "warning", [ERROR_TITLE, "Ostrzeżenie: potencjalne zagrożenie"]],
+  ["a certificate error that skips the first title", "warning", ["Ostrzeżenie: potencjalne zagrożenie"]],
+  ["a blocked port", "info", [ERROR_TITLE, "Zablokowana strona"]],
+  ["a blocked site", "blocked", ["Zablokowana strona"]],
+]) {
+  test(`parking keeps the page title after ${failure}, also after another try`, async () => {
     const h = setup([saved("report", "Weekly report", {active: true})]);
     const windowId = await h.open();
-    await h.fail(h.find("report"), `chrome://global/skin/icons/${icon}.svg`);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await h.fail(h.find("report"), `chrome://global/skin/icons/${icon}.svg`, titles);
+    }
     await h.park(windowId);
     assert.deepEqual(h.saved(), [{title: "Weekly report", pageTitle: "Weekly report", label: null}]);
   });

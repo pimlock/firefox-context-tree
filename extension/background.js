@@ -245,7 +245,7 @@ async function readWindowTree(windowId, appearance, persist) {
     }
   }
   return tabs.map((tab, index) => {
-    if (tab.status !== "loading") rememberPageTitle(tab);
+    learnPageTitle(tab);
     const url = treeUrl(tab.url);
     const placeholder = placeholderTarget(tab.url);
     // A placeholder without a title stands for a tab titled with its URL, also before the placeholder page loads.
@@ -502,7 +502,7 @@ async function createContextTab(node, windowId, index) {
   if (node.cookieStoreId) options.cookieStoreId = node.cookieStoreId;
   const tab = await browser.tabs.create(options);
   // The page may fail to load before Firefox knows its title.
-  rememberPageTitle({id: tab.id, url: node.url, title: savedPageTitle(node)});
+  seedPageTitle(tab.id, node.url, savedPageTitle(node));
   try {
     await writeTabNode(tab.id, node);
     return tab;
@@ -1542,7 +1542,7 @@ browser.tabs.onUpdated.addListener(
   },
   {properties: ["title", "favIconUrl", "status"]},
 );
-browser.tabs.onAttached.addListener(moveTabNode);
+browser.tabs.onAttached.addListener((tabId, {newWindowId}) => void finishTabNodeMove(tabId, newWindowId));
 browser.tabs.onAttached.addListener(tabId => {
   tabGroupIds.delete(tabId);
   browser.tabs.get(tabId).then(noteTabGroup, () => {});
@@ -1557,6 +1557,7 @@ void browser.tabs
   .catch(() => {});
 browser.tabs.onDetached.addListener((tabId, info) => {
   if (info && activeTabs.get(info.oldWindowId) === tabId) activeTabs.delete(info.oldWindowId);
+  startTabNodeMove(tabId, info.oldWindowId);
 });
 
 // At most one check for reopened tabs waits in the queue, however many tabs open or close at once.
@@ -1571,16 +1572,17 @@ function placeReopened({parents, created}) {
       await placeReopenedTabs().catch(() => {});
       await regroupReopenedTabs().catch(() => {});
       await saveReturnedContexts().catch(() => {});
-      if (check.parents || (await reopensClosedParent(check.created))) await placeReopenedParents();
+      const parentIsBack = await reopensClosedParent(check.created);
+      if (check.parents || parentIsBack) await placeReopenedParents();
     }).catch(() => {});
   }
   reopenCheck.parents ||= parents;
   if (created) reopenCheck.created.push(created);
 }
 
+// Also fills the cache for these tabs, which nothing else may read before one of them moves to another window.
 async function reopensClosedParent(tabs) {
   await closedParentsLoaded;
-  if (!closedParents.size) return false;
   const open = tabs.filter(tab => !removedTabIds.has(tab.id));
   const nodes = await Promise.all(open.map(tab => readTabNode(tab).catch(() => undefined)));
   return nodes.some(value => closedParents.has(value?.id));

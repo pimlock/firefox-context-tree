@@ -143,29 +143,43 @@ test("removing a tab, or closing its window, forgets its cached node", async () 
   }
 });
 
-// Moves a tab out to a new window as Firefox does. It reports the tab in the new window at once, but the tab's session
-// value follows only when the window has painted: until then Firefox answers as if none were stored, and then the old
-// value replaces whatever was written meanwhile. finish() is that later moment.
-async function moveToNewWindow(firefox, id) {
+// Moves a tab to another window as Firefox does. In a new window, it reports the tab at once and lists it in both
+// windows, until the new window has painted: finish() is that later moment. Until then the tab's session value reads as
+// if none were stored. Then the old value replaces whatever was written meanwhile or, for an unloaded tab, is lost.
+// In a window that was already open, all of that happens at once.
+function moveToWindow(firefox, id, {windowId = firefox.openWindow().windowId, unloaded = false, open = false} = {}) {
   const tab = firefox.tabs.get(id);
-  const oldWindowId = tab.windowId;
-  const {metadata} = tab;
-  const {windowId} = firefox.openWindow();
-  firefox.events.tabs.onDetached.fire(id, {oldWindowId, oldPosition: tab.index});
+  const {metadata, windowId: oldWindowId} = tab;
+  const {query} = firefox.browser.tabs;
+  const finish = () => {
+    if (unloaded) delete tab.metadata;
+    else tab.metadata = metadata;
+    firefox.browser.tabs.query = query;
+  };
   delete tab.metadata;
   Object.assign(tab, {windowId, index: 0});
+  if (open) finish();
+  else {
+    firefox.browser.tabs.query = async (filter = {}) => {
+      const tabs = await query(filter);
+      return filter.windowId === oldWindowId ? [...tabs, structuredClone(tab)] : tabs;
+    };
+  }
+  firefox.events.tabs.onDetached.fire(id, {oldWindowId, oldPosition: tab.index});
   firefox.events.tabs.onAttached.fire(id, {newWindowId: windowId, newPosition: 0});
-  return {
-    windowId,
-    finish: () => {
-      tab.metadata = metadata;
-    },
-  };
+  return {windowId, finish};
 }
 
-test("a tab that moves to a new window keeps its ID, name, note, parent and age", async () => {
+// Waits until the store has written a moved tab's value again.
+async function movesStored(h) {
+  while (h.run("storingMovedTabs")) await new Promise(resolve => setTimeout(resolve, 5));
+  await h.idle();
+}
+
+const moving = node("b", {parentId: "a", label: "Name", note: "Note", openedAt: 5, lastUsedAt: 6});
+
+async function movingTab() {
   const firefox = createFirefox();
-  const moving = node("b", {parentId: "a", label: "Name", note: "Note", openedAt: 5, lastUsedAt: 6});
   const {
     windowId: home,
     tabIds: [, id],
@@ -175,24 +189,119 @@ test("a tab that moves to a new window keeps its ID, name, note, parent and age"
   ]);
   const h = loadBackground(firefox);
   await h.idle();
-  const stored = async windowId => {
+  const shown = async windowId => {
     const {result} = await h.request("tree.get", {windowId});
     const {id: nodeId, label, note, openedAt, lastUsedAt} = result.find(tab => tab.tabId === id);
     return {id: nodeId, label, note, openedAt, lastUsedAt};
   };
-  const expected = {id: "b", label: "Name", note: "Note", openedAt: 5, lastUsedAt: 6};
+  return {firefox, h, home, id, shown, stored: () => plain(firefox.tabs.get(id).metadata)};
+}
 
-  const {windowId, finish} = await moveToNewWindow(firefox, id);
-  assert.deepEqual(await stored(windowId), expected, "while Firefox has no value for the tab");
+for (const unloaded of [false, true]) {
+  for (const open of [false, true]) {
+    const name = `${unloaded ? "an unloaded" : "a loaded"} tab that moves to ${open ? "an open" : "a new"} window`;
+    test(`${name} and back keeps its ID, name, note, parent and age, also in Firefox`, async () => {
+      const {firefox, h, home, id, shown, stored} = await movingTab();
+      const expected = {id: "b", label: "Name", note: "Note", openedAt: 5, lastUsedAt: 6};
+      const {windowId, finish} = moveToWindow(firefox, id, {unloaded, open});
+      assert.deepEqual(await shown(windowId), expected);
+      if (!open) finish();
+      await movesStored(h);
+      assert.deepEqual(await shown(windowId), expected);
+      assert.deepEqual(stored(), moving);
+
+      moveToWindow(firefox, id, {windowId: home, unloaded, open: true});
+      firefox.events.windows.onRemoved.fire(windowId);
+      await movesStored(h);
+      assert.deepEqual(await shown(home), expected);
+      assert.deepEqual(stored(), moving);
+    });
+  }
+}
+
+test("a tab moved again before its value is stored keeps it", async () => {
+  const {firefox, h, home, id, stored} = await movingTab();
+  const first = moveToWindow(firefox, id, {unloaded: true});
+  first.finish();
+  const back = moveToWindow(firefox, id, {windowId: home, unloaded: true});
+  await settle();
+  const again = moveToWindow(firefox, id, {windowId: first.windowId, unloaded: true});
+  again.finish();
+  back.finish();
+  await movesStored(h);
+  assert.deepEqual(stored(), moving);
+});
+
+test("a note written while the tab moves replaces the value Firefox carries over", async () => {
+  const {firefox, h, id, stored} = await movingTab();
+  const {windowId, finish} = moveToWindow(firefox, id);
+  const reply = await h.request("tab.note.set", {windowId, tabId: "b", note: "Newer"});
+  assert.equal(reply.ok, true, reply.error);
   finish();
-  await h.idle();
-  assert.deepEqual(await stored(windowId), expected);
+  await movesStored(h);
+  assert.equal(stored().note, "Newer");
+});
 
-  await firefox.browser.tabs.move(id, {windowId: home, index: 1});
-  firefox.events.windows.onRemoved.fire(windowId);
-  assert.deepEqual(await stored(home), expected);
-  await h.request("tab.fold", {windowId: home, tabId: "b", folded: true});
-  assert.deepEqual(plain(firefox.tabs.get(id).metadata), {...moving, folded: true}, "Firefox stores it all too");
+test("a note written while a moved tab's value is stored again is not overwritten", async () => {
+  const {firefox, h, id, stored} = await movingTab();
+  const {setTabValue} = firefox.browser.sessions;
+  let edit;
+  firefox.browser.sessions.setTabValue = async (...args) => {
+    edit ??= h.request("tab.note.set", {windowId: firefox.tabs.get(id).windowId, tabId: "b", note: "Newer"});
+    await settle();
+    return setTabValue(...args);
+  };
+  moveToWindow(firefox, id, {unloaded: true, open: true});
+  await movesStored(h);
+  await edit;
+  assert.equal(stored().note, "Newer");
+});
+
+test("a tab closed while it moves is not written again", async () => {
+  const {firefox, h, id} = await movingTab();
+  moveToWindow(firefox, id, {unloaded: true});
+  const writes = firefox.writes();
+  await firefox.browser.tabs.remove(id);
+  await movesStored(h);
+  assert.equal(firefox.writes(), writes);
+});
+
+test("many tabs that move together ask Firefox for its tabs a few times, not once per tab", async () => {
+  const firefox = createFirefox();
+  const {tabIds} = firefox.openWindow(
+    Array.from({length: 200}, (_, i) => ({url: `https://example.com/${i}`, metadata: node(`t${i}`)})),
+  );
+  const {windowId} = firefox.openWindow();
+  const h = loadBackground(firefox);
+  await h.idle();
+  const {query} = firefox.browser.tabs;
+  let queries = 0;
+  firefox.browser.tabs.query = filter => {
+    queries++;
+    return query(filter);
+  };
+  for (const id of tabIds) moveToWindow(firefox, id, {windowId, unloaded: true, open: true});
+  await movesStored(h);
+  assert.deepEqual(
+    plain(tabIds.map(id => firefox.tabs.get(id).metadata.id)),
+    tabIds.map((_, i) => `t${i}`),
+  );
+  assert.ok(queries <= 5, `${queries} queries`);
+});
+
+test("an unloaded tab is read when it opens, so it keeps its value when it moves", async () => {
+  const firefox = createFirefox();
+  const h = loadBackground(firefox);
+  await h.idle();
+  const {
+    windowId: home,
+    tabIds: [id],
+  } = firefox.openWindow([{url: "https://example.com/b", discarded: true, metadata: moving}]);
+  firefox.events.tabs.onCreated.fire(structuredClone({...firefox.tabs.get(id), windowId: home}));
+  await h.idle();
+  moveToWindow(firefox, id, {unloaded: true}).finish();
+  await movesStored(h);
+  assert.deepEqual(plain(firefox.tabs.get(id).metadata), moving);
 });
 
 test("a new tab and a duplicate still get their own IDs, also after moving to a new window", async () => {
@@ -211,7 +320,7 @@ test("a new tab and a duplicate still get their own IDs, also after moving to a 
   assert.equal(new Set(ids.values()).size, 3);
 
   for (const tab of [copy, fresh]) {
-    const {windowId, finish} = await moveToNewWindow(firefox, tab.id);
+    const {windowId, finish} = moveToWindow(firefox, tab.id);
     assert.equal((await h.request("tree.get", {windowId})).result[0].id, ids.get(tab.id));
     finish();
     assert.equal((await h.request("tree.get", {windowId})).result[0].id, ids.get(tab.id));

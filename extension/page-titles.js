@@ -9,8 +9,8 @@
 const ERROR_PAGE_ICONS = new Set(["info", "warning", "blocked"].map(name => `chrome://global/skin/icons/${name}.svg`));
 // Firefox cuts tab titles at this length.
 const MAX_TAB_TITLE = 256;
-// tabId -> {url, shown, icon, title, before, failed}: what the tab showed last, the last known title of the page at that
-// URL, the title before it, and whether the tab shows an error page instead.
+// tabId -> {url, title, before, failed}: the last title of the page at that URL, the title it had when the current load
+// began, and whether the tab shows an error page instead.
 const pageTitles = new Map();
 
 // An address without its scheme and "www.", as Firefox titles a tab whose page has no title.
@@ -26,23 +26,33 @@ function isAddressTitle(title, url) {
   return title.length >= MAX_TAB_TITLE ? full.startsWith(short) : short === full;
 }
 
+// Takes each change of a tab's title, icon and loading status, in order. A failing load shows the address, then one or
+// two error titles, and only then the error page's icon, so the titles since the address were not the page's.
 function rememberPageTitle({id, url, title: shown, favIconUrl: icon}) {
-  const known = pageTitles.get(id);
-  // Every read of a window's tree comes here for each of its tabs, so an unchanged tab costs no URL parsing.
-  if (known?.url === url && known.shown === shown && known.icon === icon) return;
   if (!/^https?:/.test(url)) return;
-  const last = known?.url === url ? known : {title: null, before: null, failed: false};
-  let {title, before} = last;
-  const failed = ERROR_PAGE_ICONS.has(icon);
-  if (failed) {
-    // Firefox sets the error page's title before its icon, so that title may have been taken for the page's.
-    if (!last.failed && title === shown) title = before;
-    before = null;
-  } else if (shown && shown !== title && !isAddressTitle(shown, url)) {
-    before = title;
-    title = shown;
+  const known = pageTitles.get(id);
+  let {title, before, failed} = known?.url === url ? known : {title: null, before: null, failed: false};
+  if (ERROR_PAGE_ICONS.has(icon)) {
+    // Earlier versions could save the error page's title.
+    if (!failed) title = before === shown ? null : before;
+    failed = true;
+  } else {
+    failed = false;
+    if (!shown || isAddressTitle(shown, url)) before = title;
+    else title = shown;
   }
-  pageTitles.set(id, {url, shown, icon, title, before, failed});
+  pageTitles.set(id, {url, title, before, failed});
+}
+
+// A tab read from Firefox only adds what no event has told: the read can be older than the latest event.
+function learnPageTitle(tab) {
+  if (tab.status !== "loading" && pageTitles.get(tab.id)?.url !== tab.url) rememberPageTitle(tab);
+}
+
+// The title of a page opened from a saved tab. The page can already be failing when its tab's ID is known.
+function seedPageTitle(id, url, title) {
+  const known = pageTitles.get(id);
+  pageTitles.set(id, {url, title, before: title, failed: known?.url === url && known.failed});
 }
 
 function forgetPageTitle(tabId) {

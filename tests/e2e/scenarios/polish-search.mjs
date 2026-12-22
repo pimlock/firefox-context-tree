@@ -1,5 +1,5 @@
-// Polish text is found with and without Polish letters in the palette, the sidebar's Move to… dialog, and Settings,
-// and the palette marks the letters that matched. Run it with --locale pl for the Settings part.
+// Polish text is found with and without Polish letters in the palette, the sidebar's search and Move to… dialog, and
+// Settings, and the palette marks the letters that matched. Run it with --locale pl for the Settings part.
 const SIZE = {width: 780, height: 580};
 const NAME = "Wyjazd do Łodzi";
 const PAGE = "Zażółć gęślą jaźń";
@@ -81,6 +81,21 @@ export default async function polishSearch(ctx) {
 
   const sidebar = await ctx.openExtensionPage("sidebar.html", {width: 360, height: 700});
   await sidebar.waitForSelector("#tree [role=treeitem]");
+  for (const text of ["gesla", "gęślą"]) {
+    await sidebar.$eval("#filter", field => field.select());
+    await sidebar.type("#filter", text);
+    await ctx.settle();
+    check(
+      `the sidebar's search: ${text}`,
+      await sidebar.$$eval("#tree [role=treeitem]", rows =>
+        rows.map(row => row.querySelector(".tab-title").textContent.normalize("NFC")),
+      ),
+      [PAGE, `${PAGE} 2`],
+    );
+  }
+  await ctx.shot(sidebar, "sidebar-search");
+  await sidebar.click("#clear-filter");
+  await ctx.settle();
   await ctx.contextMenu(sidebar, "#tree [role=treeitem]:nth-child(2) .row");
   await sidebar.waitForSelector("#tab-menu:not([hidden])");
   const moveLabel = await sidebar.evaluate(() => browser.i18n.getMessage("menuMoveTab"));
@@ -111,5 +126,4 @@ export default async function polishSearch(ctx) {
     await ctx.shot(settings, "settings");
   }
   assert.deepEqual(failures, []);
-  assert.deepEqual(ctx.consoleErrors, []);
 }

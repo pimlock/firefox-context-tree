@@ -48,6 +48,8 @@ let commandUsage = {};
 let matches = [];
 let groupTotals = {};
 let active = -1;
+// Whether the user moved the highlight in these results. It then stays on its result when more arrive.
+let moved = false;
 let busy = false;
 // The context just parked from here keeps the highlight, so a repeated Shift+Delete must not offer to delete it.
 let justParked = null;
@@ -923,7 +925,7 @@ async function startGroupPick(targets, targetWindowId) {
     const ids = new Set(targets.map(target => target.id));
     const current = tabs.filter(tab => tab.windowId === targetWindowId && ids.has(tab.tabId));
     groupStep.groups = list.filter(group => !current.length || current.some(tab => tab.groupId !== group.id));
-    if (step === groupStep) renderLoaded({keepActive: true});
+    if (step === groupStep) renderLoaded();
   } catch (error) {
     if (step === groupStep) status.textContent = error.message;
   }
@@ -961,12 +963,14 @@ function groupChoices() {
 // Steps stack on top of the list. Each remembers where it came from, so Esc or ← returns there
 // with the same query and highlight.
 function enter(next, query = "") {
+  const from = highlightedResult();
   if (step) {
     step.query = search.value;
     step.active = active;
+    step.from = from;
     next.parent = step;
   } else {
-    next.origin = {scope, query: search.value, active};
+    next.origin = {scope, query: search.value, active, from};
   }
   step = next;
   viewRevision++;
@@ -981,6 +985,7 @@ function goBack() {
   if (!step) return;
   viewRevision++;
   const previous = step;
+  const {from} = previous.parent ?? previous.origin ?? {};
   step = previous.parent ?? null;
   if (step) {
     search.value = step.query ?? "";
@@ -991,7 +996,9 @@ function goBack() {
     active = previous.origin?.active ?? 0;
   }
   status.textContent = "";
-  render({keepActive: true});
+  render({keepActive: true, from});
+  // The user chose this result, so it also stays highlighted when more arrive.
+  moved = true;
   search.focus();
   if (!step || (step.type !== "rename" && step.type !== "tab-name")) return;
   search.select();
@@ -1005,6 +1012,7 @@ function leaveSteps() {
       scope = previous.origin?.scope ?? scope;
       search.value = previous.origin?.query ?? "";
       active = previous.origin?.active ?? 0;
+      moved = true;
     }
   }
 }
@@ -1238,7 +1246,7 @@ async function refreshBookmarks() {
   const revision = viewRevision;
   try {
     await loadBookmarks();
-    if (revision === viewRevision && includeBookmarks) renderLoaded({keepActive: true});
+    if (revision === viewRevision && includeBookmarks) renderLoaded();
   } catch (error) {
     if (revision === viewRevision && includeBookmarks)
       status.textContent = t("paletteSourceError", [t("searchSourceBookmarks"), error.message]);
@@ -1273,7 +1281,7 @@ async function refreshRecentlyClosed() {
     const closed = await call("tab.closed.list");
     if (!current()) return;
     closedEntries = closed.map(closedItem);
-    renderLoaded({keepActive: true});
+    renderLoaded();
   } catch (error) {
     if (current()) status.textContent = t("paletteSourceError", [t("searchSourceClosed"), error.message]);
   }
@@ -1384,12 +1392,40 @@ const renderBatch = 100;
 let renderedCount = 0;
 let renderTerms = [];
 
-function render({keepActive = false} = {}) {
+// Results are built anew each time, so the same one is found by what it stands for.
+function resultKey({kind, source, id, tab, context, label, url, closedAt}) {
+  if (tab) return JSON.stringify([kind, tab.contextId, tab.tabId]);
+  return JSON.stringify([kind, id ?? context?.id ?? [source, label, url, closedAt]]);
+}
+
+function highlightedResult() {
+  return {item: matches[active], list: matches, index: active};
+}
+
+// Where a highlighted result is now. When it is gone, the nearest one of its group that was listed with it, then the
+// same place in the group, then the nearest result of another group.
+function keptIndex({item, list, index}) {
+  const same = matches.indexOf(item);
+  if (same >= 0) return same;
+  const places = new Map(matches.map((match, place) => [resultKey(match), place]));
+  const near = [item, ...list.slice(index + 1), ...list.slice(0, index).reverse()];
+  const place = items => items.map(other => places.get(resultKey(other))).find(found => found !== undefined);
+  const first = matches.findIndex(match => match.group === item.group);
+  const last = matches.findLastIndex(match => match.group === item.group);
+  return (
+    place(near.filter(other => other.group === item.group)) ??
+    (first >= 0 ? Math.max(first, Math.min(index, last)) : (place(near) ?? Math.min(index, matches.length - 1)))
+  );
+}
+
+// `from` is the highlighted result to stay on, and the list it was in.
+function render({keepActive = false, from = null} = {}) {
   const previous = keepActive ? matches[active] : undefined;
   lastValue = search.value;
   if (!loaded) return renderChrome();
   matches = computeMatches();
-  const kept = previous ? matches.indexOf(previous) : -1;
+  if (!keepActive && !from) moved = false;
+  const kept = from?.item ? keptIndex(from) : previous ? matches.indexOf(previous) : -1;
   active = matches.length
     ? kept >= 0
       ? kept
@@ -1422,9 +1458,9 @@ function render({keepActive = false} = {}) {
 
 // Draws results that arrived by themselves, not after a key press. When they put another row under the highlight, keys
 // pressed before it is drawn do not act on it.
-function renderLoaded(options) {
+function renderLoaded() {
   const highlighted = rowAt(active)?.textContent;
-  render(options);
+  render(moved ? {from: highlightedResult()} : {});
   if (rowAt(active)?.textContent === highlighted) return;
   drawnAt = Infinity;
   requestAnimationFrame(() => {
@@ -1565,7 +1601,7 @@ function resultOption(item, index, now) {
   row.setAttribute("aria-posinset", String(index + 1));
   row.onclick = () => activate(index);
   row.onmousemove = () => {
-    if (active !== index) highlight(index);
+    if (active !== index) moveHighlight(index);
   };
   const label = element("span", "label");
   label.title = item.label;
@@ -1636,6 +1672,12 @@ function highlight(index) {
   renderPreview();
   renderHints();
   showActiveRow();
+}
+
+function moveHighlight(index) {
+  const next = Math.max(0, Math.min(matches.length - 1, index));
+  if (next !== active) moved = true;
+  highlight(next);
 }
 
 // The preview, the footer, and the text size all change the list's height, which can cover the highlighted row.
@@ -2130,12 +2172,10 @@ search.onkeydown = event => {
   const plain = !event.metaKey && !event.ctrlKey && !event.altKey;
   if ((event.key === "ArrowDown" || event.key === "ArrowUp") && matches.length) {
     event.preventDefault();
-    const delta = event.key === "ArrowDown" ? 1 : -1;
-    highlight(Math.max(0, Math.min(matches.length - 1, active + delta)));
+    moveHighlight(active + (event.key === "ArrowDown" ? 1 : -1));
   } else if ((event.key === "PageDown" || event.key === "PageUp") && matches.length) {
     event.preventDefault();
-    const delta = event.key === "PageDown" ? 5 : -5;
-    highlight(Math.max(0, Math.min(matches.length - 1, active + delta)));
+    moveHighlight(active + (event.key === "PageDown" ? 5 : -5));
   } else if (event.key === "Enter") {
     event.preventDefault();
     if (step?.type === "rename") return commitRename();
@@ -2356,7 +2396,7 @@ async function initialize() {
   tabsLoad = loadTabs().then(
     () => {
       tabsLoad = null;
-      if (!step || step.type === "actions" || step.type === "move") renderLoaded({keepActive: true});
+      if (!step || step.type === "actions" || step.type === "move") renderLoaded();
     },
     error => {
       tabsLoad = null;

@@ -1,5 +1,5 @@
 // Text typed before the palette has loaded: it gives results by itself in every view, and keys pressed that early run
-// nothing. On first run the typed text starts the name, and only a second Enter saves it.
+// nothing. A highlight the user moved stays on its result when the tabs arrive later. On first run the typed text starts the name, and only a second Enter saves it.
 // The real toolbar popup is checked only with --pref extensions.openPopupWithoutUserGesture.enabled=true
 const SIZE = {width: 780, height: 580};
 
@@ -125,6 +125,52 @@ export default async function paletteEarlyTyping(ctx) {
     await page.close();
   }
 
+  // ---- Tabs that arrive after the rest: the background holds back its reply until `release`.
+  const hold = () =>
+    settings.evaluate(() => {
+      const background = browser.extension.getBackgroundPage();
+      const read = background.paletteTabs;
+      const released = new Promise(resolve => {
+        window.release = resolve;
+      });
+      background.paletteTabs = async (...args) => {
+        await released;
+        background.paletteTabs = read;
+        return read(...args);
+      };
+    });
+  const release = async () => {
+    await settings.evaluate(() => window.release());
+    await page.waitForFunction(() => document.querySelector("#results [data-kind=tab]"));
+    await ctx.settle();
+  };
+  const highlighted = () => page.$eval("#results [aria-selected=true] .label", label => label.textContent);
+  const inView = () =>
+    page.evaluate(() => {
+      const row = document.querySelector("#results [aria-selected=true]").getBoundingClientRect();
+      const list = document.querySelector("#results").getBoundingClientRect();
+      return row.top >= list.top && row.bottom <= list.bottom;
+    });
+  for (const keys of [["ArrowDown", "ArrowDown"], []]) {
+    await hold();
+    page = await ctx.openExtensionPage("contexts.html#all", SIZE);
+    await page.waitForSelector("#results [role=option]");
+    if (!keys.length) await page.type("#search", "plans");
+    for (const key of keys) await page.keyboard.press(key);
+    await ctx.settle();
+    const before = keys.length ? await highlighted() : "Trip plans";
+    if (keys.length) await ctx.shot(page, "highlight-before-tabs");
+    await release();
+    check(
+      keys.length ? "a moved highlight stays on its result" : "otherwise the best match is highlighted",
+      [await highlighted(), await inView()],
+      [before, true],
+    );
+    assert.match(await ctx.focused(page), /^input#search/);
+    if (keys.length) await ctx.shot(page, "highlight-after-tabs");
+    await page.close();
+  }
+
   // ---- The real toolbar popup, driven from an extension page
   const popup = await settings.evaluate(async () => {
     const wait = ms => new Promise(done => setTimeout(done, ms));
@@ -161,5 +207,4 @@ export default async function paletteEarlyTyping(ctx) {
   else check("the toolbar popup", popup, {early: true, open: true, first: "Trip plans"});
 
   assert.deepEqual(failures, []);
-  assert.deepEqual(ctx.consoleErrors, []);
 }

@@ -2807,3 +2807,103 @@ test("palette results mark the Polish letters a query without them found (#258)"
     }
   }
 });
+
+// A palette whose tabs arrive only when `load` is called.
+async function lateTabs(options = {}) {
+  const {tabs = defaultTabs(), ...rest} = options;
+  let reply;
+  const frames = [];
+  const h = await palette({
+    ...rest,
+    frames,
+    replies: {"palette.tabs": () => (reply ? {ok: true, result: tabs} : new Promise(resolve => (reply = resolve)))},
+  });
+  const draw = () => {
+    for (const frame of frames.splice(0)) frame();
+  };
+  draw();
+  const highlighted = () => h.rows()[h.run("active")]?.children[1].textContent ?? null;
+  return {
+    ...h,
+    draw,
+    highlighted,
+    goTo: label => {
+      for (let i = 0; i < 60 && highlighted() !== label; i++) h.key("ArrowDown");
+      assert.equal(highlighted(), label);
+    },
+    load: async () => {
+      reply({ok: true, result: tabs});
+      await settle();
+    },
+  };
+}
+
+test("a highlight the user moved stays on its result when more arrive, and the best match stays otherwise (#252)", async () => {
+  const byKey = await lateTabs({scope: "all"});
+  for (let i = 0; i < 4; i++) byKey.key("ArrowDown");
+  const chosen = byKey.highlighted();
+  assert.equal(byKey.run("matches[active].kind"), "command");
+  await byKey.load();
+  assert.deepEqual(byKey.groups(), ["Contexts", "Tabs", "Commands"]);
+  assert.equal(byKey.highlighted(), chosen);
+  assert.equal(byKey.search.getAttribute("aria-activedescendant"), `result-${byKey.run("active")}`);
+
+  const byMouse = await lateTabs({scope: "all"});
+  byMouse.rows()[4].onmousemove();
+  const hovered = byMouse.highlighted();
+  await byMouse.load();
+  assert.equal(byMouse.highlighted(), hovered);
+
+  for (const move of [() => {}, h => (h.key("ArrowDown"), h.type("page")), h => h.key("ArrowUp")]) {
+    const h = await lateTabs({scope: "all", contexts: []});
+    h.type("page");
+    move(h);
+    await h.load();
+    assert.equal(h.highlighted(), "Home page", "the best match");
+    h.key("Enter", {timeStamp: -1});
+    assert.deepEqual(h.sent("tab.reveal"), [], "Enter waits until it is drawn");
+    h.draw();
+    h.key("Enter", {timeStamp: 1});
+    await settle();
+    assert.equal(h.sent("tab.reveal").length, 1);
+  }
+});
+
+test("when the highlighted result is gone, the highlight goes to a neighbour, and Enter waits for it (#252)", async () => {
+  // While the tabs load, both Pin and Unpin are listed. Then only the one that applies is.
+  const h = await lateTabs({scope: "commands", tabs: [{...defaultTabs()[0], pinned: true}]});
+  h.goTo("Pin tab");
+  await h.load();
+  assert.equal(h.highlighted(), "Unpin tab");
+  h.key("Enter", {timeStamp: -1});
+  await settle();
+  assert.deepEqual(h.sent("tab.pin"), []);
+  h.draw();
+  h.key("Enter", {timeStamp: 1});
+  await settle();
+  assert.deepEqual(
+    h.sent("tab.pin").map(({pinned}) => pinned),
+    [false],
+  );
+
+  // In All, open tabs push a bookmark out of the few tabs listed. The highlight stays among the tabs.
+  const pushed = await lateTabs({
+    scope: "all",
+    granted: true,
+    stored: {"searchIncludeBookmarks.v1": true},
+  });
+  pushed.goTo("Matching bookmark");
+  await pushed.load();
+  assert.equal(pushed.labels().includes("Matching bookmark"), false);
+  assert.equal(pushed.run("matches[active].group"), "tabs");
+});
+
+test("Esc returns to the same result when more arrived during the step (#252)", async () => {
+  const h = await lateTabs({scope: "commands"});
+  h.goTo("New context");
+  h.key("Enter");
+  assert.equal(h.run("step.type"), "rename");
+  await h.load();
+  h.key("Escape");
+  assert.equal(h.highlighted(), "New context");
+});

@@ -1099,6 +1099,32 @@ test("a named tab shows its name, keeps the page title in its tooltip, and searc
   }
 });
 
+test("the sidebar's search finds Polish names, pages, notes and groups with and without Polish letters (#258)", () => {
+  const page = sidebar();
+  const tabs = namedTabs();
+  tabs[0].title = "Zażółć gęślą";
+  tabs[1].title = "Łódź".normalize("NFD");
+  tabs[1].parentId = null;
+  tabs[1].note = "Zadzwonić później";
+  const filter = page.document.getElementById("filter");
+  const search = query => {
+    filter.value = query;
+    page.run(`renderTree(${JSON.stringify(tabs)})`);
+    return treeItems(page.tree).map(item => item.dataset.tabId);
+  };
+  for (const [query, expected] of [
+    ["gesla", ["t0"]],
+    ["GĘŚLĄ", ["t0"]],
+    ["lodz", ["t1"]],
+    ["łódź", ["t1"]],
+    ["pozniej", ["t1"]],
+    ["zolc", ["t0"]],
+    ["lodzz", []],
+  ])
+    assert.deepEqual(search(query), expected, query);
+  assert.equal(page.run("renderedFilter"), "lodzz");
+});
+
 test("a named tab without a known page title shows no page title in its tooltip, description, search or dialog", async () => {
   const page = sidebar();
   const tabs = namedTabs();

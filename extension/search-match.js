@@ -1,6 +1,6 @@
 "use strict";
 
-// Search matching shared by the command palette, Settings, and the sidebar's Move to… dialog.
+// Search matching shared by the command palette, Settings, and the sidebar's search and Move to… dialog.
 // Items carry a lowercase `haystack` and a display `label`.
 const SearchMatch = (() => {
   const POLISH = {ą: "a", ć: "c", ę: "e", ł: "l", ń: "n", ó: "o", ś: "s", ź: "z", ż: "z"};

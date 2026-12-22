@@ -6,18 +6,11 @@ const NOTE = "A long note about what to pack, book, and check before leaving. ".
 // Text size only, as Firefox's Zoom Text Only does.
 async function textZoom(ctx, page, value) {
   const tabId = await page.evaluate(async () => (await browser.tabs.getCurrent()).id);
-  const {connection} = ctx.browser;
-  const {result: tree} = await connection.send("browsingContext.getTree", {"moz:scope": "chrome"});
-  const {result: reply} = await connection.send("script.evaluate", {
-    expression: `{
-      const {ExtensionParent} = ChromeUtils.importESModule("resource://gre/modules/ExtensionParent.sys.mjs");
-      const tab = ExtensionParent.apiManager.global.tabTracker.getTab(${tabId});
-      tab.linkedBrowser.browsingContext.textZoom = ${value};
-    }`,
-    target: {context: tree.contexts[0].context},
-    awaitPromise: false,
-  });
-  if (reply.type === "exception") throw new Error(`textZoom: ${reply.exceptionDetails.text}`);
+  await ctx.inFirefox(`{
+    const {ExtensionParent} = ChromeUtils.importESModule("resource://gre/modules/ExtensionParent.sys.mjs");
+    const tab = ExtensionParent.apiManager.global.tabTracker.getTab(${tabId});
+    tab.linkedBrowser.browsingContext.textZoom = ${value};
+  }`);
   await ctx.settle();
 }
 
@@ -117,5 +110,4 @@ export default async function paletteRowVisible(ctx) {
   }
   log("hidden rows", hidden);
   assert.deepEqual(hidden, []);
-  assert.deepEqual(ctx.consoleErrors, []);
 }

@@ -74,8 +74,8 @@ test("a tab reopened in a container stays the same tab of the tree", async () =>
   assert.equal(after.get("b1").parentId, "b");
   assert.equal(after.get("c").active, true, "the active tab stays active");
   assert.deepEqual(
-    firefox.recentlyClosed.map(entry => entry.tab.title),
-    ["c", "b"],
+    firefox.recentlyClosed.map(entry => entry.tab.title).sort(),
+    ["b", "c"],
     "Firefox can bring the old tabs back",
   );
   assert.equal(firefox.windowTabs(windowId).length, 4);

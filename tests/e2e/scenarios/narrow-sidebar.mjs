@@ -2,10 +2,12 @@
 // row with a speaker, a note and a cross still shows about 12 characters of its title, no button label wraps, pinned
 // tabs and selection actions become icons that keep their names, and every action still works with the mouse, the
 // keyboard and the row's menu (#115). A group page without a name isn't called a tab group (#242).
-// Works with --locale pl.
+// Every width is checked with a scrollbar that floats over the page and with one that takes up width, whichever the
+// machine uses. Works with --locale pl.
 
 const NARROW = [200, 260];
 const WIDE = [270, 340];
+const SCROLLBARS = {overlay: 1, classic: 0};
 const PINNED = ["Mail inbox", "Team calendar", "Project radio", "Status board"];
 const PARENT = "Quarterly planning overview";
 const CHILD = "Conference livestream today";
@@ -106,6 +108,10 @@ export default async function narrowSidebar(ctx) {
           .filter(button => shown(button) && button.textContent.trim() && lines(button))
           .map(button => button.textContent.trim()),
         destinations: [...document.querySelectorAll("#move-dialog[open] .move-name")].map(chars),
+        scrollbar: main.offsetWidth - main.clientWidth,
+        smallestButton: [...document.querySelectorAll("#tree .close-tab, #tree .note-marker, #tree .audio-toggle")]
+          .map(button => button.getBoundingClientRect())
+          .reduce(([w, h], box) => [Math.min(w, box.width), Math.min(h, box.height)], [99, 99]),
         pinned: height("#pinned-tabs"),
         selection: height("#selection-actions"),
         sideways: Math.max(
@@ -146,44 +152,48 @@ export default async function narrowSidebar(ctx) {
     return page;
   };
 
-  for (const width of [...NARROW, ...WIDE]) {
+  for (const [scrollbar, width] of Object.keys(SCROLLBARS).flatMap(kind => [...NARROW, ...WIDE].map(w => [kind, w]))) {
+    await ctx.inFirefox(`Services.prefs.setIntPref("ui.useOverlayScrollbars", ${SCROLLBARS[scrollbar]})`);
+    const at = `${width}-${scrollbar}`;
     const narrow = NARROW.includes(width);
     const page = await openSidebar(width);
-    const rows = await look(page, `${width}-rows`);
+    const rows = await look(page, `${at}-rows`);
+    check(`${at}: scrollbar`, scrollbar === "overlay" ? rows.scrollbar === 0 : rows.scrollbar > 0, rows.scrollbar);
     if (width === 200) {
-      check("200: titles", rows.titles[PARENT] >= 11 && rows.titles[CHILD] >= 11, rows.titles);
-      check("200: a title five levels deep", rows.titles[DEEP[3]] >= 8, rows.titles);
-      check("200: pinned tabs", rows.pinned <= 45, rows.pinned);
+      check(`${at}: titles`, rows.titles[PARENT] >= 12 && rows.titles[CHILD] >= 12, rows.titles);
+      check(`${at}: row buttons are easy to hit`, rows.smallestButton[0] >= 18 && rows.smallestButton[1] >= 24, rows);
+      check(`${at}: a title five levels deep`, rows.titles[DEEP[3]] >= 8, rows.titles);
+      check(`${at}: pinned tabs`, rows.pinned <= 45, rows.pinned);
     }
-    check(`${width}: ages`, narrow ? rows.ages === 0 : rows.ages > 10, rows.ages);
-    check(`${width}: every row has its cross`, rows.rowsWithoutClose === 0, rows.rowsWithoutClose);
+    check(`${at}: ages`, narrow ? rows.ages === 0 : rows.ages > 10, rows.ages);
+    check(`${at}: every row has its cross`, rows.rowsWithoutClose === 0, rows.rowsWithoutClose);
     if (narrow) {
       const tooltip = await page.$eval(`[data-tab-id="${ids[PARENT]}"] .tab`, row => row.title);
       const opened = (await label("tabOpenedAt", "|")).split("|")[0];
-      check(`${width}: the tooltip has the age`, tooltip.includes(opened), tooltip);
+      check(`${at}: the tooltip has the age`, tooltip.includes(opened), tooltip);
     }
 
     if (width === 200) {
       for (const density of ["compact", "comfortable"]) {
         await page.evaluate(name => (document.querySelector("#tree").dataset.density = name), density);
-        const seen = await look(page, `200-${density}`);
-        check(`200 ${density}: titles`, seen.titles[PARENT] >= 10, seen.titles);
+        const seen = await look(page, `${at}-${density}`);
+        check(`${at} ${density}: titles`, seen.titles[PARENT] >= 10 && seen.titles[CHILD] >= 10, seen.titles);
       }
       await page.evaluate(() => delete document.querySelector("#tree").dataset.density);
       await setup.evaluate(() => browser.storage.local.set({"sidebarAlwaysShowNotes.v1": true}));
       await page.waitForSelector(".note-preview:not([hidden])");
-      await look(page, "200-notes");
+      await look(page, `${at}-notes`);
       await setup.evaluate(() => browser.storage.local.set({"sidebarAlwaysShowNotes.v1": false}));
       await page.waitForSelector(".note-marker");
     }
 
     // Selection mode, with nothing and with everything selected.
     await page.click("#select-mode");
-    const none = await look(page, `${width}-none-selected`);
+    const none = await look(page, `${at}-none-selected`);
     await page.click("#select-visible");
     await until("selected", () => page.$eval("#close-selected", button => !button.disabled));
-    await look(page, `${width}-all-selected`);
-    if (width === 200) check("200: selection bar", none.selection <= 90, none.selection);
+    await look(page, `${at}-all-selected`);
+    if (width === 200) check(`${at}: selection bar`, none.selection <= 90, none.selection);
     await page.click("#select-visible");
     await page.click("#select-mode");
 
@@ -199,10 +209,10 @@ export default async function narrowSidebar(ctx) {
       ["new-group", "menuAddToNewGroup"],
     ]) {
       await menu(name === "note" ? PARENT : "Close me by key", key);
-      const seen = await look(page, `${width}-${name}`);
+      const seen = await look(page, `${at}-${name}`);
       if (name === "move") {
         check(
-          `${width}: destinations`,
+          `${at}: destinations`,
           !narrow || (seen.destinations.length === 2 && seen.destinations.every(n => n >= 12)),
           seen.destinations,
         );

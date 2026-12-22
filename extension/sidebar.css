@@ -894,12 +894,17 @@ ul { margin: 0; padding: 0; list-style: none; }
    wraps too. Every control stays. What goes is the age badge, which the row's tooltip, its accessible description and
    the palette's results still have, and the names of pinned tabs and selection actions, which become tooltips. */
 @media (width < 270px) {
-  main { padding-inline: 3px 6px; }
+  main { padding-inline: 2px 4px; scrollbar-width: thin; }
   #tree .tab-age { display: none; }
   .tree-branch { --indent: 12px; }
   .twist { width: 16px; flex-basis: 16px; }
+  .tab { gap: 5px; padding-inline-end: 2px; }
+  /* Narrower than in a wide sidebar, but as tall as the row allows. */
+  .close-tab, .note-marker, .audio-toggle { flex-basis: 18px; width: 18px; height: calc(var(--row-height) - 4px); margin-inline-end: 0; }
   .row:has(> .twist) { --note-twist: 16px; }
-  .close-tab, .note-marker, .audio-toggle { flex-basis: 20px; width: 20px; margin-inline-end: 0; }
+  .row:has(.pin-icon) { --note-pin: 16px; }
+  .row:has(.selection-check) { --note-check: 18px; }
+  .note-preview { column-gap: 5px; }
   .group-row .note-preview { padding-inline-start: 20px; }
 
   #pinned-shortcuts { display: flex; flex-wrap: wrap; }

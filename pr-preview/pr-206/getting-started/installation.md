@@ -29,7 +29,7 @@ When you save or park a context, Context Tree saves:
 - Folding state, pinned state, container IDs, tab notes, and recorded opening times
 - The selected tab
 
-Opening a parked context recreates its tabs. It does **not** preserve back/forward navigation history, scroll position, unsaved form drafts, native tab groups, or split views.
+Opening a parked context recreates its tabs. It does **not** preserve back/forward navigation history, scroll position, unsaved form drafts, or split views. Firefox's tab groups come back with their names, colors, and tabs.
 
 Supported page types include HTTP/HTTPS pages, blank pages, the standard new-tab page, and top-level extension pages (such as OneTab, reopened in the same Firefox profile with the owning extension installed). Save in-page drafts before parking a window.
 

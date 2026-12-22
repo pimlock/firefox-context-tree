@@ -12,10 +12,10 @@ async function moveNativeTab(tab, windowId, index) {
   invariant(moved?.id === tab.tabId && moved.windowId === windowId, "moveFailed", tab.title);
 }
 
-// A new, unfocused window bound to a context that is not saved yet. Its blank tab is removed once
-// the moved tabs arrive.
-async function openNewContextWindow(context) {
-  const created = await browser.windows.create({url: "about:blank", focused: false});
+// A new window bound to a context that is not saved yet. Its blank tab is removed once
+// the moved tabs arrive. Without `follow`, it does not stay in front.
+async function openNewContextWindow(context, follow) {
+  const created = await openBlankWindow(follow);
   try {
     const [blank] = await browser.tabs.query({windowId: created.id});
     await browser.sessions.setWindowValue(created.id, WINDOW_KEY, context.id);
@@ -24,6 +24,45 @@ async function openNewContextWindow(context) {
     await browser.windows.remove(created.id).catch(() => {});
     throw error;
   }
+}
+
+// The windows that had focus, latest first.
+let recentWindowIds = [];
+browser.windows.onFocusChanged.addListener(windowId => {
+  if (windowId === browser.windows.WINDOW_ID_NONE) return;
+  recentWindowIds = [windowId, ...recentWindowIds.filter(id => id !== windowId)].slice(0, 10);
+});
+
+browser.windows.onRemoved.addListener(windowId => {
+  recentWindowIds = recentWindowIds.filter(id => id !== windowId);
+});
+
+async function focusedWindowId() {
+  return (await browser.windows.getAll()).find(win => win.focused)?.id;
+}
+
+// If the window `openedId` is in front, brings back the one that was in front last before it: `focusedId`, unless the
+// user has gone to another one since.
+async function returnFocus(focusedId, openedId) {
+  if (focusedId === undefined || (await focusedWindowId()) !== openedId) return;
+  const windowId = recentWindowIds.find(id => id !== openedId) ?? focusedId;
+  await browser.windows.update(windowId, {focused: true}).catch(() => {});
+  // The user may have gone to another window while this one was coming back. Firefox reports that before it answers.
+  await focusedWindowId();
+  const latestId = recentWindowIds.find(id => id !== windowId);
+  if (latestId !== openedId && recentWindowIds.includes(openedId)) {
+    await browser.windows.update(latestId, {focused: true}).catch(() => {});
+  }
+}
+
+// Firefox puts every new window in front, also with `focused: false`. Unless it should stay there, focus goes back at
+// once, and only once: from then on, a window in front is the user's choice. A new window can take focus from a window
+// the user has gone to while it starts, so that one gets it back.
+async function openBlankWindow(inFront = false) {
+  const focusedId = inFront ? undefined : await focusedWindowId();
+  const created = await browser.windows.create({url: "about:blank", focused: inFront});
+  await returnFocus(focusedId, created.id);
+  return created;
 }
 
 async function moveTabs(
@@ -70,13 +109,14 @@ async function moveTabs(
   const destinationTabs = liveDestination ? await windowTree(liveDestination.id) : destination.tabs;
   const destinationIds = new Set(destinationTabs.map(tab => tab.id));
   invariant(!transferred.some(tab => destinationIds.has(tab.id)), "moveDuplicateTab");
+  const focusedId = follow && !liveDestination ? await focusedWindowId() : undefined;
   if (placing) invariant(destinationIds.has(targetId), "placementTabMissing");
 
   const {targetId: destinationWindowId, blankId} = creating
-    ? await openNewContextWindow(destination)
+    ? await openNewContextWindow(destination, follow)
     : toWindow
       ? {targetId: liveDestination.id}
-      : {targetId: await openContext(destination, windows, false)};
+      : {targetId: await openContext(destination, windows, false, !follow)};
   const destinationTree = creating ? [] : liveDestination ? destinationTabs : await windowTree(destinationWindowId);
   const placementTarget = placing ? destinationTree.find(tab => tab.id === targetId) : null;
   if (placing) invariant(placementTarget, "placementTabMissing");
@@ -148,6 +188,10 @@ async function moveTabs(
     }
   } catch (error) {
     try {
+      // Unless the user has been elsewhere, the destination is only in front because the move opened it.
+      if ((recentWindowIds.find(id => id !== destinationWindowId) ?? focusedId) === focusedId) {
+        await returnFocus(focusedId, destinationWindowId);
+      }
       const targetIds = new Set((await browser.tabs.query({windowId: destinationWindowId})).map(tab => tab.id));
       const transferredIds = new Set(transferred.map(tab => tab.tabId));
       for (const [index, tab] of tree.entries()) {

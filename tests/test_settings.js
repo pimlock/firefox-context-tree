@@ -383,6 +383,7 @@ test("palette commands open the approval panel and event log without granting ap
     },
   });
   vm.runInContext(readFileSync(join(__dirname, "..", "extension", "tab-actions.js"), "utf8"), sandbox);
+  vm.runInContext(readFileSync(join(__dirname, "..", "extension", "container-marks.js"), "utf8"), sandbox);
   vm.runInContext(readFileSync(join(__dirname, "..", "extension", "tab-age.js"), "utf8"), sandbox);
   vm.runInContext(readFileSync(join(__dirname, "..", "extension", "host-commands.js"), "utf8"), sandbox);
   const source = readFileSync(join(__dirname, "..", "extension", "contexts.js"), "utf8");
@@ -546,6 +547,7 @@ test("event log renders results and errors, updates on execution, and handles ol
     completed: 2,
     total: 2,
     approvalMode: "unrestricted",
+    lostContainers: 2,
     operations: [
       {type: "note", context: "Documentation"},
       {type: "note", context: "Egress monitoring"},
@@ -557,6 +559,7 @@ test("event log renders results and errors, updates on execution, and handles ol
   assert.equal(rows[0].open, false);
   assert.equal(rows[2].children[0].tagName, "summary");
   assert.match(text(rows[2].children[0]), /2 tab note edits/);
+  assert.match(text(rows[2]), /2 tabs opened without a container/);
   assert.match(text(rows[2]), /prompts disabled/);
   assert.equal(get("events-count").textContent, "3");
   assert.equal(

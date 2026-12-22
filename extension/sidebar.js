@@ -204,6 +204,30 @@ async function reloadTabs(tabs) {
   showStatus(tp("sidebarReloadedTabs", reloaded));
 }
 
+// The menu's second step: the containers to choose from, without the one that all of `tabs` are already in.
+function containerSections(run, tabs) {
+  return [
+    Containers.choices(tabs).map(container => ({
+      id: "container",
+      container,
+      label: container.name,
+      run: () => run(container),
+    })),
+  ];
+}
+
+async function reopenInContainer(tabs, container) {
+  const {reopened, loading} = await call("tab.reopen-in-container", {
+    tabIds: tabs.map(tab => tab.id),
+    containerId: container.id,
+  });
+  // None when every page asked to stay, or was in the container already.
+  if (reopened) {
+    const detail = loading ? tp("containerTabsLoading", loading) : "";
+    showNamedStatus(container.name, mark => tp("sidebarReopenedInContainer", reopened, mark), detail);
+  }
+}
+
 async function muteTabs(tabs, muted) {
   const {changed} = await call("tab.mute", {tabIds: tabs.map(tab => tab.id), muted});
   showStatus(muted ? tp("sidebarMutedTabs", changed) : tp("sidebarUnmutedTabs", changed));
@@ -625,10 +649,17 @@ function openTabMenu(event, tab, anchor, restoreFocus = () => focusRow(tab.id)) 
       alwaysShowNotes,
       selected: selection.has(tab.id),
       groups: tabGroups.filter(group => tabs.some(item => item.groupId !== group.id)),
+      containers: Containers.any(),
     },
     {
       newTabBelow: target => call("tab.open", {url: "about:newtab", afterId: target.id}),
       newChildTab: target => call("tab.open", {url: "about:newtab", parentId: target.id}),
+      newTabInContainer: target =>
+        containerSections(container =>
+          call("tab.open", {url: "about:newtab", afterId: target.id, containerId: container.id}),
+        ),
+      reopenInContainer: target =>
+        containerSections(container => reopenInContainer(target, container), target.filter(opensInContainer)),
       reload: target => reloadTabs(target),
       mute: (target, muted) => muteTabs(target, muted),
       pin: (target, pinned) => call("tab.pin", {tabId: target.id, pinned}),
@@ -705,7 +736,7 @@ function colorSwatches(group) {
 }
 
 // Items are {id, icon, label, run, enabled}. `submenu` returns the sections that replace the menu's, `colors` is a
-// group whose color the item picks, and `color` marks an item that stands for a group.
+// group whose color the item picks, and `color` and `container` mark an item that stands for a group or a container.
 function showMenu(event, sections, anchor, restoreFocus) {
   event.preventDefault();
   const menu = $("tab-menu");
@@ -713,13 +744,17 @@ function showMenu(event, sections, anchor, restoreFocus) {
   menu.replaceChildren(
     ...sections.flatMap((items, index) => [
       ...(index ? [document.createElement("hr")] : []),
-      ...items.map(({id, icon, label, run, enabled = true, submenu, colors, color, danger}) => {
+      ...items.map(({id, icon, label, run, enabled = true, submenu, colors, color, container, danger}) => {
         if (colors) return colorSwatches(colors);
         const button = document.createElement("button");
         button.type = "button";
         button.setAttribute("role", "menuitem");
         if (icon) button.dataset.icon = icon;
         if (color) button.dataset.groupColor = color;
+        if (container) {
+          button.dataset.icon = "container-choice";
+          Containers.paint(button, container);
+        }
         if (submenu) button.setAttribute("aria-haspopup", "menu");
         if (danger || id === "close" || id === "close-branch") button.dataset.danger = "true";
         button.textContent = label;
@@ -1357,6 +1392,7 @@ const rowFields = [
   "audible",
   "muted",
   "groupId",
+  "cookieStoreId",
 ];
 
 function refreshTree(tabs, groups = []) {
@@ -1411,7 +1447,7 @@ function pinIcon() {
 }
 
 function tabTooltip(tab, name = tab.title) {
-  return [name, otherPageTitle(tab)].filter(Boolean).join(" · ");
+  return [name, otherPageTitle(tab), Containers.describe(tab)].filter(Boolean).join(" · ");
 }
 
 function renderPinnedTabs(tabs) {
@@ -1436,8 +1472,14 @@ function renderPinnedTabs(tabs) {
     const tooltip = tabTooltip(tab);
     if (button.title !== tooltip) button.title = tooltip;
     shortcut.audio = audioIcon(tab, shortcut.audio);
-    setAttr(button, "aria-description", audioDescription(tab));
-    syncChildren(button, [siteIcon(tab, pinnedSiteIcons), label, shortcut.audio].filter(Boolean));
+    const containerKey = JSON.stringify(Containers.key(tab));
+    if (shortcut.containerKey !== containerKey) {
+      shortcut.containerKey = containerKey;
+      shortcut.container = Containers.mark(tab);
+    }
+    const description = [Containers.describe(tab), audioDescription(tab)].filter(Boolean).join(". ");
+    setAttr(button, "aria-description", description || null);
+    syncChildren(button, [siteIcon(tab, pinnedSiteIcons), label, shortcut.container, shortcut.audio].filter(Boolean));
     return button;
   });
   const focused = document.activeElement;
@@ -1519,6 +1561,9 @@ function buildRow(tab, view, now) {
     badge.setAttribute("aria-hidden", "true");
     focus.append(badge);
   }
+
+  const container = Containers.mark(tab);
+  if (container) focus.append(container);
 
   if (hasTabAge(tab)) {
     const badge = tabAge(tab, now);
@@ -1705,6 +1750,7 @@ function renderTree(tabs) {
       tab.label,
       tab.pageTitle,
       audioState(tab),
+      Containers.key(tab),
       tab.folded,
       view.branch,
       view.expanded,
@@ -1733,6 +1779,7 @@ function renderTree(tabs) {
       setAttr(cached.entry, "aria-label", label);
       const description = [
         otherPageTitle(tab),
+        Containers.describe(tab),
         audioDescription(tab),
         hasTabAge(tab) && view.age,
         tab.note && t("sidebarHasNote"),
@@ -2012,6 +2059,17 @@ function showStillOpen(name) {
   showNamedStatus(name, mark => t("windowStillOpen", mark), t("windowStillOpenHint"), "notice");
 }
 
+// Tabs of a reopened context whose container was deleted in Firefox opened without one.
+async function showLostContainers() {
+  const {tabs} = await call("container.lost");
+  if (tabs) showStatus(tp("containersLost", tabs), "notice");
+}
+const showContainerError = error => console.error("Context Tree: could not read the containers", error);
+function showContainers() {
+  renderPinnedTabs(lastTree);
+  renderTree(lastTree);
+}
+
 // Asks before parking in the same dialog and words as the palette.
 function confirmPark(name) {
   const dialog = $("park-dialog");
@@ -2151,6 +2209,7 @@ browser.storage.onChanged.addListener((changes, area) => {
 browser.runtime.onMessage.addListener(message => {
   if (lastTree.some(tab => tab.tabId === message?.tabNodeChanged)) scheduleRender();
   if (windowId !== undefined && message?.windowStillOpen === windowId) showStillOpen(message.name);
+  if (windowId !== undefined && message?.containersLost === windowId) showLostContainers().catch(showContainerError);
 });
 for (const event of [
   browser.tabs.onRemoved,
@@ -2182,10 +2241,13 @@ firefoxShowsSidebarTitle().then(showsName => {
   firefoxShowsName = true;
   layoutHeader();
 });
+Containers.watch(showContainers);
+Containers.load().then(showContainers).catch(showContainerError);
 browser.windows.getCurrent().then(win => {
   windowId = win.id;
   $("new-tab").disabled = false;
   scheduleRender();
+  showLostContainers().catch(showContainerError);
   // Only properties the tree or its menu displays. Loading status and attention changes are ignored.
   // Firefox rejects unknown property names, so keep this list to tabs.UpdatePropertyName values.
   const filter = {

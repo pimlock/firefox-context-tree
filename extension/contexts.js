@@ -94,6 +94,9 @@ const ICONS = {
   group: "M4 5h16v14H4zM4 10h16M8 14.5h8",
   ungroup: "M4 9V5h4M16 5h4v4M20 15v4h-4M8 19H4v-4",
   child: "M6 5v9h12M14 10l4 4-4 4",
+  "no-container":
+    "M12 4a8 8 0 0 1 3 .6M18.500 7.500a8 8 0 0 1 1.500 4.500M19 16a8 8 0 0 1-3 3M12 20a8 8 0 0 1-3.500-.800M5.500 16.500A8 8 0 0 1 4 12M5 8a8 8 0 0 1 3-3",
+  container: "M12 4l8 4-8 4-8-4zM4 12l8 4 8-4M4 16l8 4 8-4",
   search: "M10.5 5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11ZM15 15l4 4",
   log: "M5 4h14v16H5zM9 9h6M9 13h6M9 17h3",
   chart: "M5 20V11M11 20V5M17 20v-6M3 20h18",
@@ -248,6 +251,7 @@ function action(label, iconName, detail, run, extra = {}) {
     primaryLabel: label,
     danger: extra.danger === true,
     shortcut: extra.shortcut ?? "",
+    ...(extra.container && {container: extra.container}),
     haystack: `${label} ${detail}`.toLowerCase(),
   };
 }
@@ -559,6 +563,11 @@ async function closeTab(tab, {includeDescendants = false} = {}) {
 function tabActions(tab) {
   const reveal = () =>
     finish(() => call("tab.reveal", {tabId: tab.tabId, contextId: tab.contextId, windowId: tab.windowId}));
+  const openBeside = place =>
+    finish(async () => {
+      const opened = await call("tab.open", {windowId: tab.windowId, url: "about:newtab", ...place});
+      if (tab.windowId !== windowId) await call("tab.reveal", {windowId: tab.windowId, tabId: opened.id});
+    });
   const saved = tab.windowId === null;
   const source = saved ? "saved" : tab.discarded ? "unloaded" : "tab";
   const live = {windowId: tab.windowId, tabIds: [tab.tabId]};
@@ -583,6 +592,7 @@ function tabActions(tab) {
         url: tab.url,
         childCount: saved ? 0 : childrenOf(tab).length,
         closeKey: CLOSE_KEY,
+        containers: Containers.any(),
       },
       {
         move: () => startMove([{id: tab.tabId, title: tab.title, url: tab.url}], tab.windowId),
@@ -592,24 +602,18 @@ function tabActions(tab) {
         pin: (_target, pinned) => finish(() => call("tab.pin", {...live, pinned})),
         mute: (_target, muted) => finish(() => call("tab.mute", {...live, muted})),
         reload: () => finish(() => call("tab.reload", live)),
-        newTabBelow: () =>
-          finish(async () => {
-            const opened = await call("tab.open", {
-              windowId: tab.windowId,
-              url: "about:newtab",
-              afterId: tab.tabId,
-            });
-            if (tab.windowId !== windowId) await call("tab.reveal", {windowId: tab.windowId, tabId: opened.id});
-          }),
-        newChildTab: () =>
-          finish(async () => {
-            const opened = await call("tab.open", {
-              windowId: tab.windowId,
-              url: "about:newtab",
-              parentId: tab.tabId,
-            });
-            if (tab.windowId !== windowId) await call("tab.reveal", {windowId: tab.windowId, tabId: opened.id});
-          }),
+        newTabBelow: () => openBeside({afterId: tab.tabId}),
+        newChildTab: () => openBeside({parentId: tab.tabId}),
+        newTabInContainer: () =>
+          pickContainer(t("menuNewTabInContainer"), container =>
+            openBeside({afterId: tab.tabId, containerId: container.id}),
+          ),
+        reopenInContainer: () =>
+          pickContainer(
+            t("menuReopenInContainer"),
+            container => finish(() => reopenInContainer({...live, containerId: container.id})),
+            [tab],
+          ),
         duplicate: () => finish(() => call("tab.duplicate", live)),
         unload: () => finish(() => call("tab.unload", live)),
         addToGroup: () => startGroupPick([{id: tab.tabId, title: tab.title, url: tab.url}], tab.windowId),
@@ -636,6 +640,7 @@ function commandEntries() {
       pinned: targetsShare("pinned"),
       muted: targetsShare("muted"),
       activeNote: !!activeTab?.note,
+      containers: Containers.any(),
       grouped: tabs.some(
         tab => tab.windowId === windowId && tab.groupId && previewTargets().some(target => target.id === tab.tabId),
       ),
@@ -653,6 +658,26 @@ function commandEntries() {
           const targets = await actionTabs();
           await call("tab.open", {url: "about:newtab", parentId: targets.at(-1).id});
         }),
+      newTabInContainerSelection: () =>
+        pickContainer(t("menuNewTabInContainer"), container =>
+          finish(async () => {
+            const targets = await actionTabs();
+            await call("tab.open", {url: "about:newtab", afterId: targets.at(-1).id, containerId: container.id});
+          }),
+        ),
+      reopenSelectionInContainer: () => {
+        const ids = new Set(previewTargets().map(target => target.id));
+        const targets = tabs.filter(tab => tab.windowId === windowId && ids.has(tab.tabId) && opensInContainer(tab));
+        return pickContainer(
+          selection.length > 1 ? t("menuReopenSelectedInContainer") : t("menuReopenInContainer"),
+          container =>
+            finish(async () => {
+              const tabIds = (await actionTabs()).map(tab => tab.id);
+              await reopenInContainer({tabIds, containerId: container.id});
+            }),
+          targets,
+        );
+      },
       reloadSelection: () => finish(() => tabAction("tab.reload")),
       muteSelection: muted => finish(() => tabAction("tab.mute", {muted})),
       reopenClosedTab: () => finish(() => call("tab.closed.restore", {latest: true})),
@@ -907,6 +932,23 @@ const groupOperations = {
   ungroup: group => finish(() => call("group.ungroup", {groupId: group.id})),
   close: group => finish(() => call("group.close", {groupId: group.id})),
 };
+
+// Tabs that still wait for their site stay as they are, and the palette stays open to say so.
+async function reopenInContainer(params) {
+  const {loading} = await call("tab.reopen-in-container", params);
+  if (loading) throw new Error(tp("containerTabsLoading", loading));
+}
+
+// Chooses a container for the action called `label`, without the one that all of `targets` are already in.
+function pickContainer(label, run, targets) {
+  enter({
+    type: "actions",
+    item: {kind: "command", label, detail: t("paletteContainerDetail")},
+    list: Containers.choices(targets).map(container =>
+      action(container.name, "no-container", "", () => run(container), {container}),
+    ),
+  });
+}
 
 // Chooses the group for tabs of one window: one of its groups, or a new one with the typed name.
 async function startGroupPick(targets, targetWindowId) {
@@ -1516,6 +1558,10 @@ function lead(item) {
     box.append(
       icon({saved: "saved", unloaded: "unloaded", bookmark: "bookmark", closed: "undo"}[item.source] ?? "tab"),
     );
+  } else if (item.container?.iconUrl) {
+    const mark = Containers.paint(element("span", "container-mark"), item.container);
+    mark.setAttribute("aria-hidden", "true");
+    box.append(mark);
   } else {
     box.append(icon(item.icon));
   }
@@ -1556,6 +1602,8 @@ function resultOption(item, index, now) {
   const label = element("span", "label");
   label.title = item.label;
   markTerms(label, item.label);
+  const containerMark = item.tab && Containers.mark(item.tab);
+  if (containerMark) label.prepend(containerMark);
   row.append(lead(item), label);
   if (hasUrl) {
     const url = element("span", "row-url");
@@ -1571,10 +1619,9 @@ function resultOption(item, index, now) {
   if (showTabAge && item.tab && hasTabAge(item.tab)) row.append(tabAge(item.tab, now));
   if (item.tab) {
     const speaker = audioIcon(item.tab);
-    if (speaker) {
-      row.append(speaker);
-      row.setAttribute("aria-description", audioDescription(item.tab));
-    }
+    if (speaker) row.append(speaker);
+    const description = [Containers.describe(item.tab), audioDescription(item.tab)].filter(Boolean).join(". ");
+    if (description) row.setAttribute("aria-description", description);
   }
   const keys = item.keys ?? item.shortcut;
   const meta = keys ? shortcutLabel("span", "meta", keys) : element("span", "meta", item.meta ?? "");
@@ -1683,6 +1730,8 @@ function treeItem(tab, {current = false, hidden = 0} = {}) {
   const title = element("span", "tree-title", tab.title);
   title.title = [tab.title, otherPageTitle(tab)].filter(Boolean).join(" · ");
   row.append(siteIcon(tab), title);
+  const container = Containers.mark(tab);
+  if (container) row.append(container);
   if (tab.note) {
     const note = element("span", "tree-note", "📝");
     note.title = tab.note;
@@ -2299,20 +2348,34 @@ async function loadTabs() {
 
 async function initialize() {
   windowId = (await browser.windows.getCurrent()).id;
-  const [items, usage, bookmarksEnabled, tabAgeShown, notesShown, parkQuestion, stored, shortcuts, keys, notice, open] =
-    await Promise.all([
-      call("context.list"),
-      call("palette.usage").catch(() => ({})),
-      SearchPreferences.load(),
-      TabAgePreference.load(),
-      AlwaysShowNotesPreference.load(),
-      ParkConfirmPreference.load(),
-      browser.storage.local.get([...Object.values(tabSourceKeys), PREVIEW_HEIGHT_KEY, BRANCH_UNDO_KEY]),
-      SearchShortcuts.load(),
-      browser.commands.getAll().catch(() => []),
-      call("palette.notice").catch(() => null),
-      call("group.list").catch(() => []),
-    ]);
+  const [
+    items,
+    usage,
+    bookmarksEnabled,
+    tabAgeShown,
+    notesShown,
+    parkQuestion,
+    stored,
+    shortcuts,
+    keys,
+    notice,
+    open,
+    lost,
+  ] = await Promise.all([
+    call("context.list"),
+    call("palette.usage").catch(() => ({})),
+    SearchPreferences.load(),
+    TabAgePreference.load(),
+    AlwaysShowNotesPreference.load(),
+    ParkConfirmPreference.load(),
+    browser.storage.local.get([...Object.values(tabSourceKeys), PREVIEW_HEIGHT_KEY, BRANCH_UNDO_KEY]),
+    SearchShortcuts.load(),
+    browser.commands.getAll().catch(() => []),
+    call("palette.notice").catch(() => null),
+    call("group.list").catch(() => []),
+    call("container.lost").catch(() => null),
+    Containers.load(),
+  ]);
   groups = open;
   contexts = items;
   contextsLoaded = true;
@@ -2331,7 +2394,11 @@ async function initialize() {
   // openPalette puts the scope in the URL. The toolbar button and Open Contexts have none.
   const requestedScope = location.hash.slice(1);
   scope = Object.hasOwn(SCOPES, requestedScope) ? requestedScope : "contexts";
-  status.textContent = notice ? `${t("windowStillOpen", notice.name)} ${t("windowStillOpenHint")}` : "";
+  status.textContent = notice
+    ? `${t("windowStillOpen", notice.name)} ${t("windowStillOpenHint")}`
+    : lost?.tabs
+      ? tp("containersLost", lost.tabs)
+      : "";
   tabsLoad = loadTabs().then(
     () => {
       tabsLoad = null;

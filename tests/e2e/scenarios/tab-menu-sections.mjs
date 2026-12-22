@@ -90,8 +90,8 @@ export default async function tabMenuSections(ctx) {
   const labels = await openMenu("Branch root");
   ctx.log("menu", labels);
   assert.deepEqual(labels.join("|").split(`|${SEPARATOR}|`), [
-    "New tab below|New child tab",
-    "Reload tab|Mute tab|Pin tab|Unload tab|Duplicate tab",
+    "New tab below|New child tab|New tab in container…",
+    "Reload tab|Mute tab|Pin tab|Unload tab|Duplicate tab|Reopen in container…",
     "Rename tab…|Edit note…|Show note",
     "Add to new group…",
     "Move tab to…|Move branch to…|Copy URL|Copy as Markdown|Select tab",

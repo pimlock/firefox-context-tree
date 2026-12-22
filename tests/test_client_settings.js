@@ -675,7 +675,7 @@ test("palette commands lead to client management and automatic approvals, and di
       },
     },
   };
-  const {sandbox} = page(["tab-actions.js", "tab-age.js", "host-commands.js"], browser);
+  const {sandbox} = page(["tab-actions.js", "tab-age.js", "container-marks.js", "host-commands.js"], browser);
   sandbox.window = {close: () => {}};
   const script = source("contexts.js");
   vm.runInContext(script.slice(0, script.indexOf("// ---------- Steps ----------")), sandbox);

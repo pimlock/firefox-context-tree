@@ -333,6 +333,22 @@ test("tabs of a closed group come back into one group, one by one, with either R
   assert.deepEqual(firefox.storage["closedGroups.v1"], [], "no record is left behind");
 });
 
+test("a tab reopened between its group's other tabs goes back between them (#238)", async () => {
+  const {firefox, request, group, nativeStrip} = setup(row("a", "b", "c", "d", "e"));
+  await group("G", ["b", "c", "d"]);
+  await request("tab.close", {tabIds: ["b", "c", "d"]});
+  const settled = () => request("tree.get").then(() => request("tree.get"));
+  await request("tab.closed.restore", {latest: true});
+  await settled();
+  // Firefox lists the tab that closed first before the others.
+  await firefox.browser.sessions.restore(firefox.recentlyClosed[0].tab.sessionId);
+  await settled();
+  assert.equal(nativeStrip(), "a b:new d:new e");
+  await request("tab.closed.restore", {latest: true});
+  await settled();
+  assert.equal(nativeStrip(), "a b:new c:new d:new e");
+});
+
 test("two groups closed one after the other both come back", async () => {
   const {firefox, request, group} = setup(row("a", "b", "c"));
   await request("group.close", {groupId: await group("First", ["b"])});

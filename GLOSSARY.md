@@ -74,6 +74,10 @@ _Avoid_: Label (in the UI), alias, custom title
 A named, colored set of neighboring tabs that Firefox itself keeps, with a note added by Context Tree. It is not a **Tab node**: it sits at the top level and holds its own **Tab tree**.
 _Avoid_: Folder, section, **Branch** (a parent tab with its descendants)
 
+**Container**:
+One of Firefox's own containers, which keeps the cookies of its tabs apart. Firefox fixes a tab's container when the tab opens, so **reopening** a **Tab node** in another container loads its page in a new tab, which takes the node's place.
+_Avoid_: Profile, account, identity
+
 **Group page**:
 An extension page that stands in for a Sidebery group as a **Tab node**. Its name and its page title are the same thing: renaming it changes the page's heading, title, and URL. It can sit inside a **Tab group**, which is Firefox's own and has a separate name.
 _Avoid_: Folder tab, group (a **Tab group** is different)

@@ -3885,5 +3885,97 @@
   },
   "sidebarGroupNoteSaved": {
     "message": "Group note saved."
+  },
+  "menuNewTabInContainer": {
+    "message": "New tab in container…"
+  },
+  "menuReopenInContainer": {
+    "message": "Reopen in container…"
+  },
+  "menuReopenSelectedInContainer": {
+    "message": "Reopen selected tabs in container…"
+  },
+  "paletteNewTabInContainerDetail": {
+    "message": "Choose a container, then open a new tab below this one."
+  },
+  "paletteReopenInContainerDetail": {
+    "message": "Loads the page again. The tab keeps its place, name, and note, but not its history."
+  },
+  "paletteContainerDetail": {
+    "message": "Choose a container."
+  },
+  "containerNone": {
+    "message": "No container"
+  },
+  "error_containerMissing": {
+    "message": "This container no longer exists."
+  },
+  "error_containerPages": {
+    "message": "Firefox cannot open these pages in a container."
+  },
+  "containerOfTab": {
+    "message": "Container: $NAME$",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "sidebarReopenedInContainer_one": {
+    "message": "Reopened $COUNT$ tab in “$NAME$”.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "name": {
+        "content": "$2"
+      }
+    }
+  },
+  "sidebarReopenedInContainer_other": {
+    "message": "Reopened $COUNT$ tabs in “$NAME$”.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "name": {
+        "content": "$2"
+      }
+    }
+  },
+  "containersLost_one": {
+    "message": "$COUNT$ tab opened without a container, because its container was deleted in Firefox.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "containersLost_other": {
+    "message": "$COUNT$ tabs opened without a container, because their containers were deleted in Firefox.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "error_containerLoading": {
+    "message": "The page has not started to load yet. Try again when it shows."
+  },
+  "containerTabsLoading_one": {
+    "message": "$COUNT$ tab was left as it is, because its page has not started to load yet.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "containerTabsLoading_other": {
+    "message": "$COUNT$ tabs were left as they are, because their pages have not started to load yet.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
   }
 }

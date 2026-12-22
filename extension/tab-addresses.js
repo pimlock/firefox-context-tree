@@ -1,0 +1,63 @@
+"use strict";
+
+// The addresses of tabs whose site has not answered yet. Until it does, Firefox reports about:blank as the tab's URL, or
+// about:newtab for an address typed in a new tab. The address is at most in the tab's title, without its scheme and
+// "www.", and cut off at 256 characters, so a title only tells that such a tab waits. The exact address is known for the
+// tabs that Context Tree opened.
+
+const ADDRESS_WAIT_MS = 2000;
+const ADDRESS_POLL_MS = 50;
+const BLANK_URL = /^about:(blank|newtab)$/;
+// A title that Firefox made from an address: a host with a dot, an IPv6 address, or any name with a port or a path.
+const ADDRESS_TITLE = /^(\S+@)?(\[[\da-f:]+\]|[^\s/?#:]+\.[^\s/?#:]+|[^\s/?#:]+(?=[:/]))(:\d+)?([/?#]\S*)?$/i;
+// Native tab ID -> the URL that Context Tree opened it with, until Firefox reports the tab's own.
+const openedAddresses = new Map();
+
+function rememberAddress(tabId, url) {
+  if (url && !BLANK_URL.test(url)) openedAddresses.set(tabId, url);
+}
+
+function forgetAddress(tabId) {
+  openedAddresses.delete(tabId);
+}
+
+function knownAddress({id, url}) {
+  return BLANK_URL.test(url) ? openedAddresses.get(id) : undefined;
+}
+
+// Whether the tab has an address that Firefox does not report. Just after a tab opens, Firefox 140 still calls it
+// complete, so its title counts too. A tab stopped or unloaded before its site answered keeps
+// waiting: it loads when it is reloaded or selected.
+function awaitsSite({url, status, title}) {
+  return BLANK_URL.test(url) && (status === "loading" || ADDRESS_TITLE.test(title ?? ""));
+}
+
+// Saved tabs of a window: a waiting tab whose address is known gets it.
+function withKnownAddresses(nodes) {
+  return nodes.map(node => {
+    const address = knownAddress({id: node.tabId, url: node.url});
+    return address ? {...node, url: treeUrl(address)} : node;
+  });
+}
+
+// The first tabs' titles, for a message.
+function tabNames(tabs) {
+  const names = tabs.slice(0, 3).map(({title, url}) => {
+    const name = title || url;
+    return `“${name.length > 60 ? `${name.slice(0, 60)}…` : name}”`;
+  });
+  return names.join(", ") + (tabs.length > names.length ? ", …" : "");
+}
+
+// Before the window's tabs are saved and closed: gives waiting tabs a moment, then fails if an address is still unknown,
+// because closing the tab would lose it. `tabIds` limits it to these native tabs.
+async function waitForAddresses(windowId, tabIds) {
+  for (let waited = 0; ; waited += ADDRESS_POLL_MS) {
+    const waiting = (await browser.tabs.query({windowId})).filter(
+      tab => (!tabIds || tabIds.has(tab.id)) && !removedTabIds.has(tab.id) && awaitsSite(tab) && !knownAddress(tab),
+    );
+    if (!waiting.length) return;
+    invariant(waited < ADDRESS_WAIT_MS, "tabsNotLoaded", tabNames(waiting));
+    await new Promise(resolve => setTimeout(resolve, ADDRESS_POLL_MS));
+  }
+}

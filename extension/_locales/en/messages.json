@@ -3977,5 +3977,13 @@
         "content": "$1"
       }
     }
+  },
+  "error_tabsNotLoaded": {
+    "message": "Some tabs have not loaded yet, so their addresses cannot be saved: $TABS$. Wait until they show, or close them, then try again.",
+    "placeholders": {
+      "tabs": {
+        "content": "$1"
+      }
+    }
   }
 }

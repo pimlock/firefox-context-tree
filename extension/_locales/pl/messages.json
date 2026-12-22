@@ -4847,5 +4847,13 @@
         "content": "$1"
       }
     }
+  },
+  "error_tabsNotLoaded": {
+    "message": "Niektóre karty jeszcze się nie wczytały, więc nie można zapisać ich adresów: $TABS$. Poczekaj, aż się pojawią, lub zamknij je i spróbuj ponownie.",
+    "placeholders": {
+      "tabs": {
+        "content": "$1"
+      }
+    }
   }
 }

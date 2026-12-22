@@ -391,7 +391,7 @@ async function capture(context, windowId) {
     ...rest,
     ...(groups.length && {groups}),
     savedAt: new Date().toISOString(),
-    tabs: tree.map(({tabId, ...node}) => ({...node, active: node.id === selected.id})),
+    tabs: withKnownAddresses(tree).map(({tabId, ...node}) => ({...node, active: node.id === selected.id})),
   };
   return {snapshot, browserTabs: tree, summary: {saved: true, tabs: tree.length}};
 }
@@ -439,7 +439,8 @@ async function closeCapturedWindow(windowId, original, {name}) {
     current.every(
       (tab, i) =>
         tab.id === original[i].tabId &&
-        treeUrl(tab.url) === original[i].url &&
+        // A tab whose address was known all along may have started to load in the meantime.
+        [original[i].url, withKnownAddresses([original[i]])[0].url].includes(treeUrl(tab.url)) &&
         tab.pinned === original[i].pinned &&
         tab.active === original[i].active &&
         tab.cookieStoreId === original[i].cookieStoreId,
@@ -550,6 +551,7 @@ function namedContext(items, window, input) {
 }
 
 async function park(context, window, items) {
+  await waitForAddresses(window.id);
   const {snapshot, browserTabs, summary} = await capture(context, window.id);
   await save(items, snapshot);
   if (window.contextId !== context.id) {
@@ -679,7 +681,9 @@ async function closeTabs(params) {
   }
 
   const undoable = params.undoable === true;
-  const branchTabs = targets.filter(tab => undoable || branchRoots.has(tab.id) || descendants.has(tab.id));
+  const branchTabs = withKnownAddresses(
+    targets.filter(tab => undoable || branchRoots.has(tab.id) || descendants.has(tab.id)),
+  );
   const canUndo = undoable || descendants.size > 0;
   const groups = canUndo && targets.some(tab => tab.groupId) ? await windowGroups(liveId) : [];
   const contextId = canUndo && (await browser.sessions.getWindowValue(liveId, WINDOW_KEY));
@@ -1090,6 +1094,7 @@ async function dispatch({v, method, params = {}} = {}) {
           : undefined);
       const win = boundWindow(windows, windowId);
       const context = contextById(items, win.contextId);
+      if (method === "context.switch" && params.contextId !== context.id) await waitForAddresses(win.id);
       const {snapshot, browserTabs, summary} = await capture(context, win.id);
       if (method === "context.save") {
         await save(items, snapshot);
@@ -1145,6 +1150,7 @@ async function dispatch({v, method, params = {}} = {}) {
       if (params.url !== "about:newtab") options.url = params.url;
       if (parent) options.openerTabId = parent.tabId;
       const tab = await browser.tabs.create(options);
+      rememberAddress(tab.id, options.url);
       const id = crypto.randomUUID();
       await writeTabNode(tab.id, {
         id,
@@ -1546,6 +1552,7 @@ browser.tabs.onRemoved.addListener((tabId, {windowId, isWindowClosing}) => {
   const node = cachedTabNode(tabId);
   if (node?.id && !isWindowClosing) rememberClosedParent(node.id, node.parentId);
   rememberClosedTab(tabId, isWindowClosing ? null : node?.id);
+  forgetAddress(tabId);
   forgetTabNode(tabId);
 });
 browser.tabs.onAttached.addListener(forgetTabNode);
@@ -1553,6 +1560,12 @@ browser.tabs.onAttached.addListener(tabId => {
   tabGroupIds.delete(tabId);
   browser.tabs.get(tabId).then(noteTabGroup, () => {});
 });
+browser.tabs.onUpdated.addListener(
+  (tabId, changes) => {
+    if (changes.url && !BLANK_URL.test(changes.url)) forgetAddress(tabId);
+  },
+  {properties: ["url"]},
+);
 browser.tabs.onCreated.addListener(noteTabGroup);
 browser.tabs.onUpdated.addListener((_tabId, _changes, tab) => noteTabGroup(tab), {properties: ["groupId"]});
 void browser.tabs

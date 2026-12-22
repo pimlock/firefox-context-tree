@@ -333,6 +333,12 @@
   "sidebarCollapse": {
     "message": "Collapse"
   },
+  "sidebarClickCollapses": {
+    "message": "Click again to collapse"
+  },
+  "sidebarClickExpands": {
+    "message": "Click again to expand"
+  },
   "sidebarExpand": {
     "message": "Expand"
   },
@@ -753,6 +759,24 @@
         "content": "$2"
       }
     }
+  },
+  "commandFoldButtonCount": {
+    "message": "Show collapse buttons as counts"
+  },
+  "commandFoldButtonIcon": {
+    "message": "Show collapse buttons on site icons"
+  },
+  "commandFoldButtonDetail": {
+    "message": "Change where tabs with child tabs have their collapse button in the sidebar. Also in Settings."
+  },
+  "commandClickFoldsOff": {
+    "message": "Don't collapse the open tab on click"
+  },
+  "commandClickFoldsOn": {
+    "message": "Collapse the open tab on click"
+  },
+  "commandClickFoldsDetail": {
+    "message": "Whether clicking the tab you're on hides or shows its child tabs. Also in Settings."
   },
   "commandShowAllNotes": {
     "message": "Show all notes"
@@ -1245,6 +1269,24 @@
   },
   "optionsDensityComfortable": {
     "message": "Comfortable"
+  },
+  "optionsFoldButton": {
+    "message": "Collapse button"
+  },
+  "optionsFoldButtonDescription": {
+    "message": "Where a tab with child tabs has the button that hides or shows them."
+  },
+  "optionsFoldButtonIcon": {
+    "message": "Box on the site icon"
+  },
+  "optionsFoldButtonCount": {
+    "message": "Count at the end of the row"
+  },
+  "optionsClickFolds": {
+    "message": "Click the open tab to collapse it"
+  },
+  "optionsClickFoldsDescription": {
+    "message": "When the tab you're on has child tabs, click it again to hide or show them."
   },
   "optionsTabDividers": {
     "message": "Show lines between tabs"
@@ -3702,6 +3744,18 @@
   },
   "groupNewTabDetail": {
     "message": "Open a new tab as the group's last tab."
+  },
+  "tabCollapse": {
+    "message": "Collapse child tabs"
+  },
+  "tabCollapseDetail": {
+    "message": "Hide the tab's child tabs in the tree."
+  },
+  "tabExpand": {
+    "message": "Expand child tabs"
+  },
+  "tabExpandDetail": {
+    "message": "Show the tab's child tabs in the tree."
   },
   "groupCollapse": {
     "message": "Collapse group"

@@ -51,6 +51,8 @@ let viewRevision = 0;
 let includeBookmarks = false;
 let showTabAge = true;
 let alwaysShowNotes = false;
+let foldButton = "icon";
+let clickFolds = true;
 let askBeforeParking = true;
 let branchUndoAvailable = false;
 let bookmarkEntries = [];
@@ -615,6 +617,7 @@ function tabActions(tab) {
             [tab],
           ),
         duplicate: () => finish(() => call("tab.duplicate", live)),
+        fold: (_target, folded) => finish(() => call("tab.fold", {windowId: tab.windowId, tabId: tab.tabId, folded})),
         unload: () => finish(() => call("tab.unload", live)),
         addToGroup: () => startGroupPick([{id: tab.tabId, title: tab.title, url: tab.url}], tab.windowId),
         removeFromGroup: () => finish(() => call("group.remove", live)),
@@ -633,9 +636,12 @@ function commandEntries() {
   };
   const current = currentContext();
   const activeTab = tabs.find(tab => tab.windowId === windowId && tab.active);
+  const targetIds = new Set(previewTargets().map(target => target.id));
+  const branches = tabs.filter(tab => tab.windowId === windowId && targetIds.has(tab.tabId) && childrenOf(tab).length);
   const tabCommands = paletteTabCommands(
     {
       byTarget,
+      branches,
       multiple: selection.length > 1,
       pinned: targetsShare("pinned"),
       muted: targetsShare("muted"),
@@ -646,6 +652,10 @@ function commandEntries() {
       ),
     },
     {
+      foldSelection: folded =>
+        finish(async () => {
+          for (const tab of branches) await call("tab.fold", {tabId: tab.tabId, folded});
+        }),
       duplicateSelection: () => finish(() => tabAction("tab.duplicate")),
       pinSelection: pinned => finish(() => tabAction("tab.pin", {pinned})),
       newTabBelowSelection: () =>
@@ -786,6 +796,20 @@ function commandEntries() {
       t("commandAllNotesDetail"),
       "note",
       () => finish(() => AlwaysShowNotesPreference.set(!alwaysShowNotes)),
+    ],
+    [
+      "toggle-fold-button",
+      foldButton === "icon" ? t("commandFoldButtonCount") : t("commandFoldButtonIcon"),
+      t("commandFoldButtonDetail"),
+      "sidebar",
+      () => finish(() => FoldButtonPreference.set(foldButton === "icon" ? "count" : "icon")),
+    ],
+    [
+      "toggle-click-folds",
+      clickFolds ? t("commandClickFoldsOff") : t("commandClickFoldsOn"),
+      t("commandClickFoldsDetail"),
+      "sidebar",
+      () => finish(() => ClickFoldsPreference.set(!clickFolds)),
     ],
     ["search-tabs", t("commandSearchTabs"), t("commandSearchTabsDetail"), "search", () => setScope("tabs")],
     ...(branchUndoAvailable
@@ -2354,6 +2378,8 @@ async function initialize() {
     bookmarksEnabled,
     tabAgeShown,
     notesShown,
+    foldButtonPlace,
+    foldsOnClick,
     parkQuestion,
     stored,
     shortcuts,
@@ -2367,6 +2393,8 @@ async function initialize() {
     SearchPreferences.load(),
     TabAgePreference.load(),
     AlwaysShowNotesPreference.load(),
+    FoldButtonPreference.load(),
+    ClickFoldsPreference.load(),
     ParkConfirmPreference.load(),
     browser.storage.local.get([...Object.values(tabSourceKeys), PREVIEW_HEIGHT_KEY, BRANCH_UNDO_KEY]),
     SearchShortcuts.load(),
@@ -2383,6 +2411,8 @@ async function initialize() {
   includeBookmarks = bookmarksEnabled;
   showTabAge = tabAgeShown;
   alwaysShowNotes = notesShown;
+  foldButton = foldButtonPlace;
+  clickFolds = foldsOnClick;
   askBeforeParking = parkQuestion;
   searchShortcuts = shortcuts;
   commandKeys = Object.fromEntries(keys.map(({name, shortcut}) => [name, shortcut]));

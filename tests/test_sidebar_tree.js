@@ -466,7 +466,8 @@ test("a note renders inside its tab's row, so the row's container holds both", a
   await settle();
   const tabs = makeTabs(2);
   tabs[1].parentId = "t0";
-  tabs[0].note = "Main repo";
+  Object.assign(tabs[0], {note: "Main repo", active: false});
+  tabs[1].active = true;
   page.run(`renderTree(${JSON.stringify(tabs)})`);
   const [parent] = treeItems(page.tree);
   const [note] = page.tree.querySelectorAll(".note-preview");
@@ -2285,4 +2286,123 @@ test("without containers the tab menu has no container actions", async () => {
   const item = open("t0");
   assert.equal(item("New tab in container…"), undefined);
   assert.equal(item("Reopen in container…"), undefined);
+});
+
+// A root with two children, one of them a parent too, and a root without children.
+const branchTabs = () => [
+  tab("root", null, {active: true}),
+  tab("child", "root"),
+  tab("grandchild", "child"),
+  tab("leaf", null),
+];
+function tab(id, parentId, extra = {}) {
+  return {...makeTabs(1)[0], id, title: id, parentId, active: false, folded: false, ...extra};
+}
+
+function clicker(page) {
+  const row = id => treeItems(page.tree).find(entry => entry.dataset.tabId === id);
+  const calls = () =>
+    page.messages.filter(({v}) => v === 1).map(({method, params}) => [method, params.tabId, params.folded]);
+  return {
+    row,
+    calls,
+    click: async (id, extra = {}, selector = ".tab") => {
+      const before = calls().length;
+      page.tree.onclick({target: row(id).querySelector(selector), detail: 1, ...extra});
+      await settle();
+      return calls().slice(before);
+    },
+  };
+}
+
+test("a click on the open tab folds or expands its branch, and a click on another tab only shows it (#277)", async () => {
+  const page = sidebar();
+  await settle();
+  const tabs = branchTabs();
+  page.run(`renderTree(${JSON.stringify(tabs)})`);
+  const {row, click} = clicker(page);
+  assert.deepEqual(await click("root"), [["tab.fold", "root", true]]);
+  assert.match(row("root").querySelector(".tab").title, / · Click again to collapse$/);
+  assert.deepEqual(await click("child"), [["tab.focus", "child", undefined]]);
+  assert.doesNotMatch(row("child").querySelector(".tab").title, /Click again/);
+
+  tabs[0].folded = true;
+  page.run(`refreshTree(${JSON.stringify(tabs)})`);
+  assert.match(row("root").querySelector(".tab").title, / · Click again to expand$/);
+  assert.deepEqual(await click("root"), [["tab.fold", "root", false]]);
+
+  // Only the active tab changes, so the rows are not rendered again.
+  tabs[0].active = false;
+  tabs[3].active = true;
+  page.run(`refreshTree(${JSON.stringify(tabs)})`);
+  assert.deepEqual(await click("root"), [["tab.focus", "root", undefined]]);
+  assert.doesNotMatch(row("root").querySelector(".tab").title, /Click again/);
+  assert.deepEqual(await click("leaf"), [["tab.focus", "leaf", undefined]], "nothing to fold");
+
+  Object.assign(tabs[0], {active: true, note: "Main repo"});
+  tabs[3].active = false;
+  await page.changeStorage({"sidebarAlwaysShowNotes.v1": {newValue: true}});
+  await settle();
+  page.run(`refreshTree(${JSON.stringify(tabs)})`);
+  assert.deepEqual(
+    await click("root", {}, ".note-preview"),
+    [["tab.fold", "root", false]],
+    "a note is part of its row",
+  );
+});
+
+test("the second click of a double click does not fold the tab that the first one opened (#277)", async () => {
+  const page = sidebar();
+  await settle();
+  const tabs = branchTabs();
+  tabs[0].active = false;
+  tabs[3].active = true;
+  page.run(`renderTree(${JSON.stringify(tabs)})`);
+  const {click} = clicker(page);
+  await click("root");
+  tabs[0].active = true;
+  tabs[3].active = false;
+  page.run(`refreshTree(${JSON.stringify(tabs)})`);
+  assert.deepEqual(await click("root", {detail: 2}), [["tab.focus", "root", undefined]]);
+  assert.deepEqual(await click("root"), [["tab.fold", "root", true]], "a later click does");
+});
+
+test("a click on the open tab only shows it in search results, in selection mode, and with the setting off (#277)", async () => {
+  const page = sidebar();
+  await settle();
+  const tabs = branchTabs();
+  const {click, row} = clicker(page);
+  page.document.getElementById("filter").value = "child";
+  page.run(`renderTree(${JSON.stringify(tabs)})`);
+  assert.deepEqual(await click("root"), [["tab.focus", "root", undefined]]);
+  page.document.getElementById("filter").value = "";
+  page.run(`renderTree(${JSON.stringify(tabs)})`);
+
+  await page.changeStorage({"sidebarClickFolds.v1": {newValue: false}});
+  await settle();
+  assert.deepEqual(await click("root"), [["tab.focus", "root", undefined]]);
+  assert.doesNotMatch(row("root").querySelector(".tab").title, /Click again/);
+  await page.changeStorage({"sidebarClickFolds.v1": {newValue: true}});
+  await settle();
+
+  page.run("setSelectionMode(true)");
+  assert.deepEqual(await click("root"), []);
+});
+
+test("collapse buttons know how many tabs are inside, and the tree follows the setting for their place (#277)", async () => {
+  const page = sidebar();
+  await settle();
+  assert.equal(page.tree.dataset.foldButton, "icon");
+  const tabs = branchTabs();
+  page.run(`renderTree(${JSON.stringify(tabs)})`);
+  const {row} = clicker(page);
+  assert.equal(row("root").querySelector(".twist").dataset.count, "2");
+  assert.equal(row("child").querySelector(".twist").dataset.count, "1");
+  assert.equal(row("leaf").querySelector(".twist"), null);
+  tabs.push(tab("late", "child"));
+  page.run(`renderTree(${JSON.stringify(tabs)})`);
+  assert.equal(row("root").querySelector(".twist").dataset.count, "3");
+  await page.changeStorage({"sidebarFoldButton.v1": {newValue: "count"}});
+  await settle();
+  assert.equal(page.tree.dataset.foldButton, "count");
 });

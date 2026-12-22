@@ -249,7 +249,11 @@ const TAB_ACTIONS = [
       tab
         ? {
             label: t("menuRenameTab"),
-            detail: tab.label && tab.pageTitle ? t("tabNamePageTitle", tab.pageTitle) : t("paletteRenameTabDetail"),
+            detail: tab.group
+              ? t("paletteRenameGroupDetail")
+              : tab.label && tab.pageTitle
+                ? t("tabNamePageTitle", tab.pageTitle)
+                : t("paletteRenameTabDetail"),
             run: () => ops.rename(tab),
           }
         : null,
@@ -544,4 +548,14 @@ function paletteTabCommands(context, ops) {
     }
   }
   return out;
+}
+
+// Whether a group page still shows an older name than its row: renaming one used to leave the page as it was.
+function groupPageOutdated(tab) {
+  return tab.group === true && !!tab.label && tab.label !== tab.pageTitle;
+}
+
+// Whether a tab without a name shows its URL, because its page title is unknown or only the URL.
+function showsUrlUnnamed(tab) {
+  return !tab.pageTitle || tab.pageTitle === tab.url;
 }

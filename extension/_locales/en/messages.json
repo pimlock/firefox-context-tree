@@ -2771,6 +2771,9 @@
   "sidebarTabNameCleared": {
     "message": "The tab shows its page title again."
   },
+  "sidebarTabShowsUrl": {
+    "message": "The tab now shows its URL."
+  },
   "sidebarPlayingAudio": {
     "message": "Playing audio"
   },
@@ -2779,6 +2782,9 @@
   },
   "paletteRenameTabDetail": {
     "message": "Show your own name instead of the page title."
+  },
+  "paletteRenameGroupDetail": {
+    "message": "Change the name of this group page."
   },
   "commandRenameTabCurrent": {
     "message": "Rename tab…"
@@ -2800,11 +2806,17 @@
   "paletteTabNameShowsPageTitle": {
     "message": "Shows the page title."
   },
+  "paletteTabNameShowsUrl": {
+    "message": "Shows the URL."
+  },
   "paletteTabNameTooLong": {
     "message": "Use at most 200 characters."
   },
   "error_tabNameLength": {
     "message": "Use a tab name of at most 200 characters."
+  },
+  "error_groupNameRequired": {
+    "message": "Enter a name for the group page."
   },
   "paletteTabSavesAs": {
     "message": "Saves as “$NAME$”.",

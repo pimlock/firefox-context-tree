@@ -918,6 +918,8 @@ function startParkUnnamed() {
 
 function startTabName(tab) {
   enter({type: "tab-name", tab}, tab.title);
+  step.value = search.value;
+  renderPreview();
   search.select();
 }
 
@@ -985,8 +987,28 @@ function commitNote(text) {
   finish(() => call("tab.note.set", {tabId: tab.tabId, windowId: tab.windowId, contextId: tab.contextId, note: text}));
 }
 
+function tabNameUnchanged() {
+  return search.value === step.value && !groupPageOutdated(step.tab);
+}
+
 function tabNameProblem(name) {
-  return name.length > 200 ? t("paletteTabNameTooLong") : "";
+  const {tab} = step;
+  if (tabNameUnchanged()) return "";
+  if (tab.group && !name) return t("paletteEnterName");
+  // Page titles and imported names can be longer than a new name may be.
+  return name.length > 200 && name !== tab.pageTitle && name !== tab.label ? t("paletteTabNameTooLong") : "";
+}
+
+// What saving the name in the field does.
+function tabNameResult(name) {
+  const {tab} = step;
+  const unchanged = tabNameUnchanged();
+  if (!tab.group && (!name || name === (tab.pageTitle || tab.url) || (unchanged && !tab.label))) {
+    return showsUrlUnnamed(tab) ? t("paletteTabNameShowsUrl") : t("paletteTabNameShowsPageTitle");
+  }
+  return unchanged || name === (tab.group ? tab.pageTitle : tab.label)
+    ? t("paletteUnchanged")
+    : t("paletteTabSavesAs", name);
 }
 
 function commitTabName() {
@@ -997,6 +1019,7 @@ function commitTabName() {
     return;
   }
   const {tab} = step;
+  if (tabNameUnchanged()) return finish(() => {});
   finish(() => call("tab.name.set", {tabId: tab.tabId, windowId: tab.windowId, contextId: tab.contextId, name}));
 }
 
@@ -1729,24 +1752,15 @@ function renderPreview() {
   }
   if (step?.type === "tab-name") {
     const {tab} = step;
-    // An unloaded or saved tab can have no known page title; then its URL stands in for it.
-    const pageTitle = tab.pageTitle;
+    // A group page's name is its page title, so there is no other title to show or go back to.
+    const pageTitle = tab.group ? null : tab.pageTitle;
     const name = search.value.trim();
     const problem = tabNameProblem(name);
     out.push(
       heading(t("paletteRenameTabTitle", tab.title)),
       pageTitle && element("p", "sub", t("tabNamePageTitle", pageTitle)),
-      element(
-        "p",
-        problem ? "warning" : "sub",
-        problem ||
-          (!name || name === (pageTitle || tab.url)
-            ? t("paletteTabNameShowsPageTitle")
-            : name === tab.label
-              ? t("paletteUnchanged")
-              : t("paletteTabSavesAs", name)),
-      ),
-      element("p", "sub", t("tabNameHint")),
+      element("p", problem ? "warning" : "sub", problem || tabNameResult(name)),
+      !tab.group && element("p", "sub", t("tabNameHint")),
       hintRow([
         ["↵", t("sidebarSave")],
         ["esc", t("paletteBack")],

@@ -217,10 +217,16 @@ export default async function tabNamesAndAudio(ctx) {
   log("imported tab rename preview", importedPreview);
   assert.ok(!importedPreview.includes(await label("tabNamePageTitle", "Custom from Sidebery")), "no made-up title");
   await ctx.shot(palette, "palette-rename-imported");
+  // Saving unchanged closes the palette at once, before the driver has released Enter, so the close is only recorded.
+  await palette.evaluate(() => {
+    window.close = () => {
+      document.body.dataset.closed = "true";
+    };
+  });
   await palette.keyboard.press("Enter");
+  await palette.waitForFunction(() => document.body.dataset.closed === "true");
+  await palette.close();
   const importedTab = async () => (await ctx.call(sidebar, "context.get", {contextId: imported.id})).tabs[0];
-  // Saving the name unchanged writes the same record, so there is no change to wait for; the palette closes once saved.
-  await ctx.settle(800);
   assert.equal((await importedTab()).label, "Custom from Sidebery", "the imported name is kept");
   await ctx.refocus(sidebar);
 

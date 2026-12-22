@@ -67,11 +67,11 @@ Free text attached to a **Tab node** that travels with it across moves and parki
 _Avoid_: Comment, annotation
 
 **Tab name**:
-A name the user gives a **Tab node**, shown instead of its page title until removed. It travels with the tab across moves and parking. Stored as the node's `label`, which is also how a **Group page** keeps its name.
+A name the user gives a **Tab node**, shown instead of its page title until removed. It travels with the tab across moves and parking. Stored as the node's `label`. A **Group page** keeps its name in its own URL instead.
 _Avoid_: Label (in the UI), alias, custom title
 
 **Group page**:
-An extension page that stands in for a Sidebery group as a labelled **Tab node**.
+An extension page that stands in for a Sidebery group as a **Tab node**. Its name and its page title are the same thing: renaming it changes the page's heading, title, and URL.
 _Avoid_: Folder tab
 
 **Branch undo**:

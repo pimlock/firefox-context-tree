@@ -135,6 +135,12 @@ const browser = (() => {
     return chrome.tabs.create(rest);
   }
 
+  // Chrome always adds a new address to the tab's history.
+  function updateTab(id, options) {
+    const {loadReplace: _loadReplace, ...rest} = options;
+    return chrome.tabs.update(id, rest);
+  }
+
   // Firefox's onUpdated takes a filter on the changed properties; Chrome's takes none.
   function filteredUpdates(event) {
     const wrapped = new WeakMap();
@@ -154,6 +160,7 @@ const browser = (() => {
 
   const tabs = extend(chrome.tabs, {
     create: createTab,
+    update: updateTab,
     discard: ids => Promise.all([ids].flat().map(id => chrome.tabs.discard(id).catch(() => undefined))),
     onUpdated: filteredUpdates(chrome.tabs.onUpdated),
   });

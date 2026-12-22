@@ -1180,6 +1180,71 @@ test("Rename tab… opens a dialog with the name, saves a new one, and Use page 
   assert.ok(!openMenu(page, "t1").labels.includes("Rename tab…"), "a name belongs to one tab");
 });
 
+// The sidebar with the rename dialog's open state simulated; `rename` opens it from the tab's menu.
+function renameDialog(tabs, reply = ({name}) => ({name: name.trim()})) {
+  const page = sidebar({replies: {"tab.name.set": reply}});
+  const get = id => page.document.getElementById(id);
+  const dialog = get("tab-name-dialog");
+  dialog.showModal = () => {
+    dialog.open = true;
+  };
+  dialog.close = () => {
+    dialog.open = false;
+  };
+  return {
+    get,
+    dialog,
+    rename: id => {
+      page.run(`windowId = 7; renderTree(${JSON.stringify(tabs)})`);
+      return openMenu(page, id).choose("Rename tab…");
+    },
+    submit: () => get("tab-name-form").onsubmit({preventDefault() {}}),
+    sent: () => page.messages.filter(({method}) => method === "tab.name.set").map(({params}) => params.name),
+  };
+}
+
+test("Use page title says the tab shows its URL when its page title is unknown", async () => {
+  const tabs = namedTabs();
+  for (const pageTitle of [null, tabs[1].url]) {
+    tabs[1].pageTitle = pageTitle;
+    const h = renameDialog(tabs);
+    await h.rename("t1");
+    await h.get("clear-tab-name").onclick();
+    assert.equal(h.get("status").textContent, "The tab now shows its URL.");
+  }
+});
+
+test("saving a page title over 200 characters unchanged closes the dialog without naming the tab", async () => {
+  const tabs = namedTabs();
+  tabs[0].title = tabs[0].pageTitle = "Long title ".repeat(30);
+  const h = renameDialog(tabs);
+  await h.rename("t0");
+  await h.submit();
+  assert.equal(h.dialog.open, false);
+  assert.deepEqual(h.sent(), []);
+  assert.equal(h.get("status").textContent, "");
+});
+
+test("the rename dialog offers no page title for a group page, and saves an older name to the page", async () => {
+  const tabs = namedTabs().map(tab => ({...tab, group: tab.id !== "t2"}));
+  tabs[0].label = tabs[0].title;
+  const h = renameDialog(tabs);
+  await h.rename("t0");
+  for (const id of ["clear-tab-name", "tab-name-page", "tab-name-hint"]) assert.equal(h.get(id).hidden, true, id);
+  assert.equal(h.get("tab-name-hint").textContent, "", "the hint is not read out either");
+  await h.submit();
+  assert.deepEqual(h.sent(), [], "the page already has this name");
+
+  await h.rename("t1");
+  await h.submit();
+  assert.deepEqual(h.sent(), ["Budget"], "renamed before the page followed its name");
+  assert.equal(h.get("status").textContent, "Tab renamed to “Budget”.");
+
+  await h.rename("t2");
+  assert.equal(h.get("tab-name-hint").hidden, false);
+  assert.equal(h.get("tab-name-hint").textContent, "Leave empty to show the page title.");
+});
+
 test("a long name in the status message ends in an ellipsis on one line, and gets a line of its own when narrow", async () => {
   const page = sidebar({replies: {"tab.name.set": ({name}) => ({name})}});
   page.run(`windowId = 7; renderTree(${JSON.stringify(namedTabs())})`);

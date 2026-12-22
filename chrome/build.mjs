@@ -62,6 +62,18 @@ export function withCompat(html) {
   return html.replace(/(\s*)<script /, '$1<script src="compat.js"></script>$1<script ');
 }
 
+// The locale's messages, with the texts from chrome/messages.json where Firefox's are wrong for Chrome.
+export function chromeMessages(messages, locale) {
+  const texts = JSON.parse(readFileSync(join(ROOT, "chrome", "messages.json"), "utf8"))[locale];
+  if (!texts) throw new Error(`chrome/messages.json has no Chrome text for ${locale}`);
+  const changed = {...messages};
+  for (const [key, message] of Object.entries(texts)) {
+    if (!messages[key]) throw new Error(`chrome/messages.json changes ${key}, which is not in extension/_locales`);
+    changed[key] = {...messages[key], message};
+  }
+  return changed;
+}
+
 function renderIcon(svg, size, png) {
   execFileSync("rsvg-convert", ["-w", String(size), "-h", String(size), "-o", png, svg]);
 }
@@ -84,7 +96,12 @@ function clearOutput(out) {
 export function build(out) {
   clearOutput(out);
   cpSync(SOURCE, out, {recursive: true});
-  cpSync(join(ROOT, "chrome", "compat.js"), join(out, "compat.js"));
+  for (const file of ["compat.js", "host-commands.js"]) cpSync(join(ROOT, "chrome", file), join(out, file));
+  for (const locale of readdirSync(join(out, "_locales"))) {
+    const file = join(out, "_locales", locale, "messages.json");
+    const messages = chromeMessages(JSON.parse(readFileSync(file, "utf8")), locale);
+    writeFileSync(file, `${JSON.stringify(messages, null, 2)}\n`);
+  }
   const firefox = JSON.parse(readFileSync(join(SOURCE, "manifest.json"), "utf8"));
   writeFileSync(join(out, "manifest.json"), `${JSON.stringify(chromeManifest(firefox), null, 2)}\n`);
   writeFileSync(join(out, "background-sw.js"), serviceWorker(firefox.background.scripts));

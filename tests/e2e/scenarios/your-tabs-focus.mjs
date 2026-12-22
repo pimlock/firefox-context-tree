@@ -1,6 +1,6 @@
 // The keyboard focus and the scroll position on "Your tabs" stay where they are while the page follows the tabs.
-// Only a control that goes away passes its focus on, to one beside it. Tabs on real sites are created unloaded, so
-// nothing is fetched from them.
+// Only a control that goes away passes its focus on, to a heading, so that Enter never opens another site. Tabs on
+// real sites are created unloaded, so nothing is fetched from them.
 const GITHUB = "https://github.com/acme/app/pull/7";
 const DOCS = "https://docs.google.com/document/d/1/edit";
 
@@ -146,11 +146,15 @@ export default async function yourTabsFocus(ctx) {
   await page.keyboard.press("Enter");
   await ctx.settle();
 
-  // Rows go away: first to the other link, then to the list's heading.
+  // The focused row goes away while another site can still be opened: Enter must not open that one.
   check("GitHub row before it goes away", await ctx.focused(page), /^a "github\.com, 1 /);
   await after(page, () => close(/^https:..github\.com/));
-  check("focus after the GitHub row went away", await ctx.focused(page), /^a "docs\.google\.com, 1 /);
+  check("focus after the GitHub row went away", await ctx.focused(page), /^h2#tabs-sites-heading /);
   await ctx.shot(page, "row-went-away");
+  await page.keyboard.press("Enter");
+  await ctx.settle();
+  check("overview after Enter", await visible(page, "#tabs-overview"), true);
+  check("next Tab stop", (await ctx.tab(page))[0], /^a "docs\.google\.com, 1 /);
   await after(page, () => close(/^https:..docs\.google/));
   check("focus after the last link went away", await ctx.focused(page), /^h2#tabs-sites-heading /);
   await ctx.shot(page, "last-link-went-away");

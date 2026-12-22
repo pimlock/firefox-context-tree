@@ -318,7 +318,8 @@ async function yourTabsPage(tabs, hash = "") {
     elements,
     links: () => elements["tabs-sites"].querySelectorAll("a"),
     link: site => elements["tabs-sites"].querySelectorAll("a").find(link => link.href === `#${site}`),
-    focused: () => document.activeElement,
+    // A name, not the node: when a comparison fails, assert would print the whole document, which takes a minute.
+    focused: () => document.activeElement.tag + document.activeElement.href,
     go(to, {event: heard = true} = {}) {
       location.hash = to;
       if (heard) listeners.hashchange();
@@ -342,41 +343,42 @@ test("a refresh of Your tabs keeps the focused site's row, also when its place c
   const row = page.link("docs.google.com");
   row.focus();
   await page.refresh([github, docs, docs, docs, other, other]);
-  assert.equal(page.links()[0], row, "the row moved to the top");
-  assert.equal(page.focused(), row);
+  assert.ok(page.links()[0] === row, "the row moved to the top");
+  assert.equal(page.focused(), "a#docs.google.com");
   assert.match(row.textContent, /3$/);
   await page.refresh([other, other, github, github, docs]);
   assert.deepEqual(
     page.links().map(link => link.href),
     ["#github.com", "#docs.google.com"],
   );
-  assert.equal(page.focused(), row);
+  assert.equal(page.focused(), "a#docs.google.com");
 });
 
-test("a site's row that goes away passes the focus to the other link, then to the list's heading", async () => {
+test("a site's row that goes away passes the focus to the list's heading, not to another site", async () => {
   const page = await yourTabsPage([github, docs, other]);
   page.link("github.com").focus();
   await page.refresh([docs, other]);
-  assert.equal(page.focused(), page.link("docs.google.com"));
+  assert.equal(page.focused(), "tabs-sites-heading");
+  page.link("docs.google.com").focus();
   await page.refresh([other]);
-  assert.equal(page.focused(), page.elements["tabs-sites-heading"]);
+  assert.equal(page.focused(), "tabs-sites-heading");
   await page.refresh([github, other]);
-  assert.equal(page.focused(), page.elements["tabs-sites-heading"], "a new row does not take the focus");
+  assert.equal(page.focused(), "tabs-sites-heading", "a new row does not take the focus");
 });
 
 test("a refresh of a site's breakdown keeps the focus, and the overview takes it when the site has no tabs", async () => {
   const page = await yourTabsPage([github, docs], "#github.com");
-  const {"tabs-site-back": back, "tabs-sites-heading": heading, "tabs-site": site} = page.elements;
+  const {"tabs-site-back": back, "tabs-site": site} = page.elements;
   back.focus();
   await page.refresh([github, github, docs]);
-  assert.equal(page.focused(), back);
+  assert.equal(page.focused(), "tabs-site-back");
   await page.refresh([docs]);
-  assert.equal(page.focused(), heading);
+  assert.equal(page.focused(), "tabs-sites-heading");
   await page.refresh([github, docs]);
   assert.equal(site.hidden, true, "the site does not open by itself under the user's focus");
-  assert.equal(page.focused(), heading);
+  assert.equal(page.focused(), "tabs-sites-heading");
   page.go("#github.com");
-  assert.equal(page.focused(), page.elements["tabs-site-heading"]);
+  assert.equal(page.focused(), "tabs-site-heading");
 });
 
 test("a refresh between following a link and the page hearing of it does not undo the link", async () => {
@@ -386,12 +388,12 @@ test("a refresh between following a link and the page hearing of it does not und
   await page.refresh([github, docs]);
   page.heard();
   assert.equal(page.elements["tabs-site"].hidden, false);
-  assert.equal(page.focused(), page.elements["tabs-site-heading"]);
+  assert.equal(page.focused(), "tabs-site-heading");
   page.elements["tabs-site-back"].focus();
   page.go("", {event: false});
   await page.refresh([github, docs]);
   page.heard();
-  assert.equal(page.focused(), page.link("github.com"));
+  assert.equal(page.focused(), "a#github.com");
 });
 
 test("All sites focuses the list's heading when the site is not among those listed", async () => {
@@ -399,15 +401,15 @@ test("All sites focuses the list's heading when the site is not among those list
   const page = await yourTabsPage([github, ...more], "#github.com");
   page.elements["tabs-site-back"].focus();
   page.go("");
-  assert.equal(page.link("github.com"), undefined);
-  assert.equal(page.focused(), page.elements["tabs-sites-heading"]);
+  assert.equal(page.link("github.com")?.href, undefined);
+  assert.equal(page.focused(), "tabs-sites-heading");
 });
 
 test("when the tabs cannot be read, Your tabs moves the focus from what it hides to its title", async () => {
   const page = await yourTabsPage([github, docs]);
   page.link("github.com").focus();
   await page.refresh(null);
-  assert.equal(page.focused(), page.elements["tabs-title"]);
+  assert.equal(page.focused(), "tabs-title");
   await page.refresh([github, docs]);
-  assert.equal(page.focused(), page.elements["tabs-title"]);
+  assert.equal(page.focused(), "tabs-title");
 });

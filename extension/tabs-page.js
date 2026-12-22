@@ -166,7 +166,6 @@ function render() {
   return breakdown;
 }
 
-const siteLinks = () => [...$("tabs-sites").querySelectorAll("a")];
 const isShown = node => node.isConnected && !node.closest("[hidden]");
 let shownSite = "";
 let shownHash;
@@ -174,7 +173,6 @@ let shownHash;
 // Shows the open tabs. The focus moves only when the user went to another view, or when its control went away.
 function show(navigated) {
   const focused = document.activeElement;
-  const position = siteLinks().indexOf(focused);
   const previousSite = shownSite;
   const breakdown = render();
   shownSite = breakdown?.site ?? "";
@@ -186,12 +184,10 @@ function show(navigated) {
     $("tabs-site-heading").focus();
     return;
   }
-  const links = siteLinks();
-  const target = changedView
-    ? links.find(link => link.hash === `#${previousSite}`)
-    : links[Math.min(position, links.length - 1)];
+  // Never another site's row: an Enter meant for the one that went away would open it.
+  const row = [...$("tabs-sites").querySelectorAll("a")].find(link => link.hash === `#${previousSite}`);
   // Going back shows the row; a refresh does not scroll.
-  (target ?? $("tabs-sites-heading")).focus({preventScroll: !changedView});
+  (row ?? $("tabs-sites-heading")).focus({preventScroll: !changedView});
 }
 
 window.addEventListener("hashchange", () => {

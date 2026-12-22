@@ -148,10 +148,10 @@ mark { background: none; color: var(--accent); font-weight: 650; }
 .hint-row { display: flex; gap: 12px; color: var(--muted); font-size: 11.5px; }
 .note-editor { width: 100%; min-height: 160px; padding: 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); resize: vertical; }
 
-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 36px; padding: 5px 10px 5px 12px; border-top: 1px solid var(--line); background: var(--surface); color: var(--muted); font-size: 11.5px; }
+footer { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 36px; padding: 5px 10px 5px 12px; border-top: 1px solid var(--line); background: var(--surface); color: var(--muted); font-size: 11.5px; }
 #search-sources { display: flex; gap: 5px; min-width: 0; }
-.chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 99px; color: var(--muted); font-size: 11px; white-space: nowrap; }
-.chip kbd { font-size: 9.5px; padding: 0 3px; }
+.chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border-radius: 99px; color: var(--muted); font-size: 11px; white-space: nowrap; }
+.chip kbd { font-size: 9.5px; padding: 0 2px; }
 .chip[aria-pressed="true"] { color: var(--accent); border-color: var(--accent-line); background: var(--active); }
 /* Up to 6 whole lines, which fit in the space clampPreviewHeight keeps free. Longer text scrolls. */
 #status { margin: 0; min-width: 0; max-height: 8.4em; line-height: 1.4; overflow-y: auto; overflow-wrap: anywhere; color: var(--fg); }
@@ -160,7 +160,7 @@ footer { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min
 #status:not(:empty) { order: -1; flex: 1 0 100%; }
 #status:not(:empty) + #key-hints { display: none; }
 /* Hints that don't fit beside the chips wrap onto a second line, which is cut off, so only whole hints show. */
-#key-hints { flex: 1 1 0; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; height: 1.5em; padding-block: 1px; min-width: 0; overflow: hidden; white-space: nowrap; }
+#key-hints { flex: 1 1 0; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px 8px; height: 1.5em; padding-block: 1px; min-width: 0; overflow: hidden; white-space: nowrap; }
 #search-sources:not([hidden]) ~ #key-hints .optional { display: none; }
 footer .icon { margin-inline-start: auto; display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border-color: transparent; background: transparent; color: var(--muted); }
 

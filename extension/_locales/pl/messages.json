@@ -2541,12 +2541,6 @@
   "hintBack": {
     "message": "wstecz"
   },
-  "hintOpen": {
-    "message": "otwórz"
-  },
-  "hintRun": {
-    "message": "uruchom"
-  },
   "hintSave": {
     "message": "zapisz"
   },

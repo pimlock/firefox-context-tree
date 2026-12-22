@@ -46,6 +46,14 @@ export default async function palettePolish(ctx) {
     await ctx.settle();
   };
   const onSearch = async when => assert.match(await ctx.focused(page), /^input#search/, when);
+  // The footer's hints without their keys, and the preview's buttons.
+  const offers = () =>
+    page.evaluate(() => ({
+      hints: [...document.querySelectorAll("#key-hints > *")]
+        .filter(hint => hint.offsetWidth)
+        .map(hint => hint.lastChild.textContent.trim()),
+      buttons: document.querySelectorAll("#preview button").length,
+    }));
   log("page", {locale, mac});
 
   // ---- #116: first run
@@ -99,6 +107,10 @@ export default async function palettePolish(ctx) {
   check("Move asks for a name", await empty(), [texts.typeName]);
   check("and shows the tab that moves", (await page.$$("#preview .targets li")).length, 1);
   await onSearch("in the move step");
+  check("with nothing to choose, Enter is not offered", await offers(), {
+    hints: [await message("hintBack")],
+    buttons: 0,
+  });
   await ctx.shot(page, "first-run-move");
   await page.keyboard.down("Alt");
   await page.keyboard.press("KeyD");
@@ -111,6 +123,7 @@ export default async function palettePolish(ctx) {
     [await empty(), await selected()],
     [[], await message("paletteMoveToNewContext", ["Fresh"])],
   );
+  check("with a name, Enter is offered", (await offers()).hints.length, 2);
   await ctx.shot(page, "first-run-move-named");
   await page.keyboard.press("Escape");
   await onSearch("back on Commands");
@@ -263,6 +276,22 @@ export default async function palettePolish(ctx) {
     footer.filter(({oneRow, hints}) => !oneRow || hints[0] !== "whole" || hints.includes("cut")),
     [],
   );
+  check(
+    "the actions hint fits beside the chips",
+    footer.filter(({hints}) => hints.includes("dropped")).map(({action}) => action),
+    [],
+  );
+  await page.keyboard.press("PageUp");
+  await page.keyboard.press("PageUp");
+  check(
+    "the close key",
+    await page.$$eval("#preview .actions kbd", keys => keys.map(key => [key.textContent, key.ariaLabel])[1]),
+    mac ? ["⇧⌫", "Shift Backspace"] : ["Shift+Del", "Shift Delete"],
+  );
+  await type("zzzz");
+  check("without a match, Enter is not offered", await offers(), {hints: [], buttons: 0});
+  await ctx.shot(page, "no-match");
+  await page.keyboard.press("Escape");
   await type(">");
   await type(await message("commandSearchTabs"));
   check(

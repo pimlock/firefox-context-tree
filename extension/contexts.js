@@ -11,7 +11,7 @@ const status = $("status");
 const IS_MAC = typeof navigator !== "undefined" && /Mac/.test(navigator.platform ?? "");
 const MOD = IS_MAC ? "⌘" : "Ctrl+";
 // Mac keyboards usually lack a Delete key, so Shift+Backspace closes too. It has no editing role of its own.
-const CLOSE_KEY = IS_MAC ? "⇧⌫" : "⇧Del";
+const CLOSE_KEY = IS_MAC ? "Shift+Backspace" : "Shift+Delete";
 
 const SCOPES = {
   all: {prefix: "", placeholder: t("paletteSearchAll")},
@@ -1552,9 +1552,8 @@ function resultOption(item, index, now) {
       row.setAttribute("aria-description", audioDescription(item.tab));
     }
   }
-  const meta = item.keys
-    ? shortcutLabel("span", "meta", item.keys)
-    : element("span", "meta", item.kind === "action" ? item.shortcut : (item.meta ?? ""));
+  const keys = item.keys ?? item.shortcut;
+  const meta = keys ? shortcutLabel("span", "meta", keys) : element("span", "meta", item.meta ?? "");
   row.append(meta);
   if (item.close && (item.kind === "tab" || item.context?.windowId !== null)) {
     const close = element("button", "close-row");
@@ -1625,7 +1624,7 @@ function actionButtons(item) {
     const button = element("button", primary ? "primary" : "");
     button.title = title;
     button.type = "button";
-    button.append(element("kbd", "", key), label);
+    button.append(shortcutLabel("kbd", "", key), label);
     button.onclick = () => run();
     box.append(button);
   };
@@ -2019,6 +2018,8 @@ function hintRow(pairs) {
 function renderHints() {
   const item = matches[active];
   const lower = label => label.toLocaleLowerCase(messageLanguage);
+  // With nothing highlighted, Enter does nothing.
+  const enterHint = item ? [["↵", lower(item.primaryLabel)]] : [];
   const pairs =
     step?.type === "rename" || step?.type === "tab-name"
       ? [
@@ -2031,15 +2032,8 @@ function renderHints() {
             ["esc", t("hintBack")],
           ]
         : step
-          ? [
-              ["↵", item?.primaryLabel ? lower(item.primaryLabel) : t("hintRun")],
-              ["←", t("hintBack")],
-            ]
-          : [
-              ["↵", item?.primaryLabel ? lower(item.primaryLabel) : t("hintOpen")],
-              ...(item?.actions ? [["→", t("hintActions")]] : []),
-              ["⇥", t("hintScope"), true],
-            ];
+          ? [...enterHint, ["←", t("hintBack")]]
+          : [...enterHint, ...(item?.actions ? [["→", t("hintActions")]] : []), ["⇥", t("hintScope"), true]];
   const box = $("key-hints");
   box.replaceChildren(
     ...pairs.map(([key, label, optional]) => {

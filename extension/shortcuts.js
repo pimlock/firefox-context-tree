@@ -18,6 +18,7 @@ const MAC_KEYS = {
   Down: "↓",
   Left: "←",
   Right: "→",
+  Backspace: "⌫",
 };
 
 // A shortcut's keys in the order the platform writes them, each with the symbol to show and the name to read out.
@@ -26,7 +27,7 @@ function shortcutKeys(shortcut, mac) {
   const aliases = mac ? {Ctrl: "Command", MacCtrl: "Control", Meta: "Command"} : {Control: "Ctrl"};
   const signs = {Period: ".", Comma: ","};
   const names = shortcut.split("+").map(key => aliases[key] ?? signs[key] ?? key);
-  if (!mac) return names.map(name => ({name, symbol: name}));
+  if (!mac) return names.map(name => ({name, symbol: name === "Delete" ? "Del" : name}));
   const order = ["Control", "Alt", "Shift", "Command"];
   const rank = name => (order.indexOf(name) + order.length + 1) % (order.length + 1);
   return names

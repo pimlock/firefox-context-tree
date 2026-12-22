@@ -994,6 +994,64 @@ test("the footer's source keys and the move step's key are named the platform's 
   }
 });
 
+test("the close key is Shift+Del on Windows and Linux and ⇧⌫ on macOS", async () => {
+  const find = (node, matches) =>
+    matches(node) ? node : (node.children ?? []).map(child => find(child, matches)).find(Boolean);
+  for (const [platform, text, name] of [
+    ["Linux x86_64", "Shift+Del", "Shift Delete"],
+    ["Win32", "Shift+Del", "Shift Delete"],
+    ["MacIntel", "⇧⌫", "Shift Backspace"],
+  ]) {
+    const h = await palette({platform, scope: "tabs"});
+    const button = find(h.get("preview"), node => node.tagName === "KBD" && node.textContent === text);
+    assert.equal(button?.attributes["aria-label"], name, platform);
+    const closeRow = () => h.rows().find(row => row.children.some(node => node.textContent === text));
+    h.type("docs index");
+    h.key("ArrowRight");
+    const tabMeta = closeRow()?.children.find(node => node.className === "meta");
+    assert.equal(tabMeta?.attributes["aria-label"], name, platform);
+    assert.equal(closeRow().children[1].textContent, "Close tab", platform);
+  }
+});
+
+test("Enter is offered only while something is highlighted", async () => {
+  const hints = h => h.get("key-hints").children.map(node => node.textContent);
+  const buttons = node =>
+    (node.tagName === "BUTTON" ? 1 : 0) + (node.children ?? []).reduce((n, c) => n + buttons(c), 0);
+  const nothing = h => {
+    assert.equal(h.search.getAttribute("aria-activedescendant"), null);
+    assert.equal(buttons(h.get("preview")), 0);
+    const before = h.messages.length;
+    h.key("Enter");
+    assert.equal(h.messages.length, before);
+    return hints(h);
+  };
+  for (const scope of ["all", "contexts", "commands", "tabs"]) {
+    const h = await palette({scope});
+    assert.match(hints(h)[0], /^↵ /, scope);
+    h.type("nothing like it");
+    assert.deepEqual(nothing(h), ["⇥ scope"], scope);
+  }
+  const actions = await palette({scope: "tabs"});
+  actions.type("docs index");
+  actions.key("ArrowRight");
+  assert.deepEqual(hints(actions), ["↵ go to tab", "← back"]);
+  actions.type("nothing like it");
+  assert.deepEqual(nothing(actions), ["← back"]);
+
+  const move = await palette({scope: "commands", contexts: []});
+  await move.run('commandEntries().find(entry => entry.id === "move").run()');
+  assert.deepEqual(nothing(move), ["← back"]);
+  move.type("Fresh");
+  assert.deepEqual(hints(move), ["↵ create and move", "← back"]);
+
+  const group = await palette({scope: "commands"});
+  await group.run('commandEntries().find(entry => entry.id === "add-to-group").run()');
+  await settle();
+  group.type("n".repeat(201));
+  assert.deepEqual(nothing(group), ["← back"]);
+});
+
 const emptyText = h =>
   h
     .get("results")

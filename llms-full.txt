@@ -326,7 +326,7 @@ uv run bridge/sidebery.py /path/to/sessionstore.jsonlz4 --window 2 --name "Resea
 >
 > The generated JSON file contains private tab URLs and titles. Keep output files outside the repository.
 
-- A tab's custom Sidebery title becomes its [tab name](https://pimlock.github.io/firefox-context-tree/guides/sidebar-and-contexts.md#tab-names-notes-and-age). Its page title is unknown until the tab is opened, so until it loads, Firefox's tab strip shows its URL.
+- A tab's custom Sidebery title becomes its [tab name](https://pimlock.github.io/firefox-context-tree/guides/sidebar-and-contexts.md#tab-names-notes-and-age). The page's own title is kept next to it, so Firefox's tab strip shows that title before the tab loads. If the session file has no title for the page, or the import file was made by an older version of the script, the tab strip shows the URL until the tab loads.
 - `--output /path/to/import.json` is required. The script only converts; it never opens or changes Firefox.
 - Installing the payload as a parked context needs the internal `context.import` method. The local API and the `context-tree` command do not accept imports.
 - The importer reads Firefox's saved session data (`sessionstore.jsonlz4`), not Sidebery's standalone snapshot JSON format.
@@ -961,7 +961,7 @@ These methods are available only to Context Tree's own Firefox pages (sidebar, p
 | --- | --- |
 | `window.list`, `context.list` | None |
 | `context.get` | `contextId` |
-| `context.import` | `name`, `tabs`, optional `containers` and `createContainers` |
+| `context.import` | `name`, `tabs`, optional `containers` and `createContainers`. A tab with a `label` can carry its page's own title in `pageTitle` |
 | `context.bind` | `windowId`, `name` |
 | `context.create` | `name` — opens a new focused window saved as a context with that name |
 | `context.rename` | `contextId`, `name` — renames an open or saved context without changing its tabs |
@@ -976,7 +976,7 @@ These methods are available only to Context Tree's own Firefox pages (sidebar, p
 | `branch.undo` | None |
 | `tab.note.get` | `tabId`, and `windowId` or `contextId` |
 | `tab.note.set` | `tabId`, `note` (empty string clears), and `windowId` or `contextId` |
-| `tab.name.set` | `tabId`, `name` (at most 200 characters; empty, or the page title itself, clears), and `windowId` or `contextId` |
+| `tab.name.set` | `tabId`, `name` (at most 200 characters; empty, the page title itself, or the URL while the page title is unknown, clears), and `windowId` or `contextId` |
 | `tab.open` | `windowId`, `url`, optional `active`, and `parentId` or `afterId` (opens a sibling after that tab) |
 | `tab.duplicate` | `windowId`, `tabIds` |
 | `tab.move` | Source `windowId`, destination `contextId` or `newContextName` (opens a new context in a background window), `tabIds`, optional `includeDescendants` |

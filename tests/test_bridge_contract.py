@@ -133,12 +133,11 @@ class HandshakeTests(BridgeTestCase):
             second.send({"type": "accept", "protocol": 3, "extensionVersion": "1.4.0"})
             error = second.receive()["error"]
             self.assertIn("already running", error)
+            self.assertIn("probably for another browser or profile. Close that browser or profile, or", error)
+            self.assertNotIn("Firefox", error, "any browser's host may hold the lock")
             if expected:
                 self.assertIn(expected, error)
-                self.assertIn("probably for another Firefox profile. Close that Firefox window or", error)
             else:
-                self.assertIn("probably for another browser or profile. Close that browser or profile, or", error)
-                self.assertNotIn("Firefox", error, "any browser's host may hold the lock")
                 self.assertNotIn("doctor", error, "doctor checks only Firefox's registration")
 
     def test_sigterm_removes_the_socket(self):

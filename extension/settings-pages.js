@@ -39,6 +39,15 @@ function rowText(pane, row) {
   return `${title} ${pane.dataset.keywords ?? ""} ${row.dataset.keywords ?? row.textContent}`.toLowerCase();
 }
 
+// A block with a word list is also found by its titles, but only from their start. A word inside one, such as "short"
+// in "Approve everything for a short while", would add the whole block to searches for something else.
+function startsTitle(row, words) {
+  const titles = [...row.querySelectorAll("h2, h3, strong, summary")].filter(
+    title => title.dataset.i18n && !row.contains(title.closest("[hidden]")),
+  );
+  return titles.some(title => SearchMatch.terms(title.textContent).join(" ").startsWith(words.join(" ")));
+}
+
 // The event log and analytics are pages of their own, so a search that names one shows its link.
 function showActivityResults(words) {
   const links = [...document.querySelectorAll(".activity-nav a")].filter(link =>
@@ -61,7 +70,7 @@ function showSearchResults(words) {
     const rows = pane === homePane ? [] : [...pane.querySelectorAll("[data-search]")];
     for (const row of rows) {
       const text = rowText(pane, row);
-      row.classList.toggle("no-match", !words.every(word => text.includes(word)));
+      row.classList.toggle("no-match", !words.every(word => text.includes(word)) && !startsTitle(row, words));
     }
     pane.hidden = !rows.some(row => !row.classList.contains("no-match"));
     found ||= !pane.hidden;

@@ -6,6 +6,7 @@ import {tmpdir} from "node:os";
 import {dirname, join, resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 import puppeteer from "puppeteer-core";
+import {recordExtensionErrors} from "./extension-errors.mjs";
 
 export const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 export const EXTENSION_DIR = resolve(process.env.CT_EXTENSION_DIR ?? join(REPO_ROOT, "extension"));
@@ -149,6 +150,8 @@ export async function launch({
   viewport = {width: 1200, height: 800},
   prefs = {},
   locale,
+  // Off for timing runs: it checks Firefox for new errors ten times a second.
+  recordErrors = true,
 } = {}) {
   const uuid = randomUUID();
   const executablePath = findFirefox();
@@ -168,11 +171,28 @@ export async function launch({
       ...prefs,
     },
   });
+  // Runs an expression in Firefox's chrome scope, in the window that opened first, and returns its value.
+  const inFirefox = async expression => {
+    const {connection} = browser;
+    const {result: tree} = await connection.send("browsingContext.getTree", {"moz:scope": "chrome", maxDepth: 0});
+    if (!tree.contexts.length) {
+      throw new Error("No Firefox window is open, so the harness can't reach Firefox. A scenario must keep one open.");
+    }
+    const {result: reply} = await connection.send("script.evaluate", {
+      expression,
+      target: {context: tree.contexts[0].context},
+      awaitPromise: true,
+    });
+    if (reply.type === "exception") throw new Error(`In Firefox's chrome scope: ${reply.exceptionDetails.text}`);
+    return reply.result.value;
+  };
   const extensionDir = locale ? localizedExtension(locale) : EXTENSION_DIR;
-  await browser.installExtension(extensionDir);
-  const pages = await startPageServer();
   const base = `moz-extension://${uuid}/`;
   const consoleErrors = [];
+  const expectedErrors = [];
+  const extensionErrors = recordErrors && (await recordExtensionErrors({inFirefox, base, target: consoleErrors}));
+  await browser.installExtension(extensionDir);
+  const pages = await startPageServer();
   let shotIndex = 0;
   if (outDir) mkdirSync(outDir, {recursive: true});
 
@@ -188,7 +208,27 @@ export async function launch({
     browser,
     uuid,
     base,
+    /**
+     * `console.error`, uncaught errors and unhandled rejections: `[page] message (file:line)`, from the extension's own
+     * pages and background script, and from the web pages openTab opened (without the place).
+     */
     consoleErrors,
+
+    /**
+     * Names errors this scenario causes on purpose, each exactly as in consoleErrors but without the `(file:line)`.
+     * The run fails on every error that is not expected, and on every expected one that did not happen.
+     */
+    expectErrors: (...messages) => expectedErrors.push(...messages),
+    expectedErrors,
+
+    /** Waits until consoleErrors has every error of the extension that has already happened. */
+    async flushConsoleErrors() {
+      if (extensionErrors) await extensionErrors.flush();
+    },
+
+    /** Runs a JavaScript expression in Firefox's chrome scope and returns its value (a string, number, boolean). */
+    inFirefox,
+
     executablePath,
     extensionDir,
     outDir,
@@ -219,7 +259,7 @@ export async function launch({
      * shows up as one of that window's tabs.
      */
     async openExtensionPage(path, {width, height} = {}) {
-      const page = watch(await browser.newPage(), path);
+      const page = await browser.newPage();
       if (width && height) await page.setViewport({width, height});
       await gotoExtensionPage(page, session.url(path));
       return page;
@@ -336,18 +376,11 @@ export async function launch({
      */
     async colorScheme(page, scheme) {
       const tabId = await page.evaluate(async () => (await browser.tabs.getCurrent()).id);
-      const {connection} = browser;
-      const {result: tree} = await connection.send("browsingContext.getTree", {"moz:scope": "chrome"});
-      const {result: reply} = await connection.send("script.evaluate", {
-        expression: `{
-          const {ExtensionParent} = ChromeUtils.importESModule("resource://gre/modules/ExtensionParent.sys.mjs");
-          const tab = ExtensionParent.apiManager.global.tabTracker.getTab(${tabId});
-          tab.linkedBrowser.browsingContext.prefersColorSchemeOverride = ${JSON.stringify(scheme)};
-        }`,
-        target: {context: tree.contexts[0].context},
-        awaitPromise: false,
-      });
-      if (reply.type === "exception") throw new Error(`colorScheme: ${reply.exceptionDetails.text}`);
+      await inFirefox(`{
+        const {ExtensionParent} = ChromeUtils.importESModule("resource://gre/modules/ExtensionParent.sys.mjs");
+        const tab = ExtensionParent.apiManager.global.tabTracker.getTab(${tabId});
+        tab.linkedBrowser.browsingContext.prefersColorSchemeOverride = ${JSON.stringify(scheme)};
+      }`);
       await page
         .waitForFunction(
           value => matchMedia(`(prefers-color-scheme: ${value})`).matches,
@@ -360,6 +393,7 @@ export async function launch({
     },
 
     async close() {
+      if (extensionErrors) await extensionErrors.stop();
       await browser.close().catch(() => {});
       pages.server.close();
       host.remove();

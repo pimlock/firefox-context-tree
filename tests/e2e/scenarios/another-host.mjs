@@ -1,0 +1,98 @@
+// When Chrome's host holds the lock that all browsers share, Settings in Firefox does not blame a Firefox profile, also
+// with an installed host from before that text changed. Trying again connects once the other host is gone.
+import {spawn} from "node:child_process";
+import {chmodSync, readFileSync, writeFileSync} from "node:fs";
+import {join} from "node:path";
+
+// The origin that Chrome passes to the host it starts, as in native-rs/src/protocol.rs.
+const CHROME_ORIGIN = "chrome-extension://dlnnjcldaipfcbliieliajbkgbbkhfpb/";
+
+// What host 0.24.0 answers while another one holds the lock.
+const OLD_HOST = `#!/usr/bin/env python3
+import json, struct, sys
+def send(message):
+    data = json.dumps(message).encode()
+    sys.stdout.buffer.write(struct.pack("=I", len(data)) + data)
+    sys.stdout.buffer.flush()
+send({"type": "hello", "protocols": [3], "hostVersion": "0.24.0"})
+size = struct.unpack("=I", sys.stdin.buffer.read(4))[0]
+sys.stdin.buffer.read(size)
+send({"type": "error", "error": "Another Context Tree host is already running (PID 4242), probably for another Firefox profile. Close that Firefox window or stop the process, then reconnect. \`context-tree doctor\` shows details."})
+sys.stdin.buffer.read()
+`;
+
+const SUMMARY = {
+  en: "Another Context Tree host is running, probably for another browser or profile.",
+  pl: "Działa już inny host Context Tree, prawdopodobnie dla innej przeglądarki lub innego profilu.",
+};
+
+export default async function anotherHost(ctx) {
+  const {assert, log} = ctx;
+  const home = join(ctx.bridgeDir, "home");
+  const manifest = join(home, "Library/Application Support/Mozilla/NativeMessagingHosts/context_tree.json");
+  const registration = JSON.parse(readFileSync(manifest, "utf8"));
+  const settings = await ctx.openExtensionPage("options.html#tools", {width: 1100, height: 700});
+  const waitForState = state =>
+    settings.waitForFunction(value => document.querySelector("#settings-main").dataset.bridge === value, {}, state);
+  const disconnect = async () => {
+    await settings.evaluate(() => browser.runtime.sendMessage({bridge: "disconnect"}));
+    await waitForState("off");
+  };
+  const summary = SUMMARY[await settings.evaluate(() => document.documentElement.lang)];
+  const wrong = [];
+  const check = async (name, pid) => {
+    await settings.focus("#bridge-enabled");
+    await settings.keyboard.press("Space");
+    await waitForState("anotherHost");
+    const shown = await ctx.text(settings, "#bridge-state");
+    log(name, shown);
+    await ctx.shot(settings, name);
+    if (!shown.startsWith(summary) || /Firefo/.test(shown)) wrong.push(name);
+    assert.ok(shown.includes(`(PID ${pid})`), shown);
+    assert.match(shown, /`context-tree doctor` shows details/);
+    assert.match(await ctx.focused(settings), /^input#bridge-enabled/);
+  };
+  await waitForState("connected");
+  await disconnect();
+
+  const chrome = spawn(registration.path, [CHROME_ORIGIN], {
+    env: {...process.env, HOME: home, CFFIXED_USER_HOME: home, CONTEXT_TREE_SOCKET: join(ctx.bridgeDir, "api.sock")},
+    stdio: ["pipe", "pipe", "inherit"],
+  });
+  const closed = new Promise(done => chrome.once("exit", done));
+  try {
+    const ready = new Promise((done, fail) => {
+      let output = "";
+      chrome.stdout.on("data", data => {
+        output += data;
+        if (output.includes('"ready"')) done();
+      });
+      closed.then(() => fail(new Error(`Chrome's host stopped: ${output}`)));
+    });
+    const accept = Buffer.from(JSON.stringify({type: "accept", protocol: 3, extensionVersion: "1.0.0"}));
+    const length = Buffer.alloc(4);
+    length.writeUInt32LE(accept.length);
+    chrome.stdin.write(Buffer.concat([length, accept]));
+    await ready;
+    await check("chrome-host-running", chrome.pid);
+
+    await disconnect();
+    const old = join(ctx.bridgeDir, "old-host.py");
+    writeFileSync(old, OLD_HOST);
+    chmodSync(old, 0o755);
+    writeFileSync(manifest, JSON.stringify({...registration, path: old}));
+    await check("older-host-installed", 4242);
+  } finally {
+    writeFileSync(manifest, JSON.stringify(registration));
+    chrome.stdin.end();
+    await closed;
+  }
+  assert.deepEqual(wrong, []);
+
+  await settings.focus("#bridge-connect");
+  await settings.keyboard.press("Enter");
+  await waitForState("connected");
+  assert.match(await ctx.focused(settings), /^input#bridge-enabled/, "the focus moves from the button that went away");
+  await ctx.shot(settings, "connected");
+  assert.deepEqual(ctx.consoleErrors, []);
+}

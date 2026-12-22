@@ -1358,7 +1358,12 @@ function connectBridge() {
       }
       if (message?.type === "error" && !ready && typeof message.error === "string") {
         const state = /already running/i.test(message.error) ? "anotherHost" : "failed";
-        fail(bridgeFailure(state, {ok: false, error: message.error}));
+        // Hosts up to 0.24.0 blame a Firefox profile, but another browser's host can hold the lock.
+        const error = message.error.replace(
+          "another Firefox profile. Close that Firefox window or",
+          "another browser or profile. Close that browser or profile, or",
+        );
+        fail(bridgeFailure(state, {ok: false, error}));
         port.disconnect();
         return;
       }

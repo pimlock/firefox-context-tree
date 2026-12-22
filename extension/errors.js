@@ -7,7 +7,8 @@
 // Context Tree's own pages also receive `code` and `params` and translate them
 // with the matching `error_<code>` message in _locales (see i18n.js). `$1`, `$2`
 // … stand for the params, in order. Codes whose message counts something take
-// the count as `$1` and have plural variants in _locales.
+// the count as `$1`, as a number, and have plural variants in _locales. No other
+// code may have a number as its first param.
 const ERROR_MESSAGES = Object.freeze({
   // Internal API and tab tree
   apiVersion: "Expected API version 1.",
@@ -188,10 +189,10 @@ function formatErrorMessage(code, params = []) {
   return ERROR_MESSAGES[code].replace(/\$([1-9])/g, (_, index) => params[index - 1] ?? "");
 }
 
-// An Error with the English message plus a stable code and string params.
+// An Error with the English message plus a stable code and params: strings, and numbers for counts.
 function contextTreeError(code, ...params) {
   if (!Object.hasOwn(ERROR_MESSAGES, code)) throw new Error(`Unknown error code: ${code}`);
-  const values = params.map(String);
+  const values = params.map(value => (typeof value === "number" ? value : String(value)));
   return Object.assign(new Error(formatErrorMessage(code, values)), {code, params: values});
 }
 

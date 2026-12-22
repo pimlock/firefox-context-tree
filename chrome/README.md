@@ -9,7 +9,7 @@ a fork. `chrome/build.mjs` writes `dist/chrome` with these changes:
   extension ID to `dlnnjcldaipfcbliieliajbkgbbkhfpb`, which the native host allows.
 - **`host-commands.js` and `messages.json`** replace the extension's install help for the native host: Chrome's manifest
   folder, and texts that do not suggest `context-tree setup` or `doctor`, which know only Firefox (see
-  [Native host](#native-host)), or blame a Firefox profile when another host is running.
+  [Native host](#native-host)).
 - **`compat.js`** runs before every other script, in each page and in the worker. It defines `browser` on top of
   `chrome` and fills these gaps:
 

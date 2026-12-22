@@ -5,6 +5,7 @@
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
 const {createFirefox, loadBackground, settle} = require("./helpers/firefox");
+const {readMessages} = require("./helpers/i18n");
 const {fakePort} = require("./helpers/native");
 
 // Lets the automatic startup connection fail first, so each test drives its own connection.
@@ -147,16 +148,40 @@ test("a host with no protocol in common is told which ones this extension speaks
   }
 });
 
-test("another running host is reported with the doctor command's state", async () => {
-  const {firefox, h, status} = await background();
-  const port = fakePort();
-  firefox.browser.runtime.connectNative = () => port;
-  const connection = h.call("connectBridge");
-  port.onMessage.fire({type: "hello", protocols: [3]});
-  port.onMessage.fire({type: "error", error: "Another Context Tree host is already running (PID 42)."});
-  assert.equal((await connection).ok, false);
-  await settle();
-  assert.equal((await status()).state, "anotherHost");
+test("another running host is reported with the doctor command's state, and no host's text blames a Firefox profile", async () => {
+  const running = "Another Context Tree host is already running (PID 42), probably for another";
+  const current = `${running} browser or profile. Close that browser or profile, or stop the process, then reconnect. \`context-tree doctor\` shows details.`;
+  for (const [sent, shown] of [
+    [current, current],
+    // Host 0.24.0 and older.
+    [
+      `${running} Firefox profile. Close that Firefox window or stop the process, then reconnect. \`context-tree doctor\` shows details.`,
+      current,
+    ],
+    ["Another Context Tree host is already running.", "Another Context Tree host is already running."],
+  ]) {
+    const {firefox, h, status} = await background();
+    const port = fakePort();
+    firefox.browser.runtime.connectNative = () => port;
+    const connection = h.call("connectBridge");
+    port.onMessage.fire({type: "hello", protocols: [3]});
+    port.onMessage.fire({type: "error", error: sent});
+    const reply = await connection;
+    assert.deepEqual([reply.ok, reply.error], [false, shown]);
+    await settle();
+    const {state, error} = await status();
+    assert.deepEqual([state, error], ["anotherHost", shown]);
+  }
+});
+
+test("Settings says another host may be for any browser or profile, in English and Polish", () => {
+  assert.deepEqual(
+    ["en", "pl"].map(locale => readMessages(locale).bridgeStateAnotherHost.message),
+    [
+      "Another Context Tree host is running, probably for another browser or profile.",
+      "Działa już inny host Context Tree, prawdopodobnie dla innej przeglądarki lub innego profilu.",
+    ],
+  );
 });
 
 test("after the host goes away it reconnects with growing delays, until the user disconnects", async () => {

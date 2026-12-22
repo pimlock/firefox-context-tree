@@ -241,7 +241,6 @@
           "audioIcon",
           "audioState",
           "codedMessage",
-          "commandKeyLabel",
           "createStatusLine",
           "formatDate",
           "formatNumber",
@@ -272,6 +271,7 @@
           "SearchPreferences",
           "SearchShortcuts",
           "shortcutKeys",
+          "shortcutText",
           "showsUrlUnnamed",
           "showTabCounts",
           "SidebarDensityPreference",
@@ -298,6 +298,12 @@
       "includes": ["tests/e2e/**", "tests/perf/**", "tests/chrome/**"],
       "javascript": {
         "globals": ["browser"]
+      }
+    },
+    {
+      "includes": ["tests/e2e/extension-errors.mjs"],
+      "javascript": {
+        "globals": ["Cc", "Ci", "Cu", "Services", "addMessageListener", "sendAsyncMessage"]
       }
     },
     {

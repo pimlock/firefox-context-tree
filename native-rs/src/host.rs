@@ -186,19 +186,16 @@ fn take_lock(lock: &File, chrome: bool) -> std::result::Result<(), String> {
             }
             Err(TryLockError::WouldBlock) => {
                 let owner = read_pid(lock).map_or_else(String::new, |pid| format!(" (PID {pid})"));
-                let running = format!("Another Context Tree host is already running{owner}, probably for");
-                // All browsers share the lock, which names only a PID. doctor checks only Firefox's registration.
+                // All browsers share the lock, which names only a PID.
+                let message = format!(
+                    "Another Context Tree host is already running{owner}, probably for another browser or profile. \
+                     Close that browser or profile, or stop the process, then reconnect."
+                );
+                // doctor checks only Firefox's registration.
                 return Err(if chrome {
-                    format!(
-                        "{running} another browser or profile. Close that browser or profile, or stop the process, \
-                         then reconnect."
-                    )
+                    message
                 } else {
-                    format!(
-                        "{running} another Firefox profile. Close that Firefox window or stop the process, then \
-                         reconnect. `{} doctor` shows details.",
-                        program_in_settings()
-                    )
+                    format!("{message} `{} doctor` shows details.", program_in_settings())
                 });
             }
             Err(TryLockError::Error(error)) => return Err(error.to_string()),

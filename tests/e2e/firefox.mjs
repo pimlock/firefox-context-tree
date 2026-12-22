@@ -7,10 +7,13 @@ import {dirname, join, resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 import puppeteer from "puppeteer-core";
 import {recordExtensionErrors} from "./extension-errors.mjs";
+import {refuseOnMac} from "./guard.mjs";
 
 export const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 export const EXTENSION_DIR = resolve(process.env.CT_EXTENSION_DIR ?? join(REPO_ROOT, "extension"));
 export const EXTENSION_ID = "context-tree@pimlock.github.io";
+
+const VM_COMMAND = "node tests/e2e/vm.mjs run SCENARIO";
 
 const FIREFOX_CANDIDATES = [
   "/Applications/Firefox Developer Edition.app/Contents/MacOS/firefox",
@@ -32,6 +35,7 @@ export function findFirefox() {
 }
 
 export function firefoxVersion(path = findFirefox()) {
+  refuseOnMac(VM_COMMAND);
   return execFileSync(path, ["--version"], {encoding: "utf8"}).trim();
 }
 
@@ -103,21 +107,26 @@ async function startPageServer() {
 /**
  * Registers this checkout's context-tree binary in a temporary home with its own socket. The extension
  * connects to the native host at startup, so without this every run would start the host installed for
- * the user, on the user's socket. CFFIXED_USER_HOME is what macOS Firefox uses to find the registration;
- * CLI runs get the same directory as HOME, so their client tokens stay in it too.
+ * the user, on the user's socket. Firefox finds the registration from CFFIXED_USER_HOME on macOS and from HOME on
+ * Linux. CLI runs get the same HOME, so their client tokens stay in it too.
  */
 function isolatedNativeHost() {
   const root = mkdtempSync(join(tmpdir(), "ct-host-"));
   const home = join(root, "home");
-  const env = {CFFIXED_USER_HOME: home, CONTEXT_TREE_SOCKET: join(root, "api.sock")};
+  const mac = process.platform === "darwin";
+  const env = {[mac ? "CFFIXED_USER_HOME" : "HOME"]: home, CONTEXT_TREE_SOCKET: join(root, "api.sock")};
   const binary = join(REPO_ROOT, "native-rs/target/release/context-tree");
   if (!existsSync(binary)) throw new Error(`Build the bridge first: (cd native-rs && cargo build --release)`);
-  const manifests = join(home, "Library/Application Support/Mozilla/NativeMessagingHosts");
+  const manifests = join(
+    home,
+    mac ? "Library/Application Support/Mozilla/NativeMessagingHosts" : ".mozilla/native-messaging-hosts",
+  );
+  const manifest = join(manifests, "context_tree.json");
   mkdirSync(manifests, {recursive: true});
   // If Firefox has to create Downloads, macOS adds a deny-delete ACL and the cleanup fails.
   mkdirSync(join(home, "Downloads"));
   writeFileSync(
-    join(manifests, "context_tree.json"),
+    manifest,
     JSON.stringify({
       name: "context_tree",
       description: "Context Tree e2e host",
@@ -129,11 +138,16 @@ function isolatedNativeHost() {
   return {
     root,
     env,
+    manifest,
     run: (args, input) =>
       new Promise(done => {
         const child = execFile(binary, args, {env: {...process.env, ...env, HOME: home}}, (error, stdout, stderr) =>
           done({status: error ? (error.code ?? 1) : 0, stdout, stderr}),
         );
+        // The command may exit before reading its input; the pipe's EPIPE would otherwise crash the whole run.
+        child.stdin.on("error", error => {
+          if (error.code !== "EPIPE") throw error;
+        });
         child.stdin.end(input ?? "");
       }),
     // The host can still be exiting when Firefox closes.
@@ -159,6 +173,7 @@ export async function launch({
   // Off for timing runs: it checks Firefox for new errors ten times a second.
   recordErrors = true,
 } = {}) {
+  refuseOnMac(VM_COMMAND);
   const uuid = randomUUID();
   const executablePath = findFirefox();
   const host = isolatedNativeHost();
@@ -245,6 +260,9 @@ export async function launch({
 
     /** Private directory of this run's socket and credentials, for plan files. */
     bridgeDir: host.root,
+
+    /** The native messaging manifest Firefox reads on every connection. Rewrite or remove it to replace the host. */
+    hostManifest: host.manifest,
 
     /** Runs this checkout's context-tree CLI against this Firefox: `{status, stdout, stderr}`. */
     bridge: (...args) => host.run(args),

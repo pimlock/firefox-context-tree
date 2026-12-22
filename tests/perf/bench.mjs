@@ -4,6 +4,7 @@ import {existsSync, mkdirSync, readFileSync, rmSync, writeFileSync} from "node:f
 import {arch, cpus, platform, release, totalmem, type} from "node:os";
 import {dirname, join, resolve} from "node:path";
 import {parseArgs} from "node:util";
+import {refuseOnMac} from "../e2e/guard.mjs";
 import {
   CLEAN_RUNS,
   SCHEMA,
@@ -30,7 +31,8 @@ const USAGE = `Usage:
   node tests/perf/bench.mjs streak history.jsonl --since TIME [--state-reason REASON] [--clean-runs 3]
                                    [--markdown FILE]
 
-run       launches a fresh headless Firefox per size (tests/e2e harness), runs every workload, writes one JSON result
+run       only on Linux, as in CI; elsewhere use node tests/e2e/vm.mjs bench, which takes the same options.
+          Launches a fresh headless Firefox per size (tests/e2e harness), runs every workload, writes one JSON result
           (default tests/e2e/artifacts/perf/result-<time>.json) and prints its path.
 compare   prints a per-metric table with thresholds. Exits 1 on a regression only with --fail-on-regression.
           Against --history, the baseline is the median of the last --window comparable runs; a metric needs
@@ -107,6 +109,7 @@ function plain(option, text) {
 }
 
 async function run() {
+  refuseOnMac("node tests/e2e/vm.mjs bench [--sizes …] [--repeats …] [--extension …] [--out …]");
   const sizes = values.sizes.split(",").map(size => plain("sizes", size));
   const repeats = plain("repeats", values.repeats);
   const {checkRunOptions, runWorkloads} = await import("./workloads.mjs");

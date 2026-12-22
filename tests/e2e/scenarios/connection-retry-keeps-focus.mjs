@@ -1,14 +1,10 @@
 // While Settings explains a missing native host, the automatic retries leave the focus, "Copied" and a half-typed
 // search alone. Once the host is there, the help goes away and the focus moves to the connection's switch.
 import {readFileSync, rmSync, writeFileSync} from "node:fs";
-import {join} from "node:path";
 
 export default async function connectionRetryKeepsFocus(ctx) {
   const {assert, log} = ctx;
-  const manifest = join(
-    ctx.bridgeDir,
-    "home/Library/Application Support/Mozilla/NativeMessagingHosts/context_tree.json",
-  );
+  const manifest = ctx.hostManifest;
   const registration = readFileSync(manifest, "utf8");
   const settings = await ctx.openExtensionPage("options.html#tools", {width: 1200, height: 900});
   const waitForState = state =>

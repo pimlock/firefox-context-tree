@@ -29,7 +29,7 @@ const SUMMARY = {
 export default async function anotherHost(ctx) {
   const {assert, log} = ctx;
   const home = join(ctx.bridgeDir, "home");
-  const manifest = join(home, "Library/Application Support/Mozilla/NativeMessagingHosts/context_tree.json");
+  const manifest = ctx.hostManifest;
   const registration = JSON.parse(readFileSync(manifest, "utf8"));
   const settings = await ctx.openExtensionPage("options.html#tools", {width: 1100, height: 700});
   const waitForState = state =>
@@ -40,7 +40,7 @@ export default async function anotherHost(ctx) {
   };
   const summary = SUMMARY[await settings.evaluate(() => document.documentElement.lang)];
   const wrong = [];
-  const check = async (name, pid) => {
+  const check = async (name, pid, doctor) => {
     await settings.focus("#bridge-enabled");
     await settings.keyboard.press("Space");
     await waitForState("anotherHost");
@@ -49,12 +49,14 @@ export default async function anotherHost(ctx) {
     await ctx.shot(settings, name);
     if (!shown.startsWith(summary) || /Firefo/.test(shown)) wrong.push(name);
     assert.ok(shown.includes(`(PID ${pid})`), shown);
-    assert.match(shown, /`context-tree doctor` shows details/);
+    assert.ok(shown.includes(`\`${doctor}\` shows details`), shown);
     assert.match(await ctx.focused(settings), /^input#bridge-enabled/);
   };
   await waitForState("connected");
   await disconnect();
 
+  // On Linux the host names its own path, as Firefox starts it without the shell's PATH (native-rs/src/program.rs).
+  const doctor = `${process.platform === "linux" ? registration.path : "context-tree"} doctor`;
   const chrome = spawn(registration.path, [CHROME_ORIGIN], {
     env: {...process.env, HOME: home, CFFIXED_USER_HOME: home, CONTEXT_TREE_SOCKET: join(ctx.bridgeDir, "api.sock")},
     stdio: ["pipe", "pipe", "inherit"],
@@ -74,14 +76,14 @@ export default async function anotherHost(ctx) {
     length.writeUInt32LE(accept.length);
     chrome.stdin.write(Buffer.concat([length, accept]));
     await ready;
-    await check("chrome-host-running", chrome.pid);
+    await check("chrome-host-running", chrome.pid, doctor);
 
     await disconnect();
     const old = join(ctx.bridgeDir, "old-host.py");
     writeFileSync(old, OLD_HOST);
     chmodSync(old, 0o755);
     writeFileSync(manifest, JSON.stringify({...registration, path: old}));
-    await check("older-host-installed", 4242);
+    await check("older-host-installed", 4242, "context-tree doctor");
   } finally {
     writeFileSync(manifest, JSON.stringify(registration));
     chrome.stdin.end();

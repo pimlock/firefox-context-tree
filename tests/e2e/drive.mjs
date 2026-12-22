@@ -1,11 +1,15 @@
 #!/usr/bin/env node
-import {execSync} from "node:child_process";
-import {existsSync, mkdirSync, writeFileSync} from "node:fs";
+import {existsSync, writeFileSync} from "node:fs";
 import {join, resolve} from "node:path";
 import {pathToFileURL} from "node:url";
 import {parseArgs} from "node:util";
+import {baseline} from "./baseline.mjs";
+import {refuseOnMac} from "./guard.mjs";
 
-const USAGE = `Usage:
+const USAGE = `Drives Firefox on this computer, which must be Linux: this is what runs inside the VM and in CI. To run scenarios
+yourself, use node tests/e2e/vm.mjs, which takes the same commands and options, apart from --headed.
+
+Usage:
   node tests/e2e/drive.mjs doctor
   node tests/e2e/drive.mjs run <scenario.mjs> [--out DIR] [--headed]
   node tests/e2e/drive.mjs shot <extension-page> [--out DIR] [--width N --height N] [--headed]
@@ -35,11 +39,19 @@ const {values, positionals} = parseArgs({
     help: {type: "boolean", short: "h", default: false},
   },
 });
+const [command, target] = positionals;
+if (["doctor", "run", "shot"].includes(command)) {
+  try {
+    refuseOnMac(["node tests/e2e/vm.mjs", ...process.argv.slice(2)].join(" "));
+  } catch (error) {
+    console.error(error.message);
+    process.exit(1);
+  }
+}
 // firefox.mjs reads CT_EXTENSION_DIR at import time, so it is imported after parsing --extension.
 if (values.extension) process.env.CT_EXTENSION_DIR = resolve(values.extension);
 const {EXTENSION_DIR, REPO_ROOT, findFirefox, firefoxVersion, launch} = await import("./firefox.mjs");
 const {compareErrors} = await import("./extension-errors.mjs");
-const [command, target] = positionals;
 
 function check(name, fn) {
   try {
@@ -95,15 +107,6 @@ function parsePrefs(pairs) {
   );
 }
 
-function baseline(ref = "origin/main") {
-  if (!values.out) throw new Error("baseline needs --out DIR");
-  const out = resolve(values.out);
-  mkdirSync(out, {recursive: true});
-  execSync(`git archive ${JSON.stringify(ref)} extension | tar -x -C ${JSON.stringify(out)}`, {cwd: REPO_ROOT});
-  console.log(`${ref} extension extracted; use --extension ${join(out, "extension")}`);
-  return 0;
-}
-
 async function run(scenarioPath, {name, body}) {
   const outDir = resolve(values.out ?? join(REPO_ROOT, "tests/e2e/artifacts", name));
   const session = await launch({
@@ -152,7 +155,7 @@ async function main() {
     return command ? 0 : 2;
   }
   if (command === "doctor") return doctor();
-  if (command === "baseline") return baseline(target);
+  if (command === "baseline") return baseline(REPO_ROOT, target, values.out);
   if (command === "run") {
     if (!target) throw new Error("run needs a scenario path");
     const path = resolve(target);

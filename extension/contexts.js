@@ -34,6 +34,10 @@ let scope = "contexts";
 let step = null;
 let contexts = [];
 let contextsLoaded = false;
+// Until then, typing only fills the field and nothing can be chosen.
+let loaded = false;
+// When the highlighted row was drawn, if it changed without a key press.
+let drawnAt = 0;
 let tabs = [];
 // Firefox's tab groups in this window.
 let groups = [];
@@ -44,6 +48,8 @@ let commandUsage = {};
 let matches = [];
 let groupTotals = {};
 let active = -1;
+// Whether the user moved the highlight in these results. It then stays on its result when more arrive.
+let moved = false;
 let busy = false;
 // The context just parked from here keeps the highlight, so a repeated Shift+Delete must not offer to delete it.
 let justParked = null;
@@ -152,7 +158,7 @@ function canReplace() {
 }
 
 function showsTabSources() {
-  return !step && (scope === "all" || scope === "tabs");
+  return loaded && !step && (scope === "all" || scope === "tabs");
 }
 
 function terms() {
@@ -737,7 +743,8 @@ function commandEntries() {
       current ? t("commandRename") : t("paletteNameWindow"),
       current ? t("commandRenameDetail", current.name) : t("commandNameWindowDetail"),
       "pen",
-      () => startRename(current ?? null),
+      // On first run the typed text is no search but the name to give.
+      () => (current ? startRename(current) : startRename(null, hasNoContexts() ? search.value.trim() : "")),
     ],
     ...(current
       ? [
@@ -970,7 +977,7 @@ async function startGroupPick(targets, targetWindowId) {
     const ids = new Set(targets.map(target => target.id));
     const current = tabs.filter(tab => tab.windowId === targetWindowId && ids.has(tab.tabId));
     groupStep.groups = list.filter(group => !current.length || current.some(tab => tab.groupId !== group.id));
-    if (step === groupStep) render({keepActive: true});
+    if (step === groupStep) renderLoaded();
   } catch (error) {
     if (step === groupStep) status.textContent = error.message;
   }
@@ -1008,12 +1015,14 @@ function groupChoices() {
 // Steps stack on top of the list. Each remembers where it came from, so Esc or ← returns there
 // with the same query and highlight.
 function enter(next, query = "") {
+  const from = highlightedResult();
   if (step) {
     step.query = search.value;
     step.active = active;
+    step.from = from;
     next.parent = step;
   } else {
-    next.origin = {scope, query: search.value, active};
+    next.origin = {scope, query: search.value, active, from};
   }
   step = next;
   viewRevision++;
@@ -1028,6 +1037,7 @@ function goBack() {
   if (!step) return;
   viewRevision++;
   const previous = step;
+  const {from} = previous.parent ?? previous.origin ?? {};
   step = previous.parent ?? null;
   if (step) {
     search.value = step.query ?? "";
@@ -1038,7 +1048,9 @@ function goBack() {
     active = previous.origin?.active ?? 0;
   }
   status.textContent = "";
-  render({keepActive: true});
+  render({keepActive: true, from});
+  // The user chose this result, so it also stays highlighted when more arrive.
+  moved = true;
   search.focus();
   if (!step || (step.type !== "rename" && step.type !== "tab-name")) return;
   search.select();
@@ -1052,6 +1064,7 @@ function leaveSteps() {
       scope = previous.origin?.scope ?? scope;
       search.value = previous.origin?.query ?? "";
       active = previous.origin?.active ?? 0;
+      moved = true;
     }
   }
 }
@@ -1064,8 +1077,8 @@ function startMove(targets, sourceWindowId) {
   enter({type: "move", tabs: targets, sourceWindowId, descendants: false});
 }
 
-function startRename(context) {
-  enter({type: "rename", context}, context?.name ?? "");
+function startRename(context, name = context?.name ?? "") {
+  enter({type: "rename", context}, name);
   search.select();
 }
 
@@ -1285,7 +1298,7 @@ async function refreshBookmarks() {
   const revision = viewRevision;
   try {
     await loadBookmarks();
-    if (revision === viewRevision && includeBookmarks) render({keepActive: true});
+    if (revision === viewRevision && includeBookmarks) renderLoaded();
   } catch (error) {
     if (revision === viewRevision && includeBookmarks)
       status.textContent = t("paletteSourceError", [t("searchSourceBookmarks"), error.message]);
@@ -1320,7 +1333,7 @@ async function refreshRecentlyClosed() {
     const closed = await call("tab.closed.list");
     if (!current()) return;
     closedEntries = closed.map(closedItem);
-    render({keepActive: true});
+    renderLoaded();
   } catch (error) {
     if (current()) status.textContent = t("paletteSourceError", [t("searchSourceClosed"), error.message]);
   }
@@ -1431,11 +1444,40 @@ const renderBatch = 100;
 let renderedCount = 0;
 let renderTerms = [];
 
-function render({keepActive = false} = {}) {
+// Results are built anew each time, so the same one is found by what it stands for.
+function resultKey({kind, source, id, tab, context, label, url, closedAt}) {
+  if (tab) return JSON.stringify([kind, tab.contextId, tab.tabId]);
+  return JSON.stringify([kind, id ?? context?.id ?? [source, label, url, closedAt]]);
+}
+
+function highlightedResult() {
+  return {item: matches[active], list: matches, index: active};
+}
+
+// Where a highlighted result is now. When it is gone, the nearest one of its group that was listed with it, then the
+// same place in the group, then the nearest result of another group.
+function keptIndex({item, list, index}) {
+  const same = matches.indexOf(item);
+  if (same >= 0) return same;
+  const places = new Map(matches.map((match, place) => [resultKey(match), place]));
+  const near = [item, ...list.slice(index + 1), ...list.slice(0, index).reverse()];
+  const place = items => items.map(other => places.get(resultKey(other))).find(found => found !== undefined);
+  const first = matches.findIndex(match => match.group === item.group);
+  const last = matches.findLastIndex(match => match.group === item.group);
+  return (
+    place(near.filter(other => other.group === item.group)) ??
+    (first >= 0 ? Math.max(first, Math.min(index, last)) : (place(near) ?? Math.min(index, matches.length - 1)))
+  );
+}
+
+// `from` is the highlighted result to stay on, and the list it was in.
+function render({keepActive = false, from = null} = {}) {
   const previous = keepActive ? matches[active] : undefined;
   lastValue = search.value;
+  if (!loaded) return renderChrome();
   matches = computeMatches();
-  const kept = previous ? matches.indexOf(previous) : -1;
+  if (!keepActive && !from) moved = false;
+  const kept = from?.item ? keptIndex(from) : previous ? matches.indexOf(previous) : -1;
   active = matches.length
     ? kept >= 0
       ? kept
@@ -1464,6 +1506,18 @@ function render({keepActive = false} = {}) {
     );
   }
   highlight(active);
+}
+
+// Draws results that arrived by themselves, not after a key press. When they put another row under the highlight, keys
+// pressed before it is drawn do not act on it.
+function renderLoaded() {
+  const highlighted = rowAt(active)?.textContent;
+  render(moved ? {from: highlightedResult()} : {});
+  if (rowAt(active)?.textContent === highlighted) return;
+  drawnAt = Infinity;
+  requestAnimationFrame(() => {
+    drawnAt = performance.now();
+  });
 }
 
 function renderChrome() {
@@ -1579,17 +1633,13 @@ function lead(item) {
 }
 
 function markTerms(node, text) {
-  const word = renderTerms[0];
-  const index = word ? text.toLowerCase().indexOf(word) : -1;
-  if (index < 0) {
+  const range = renderTerms.length ? SearchMatch.find(text, renderTerms[0]) : null;
+  if (!range) {
     node.textContent = text;
     return;
   }
-  node.append(
-    text.slice(0, index),
-    element("mark", "", text.slice(index, index + word.length)),
-    text.slice(index + word.length),
-  );
+  const [start, end] = range;
+  node.append(text.slice(0, start), element("mark", "", text.slice(start, end)), text.slice(end));
 }
 
 function resultOption(item, index, now) {
@@ -1607,7 +1657,7 @@ function resultOption(item, index, now) {
   row.setAttribute("aria-posinset", String(index + 1));
   row.onclick = () => activate(index);
   row.onmousemove = () => {
-    if (active !== index) highlight(index);
+    if (active !== index) moveHighlight(index);
   };
   const label = element("span", "label");
   label.title = item.label;
@@ -1673,13 +1723,25 @@ function highlight(index) {
   if (option) {
     option.setAttribute("aria-selected", "true");
     search.setAttribute("aria-activedescendant", option.id);
-    option.scrollIntoView({block: "nearest"});
   } else {
     search.removeAttribute("aria-activedescendant");
   }
   renderPreview();
   renderHints();
+  showActiveRow();
 }
+
+function moveHighlight(index) {
+  const next = Math.max(0, Math.min(matches.length - 1, index));
+  if (next !== active) moved = true;
+  highlight(next);
+}
+
+// The preview, the footer, and the text size all change the list's height, which can cover the highlighted row.
+function showActiveRow() {
+  rowAt(active)?.scrollIntoView({block: "nearest"});
+}
+new ResizeObserver(showActiveRow).observe(results);
 
 function activate(index) {
   if (!matches[index] || busy) return;
@@ -2126,7 +2188,7 @@ function setScope(next) {
   scope = next;
   viewRevision++;
   active = 0;
-  status.textContent = "";
+  if (loaded) status.textContent = "";
   render();
   search.focus();
   void refreshBookmarks();
@@ -2161,22 +2223,23 @@ function caretAtEnd() {
 
 search.onkeydown = event => {
   if (event.isComposing) return;
+  // Holding Enter must not also confirm what the first press opened.
+  if (event.key === "Enter" && event.repeat) return event.preventDefault();
   const item = matches[active];
+  const unseen = event.timeStamp < drawnAt;
   const mod = event.metaKey || event.ctrlKey;
   const plain = !event.metaKey && !event.ctrlKey && !event.altKey;
   if ((event.key === "ArrowDown" || event.key === "ArrowUp") && matches.length) {
     event.preventDefault();
-    const delta = event.key === "ArrowDown" ? 1 : -1;
-    highlight(Math.max(0, Math.min(matches.length - 1, active + delta)));
+    moveHighlight(active + (event.key === "ArrowDown" ? 1 : -1));
   } else if ((event.key === "PageDown" || event.key === "PageUp") && matches.length) {
     event.preventDefault();
-    const delta = event.key === "PageDown" ? 5 : -5;
-    highlight(Math.max(0, Math.min(matches.length - 1, active + delta)));
+    moveHighlight(active + (event.key === "PageDown" ? 5 : -5));
   } else if (event.key === "Enter") {
     event.preventDefault();
     if (step?.type === "rename") return commitRename();
     if (step?.type === "tab-name") return commitTabName();
-    if (!item || busy) return;
+    if (!item || busy || unseen) return;
     if (mod) {
       if (item.altLabel) item.alt();
     } else {
@@ -2212,7 +2275,8 @@ search.onkeydown = event => {
     // With selected text, leave Shift+Delete to the field (Cut on Windows).
     if (item?.close && !step) {
       event.preventDefault();
-      closeAction(item)?.();
+      // Holding the key must not go on to close the results after this one.
+      if (!unseen && !event.repeat) closeAction(item)?.();
     }
   } else if (event.key === "Escape") {
     if (step) {
@@ -2401,9 +2465,7 @@ async function initialize() {
   if (typeof stored[PREVIEW_HEIGHT_KEY] === "number") applyPreviewHeight(stored[PREVIEW_HEIGHT_KEY]);
   [sidebar] = browser.extension?.getViews?.({type: "sidebar", windowId}) ?? [];
   selection = Array.from(sidebar?.selectedTabs?.() ?? [], ({id, title, url}) => ({id, title, url}));
-  // openPalette puts the scope in the URL. The toolbar button and Open Contexts have none.
-  const requestedScope = location.hash.slice(1);
-  scope = Object.hasOwn(SCOPES, requestedScope) ? requestedScope : "contexts";
+  loaded = true;
   status.textContent = notice
     ? `${t("windowStillOpen", notice.name)} ${t("windowStillOpenHint")}`
     : lost?.tabs
@@ -2412,14 +2474,14 @@ async function initialize() {
   tabsLoad = loadTabs().then(
     () => {
       tabsLoad = null;
-      if (!step || step.type === "actions" || step.type === "move") render({keepActive: true});
+      if (!step || step.type === "actions" || step.type === "move") renderLoaded();
     },
     error => {
       tabsLoad = null;
       status.textContent = t("paletteSourceError", [t("paletteScopeTabs"), error.message]);
     },
   );
-  render();
+  renderLoaded();
   search.focus();
   await Promise.all([refreshBookmarks(), refreshRecentlyClosed()]);
 }
@@ -2430,6 +2492,15 @@ browser.runtime.onMessage.addListener(message => {
   if (busy && message?.waitingForTabs !== undefined) status.textContent = t("waitingForTabs");
 });
 
+// openPalette puts the scope in the URL. The toolbar button and Open Contexts have none.
+const requestedScope = location.hash.slice(1);
+if (Object.hasOwn(SCOPES, requestedScope)) scope = requestedScope;
+// Text can be in the field before this script runs.
+if (search.value) search.oninput();
+else renderChrome();
 initialize().catch(error => {
   status.textContent = error.message;
+  if (loaded) return;
+  loaded = true;
+  renderLoaded();
 });

@@ -129,7 +129,8 @@ folder of your own in the scratchpad, which other agents may share. Commit a sce
   window, call `browser.browserAction.openPopup({windowId})` from an extension page, then use
   `browser.extension.getViews({type: "popup"})[0]` in that page. The popup sees the real active tab and the
   sidebar's selection. Drive it by dispatching events from that page (untrusted); `ctx.shot` and
-  `page.keyboard` do not target it.
+  `page.keyboard` do not target it. It ignores Enter and Shift+Delete until its first results are drawn, so after they are
+  in the DOM, wait for the popup's own `requestAnimationFrame`. See `openRealPalette` in `park-leave-prompt.mjs`.
 - A page's leave prompt (`beforeunload`) on a web page can be answered: `tab.on("dialog", d => d.dismiss())` is Stay
   on page, `accept()` is Leave page. Firefox asks only after the page had user input, so click and type into it first.
   See `park-without-asking.mjs` and `park-leave-prompt.mjs`, which also drives the real toolbar popup during the prompt.

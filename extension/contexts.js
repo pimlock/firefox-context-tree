@@ -34,6 +34,10 @@ let scope = "contexts";
 let step = null;
 let contexts = [];
 let contextsLoaded = false;
+// Until then, typing only fills the field and nothing can be chosen.
+let loaded = false;
+// When the highlighted row was drawn, if it changed without a key press.
+let drawnAt = 0;
 let tabs = [];
 // Firefox's tab groups in this window.
 let groups = [];
@@ -149,7 +153,7 @@ function canReplace() {
 }
 
 function showsTabSources() {
-  return !step && (scope === "all" || scope === "tabs");
+  return loaded && !step && (scope === "all" || scope === "tabs");
 }
 
 function terms() {
@@ -702,7 +706,8 @@ function commandEntries() {
       current ? t("commandRename") : t("paletteNameWindow"),
       current ? t("commandRenameDetail", current.name) : t("commandNameWindowDetail"),
       "pen",
-      () => startRename(current ?? null),
+      // On first run the typed text is no search but the name to give.
+      () => (current ? startRename(current) : startRename(null, hasNoContexts() ? search.value.trim() : "")),
     ],
     ...(current
       ? [
@@ -918,7 +923,7 @@ async function startGroupPick(targets, targetWindowId) {
     const ids = new Set(targets.map(target => target.id));
     const current = tabs.filter(tab => tab.windowId === targetWindowId && ids.has(tab.tabId));
     groupStep.groups = list.filter(group => !current.length || current.some(tab => tab.groupId !== group.id));
-    if (step === groupStep) render({keepActive: true});
+    if (step === groupStep) renderLoaded({keepActive: true});
   } catch (error) {
     if (step === groupStep) status.textContent = error.message;
   }
@@ -1012,8 +1017,8 @@ function startMove(targets, sourceWindowId) {
   enter({type: "move", tabs: targets, sourceWindowId, descendants: false});
 }
 
-function startRename(context) {
-  enter({type: "rename", context}, context?.name ?? "");
+function startRename(context, name = context?.name ?? "") {
+  enter({type: "rename", context}, name);
   search.select();
 }
 
@@ -1233,7 +1238,7 @@ async function refreshBookmarks() {
   const revision = viewRevision;
   try {
     await loadBookmarks();
-    if (revision === viewRevision && includeBookmarks) render({keepActive: true});
+    if (revision === viewRevision && includeBookmarks) renderLoaded({keepActive: true});
   } catch (error) {
     if (revision === viewRevision && includeBookmarks)
       status.textContent = t("paletteSourceError", [t("searchSourceBookmarks"), error.message]);
@@ -1268,7 +1273,7 @@ async function refreshRecentlyClosed() {
     const closed = await call("tab.closed.list");
     if (!current()) return;
     closedEntries = closed.map(closedItem);
-    render({keepActive: true});
+    renderLoaded({keepActive: true});
   } catch (error) {
     if (current()) status.textContent = t("paletteSourceError", [t("searchSourceClosed"), error.message]);
   }
@@ -1382,6 +1387,7 @@ let renderTerms = [];
 function render({keepActive = false} = {}) {
   const previous = keepActive ? matches[active] : undefined;
   lastValue = search.value;
+  if (!loaded) return renderChrome();
   matches = computeMatches();
   const kept = previous ? matches.indexOf(previous) : -1;
   active = matches.length
@@ -1412,6 +1418,18 @@ function render({keepActive = false} = {}) {
     );
   }
   highlight(active);
+}
+
+// Draws results that arrived by themselves, not after a key press. When they put another row under the highlight, keys
+// pressed before it is drawn do not act on it.
+function renderLoaded(options) {
+  const highlighted = rowAt(active)?.textContent;
+  render(options);
+  if (rowAt(active)?.textContent === highlighted) return;
+  drawnAt = Infinity;
+  requestAnimationFrame(() => {
+    drawnAt = performance.now();
+  });
 }
 
 function renderChrome() {
@@ -1523,17 +1541,13 @@ function lead(item) {
 }
 
 function markTerms(node, text) {
-  const word = renderTerms[0];
-  const index = word ? text.toLowerCase().indexOf(word) : -1;
-  if (index < 0) {
+  const range = renderTerms.length ? SearchMatch.find(text, renderTerms[0]) : null;
+  if (!range) {
     node.textContent = text;
     return;
   }
-  node.append(
-    text.slice(0, index),
-    element("mark", "", text.slice(index, index + word.length)),
-    text.slice(index + word.length),
-  );
+  const [start, end] = range;
+  node.append(text.slice(0, start), element("mark", "", text.slice(start, end)), text.slice(end));
 }
 
 function resultOption(item, index, now) {
@@ -1616,13 +1630,19 @@ function highlight(index) {
   if (option) {
     option.setAttribute("aria-selected", "true");
     search.setAttribute("aria-activedescendant", option.id);
-    option.scrollIntoView({block: "nearest"});
   } else {
     search.removeAttribute("aria-activedescendant");
   }
   renderPreview();
   renderHints();
+  showActiveRow();
 }
+
+// The preview, the footer, and the text size all change the list's height, which can cover the highlighted row.
+function showActiveRow() {
+  rowAt(active)?.scrollIntoView({block: "nearest"});
+}
+new ResizeObserver(showActiveRow).observe(results);
 
 function activate(index) {
   if (!matches[index] || busy) return;
@@ -2067,7 +2087,7 @@ function setScope(next) {
   scope = next;
   viewRevision++;
   active = 0;
-  status.textContent = "";
+  if (loaded) status.textContent = "";
   render();
   search.focus();
   void refreshBookmarks();
@@ -2102,7 +2122,10 @@ function caretAtEnd() {
 
 search.onkeydown = event => {
   if (event.isComposing) return;
+  // Holding Enter must not also confirm what the first press opened.
+  if (event.key === "Enter" && event.repeat) return event.preventDefault();
   const item = matches[active];
+  const unseen = event.timeStamp < drawnAt;
   const mod = event.metaKey || event.ctrlKey;
   const plain = !event.metaKey && !event.ctrlKey && !event.altKey;
   if ((event.key === "ArrowDown" || event.key === "ArrowUp") && matches.length) {
@@ -2117,7 +2140,7 @@ search.onkeydown = event => {
     event.preventDefault();
     if (step?.type === "rename") return commitRename();
     if (step?.type === "tab-name") return commitTabName();
-    if (!item || busy) return;
+    if (!item || busy || unseen) return;
     if (mod) {
       if (item.altLabel) item.alt();
     } else {
@@ -2153,7 +2176,7 @@ search.onkeydown = event => {
     // With selected text, leave Shift+Delete to the field (Cut on Windows).
     if (item?.close && !step) {
       event.preventDefault();
-      closeAction(item)?.();
+      if (!unseen) closeAction(item)?.();
     }
   } else if (event.key === "Escape") {
     if (step) {
@@ -2328,21 +2351,19 @@ async function initialize() {
   if (typeof stored[PREVIEW_HEIGHT_KEY] === "number") applyPreviewHeight(stored[PREVIEW_HEIGHT_KEY]);
   [sidebar] = browser.extension?.getViews?.({type: "sidebar", windowId}) ?? [];
   selection = Array.from(sidebar?.selectedTabs?.() ?? [], ({id, title, url}) => ({id, title, url}));
-  // openPalette puts the scope in the URL. The toolbar button and Open Contexts have none.
-  const requestedScope = location.hash.slice(1);
-  scope = Object.hasOwn(SCOPES, requestedScope) ? requestedScope : "contexts";
+  loaded = true;
   status.textContent = notice ? `${t("windowStillOpen", notice.name)} ${t("windowStillOpenHint")}` : "";
   tabsLoad = loadTabs().then(
     () => {
       tabsLoad = null;
-      if (!step || step.type === "actions" || step.type === "move") render({keepActive: true});
+      if (!step || step.type === "actions" || step.type === "move") renderLoaded({keepActive: true});
     },
     error => {
       tabsLoad = null;
       status.textContent = t("paletteSourceError", [t("paletteScopeTabs"), error.message]);
     },
   );
-  render();
+  renderLoaded();
   search.focus();
   await Promise.all([refreshBookmarks(), refreshRecentlyClosed()]);
 }
@@ -2352,6 +2373,15 @@ browser.runtime.onMessage.addListener(message => {
   if (windowId !== undefined && message?.windowClosing === windowId) window.close();
 });
 
+// openPalette puts the scope in the URL. The toolbar button and Open Contexts have none.
+const requestedScope = location.hash.slice(1);
+if (Object.hasOwn(SCOPES, requestedScope)) scope = requestedScope;
+// Text can be in the field before this script runs.
+if (search.value) search.oninput();
+else renderChrome();
 initialize().catch(error => {
   status.textContent = error.message;
+  if (loaded) return;
+  loaded = true;
+  renderLoaded();
 });

@@ -1,0 +1,115 @@
+// Polish text is found with and without Polish letters in the palette, the sidebar's Move to… dialog, and Settings,
+// and the palette marks the letters that matched. Run it with --locale pl for the Settings part.
+const SIZE = {width: 780, height: 580};
+const NAME = "Wyjazd do Łodzi";
+const PAGE = "Zażółć gęślą jaźń";
+
+export default async function polishSearch(ctx) {
+  const {assert, log} = ctx;
+  const failures = [];
+  const check = (name, actual, expected) => {
+    log(name, actual);
+    try {
+      assert.deepEqual(actual, expected);
+    } catch {
+      failures.push({name, actual, expected});
+    }
+  };
+  await ctx.openTab(ctx.pageUrl(PAGE));
+  await ctx.openTab(ctx.pageUrl(`${PAGE} 2`.normalize("NFD"), "decomposed"));
+  const settings = await ctx.openExtensionPage("options.html", {width: 1100, height: 900});
+  const saved = name =>
+    ctx.call(settings, "context.import", {
+      name,
+      tabs: [
+        {
+          id: "a",
+          parentId: null,
+          title: "Plan",
+          url: ctx.pageUrl("Plan"),
+          active: true,
+          pinned: false,
+          folded: false,
+          containerId: null,
+        },
+      ],
+    });
+  await saved(NAME);
+  await saved("Kolodziej");
+
+  const page = await ctx.openExtensionPage("contexts.html", SIZE);
+  await page.waitForSelector("#results [role=option]");
+  const results = () =>
+    page.$$eval("#results [role=option]", rows =>
+      rows.map(row => [row.querySelector(".label").textContent, row.querySelector(".label mark")?.textContent ?? ""]),
+    );
+  const search = async text => {
+    await page.$eval("#search", field => field.select());
+    await page.keyboard.type(text);
+    await ctx.settle();
+    return results();
+  };
+  check("contexts, as typed first", await search("lodz"), [
+    ["Kolodziej", "lodz"],
+    [NAME, "Łodz"],
+  ]);
+  await ctx.shot(page, "palette-contexts");
+  check("contexts, with Polish letters", await search("łodzi"), [
+    [NAME, "Łodzi"],
+    ["Kolodziej", "lodzi"],
+  ]);
+  await page.keyboard.press("Escape");
+  await page.keyboard.type("#");
+  for (const text of ["gesla", "gęślą"]) {
+    const found = await search(text);
+    check(
+      `tabs: ${text}`,
+      found.map(row => row.map(part => part.normalize("NFC"))).sort(),
+      [
+        [PAGE, "gęślą"],
+        [`${PAGE} 2`, "gęślą"],
+      ].sort(),
+    );
+  }
+  await ctx.shot(page, "palette-tabs");
+  await page.keyboard.press("Escape");
+  await page.keyboard.type(">");
+  await search(await page.evaluate(() => browser.i18n.getMessage("commandMoveCurrent")));
+  await page.keyboard.press("Enter");
+  await page.waitForSelector("body[data-step=move]");
+  check("the palette's Move to…", (await search("do lodzi"))[0], [NAME, "do"]);
+
+  const sidebar = await ctx.openExtensionPage("sidebar.html", {width: 360, height: 700});
+  await sidebar.waitForSelector("#tree [role=treeitem]");
+  await ctx.contextMenu(sidebar, "#tree [role=treeitem]:nth-child(2) .row");
+  await sidebar.waitForSelector("#tab-menu:not([hidden])");
+  const moveLabel = await sidebar.evaluate(() => browser.i18n.getMessage("menuMoveTab"));
+  const items = await sidebar.$$("#tab-menu [role=menuitem]");
+  const labels = await Promise.all(items.map(item => item.evaluate(node => node.textContent)));
+  await items[labels.findIndex(label => label.includes(moveLabel))].click();
+  await sidebar.waitForSelector("#move-dialog[open]");
+  for (const text of ["wyjazd do lodzi", "wyjazd do łodzi"]) {
+    await sidebar.$eval("#move-search", field => field.select());
+    await sidebar.keyboard.type(text);
+    await ctx.settle();
+    check(
+      `the sidebar's Move to…: ${text}`,
+      await sidebar.$eval("#move-context .move-name", node => node.textContent),
+      NAME,
+    );
+  }
+  await ctx.shot(sidebar, "sidebar-move");
+
+  if ((await settings.evaluate(() => document.documentElement.lang)) === "pl") {
+    await settings.waitForFunction(() => document.querySelector("#settings-main").dataset.bridge === "connected");
+    for (const text of ["pozwol narzedziom", "pozwól narzędziom"]) {
+      await settings.$eval("#settings-search", field => field.select());
+      await settings.keyboard.type(text);
+      await ctx.settle();
+      check(`Settings: ${text}`, await settings.$eval("#bridge-enabled", input => input.checkVisibility()), true);
+    }
+    await ctx.shot(settings, "settings");
+  }
+  assert.deepEqual(failures, []);
+  assert.deepEqual(ctx.consoleErrors, []);
+}

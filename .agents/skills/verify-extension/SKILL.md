@@ -171,6 +171,9 @@ folder of your own in the scratchpad, which other agents may share. Commit a sce
 - `accessibility.tabfocus` does not emulate macOS Full Keyboard Access (Tab still reaches buttons).
   Don't claim macOS-specific keyboard behavior from harness runs.
 - Some background errors come back in English even under `--locale pl`.
+- `--pref 'general.platform.override="Linux x86_64"'` makes `navigator.platform` report Linux, in extension pages and
+  the background, but not `runtime.getPlatformInfo()`. A scenario can replace the native host by rewriting the manifest
+  in `ctx.bridgeDir`; Firefox reads it again on every connection. See `host-commands.mjs`.
 - Firefox's `Intl` is not Node's: a narrow minute is `5min` in Firefox and `5m` in Node. Compare against the page's
   own formatter (for example `window.ageLabel(...)` in `page.evaluate`) instead of literal strings, and fake the
   Firefox output in `vm` tests when the difference matters.

@@ -1114,7 +1114,6 @@ function request(message) {
   });
 }
 
-const BRIDGE_MANIFEST = `~/Library/Application Support/Mozilla/NativeMessagingHosts/${HOST}.json`;
 const BRIDGE_KEY = "bridge.v1";
 const BRIDGE_RETRY_SECONDS = [1, 2, 5, 10, 30];
 // States in which trying again cannot help until the user updates one side.
@@ -1140,7 +1139,7 @@ function bridgeError(message) {
   if (!message?.includes("No such native application")) return bridgeFailure("failed", {ok: false, error: message});
   return bridgeFailure(
     "notInstalled",
-    errorReply(contextTreeError("hostNotFound", BRIDGE_MANIFEST, browser.runtime.id)),
+    errorReply(contextTreeError("hostNotFound", HOST_MANIFEST, browser.runtime.id, HOST_INSTALL)),
   );
 }
 
@@ -1212,7 +1211,7 @@ function connectBridge() {
       fail(
         newer
           ? bridgeFailure("extensionOutdated", errorReply(contextTreeError("extensionOutdated")))
-          : bridgeFailure("hostOutdated", errorReply(contextTreeError("hostOutdated"))),
+          : bridgeFailure("hostOutdated", errorReply(contextTreeError("hostOutdated", HOST_UPDATE))),
       );
       port.disconnect();
     }
@@ -1249,7 +1248,7 @@ function connectBridge() {
       }
       if (message?.type === "ready" && !ready) {
         if (message.protocol !== (protocol ?? REVIEW_BRIDGE_PROTOCOL)) {
-          fail(bridgeFailure("hostOutdated", errorReply(contextTreeError("hostOutdated"))));
+          fail(bridgeFailure("hostOutdated", errorReply(contextTreeError("hostOutdated", HOST_UPDATE))));
           port.disconnect();
           return;
         }

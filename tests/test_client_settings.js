@@ -501,7 +501,10 @@ test("the local connection shows its state with the commands that fix it, and ca
     storage: {local: {get: async () => ({})}, onChanged: {addListener: () => {}}},
     navigator: {clipboard: {writeText: async value => copied.push(value)}},
   };
-  const {get} = page(["shortcuts.js", "options.js"], browser, {querySelectorAll: () => [], addEventListener: () => {}});
+  const {get} = page(["shortcuts.js", "host-commands.js", "options.js"], browser, {
+    querySelectorAll: () => [],
+    addEventListener: () => {},
+  });
   await settle();
   const enabled = get("bridge-enabled");
   assert.equal(enabled.checked, true, "Firefox keeps trying while it is on");
@@ -531,6 +534,35 @@ test("the local connection shows its state with the commands that fix it, and ca
   assert.equal(enabled.checked, false);
   assert.equal(get("bridge-state").hidden, true);
   assert.equal(get("settings-main").dataset.bridge, "off");
+});
+
+test("on Linux, Settings installs and updates the host with the install script", async () => {
+  const script = "curl -fsSL https://pimlock.github.io/firefox-context-tree/install.sh | sh";
+  const copied = [];
+  let listener;
+  const browser = {
+    runtime: {
+      sendMessage: async () => ({ok: true, connected: false, bridge: {state: "notInstalled"}}),
+      onMessage: {addListener: callback => (listener = callback)},
+      getPlatformInfo: async () => ({os: "linux"}),
+    },
+    commands: {getAll: async () => []},
+    storage: {local: {get: async () => ({})}, onChanged: {addListener: () => {}}},
+    navigator: {platform: "Linux x86_64", clipboard: {writeText: async value => copied.push(value)}},
+  };
+  const {get} = page(["shortcuts.js", "host-commands.js", "options.js"], browser, {
+    querySelectorAll: () => [],
+    addEventListener: () => {},
+  });
+  await settle();
+  const commands = () => get("bridge-commands").children.map(row => row.children[0].textContent);
+  assert.deepEqual(commands(), [script, "context-tree setup"]);
+  await get("bridge-commands").children[0].children[1].onclick();
+  assert.deepEqual(copied, [script]);
+
+  listener({bridgeState: {state: "hostOutdated"}});
+  assert.equal(get("bridge-help-title").textContent, "Update the host");
+  assert.deepEqual(commands(), [script, "context-tree setup"]);
 });
 
 test("palette commands lead to client management and automatic approvals, and disconnect local clients", async () => {

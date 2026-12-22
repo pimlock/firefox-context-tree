@@ -49,18 +49,8 @@ export default async function statusLineClears(ctx) {
   const openPalette = async () => {
     const url = await sidebar.evaluate(() => browser.runtime.getURL("contexts.html"));
     await sidebar.evaluate(target => browser.windows.create({url: target, width: 900, height: 600}), url);
-    let page;
-    await until("palette window", async () => {
-      for (const candidate of await ctx.browser.pages()) {
-        const ready = await candidate
-          .evaluate(
-            target => location.href === target && document.querySelector("#status")?.textContent !== "Loading…",
-            url,
-          )
-          .catch(() => false);
-        if (ready) page = candidate;
-      }
-      return page;
+    const page = await ctx.openedPage(url, {
+      ready: () => document.querySelector("#status").textContent !== "Loading…",
     });
     await page.evaluate(() => {
       window.close = () => {

@@ -85,20 +85,9 @@ export default async function approveFromAffectedWindow(ctx) {
     );
     await palette.keyboard.press("Enter");
   };
-  const approvalScreen = async () => {
-    // main opens #action-heading in a tab. Finding either lets this scenario show main's approval error.
-    const urls = [ctx.url("options.html#approval-screen"), ctx.url("options.html#action-heading")];
-    for (let attempt = 0; attempt < 50; attempt++) {
-      for (const page of await ctx.browser.pages()) {
-        const ready = await page
-          .evaluate(targets => targets.includes(location.href) && document.readyState === "complete", urls)
-          .catch(() => false);
-        if (ready) return page;
-      }
-      await ctx.settle(100);
-    }
-    throw new Error("The approval screen did not open");
-  };
+  // main opens #action-heading in a tab. Finding either lets this scenario show main's approval error.
+  const approvalScreen = () =>
+    ctx.openedPage([ctx.url("options.html#approval-screen"), ctx.url("options.html#action-heading")]);
   const card = "#action-queue .action-card";
   const approve = async page => {
     await page.waitForSelector(card);

@@ -245,6 +245,7 @@ async function readWindowTree(windowId, appearance, persist) {
     }
   }
   return tabs.map((tab, index) => {
+    learnPageTitle(tab);
     const url = treeUrl(tab.url);
     const placeholder = placeholderTarget(tab.url);
     // A placeholder without a title stands for a tab titled with its URL, also before the placeholder page loads.
@@ -391,7 +392,10 @@ async function capture(context, windowId) {
     ...rest,
     ...(groups.length && {groups}),
     savedAt: new Date().toISOString(),
-    tabs: withKnownAddresses(tree).map(({tabId, ...node}) => ({...node, active: node.id === selected.id})),
+    tabs: withKnownAddresses(tree).map(tab => ({
+      ...savedTreeNode(tab, context.tabs),
+      active: tab.id === selected.id,
+    })),
   };
   return {snapshot, browserTabs: tree, summary: {saved: true, tabs: tree.length}};
 }
@@ -501,6 +505,8 @@ async function createContextTab(node, windowId, index) {
   }
   if (node.cookieStoreId) options.cookieStoreId = node.cookieStoreId;
   const tab = await createInContainer(options);
+  // The page may fail to load before Firefox knows its title.
+  seedPageTitle(tab.id, node.url, savedPageTitle(node));
   try {
     await writeTabNode(tab.id, node);
     return tab;
@@ -683,7 +689,7 @@ async function closeTabs(params) {
   const undoable = params.undoable === true;
   const branchTabs = withKnownAddresses(
     targets.filter(tab => undoable || branchRoots.has(tab.id) || descendants.has(tab.id)),
-  );
+  ).map(tab => ({...savedTreeNode(tab), tabId: tab.tabId}));
   const canUndo = undoable || descendants.size > 0;
   const groups = canUndo && targets.some(tab => tab.groupId) ? await windowGroups(liveId) : [];
   const contextId = canUndo && (await browser.sessions.getWindowValue(liveId, WINDOW_KEY));
@@ -1554,8 +1560,16 @@ browser.tabs.onRemoved.addListener((tabId, {windowId, isWindowClosing}) => {
   rememberClosedTab(tabId, isWindowClosing ? null : node?.id);
   forgetAddress(tabId);
   forgetTabNode(tabId);
+  forgetPageTitle(tabId);
 });
-browser.tabs.onAttached.addListener(forgetTabNode);
+// While a page loads, its tab can still have the title of the page before it, until Firefox reports a new one.
+browser.tabs.onUpdated.addListener(
+  (_tabId, changes, tab) => {
+    if (changes.title || changes.favIconUrl || changes.status === "complete") rememberPageTitle(tab);
+  },
+  {properties: ["title", "favIconUrl", "status"]},
+);
+browser.tabs.onAttached.addListener((tabId, {newWindowId}) => void finishTabNodeMove(tabId, newWindowId));
 browser.tabs.onAttached.addListener(tabId => {
   tabGroupIds.delete(tabId);
   browser.tabs.get(tabId).then(noteTabGroup, () => {});
@@ -1576,7 +1590,7 @@ void browser.tabs
   .catch(() => {});
 browser.tabs.onDetached.addListener((tabId, info) => {
   if (info && activeTabs.get(info.oldWindowId) === tabId) activeTabs.delete(info.oldWindowId);
-  forgetTabNode(tabId);
+  startTabNodeMove(tabId, info.oldWindowId);
 });
 
 // At most one check for reopened tabs waits in the queue, however many tabs open or close at once.
@@ -1593,16 +1607,17 @@ function placeReopened({parents, created}) {
       await placeReopenedTabs().catch(() => {});
       await placeTabsClosedTogether().catch(() => {});
       await saveReturnedContexts().catch(() => {});
-      if (check.parents || (await reopensClosedParent(check.created))) await placeReopenedParents();
+      const parentIsBack = await reopensClosedParent(check.created);
+      if (check.parents || parentIsBack) await placeReopenedParents();
     }).catch(() => {});
   }
   reopenCheck.parents ||= parents;
   if (created) reopenCheck.created.push(created);
 }
 
+// Also fills the cache for these tabs, which nothing else may read before one of them moves to another window.
 async function reopensClosedParent(tabs) {
   await closedParentsLoaded;
-  if (!closedParents.size) return false;
   const open = tabs.filter(tab => !removedTabIds.has(tab.id));
   const nodes = await Promise.all(open.map(tab => readTabNode(tab).catch(() => undefined)));
   return nodes.some(value => closedParents.has(value?.id));

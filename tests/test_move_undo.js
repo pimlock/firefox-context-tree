@@ -1027,14 +1027,16 @@ for (const [name, destination] of [
     // The user can also go there just as focus is given back.
     const late = focusSetup();
     await late.focus(late.source);
-    late.onCreate(created => late.focus(created.id));
-    const {windows} = late.firefox.browser;
-    const {update} = windows;
-    windows.update = async id => {
-      windows.update = update;
-      await late.focus(late.third);
-      await late.focus(id);
-    };
+    late.onCreate(async created => {
+      await late.focus(created.id);
+      const {windows} = late.firefox.browser;
+      const {update} = windows;
+      windows.update = async id => {
+        windows.update = update;
+        await late.focus(late.third);
+        await late.focus(id);
+      };
+    });
     assert.equal((await late.move(destination)).ok, true);
     assert.equal(late.focused(), late.third);
   });

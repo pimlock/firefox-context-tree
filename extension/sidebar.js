@@ -1698,17 +1698,17 @@ function renderTree(tabs) {
 
   const filter = $("filter").value.trim().toLowerCase();
   renderedFilter = filter;
+  const folded = SearchMatch.fold(filter);
+  const finds = text => SearchMatch.fold(text).includes(folded);
   const matches = new Set();
   if (filter) {
     for (const tab of tabs) {
-      if (
-        `${tab.title} ${(tab.label && tab.pageTitle) || ""} ${tab.url} ${tab.note ?? ""}`.toLowerCase().includes(filter)
-      )
+      if (finds(`${tab.title} ${(tab.label && tab.pageTitle) || ""} ${tab.url} ${tab.note ?? ""}`))
         includeBranch(matches, tab.id, byId);
     }
     // A group found by its name or note shows all of its tabs.
     for (const group of groupsById.values()) {
-      if (!`${groupName(group)} ${group.note}`.toLowerCase().includes(filter)) continue;
+      if (!finds(`${groupName(group)} ${group.note}`)) continue;
       for (const tab of tabs) if (tab.groupId === group.id) matches.add(tab.id);
     }
   }
@@ -1721,7 +1721,7 @@ function renderTree(tabs) {
     const expanded = !tab.folded || !!filter;
     treeItems.push({id: tab.id, level, expandable: branch, expanded, label: tab.title, pinned: tab.pinned});
     const name = tab.pinned ? t("sidebarPinnedName", tab.title) : tab.title;
-    const noteMatch = !!filter && !!tab.note && tab.note.toLowerCase().includes(filter);
+    const noteMatch = !!filter && !!tab.note && finds(tab.note);
     const view = {
       branch,
       expanded,
@@ -1816,7 +1816,7 @@ function renderTree(tabs) {
     const name = groupName(group);
     const count = tabs.filter(tab => tab.groupId === group.id).length;
     const expanded = !group.collapsed || !!filter;
-    const noteMatch = !!filter && group.note.toLowerCase().includes(filter);
+    const noteMatch = !!filter && finds(group.note);
     treeItems.push({id, level: 1, expandable: true, expanded, label: name, pinned: false});
     const view = {
       name,

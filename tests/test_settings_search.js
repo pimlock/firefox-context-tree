@@ -96,3 +96,16 @@ test("what is not shown is not found: Alfred outside macOS, and the access of ol
   assert.deepEqual(settings("en").pages("Read-only access"), []);
   assert.deepEqual(settings("en", {showAll: true}).pages("Read-only access"), ["tools"]);
 });
+
+test("every Polish setting title is also found without Polish letters", () => {
+  const {panes, search} = settings("pl", {showAll: true});
+  const plain = text =>
+    text.replace(/[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]/g, letter => "acelnoszzACELNOSZZ"["ąćęłńóśźżĄĆĘŁŃÓŚŹŻ".indexOf(letter)]);
+  let changed = 0;
+  for (const title of panes.flatMap(pane => pane.querySelectorAll(TITLES)).filter(item => item.dataset.i18n)) {
+    const text = plain(title.textContent.trim());
+    if (text !== title.textContent.trim()) changed++;
+    assert.ok(search(text).includes(title.closest("[data-search]")), text);
+  }
+  assert.ok(changed > 10, `${changed} titles with Polish letters`);
+});

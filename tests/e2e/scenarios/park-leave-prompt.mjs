@@ -138,6 +138,11 @@ export default async function parkLeavePrompt(ctx) {
       {timeout: 10000},
       loading,
     );
+    // The palette ignores keys pressed before its first results are on screen.
+    await control.evaluate(() => {
+      const [popup] = browser.extension.getViews({type: "popup"});
+      return new Promise(done => popup.requestAnimationFrame(() => done()));
+    });
   }
   const inPalette = (fn, ...args) =>
     control.evaluate(

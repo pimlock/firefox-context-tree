@@ -256,7 +256,7 @@ export default async function emptyContexts(ctx) {
       id: blank.id,
       url: ctx.pageUrl("Echo page"),
     });
-    await until("the page is saved", async () => (await stored(echo.id)).length === 1);
+    await until("the page is saved with its title", async () => (await stored(echo.id))[0] === "Echo page");
     await undoInto(echo, windowId);
     await closeWindow(echo.id);
     const saved = await stored(echo.id);
@@ -343,7 +343,8 @@ export default async function emptyContexts(ctx) {
       id: blank.id,
       url: ctx.pageUrl("First page"),
     });
-    await until("the first page is saved", async () => (await stored(alpha.id)).length === 1);
+    // It is saved at once, and again when its title arrives.
+    await until("the first page is saved with its title", async () => (await stored(alpha.id))[0] === "First page");
     assert.deepEqual(await stored(alpha.id), ["First page"]);
   });
   await closeWindow(alpha.id);

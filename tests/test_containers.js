@@ -61,7 +61,10 @@ test("a tab reopened in a container stays the same tab of the tree", async () =>
     tab("c", null, {active: true}),
   ]);
   const before = (await tree()).get("b");
-  assert.deepEqual(await request("tab.reopen-in-container", {tabIds: ["b", "c"], containerId: WORK}), {reopened: 2});
+  assert.deepEqual(await request("tab.reopen-in-container", {tabIds: ["b", "c"], containerId: WORK}), {
+    reopened: 2,
+    loading: 0,
+  });
 
   assert.deepEqual(strip(), ["a default", "b container-1", "b1 default", "c container-1"]);
   const after = await tree();
@@ -107,6 +110,7 @@ test("reopening skips tabs already in the container and pages Firefox does not o
   const ids = firefox.windowTabs(windowId).map(item => item.id);
   assert.deepEqual(await request("tab.reopen-in-container", {tabIds: ["a", "b", "c"], containerId: WORK}), {
     reopened: 1,
+    loading: 0,
   });
   assert.deepEqual(
     firefox
@@ -124,7 +128,10 @@ test("a tab whose page asks to stay keeps its place, and no copy is left", async
   const [kept] = firefox.windowTabs(windowId);
   const {remove} = firefox.browser.tabs;
   firefox.browser.tabs.remove = async id => (id === kept.id ? undefined : remove(id));
-  assert.deepEqual(await request("tab.reopen-in-container", {tabIds: ["a"], containerId: WORK}), {reopened: 0});
+  assert.deepEqual(await request("tab.reopen-in-container", {tabIds: ["a"], containerId: WORK}), {
+    reopened: 0,
+    loading: 0,
+  });
   assert.deepEqual(strip(), ["a default", "a1 default", "b default"]);
   assert.equal(firefox.tabs.get(kept.id).active, true);
 });
@@ -152,4 +159,57 @@ test("a context whose tabs fail to open for another reason still fails", async (
   const reply = await background.request("context.open", {windowId, contextId: "trip"});
   assert.equal(reply.ok, false);
   assert.match(reply.error, /Firefox said no/);
+});
+
+test("a tab that still waits for its site stays, with its address", async () => {
+  const {firefox, background, request, strip, windowId} = await setup([tab("a"), tab("b"), tab("c"), tab("n")]);
+  const [, b, c, n] = firefox.windowTabs(windowId).map(item => firefox.tabs.get(item.id));
+  Object.assign(b, {url: "about:blank", status: "loading", title: "slow.example/report"});
+  // Just after Firefox makes the tab, only its title tells.
+  Object.assign(c, {url: "about:newtab", status: "complete", title: "slow.example/other"});
+  Object.assign(n, {url: "about:newtab", status: "complete", title: "New Tab"});
+  assert.deepEqual(await request("tab.reopen-in-container", {tabIds: ["a", "b", "c", "n"], containerId: WORK}), {
+    reopened: 2,
+    loading: 2,
+  });
+  assert.deepEqual(strip(), ["a container-1", "b default", "c default", "n container-1"]);
+  assert.equal(firefox.tabs.has(b.id) && firefox.tabs.has(c.id), true);
+  const reply = await background.request("tab.reopen-in-container", {windowId, tabIds: ["b"], containerId: WORK});
+  assert.equal(reply.code, "containerLoading");
+});
+
+test("a collapsed group stays collapsed when one of its tabs reopens", async () => {
+  const {request, strip} = await setup([tab("x", null, {active: true}), tab("a"), tab("b"), tab("c")]);
+  const {id} = await request("group.create", {tabIds: ["a", "b", "c"], title: "G"});
+  await request("group.update", {groupId: id, collapsed: true});
+  await request("tab.reopen-in-container", {tabIds: ["b"], containerId: WORK});
+  assert.deepEqual(strip(), ["x default", "a default", "b container-1", "c default"]);
+  assert.deepEqual(
+    (await request("group.list")).map(group => [group.id, group.collapsed]),
+    [[id, true]],
+  );
+});
+
+test("a client's batch works on a parked context whose container was deleted, and the log says so", async () => {
+  const gone = {cookieStoreId: "firefox-container-9"};
+  const trip = {id: "trip", name: "Trip", tabs: [tab("t1", null, {...gone, active: true}), tab("t2", null, gone)]};
+  const {firefox, background} = await setup([tab("a"), tab("b", null, {active: true})], {extra: {trip}});
+  const {steps} = await background.call("actionSteps", [
+    {type: "move", contextId: "home", destinationId: "trip", tabIds: ["a"]},
+    {type: "note", contextId: "trip", tabId: "t2", note: "hi"},
+  ]);
+  const record = {steps: JSON.parse(JSON.stringify(steps)), completed: 0};
+  background.sandbox.batch = record;
+  await background.run("runActionSteps(batch, batch.steps, async () => {})");
+  assert.equal(record.state, "succeeded", record.error);
+  assert.equal(record.lostContainers, 2);
+  const saved = firefox.storage["contexts.v1"].trip.tabs;
+  assert.deepEqual(
+    saved.map(({id, note}) => [id, note]),
+    [
+      ["t1", ""],
+      ["t2", "hi"],
+      ["a", ""],
+    ],
+  );
 });

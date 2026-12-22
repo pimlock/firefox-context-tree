@@ -4812,5 +4812,40 @@
         "content": "$1"
       }
     }
+  },
+  "error_containerLoading": {
+    "message": "Strona jeszcze nie zaczęła się wczytywać. Spróbuj ponownie, gdy się pojawi."
+  },
+  "containerTabsLoading_one": {
+    "message": "$COUNT$ karta pozostała bez zmian, bo jej strona jeszcze nie zaczęła się wczytywać.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "containerTabsLoading_few": {
+    "message": "$COUNT$ karty pozostały bez zmian, bo ich strony jeszcze nie zaczęły się wczytywać.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "containerTabsLoading_many": {
+    "message": "$COUNT$ kart pozostało bez zmian, bo ich strony jeszcze nie zaczęły się wczytywać.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "containerTabsLoading_other": {
+    "message": "$COUNT$ karty pozostało bez zmian, bo ich strony jeszcze nie zaczęły się wczytywać.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
   }
 }

@@ -199,6 +199,7 @@ function createFirefox({
       index,
     };
     if (options.groupId === undefined) setGroup(item, joined);
+    if (joined !== undefined) groups.get(joined).collapsed = false;
     tabs.set(item.id, item);
     return clone(item);
   }

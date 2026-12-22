@@ -49,6 +49,7 @@ const ERROR_MESSAGES = Object.freeze({
   groupPinned: "Unpin a tab before adding it to a group.",
   containerMissing: "This container no longer exists.",
   containerPages: "Firefox cannot open these pages in a container.",
+  containerLoading: "The page has not started to load yet. Try again when it shows.",
   groupTitleLength: "Use a group name of at most 200 characters.",
   groupColor: "Unknown tab group color.",
   noClosedBranch: "No closed branch to restore.",

@@ -1004,6 +1004,7 @@ async function apiHistory() {
         ...(record.finishedAt && {finishedAt: record.finishedAt}),
         ...(record.approvalMode && {approvalMode: record.approvalMode}),
         ...(record.approvalMode === "window" && {approvalScope: "all-clients"}),
+        ...(record.lostContainers && {lostContainers: record.lostContainers}),
         ...(record.error && {error: record.error, errorCode: record.errorCode, errorParams: record.errorParams ?? []}),
       };
     });

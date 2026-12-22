@@ -217,12 +217,15 @@ function containerSections(run, tabs) {
 }
 
 async function reopenInContainer(tabs, container) {
-  const {reopened} = await call("tab.reopen-in-container", {
+  const {reopened, loading} = await call("tab.reopen-in-container", {
     tabIds: tabs.map(tab => tab.id),
     containerId: container.id,
   });
   // None when every page asked to stay, or was in the container already.
-  if (reopened) showNamedStatus(container.name, mark => tp("sidebarReopenedInContainer", reopened, mark));
+  if (reopened) {
+    const detail = loading ? tp("containerTabsLoading", loading) : "";
+    showNamedStatus(container.name, mark => tp("sidebarReopenedInContainer", reopened, mark), detail);
+  }
 }
 
 async function muteTabs(tabs, muted) {

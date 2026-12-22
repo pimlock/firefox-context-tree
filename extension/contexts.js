@@ -611,7 +611,7 @@ function tabActions(tab) {
         reopenInContainer: () =>
           pickContainer(
             t("menuReopenInContainer"),
-            container => finish(() => call("tab.reopen-in-container", {...live, containerId: container.id})),
+            container => finish(() => reopenInContainer({...live, containerId: container.id})),
             [tab],
           ),
         duplicate: () => finish(() => call("tab.duplicate", live)),
@@ -670,7 +670,11 @@ function commandEntries() {
         const targets = tabs.filter(tab => tab.windowId === windowId && ids.has(tab.tabId) && opensInContainer(tab));
         return pickContainer(
           selection.length > 1 ? t("menuReopenSelectedInContainer") : t("menuReopenInContainer"),
-          container => finish(() => tabAction("tab.reopen-in-container", {containerId: container.id})),
+          container =>
+            finish(async () => {
+              const tabIds = (await actionTabs()).map(tab => tab.id);
+              await reopenInContainer({tabIds, containerId: container.id});
+            }),
           targets,
         );
       },
@@ -928,6 +932,12 @@ const groupOperations = {
   ungroup: group => finish(() => call("group.ungroup", {groupId: group.id})),
   close: group => finish(() => call("group.close", {groupId: group.id})),
 };
+
+// Tabs that still wait for their site stay as they are, and the palette stays open to say so.
+async function reopenInContainer(params) {
+  const {loading} = await call("tab.reopen-in-container", params);
+  if (loading) throw new Error(tp("containerTabsLoading", loading));
+}
 
 // Chooses a container for the action called `label`, without the one that all of `targets` are already in.
 function pickContainer(label, run, targets) {

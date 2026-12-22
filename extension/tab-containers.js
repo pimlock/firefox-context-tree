@@ -7,8 +7,12 @@ const NO_CONTAINER = "firefox-default";
 // windowId -> how many saved tabs opened there without their container, because it was deleted in Firefox.
 const lostContainers = new Map();
 
+async function containerIds() {
+  return new Set([NO_CONTAINER, ...(await browser.contextualIdentities.query({})).map(item => item.cookieStoreId)]);
+}
+
 async function containerExists(id) {
-  return id === NO_CONTAINER || (await browser.contextualIdentities.query({})).some(item => item.cookieStoreId === id);
+  return (await containerIds()).has(id);
 }
 
 // Opens a saved tab. Firefox refuses a tab in a deleted container, which must not keep a whole context from opening,
@@ -39,21 +43,32 @@ function opensInContainer({url}) {
 
 // Opens each tab's page again in another container, in the tab's place, and closes the old tab. The new tab becomes
 // the same tab of the tree: it keeps the ID, and with it the children, and the name, note, times, and group. Pages
-// that Firefox does not open in a container stay as they are.
+// that Firefox does not open in a container stay as they are, and so do tabs that still wait for their site.
 async function reopenInContainer({windowId, tabIds, containerId}) {
   invariant(await containerExists(containerId), "containerMissing");
   const targets = (await liveTabTargets(windowId, tabIds, true)).filter(opensInContainer);
   invariant(targets.length, "containerPages");
   let reopened = 0;
+  let loading = 0;
   for (const target of targets) {
-    if (target.cookieStoreId !== containerId && (await replaceTab(target, windowId, containerId))) reopened++;
+    if (target.cookieStoreId === containerId) continue;
+    const tab = await browser.tabs.get(target.tabId);
+    if (awaitsSite(tab)) loading++;
+    else if (await replaceTab({...target, url: treeUrl(tab.url)}, tab.index, windowId, containerId)) reopened++;
   }
-  return {reopened};
+  invariant(reopened || !loading, "containerLoading");
+  return {reopened, loading};
 }
 
-async function replaceTab(target, windowId, containerId) {
-  const {index} = await browser.tabs.get(target.tabId);
+// Until a site answers, Firefox shows about:blank or the new tab page as the tab's URL, and the address only in its
+// title. Reopening the tab then would lose the address.
+function awaitsSite({url, status, title}) {
+  return /^about:(blank|newtab)$/.test(url) && (status === "loading" || /[./]/.test(title ?? ""));
+}
+
+async function replaceTab(target, index, windowId, containerId) {
   const node = await withStoredParent(target, windowId);
+  const groups = target.groupId ? await windowGroups(windowId) : [];
   const discarded = target.discarded && !target.active && !target.pinned && /^https?:/.test(target.url);
   const tab = await browser.tabs.create({
     windowId,
@@ -69,7 +84,11 @@ async function replaceTab(target, windowId, containerId) {
     // The old tab keeps the ID until it is closed, so nothing is lost if closing it fails.
     await writeTabNode(tab.id, {...node, id: crypto.randomUUID()});
     if (target.groupId) {
-      await applyGroups(windowId, [{tabId: tab.id, groupId: target.groupId}], await windowGroups(windowId));
+      await applyGroups(windowId, [{tabId: tab.id, groupId: target.groupId}], groups);
+      // Firefox expands a collapsed group when a tab opens in it.
+      if (groups.some(group => group.id === target.groupId && group.collapsed)) {
+        await browser.tabGroups.update(target.groupId, {collapsed: true});
+      }
     }
     // Its ID stays in use, so it is no closed parent (see rememberClosedParent).
     forgetTabNode(target.tabId);

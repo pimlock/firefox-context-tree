@@ -2710,3 +2710,15 @@ test("the palette says once that tabs lost their deleted container", async () =>
   });
   assert.match(h.get("status").textContent, /^2 tabs opened without a container/);
 });
+
+test("the palette stays open to say which tabs were not reopened in a container", async () => {
+  const replies = {"tab.reopen-in-container": () => ({ok: true, result: {reopened: 1, loading: 1}})};
+  const h = await palette({scope: "commands", containers: CONTAINERS, replies});
+  h.type("Reopen in container");
+  h.key("Enter");
+  h.type("Work");
+  h.key("Enter");
+  await settle();
+  assert.match(h.get("status").textContent, /^1 tab was left as it is/);
+  assert.equal(h.state.closed, false);
+});

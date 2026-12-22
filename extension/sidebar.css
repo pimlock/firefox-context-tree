@@ -903,7 +903,7 @@ ul { margin: 0; padding: 0; list-style: none; }
   .group-row .note-preview { padding-inline-start: 20px; }
 
   #pinned-shortcuts { display: flex; flex-wrap: wrap; }
-  #pinned-tabs button { justify-content: center; gap: 3px; min-width: 30px; height: 28px; padding: 0 5px; }
+  #pinned-tabs button { position: relative; justify-content: center; gap: 3px; min-width: 30px; height: 28px; padding: 0 5px; }
   #pinned-tabs .tab-title { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
 
   /* Always two lines, so that the rows under the pointer stay put when the count's width changes. */

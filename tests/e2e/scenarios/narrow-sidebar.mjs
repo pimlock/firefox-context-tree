@@ -269,6 +269,24 @@ export default async function narrowSidebar(ctx) {
     (await call("tree.get")).some(tab => tab.id === ids[PINNED[1]] && tab.active),
   );
 
+  // Many pinned tabs scroll in their own strip and never make the page itself scroll.
+  for (let i = 0; i < 40; i++) {
+    const {id} = await call("tab.open", {url: ctx.pageUrl(`Pin ${i}`), active: false});
+    await call("tab.pin", {tabId: id, pinned: true});
+  }
+  const short = await ctx.openExtensionPage("sidebar.html", {width: 200, height: 300});
+  await until("pins", () => short.evaluate(() => document.querySelectorAll("#pinned-shortcuts button").length === 44));
+  const scrolls = await short.evaluate(() => {
+    const extra = selector => {
+      const element = document.querySelector(selector);
+      return element.scrollHeight - element.clientHeight;
+    };
+    return {page: extra("html"), strip: extra("#pinned-tabs")};
+  });
+  log("44 pinned tabs", scrolls);
+  await ctx.shot(short, "200-many-pinned");
+  check("many pinned tabs", scrolls.page === 0 && scrolls.strip > 0, scrolls);
+
   // #242: a group page without a name.
   const group = await ctx.openExtensionPage("group.html", {width: 600, height: 300});
   const named = await group.evaluate(() => [document.title, document.querySelector("#group-name").textContent]);

@@ -130,7 +130,11 @@ export default async function (ctx) {
   await until("a whole group closes as a selection", "A C D:Work", strip);
   await call("tab.closed.restore", {latest: true});
   await call("tab.closed.restore", {latest: true});
-  await until("Context Tree's Reopen closed tab regroups them", "A C D:Work B:Journey B1:Journey", strip);
+  // Both tabs closed at once, so Firefox lists them in either order.
+  const sorted = async () => (await strip()).split(" ").sort().join(" ");
+  await until("Context Tree's Reopen closed tab regroups them", "A B1:Journey B:Journey C D:Work", sorted);
+  await call("tab.place", {tabId: ids.B1, targetId: ids.B, position: "inside"});
+  await until("the child follows its parent", "A C D:Work B:Journey B1:Journey", strip);
   assert.equal((await call("group.list")).at(-1).note, "Book by Friday");
 
   // Move the whole group to a new context, park that context and open it again.

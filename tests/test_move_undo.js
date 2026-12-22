@@ -223,7 +223,7 @@ test("after undo close branch, reopen closed tab cannot bring the branch back a 
   const windowId = windowOf(h, "work");
   await h.request("tab.close", {windowId, tabIds: ["c"]});
   await h.request("tab.close", {windowId, tabIds: ["a1"], includeDescendants: true});
-  assert.deepEqual(closedUrls(h), ["a11", "a1", "c"]);
+  assert.deepEqual(closedUrls(h), ["c", "a1", "a11"]);
   assert.equal((await h.request("branch.undo")).ok, true);
   assert.deepEqual(closedUrls(h), ["c"], "only the tab closed on its own can still be reopened");
   assert.equal((await h.request("tab.closed.restore", {windowId, latest: true})).ok, true);
@@ -237,7 +237,7 @@ test("undo close branch forgets only the closed tabs it restores", async () => {
   const h = setup({contexts: {work: {id: "work", name: "Work", tabs}}, live: ["work"]});
   const windowId = windowOf(h, "work");
   await h.request("tab.close", {windowId, tabIds: ["a1", "b"], includeFoldedBranches: true});
-  assert.deepEqual(closedUrls(h), ["b", "a11", "a1"]);
+  assert.deepEqual(closedUrls(h), ["a1", "a11", "b"]);
   assert.equal((await h.request("branch.undo")).result.restored, 2);
   assert.deepEqual(closedUrls(h), ["b"]);
 });
@@ -499,6 +499,7 @@ test("moving a branch to a new context opens it in a new named window and saves 
     live: ["work"],
   });
   const source = windowOf(h, "work");
+  await h.firefox.browser.windows.update(source, {focused: true});
   const reply = await h.request("tab.move", {
     windowId: source,
     newContextName: "  Reading  ",
@@ -948,4 +949,158 @@ test("a failed placed targetWindowId move rolls back tabs, links, placeholder, a
     ["l1a", "l1"],
   ]);
   assert.equal(destAfter.find(t => t.id === "l1").folded, true, "folded state of target is restored on rollback");
+});
+
+// Work's window has focus, Later is parked, and an unnamed third window is open.
+function focusSetup() {
+  const h = setup({
+    contexts: {
+      work: {id: "work", name: "Work", tabs: [tab("w1", null, {active: true}), tab("w2")]},
+      later: {id: "later", name: "Later", tabs: [tab("l1", null, {active: true})]},
+    },
+    live: ["work"],
+  });
+  const third = h.firefox.openWindow([{url: "https://example.com/third"}]).windowId;
+  const source = windowOf(h, "work");
+  const focus = async id => {
+    await h.firefox.browser.windows.update(id, {focused: true});
+    h.firefox.events.windows.onFocusChanged.fire(id);
+  };
+  const focused = () => [...h.firefox.windows.values()].find(win => win.focused)?.id;
+  const move = params => h.request("tab.move", {windowId: source, tabIds: ["w2"], ...params});
+  // Runs `action` as soon as a new window is open.
+  const onCreate = action => {
+    const {create} = h.firefox.browser.windows;
+    h.firefox.browser.windows.create = async options => {
+      const created = await create(options);
+      await action(created);
+      return created;
+    };
+  };
+  return {...h, source, third, focus, focused, move, onCreate};
+}
+
+for (const [name, destination] of [
+  ["a parked context", {contextId: "later"}],
+  ["a new context", {newContextName: "Reading"}],
+]) {
+  test(`moving tabs to ${name} leaves focus where it was unless it is set to follow them (#249)`, async () => {
+    const h = focusSetup();
+    await h.focus(h.source);
+    const reply = await h.move(destination);
+    assert.equal(reply.ok, true, reply.error);
+    assert.notEqual(reply.result.windowId, h.source);
+    assert.equal(h.focused(), h.source);
+
+    const following = focusSetup();
+    following.firefox.storage["followMovedTabs.v1"] = true;
+    await following.focus(following.source);
+    const visited = [];
+    const {update} = following.firefox.browser.windows;
+    following.firefox.browser.windows.update = async (id, options) => {
+      if (options.focused) visited.push(id);
+      return update(id, options);
+    };
+    const followed = await following.move(destination);
+    assert.equal(following.focused(), followed.result.windowId);
+    assert.deepEqual(visited, [followed.result.windowId], "the source window does not come forward in between");
+  });
+
+  test(`a user who goes to a third window while ${name} opens is not pulled back (#249)`, async () => {
+    const h = focusSetup();
+    await h.focus(h.source);
+    h.onCreate(() => h.focus(h.third));
+    const reply = await h.move(destination);
+    assert.equal(reply.ok, true, reply.error);
+    assert.equal(h.focused(), h.third);
+
+    // Firefox can focus a new window once more while it starts.
+    const pulled = focusSetup();
+    await pulled.focus(pulled.source);
+    pulled.onCreate(async created => {
+      await pulled.focus(pulled.third);
+      await pulled.focus(created.id);
+    });
+    assert.equal((await pulled.move(destination)).ok, true);
+    assert.equal(pulled.focused(), pulled.third);
+
+    // The user can also go there just as focus is given back.
+    const late = focusSetup();
+    await late.focus(late.source);
+    late.onCreate(async created => {
+      await late.focus(created.id);
+      const {windows} = late.firefox.browser;
+      const {update} = windows;
+      windows.update = async id => {
+        windows.update = update;
+        await late.focus(late.third);
+        await late.focus(id);
+      };
+    });
+    assert.equal((await late.move(destination)).ok, true);
+    assert.equal(late.focused(), late.third);
+  });
+
+  test(`a user who goes to the destination while the move to ${name} runs stays there (#249)`, async () => {
+    for (const {follow, fails} of [{follow: false}, {follow: false, fails: true}, {follow: true, fails: true}]) {
+      const h = focusSetup();
+      await h.focus(h.source);
+      let opened;
+      h.onCreate(({id}) => {
+        opened = id;
+        if (follow) h.firefox.events.windows.onFocusChanged.fire(id);
+      });
+      const {move} = h.firefox.browser.tabs;
+      let moves = 0;
+      h.firefox.browser.tabs.move = async (...args) => {
+        if (!moves++) {
+          if (!follow) assert.equal(h.focused(), h.source, "focus is back before the first tab moves");
+          await h.focus(h.third);
+          await h.focus(opened);
+          if (fails) throw new Error("Simulated failure");
+        }
+        return move(...args);
+      };
+      const reply = await h.move({...destination, follow});
+      assert.equal(reply.ok, !fails, reply.error);
+      if (h.firefox.windows.has(opened)) assert.equal(h.focused(), opened);
+    }
+  });
+
+  test(`a third window that closes while the move to ${name} runs leaves the source window in front (#249)`, async () => {
+    const h = focusSetup();
+    await h.focus(h.source);
+    h.onCreate(async created => {
+      await h.focus(h.third);
+      await h.firefox.browser.windows.remove(h.third);
+      h.firefox.events.windows.onRemoved.fire(h.third);
+      await h.focus(created.id);
+    });
+    assert.equal((await h.move(destination)).ok, true);
+    assert.equal(h.focused(), h.source);
+  });
+
+  for (const follow of [false, true]) {
+    test(`a failed move to ${name} leaves the source window in front (follow: ${follow}) (#249)`, async () => {
+      const h = focusSetup();
+      await h.focus(h.source);
+      let failed = false;
+      h.firefox.fault.tabsMove = () => {
+        const fail = !failed;
+        failed = true;
+        return fail;
+      };
+      assert.equal((await h.move({...destination, follow})).ok, false);
+      assert.equal(h.focused(), h.source);
+    });
+  }
+}
+
+test("a move does not bring Firefox forward when none of its windows had focus (#249)", async () => {
+  const h = focusSetup();
+  h.onCreate(() => {
+    for (const win of h.firefox.windows.values()) win.focused = false;
+  });
+  assert.equal((await h.move({contextId: "later"})).ok, true);
+  assert.equal(h.focused(), undefined);
 });

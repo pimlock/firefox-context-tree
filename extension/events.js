@@ -99,6 +99,9 @@ async function renderEvents() {
         const warning = entry.state === "running" ? codedMessage("executionStarted", [], entry.warning) : entry.warning;
         body.append(eventText("p", warning, "event-error event-warning"));
       }
+      if (entry.lostContainers) {
+        body.append(eventText("p", tp("containersLost", entry.lostContainers), "event-error event-warning"));
+      }
       body.append(eventText("h3", t("eventsRequestedChanges")));
       const operations = eventText("ol", "", "event-operations");
       for (const operation of entry.operations ?? []) operations.append(eventText("li", eventOperation(operation)));

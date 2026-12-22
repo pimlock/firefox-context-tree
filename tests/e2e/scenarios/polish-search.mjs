@@ -1,5 +1,5 @@
-// Polish text is found with and without Polish letters in the palette, the sidebar's search and Move to… dialog, and
-// Settings, and the palette marks the letters that matched. Run it with --locale pl for the Settings part.
+// Polish text is found with and without Polish letters in the palette and its container step, the sidebar's search and
+// Move to… dialog, and Settings, and the palette marks the letters that matched. Run it with --locale pl for the Settings part.
 const SIZE = {width: 780, height: 580};
 const NAME = "Wyjazd do Łodzi";
 const PAGE = "Zażółć gęślą jaźń";
@@ -78,6 +78,31 @@ export default async function polishSearch(ctx) {
   await page.keyboard.press("Enter");
   await page.waitForSelector("body[data-step=move]");
   check("the palette's Move to…", (await search("do lodzi"))[0], [NAME, "do"]);
+
+  await page.keyboard.press("Escape");
+
+  await settings.evaluate(() =>
+    browser.contextualIdentities.create({name: "Księgowość", color: "green", icon: "dollar"}),
+  );
+  const picker = await ctx.openExtensionPage("contexts.html#commands", SIZE);
+  await picker.waitForSelector("#results [role=option]");
+  await picker.keyboard.type(await picker.evaluate(() => browser.i18n.getMessage("menuNewTabInContainer")));
+  await picker.keyboard.press("Enter");
+  await picker.waitForSelector("body[data-step=actions]");
+  for (const text of ["ksiegowosc", "księgowość"]) {
+    await picker.$eval("#search", field => field.select());
+    await picker.keyboard.type(text);
+    await ctx.settle();
+    check(
+      `containers: ${text}`,
+      await picker.$$eval("#results [role=option]", rows =>
+        rows.map(row => [row.querySelector(".label").textContent, row.querySelector("mark")?.textContent]),
+      ),
+      [["Księgowość", "Księgowość"]],
+    );
+  }
+  await ctx.shot(picker, "palette-containers");
+  await picker.close();
 
   const sidebar = await ctx.openExtensionPage("sidebar.html", {width: 360, height: 700});
   await sidebar.waitForSelector("#tree [role=treeitem]");

@@ -24,7 +24,9 @@ Checked in Firefox Developer Edition 163:
 - Groups are at the top level of the sidebar, drawn as cards, and each holds its own tree. A tab whose parent is outside its group shows under its nearest ancestor in the group, or at the group's top level. The stored parent stays, so ungrouping puts the tab back.
 - After every reorder, `applyGroups` sets the membership that the tree asks for. With groups in the window, only the dragged branch moves, because a tab that moves alone leaves its group.
 - Before Context Tree closes a whole group or parks a window, it dissolves the groups. The tabs then stay in the list of closed tabs, and Firefox's list of groups does not gain a copy each time.
-- `closedGroups.v1` keeps each dissolved group with the IDs of its tabs, for the latest 200 groups. However a tab comes back, with Reopen closed tab or Reopen Closed Window, in Firefox or Context Tree, it joins its group again. A tab leaves the record once it is open, so a later Ungroup stays.
+- `closedGroups.v1` keeps the group of closed tabs, one record per group with its newest details and the IDs of the tabs, for the latest 200 groups. However a tab comes back, with Reopen closed tab or Reopen Closed Window, in Firefox or Context Tree, it joins its group again, also when Firefox reopens it inside another group.
+- A tab leaves the record once it is open, and the record ends when its group is open again and then ungrouped, so a group that the user ungroups does not come back.
+- Tabs that close while their group stays open are recorded too, whoever closes them. When Firefox closes a whole group, the group is Firefox's to restore.
 - A group made from a record has a new ID, and the other records of the group follow it (`renameRecordedGroups`), so tabs that come back later do not make a second group.
 
 ## Alternatives considered

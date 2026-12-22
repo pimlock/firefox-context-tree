@@ -437,3 +437,84 @@ test("a group's only tab gets its group back when Firefox reopens it", async () 
   await request("tree.get");
   assert.deepEqual(await request("group.list"), [], "the user's Ungroup is not undone later");
 });
+
+// Reopens closed tabs with Firefox's own command, in the given order, and waits for Context Tree's checks.
+async function reopen({firefox, request}, ...titles) {
+  for (const title of titles) {
+    const {tab: closed} = firefox.recentlyClosed.find(entry => entry.tab?.title === title);
+    await firefox.browser.sessions.restore(closed.sessionId);
+    for (let i = 0; i < 3; i++) await request("tree.get");
+  }
+}
+const details = async request => (await request("group.list")).map(({title, note}) => `${title}/${note}`);
+
+test("a tab that Firefox reopens inside another group goes back to its own", async () => {
+  const h = setup(row("a", "b", "c", "d", "e"));
+  const mine = await h.group("Mine", ["b", "c"]);
+  await h.request("group.note.set", {groupId: mine, note: "Kept"});
+  await h.request("group.close", {groupId: mine});
+  await h.group("Later", ["a", "d"]);
+  await reopen(h, "c", "b");
+  const groups = new Map((await h.request("group.list")).map(({id, title}) => [id, title]));
+  const members = (await h.request("tree.get")).map(({id, groupId}) => `${id}:${groups.get(groupId) ?? ""}`).sort();
+  assert.deepEqual(members, ["a:Later", "b:Mine", "c:Mine", "d:Later", "e:"]);
+  assert.deepEqual((await details(h.request)).sort(), ["Later/", "Mine/Kept"]);
+});
+
+test("a group that the user ungroups between two reopened tabs does not come back", async () => {
+  for (const end of ["group.ungroup", "group.remove"]) {
+    const h = setup(row("a", "b", "c"));
+    await h.group("G", ["b", "c"]);
+    await h.request("tab.close", {tabIds: ["b", "c"]});
+    await reopen(h, "c");
+    const [{id}] = await h.request("group.list");
+    await h.request(end, {groupId: id, tabIds: ["c"]});
+    await reopen(h, "b");
+    assert.deepEqual(await h.request("group.list"), [], end);
+    assert.deepEqual(h.firefox.storage["closedGroups.v1"], [], end);
+  }
+});
+
+test("a group that changed between two closes comes back as it was last", async () => {
+  const h = setup(row("a", "b", "c"));
+  const groupId = await h.group("G", ["b", "c"]);
+  await h.request("group.note.set", {groupId, note: "Old"});
+  await h.request("tab.close", {tabIds: ["b", "c"]});
+  await reopen(h, "c");
+  const [{id}] = await h.request("group.list");
+  await h.request("group.note.set", {groupId: id, note: "New"});
+  await h.request("group.update", {groupId: id, title: "Renamed"});
+  await h.request("tab.close", {tabIds: ["c"]});
+  await reopen(h, "b", "c");
+  assert.deepEqual(await details(h.request), ["Renamed/New"]);
+  // Firefox reopens each tab at the index it had when it closed.
+  assert.equal(h.nativeStrip(), "a c:new b:new");
+});
+
+test("a tab closed before the rest of its group comes back into it, whoever closed it", async () => {
+  for (const byFirefox of [true, false]) {
+    const h = setup(row("a", "b", "c", "d"));
+    const groupId = await h.group("G", ["b", "c", "d"]);
+    const [, b] = h.firefox.windowTabs(h.windowId);
+    if (byFirefox) await h.firefox.browser.tabs.remove(b.id);
+    else await h.request("tab.close", {tabIds: ["b"]});
+    await h.request("tree.get");
+    await h.request("group.close", {groupId});
+    await reopen(h, "d", "c", "b");
+    assert.equal(h.nativeStrip(), "a b:new c:new d:new", String(byFirefox));
+    assert.equal((await h.request("group.list")).length, 1);
+  }
+});
+
+test("an undo uses the details that the group had when its last tabs closed", async () => {
+  const h = setup([tab("a"), tab("b"), tab("b1", "b"), tab("c")]);
+  const groupId = await h.group("G", ["b", "c"]);
+  await h.request("tab.close", {tabIds: ["b"], includeDescendants: true});
+  await h.request("group.note.set", {groupId, note: "New"});
+  await h.request("tab.close", {tabIds: ["c"]});
+  await h.request("branch.undo");
+  assert.deepEqual(await details(h.request), ["G/New"]);
+  await reopen(h, "c");
+  assert.equal(h.nativeStrip(), "a c:new b:new b1:new");
+  assert.equal((await h.request("group.list")).length, 1);
+});

@@ -117,7 +117,13 @@ async function undoClosedBranch() {
     await browser.storage.local.remove(BRANCH_UNDO_KEY);
     throw contextTreeError("noClosedBranch");
   }
-  const undo = {...stored, tabs: stored.tabs.filter(node => !open.has(node.id))};
+  // The group may have changed after the branch closed, and closed too.
+  const closed = new Map((await closedGroups()).map(({group}) => [group.id, group]));
+  const undo = {
+    ...stored,
+    tabs: stored.tabs.filter(node => !open.has(node.id)),
+    groups: stored.groups?.map(group => closed.get(group.id) ?? group),
+  };
   const windows = await openWindows();
   const live = windows.find(win => (undo.contextId ? win.contextId === undo.contextId : win.id === undo.windowId));
   const items = await contexts();

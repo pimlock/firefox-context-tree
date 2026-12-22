@@ -1464,9 +1464,18 @@ browser.tabs.onRemoved.addListener((tabId, {windowId, isWindowClosing}) => {
   removedTabIds.add(tabId);
   const node = cachedTabNode(tabId);
   if (node?.id && !isWindowClosing) rememberClosedParent(node.id, node.parentId);
+  rememberClosedTab(tabId, isWindowClosing ? null : node?.id);
   forgetTabNode(tabId);
 });
 browser.tabs.onAttached.addListener(forgetTabNode);
+browser.tabs.onCreated.addListener(noteTabGroup);
+browser.tabs.onUpdated.addListener((_tabId, _changes, tab) => noteTabGroup(tab), {properties: ["groupId"]});
+void browser.tabs
+  .query({})
+  .then(tabs => {
+    for (const tab of tabs) if (!tab.incognito && !tabGroupIds.has(tab.id)) noteTabGroup(tab);
+  })
+  .catch(() => {});
 browser.tabs.onDetached.addListener((tabId, info) => {
   if (info && activeTabs.get(info.oldWindowId) === tabId) activeTabs.delete(info.oldWindowId);
   forgetTabNode(tabId);

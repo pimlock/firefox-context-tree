@@ -145,8 +145,12 @@ function createFirefox({
   }
 
   function setGroup(item, groupId) {
+    const before = item.groupId;
     if (groupId === undefined) delete item.groupId;
     else item.groupId = groupId;
+    if (tabs.has(item.id) && before !== groupId) {
+      events.tabs.onUpdated.fire(item.id, {groupId: groupId ?? -1}, {groupId: -1, ...clone(item)});
+    }
   }
 
   // Puts tabs next to each other at `index`, counted without them.

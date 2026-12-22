@@ -2642,12 +2642,15 @@ test("a tab's actions use the groups of the tab's own window", async () => {
 // Holds back the replies the palette waits for before it can show anything.
 function heldReplies() {
   const waiting = [];
+  let held = true;
+  const answer = () => ({ok: true, result: defaultContexts()});
   const replies = {
-    "context.list": () => new Promise(resolve => waiting.push(() => resolve({ok: true, result: defaultContexts()}))),
+    "context.list": () => (held ? new Promise(resolve => waiting.push(() => resolve(answer()))) : answer()),
   };
   return {
     replies,
     load: async () => {
+      held = false;
       for (const reply of waiting) reply();
       await settle();
     },
@@ -3045,4 +3048,43 @@ test("the container step follows the palette's rules: polish letters, a moved hi
   await back.load();
   back.key("Escape");
   assert.equal(back.highlighted(), "New tab in container…");
+});
+
+test("holding Shift+Delete or Shift+Backspace closes at most one result, and none when held since before loading", async () => {
+  const closed = h => [
+    ...h.sent("tab.close").map(({tabIds}) => tabIds[0]),
+    ...h.sent("context.park").map(({contextId}) => contextId),
+    ...h.sent("context.delete").map(({contextId}) => contextId),
+  ];
+  const press = async (h, name, repeat = false) => {
+    assert.equal(h.key(name, {shiftKey: true, repeat, timeStamp: 1}), true, "the key never edits the text");
+    await settle();
+  };
+  const views = [
+    ["tabs", "page", ["h1", "h2"]],
+    ["all", "page", ["h1", "h2"]],
+    ["contexts", "", ["here", "docs"]],
+  ];
+  for (const name of ["Delete", "Backspace"]) {
+    for (const [scope, text, expected] of views) {
+      const {replies, load} = heldReplies();
+      const replied = {
+        ...replies,
+        "tab.close": () => ({ok: true, result: {closed: 1}}),
+      };
+      const h = await palette({scope, replies: replied, stored: {"askBeforeParking.v1": false}});
+      h.type(text);
+      h.key(name, {shiftKey: true});
+      await load();
+      for (let i = 0; i < 5; i++) await press(h, name, true);
+      assert.deepEqual(closed(h), [], `${scope}: held since before loading`);
+
+      await press(h, name);
+      for (let i = 0; i < 5; i++) await press(h, name, true);
+      assert.deepEqual(closed(h), expected.slice(0, 1), `${scope}: held on a result`);
+
+      await press(h, name);
+      assert.deepEqual(closed(h), expected, `${scope}: a separate press`);
+    }
+  }
 });

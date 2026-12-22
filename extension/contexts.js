@@ -2265,7 +2265,8 @@ search.onkeydown = event => {
     // With selected text, leave Shift+Delete to the field (Cut on Windows).
     if (item?.close && !step) {
       event.preventDefault();
-      if (!unseen) closeAction(item)?.();
+      // Holding the key must not go on to close the results after this one.
+      if (!unseen && !event.repeat) closeAction(item)?.();
     }
   } else if (event.key === "Escape") {
     if (step) {

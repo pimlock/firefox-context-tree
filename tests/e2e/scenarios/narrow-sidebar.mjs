@@ -126,15 +126,19 @@ export default async function narrowSidebar(ctx) {
   };
   const row = title => `[data-tab-id="${ids[title]}"] > .row`;
   const chooseFromMenu = async (page, title, key) => {
-    await page.evaluate(id => window.focusRow(id), ids[title]);
-    await ctx.contextMenu(page, row(title));
     const text = await label(key);
-    const found = await page.evaluate(name => {
-      const item = [...document.querySelectorAll("#tab-menu:not([hidden]) button")].find(b => b.textContent === name);
-      item?.click();
-      return !!item;
-    }, text);
-    assert.ok(found, `the menu of ${title} has ${text}`);
+    await page.evaluate(id => window.focusRow(id), ids[title]);
+    // Scrolling closes the menu, and the scroll to the row can still be under way.
+    await until(`the menu of ${title} has ${text}`, async () => {
+      await ctx.settle(100);
+      await ctx.contextMenu(page, row(title));
+      return page.evaluate(name => {
+        const items = document.querySelectorAll("#tab-menu:not([hidden]) button");
+        const item = [...items].find(button => button.textContent === name);
+        item?.click();
+        return !!item;
+      }, text);
+    });
   };
   const openSidebar = async width => {
     const page = await ctx.openExtensionPage("sidebar.html", {width, height: 560});

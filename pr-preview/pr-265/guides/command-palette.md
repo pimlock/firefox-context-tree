@@ -21,7 +21,7 @@ The tabs along the top choose what the palette searches: **All**, **Contexts**, 
 - Type `@`, `>`, or `#` in an empty search field to jump directly to **Contexts**, **Commands**, or **Tabs**. The prefix of the mode you are in keeps that mode, so `>rename` in **Commands** searches for "rename".
 - Press **Tab** or **Shift+Tab** to cycle between modes.
 - Press **Backspace** in an empty search field to return to **All**.
-- You can start typing before the palette has finished loading. The results appear by themselves once it has.
+- You can start typing before the palette has finished loading. The results appear by themselves once it has. When more results arrive later, a highlight you have moved stays on its result.
 - In **All**, a few results of each kind appear; press **Tab** to expand every result of the highlighted kind.
 
 The preview pane at the bottom shows the highlighted result: a context's branches and sizes, a tab's place in its tree, its note, its page title when it has a name, and whether it plays sound or is muted, or the tabs a command will affect. Drag its top edge to make it taller or shorter, or double-click the edge to reset its height. The palette remembers the height.
@@ -34,7 +34,7 @@ The preview pane at the bottom shows the highlighted result: a context's branche
 - **Commands**: Frequently used commands rise to the top. Tab commands operate on the current sidebar selection, or on the active tab when nothing is selected. **Reopen closed tab** restores the last tab closed in the current window. Only the commands that apply are listed: **Pin tab** or **Unpin tab** and **Mute tab** or **Unmute tab** (both when the selected tabs differ), **Add note…** or **Edit note…**, **Undo close branch** only while there is a closed branch or group to restore, and the [tab group](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-265/guides/sidebar-and-contexts.md#tab-groups) commands, such as **Rename group…** and **Close group**, only while the active tab or the selection is in one group.
 - **Contexts**: Lists the current window first, then other open contexts, then parked contexts. Open and parked contexts are each ordered by recent use. **Move to…** uses the same order and leaves out the context the tabs are in. When you search, names that start with your query come first. Until you have a context, it offers **Name this window**: type a name and press **Enter** to carry it to the name field, then **Enter** again to save it.
 
-Polish letters are optional: `lodz` also finds "Łódź". Matches spelled the way you typed them come first. The same goes for **Move to…** in the sidebar and the search in **Settings**.
+Polish letters are optional: `lodz` also finds "Łódź". Matches spelled the way you typed them come first. The sidebar's search, its **Move to…** dialog, and the search in **Settings** ignore Polish letters the same way.
 
 ## Action drill-down
 

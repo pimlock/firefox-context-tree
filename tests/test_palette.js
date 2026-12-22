@@ -1545,6 +1545,9 @@ test("the rename step of a group page offers no page title and asks for a name",
 
   const stale = await renameFromActions("zebra", group({label: "Zebra", pageTitle: "Old name"}));
   assert.match(stale.get("preview").textContent, /Saves as “Zebra”/);
+  stale.type("Old name");
+  assert.match(stale.get("preview").textContent, /Saves as “Old name”/, "the row takes the page's own name");
+  stale.type("Zebra");
   stale.key("Enter");
   await settle();
   assert.equal(stale.sent("tab.name.set")[0].name, "Zebra");

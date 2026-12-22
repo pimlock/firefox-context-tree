@@ -109,6 +109,36 @@ export default async function renameTabs(ctx) {
   // Null while the tab has no row: the sidebar adds one a moment after the tab opens or comes back to the window.
   const rowTitle = (id, page = sidebar) =>
     page.evaluate(selector => document.querySelector(selector)?.textContent ?? null, `${row(id)} > .row .tab-title`);
+  // Waits like page.waitForFunction, and logs what the page shows when that times out.
+  const waitFor = async (page, what, check, ...args) => {
+    try {
+      await page.waitForFunction(check, {}, ...args);
+    } catch (error) {
+      const state = await page
+        .evaluate(() => {
+          const text = selector => [...document.querySelectorAll(selector)].map(item => item.textContent);
+          return {
+            page: location.pathname,
+            visible: document.visibilityState,
+            hasFocus: document.hasFocus(),
+            active: document.activeElement?.outerHTML.slice(0, 200),
+            status: text("#status"),
+            step: document.body.dataset.step ?? null,
+            closed: document.body.dataset.closed ?? null,
+            search: document.querySelector("#search")?.value,
+            results: text("#results [role=option]").slice(0, 8),
+            selected: text('#results [role=option][aria-selected="true"]'),
+            menuHidden: document.querySelector("#tab-menu")?.hidden,
+            menu: text("#tab-menu [role=menuitem]"),
+            dialogOpen: document.querySelector("#tab-name-dialog")?.open,
+            rows: text("#tree .tab-title"),
+          };
+        })
+        .catch(failure => ({unreadable: failure.message}));
+      log(`timed out: ${what}`, state);
+      throw new Error(`Timed out: ${what}`, {cause: error});
+    }
+  };
   const openRename = async (id, page = sidebar) => {
     await page.waitForSelector(row(id));
     // The sidebar can redraw the row between finding it and clicking it.
@@ -122,12 +152,20 @@ export default async function renameTabs(ctx) {
         },
       ),
     ).then(opened => assert.ok(opened, failure?.message));
-    await page.waitForSelector("#tab-menu:not([hidden])");
+    await waitFor(
+      page,
+      "the menu's rename item",
+      text =>
+        !document.querySelector("#tab-menu").hidden &&
+        [...document.querySelectorAll("#tab-menu [role=menuitem]")].some(item => item.textContent === text),
+      renameLabel,
+    );
     for (let i = 0; i < 25 && (await ctx.focused(page)) !== `button[role=menuitem] "${renameLabel}"`; i++) {
       await page.keyboard.press("ArrowDown");
     }
+    await waitFor(page, "focus on the rename item", text => document.activeElement.textContent === text, renameLabel);
     await page.keyboard.press("Enter");
-    await page.waitForSelector("#tab-name-dialog[open]");
+    await waitFor(page, "the rename dialog", () => document.querySelector("#tab-name-dialog").open);
     assert.match(await ctx.focused(page), /^input#tab-name/);
   };
   const dialogOpen = (page = sidebar) => page.$eval("#tab-name-dialog", dialog => dialog.open);
@@ -135,10 +173,22 @@ export default async function renameTabs(ctx) {
   const focusedRow = () => sidebar.evaluate(() => document.activeElement.closest?.("[role=treeitem]")?.dataset.tabId);
   const status = () => sidebar.$eval("#status", element => element.textContent);
   const node = async id => (await tree()).find(item => item.id === id);
+  const selectedResult = (page, text) =>
+    waitFor(
+      page,
+      `the palette's result for ${text}`,
+      value =>
+        document
+          .querySelector('#results [role=option][aria-selected="true"]')
+          ?.textContent.toLowerCase()
+          .includes(value.toLowerCase()),
+      text,
+    );
   const openPalette = async query => {
     const page = await ctx.openExtensionPage("contexts.html", {width: 900, height: 600});
-    await page.waitForFunction(() => document.querySelector("#status").textContent !== "Loading…");
+    await waitFor(page, "the palette", () => document.querySelector("#status").textContent !== "Loading…");
     await page.type("#search", query);
+    await selectedResult(page, query.slice(1));
     await ctx.settle();
     return page;
   };
@@ -150,10 +200,12 @@ export default async function renameTabs(ctx) {
       };
     });
     await page.keyboard.press("ArrowRight");
+    await waitFor(page, "the palette's actions", () => document.body.dataset.step === "actions");
     await page.keyboard.type(renameLabel.replace("…", ""));
+    await selectedResult(page, renameLabel);
     await ctx.settle();
     await page.keyboard.press("Enter");
-    await page.waitForFunction(() => document.body.dataset.step === "tab-name");
+    await waitFor(page, "the palette's rename step", () => document.body.dataset.step === "tab-name");
     assert.match(await ctx.focused(page), /^input#search/);
     return page;
   };

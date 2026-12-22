@@ -636,13 +636,18 @@ function showsUrlUnnamed(tab) {
   return !tab.pageTitle || tab.pageTitle === tab.url || isShortenedUrl(tab.pageTitle, tab.url);
 }
 
+const FIREFOX_URL_TITLE_LENGTH = 256;
+
 // Whether a title is what Firefox shows for a page without one: the page's URL without its scheme and "www.", with
 // some characters decoded. It always has the slash after the host, which is in lower case, so a page titled
-// "example.com" or "Example.com/" has a title of its own.
+// "example.com" or "Example.com/" has a title of its own. Firefox cuts such a title at 256 characters.
 function isShortenedUrl(title, url) {
   const slash = title.indexOf("/");
   const host = title.slice(0, slash);
   if (slash < 0 || host !== host.toLowerCase() || !URL.canParse(url)) return false;
   const full = `${new URL(url).protocol}//${title}`;
-  return URL.canParse(full) && new URL(full).href === new URL(url).href.replace(/^([^:]+:\/\/)www\./, "$1");
+  if (!URL.canParse(full)) return false;
+  const shown = new URL(full).href;
+  const address = new URL(url).href.replace(/^([^:]+:\/\/)www\./, "$1");
+  return shown === address || (title.length === FIREFOX_URL_TITLE_LENGTH && address.startsWith(shown));
 }

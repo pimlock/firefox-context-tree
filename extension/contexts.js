@@ -1122,7 +1122,8 @@ function tabNameResult(name) {
   if (!tab.group && (!name || name === (tab.pageTitle || tab.url) || (unchanged && !tab.label))) {
     return showsUrlUnnamed(tab) ? t("paletteTabNameShowsUrl") : t("paletteTabNameShowsPageTitle");
   }
-  return unchanged || name === (tab.group ? tab.pageTitle : tab.label)
+  // While a group page shows an older name than its row, saving changes one of them.
+  return unchanged || (!groupPageOutdated(tab) && name === (tab.group ? tab.pageTitle : tab.label))
     ? t("paletteUnchanged")
     : t("paletteTabSavesAs", name);
 }

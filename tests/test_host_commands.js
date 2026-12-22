@@ -50,6 +50,8 @@ test("the commands and manifest paths are the ones the docs and the install scri
       assert.ok(lines.includes(install), install);
       assert.ok(lines.includes(setup), setup);
     }
+    // A copy button takes the whole block, so each platform has its own.
+    assert.ok(readme.includes(`\n\`\`\`sh\n${install}\n${setup}\n\`\`\`\n`), platform);
     assert.ok(docs.includes(manifest), manifest);
     if (platform === "MacIntel") assert.ok(docs.includes(`\`${update}\`, or run the install script again`));
   }

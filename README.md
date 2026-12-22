@@ -35,14 +35,18 @@ Context Tree is distributed as a signed unlisted Firefox add-on with automatic u
 1. Open [GitHub Releases](https://github.com/pimlock/firefox-context-tree/releases/latest) in Firefox and click the latest `.xpi` file — Firefox will download it and prompt to install. (Fallback: open `about:addons` → gear menu → **Install Add-on From File…** and select the downloaded `.xpi`.)
 2. Open **Context Tree** from the Firefox sidebar and name your window.
 
-For the CLI, AI agents and Alfred, install the `context-tree` command (macOS and Linux) and set it up:
+For the CLI, AI agents and Alfred, install the `context-tree` command and set it up.
+
+On macOS:
 
 ```sh
-# macOS
 brew install pimlock/tap/context-tree
 context-tree setup
+```
 
-# Linux
+On Linux:
+
+```sh
 curl -fsSL https://pimlock.github.io/firefox-context-tree/install.sh | sh
 ~/.local/bin/context-tree setup
 ```

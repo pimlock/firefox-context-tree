@@ -15,6 +15,7 @@ function sidebar() {
   const events = new Proxy({}, {get: () => ({addListener() {}})});
   const browser = {
     tabs: events,
+    tabGroups: events,
     storage: events,
     runtime: events,
     windows: {

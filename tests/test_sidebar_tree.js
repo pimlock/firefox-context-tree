@@ -1123,6 +1123,16 @@ test("the sidebar's search finds Polish names, pages, notes and groups with and 
   ])
     assert.deepEqual(search(query), expected, query);
   assert.equal(page.run("renderedFilter"), "lodzz");
+
+  tabs[0].groupId = 5;
+  const group = {id: 5, title: "Księgowość", color: "blue", collapsed: false, note: "Faktury z łąki"};
+  page.run(`tabGroups = ${JSON.stringify([group])}`);
+  for (const query of ["ksiegowosc", "księgowość", "laki"]) {
+    filter.value = query;
+    page.run(`renderTree(${JSON.stringify(tabs)})`);
+    const found = treeItems(page.tree).map(item => item.dataset.tabId ?? "group");
+    assert.deepEqual(found, ["group", "t0"], query);
+  }
 });
 
 test("a named tab without a known page title shows no page title in its tooltip, description, search or dialog", async () => {

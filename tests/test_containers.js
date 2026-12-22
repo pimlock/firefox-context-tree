@@ -283,3 +283,31 @@ test("a reopen that fails half way leaves the tab as it was", async () => {
   assert.equal(reply.ok, false);
   assert.deepEqual([...(await h.tree()).values()], before);
 });
+
+test("after Stay on page, the discarded copy comes back without the tab's children or group", async () => {
+  const h = await setup([tab("a", null, {active: true, note: "n"}), tab("a1", "a"), tab("b")]);
+  const group = await h.request("group.create", {tabIds: ["a", "b"], title: "G"});
+  const {remove} = h.firefox.browser.tabs;
+  const kept = [...h.firefox.tabs.values()].find(item => item.metadata.id === "a");
+  h.firefox.browser.tabs.remove = async id => (id === kept.id ? undefined : remove(id));
+  await h.request("tab.reopen-in-container", {tabIds: ["a"], containerId: WORK});
+  h.firefox.browser.tabs.remove = remove;
+  for (let i = 0; i < 2; i++) await h.request("tree.get");
+
+  // The user takes the tab out of the group, and it stays out.
+  await h.request("group.remove", {tabIds: ["a"], includeDescendants: true});
+  h.firefox.events.sessions.onChanged.fire();
+  for (let i = 0; i < 2; i++) await h.request("tree.get");
+  assert.equal((await h.tree()).get("a").groupId, undefined);
+  assert.equal((await h.request("group.list"))[0].id, group.id);
+
+  // The tab moves down, so the copy comes back in front of it.
+  await h.request("tab.place", {tabId: "a", targetId: "b", position: "after"});
+  await reopeners.Firefox(h);
+  for (let i = 0; i < 3; i++) await h.request("tree.get");
+  const tree = await h.tree();
+  assert.equal(tree.get("a").tabId, kept.id, "the tab that stayed keeps its ID");
+  assert.equal(tree.get("a").note, "n");
+  assert.equal(tree.get("a1").parentId, "a");
+  assert.equal(tree.size, 4);
+});

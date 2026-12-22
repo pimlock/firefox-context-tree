@@ -80,7 +80,11 @@ async function replaceTab(target, index, windowId, containerId) {
     ...(discarded && {discarded, title: target.pageTitle}),
   });
   if (target.url !== "about:newtab") rememberAddress(tab.id, target.url);
+  // Firefox reopens a closed tab with the ID it closed with. So the tab that closes, whichever it is, first gets an ID of
+  // its own: it then comes back beside the other one, and does not take over its place and children.
+  const ownNode = () => ({...node, id: crypto.randomUUID(), folded: false});
   const keepOldTab = async () => {
+    await writeTabNode(tab.id, ownNode()).catch(() => {});
     await writeTabNode(target.tabId, node);
     if (target.active) await browser.tabs.update(target.tabId, {active: true});
     await browser.tabs.remove(tab.id);
@@ -93,9 +97,7 @@ async function replaceTab(target, index, windowId, containerId) {
         await browser.tabGroups.update(target.groupId, {collapsed: true});
       }
     }
-    // The old tab gets an ID of its own before it closes, because Firefox reopens it with the ID it closed with. It then
-    // comes back beside the new tab, and does not take over the new tab's place and children.
-    await writeTabNode(target.tabId, {...node, id: crypto.randomUUID(), folded: false});
+    await writeTabNode(target.tabId, ownNode());
     await writeTabNode(tab.id, node);
     await browser.tabs.remove(target.tabId);
   } catch (error) {

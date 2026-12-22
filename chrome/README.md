@@ -8,7 +8,7 @@ a fork. `chrome/build.mjs` writes `dist/chrome` with these changes:
   The icons are rendered to PNG with `rsvg-convert`, because Chrome does not accept SVG icons. A public `key` fixes the
   extension ID to `dlnnjcldaipfcbliieliajbkgbbkhfpb`, which the native host allows.
 - **`host-commands.js` and `messages.json`** replace the extension's install help for the native host: Chrome's manifest
-  folder, and texts that do not promise that `context-tree setup` registers the host with Chrome (see
+  folder, and texts that do not suggest `context-tree setup` or `doctor`, which know only Firefox (see
   [Native host](#native-host)).
 - **`compat.js`** runs before every other script, in each page and in the worker. It defines `browser` on top of
   `chrome` and fills these gaps:
@@ -59,7 +59,8 @@ Settings names Google Chrome's:
 | Google Chrome | `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/context_tree.json` | `~/.config/google-chrome/NativeMessagingHosts/context_tree.json` |
 | Chromium | `~/Library/Application Support/Chromium/NativeMessagingHosts/context_tree.json` | `~/.config/chromium/NativeMessagingHosts/context_tree.json` |
 
-Then choose **Try again** in Settings, and pair with `context-tree pair`.
+Then choose **Try again** in Settings, and pair with `context-tree pair` (`~/.local/bin/context-tree pair` after the
+install script).
 
 ## Keeping Firefox unaffected
 
@@ -101,7 +102,7 @@ DevTools attached to the worker stops Chrome from restarting it.
 | `firefox-park-context` | park from palette and sidebar, name step, Park & switch |
 | `firefox-palette-tab-results` | tab results, closed branches, sound rows |
 | `firefox-bridge-v3` | native messaging: pair, read, apply with approval, auto-approval, open parked, Alfred |
-| `host-not-found` | Settings' help when Chrome finds no host, or one that does not allow the extension |
+| `host-not-found` | Settings' help when Chrome finds no host, or one that does not allow the extension, and when the host fails |
 | `sidebar-tree` | opener nesting, row click, close, real side panel from the palette |
 | `sidebar-shortcut` | real Ctrl+Shift+S opens the side panel; Settings and the palette show the keys |
 | `lifecycle` | binding survives a worker restart, real Ctrl+Shift+, opens the popup, park and reopen |
@@ -139,7 +140,8 @@ DevTools attached to the worker stops Chrome from restarting it.
   pages says Firefox cannot reopen them, but Chrome can, so a reopened context shows this placeholder for its
   `sidebar.html` tab. The pairing hint from `context-tree pair` also names Firefox.
 - **`context-tree setup` and `context-tree doctor` know only Firefox.** Chrome's host manifest is written by hand (see
-  [Native host](#native-host)), and `doctor`, which Settings suggests for other connection failures, does not check it.
+  [Native host](#native-host)), and `doctor` does not check it. For other connection failures, Settings says what to
+  check by hand.
 - **One native host at a time.** Firefox's and Chrome's hosts share `~/.context-tree/api.sock` and its lock, so only
   the browser that starts first gets the CLI. The other's bridge reports that another host is running. Setting
   `CONTEXT_TREE_SOCKET` in a wrapper script for one of them keeps them apart; `setup` cannot do this yet.

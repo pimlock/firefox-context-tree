@@ -71,6 +71,23 @@ test("the commands and manifest paths are the ones the docs and the install scri
   assert.equal(hostCommands("Linux x86_64").setup, `~/${folder}/context-tree setup`);
 });
 
+test("outside macOS no message mentions Alfred: each one that does has a text without it, chosen by host-commands.js", () => {
+  const mentions = ["commandConnectLocalClientsDetail", "toolsConnectAnotherHelp", "toolsConnectDescription"];
+  for (const locale of ["en", "pl"]) {
+    const messages = JSON.parse(read(`extension/_locales/${locale}/messages.json`));
+    const found = Object.keys(messages).filter(key => /alfred/i.test(messages[key].message));
+    assert.deepEqual(found.sort(), mentions, locale);
+    for (const key of mentions) assert.ok(messages[`${key}NoAlfred`], `${locale} ${key}NoAlfred`);
+  }
+  const pages = readdirSync(join(__dirname, "../extension")).filter(file => /\.(html|js)$/.test(file));
+  const code = pages.map(file => read(`extension/${file}`)).join("\n");
+  for (const key of mentions) {
+    const uses = code.split(`"${key}"`).length - 1;
+    const choices = code.match(new RegExp(`HOST_PAIR_ALFRED\\s*\\? t\\("${key}"\\)\\s*: t\\("${key}NoAlfred"\\)`, "g"));
+    assert.deepEqual([uses, choices?.length], [1, 1], key);
+  }
+});
+
 test("the switch that setup, doctor and the docs name is the one in Settings, and the palette has the command", () => {
   const messages = JSON.parse(read("extension/_locales/en/messages.json"));
   const label = messages.toolsConnect.message;

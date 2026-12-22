@@ -13,7 +13,7 @@ const HOST_PROGRAM = HOST_ON_LINUX ? "~/.local/bin/context-tree" : "context-tree
 const HOST_SETUP = `${HOST_PROGRAM} setup`;
 const HOST_DOCTOR = `${HOST_PROGRAM} doctor`;
 const HOST_PAIR = `${HOST_PROGRAM} pair`;
-// Alfred runs only on macOS, so elsewhere there is no command for it.
+// Alfred runs only on macOS, so elsewhere there is no command for it, and no text mentions it.
 const HOST_PAIR_ALFRED = HOST_ON_MAC ? `${HOST_PAIR} alfred` : "";
 const HOST_MANIFEST = HOST_ON_LINUX
   ? "~/.mozilla/native-messaging-hosts/context_tree.json"

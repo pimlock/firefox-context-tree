@@ -1,5 +1,5 @@
 // Settings names the commands that install, update, check and pair the native host on this platform, and copies them
-// exactly.
+// exactly. Outside macOS, neither Settings nor the palette mentions Alfred.
 // Shows this computer's commands. For the Linux ones on a Mac, run it with
 //   --pref general.platform.override="Linux x86_64"
 import {chmodSync, readFileSync, rmSync, writeFileSync} from "node:fs";
@@ -137,11 +137,37 @@ export default async function hostCommands(ctx) {
   const pairHelp = await ctx.text(settings, "#pair-help");
   log("pair help", pairHelp);
   assert.match(pairHelp, expected.pairHelp[await settings.evaluate(() => document.documentElement.lang)]);
-  if (!expected.pairAlfred.length) {
-    const block = await settings.$eval("#pair-commands", list => list.closest("details").textContent);
-    assert.doesNotMatch(block, /alfred/i);
-  }
+  const onMac = expected === EXPECTED.mac;
+  const whole = await settings.$eval("body", body => body.textContent);
+  assert.equal((whole.match(/alfred/gi) ?? []).length, onMac ? 3 : 0, "the switch, the help and the command");
   await ctx.shot(settings, "pair");
+
+  // Settings' search finds the page by the name only where the page mentions it.
+  await settings.click("#settings-search");
+  await settings.keyboard.type("alfred");
+  const found = await settings.$eval("#tools", pane => !pane.hidden);
+  log("Settings search for alfred", {found, message: await ctx.text(settings, "#settings-empty")});
+  assert.equal(found, onMac);
+  assert.equal((await ctx.text(settings, "#settings-empty")) === "", onMac);
+  await ctx.shot(settings, "search-alfred");
+  await settings.keyboard.press("Escape");
+
+  const palette = await ctx.openExtensionPage("contexts.html#commands", {width: 900, height: 600});
+  const command = await palette.evaluate(() => browser.i18n.getMessage("commandConnectLocalClients"));
+  const results = async query => {
+    await palette.$eval("#search", field => field.select());
+    await palette.keyboard.type(query);
+    await ctx.settle();
+    return ctx.text(palette, "#results");
+  };
+  const shown = await results(command);
+  log("palette", shown);
+  assert.ok(shown.includes(command), shown);
+  assert.equal(/alfred/i.test(await ctx.text(palette, "body")), onMac);
+  await ctx.shot(palette, "palette-connect");
+  assert.equal((await results("alfred")).includes(command), onMac);
+  await palette.close();
+  await ctx.refocus(settings);
 
   const host = join(ctx.bridgeDir, "old-host.py");
   writeFileSync(host, OLD_HOST);

@@ -2488,6 +2488,9 @@
   "commandConnectLocalClientsDetail": {
     "message": "Pozwól CLI, agentom i Alfredowi łączyć się z Context Tree."
   },
+  "commandConnectLocalClientsDetailNoAlfred": {
+    "message": "Pozwól CLI i agentom łączyć się z Context Tree."
+  },
   "commandCopyUrlCurrent": {
     "message": "Kopiuj adres URL karty"
   },
@@ -3690,7 +3693,7 @@
     "message": "Otwiera się w nowej karcie"
   },
   "optionsToolsKeywords": {
-    "message": "połącz połączenie narzędzia komputer cli wiersz polecenia terminal agenci ai mcp alfred klienci sparowane parowanie kod dostęp odczyt zapis notatki zaparkowane konteksty zmiany zatwierdzaj zatwierdzanie wszystko automatycznie pytaj pytanie uprawnienia bezpieczeństwo prywatność ryzyko pięć minut rozłącz cofnij usuń"
+    "message": "połącz połączenie narzędzia komputer cli wiersz polecenia terminal agenci ai mcp klienci sparowane parowanie kod dostęp odczyt zapis notatki zaparkowane konteksty zmiany zatwierdzaj zatwierdzanie wszystko automatycznie pytaj pytanie uprawnienia bezpieczeństwo prywatność ryzyko pięć minut rozłącz cofnij usuń"
   },
   "optionsDensityDescription": {
     "message": "Wysokość wierszy i rozmiar tekstu w panelu bocznym."
@@ -3722,6 +3725,9 @@
   },
   "toolsConnectDescription": {
     "message": "Polecenie context-tree, agenci AI i Alfred. Każde z nich łączy się kodem, który zatwierdzasz."
+  },
+  "toolsConnectDescriptionNoAlfred": {
+    "message": "Polecenie context-tree i agenci AI. Każde z nich łączy się kodem, który zatwierdzasz."
   },
   "toolsApproveEverything": {
     "message": "Zatwierdzaj wszystko automatycznie"

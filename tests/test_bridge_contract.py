@@ -711,6 +711,11 @@ class SetupTests(BridgeTestCase):
         waited = self.cli("setup", "--wait", "0")
         self.assertIn(f"Waiting for Firefox to connect: {reconnect}.", waited.stdout)
 
+    def test_pair_suggests_alfred_only_on_macos(self):
+        text = self.cli("pair", "--help").stdout
+        self.assertIn("Client to pair: cli", text)
+        self.assertEqual("alfred" in text.lower(), sys.platform == "darwin", text)
+
     def copy_of_binary(self, folder: str) -> Path:
         binary = self.root / folder / "context-tree"
         binary.parent.mkdir(parents=True)

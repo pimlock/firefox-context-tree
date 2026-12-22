@@ -292,6 +292,7 @@ async function palette({
     "search-preferences.js",
     "search-match.js",
     "shortcuts.js",
+    "host-commands.js",
     "contexts.js",
   ]) {
     vm.runInContext(source(file), sandbox, {filename: file});
@@ -2222,4 +2223,20 @@ test("context notes appear in palette rows, search, move destinations, preview, 
   assert.equal(move.labels()[0], "Trip");
   assert.equal(move.rows()[0].className, "option has-note");
   assert.equal(move.rows()[0].children.find(node => node.className === "row-note").title, "Book train to Krakow");
+});
+
+test("Connect local clients mentions Alfred only on macOS, and a search for it finds the command only there", async () => {
+  for (const [platform, locale, detail] of [
+    ["MacIntel", "en", "Let the CLI, agents, and Alfred reach Context Tree."],
+    ["MacIntel", "pl", "Pozwól CLI, agentom i Alfredowi łączyć się z Context Tree."],
+    ["Linux x86_64", "en", "Let the CLI and agents reach Context Tree."],
+    ["Linux x86_64", "pl", "Pozwól CLI i agentom łączyć się z Context Tree."],
+    ["Win32", "en", "Let the CLI and agents reach Context Tree."],
+  ]) {
+    const page = await palette({platform, locale, scope: "commands"});
+    const entry = page.run("commandEntries().find(entry => entry.id === 'connect-local-clients')");
+    assert.equal(entry.detail, detail, platform);
+    page.type("alfred");
+    assert.deepEqual(page.labels(), platform === "MacIntel" ? [entry.label] : [], `${platform} ${locale}`);
+  }
 });

@@ -1,5 +1,7 @@
 // Chrome has its own errors for a native host it cannot start. Settings shows the "not installed" help for both, with
-// Chrome's manifest folder, and connects once the host is registered.
+// Chrome's manifest folder, and connects once the host is registered. When another host holds the lock, it does not say
+// which browser that host is for.
+import {spawn} from "node:child_process";
 import {readFileSync, rmSync, writeFileSync} from "node:fs";
 
 const SCRIPT = "curl -fsSL https://pimlock.github.io/firefox-context-tree/install.sh | sh";
@@ -62,7 +64,45 @@ export default async function hostNotFound(ctx) {
   assert.doesNotMatch(`${await ctx.text(settings, "#bridge-state")} ${failed}`, /doctor|command/);
   await ctx.shot(settings, "failed");
 
+  // A host for another browser: this one was started with Firefox's arguments.
   writeFileSync(ctx.hostManifest, JSON.stringify(registration));
+  await settings.evaluate(() => browser.runtime.sendMessage({bridge: "disconnect"}));
+  await waitForState("off");
+  const other = spawn(registration.path, ["context_tree.json", "context-tree@pimlock.github.io"], {
+    env: {...process.env, ...ctx.hostEnv},
+    stdio: ["pipe", "pipe", "inherit"],
+  });
+  const closed = new Promise(done => other.once("exit", done));
+  try {
+    const ready = new Promise((done, fail) => {
+      let output = "";
+      other.stdout.on("data", data => {
+        output += data;
+        if (output.includes('"ready"')) done();
+      });
+      closed.then(() => fail(new Error(`the other host stopped: ${output}`)));
+    });
+    const accept = Buffer.from(JSON.stringify({type: "accept", protocol: 3, extensionVersion: "1.0.0"}));
+    const length = Buffer.alloc(4);
+    length.writeUInt32LE(accept.length);
+    other.stdin.write(Buffer.concat([length, accept]));
+    await ready;
+    await settings.click("#bridge-enabled");
+    await waitForState("anotherHost");
+    const running = `${await ctx.text(settings, "#bridge-state")} ${await ctx.text(settings, "#bridge-help")}`;
+    log("another host", running);
+    assert.match(running, /Another Context Tree host is running, probably for another browser or profile\./);
+    assert.ok(
+      running.includes(`already running (PID ${other.pid}), probably for another browser or profile.`),
+      running,
+    );
+    assert.doesNotMatch(running, /Firefox|doctor/);
+    await ctx.shot(settings, "another-host");
+  } finally {
+    other.stdin.end();
+    await closed;
+  }
+
   await settings.click("#bridge-connect");
   await waitForState("connected");
   await ctx.shot(settings, "connected");

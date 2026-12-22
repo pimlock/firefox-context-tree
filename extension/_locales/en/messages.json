@@ -2091,6 +2091,9 @@
   "commandConnectLocalClientsDetail": {
     "message": "Let the CLI, agents, and Alfred reach Context Tree."
   },
+  "commandConnectLocalClientsDetailNoAlfred": {
+    "message": "Let the CLI and agents reach Context Tree."
+  },
   "commandCopyUrlCurrent": {
     "message": "Copy tab URL"
   },
@@ -2125,12 +2128,6 @@
   },
   "hintBack": {
     "message": "back"
-  },
-  "hintOpen": {
-    "message": "open"
-  },
-  "hintRun": {
-    "message": "run"
   },
   "hintSave": {
     "message": "save"
@@ -2356,6 +2353,14 @@
   },
   "paletteNameWindowPreview": {
     "message": "Save this window’s tabs as a named context."
+  },
+  "paletteNoContexts": {
+    "message": "No contexts yet. Name this window to create one.",
+    "description": "Shown in the palette's Contexts view before any context exists, above the command Name this window."
+  },
+  "paletteTypeContextName": {
+    "message": "Type a name to create a context.",
+    "description": "Shown in the palette's Move to… step and the sidebar's Move to… dialog when there is no other context, before a name is typed."
   },
   "paletteNoDestinations": {
     "message": "No destinations match."
@@ -2812,6 +2817,9 @@
   "sidebarTabNameCleared": {
     "message": "The tab shows its page title again."
   },
+  "sidebarTabShowsUrl": {
+    "message": "The tab now shows its URL."
+  },
   "sidebarPlayingAudio": {
     "message": "Playing audio"
   },
@@ -2820,6 +2828,9 @@
   },
   "paletteRenameTabDetail": {
     "message": "Show your own name instead of the page title."
+  },
+  "paletteRenameGroupPageDetail": {
+    "message": "Change the name of this page."
   },
   "commandRenameTabCurrent": {
     "message": "Rename tab…"
@@ -2841,11 +2852,17 @@
   "paletteTabNameShowsPageTitle": {
     "message": "Shows the page title."
   },
+  "paletteTabNameShowsUrl": {
+    "message": "Shows the URL."
+  },
   "paletteTabNameTooLong": {
     "message": "Use at most 200 characters."
   },
   "error_tabNameLength": {
     "message": "Use a tab name of at most 200 characters."
+  },
+  "error_groupPageNameRequired": {
+    "message": "Enter a name for this page."
   },
   "paletteTabSavesAs": {
     "message": "Saves as “$NAME$”.",
@@ -3001,7 +3018,7 @@
     "message": "The installed host needs a newer Context Tree. Update the extension in the Firefox Add-ons Manager, then connect again."
   },
   "bridgeStateAnotherHost": {
-    "message": "Another Context Tree host is running, probably for another Firefox profile."
+    "message": "Another Context Tree host is running, probably for another browser or profile."
   },
   "bridgeCheck": {
     "message": "Check the installation"
@@ -3151,7 +3168,7 @@
     "message": "Opens in a new tab"
   },
   "optionsToolsKeywords": {
-    "message": "connect connection tools computer cli command line terminal agents ai mcp alfred clients paired pairing code access read write notes parked contexts changes approve approval everything automatically ask asking permission security privacy risks five minutes disconnect revoke remove"
+    "message": "connect connection tools computer cli command line terminal agents ai mcp clients paired pairing code access read write notes parked contexts changes approve approval everything automatically ask asking permission security privacy risks five minutes disconnect revoke remove"
   },
   "optionsDensityDescription": {
     "message": "Row height and text size in the sidebar."
@@ -3184,6 +3201,9 @@
   "toolsConnectDescription": {
     "message": "The context-tree command, AI agents and Alfred. Each one connects with a code you approve."
   },
+  "toolsConnectDescriptionNoAlfred": {
+    "message": "The context-tree command and AI agents. Each one connects with a code you approve."
+  },
   "toolsApproveEverything": {
     "message": "Approve everything automatically"
   },
@@ -3198,6 +3218,9 @@
   },
   "toolsConnectAnotherHelp": {
     "message": "Run one of these in a terminal, then approve the code that appears here. The first is for the command line and AI agents, which share its access. The second is for Alfred."
+  },
+  "toolsConnectAnotherHelpNoAlfred": {
+    "message": "Run this in a terminal, then approve the code that appears here. It is for the command line and AI agents, which share its access."
   },
   "toolsPrivacy": {
     "message": "What tools can read"

@@ -15,7 +15,7 @@ function hostCommands(file, platform) {
   vm.runInContext(read(file), context);
   return {
     ...vm.runInContext(
-      "({install: HOST_INSTALL, update: HOST_UPDATE, setup: HOST_SETUP, doctor: HOST_DOCTOR, pair: HOST_PAIR, manifest: HOST_MANIFEST})",
+      "({install: HOST_INSTALL, update: HOST_UPDATE, setup: HOST_SETUP, doctor: HOST_DOCTOR, pair: HOST_PAIR, alfred: HOST_PAIR_ALFRED, manifest: HOST_MANIFEST})",
       context,
     ),
   };
@@ -27,13 +27,14 @@ test("the Chrome build installs the host as Firefox's does, but names Chrome's m
     ["Linux x86_64", "~/.config/google-chrome/NativeMessagingHosts/context_tree.json"],
     ["MacIntel", "~/Library/Application Support/Google/Chrome/NativeMessagingHosts/context_tree.json"],
   ]) {
-    const {install, update, pair} = hostCommands("extension/host-commands.js", platform);
+    const {install, update, pair, alfred} = hostCommands("extension/host-commands.js", platform);
     assert.deepEqual(hostCommands("chrome/host-commands.js", platform), {
       install,
       update,
       setup: "",
       doctor: "",
       pair,
+      alfred,
       manifest,
     });
     assert.ok(read("chrome/README.md").includes(manifest), manifest);

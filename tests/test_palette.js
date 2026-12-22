@@ -264,6 +264,7 @@ async function palette({
     browser,
     document,
     Intl: intl,
+    URL,
     structuredClone,
     location: {hash: scope && `#${scope}`},
     navigator: {
@@ -295,6 +296,8 @@ async function palette({
     "search-preferences.js",
     "search-match.js",
     "shortcuts.js",
+    "key-caps.js",
+    "host-commands.js",
     "contexts.js",
   ]) {
     vm.runInContext(source(file), sandbox, {filename: file});
@@ -519,10 +522,13 @@ test("the notes command shows or hides every note in the sidebar, like the Setti
 });
 
 test("commands with a shortcut show its key only when one is set", async () => {
-  const meta = async keys => {
-    const h = await palette({scope: "commands", keys});
-    const entries = h.run("commandEntries().filter(entry => entry.meta).map(({id, meta}) => [id, meta])");
-    return structuredClone(entries);
+  const meta = async (keys, platform = "Linux") => {
+    const h = await palette({scope: "commands", keys, platform});
+    return h
+      .rows()
+      .map(row => [row.children[1].textContent, row.children.find(node => node.className === "meta")])
+      .filter(([, node]) => node.textContent)
+      .map(([label, node]) => [label, node.textContent, node.attributes["aria-label"]]);
   };
   assert.deepEqual(
     await meta([
@@ -538,10 +544,13 @@ test("commands with a shortcut show its key only when one is set", async () => {
       {name: "_execute_sidebar_action", shortcut: "Ctrl+Alt+Comma"},
     ]),
     [
-      ["toggle-sidebar", "Ctrl+Alt+,"],
-      ["search-tabs", "Ctrl+Alt+."],
+      ["Toggle sidebar", "Ctrl+Alt+,", "Ctrl Alt ,"],
+      ["Search tabs", "Ctrl+Alt+.", "Ctrl Alt ."],
     ],
   );
+  assert.deepEqual(await meta([{name: "search-tabs", shortcut: "MacCtrl+Alt+Shift+Period"}], "MacIntel"), [
+    ["Search tabs", "⌃⌥⇧.", "Control Option Shift ."],
+  ]);
 });
 
 test("prefixes, Tab, and Backspace switch scopes without losing the query", async () => {
@@ -974,6 +983,186 @@ test("Alt+D includes descendants wherever focus is in the move step", async () =
   h.key("Enter");
   await settle();
   assert.deepEqual(h.sent("tab.move"), [{windowId: 73, contextId: "trip", tabIds: ["d1"], includeDescendants: true}]);
+});
+
+test("the footer's source keys and the move step's key are named the platform's way (#97)", async () => {
+  const shown = async platform => {
+    const h = await palette({scope: "tabs", platform});
+    const chip = ["bookmarks", "saved"].map(id => [h.get(`key-${id}`).textContent, h.get(`toggle-${id}`).title]);
+    h.type("docs index");
+    h.key("ArrowRight");
+    h.type("move");
+    h.key("Enter");
+    const option = h.get("preview").children.find(node => node.className === "option-row");
+    const key = option.children.at(-1);
+    return [...chip, [key.textContent, key.attributes["aria-label"]]];
+  };
+  assert.deepEqual(await shown("MacIntel"), [
+    ["⌃B", "Shortcut: Control+B"],
+    ["⌃⇧1", "Shortcut: Control+Shift+1"],
+    ["⌥D", "Option D"],
+  ]);
+  for (const platform of ["Linux x86_64", "Win32"]) {
+    assert.deepEqual(await shown(platform), [
+      ["Ctrl+B", "Shortcut: Ctrl+B"],
+      ["Ctrl+Shift+1", "Shortcut: Ctrl+Shift+1"],
+      ["Alt+D", "Alt D"],
+    ]);
+  }
+});
+
+test("the close key is Shift+Del on Windows and Linux and ⇧⌫ on macOS", async () => {
+  const find = (node, matches) =>
+    matches(node) ? node : (node.children ?? []).map(child => find(child, matches)).find(Boolean);
+  for (const [platform, text, name] of [
+    ["Linux x86_64", "Shift+Del", "Shift Delete"],
+    ["Win32", "Shift+Del", "Shift Delete"],
+    ["MacIntel", "⇧⌫", "Shift Backspace"],
+  ]) {
+    const h = await palette({platform, scope: "tabs"});
+    const button = find(h.get("preview"), node => node.tagName === "KBD" && node.textContent === text);
+    assert.equal(button?.attributes["aria-label"], name, platform);
+    const closeRow = () => h.rows().find(row => row.children.some(node => node.textContent === text));
+    h.type("docs index");
+    h.key("ArrowRight");
+    const tabMeta = closeRow()?.children.find(node => node.className === "meta");
+    assert.equal(tabMeta?.attributes["aria-label"], name, platform);
+    assert.equal(closeRow().children[1].textContent, "Close tab", platform);
+  }
+});
+
+test("Enter is read out by name, alone and with a modifier", async () => {
+  const keys = node =>
+    node.attributes?.role === "img"
+      ? [[node.textContent, node.attributes["aria-label"]]]
+      : (node.children ?? []).flatMap(child => keys(child));
+  for (const [platform, locale, text, name] of [
+    ["Linux x86_64", "en", "Ctrl+↵", "Ctrl Enter"],
+    ["Win32", "pl", "Ctrl+↵", "Ctrl Enter"],
+    ["MacIntel", "en", "⌘↵", "Command Enter"],
+    ["MacIntel", "pl", "⌘↵", "Command Enter"],
+  ]) {
+    const h = await palette({platform, locale});
+    h.type("trip");
+    const buttons = keys(h.get("preview"));
+    assert.deepEqual(buttons.slice(0, 2), [
+      ["↵", "Enter"],
+      [text, name],
+    ]);
+    assert.deepEqual(buttons.at(-1), ["→", "Right Arrow"]);
+    h.key("ArrowRight");
+    assert.deepEqual(h.rows().slice(0, 2).flatMap(keys), [
+      ["↵", "Enter"],
+      [text, name],
+    ]);
+    h.key("Escape");
+    h.run("startContextNote(contexts[2])");
+    await settle();
+    assert.deepEqual(keys(h.get("preview"))[0], [text, name]);
+  }
+});
+
+test("Enter is offered only while something is highlighted", async () => {
+  const hints = h => h.get("key-hints").children.map(node => node.textContent);
+  const buttons = node =>
+    (node.tagName === "BUTTON" ? 1 : 0) + (node.children ?? []).reduce((n, c) => n + buttons(c), 0);
+  const nothing = h => {
+    assert.equal(h.search.getAttribute("aria-activedescendant"), null);
+    assert.equal(buttons(h.get("preview")), 0);
+    const before = h.messages.length;
+    h.key("Enter");
+    assert.equal(h.messages.length, before);
+    return hints(h);
+  };
+  for (const scope of ["all", "contexts", "commands", "tabs"]) {
+    const h = await palette({scope});
+    assert.match(hints(h)[0], /^↵ /, scope);
+    h.type("nothing like it");
+    assert.deepEqual(nothing(h), ["⇥ scope"], scope);
+  }
+  const actions = await palette({scope: "tabs"});
+  actions.type("docs index");
+  actions.key("ArrowRight");
+  assert.deepEqual(hints(actions), ["↵ go to tab", "← back"]);
+  actions.type("nothing like it");
+  assert.deepEqual(nothing(actions), ["← back"]);
+
+  const move = await palette({scope: "commands", contexts: []});
+  await move.run('commandEntries().find(entry => entry.id === "move").run()');
+  assert.deepEqual(nothing(move), ["← back"]);
+  move.type("Fresh");
+  assert.deepEqual(hints(move), ["↵ create and move", "← back"]);
+
+  const group = await palette({scope: "commands"});
+  await group.run('commandEntries().find(entry => entry.id === "add-to-group").run()');
+  await settle();
+  group.type("n".repeat(201));
+  assert.deepEqual(nothing(group), ["← back"]);
+});
+
+const emptyText = h =>
+  h
+    .get("results")
+    .children.filter(row => row.className === "empty")
+    .map(row => row.textContent);
+
+test("without named contexts, Contexts offers to name this window (#116)", async () => {
+  for (const [locale, text, label] of [
+    ["en", "No contexts yet. Name this window to create one.", "Name this window"],
+    ["pl", "Nie ma jeszcze kontekstów. Nazwij to okno, aby utworzyć pierwszy.", "Nazwij to okno"],
+  ]) {
+    const h = await palette({contexts: [], locale});
+    assert.deepEqual(emptyText(h), [text]);
+    assert.deepEqual(h.labels(), [label]);
+    assert.match(h.get("preview").textContent, new RegExp(label));
+    h.type("work");
+    assert.deepEqual(emptyText(h), [text], "a query has nothing to match either");
+    h.key("Enter");
+    assert.equal(h.run("step.type"), "rename");
+    h.type("Work");
+    h.key("Enter");
+    await settle();
+    assert.deepEqual(h.sent("context.bind"), [{name: "Work", windowId: WINDOW}]);
+  }
+  const named = await palette();
+  assert.deepEqual(emptyText(named), []);
+  named.type("nothing like it");
+  assert.deepEqual(emptyText(named), ["No matches."]);
+});
+
+test("the Contexts view doesn't claim there are no contexts when they failed to load", async () => {
+  const h = await palette({replies: {"context.list": () => ({ok: false, error: "Storage failed"})}});
+  h.type("work");
+  assert.deepEqual(emptyText(h), ["No matches."]);
+  assert.deepEqual(h.labels(), []);
+});
+
+test("Move to… without another context asks for a name and still shows what moves (#116)", async () => {
+  const here = defaultContexts().slice(0, 1);
+  for (const [locale, contexts, text] of [
+    ["en", [], "Type a name to create a context."],
+    ["en", here, "Type a name to create a context."],
+    ["pl", [], "Wpisz nazwę, aby utworzyć kontekst."],
+  ]) {
+    const h = await palette({scope: "commands", contexts, locale});
+    await h.run('commandEntries().find(entry => entry.id === "move").run()');
+    assert.equal(h.run("step.type"), "move");
+    assert.deepEqual(emptyText(h), [text]);
+    assert.match(h.get("preview").textContent, /Home page/);
+    assert.equal(h.get("preview").children.at(-1).className, "option-row");
+    h.type("Fresh");
+    assert.deepEqual(emptyText(h), []);
+    h.key("Enter");
+    await settle();
+    assert.deepEqual(
+      h.sent("tab.move").map(({newContextName}) => newContextName),
+      ["Fresh"],
+    );
+  }
+  const h = await palette({scope: "commands"});
+  await h.run('commandEntries().find(entry => entry.id === "move").run()');
+  h.type("n".repeat(81));
+  assert.deepEqual(emptyText(h), ["No destinations match."]);
 });
 
 test("holding Alt+D toggles Include descendants once and types nothing", async () => {
@@ -1480,7 +1669,94 @@ test("Rename tab… in a tab's actions edits the name in the search field and sa
   assert.deepEqual(saved.sent("tab.name.set"), [{tabId: "t1", windowId: null, contextId: "trip", name: "Outbound"}]);
 });
 
-test("renaming a saved tab without a known page title keeps its name and shows no page title", async () => {
+test("the rename step accepts a page title over 200 characters unchanged and says when the URL will show", async () => {
+  const change = fields => {
+    const tabs = defaultTabs();
+    const docs = tabs.find(tab => tab.tabId === "d1");
+    Object.assign(docs, {label: null, pageTitle: docs.title}, fields(docs));
+    return tabs;
+  };
+  const title = "Zebra handbook ".repeat(20);
+  const long = await renameFromActions(
+    "zebra",
+    change(() => ({title, pageTitle: title})),
+  );
+  assert.match(long.get("preview").textContent, /Shows the page title\./);
+  assert.doesNotMatch(long.get("preview").textContent, /at most 200/);
+  long.key("Enter");
+  await settle();
+  assert.deepEqual([long.sent("tab.name.set"), long.state.closed], [[], true]);
+
+  const unknown = await renameFromActions(
+    "zebra",
+    change(() => ({title: "Zebra", label: "Zebra", pageTitle: null})),
+  );
+  unknown.type("");
+  assert.match(unknown.get("preview").textContent, /Shows the URL\./);
+});
+
+test("the palette shows a name that is also the page title once, and says when a page without a title shows its URL", async () => {
+  const change = fields => {
+    const tabs = defaultTabs();
+    Object.assign(
+      tabs.find(tab => tab.tabId === "d1"),
+      fields,
+    );
+    return tabs;
+  };
+  const group = await palette({
+    scope: "tabs",
+    tabs: change({title: "Zebra", label: "Zebra", pageTitle: "Zebra", group: true}),
+  });
+  group.type("zebra");
+  assert.equal(group.labels()[0], "Zebra");
+  assert.doesNotMatch(group.get("preview").textContent, /Page title/);
+  const title = fields => group.run(`treeItem(${JSON.stringify(fields)}).children[0].children[1].title`);
+  assert.equal(title({title: "Zebra", label: "Zebra", pageTitle: "Zebra"}), "Zebra");
+  assert.equal(title({title: "Zebra", label: "Zebra", pageTitle: "Horse"}), "Zebra · Page title: Horse");
+
+  const url = "https://www.example.com/untitled";
+  for (const [pageTitle, line] of [
+    ["example.com/untitled", /Shows the URL\./],
+    ["example.com", /Shows the page title\./],
+  ]) {
+    const h = await renameFromActions("zebra", change({url, title: "Zebra", label: "Zebra", pageTitle}));
+    h.type("");
+    assert.match(h.get("preview").textContent, line);
+  }
+});
+
+test("the rename step of a group page offers no page title and asks for a name", async () => {
+  const group = extra => {
+    const tabs = defaultTabs();
+    Object.assign(
+      tabs.find(tab => tab.tabId === "d1"),
+      {title: "Zebra", label: null, pageTitle: "Zebra", group: true},
+      extra,
+    );
+    return tabs;
+  };
+  const h = await renameFromActions("zebra", group());
+  assert.doesNotMatch(h.get("preview").textContent, /page title/i);
+  assert.match(h.get("preview").textContent, /Unchanged\./);
+  h.type(" ");
+  assert.match(h.get("preview").textContent, /Enter a name\./);
+  h.key("Enter");
+  await settle();
+  assert.deepEqual(h.sent("tab.name.set"), []);
+  assert.equal(h.get("status").textContent, "Enter a name.");
+
+  const stale = await renameFromActions("zebra", group({label: "Zebra", pageTitle: "Old name"}));
+  assert.match(stale.get("preview").textContent, /Saves as “Zebra”/);
+  stale.type("Old name");
+  assert.match(stale.get("preview").textContent, /Saves as “Old name”/, "the row takes the page's own name");
+  stale.type("Zebra");
+  stale.key("Enter");
+  await settle();
+  assert.equal(stale.sent("tab.name.set")[0].name, "Zebra");
+});
+
+test("saving a saved tab's name unchanged without a known page title keeps its name and shows no page title", async () => {
   const tabs = defaultTabs();
   Object.assign(
     tabs.find(tab => tab.tabId === "t1"),
@@ -1492,7 +1768,7 @@ test("renaming a saved tab without a known page title keeps its name and shows n
   assert.match(h.get("preview").textContent, /Unchanged/);
   h.key("Enter");
   await settle();
-  assert.deepEqual(h.sent("tab.name.set"), [{tabId: "t1", windowId: null, contextId: "trip", name: "Imported name"}]);
+  assert.deepEqual([h.sent("tab.name.set"), h.state.closed], [[], true]);
 });
 
 test("an unnamed tab without a known page title keeps following it when its URL is saved unchanged", async () => {
@@ -1502,7 +1778,10 @@ test("an unnamed tab without a known page title keeps following it when its URL 
   const h = await renameFromActions(saved.url, tabs, {"searchIncludeSavedContexts.v1": true});
   assert.equal(h.search.value, saved.url);
   assert.doesNotMatch(h.get("preview").textContent, /Page title:|Saves as/);
-  assert.match(h.get("preview").textContent, /Shows the page title/);
+  assert.match(h.get("preview").textContent, /Shows the URL\./);
+  h.key("Enter");
+  await settle();
+  assert.deepEqual(h.sent("tab.name.set"), []);
 });
 
 test("Polish rename previews use the feminine form for a tab name", async () => {
@@ -1531,9 +1810,10 @@ test("the rename command names the current tab or the one selected tab, and is m
 
   const one = await run([{id: "h2", title: "Child page", url: "https://example.com/child"}], "Rename selected tab…");
   assert.equal(one.search.value, "Child page");
+  one.type("Child");
   one.key("Enter");
   await settle();
-  assert.deepEqual(one.sent("tab.name.set"), [{tabId: "h2", windowId: WINDOW, contextId: "here", name: "Child page"}]);
+  assert.deepEqual(one.sent("tab.name.set"), [{tabId: "h2", windowId: WINDOW, contextId: "here", name: "Child"}]);
 
   const several = await palette({
     scope: "commands",
@@ -1640,7 +1920,7 @@ test("saved and recently closed sources combine, and late closed-tab replies are
 
 test("source shortcuts work in All and Tabs, ignore repeats, and do nothing elsewhere", async () => {
   const h = await palette({scope: "all", stored: {"searchShortcuts.v1": {bookmarks: "", saved: "Meta+9", closed: ""}}});
-  assert.equal(h.get("key-saved").textContent, "Meta9");
+  assert.equal(h.get("key-saved").textContent, "Meta+9");
   assert.equal(h.get("toggle-saved").attributes["aria-keyshortcuts"], "Meta+9");
   assert.equal(h.get("key-closed").hidden, true);
   assert.equal(h.windowKey({key: "@", code: "Digit2", shiftKey: true}), false);
@@ -2268,6 +2548,22 @@ test("context notes appear in palette rows, search, move destinations, preview, 
   assert.equal(move.labels()[0], "Trip");
   assert.equal(move.rows()[0].className, "option has-note");
   assert.equal(move.rows()[0].children.find(node => node.className === "row-note").title, "Book train to Krakow");
+});
+
+test("Connect local clients mentions Alfred only on macOS, and a search for it finds the command only there", async () => {
+  for (const [platform, locale, detail] of [
+    ["MacIntel", "en", "Let the CLI, agents, and Alfred reach Context Tree."],
+    ["MacIntel", "pl", "Pozwól CLI, agentom i Alfredowi łączyć się z Context Tree."],
+    ["Linux x86_64", "en", "Let the CLI and agents reach Context Tree."],
+    ["Linux x86_64", "pl", "Pozwól CLI i agentom łączyć się z Context Tree."],
+    ["Win32", "en", "Let the CLI and agents reach Context Tree."],
+  ]) {
+    const page = await palette({platform, locale, scope: "commands"});
+    const entry = page.run("commandEntries().find(entry => entry.id === 'connect-local-clients')");
+    assert.equal(entry.detail, detail, platform);
+    page.type("alfred");
+    assert.deepEqual(page.labels(), platform === "MacIntel" ? [entry.label] : [], `${platform} ${locale}`);
+  }
 });
 
 const TRIP = {id: 7, title: "Lisbon", color: "blue", collapsed: false, note: "Flights booked"};

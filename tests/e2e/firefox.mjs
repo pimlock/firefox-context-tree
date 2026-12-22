@@ -6,6 +6,7 @@ import {tmpdir} from "node:os";
 import {dirname, join, resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 import puppeteer from "puppeteer-core";
+import {recordExtensionErrors} from "./extension-errors.mjs";
 
 export const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 export const EXTENSION_DIR = resolve(process.env.CT_EXTENSION_DIR ?? join(REPO_ROOT, "extension"));
@@ -49,6 +50,18 @@ async function gotoExtensionPage(page, url) {
     await sleep(100);
   }
   throw new Error(`Timed out loading ${url}`);
+}
+
+// Puppeteer's page for a browsing context from Firefox's own list. Firefox can leave out the contextCreated event of a
+// tab that opens straight on an extension page: such a tab starts in one browsing context and moves to another within
+// milliseconds, and Firefox sends no event if that happens before its 10 ms poll sees the first one ready. Puppeteer
+// then never lists the page, so report the context to it, as Puppeteer does for the tabs that exist when it connects.
+async function pageOfContext(browser, info) {
+  const find = async () => (await browser.pages()).find(page => page.mainFrame()._id === info.context);
+  const listed = await find();
+  if (listed) return listed;
+  browser.connection.emit("browsingContext.contextCreated", info);
+  return find();
 }
 
 // Firefox picks the extension locale from its UI language, and headless Firefox has only en-US. To render
@@ -137,6 +150,8 @@ export async function launch({
   viewport = {width: 1200, height: 800},
   prefs = {},
   locale,
+  // Off for timing runs: it checks Firefox for new errors ten times a second.
+  recordErrors = true,
 } = {}) {
   const uuid = randomUUID();
   const executablePath = findFirefox();
@@ -156,11 +171,28 @@ export async function launch({
       ...prefs,
     },
   });
+  // Runs an expression in Firefox's chrome scope, in the window that opened first, and returns its value.
+  const inFirefox = async expression => {
+    const {connection} = browser;
+    const {result: tree} = await connection.send("browsingContext.getTree", {"moz:scope": "chrome", maxDepth: 0});
+    if (!tree.contexts.length) {
+      throw new Error("No Firefox window is open, so the harness can't reach Firefox. A scenario must keep one open.");
+    }
+    const {result: reply} = await connection.send("script.evaluate", {
+      expression,
+      target: {context: tree.contexts[0].context},
+      awaitPromise: true,
+    });
+    if (reply.type === "exception") throw new Error(`In Firefox's chrome scope: ${reply.exceptionDetails.text}`);
+    return reply.result.value;
+  };
   const extensionDir = locale ? localizedExtension(locale) : EXTENSION_DIR;
-  await browser.installExtension(extensionDir);
-  const pages = await startPageServer();
   const base = `moz-extension://${uuid}/`;
   const consoleErrors = [];
+  const expectedErrors = [];
+  const extensionErrors = recordErrors && (await recordExtensionErrors({inFirefox, base, target: consoleErrors}));
+  await browser.installExtension(extensionDir);
+  const pages = await startPageServer();
   let shotIndex = 0;
   if (outDir) mkdirSync(outDir, {recursive: true});
 
@@ -176,7 +208,27 @@ export async function launch({
     browser,
     uuid,
     base,
+    /**
+     * `console.error`, uncaught errors and unhandled rejections: `[page] message (file:line)`, from the extension's own
+     * pages and background script, and from the web pages openTab opened (without the place).
+     */
     consoleErrors,
+
+    /**
+     * Names errors this scenario causes on purpose, each exactly as in consoleErrors but without the `(file:line)`.
+     * The run fails on every error that is not expected, and on every expected one that did not happen.
+     */
+    expectErrors: (...messages) => expectedErrors.push(...messages),
+    expectedErrors,
+
+    /** Waits until consoleErrors has every error of the extension that has already happened. */
+    async flushConsoleErrors() {
+      if (extensionErrors) await extensionErrors.flush();
+    },
+
+    /** Runs a JavaScript expression in Firefox's chrome scope and returns its value (a string, number, boolean). */
+    inFirefox,
+
     executablePath,
     extensionDir,
     outDir,
@@ -207,10 +259,40 @@ export async function launch({
      * shows up as one of that window's tabs.
      */
     async openExtensionPage(path, {width, height} = {}) {
-      const page = watch(await browser.newPage(), path);
+      const page = await browser.newPage();
       if (width && height) await page.setViewport({width, height});
       await gotoExtensionPage(page, session.url(path));
       return page;
+    },
+
+    /**
+     * Waits for an extension page that something else opened (a command, a link, `browser.tabs.create`) and returns
+     * its Page. Use it instead of `browser.pages()`, which can miss such a page. `url` is the full URL, or a list of
+     * accepted ones; `ready` runs in the page and must return true before the page counts as open. If several tabs
+     * match, it returns the first ready one in Firefox's list, which need not be the newest.
+     */
+    async openedPage(url, {ready = () => true, timeout = 5000} = {}) {
+      const urls = [url].flat();
+      const deadline = Date.now() + timeout;
+      let state = "Firefox has no such tab";
+      do {
+        const {result} = await browser.connection.send("browsingContext.getTree", {maxDepth: 0});
+        for (const info of result.contexts.filter(context => urls.includes(context.url))) {
+          const page = await pageOfContext(browser, info);
+          try {
+            const loaded = await page.evaluate(
+              targets => targets.includes(location.href) && document.readyState === "complete",
+              urls,
+            );
+            if (loaded && (await page.evaluate(ready))) return page;
+            state = loaded ? "the page is open but not ready" : "the page is still loading";
+          } catch (error) {
+            state = `the page is open but: ${error.message}`;
+          }
+        }
+        await sleep(100);
+      } while (Date.now() < deadline);
+      throw new Error(`Timed out waiting for ${urls.join(" or ")}: ${state}`);
     },
 
     /** Calls the extension's background API from an extension page (same as the UI does). */
@@ -294,18 +376,11 @@ export async function launch({
      */
     async colorScheme(page, scheme) {
       const tabId = await page.evaluate(async () => (await browser.tabs.getCurrent()).id);
-      const {connection} = browser;
-      const {result: tree} = await connection.send("browsingContext.getTree", {"moz:scope": "chrome"});
-      const {result: reply} = await connection.send("script.evaluate", {
-        expression: `{
-          const {ExtensionParent} = ChromeUtils.importESModule("resource://gre/modules/ExtensionParent.sys.mjs");
-          const tab = ExtensionParent.apiManager.global.tabTracker.getTab(${tabId});
-          tab.linkedBrowser.browsingContext.prefersColorSchemeOverride = ${JSON.stringify(scheme)};
-        }`,
-        target: {context: tree.contexts[0].context},
-        awaitPromise: false,
-      });
-      if (reply.type === "exception") throw new Error(`colorScheme: ${reply.exceptionDetails.text}`);
+      await inFirefox(`{
+        const {ExtensionParent} = ChromeUtils.importESModule("resource://gre/modules/ExtensionParent.sys.mjs");
+        const tab = ExtensionParent.apiManager.global.tabTracker.getTab(${tabId});
+        tab.linkedBrowser.browsingContext.prefersColorSchemeOverride = ${JSON.stringify(scheme)};
+      }`);
       await page
         .waitForFunction(
           value => matchMedia(`(prefers-color-scheme: ${value})`).matches,
@@ -318,6 +393,7 @@ export async function launch({
     },
 
     async close() {
+      if (extensionErrors) await extensionErrors.stop();
       await browser.close().catch(() => {});
       pages.server.close();
       host.remove();

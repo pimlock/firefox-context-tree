@@ -76,20 +76,33 @@ export default async function yourTabs(ctx) {
   assert.match(await ctx.text(palette, "#results"), new RegExp(await message("yourTabsTitle")));
   await ctx.shot(palette, "palette-your-tabs");
   await palette.keyboard.press("Enter");
-  let opened;
-  for (let attempt = 0; attempt < 50 && !opened; attempt++) {
-    for (const page of await ctx.browser.pages()) {
-      const here = await page.evaluate(() => location.href).catch(() => "");
-      if (here === ctx.url("tabs.html")) opened = page;
-    }
-    if (!opened) await ctx.settle(100);
-  }
-  assert.ok(opened, "the palette command opened tabs.html");
+  const opened = await ctx.openedPage(ctx.url("tabs.html"));
+  // Closing the selected tab would select an unloaded tab next to it. Firefox would then load that site, and the page
+  // below would render again in the middle of a check.
+  await ctx.refocus(settings);
   await opened.close();
 
   // The page itself.
   const page = await ctx.openExtensionPage("tabs.html", {width: 1000, height: 1000});
   await page.waitForSelector("#tab-counts li");
+  // The page renders again 250 ms after a tab changes, and its own opening is such a change. Start once it
+  // has not rendered for a second, so that the counts below are of the tabs that are open now.
+  await page.evaluate(
+    () =>
+      new Promise(done => {
+        let timer;
+        const observer = new MutationObserver(() => restart());
+        const restart = () => {
+          clearTimeout(timer);
+          timer = setTimeout(() => {
+            observer.disconnect();
+            done();
+          }, 1000);
+        };
+        observer.observe(document.querySelector("#tab-counts"), {childList: true});
+        restart();
+      }),
+  );
   const all = await page.evaluate(() => browser.tabs.query({}));
   const counts = await numbers(page, "#tab-counts");
   log("page counts", counts);
@@ -160,15 +173,40 @@ export default async function yourTabs(ctx) {
   const back = await ctx.tab(page, {shift: true});
   log("Shift+Tab from heading", back);
   assert.match(back[0], /^a#tabs-site-back/);
+  // Read the focus as soon as the page sets it. The new address makes the page render again 250 ms later; whether the
+  // focus stays through that is checked below.
+  await page.evaluate(() => {
+    const record = () => {
+      window.focusAfterBack = document.activeElement.getAttribute("aria-label");
+    };
+    window.addEventListener("hashchange", record, {once: true});
+  });
   await page.keyboard.press("Enter");
   await page.waitForSelector("#tabs-overview:not([hidden])");
-  assert.match(await ctx.focused(page), /^a "github\.com, 7 /);
+  assert.match(await page.evaluate(() => window.focusAfterBack), /^github\.com, 7 /);
   assert.equal(await page.evaluate(() => location.hash), "");
 
-  // The counts follow the tabs: closing the second window's copy leaves one extra copy.
+  // The page still refreshes for what happened before. Wait until it no longer does, so that only the tab that closes
+  // next can change the counts. The focus stays on the row meanwhile.
+  await page.evaluate(() => {
+    window.lastRefresh = performance.now();
+    const read = window.readOpenTabs;
+    window.readOpenTabs = () => {
+      window.lastRefresh = performance.now();
+      return read();
+    };
+  });
+  await page.waitForFunction(() => performance.now() - window.lastRefresh > 1500, {polling: 100});
+  assert.match(await ctx.focused(page), /^a "github\.com, 7 /, "focus once the page has settled");
+  assert.deepEqual(await numbers(page, "#tab-counts"), counts, "nothing has changed yet");
+
+  // The counts follow the tabs: closing the second window's copy leaves one extra copy, and the focus stays.
   await page.evaluate(id => browser.windows.remove(id), second);
-  await page.waitForFunction(() => document.querySelectorAll("#tab-counts .tab-count")[2].textContent === "1");
+  await page.waitForFunction(() => document.querySelectorAll("#tab-counts .tab-count")[2].textContent === "1", {
+    timeout: 5000,
+  });
   assert.equal((await numbers(page, "#tab-counts"))[0], all.length - 2);
+  assert.match(await ctx.focused(page), /^a "github\.com, 6 /, "focus after a refresh");
   await ctx.refocus(page);
 
   for (const scheme of ["light", "dark"]) {
@@ -227,5 +265,13 @@ export default async function yourTabs(ctx) {
     await narrow.close();
   }
 
+  const loadedSites = await page.evaluate(
+    async urls => {
+      const tabs = await browser.tabs.query({});
+      return tabs.filter(tab => urls.includes(tab.url) && !tab.discarded).map(tab => tab.url);
+    },
+    SITE_TABS.map(([url]) => url),
+  );
+  assert.deepEqual(loadedSites, [], "no tab on a real site was loaded");
   assert.deepEqual(ctx.consoleErrors, []);
 }

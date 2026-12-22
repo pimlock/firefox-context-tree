@@ -4,7 +4,8 @@ import {createServer} from "node:http";
 // arrive, so closing it at any moment keeps what was there: a reopened window (#163), also with a page that never
 // finishes loading or sends its title late (#208), and an opened empty context (#162). The blank tab that an empty
 // context opens with is never saved, and saving stops after a bounded wait. No save drops a tab from its Firefox tab
-// group because the group is not back yet.
+// group because the group is not back yet. A page in a context's blank window does not replace the tabs saved from its
+// other window, a page the user closed does not stay saved, and tabs closed long ago do not come back.
 export default async function returnedWindowsSaveEarly(ctx) {
   const {assert, log} = ctx;
   const failures = [];
@@ -264,6 +265,87 @@ export default async function returnedWindowsSaveEarly(ctx) {
       assert.equal(await writes(), before);
       assert.deepEqual(await stored(id), [first]);
       await closeWindow(id);
+    });
+
+    // The ordinary windows bound to a context, oldest first.
+    const windowsOf = async id =>
+      (await ctx.call(control, "window.list")).filter(win => win.contextId === id).map(win => win.id);
+    const trip = async name => {
+      const pages = Array.from({length: 4}, (_, i) => page("page", `${name} ${i + 1}`));
+      const windowId = await control.evaluate(
+        async urls => (await browser.windows.create({url: urls, focused: false})).id,
+        pages.map(({url: address}) => address),
+      );
+      await until(`${name} loaded`, async () =>
+        (await native(windowId)).every((tab, i) => tab.title === pages[i].title),
+      );
+      const tree = await ctx.call(control, "tree.get", {windowId});
+      for (const node of tree.slice(1))
+        await ctx.call(control, "tab.reparent", {windowId, tabId: node.id, parentId: tree[0].id});
+      const {id} = await ctx.call(control, "context.bind", {windowId, name});
+      return {id, windowId, pages, rootId: tree[0].id, lastId: tree.at(-1).id};
+    };
+    const closeBranch = async ({windowId, rootId}) => {
+      await ctx.call(control, "tab.close", {windowId, tabIds: [rootId], includeDescendants: true});
+      await ctx.settle(500);
+    };
+    for (const [wait, blankFirst] of [
+      [500, true],
+      [500, false],
+      [12000, true],
+    ]) {
+      const name = `Trip ${wait} ${blankFirst ? "a" : "b"}`;
+      await soft(`${name}: a page in the blank window keeps the tabs saved from the other window`, async () => {
+        const context = await trip(name);
+        await closeBranch(context);
+        const {windowId: blankWindow} = await ctx.call(control, "context.open", {contextId: context.id});
+        const [blank] = await native(blankWindow);
+        await reopenClosedWindow();
+        await until("both windows", async () => (await windowsOf(context.id)).length === 2);
+        await until("the tabs are saved", async () => (await stored(context.id)).length === 4);
+        await ctx.settle(wait);
+        await load(blank.id, page("page", `${name} other`).url);
+        await until("the page", async () => (await native(blankWindow))[0].title === `${name} other`);
+        await ctx.settle(1000);
+        const reopened = (await windowsOf(context.id)).find(id => id !== blankWindow);
+        for (const id of blankFirst ? [blankWindow, reopened] : [reopened, blankWindow]) {
+          await control.evaluate(win => browser.windows.remove(win), id);
+          await ctx.settle(500);
+        }
+        assert.deepEqual(await stored(context.id), context.pages);
+      });
+    }
+    for (const address of [url("page", "Closed on purpose"), undefined]) {
+      await soft(`${address ? "a page" : "a new tab"} closed by the user does not stay saved`, async () => {
+        const {id, windowId, blank} = await openEmpty(`Closed ${address ? "page" : "new tab"}`);
+        const opened = await create(windowId, address);
+        await until("it is saved", async () => (await stored(id)).length === 1);
+        await control.evaluate(tab => browser.tabs.remove(tab), opened);
+        await until("it is no longer saved", async () => (await stored(id)).length === 0);
+        await ctx.settle(11000);
+        const next = page("page", `After ${address ? "page" : "new tab"}`);
+        await load(blank.id, next.url);
+        await until("the next page is saved", async () => (await stored(id))[0]?.title === next.title);
+        await closeWindow(id);
+        assert.deepEqual(await stored(id), [next]);
+      });
+    }
+    await soft("a tab closed long ago does not come back with a reopened window", async () => {
+      const context = await trip("Ghost");
+      await closeBranch(context);
+      const {windowId} = await ctx.call(control, "branch.undo");
+      await until("the tabs are back", async () => (await native(windowId)).length === 4);
+      await ctx.call(control, "tab.close", {windowId, tabIds: [context.lastId]});
+      await ctx.call(control, "context.park", {windowId});
+      const {tabs} = await ctx.call(control, "context.get", {contextId: context.id});
+      assert.equal(tabs.length, 3);
+      await ctx.call(control, "tab.close", {contextId: context.id, windowId: null, tabIds: tabs.map(tab => tab.id)});
+      assert.deepEqual(await stored(context.id), []);
+      await reopenClosedWindow();
+      await until("the window is saved", async () => (await stored(context.id)).length > 0);
+      await ctx.settle(1500);
+      await closeWindow(context.id);
+      assert.deepEqual(await stored(context.id), context.pages.slice(0, 3));
     });
 
     await ctx.refocus(control);

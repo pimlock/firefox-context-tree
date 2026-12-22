@@ -5,7 +5,7 @@
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {createFirefox, loadBackground, tab} = require("./helpers/firefox");
+const {createFirefox, loadBackground, loadScript, tab} = require("./helpers/firefox");
 
 function setup(options) {
   const firefox = createFirefox(options);
@@ -372,4 +372,153 @@ test("a rename or note in an open window tells the extension's pages which tab c
 
   const counts = Object.values(h.firefox.storage["actionAnalytics.v1"]);
   assert.deepEqual(counts, [{"tab.name.set": 1, "tab.note.set": 1}]);
+});
+
+test("a page title over 200 characters saved as it is leaves the tab unnamed, and a longer new name is refused", async () => {
+  const title = "Quarterly planning notes ".repeat(12).trim();
+  const h = setup({
+    contexts: {
+      old: {id: "old", name: "Old", tabs: [tab("a", null, {title}), tab("b", null, {title, label: title})]},
+    },
+  });
+  const {windowId} = h.firefox.openWindow([
+    {...page("a", {title}), active: true, metadata: node("a")},
+    {...page("b"), metadata: node("b", {label: title})},
+  ]);
+  for (const place of [{windowId}, {contextId: "old"}]) {
+    const name = (tabId, value) => h.request("tab.name.set", {...place, tabId, name: value});
+    assert.deepEqual((await name("a", title)).result, {name: ""});
+    assert.deepEqual((await name("b", title)).result, {name: title}, "an imported long name is kept");
+    assert.equal((await name("a", `${title}!`)).code, "tabNameLength");
+    assert.equal((await name("a", "x".repeat(201))).code, "tabNameLength");
+  }
+  assert.equal((await rows(h, windowId))[0].label, null);
+});
+
+const groupUrl = name => `moz-extension://test/group.html#${encodeURIComponent(name)}`;
+
+test("renaming an open group page changes its address in place and keeps its position, children and note", async () => {
+  const h = setup({contexts: {work: {id: "work", name: "Work", tabs: []}}});
+  const {windowId, tabIds} = h.firefox.openWindow(
+    [
+      {...page("here"), active: true, metadata: node("here")},
+      {
+        url: groupUrl("Reading list"),
+        title: "Reading list",
+        metadata: node("g", {parentId: "here", folded: true, note: "Soon", label: "Reading list"}),
+      },
+      {...page("child"), metadata: node("child", {parentId: "g"})},
+    ],
+    {contextId: "work"},
+  );
+  const updates = [];
+  const update = h.firefox.browser.tabs.update;
+  h.firefox.browser.tabs.update = (id, options) => {
+    updates.push([id, structuredClone(options)]);
+    return update(id, options);
+  };
+  const name = value => h.request("tab.name.set", {windowId, tabId: "g", name: value});
+  const special = "R&D 100% #1 / “świat” 🌲?";
+
+  assert.deepEqual((await name(` ${special} `)).result, {name: special});
+  assert.deepEqual(updates, [[tabIds[1], {url: groupUrl(special), loadReplace: true}]], "no new history entry");
+  const tree = (await h.request("tree.get", {windowId, appearance: true})).result;
+  assert.deepEqual(
+    tree.map(({id, parentId, title, folded, note}) => [id, parentId, title, folded, note]),
+    [
+      ["here", null, "here page", false, ""],
+      ["g", "here", special, true, "Soon"],
+      ["child", "g", "child page", false, ""],
+    ],
+  );
+  assert.deepEqual([tree[1].pageTitle, tree[1].url, tree[1].group], [special, groupUrl(special), true]);
+
+  assert.equal((await name("  ")).code, "groupPageNameRequired");
+  assert.equal((await name("x".repeat(201))).code, "tabNameLength");
+  assert.equal((await name("cut emoji \ud83c")).ok, true, "half a character does not break the address");
+  await name(special);
+  assert.equal(h.firefox.tabs.get(tabIds[1]).url, groupUrl(special));
+
+  assert.equal((await h.request("context.park", {windowId})).ok, true);
+  const saved = h.firefox.storage["contexts.v1"].work.tabs[1];
+  assert.deepEqual([saved.url, saved.title, saved.note], [groupUrl(special), special, "Soon"]);
+  const reopened = (await h.request("context.open", {contextId: "work"})).result.windowId;
+  await h.idle();
+  assert.equal(h.firefox.windowTabs(reopened)[1].url, groupUrl(special));
+  assert.equal((await rows(h, reopened))[1].title, special);
+});
+
+test("renaming a saved group page stores its new address, so it reopens with the new name", async () => {
+  const h = setup({
+    contexts: {
+      old: {
+        id: "old",
+        name: "Old",
+        tabs: [
+          tab("g", null, {url: groupUrl("Reading list"), title: "Reading list", label: "Reading list", note: "Soon"}),
+          tab("child", "g", {active: true}),
+        ],
+      },
+    },
+  });
+  const name = value => h.request("tab.name.set", {contextId: "old", tabId: "g", name: value});
+  assert.deepEqual((await name("Weekend reading")).result, {name: "Weekend reading"});
+  const [saved, child] = h.firefox.storage["contexts.v1"].old.tabs;
+  assert.deepEqual([saved.url, saved.title, saved.note], [groupUrl("Weekend reading"), "Weekend reading", "Soon"]);
+  assert.equal(child.parentId, "g");
+  assert.equal((await name("")).code, "groupPageNameRequired");
+
+  const here = h.firefox.openWindow([{...page("here"), active: true, metadata: node("here")}]).windowId;
+  const listed = (await h.request("palette.tabs", {windowId: here, all: true})).result;
+  assert.deepEqual(
+    listed.map(({title, pageTitle, url, group}) => [title, pageTitle, url, group]),
+    [
+      ["here page", "here page", "https://example.com/here", false],
+      ["Weekend reading", "Weekend reading", groupUrl("Weekend reading"), true],
+      ["child", "child", "https://example.com/child", false],
+    ],
+  );
+});
+
+test("a group page renamed before its address followed the name catches up when that name is saved", async () => {
+  const stale = {url: groupUrl("Reading list"), title: "Reading list", label: "Weekend"};
+  const h = setup({contexts: {old: {id: "old", name: "Old", tabs: [tab("g", null, {...stale, title: "Weekend"})]}}});
+  const {windowId, tabIds} = h.firefox.openWindow([
+    {url: stale.url, title: stale.title, active: true, metadata: node("g", {label: "Weekend"})},
+  ]);
+  assert.deepEqual(await rows(h, windowId), [{id: "g", title: "Weekend", pageTitle: "Reading list", label: "Weekend"}]);
+  for (const place of [{windowId}, {contextId: "old"}]) {
+    assert.deepEqual((await h.request("tab.name.set", {...place, tabId: "g", name: "Weekend"})).result, {
+      name: "Weekend",
+    });
+  }
+  assert.equal(h.firefox.tabs.get(tabIds[0]).url, groupUrl("Weekend"));
+  assert.equal(h.firefox.storage["contexts.v1"].old.tabs[0].url, groupUrl("Weekend"));
+});
+
+test("a renamed group page whose address does not change keeps the new name on its row", async () => {
+  const firefox = createFirefox();
+  const h = loadBackground(firefox, {globals: {setTimeout: callback => setImmediate(callback)}});
+  const {windowId} = firefox.openWindow([
+    {url: groupUrl("Reading list"), title: "Reading list", active: true, metadata: node("g")},
+  ]);
+  firefox.browser.tabs.update = async () => {};
+  assert.equal((await h.request("tab.name.set", {windowId, tabId: "g", name: "Weekend"})).ok, true);
+  assert.equal((await rows({...h, firefox}, windowId))[0].title, "Weekend");
+});
+
+test("the group page follows its address: heading and tab title change without a reload", () => {
+  const heading = {textContent: "Group"};
+  const listeners = [];
+  const globals = {
+    location: {hash: "#Reading%20list"},
+    document: {title: "Group", getElementById: () => heading},
+    addEventListener: (type, listener) => type === "hashchange" && listeners.push(listener),
+  };
+  globals.window = globals;
+  loadScript("group.js", globals);
+  assert.deepEqual([heading.textContent, globals.document.title], ["Reading list", "Reading list"]);
+  globals.location.hash = "#100%25%20done";
+  for (const listener of listeners) listener();
+  assert.deepEqual([heading.textContent, globals.document.title], ["100% done", "100% done"]);
 });

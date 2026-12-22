@@ -1,6 +1,6 @@
 // Closing every tab of a named window empties its saved context, whether the close came from the sidebar's Close
 // branch, a palette command or a palette tab result, and Undo close branch saves the tabs again (#160). Closing the last
-// tabs in the sidebar without a branch, which has no undo, keeps the saved tabs. Removing the
+// tabs in the sidebar without a branch, or a whole group, keeps the saved tabs. Removing the
 // last tab of a saved context says that the context is empty (#142). An empty context opens as a window with a blank
 // tab from the palette and from a client, stays empty until a page loads there, and takes moved tabs (#162).
 export default async function emptyContexts(ctx) {
@@ -298,6 +298,21 @@ export default async function emptyContexts(ctx) {
       assert.deepEqual(await stored(id), pages);
     });
   }
+
+  await soft("Close group on a window's only group keeps the saved tabs, also after undo", async () => {
+    const {id, windowId, pages, rootId} = await namedWindow("Golf");
+    const [, leaf] = await ctx.call(control, "tree.get", {windowId});
+    await control.evaluate(tab => browser.tabs.remove(tab), leaf.tabId);
+    await until("one tab is left", async () => (await native(windowId)).length === 1);
+    const group = await ctx.call(control, "group.create", {windowId, tabIds: [rootId], title: "Trip"});
+    await ctx.call(control, "group.close", {windowId, groupId: group.id});
+    await until("Golf's window closed", async () => (await windowOf(id)) === null);
+    assert.deepEqual(await stored(id), pages);
+    const {windowId: restored} = await ctx.call(control, "branch.undo");
+    assert.equal((await ctx.call(control, "group.list", {windowId: restored}))[0].title, "Trip");
+    await closeWindow(id);
+    assert.deepEqual(await stored(id), pages);
+  });
 
   await soft("an empty context's Open action says that it is empty", async () => {
     const palette = await openPalette("@Alpha");

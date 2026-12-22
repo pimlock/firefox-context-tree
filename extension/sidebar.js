@@ -373,6 +373,9 @@ function renderMoveDestinations() {
     }),
   );
   $("move-empty").hidden = moveMatches.length > 0;
+  $("move-empty").textContent = $("move-search").value.trim()
+    ? t("paletteNoDestinations")
+    : t("paletteTypeContextName");
   $("move-submit").disabled = !moveMatches.length;
   highlightMove(0);
 }
@@ -530,17 +533,23 @@ async function saveNote() {
   }
 }
 
-let nameTabId;
-let nameTabLabel = null;
+let nameTarget;
+// The field's value when the dialog opened.
+let nameTabValue = "";
 
 function editTabName(tab) {
-  nameTabId = tab.id;
-  nameTabLabel = tab.label || null;
+  nameTarget = tab;
   const input = $("tab-name");
   input.value = tab.title;
-  $("tab-name-page").textContent = tab.pageTitle ? t("tabNamePageTitle", tab.pageTitle) : "";
-  $("tab-name-page").hidden = !tab.pageTitle;
-  $("clear-tab-name").hidden = !tab.label;
+  nameTabValue = input.value;
+  // A group page's name is its page title, so there is no other title to show or go back to.
+  const pageTitle = tab.group ? null : tab.pageTitle;
+  $("tab-name-page").textContent = pageTitle ? t("tabNamePageTitle", pageTitle) : "";
+  $("tab-name-page").title = pageTitle ?? "";
+  $("tab-name-page").hidden = !pageTitle;
+  $("tab-name-hint").textContent = tab.group ? "" : t("tabNameHint");
+  $("tab-name-hint").hidden = tab.group === true;
+  $("clear-tab-name").hidden = !tab.label || tab.group === true;
   $("tab-name-status").textContent = "";
   $("tab-name-dialog").showModal();
   input.focus();
@@ -553,14 +562,17 @@ async function saveTabName(name) {
   for (const button of buttons) button.disabled = true;
   $("tab-name-status").textContent = "";
   try {
-    const result = await call("tab.name.set", {tabId: nameTabId, name});
+    const tab = nameTarget;
+    const before = tab.label || (tab.group ? tab.pageTitle : null);
+    const unchanged = name === nameTabValue && !groupPageOutdated(tab);
+    const named = unchanged ? before : (await call("tab.name.set", {tabId: tab.id, name}))?.name || null;
     $("tab-name-dialog").close();
-    const named = result?.name || null;
     await action(async () => {
-      // A tab that keeps the name it had, or keeps having none, has nothing to report.
-      if (named === nameTabLabel) return;
+      // A tab that keeps the name it had, or keeps having none, has nothing to report, unless its page caught up.
+      if (named === before && !groupPageOutdated(tab)) return;
       if (named) showNamedStatus(named, mark => t("sidebarTabNamed", mark));
-      else showStatus(t("sidebarTabNameCleared"));
+      else
+        showStatus(showsUrlUnnamed(tabsById.get(tab.id) ?? tab) ? t("sidebarTabShowsUrl") : t("sidebarTabNameCleared"));
     });
   } catch (error) {
     $("tab-name-status").textContent = error.message;
@@ -1399,7 +1411,7 @@ function pinIcon() {
 }
 
 function tabTooltip(tab, name = tab.title) {
-  return [name, tab.label && tab.pageTitle && t("tabNamePageTitle", tab.pageTitle)].filter(Boolean).join(" · ");
+  return [name, otherPageTitle(tab)].filter(Boolean).join(" · ");
 }
 
 function renderPinnedTabs(tabs) {
@@ -1720,7 +1732,7 @@ function renderTree(tabs) {
         : view.name;
       setAttr(cached.entry, "aria-label", label);
       const description = [
-        tab.label && tab.pageTitle && t("tabNamePageTitle", tab.pageTitle),
+        otherPageTitle(tab),
         audioDescription(tab),
         hasTabAge(tab) && view.age,
         tab.note && t("sidebarHasNote"),

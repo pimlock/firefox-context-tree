@@ -1,0 +1,98 @@
+"use strict";
+
+// Settings' search on the real options.html, in every language: each setting is found by the title it shows, and
+// words inside the titles on Tools and agents do not add that page to searches for something else.
+
+const assert = require("node:assert/strict");
+const {test} = require("node:test");
+const {loadScript, source} = require("./helpers/firefox");
+const {HtmlElement, readHtml} = require("./helpers/html");
+const {localeNames} = require("./helpers/i18n");
+
+const TITLES = "h2, h3, strong, summary";
+const CONTROLS = "input, select, output, button.shortcut-field";
+
+// Runs settings-pages.js on options.html. `search(text)` types into its field and returns the rows that show.
+function settings(locale, {showAll = false} = {}) {
+  const html = readHtml(source("options.html"), locale);
+  const all = html.querySelectorAll("[id]");
+  const get = id => all.find(element => element.id === id) ?? null;
+  if (showAll) for (const element of get("tools-blocks").querySelectorAll("[hidden]")) element.hidden = false;
+  loadScript(["search-match.js", "settings-pages.js"], {
+    document: {
+      getElementById: get,
+      querySelectorAll: () => [],
+      createComment: () => new HtmlElement("#comment", {}),
+      addEventListener() {},
+    },
+    MutationObserver: class {
+      observe() {}
+    },
+    location: {hash: ""},
+    window: {addEventListener() {}, scrollTo() {}},
+  });
+  const panes = html.querySelectorAll(".pane").filter(pane => pane.id !== "home");
+  const field = get("settings-search");
+  const search = text => {
+    field.value = text;
+    field.oninput();
+    return panes
+      .filter(pane => !pane.hidden)
+      .flatMap(pane => pane.querySelectorAll("[data-search]"))
+      .filter(row => !row.classList.contains("no-match"));
+  };
+  const pages = text => [...new Set(search(text).map(row => row.closest(".pane").id))];
+  search("a"); // Puts the rows that Home borrows back on their own pages.
+  return {panes, search, pages};
+}
+
+test("every setting is found by the title it shows, in every language", () => {
+  for (const locale of localeNames()) {
+    const {panes, search} = settings(locale, {showAll: true});
+    const titles = new Map();
+    for (const pane of panes) {
+      for (const control of pane.querySelectorAll(CONTROLS)) {
+        const row = control.closest("label, .row");
+        const title = row?.querySelector(TITLES) ?? row?.querySelector("span");
+        assert.ok(title?.textContent.trim(), `${pane.id}: #${control.id} has no title`);
+        titles.set(title, control.id);
+      }
+      for (const title of pane.querySelectorAll(TITLES)) if (title.dataset.i18n) titles.set(title, title.id);
+    }
+    assert.ok(titles.size > 25, `${titles.size} titles`);
+    for (const [title, id] of titles) {
+      const row = title.closest("[data-search]");
+      const text = title.textContent.trim();
+      assert.ok(row, `“${text}” (#${id}) is in no row that the search looks at`);
+      assert.ok(search(text).includes(row), `${locale}: “${text}” (#${id})`);
+      assert.ok(search(`  ${text.toUpperCase()} `).includes(row), `${locale}: “${text}” in capitals`);
+    }
+  }
+});
+
+test("the connection switch is found while its name is being typed", () => {
+  for (const [locale, names] of [
+    ["en", ["Let", "Let tools", "let tools on this comp"]],
+    ["pl", ["Pozwól", "pozwól narzędziom na tym"]],
+  ]) {
+    const {pages} = settings(locale);
+    for (const name of names) assert.ok(pages(name).includes("tools"), `${locale}: ${name}`);
+  }
+});
+
+test("a word inside a title on Tools and agents does not add that page to other searches", () => {
+  const {pages} = settings("en");
+  for (const word of ["short", "tree", "this", "while", "use"]) assert.ok(!pages(word).includes("tools"), word);
+  assert.deepEqual(pages("mcp"), ["tools"], "its word list still finds it");
+  assert.deepEqual(pages("everything approve"), ["tools"], "in any order");
+  assert.ok(!settings("pl").pages("chwilę").includes("tools"));
+});
+
+test("what is not shown is not found: Alfred outside macOS, and the access of older hosts", () => {
+  for (const locale of localeNames()) {
+    // options.js adds the word "alfred" only on macOS.
+    assert.deepEqual(settings(locale).pages("alfred"), [], locale);
+  }
+  assert.deepEqual(settings("en").pages("Read-only access"), []);
+  assert.deepEqual(settings("en", {showAll: true}).pages("Read-only access"), ["tools"]);
+});

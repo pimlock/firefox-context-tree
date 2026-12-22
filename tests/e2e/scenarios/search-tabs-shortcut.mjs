@@ -49,7 +49,7 @@ export default async function searchTabsShortcut(ctx) {
   await setKey("Alt+Shift+Period");
   await shown(mac ? "Option Shift ." : "Alt Shift .");
   await ctx.shot(options, "settings-assigned");
-  assert.equal(await commandKey(), "Alt+Shift+.");
+  assert.equal(await commandKey(), mac ? "⌥⇧." : "Alt+Shift+.");
 
   await ctx.refocus(options);
   await assert.rejects(setKey("K"), "Firefox refuses a key without a modifier");

@@ -90,7 +90,7 @@
       <label for="move-search" data-i18n="sidebarDestinationContext"></label>
       <input id="move-search" type="text" role="combobox" aria-controls="move-context" aria-expanded="true" aria-autocomplete="list" autocomplete="off" spellcheck="false" data-i18n-placeholder="paletteSearchDestinations">
       <ul id="move-context" role="listbox" tabindex="-1" data-i18n-aria-label="sidebarDestinationContext"></ul>
-      <p id="move-empty" data-i18n="paletteNoDestinations" hidden></p>
+      <p id="move-empty" hidden></p>
       <label id="move-children-option" class="move-option"><input id="move-children" type="checkbox" aria-keyshortcuts="Alt+D"> <span data-i18n="includeDescendants"></span> <span id="move-children-key" class="keys" aria-hidden="true"></span></label>
       <div class="controls">
         <button id="cancel-move" type="button" data-i18n="cancel"></button>
@@ -110,11 +110,11 @@
     </form>
   </dialog>
   <dialog id="tab-name-dialog" aria-labelledby="tab-name-title">
-    <form id="tab-name-form">
+    <form id="tab-name-form" novalidate>
       <h2 id="tab-name-title" data-i18n="tabNameTitle"></h2>
       <input id="tab-name" maxlength="200" autocomplete="off" aria-labelledby="tab-name-title" aria-describedby="tab-name-page tab-name-hint">
       <p id="tab-name-page" class="dialog-detail"></p>
-      <p id="tab-name-hint" class="dialog-detail" data-i18n="tabNameHint"></p>
+      <p id="tab-name-hint" class="dialog-detail"></p>
       <button id="clear-tab-name" type="button" data-i18n="tabNameClear"></button>
       <p id="tab-name-status" role="status"></p>
       <div class="controls">

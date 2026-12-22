@@ -121,6 +121,7 @@
           "forgetClosedGroupTabs",
           "forgetTabNode",
           "forgetWindowTabNodes",
+          "groupPageUrl",
           "groupNote",
           "groupSlot",
           "groupsOf",
@@ -247,11 +248,11 @@
           "audioIcon",
           "audioState",
           "codedMessage",
-          "commandKeyLabel",
           "createStatusLine",
           "formatDate",
           "formatNumber",
           "formatRelativeTime",
+          "groupPageOutdated",
           "groupActionSections",
           "groupColors",
           "groupName",
@@ -259,6 +260,7 @@
           "HOST_DOCTOR",
           "HOST_INSTALL",
           "HOST_PAIR",
+          "HOST_PAIR_ALFRED",
           "HOST_SETUP",
           "HOST_UPDATE",
           "keyCaps",
@@ -266,6 +268,7 @@
           "messageLanguage",
           "openedLabel",
           "openPalette",
+          "otherPageTitle",
           "paletteTabCommands",
           "paletteTabItemActions",
           "ParkConfirmPreference",
@@ -275,6 +278,8 @@
           "SearchPreferences",
           "SearchShortcuts",
           "shortcutKeys",
+          "shortcutText",
+          "showsUrlUnnamed",
           "showTabCounts",
           "SidebarDensityPreference",
           "sidebarTabMenuSections",
@@ -300,6 +305,12 @@
       "includes": ["tests/e2e/**", "tests/perf/**", "tests/chrome/**"],
       "javascript": {
         "globals": ["browser"]
+      }
+    },
+    {
+      "includes": ["tests/e2e/extension-errors.mjs"],
+      "javascript": {
+        "globals": ["Cc", "Ci", "Cu", "Services", "addMessageListener", "sendAsyncMessage"]
       }
     },
     {

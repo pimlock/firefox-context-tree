@@ -48,6 +48,13 @@ pub struct Cli {
     client: Option<String>,
 }
 
+/// Alfred runs only on macOS.
+const PAIR_NAME: &str = if cfg!(target_os = "macos") {
+    "Client to pair: cli, alfred, or a name of your own"
+} else {
+    "Client to pair: cli, or a name of your own"
+};
+
 #[derive(Subcommand)]
 enum Command {
     /// Register with Firefox, then pair this command line; run again to repair
@@ -72,7 +79,7 @@ enum Command {
     /// Pair a client (default: this command line); approve the code in Firefox
     #[command(display_order = 2)]
     Pair {
-        /// Client to pair: cli, alfred, or a name of your own
+        #[arg(help = PAIR_NAME)]
         name: Option<String>,
         /// Ask to propose changes, not only read
         #[arg(long)]

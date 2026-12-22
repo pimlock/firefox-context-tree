@@ -283,6 +283,7 @@ function sidebar({currentWindow = null, contexts = [], stored = {}, replies = {}
     browser,
     Node: Object,
     Intl,
+    URL,
     setTimeout,
     clearTimeout,
     window: {addEventListener: (type, listener) => windowListeners.push({type, listener}), innerHeight: 600},
@@ -1184,6 +1185,123 @@ test("Rename tab… opens a dialog with the name, saves a new one, and Use page 
 
   page.run(`renderTree(${JSON.stringify(tabs)}); selection.add("t0"); selection.add("t1")`);
   assert.ok(!openMenu(page, "t1").labels.includes("Rename tab…"), "a name belongs to one tab");
+});
+
+// The sidebar with the rename dialog's open state simulated; `rename` opens it from the tab's menu.
+function renameDialog(tabs, reply = ({name}) => ({name: name.trim()})) {
+  const page = sidebar({replies: {"tab.name.set": reply}});
+  const get = id => page.document.getElementById(id);
+  const dialog = get("tab-name-dialog");
+  dialog.showModal = () => {
+    dialog.open = true;
+  };
+  dialog.close = () => {
+    dialog.open = false;
+  };
+  return {
+    get,
+    dialog,
+    rename: id => {
+      page.run(`windowId = 7; renderTree(${JSON.stringify(tabs)})`);
+      return openMenu(page, id).choose("Rename tab…");
+    },
+    submit: () => get("tab-name-form").onsubmit({preventDefault() {}}),
+    sent: () => page.messages.filter(({method}) => method === "tab.name.set").map(({params}) => params.name),
+  };
+}
+
+test("Use page title says the tab shows its URL when its page title is unknown", async () => {
+  const tabs = namedTabs();
+  for (const pageTitle of [null, tabs[1].url]) {
+    tabs[1].pageTitle = pageTitle;
+    const h = renameDialog(tabs);
+    await h.rename("t1");
+    await h.get("clear-tab-name").onclick();
+    assert.equal(h.get("status").textContent, "The tab now shows its URL.");
+  }
+});
+
+test("Use page title says the tab shows its URL when Firefox made the page's title from its URL", async () => {
+  const cases = [
+    ["https://www.example.com/some/report?x=1", "example.com/some/report?x=1", true],
+    ["http://example.com/", "example.com/", true],
+    ["http://xn--w-uga1v8h.example/x", "żółw.example/x", true],
+    ["http://example.com/hash#a%20b", "example.com/hash#a b", true],
+    ["http://example.com/%3Cq%3E", "example.com/<q>", true],
+    [`https://www.example.com/${"long/".repeat(60)}`, `example.com/${"long/".repeat(60)}`.slice(0, 256), true],
+    [`https://example.com/?q=${"a%20b".repeat(120)}`, `example.com/?q=${"a b".repeat(120)}`.slice(0, 256), true],
+    [`https://example.com/${"long/".repeat(60)}`, `example.com/${"long/".repeat(60)}`.slice(0, 255), false],
+    [`https://example.com/${"long/".repeat(60)}`, `example.com/${"other/".repeat(60)}`.slice(0, 256), false],
+    ["https://example.com/", "example.com", false],
+    ["https://example.com/", "Example.com/", false],
+    ["https://www.example.com/a", "www.example.com/a", false],
+    ["https://example.com/pricing", "example.com/docs", false],
+    ["https://example.com/a", "a/b testing", false],
+    ["about:config", "Advanced/Preferences", false],
+  ];
+  for (const [url, pageTitle, showsUrl] of cases) {
+    const tabs = namedTabs();
+    Object.assign(tabs[1], {url, pageTitle});
+    const h = renameDialog(tabs);
+    await h.rename("t1");
+    await h.get("clear-tab-name").onclick();
+    assert.equal(
+      h.get("status").textContent,
+      showsUrl ? "The tab now shows its URL." : "The tab shows its page title again.",
+      `${pageTitle} at ${url}`,
+    );
+  }
+});
+
+test("a name that is also the page title is shown once in the row's tooltip and description", () => {
+  const page = sidebar();
+  const tabs = namedTabs();
+  tabs[1].pageTitle = tabs[1].label;
+  page.run(`windowId = 7; renderTree(${JSON.stringify(tabs)})`);
+  const row = treeItems(page.tree)[1];
+  assert.doesNotMatch(row.querySelector(".tab").title, /Page title/);
+  assert.doesNotMatch(row.getAttribute("aria-description") ?? "", /Page title/);
+});
+
+test("a group page that gets its page's own name back reports the rename", async () => {
+  const tabs = namedTabs().map(tab => ({...tab, group: true}));
+  const h = renameDialog(tabs);
+  await h.rename("t1");
+  h.get("tab-name").value = "Q3 spreadsheet - Sheets";
+  await h.submit();
+  assert.deepEqual(h.sent(), ["Q3 spreadsheet - Sheets"]);
+  assert.equal(h.get("status").textContent, "Tab renamed to “Q3 spreadsheet - Sheets”.");
+});
+
+test("saving a page title over 200 characters unchanged closes the dialog without naming the tab", async () => {
+  const tabs = namedTabs();
+  tabs[0].title = tabs[0].pageTitle = "Long title ".repeat(30);
+  const h = renameDialog(tabs);
+  await h.rename("t0");
+  await h.submit();
+  assert.equal(h.dialog.open, false);
+  assert.deepEqual(h.sent(), []);
+  assert.equal(h.get("status").textContent, "");
+});
+
+test("the rename dialog offers no page title for a group page, and saves an older name to the page", async () => {
+  const tabs = namedTabs().map(tab => ({...tab, group: tab.id !== "t2"}));
+  tabs[0].label = tabs[0].title;
+  const h = renameDialog(tabs);
+  await h.rename("t0");
+  for (const id of ["clear-tab-name", "tab-name-page", "tab-name-hint"]) assert.equal(h.get(id).hidden, true, id);
+  assert.equal(h.get("tab-name-hint").textContent, "", "the hint is not read out either");
+  await h.submit();
+  assert.deepEqual(h.sent(), [], "the page already has this name");
+
+  await h.rename("t1");
+  await h.submit();
+  assert.deepEqual(h.sent(), ["Budget"], "renamed before the page followed its name");
+  assert.equal(h.get("status").textContent, "Tab renamed to “Budget”.");
+
+  await h.rename("t2");
+  assert.equal(h.get("tab-name-hint").hidden, false);
+  assert.equal(h.get("tab-name-hint").textContent, "Leave empty to show the page title.");
 });
 
 test("a long name in the status message ends in an ellipsis on one line, and gets a line of its own when narrow", async () => {

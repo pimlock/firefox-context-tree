@@ -9,9 +9,9 @@ const results = $("results");
 const preview = $("preview");
 const status = $("status");
 const IS_MAC = typeof navigator !== "undefined" && /Mac/.test(navigator.platform ?? "");
-const MOD = IS_MAC ? "⌘" : "Ctrl+";
+const MOD_ENTER = IS_MAC ? "Meta+Enter" : "Control+Enter";
 // Mac keyboards usually lack a Delete key, so Shift+Backspace closes too. It has no editing role of its own.
-const CLOSE_KEY = IS_MAC ? "⇧⌫" : "⇧Del";
+const CLOSE_KEY = IS_MAC ? "Shift+Backspace" : "Shift+Delete";
 
 const SCOPES = {
   all: {prefix: "", placeholder: t("paletteSearchAll")},
@@ -33,6 +33,7 @@ let windowId;
 let scope = "contexts";
 let step = null;
 let contexts = [];
+let contextsLoaded = false;
 let tabs = [];
 // Firefox's tab groups in this window.
 let groups = [];
@@ -296,7 +297,7 @@ function contextActions(context) {
   else if (open)
     list.push(
       action(t("paletteSwitchToWindow"), "window", t("paletteSwitchToWindowDetail"), () => openContext(context), {
-        shortcut: "↵",
+        shortcut: "Enter",
       }),
     );
   else {
@@ -306,7 +307,7 @@ function contextActions(context) {
         "window",
         context.tabs ? t("paletteReopenAll", count) : t("paletteOpenEmptyDetail"),
         () => openContext(context),
-        {shortcut: "↵"},
+        {shortcut: "Enter"},
       ),
     );
     if (canReplace()) {
@@ -316,7 +317,7 @@ function contextActions(context) {
           "replace",
           t("paletteParkAndSwitchDetail", currentContext().name),
           () => openContext(context, true),
-          {shortcut: `${MOD}↵`},
+          {shortcut: MOD_ENTER},
         ),
       );
     }
@@ -495,7 +496,7 @@ function bookmarkItem(bookmark) {
     primaryLabel: t("paletteOpenInNewTab"),
     run: open,
     actions: () => [
-      action(t("paletteOpenInNewTab"), "window", t("paletteOpenInNewTabDetail"), open, {shortcut: "↵"}),
+      action(t("paletteOpenInNewTab"), "window", t("paletteOpenInNewTabDetail"), open, {shortcut: "Enter"}),
       ...linkItemActions({source: "bookmark", title: bookmark.title, url: bookmark.url}, {copy: copyLinks}),
     ],
   };
@@ -515,7 +516,7 @@ function closedItem({sessionId, title, url, closedAt}) {
     primaryLabel: t("paletteRestore"),
     run: restore,
     actions: () => [
-      action(t("paletteRestore"), "undo", t("paletteRestoreDetail"), restore, {shortcut: "↵"}),
+      action(t("paletteRestore"), "undo", t("paletteRestoreDetail"), restore, {shortcut: "Enter"}),
       ...linkItemActions({source: "closed", title, url}, {copy: copyLinks}),
     ],
   };
@@ -573,14 +574,14 @@ function tabActions(tab) {
   const live = {windowId: tab.windowId, tabIds: [tab.tabId]};
   const primary = saved
     ? action(t("paletteReopenAndShow"), "window", t("paletteReopenAndShowDetail", tab.contextName), reveal, {
-        shortcut: "↵",
+        shortcut: "Enter",
       })
     : action(
         t("paletteGoToTab"),
         "window",
         tab.windowId === windowId ? t("paletteGoToTabHere") : t("paletteGoToTabThere", tab.contextName),
         reveal,
-        {shortcut: "↵"},
+        {shortcut: "Enter"},
       );
   return [
     primary,
@@ -831,7 +832,7 @@ function commandEntries() {
     [
       "connect-local-clients",
       t("commandConnectLocalClients"),
-      t("commandConnectLocalClientsDetail"),
+      HOST_PAIR_ALFRED ? t("commandConnectLocalClientsDetail") : t("commandConnectLocalClientsDetailNoAlfred"),
       "plug",
       () =>
         finish(async () => {
@@ -864,7 +865,7 @@ function commandEntries() {
       label,
       detail,
       icon: iconName,
-      meta: commandKeys[BUILT_IN_SHORTCUTS[id] ?? id] ?? "",
+      keys: commandKeys[BUILT_IN_SHORTCUTS[id] ?? id],
       usesTabs: usesTabs === true,
       haystack: `${label} ${detail}`.toLowerCase(),
       primaryLabel: t("paletteRun"),
@@ -1038,6 +1039,8 @@ function startParkUnnamed() {
 
 function startTabName(tab) {
   enter({type: "tab-name", tab}, tab.title);
+  step.value = search.value;
+  renderPreview();
   search.select();
 }
 
@@ -1110,9 +1113,30 @@ function commitNote(text) {
   finish(() => call("tab.note.set", {tabId: tab.tabId, windowId: tab.windowId, contextId: tab.contextId, note: text}));
 }
 
+function tabNameUnchanged() {
+  return search.value === step.value && !groupPageOutdated(step.tab);
+}
+
 function tabNameProblem(name) {
-  if (name.length <= 200) return "";
-  return step.group ? t("error_groupTitleLength") : t("paletteTabNameTooLong");
+  if (step.group) return name.length > 200 ? t("error_groupTitleLength") : "";
+  const {tab} = step;
+  if (tabNameUnchanged()) return "";
+  if (tab.group && !name) return t("paletteEnterName");
+  // Page titles and imported names can be longer than a new name may be.
+  return name.length > 200 && name !== tab.pageTitle && name !== tab.label ? t("paletteTabNameTooLong") : "";
+}
+
+// What saving the name in the field does.
+function tabNameResult(name) {
+  const {tab} = step;
+  const unchanged = tabNameUnchanged();
+  if (!tab.group && (!name || name === (tab.pageTitle || tab.url) || (unchanged && !tab.label))) {
+    return showsUrlUnnamed(tab) ? t("paletteTabNameShowsUrl") : t("paletteTabNameShowsPageTitle");
+  }
+  // While a group page shows an older name than its row, saving changes one of them.
+  return unchanged || (!groupPageOutdated(tab) && name === (tab.group ? tab.pageTitle : tab.label))
+    ? t("paletteUnchanged")
+    : t("paletteTabSavesAs", name);
 }
 
 function commitTabName() {
@@ -1127,6 +1151,7 @@ function commitTabName() {
     finish(() => call("group.update", {groupId: group.id, title: name}));
     return;
   }
+  if (tabNameUnchanged()) return finish(() => {});
   finish(() => call("tab.name.set", {tabId: tab.tabId, windowId: tab.windowId, contextId: tab.contextId, name}));
 }
 
@@ -1284,17 +1309,12 @@ async function toggleTabSource(source) {
   if (source === "closed" && enabled) await refreshRecentlyClosed();
 }
 
-// "Control+Shift+1" becomes "⌃⇧1" on macOS and "Ctrl⇧1" elsewhere, so the footer chips stay short.
-function compactShortcut(shortcut) {
-  const symbols = IS_MAC
-    ? {Control: "⌃", Alt: "⌥", Shift: "⇧", Meta: "⌘"}
-    : {Control: "Ctrl", Alt: "Alt", Shift: "⇧", Meta: "Meta"};
-  return shortcut
-    ? shortcut
-        .split("+")
-        .map(part => symbols[part] ?? part)
-        .join("")
-    : "";
+// A shortcut's keys as text. Screen readers get their names instead of the macOS symbols.
+function shortcutLabel(tag, className, shortcut) {
+  const label = element(tag, className, shortcutText(shortcut, IS_MAC));
+  label.setAttribute("role", "img");
+  label.setAttribute("aria-label", spokenKeys(shortcutKeys(shortcut, IS_MAC)));
+  return label;
 }
 
 function updateSourceToggles() {
@@ -1310,8 +1330,9 @@ function updateSourceToggles() {
     if (shortcut) toggle.setAttribute("aria-keyshortcuts", shortcut);
     else toggle.removeAttribute("aria-keyshortcuts");
     const hint = $(`key-${source}`);
-    hint.textContent = compactShortcut(shortcut);
-    toggle.title = shortcut ? t("paletteShortcutTitle", SearchShortcuts.label(shortcut)) : "";
+    hint.textContent = shortcutText(shortcut, IS_MAC);
+    const names = shortcutKeys(shortcut, IS_MAC).map(key => key.name);
+    toggle.title = shortcut ? t("paletteShortcutTitle", names.join("+")) : "";
     hint.hidden = !shortcut;
   }
 }
@@ -1335,12 +1356,17 @@ function tabItems() {
   ];
 }
 
+function hasNoContexts() {
+  return !step && scope === "contexts" && contextsLoaded && !contexts.length;
+}
+
 function computeMatches() {
   groupTotals = {};
   if (step?.type === "actions") return filtered(step.list);
   if (step?.type === "move") return [...filtered(moveDestinations(), true), ...newContextDestination()];
   if (step?.type === "group") return groupChoices();
   if (step) return [];
+  if (hasNoContexts()) return commandEntries().filter(command => command.id === "rename");
   if (scope === "contexts") return filtered(contextItems(), true);
   if (scope === "commands") return filtered(commandEntries(), true);
   if (scope === "tabs") return filtered(tabItems());
@@ -1378,6 +1404,7 @@ function render({keepActive = false} = {}) {
   renderedCount = 0;
   results.replaceChildren();
   results.hidden = step?.type === "rename" || step?.type === "tab-name" || step?.type === "note";
+  if (hasNoContexts()) results.append(element("li", "empty", t("paletteNoContexts")));
   renderMore(Math.max(active, 0));
   if (!matches.length && !results.hidden) {
     results.append(
@@ -1385,7 +1412,9 @@ function render({keepActive = false} = {}) {
         "li",
         "empty",
         step?.type === "move"
-          ? t("paletteNoDestinations")
+          ? search.value.trim()
+            ? t("paletteNoDestinations")
+            : t("paletteTypeContextName")
           : tabsLoad && !tabs.length && scope === "tabs"
             ? t("paletteLoadingTabs")
             : t("paletteNoMatches"),
@@ -1557,7 +1586,8 @@ function resultOption(item, index, now) {
       row.setAttribute("aria-description", audioDescription(item.tab));
     }
   }
-  const meta = element("span", "meta", item.kind === "action" ? item.shortcut : (item.meta ?? ""));
+  const keys = item.keys ?? item.shortcut;
+  const meta = keys ? shortcutLabel("span", "meta", keys) : element("span", "meta", item.meta ?? "");
   row.append(meta);
   if (item.close && (item.kind === "tab" || item.context?.windowId !== null)) {
     const close = element("button", "close-row");
@@ -1628,14 +1658,14 @@ function actionButtons(item) {
     const button = element("button", primary ? "primary" : "");
     button.title = title;
     button.type = "button";
-    button.append(element("kbd", "", key), label);
+    button.append(shortcutLabel("kbd", "", key), label);
     button.onclick = () => run();
     box.append(button);
   };
-  add("↵", item.primaryLabel, () => activate(active), {primary: true});
-  if (item.altLabel) add(`${MOD}↵`, item.altLabel, item.alt, {title: item.altTitle});
+  add("Enter", item.primaryLabel, () => activate(active), {primary: true});
+  if (item.altLabel) add(MOD_ENTER, item.altLabel, item.alt, {title: item.altTitle});
   if (closeAction(item) && item.closeLabel) add(CLOSE_KEY, item.closeLabel, item.close, {title: item.closeTitle});
-  if (item.actions) add("→", t("paletteAllActions"), () => startActions(item));
+  if (item.actions) add("Right Arrow", t("paletteAllActions"), () => startActions(item));
   return box;
 }
 
@@ -1661,7 +1691,7 @@ function treeItem(tab, {current = false, hidden = 0} = {}) {
   const row = element("div", current ? "tree-row current" : "tree-row");
   if (current) row.setAttribute("aria-current", "true");
   const title = element("span", "tree-title", tab.title);
-  title.title = tab.label && tab.pageTitle ? `${tab.title} · ${t("tabNamePageTitle", tab.pageTitle)}` : tab.title;
+  title.title = [tab.title, otherPageTitle(tab)].filter(Boolean).join(" · ");
   row.append(siteIcon(tab), title);
   if (tab.note) {
     const note = element("span", "tree-note", "📝");
@@ -1776,7 +1806,8 @@ function tabPreview(item, out, buttons) {
     out.push(previewHead(info, buttons));
     return;
   }
-  if (tab.label && tab.pageTitle) info.push(element("p", "sub", t("tabNamePageTitle", tab.pageTitle)));
+  const pageTitle = otherPageTitle(tab);
+  if (pageTitle) info.push(element("p", "sub", pageTitle));
   const siblings = treeSiblings(tab);
   const parent = siblings.find(other => other.tabId === tab.parentId);
   const kids = childrenOf(tab, siblings);
@@ -1858,7 +1889,7 @@ function renderPreview() {
     );
     out.push(
       hintRow([
-        ["↵", step.park ? t("parkContext") : t("sidebarSave")],
+        ["Enter", step.park ? t("parkContext") : t("sidebarSave")],
         ["esc", t("paletteBack")],
       ]),
     );
@@ -1877,7 +1908,7 @@ function renderPreview() {
           (name === step.group.title ? t("paletteUnchanged") : t("paletteTabSavesAs", name || t("groupUnnamed"))),
       ),
       hintRow([
-        ["↵", t("sidebarSave")],
+        ["Enter", t("sidebarSave")],
         ["esc", t("paletteBack")],
       ]),
     );
@@ -1886,26 +1917,17 @@ function renderPreview() {
   }
   if (step?.type === "tab-name") {
     const {tab} = step;
-    // An unloaded or saved tab can have no known page title; then its URL stands in for it.
-    const pageTitle = tab.pageTitle;
+    // A group page's name is its page title, so there is no other title to show or go back to.
+    const pageTitle = tab.group ? null : tab.pageTitle;
     const name = search.value.trim();
     const problem = tabNameProblem(name);
     out.push(
       heading(t("paletteRenameTabTitle", tab.title)),
       pageTitle && element("p", "sub", t("tabNamePageTitle", pageTitle)),
-      element(
-        "p",
-        problem ? "warning" : "sub",
-        problem ||
-          (!name || name === (pageTitle || tab.url)
-            ? t("paletteTabNameShowsPageTitle")
-            : name === tab.label
-              ? t("paletteUnchanged")
-              : t("paletteTabSavesAs", name)),
-      ),
-      element("p", "sub", t("tabNameHint")),
+      element("p", problem ? "warning" : "sub", problem || tabNameResult(name)),
+      !tab.group && element("p", "sub", t("tabNameHint")),
       hintRow([
-        ["↵", t("sidebarSave")],
+        ["Enter", t("sidebarSave")],
         ["esc", t("paletteBack")],
       ]),
     );
@@ -1944,7 +1966,7 @@ function renderPreview() {
     out.push(
       editor,
       hintRow([
-        [`${MOD}↵`, t("saveNote")],
+        [MOD_ENTER, t("saveNote")],
         ["esc", t("paletteBack")],
       ]),
     );
@@ -1963,7 +1985,7 @@ function renderPreview() {
       out.push(box);
     }
   }
-  if (!item) {
+  if (!item && step?.type !== "move") {
     preview.replaceChildren(element("p", "sub", t("paletteNothingToPreview")));
     return;
   }
@@ -1975,7 +1997,6 @@ function renderPreview() {
   }
   if (step?.type === "move" && step.group) {
     out.push(element("p", "sub", t("paletteMoving")), targetList(step.tabs));
-    out.push(element("p", "sub", t("paletteInto", item.context.name)));
   } else if (step?.type === "move") {
     out.push(element("p", "sub", t("paletteMoving")), targetList(step.tabs));
     const option = element("label", "option-row");
@@ -1986,9 +2007,14 @@ function renderPreview() {
       step.descendants = checkbox.checked;
       search.focus();
     };
-    option.append(checkbox, ` ${t("includeDescendants")} `, element("kbd", "", "Alt+D"));
-    out.push(option, element("p", "sub", t("paletteInto", item.context.name)));
+    option.append(checkbox, ` ${t("includeDescendants")} `, shortcutLabel("kbd", "", "Alt+D"));
+    out.push(option);
   }
+  if (!item) {
+    preview.replaceChildren(...out);
+    return;
+  }
+  if (step?.type === "move") out.push(element("p", "sub", t("paletteInto", item.context.name)));
   const buttons = !step || step.type === "move" ? actionButtons(item) : null;
   if (item.kind === "context" || item.kind === "destination") contextPreview(item.context, out, buttons);
   else if (item.kind === "tab") tabPreview(item, out, buttons);
@@ -2009,7 +2035,7 @@ function hintRow(pairs) {
   const box = element("p", "hint-row");
   for (const [key, label] of pairs) {
     const part = element("span");
-    part.append(element("kbd", "", key), ` ${label}`);
+    part.append(shortcutLabel("kbd", "", key), ` ${label}`);
     box.append(part);
   }
   return box;
@@ -2018,33 +2044,28 @@ function hintRow(pairs) {
 function renderHints() {
   const item = matches[active];
   const lower = label => label.toLocaleLowerCase(messageLanguage);
+  // With nothing highlighted, Enter does nothing.
+  const enterHint = item ? [["Enter", lower(item.primaryLabel)]] : [];
   const pairs =
     step?.type === "rename" || step?.type === "tab-name"
       ? [
-          ["↵", step.park ? lower(t("parkContext")) : t("hintSave")],
+          ["Enter", step.park ? lower(t("parkContext")) : t("hintSave")],
           ["esc", t("hintBack")],
         ]
       : step?.type === "note"
         ? [
-            [`${MOD}↵`, t("hintSave")],
+            [MOD_ENTER, t("hintSave")],
             ["esc", t("hintBack")],
           ]
         : step
-          ? [
-              ["↵", item?.primaryLabel ? lower(item.primaryLabel) : t("hintRun")],
-              ["←", t("hintBack")],
-            ]
-          : [
-              ["↵", item?.primaryLabel ? lower(item.primaryLabel) : t("hintOpen")],
-              ...(item?.actions ? [["→", t("hintActions")]] : []),
-              ["⇥", t("hintScope"), true],
-            ];
+          ? [...enterHint, ["←", t("hintBack")]]
+          : [...enterHint, ...(item?.actions ? [["→", t("hintActions")]] : []), ["⇥", t("hintScope"), true]];
   const box = $("key-hints");
   box.replaceChildren(
     ...pairs.map(([key, label, optional]) => {
       // Optional hints hide while the source filters share the footer.
       const part = element("span", optional ? "optional" : "");
-      part.append(element("kbd", "", key), ` ${label}`);
+      part.append(shortcutLabel("kbd", "", key), ` ${label}`);
       return part;
     }),
   );
@@ -2304,15 +2325,14 @@ async function initialize() {
     ]);
   groups = open;
   contexts = items;
+  contextsLoaded = true;
   commandUsage = usage;
   includeBookmarks = bookmarksEnabled;
   showTabAge = tabAgeShown;
   alwaysShowNotes = notesShown;
   askBeforeParking = parkQuestion;
   searchShortcuts = shortcuts;
-  commandKeys = Object.fromEntries(
-    keys.filter(({shortcut}) => shortcut).map(({name, shortcut}) => [name, commandKeyLabel(shortcut, IS_MAC)]),
-  );
+  commandKeys = Object.fromEntries(keys.map(({name, shortcut}) => [name, shortcut]));
   for (const [source, key] of Object.entries(tabSourceKeys)) tabSources[source] = stored[key] === true;
   branchUndoAvailable = stored[BRANCH_UNDO_KEY] !== undefined;
   if (typeof stored[PREVIEW_HEIGHT_KEY] === "number") applyPreviewHeight(stored[PREVIEW_HEIGHT_KEY]);

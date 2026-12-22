@@ -384,6 +384,7 @@ test("palette commands open the approval panel and event log without granting ap
   });
   vm.runInContext(readFileSync(join(__dirname, "..", "extension", "tab-actions.js"), "utf8"), sandbox);
   vm.runInContext(readFileSync(join(__dirname, "..", "extension", "tab-age.js"), "utf8"), sandbox);
+  vm.runInContext(readFileSync(join(__dirname, "..", "extension", "host-commands.js"), "utf8"), sandbox);
   const source = readFileSync(join(__dirname, "..", "extension", "contexts.js"), "utf8");
   vm.runInContext(source.slice(0, source.indexOf("// ---------- Steps ----------")), sandbox);
   const entry = vm.runInContext("commandEntries().find(entry => entry.label === 'Approve action')", sandbox);

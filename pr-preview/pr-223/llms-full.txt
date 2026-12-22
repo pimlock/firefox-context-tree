@@ -94,7 +94,7 @@ When you save or park a context, Context Tree saves:
 - Folding state, pinned state, container IDs, tab notes, and recorded opening times
 - The selected tab
 
-Opening a parked context recreates its tabs. It does **not** preserve back/forward navigation history, scroll position, unsaved form drafts, native tab groups, or split views.
+Opening a parked context recreates its tabs. It does **not** preserve back/forward navigation history, scroll position, unsaved form drafts, or split views. Firefox's tab groups come back with their names, colors, and tabs.
 
 Supported page types include HTTP/HTTPS pages, blank pages, the standard new-tab page, and top-level extension pages (such as OneTab, reopened in the same Firefox profile with the owning extension installed). Save in-page drafts before parking a window.
 
@@ -143,6 +143,8 @@ The tabs of a context form a **tab tree**. Each tab can have a parent, usually t
 - A **folded branch** hides its descendants. Closing the root of a folded branch closes the whole branch.
 - When a parent goes away but its children stay, the children attach to the **nearest surviving ancestor**, so nothing drifts to the top level by surprise. This holds however the parent closed, in Context Tree or from Firefox's tab bar. If the parent is reopened, its children go back under it, next to it in Firefox's tab bar too. Children you reorder among themselves while their parent is closed go back in the new order; a child you place next to a tab of another parent, or inside a tab, stays where you put it.
 
+A **tab group** is one of Firefox's own tab groups. It sits at the top level, holds its own tree of tabs, and can have a note. It moves, closes, parks, and reopens as one unit.
+
 Tabs also carry **notes**, **pins**, **names** (shown instead of the page title) and their **container**, and all of these survive parking and reopening.
 
 ## Local clients
@@ -185,9 +187,24 @@ Firefox doesn't let extensions open some pages, such as `about:` pages (for exam
 
 Run **Undo close branch** from the command palette to restore the latest branch with reopenable pages closed through Context Tree to its original context and position. It recreates tabs from their saved URLs and tree metadata (Firefox navigation history and in-page drafts are not restored). Tabs of the branch that you already reopened with **Reopen closed tab** stay as they are, and the rest of the branch is restored around them. After an undo, **Reopen closed tab** and Firefox's **Reopen Closed Tab** no longer bring the branch back a second time. When the branch was every tab of its window, Firefox closed the window, and after an undo its **Reopen Closed Window** no longer opens a second copy either; if you use **Reopen Closed Window** first, the branch is back and there is nothing left to undo. Either way, when the window of a named context comes back, the tabs that came back are saved in the context again, so closing the window later keeps them. Tabs you open after that are not saved when you close the window; park the context instead to keep them. Once every tab of the branch is back, there is nothing left to undo, and the palette no longer lists the command.
 
+## Tab groups
+
+Context Tree shows Firefox's own tab groups. A group in the sidebar and in Firefox's tab bar is the same group, so its tabs, name, color, and whether it is collapsed always match, whichever side you change. Each group is a colored card in the sidebar, and the tabs in it keep their tree.
+
+- **Create a group**: Right-click a tab, or a selection, and choose **Add to new group…**. Child tabs come along. In selection mode, **Group…** does the same. A group made from inside a branch goes below that branch, and its tabs go back when you ungroup them.
+- **Add or remove tabs**: Drag a tab onto a group's name, or beside a tab in the group. Drag it out to remove it. The tab's menu has **Add to group…** and **Remove from group**.
+- **Move a group**: Drag its name up or down, or into another window's sidebar. **Move group to…** in its menu moves it to another context.
+- **Collapse a group**: Click its name.
+- **Group note**: Right-click the group's name and choose **Add group note…**. Click the note icon to show the note under the name. **Always show notes** applies to group notes too. Firefox itself does not show the note.
+- **Ungroup** removes the group and keeps its tabs open. **Close group** closes them all; run **Undo close branch** in the command palette to bring the group back. **Reopen closed tab** also puts a tab back in its group, with the group's name, color, and note.
+
+Right-click a group's name, or focus it and press **Shift+F10**, for its menu, which also renames the group and changes its color. The command palette has the same commands for the group of the active tab or selection, and **Add current tab to group…**.
+
+Groups come back with their tabs, names, colors, and notes when you park and reopen a context. When you move only some of a group's tabs to another context, those tabs leave the group. As in Firefox, pinned tabs can't be in a group, and groups can't contain other groups.
+
 ## Multi-select and moving tabs
 
-- Click the selection icon beside the sidebar search field, or choose **Select tabs in the sidebar** in the command palette, to select multiple tabs to move, close, reload, mute, unload, or copy.
+- Click the selection icon beside the sidebar search field, or choose **Select tabs in the sidebar** in the command palette, to select multiple tabs to group, move, close, reload, mute, unload, or copy.
 - Click a tab, then **Shift+click** another to select both and every visible tab between them. **Shift+click** again to adjust the range. Outside selection mode, **Shift+click** starts a range from the active tab.
 - Right-click any row (or selection) to move the tab or branch to another named context.
 
@@ -264,19 +281,19 @@ The tabs along the top choose what the palette searches: **All**, **Contexts**, 
 
 The preview pane at the bottom shows the highlighted result: a context's branches and sizes, a tab's place in its tree, its note, its page title when it has a name, and whether it plays sound or is muted, or the tabs a command will affect. Drag its top edge to make it taller or shorter, or double-click the edge to reset its height. The palette remembers the height.
 
-**Rename tab…** edits the name in the search field: press **Enter** to save, or clear the field to show the page title again (a group page always needs a name). The **Rename tab…** command names the active tab, or the one selected tab in the sidebar.
+**Rename tab…** edits the name in the search field: press **Enter** to save, or clear the field to show the page title again (a group page imported from Sidebery always needs a name). The **Rename tab…** command names the active tab, or the one selected tab in the sidebar.
 
 ## Result ordering
 
 - **Tabs**: Searches open tabs across windows by name, page title, URL, context name, or note, most recently viewed first. A tab counts as viewed while it is the active tab of the focused window. As in the sidebar, a speaker marks a tab that plays sound, crossed out when it is muted. The preview shows when each tab was opened and last viewed.
-- **Commands**: Frequently used commands rise to the top. Tab commands operate on the current sidebar selection, or on the active tab when nothing is selected. **Reopen closed tab** restores the last tab closed in the current window. Only the commands that apply are listed: **Pin tab** or **Unpin tab** and **Mute tab** or **Unmute tab** (both when the selected tabs differ), **Add note…** or **Edit note…**, and **Undo close branch** only while there is a closed branch to restore.
+- **Commands**: Frequently used commands rise to the top. Tab commands operate on the current sidebar selection, or on the active tab when nothing is selected. **Reopen closed tab** restores the last tab closed in the current window. Only the commands that apply are listed: **Pin tab** or **Unpin tab** and **Mute tab** or **Unmute tab** (both when the selected tabs differ), **Add note…** or **Edit note…**, **Undo close branch** only while there is a closed branch or group to restore, and the [tab group](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-223/guides/sidebar-and-contexts.md#tab-groups) commands, such as **Rename group…** and **Close group**, only while the active tab or the selection is in one group.
 - **Contexts**: Lists the current window first, then other open contexts, then parked contexts. Open and parked contexts are each ordered by recent use. **Move to…** uses the same order and leaves out the context the tabs are in. When you search, names that start with your query come first.
 
 ## Action drill-down
 
 Press **→** on a context or tab (with the cursor at the end of your query) to see everything you can do with it. Press **←** or **Esc** to step back with your query intact.
 
-- **Tabs**: **Go to tab**, **Move to…** (press **Alt+D** or check **Include descendants** to move whole branches; type a name no context uses yet and choose **New context “…”** to move the tabs into a new context), **Copy as Markdown**, notes, **Rename tab…**, pinning, **Mute tab**, **Reload tab**, **Duplicate tab**, **New tab below**, **Unload tab**, **Close branch**, and **Close tab**. As in the sidebar, **Close tab** (or **Shift+Delete**) on a folded parent closes its whole branch. **Close branch** and **Close tab** keep the palette open and say how many tabs closed; after a branch closes, the message points to **Undo close branch**. On a saved context's tab, **Remove from saved context** says which context the tab was removed from.
+- **Tabs**: **Go to tab**, **Move to…** (press **Alt+D** or check **Include descendants** to move whole branches; type a name no context uses yet and choose **New context “…”** to move the tabs into a new context), **Add to group…** (choose a group, or type a name for a new one), **Remove from group**, **Copy as Markdown**, notes, **Rename tab…**, pinning, **Mute tab**, **Reload tab**, **Duplicate tab**, **New tab below**, **Unload tab**, **Close branch**, and **Close tab**. As in the sidebar, **Close tab** (or **Shift+Delete**) on a folded parent closes its whole branch. **Close branch** and **Close tab** keep the palette open and say how many tabs closed; after a branch closes, the message points to **Undo close branch**. On a saved context's tab, **Remove from saved context** says which context the tab was removed from.
 - **Contexts**: Switch or open, **Park & switch**, move the current tab or sidebar selection into the context, **Rename**, **Copy all tabs as Markdown**, **Park context**, or **Delete permanently…**.
 
 ### Closing from search
@@ -448,7 +465,7 @@ Your terminal, AI agents and the MCP server share one pairing, the `cli` client;
    ```sh
    ~/.local/bin/context-tree setup
    ```
-   If you set `CONTEXT_TREE_BIN_DIR`, use that folder instead. The other examples on this page need the folder on your `PATH`.
+   If you set `CONTEXT_TREE_BIN_DIR`, use that folder instead. The other examples on this page use the short name, which needs the folder on your `PATH`. Without it, use the full path there too. `setup` and the other commands print the full path in their next steps when the short name would not work, and Settings always shows it on Linux.
 
    `setup` registers the command with Firefox: it writes the native messaging manifest to `~/Library/Application Support/Mozilla/NativeMessagingHosts/context_tree.json` on macOS, or `~/.mozilla/native-messaging-hosts/context_tree.json` on Linux. It also replaces a registration left by an older version and removes files the old Python bridge left in `~/.context-tree`.
 3. When `setup` says it is waiting for Firefox, reload Context Tree in Firefox, or turn on **Let tools on this computer use Context Tree** in **Context Tree Settings → Tools and agents**. The command palette has **Connect local clients** too.
@@ -533,6 +550,12 @@ If a command says Firefox is not connected, or Settings shows a problem with the
 
 ```sh
 context-tree doctor
+```
+
+After the install script, the full path works too:
+
+```sh
+~/.local/bin/context-tree doctor
 ```
 
 It checks the Firefox registration (including that it allows this extension and starts this binary), whether a host is running and why the last one stopped, the extension's protocol, and this client's pairing. Each problem comes with a fix. Most are fixed by running `context-tree setup` again. If Firefox says the host is too old, update it (`brew upgrade context-tree`, or run the install script again), then run `context-tree setup`.
@@ -1041,8 +1064,8 @@ Firefox doesn't let extensions open some pages, such as `about:` pages, `file://
 
 ### The CLI says Firefox is not connected (exit code 3)
 
-1. Run `context-tree doctor`. It checks the Firefox registration, the running host and your pairing, and says how to fix each problem.
-2. Run `context-tree setup` again. This also replaces a registration left by an older version or by the old Python bridge.
+1. Run `context-tree doctor` (after the install script, `~/.local/bin/context-tree doctor` works even if that folder is not on your `PATH`). It checks the Firefox registration, the running host and your pairing, and says how to fix each problem.
+2. Run `context-tree setup` again, the same way. This also replaces a registration left by an older version or by the old Python bridge.
 3. Reload Context Tree in Firefox, or turn on **Let tools on this computer use Context Tree** in **Settings → Tools and agents**. The command palette has **Connect local clients** too.
 
 ### The CLI says it is not paired or not allowed (exit code 5)

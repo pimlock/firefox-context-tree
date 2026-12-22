@@ -127,7 +127,13 @@ async function bridgeAction(message) {
 
 $("bridge-enabled").onchange = () => bridgeAction($("bridge-enabled").checked ? "connect" : "disconnect");
 $("bridge-connect").onclick = () => bridgeAction("connect");
-$("pair-commands").replaceChildren(...[HOST_PAIR, `${HOST_PAIR} alfred`].map(commandRow));
+$("bridge-enabled-description").textContent = HOST_PAIR_ALFRED
+  ? t("toolsConnectDescription")
+  : t("toolsConnectDescriptionNoAlfred");
+// The words Settings' search finds this page by.
+if (HOST_PAIR_ALFRED) $("tools-blocks").dataset.keywords += " alfred";
+$("pair-help").textContent = HOST_PAIR_ALFRED ? t("toolsConnectAnotherHelp") : t("toolsConnectAnotherHelpNoAlfred");
+$("pair-commands").replaceChildren(...[HOST_PAIR, HOST_PAIR_ALFRED].filter(Boolean).map(commandRow));
 browser.runtime.onMessage?.addListener(message => {
   if (message?.bridgeState) showBridge({bridge: message.bridgeState});
 });

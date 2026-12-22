@@ -84,19 +84,6 @@ export default async function approveDuplicatedAndUnloadedTabs(ctx) {
     );
     await palette.keyboard.press("Enter");
   };
-  const approvalScreen = async () => {
-    const url = ctx.url("options.html#approval-screen");
-    for (let attempt = 0; attempt < 50; attempt++) {
-      for (const page of await ctx.browser.pages()) {
-        const ready = await page
-          .evaluate(target => location.href === target && document.readyState === "complete", url)
-          .catch(() => false);
-        if (ready) return page;
-      }
-      await ctx.settle(100);
-    }
-    throw new Error("The approval screen did not open");
-  };
   const card = "#action-queue .action-card";
   const approve = async page => {
     await page.waitForSelector(card);
@@ -116,7 +103,7 @@ export default async function approveDuplicatedAndUnloadedTabs(ctx) {
   const stale = await propose();
   await duplicate("Beta");
   await runApproveAction();
-  const approvals = await approvalScreen();
+  const approvals = await ctx.openedPage(ctx.url("options.html#approval-screen"));
   const refused = await approve(approvals);
   log("approval after duplicating a tab", refused);
   assert.equal(refused, await message("error_tabsChangedIn", ["Sandboxes"]));

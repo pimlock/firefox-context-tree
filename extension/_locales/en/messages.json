@@ -2091,6 +2091,9 @@
   "commandConnectLocalClientsDetail": {
     "message": "Let the CLI, agents, and Alfred reach Context Tree."
   },
+  "commandConnectLocalClientsDetailNoAlfred": {
+    "message": "Let the CLI and agents reach Context Tree."
+  },
   "commandCopyUrlCurrent": {
     "message": "Copy tab URL"
   },
@@ -3151,7 +3154,7 @@
     "message": "Opens in a new tab"
   },
   "optionsToolsKeywords": {
-    "message": "connect connection tools computer cli command line terminal agents ai mcp alfred clients paired pairing code access read write notes parked contexts changes approve approval everything automatically ask asking permission security privacy risks five minutes disconnect revoke remove"
+    "message": "connect connection tools computer cli command line terminal agents ai mcp clients paired pairing code access read write notes parked contexts changes approve approval everything automatically ask asking permission security privacy risks five minutes disconnect revoke remove"
   },
   "optionsDensityDescription": {
     "message": "Row height and text size in the sidebar."
@@ -3184,6 +3187,9 @@
   "toolsConnectDescription": {
     "message": "The context-tree command, AI agents and Alfred. Each one connects with a code you approve."
   },
+  "toolsConnectDescriptionNoAlfred": {
+    "message": "The context-tree command and AI agents. Each one connects with a code you approve."
+  },
   "toolsApproveEverything": {
     "message": "Approve everything automatically"
   },
@@ -3198,6 +3204,9 @@
   },
   "toolsConnectAnotherHelp": {
     "message": "Run one of these in a terminal, then approve the code that appears here. The first is for the command line and AI agents, which share its access. The second is for Alfred."
+  },
+  "toolsConnectAnotherHelpNoAlfred": {
+    "message": "Run this in a terminal, then approve the code that appears here. It is for the command line and AI agents, which share its access."
   },
   "toolsPrivacy": {
     "message": "What tools can read"

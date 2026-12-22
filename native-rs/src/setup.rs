@@ -147,7 +147,13 @@ fn register(out: &mut impl Write) -> Result<()> {
     Ok(())
 }
 
-const RECONNECT: &str = "reload Context Tree in Firefox, or click Connect local clients in its settings";
+/// Names the switch as extension/_locales/en/messages.json labels it (`toolsConnect`, on the `optionsTools` page).
+const TURN_ON: &str =
+    "turn on “Let tools on this computer use Context Tree” in Context Tree Settings → Tools and agents";
+
+fn reconnect() -> String {
+    format!("reload Context Tree in Firefox, or {TURN_ON}")
+}
 
 /// Registers this binary with Firefox, waits for Firefox to start it, and pairs the client (cli by default).
 /// Running it again repairs the registration and leaves a paired client as it is.
@@ -160,7 +166,8 @@ pub fn setup(out: &mut impl Write, err: &mut impl Write, args: &Args) -> Result<
     if args.no_pair {
         writeln!(
             out,
-            "Next, {RECONNECT}. Then run `{} setup` to pair this command line.",
+            "Next, {}. Then run `{} setup` to pair this command line.",
+            reconnect(),
             program()
         )?;
         return Ok(0);
@@ -168,14 +175,15 @@ pub fn setup(out: &mut impl Write, err: &mut impl Write, args: &Args) -> Result<
     if !firefox_connected() {
         let not_connected = || {
             Error::Unavailable(format!(
-                "Firefox is not connected yet. To finish, {RECONNECT}, then run `{} setup` again.",
+                "Firefox is not connected yet. To finish, {}, then run `{} setup` again.",
+                reconnect(),
                 program()
             ))
         };
         if args.no_wait {
             return Err(not_connected());
         }
-        writeln!(out, "Waiting for Firefox to connect: {RECONNECT}.")?;
+        writeln!(out, "Waiting for Firefox to connect: {}.", reconnect())?;
         out.flush()?;
         let deadline = Instant::now() + Duration::from_secs(args.wait.unwrap_or(300));
         while !firefox_connected() {
@@ -360,8 +368,7 @@ pub fn doctor(out: &mut impl Write, client: &str, json_output: bool) -> Result<i
                 .filter(|status| status.get("ok") == Some(&Value::Bool(false)))
                 .and_then(|status| str_field(status, "message"))
                 .map_or_else(
-                    || "No host is running. Start Firefox with Context Tree, or click Connect local clients in its settings."
-                        .to_owned(),
+                    || format!("No host is running. Start Firefox with Context Tree, or {TURN_ON}."),
                     |message| format!("No host is running. The last one stopped: {message}"),
                 );
             report.add(out, json_output, "fail", "host", reason)?;

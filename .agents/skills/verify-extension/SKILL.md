@@ -49,6 +49,7 @@ A scenario is an ES module whose default export receives `ctx` (see `tests/e2e/f
 | `openTab(url)` | New web tab in the current window. |
 | `pageUrl(title)` | URL of a local http page titled `title`. Use it for every fake tab: `data:` tabs can't be parked or opened via `windows.create`. |
 | `openExtensionPage(path, {width, height})` | Opens `sidebar.html`, `contexts.html` (palette/popup), `options.html`, … in a tab. Returns a Puppeteer `Page`. |
+| `openedPage(url, {ready, timeout})` | Waits for an extension page that a command, link or `browser.tabs.create` opened. Returns its `Page`. |
 | `call(page, method, params)` | Calls the background API the same way the UI does (`{v: 1, method, params}`). Use for **setup** only. |
 | `shot(page, name)` | Saves `NN-name.png` in the out dir; returns the path. |
 | `text(page, selector)` | `innerText`, for assertions. |
@@ -62,7 +63,7 @@ A scenario is an ES module whose default export receives `ctx` (see `tests/e2e/f
 | `log(step, data)` | Records a step in `report.json` — use it for focus traces and before/after values. |
 | `outDir` | The run's output directory, for extra files (traces, JSON dumps). Don't invent env vars for it. |
 | `settle(ms)` | Short wait after an action that animates or re-renders. |
-| `consoleErrors` | Collected `console.error` and uncaught errors from every page. |
+| `consoleErrors` | Collected `console.error` and uncaught errors from web pages. Errors from extension pages are not recorded, so an empty list says nothing about them. |
 | `assert` | `node:assert/strict`. Throw to fail. |
 
 Template: copy `tests/e2e/scenarios/smoke.mjs`. Put throwaway scenarios and `--out` dirs in a
@@ -98,7 +99,7 @@ folder of your own in the scratchpad, which other agents may share. Commit a sce
 | Sidebar | `sidebar.html` | `openExtensionPage("sidebar.html", {width: 360, height: 700})` | Shows the tab's own window, so the sidebar tab itself appears in the tree. Rename: `#rename` → `#name` → Enter. Selection mode: `#select-mode`. "Move to…" opens `<dialog id="move-dialog">`. |
 | Command palette / Contexts popup | `contexts.html` | `openExtensionPage("contexts.html", {width: 900, height: 600})`, wait until `#status` is not `Loading…` | `#search`, `#results` (listbox). Prefixes: `@` contexts, `>` commands, `#` tabs. `→` opens actions on the active result; `Esc` steps back. |
 | Settings | `options.html` | `openExtensionPage("options.html")` | One page per hash: `#home`, `#appearance` (`#density`, `#show-tab-age`, `#tab-dividers`), `#tabs`, `#search`, `#shortcuts`, `#tools` (connection, clients, approvals). Open the page a control is on; only Home's rows also show on Home. |
-| Approval screen | `options.html#approval-screen` | Palette → **Approve action** | A popup window with only the waiting requests. Find its page with `ctx.browser.pages()`, as in `approve-from-affected-window.mjs`. |
+| Approval screen | `options.html#approval-screen` | Palette → **Approve action** | A popup window with only the waiting requests. Find its page with `ctx.openedPage(url)`, as in `approve-from-affected-window.mjs`. |
 | Your tabs | `tabs.html` | `openExtensionPage("tabs.html")`; a known site's breakdown is `tabs.html#github.com` | Counts in `#tab-counts li`, sites in `#tabs-sites`, duplicates in `#tabs-duplicates`. Settings' Home shows the counts in `#home-tab-counts`. For tabs on real sites without loading them, `browser.tabs.create({url, discarded: true, title})`. |
 | Other pages | `events.html`, `analytics.html`, `group.html` | same | |
 
@@ -121,6 +122,8 @@ folder of your own in the scratchpad, which other agents may share. Commit a sce
 
 - `page.goto()` to `moz-extension://` never resolves under Firefox BiDi; `openExtensionPage` works
   around it. Don't call `goto` on extension URLs yourself.
+- `ctx.browser.pages()` can miss an extension page that the extension opened itself: Firefox sometimes sends no
+  `browsingContext.contextCreated` for it. It also keeps extension pages that are already closed. Use `ctx.openedPage(url)`.
 - Navigation to extension pages needs `MOZ_REMOTE_ALLOW_SYSTEM_ACCESS=1`; `launch()` sets it.
 - The real toolbar popup opens with `--pref extensions.openPopupWithoutUserGesture.enabled=true`: focus the
   window, call `browser.browserAction.openPopup({windowId})` from an extension page, then use
@@ -174,8 +177,8 @@ folder of your own in the scratchpad, which other agents may share. Commit a sce
 - Firefox's `Intl` is not Node's: a narrow minute is `5min` in Firefox and `5m` in Node. Compare against the page's
   own formatter (for example `window.ageLabel(...)` in `page.evaluate`) instead of literal strings, and fake the
   Firefox output in `vm` tests when the difference matters.
-- Background-script errors are not captured in `consoleErrors`. If something silently does nothing,
-  check the reply of `ctx.call` and the page's `#status` / `role=status` text.
+- Errors from extension pages and the background script are not captured in `consoleErrors`. If something silently
+  does nothing, check the reply of `ctx.call` and the page's `#status` / `role=status` text.
 
 ## Improving this skill
 

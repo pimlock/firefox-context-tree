@@ -514,7 +514,7 @@ test("the local connection shows its state with the commands that fix it, and ca
     },
     commands: {getAll: async () => []},
     storage: {local: {get: async () => ({})}, onChanged: {addListener: () => {}}},
-    navigator: {clipboard: {writeText: async value => copied.push(value)}},
+    navigator: {platform: "MacIntel", clipboard: {writeText: async value => copied.push(value)}},
   };
   const {get} = page(["shortcuts.js", "host-commands.js", "options.js"], browser, {
     querySelectorAll: () => [],
@@ -542,6 +542,9 @@ test("the local connection shows its state with the commands that fix it, and ca
     get("pair-commands").children.map(row => row.children[0].textContent),
     ["context-tree pair", "context-tree pair alfred"],
   );
+  assert.match(get("bridge-enabled-description").textContent, /command, AI agents and Alfred\./);
+  assert.match(get("tools-blocks").dataset.keywords, / alfred$/);
+  assert.match(get("pair-help").textContent, /^Run one of these .* The second is for Alfred\.$/);
   await get("bridge-connect").onclick();
   assert.equal(messages.filter(message => message.bridge === "connect").length, 1);
   listener({bridgeState: {state: "connected", protocol: 3}});
@@ -589,7 +592,11 @@ test("on Linux, Settings installs and updates the host with the install script, 
   }
   await get("bridge-commands").children[0].children[1].onclick();
   const pair = get("pair-commands").children;
-  const shown = ["~/.local/bin/context-tree pair", "~/.local/bin/context-tree pair alfred"];
+  const shown = ["~/.local/bin/context-tree pair"];
+  assert.match(get("bridge-enabled-description").textContent, /command and AI agents\./);
+  assert.equal(get("tools-blocks").dataset.keywords, undefined, "Settings search adds no word for it");
+  assert.match(get("pair-help").textContent, /^Run this in a terminal/);
+  assert.doesNotMatch(get("pair-help").textContent, /Alfred|first|second/);
   assert.deepEqual(
     pair.map(row => row.children[0].textContent),
     shown,
@@ -668,7 +675,7 @@ test("palette commands lead to client management and automatic approvals, and di
       },
     },
   };
-  const {sandbox} = page(["tab-actions.js", "tab-age.js"], browser);
+  const {sandbox} = page(["tab-actions.js", "tab-age.js", "host-commands.js"], browser);
   sandbox.window = {close: () => {}};
   const script = source("contexts.js");
   vm.runInContext(script.slice(0, script.indexOf("// ---------- Steps ----------")), sandbox);

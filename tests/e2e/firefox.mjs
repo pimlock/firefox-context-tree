@@ -51,6 +51,18 @@ async function gotoExtensionPage(page, url) {
   throw new Error(`Timed out loading ${url}`);
 }
 
+// Puppeteer's page for a browsing context from Firefox's own list. Firefox can leave out the contextCreated event of a
+// tab that opens straight on an extension page: such a tab starts in one browsing context and moves to another within
+// milliseconds, and Firefox sends no event if that happens before its 10 ms poll sees the first one ready. Puppeteer
+// then never lists the page, so report the context to it, as Puppeteer does for the tabs that exist when it connects.
+async function pageOfContext(browser, info) {
+  const find = async () => (await browser.pages()).find(page => page.mainFrame()._id === info.context);
+  const listed = await find();
+  if (listed) return listed;
+  browser.connection.emit("browsingContext.contextCreated", info);
+  return find();
+}
+
 // Firefox picks the extension locale from its UI language, and headless Firefox has only en-US. To render
 // another locale, copy the extension and put that locale's messages in place of the default locale's.
 function localizedExtension(locale) {
@@ -211,6 +223,36 @@ export async function launch({
       if (width && height) await page.setViewport({width, height});
       await gotoExtensionPage(page, session.url(path));
       return page;
+    },
+
+    /**
+     * Waits for an extension page that something else opened (a command, a link, `browser.tabs.create`) and returns
+     * its Page. Use it instead of `browser.pages()`, which can miss such a page. `url` is the full URL, or a list of
+     * accepted ones; `ready` runs in the page and must return true before the page counts as open. If several tabs
+     * match, it returns the first ready one in Firefox's list, which need not be the newest.
+     */
+    async openedPage(url, {ready = () => true, timeout = 5000} = {}) {
+      const urls = [url].flat();
+      const deadline = Date.now() + timeout;
+      let state = "Firefox has no such tab";
+      do {
+        const {result} = await browser.connection.send("browsingContext.getTree", {maxDepth: 0});
+        for (const info of result.contexts.filter(context => urls.includes(context.url))) {
+          const page = await pageOfContext(browser, info);
+          try {
+            const loaded = await page.evaluate(
+              targets => targets.includes(location.href) && document.readyState === "complete",
+              urls,
+            );
+            if (loaded && (await page.evaluate(ready))) return page;
+            state = loaded ? "the page is open but not ready" : "the page is still loading";
+          } catch (error) {
+            state = `the page is open but: ${error.message}`;
+          }
+        }
+        await sleep(100);
+      } while (Date.now() < deadline);
+      throw new Error(`Timed out waiting for ${urls.join(" or ")}: ${state}`);
     },
 
     /** Calls the extension's background API from an extension page (same as the UI does). */

@@ -85,8 +85,8 @@ export default async function yourTabs(ctx) {
   // The page itself.
   const page = await ctx.openExtensionPage("tabs.html", {width: 1000, height: 1000});
   await page.waitForSelector("#tab-counts li");
-  // The page renders again 250 ms after a tab changes, and its own opening is such a change. That replaces the rows,
-  // with the keyboard focus on them, so start once the page has not rendered for a second.
+  // The page renders again 250 ms after a tab changes, and its own opening is such a change. Start once it
+  // has not rendered for a second, so that the counts below are of the tabs that are open now.
   await page.evaluate(
     () =>
       new Promise(done => {
@@ -173,8 +173,8 @@ export default async function yourTabs(ctx) {
   const back = await ctx.tab(page, {shift: true});
   log("Shift+Tab from heading", back);
   assert.match(back[0], /^a#tabs-site-back/);
-  // Read the focus when the page sets it. The new address makes the page render again 250 ms later, which replaces the
-  // row and drops the focus to body: a bug in the page, not covered here.
+  // Read the focus as soon as the page sets it. The new address makes the page render again 250 ms later; whether the
+  // focus stays through that is checked below.
   await page.evaluate(() => {
     const record = () => {
       window.focusAfterBack = document.activeElement.getAttribute("aria-label");

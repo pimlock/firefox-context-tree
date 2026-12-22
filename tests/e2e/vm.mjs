@@ -7,13 +7,26 @@ import {existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFil
 import {basename, dirname, join, relative, resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 import {parseArgs, promisify} from "node:util";
-import {MAX_FIREFOXES, REPO_ROOT, VM_PROFILE, docker, dockerEnv, ensureImage, vmStatus} from "../vm/docker.mjs";
+import {desktopImage} from "../desktop/desktop.mjs";
+import {
+  MAX_FIREFOXES,
+  REPO_ROOT,
+  VM_PROFILE,
+  docker,
+  dockerEnv,
+  ensureImage,
+  imageTag,
+  removeOldImages,
+  vmStatus,
+} from "../vm/docker.mjs";
 import {baseline} from "./baseline.mjs";
 
 const SCENARIOS = join(REPO_ROOT, "tests/e2e/scenarios");
 const LABEL = "context-tree-e2e";
 // Long enough for the slowest scenario on a busy VM. A run that hangs would keep its place for good.
 const RUN_SECONDS = 900;
+// A full benchmark takes about 7 minutes.
+const BENCH_SECONDS = 3600;
 const HOME = "/home/agent";
 
 const USAGE = `Usage:
@@ -23,6 +36,7 @@ const USAGE = `Usage:
   node tests/e2e/vm.mjs shot <extension-page> [--width N --height N] [options]
   node tests/e2e/vm.mjs baseline [git-ref] --out DIR     # extract <ref>'s extension/ (default origin/main)
   node tests/e2e/vm.mjs bench [--sizes 100,400,1000] [--repeats 5] [--extension DIR] [--out FILE]
+  node tests/e2e/vm.mjs clean                            # remove old images of the harness and the desktop
 
 Options for run/shot:
   --out DIR          where screenshots and report.json go (default: tests/e2e/artifacts/<name>). With more than one
@@ -34,9 +48,10 @@ Options for run/shot:
   --jobs N           run N scenarios at once, at most ${MAX_FIREFOXES} (default 1)
 
 Runs this checkout, with uncommitted changes, in a container that is removed at the end. A scenario from outside the
-checkout is copied in with the .mjs, .js and .json files next to it. At most ${MAX_FIREFOXES} runs over all checkouts have a Firefox
-at the same time; others wait. On macOS the containers are in a Colima VM of their own (profile ${VM_PROFILE}), which starts
-when needed; \`colima stop ${VM_PROFILE}\` stops it.`;
+checkout, or one that git ignores, is copied in with the .mjs, .js and .json files next to it. At most ${MAX_FIREFOXES} runs over
+all checkouts have a Firefox at the same time; others wait. On macOS the containers are in a Colima VM of their own (profile ${VM_PROFILE}), which starts
+when needed; \`colima stop ${VM_PROFILE}\` stops it. \`clean\` keeps this checkout's images and those a container uses. Another
+checkout that needs a removed one builds it again.`;
 
 const OPTIONS = {
   all: {type: "boolean", default: false},
@@ -57,6 +72,7 @@ const ALLOWED = {
   run: ["all", "out", "extension", "locale", "pref", "repeat", "jobs"],
   shot: ["out", "extension", "locale", "pref", "width", "height"],
   baseline: ["out"],
+  clean: [],
   bench: ["sizes", "repeats", "extension", "out"],
 };
 
@@ -97,11 +113,11 @@ export function planRuns(targets, {all = false, out, repeat = 1} = {}) {
 }
 
 /** The image's files are in tests/, which also has large ignored folders, so only these are sent to Docker. */
-function image() {
+function harnessImage() {
   const mise = readFileSync(join(REPO_ROOT, "mise.toml"), "utf8");
   const version = pattern => mise.match(pattern)[1];
   const own = readdirSync(join(REPO_ROOT, "tests/e2e/image")).map(file => `e2e/image/${file}`);
-  return ensureImage({
+  return {
     name: LABEL,
     root: join(REPO_ROOT, "tests"),
     dockerfile: "e2e/image/Dockerfile",
@@ -111,12 +127,29 @@ function image() {
       RUST_VERSION: version(/^rust = \{ version = "([^"]+)"/m),
       UV_VERSION: version(/^uv = "([^"]+)"/m),
     },
-  });
+  };
+}
+
+/**
+ * Where a scenario is in the container, given the files of the checkout that are copied in: `{target}`, or for any other
+ * file `{target, from, to}` with the folder to copy.
+ */
+export function placeScenario(file, copied) {
+  const path = relative(REPO_ROOT, file);
+  if (copied.has(path)) return {target: path};
+  const from = dirname(file);
+  const to = `${HOME}/scenarios/${createHash("sha256").update(from).digest("hex").slice(0, 8)}`;
+  return {target: `${to}/${basename(file)}`, from, to};
+}
+
+/** Puts this computer's paths in place of the container's. `folders` has more of them, as `[inside, outside]`. */
+export function toHost(text, folders) {
+  return [...folders, [`${HOME}/repo`, REPO_ROOT]].reduce((seen, [from, to]) => seen.replaceAll(from, to), text);
 }
 
 /** Runs `body` with a container that has this checkout in it, and removes the container however that ends. */
 async function withContainer(body) {
-  const tag = await image();
+  const tag = await ensureImage(harnessImage());
   const env = await dockerEnv();
   const name = `ct-e2e-vm-${process.pid}-${randomBytes(3).toString("hex")}`;
   const remove = () => spawnSync("docker", ["rm", "--force", "--volumes", name], {env, stdio: "ignore"});
@@ -147,8 +180,17 @@ async function withContainer(body) {
       holder.once("error", fail);
       holder.once("exit", code => fail(new Error(`The container did not start (${code})`)));
     });
+    // What git would commit now, plus what is not committed yet.
+    const files = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], {
+      cwd: REPO_ROOT,
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+    });
+    const present = [...new Set(files.split("\0"))].filter(file => file && existsSync(join(REPO_ROOT, file)));
     const container = {
       name,
+      /** The checkout's files in the container. */
+      files: new Set(present),
       /** Runs a command and returns its exit code. Without `onOutput`, its stdout goes to stderr. */
       exec: (args, onOutput) =>
         new Promise((done, fail) => {
@@ -187,13 +229,6 @@ async function withContainer(body) {
         await docker(["cp", "--quiet", `${name}:${from}/.`, to]);
       },
     };
-    // What git would commit now, plus what is not committed yet.
-    const files = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], {
-      cwd: REPO_ROOT,
-      encoding: "utf8",
-      maxBuffer: 64 * 1024 * 1024,
-    });
-    const present = [...new Set(files.split("\0"))].filter(file => file && existsSync(join(REPO_ROOT, file)));
     await container.copyIn(REPO_ROOT, present, `${HOME}/repo`);
     if (await container.exec(["/opt/e2e/prepare.sh"])) throw new Error("Could not prepare the harness (see above)");
     return await body(container);
@@ -227,33 +262,17 @@ async function drive(container, runs, {command, jobs = 1, options, extension}) {
     for (let next = queue.shift(); next; next = queue.shift()) {
       const {name, out} = next;
       const inside = `${HOME}/out/${name}`;
-      let target = next.file;
-      if (command === "run") {
-        const path = relative(REPO_ROOT, next.file);
-        target = path;
-        if (path.startsWith("..")) {
-          const folder = dirname(next.file);
-          const to = `${HOME}/scenarios/${createHash("sha256").update(folder).digest("hex").slice(0, 8)}`;
-          await container.copyIn(
-            folder,
-            readdirSync(folder).filter(file => /\.(m?js|json)$/.test(file)),
-            to,
-          );
-          target = `${to}/${basename(next.file)}`;
-        }
+      const {target, from, to} = command === "run" ? placeScenario(next.file, container.files) : {target: next.file};
+      if (from) {
+        const beside = readdirSync(from).filter(file => /\.(m?js|json)$/.test(file));
+        await container.copyIn(from, beside, to);
       }
-      const toHost = text =>
-        text
-          .replaceAll(inside, out)
-          .replaceAll(target, next.file)
-          .replaceAll(`${HOME}/extension`, checkout)
-          .replaceAll(`${HOME}/repo`, REPO_ROOT);
+      const folders = [[inside, out], [`${HOME}/extension`, checkout], ...(from ? [[to, from]] : [])];
       let output = "";
       let started = Date.now();
       const code = await container.exec(
         [
-          ...["/opt/e2e/with-firefox.sh", String(MAX_FIREFOXES), "one"],
-          ...["timeout", "--kill-after=10", String(RUN_SECONDS)],
+          ...["/opt/e2e/with-firefox.sh", String(MAX_FIREFOXES), "one", String(RUN_SECONDS)],
           ...["sh", "-c", 'echo started; exec "$@"', "sh"],
           ...["node", "tests/e2e/drive.mjs", command, target, "--out", inside, ...options],
         ],
@@ -262,7 +281,7 @@ async function drive(container, runs, {command, jobs = 1, options, extension}) {
           output += text;
         },
       );
-      output = toHost(output.replace("started\n", ""));
+      output = toHost(output.replace("started\n", ""), folders);
       if (code === 124 || code === 137) output += `\nStopped after ${RUN_SECONDS} s\n`;
       const report = `${out}/report.json`;
       await container.copyOut(inside, out).catch(() => {});
@@ -332,11 +351,12 @@ async function bench(values) {
     const inside = `${HOME}/out/bench/result.json`;
     const code = await container.exec(
       [
-        ...["/opt/e2e/with-firefox.sh", String(MAX_FIREFOXES), "all"],
+        ...["/opt/e2e/with-firefox.sh", String(MAX_FIREFOXES), "all", String(BENCH_SECONDS)],
         ...["node", "tests/perf/bench.mjs", "run", "--out", inside, ...options],
       ],
       text => process.stdout.write(text.replaceAll(inside, out)),
     );
+    if (code === 124 || code === 137) console.error(`Stopped after ${BENCH_SECONDS} s`);
     if (code) return 1;
     const result = JSON.parse(await docker(["exec", container.name, "cat", inside]));
     // The container has no git repository, so the commit is filled in here.
@@ -353,6 +373,12 @@ async function bench(values) {
     writeFileSync(out, `${JSON.stringify(result, null, 2)}\n`);
     return 0;
   });
+}
+
+async function clean() {
+  const removed = await removeOldImages([harnessImage(), desktopImage()].map(imageTag));
+  console.log(removed.length ? `Removed ${removed.join(" ")}` : "No old images");
+  return 0;
 }
 
 async function doctor() {
@@ -385,13 +411,16 @@ async function doctor() {
     return `${cpus}, ${Math.round(memory / 2 ** 30)} GB`;
   });
   if (!ok) return 1;
-  await check("image", image);
+  await check("image", () => ensureImage(harnessImage()));
   if (!ok) return 1;
   return withContainer(async container => {
     const free = await docker(["exec", container.name, "df", "--output=avail", "-h", "/cache"]);
     console.log(`ok   free disk space: ${free.trim().split("\n").pop().trim()}`);
     return container.exec(
-      ["/opt/e2e/with-firefox.sh", String(MAX_FIREFOXES), "one", "node", "tests/e2e/drive.mjs", "doctor"],
+      [
+        ...["/opt/e2e/with-firefox.sh", String(MAX_FIREFOXES), "one", String(RUN_SECONDS)],
+        ...["node", "tests/e2e/drive.mjs", "doctor"],
+      ],
       text => process.stdout.write(text),
     );
   });
@@ -412,6 +441,7 @@ async function main() {
   }
   values.extension ??= ALLOWED[command].includes("extension") ? process.env.CT_EXTENSION_DIR : undefined;
   if (command === "doctor") return doctor();
+  if (command === "clean") return clean();
   if (command === "run") return run(args, values);
   if (command === "shot") return shot(args, values);
   if (command === "bench") return bench(values);

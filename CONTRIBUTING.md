@@ -13,6 +13,8 @@ Then run commands through mise (`mise exec -- scripts/test.sh`), or [activate it
 
 ## Test in a temporary Firefox profile
 
+This section is for a person who looks at the extension by hand. Agents don't run `web-ext run`, and run `scripts/try.sh` only when the user asks for it; their own checks run in [the Linux VM](#end-to-end-checks-in-real-firefox).
+
 Run from the repository root:
 
 ```sh
@@ -141,9 +143,11 @@ node tests/e2e/vm.mjs run --all                            # every scenario, abo
 
 On macOS this needs Colima and the Docker command (`brew install colima docker`). `vm.mjs` creates and starts a Linux VM of its own, the Colima profile `ct-test` (up to 6 CPUs and 12 GB of memory, 40 GB of disk), and leaves your other Colima profiles, Docker context and containers alone. `colima stop ct-test` frees its memory. On Linux it uses the local Docker. The first run builds an image and the native host, which takes a few minutes; after that a short scenario takes about 5 seconds. Each run copies this checkout, with uncommitted changes, into a container of its own, so worktrees don't get in each other's way. At most two runs have a Firefox at the same time; others wait.
 
+Each change to an image's files leaves the old image, about 2 GB, in the VM. `node tests/e2e/vm.mjs clean` removes the old images of the harness and the desktop, and nothing else: it keeps this checkout's images, those a container uses, and every image of another project.
+
 `e2e` is opt-in and not part of the default `scripts/test.sh` run. See `.agents/skills/verify-extension/SKILL.md` for writing scenarios.
 
-**No test starts Firefox on macOS.** Many launches in a row hang macOS's `launchservicesd`, and with it the whole Mac. `tests/e2e/drive.mjs` and `tests/perf/bench.mjs run`, which start Firefox on the computer they run on, are what runs inside the container and in CI, and they refuse to run on macOS. The VM can't show macOS shortcuts, fonts, or menus. For a check that needs those, prefer opening Firefox by hand (`scripts/try.sh` or `web-ext run`, which are for people and not affected). A person who really has to run one scenario on a Mac can set `CT_A_PERSON_CHECKS_FIREFOX_ON_THIS_MAC=yes` for that command, after `npm --prefix tests/e2e ci` and `(cd native-rs && cargo build --release)`. Agents must never set it.
+**No test starts Firefox on macOS.** Many launches in a row hang macOS's `launchservicesd`, and with it the whole Mac. `tests/e2e/drive.mjs` and `tests/perf/bench.mjs run`, which start Firefox on the computer they run on, are what runs inside the container and in CI, and they refuse to run on macOS. The VM can't show macOS shortcuts, fonts, or menus. For a check that needs those, prefer opening Firefox by hand (`scripts/try.sh` or `web-ext run`, which are for people and not affected). A person who really has to run a scenario on a Mac finds out how in `tests/e2e/guard.mjs`.
 
 ### Agent desktop
 

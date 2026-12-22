@@ -10,7 +10,7 @@ When adding or changing a user-facing action in a menu, button, or other control
 
 ## Real Firefox
 
-Tests never start Firefox on macOS: many launches make the Mac unusable. Everything that needs a real Firefox runs in the Linux VM, through `node tests/e2e/vm.mjs` (scenarios and the benchmark) or `node tests/desktop/desktop.mjs` (a whole desktop). `drive.mjs` and `bench.mjs run` refuse to run on macOS; never work around that. The VM can't show macOS shortcuts, fonts, or menus, so report those as not verified.
+Tests never start Firefox on macOS: many launches make the Mac unusable. Everything that needs a real Firefox runs in the Linux VM, through `node tests/e2e/vm.mjs` (scenarios and the benchmark) or `node tests/desktop/desktop.mjs` (a whole desktop). `drive.mjs` and `bench.mjs run` refuse to run on macOS; never work around that. Agents don't run `web-ext run`, and run `scripts/try.sh` only when the user asks for it: both open a Firefox on the user's screen. The VM can't show macOS shortcuts, fonts, or menus, so report those as not verified.
 
 ## Naming (issues, commits, and PRs)
 

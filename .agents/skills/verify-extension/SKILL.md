@@ -22,6 +22,7 @@ node tests/e2e/vm.mjs run smoke your-tabs      # committed scenarios, by name
 node tests/e2e/vm.mjs run --all --out DIR      # every committed scenario, each in DIR/<name>; about 12 minutes
 node tests/e2e/vm.mjs shot sidebar.html --out DIR          # quick look at one page
 node tests/e2e/vm.mjs baseline --out DIR       # extract origin/main's extension/ for a before/after run
+node tests/e2e/vm.mjs clean                    # the VM's disk is full: remove old images of the harness and the desktop
 scripts/test.sh e2e                            # committed smoke scenario
 ```
 
@@ -92,7 +93,8 @@ A scenario is an ES module whose default export receives `ctx` (see `tests/e2e/f
 
 Template: copy `tests/e2e/scenarios/smoke.mjs`. Put throwaway scenarios and `--out` dirs in a
 folder of your own in the scratchpad, which other agents may share. `vm.mjs` copies in the `.mjs`, `.js` and `.json` files
-of that folder, so a scenario can import those, and nothing else from outside the checkout. Commit a scenario under
+of that folder, so a scenario can import those, and nothing else from outside the checkout. It does the same for a scenario in a folder that
+git ignores. Commit a scenario under
 `tests/e2e/scenarios/` only when it protects a flow worth re-running.
 
 ### Rules for a scenario that counts as evidence

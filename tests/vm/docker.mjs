@@ -3,7 +3,7 @@
 // is the local Docker.
 import {execFile, spawn} from "node:child_process";
 import {createHash} from "node:crypto";
-import {mkdirSync, readFileSync, rmSync, statSync, writeFileSync} from "node:fs";
+import {linkSync, mkdirSync, readFileSync, renameSync, rmSync, rmdirSync, writeFileSync} from "node:fs";
 import {availableParallelism, homedir, totalmem} from "node:os";
 import {dirname, join, resolve} from "node:path";
 import {setTimeout as sleep} from "node:timers/promises";
@@ -58,7 +58,7 @@ export async function dockerEnv({start = false} = {}) {
   const {DOCKER_CONTEXT, DOCKER_TLS_VERIFY, DOCKER_CERT_PATH, DOCKER_TLS, ...rest} = process.env;
   let status = await vmStatus();
   if (!status.running) {
-    if (!start) throw new Error(`The test VM (Colima profile ${VM_PROFILE}) is not running, so it has no containers.`);
+    if (!start) throw new Error(`The test VM (Colima profile ${VM_PROFILE}) is not running.`);
     await withLock("vm", async () => {
       status = await vmStatus();
       if (status.running) return;
@@ -113,24 +113,10 @@ const alive = pid => {
 export async function withLock(name, body, dir = join(homedir(), ".cache/context-tree-vm")) {
   mkdirSync(dir, {recursive: true});
   const file = join(dir, `${name}.lock`);
-  for (let waited = false; ; waited = true) {
-    try {
-      writeFileSync(file, String(process.pid), {flag: "wx"});
-      break;
-    } catch (error) {
-      if (error.code !== "EEXIST") throw error;
-    }
-    try {
-      const pid = Number(readFileSync(file, "utf8"));
-      // Without a number yet, its process is just writing it, unless that was long ago.
-      if (pid ? !alive(pid) : Date.now() - statSync(file).mtimeMs > 10000) {
-        rmSync(file, {force: true});
-        continue;
-      }
-      if (!waited) console.error(`Waiting for process ${pid || "?"}, which has ${file}…`);
-    } catch (error) {
-      if (error.code !== "ENOENT") throw error;
-    }
+  // Linked or moved into place, so that the lock never exists without its process in it.
+  const own = `${file}.${process.pid}`;
+  for (let waited = false; !takeLock(file, own); waited = true) {
+    if (!waited) console.error(`Waiting for process ${lockOwner(file) ?? "?"}, which has ${file}…`);
     await sleep(500);
   }
   try {
@@ -140,11 +126,49 @@ export async function withLock(name, body, dir = join(homedir(), ".cache/context
   }
 }
 
+const lockOwner = file => {
+  try {
+    return Number(readFileSync(file, "utf8"));
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+  }
+};
+
+function takeLock(file, own) {
+  const takeover = `${file}.takeover`;
+  const unlessThere = action => {
+    try {
+      action();
+      return true;
+    } catch (error) {
+      if (error.code !== "EEXIST") throw error;
+      return false;
+    }
+  };
+  writeFileSync(own, String(process.pid));
+  try {
+    if (unlessThere(() => linkSync(own, file))) return true;
+    if (alive(lockOwner(file) ?? process.pid) || !unlessThere(() => mkdirSync(takeover))) return false;
+    try {
+      // Another process may have taken it over since the check above. From here on none can, so this one is still stale
+      // when it is replaced.
+      const owner = lockOwner(file);
+      if (owner === undefined || alive(owner)) return false;
+      renameSync(own, file);
+      return true;
+    } finally {
+      rmdirSync(takeover);
+    }
+  } finally {
+    rmSync(own, {force: true});
+  }
+}
+
 /**
- * Builds the image `name` unless it exists, and returns its tag. The tag follows the content of `files` (paths from
- * `root`) and `buildArgs`, so changing one of them builds a new image, and checkouts with different files don't share one.
+ * The tag of an image. It follows the content of `files` (paths from `root`) and `buildArgs`, so changing one of them
+ * builds a new image, and checkouts with different files don't share one.
  */
-export async function ensureImage({name, root, files, dockerfile = "Dockerfile", buildArgs = {}}) {
+export function imageTag({name, root, files, buildArgs = {}}) {
   const hash = createHash("sha256");
   for (const file of files.toSorted()) {
     hash
@@ -153,7 +177,13 @@ export async function ensureImage({name, root, files, dockerfile = "Dockerfile",
       .update("\0");
   }
   if (Object.keys(buildArgs).length) hash.update(JSON.stringify(buildArgs));
-  const tag = `${name}:${hash.digest("hex").slice(0, 12)}`;
+  return `${name}:${hash.digest("hex").slice(0, 12)}`;
+}
+
+/** Builds the image unless it exists, and returns its tag. */
+export async function ensureImage(image) {
+  const {root, files, dockerfile = "Dockerfile", buildArgs = {}} = image;
+  const tag = imageTag(image);
   const exists = async () => (await docker(["images", "--quiet", tag], {start: true})).trim();
   if (await exists()) return tag;
   await withLock("image", async () => {
@@ -167,4 +197,23 @@ export async function ensureImage({name, root, files, dockerfile = "Dockerfile",
     await quietly("docker", ["build", "--tag", tag, "--file", dockerfile, ...args, "-"], await dockerEnv(), tar.stdout);
   });
   return tag;
+}
+
+/** Of `images`, those of the repositories of `current` that are neither one of `current` nor `used` by a container. */
+export function oldImages(images, current, used) {
+  const ours = new Set(current.map(tag => tag.split(":")[0]));
+  return images.filter(tag => ours.has(tag.split(":")[0]) && !current.includes(tag) && !used.includes(tag));
+}
+
+/** Removes the old images of `current`'s repositories, and returns their tags. */
+export async function removeOldImages(current) {
+  const lines = async args => (await docker(args)).split("\n").filter(Boolean);
+  return withLock("image", async () => {
+    const images = await lines(["images", "--format", "{{.Repository}}:{{.Tag}}"]);
+    const used = await lines(["ps", "--all", "--format", "{{.Image}}"]);
+    const old = oldImages(images, current, used);
+    // Without --force, Docker also refuses to remove an image that a container uses.
+    if (old.length) await docker(["rmi", ...old]);
+    return old;
+  });
 }

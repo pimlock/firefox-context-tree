@@ -75,9 +75,9 @@ function choice(options, value) {
   return options[value];
 }
 
-function image() {
+export function desktopImage() {
   const files = readdirSync(IMAGE_DIR, {withFileTypes: true}).filter(entry => entry.isFile());
-  return ensureImage({name: LABEL, root: IMAGE_DIR, files: files.map(entry => entry.name)});
+  return {name: LABEL, root: IMAGE_DIR, files: files.map(entry => entry.name)};
 }
 
 export function connect(name) {
@@ -183,7 +183,7 @@ export async function start({name, extension = join(REPO_ROOT, "extension"), siz
       `At most ${MAX_FIREFOXES} sessions can run, and these do: ${running.join(", ")}. Wait for one to stop.`,
     );
   }
-  const tag = await image();
+  const tag = await ensureImage(desktopImage());
   // VNC uses only the first 8 characters of a password.
   const password = view ? randomBytes(4).toString("hex") : "";
   await docker([

@@ -18,7 +18,8 @@ Options for run/shot:
 
 A scenario is an ES module exporting \`default async function (ctx)\`, where ctx is the session from
 firefox.mjs (openExtensionPage, openTab, pageUrl, call, shot, text, focused, tab, contextMenu, refocus,
-colorScheme, settle, consoleErrors) plus \`assert\` and \`log(step, data)\` (written to report.json).
+colorScheme, settle, consoleErrors, flushConsoleErrors, inFirefox) plus \`assert\` and \`log(step, data)\`
+(written to report.json).
 Throwing fails the run. Screenshots and report.json go to --out (default: tests/e2e/artifacts/<name>).`;
 
 const {values, positionals} = parseArgs({
@@ -123,8 +124,14 @@ async function run(scenarioPath, {name, body}) {
   let failure = null;
   try {
     await body({...session, assert, log});
+    // The scenario's own check can run before Firefox has handed over the last errors.
+    const checked = session.consoleErrors.length;
+    await session.flushConsoleErrors();
+    const late = session.consoleErrors.slice(checked);
+    if (late.length) throw new Error(`Errors after the scenario's last check:\n${late.join("\n")}`);
   } catch (error) {
     failure = error;
+    await session.flushConsoleErrors().catch(() => {});
   } finally {
     report.consoleErrors = session.consoleErrors;
     report.ok = !failure;

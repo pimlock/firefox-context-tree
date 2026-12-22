@@ -121,7 +121,7 @@ async function run() {
   const started = Date.now();
   let firefox;
   for (const size of sizes) {
-    const session = await launch();
+    const session = await launch({recordErrors: false});
     firefox ??= firefoxVersion(session.executablePath);
     try {
       await runWorkloads(session, {size, repeats, record, log: line => console.error(line)});

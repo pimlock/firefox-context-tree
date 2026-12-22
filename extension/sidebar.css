@@ -186,10 +186,21 @@ ul { margin: 0; padding: 0; list-style: none; }
 #tree.tab-dividers > li:first-child { box-shadow: none; }
 .tree-branch {
   --branch-guide: var(--guide);
+  position: relative;
   padding-inline-start: var(--indent);
 }
 .tree-branch[data-active-path="true"] { --branch-guide: var(--brand); }
-/* The guide drops from the middle of the parent's site icon. */
+/* The guide drops from the middle of the parent's site icon. Its first 4px are drawn here and not with :first-child on
+   the rows, which made the sidebar take a fifth more memory. */
+.tree-branch::before {
+  content: "";
+  position: absolute;
+  inset-block-start: -4px;
+  inset-inline-start: 13px;
+  height: 4px;
+  border-inline-start: 1.25px solid var(--branch-guide);
+  pointer-events: none;
+}
 .tree-branch > li::before,
 .tree-branch > li::after {
   content: "";
@@ -206,7 +217,6 @@ ul { margin: 0; padding: 0; list-style: none; }
   width: calc(var(--indent) - 10px);
   border-block-start: 1.25px solid var(--branch-guide);
 }
-.tree-branch > li:first-child::before { inset-block-start: -4px; }
 .tree-branch > li:last-child::before {
   inset-block-end: auto;
   height: calc(var(--row-gap) + var(--row-height) / 2);
@@ -214,7 +224,6 @@ ul { margin: 0; padding: 0; list-style: none; }
   border-block-end: 1.25px solid var(--branch-guide);
   border-end-start-radius: 5px;
 }
-.tree-branch > li:first-child:last-child::before { height: calc(var(--row-gap) + var(--row-height) / 2 + 4px); }
 .tree-branch > li:last-child::after { display: none; }
 .row {
   display: flex;
@@ -329,13 +338,21 @@ ul { margin: 0; padding: 0; list-style: none; }
   border: 1px solid color-mix(in srgb, var(--fg) 45%, var(--bg));
   border-radius: 3.5px;
   color: var(--ink);
+  pointer-events: none;
   background:
     linear-gradient(currentColor 0 0) center / var(--sign) 1.5px no-repeat,
     linear-gradient(currentColor 0 0) center / 1.5px var(--sign-up) no-repeat,
     var(--face);
 }
-/* A larger target than the box. */
-.twist::before { content: ""; position: absolute; inset: -3px; }
+/* The target reaches out from the box, and leaves the middle of the site icon to the tab: a click there shows it. */
+.twist::before {
+  content: "";
+  position: absolute;
+  inset-block: 2px -3px;
+  inset-inline: 3px -3px;
+  pointer-events: auto;
+}
+.twist:disabled::before { pointer-events: none; }
 .twist[aria-expanded="false"] { --sign-up: var(--sign); }
 .twist[aria-expanded="false"],
 .twist:hover:enabled,
@@ -354,6 +371,7 @@ ul { margin: 0; padding: 0; list-style: none; }
   margin-inline: 5px 2px;
   border-color: var(--group);
 }
+.group-row > .twist::before { inset: -3px; }
 .group-row > .twist[aria-expanded="false"],
 .group-row > .twist:hover:enabled { --ink: var(--bg); --face: var(--group); border-color: var(--group); }
 
@@ -374,6 +392,7 @@ ul { margin: 0; padding: 0; list-style: none; }
   border: 0;
   border-radius: 10px;
   color: var(--fg);
+  pointer-events: auto;
   background: color-mix(in srgb, var(--pill) 9%, transparent);
   font-size: 11px;
   font-weight: 600;

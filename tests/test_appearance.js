@@ -204,7 +204,7 @@ test("sidebar CSS overrides the tree metrics for compact and comfortable only, a
   assert.match(css, /#tree\.tab-dividers li/);
 });
 
-test("the collapse button is on the site icon and a click on the open tab folds it, until Settings say otherwise (#277)", async () => {
+test("the collapse button is on the site icon and a click on the current tab folds it, until Settings say otherwise (#277)", async () => {
   const {run, values} = preferences();
   assert.equal(await run("FoldButtonPreference.load()"), "icon");
   assert.equal(await run("ClickFoldsPreference.load()"), true);
@@ -220,7 +220,7 @@ test("the collapse button is on the site icon and a click on the open tab folds 
   }
 });
 
-test("Settings show, save and follow the collapse button and the click on the open tab (#277)", async () => {
+test("Settings show, save and follow the collapse button and the click on the current tab (#277)", async () => {
   const {controls, values, browser} = settings({[FOLD_BUTTON]: "count", [CLICK_FOLDS]: false});
   await settle();
   const place = controls["fold-button"];

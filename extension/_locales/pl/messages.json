@@ -965,13 +965,13 @@
     "message": "Pokaż przyciski zwijania na ikonach stron"
   },
   "commandFoldButtonDetail": {
-    "message": "Zmień miejsce przycisku zwijania kart z kartami podrzędnymi w panelu bocznym. Dostępne też w ustawieniach."
+    "message": "Miejsce przycisku zwijania kart z kartami podrzędnymi w panelu bocznym. Dostępne też w ustawieniach."
   },
   "commandClickFoldsOff": {
-    "message": "Nie zwijaj otwartej karty po kliknięciu"
+    "message": "Nie zwijaj kart podrzędnych po kliknięciu bieżącej karty"
   },
   "commandClickFoldsOn": {
-    "message": "Zwijaj otwartą kartę po kliknięciu"
+    "message": "Zwijaj karty podrzędne po kliknięciu bieżącej karty"
   },
   "commandClickFoldsDetail": {
     "message": "Czy kliknięcie bieżącej karty ukrywa lub pokazuje jej karty podrzędne. Dostępne też w ustawieniach."
@@ -1623,10 +1623,10 @@
     "message": "Liczba na końcu wiersza"
   },
   "optionsClickFolds": {
-    "message": "Kliknij otwartą kartę, aby ją zwinąć"
+    "message": "Kliknij bieżącą kartę, aby zwinąć jej karty podrzędne"
   },
   "optionsClickFoldsDescription": {
-    "message": "Gdy bieżąca karta ma karty podrzędne, kliknij ją ponownie, aby je ukryć lub pokazać."
+    "message": "Kliknij ją ponownie, aby je pokazać. Kliknięcie innej karty tylko ją otwiera."
   },
   "optionsTabDividers": {
     "message": "Pokazuj linie między kartami"

@@ -542,12 +542,17 @@ test("the notes command shows or hides every note in the sidebar, like the Setti
   assert.equal(on.values["sidebarAlwaysShowNotes.v1"], false);
 });
 
-test("commands change where collapse buttons are and whether a click on the open tab folds it (#277)", async () => {
+test("commands change where collapse buttons are and whether a click on the current tab folds it (#277)", async () => {
   for (const [stored, label, key, value] of [
     [{}, "Show collapse buttons as counts", "sidebarFoldButton.v1", "count"],
     [{"sidebarFoldButton.v1": "count"}, "Show collapse buttons on site icons", "sidebarFoldButton.v1", "icon"],
-    [{}, "Don't collapse the open tab on click", "sidebarClickFolds.v1", false],
-    [{"sidebarClickFolds.v1": false}, "Collapse the open tab on click", "sidebarClickFolds.v1", true],
+    [{}, "Don't collapse child tabs when you click the current tab", "sidebarClickFolds.v1", false],
+    [
+      {"sidebarClickFolds.v1": false},
+      "Collapse child tabs when you click the current tab",
+      "sidebarClickFolds.v1",
+      true,
+    ],
   ]) {
     const h = await palette({scope: "commands", stored});
     h.type(label);
@@ -2472,7 +2477,7 @@ test("closing from tab results says how many tabs closed or were removed from a 
   assert.equal(status(savedPolish), "Usunięto 1 kartę z kontekstu „Trip”.");
 });
 
-test("Your tabs opens the page that counts the open tabs", async () => {
+test("Your tabs opens the page that counts the current tabs", async () => {
   const h = await palette({scope: "commands"});
   h.type("your tabs");
   assert.equal(h.labels()[0], "Your tabs");

@@ -2351,7 +2351,7 @@ function clicker(page) {
   };
 }
 
-test("a click on the open tab folds or expands its branch, and a click on another tab only shows it (#277)", async () => {
+test("a click on the current tab folds or expands its branch, and a click on another tab only shows it (#277)", async () => {
   const page = sidebar();
   await settle();
   const tabs = branchTabs();
@@ -2403,7 +2403,7 @@ test("the second click of a double click does not fold the tab that the first on
   assert.deepEqual(await click("root"), [["tab.fold", "root", true]], "a later click does");
 });
 
-test("a click on the open tab only shows it in search results, in selection mode, and with the setting off (#277)", async () => {
+test("a click on the current tab only shows it in search results, in selection mode, and with the setting off (#277)", async () => {
   const page = sidebar();
   await settle();
   const tabs = branchTabs();

@@ -767,16 +767,16 @@
     "message": "Show collapse buttons on site icons"
   },
   "commandFoldButtonDetail": {
-    "message": "Change where tabs with child tabs have their collapse button in the sidebar. Also in Settings."
+    "message": "Where tabs with child tabs have their collapse button in the sidebar. Also in Settings."
   },
   "commandClickFoldsOff": {
-    "message": "Don't collapse the open tab on click"
+    "message": "Don't collapse child tabs when you click the current tab"
   },
   "commandClickFoldsOn": {
-    "message": "Collapse the open tab on click"
+    "message": "Collapse child tabs when you click the current tab"
   },
   "commandClickFoldsDetail": {
-    "message": "Whether clicking the tab you're on hides or shows its child tabs. Also in Settings."
+    "message": "Whether a click on the current tab hides or shows its child tabs. Also in Settings."
   },
   "commandShowAllNotes": {
     "message": "Show all notes"
@@ -1283,10 +1283,10 @@
     "message": "Count at the end of the row"
   },
   "optionsClickFolds": {
-    "message": "Click the open tab to collapse it"
+    "message": "Click the current tab to collapse its child tabs"
   },
   "optionsClickFoldsDescription": {
-    "message": "When the tab you're on has child tabs, click it again to hide or show them."
+    "message": "Click it again to show them. A click on any other tab only opens it."
   },
   "optionsTabDividers": {
     "message": "Show lines between tabs"

@@ -1,5 +1,5 @@
 // Which tabs are on the same level, and which have child tabs (#277). A collapse button never moves its tab's site
-// icon, in every density and at 200px, with either place of the button. A click on the open tab folds its branch and a
+// icon, in every density and at 200px, with either place of the button. A click on the current tab folds its branch and a
 // second one expands it, but going to a parent, also with a double click, doesn't fold it. The keyboard folds the
 // same branch, Settings turn the click off, and the palette turns it on again. Works with --locale pl.
 const PARENT = "Policy changes with a long title that needs cutting";
@@ -56,6 +56,8 @@ export default async function tabLevels(ctx) {
           const twist = own.querySelector(".twist");
           const title = rect(own.querySelector(".tab-title"));
           const button = twist && rect(twist);
+          const at = ({left, right, top, bottom}) =>
+            document.elementFromPoint((left + right) / 2, (top + bottom) / 2)?.closest(".twist, .tab")?.className;
           return {
             title: own.querySelector(".tab-title").textContent,
             level: `${entry.getAttribute("aria-level")}${entry.closest(".tab-group") ? " in a group" : ""}`,
@@ -63,6 +65,8 @@ export default async function tabLevels(ctx) {
             titleWidth: Math.round(title.width),
             coversTitle: !!button && button.right > title.left && button.left < title.right,
             touchesClose: !!button && button.right > rect(own.querySelector(".close-tab")).left,
+            middleOfIcon: at(rect(own.querySelector(".site-icon"))),
+            middleOfButton: button ? at(button) : "twist",
             outside: !!button && (button.top < rect(own).top || button.bottom > rect(own).bottom),
           };
         }),
@@ -78,6 +82,9 @@ export default async function tabLevels(ctx) {
     const [child] = columns["2"];
     const [grandchild] = columns["3"];
     assert.ok(root < child && child < grandchild, `${where}: deeper levels are further in`);
+    for (const {title, middleOfIcon, middleOfButton} of seen.rows) {
+      assert.deepEqual([middleOfIcon, middleOfButton], ["tab", "twist"], `${where}: what a click on ${title} meets`);
+    }
     for (const {title, coversTitle, touchesClose, outside} of seen.rows) {
       assert.deepEqual(
         {coversTitle, touchesClose, outside},
@@ -118,7 +125,7 @@ export default async function tabLevels(ctx) {
   await ctx.shot(sidebar, "icon-light");
   await narrow.close();
 
-  // Clicks. The sidebar is a tab here, so a real click on it makes it the active tab. Clicks on the open tab are
+  // Clicks. The sidebar is a tab here, so a real click on it makes it the active tab. Clicks on the current tab are
   // therefore dispatched, as in the sidebar panel, where the page stays active.
   const click = async (title, options) => {
     await ctx.refocus(sidebar);
@@ -145,7 +152,7 @@ export default async function tabLevels(ctx) {
     (await sidebar.$eval(`${row(PARENT)} .tab`, node => node.title)).endsWith(await label("sidebarClickCollapses")),
   );
   await asPanel(PARENT, 1);
-  await until("the click on the open tab folds it", () => folded(PARENT));
+  await until("the click on the current tab folds it", () => folded(PARENT));
   assert.equal(await sidebar.$(row("Network fixes")), null);
   await ctx.shot(sidebar, "open-tab-folded");
   await asPanel(PARENT, 1);
@@ -156,6 +163,24 @@ export default async function tabLevels(ctx) {
   await asPanel(PARENT, 2);
   assert.equal(await active(), PARENT);
   assert.equal(await folded(PARENT), false, "a double click only shows the tab");
+
+  // A click on the site icon is a click on the tab, also in search results, where the button is off.
+  const clickIcon = async title => {
+    await ctx.refocus(sidebar);
+    await (await sidebar.$(`${row(title)} .site-icon`)).click();
+    await until(`the icon of ${title} shows its tab`, async () => (await active()) === title);
+    assert.equal(await folded(title), false);
+  };
+  await asPanel("Second try", 1);
+  await clickIcon(PARENT);
+  await asPanel("Second try", 1);
+  await ctx.refocus(sidebar);
+  await sidebar.type("#filter", "Network");
+  await sidebar.waitForSelector(`${row(PARENT)} .twist:disabled`);
+  await clickIcon(PARENT);
+  await ctx.refocus(sidebar);
+  await sidebar.click("#clear-filter");
+  await sidebar.waitForSelector(`${row(PARENT)} .twist:not(:disabled)`);
 
   await asPanel("Second try", 1);
   await click(PARENT);
@@ -203,7 +228,7 @@ export default async function tabLevels(ctx) {
   await asPanel(PARENT, 1);
   assert.equal(await active(), PARENT);
   await asPanel(PARENT, 1);
-  assert.equal(await folded(PARENT), false, "off: a click on the open tab only shows it");
+  assert.equal(await folded(PARENT), false, "off: a click on the current tab only shows it");
 
   // The palette turns the click back on.
   const palette = async command => {

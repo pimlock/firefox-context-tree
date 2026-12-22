@@ -69,6 +69,7 @@
 <ul>
 <li>To park without the question, turn off <strong>Settings → Tabs and contexts → Ask before parking a context</strong>, or run <strong>Don’t ask before parking</strong> in the command palette (<strong>Ask before parking</strong> turns it back on). Pages that warn before closing, such as an editor with unsaved changes, still ask. Unsaved text in pages that don’t warn before closing is lost without this reminder.</li>
 <li>If a page asks whether to leave, the command palette closes so you can see the question. Parking waits a few seconds for your answer; if the window is still open then, its tabs are already saved, and the window’s sidebar says so, as does the palette the next time you open it there. After <strong>Park &amp; switch</strong>, the window that stayed open comes back to the front. Choosing <strong>Leave page</strong>, even later, closes the window and parks the context. Choosing <strong>Stay on page</strong> keeps the window and the context open.</li>
+<li>If a page can’t be reached when you park, Context Tree saves the title the page had before, not Firefox’s error title. If it never knew one, it saves the address.</li>
 <li>A tab whose site has not answered yet has no address that Context Tree could save. Parking waits two seconds for it. If the page still doesn’t show, nothing is saved or closed, and a message names the tab, as <strong>New Tab</strong> when you typed the address in a new tab: wait for the page or close the tab, then park again. <strong>Park &amp; switch</strong> does the same.</li>
 </ul>
 </li>

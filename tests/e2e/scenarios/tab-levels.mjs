@@ -1,7 +1,7 @@
 // Which tabs are on the same level, and which have child tabs (#277). A collapse button never moves its tab's site
 // icon, in every density and at 200px, with either place of the button. A click on the open tab folds its branch and a
-// second one expands it, but going to a parent, also with a double click, doesn't fold it. The keyboard and the palette
-// fold the same branch, and Settings turn the click off. Works with --locale pl.
+// second one expands it, but going to a parent, also with a double click, doesn't fold it. The keyboard folds the
+// same branch, Settings turn the click off, and the palette turns it on again. Works with --locale pl.
 const PARENT = "Policy changes with a long title that needs cutting";
 const TABS = [
   ["Meeting notes"],
@@ -182,8 +182,14 @@ export default async function tabLevels(ctx) {
   trace.push(await ctx.focused(settings));
   log("settings focus", trace);
   assert.match(trace.at(-1), /^input#click-folds/);
+  assert.equal(await settings.$eval("#click-folds", node => node.checked), false);
+  assert.equal(
+    await settings.evaluate(
+      async () => (await browser.storage.local.get("sidebarClickFolds.v1"))["sidebarClickFolds.v1"],
+    ),
+    false,
+  );
   await settings.select("#fold-button", "count");
-  await ctx.shot(settings, "settings");
   await sidebar.waitForFunction(
     selector =>
       document.querySelector("#tree").dataset.foldButton === "count" &&
@@ -191,12 +197,15 @@ export default async function tabLevels(ctx) {
     {},
     row(PARENT),
   );
+  await ctx.settle(300);
+  await ctx.shot(settings, "settings");
   await settings.close();
   await asPanel(PARENT, 1);
+  assert.equal(await active(), PARENT);
   await asPanel(PARENT, 1);
-  assert.equal(await folded(PARENT), false, "off: the click only shows the tab");
+  assert.equal(await folded(PARENT), false, "off: a click on the open tab only shows it");
 
-  // The palette folds the active tab's branch, and turns the click back on.
+  // The palette turns the click back on.
   const palette = async command => {
     const page = await ctx.openExtensionPage("contexts.html", {width: 900, height: 600});
     await page.waitForFunction(() => document.querySelectorAll("#results [role=option]").length > 0);

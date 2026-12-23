@@ -737,6 +737,12 @@
   "commandSearchTabsDetail": {
     "message": "Find tabs across windows. Type # to jump here."
   },
+  "commandPreviousTab": {
+    "message": "Go to previous tab"
+  },
+  "commandPreviousTabDetail": {
+    "message": "Show the tab you viewed before this one in this window. Run it again to come back."
+  },
   "commandToggleSidebar": {
     "message": "Toggle sidebar"
   },
@@ -1184,6 +1190,9 @@
   "analyticsActionTabPlace": {
     "message": "Reorder or reparent tab"
   },
+  "analyticsActionTabPrevious": {
+    "message": "Go to previous tab"
+  },
   "analyticsActionTabReload": {
     "message": "Reload tabs"
   },
@@ -1199,8 +1208,210 @@
   "optionsPageTitle": {
     "message": "Context Tree Settings"
   },
+  "optionsOpenPageTitle": {
+    "message": "$PAGE$ — Context Tree",
+    "placeholders": {
+      "page": {
+        "content": "$1"
+      }
+    }
+  },
   "optionsSections": {
     "message": "Settings sections"
+  },
+  "welcomeNav": {
+    "message": "Getting started"
+  },
+  "welcomeKeywords": {
+    "message": "getting started welcome checklist first steps tutorial help"
+  },
+  "welcomeIntro": {
+    "message": "Welcome to Context Tree. Your tabs now show as a tree in the sidebar, and each window can hold one task. Try these steps to get to know it."
+  },
+  "welcomeSidebarKey": {
+    "message": "Don’t see the sidebar? Press $KEY$.",
+    "placeholders": {
+      "key": {
+        "content": "$1"
+      }
+    }
+  },
+  "welcomeSidebarNoKey": {
+    "message": "Don’t see the sidebar? Click Sidebars in Firefox’s toolbar, then Context Tree."
+  },
+  "welcomeTabsTitle": {
+    "message": "Put Firefox’s own tabs away"
+  },
+  "welcomeTabsHow": {
+    "message": "The sidebar already lists your tabs, so you don’t need them twice. Right-click an empty spot in the tab bar and choose $VERTICAL$. Then click $SIDEBARS$ at the left end of the toolbar to shrink them to icons.",
+    "placeholders": {
+      "vertical": {
+        "content": "$1"
+      },
+      "sidebars": {
+        "content": "$2"
+      }
+    }
+  },
+  "welcomeTabsVertical": {
+    "message": "Turn on Vertical Tabs"
+  },
+  "welcomeTabsSidebars": {
+    "message": "Sidebars"
+  },
+  "welcomeTabsDone": {
+    "message": "Done, or not for me"
+  },
+  "welcomeTabsMore": {
+    "message": "See it with pictures"
+  },
+  "welcomeNameTitle": {
+    "message": "Name this window"
+  },
+  "welcomeNameHow": {
+    "message": "Click the pencil $PENCIL$ at the top of the sidebar, type what you’re working on, and press Enter. A named window is called a context.",
+    "placeholders": {
+      "pencil": {
+        "content": "$1"
+      }
+    }
+  },
+  "welcomeChildTitle": {
+    "message": "Open a child tab"
+  },
+  "welcomeChildHow": {
+    "message": "Hold $KEY$ and click a link, on this page or any other. In the sidebar, the new tab appears under the one you came from.",
+    "placeholders": {
+      "key": {
+        "content": "$1"
+      }
+    }
+  },
+  "welcomeMoveTitle": {
+    "message": "Move a tab"
+  },
+  "welcomeMoveHow": {
+    "message": "In the sidebar, drag a tab up or down. Drop it onto another tab to put it under that one."
+  },
+  "welcomeMoveKeys": {
+    "message": "Or click a tab there and press $UP$ or $DOWN$.",
+    "placeholders": {
+      "up": {
+        "content": "$1"
+      },
+      "down": {
+        "content": "$2"
+      }
+    }
+  },
+  "welcomeParkTitle": {
+    "message": "Park a context"
+  },
+  "welcomeParkHow": {
+    "message": "Finished for now? Click $ICON$ $PARK$ at the top of the sidebar and confirm. Context Tree saves the tabs and closes the window.",
+    "placeholders": {
+      "icon": {
+        "content": "$1"
+      },
+      "park": {
+        "content": "$2"
+      }
+    }
+  },
+  "welcomeParkBack": {
+    "message": "This page closes with its window. To bring everything back, press $KEY$ or click the Context Tree button $ICON$ in the toolbar, then pick the context.",
+    "placeholders": {
+      "key": {
+        "content": "$1"
+      },
+      "icon": {
+        "content": "$2"
+      }
+    }
+  },
+  "welcomeParkBackNoKey": {
+    "message": "This page closes with its window. To bring everything back, click the Context Tree button $ICON$ in the toolbar, then pick the context.",
+    "placeholders": {
+      "icon": {
+        "content": "$1"
+      }
+    }
+  },
+  "welcomePalette": {
+    "message": "Or press $KEY$ and choose $COMMAND$.",
+    "placeholders": {
+      "key": {
+        "content": "$1"
+      },
+      "command": {
+        "content": "$2"
+      }
+    }
+  },
+  "welcomePaletteNoKey": {
+    "message": "Or click $ICON$ $PALETTE$ at the top of the sidebar and choose $COMMAND$.",
+    "placeholders": {
+      "icon": {
+        "content": "$1"
+      },
+      "palette": {
+        "content": "$2"
+      },
+      "command": {
+        "content": "$3"
+      }
+    }
+  },
+  "welcomeProgress": {
+    "message": "$DONE$ of $TOTAL$ done",
+    "placeholders": {
+      "done": {
+        "content": "$1"
+      },
+      "total": {
+        "content": "$2"
+      }
+    }
+  },
+  "welcomeStepDone": {
+    "message": "Done"
+  },
+  "welcomeComplete": {
+    "message": "That’s all you need. Press $KEY$ any time to find a tab or run any command.",
+    "placeholders": {
+      "key": {
+        "content": "$1"
+      }
+    }
+  },
+  "welcomeCompleteNoKey": {
+    "message": "That’s all you need. Click $ICON$ $PALETTE$ at the top of the sidebar any time to find a tab or run any command.",
+    "placeholders": {
+      "icon": {
+        "content": "$1"
+      },
+      "palette": {
+        "content": "$2"
+      }
+    }
+  },
+  "welcomeHide": {
+    "message": "Hide these steps"
+  },
+  "welcomeOff": {
+    "message": "A few short steps show you the basics. You can show or hide them any time."
+  },
+  "welcomeShow": {
+    "message": "Show the steps"
+  },
+  "commandWelcomeDetail": {
+    "message": "Learn the basics in a few short steps. Also in Settings."
+  },
+  "commandWelcomeHide": {
+    "message": "Hide getting started"
+  },
+  "commandWelcomeHideDetail": {
+    "message": "Hide the first steps and stop checking them off. You can show them again in Settings."
   },
   "optionsReadOnly": {
     "message": "Read-only access"
@@ -1315,6 +1526,23 @@
   "optionsKeyboardShortcutsDescription": {
     "message": "Firefox manages these."
   },
+  "optionsMenuKeys_one": {
+    "message": "Firefox is in a language where $KEYS$ opens one of its menus, so this shortcut doesn't work. Choose “Edit in Firefox” to set another key.",
+    "description": "Below the global shortcuts in Settings. $KEYS$ lists keys, such as Alt+K or Alt+L and Alt+Shift+L. The button's name is optionsEditInFirefox.",
+    "placeholders": {
+      "keys": {
+        "content": "$2"
+      }
+    }
+  },
+  "optionsMenuKeys_other": {
+    "message": "Firefox is in a language where $KEYS$ open its menus, so these shortcuts don't work. Choose “Edit in Firefox” to set other keys.",
+    "placeholders": {
+      "keys": {
+        "content": "$2"
+      }
+    }
+  },
   "optionsEditInFirefox": {
     "message": "Edit in Firefox"
   },
@@ -1329,6 +1557,25 @@
   },
   "searchDuplicateShortcut": {
     "message": "Assign a different shortcut to each toggle."
+  },
+  "searchShortcutTaken": {
+    "message": "The palette uses $KEY$ for an action. Choose another key.",
+    "placeholders": {
+      "key": {
+        "content": "$1"
+      }
+    }
+  },
+  "searchShortcutReplaced": {
+    "message": "The palette now uses $KEY$ for an action, so $SOURCE$ no longer has it.",
+    "placeholders": {
+      "key": {
+        "content": "$1"
+      },
+      "source": {
+        "content": "$2"
+      }
+    }
   },
   "reviewDescription": {
     "message": "Let a connected CLI tool inspect the web tabs in contexts you choose."
@@ -1836,6 +2083,9 @@
   "error_noClosedTab": {
     "message": "No closed tab to reopen in this window."
   },
+  "error_noPreviousTab": {
+    "message": "There is no tab to go back to in this window."
+  },
   "error_groupMissing": {
     "message": "This tab group is no longer open."
   },
@@ -1901,6 +2151,52 @@
   },
   "error_hostDisconnected": {
     "message": "The local host disconnected."
+  },
+  "error_hostAlreadyRunning": {
+    "message": "Another Context Tree host is running$PROCESS$, probably for another browser or profile. Close that browser or profile, or stop the process, then try again. `$DOCTOR$` shows details.",
+    "placeholders": {
+      "process": {
+        "content": "$1"
+      },
+      "doctor": {
+        "content": "$2"
+      }
+    }
+  },
+  "error_hostFolderNotPrivate": {
+    "message": "The local host needs $PATH$ to be a folder that belongs to you and that only you can open (chmod 700). Change it, then try again.",
+    "placeholders": {
+      "path": {
+        "content": "$1"
+      }
+    }
+  },
+  "error_hostNotASocket": {
+    "message": "$PATH$ is in the way of the local host. Remove it, then try again.",
+    "placeholders": {
+      "path": {
+        "content": "$1"
+      }
+    }
+  },
+  "error_hostNoPermission": {
+    "message": "The local host has no permission to use $PATH$.",
+    "placeholders": {
+      "path": {
+        "content": "$1"
+      }
+    }
+  },
+  "error_hostFileError": {
+    "message": "The local host cannot use $PATH$ (system error $NUMBER$).",
+    "placeholders": {
+      "path": {
+        "content": "$1"
+      },
+      "number": {
+        "content": "$2"
+      }
+    }
   },
   "error_hostOutdated": {
     "message": "Update the local host with `$COMMAND$`, then run `$SETUP$`.",
@@ -2699,8 +2995,16 @@
   "sidebarSaveNameTitle": {
     "message": "Save name (Enter)"
   },
+  "sidebarAlreadyOpen": {
+    "message": "These tabs are already open again."
+  },
   "sidebarSearchKeyTitle": {
-    "message": "Press / to search"
+    "message": "Press / or $KEY$ to search",
+    "placeholders": {
+      "key": {
+        "content": "$1"
+      }
+    }
   },
   "sidebarSelectTabs": {
     "message": "Select tabs"
@@ -3113,12 +3417,6 @@
   "bridgeUpdateHostHelp": {
     "message": "Run these commands in a terminal, then connect again."
   },
-  "bridgeStateExtensionOutdated": {
-    "message": "The installed host needs a newer Context Tree. Update the extension in the Firefox Add-ons Manager, then connect again."
-  },
-  "bridgeStateAnotherHost": {
-    "message": "Another Context Tree host is running, probably for another browser or profile."
-  },
   "bridgeCheck": {
     "message": "Check the installation"
   },
@@ -3159,7 +3457,7 @@
     }
   },
   "error_extensionOutdated": {
-    "message": "The local host needs a newer Context Tree. Update the extension in the Firefox Add-ons Manager."
+    "message": "The local host needs a newer Context Tree. Update the extension in the Firefox Add-ons Manager, then connect again."
   },
   "error_apiInvalidRequest": {
     "message": "Invalid request."

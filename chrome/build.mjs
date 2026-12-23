@@ -16,7 +16,10 @@ const ACTION_ICON_SIZES = [16, 24, 32];
 // Firefox toggles the sidebar itself through _execute_sidebar_action; Chrome needs an ordinary command that
 // compat.js answers by opening the side panel.
 export const SIDEBAR_COMMAND = "toggle-sidebar";
-const SIDEBAR_KEYS = {default: "Ctrl+Shift+S", mac: "MacCtrl+Shift+S"};
+// Firefox has Alt+Shift+L instead, since its History menu takes Alt+Shift+S on Windows and Linux. Chrome has no menu bar.
+const SIDEBAR_KEY = "Alt+Shift+S";
+// Chrome takes at most four suggested keys, so this command has none until the user sets one.
+export const KEYLESS_COMMAND = "previous-tab";
 
 export function chromeManifest(firefox) {
   const {
@@ -47,7 +50,11 @@ export function chromeManifest(firefox) {
     commands: {
       _execute_action: _execute_browser_action,
       ...otherCommands,
-      [SIDEBAR_COMMAND]: {..._execute_sidebar_action, suggested_key: SIDEBAR_KEYS},
+      [KEYLESS_COMMAND]: {description: commands[KEYLESS_COMMAND].description},
+      [SIDEBAR_COMMAND]: {
+        ..._execute_sidebar_action,
+        suggested_key: {..._execute_sidebar_action.suggested_key, default: SIDEBAR_KEY},
+      },
     },
   };
 }
@@ -96,7 +103,8 @@ function clearOutput(out) {
 export function build(out) {
   clearOutput(out);
   cpSync(SOURCE, out, {recursive: true});
-  for (const file of ["compat.js", "host-commands.js"]) cpSync(join(ROOT, "chrome", file), join(out, file));
+  for (const file of ["compat.js", "host-commands.js", "menu-keys.js"])
+    cpSync(join(ROOT, "chrome", file), join(out, file));
   for (const locale of readdirSync(join(out, "_locales"))) {
     const file = join(out, "_locales", locale, "messages.json");
     const messages = chromeMessages(JSON.parse(readFileSync(file, "utf8")), locale);

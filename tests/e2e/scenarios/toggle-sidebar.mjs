@@ -33,7 +33,7 @@ export default async function toggleSidebar(ctx) {
   // Opens the palette on Commands in the focused window and highlights Toggle sidebar.
   const findCommand = async () => {
     const palette = await ctx.openExtensionPage("contexts.html#commands", {width: 780, height: 580});
-    await palette.waitForSelector("#scopes [aria-selected=true]");
+    await ctx.paletteLoaded(palette);
     await palette.type("#search", label);
     await ctx.settle();
     assert.equal(await palette.$eval("#results [aria-selected=true] .label", node => node.textContent), label);
@@ -58,8 +58,10 @@ export default async function toggleSidebar(ctx) {
   log("commands after install", installed);
   assert.deepEqual(
     installed.find(({name}) => name === "_execute_sidebar_action"),
-    {name: "_execute_sidebar_action", description: label, shortcut: ""},
+    {name: "_execute_sidebar_action", description: label, shortcut: "Alt+Shift+L"},
   );
+  await shown("Alt Shift L");
+  await options.evaluate(() => browser.commands.update({name: "_execute_sidebar_action", shortcut: ""}));
   await shown(await message("optionsNotAssigned"));
   await options.$eval(row, element => element.scrollIntoView({block: "center"}));
   await ctx.shot(options, "settings-not-assigned");
@@ -101,7 +103,7 @@ export default async function toggleSidebar(ctx) {
 
   await ctx.refocus(options);
   await options.evaluate(() => browser.commands.reset("_execute_sidebar_action"));
-  await shown(await message("optionsNotAssigned"));
+  await shown("Alt Shift L");
 
   assert.deepEqual(ctx.consoleErrors, []);
 }

@@ -14,5 +14,27 @@
   mask: var(--container-icon) center / contain no-repeat;
 }
 @media (forced-colors: active) {
-  .container-mark { forced-color-adjust: none; background: CanvasText; }
+  .container-mark { --forced-ink: CanvasText; forced-color-adjust: none; background: var(--forced-ink); }
+  .row[data-selected="true"] .container-mark { --forced-ink: HighlightText; }
+  /* Containers that share an icon differ only in color, which is gone here, so a letter tells them apart. */
+  .container-mark[data-letter] {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    flex: none;
+    width: auto;
+    background: none;
+    color: var(--forced-ink);
+    font: 600 11px/1 system-ui, sans-serif;
+    mask: none;
+  }
+  .container-mark[data-letter]::before {
+    content: "";
+    flex: none;
+    width: 12px;
+    height: 12px;
+    background: var(--forced-ink);
+    mask: var(--container-icon) center / contain no-repeat;
+  }
+  .container-mark[data-letter]::after { content: attr(data-letter); }
 }

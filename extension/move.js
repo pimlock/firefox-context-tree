@@ -83,7 +83,17 @@ async function anyClosed(tabs) {
 }
 
 async function moveTabs(
-  {windowId, contextId, newContextName, targetWindowId, tabIds, includeDescendants = false, targetId, position},
+  {
+    windowId,
+    contextId,
+    newContextName,
+    targetWindowId,
+    tabIds,
+    includeDescendants = false,
+    wholeGroup = false,
+    targetId,
+    position,
+  },
   follow = false,
 ) {
   invariant(Array.isArray(tabIds) && tabIds.length && tabIds.every(id => typeof id === "string"), "moveSelection");
@@ -119,8 +129,10 @@ async function moveTabs(
     "moveTabMissing",
   );
   const {transferred: chosen, remaining} = partitionTree(tree, tabIds, includeDescendants === true);
-  // A group that moves with all of its tabs stays a group; other tabs leave theirs.
-  const transferred = wholeGroupsOnly(chosen, tree);
+  // A group that moves with all of its tabs stays a group; other tabs leave theirs. A tab dragged to a window goes where
+  // it is dropped, so it leaves its group also when it is the only tab there, as in Firefox.
+  const transferred =
+    toWindow && !wholeGroup ? chosen.map(({groupId: _, ...tab}) => tab) : wholeGroupsOnly(chosen, tree);
   const groups = tree.some(tab => tab.groupId) ? await windowGroups(windowId) : [];
 
   const destinationTabs = liveDestination ? await windowTree(liveDestination.id) : destination.tabs;
@@ -176,6 +188,10 @@ async function moveTabs(
       ? transferred.map(tab => (tab.parentId === null ? {...tab, parentId} : tab))
       : transferred;
     await applyTreeLinks(movedNodes);
+    // A tab that comes back can find its children there.
+    if (destinationTree.length) {
+      await gatherBranches(destinationWindowId, new Set(transferred.map(tab => tab.id)));
+    }
     if (placementTarget && position === "inside" && placementTarget.folded) {
       await writeTabNode(placementTarget.tabId, {
         ...(await withStoredParent(placementTarget, destinationWindowId)),
@@ -185,6 +201,7 @@ async function moveTabs(
     }
     const originalParents = new Map(tree.map(tab => [tab.id, tab.parentId]));
     await applyTreeLinks(remaining.filter(tab => tab.parentId !== originalParents.get(tab.id)));
+    await keepShownParents(windowId, tree, new Set(transferred.map(tab => tab.id)));
     const selected =
       follow || fillsEmpty
         ? (transferred.find(tab => tab.active) ?? transferred.find(tab => tab.id === tabIds[0]))

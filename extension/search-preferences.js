@@ -18,32 +18,57 @@ const SearchPreferences = {
   },
 };
 
+// The keys that turn the palette's search sources on and off. Only the ones the user chose are stored.
 const SearchShortcuts = {
-  key: "searchShortcuts.v1",
-  defaults: Object.freeze({bookmarks: "Control+B", saved: "Control+Shift+1", closed: "Control+Shift+2"}),
-  async load() {
-    const stored = (await browser.storage.local.get(this.key))[this.key];
-    return Object.fromEntries(
-      Object.entries(this.defaults).map(([source, fallback]) => [
-        source,
-        typeof stored?.[source] === "string" ? stored[source] : fallback,
-      ]),
-    );
+  key: "searchShortcuts.v2",
+  // Before v2, changing one key stored all three, so an old default stored there is no choice.
+  oldKey: "searchShortcuts.v1",
+  oldDefaults: Object.freeze({bookmarks: "Control+B", saved: "Control+Shift+1", closed: "Control+Shift+2"}),
+  defaults(mac) {
+    return Object.fromEntries(Object.keys(this.oldDefaults).map(source => [source, pageKey(source, mac)]));
   },
-  async save(shortcuts) {
+  // The key of each source, and as `replaced` the chosen keys that the palette now uses for an action. Those sources have
+  // their default instead. When another source has the new default, a source keeps its old one, or none.
+  async read(mac) {
+    const stored = await browser.storage.local.get([this.key, this.oldKey]);
+    const isChoice = stored[this.key] ? () => true : (source, key) => key !== this.oldDefaults[source];
+    const choices = Object.entries(stored[this.key] ?? stored[this.oldKey] ?? {}).filter(
+      ([source, key]) => Object.hasOwn(this.oldDefaults, source) && typeof key === "string" && isChoice(source, key),
+    );
+    const taken = paletteKeys(mac);
+    const chosen = Object.fromEntries(choices.filter(([, key]) => !taken.includes(key)));
+    const free = key => !Object.values(chosen).includes(key);
+    return {
+      shortcuts: Object.fromEntries(
+        Object.entries(this.defaults(mac)).map(([source, key]) => [
+          source,
+          chosen[source] ?? [key, this.oldDefaults[source]].find(free) ?? "",
+        ]),
+      ),
+      replaced: choices.filter(([, key]) => taken.includes(key)),
+    };
+  },
+  async load(mac) {
+    return (await this.read(mac)).shortcuts;
+  },
+  async save(shortcuts, mac) {
     const assigned = Object.values(shortcuts).filter(Boolean);
     if (assigned.length !== new Set(assigned).size) throw new Error(t("searchDuplicateShortcut"));
-    await browser.storage.local.set({[this.key]: shortcuts});
+    const taken = assigned.find(key => paletteKeys(mac).includes(key));
+    if (taken) throw new Error(t("searchShortcutTaken", shortcutText(taken, mac)));
+    const defaults = this.defaults(mac);
+    const chosen = Object.fromEntries(Object.entries(shortcuts).filter(([source, key]) => key !== defaults[source]));
+    await browser.storage.local.set({[this.key]: chosen});
   },
-  fromEvent(event) {
-    if (event.isComposing || event.getModifierState?.("AltGraph") || !(event.ctrlKey || event.altKey || event.metaKey))
-      return null;
-    const key =
-      /^Digit([0-9])$/.exec(event.code)?.[1] ??
-      (/^[a-z0-9]$/i.test(event.key) ? event.key.toUpperCase() : /^Key([A-Z])$/.exec(event.code)?.[1]);
-    if (!key) return null;
-    return [event.ctrlKey && "Control", event.altKey && "Alt", event.shiftKey && "Shift", event.metaKey && "Meta", key]
-      .filter(Boolean)
-      .join("+");
+  // The source a key turns on or off. The old keys with digits still work for a source that has its default.
+  sourceFor(shortcut, shortcuts, mac) {
+    const sources = Object.keys(shortcuts);
+    const defaults = this.defaults(mac);
+    return (
+      sources.find(source => shortcuts[source] === shortcut) ??
+      ["saved", "closed"].find(
+        source => this.oldDefaults[source] === shortcut && shortcuts[source] === defaults[source],
+      )
+    );
   },
 };

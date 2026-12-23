@@ -122,7 +122,7 @@ export default async function keepSavedTabs(ctx) {
   const openPalette = async query => {
     await ctx.refocus(control);
     const page = await ctx.openExtensionPage("contexts.html", {width: 900, height: 600});
-    await page.waitForFunction(() => document.querySelector("#status").textContent !== "Loading…");
+    await ctx.paletteLoaded(page);
     await page.evaluate(() => {
       window.close = () => {};
     });
@@ -303,7 +303,10 @@ export default async function keepSavedTabs(ctx) {
       }
       await closeWindow(context.id);
       const palette = await openPalette(`#${name} two packing`);
-      await closeResult(palette);
+      await palette.keyboard.press("ArrowRight");
+      await palette.keyboard.type(await message("paletteRemoveSavedTab"));
+      await ctx.settle(200);
+      await palette.keyboard.press("Enter");
       await until("the message", async () => (await ctx.text(palette, "#status")) !== "");
       await palette.close();
       const left = (await record(context.id)).tabs.map(tab => tab.id);

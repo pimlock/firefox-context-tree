@@ -13,25 +13,37 @@ View or customize these under **Settings → Shortcuts → Edit in Firefox**.
 
 | Action | Default shortcut |
 | --- | --- |
-| Open **Contexts** | <Shortcut mac="Command+Shift+." other="Ctrl+Shift+." /> |
-| Open **Command palette** | <Shortcut mac="Control+Shift+P" other="Ctrl+Shift+," /> |
-| **Search tabs** (opens the palette on **Tabs**) | Not assigned |
-| **Toggle sidebar** (shows or hides the Context Tree sidebar) | Not assigned |
+| Open **Contexts** | <Shortcut mac="Control+Command+J" other="Alt+J" /> |
+| Open **Command palette** | <Shortcut mac="Control+Command+K" other="Alt+K" /> |
+| **Search tabs** (opens the palette on **Tabs**) | <Shortcut mac="Control+Command+L" other="Alt+L" /> |
+| **Toggle sidebar** | <Shortcut mac="Control+Command+S" other="Alt+Shift+L" /> |
+| **Go to previous tab** (the tab you viewed before this one) | <Shortcut mac="Control+Command+U" other="Alt+U" /> |
 
-To assign a key to **Search tabs** or **Toggle sidebar**, click **Edit in Firefox** and press the keys in its field. Once set, the shortcut also appears beside the command in the palette.
+**Go to previous tab** returns to the tab you viewed last in the same window. Press it again to come back. Every tab that was shown counts as viewed, also one you only passed through. Closed tabs are skipped, and an unloaded tab loads. This still works after Firefox restarts and in a context you parked and reopened. If there is no tab to go back to, nothing happens. To find a tab in another window, use **Search tabs**, which lists the most recently viewed first.
 
 **Toggle sidebar** affects only the current window. If another sidebar (such as Firefox's bookmarks) is open, Context Tree replaces it.
 
-<details>
-<summary>Why the macOS palette shortcut uses Control instead of Command</summary>
+On Windows and Linux, some default keys open a Firefox menu instead when Firefox runs in certain languages. **Settings → Shortcuts** then names the keys; choose **Edit in Firefox** there to set others. For example:
 
-On macOS the palette key uses **Control**, not **Command**. Earlier versions used **Command+Shift+P**, which Firefox reserves for **New Private Window**, and then **Command+Shift+K**, which GitHub uses for its own command palette. If you never changed the shortcut, Firefox switches it to <Shortcut mac="Control+Shift+P" other="Ctrl+Shift+," /> when Context Tree updates; any shortcut you set yourself stays as it is.
+- **Contexts**: Estonian and Malay
+- **Command palette**: Finnish and Hungarian
+- **Search tabs** and **Toggle sidebar**: German and Dutch
+- **Go to previous tab**: Spanish (Spain), Portuguese, and Danish
+
+With a Cyrillic or Arabic keyboard layout, a menu can take other keys too, and Settings can't tell.
+
+<details>
+<summary>The keys changed: what happens to mine</summary>
+
+Earlier versions opened **Contexts** with <Shortcut mac="Command+Shift+." other="Ctrl+Shift+." /> and the command palette with <Shortcut mac="Control+Shift+P" other="Ctrl+Shift+," />, which websites such as Google Docs and GitHub also use. **Search tabs** and **Toggle sidebar** had no key.
+
+When Context Tree updates, Firefox switches every key you never changed to the new one. A key you set yourself stays. To get an old key back, set it under **Edit in Firefox**.
 
 </details>
 
 ## Sidebar tab tree
 
-The tab tree is a single stop in the Tab order. Press <Shortcut mac="/" other="/" /> while the sidebar has focus to jump to the search field, and press <Shortcut mac="Down" other="Down" /> in the search field to move into the tree.
+The tab tree is a single stop in the Tab order. The keys below work while a tab or group has focus.
 
 | Key | Action |
 | --- | --- |
@@ -40,16 +52,32 @@ The tab tree is a single stop in the Tab order. Press <Shortcut mac="/" other="/
 | <Shortcut mac="Left" other="Left" /> | Fold a branch, or move to the parent |
 | <Shortcut mac="Enter" other="Enter" /> or <Shortcut mac="Space" other="Space" /> | Show the tab (in selection mode, select or deselect it) |
 | <Shortcut mac="Shift" other="Shift" /> + <Shortcut mac="Up" other="Up" />, <Shortcut mac="Down" other="Down" />, <Shortcut mac="Home" other="Home" />, <Shortcut mac="End" other="End" />, <Shortcut mac="Page Up" other="Page Up" />, <Shortcut mac="Page Down" other="Page Down" />, or <Shortcut mac="Space" other="Space" /> | Select a range of tabs |
-| <Shortcut mac="Delete" other="Delete" /> | Close the tab, or the whole branch when folded |
+| <Shortcut mac="Backspace" other="Delete" /> | Close the tab, or the whole branch when folded |
+| <Shortcut mac="Command+Z" other="Ctrl+Z" /> | Undo the close, if it was the last thing you did in the sidebar. You stay on the tab you are viewing, unless the one you closed was the current one. A single tab keeps its back and forward history, and several tabs or a branch come back without it. Undoing a single tab, or closing the tab you are viewing, moves the focus to the page, so <Shortcut mac="Command+Z" other="Ctrl+Z" /> then goes there. To bring back more tabs, press <Shortcut mac="Command+Shift+T" other="Ctrl+Shift+T" /> there |
+| <Shortcut mac="Command+D" other="Ctrl+D" /> | Duplicate the tab |
+| <Shortcut mac="Command+E" other="Ctrl+E" /> or <Shortcut mac="F2" other="F2" /> | Rename the tab or group |
+| <Shortcut mac="Command+I" other="Ctrl+I" /> | Add or edit the note |
+| <Shortcut mac="Command+Shift+M" other="Ctrl+Shift+M" /> | Open **Move to…** |
 | <Shortcut mac="Option+Shift+Up" other="Alt+Shift+Up" /> / <Shortcut mac="Option+Shift+Down" other="Alt+Shift+Down" /> | Move the tab and its branch before or after its sibling |
 | <Shortcut mac="Option+Shift+Right" other="Alt+Shift+Right" /> / <Shortcut mac="Option+Shift+Left" other="Alt+Shift+Left" /> | Make the tab a child of the sibling above, or move it out of its parent |
 | <Shortcut mac="Menu" other="Menu" /> or <Shortcut mac="Shift+F10" other="Shift+F10" /> | Open the tab context menu (includes **Show note** / **Hide note** unless **Always show notes** is on) |
 | <Shortcut mac="Escape" other="Esc" /> | Leave selection mode |
-| Letters | Jump to the next tab whose title starts with them |
+| Letters | Jump to the next tab whose title starts with them. Polish letters are optional: `lodz` finds “Łódź”. <Shortcut mac="Backspace" other="Backspace" /> removes the last one, and closes no tab until 2 seconds later |
 
 Keyboard reordering (<Shortcut mac="Option+Shift" other="Alt+Shift" /> + arrows) follows the same rules as dragging: pinned tabs stay before unpinned tabs.
 
 In the tab menu, <Shortcut mac="Up" other="Up" /> and <Shortcut mac="Down" other="Down" /> move between items and wrap around, <Shortcut mac="Home" other="Home" /> and <Shortcut mac="End" other="End" /> jump to the first and last item, <Shortcut mac="Enter" other="Enter" /> chooses, and <Shortcut mac="Escape" other="Esc" /> closes the menu.
+
+**Duplicate** and **Move to…** apply to all selected tabs when you press them on one of these, as in the tab menu.
+
+### Sidebar search
+
+| Key | Action |
+| --- | --- |
+| <Shortcut mac="/" other="/" /> or <Shortcut mac="Command+F" other="Ctrl+F" /> | Jump to the search field from anywhere in the sidebar |
+| <Shortcut mac="Enter" other="Enter" /> | Open the first match |
+| <Shortcut mac="Down" other="Down" /> | Move into the tree |
+| <Shortcut mac="Escape" other="Esc" /> | Clear the search |
 
 ### Move to… dialog
 
@@ -59,7 +87,7 @@ The sidebar's **Move to…** dialog opens with its search field focused. Type to
 | --- | --- |
 | <Shortcut mac="Up" other="Up" />, <Shortcut mac="Down" other="Down" /> | Move through destinations |
 | <Shortcut mac="Enter" other="Enter" /> | Move to the highlighted destination |
-| <Shortcut mac="Option+D" other="Alt+D" /> | Toggle **Include descendants** |
+| <Shortcut mac="Command+D" other="Ctrl+D" /> | Toggle **Include descendants** |
 | <Shortcut mac="Escape" other="Esc" /> | Close without moving |
 
 ### Tab note dialog
@@ -82,15 +110,29 @@ The sidebar's **Move to…** dialog opens with its search field focused. Type to
 | `@`, `>`, `#` (empty query) | Jump to **Contexts**, **Commands**, or **Tabs** (the current mode's prefix keeps the mode) |
 | <Shortcut mac="Tab" other="Tab" /> / <Shortcut mac="Shift+Tab" other="Shift+Tab" /> | Switch modes (or expand a section in **All**) |
 | <Shortcut mac="Backspace" other="Backspace" /> (empty query) | Return to **All** |
-| <Shortcut mac="Shift+Backspace" other="Shift+Delete" /> | Close the highlighted tab, park an open context, or delete a saved context |
-| <Shortcut mac="Option+D" other="Alt+D" /> (while moving) | Toggle **Include descendants** |
-| <Shortcut mac="Control+B" other="Ctrl+B" /> | Toggle **Bookmarks** search |
-| <Shortcut mac="Control+Shift+1" other="Ctrl+Shift+1" /> | Toggle **Parked contexts** search |
-| <Shortcut mac="Control+Shift+2" other="Ctrl+Shift+2" /> | Toggle **Recently closed tabs** search |
+| <Shortcut mac="Command+X" other="Ctrl+X" /> | Close the highlighted tab or park the highlighted open context (cuts when text is selected) |
+| <Shortcut mac="Command+D" other="Ctrl+D" /> | Duplicate the highlighted tab, or toggle **Include descendants** while moving |
+| <Shortcut mac="Command+E" other="Ctrl+E" /> or <Shortcut mac="F2" other="F2" /> | Rename the highlighted tab or context |
+| <Shortcut mac="Command+I" other="Ctrl+I" /> | Add or edit its note |
+| <Shortcut mac="Command+Shift+M" other="Ctrl+Shift+M" /> | Open **Move to…** for the highlighted tab |
+| <Shortcut mac="Command+B" other="Ctrl+B" /> | Toggle **Bookmarks** search |
+| <Shortcut mac="Command+P" other="Ctrl+P" /> | Toggle **Parked contexts** search |
+| <Shortcut mac="Command+R" other="Ctrl+R" /> | Toggle **Recently closed tabs** search |
+
+The keys for one result also work in its list of actions, which shows them. Deleting a parked context, or removing a tab from one, has no key: choose it from that list. On macOS, <Shortcut mac="Control+N" other="Control+N" /> and <Shortcut mac="Control+P" other="Control+P" /> also move through results.
+
+<details>
+<summary>Older keys, and search keys you changed</summary>
+
+<Shortcut mac="Shift+Backspace" other="Shift+Backspace" /> with an empty search field and <Shortcut mac="Shift+Delete" other="Shift+Delete" /> still close and park. For a few more releases, <Shortcut mac="Option+D" other="Alt+D" /> toggles **Include descendants**, and <Shortcut mac="Control+Shift+1" other="Ctrl+Shift+1" /> and <Shortcut mac="Control+Shift+2" other="Ctrl+Shift+2" /> toggle **Parked contexts** and **Recently closed tabs** unless you gave them other keys.
+
+Search keys you chose in **Settings → Search** stay. If the palette now uses one for an action, that search gets its default key instead, and Settings says so. If you had already given a new default key to another search, the search it belongs to keeps its old key.
+
+</details>
 
 <details>
 <summary>How search toggle keys behave in other palette modes</summary>
 
-The search source keys toggle sources in **All** and **Tabs**. In other modes they do nothing, so on Windows and Linux <Shortcut mac="Control+B" other="Ctrl+B" /> doesn't open Firefox's bookmarks sidebar while the palette is open. Keys a text field uses still work in the field there, such as <Shortcut mac="Control+B" other="Ctrl+B" /> on macOS or a source key you set to select all.
+The search source keys toggle sources in **All** and **Tabs**. In other modes they do nothing, and Firefox doesn't act on them either: <Shortcut mac="Command+B" other="Ctrl+B" /> doesn't open its bookmarks sidebar while the palette is open. A source key that a text field also uses, such as one you set to select all, works in the field there.
 
 </details>

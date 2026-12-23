@@ -1,26 +1,27 @@
 "use strict";
 
-// The docs name macOS keys in words: "Control+Shift+P" in the shortcut table and on the home page. A changed
+// The docs name macOS keys in words: "Control+Command+K" in the shortcut table and on the home page. A changed
 // default must reach both (the home page kept ⌘⇧K after #71 changed the key).
 
 const assert = require("node:assert/strict");
 const {readFileSync, readdirSync} = require("node:fs");
 const {join, relative} = require("node:path");
 const {test} = require("node:test");
-const {macDefaults} = require("./helpers/shortcuts");
+const {loadScript} = require("./helpers/firefox");
+const {macDefaults, otherDefaults} = require("./helpers/shortcuts");
 
 const root = join(__dirname, "..");
 const manifest = JSON.parse(readFileSync(join(root, "extension", "manifest.json"), "utf8"));
-const [, macPaletteKey] = macDefaults(manifest.commands).find(([name]) => name === "open-command-palette") ?? [];
 
-// Earlier macOS palette keys. Only the pages that explain the change may still name them.
-const RETIRED_MAC_KEYS = ["K", "P"].map(
-  letter =>
-    new RegExp(
-      `(?:(?:Command|Cmd|⌘)[+\\s-]*(?:Shift|⇧)|(?:Shift|⇧)[+\\s-]*(?:Command|Cmd|⌘))[+\\s-]*${letter}\\b`,
-      "i",
-    ),
-);
+// Earlier macOS keys of the palette and Contexts. Only the pages that explain the change may still name them.
+const retired = (modifier, key) =>
+  new RegExp(`(?:(?:${modifier})[+\\s-]*(?:Shift|⇧)|(?:Shift|⇧)[+\\s-]*(?:${modifier}))[+\\s-]*${key}`, "i");
+const RETIRED_MAC_KEYS = [
+  retired("Command|Cmd|⌘", "K\\b"),
+  retired("Command|Cmd|⌘", "P\\b"),
+  retired("Command|Cmd|⌘", "\\."),
+  retired("Control|⌃", "P\\b"),
+];
 const HISTORY_PAGES = new Set([
   "docs/src/content/docs/help/faq.mdx",
   "docs/src/content/docs/guides/keyboard-shortcuts.mdx",
@@ -54,7 +55,7 @@ function unclearMacKeys(line) {
   return /\b(?:Ctrl|Alt)\+/.test(text) && !/\b(?:Control|Option|Command)\+/.test(text);
 }
 
-test("no page outside the change notes names an earlier macOS palette key", () => {
+test("no page outside the change notes names an earlier macOS key", () => {
   const files = [...docFiles(join(root, "docs", "src")), join(root, "CONTRIBUTING.md"), join(root, "README.md")];
   const found = [];
   for (const file of files) {
@@ -90,34 +91,68 @@ test("key labels follow macOS", () => {
   assert.equal(label("Command+Alt+P"), "Command+Option+P");
 });
 
-test("the shortcut table and the home page show the palette's macOS key", () => {
-  assert.ok(macPaletteKey, "open-command-palette has no macOS key in manifest.json");
-  const table = "docs/src/content/docs/guides/keyboard-shortcuts.mdx";
-  const rows = read(table)
+const shortcuts = "docs/src/content/docs/guides/keyboard-shortcuts.mdx";
+const tableRows = path =>
+  read(path)
     .split("\n")
-    .filter(line => line.startsWith("|") && line.includes("Command palette"));
-  assert.equal(rows.length, 1, `${table}: expected one table row for Command palette, found ${rows.length}`);
-  assert.ok(
-    rows[0].includes(`mac="${label(macPaletteKey)}"`),
-    `${table}: the Command palette row should show mac="${label(macPaletteKey)}": ${rows[0]}`,
-  );
-  const home = "docs/src/content/docs/index.mdx";
-  const homeContent = read(home);
-  assert.ok(
-    homeContent.includes(`mac="${label(macPaletteKey)}"`),
-    `${home}: should show the palette key as ${label(macPaletteKey)}`,
-  );
+    .filter(line => line.startsWith("|"));
+
+test("the shortcut table shows every global key, and the home page the palette's", () => {
+  const others = new Map(otherDefaults(manifest.commands));
+  const names = {
+    _execute_browser_action: "Open **Contexts**",
+    "open-command-palette": "**Command palette**",
+    "search-tabs": "**Search tabs**",
+    "previous-tab": "**Go to previous tab**",
+    _execute_sidebar_action: "**Toggle sidebar**",
+  };
+  for (const [command, mac] of macDefaults(manifest.commands)) {
+    const rows = tableRows(shortcuts).filter(line => line.split("|")[1].includes(names[command]));
+    assert.equal(rows.length, 1, `${shortcuts}: expected one row for ${names[command]}`);
+    const shown = `<Shortcut mac="${label(mac)}" other="${others.get(command)}" />`;
+    assert.ok(rows[0].includes(shown), `${rows[0]} should show ${shown}`);
+    if (command === "open-command-palette") assert.ok(read("docs/src/content/docs/index.mdx").includes(shown));
+  }
+});
+
+test("the docs show each key of the palette and the sidebar for both platforms (#92)", () => {
+  const {run} = loadScript("shortcuts.js");
+  const rows = tableRows(shortcuts).join("\n");
+  for (const id of Object.keys(run("PAGE_KEYS"))) {
+    const words = {Meta: "Command", Control: "Ctrl"};
+    const [mac, other] = [true, false].map(onMac =>
+      run(`shortcutKeys(pageKey("${id}", ${onMac}), false)`)
+        .map(({name}) => words[name] ?? name)
+        .sort((a, b) => (b === "Command") - (a === "Command"))
+        .join("+"),
+    );
+    assert.ok(rows.includes(`<Shortcut mac="${mac}" other="${other}" />`), `${id}: ${mac}, ${other}`);
+  }
+  const palette = tableRows("docs/src/content/docs/guides/command-palette.mdx").join("\n");
+  for (const key of ["B", "P", "R"]) {
+    assert.ok(palette.includes(`<Shortcut mac="Command+${key}" other="Ctrl+${key}" />`), key);
+  }
 });
 
 test("the retired key check catches each spelling", () => {
-  for (const line of ["Command+Shift+K", "Cmd+Shift+K", "⌘⇧K", "⇧⌘K", "Shift-Command-K", "Command+Shift+P"]) {
+  for (const line of [
+    "Command+Shift+K",
+    "Cmd+Shift+K",
+    "⌘⇧K",
+    "⇧⌘K",
+    "Shift-Command-K",
+    "Command+Shift+P",
+    "Control+Shift+P",
+    "⌃⇧P",
+    "Command+Shift+.",
+  ]) {
     assert.ok(
       RETIRED_MAC_KEYS.some(pattern => pattern.test(withoutKbd(line))),
       line,
     );
   }
   assert.ok(RETIRED_MAC_KEYS.some(pattern => pattern.test(withoutKbd("<kbd>⌘</kbd><kbd>⇧</kbd><kbd>K</kbd>"))));
-  for (const line of ["Control+Shift+P", "⌃⇧P", "Command+Shift+.", "Command+Shift+Kanban"]) {
+  for (const line of ["Control+Command+K", "⌃⌘K", "Command+Shift+M", "Command+Shift+Kanban"]) {
     assert.ok(!RETIRED_MAC_KEYS.some(pattern => pattern.test(line)), line);
   }
 });

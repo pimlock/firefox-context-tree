@@ -935,6 +935,12 @@
   "commandSearchTabsDetail": {
     "message": "Znajdź karty we wszystkich oknach. Wpisz #, aby tu przejść."
   },
+  "commandPreviousTab": {
+    "message": "Przejdź do poprzedniej karty"
+  },
+  "commandPreviousTabDetail": {
+    "message": "Pokaż kartę wyświetlaną w tym oknie przed bieżącą. Uruchom ponownie, aby wrócić."
+  },
   "commandToggleSidebar": {
     "message": "Pokaż/ukryj panel boczny"
   },
@@ -1524,6 +1530,9 @@
   "analyticsActionTabPlace": {
     "message": "Zmiana kolejności lub rodzica karty"
   },
+  "analyticsActionTabPrevious": {
+    "message": "Przejście do poprzedniej karty"
+  },
   "analyticsActionTabReload": {
     "message": "Odświeżenie kart"
   },
@@ -1539,8 +1548,210 @@
   "optionsPageTitle": {
     "message": "Ustawienia Context Tree"
   },
+  "optionsOpenPageTitle": {
+    "message": "$PAGE$ – Context Tree",
+    "placeholders": {
+      "page": {
+        "content": "$1"
+      }
+    }
+  },
   "optionsSections": {
     "message": "Sekcje ustawień"
+  },
+  "welcomeNav": {
+    "message": "Pierwsze kroki"
+  },
+  "welcomeKeywords": {
+    "message": "pierwsze kroki powitanie lista samouczek pomoc początek"
+  },
+  "welcomeIntro": {
+    "message": "Witaj w Context Tree. Panel boczny pokazuje teraz Twoje karty jako drzewo, a każde okno może służyć jednemu zadaniu. Wypróbuj te kroki, aby poznać podstawy."
+  },
+  "welcomeSidebarKey": {
+    "message": "Nie widzisz panelu bocznego? Naciśnij $KEY$.",
+    "placeholders": {
+      "key": {
+        "content": "$1"
+      }
+    }
+  },
+  "welcomeSidebarNoKey": {
+    "message": "Nie widzisz panelu bocznego? Kliknij „Panele boczne” na pasku narzędzi Firefoksa, a potem „Context Tree”."
+  },
+  "welcomeTabsTitle": {
+    "message": "Schowaj karty Firefoksa"
+  },
+  "welcomeTabsHow": {
+    "message": "Panel boczny już pokazuje Twoje karty, więc nie potrzebujesz ich dwa razy. Kliknij puste miejsce na pasku kart prawym przyciskiem myszy i wybierz $VERTICAL$. Potem kliknij $SIDEBARS$ po lewej stronie paska narzędzi, aby zwinąć je do ikon.",
+    "placeholders": {
+      "vertical": {
+        "content": "$1"
+      },
+      "sidebars": {
+        "content": "$2"
+      }
+    }
+  },
+  "welcomeTabsVertical": {
+    "message": "Włącz pionowe karty"
+  },
+  "welcomeTabsSidebars": {
+    "message": "Panele boczne"
+  },
+  "welcomeTabsDone": {
+    "message": "Zrobione albo pomijam"
+  },
+  "welcomeTabsMore": {
+    "message": "Zobacz na obrazkach"
+  },
+  "welcomeNameTitle": {
+    "message": "Nadaj oknu nazwę"
+  },
+  "welcomeNameHow": {
+    "message": "Kliknij ołówek $PENCIL$ na górze panelu bocznego, wpisz, nad czym pracujesz, i naciśnij Enter. Okno z nazwą to kontekst.",
+    "placeholders": {
+      "pencil": {
+        "content": "$1"
+      }
+    }
+  },
+  "welcomeChildTitle": {
+    "message": "Otwórz kartę podrzędną"
+  },
+  "welcomeChildHow": {
+    "message": "Przytrzymaj $KEY$ i kliknij odnośnik na tej lub dowolnej innej stronie. Nowa karta pojawi się w panelu bocznym pod tą, z której ją otwierasz.",
+    "placeholders": {
+      "key": {
+        "content": "$1"
+      }
+    }
+  },
+  "welcomeMoveTitle": {
+    "message": "Przenieś kartę"
+  },
+  "welcomeMoveHow": {
+    "message": "W panelu bocznym przeciągnij kartę w górę lub w dół. Upuść ją na inną kartę, aby umieścić ją pod nią."
+  },
+  "welcomeMoveKeys": {
+    "message": "Możesz też kliknąć tam kartę i nacisnąć $UP$ lub $DOWN$.",
+    "placeholders": {
+      "up": {
+        "content": "$1"
+      },
+      "down": {
+        "content": "$2"
+      }
+    }
+  },
+  "welcomeParkTitle": {
+    "message": "Zaparkuj kontekst"
+  },
+  "welcomeParkHow": {
+    "message": "Na razie koniec? Kliknij $ICON$ $PARK$ na górze panelu bocznego i potwierdź. Context Tree zapisze karty i zamknie okno.",
+    "placeholders": {
+      "icon": {
+        "content": "$1"
+      },
+      "park": {
+        "content": "$2"
+      }
+    }
+  },
+  "welcomeParkBack": {
+    "message": "Ta strona zamknie się razem z oknem. Aby wszystko przywrócić, naciśnij $KEY$ albo kliknij przycisk Context Tree $ICON$ na pasku narzędzi i wybierz kontekst.",
+    "placeholders": {
+      "key": {
+        "content": "$1"
+      },
+      "icon": {
+        "content": "$2"
+      }
+    }
+  },
+  "welcomeParkBackNoKey": {
+    "message": "Ta strona zamknie się razem z oknem. Aby wszystko przywrócić, kliknij przycisk Context Tree $ICON$ na pasku narzędzi i wybierz kontekst.",
+    "placeholders": {
+      "icon": {
+        "content": "$1"
+      }
+    }
+  },
+  "welcomePalette": {
+    "message": "Możesz też nacisnąć $KEY$ i wybrać $COMMAND$.",
+    "placeholders": {
+      "key": {
+        "content": "$1"
+      },
+      "command": {
+        "content": "$2"
+      }
+    }
+  },
+  "welcomePaletteNoKey": {
+    "message": "Możesz też kliknąć $ICON$ $PALETTE$ na górze panelu bocznego i wybrać $COMMAND$.",
+    "placeholders": {
+      "icon": {
+        "content": "$1"
+      },
+      "palette": {
+        "content": "$2"
+      },
+      "command": {
+        "content": "$3"
+      }
+    }
+  },
+  "welcomeProgress": {
+    "message": "Zrobione: $DONE$ z $TOTAL$",
+    "placeholders": {
+      "done": {
+        "content": "$1"
+      },
+      "total": {
+        "content": "$2"
+      }
+    }
+  },
+  "welcomeStepDone": {
+    "message": "Gotowe"
+  },
+  "welcomeComplete": {
+    "message": "To wszystko, czego potrzebujesz. Naciśnij $KEY$ w dowolnej chwili, aby znaleźć kartę lub uruchomić polecenie.",
+    "placeholders": {
+      "key": {
+        "content": "$1"
+      }
+    }
+  },
+  "welcomeCompleteNoKey": {
+    "message": "To wszystko, czego potrzebujesz. Kliknij $ICON$ $PALETTE$ na górze panelu bocznego w dowolnej chwili, aby znaleźć kartę lub uruchomić polecenie.",
+    "placeholders": {
+      "icon": {
+        "content": "$1"
+      },
+      "palette": {
+        "content": "$2"
+      }
+    }
+  },
+  "welcomeHide": {
+    "message": "Ukryj te kroki"
+  },
+  "welcomeOff": {
+    "message": "Kilka krótkich kroków pokaże Ci podstawy. Możesz je pokazać lub ukryć w każdej chwili."
+  },
+  "welcomeShow": {
+    "message": "Pokaż kroki"
+  },
+  "commandWelcomeDetail": {
+    "message": "Poznaj podstawy w kilku krótkich krokach. Dostępne też w ustawieniach."
+  },
+  "commandWelcomeHide": {
+    "message": "Ukryj pierwsze kroki"
+  },
+  "commandWelcomeHideDetail": {
+    "message": "Ukryj pierwsze kroki i przestań je odhaczać. Możesz je znów pokazać w ustawieniach."
   },
   "optionsReadOnly": {
     "message": "Dostęp tylko do odczytu"
@@ -1655,6 +1866,38 @@
   "optionsKeyboardShortcutsDescription": {
     "message": "Tymi skrótami zarządza Firefox."
   },
+  "optionsMenuKeys_one": {
+    "message": "Firefox działa w języku, w którym $KEYS$ otwiera jedno z jego menu, więc ten skrót nie działa. Wybierz „Edytuj w Firefoksie”, aby ustawić inny.",
+    "placeholders": {
+      "keys": {
+        "content": "$2"
+      }
+    }
+  },
+  "optionsMenuKeys_few": {
+    "message": "Firefox działa w języku, w którym $KEYS$ otwierają jego menu, więc te skróty nie działają. Wybierz „Edytuj w Firefoksie”, aby ustawić inne.",
+    "placeholders": {
+      "keys": {
+        "content": "$2"
+      }
+    }
+  },
+  "optionsMenuKeys_many": {
+    "message": "Firefox działa w języku, w którym $KEYS$ otwierają jego menu, więc te skróty nie działają. Wybierz „Edytuj w Firefoksie”, aby ustawić inne.",
+    "placeholders": {
+      "keys": {
+        "content": "$2"
+      }
+    }
+  },
+  "optionsMenuKeys_other": {
+    "message": "Firefox działa w języku, w którym $KEYS$ otwierają jego menu, więc te skróty nie działają. Wybierz „Edytuj w Firefoksie”, aby ustawić inne.",
+    "placeholders": {
+      "keys": {
+        "content": "$2"
+      }
+    }
+  },
   "optionsEditInFirefox": {
     "message": "Edytuj w Firefoksie"
   },
@@ -1669,6 +1912,25 @@
   },
   "searchDuplicateShortcut": {
     "message": "Przypisz każdemu przełącznikowi inny skrót."
+  },
+  "searchShortcutTaken": {
+    "message": "Paleta używa skrótu $KEY$ do innej czynności. Wybierz inny skrót.",
+    "placeholders": {
+      "key": {
+        "content": "$1"
+      }
+    }
+  },
+  "searchShortcutReplaced": {
+    "message": "Paleta używa teraz skrótu $KEY$ do innej czynności, więc „$SOURCE$” już go nie ma.",
+    "placeholders": {
+      "key": {
+        "content": "$1"
+      },
+      "source": {
+        "content": "$2"
+      }
+    }
   },
   "reviewDescription": {
     "message": "Pozwól połączonemu narzędziu CLI przeglądać karty internetowe w wybranych kontekstach."
@@ -2308,6 +2570,9 @@
   "error_noClosedTab": {
     "message": "Brak zamkniętej karty do przywrócenia w tym oknie."
   },
+  "error_noPreviousTab": {
+    "message": "W tym oknie nie ma karty, do której można wrócić."
+  },
   "error_groupMissing": {
     "message": "Ta grupa kart nie jest już otwarta."
   },
@@ -2373,6 +2638,52 @@
   },
   "error_hostDisconnected": {
     "message": "Lokalny host się rozłączył."
+  },
+  "error_hostAlreadyRunning": {
+    "message": "Działa już inny host Context Tree$PROCESS$, prawdopodobnie dla innej przeglądarki lub innego profilu. Zamknij tę przeglądarkę lub ten profil albo zatrzymaj proces, a następnie spróbuj ponownie. Szczegóły pokaże `$DOCTOR$`.",
+    "placeholders": {
+      "process": {
+        "content": "$1"
+      },
+      "doctor": {
+        "content": "$2"
+      }
+    }
+  },
+  "error_hostFolderNotPrivate": {
+    "message": "Lokalny host wymaga, aby $PATH$ był folderem, który należy do Ciebie i który tylko Ty możesz otworzyć (chmod 700). Zmień to, a następnie spróbuj ponownie.",
+    "placeholders": {
+      "path": {
+        "content": "$1"
+      }
+    }
+  },
+  "error_hostNotASocket": {
+    "message": "$PATH$ przeszkadza lokalnemu hostowi. Usuń ten element, a następnie spróbuj ponownie.",
+    "placeholders": {
+      "path": {
+        "content": "$1"
+      }
+    }
+  },
+  "error_hostNoPermission": {
+    "message": "Lokalny host nie ma uprawnień, aby użyć $PATH$.",
+    "placeholders": {
+      "path": {
+        "content": "$1"
+      }
+    }
+  },
+  "error_hostFileError": {
+    "message": "Lokalny host nie może użyć $PATH$ (błąd systemu $NUMBER$).",
+    "placeholders": {
+      "path": {
+        "content": "$1"
+      },
+      "number": {
+        "content": "$2"
+      }
+    }
   },
   "error_hostOutdated": {
     "message": "Zaktualizuj lokalny host poleceniem `$COMMAND$`, a następnie uruchom `$SETUP$`.",
@@ -3190,8 +3501,16 @@
   "sidebarSaveNameTitle": {
     "message": "Zapisz nazwę (Enter)"
   },
+  "sidebarAlreadyOpen": {
+    "message": "Te karty są już znowu otwarte."
+  },
   "sidebarSearchKeyTitle": {
-    "message": "Naciśnij /, aby szukać"
+    "message": "Naciśnij / lub $KEY$, aby szukać",
+    "placeholders": {
+      "key": {
+        "content": "$1"
+      }
+    }
   },
   "sidebarSelectTabs": {
     "message": "Zaznacz karty"
@@ -3722,12 +4041,6 @@
   "bridgeUpdateHostHelp": {
     "message": "Uruchom te polecenia w terminalu, a następnie połącz ponownie."
   },
-  "bridgeStateExtensionOutdated": {
-    "message": "Zainstalowany host wymaga nowszego Context Tree. Zaktualizuj rozszerzenie w Menedżerze dodatków Firefoksa, a następnie połącz ponownie."
-  },
-  "bridgeStateAnotherHost": {
-    "message": "Działa już inny host Context Tree, prawdopodobnie dla innej przeglądarki lub innego profilu."
-  },
   "bridgeCheck": {
     "message": "Sprawdź instalację"
   },
@@ -3784,7 +4097,7 @@
     }
   },
   "error_extensionOutdated": {
-    "message": "Lokalny host wymaga nowszego Context Tree. Zaktualizuj rozszerzenie w Menedżerze dodatków Firefoksa."
+    "message": "Lokalny host wymaga nowszego Context Tree. Zaktualizuj rozszerzenie w Menedżerze dodatków Firefoksa, a następnie połącz ponownie."
   },
   "error_apiInvalidRequest": {
     "message": "Nieprawidłowe żądanie."

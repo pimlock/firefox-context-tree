@@ -26,7 +26,7 @@ export default async function searchTabsShortcut(ctx) {
 
   const openPalette = async hash => {
     const palette = await ctx.openExtensionPage(`contexts.html${hash}`, {width: 780, height: 580});
-    await palette.waitForSelector("#scopes [aria-selected=true]");
+    await ctx.paletteLoaded(palette);
     return palette;
   };
   const scope = palette => palette.$eval("#scopes [aria-selected=true]", tab => tab.dataset.scope);
@@ -40,6 +40,10 @@ export default async function searchTabsShortcut(ctx) {
     return key;
   };
 
+  const byDefault = mac ? "Control Command L" : "Alt L";
+  await shown(byDefault);
+  await ctx.refocus(options);
+  await setKey("");
   await shown(notAssigned);
   await options.$eval(row, element => element.scrollIntoView({block: "center"}));
   await ctx.shot(options, "settings-not-assigned");
@@ -58,7 +62,7 @@ export default async function searchTabsShortcut(ctx) {
   await shown(notAssigned);
   await setKey("Alt+Shift+K");
   await options.evaluate(() => browser.commands.reset("search-tabs"));
-  await shown(notAssigned);
+  await shown(byDefault);
 
   const ordinary = await openPalette("");
   assert.equal(await scope(ordinary), "contexts");

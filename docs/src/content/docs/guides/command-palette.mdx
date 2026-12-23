@@ -8,11 +8,15 @@ import Shortcut from '../../../components/Shortcut.astro';
 
 The command palette searches contexts, tabs, and commands in one place.
 
-- **Open Contexts**: <Shortcut mac="Command+Shift+." other="Ctrl+Shift+." />
-- **Open Command palette**: <Shortcut mac="Control+Shift+P" other="Ctrl+Shift+," />, or click the palette icon beside the sidebar search field (opens on **All**)
-- **Search tabs**: opens the palette on **Tabs** (unassigned until you set a key in **Settings → Shortcuts → Edit in Firefox**)
+- **Open Contexts**: <Shortcut mac="Control+Command+J" other="Alt+J" />
+- **Open Command palette**: <Shortcut mac="Control+Command+K" other="Alt+K" />, or click the palette icon beside the sidebar search field (opens on **All**)
+- **Search tabs** (opens the palette on **Tabs**): <Shortcut mac="Control+Command+L" other="Alt+L" />
 
-You can also toggle common UI state directly from the palette: run **Toggle sidebar** to show or hide the Context Tree sidebar in the current window (or [give it a shortcut](../keyboard-shortcuts/#global-shortcuts)), **Hide tab ages** / **Show tab ages** for age badges, and **Show all notes** / **Hide all notes** for inline tab notes.
+Run **Go to previous tab**, or press <Shortcut mac="Control+Command+U" other="Alt+U" />, to return to the tab you viewed before this one in the current window. Do it again to come back.
+
+You can also toggle common UI state directly from the palette: run **Toggle sidebar** to show or hide the Context Tree sidebar in the current window (or [use its shortcut](../keyboard-shortcuts/#global-shortcuts)), **Hide tab ages** / **Show tab ages** for age badges, and **Show all notes** / **Hide all notes** for inline tab notes.
+
+New to Context Tree? Run **Getting started** for the [first steps](../../getting-started/installation/#quick-start). While they show, **Hide getting started** puts them away.
 
 <Aside type="tip">
   To change any global shortcut, open **Settings → Shortcuts → Edit in Firefox**.
@@ -49,16 +53,17 @@ Polish letters are optional when searching: `lodz` also matches "Łódź", with 
 
 Press <Shortcut mac="Right" other="Right" /> on a context or tab (with the cursor at the end of your query) to see every action available for it. Press <Shortcut mac="Left" other="Left" /> or <Shortcut mac="Escape" other="Esc" /> to step back with your query intact.
 
-- **Tabs**: **Go to tab**, **Move to…** (press <Shortcut mac="Option+D" other="Alt+D" /> or check **Include descendants** to move whole branches; type an unused name and choose **New context “…”** to move tabs into a new context), **Add to group…** (pick an existing group or type a new name), **Remove from group**, **Copy as Markdown**, notes, **Rename tab…**, pinning, **Mute tab**, **Reload tab**, **Duplicate tab**, **New tab below**, **Collapse child tabs** / **Expand child tabs**, **Unload tab**, **Close branch**, and **Close tab**.
+- **Tabs**: **Go to tab**, **Move to…** (press <Shortcut mac="Command+D" other="Ctrl+D" /> or check **Include descendants** to move whole branches; type an unused name and choose **New context “…”** to move tabs into a new context), **Add to group…** (pick an existing group or type a new name), **Remove from group**, **Copy as Markdown**, notes, **Rename tab…**, pinning, **Mute tab**, **Reload tab**, **Duplicate tab**, **New tab below**, **Collapse child tabs** / **Expand child tabs**, **Unload tab**, **Close branch**, and **Close tab**.
 - **Contexts**: **Open** (brings an open context's window to the front, or opens a saved one in a new window), **Switch** to a saved context (parks the current one first), move the current tab or sidebar selection into the context, **Rename**, **Copy all tabs as Markdown**, **Archive context…**, **Park context**, or **Delete…**.
 
-As in the sidebar, **Close tab** (or <Shortcut mac="Shift+Backspace" other="Shift+Delete" />) on a folded parent closes its entire branch. **Close branch** and **Close tab** keep the palette open and report how many tabs closed (pointing to **Undo close branch** after closing a branch). On a saved context's tab, **Remove from saved context** reports which context it was removed from.
+As in the sidebar, **Close tab** (or <Shortcut mac="Command+X" other="Ctrl+X" />) on a folded parent closes its entire branch. **Close branch** and **Close tab** keep the palette open and report how many tabs closed (pointing to **Undo close branch** after closing a branch). On a saved context's tab, **Remove from saved context** reports which context it was removed from.
 
 ### Closing from search
 
-- **Close a tab**: Click **×** beside a tab result or press <Shortcut mac="Shift+Backspace" other="Shift+Delete" /> without leaving the palette. Holding the key closes only one tab. Closing an open parent reattaches its children to the nearest surviving ancestor. On a saved context's tab, this removes the tab without opening the context (there is no undo for removing a saved tab). Removing the last tab keeps the context, and the palette says that it is empty.
-- **Park an open context**: Click **×** beside an open context or press <Shortcut mac="Shift+Backspace" other="Shift+Delete" />, then confirm **Park context** (or park immediately when **Ask before parking** is off). Repeating the shortcut right after parking does nothing, so it won't accidentally trigger **Delete…**. You can also run **Park context** to park the current window.
-- **Delete a saved context**: Press <Shortcut mac="Shift+Backspace" other="Shift+Delete" /> or choose **Delete…**, then confirm the saved tab count.
+- **Close a tab**: Click **×** beside a tab result or press <Shortcut mac="Command+X" other="Ctrl+X" /> without leaving the palette. Holding the key closes only one tab. Closing an open parent reattaches its children to the nearest surviving ancestor.
+- **Remove a tab from a saved context**: Click its **×** or choose **Remove from saved context** from its actions. The context stays parked, and there is no undo. Removing the last tab keeps the context, and the palette says that it is empty.
+- **Park an open context**: Click **×** beside an open context or press <Shortcut mac="Command+X" other="Ctrl+X" />, then confirm **Park context** (or park immediately when **Ask before parking** is off). You can also run **Park context** to park the current window.
+- **Delete a saved context**: Choose **Delete…** from its actions, then confirm the saved tab count. It has no key, so you can't do it by accident.
 
 ## Search toggles
 
@@ -66,8 +71,8 @@ Use the toggles at the bottom of the palette (in **All** and **Tabs**) to includ
 
 | Source | Default shortcut | Behavior |
 | --- | --- | --- |
-| **Bookmarks** | <Shortcut mac="Control+B" other="Ctrl+B" /> | Matches titles, URLs, and folders; opens in a new tab in the current window. Firefox prompts for bookmarks permission on first use. |
-| **Parked contexts** | <Shortcut mac="Control+Shift+1" other="Ctrl+Shift+1" /> | Searches tabs inside parked contexts; selecting one reopens its context and focuses the tab. |
-| **Recently closed tabs** | <Shortcut mac="Control+Shift+2" other="Ctrl+Shift+2" /> | Searches up to 50 recently closed Firefox tabs; selecting one restores the tab and its navigation history. |
+| **Bookmarks** | <Shortcut mac="Command+B" other="Ctrl+B" /> | Matches titles, URLs, and folders; opens in a new tab in the current window. Firefox prompts for bookmarks permission on first use. |
+| **Parked contexts** | <Shortcut mac="Command+P" other="Ctrl+P" /> | Searches tabs inside parked contexts; selecting one reopens its context and focuses the tab. |
+| **Recently closed tabs** | <Shortcut mac="Command+R" other="Ctrl+R" /> | Searches up to 50 recently closed Firefox tabs; selecting one restores the tab and its navigation history. |
 
-Change or clear these shortcuts in **Settings → Search**: click a shortcut and press the new keys, or press <Shortcut mac="Backspace" other="Backspace" /> to clear it.
+Change or clear these shortcuts in **Settings → Search**: click a shortcut and press the new keys, or press <Shortcut mac="Backspace" other="Backspace" /> to clear it. Keys that the palette uses for its own actions can't be chosen.

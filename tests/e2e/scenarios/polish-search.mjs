@@ -1,5 +1,5 @@
 // Polish text is found with and without Polish letters in the palette and its container step, the sidebar's search and
-// Move to… dialog, and Settings, and the palette marks the letters that matched. Run it with --locale pl for the Settings part.
+// Move to… dialog, typing in its tree (#291), and Settings, and the palette marks the letters that matched. Run it with --locale pl for the Settings part.
 const SIZE = {width: 780, height: 580};
 const NAME = "Wyjazd do Łodzi";
 const PAGE = "Zażółć gęślą jaźń";
@@ -121,6 +121,51 @@ export default async function polishSearch(ctx) {
   await ctx.shot(sidebar, "sidebar-search");
   await sidebar.click("#clear-filter");
   await ctx.settle();
+  for (const title of ["Lublin", "Łódź"]) await ctx.openTab(ctx.pageUrl(title));
+  await ctx.refocus(sidebar);
+  await sidebar.waitForFunction(() => document.querySelector("#tree").textContent.includes("Łódź"));
+  const focusedRow = () => sidebar.evaluate(() => document.activeElement.getAttribute("aria-label")?.normalize("NFC"));
+  const typeInTree = async text => {
+    await sidebar.click("#filter");
+    await sidebar.keyboard.press("ArrowDown");
+    await sidebar.keyboard.press("Home");
+    // Type-to-find forgets what was typed after a pause.
+    await ctx.settle(1200);
+    await sidebar.keyboard.type(text, {delay: 40});
+    await ctx.settle(100);
+    return focusedRow();
+  };
+  for (const [text, title] of [
+    ["lo", "Łódź"],
+    ["ł", "Łódź"],
+    ["lu", "Lublin"],
+    ["zazol", PAGE],
+    ["zażół", PAGE],
+  ])
+    check(`typing in the tree: ${text}`, await typeInTree(text), title);
+  await ctx.shot(sidebar, "sidebar-tree-typing");
+  check("typing in the tree: a wrong letter", await typeInTree("lux"), "Lublin");
+  await sidebar.keyboard.press("Backspace");
+  await sidebar.keyboard.press("Backspace");
+  await sidebar.keyboard.type("ódź", {delay: 40});
+  await ctx.settle(100);
+  check("typing in the tree: corrected with Backspace", await focusedRow(), "Łódź");
+  if (await sidebar.evaluate(() => /Mac/.test(navigator.platform))) {
+    // With a Polish layout, Option+L is ł. Firefox on Linux sends no such key, so this one is made up.
+    await sidebar.keyboard.press("Home");
+    await ctx.settle(2200);
+    const rows = () => sidebar.$$eval("#tree [role=treeitem]", items => items.length);
+    const before = await rows();
+    await sidebar.evaluate(() =>
+      document.activeElement.dispatchEvent(
+        new KeyboardEvent("keydown", {key: "ł", code: "KeyL", altKey: true, bubbles: true, cancelable: true}),
+      ),
+    );
+    check("typing in the tree: Option+L", await focusedRow(), "Łódź");
+    await sidebar.keyboard.press("Backspace");
+    await ctx.settle(700);
+    check("typing in the tree: Backspace after Option+L closes nothing", await rows(), before);
+  }
   await ctx.contextMenu(sidebar, "#tree [role=treeitem]:nth-child(2) .row");
   await sidebar.waitForSelector("#tab-menu:not([hidden])");
   const moveLabel = await sidebar.evaluate(() => browser.i18n.getMessage("menuMoveTab"));

@@ -34,9 +34,9 @@ export default async function lifecycle(ctx) {
   const popupOpened = ctx.browser.waitForTarget(target => target.url() === ctx.url("contexts.html#commands"), {
     timeout: 10000,
   });
-  ctx.xkey("ctrl+shift+comma");
+  ctx.xkey("alt+k");
   const popup = await (await popupOpened).asPage();
-  await popup.waitForFunction(() => document.querySelector("#status").textContent !== "Loading…");
+  await ctx.paletteLoaded(popup);
   await popup.waitForSelector("#results [role=option]");
   const commands = await popup.$$eval("#results [role=option] .label", items => items.map(item => item.textContent));
   ctx.log("popup commands", commands.slice(0, 6));
@@ -65,7 +65,7 @@ export default async function lifecycle(ctx) {
 
   const palette = await ctx.openExtensionPage("contexts.html", {width: 900, height: 600});
   assert.equal(await palette.evaluate(async () => (await browser.windows.getCurrent()).id), spare);
-  await palette.waitForFunction(() => document.querySelector("#status").textContent !== "Loading…");
+  await ctx.paletteLoaded(palette);
   await palette.keyboard.type("@Research");
   await ctx.settle();
   await palette.keyboard.press("Enter").catch(() => {});

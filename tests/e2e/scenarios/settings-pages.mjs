@@ -45,6 +45,19 @@ export default async function settingsPages(ctx) {
   await open("tabs");
   await ctx.shot(settings, "tabs");
 
+  // The tab's title names the page, also after going back and forward.
+  const titled = async (id, title) => {
+    await settings.waitForFunction(pane => !document.getElementById(pane).hidden, {}, id);
+    assert.equal(await settings.title(), title);
+  };
+  await titled("tabs", "Tabs and contexts — Context Tree");
+  await settings.evaluate(() => history.back());
+  await titled("appearance", "Appearance — Context Tree");
+  await settings.evaluate(() => history.forward());
+  await titled("tabs", "Tabs and contexts — Context Tree");
+  await open("home");
+  await titled("home", "Context Tree Settings");
+
   // Shortcuts are recorded by pressing them, with the keyboard only.
   await open("search");
   await settings.focus("#shortcut-saved");
@@ -56,7 +69,7 @@ export default async function settingsPages(ctx) {
   await settings.keyboard.up("Control");
   await settings.waitForSelector("#shortcut-saved .key");
   await settings.waitForFunction(() => !document.querySelector("#search-shortcuts-reset").hidden);
-  assert.equal((await stored("searchShortcuts.v1")).saved, "Control+9");
+  assert.equal((await stored("searchShortcuts.v2")).saved, "Control+9");
   assert.match(await ctx.focused(settings), /^button#shortcut-saved/, "focus stays on the shortcut");
   await settings.click("#search-shortcuts-reset");
   await settings.waitForFunction(() => document.querySelector("#search-shortcuts-reset").hidden);

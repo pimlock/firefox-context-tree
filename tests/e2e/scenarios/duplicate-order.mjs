@@ -168,7 +168,7 @@ export default async function duplicateOrder(ctx) {
   const childTab = (await call("tree.get")).find(row => row.id === ids.Child).tabId;
   await sidebar.evaluate(id => browser.tabs.update(id, {active: true}), childTab);
   const palette = await ctx.openExtensionPage("contexts.html", {width: 900, height: 600});
-  await palette.waitForFunction(() => document.querySelector("#status").textContent !== "Loading…");
+  await ctx.paletteLoaded(palette);
   await palette.type("#search", "#Child");
   await palette.waitForFunction(() =>
     document.querySelector("#results [aria-selected=true]")?.textContent.includes("Child"),

@@ -12,6 +12,19 @@ async function refreshShortcut() {
     if (command?.shortcut) output.replaceChildren(keyCaps(shortcutKeys(command.shortcut, platform.os === "mac")));
     else output.replaceChildren(command ? t("optionsNotAssigned") : t("optionsUnavailable"));
   }
+  const shortcuts = commands.map(command => command.shortcut);
+  showMenuKeysHint(shortcuts.filter(shortcut => opensFirefoxMenu(shortcut, platform.os === "mac")));
+}
+
+// Names the keys that open a Firefox menu instead, right beside the button that changes them.
+function showMenuKeysHint(shortcuts) {
+  const hint = $("menu-keys-hint");
+  const keys = new Intl.ListFormat(messageLanguage).format(shortcuts.map(shortcut => shortcutText(shortcut, false)));
+  hint.textContent = shortcuts.length ? tp("optionsMenuKeys", shortcuts.length, [keys]) : "";
+  hint.hidden = !shortcuts.length;
+  // A hidden element would still be read out as the button's description.
+  if (shortcuts.length) $("edit").setAttribute("aria-describedby", hint.id);
+  else $("edit").removeAttribute("aria-describedby");
 }
 
 async function run(callback) {
@@ -30,13 +43,16 @@ async function run(callback) {
 $("edit").onclick = () => run(() => browser.commands.openShortcutSettings());
 
 // What to run in a terminal for each connection state.
-const BRIDGE_COMMANDS = {
-  notInstalled: [HOST_INSTALL, HOST_SETUP],
-  hostOutdated: [HOST_UPDATE, HOST_SETUP],
-  anotherHost: [HOST_DOCTOR],
-  failed: [HOST_DOCTOR],
-};
+function bridgeCommands(state, program) {
+  return {
+    notInstalled: [HOST_INSTALL, HOST_SETUP],
+    hostOutdated: [HOST_UPDATE, HOST_SETUP],
+    anotherHost: [hostCommand(HOST_DOCTOR, program)],
+    failed: [hostCommand(HOST_DOCTOR, program)],
+  }[state];
+}
 
+// The summary, then the help's title and text. No summary: the error alone says it all.
 function bridgeTexts(state) {
   return {
     off: [t("bridgeStateOff"), "", ""],
@@ -44,8 +60,8 @@ function bridgeTexts(state) {
     connected: [t("optionsConnected"), "", ""],
     notInstalled: [t("bridgeStateNotInstalled"), t("bridgeInstall"), t("bridgeInstallHelp")],
     hostOutdated: [t("bridgeStateHostOutdated"), t("bridgeUpdateHost"), t("bridgeUpdateHostHelp")],
-    extensionOutdated: [t("bridgeStateExtensionOutdated"), "", ""],
-    anotherHost: [t("bridgeStateAnotherHost"), t("bridgeCheck"), t("bridgeCheckHelp")],
+    extensionOutdated: ["", "", ""],
+    anotherHost: ["", t("bridgeCheck"), t("bridgeCheckHelp")],
     failed: [t("bridgeStateFailed"), t("bridgeCheck"), t("bridgeCheckHelp")],
   }[state];
 }
@@ -61,7 +77,7 @@ function commandRow(command) {
   copy.className = "quiet";
   copy.textContent = t("bridgeCopy");
   copy.onclick = () =>
-    navigator.clipboard.writeText(command).then(
+    navigator.clipboard.writeText(code.textContent).then(
       () => {
         copy.textContent = t("bridgeCopied");
       },
@@ -79,17 +95,31 @@ function showCommands(commands) {
   $("bridge-commands").replaceChildren(...commands.map(commandRow));
 }
 
+// These rows stay, so the focus does too.
+const pairCommands = [HOST_PAIR, HOST_PAIR_ALFRED].filter(Boolean);
+$("pair-commands").replaceChildren(...pairCommands.map(commandRow));
+function showPairCommands(program) {
+  pairCommands.forEach((command, index) => {
+    const [code, copy] = $("pair-commands").children[index].children;
+    const shown = hostCommand(command, program);
+    if (code.textContent === shown) return;
+    code.textContent = shown;
+    copy.textContent = t("bridgeCopy");
+  });
+}
+
 function showBridge(status = {}) {
   const bridge = status.bridge ?? {state: status.connected ? "connected" : "off"};
   const {state} = bridge;
   const [summary, helpTitle, helpText] = bridgeTexts(state) ?? bridgeTexts("failed");
-  const details = [summary];
+  const details = summary ? [summary] : [];
   if (bridge.error) details.push(replyError({ok: false, ...bridge}));
   if (bridge.retryAt) details.push(t("bridgeRetrying", formatDate(bridge.retryAt, {timeStyle: "medium"})));
   $("bridge-enabled").checked = state !== "off";
   $("bridge-enabled").disabled = false;
   $("bridge-state").hidden = state === "off";
   $("bridge-state").textContent = details.join(" ");
+  showPairCommands(bridge.program);
   const help = $("bridge-help");
   // Another attempt often ends the same way. Hiding the help until then would drop the focus inside it.
   if (state === "starting" && !help.hidden) return;
@@ -98,7 +128,7 @@ function showBridge(status = {}) {
   help.hidden = ["off", "starting", "connected"].includes(state);
   $("bridge-help-title").textContent = helpTitle;
   $("bridge-help-text").textContent = helpText;
-  showCommands(BRIDGE_COMMANDS[state] ?? []);
+  showCommands(bridgeCommands(state, bridge.program) ?? []);
   if (focused && (help.hidden || !help.contains(focused))) $("bridge-enabled").focus({preventScroll: true});
 }
 
@@ -133,7 +163,6 @@ $("bridge-enabled-description").textContent = HOST_PAIR_ALFRED
 // The words Settings' search finds this page by.
 if (HOST_PAIR_ALFRED) $("tools-blocks").dataset.keywords += " alfred";
 $("pair-help").textContent = HOST_PAIR_ALFRED ? t("toolsConnectAnotherHelp") : t("toolsConnectAnotherHelpNoAlfred");
-$("pair-commands").replaceChildren(...[HOST_PAIR, HOST_PAIR_ALFRED].filter(Boolean).map(commandRow));
 browser.runtime.onMessage?.addListener(message => {
   if (message?.bridgeState) showBridge({bridge: message.bridgeState});
 });

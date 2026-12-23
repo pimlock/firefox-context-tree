@@ -75,6 +75,10 @@ a.row:hover { background: var(--surface); }
 .tab-counts li { display: grid; align-content: start; padding: 14px 18px; background: var(--card); overflow-wrap: anywhere; }
 .tab-count { font-size: 24px; font-weight: 650; letter-spacing: -.02em; line-height: 1.25; font-variant-numeric: tabular-nums; }
 .row-text { min-width: 0; display: grid; gap: 1px; overflow-wrap: anywhere; }
+#menu-keys-hint { margin-top: 4px; font-size: 12.5px; }
+/* With large text in a narrow window, the button goes below the hint. */
+.row:has(#menu-keys-hint:not([hidden])) { flex-wrap: wrap; row-gap: 10px; }
+.row-text:has(> #menu-keys-hint:not([hidden])) { flex: 1 1 14em; }
 .row > button, .row > select, .row > input { flex: none; }
 
 button, select { font: inherit; font-size: 13px; min-height: 32px; padding: 5px 11px; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 7px; cursor: pointer; }
@@ -103,7 +107,7 @@ output { color: var(--muted); font-size: 13px; }
 button.shortcut-field { min-height: 36px; margin-inline-end: -5px; padding: 4px; color: var(--muted); background: transparent; border-color: transparent; border-radius: 8px; }
 button.shortcut-field:not(:has(.keys)) { padding-inline: 10px; }
 
-.connection-state { display: flex; align-items: baseline; gap: 7px; margin-top: 5px; color: var(--muted); font-size: 12.5px; }
+.connection-state { overflow-wrap: anywhere; display: flex; align-items: baseline; gap: 7px; margin-top: 5px; color: var(--muted); font-size: 12.5px; }
 .connection-state::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); }
 main[data-bridge="connected"] .connection-state::before { background: var(--accent); }
 main[data-bridge="starting"] .connection-state::before { background: var(--control); }
@@ -139,6 +143,35 @@ main:not([data-bridge]) .needs-connection, main:is([data-bridge="off"], [data-br
 .pairing > .warning { padding: 0; }
 .client-code { font-weight: 600; }
 .level-choice { display: flex; align-items: center; gap: 10px; padding-top: 8px; }
+
+/* The getting-started steps. The one to do next is open. */
+:is(.welcome, .step-texts) { display: grid; gap: 14px; justify-items: start; }
+.welcome > * { max-width: 100%; }
+.welcome > .welcome { justify-self: stretch; }
+/* Chrome makes the text of an extension's page smaller, unless its size is set. */
+#welcome { font-size: 14px; }
+#welcome p { max-width: 66ch; }
+#welcome-steps { width: 100%; margin: 6px 0 0; padding: 0; list-style: none; }
+#welcome-steps summary { display: flex; align-items: center; gap: 14px; min-height: 53px; padding: 12px 18px; list-style: none; cursor: pointer; }
+#welcome-steps summary::-webkit-details-marker { display: none; }
+#welcome-steps summary:focus-visible { outline-offset: -3px; border-radius: 9px; }
+#welcome-steps summary .chevron { margin-inline-start: auto; }
+#welcome-steps details[open] summary .chevron { transform: rotate(90deg); }
+.step-mark { display: grid; place-items: center; flex: none; width: 2em; height: 2em; color: var(--muted); font-size: 13px; font-weight: 600; border: 1.5px solid var(--control); border-radius: 50%; }
+[aria-current="step"] .step-mark { color: var(--accent); border-color: var(--accent); }
+.done .step-mark { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
+.done .step-title { color: var(--muted); }
+.step-title { min-width: 0; font-weight: 550; overflow-wrap: anywhere; }
+[aria-current="step"] .step-title { font-size: 15px; font-weight: 650; }
+.step-body { display: grid; gap: 10px; justify-items: start; padding: 4px 18px 18px 58px; overflow-wrap: anywhere; }
+#welcome .keys { margin-inline: 2px; vertical-align: middle; }
+#welcome .key { min-width: 1.85em; height: 1.85em; font-size: 12px; }
+.sidebar-icon { display: inline-block; width: 1.15em; height: 1.15em; vertical-align: -3px; background: currentColor; mask: var(--icon) center / contain no-repeat; }
+.toolbar-icon { width: 1.3em; height: 1.3em; vertical-align: -.3em; }
+.icon-pencil { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 20h4L19 9l-4-4L4 16v4Zm9-13 4 4'/%3E%3C/svg%3E"); }
+.icon-palette { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='16' rx='2'/%3E%3Cpath d='m7 9 3 3-3 3M13 15h4'/%3E%3C/svg%3E"); }
+.icon-park { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 8h18V4H3Zm2 0v12h14V8m-9 4h4'/%3E%3C/svg%3E"); }
+#welcome-complete:empty { display: none; }
 
 .disclosure summary { padding: 14px 18px; font-weight: 550; cursor: pointer; }
 .disclosure-body { display: grid; gap: 10px; padding: 0 18px 16px; }
@@ -192,6 +225,7 @@ body:has(#approval-screen:target) .settings-layout { display: block; padding: 24
   .settings-nav { display: flex; flex-wrap: wrap; }
   .settings-nav a, .settings-nav a[href="#home"] { margin: 0; }
   .row { gap: 16px; }
+  .step-body { padding-inline-start: 18px; }
 }
 @media (max-width: 660px) {
   .tab-counts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -206,7 +240,7 @@ body:has(#approval-screen:target) .settings-layout { display: block; padding: 24
 @media (forced-colors: active) {
   input[role="switch"] { appearance: auto; }
   input[role="switch"]::after { display: none; }
-  .external-icon, .client-icon::before, .chevron, .dot, .connection-state::before { forced-color-adjust: none; background: CanvasText; }
+  .external-icon, .client-icon::before, .chevron, .sidebar-icon, .dot, .connection-state::before { forced-color-adjust: none; background: CanvasText; }
   .segmented button[aria-pressed="true"], .settings-nav a[aria-current] { border-color: Highlight; }
   .tab-counts { background: CanvasText; }
 }

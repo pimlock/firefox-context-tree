@@ -7,7 +7,7 @@
 #   scripts/test.sh e2e        # opt-in: drives the extension in a real Firefox in a Linux container (needs Docker)
 #   scripts/test.sh desktop    # opt-in: drives the whole Firefox window in a Linux container (needs Docker)
 #   scripts/test.sh chrome     # opt-in, experimental: the Chrome build's unit tests, then a build (needs rsvg-convert)
-#   scripts/test.sh chrome-e2e # opt-in, experimental: the Chrome scenarios in Chromium in a container (needs Docker)
+#   scripts/test.sh chrome-e2e # opt-in, experimental: the Chrome scenarios in Chromium in a Linux container (needs Docker)
 # CI calls the same subcommands, so local and CI runs stay identical.
 # Tools and their versions come from mise.toml: run `mise install` once, then run this through mise
 # (`mise exec -- scripts/test.sh`) or from a shell where mise is activated.
@@ -96,7 +96,7 @@ run_chrome() {
 
 run_chrome_e2e() {
   echo "==> Chrome scenarios in Chromium, experimental (tests/chrome)"
-  tests/chrome/run.sh
+  node tests/e2e/vm.mjs run --browser chrome --all
 }
 
 checks=("$@")

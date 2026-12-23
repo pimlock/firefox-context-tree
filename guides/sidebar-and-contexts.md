@@ -101,7 +101,7 @@ Drag the sidebar's edge to make it narrower. Below about 270 pixels, tab titles 
 
 ## Tab menu
 
-Right-click a tab, or focus it and press <kbd>Shift+F10</kbd>, to open its menu. The order follows Firefox's own tab menu, with **Close tab** in the last section. Most actions are also available in the command palette:
+Right-click a tab, or focus it and press <kbd>Shift+F10</kbd>, to open its menu. The order follows Firefox's own tab menu, with **Close tab** in the last section, and it shows the [keys](https://pimlock.github.io/firefox-context-tree/guides/keyboard-shortcuts.md#sidebar-tab-tree) that run an action straight from the tab list. Most actions are also available in the command palette:
 
 - **New tab below**: Opens a new tab after the clicked tab and its branch at the same level (below a pinned tab, after the last pinned tab). In the palette, it opens after the last selected tab or the active tab.
 - **Reload tab**: Reloads the page (an unloaded tab loads in the background).
@@ -109,7 +109,7 @@ Right-click a tab, or focus it and press <kbd>Shift+F10</kbd>, to open its menu.
 - **Pin tab / Unpin tab**: Keeps pinned shortcuts fixed below the sidebar controls while you scroll.
 - **Duplicate tab**: Creates a sibling copy right after the tab's whole branch, in the sidebar and in Firefox's tab bar. The copy keeps the tab's navigation history, name, note, container, and tab group, but not its pin.
 - **Unload tab**: Frees page memory while keeping the tab in its branch. Select multiple rows to unload them together. Unloaded tabs show a crescent marker and reload when selected (Firefox keeps the active tab loaded).
-- **Reopen closed tab**: Restores the last tab closed in this window with its navigation history. Choose it again for earlier tabs. Tabs closed together return in their original order.
+- **Reopen closed tab**: Restores the last tab closed in this window with its navigation history. You stay on the tab you are viewing, unless the one you closed was the current one. Choose it again for earlier tabs. Tabs closed together return in their original order.
 - **New tab**: Click **+ New tab** after the last row, or run **New tab** from the command palette.
 
 **Reload tab**, **Mute tab**, **Unload tab**, and **Duplicate tab** apply to every selected tab when you right-click one of them; they do not include hidden descendants of a folded tab.

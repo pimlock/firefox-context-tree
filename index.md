@@ -14,7 +14,7 @@ Context Tree never asks to read or change the pages you visit. Even when an agen
 
 ### Driven from the keyboard
 
-One shortcut (<kbd>Control+Shift+P</kbd> (macOS) / <kbd>Ctrl+Shift+,</kbd> (Windows/Linux)) opens the command palette. Search tabs, switch contexts, park a window, or run any command without reaching for the mouse.
+One shortcut (<kbd>Control+Command+K</kbd> (macOS) / <kbd>Alt+K</kbd> (Windows/Linux)) opens the command palette. Search tabs, switch contexts, park a window, or run any command without reaching for the mouse.
 
 Name your first window in two minutes. [Install for Firefox](https://pimlock.github.io/firefox-context-tree/getting-started/installation.md)
 

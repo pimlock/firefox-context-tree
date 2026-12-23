@@ -198,68 +198,29 @@ async function copyTabs(tabs, markdown) {
   showStatus(tp("sidebarCopiedLinks", count));
 }
 
-// Firefox remembers this many closed tabs of a window (browser.sessionstore.max_tabs_undo).
-const FIREFOX_CLOSED_TABS = 25;
-
 async function closeTabs(tabs, includeDescendants = false) {
   const tabIds = tabs.map(tab => tab.id);
-  const branches = new Set(
-    tabs
-      .filter(tab => (includeDescendants || tab.folded) && orderedTabs.some(child => child.parentId === tab.id))
-      .map(tab => tab.id),
-  );
-  const inBranch = tab => !!tab && (branches.has(tab.id) || inBranch(tabsById.get(tab.parentId)));
-  const alone = tabs.filter(tab => !inBranch(tab));
-  // Past Firefox's limit, all of them are recorded as a branch is, which brings back the tabs without their history.
-  const undoable = alone.length > FIREFOX_CLOSED_TABS;
-  const closing = [...orderedTabs.filter(inBranch), ...alone];
-  const undo = {
-    id: crypto.randomUUID(),
-    recorded: undoable ? closing : closing.filter(inBranch),
-    others: undoable ? [] : alone,
-    since: Date.now(),
-  };
   const current = lastAction;
-  const {closed} = await call("tab.close", {
+  const {closed, record} = await call("tab.close", {
     tabIds,
     includeFoldedBranches: true,
     includeDescendants,
-    undoId: undo.id,
-    ...(undoable && {undoable}),
+    record: true,
   });
-  if (closed) current.closed = undo;
+  current.closed = record;
   showStatus(tp("sidebarClosedTabs", closed));
 }
 
-// Recorded tabs come back as with Undo close branch. When a later close, such as one in another window, took the place of
-// that record, they come back like the others: from Firefox's closed tabs of this window with these addresses.
-async function undoClose({id, recorded, others, since}) {
-  let wanted = others;
-  let undone = false;
-  if (recorded.length) {
-    try {
-      await call("branch.undo", {undoId: id});
-      undone = true;
-    } catch (error) {
-      if (error.code !== "noClosedBranch") throw error;
-      wanted = [...recorded, ...others];
-    }
-  }
-  // Firefox does not remember blank tabs.
-  const missing = wanted.map(tab => tab.url).filter(url => url && !/^about:(blank|newtab|home)$/.test(url));
-  const total = missing.length;
-  // Chrome knows only the second in which a tab closed.
-  const earliest = since - (since % 1000);
-  const closed = total ? await call("tab.closed.list") : [];
-  for (const tab of closed.filter(item => item.windowId === windowId && item.closedAt >= earliest)) {
-    const index = missing.indexOf(tab.url);
-    if (index < 0) continue;
-    const restored = await call("tab.closed.restore", {sessionId: tab.sessionId}).catch(() => null);
-    if (restored) missing.splice(index, 1);
-  }
-  if (!undone && missing.length === total) throw new Error(t("error_noClosedTab"));
-  if (missing.length) {
-    showStatus(t("sidebarUndoneSome", [formatNumber(total - missing.length), formatNumber(total)]), "notice");
+// Brings back what this sidebar closed last, whatever closed elsewhere since.
+async function undoClose(record) {
+  const current = lastAction;
+  try {
+    const {restored} = await call("branch.undo", {record});
+    if (!restored) showStatus(t("sidebarAlreadyOpen"));
+  } catch (error) {
+    // Another press tries again.
+    current.closed = record;
+    throw error;
   }
 }
 
@@ -329,9 +290,8 @@ const groupOperations = {
   },
   close: async group => {
     const current = lastAction;
-    const undo = {id: crypto.randomUUID(), recorded: groupTabs(group), others: [], since: Date.now()};
-    const {closed} = await call("group.close", {groupId: group.id, undoId: undo.id});
-    if (closed) current.closed = undo;
+    const {closed, record} = await call("group.close", {groupId: group.id, record: true});
+    current.closed = record;
     showStatus(tp("sidebarClosedTabs", closed));
   },
 };
@@ -958,11 +918,14 @@ function showMenu(event, sections, anchor, restoreFocus) {
   );
   menu.hidden = false;
   menu.style.maxHeight = "";
-  // The keys give way when one of them would wrap a label onto a second line.
+  // The keys give way when one of them wraps a label onto another line. Without them the menu can be narrower, so other
+  // labels can get taller, and the total height tells nothing.
+  const heights = () => [...menu.querySelectorAll("button")].map(button => button.offsetHeight);
   delete menu.dataset.hideKeys;
-  const height = menu.scrollHeight;
+  const shown = heights();
   menu.dataset.hideKeys = "true";
-  if (menu.scrollHeight === height) delete menu.dataset.hideKeys;
+  const without = heights();
+  if (!shown.some((height, index) => height > without[index])) delete menu.dataset.hideKeys;
   // Firefox leaves no room for the scrollbar of overflow: auto, which would cut off the longest label.
   menu.style.overflowY = menu.scrollHeight > window.innerHeight - 6 ? "scroll" : "";
   const rect = anchor.getBoundingClientRect();

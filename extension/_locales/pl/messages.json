@@ -3132,16 +3132,8 @@
   "sidebarSaveNameTitle": {
     "message": "Zapisz nazwę (Enter)"
   },
-  "sidebarUndoneSome": {
-    "message": "Przywrócono karty: $BACK$ z $TOTAL$. Pozostałych szukaj w historii przeglądania.",
-    "placeholders": {
-      "back": {
-        "content": "$1"
-      },
-      "total": {
-        "content": "$2"
-      }
-    }
+  "sidebarAlreadyOpen": {
+    "message": "Te karty są już znowu otwarte."
   },
   "sidebarSearchKeyTitle": {
     "message": "Naciśnij / lub $KEY$, aby szukać",

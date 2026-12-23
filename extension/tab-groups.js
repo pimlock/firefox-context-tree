@@ -323,8 +323,8 @@ async function ungroup({windowId, groupId}) {
   return removeFromGroup({windowId, tabIds: await groupTabIds(windowId, groupId), includeDescendants: false});
 }
 
-async function closeGroup({windowId, groupId, undoId}) {
-  return closeTabs({windowId, tabIds: await groupTabIds(windowId, groupId), undoable: true, undoId});
+async function closeGroup({windowId, groupId, record}) {
+  return closeTabs({windowId, tabIds: await groupTabIds(windowId, groupId), undoable: true, record});
 }
 
 // Moves a whole group to another context or window, like tab.move, which takes the same destinations.

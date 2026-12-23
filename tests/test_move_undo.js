@@ -197,7 +197,14 @@ test("undo restores a closed branch in place with its tree links", async () => {
   });
 });
 
-test("an undo that names its close never brings back a later one (#92)", async () => {
+// What the sidebar does: it keeps the record of its own close, and undoes with it.
+async function recordedClose(h, windowId, tabIds, extra = {}) {
+  const reply = await h.request("tab.close", {windowId, tabIds, includeFoldedBranches: true, record: true, ...extra});
+  assert.equal(reply.ok, true, reply.error);
+  return reply.result;
+}
+
+test("a close undone with its record comes back also after a branch closed in another window (#92)", async () => {
   const h = setup({
     contexts: {
       work: {id: "work", name: "Work", tabs: branchy()},
@@ -206,15 +213,86 @@ test("an undo that names its close never brings back a later one (#92)", async (
     live: ["work", "trip"],
   });
   const [work, trip] = ["work", "trip"].map(id => windowOf(h, id));
-  const close = (windowId, tabId, undoId) =>
-    h.request("tab.close", {windowId, tabIds: [tabId], includeDescendants: true, undoId});
-  await close(work, "a", "first");
-  await close(trip, "x", "second");
-  assert.equal((await h.request("branch.undo", {undoId: "first"})).code, "noClosedBranch");
-  assert.equal((await liveTree(h, trip)).length, 1);
-  const listed = (await h.request("tab.closed.list")).result;
-  assert.deepEqual([...new Set(listed.map(({windowId}) => windowId))].sort(), [work, trip].sort());
-  assert.deepEqual((await h.request("branch.undo", {undoId: "second"})).result, {windowId: trip, restored: 2});
+  const {record} = await recordedClose(h, work, ["a"], {includeDescendants: true});
+  await recordedClose(h, trip, ["x"], {includeDescendants: true});
+  assert.deepEqual((await h.request("branch.undo", {record})).result, {windowId: work, restored: 4});
+  assert.deepEqual(links(await liveTree(h, work)), links(branchy()));
+  assert.equal((await liveTree(h, trip)).length, 1, "the other window's close stays");
+  assert.deepEqual((await h.request("branch.undo")).result, {windowId: trip, restored: 2}, "for Undo close branch");
+});
+
+test("a selection with a folded branch comes back whole when Firefox forgot part of it (#92)", async () => {
+  const tabs = [
+    tab("root", null, {folded: true}),
+    ...Array.from({length: 19}, (_, index) => tab(`child${index}`, "root")),
+    ...Array.from({length: 20}, (_, index) => tab(`alone${index}`)),
+    tab("stays", null, {active: true}),
+  ];
+  const h = setup({contexts: {work: {id: "work", name: "Work", tabs}}, live: ["work"]});
+  const windowId = windowOf(h, "work");
+  const alone = tabs.map(({id}) => id).filter(id => id.startsWith("alone"));
+  for (const tabIds of [alone, ["root", ...alone]]) {
+    const {closed, record} = await recordedClose(h, windowId, tabIds);
+    // Firefox remembers 25 closed tabs of a window.
+    h.firefox.recentlyClosed.splice(tabIds === alone ? 15 : 25);
+    assert.deepEqual((await h.request("branch.undo", {record})).result, {windowId, restored: closed});
+    assert.deepEqual(links(await liveTree(h, windowId)), links(tabs));
+  }
+});
+
+test("undo reopens the tab the sidebar closed, with its history, and not a later one with the same address (#92)", async () => {
+  const url = "https://example.com/same";
+  const tabs = [tab("mine", null, {url}), tab("other", null, {url}), tab("stays", null, {active: true})];
+  const h = setup({contexts: {work: {id: "work", name: "Work", tabs}}, live: ["work"]});
+  const windowId = windowOf(h, "work");
+  const {record} = await recordedClose(h, windowId, ["mine"]);
+  const [other] = h.firefox.windowTabs(windowId);
+  await h.firefox.browser.tabs.remove(other.id);
+  const create = h.firefox.browser.tabs.create;
+  h.firefox.browser.tabs.create = async () => assert.fail("a new tab has no history");
+  assert.deepEqual((await h.request("branch.undo", {record})).result, {windowId, restored: 1});
+  h.firefox.browser.tabs.create = create;
+  assert.deepEqual(
+    (await liveTree(h, windowId)).map(({id}) => id),
+    ["mine", "stays"],
+  );
+  assert.equal(h.firefox.recentlyClosed.length, 1);
+});
+
+test("undo brings back a tab whose page Firefox won't reopen, and one whose session it lost or can't restore (#92)", async () => {
+  for (const lose of [
+    h => h.firefox.recentlyClosed.splice(0),
+    h => {
+      h.firefox.browser.sessions.restore = async () => {
+        throw new Error("Could not restore the tab");
+      };
+    },
+    // As in Chrome, which does not say which window a closed tab was in.
+    h => {
+      const list = h.firefox.browser.sessions.getRecentlyClosed;
+      h.firefox.browser.sessions.getRecentlyClosed = async filter =>
+        (await list(filter)).map(entry => ({...entry, tab: {...entry.tab, windowId: undefined}}));
+    },
+  ]) {
+    const tabs = [tab("config", null, {url: "about:config"}), tab("page"), tab("stays", null, {active: true})];
+    const h = setup({contexts: {work: {id: "work", name: "Work", tabs}}, live: ["work"]});
+    const windowId = windowOf(h, "work");
+    const {record} = await recordedClose(h, windowId, ["config", "page"]);
+    lose(h);
+    assert.deepEqual((await h.request("branch.undo", {record})).result, {windowId, restored: 2});
+    assert.deepEqual(links(await liveTree(h, windowId)), links(tabs));
+  }
+});
+
+test("undo with a record skips what is open again, also when that is everything (#92)", async () => {
+  const h = setup({contexts: {work: {id: "work", name: "Work", tabs: branchy()}}, live: ["work"]});
+  const windowId = windowOf(h, "work");
+  const {record} = await recordedClose(h, windowId, ["a1", "a2"]);
+  await h.request("tab.closed.restore", {windowId, latest: true});
+  assert.equal((await h.request("branch.undo", {record})).result.restored, 1);
+  assert.deepEqual(links(await liveTree(h, windowId)), links(branchy()));
+  assert.equal((await h.request("branch.undo", {record})).result.restored, 0);
+  assert.equal((await liveTree(h, windowId)).length, branchy().length);
 });
 
 test("undo after Firefox reopened part of a closed branch restores the rest around it", async () => {

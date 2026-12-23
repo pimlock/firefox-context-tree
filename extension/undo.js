@@ -4,7 +4,7 @@ const BRANCH_UNDO_KEY = "branchUndo.v1";
 const CLOSED_TOGETHER_LIMIT = 10;
 
 // The latest closes of several tabs at once, oldest first: {windowId, order, tabs, placed}, as in the record that
-// saveBranchUndo stores. They last until the background restarts.
+// closeRecord returns. They last until the background restarts.
 const closedTogether = [];
 
 // The recently closed tabs of a window, as Firefox lists them, newest first.
@@ -41,10 +41,12 @@ async function branchSessions(windowId, tabs, earlier) {
   });
 }
 
+// What Undo close branch, or the sidebar's undo, needs to bring `tabs` back.
 // When the branch was every tab of its window, Firefox closed the window and recorded it as a closed window instead
 // of closed tabs: the newest closed window that was not there before the close.
-async function saveBranchUndo(
+async function closeRecord(
   id,
+  branch,
   windowId,
   contextId,
   tree,
@@ -66,21 +68,20 @@ async function saveBranchUndo(
   const links = tree
     .filter(tab => !closed.has(tab.id) && restoredIds.has(tab.parentId))
     .map(tab => ({id: tab.id, parentId: tab.parentId, promotedParent: promoted.get(tab.id)}));
-  await browser.storage.local.set({
-    [BRANCH_UNDO_KEY]: {
-      id,
-      windowId,
-      contextId: contextId ?? null,
-      savedAt: context?.savedAt ?? null,
-      order,
-      tabs: tabs.map(({tabId, ...node}) => node),
-      links,
-      groups: groupsOf(tabs, groups),
-      sessions,
-      windowSession,
-      emptied,
-    },
-  });
+  return {
+    id,
+    branch,
+    windowId,
+    contextId: contextId ?? null,
+    savedAt: context?.savedAt ?? null,
+    order,
+    tabs: tabs.map(({tabId, ...node}) => node),
+    links,
+    groups: groupsOf(tabs, groups),
+    sessions,
+    windowSession,
+    emptied,
+  };
 }
 
 // Undo close branch brings the tabs back as new tabs, so Firefox's closed entries for them would reopen them a
@@ -136,14 +137,33 @@ async function closeBlankTab({tabId}) {
   if (tab.status !== "loading" && isBlankTab(tab)) await browser.tabs.remove(tabId);
 }
 
-// With `undoId`, only the close that had this ID is undone, not a later one.
-async function undoClosedBranch(undoId) {
-  const stored = (await browser.storage.local.get(BRANCH_UNDO_KEY))[BRANCH_UNDO_KEY];
-  invariant(stored && (undoId === undefined || stored.id === undoId), "noClosedBranch");
+async function forgetBranchUndo(id) {
+  const latest = (await browser.storage.local.get(BRANCH_UNDO_KEY))[BRANCH_UNDO_KEY];
+  if (latest?.id === id) await browser.storage.local.remove(BRANCH_UNDO_KEY);
+}
+
+// Reopens the tabs of a close without a branch from Firefox's list while it has all of them, as they then keep their
+// history. One that fails to reopen comes back from the record. Returns how many reopened.
+async function reopenClosedTabs({windowId, tabs, sessions}) {
+  const listed = new Set((await closedTabSessions(windowId)).map(tab => tab.sessionId));
+  if (sessions.length < tabs.length || !sessions.every(id => listed.has(id))) return 0;
+  let reopened = 0;
+  for (const id of sessions) {
+    if (await browser.sessions.restore(id).catch(() => null)) reopened++;
+  }
+  return reopened;
+}
+
+// Undoes the latest closed branch, or the close with the given record.
+async function undoClosedBranch(record) {
+  const stored = record ?? (await browser.storage.local.get(BRANCH_UNDO_KEY))[BRANCH_UNDO_KEY];
+  invariant(stored, "noClosedBranch");
+  const reopened = record && !record.branch ? await reopenClosedTabs(record) : 0;
   // Tabs that are open again, for example after Firefox's Reopen Closed Window, are not restored a second time.
   const open = await openTabNodeIds();
   if (stored.tabs.every(node => open.has(node.id))) {
-    await browser.storage.local.remove(BRANCH_UNDO_KEY);
+    await forgetBranchUndo(stored.id);
+    if (record) return {windowId: record.windowId, restored: reopened};
     throw contextTreeError("noClosedBranch");
   }
   // The group may have changed after the branch closed, and closed too.
@@ -219,7 +239,7 @@ async function undoClosedBranch(undoId) {
       await forgetEmptiedContext(emptied);
     }
     await browser.windows.update(windowId, {focused: true});
-    await browser.storage.local.remove(BRANCH_UNDO_KEY);
+    await forgetBranchUndo(stored.id);
     await forgetBranchSessions(undo);
     if (blank) await closeBlankTab(blank).catch(() => {});
   } catch (error) {
@@ -234,7 +254,7 @@ async function undoClosedBranch(undoId) {
     }
     throw error;
   }
-  return {windowId, restored: added.length};
+  return {windowId, restored: reopened + added.length};
 }
 
 // Firefox reopens a closed tab at the index it had when it closed. That restores the original order only

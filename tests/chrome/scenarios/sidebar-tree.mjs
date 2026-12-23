@@ -1,5 +1,5 @@
 // The tab tree in Chrome: a link opened in a new tab nests under its opener, clicking a row activates its tab, the
-// close button closes it, and the palette's Toggle sidebar opens the tree in Chrome's real side panel.
+// close button closes it and Ctrl+Z brings it back, and the palette's Toggle sidebar opens the tree in Chrome's real side panel.
 export default async function sidebarTree(ctx) {
   const {assert} = ctx;
   const childUrl = ctx.pageUrl("Child page");
@@ -54,6 +54,19 @@ export default async function sidebarTree(ctx) {
   );
   ctx.log("tabs after close", titles);
   assert.ok(!titles.includes("Sibling page"), "the close button closes the tab");
+
+  // Chrome does not say which window a closed tab was in, so the tab comes back from the sidebar's own record.
+  await sidebar.keyboard.down("Control");
+  await sidebar.keyboard.press("z");
+  await sidebar.keyboard.up("Control");
+  await sidebar.waitForFunction(
+    async () => (await browser.tabs.query({currentWindow: true})).some(tab => tab.title === "Sibling page"),
+    {polling: 100},
+  );
+  await ctx.refocus(sidebar);
+  await sidebar.waitForSelector(row("Sibling page"));
+  assert.equal(await ctx.text(sidebar, "#status"), "");
+  await ctx.shot(sidebar, "closed-tab-back");
 
   // Chrome's side panel needs a user action to open: the palette command, chosen with real key presses.
   const palette = await ctx.openExtensionPage("contexts.html", {width: 900, height: 600});

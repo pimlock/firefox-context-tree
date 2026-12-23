@@ -1,4 +1,4 @@
-// Ctrl+Z in the sidebar (#92): all of a large selection, only this window's close, and no close by a Backspace that
+// Ctrl+Z in the sidebar (#92): all of a large selection, only what this sidebar closed, and no close by a Backspace that
 // corrects type-to-find (#300). With --pref general.platform.override=MacIntel, Backspace closes tabs and the keys are Command's.
 export default async function undoCloseKeys(ctx) {
   const {assert, log} = ctx;
@@ -50,7 +50,7 @@ export default async function undoCloseKeys(ctx) {
   const focusRow = async (page, title) => {
     await page.keyboard.press("Home");
     for (let i = 0; i < 60; i++) {
-      if ((await page.evaluate(() => document.activeElement.getAttribute("aria-label"))) === title) return;
+      if ((await page.evaluate(() => document.activeElement.getAttribute("aria-label")))?.includes(title)) return;
       await page.keyboard.press("ArrowDown");
     }
     throw new Error(`No row ${title}`);
@@ -85,6 +85,59 @@ export default async function undoCloseKeys(ctx) {
   await ctx.refocus(page);
   await ctx.settle(400);
   await ctx.shot(page, "31-tabs-back");
+
+  // ---- 12 separate tabs and a folded branch of 20: together more than Firefox remembers
+  const tree = await ctx.call(control, "tree.get", {windowId: many});
+  const node = title => tree.find(tab => tab.title === title);
+  for (let i = 2; i <= 20; i++) {
+    await ctx.call(control, "tab.reparent", {
+      windowId: many,
+      tabId: node(titles[i]).id,
+      parentId: node("Page 01").id,
+    });
+  }
+  await ctx.call(control, "tab.fold", {windowId: many, tabId: node("Page 01").id, folded: true});
+  await ctx.settle(500);
+  const mixed = await shape(many);
+  await page.click('#tree [role=treeitem][aria-label="Page 00"] .tab');
+  await ctx.settle(300);
+  await ctx.refocus(page);
+  await ctx.settle(500);
+  await focusRow(page, "Page 01");
+  await page.keyboard.down("Shift");
+  for (let i = 0; i < 12; i++) await page.keyboard.press("ArrowDown");
+  await page.keyboard.up("Shift");
+  assert.match(await ctx.text(page, "#selection-count"), /13/);
+  await page.click("#close-selected");
+  await until("32 closed", async () => (await shape(many)).length === 1);
+  await ctx.settle(500);
+  await chord(page, mod, "z");
+  await until("the selection is back", async () => (await shape(many)).length === 33).catch(() => {});
+  await ctx.settle(500);
+  assert.deepEqual(await shape(many), mixed);
+  assert.equal(await status(page), "");
+  await page.close();
+
+  // ---- Two tabs with one address: the one closed here comes back, not the one closed in Firefox after it
+  const twins = await newWindow(["Twin", "Twin", "Last"]);
+  page = await sidebarIn(twins);
+  const [mine, other] = await ctx.call(control, "tree.get", {windowId: twins});
+  await ctx.call(control, "tab.note.set", {windowId: twins, tabId: mine.id, note: "Closed in the sidebar"});
+  await ctx.settle(400);
+  await page.click("#tree [role=treeitem]:last-child .tab");
+  await ctx.settle(300);
+  await ctx.refocus(page);
+  await ctx.settle(400);
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Delete");
+  await until("mine closed", async () => (await shape(twins)).length === 2);
+  await control.evaluate(id => browser.tabs.remove(id), other.tabId);
+  await until("the other closed", async () => (await shape(twins)).length === 1);
+  await ctx.settle(500);
+  await chord(page, mod, "z");
+  await until("one is back", async () => (await shape(twins)).length === 2);
+  await ctx.settle(500);
+  assert.deepEqual((await shape(twins))[0], ["Twin", null, null, "Closed in the sidebar"]);
   await page.close();
 
   // ---- Two windows: each undoes its own close

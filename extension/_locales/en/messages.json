@@ -2701,16 +2701,8 @@
   "sidebarSaveNameTitle": {
     "message": "Save name (Enter)"
   },
-  "sidebarUndoneSome": {
-    "message": "Brought back $BACK$ of $TOTAL$ tabs. Look for the others in your browsing history.",
-    "placeholders": {
-      "back": {
-        "content": "$1"
-      },
-      "total": {
-        "content": "$2"
-      }
-    }
+  "sidebarAlreadyOpen": {
+    "message": "These tabs are already open again."
   },
   "sidebarSearchKeyTitle": {
     "message": "Press / or $KEY$ to search",

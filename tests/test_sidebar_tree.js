@@ -6,7 +6,6 @@ const assert = require("node:assert/strict");
 const {readFileSync} = require("node:fs");
 const {join} = require("node:path");
 const {test} = require("node:test");
-const {webcrypto} = require("node:crypto");
 const vm = require("node:vm");
 const {settle} = require("./helpers/firefox");
 const {fakeI18n} = require("./helpers/i18n");
@@ -308,7 +307,6 @@ function sidebar({
     getComputedStyle: () => ({direction: "ltr"}),
     setInterval() {},
     navigator: {platform},
-    crypto: webcrypto,
   });
   const html = readFileSync(join(__dirname, "../extension/sidebar.html"), "utf8");
   for (const file of [...html.matchAll(/<script src="([^"]+)"/g)].map(match => match[1])) {
@@ -2231,14 +2229,11 @@ test("the group row works from the keyboard: fold, move, and close", async () =>
   key("group:7", "ArrowRight", shift);
   assert.match(run('$("status").textContent'), /cannot go inside/);
   key("group:7", "Delete");
-  assert.deepEqual(
-    sent("group.close").map(({undoId, ...params}) => params),
-    [{windowId: 7, groupId: 7}],
-  );
+  assert.deepEqual(sent("group.close"), [{windowId: 7, groupId: 7, record: true}]);
 });
 
 test("a group's row takes the keys of its menu, and Mod+Z undoes its close (#92)", async () => {
-  const page = groupedTree({"group.close": () => ({closed: 3})});
+  const page = groupedTree({"group.close": () => ({closed: 3, record: {id: "r1"}})});
   const {run, key, sent, document} = page;
   run("render = async () => {}");
   const opened = [];
@@ -2701,132 +2696,59 @@ test("the delete key of a Mac keyboard closes the focused tab, and a held key cl
   }
 });
 
-const closedNow = (sessionId, url, closedAt = Date.now(), windowId = 7) => ({
-  sessionId,
-  windowId,
-  url,
-  title: url,
-  closedAt,
-});
-
-test("Mod+Z brings back what the last sidebar action closed, once (#92)", async () => {
+test("Mod+Z undoes what the last sidebar action closed, with the record of that close (#92)", async () => {
   for (const platform of ["Linux", "MacIntel"]) {
-    let closed = [];
+    let closes = 0;
     const h = keyboard({
       platform,
-      replies: {"tab.close": () => ({closed: 1}), "tab.closed.list": () => closed},
+      replies: {
+        "tab.close": () => ({closed: 1, record: {id: `r${++closes}`}}),
+        "branch.undo": () => ({windowId: 7, restored: 1}),
+      },
     });
     const row = h.item("t3");
     assert.equal(h.pressMod(row, "z"), false, "nothing was closed here yet");
     h.press(h.item("t2"), "Delete");
     await settle();
-    closed = [
-      closedNow("later", "https://example.com/elsewhere"),
-      closedNow("other window", "https://example.com/2", Date.now(), 8),
-      closedNow("mine", "https://example.com/2"),
-      closedNow("before", "https://example.com/2", Date.now() - 60000),
-    ];
+    assert.equal(h.sent("tab.close")[0].record, true);
     assert.equal(h.pressMod(h.filter, "z"), false, "a text field keeps its own undo");
     assert.equal(h.pressMod(row, "z", {repeat: true}), true);
     assert.equal(h.pressMod(row, "z"), true);
     await settle();
-    assert.deepEqual(h.sent("tab.closed.restore"), [{windowId: 7, sessionId: "mine"}]);
-    assert.equal(h.pressMod(row, "z"), false);
+    assert.deepEqual(h.sent("branch.undo"), [{windowId: 7, record: {id: "r1"}}]);
+    assert.equal(h.pressMod(row, "z"), false, "once");
 
     h.press(h.item("t2"), "Delete");
     await settle();
     h.press(row, "Enter");
     await settle();
     assert.equal(h.pressMod(row, "z"), false, "showing a tab was the last action");
-    assert.deepEqual(h.sent("branch.undo"), []);
+    assert.equal(h.sent("branch.undo").length, 1);
   }
 });
 
-test("Mod+Z undoes a closed branch as Undo close branch does, with the other tabs closed along (#92)", async () => {
-  const tabs = makeTabs(10);
-  tabs[5].folded = true;
+test("after an undo that failed, Mod+Z tries again, and it says when the tabs are open already (#92)", async () => {
+  const outcomes = [
+    {__error: {ok: false, error: "Could not open the tab.", code: "", params: []}},
+    {windowId: 7, restored: 0},
+  ];
   const h = keyboard({
-    tabs,
     replies: {
-      "tab.close": () => ({closed: 6}),
-      "tab.closed.list": () => [
-        closedNow("one", "https://example.com/1"),
-        closedNow("branch", "https://example.com/5"),
-      ],
+      "tab.close": () => ({closed: 1, record: {id: "r"}}),
+      "branch.undo": () => outcomes.shift(),
     },
   });
-  h.run('setSelectionMode(true); toggleTab("t1"); toggleTab("t5")');
-  h.document.getElementById("close-selected").onclick();
+  const status = () => h.document.getElementById("status").textContent;
+  h.press(h.item("t2"), "Delete");
   await settle();
   h.pressMod(h.item("t3"), "z");
   await settle();
-  const [{undoId}] = h.sent("tab.close");
-  assert.ok(undoId);
-  assert.deepEqual(h.sent("branch.undo"), [{windowId: 7, undoId}]);
-  assert.deepEqual(h.sent("tab.closed.restore"), [{windowId: 7, sessionId: "one"}]);
-});
-
-test("when a later close took the place of its record, Mod+Z reopens this window's branch from Firefox's list (#92)", async () => {
-  const tabs = makeTabs(5);
-  tabs[0].folded = true;
-  const h = keyboard({
-    tabs,
-    replies: {
-      "tab.close": () => ({closed: 5}),
-      "branch.undo": () => ({__error: {ok: false, code: "noClosedBranch", error: "There is no closed branch."}}),
-      "tab.closed.list": () => [
-        closedNow("theirs", "https://example.com/3", Date.now(), 8),
-        ...[4, 3, 2, 1, 0].map(index => closedNow(`s${index}`, `https://example.com/${index}`)),
-      ],
-    },
-  });
-  h.press(h.item("t0"), "Delete");
+  assert.equal(status(), "Could not open the tab.");
+  assert.equal(h.pressMod(h.item("t3"), "z"), true);
   await settle();
-  h.run("document.body.focus()");
-  h.pressMod(h.item("t0"), "z");
-  await settle();
-  await settle();
-  assert.deepEqual(
-    h.sent("tab.closed.restore").map(({sessionId}) => sessionId),
-    ["s4", "s3", "s2", "s1", "s0"],
-  );
-  assert.equal(h.document.getElementById("status").textContent, "");
-});
-
-test("Mod+Z says how many tabs came back when Firefox forgot some, and where the others are (#92)", async () => {
-  const h = keyboard({
-    replies: {
-      "tab.close": () => ({closed: 3}),
-      "tab.closed.list": () => [closedNow("one", "https://example.com/1"), closedNow("two", "https://example.com/2")],
-    },
-  });
-  h.run('setSelectionMode(true); toggleTab("t1"); toggleTab("t2"); toggleTab("t3")');
-  h.document.getElementById("close-selected").onclick();
-  await settle();
-  h.pressMod(h.item("t6"), "z");
-  await settle();
-  assert.equal(h.sent("tab.closed.restore").length, 2);
-  assert.equal(
-    h.document.getElementById("status").textContent,
-    "Brought back 2 of 3 tabs. Look for the others in your browsing history.",
-  );
-});
-
-test("a selection of more tabs than Firefox remembers is recorded, so that Mod+Z brings back all (#92)", async () => {
-  for (const [count, recorded] of [
-    [25, false],
-    [31, true],
-  ]) {
-    const tabs = makeTabs(40).map(tab => ({...tab, parentId: null}));
-    const h = keyboard({tabs, replies: {"tab.close": () => ({closed: count})}});
-    h.run(`setSelectionMode(true); for (let i = 1; i <= ${count}; i++) toggleTab("t" + i)`);
-    h.document.getElementById("close-selected").onclick();
-    await settle();
-    assert.equal(h.sent("tab.close")[0].undoable === true, recorded, String(count));
-    h.pressMod(h.item("t35"), "z");
-    await settle();
-    assert.equal(h.sent("branch.undo").length, recorded ? 1 : 0, String(count));
-  }
+  assert.equal(h.sent("branch.undo").length, 2);
+  assert.equal(status(), "These tabs are already open again.");
+  assert.equal(h.pressMod(h.item("t3"), "z"), false);
 });
 
 test("Backspace corrects type-to-find, and closes a tab only after a pause or another key (#300)", async () => {
@@ -2872,22 +2794,21 @@ test("Backspace corrects type-to-find, and closes a tab only after a pause or an
   }
 });
 
-test("the tab menu hides its keys only when one of them would wrap a label (#92)", () => {
+test("the tab menu hides its keys only when one of them wraps a label, whatever its total height (#92)", () => {
   const h = keyboard();
   const {menu} = openMenu(h, "t1");
   assert.equal(menu.dataset.hideKeys, undefined);
-  Object.defineProperty(menu, "scrollHeight", {get: () => (menu.dataset.hideKeys ? 400 : 418)});
+  // Without the keys the menu is narrower here, so another label gets taller as the one with the key gets shorter.
+  const create = h.document.createElement;
+  h.document.createElement = tag => {
+    const element = create(tag);
+    Object.defineProperty(element, "offsetHeight", {
+      get: () => (element.textContent === (menu.dataset.hideKeys ? "Reload tab" : "Move tab to…") ? 44 : 26),
+    });
+    return element;
+  };
   openMenu(h, "t1");
   assert.equal(menu.dataset.hideKeys, "true");
-});
-
-test("Mod+Z says so when Firefox no longer has the closed tab (#92)", async () => {
-  const h = keyboard({replies: {"tab.close": () => ({closed: 1})}});
-  h.press(h.item("t2"), "Delete");
-  await settle();
-  h.pressMod(h.item("t3"), "z");
-  await settle();
-  assert.equal(h.document.getElementById("status").textContent, "No closed tab to reopen in this window.");
 });
 
 test("Mod+F focuses the sidebar search, also from a text field, but not behind a dialog (#92)", () => {

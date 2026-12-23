@@ -77,7 +77,7 @@ Context Tree shows Firefox's native tab groups. A group in the sidebar and in Fi
 
 - **Create a group**: Right-click a tab or selection and choose **Add to new group…** (child tabs come along), or click **Group…** in selection mode. A group created from inside a branch sits below that branch, and its tabs return when ungrouped.
 - **Add tabs**: Drag a tab onto a group's name to make it the first tab in the group (or the last one if the group is collapsed), or to the group's bottom edge to put it at the end. The whole group lights up when the tab would join it at the top level. If only a tab in the group is highlighted, your tab would become its child.
-- **Remove tabs**: Drag a tab out of the group. A line just above or below the group, with the group not lit up, marks a place outside it.
+- **Remove tabs**: Drag a tab out of the group. A line just above or below the group, with the group not lit up, marks a place outside it. A tab dragged into another window's sidebar leaves its group too, even as the only tab in it; drag the group's name to move the whole group.
 - **Without dragging**: Use **Add to group…** and **Remove from group** in the tab menu or the command palette. <Shortcut mac="Option+Shift+Right" other="Alt+Shift+Right" /> also moves a tab into the group right above it.
 - **Move a group**: Drag its name up or down, or into another window's sidebar. Choose **Move group to…** in its menu to move it to another context.
 - **Collapse a group**: Click its name or its collapse button.
@@ -90,7 +90,7 @@ Groups survive parking and reopening with their tabs, names, colors, and notes. 
 
 ## Container tabs
 
-A tab in one of Firefox's containers shows the container's icon in its color; hover over it for the container name. Manage containers in Firefox by opening `about:preferences` and searching for **Containers**.
+A tab in one of Firefox's containers shows the container's icon in its color; hover over it for the container name. With a high-contrast theme, which removes the colors, containers that share an icon also show the first letter of their name. Manage containers in Firefox by opening `about:preferences` and searching for **Containers**.
 
 - **Open a tab in a container**: Right-click a tab, choose **New tab in container…**, and pick a container. New child tabs and duplicates stay in the original tab's container.
 - **Change a tab's container**: Choose **Reopen in container…** in its menu, or **No container** to remove it. Because Firefox can't change the container of an open page in place, the page reloads without its navigation history while keeping its tree position, children, name, note, and group. **Reopen closed tab** brings the old tab back beside it (with its history, without the children).

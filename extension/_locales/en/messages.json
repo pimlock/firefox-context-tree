@@ -1208,8 +1208,210 @@
   "optionsPageTitle": {
     "message": "Context Tree Settings"
   },
+  "optionsOpenPageTitle": {
+    "message": "$PAGE$ — Context Tree",
+    "placeholders": {
+      "page": {
+        "content": "$1"
+      }
+    }
+  },
   "optionsSections": {
     "message": "Settings sections"
+  },
+  "welcomeNav": {
+    "message": "Getting started"
+  },
+  "welcomeKeywords": {
+    "message": "getting started welcome checklist first steps tutorial help"
+  },
+  "welcomeIntro": {
+    "message": "Welcome to Context Tree. Your tabs now show as a tree in the sidebar, and each window can hold one task. Try these steps to get to know it."
+  },
+  "welcomeSidebarKey": {
+    "message": "Don’t see the sidebar? Press $KEY$.",
+    "placeholders": {
+      "key": {
+        "content": "$1"
+      }
+    }
+  },
+  "welcomeSidebarNoKey": {
+    "message": "Don’t see the sidebar? Click Sidebars in Firefox’s toolbar, then Context Tree."
+  },
+  "welcomeTabsTitle": {
+    "message": "Put Firefox’s own tabs away"
+  },
+  "welcomeTabsHow": {
+    "message": "The sidebar already lists your tabs, so you don’t need them twice. Right-click an empty spot in the tab bar and choose $VERTICAL$. Then click $SIDEBARS$ at the left end of the toolbar to shrink them to icons.",
+    "placeholders": {
+      "vertical": {
+        "content": "$1"
+      },
+      "sidebars": {
+        "content": "$2"
+      }
+    }
+  },
+  "welcomeTabsVertical": {
+    "message": "Turn on Vertical Tabs"
+  },
+  "welcomeTabsSidebars": {
+    "message": "Sidebars"
+  },
+  "welcomeTabsDone": {
+    "message": "Done, or not for me"
+  },
+  "welcomeTabsMore": {
+    "message": "See it with pictures"
+  },
+  "welcomeNameTitle": {
+    "message": "Name this window"
+  },
+  "welcomeNameHow": {
+    "message": "Click the pencil $PENCIL$ at the top of the sidebar, type what you’re working on, and press Enter. A named window is called a context.",
+    "placeholders": {
+      "pencil": {
+        "content": "$1"
+      }
+    }
+  },
+  "welcomeChildTitle": {
+    "message": "Open a child tab"
+  },
+  "welcomeChildHow": {
+    "message": "Hold $KEY$ and click a link, on this page or any other. In the sidebar, the new tab appears under the one you came from.",
+    "placeholders": {
+      "key": {
+        "content": "$1"
+      }
+    }
+  },
+  "welcomeMoveTitle": {
+    "message": "Move a tab"
+  },
+  "welcomeMoveHow": {
+    "message": "In the sidebar, drag a tab up or down. Drop it onto another tab to put it under that one."
+  },
+  "welcomeMoveKeys": {
+    "message": "Or click a tab there and press $UP$ or $DOWN$.",
+    "placeholders": {
+      "up": {
+        "content": "$1"
+      },
+      "down": {
+        "content": "$2"
+      }
+    }
+  },
+  "welcomeParkTitle": {
+    "message": "Park a context"
+  },
+  "welcomeParkHow": {
+    "message": "Finished for now? Click $ICON$ $PARK$ at the top of the sidebar and confirm. Context Tree saves the tabs and closes the window.",
+    "placeholders": {
+      "icon": {
+        "content": "$1"
+      },
+      "park": {
+        "content": "$2"
+      }
+    }
+  },
+  "welcomeParkBack": {
+    "message": "This page closes with its window. To bring everything back, press $KEY$ or click the Context Tree button $ICON$ in the toolbar, then pick the context.",
+    "placeholders": {
+      "key": {
+        "content": "$1"
+      },
+      "icon": {
+        "content": "$2"
+      }
+    }
+  },
+  "welcomeParkBackNoKey": {
+    "message": "This page closes with its window. To bring everything back, click the Context Tree button $ICON$ in the toolbar, then pick the context.",
+    "placeholders": {
+      "icon": {
+        "content": "$1"
+      }
+    }
+  },
+  "welcomePalette": {
+    "message": "Or press $KEY$ and choose $COMMAND$.",
+    "placeholders": {
+      "key": {
+        "content": "$1"
+      },
+      "command": {
+        "content": "$2"
+      }
+    }
+  },
+  "welcomePaletteNoKey": {
+    "message": "Or click $ICON$ $PALETTE$ at the top of the sidebar and choose $COMMAND$.",
+    "placeholders": {
+      "icon": {
+        "content": "$1"
+      },
+      "palette": {
+        "content": "$2"
+      },
+      "command": {
+        "content": "$3"
+      }
+    }
+  },
+  "welcomeProgress": {
+    "message": "$DONE$ of $TOTAL$ done",
+    "placeholders": {
+      "done": {
+        "content": "$1"
+      },
+      "total": {
+        "content": "$2"
+      }
+    }
+  },
+  "welcomeStepDone": {
+    "message": "Done"
+  },
+  "welcomeComplete": {
+    "message": "That’s all you need. Press $KEY$ any time to find a tab or run any command.",
+    "placeholders": {
+      "key": {
+        "content": "$1"
+      }
+    }
+  },
+  "welcomeCompleteNoKey": {
+    "message": "That’s all you need. Click $ICON$ $PALETTE$ at the top of the sidebar any time to find a tab or run any command.",
+    "placeholders": {
+      "icon": {
+        "content": "$1"
+      },
+      "palette": {
+        "content": "$2"
+      }
+    }
+  },
+  "welcomeHide": {
+    "message": "Hide these steps"
+  },
+  "welcomeOff": {
+    "message": "A few short steps show you the basics. You can show or hide them any time."
+  },
+  "welcomeShow": {
+    "message": "Show the steps"
+  },
+  "commandWelcomeDetail": {
+    "message": "Learn the basics in a few short steps. Also in Settings."
+  },
+  "commandWelcomeHide": {
+    "message": "Hide getting started"
+  },
+  "commandWelcomeHideDetail": {
+    "message": "Hide the first steps and stop checking them off. You can show them again in Settings."
   },
   "optionsReadOnly": {
     "message": "Read-only access"
@@ -1323,6 +1525,23 @@
   },
   "optionsKeyboardShortcutsDescription": {
     "message": "Firefox manages these."
+  },
+  "optionsMenuKeys_one": {
+    "message": "Firefox is in a language where $KEYS$ opens one of its menus, so this shortcut doesn't work. Choose “Edit in Firefox” to set another key.",
+    "description": "Below the global shortcuts in Settings. $KEYS$ lists keys, such as Alt+K or Alt+L and Alt+Shift+L. The button's name is optionsEditInFirefox.",
+    "placeholders": {
+      "keys": {
+        "content": "$2"
+      }
+    }
+  },
+  "optionsMenuKeys_other": {
+    "message": "Firefox is in a language where $KEYS$ open its menus, so these shortcuts don't work. Choose “Edit in Firefox” to set other keys.",
+    "placeholders": {
+      "keys": {
+        "content": "$2"
+      }
+    }
   },
   "optionsEditInFirefox": {
     "message": "Edit in Firefox"

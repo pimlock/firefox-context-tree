@@ -118,6 +118,7 @@ function sidebar({platform = "Linux"} = {}) {
     browser,
     window: {addEventListener() {}},
     setInterval() {},
+    BroadcastChannel: class {},
     getComputedStyle: () => ({}),
     navigator: {platform},
     setTimeout() {},

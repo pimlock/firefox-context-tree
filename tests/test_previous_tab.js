@@ -82,6 +82,35 @@ test("each tab that was shown counts as viewed, however short", async () => {
   assert.equal(h.shown(windowId), "b");
 });
 
+test("a closed tab that comes back in the background is not the previous one", async () => {
+  for (const way of ["Reopen closed tab", "the sidebar's undo"]) {
+    const h = setup();
+    const pages = [page("a", 1, {active: true}), page("b"), page("c"), page("now")];
+    const {windowId} = h.firefox.openWindow(pages, {focused: true});
+    for (const title of ["b", "a", "c", "now"]) await h.view(title);
+    const {restore} = h.firefox.browser.sessions;
+    h.firefox.browser.sessions.restore = async id => {
+      const result = await restore(id);
+      h.firefox.events.tabs.onActivated.fire({windowId, tabId: result.tab.id, previousTabId: h.idOf("now")});
+      return result;
+    };
+    const times = () => h.request("tree.get", {windowId}).then(({result}) => result.find(({id}) => id === "a"));
+    const {lastUsedAt} = await times();
+    const {record} = (await h.request("tab.close", {windowId, tabIds: ["a"], record: true})).result;
+    h.firefox.clock.advance(1000);
+    const reply =
+      way === "Reopen closed tab"
+        ? await h.request("tab.closed.restore", {windowId, latest: true})
+        : await h.request("branch.undo", {record});
+    assert.equal(reply.ok, true, reply.error);
+    await h.idle();
+    assert.equal(h.shown(windowId), "now", way);
+    assert.equal((await times()).lastUsedAt, lastUsedAt, way);
+    await h.press(windowId);
+    assert.equal(h.shown(windowId), "c", way);
+  }
+});
+
 test("tabs of other windows are left alone, also when they were viewed later", async () => {
   const h = setup();
   const first = threeTabs(h);

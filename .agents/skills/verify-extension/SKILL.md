@@ -55,10 +55,6 @@ or dialogs. The interface font there is Inter, close to GNOME's; text has other 
 on one of these, write "not verified on macOS" and what exactly, in the PR and the report. `--pref
 general.platform.override=MacIntel` shows the pages' texts and key names for macOS, but not how macOS behaves.
 
-`narrow-sidebar` fails on `main` in the VM: at 200px the move dialog's **Include descendants** row is 7px too
-wide, because Linux shows its key as `Ctrl` `D` (`nothing scrolls sideways: 7`, twice). It is a real layout bug, and
-larger with wider fonts, so don't change the check. Any other line in its error is new.
-
 ## Writing a scenario
 
 A scenario is an ES module whose default export receives `ctx` (see `tests/e2e/firefox.mjs`):
@@ -130,6 +126,7 @@ git ignores. Commit a scenario under
 | Settings | `options.html` | `openExtensionPage("options.html")` | One page per hash: `#home`, `#appearance` (`#density`, `#show-tab-age`, `#tab-dividers`), `#tabs`, `#search`, `#shortcuts`, `#tools` (connection, clients, approvals). Open the page a control is on; only Home's rows also show on Home. |
 | Approval screen | `options.html#approval-screen` | Palette → **Approve action** | A popup window with only the waiting requests. Find its page with `ctx.openedPage(url)`, as in `approve-from-affected-window.mjs`. |
 | Your tabs | `tabs.html` | `openExtensionPage("tabs.html")`; a known site's breakdown is `tabs.html#github.com` | Counts in `#tab-counts li`, sites in `#tabs-sites`, duplicates in `#tabs-duplicates`. Settings' Home shows the counts in `#home-tab-counts`. For tabs on real sites without loading them, `browser.tabs.create({url, discarded: true, title})`. It refreshes about 250 ms after any tab change, also after its own tab opens, so wait until it is quiet before proving that one change updates it (see `your-tabs.mjs`). |
+| Getting started | `options.html#welcome` | `openExtensionPage("options.html#welcome")`, then **Show the steps** (`#welcome-show`) | Opens by itself only after a real install. The harness loads a temporary add-on, which never opens it; `getting-started.mjs` installs an `.xpi` from inside Firefox. The Chrome harness closes the page unless a scenario has `launchOptions = {keepWelcome: true}`. |
 | Other pages | `events.html`, `analytics.html`, `group.html` | same | |
 
 ### Recipes
@@ -171,6 +168,10 @@ git ignores. Commit a scenario under
   do, and no error is reported. Test drag and drop in `explore-in-desktop`.
 - To drive an extension page in another window, focus that window first and call `openExtensionPage`: it opens the page
   there. See `empty-contexts.mjs`.
+- For 600 ms after the palette's list changes, it ignores a mouse click on a result or preview button that came under a
+  still mouse. × on a saved tab that came there waits for a move, however long that takes. Pressing again at the same
+  place, or `page.mouse.move` to where it already is, is no move. `node tests/desktop/still-mouse.mjs` checks this in the
+  real toolbar popup.
 - `page.setViewport` fails once an extension page has loaded ("privileged scope"). Pass the size to
   `openExtensionPage`, and open a new page for each width.
 - In a tab, `browser.extension.getViews({type: "sidebar"})` is empty, so the palette sees no sidebar
@@ -192,6 +193,8 @@ git ignores. Commit a scenario under
   order repeats the close until `lastModified` ties; see `reopen-together.mjs`.
 - Type-to-find in the sidebar tree joins keystrokes typed within ~1 s into one search; wait 1.2 s
   between separate searches.
+- `page.waitForFunction` can miss a change in a page whose tab is in the background. Poll with `page.evaluate` and
+  `ctx.settle` instead.
 - **Shortcuts:** neither the harness nor the desktop shows clashes with websites: their test pages
   have no key handlers. Command+Shift+K shipped as the macOS palette default although GitHub uses it
   for its own command palette (#71), and no run caught it. Check every new or changed shortcut, on

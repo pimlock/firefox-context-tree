@@ -145,6 +145,47 @@ export default async function reopenTogether(ctx) {
     await ctx.shot(sidebar, group ? "grouped-back" : "ungrouped-back");
   }
 
+  // One of the tabs was the only one of its group, and its place is inside a group made since then. The others still
+  // go back in order.
+  let tiedRounds = 0;
+  for (let round = 0; tiedRounds < 3 && round < ROUNDS; round++) {
+    const own = {};
+    for (const name of ["x", "s", "y", "z", "p", "q", "e"]) {
+      own[name] = (await call("tab.open", {url: ctx.pageUrl(`${name}${round}`), active: false})).id;
+    }
+    const idsOf = letters => [...letters].map(letter => own[letter]);
+    const shown = async () => {
+      const [tree, groups] = [await call("tree.get"), await call("group.list")];
+      const title = tab => groups.find(group => group.id === tab.groupId)?.title;
+      return tree
+        .filter(tab => Object.values(own).includes(tab.id))
+        .map(tab => Object.keys(own).find(name => own[name] === tab.id) + (tab.groupId ? `:${title(tab)}` : ""))
+        .join(" ");
+    };
+    await call("group.create", {tabIds: idsOf("s"), title: "Solo"});
+    await call("tab.unload", {tabIds: idsOf("spq")});
+    await ctx.settle(300);
+    await call("tab.close", {tabIds: idsOf("spq")});
+    const times = await sidebar.evaluate(async () =>
+      (await browser.sessions.getRecentlyClosed()).slice(0, 3).map(entry => entry.lastModified),
+    );
+    if (new Set(times).size < times.length) tiedRounds++;
+    await call("group.create", {tabIds: idsOf("xy"), title: "New"});
+    for (let press = 0; press < 3 && (await shown()).split(" ").length < 7; press++) {
+      await ctx.refocus(sidebar);
+      await reopen.firefox();
+      await ctx.settle(700);
+    }
+    const expected = "x:New y:New s:Solo z p q e";
+    await until(`${expected} (round ${round})`, async () => {
+      const now = await shown();
+      return now === expected || now;
+    }).catch(error => failures.push(error.message));
+    ctx.log(`inside another group, round ${round}`, {tied: new Set(times).size < times.length, strip: await shown()});
+    await call("tab.close", {tabIds: Object.values(own)});
+  }
+  assert.ok(tiedRounds >= 3, `closed within one millisecond only ${tiedRounds} times`);
+
   // A tab that Firefox's History menu reopened in another window, and that the user then put at the end of this one,
   // stays there when another tab opens.
   await closeSelection();

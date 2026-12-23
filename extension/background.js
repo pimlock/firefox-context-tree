@@ -146,32 +146,77 @@ async function placeReopenedParents() {
   const windowIds = new Set(tabs.filter((_, i) => closedParents.has(nodes[i]?.id)).map(tab => tab.windowId));
   if (!windowIds.size) return;
   for (const windowId of windowIds) {
-    const reopened = (await windowTree(windowId)).filter(node => closedParents.has(node.id));
-    for (const {id} of reopened) {
-      closedParents.delete(id);
-      await gatherBranch(windowId, id);
-    }
+    const tree = await windowTree(windowId);
+    const parents = new Set(tree.map(tab => tab.parentId));
+    const reopened = tree.filter(node => closedParents.delete(node.id) && parents.has(node.id));
+    // A window that Firefox does not change must not stop the others.
+    if (reopened.length) await gatherBranches(windowId, new Set(reopened.map(node => node.id))).catch(() => {});
   }
   await saveClosedParents();
 }
 
-// Moves the tab in Firefox's tab strip to where the tree shows it, with its branch right behind it.
-async function gatherBranch(windowId, id) {
+// Moves the tabs in Firefox's tab strip to where the tree shows them, each with its branch right behind it.
+async function gatherBranches(windowId, ids) {
   const tree = await windowTree(windowId);
-  const node = tree.find(item => item.id === id);
-  const below = descendantIds(tree, [id]);
-  if (!node || !below.size) return;
-  const order = treeOrder(tree);
-  const block = order.filter(tab => tab === node || (below.has(tab.id) && tab.pinned === node.pinned));
-  const rest = tree.filter(tab => !block.includes(tab));
-  // The block goes right after the tab the sidebar shows before the parent.
-  const shown = order.filter(tab => !block.includes(tab) || tab === node);
-  const previous = shown[shown.indexOf(node) - 1];
-  const pinned = rest.filter(tab => tab.pinned).length;
-  const after = previous ? rest.indexOf(previous) + 1 : 0;
-  const at = groupSlot(rest, node.pinned ? Math.min(after, pinned) : Math.max(after, pinned), node.groupId);
-  const desired = [...rest.slice(0, at), ...block, ...rest.slice(at)];
-  await reorderTabs(windowId, tree, desired, block);
+  const byId = new Map(tree.map(tab => [tab.id, tab]));
+  const shown = treeOrder(tree);
+  const order = [...shown.filter(tab => tab.pinned), ...shown.filter(tab => !tab.pinned)];
+  const moving = new Set();
+  // Pinned tabs come first in the strip, so a branch that has both kinds stays apart.
+  for (const tab of shown) {
+    if (ids.has(tab.id) || (moving.has(tab.parentId) && byId.get(tab.parentId).pinned === tab.pinned)) {
+      moving.add(tab.id);
+    }
+  }
+  const desired = tree.filter(tab => !moving.has(tab.id));
+  order.forEach((tab, position) => {
+    if (!moving.has(tab.id)) return;
+    const after = position ? desired.indexOf(order[position - 1]) + 1 : 0;
+    // The tree can show the pinned tabs in another order than the strip.
+    const pinned = desired.filter(item => item.pinned).length;
+    const at = tab.pinned ? Math.min(after, pinned) : Math.max(after, pinned);
+    desired.splice(groupSlot(desired, at, tab.groupId), 0, tab);
+  });
+  const block = tree.filter(tab => moving.has(tab.id));
+  if (desired.some((tab, index) => tab !== tree[index])) await reorderTabs(windowId, tree, desired, block);
+}
+
+// A tab can be stored under one of the `moved` tabs that a group's edge hides, and show under an ancestor of it. When the
+// moved tab gets another parent, the tab that stays keeps the place it had in the tree `before`, unless it now shows
+// under a moved tab. When it is stored under a closed tab, that one gets the parent instead, if this is right for every
+// tab below it, so that it takes its children back when it reopens.
+async function keepShownParents(windowId, before, moved) {
+  const parents = new Map(before.map(tab => [tab.id, tab.parentId]));
+  // The move can make a loop of stored parents. The first read breaks it, and the second one shows what that changed.
+  await windowTree(windowId);
+  const tree = await windowTree(windowId);
+  const staying = tree.filter(tab => {
+    const parentId = parents.get(tab.id);
+    if (parentId === undefined || tab.parentId === parentId) return false;
+    return ![tab.id, tab.parentId, parentId].some(id => moved.has(id));
+  });
+  if (!staying.length) return;
+  const stored = await readTabNodes(tree.map(tab => ({id: tab.tabId, windowId})));
+  // The closed tabs right above each tab, from its stored parent up.
+  const closedAbove = new Map(
+    tree.map((tab, index) => {
+      const above = new Set();
+      for (let id = stored[index]?.parentId; closedParents.has(id) && !above.has(id); id = closedParents.get(id)) {
+        above.add(id);
+      }
+      return [tab.id, above];
+    }),
+  );
+  for (const tab of staying) {
+    const parentId = parents.get(tab.id);
+    const top = [...closedAbove.get(tab.id)].at(-1);
+    const below = tree.filter(other => closedAbove.get(other.id).has(top));
+    if (moved.has(closedParents.get(top)) && below.every(other => parents.get(other.id) === parentId)) {
+      rememberClosedParent(top, parentId);
+    } else if (closedParents.get(top) !== parentId) {
+      await writeTabNode(tab.tabId, {...tab, parentId});
+    }
+  }
 }
 
 async function readWindowTree(windowId, appearance, persist) {
@@ -652,12 +697,13 @@ async function placeTab({windowId, tabId, targetId, targetGroupId, position}) {
     (await withStoredParent(target, windowId)).parentId === storedParent;
   if (!reordered && storedParent !== parentId) {
     await writeTabNode(node.tabId, {...node, parentId});
+    await keepShownParents(windowId, tree, new Set(block.map(tab => tab.id)));
   }
   if (position === "inside" && target.folded) {
     await writeTabNode(target.tabId, {...(await withStoredParent(target, windowId)), folded: false});
   }
   // In another group, or in none, the tab can find children that a group's edge kept apart from it.
-  if (node.groupId !== groupId) await gatherBranch(windowId, node.id);
+  if (node.groupId !== groupId) await gatherBranches(windowId, new Set([node.id]));
   return {};
 }
 
@@ -877,7 +923,7 @@ async function restoreClosedTab(sessionId) {
   invariant(matches.length === 1 && matches[0].tab && !matches[0].tab.incognito, "closedTabUnavailable");
   const {tab} = await browser.sessions.restore(sessionId);
   await browser.windows.update(tab.windowId, {focused: true});
-  return {windowId: tab.windowId};
+  return {windowId: tab.windowId, tabId: tab.id};
 }
 
 // A tab counts as viewed until it closes when it was the current one.
@@ -888,10 +934,8 @@ const CURRENT_WHEN_CLOSED_MS = 500;
 async function reopenLatestTab(windowId) {
   const {sessionId, lastModified, lastAccessed} = await latestClosedTab(windowId);
   const [viewed] = await browser.tabs.query({windowId, active: true});
-  const result = await restoreClosedTab(sessionId);
-  if (viewed && lastModified - lastAccessed > CURRENT_WHEN_CLOSED_MS) {
-    await browser.tabs.update(viewed.id, {active: true});
-  }
+  const {tabId, ...result} = await restoreClosedTab(sessionId);
+  if (viewed && lastModified - lastAccessed > CURRENT_WHEN_CLOSED_MS) await showViewedAgain(viewed, tabId);
   return result;
 }
 
@@ -1024,6 +1068,8 @@ async function dispatch({v, method, params = {}} = {}) {
     }
     case "container.lost":
       return takeLostContainers(params.windowId);
+    case "first-run.set":
+      return await setFirstRun(params);
     case "palette.command-used":
       return await rememberPaletteCommand(params.commandId);
     case "palette.tabs":
@@ -1307,6 +1353,7 @@ function request(message) {
     try {
       const result = await dispatch(message);
       await recordAnalytics(message.method);
+      await noteFirstRunRequest(message.method, message.params ?? {}, result).catch(() => {});
       return {ok: true, result};
     } catch (error) {
       return errorReply(error);
@@ -1574,6 +1621,9 @@ browser.tabs.onCreated.addListener(tab => {
           }
         }
       }
+      // A link gives its tab an opener. A tab that Context Tree or the browser opened again has none, and a stored node.
+      const isNew = !stored || tab.openerTabId !== undefined;
+      if (isNew && firstRunWaiting.has("child") && (await readTabNode(current))?.parentId) await noteFirstRun("child");
     } finally {
       openingTimes.delete(tab.id);
     }
@@ -1592,7 +1642,7 @@ function recordTabUse(windowId, tabId) {
     if (!window.focused) return;
     const tab =
       tabId === undefined ? (await browser.tabs.query({windowId, active: true}))[0] : await browser.tabs.get(tabId);
-    if (!tab || tab.windowId !== windowId) return;
+    if (!tab || tab.windowId !== windowId || reopenedUnseen.has(tab.id)) return;
     let node = await readTabNode(tab);
     if (!node?.id) node = (await windowTree(windowId)).find(item => item.tabId === tab.id);
     if (node && lastUsedAt > (node.lastUsedAt ?? 0)) {
@@ -1757,6 +1807,7 @@ browser.runtime.onMessage.addListener((message, sender) => {
   if (message?.bridge === "status") return Promise.resolve({ok: true, connected: bridgeConnected, bridge: bridgeState});
   return request(message);
 });
+void serialize(loadFirstRun).catch(() => {});
 void serialize(recoverActions)
   .then(() => serialize(recoverApiActions))
   .then(() => serialize(migrateActionPolicy))

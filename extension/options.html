@@ -8,6 +8,7 @@
   <script src="i18n.js" defer></script>
   <script src="shortcuts.js" defer></script>
   <script src="key-caps.js" defer></script>
+  <script src="menu-keys.js" defer></script>
   <script src="host-commands.js" defer></script>
   <script src="host-messages.js" defer></script>
   <script src="options.js" defer></script>
@@ -25,6 +26,7 @@
   <script src="park-settings.js" defer></script>
   <script src="tab-stats.js" defer></script>
   <script src="tab-counts.js" defer></script>
+  <script src="welcome.js" defer></script>
 </head>
 <body>
   <div class="settings-layout">
@@ -41,6 +43,7 @@
         <a href="#search" data-i18n="optionsSearch"></a>
         <a href="#shortcuts" data-i18n="optionsShortcuts"></a>
         <a href="#tools"><span data-i18n="optionsTools"></span> <span class="dot dot-warning nav-attention" role="img" data-i18n-aria-label="optionsNeedsAnswer"></span></a>
+        <a href="#welcome" data-i18n="welcomeNav"></a>
       </nav>
       <nav class="settings-nav activity-nav" data-i18n-aria-label="optionsActivity">
         <a href="tabs.html" target="_blank" rel="noopener" data-i18n-title="optionsOpensInNewTab"><span data-i18n="yourTabsTitle"></span> <span class="external-icon" aria-hidden="true"></span></a>
@@ -67,6 +70,10 @@
       </div>
       <section id="home" class="pane" aria-labelledby="home-title" hidden>
         <h1 id="home-title" tabindex="-1" data-i18n="optionsHome"></h1>
+        <a id="home-welcome" class="card row" href="#welcome" hidden>
+          <span class="row-text"><strong data-i18n="welcomeNav"></strong><span id="home-welcome-progress" class="description"></span></span>
+          <span class="chevron" aria-hidden="true"></span>
+        </a>
         <h2 data-i18n="optionsOftenChanged"></h2>
         <div id="home-often" class="card"></div>
         <h2 data-i18n="optionsTools"></h2>
@@ -194,7 +201,7 @@
             <output data-i18n="loading"></output>
           </div>
           <div class="row" data-search>
-            <span class="description" data-i18n="optionsKeyboardShortcutsDescription"></span>
+            <span class="row-text"><span class="description" data-i18n="optionsKeyboardShortcutsDescription"></span><span id="menu-keys-hint" hidden></span></span>
             <button id="edit" type="button"><span data-i18n="optionsEditInFirefox"></span> <span aria-hidden="true">↗</span></button>
           </div>
         </div>
@@ -304,6 +311,23 @@
               </div>
             </form>
           </section>
+        </div>
+      </section>
+      <section id="welcome" class="pane" aria-labelledby="welcome-title" hidden>
+        <h1 id="welcome-title" tabindex="-1" data-i18n="welcomeNav"></h1>
+        <div class="welcome" data-search data-i18n-keywords="welcomeKeywords">
+          <div id="welcome-on" class="welcome" hidden>
+            <p data-i18n="welcomeIntro"></p>
+            <div id="welcome-sidebar"></div>
+            <p id="welcome-progress" class="description" role="status"></p>
+            <ol id="welcome-steps" class="card" role="list"></ol>
+            <div id="welcome-complete" class="status-panel" role="status"></div>
+            <button id="welcome-hide" type="button" data-i18n="welcomeHide"></button>
+          </div>
+          <div id="welcome-off" class="welcome" hidden>
+            <p data-i18n="welcomeOff"></p>
+            <button id="welcome-show" class="primary" type="button" data-i18n="welcomeShow"></button>
+          </div>
         </div>
       </section>
       <div id="activity-results" class="card" hidden></div>

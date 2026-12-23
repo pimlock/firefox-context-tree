@@ -10,6 +10,7 @@ a fork. `chrome/build.mjs` writes `dist/chrome` with these changes:
 - **`host-commands.js` and `messages.json`** replace the extension's install help for the native host: the install
   script, `setup` and `doctor` with the running browser's `--browser`, its manifest folder, and texts that do not name
   Firefox (see [Native host](#native-host)). `messages.json` also has the texts of Settings' Shortcuts page.
+- **`menu-keys.js`** replaces the table of keys that Firefox's menus take, so Settings shows no hint about them, and the palette shows every key.
 - **`compat.js`** runs before every other script, in each page and in the worker. It defines `browser` on top of
   `chrome` and fills these gaps:
 
@@ -29,6 +30,7 @@ a fork. `chrome/build.mjs` writes `dist/chrome` with these changes:
   | `sessions.getRecentlyClosed` | capped at Chrome's 25 entries; `lastModified` converted from seconds to milliseconds |
   | tab group IDs that survive a restart | none: a group's note is lost when Chrome restarts, unless its context was parked |
   | `contextualIdentities`, `forgetClosedTab/Window` | no-ops |
+  | `runtime.getBrowserInfo` | none, so Getting started leaves out the step about Firefox's own tab bar |
 
 The extension's own code changed in only one way, a bug that Chrome exposed. Chrome's storage gives objects back with
 their keys in alphabetical order. The stale-snapshot checks in `api-v3.js` and `action-access.js` compared stored
@@ -115,6 +117,8 @@ DevTools attached to the worker stops Chrome from restarting it.
 | `firefox-smoke` | sidebar rename, filter keyboard, palette search, light/dark |
 | `firefox-park-context` | park from palette and sidebar, name step, Switch |
 | `firefox-palette-tab-results` | tab results, closed branches, sound rows |
+| `firefox-undo-keeps-history` | Ctrl+Z after closing one tab: history, name, note, place and group come back |
+| `firefox-reopen-keeps-page` | Ctrl+Z brings a tab back with its typed text and scroll position, and it does not count as viewed |
 | `firefox-bridge-v3` | native messaging: pair, read, apply with approval, auto-approval, open parked, Alfred |
 | `host-not-found` | Settings' help when Chrome finds no host, or one that does not allow the extension, and when the host fails; `setup --browser chromium` connects it, and `doctor` names Chromium |
 | `sidebar-tree` | opener nesting, row click, close, real side panel from the palette |

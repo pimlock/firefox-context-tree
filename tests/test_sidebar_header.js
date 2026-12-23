@@ -24,7 +24,13 @@ function sidebar(runtime) {
       getCurrent: () => new Promise(() => {}),
     },
   };
-  const context = pageContext({document, browser, window: {addEventListener() {}}, setInterval() {}});
+  const context = pageContext({
+    document,
+    browser,
+    window: {addEventListener() {}},
+    setInterval() {},
+    BroadcastChannel: class {},
+  });
   const run = code => vm.runInContext(code, context);
   run(readFileSync(join(__dirname, "../extension/shortcuts.js"), "utf8"));
   run(readFileSync(join(__dirname, "../extension/status-line.js"), "utf8"));

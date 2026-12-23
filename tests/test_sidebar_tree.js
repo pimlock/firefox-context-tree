@@ -37,7 +37,13 @@ function matches(node, selector) {
 
 function fakeDocument() {
   const stats = {created: 0, inserted: 0, removed: 0, attributes: 0};
-  const document = {activeElement: null, documentElement: {clientWidth: 240}, addEventListener() {}};
+  const document = {
+    activeElement: null,
+    documentElement: {clientWidth: 240},
+    listeners: [],
+    addEventListener: (type, listener) => document.listeners.push({type, listener}),
+    elementFromPoint: () => null,
+  };
   class FakeElement {
     constructor(tag) {
       this.tagName = tag.toUpperCase();
@@ -247,6 +253,7 @@ function sidebar({
   stored = {},
   replies = {},
   getBrowserInfo,
+  channels = [],
   platform = "Linux",
 } = {}) {
   const {document, stats} = fakeDocument();
@@ -318,6 +325,15 @@ function sidebar({
     window: {addEventListener: (type, listener) => windowListeners.push({type, listener}), innerHeight: 600},
     getComputedStyle: () => ({direction: "ltr"}),
     setInterval() {},
+    BroadcastChannel: class {
+      constructor() {
+        channels.push(this);
+      }
+      // As in Firefox, the sender does not hear its own message.
+      postMessage(data) {
+        for (const channel of channels) if (channel !== this) channel.onmessage?.({data});
+      }
+    },
     navigator: {platform},
   });
   const html = readFileSync(join(__dirname, "../extension/sidebar.html"), "utf8");
@@ -709,7 +725,7 @@ test("dragging a pinned tab sets both tab and pinned MIME types; cross-window dr
       prevented = true;
     },
   });
-  assert.equal(prevented, false);
+  assert.equal(prevented, true, "the list can still scroll a place under it");
   assert.equal(rowOf("p0").hasAttribute("data-drop-target"), false);
 
   // Cross-window drag of a pinned tab from window 9 over pinned row p0 (before) is accepted
@@ -760,7 +776,7 @@ test("dragging a pinned tab sets both tab and pinned MIME types; cross-window dr
       prevented = true;
     },
   });
-  assert.equal(prevented, false);
+  assert.equal(prevented, true, "the list can still scroll a place under it");
   assert.equal(page.tree.hasAttribute("data-drop-target"), false);
 
   // Empty-space drop in <main> sets data-drop-target="append" on #tree and moves without targetId/position
@@ -2183,8 +2199,8 @@ const GROUPS = [
 ];
 
 // a, [b > c, d] in group 7, e, [f] in group 8.
-function groupedTree(replies = {}) {
-  const page = sidebar({replies});
+function groupedTree(replies = {}, options = {}) {
+  const page = sidebar({replies, ...options});
   const tabs = [
     ["a", null],
     ["b", null, 7],
@@ -2434,6 +2450,94 @@ test("the gap around a group is outside it (#276)", () => {
   around = {above: row("d")};
   assert.deepEqual(other.over(page.tree, 20), ["e", "before"], "from another window, beside the tab next to the group");
   assert.deepEqual(other.drop(page.tree, 20), ["tab.move", "e", "before"]);
+});
+
+test("the drop mark goes away when the drag leaves the list or ends (#335)", () => {
+  const channels = [];
+  const source = groupedTree({}, {channels});
+  const page = groupedTree({}, {channels});
+  const {document} = page;
+  const send = (type, event) => {
+    for (const item of document.listeners.filter(item => item.type === type)) item.listener(event);
+  };
+  const row = id => page.run(`rowCache.get("${id}").row`);
+  const marked = () => page.run("Boolean(dropTargetRow || dropCard)");
+  const drag = dragTab(page, {tabId: "x", windowId: 9});
+  const mark = () => {
+    drag.over(row("d"), 19);
+    assert.equal(marked(), true);
+  };
+
+  mark();
+  send("dragexit", {target: row("d"), relatedTarget: row("e")});
+  send("dragover", {target: row("e")});
+  assert.equal(marked(), true, "still over the list");
+  send("dragexit", {target: document, relatedTarget: null});
+  assert.equal(marked(), false, "onto the page, another window, or the desktop");
+  page.main.onscroll();
+  assert.equal(marked(), false, "and scrolling later does not bring it back");
+
+  mark();
+  send("dragover", {target: document.getElementById("status")});
+  assert.equal(marked(), false, "onto the status line");
+
+  mark();
+  source.tree.ondragend();
+  assert.equal(marked(), false, "ended in the window it came from, with Esc");
+
+  dragTab(source, {tabId: "a"});
+  mark();
+  source.windowListeners.find(item => item.type === "pagehide").listener();
+  assert.equal(marked(), false, "the window it came from closed");
+});
+
+test("the drop mark moves when the list scrolls or changes under a resting tab (#336)", () => {
+  const page = groupedTree();
+  const row = id => page.run(`rowCache.get("${id}").row`);
+  let under;
+  page.document.elementFromPoint = () => row(under);
+  for (const source of [{tabId: "a"}, {tabId: "x", windowId: 9}]) {
+    const drag = dragTab(page, source);
+    const marked = () => page.run("dropTargetRow?.parentElement.dataset.tabId");
+    drag.over(row("e"), 14);
+    assert.equal(marked(), "e");
+    under = "d";
+    page.main.onscroll();
+    assert.equal(marked(), "d");
+    assert.deepEqual(drag.drop(row("d"), 14).slice(1), ["d", "inside"]);
+    page.main.onscroll();
+    assert.equal(marked(), undefined, "the drag is over");
+  }
+
+  dragTab(page, {tabId: "x", windowId: 9}).over(row("e"), 14);
+  under = "e";
+  page.run(`renderTree(lastTree.map(tab => ({...tab, title: tab.title + "!"})))`);
+  assert.equal(row("e").dataset.dropTarget, "inside", "a row that is drawn again keeps the mark");
+});
+
+test("a dragged tab is accepted where it has no place, because the list can scroll one under it (#336)", () => {
+  const page = groupedTree();
+  const target = page.run('rowCache.get("a").row');
+  const accepted = type => {
+    let prevented = false;
+    const dataTransfer = {types: [type]};
+    page.tree.ondragover({target, clientX: 9, clientY: 14, dataTransfer, preventDefault: () => (prevented = true)});
+    return prevented;
+  };
+  dragTab(page, {tabId: "a"});
+  assert.equal(accepted("application/x-context-tree-tab"), true, "over itself");
+  assert.equal(page.run("dropTargetRow"), undefined);
+  page.messages.length = 0;
+  page.tree.ondrop({
+    target,
+    clientX: 9,
+    clientY: 14,
+    dataTransfer: {types: [], getData: () => ""},
+    preventDefault() {},
+  });
+  assert.deepEqual(page.messages, [], "a drop there does nothing");
+  page.tree.ondragend();
+  assert.equal(accepted("text/uri-list"), false, "a link from a page");
 });
 
 test("the bottom edge of a group that ends in a branch is its top level (#276)", () => {
@@ -2973,4 +3077,24 @@ test("in the sidebar search, Enter opens the first match and Esc clears the text
   assert.equal(h.press(filter, "Escape"), true);
   assert.equal(filter.value, "");
   assert.equal(h.document.activeElement, filter);
+});
+
+test("Backspace right after a letter typed with Option corrects it and closes no tab (#291)", async () => {
+  const tabs = makeTabs(3).map((tab, index) => ({
+    ...tab,
+    parentId: null,
+    title: ["Alpy", "Lublin", "Łódź"][index],
+  }));
+  const h = keyboard({platform: "MacIntel", tabs});
+  const at = () => h.document.activeElement;
+  h.item("t0").focus();
+  assert.equal(h.press(at(), "ł", {altKey: true, code: "KeyL"}), true);
+  assert.equal(at().dataset.tabId, "t2");
+  h.press(at(), "ó", {altKey: true, code: "KeyO"});
+  assert.equal(h.run("typeaheadBuffer"), "łó");
+  h.press(at(), "Backspace");
+  h.press(at(), "Backspace");
+  await settle();
+  assert.equal(h.run("typeaheadBuffer"), "");
+  assert.deepEqual(h.sent("tab.close"), []);
 });

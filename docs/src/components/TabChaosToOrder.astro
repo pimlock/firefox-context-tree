@@ -1,213 +1,352 @@
 ---
 // Visual before/after comparison for "Why Context Tree?":
-// a condensed 100-tab browser bar vs. organized contexts, groups, and tab trees.
+// an overflowing 100-tab browser bar vs. interactive contexts, groups, and tab trees.
 const crushedTabs = [
-  { glyph: 'W', bg: '#e2e8f0', fg: '#0f172a' },
+  { glyph: 'W', bg: '#eef2f6', fg: '#0f172a' },
   { glyph: 'G', bg: '#334155', fg: '#f8fafc' },
-  { glyph: 'W', bg: '#e2e8f0', fg: '#0f172a' },
+  { glyph: 'W', bg: '#eef2f6', fg: '#0f172a' },
   { glyph: 'M', bg: '#1d4ed8', fg: '#eff6ff' },
   { glyph: '●', bg: '#15803d', fg: '#dcfce7' },
-  { glyph: 'W', bg: '#e2e8f0', fg: '#0f172a' },
+  { glyph: 'W', bg: '#eef2f6', fg: '#0f172a' },
   { glyph: 'D', bg: '#2563eb', fg: '#eff6ff' },
-  { glyph: 'W', bg: '#e2e8f0', fg: '#0f172a' },
+  { glyph: 'W', bg: '#eef2f6', fg: '#0f172a' },
   { glyph: 'G', bg: '#334155', fg: '#f8fafc' },
   { glyph: 'N', bg: '#475569', fg: '#f8fafc' },
-  { glyph: 'W', bg: '#e2e8f0', fg: '#0f172a' },
+  { glyph: 'W', bg: '#eef2f6', fg: '#0f172a' },
   { glyph: 'S', bg: '#7c3aed', fg: '#f5f3ff' },
   { glyph: '●', bg: '#b45309', fg: '#fef3c7' },
-  { glyph: 'W', bg: '#e2e8f0', fg: '#0f172a' },
+  { glyph: 'W', bg: '#eef2f6', fg: '#0f172a' },
   { glyph: 'G', bg: '#334155', fg: '#f8fafc' },
   { glyph: 'M', bg: '#1d4ed8', fg: '#eff6ff' },
-  { glyph: 'W', bg: '#e2e8f0', fg: '#0f172a' },
+  { glyph: 'W', bg: '#eef2f6', fg: '#0f172a' },
   { glyph: '●', bg: '#0f766e', fg: '#ccfbf1' },
   { glyph: 'G', bg: '#334155', fg: '#f8fafc' },
-  { glyph: 'W', bg: '#e2e8f0', fg: '#0f172a' },
+  { glyph: 'W', bg: '#eef2f6', fg: '#0f172a' },
   { glyph: 'D', bg: '#2563eb', fg: '#eff6ff' },
-  { glyph: 'W', bg: '#e2e8f0', fg: '#0f172a' },
+  { glyph: 'W', bg: '#eef2f6', fg: '#0f172a' },
   { glyph: 'N', bg: '#475569', fg: '#f8fafc' },
   { glyph: 'G', bg: '#334155', fg: '#f8fafc' },
 ];
+
+const contexts = [
+  {
+    id: 'ancient-trees',
+    name: 'Ancient trees',
+    state: 'Open',
+    open: true,
+    count: 7,
+    items: [
+      { type: 'tab', depth: 0, active: true, expanded: true, fav: 'w', title: 'Coast redwood — Wikipedia', age: 'now' },
+      { type: 'tab', depth: 1, fav: 'w', title: 'General Sherman (tree)', age: '4m' },
+      { type: 'tab', depth: 1, expanded: true, fav: 'w', title: 'Hyperion (tree)', age: '12m' },
+      { type: 'tab', depth: 2, fav: 'park', title: 'Redwood National Parks', age: '12m' },
+      {
+        type: 'group',
+        name: 'Bonsai',
+        color: 'green',
+        count: 2,
+        tabs: [
+          { depth: 0, expanded: true, fav: 'w', title: 'Bonsai — Wikipedia', age: '1h' },
+          { depth: 1, fav: 'w', title: 'Japanese black pine', age: '1h' },
+        ],
+      },
+      {
+        type: 'tab',
+        depth: 0,
+        fav: 'w',
+        title: 'Bristlecone pine — Wikipedia',
+        age: '2d',
+        note: 'Compare growth rings with Methuselah',
+      },
+    ],
+  },
+  {
+    id: 'botanical-gardens',
+    name: 'Botanical gardens',
+    state: 'Parked',
+    open: false,
+    count: 4,
+    items: [
+      { type: 'tab', depth: 0, active: true, expanded: true, fav: 'w', title: 'Royal Botanic Gardens, Kew', age: '3d' },
+      { type: 'tab', depth: 1, fav: 'w', title: 'Palm House (Kew Gardens)', age: '3d' },
+      {
+        type: 'tab',
+        depth: 0,
+        fav: 'w',
+        title: 'Ginkgo biloba — Wikipedia',
+        age: '4d',
+        note: 'Check autumn foliage dates before visiting',
+      },
+      { type: 'tab', depth: 0, fav: 'w', title: 'Japanese maple', age: '4d' },
+    ],
+  },
+  {
+    id: 'autumn-hike',
+    name: 'Autumn hike',
+    state: 'Parked',
+    open: false,
+    count: 3,
+    items: [
+      {
+        type: 'group',
+        name: 'Routes',
+        color: 'amber',
+        count: 2,
+        tabs: [
+          { depth: 0, active: true, expanded: true, fav: 'park', title: 'Muir Woods trail map', age: '5d' },
+          { depth: 1, fav: 'w', title: 'Pacific Northwest mosses', age: '5d' },
+        ],
+      },
+      {
+        type: 'tab',
+        depth: 0,
+        fav: 'doc',
+        title: 'Weekend packing checklist',
+        age: '1w',
+        note: 'Rain shell + thermos',
+      },
+    ],
+  },
+  {
+    id: 'q3-roadmap',
+    name: 'Q3 roadmap',
+    state: 'Parked',
+    open: false,
+    count: 12,
+    items: [
+      { type: 'tab', depth: 0, active: true, expanded: true, fav: 'doc', title: 'Q3 goals & milestones', age: '2d' },
+      { type: 'tab', depth: 1, fav: 'doc', title: 'Customer interview synthesis', age: '2d' },
+      {
+        type: 'group',
+        name: 'Release',
+        color: 'blue',
+        count: 2,
+        tabs: [
+          { depth: 0, fav: 'code', title: 'PR #284: Sidebar polish', age: '3d' },
+          { depth: 0, fav: 'code', title: 'AMO launch checklist', age: '3d', note: 'Verify Firefox 140+ smoke test' },
+        ],
+      },
+    ],
+  },
+];
+
+const favMeta = {
+  w: { glyph: 'W', cls: 'is-wiki' },
+  park: { glyph: '▲', cls: 'is-park' },
+  doc: { glyph: '≡', cls: 'is-doc' },
+  code: { glyph: '⌘', cls: 'is-code' },
+};
 ---
 
-<figure class="ct-compare not-content" aria-label="Comparison between a condensed 100-tab browser bar and tabs organized into contexts, groups, and trees">
-  <div class="ct-panel ct-before">
-    <div class="ct-panel-head">
-      <span class="ct-pill ct-pill-muted">Before</span>
-      <span class="ct-panel-title">100 tabs in one flat bar</span>
+<figure class="ct-compare not-content" data-ct-compare aria-label="Comparison between a condensed 100-tab browser bar and tabs organized into contexts, groups, and trees">
+  <!-- BEFORE: flat overflowing browser strip -->
+  <div class="ct-before">
+    <div class="ct-bar-meta">
+      <span class="ct-eyebrow">Before</span>
+      <span class="ct-bar-stat">100 tabs · 1 flat window</span>
     </div>
     <div class="ct-browser-strip" aria-hidden="true">
       <span class="ct-dots">
         <i class="ct-dot-r"></i><i class="ct-dot-y"></i><i class="ct-dot-g"></i>
       </span>
-      <div class="ct-crushed-tabs">
-        {crushedTabs.map((t, i) => (
-          <span class:list={['ct-crushed-tab', i === 7 && 'is-active']}>
-            <span class="ct-fav" style={`background:${t.bg};color:${t.fg}`}>{t.glyph}</span>
-          </span>
-        ))}
-        <span class="ct-overflow-badge">+76</span>
+      <div class="ct-crushed-wrap">
+        <div class="ct-crushed-tabs">
+          {crushedTabs.map((t, i) => (
+            <span class:list={['ct-crushed-tab', i === 7 && 'is-active']}>
+              <span class="ct-fav" style={`background:${t.bg};color:${t.fg}`}>{t.glyph}</span>
+            </span>
+          ))}
+        </div>
+        <span class="ct-overflow-badge">+76 more</span>
       </div>
     </div>
-    <p class="ct-panel-caption">
-      Unreadable favicons, unrelated tasks mixed together, no memory of why a tab is still open.
-    </p>
   </div>
 
-  <div class="ct-arrow" aria-hidden="true">
-    <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
-      <path d="M10 3.5V16.5M10 16.5L5 11.5M10 16.5L15 11.5" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
-    </svg>
+  <!-- TRANSITION -->
+  <div class="ct-divider" aria-hidden="true">
+    <span class="ct-divider-line"></span>
+    <span class="ct-divider-badge">
+      <svg width="13" height="13" viewBox="0 0 16 16" fill="none">
+        <path d="M8 2.5V13.5M8 13.5L4 9.5M8 13.5L12 9.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+      With Context Tree
+    </span>
+    <span class="ct-divider-line"></span>
   </div>
 
-  <div class="ct-panel ct-after">
-    <div class="ct-panel-head">
-      <span class="ct-pill ct-pill-accent">With Context Tree</span>
-      <span class="ct-panel-title">Contexts, groups, and tab trees</span>
+  <!-- AFTER: unified split workspace -->
+  <div class="ct-workspace">
+    <div class="ct-rail" role="tablist" aria-label="Example contexts">
+      <div class="ct-rail-head">Contexts</div>
+      {contexts.map((ctx, idx) => (
+        <button
+          type="button"
+          role="tab"
+          class:list={['ct-ctx-btn', idx === 0 && 'is-selected']}
+          aria-selected={idx === 0 ? 'true' : 'false'}
+          data-ctx-target={ctx.id}
+        >
+          <span class:list={['ct-ctx-dot', ctx.open && 'is-open']} aria-hidden="true"></span>
+          <span class="ct-ctx-name">{ctx.name}</span>
+          <span class="ct-ctx-count">{ctx.count}</span>
+        </button>
+      ))}
+      <div class="ct-rail-foot">Click a context to preview</div>
     </div>
-    <div class="ct-after-grid">
-      <div class="ct-box">
-        <div class="ct-box-label">Contexts</div>
-        <ul class="ct-ctx-list">
-          <li class="is-open">
-            <span class="ct-ctx-dot is-open"></span>
-            <span class="ct-ctx-name">Ancient trees</span>
-            <span class="ct-ctx-meta">Open · 7</span>
-          </li>
-          <li>
-            <span class="ct-ctx-dot"></span>
-            <span class="ct-ctx-name">Botanical gardens</span>
-            <span class="ct-ctx-meta">Parked · 4</span>
-          </li>
-          <li>
-            <span class="ct-ctx-dot"></span>
-            <span class="ct-ctx-name">Autumn hike</span>
-            <span class="ct-ctx-meta">Parked · 3</span>
-          </li>
-          <li>
-            <span class="ct-ctx-dot"></span>
-            <span class="ct-ctx-name">Q3 roadmap</span>
-            <span class="ct-ctx-meta">Parked · 12</span>
-          </li>
-        </ul>
-      </div>
 
-      <div class="ct-box">
-        <div class="ct-box-label">Ancient trees — current window</div>
-        <div class="ct-tree">
-          <div class="ct-row is-active">
-            <span class="ct-twist">▾</span>
-            <span class="ct-fav ct-fav-w">W</span>
-            <span class="ct-row-title">Coast redwood</span>
-          </div>
-          <div class="ct-row ct-d1">
-            <span class="ct-branch"></span>
-            <span class="ct-fav ct-fav-w">W</span>
-            <span class="ct-row-title">General Sherman (tree)</span>
-          </div>
-          <div class="ct-row ct-d1">
-            <span class="ct-twist">▾</span>
-            <span class="ct-fav ct-fav-w">W</span>
-            <span class="ct-row-title">Hyperion (tree)</span>
-          </div>
-          <div class="ct-row ct-d2">
-            <span class="ct-branch"></span>
-            <span class="ct-fav ct-fav-p">▲</span>
-            <span class="ct-row-title">Redwood National Parks</span>
+    <div class="ct-pane">
+      {contexts.map((ctx, idx) => (
+        <div
+          class:list={['ct-pane-view', idx === 0 && 'is-visible']}
+          role="tabpanel"
+          data-ctx-panel={ctx.id}
+        >
+          <div class="ct-pane-head">
+            <span class="ct-pane-title">{ctx.name}</span>
+            <span class:list={['ct-state-pill', ctx.open ? 'is-open' : 'is-parked']}>
+              {ctx.open ? 'Current window' : 'Parked'}
+            </span>
+            <span class="ct-pane-count">{ctx.count} tabs</span>
           </div>
 
-          <div class="ct-group">
-            <div class="ct-group-head">
-              <span class="ct-twist">▾</span>
-              <span class="ct-group-name">Bonsai</span>
-              <span class="ct-group-count">2</span>
-            </div>
-            <div class="ct-row">
-              <span class="ct-twist">▾</span>
-              <span class="ct-fav ct-fav-w">W</span>
-              <span class="ct-row-title">Bonsai</span>
-            </div>
-            <div class="ct-row ct-d1">
-              <span class="ct-branch"></span>
-              <span class="ct-fav ct-fav-w">W</span>
-              <span class="ct-row-title">Japanese black pine</span>
-            </div>
-          </div>
-
-          <div class="ct-row ct-row-with-note">
-            <div class="ct-row-main">
-              <span class="ct-fav ct-fav-w">W</span>
-              <span class="ct-row-title">Bristlecone pine</span>
-            </div>
-            <div class="ct-row-note">Compare growth rings with Methuselah</div>
+          <div class="ct-tree">
+            {ctx.items.map(item =>
+              item.type === 'group' ? (
+                <div class:list={['ct-group', `is-${item.color}`]}>
+                  <div class="ct-group-head">
+                    <svg class="ct-chev" width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                      <path d="M3 4.5L6 7.5L9 4.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                    <span class="ct-group-dot" aria-hidden="true"></span>
+                    <span class="ct-group-name">{item.name}</span>
+                    <span class="ct-group-count">{item.count}</span>
+                  </div>
+                  <div class="ct-group-body">
+                    {item.tabs.map(tab => (
+                      <div class:list={['ct-row', tab.active && 'is-active', `ct-d${tab.depth}`]}>
+                        <div class="ct-row-line">
+                          <span class="ct-slot" aria-hidden="true">
+                            {tab.expanded && (
+                              <svg class="ct-chev" width="12" height="12" viewBox="0 0 12 12" fill="none">
+                                <path d="M3 4.5L6 7.5L9 4.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+                              </svg>
+                            )}
+                          </span>
+                          <span class:list={['ct-fav', favMeta[tab.fav].cls]}>{favMeta[tab.fav].glyph}</span>
+                          <span class="ct-row-title">{tab.title}</span>
+                          <span class="ct-age">{tab.age}</span>
+                        </div>
+                        {tab.note && (
+                          <div class="ct-note">
+                            <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                              <path d="M3 3.5h10v7l-3 2.5H3v-9.5z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" />
+                            </svg>
+                            <span>{tab.note}</span>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <div class:list={['ct-row', item.active && 'is-active', `ct-d${item.depth}`]}>
+                  <div class="ct-row-line">
+                    <span class="ct-slot" aria-hidden="true">
+                      {item.expanded && (
+                        <svg class="ct-chev" width="12" height="12" viewBox="0 0 12 12" fill="none">
+                          <path d="M3 4.5L6 7.5L9 4.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+                        </svg>
+                      )}
+                    </span>
+                    <span class:list={['ct-fav', favMeta[item.fav].cls]}>{favMeta[item.fav].glyph}</span>
+                    <span class="ct-row-title">{item.title}</span>
+                    <span class="ct-age">{item.age}</span>
+                  </div>
+                  {item.note && (
+                    <div class="ct-note">
+                      <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                        <path d="M3 3.5h10v7l-3 2.5H3v-9.5z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" />
+                      </svg>
+                      <span>{item.note}</span>
+                    </div>
+                  )}
+                </div>
+              ),
+            )}
           </div>
         </div>
-      </div>
+      ))}
     </div>
   </div>
 </figure>
 
+<script is:inline>
+  document.querySelectorAll('[data-ct-compare]').forEach(root => {
+    const buttons = root.querySelectorAll('[data-ctx-target]');
+    const panels = root.querySelectorAll('[data-ctx-panel]');
+    buttons.forEach(btn => {
+      btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-ctx-target');
+        buttons.forEach(b => {
+          const on = b === btn;
+          b.classList.toggle('is-selected', on);
+          b.setAttribute('aria-selected', on ? 'true' : 'false');
+        });
+        panels.forEach(p => {
+          p.classList.toggle('is-visible', p.getAttribute('data-ctx-panel') === id);
+        });
+      });
+    });
+  });
+</script>
+
 <style>
   .ct-compare {
     margin: 1.75rem 0;
-    display: flex;
-    flex-direction: column;
-    gap: 0.6rem;
-    font-size: 0.875rem;
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 14px;
+    background: var(--sl-color-bg-nav);
+    overflow: hidden;
+    font-size: 0.86rem;
     line-height: 1.4;
   }
 
-  .ct-panel {
-    border: 1px solid var(--sl-color-gray-5);
-    border-radius: 12px;
-    background: var(--sl-color-bg-nav);
-    padding: 0.95rem 1.05rem;
+  /* ---- BEFORE STRIP ---- */
+  .ct-before {
+    padding: 0.9rem 1.05rem 0.95rem;
+    background: color-mix(in srgb, var(--sl-color-bg) 55%, var(--sl-color-bg-nav));
   }
 
-  .ct-after {
-    border-color: color-mix(in srgb, var(--sl-color-accent) 40%, var(--sl-color-gray-5));
-  }
-
-  .ct-panel-head {
+  .ct-bar-meta {
     display: flex;
     align-items: center;
-    gap: 0.55rem;
-    margin-bottom: 0.75rem;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-bottom: 0.55rem;
   }
 
-  .ct-pill {
+  .ct-eyebrow {
     font-size: 0.7rem;
     font-weight: 700;
-    letter-spacing: 0.04em;
+    letter-spacing: 0.06em;
     text-transform: uppercase;
-    padding: 0.16rem 0.5rem;
-    border-radius: 999px;
+    color: var(--sl-color-gray-3);
   }
 
-  .ct-pill-muted {
-    background: var(--sl-color-gray-5);
-    color: var(--sl-color-gray-2);
-  }
-
-  .ct-pill-accent {
-    background: color-mix(in srgb, var(--sl-color-accent) 18%, transparent);
-    color: var(--sl-color-accent-high);
-  }
-
-  .ct-panel-title {
-    font-weight: 600;
-    color: var(--sl-color-white);
-    font-size: 0.9rem;
+  .ct-bar-stat {
+    font-size: 0.75rem;
+    color: var(--sl-color-gray-3);
+    font-family: var(--sl-font-mono);
   }
 
   .ct-browser-strip {
     display: flex;
     align-items: center;
-    gap: 0.55rem;
+    gap: 0.6rem;
     padding: 0.42rem 0.55rem;
-    border-radius: 8px;
+    border-radius: 9px;
     border: 1px solid var(--sl-color-gray-5);
     background: var(--sl-color-bg);
-    overflow: hidden;
   }
 
   .ct-dots {
@@ -221,9 +360,17 @@ const crushedTabs = [
     height: 8px;
     border-radius: 50%;
   }
-  .ct-dot-r { background: #ef4444; opacity: 0.8; }
-  .ct-dot-y { background: #f59e0b; opacity: 0.8; }
-  .ct-dot-g { background: #22c55e; opacity: 0.8; }
+  .ct-dot-r { background: #ef4444; opacity: 0.75; }
+  .ct-dot-y { background: #f59e0b; opacity: 0.75; }
+  .ct-dot-g { background: #22c55e; opacity: 0.75; }
+
+  .ct-crushed-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+    flex: 1;
+    min-width: 0;
+  }
 
   .ct-crushed-tabs {
     display: flex;
@@ -232,14 +379,15 @@ const crushedTabs = [
     flex: 1;
     min-width: 0;
     overflow: hidden;
+    -webkit-mask-image: linear-gradient(to right, #000 78%, transparent 100%);
+    mask-image: linear-gradient(to right, #000 78%, transparent 100%);
   }
 
   .ct-crushed-tab {
     display: flex;
     align-items: center;
     justify-content: center;
-    flex: 1 1 0;
-    min-width: 18px;
+    flex: 1 0 21px;
     max-width: 24px;
     height: 24px;
     border-radius: 5px;
@@ -248,106 +396,115 @@ const crushedTabs = [
 
   .ct-crushed-tab.is-active {
     background: var(--sl-color-bg-nav);
-    outline: 1px solid var(--sl-color-gray-4);
-  }
-
-  .ct-fav {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 14px;
-    height: 14px;
-    border-radius: 3px;
-    font-size: 9px;
-    font-weight: 700;
-    font-family: Georgia, serif;
-    flex: none;
-    line-height: 1;
-  }
-
-  .ct-fav-w {
-    background: #eef2f6;
-    color: #0f172a;
-  }
-
-  .ct-fav-p {
-    background: #1f6f4a;
-    color: #dcfce7;
-    font-size: 8px;
+    box-shadow: inset 0 0 0 1px var(--sl-color-gray-4);
   }
 
   .ct-overflow-badge {
     flex: none;
-    margin-left: 4px;
-    padding: 0.12rem 0.42rem;
+    margin-left: 0.35rem;
+    padding: 0.14rem 0.48rem;
     border-radius: 999px;
-    background: var(--sl-color-gray-5);
+    border: 1px solid var(--sl-color-gray-5);
+    background: var(--sl-color-bg-nav);
     color: var(--sl-color-gray-2);
     font-size: 0.72rem;
     font-weight: 600;
     font-family: var(--sl-font-mono);
+    white-space: nowrap;
   }
 
-  .ct-panel-caption {
-    margin: 0.6rem 0 0;
-    font-size: 0.8rem;
-    color: var(--sl-color-gray-3);
-  }
-
-  .ct-arrow {
+  /* ---- DIVIDER ---- */
+  .ct-divider {
     display: flex;
-    justify-content: center;
-    color: var(--sl-color-accent);
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.45rem 1.05rem;
+    background: var(--sl-color-bg-nav);
+    border-top: 1px solid var(--sl-color-gray-5);
+    border-bottom: 1px solid var(--sl-color-gray-5);
   }
 
-  .ct-after-grid {
+  .ct-divider-line {
+    flex: 1;
+    height: 1px;
+    background: color-mix(in srgb, var(--sl-color-accent) 28%, var(--sl-color-gray-5));
+  }
+
+  .ct-divider-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--sl-color-accent-high);
+  }
+
+  /* ---- AFTER WORKSPACE ---- */
+  .ct-workspace {
     display: grid;
-    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.35fr);
-    gap: 0.75rem;
+    grid-template-columns: 206px minmax(0, 1fr);
+    background: var(--sl-color-bg);
   }
 
   @media (max-width: 640px) {
-    .ct-after-grid {
+    .ct-workspace {
       grid-template-columns: 1fr;
     }
   }
 
-  .ct-box {
-    border: 1px solid var(--sl-color-gray-5);
-    border-radius: 9px;
-    background: var(--sl-color-bg);
-    padding: 0.7rem 0.8rem;
-  }
-
-  .ct-box-label {
-    font-size: 0.7rem;
-    font-weight: 700;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
-    color: var(--sl-color-gray-3);
-    margin-bottom: 0.5rem;
-  }
-
-  .ct-ctx-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
+  .ct-rail {
     display: flex;
     flex-direction: column;
-    gap: 0.3rem;
+    gap: 0.22rem;
+    padding: 0.85rem 0.65rem;
+    border-right: 1px solid var(--sl-color-gray-5);
+    background: color-mix(in srgb, var(--sl-color-bg-nav) 60%, var(--sl-color-bg));
   }
 
-  .ct-ctx-list li {
+  @media (max-width: 640px) {
+    .ct-rail {
+      border-right: 0;
+      border-bottom: 1px solid var(--sl-color-gray-5);
+    }
+  }
+
+  .ct-rail-head {
+    padding: 0 0.45rem 0.35rem;
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--sl-color-gray-3);
+  }
+
+  .ct-ctx-btn {
+    position: relative;
     display: flex;
     align-items: center;
-    gap: 0.45rem;
-    padding: 0.34rem 0.5rem;
-    border-radius: 6px;
+    gap: 0.5rem;
+    width: 100%;
+    padding: 0.42rem 0.55rem;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    background: transparent;
     color: var(--sl-color-gray-2);
+    font: inherit;
+    font-size: 0.83rem;
+    text-align: left;
+    cursor: pointer;
+    transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
   }
 
-  .ct-ctx-list li.is-open {
-    background: color-mix(in srgb, var(--sl-color-accent) 16%, transparent);
+  .ct-ctx-btn:hover {
+    background: color-mix(in srgb, var(--sl-color-gray-5) 45%, transparent);
+    color: var(--sl-color-white);
+  }
+
+  .ct-ctx-btn.is-selected {
+    background: color-mix(in srgb, var(--sl-color-accent) 15%, transparent);
+    border-color: color-mix(in srgb, var(--sl-color-accent) 32%, transparent);
     color: var(--sl-color-white);
     font-weight: 600;
   }
@@ -373,24 +530,88 @@ const crushedTabs = [
     text-overflow: ellipsis;
   }
 
-  .ct-ctx-meta {
+  .ct-ctx-count {
+    font-size: 0.72rem;
+    font-family: var(--sl-font-mono);
+    color: var(--sl-color-gray-3);
+  }
+
+  .ct-rail-foot {
+    margin-top: auto;
+    padding: 0.65rem 0.45rem 0;
     font-size: 0.72rem;
     color: var(--sl-color-gray-3);
-    white-space: nowrap;
+  }
+
+  @media (max-width: 640px) {
+    .ct-rail-foot {
+      display: none;
+    }
+  }
+
+  /* ---- TREE PANE ---- */
+  .ct-pane {
+    padding: 0.85rem 1rem 0.95rem;
+    min-width: 0;
+  }
+
+  .ct-pane-view {
+    display: none;
+  }
+
+  .ct-pane-view.is-visible {
+    display: block;
+  }
+
+  .ct-pane-head {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding-bottom: 0.6rem;
+    margin-bottom: 0.55rem;
+    border-bottom: 1px solid var(--sl-color-gray-5);
+  }
+
+  .ct-pane-title {
+    font-weight: 700;
+    font-size: 0.92rem;
+    color: var(--sl-color-white);
+  }
+
+  .ct-state-pill {
+    font-size: 0.68rem;
+    font-weight: 600;
+    padding: 0.1rem 0.46rem;
+    border-radius: 999px;
+  }
+
+  .ct-state-pill.is-open {
+    background: color-mix(in srgb, var(--sl-color-accent) 18%, transparent);
+    color: var(--sl-color-accent-high);
+  }
+
+  .ct-state-pill.is-parked {
+    background: var(--sl-color-gray-5);
+    color: var(--sl-color-gray-2);
+  }
+
+  .ct-pane-count {
+    margin-left: auto;
+    font-size: 0.74rem;
+    color: var(--sl-color-gray-3);
+    font-family: var(--sl-font-mono);
   }
 
   .ct-tree {
     display: flex;
     flex-direction: column;
-    gap: 0.2rem;
+    gap: 2px;
   }
 
   .ct-row {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-    padding: 0.24rem 0.45rem;
-    border-radius: 6px;
+    position: relative;
+    border-radius: 7px;
+    padding: 0.28rem 0.5rem;
     color: var(--sl-color-gray-2);
   }
 
@@ -400,79 +621,172 @@ const crushedTabs = [
     font-weight: 600;
   }
 
-  .ct-d1 { padding-left: 1.25rem; }
-  .ct-d2 { padding-left: 2.15rem; }
-
-  .ct-twist {
-    font-size: 0.7rem;
-    color: var(--sl-color-gray-3);
-    width: 10px;
-    text-align: center;
-    flex: none;
-  }
-
-  .ct-branch {
-    width: 10px;
-    height: 10px;
-    border-left: 1px solid var(--sl-color-gray-4);
-    border-bottom: 1px solid var(--sl-color-gray-4);
-    border-bottom-left-radius: 3px;
-    margin-top: -4px;
-    flex: none;
-  }
-
-  .ct-row-title {
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+  .ct-row-line {
+    display: flex;
+    align-items: center;
+    gap: 0.42rem;
     min-width: 0;
   }
 
-  .ct-group {
-    margin: 0.2rem 0;
-    padding: 0.3rem 0.35rem;
-    border-radius: 7px;
-    border: 1px solid color-mix(in srgb, #2e9e6f 45%, var(--sl-color-gray-5));
-    background: color-mix(in srgb, #2e9e6f 10%, transparent);
+  /* Tree indentation with continuous vertical guides */
+  .ct-d1 {
+    padding-left: 1.55rem;
   }
+  .ct-d1::before {
+    content: '';
+    position: absolute;
+    left: 0.92rem;
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    background: var(--sl-color-gray-5);
+  }
+
+  .ct-d2 {
+    padding-left: 2.55rem;
+  }
+  .ct-d2::before {
+    content: '';
+    position: absolute;
+    left: 0.92rem;
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    background: var(--sl-color-gray-5);
+  }
+  .ct-d2::after {
+    content: '';
+    position: absolute;
+    left: 1.92rem;
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    background: var(--sl-color-gray-5);
+  }
+
+  .ct-slot {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 12px;
+    height: 12px;
+    flex: none;
+    color: var(--sl-color-gray-3);
+  }
+
+  .ct-chev {
+    display: block;
+    flex: none;
+    color: var(--sl-color-gray-3);
+  }
+
+  .ct-fav {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 15px;
+    height: 15px;
+    border-radius: 3.5px;
+    font-size: 9px;
+    font-weight: 700;
+    font-family: Georgia, serif;
+    flex: none;
+    line-height: 1;
+  }
+
+  .ct-fav.is-wiki { background: #eef2f6; color: #0f172a; }
+  .ct-fav.is-park { background: #1f6f4a; color: #dcfce7; font-size: 8px; }
+  .ct-fav.is-doc  { background: #2563eb; color: #eff6ff; font-family: system-ui, sans-serif; }
+  .ct-fav.is-code { background: #4f46e5; color: #eef2ff; font-family: system-ui, sans-serif; }
+
+  .ct-row-title {
+    flex: 1;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .ct-age {
+    flex: none;
+    font-size: 0.7rem;
+    font-family: var(--sl-font-mono);
+    color: var(--sl-color-gray-3);
+    padding: 0.04rem 0.34rem;
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--sl-color-gray-5) 45%, transparent);
+  }
+
+  .ct-row.is-active .ct-age {
+    color: var(--sl-color-accent-high);
+    background: color-mix(in srgb, var(--sl-color-accent) 18%, transparent);
+  }
+
+  .ct-note {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    margin-top: 0.22rem;
+    padding-left: 1.95rem;
+    font-size: 0.75rem;
+    font-weight: 400;
+    color: var(--sl-color-gray-3);
+  }
+
+  .ct-note svg {
+    flex: none;
+    opacity: 0.75;
+  }
+
+  /* ---- TAB GROUP ---- */
+  .ct-group {
+    margin: 0.3rem 0;
+    border-radius: 9px;
+    border: 1px solid color-mix(in srgb, var(--grp-accent) 42%, var(--sl-color-gray-5));
+    background: color-mix(in srgb, var(--grp-accent) 8%, transparent);
+    overflow: hidden;
+  }
+
+  .ct-group.is-green { --grp-accent: #2e9e6f; }
+  .ct-group.is-amber { --grp-accent: #d97706; }
+  .ct-group.is-blue  { --grp-accent: #3b82f6; }
 
   .ct-group-head {
     display: flex;
     align-items: center;
-    gap: 0.38rem;
-    padding: 0.1rem 0.25rem 0.22rem;
+    gap: 0.4rem;
+    padding: 0.32rem 0.55rem;
+    border-bottom: 1px solid color-mix(in srgb, var(--grp-accent) 22%, transparent);
     font-size: 0.78rem;
     font-weight: 600;
     color: var(--sl-color-white);
   }
 
-  .ct-group-name { flex: 1; }
+  .ct-group-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--grp-accent);
+    flex: none;
+  }
+
+  .ct-group-name {
+    flex: 1;
+  }
 
   .ct-group-count {
     font-size: 0.68rem;
-    padding: 0.05rem 0.38rem;
+    font-family: var(--sl-font-mono);
+    padding: 0.04rem 0.38rem;
     border-radius: 999px;
-    background: color-mix(in srgb, #2e9e6f 24%, transparent);
+    background: color-mix(in srgb, var(--grp-accent) 22%, transparent);
     color: var(--sl-color-gray-2);
   }
 
-  .ct-row-with-note {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0.14rem;
-  }
-
-  .ct-row-main {
+  .ct-group-body {
+    padding: 0.25rem 0.25rem 0.3rem;
     display: flex;
-    align-items: center;
-    gap: 0.4rem;
-    padding-left: 14px;
-  }
-
-  .ct-row-note {
-    padding-left: 32px;
-    font-size: 0.74rem;
-    font-style: italic;
-    color: var(--sl-color-gray-3);
+    flex-direction: column;
+    gap: 2px;
   }
 </style>

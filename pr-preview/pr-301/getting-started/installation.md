@@ -9,9 +9,15 @@ By the end of this page you'll have Context Tree installed, a named window with 
 1. Open the [latest release on GitHub](https://github.com/pimlock/firefox-context-tree/releases/latest) in Firefox and click the `.xpi` file under **Assets**.
 2. Click **Continue to Installation**, then **Add** when Firefox prompts you.
 
-If Firefox downloads the `.xpi` file instead of prompting, open `about:addons`, click the gear menu, choose **Install Add-on From File…**, and select the downloaded file.
+New versions install automatically.
 
-New versions install automatically as long as automatic updates are enabled in Firefox. You can check or change this anytime in `about:addons` under the gear menu (**Update Add-ons Automatically**, enabled by default).
+**Firefox downloaded the `.xpi` file instead of prompting?**
+
+Open `about:addons`, click the gear menu, choose **Install Add-on From File…**, and select the downloaded `.xpi` file.
+
+**Check or change automatic update settings**
+
+Automatic updates are enabled in Firefox by default. You can check or change this anytime in `about:addons` under the gear menu (**Update Add-ons Automatically**).
 
 ## Quick start
 
@@ -54,11 +60,15 @@ When you save or park a context, Context Tree keeps:
 - Folding state, pinned tabs, container IDs, tab notes, and recorded opening times
 - Firefox tab groups (names, colors, and member tabs) and the active tab
 
+When switching with **Park & switch**, Context Tree opens the destination window before closing the current one, so your current tabs stay safe if anything prevents reopening.
+
+**What isn't saved (history, form drafts, split views)**
+
 Reopening a parked context recreates its tabs. It does **not** preserve back/forward navigation history, scroll position, unsaved form drafts, or split views, so save any in-page drafts before parking a window.
 
-Supported pages include HTTP/HTTPS pages, blank pages, the standard new-tab page, and top-level extension pages (reopened in the same Firefox profile with that extension installed). Pages Firefox doesn't let extensions open directly — such as `about:` pages and `file://` links — are saved too and come back as placeholder pages.
+**Supported pages & placeholder tabs**
 
-When switching with **Park & switch**, Context Tree opens the destination window before closing the current one, so if Firefox cannot recreate the target window, your current tabs stay open.
+Supported pages include HTTP/HTTPS pages, blank pages, the standard new-tab page, and top-level extension pages (reopened in the same Firefox profile with that extension installed). Pages Firefox doesn't let extensions open directly — such as `about:` pages and `file://` links — are saved too and come back as placeholder pages.
 
 ## Next steps
 

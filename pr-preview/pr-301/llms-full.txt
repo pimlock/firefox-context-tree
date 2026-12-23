@@ -67,6 +67,61 @@ Handing a program the keys to my browser didn't sit right, though. So Context Tr
 
 Ready? [Install Context Tree and name your first window](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-301/getting-started/installation.md). It takes about two minutes.
 
+# Features
+
+> A complete overview of what Context Tree can do — contexts, tab trees, groups, notes, keyboard navigation, insights, and integrations.
+
+Everything Context Tree includes out of the box, organized by how you use it.
+
+## Contexts & window parking
+
+- **Named contexts** — Name any Firefox window for the task or topic it holds, and turn it into a reusable context.
+- **Park & reopen** — Save a window's full tab tree and close it to reclaim memory and screen space, then reopen it whenever you return.
+- **Park & switch** — Jump from your current context to a parked one in a single keystroke; Context Tree opens the destination first so nothing is lost if reopening fails.
+- **Context notes** — Attach a short note to any open or parked context to leave yourself a breadcrumb for next time.
+- **Contexts switcher** — Open the toolbar popup from any window to filter open and parked contexts, preview their tab trees, rename, or park them.
+
+## Tab trees, groups & notes
+
+- **Automatic tab trees** — Links opened in new tabs nest under the page you came from, showing how your research unfolded.
+- **Fold & manage branches** — Collapse branches you don't need right now, move whole branches by drag-and-drop or keyboard, or close an entire branch at once.
+- **Firefox native tab groups** — Create, rename, recolor, fold, move, and annotate Firefox tab groups right inside the sidebar; groups survive parking and reopening.
+- **Custom tab names & inline notes** — Give any tab a readable custom label or attach an inline note explaining why it's still open.
+- **Recency & tab age** — See at a glance which tabs were used just now and which have been sitting untouched.
+- **Pinned tabs & containers** — Full support for Firefox pinned tabs and Multi-Account Containers, preserved across parking.
+- **Multi-select & undo** — Select multiple tabs or branches to move, group, unload, mute, or close together, with Undo that restores closed tabs, branches, and groups in place.
+
+## Keyboard-centric workflow
+
+- **Unified command palette** — Search open tabs, parked contexts, bookmarks, recently closed tabs, and every action from one keyboard-driven palette.
+- **Sidebar keyboard navigation** — Arrow-key tree navigation, expand/collapse, type-ahead jump, and keyboard placement (`Alt+Shift+Arrows`) without touching the mouse.
+- **Customizable shortcuts** — Rebind any global shortcut directly in Firefox's extension shortcut manager.
+
+## Cleanup & tab insights
+
+- **Memory-friendly unloading** — Discard background tabs or whole branches to free memory while keeping them in your tree.
+- **Bulk tab actions** — Reload, duplicate, mute/unmute, move between contexts, or copy links for a tab, branch, or selection.
+- **Your tabs overview** — See how many tabs are open, loaded, duplicated, or stale, with breakdowns by site, GitHub repositories/PRs, and Google Docs.
+- **Import from Sidebery** — Bring an existing Sidebery window snapshot in as a parked context.
+
+## CLI, Alfred & AI agents
+
+- **Local `context-tree` CLI** — Inspect open and parked contexts from your terminal on macOS and Linux.
+- **Opt-in AI agent support** — Pair local AI agents with per-context read permissions and explicit in-browser approval for every proposed batch of changes.
+- **Alfred workflow** — Switch contexts and search tabs directly from Alfred on macOS.
+
+## Privacy & appearance
+
+- **100% local** — Everything stays in your Firefox profile. Zero telemetry, zero accounts, zero network requests.
+- **Themes & locales** — Built-in light and dark themes plus English and Polish translations.
+
+## Explore further
+
+- [Install & quick start](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-301/getting-started/installation.md): Set up Context Tree and name your first window in two minutes.
+- [Sidebar & contexts](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-301/guides/sidebar-and-contexts.md): Deep dive into trees, groups, notes, and parking.
+- [Command palette](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-301/guides/command-palette.md): Search everything and act without leaving the keyboard.
+- [Work with AI agents](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-301/integrations/agents.md): Pair an agent safely with opt-in reading and approved batches.
+
 # Install & quick start
 
 > Install Context Tree in Firefox, name your first window, switch between contexts from the keyboard, and hide Firefox's built-in tab bar.
@@ -78,9 +133,15 @@ By the end of this page you'll have Context Tree installed, a named window with 
 1. Open the [latest release on GitHub](https://github.com/pimlock/firefox-context-tree/releases/latest) in Firefox and click the `.xpi` file under **Assets**.
 2. Click **Continue to Installation**, then **Add** when Firefox prompts you.
 
-If Firefox downloads the `.xpi` file instead of prompting, open `about:addons`, click the gear menu, choose **Install Add-on From File…**, and select the downloaded file.
+New versions install automatically.
 
-New versions install automatically as long as automatic updates are enabled in Firefox. You can check or change this anytime in `about:addons` under the gear menu (**Update Add-ons Automatically**, enabled by default).
+**Firefox downloaded the `.xpi` file instead of prompting?**
+
+Open `about:addons`, click the gear menu, choose **Install Add-on From File…**, and select the downloaded `.xpi` file.
+
+**Check or change automatic update settings**
+
+Automatic updates are enabled in Firefox by default. You can check or change this anytime in `about:addons` under the gear menu (**Update Add-ons Automatically**).
 
 ## Quick start
 
@@ -123,11 +184,15 @@ When you save or park a context, Context Tree keeps:
 - Folding state, pinned tabs, container IDs, tab notes, and recorded opening times
 - Firefox tab groups (names, colors, and member tabs) and the active tab
 
+When switching with **Park & switch**, Context Tree opens the destination window before closing the current one, so your current tabs stay safe if anything prevents reopening.
+
+**What isn't saved (history, form drafts, split views)**
+
 Reopening a parked context recreates its tabs. It does **not** preserve back/forward navigation history, scroll position, unsaved form drafts, or split views, so save any in-page drafts before parking a window.
 
-Supported pages include HTTP/HTTPS pages, blank pages, the standard new-tab page, and top-level extension pages (reopened in the same Firefox profile with that extension installed). Pages Firefox doesn't let extensions open directly — such as `about:` pages and `file://` links — are saved too and come back as placeholder pages.
+**Supported pages & placeholder tabs**
 
-When switching with **Park & switch**, Context Tree opens the destination window before closing the current one, so if Firefox cannot recreate the target window, your current tabs stay open.
+Supported pages include HTTP/HTTPS pages, blank pages, the standard new-tab page, and top-level extension pages (reopened in the same Firefox profile with that extension installed). Pages Firefox doesn't let extensions open directly — such as `about:` pages and `file://` links — are saved too and come back as placeholder pages.
 
 ## Next steps
 
@@ -151,8 +216,7 @@ A context is always in one of these states:
 | State | What it means |
 | --- | --- |
 | **Open** | The context is bound to a live Firefox window. Its tabs are the window's tabs. |
-| **Saved** | Its latest tabs are stored in your profile. An open context can also be saved. |
-| **Parked** | It is saved and has no open window. The stored copy is the only copy. |
+| **Parked** | The context has no open window; its tabs are stored in your profile until you reopen it. |
 
 A window you haven't named is an **unnamed window**. It works like normal Firefox until you give it a name.
 

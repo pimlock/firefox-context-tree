@@ -261,7 +261,7 @@ export default async function palettePolish(ctx) {
           const key = document.querySelector("#preview .option-row .keys");
           return key && [key.textContent, key.ariaLabel];
         }),
-        mac ? ["⌥D", "Option D"] : ["AltD", "Alt D"],
+        mac ? ["⌘D", "Command D"] : ["CtrlD", "Ctrl D"],
       );
     }
     await page.keyboard.press("Escape");

@@ -604,6 +604,10 @@ ul { margin: 0; padding: 0; list-style: none; }
   font-size: 11px;
   white-space: nowrap;
 }
+/* The longest labels, such as the Polish "Move selected tabs to…", then keep to one line. */
+@media (width < 320px) {
+  #tab-menu button[data-keys]::after { content: none; }
+}
 #tab-menu button[aria-haspopup]:dir(rtl)::after { transform: rotate(-45deg); }
 #tab-menu button[data-group-color]:not([role="menuitemradio"])::before {
   content: "";
@@ -1017,7 +1021,6 @@ ul { margin: 0; padding: 0; list-style: none; }
    wraps too. Every control stays. What goes is the age badge, which the row's tooltip, its accessible description and
    the palette's results still have, and the names of pinned tabs and selection actions, which become tooltips. */
 @media (width < 270px) {
-  #tab-menu button[data-keys]::after { content: none; }
   main { padding-inline: 2px 4px; scrollbar-width: thin; }
   #tree .tab-age { display: none; }
   .tree-branch { --indent: 12px; }

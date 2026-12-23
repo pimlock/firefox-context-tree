@@ -279,7 +279,7 @@ export default async function returnedWindowsSaveEarly(ctx) {
       await ctx.call(control, "tab.close", {contextId: id, windowId: null, tabIds: [tabId]});
       await ctx.refocus(control);
       const palette = await ctx.openExtensionPage("contexts.html", {width: 900, height: 600});
-      await palette.waitForFunction(() => document.querySelector("#status").textContent !== "Loading…");
+      await ctx.paletteLoaded(palette);
       await palette.evaluate(() => {
         window.close = () => {};
       });
@@ -467,7 +467,7 @@ export default async function returnedWindowsSaveEarly(ctx) {
 
     await ctx.refocus(control);
     const list = await ctx.openExtensionPage("contexts.html#contexts", {width: 900, height: 600});
-    await list.waitForFunction(() => document.querySelector("#status").textContent !== "Loading…");
+    await ctx.paletteLoaded(list);
     await list.keyboard.type("Sierra");
     await ctx.settle(300);
     await ctx.shot(list, "never-loading-page-kept");

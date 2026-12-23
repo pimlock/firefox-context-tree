@@ -20,7 +20,7 @@ docker run --rm --init --shm-size=1g \
   "$IMAGE" bash -c '
     set -euo pipefail
     mkdir -p /work/tests/e2e && cp -r /repo/extension /repo/chrome /work/ && cp -r /repo/tests/chrome /work/tests/
-    cp -r /repo/tests/e2e/scenarios /work/tests/e2e/
+    cp -r /repo/tests/e2e/scenarios /repo/tests/e2e/palette.mjs /work/tests/e2e/
     rm -rf /work/tests/chrome/artifacts
     (cd /work/tests/chrome && npm ci --no-audit --no-fund --loglevel=error)
     Xvfb :0 -screen 0 1280x900x24 -nolisten tcp >/dev/null 2>&1 &

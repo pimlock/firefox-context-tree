@@ -115,7 +115,8 @@ export default async function undoCloseBranch(ctx) {
   // Palette pages stay open: a closed one would be the latest closed tab, which Reopen closed tab brings back.
   const openPalette = async (hash, ready) => {
     const palette = await ctx.openExtensionPage(`contexts.html#${hash}`, {width: 900, height: 600});
-    await palette.waitForFunction(ready);
+    await ctx.paletteLoaded(palette);
+    if (ready) await palette.waitForFunction(ready);
     await palette.evaluate(() => {
       window.close = () => {};
     });
@@ -177,7 +178,7 @@ export default async function undoCloseBranch(ctx) {
   // #119: Close tab on a folded parent in the palette closes the whole branch, by Shift+Delete and from its actions.
   const fold = folded => ctx.call(sidebar, "tab.fold", {windowId, tabId: opened.Bravo.id, folded});
   const findTab = async title => {
-    const palette = await openPalette("tabs", () => document.querySelector("#status").textContent !== "Loading…");
+    const palette = await openPalette("tabs");
     await palette.type("#search", title);
     await palette.waitForFunction(
       expected => document.querySelector("#results [aria-selected=true] .label")?.textContent.trim() === expected,

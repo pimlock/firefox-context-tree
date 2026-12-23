@@ -26,7 +26,7 @@ export default async function searchTabsShortcut(ctx) {
 
   const openPalette = async hash => {
     const palette = await ctx.openExtensionPage(`contexts.html${hash}`, {width: 780, height: 580});
-    await palette.waitForSelector("#scopes [aria-selected=true]");
+    await ctx.paletteLoaded(palette);
     return palette;
   };
   const scope = palette => palette.$eval("#scopes [aria-selected=true]", tab => tab.dataset.scope);

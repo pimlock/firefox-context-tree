@@ -57,7 +57,7 @@ export default async function sidebarTree(ctx) {
 
   // Chrome's side panel needs a user action to open: the palette command, chosen with real key presses.
   const palette = await ctx.openExtensionPage("contexts.html", {width: 900, height: 600});
-  await palette.waitForFunction(() => document.querySelector("#status").textContent !== "Loading…");
+  await ctx.paletteLoaded(palette);
   await palette.keyboard.type(">Toggle sidebar");
   await ctx.settle();
   assert.equal(await palette.$eval("#results [aria-selected=true] .label", node => node.textContent), "Toggle sidebar");

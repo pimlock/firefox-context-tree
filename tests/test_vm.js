@@ -113,6 +113,15 @@ test("only old images of the harness and the desktop are removed", async () => {
   assert.deepEqual(oldImages(images, ["e2e:now", "desktop:now"], ["e2e:used"]), ["e2e:old", "desktop:old"]);
 });
 
+test("scenarios wait for the palette with the helper, not with a translated text", () => {
+  for (const folder of ["tests/e2e/scenarios", "tests/chrome/scenarios"]) {
+    for (const file of readdirSync(join(ROOT, folder))) {
+      const waits = read(join(folder, file)).match(/["'`]Loading…["'`]/);
+      assert.equal(waits, null, `${folder}/${file} looks for the English text; use ctx.paletteLoaded(page)`);
+    }
+  }
+});
+
 /** Runs with-firefox.sh with one place, and returns its exit code and which of the command's processes are left. */
 function withFirefox(t, seconds, script) {
   const dir = temporary(t);

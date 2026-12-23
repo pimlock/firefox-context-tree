@@ -150,6 +150,7 @@ export default async function hostCommands(ctx) {
   await settings.keyboard.press("Escape");
 
   const palette = await ctx.openExtensionPage("contexts.html#commands", {width: 900, height: 600});
+  await ctx.paletteLoaded(palette);
   const command = await palette.evaluate(() => browser.i18n.getMessage("commandConnectLocalClients"));
   const results = async query => {
     await palette.$eval("#search", field => field.select());

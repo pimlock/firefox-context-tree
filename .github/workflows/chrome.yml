@@ -12,6 +12,7 @@ on:
       - "native-rs/**"
       - "tests/chrome/**"
       - "tests/e2e/scenarios/**"
+      - "tests/e2e/palette.mjs"
       - "scripts/test.sh"
       - "mise.toml"
       - ".github/workflows/chrome.yml"

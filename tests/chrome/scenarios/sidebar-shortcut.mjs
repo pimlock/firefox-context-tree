@@ -21,7 +21,7 @@ export default async function sidebarShortcut(ctx) {
   assert.equal(shown._execute_browser_action, "Ctrl Shift .");
 
   const palette = await ctx.openExtensionPage("contexts.html", {width: 900, height: 600});
-  await palette.waitForFunction(() => document.querySelector("#status").textContent !== "Loading…");
+  await ctx.paletteLoaded(palette);
   await palette.keyboard.type(">Toggle sidebar");
   await ctx.settle();
   const meta = await palette.$eval("#results [aria-selected=true]", row => row.textContent);

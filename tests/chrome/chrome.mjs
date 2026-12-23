@@ -8,6 +8,7 @@ import {createServer} from "node:http";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import puppeteer from "puppeteer-core";
+import {paletteLoaded} from "../e2e/palette.mjs";
 
 export const EXTENSION_ID = "dlnnjcldaipfcbliieliajbkgbbkhfpb";
 const sleep = ms => new Promise(done => setTimeout(done, ms));
@@ -161,6 +162,8 @@ export async function launch({extensionDir, outDir, viewport = null, attachWorke
     },
 
     findPage,
+
+    paletteLoaded,
 
     async call(page, method, params = {}) {
       const reply = await page.evaluate(

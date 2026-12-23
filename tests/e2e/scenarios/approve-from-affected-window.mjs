@@ -29,7 +29,7 @@ export default async function approveFromAffectedWindow(ctx) {
   // The toolbar popup is not a tab. Here the palette is one, so it must be in the context before the batch is
   // prepared and must stay open after a command.
   const palette = await ctx.openExtensionPage("contexts.html#commands", {width: 780, height: 580});
-  await palette.waitForSelector("#scopes [aria-selected=true]");
+  await ctx.paletteLoaded(palette);
   await palette.evaluate(() => {
     window.close = () => {};
   });
@@ -168,10 +168,12 @@ export default async function approveFromAffectedWindow(ctx) {
   assert.deepEqual(await palette.evaluate(() => browser.sessions.getRecentlyClosed({})), []);
   for (let attempt = 0; attempt < 8; attempt++) {
     const replies = await palette.evaluate(async delay => {
+      // The background always answers: 5 s after it asks for the window at the latest. On a busy computer Firefox can
+      // need more than 3 s for a window that opens normally, so a limit here only stops a run that hangs.
       const open = () =>
         Promise.race([
           browser.runtime.sendMessage({approvalScreen: "open"}).then(reply => reply.ok),
-          new Promise(resolve => setTimeout(() => resolve("no reply"), 3000)),
+          new Promise(resolve => setTimeout(() => resolve("no reply"), 30000)),
         ]);
       const created = new Promise(resolve => {
         const seen = win => {
@@ -182,7 +184,8 @@ export default async function approveFromAffectedWindow(ctx) {
       });
       const opening = open();
       const {id} = await created;
-      await new Promise(resolve => setTimeout(resolve, delay));
+      // Firefox slows the timers of a page in the background down to one a second, and by then the window has loaded.
+      for (const start = performance.now(); performance.now() - start < delay; ) await browser.windows.getCurrent();
       await browser.windows.remove(id);
       return [await opening, ...(await Promise.all([open(), open(), open()]))];
     }, attempt * 5);

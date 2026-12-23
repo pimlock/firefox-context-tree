@@ -78,11 +78,14 @@ function fakeDocument() {
       this.selectionEnd = this.value.length;
     }
     scrollIntoView() {}
+    querySelector() {
+      return null;
+    }
     querySelectorAll() {
       return [];
     }
     click() {
-      if (!this.disabled) return this.onclick?.();
+      if (!this.disabled) return this.onclick?.({pointerType: "", stopPropagation() {}});
     }
   }
   document.getElementById = id => {
@@ -373,10 +376,32 @@ async function palette({
     for (const listener of [...windowListeners]) listener(id);
     await settle();
   };
+  // The mouse over a result, or over its ×. Firefox moves :hover along when the list changes under it.
+  let pointed = null;
+  get("results").querySelector = () => {
+    const row = pointed && rows()[pointed.index];
+    return row ? {id: row.id, querySelector: () => (pointed.close ? {} : null)} : null;
+  };
+  let mouseX = 0;
+  const mouse = {
+    at: (index, close = false) => {
+      pointed = {index, close};
+      mouse.move();
+    },
+    move: (extra = {}) => listeners.get("mousemove")({screenX: ++mouseX, screenY: 0, timeStamp: state.now, ...extra}),
+    stay: () => mouse.move({screenX: mouseX}),
+    wheel: () => listeners.get("wheel")({screenX: mouseX, screenY: 0, timeStamp: state.now}),
+    click: (pointerType = "mouse") => {
+      const row = rows()[pointed.index];
+      const node = pointed.close ? row.children.find(child => child.className === "close-row") : row;
+      node.onclick({pointerType, stopPropagation() {}});
+    },
+  };
   const broadcast = message => {
     for (const listener of messageListeners) listener(message);
   };
   return {
+    mouse,
     closeWindow,
     broadcast,
     windowListeners,
@@ -459,7 +484,7 @@ test("tab search opened by its shortcut behaves like tab search chosen by hand",
 test("Toggle sidebar runs inside the key press or click, counts as used, and closes the palette", async () => {
   const choose = {
     Enter: h => h.key("Enter"),
-    click: h => h.rows()[0].onclick(),
+    click: h => h.rows()[0].click(),
   };
   for (const [how, run] of Object.entries(choose)) {
     const h = await palette({scope: "commands"});
@@ -3542,4 +3567,101 @@ test("Search archive opens the Archive page (#286)", async () => {
   h.key("Enter");
   await settle();
   assert.deepEqual(structuredClone(h.opened), [{url: "moz-extension://test/archive.html"}]);
+});
+
+test("a click with a mouse that has not moved runs no result that came under it (#290)", async () => {
+  const opened = h => h.sent("tab.reveal").map(({tabId}) => tabId);
+  const changed = async () => {
+    const h = await palette({scope: "tabs"});
+    h.mouse.at(0);
+    assert.equal(h.labels()[0], "Home page");
+    h.run("tabs = tabs.filter(tab => tab.tabId !== 'h1'); renderLoaded()");
+    assert.equal(h.labels()[0], "Child page");
+    return h;
+  };
+  const still = await changed();
+  still.mouse.stay();
+  still.mouse.click();
+  still.mouse.click();
+  await settle();
+  assert.deepEqual(opened(still), []);
+  assert.equal(still.state.closed, false);
+  still.mouse.move();
+  still.mouse.click();
+  await settle();
+  assert.deepEqual(opened(still), ["h2"], "once it moved");
+
+  for (const [name, act] of [
+    ["wheel", h => (h.mouse.wheel(), h.mouse.click())],
+    ["touch", h => h.mouse.click("touch")],
+    ["keyboard or screen reader", h => h.mouse.click("")],
+    ["Enter", h => h.key("Enter")],
+  ]) {
+    const h = await changed();
+    act(h);
+    await settle();
+    assert.deepEqual(opened(h), ["h2"], name);
+  }
+
+  const kept = await palette({scope: "tabs"});
+  kept.mouse.at(1);
+  kept.run("renderLoaded()");
+  kept.mouse.click();
+  await settle();
+  assert.deepEqual(opened(kept), ["h2"], "the same result is still there");
+});
+
+test("a mouse that moved before the new results were drawn has not seen them (#290)", async () => {
+  const frames = [];
+  const h = await palette({scope: "tabs", frames});
+  const draw = () => {
+    for (const frame of frames.splice(0)) frame();
+  };
+  draw();
+  h.mouse.at(0);
+  h.state.now = 100;
+  h.run("tabs = tabs.filter(tab => tab.tabId !== 'h1'); renderLoaded()");
+  h.mouse.move();
+  h.state.now = 110;
+  draw();
+  h.mouse.move({timeStamp: 105});
+  h.mouse.click();
+  await settle();
+  assert.deepEqual(h.sent("tab.reveal"), []);
+  h.mouse.move();
+  h.mouse.click();
+  await settle();
+  assert.equal(h.sent("tab.reveal").length, 1);
+});
+
+test("a second click on × closes no result that took the place of the closed one (#290)", async () => {
+  const h = await palette({
+    scope: "tabs",
+    stored: {"searchIncludeSavedContexts.v1": true},
+    replies: {"tab.close": () => ({ok: true, result: {closed: 1}})},
+  });
+  const closed = () => h.sent("tab.close").map(({tabIds}) => tabIds[0]);
+  h.mouse.at(0, true);
+  h.mouse.click();
+  await settle();
+  h.mouse.click();
+  await settle();
+  assert.deepEqual(closed(), ["h1"]);
+  h.mouse.move();
+  h.mouse.click();
+  await settle();
+  assert.deepEqual(closed(), ["h1", "h2"]);
+});
+
+test("a second click on the row of a step's action chooses nothing in the step's list (#290)", async () => {
+  const h = await palette({scope: "commands"});
+  h.type("move tab to");
+  h.mouse.at(0);
+  h.mouse.click();
+  await settle();
+  assert.equal(h.run("step?.type"), "move");
+  h.mouse.click();
+  await settle();
+  assert.equal(h.state.closed, false);
+  assert.equal(h.messages.filter(({method}) => /move/.test(method)).length, 0);
 });

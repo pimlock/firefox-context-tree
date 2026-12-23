@@ -1,19 +1,34 @@
 "use strict";
 
 // Needs i18n.js. Firefox's containers for the sidebar and the palette: which there are, and the icon that marks a tab
-// in one, in the container's own icon and color. The icon is drawn in container-marks.css.
+// in one, in the container's own icon and color. The icon is drawn in container-marks.css, and so is the letter that
+// tells containers with the same icon apart where there is no color.
 const Containers = (() => {
   const NONE = "firefox-default";
   let byId = new Map();
 
   async function load() {
     const list = await browser.contextualIdentities.query({}).catch(() => []);
+    const marks = letters(list);
     byId = new Map(
-      list.map(({cookieStoreId, name, colorCode, iconUrl}) => [
+      list.map(({cookieStoreId, name, colorCode, iconUrl}, index) => [
         cookieStoreId,
-        {id: cookieStoreId, name, colorCode, iconUrl},
+        {id: cookieStoreId, name, colorCode, iconUrl, letter: marks[index]},
       ]),
     );
+  }
+
+  // For each container that shares its icon, the first letter of its name, with a number when an earlier one has both.
+  function letters(list) {
+    const used = new Map();
+    return list.map(({name, iconUrl}) => {
+      if (list.filter(other => other.iconUrl === iconUrl).length < 2) return "";
+      const [first] = new Intl.Segmenter().segment(name.trim());
+      const letter = first?.segment.toLocaleUpperCase() ?? "";
+      const count = (used.get(iconUrl + letter) ?? 0) + 1;
+      used.set(iconUrl + letter, count);
+      return count > 1 ? `${letter}${count}` : letter;
+    });
   }
 
   // Calls `changed` after a container is added, renamed, given another color or icon, or deleted.
@@ -45,6 +60,7 @@ const Containers = (() => {
     if (!container) return null;
     const icon = paint(document.createElement("span"), container);
     icon.className = "container-mark";
+    if (container.letter) icon.dataset.letter = container.letter;
     icon.title = describe(tab);
     icon.setAttribute("aria-hidden", "true");
     return icon;

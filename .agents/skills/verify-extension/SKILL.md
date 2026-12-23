@@ -55,10 +55,6 @@ or dialogs. The interface font there is Inter, close to GNOME's; text has other 
 on one of these, write "not verified on macOS" and what exactly, in the PR and the report. `--pref
 general.platform.override=MacIntel` shows the pages' texts and key names for macOS, but not how macOS behaves.
 
-`narrow-sidebar` fails on `main` in the VM: at 200px the move dialog's **Include descendants** row is 7px too
-wide, because Linux shows its key as `Ctrl` `D` (`nothing scrolls sideways: 7`, twice). It is a real layout bug, and
-larger with wider fonts, so don't change the check. Any other line in its error is new.
-
 ## Writing a scenario
 
 A scenario is an ES module whose default export receives `ctx` (see `tests/e2e/firefox.mjs`):
@@ -171,6 +167,8 @@ git ignores. Commit a scenario under
   do, and no error is reported. Test drag and drop in `explore-in-desktop`.
 - To drive an extension page in another window, focus that window first and call `openExtensionPage`: it opens the page
   there. See `empty-contexts.mjs`.
+- The palette ignores a mouse click on a result that came under the mouse while it stayed still. Move the mouse to
+  another point first: pressing again at the same place, or `page.mouse.move` to where it already is, is no move.
 - `page.setViewport` fails once an extension page has loaded ("privileged scope"). Pass the size to
   `openExtensionPage`, and open a new page for each width.
 - In a tab, `browser.extension.getViews({type: "sidebar"})` is empty, so the palette sees no sidebar

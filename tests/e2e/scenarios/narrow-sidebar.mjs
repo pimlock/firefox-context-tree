@@ -3,7 +3,8 @@
 // tabs and selection actions become icons that keep their names, and every action still works with the mouse, the
 // keyboard and the row's menu (#115). A tab in a container keeps its container's icon. A group page without a name isn't called a tab group (#242).
 // Every width is checked with a scrollbar that floats over the page and with one that takes up width, whichever the
-// machine uses. Works with --locale pl.
+// machine uses. At 200px, nothing in the move dialog is cut off with 200% text either (#268). Works with --locale pl, and
+// with --pref general.platform.override=MacIntel for the key names of macOS.
 
 const NARROW = [200, 260];
 const WIDE = [270, 340];
@@ -16,6 +17,17 @@ const CONTAINER_FULL = "Savings account overview";
 const CONTAINER_PLAIN = "Invoices from last year";
 const CONTAINERS = {[CONTAINER_FULL]: "Banking", [CONTAINER_PLAIN]: "Work", [PINNED[1]]: "Work"};
 const DEEP = ["Level two research page", "Level three research page", "Level four research page", "Level five page"];
+
+// Text size only, as Firefox's Zoom Text Only does.
+async function textZoom(ctx, page, value) {
+  const tabId = await page.evaluate(async () => (await browser.tabs.getCurrent()).id);
+  await ctx.inFirefox(`{
+    const {ExtensionParent} = ChromeUtils.importESModule("resource://gre/modules/ExtensionParent.sys.mjs");
+    const tab = ExtensionParent.apiManager.global.tabTracker.getTab(${tabId});
+    tab.linkedBrowser.browsingContext.textZoom = ${value};
+  }`);
+  await ctx.settle();
+}
 
 export default async function narrowSidebar(ctx) {
   const {assert, log} = ctx;
@@ -241,6 +253,40 @@ export default async function narrowSidebar(ctx) {
       const choices = await page.$$eval("#tab-menu button", items => items.map(item => item.textContent));
       check(`${at}: containers to choose`, choices.includes("Work") && !choices.includes("Banking"), choices);
       await page.keyboard.press("Escape");
+    }
+
+    if (width === 200) {
+      await chooseFromMenu(page, "Close me by key", "menuMoveTab");
+      await page.waitForSelector("#move-dialog[open]");
+      await textZoom(ctx, page, 2);
+      const {sideways} = await measure(page);
+      check(`${at}: the move dialog doesn't scroll sideways with 200% text`, sideways <= 0, sideways);
+      await page.$eval("#move-dialog", dialog => dialog.scrollTo(0, dialog.scrollHeight));
+      await ctx.settle();
+      await ctx.shot(page, `${at}-move-large-text`);
+      const cut = await page.evaluate(() => {
+        const dialog = document.querySelector("#move-dialog");
+        const edge = dialog.getBoundingClientRect();
+        return (
+          [...dialog.querySelectorAll("label, span, kbd, button, h2, p")]
+            // A destination's long name ends in an ellipsis on purpose.
+            .filter(node => node.checkVisibility() && node.textContent.trim() && !node.matches(".move-name"))
+            .filter(node => {
+              const range = document.createRange();
+              range.selectNodeContents(node);
+              const text = range.getBoundingClientRect();
+              const box = node.getBoundingClientRect();
+              // A letter is a little lower than its line.
+              const leavesBox = text.right > box.right || text.height * 0.85 > box.height;
+              return text.right > edge.right || text.left < edge.left || (node.matches("kbd, button") && leavesBox);
+            })
+            .map(node => node.id || node.textContent)
+        );
+      });
+      check(`${at}: the move dialog's texts and keys show in full with 200% text`, !cut.length, cut);
+      await textZoom(ctx, page, 1);
+      await page.keyboard.press("Escape");
+      await page.waitForSelector("dialog[open]", {hidden: true});
     }
 
     // The dialogs, opened from a row's menu.

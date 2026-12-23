@@ -1533,6 +1533,7 @@ function render({keepActive = false, from = null} = {}) {
   const previous = keepActive ? matches[active] : undefined;
   lastValue = search.value;
   if (!loaded) return renderChrome();
+  holdMouse();
   matches = computeMatches();
   if (!keepActive && !from) moved = false;
   const kept = from?.item ? keptIndex(from) : previous ? matches.indexOf(previous) : -1;
@@ -1715,7 +1716,7 @@ function resultOption(item, index, now) {
   // Only part of a long list may be in the DOM; tell assistive technology the full size.
   row.setAttribute("aria-setsize", String(matches.length));
   row.setAttribute("aria-posinset", String(index + 1));
-  row.onclick = () => activate(index);
+  row.onclick = event => (aimedAt(event, item) ? activate(index) : moveHighlight(index));
   row.onmousemove = () => {
     if (active !== index) moveHighlight(index);
   };
@@ -1757,7 +1758,7 @@ function resultOption(item, index, now) {
     close.append(icon(item.closeIcon ?? "close"));
     close.onclick = event => {
       event.stopPropagation();
-      item.close();
+      if (aimedAt(event, item, true)) item.close();
     };
     row.append(close);
   }
@@ -1793,7 +1794,9 @@ function moveHighlight(index) {
 
 // The preview, the footer, and the text size all change the list's height, which can cover the highlighted row.
 function showActiveRow() {
+  const top = results.scrollTop;
   rowAt(active)?.scrollIntoView({block: "nearest"});
+  if (results.scrollTop !== top) holdMouse();
 }
 new ResizeObserver(showActiveRow).observe(results);
 
@@ -1802,6 +1805,50 @@ function activate(index) {
   highlight(index);
   matches[index].run();
 }
+
+// ---------- Clicks of a mouse at rest ----------
+// When the list changes or scrolls by itself under a mouse that stays still, a click can be meant for what was there
+// before. So until the mouse moves, it acts only on what it pointed at before: a result, or a result's ×.
+let resting = null;
+let mousePlace;
+
+function clickTarget(item, close) {
+  return `${close ? "close" : "run"} ${resultKey(item)}`;
+}
+
+function holdMouse() {
+  if (!resting) {
+    const row = results.querySelector(".option:hover");
+    const item = row && matches[Number(row.id.replace("result-", ""))];
+    resting = {target: item && clickTarget(item, !!row.querySelector(".close-row:hover"))};
+  }
+  const held = resting;
+  held.drawnAt = Infinity;
+  requestAnimationFrame(() => {
+    held.drawnAt = performance.now();
+  });
+}
+
+// Touch, the keyboard and screen readers choose a result themselves, so their clicks always count.
+function aimedAt(event, item, close = false) {
+  return !resting || event.pointerType !== "mouse" || resting.target === clickTarget(item, close);
+}
+
+function releaseMouse(event) {
+  // A move from before the change was drawn was not aimed at the new results.
+  if (event.timeStamp >= resting?.drawnAt) resting = null;
+}
+// In the capture phase, so that it runs before a row's own handler, which can scroll the list.
+window.addEventListener(
+  "mousemove",
+  event => {
+    const place = `${event.screenX} ${event.screenY}`;
+    if (place !== mousePlace) releaseMouse(event);
+    mousePlace = place;
+  },
+  true,
+);
+window.addEventListener("wheel", releaseMouse, {capture: true, passive: true});
 
 // ---------- Preview ----------
 function badge(text, kind = "") {

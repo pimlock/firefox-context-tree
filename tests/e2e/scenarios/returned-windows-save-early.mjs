@@ -339,7 +339,9 @@ export default async function returnedWindowsSaveEarly(ctx) {
       const first = page("page", "Settled page");
       await load(blank.id, first.url);
       await until("the page is saved", async () => (await stored(id))[0]?.title === first.title);
-      await ctx.settle(10500);
+      // Auto-save takes over half a second after the wait. A tab that opens just then is saved before its page is there,
+      // and once more with it.
+      await ctx.settle(12500);
       const before = await writes();
       await create(windowId, url("page", "Settled later"));
       await ctx.settle(1500);

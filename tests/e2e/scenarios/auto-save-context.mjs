@@ -94,7 +94,7 @@ export default async function autoSaveContext(ctx) {
   const palette = async query => {
     await ctx.refocus(control);
     const page = await ctx.openExtensionPage("contexts.html", {width: 900, height: 600});
-    await page.waitForFunction(() => document.querySelector("#status").textContent !== "Loading…");
+    await ctx.paletteLoaded(page);
     await page.keyboard.type(query);
     await ctx.settle(400);
     return page;

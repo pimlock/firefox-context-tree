@@ -570,8 +570,12 @@ async function closeTab(tab, {includeDescendants = false} = {}) {
       if (closed > 1) branchUndoAvailable = true;
     }
     contexts = await call("context.list");
+    // When its window closed, the tabs the context has saved are its results from now on.
+    const context = contexts.find(item => item.id === tab.contextId);
+    const listed = live && context?.windowId === null && context.tabs > 0;
+    if (listed) await loadTabs();
     if (!live) {
-      const emptied = contexts.find(context => context.id === tab.contextId)?.tabs === 0;
+      const emptied = context?.tabs === 0;
       status.textContent = emptied
         ? t("paletteRemovedLastSavedTab", tab.contextName)
         : tp("paletteRemovedSavedTabs", closed, [tab.contextName]);

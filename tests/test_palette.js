@@ -2383,6 +2383,68 @@ test("Contexts results show the counts the background reports after a tab is clo
   assert.deepEqual(metas(), {Here: "Current window", Docs: "1 tab", Trip: "Saved · 1 tab"});
 });
 
+test("closing a context's last open tab from tab results lists the tabs it still has saved (#212)", async () => {
+  let closed = false;
+  const [docs] = defaultTabs().filter(tab => tab.tabId === "d1");
+  const saved = ["s1", "s2"].map(tabId => ({
+    ...docs,
+    tabId,
+    title: `Docs saved ${tabId}`,
+    windowId: null,
+    active: false,
+  }));
+  const h = await palette({
+    scope: "tabs",
+    stored: {"searchIncludeSavedContexts.v1": true},
+    replies: {
+      "context.list": () => ({
+        ok: true,
+        result: defaultContexts().map(context =>
+          context.id === "docs" ? {...context, tabs: closed ? 2 : 1, windowId: closed ? null : 73} : context,
+        ),
+      }),
+      "palette.tabs": () => ({ok: true, result: closed ? saved : [docs]}),
+      "tab.close": () => {
+        closed = true;
+        return {ok: true, result: {closed: 1}};
+      },
+    },
+  });
+  h.type("docs");
+  assert.deepEqual(h.labels(), ["Docs index"]);
+  h.key("Delete", {shiftKey: true});
+  await settle();
+  assert.equal(h.get("status").textContent, "Closed 1 tab.");
+  assert.deepEqual(h.labels(), ["Docs saved s1", "Docs saved s2"]);
+
+  // Another press was meant for an open tab. No key removes a saved one (#92).
+  assert.equal(h.key("Delete", {shiftKey: true}), true);
+  letterKey(h, "x");
+  await settle();
+  assert.equal(h.sent("tab.close").length, 1);
+  assert.doesNotMatch(h.get("preview").textContent, /Remove from saved context/);
+});
+
+test("a repeated Shift+Delete after an open tab closed does not remove another context's saved tab (#212)", async () => {
+  const h = await palette({
+    scope: "tabs",
+    stored: {"searchIncludeSavedContexts.v1": true},
+    tabs: defaultTabs()
+      .filter(tab => ["d1", "t1"].includes(tab.tabId))
+      .map(tab => ({...tab, title: `Match ${tab.tabId}`})),
+    replies: {"tab.close": () => ({ok: true, result: {closed: 1}})},
+  });
+  h.type("match");
+  assert.deepEqual(h.labels(), ["Match d1", "Match t1"]);
+  h.key("Delete", {shiftKey: true});
+  await settle();
+  assert.deepEqual(h.labels(), ["Match t1"]);
+  assert.equal(h.key("Delete", {shiftKey: true}), true);
+  await settle();
+  assert.equal(h.sent("tab.close").length, 1, "the saved tab stays");
+  assert.doesNotMatch(h.get("preview").textContent, /Remove from saved context/);
+});
+
 test("Close tab on a folded parent closes its whole branch, like the sidebar (#119)", async () => {
   const folded = () => {
     const tabs = defaultTabs();

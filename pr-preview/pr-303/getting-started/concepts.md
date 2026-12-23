@@ -13,8 +13,7 @@ A context is always in one of these states:
 | State | What it means |
 | --- | --- |
 | **Open** | The context is bound to a live Firefox window. Its tabs are the window's tabs. |
-| **Saved** | Its latest tabs are stored in your profile. An open context can also be saved. |
-| **Parked** | It is saved and has no open window. The stored copy is the only copy. |
+| **Parked** | The context has no open window; its tabs are stored in your profile until you reopen it. |
 
 A window you haven't named is an **unnamed window**. It works like normal Firefox until you give it a name.
 
@@ -43,6 +42,6 @@ Tabs also carry **notes**, **pins**, **names** (shown instead of the page title)
 The optional `context-tree` command lets programs on your Mac or Linux machine, such as a terminal, Alfred or an AI agent, talk to Context Tree. Each pairing is a **client**: your terminal and AI agents share one, and Alfred has its own.
 
 - **Read access** shows the open tabs of the contexts you choose for that client, and their saved tabs and notes if you allow it.
-- **Approved actions** let a client propose an exact batch of moves, closes, notes or reparents. Nothing changes until you approve the batch in Firefox, or you let that client make changes without asking.
+- **Approved actions** let a client propose an exact batch of moves, closes, notes, reparents or archives. Nothing changes until you approve the batch in Firefox, or you let that client make changes without asking.
 
 [Working with AI agents](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-303/integrations/agents.md) explains how they fit together.

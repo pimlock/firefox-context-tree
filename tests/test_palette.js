@@ -827,7 +827,7 @@ test("a repeated Shift+Delete right after parking does not offer to delete the p
   assert.equal(opened, 1);
   assert.equal(h.key("Delete", {shiftKey: true}), true, "the key is still taken from the field");
   assert.equal(opened, 1, "no dialog opens for the context just parked");
-  assert.doesNotMatch(h.get("preview").textContent, /Delete permanently/);
+  assert.doesNotMatch(h.get("preview").textContent, /Delete…/);
   assert.equal(h.get("status").textContent, "Parked “Plan work”.");
 
   h.type("plan");

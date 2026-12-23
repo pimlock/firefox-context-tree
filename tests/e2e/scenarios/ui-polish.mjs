@@ -99,6 +99,11 @@ export default async function uiPolish(ctx) {
   log("caps", caps);
   assert.ok(caps.some(keys => keys.length === 2));
   assert.ok(caps.flat().every(([, height]) => height >= 19));
+  const rows = await search.$$eval(
+    "#preview .actions button",
+    buttons => new Set(buttons.map(button => Math.round(button.getBoundingClientRect().top))).size,
+  );
+  assert.equal(rows, 1, "a saved context's buttons share one row");
   for (const scheme of ["light", "dark"]) {
     await ctx.colorScheme(search, scheme);
     await ctx.shot(search, `palette-keys-${scheme}`);

@@ -186,14 +186,26 @@ ul { margin: 0; padding: 0; list-style: none; }
 #tree.tab-dividers > li:first-child { box-shadow: none; }
 .tree-branch {
   --branch-guide: var(--guide);
+  position: relative;
   padding-inline-start: var(--indent);
 }
 .tree-branch[data-active-path="true"] { --branch-guide: var(--brand); }
+/* The guide drops from the middle of the parent's site icon. Its first 4px are drawn here and not with :first-child on
+   the rows, which made the sidebar take a fifth more memory. */
+.tree-branch::before {
+  content: "";
+  position: absolute;
+  inset-block-start: -4px;
+  inset-inline-start: 13px;
+  height: 4px;
+  border-inline-start: 1.25px solid var(--branch-guide);
+  pointer-events: none;
+}
 .tree-branch > li::before,
 .tree-branch > li::after {
   content: "";
   position: absolute;
-  inset-inline-start: calc(8px - var(--indent));
+  inset-inline-start: calc(13px - var(--indent));
   pointer-events: none;
 }
 .tree-branch > li::before {
@@ -202,13 +214,13 @@ ul { margin: 0; padding: 0; list-style: none; }
 }
 .tree-branch > li::after {
   inset-block-start: calc(var(--row-gap) + var(--row-height) / 2);
-  width: calc(var(--indent) - 8px);
+  width: calc(var(--indent) - 10px);
   border-block-start: 1.25px solid var(--branch-guide);
 }
 .tree-branch > li:last-child::before {
   inset-block-end: auto;
   height: calc(var(--row-gap) + var(--row-height) / 2);
-  width: calc(var(--indent) - 8px);
+  width: calc(var(--indent) - 10px);
   border-block-end: 1.25px solid var(--branch-guide);
   border-end-start-radius: 5px;
 }
@@ -288,13 +300,13 @@ ul { margin: 0; padding: 0; list-style: none; }
 }
 .group-row:hover { background: color-mix(in srgb, var(--group) 25%, transparent); }
 [aria-expanded="true"] > .group-row { border-color: transparent; border-end-start-radius: 0; border-end-end-radius: 0; }
-.group-row .twist { color: var(--group); }
 .group-row .branch-count {
   border-color: color-mix(in srgb, var(--group) 45%, transparent);
   color: color-mix(in srgb, var(--fg) 45%, var(--muted));
   font-weight: 400;
 }
 .group-row .note-preview { grid-template-columns: minmax(0, 1fr); padding-inline-start: 24px; }
+[data-fold-button="count"] .group-row .note-preview { padding-inline-start: 4px; }
 .group-row .note-preview::before { display: none; }
 #tree > li[data-drop-target]::after {
   content: "";
@@ -309,29 +321,107 @@ ul { margin: 0; padding: 0; list-style: none; }
 #tree > li[data-drop-target="before"]::after { inset-block-start: -3px; }
 #tree > li[data-drop-target="after"]::after { inset-block-end: -3px; }
 .tab-group > .row[data-drop-target="before"]::after { inset-block-start: -4px; }
+/* A parent's collapse button never moves its site icon, so tabs on the same level line up. It is a box on the icon's
+   corner, or, with Settings → Appearance → Collapse button on Count, a pill at the end of the row. */
 .twist {
-  width: 20px;
-  height: calc(var(--row-height) - 4px);
-  flex: 0 0 20px;
-  display: grid;
-  place-items: center;
+  --sign: 7px;
+  --sign-up: 0px;
+  --ink: var(--fg);
+  --face: var(--bg);
+  position: absolute;
+  z-index: 1;
+  inset-block-start: calc(var(--row-gap) + var(--row-height) / 2 - 1px);
+  inset-inline-start: calc(11px + var(--note-pin, 0px) + var(--note-check, 0px));
+  width: 13px;
+  height: 13px;
   padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--muted);
+  border: 1px solid color-mix(in srgb, var(--fg) 45%, var(--bg));
+  border-radius: 3.5px;
+  color: var(--ink);
+  pointer-events: none;
+  background:
+    linear-gradient(currentColor 0 0) center / var(--sign) 1.5px no-repeat,
+    linear-gradient(currentColor 0 0) center / 1.5px var(--sign-up) no-repeat,
+    var(--face);
 }
+/* The target reaches out from the box, and leaves the middle of the site icon to the tab: a click there shows it. */
 .twist::before {
+  content: "";
+  position: absolute;
+  inset-block: 2px -3px;
+  inset-inline: 3px -3px;
+  pointer-events: auto;
+}
+.twist:disabled::before { pointer-events: none; }
+.twist[aria-expanded="false"] { --sign-up: var(--sign); }
+.twist[aria-expanded="false"],
+.twist:hover:enabled,
+.row[data-click-folds]:has(> :is(.tab, .note-preview):hover) > .twist {
+  --ink: var(--brand-fg);
+  --face: var(--brand);
+  border-color: var(--brand);
+}
+.twist:disabled { opacity: 1; }
+/* A tab group has no site icon, so its box stands alone, in the group's color. */
+.group-row > .twist {
+  --ink: var(--group);
+  position: relative;
+  inset: auto;
+  flex: 0 0 13px;
+  margin-inline: 5px 2px;
+  border-color: var(--group);
+}
+.group-row > .twist::before { inset: -3px; }
+.group-row > .twist[aria-expanded="false"],
+.group-row > .twist:hover:enabled { --ink: var(--bg); --face: var(--group); border-color: var(--group); }
+
+[data-fold-button="count"] .twist {
+  --pill: var(--fg);
+  position: static;
+  order: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: none;
+  width: auto;
+  min-width: 34px;
+  height: 20px;
+  margin-inline: 2px 4px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 10px;
+  color: var(--fg);
+  pointer-events: auto;
+  background: color-mix(in srgb, var(--pill) 9%, transparent);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+[data-fold-button="count"] .twist::before {
+  content: attr(data-count);
+  position: static;
+}
+[data-fold-button="count"] .twist::after {
   content: "";
   width: 6px;
   height: 6px;
-  border-block-start: 1.5px solid currentColor;
-  border-inline-end: 1.5px solid currentColor;
-  transform: rotate(45deg);
+  border-block-start: 1.75px solid currentColor;
+  border-inline-end: 1.75px solid currentColor;
+  transform: translateX(-1px) rotate(45deg);
 }
-:dir(rtl) .twist::before { transform: rotate(-135deg); }
-.twist[aria-expanded="true"]::before { transform: translateY(-1px) rotate(135deg); }
-:dir(rtl) .twist[aria-expanded="true"]::before { transform: translateY(-1px) rotate(-135deg); }
-.twist:disabled { opacity: 1; }
+[data-fold-button="count"] .twist:dir(rtl)::after { transform: translateX(1px) rotate(-45deg); }
+[data-fold-button="count"] .twist[aria-expanded="true"]::after { transform: translateY(-1.5px) rotate(135deg); }
+[data-fold-button="count"] .twist[aria-expanded="true"]:dir(rtl)::after { transform: translateY(-1.5px) rotate(-135deg); }
+[data-fold-button="count"] .twist[aria-expanded="false"] { color: var(--brand); background: var(--accent); }
+[data-fold-button="count"] .group-row > .twist { --pill: var(--group); color: var(--group); }
+[data-fold-button="count"] .twist:hover:enabled,
+[data-fold-button="count"] .row[data-click-folds]:has(> :is(.tab, .note-preview):hover) > .twist {
+  background: color-mix(in srgb, var(--pill) 18%, transparent);
+}
+[data-fold-button="count"] .close-tab { order: 2; }
+[data-fold-button="count"] .note-preview { order: 3; }
+[data-fold-button="count"] .branch-count { display: none; }
 .tab {
   display: flex;
   align-items: center;
@@ -782,7 +872,6 @@ ul { margin: 0; padding: 0; list-style: none; }
 /* Lives inside its row, so the row's background, border and states cover it too. The note icon sits in the site icon's column. */
 .row:has(> .note-preview:not([hidden])) { height: auto; flex-wrap: wrap; }
 .row > .tab { height: calc(var(--row-height) - 2px); }
-.row:has(> .twist) { --note-twist: 20px; }
 .row:has(.pin-icon) { --note-pin: 18px; }
 .row:has(.selection-check) { --note-check: 20px; }
 .note-preview {
@@ -792,7 +881,7 @@ ul { margin: 0; padding: 0; list-style: none; }
   column-gap: 7px;
   margin-block-start: -3px;
   padding-block: 0 5px;
-  padding-inline: calc(4px + var(--note-twist, 0px) + var(--note-pin, 0px) + var(--note-check, 0px)) 8px;
+  padding-inline: calc(4px + var(--note-pin, 0px) + var(--note-check, 0px)) 8px;
   color: var(--muted);
   font-size: 0.92em;
   font-style: italic;
@@ -861,7 +950,7 @@ ul { margin: 0; padding: 0; list-style: none; }
   .row[data-drop-target="before"]::after,
   .row[data-drop-target="after"]::after,
   #tree[data-drop-target="append"]::after { forced-color-adjust: none; background: Highlight; }
-  .tree-branch > li::before, .tree-branch > li::after { border-color: CanvasText; }
+  .tree-branch::before, .tree-branch > li::before, .tree-branch > li::after { border-color: CanvasText; }
   #tab-menu::before,
   #move-dialog::before,
   #note-dialog::before,
@@ -877,6 +966,20 @@ ul { margin: 0; padding: 0; list-style: none; }
   .audio-toggle:hover .audio-icon { background: Highlight; }
   .note-marker::before { forced-color-adjust: none; background: currentColor; }
   .note-marker:hover { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+  /* The signs of the box are background images, which forced colors remove. */
+  #tree:not([data-fold-button="count"]) .twist {
+    forced-color-adjust: none;
+    --ink: CanvasText;
+    --face: Canvas;
+    border-color: CanvasText;
+  }
+  #tree:not([data-fold-button="count"]) .twist[aria-expanded="false"] { --ink: Canvas; --face: CanvasText; }
+  #tree:not([data-fold-button="count"]) .twist:hover:enabled,
+  #tree:not([data-fold-button="count"]) .row[data-click-folds]:has(> :is(.tab, .note-preview):hover) > .twist {
+    --ink: HighlightText;
+    --face: Highlight;
+    border-color: Highlight;
+  }
   .selection-check { border-color: CanvasText; }
   [aria-selected="true"] > .row .selection-check { forced-color-adjust: none; background: HighlightText; color: Highlight; }
   #move-submit:enabled,
@@ -902,16 +1005,17 @@ ul { margin: 0; padding: 0; list-style: none; }
   main { padding-inline: 2px 4px; scrollbar-width: thin; }
   #tree .tab-age { display: none; }
   .tree-branch { --indent: 12px; }
-  .twist { width: 16px; flex-basis: 16px; }
+  .group-row > .twist { margin-inline: 2px 1px; }
+  [data-fold-button="count"] .twist { min-width: 28px; gap: 4px; margin-inline: 2px 4px; padding: 0 5px; }
   .tab { gap: 5px; padding-inline-end: 2px; }
   /* Narrower than in a wide sidebar, but as tall as the row allows. */
   .close-tab, .note-marker, .audio-toggle { flex-basis: 18px; width: 18px; height: calc(var(--row-height) - 4px); margin-inline-end: 0; }
   .tab .container-mark { flex-basis: 12px; width: 12px; height: 12px; margin-inline-start: -2px; }
-  .row:has(> .twist) { --note-twist: 16px; }
   .row:has(.pin-icon) { --note-pin: 16px; }
   .row:has(.selection-check) { --note-check: 18px; }
   .note-preview { column-gap: 5px; }
   .group-row .note-preview { padding-inline-start: 20px; }
+  [data-fold-button="count"] .group-row .note-preview { padding-inline-start: 4px; }
 
   #pinned-shortcuts { display: flex; flex-wrap: wrap; }
   #pinned-tabs button { position: relative; justify-content: center; gap: 3px; min-width: 30px; height: 28px; padding: 0 5px; }

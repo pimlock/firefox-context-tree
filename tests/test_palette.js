@@ -542,6 +542,54 @@ test("the notes command shows or hides every note in the sidebar, like the Setti
   assert.equal(on.values["sidebarAlwaysShowNotes.v1"], false);
 });
 
+test("commands change where collapse buttons are and whether a click on the current tab folds it (#277)", async () => {
+  for (const [stored, label, key, value] of [
+    [{}, "Show collapse buttons as counts", "sidebarFoldButton.v1", "count"],
+    [{"sidebarFoldButton.v1": "count"}, "Show collapse buttons on site icons", "sidebarFoldButton.v1", "icon"],
+    [{}, "Don't collapse child tabs when you click the current tab", "sidebarClickFolds.v1", false],
+    [{"sidebarClickFolds.v1": false}, "Click the current tab to collapse its child tabs", "sidebarClickFolds.v1", true],
+  ]) {
+    const h = await palette({scope: "commands", stored});
+    h.type(label);
+    assert.equal(h.labels()[0], label);
+    h.key("Enter");
+    await settle();
+    assert.equal(h.values[key], value);
+  }
+});
+
+test("Collapse and Expand child tabs act on the active tab or the selection, only where they apply (#277)", async () => {
+  const open = async (folded, selection = null) => {
+    const tabs = defaultTabs().map(tab => (tab.tabId === "h1" ? {...tab, folded} : tab));
+    const h = await palette({scope: "commands", tabs, selection});
+    h.type("child tabs");
+    return h;
+  };
+  const labels = h => h.labels().filter(label => /^(Collapse|Expand) child tabs$/.test(label));
+  for (const [folded, label] of [
+    [false, "Collapse child tabs"],
+    [true, "Expand child tabs"],
+  ]) {
+    const h = await open(folded);
+    assert.deepEqual(labels(h), [label]);
+    h.type(label);
+    h.key("Enter");
+    await settle();
+    assert.deepEqual(h.sent("tab.fold"), [{windowId: WINDOW, tabId: "h1", folded: !folded}]);
+  }
+  // Also while the command that turns the click on is listed.
+  for (const [locale, query, label] of [
+    ["en", "collapse child tabs", "Collapse child tabs"],
+    ["pl", "zwi", "Zwiń karty podrzędne"],
+  ]) {
+    const h = await palette({scope: "commands", locale, stored: {"sidebarClickFolds.v1": false}});
+    h.type(query);
+    assert.equal(h.labels()[0], label);
+  }
+  const childless = await open(false, [{id: "h2", title: "Child page", url: "https://example.com/child"}]);
+  assert.deepEqual(labels(childless), []);
+});
+
 test("commands with a shortcut show its key only when one is set", async () => {
   const meta = async (keys, platform = "Linux") => {
     const h = await palette({scope: "commands", keys, platform});
@@ -918,6 +966,7 @@ test("→ opens a tab's actions, Esc returns with the query, and actions target 
     "Duplicate tab",
     "New tab below",
     "New child tab",
+    "Collapse child tabs",
     "Unload tab",
     "Close branch",
     "Close tab",
@@ -1247,7 +1296,7 @@ test("the new tab commands follow the existing ones and use the selection, or th
   const tabs = defaultTabs();
   Object.assign(tabs[0], {pinned: true, muted: true});
   const listed = (await palette({scope: "commands", selection, tabs})).labels();
-  assert.deepEqual(listed.slice(0, 17), [
+  assert.deepEqual(listed.slice(0, 18), [
     "New tab",
     "Duplicate selected tabs",
     "Pin selected tabs",
@@ -1260,6 +1309,7 @@ test("the new tab commands follow the existing ones and use the selection, or th
     "Add note…",
     "New tab below",
     "New child tab",
+    "Collapse child tabs",
     "Reload selected tabs",
     "Mute selected tabs",
     "Unmute selected tabs",

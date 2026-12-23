@@ -274,6 +274,23 @@ class PairingCommandTests(BridgeTestCase):
                     firefox.approve_client("Alfred")
                     self.assertEqual(self.workflow(binary, "tabs", "fix")["items"][0]["title"], "Fix login")
 
+    def test_a_refusal_is_not_called_unpaired_when_the_status_cannot_be_read(self):
+        firefox = self.firefox()
+        self.paired(firefox, "alfred")
+
+        def handler(ticket: str, req: dict[str, Any]) -> None:
+            refused = req["method"] == "context.open"
+            error = {
+                "code": "forbidden" if refused else "unavailable",
+                "message": "Not in what Alfred may read." if refused else "Firefox did not answer.",
+                "retryable": not refused,
+            }
+            firefox.respond(ticket, {"id": req["id"], "ok": False, "error": error})
+
+        firefox.handler = handler
+        output = self.workflow(BIN, "run", "open\tc9")["alfredworkflow"]
+        self.assertEqual(output["arg"], "Not in what Alfred may read.")
+
 
 class RunTests(BridgeTestCase):
     def run_action(self, arg: str) -> dict[str, Any]:

@@ -1208,6 +1208,14 @@
   "optionsPageTitle": {
     "message": "Context Tree Settings"
   },
+  "optionsOpenPageTitle": {
+    "message": "$PAGE$ — Context Tree",
+    "placeholders": {
+      "page": {
+        "content": "$1"
+      }
+    }
+  },
   "optionsSections": {
     "message": "Settings sections"
   },
@@ -1284,6 +1292,17 @@
   },
   "welcomeMoveHow": {
     "message": "In the sidebar, drag a tab up or down. Drop it onto another tab to put it under that one."
+  },
+  "welcomeMoveKeys": {
+    "message": "Or click a tab there and press $UP$ or $DOWN$.",
+    "placeholders": {
+      "up": {
+        "content": "$1"
+      },
+      "down": {
+        "content": "$2"
+      }
+    }
   },
   "welcomeParkTitle": {
     "message": "Park a context"

@@ -1548,6 +1548,14 @@
   "optionsPageTitle": {
     "message": "Ustawienia Context Tree"
   },
+  "optionsOpenPageTitle": {
+    "message": "$PAGE$ – Context Tree",
+    "placeholders": {
+      "page": {
+        "content": "$1"
+      }
+    }
+  },
   "optionsSections": {
     "message": "Sekcje ustawień"
   },
@@ -1612,7 +1620,7 @@
     "message": "Otwórz kartę podrzędną"
   },
   "welcomeChildHow": {
-    "message": "Przytrzymaj $KEY$ i kliknij odnośnik, na tej stronie lub dowolnej innej. Nowa karta pojawi się w panelu bocznym pod tą, z której ją otwierasz.",
+    "message": "Przytrzymaj $KEY$ i kliknij odnośnik na tej lub dowolnej innej stronie. Nowa karta pojawi się w panelu bocznym pod tą, z której ją otwierasz.",
     "placeholders": {
       "key": {
         "content": "$1"
@@ -1624,6 +1632,17 @@
   },
   "welcomeMoveHow": {
     "message": "W panelu bocznym przeciągnij kartę w górę lub w dół. Upuść ją na inną kartę, aby umieścić ją pod nią."
+  },
+  "welcomeMoveKeys": {
+    "message": "Możesz też kliknąć tam kartę i nacisnąć $UP$ lub $DOWN$.",
+    "placeholders": {
+      "up": {
+        "content": "$1"
+      },
+      "down": {
+        "content": "$2"
+      }
+    }
   },
   "welcomeParkTitle": {
     "message": "Zaparkuj kontekst"

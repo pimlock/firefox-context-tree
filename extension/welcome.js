@@ -86,7 +86,10 @@ const WELCOME_STEPS = [
   {
     id: "move",
     title: t("welcomeMoveTitle"),
-    texts: () => [paragraph(t("welcomeMoveHow"))],
+    texts: () => [
+      paragraph(t("welcomeMoveHow")),
+      paragraph(t("welcomeMoveKeys", ["{0}", "{1}"]), welcomeCaps("Alt+Shift+Up"), welcomeCaps("Alt+Shift+Down")),
+    ],
   },
   {
     id: "tabs",

@@ -159,10 +159,9 @@ export default async function gettingStarted(ctx) {
   await waitForChecked(page, 2);
 
   await ctx.refocus(sidebar);
-  await sidebar.evaluate(() => {
-    const rows = [...document.querySelectorAll("#tree [role=treeitem]")];
-    window.focusRow(rows.find(item => item.textContent.includes("Front page")).dataset.tabId);
-  });
+  // As the step says: click a tab in the sidebar, then press its keys.
+  assert.match(await page.$eval("#welcome-steps li:nth-child(3)", item => item.textContent), /AltShift↑.*AltShift↓/);
+  await sidebar.click('#tree [aria-current="true"] .tab');
   await sidebar.keyboard.down("Alt");
   await sidebar.keyboard.down("Shift");
   await sidebar.keyboard.press("ArrowUp");

@@ -99,6 +99,7 @@ test("each step names the platform's keys, and follows keys the user changed or 
   const linux = await welcome({state: {done: []}});
   assert.match(linux.texts()[0], /AltK.*Name this window/);
   assert.match(linux.texts()[1], /Hold Ctrl and click/);
+  assert.match(linux.texts()[2], /AltShift↑ or AltShift↓/);
   assert.match(linux.texts()[4], /AltJ/);
   assert.match(linux.get("welcome-sidebar").textContent, /AltShiftL/);
 
@@ -109,6 +110,7 @@ test("each step names the platform's keys, and follows keys the user changed or 
   });
   assert.match(mac.texts()[0], /⌃⌘K/);
   assert.match(mac.texts()[1], /Hold ⌘ and click/);
+  assert.match(mac.texts()[2], /⌥⇧↑ or ⌥⇧↓/);
 
   await linux.setKeys({
     "open-command-palette": "Alt+Shift+Y",

@@ -54,6 +54,8 @@ It also replaces older registrations and removes legacy Python bridge files from
 
 Re-run `context-tree setup` anytime to repair a broken registration—an existing paired client stays paired. Use `--no-pair` to register without pairing, `--no-wait` to exit instead of waiting for Firefox, or `context-tree setup --remove` to remove the registration.
 
+`setup` and `doctor` are for Firefox unless you add `--browser chrome` or `--browser chromium`, for the [experimental Chrome build](https://github.com/pimlock/firefox-context-tree/blob/main/chrome/README.md#native-host).
+
 ## Pair a client
 
 `setup` pairs the default `cli` client (shared by your terminal, AI agents, and MCP). The [Alfred workflow](https://pimlock.github.io/firefox-context-tree/integrations/alfred.md) pairs as `alfred`. To give another tool its own access, pair it under a custom name.
@@ -149,7 +151,7 @@ If you installed with the script and `~/.local/bin` is not on your `PATH`:
 ~/.local/bin/context-tree doctor
 ```
 
-`doctor` checks Firefox's registration (including extension permission and binary path), whether the host is running and why the last one stopped, protocol compatibility, and client pairing—printing a fix for each issue. Most issues resolve by re-running `context-tree setup`. If Firefox says the host is too old, upgrade with `brew upgrade context-tree`, or run the install script again, then run `context-tree setup`.
+`doctor` checks Firefox's registration (including extension permission and binary path), whether the host is running, for which browser, and why the last one stopped, protocol compatibility, and client pairing—printing a fix for each issue. Most issues resolve by re-running `context-tree setup`. If Firefox says the host is too old, upgrade with `brew upgrade context-tree`, or run the install script again, then run `context-tree setup`.
 
 **Exit codes**
 

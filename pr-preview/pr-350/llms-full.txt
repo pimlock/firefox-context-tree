@@ -992,6 +992,8 @@ On Windows and Linux, some default keys open a Firefox menu instead when Firefox
 - **Search tabs** and **Toggle sidebar**: German and Dutch
 - **Go to previous tab**: Spanish (Spain), Portuguese, and Danish
 
+With a Cyrillic or Arabic keyboard layout, a menu can take other keys too, and Settings can't tell.
+
 **The keys changed: what happens to mine**
 
 Earlier versions opened **Contexts** with <kbd>Command+Shift+.</kbd> (macOS) / <kbd>Ctrl+Shift+.</kbd> (Windows/Linux) and the command palette with <kbd>Control+Shift+P</kbd> (macOS) / <kbd>Ctrl+Shift+,</kbd> (Windows/Linux), which websites such as Google Docs and GitHub also use. **Search tabs** and **Toggle sidebar** had no key.

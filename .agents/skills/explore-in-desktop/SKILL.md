@@ -56,6 +56,8 @@ Report what you did, what you saw, and the screenshots. When you find a bug, rep
 - The palette opens with `key ctrl+shift+comma` and the Contexts popup with `key ctrl+shift+period`. **Search tabs**
   has no key until you set one in `about:addons` → **Manage Extension Shortcuts**. Key names are X11 names: `Return`,
   `Escape`, `Down`, `comma`, `slash`.
+- While a drag rests, Firefox on Linux sends no `dragover`, but holding it at the edge of a list still scrolls the list. A pointer
+  that jumps out of an element during a drag may send no `dragleave`. Test drags with a rest, a jump, and `key Escape`.
 - The sidebar is open at start. A new window covers the first one; `key alt+Tab` switches between them.
 - `ui` reads Firefox's accessibility tree. A control that is visible in the screenshot but has no name there is an
   accessibility finding.

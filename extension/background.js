@@ -146,32 +146,35 @@ async function placeReopenedParents() {
   const windowIds = new Set(tabs.filter((_, i) => closedParents.has(nodes[i]?.id)).map(tab => tab.windowId));
   if (!windowIds.size) return;
   for (const windowId of windowIds) {
-    const reopened = (await windowTree(windowId)).filter(node => closedParents.has(node.id));
-    for (const {id} of reopened) {
-      closedParents.delete(id);
-      await gatherBranch(windowId, id);
-    }
+    const tree = await windowTree(windowId);
+    const parents = new Set(tree.map(tab => tab.parentId));
+    const reopened = tree.filter(node => closedParents.delete(node.id) && parents.has(node.id));
+    if (reopened.length) await gatherBranches(windowId, new Set(reopened.map(node => node.id)));
   }
   await saveClosedParents();
 }
 
-// Moves the tab in Firefox's tab strip to where the tree shows it, with its branch right behind it.
-async function gatherBranch(windowId, id) {
+// Moves the tabs in Firefox's tab strip to where the tree shows them, each with its branch right behind it.
+async function gatherBranches(windowId, ids) {
   const tree = await windowTree(windowId);
-  const node = tree.find(item => item.id === id);
-  const below = descendantIds(tree, [id]);
-  if (!node || !below.size) return;
-  const order = treeOrder(tree);
-  const block = order.filter(tab => tab === node || (below.has(tab.id) && tab.pinned === node.pinned));
-  const rest = tree.filter(tab => !block.includes(tab));
-  // The block goes right after the tab the sidebar shows before the parent.
-  const shown = order.filter(tab => !block.includes(tab) || tab === node);
-  const previous = shown[shown.indexOf(node) - 1];
-  const pinned = rest.filter(tab => tab.pinned).length;
-  const after = previous ? rest.indexOf(previous) + 1 : 0;
-  const at = groupSlot(rest, node.pinned ? Math.min(after, pinned) : Math.max(after, pinned), node.groupId);
-  const desired = [...rest.slice(0, at), ...block, ...rest.slice(at)];
-  await reorderTabs(windowId, tree, desired, block);
+  const byId = new Map(tree.map(tab => [tab.id, tab]));
+  const shown = treeOrder(tree);
+  const order = [...shown.filter(tab => tab.pinned), ...shown.filter(tab => !tab.pinned)];
+  const moving = new Set();
+  // Pinned tabs come first in the strip, so a branch that has both kinds stays apart.
+  for (const tab of shown) {
+    if (ids.has(tab.id) || (moving.has(tab.parentId) && byId.get(tab.parentId).pinned === tab.pinned)) {
+      moving.add(tab.id);
+    }
+  }
+  const desired = tree.filter(tab => !moving.has(tab.id));
+  order.forEach((tab, position) => {
+    if (!moving.has(tab.id)) return;
+    const after = position ? desired.indexOf(order[position - 1]) + 1 : 0;
+    desired.splice(groupSlot(desired, after, tab.groupId), 0, tab);
+  });
+  const block = tree.filter(tab => moving.has(tab.id));
+  if (desired.some((tab, index) => tab !== tree[index])) await reorderTabs(windowId, tree, desired, block);
 }
 
 async function readWindowTree(windowId, appearance, persist) {
@@ -643,7 +646,7 @@ async function placeTab({windowId, tabId, targetId, targetGroupId, position}) {
     await writeTabNode(target.tabId, {...(await withStoredParent(target, windowId)), folded: false});
   }
   // In another group, or in none, the tab can find children that a group's edge kept apart from it.
-  if (node.groupId !== groupId) await gatherBranch(windowId, node.id);
+  if (node.groupId !== groupId) await gatherBranches(windowId, new Set([node.id]));
   return {};
 }
 

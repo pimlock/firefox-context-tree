@@ -119,6 +119,8 @@ let draggedTabId;
 let draggedGroupId;
 let dropTargetRow;
 let dropCard;
+// Where the pointer last was over the list during a drag: {clientX, clientY, dataTransfer: {types}}.
+let dragPoint;
 
 function setSelectionMode(on) {
   selectionMode = on;
@@ -1037,6 +1039,11 @@ function setDropTarget(row, position, card) {
   card?.setAttribute("data-drop-into", "true");
 }
 
+function clearDropTarget() {
+  dragPoint = undefined;
+  setDropTarget();
+}
+
 function isDragging() {
   return draggedTabId !== undefined || draggedGroupId !== undefined;
 }
@@ -1045,7 +1052,7 @@ function endTabDrag() {
   if (!isDragging()) return;
   draggedTabId = undefined;
   draggedGroupId = undefined;
-  setDropTarget();
+  clearDropTarget();
   scheduleRender();
 }
 
@@ -1241,32 +1248,64 @@ treeElement.ondragstart = event => {
   else draggedTabId = entry.dataset.tabId;
   closeTabMenu();
 };
-treeElement.ondragend = endTabDrag;
-function onDragOver(event) {
+// A drag that ends with Esc over another window sends no event there.
+const dragChannel = new BroadcastChannel("tab-drag");
+dragChannel.onmessage = clearDropTarget;
+treeElement.ondragend = () => {
+  endTabDrag();
+  dragChannel.postMessage("ended");
+};
+// Closing the dragged tab can close its window, and then no dragend comes.
+window.addEventListener("pagehide", () => {
+  if (isDragging()) dragChannel.postMessage("ended");
+});
+function markDropTarget(event) {
   const {row, position, card} = dropTarget(event);
-  if (!position) {
-    setDropTarget();
-    return;
-  }
+  if (position) setDropTarget(row, position, card);
+  else setDropTarget();
+}
+function onDragOver(event) {
+  const {clientX, clientY, dataTransfer} = event;
+  dragPoint = {clientX, clientY, dataTransfer: {types: Array.from(dataTransfer.types ?? [])}};
+  markDropTarget(event);
+  // Firefox sends a drop only when the last dragover was accepted, and the list can scroll a place under the pointer
+  // after that. So a tab or group is accepted everywhere in the list, and a drop without a mark does nothing.
+  const ours = isDragging() || hasDragType(dataTransfer, TAB_DRAG_TYPE) || hasDragType(dataTransfer, GROUP_DRAG_TYPE);
+  if (!ours || selectionMode) return;
   event.preventDefault();
-  event.dataTransfer.dropEffect = "move";
-  setDropTarget(row, position, card);
+  dataTransfer.dropEffect = "move";
+}
+// Firefox can send no dragover while the pointer rests, so rows that move under it need their mark from here.
+function refreshDropTarget() {
+  if (!dragPoint) return;
+  const target = document.elementFromPoint(dragPoint.clientX, dragPoint.clientY);
+  if (mainElement.contains(target)) markDropTarget({...dragPoint, target});
+  else setDropTarget();
 }
 function onDragLeave(event) {
   // The mark can be on another row than the one under the pointer, and dragover moves it.
-  if (dropTargetRow && !(event.relatedTarget instanceof Node && mainElement?.contains(event.relatedTarget))) {
-    setDropTarget();
-  }
+  if (!(event.relatedTarget instanceof Node && mainElement?.contains(event.relatedTarget))) clearDropTarget();
 }
+// When the pointer jumps out of the list, Firefox sends no dragleave: only a dragover elsewhere on the page, or dragexit
+// for the whole page.
+document.addEventListener("dragover", event => {
+  if (!mainElement.contains(event.target)) clearDropTarget();
+});
+document.addEventListener("dragexit", event => {
+  if (!event.relatedTarget) clearDropTarget();
+});
 function onDrop(event) {
   const {tab, group, position} = dropTarget(event);
-  if (!position) return;
+  if (!position) {
+    clearDropTarget();
+    return;
+  }
   event.preventDefault();
   const localTabId = draggedTabId;
   const localGroupId = draggedGroupId;
   const payload = parseDragData(event.dataTransfer);
   endTabDrag();
-  setDropTarget();
+  clearDropTarget();
   if (payload && Number.isInteger(windowId) && payload.windowId !== windowId) {
     const wholeGroup = payload.groupId !== undefined;
     const last = group && groupTabs(group).findLast(item => !item.parentId);
@@ -1316,6 +1355,7 @@ if (mainElement && mainElement !== treeElement) {
   mainElement.ondragover = onDragOver;
   mainElement.ondragleave = onDragLeave;
   mainElement.ondrop = onDrop;
+  mainElement.onscroll = refreshDropTarget;
   // Right-clicks that no row took: the space below the tabs, and the New tab button.
   mainElement.oncontextmenu = event => {
     if (!event.defaultPrevented) openWindowMenu(event);
@@ -2091,6 +2131,7 @@ function renderTree(tabs) {
   if (hadFocus && !tree.contains(document.activeElement)) {
     rowCache.get(focusedId)?.entry.focus({preventScroll: true});
   }
+  refreshDropTarget();
 }
 
 async function render() {

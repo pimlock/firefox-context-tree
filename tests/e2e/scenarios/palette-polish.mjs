@@ -38,7 +38,7 @@ function footerState() {
   for (const hint of hints) {
     if (rect(hint).top >= rect(box).bottom) problems.push(`dropped hint: ${hint.textContent}`);
     if (!inside(hint, box)) problems.push(`cut hint: ${hint.textContent}`);
-    if (!inside(hint.querySelector("kbd"), hint)) problems.push(`cut key: ${hint.textContent}`);
+    if (!inside(hint.querySelector(".keys"), hint)) problems.push(`cut key: ${hint.textContent}`);
   }
   const middles = parts.map(part => (rect(part).top + rect(part).bottom) / 2);
   return {
@@ -258,10 +258,10 @@ export default async function palettePolish(ctx) {
       check(
         "the move step names its key",
         await page.evaluate(() => {
-          const key = document.querySelector("#preview .option-row kbd");
+          const key = document.querySelector("#preview .option-row .keys");
           return key && [key.textContent, key.ariaLabel];
         }),
-        mac ? ["⌥D", "Option D"] : ["Alt+D", "Alt D"],
+        mac ? ["⌥D", "Option D"] : ["AltD", "Alt D"],
       );
     }
     await page.keyboard.press("Escape");
@@ -278,7 +278,7 @@ export default async function palettePolish(ctx) {
   await page.close();
   await openAll();
   const chips = await page.$$eval(".chip", items =>
-    items.map(chip => [chip.querySelector("kbd").textContent, chip.title.split(": ")[1]]),
+    items.map(chip => [chip.querySelector(".keys").textContent, chip.title.split(": ")[1]]),
   );
   check(
     "footer keys",
@@ -290,9 +290,9 @@ export default async function palettePolish(ctx) {
           ["⌃⇧2", "Control+Shift+2"],
         ]
       : [
-          ["Ctrl+B", "Ctrl+B"],
-          ["Ctrl+Shift+1", "Ctrl+Shift+1"],
-          ["Ctrl+Shift+2", "Ctrl+Shift+2"],
+          ["CtrlB", "Ctrl+B"],
+          ["CtrlShift1", "Ctrl+Shift+1"],
+          ["CtrlShift2", "Ctrl+Shift+2"],
         ],
   );
   await ctx.shot(page, "footer-keys");
@@ -313,12 +313,12 @@ export default async function palettePolish(ctx) {
   await page.keyboard.press("PageUp");
   check(
     "the close key",
-    await page.$$eval("#preview .actions kbd", keys => keys.map(key => [key.textContent, key.ariaLabel])[1]),
-    mac ? ["⇧⌫", "Shift Backspace"] : ["Shift+Del", "Shift Delete"],
+    await page.$$eval("#preview .actions .keys", keys => keys.map(key => [key.textContent, key.ariaLabel])[1]),
+    mac ? ["⇧⌫", "Shift Backspace"] : ["ShiftDel", "Shift Delete"],
   );
   check(
     "the other keys are read out by name",
-    await page.$$eval("#preview .actions kbd", keys =>
+    await page.$$eval("#preview .actions .keys", keys =>
       [keys[0], keys.at(-1)].map(key => [key.textContent, key.ariaLabel]),
     ),
     [
@@ -334,8 +334,8 @@ export default async function palettePolish(ctx) {
   await type(await message("commandSearchTabs"));
   check(
     "a command's key",
-    await page.$eval("#results [aria-selected=true] .meta", key => [key.textContent, key.ariaLabel]),
-    mac ? ["⌥⌘.", "Option Command ."] : ["Ctrl+Alt+.", "Ctrl Alt ."],
+    await page.$eval("#results [aria-selected=true] .meta .keys", key => [key.textContent, key.ariaLabel]),
+    mac ? ["⌥⌘.", "Option Command ."] : ["CtrlAlt.", "Ctrl Alt ."],
   );
   await ctx.shot(page, "command-key");
 

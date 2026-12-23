@@ -1,6 +1,6 @@
 // Parking messages and questions (#111, #112, #98): the sidebar's park button in an unnamed window asks for a name and
 // confirms in the extension's dialog; parking from the real toolbar palette closes it before the page's leave prompt;
-// a park that leaves its window open says so in that window's sidebar and once in its palette; Park & switch brings
+// a park that leaves its window open says so in that window's sidebar and once in its palette; Switch brings
 // that window back to the front. Works with --locale pl too.
 export default async function parkLeavePrompt(ctx) {
   const {assert, log} = ctx;
@@ -207,7 +207,7 @@ export default async function parkLeavePrompt(ctx) {
   await inPalette(() => window.close());
   await ctx.settle(300);
 
-  // 6. Park & switch from the real palette: the window that stayed open comes back to the front (#98).
+  // 6. Switch from the real palette: the window that stayed open comes back to the front (#98).
   prompts.length = 0;
   await control.evaluate(() => {
     document.querySelector("#status").textContent = "";
@@ -227,7 +227,7 @@ export default async function parkLeavePrompt(ctx) {
       ),
   );
   for (let i = 0; i < 50 && !prompts.length; i++) await ctx.settle(100);
-  log("leave prompts after Park & switch", prompts);
+  log("leave prompts after Switch", prompts);
   assert.equal(prompts[0]?.type, "beforeunload");
   const opened = await named(control, "Errands");
   assert.notEqual(opened.windowId, null, "the target context opened");
@@ -242,7 +242,7 @@ export default async function parkLeavePrompt(ctx) {
       Object.fromEntries(await Promise.all(ids.map(async id => [id, (await browser.windows.get(id)).focused]))),
     [first, opened.windowId],
   );
-  log("focused windows after Park & switch", focus);
+  log("focused windows after Switch", focus);
   assert.deepEqual(focus, {[first]: true, [opened.windowId]: false}, "the window with the prompt is in front");
   assert.equal((await named(control, "Drafts")).windowId, first);
   await ctx.refocus(control);

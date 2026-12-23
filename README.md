@@ -24,7 +24,7 @@ That was my everyday browser: a code review, three docs pages for a half-fixed b
 Context Tree treats each Firefox window as a **named context** backed by a collapsible **tab tree**:
 
 - **Organize tabs as trees**: automatic opener hierarchy, folding, drag-and-drop, multi-select, pinning, unloading, per-tab notes, and branch undo.
-- **Park and switch contexts**: name any window, **park** it (save its tabs and close it) when you switch tasks, and reopen it later. **Park & switch** parks one context and opens another in one step.
+- **Park and switch contexts**: name any window, **park** it (save its tabs and close it) when you switch tasks, and reopen it later. **Switch** parks one context and opens another in one step.
 - **One unified command palette**: search open tabs, saved contexts, recently closed tabs, bookmarks, and commands from a single keyboard overlay.
 - **Bring an AI agent (optional, macOS and Linux)**: ask your agent to "close all tabs with PRs that are already merged". It reads only the contexts you allow and proposes exact batches of changes, which you approve inside Firefox. One `context-tree` command is the native host, a CLI that agents use with no extra setup, an MCP server, and the backend of an Alfred workflow.
 

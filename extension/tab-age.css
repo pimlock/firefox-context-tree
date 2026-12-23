@@ -10,7 +10,7 @@
   white-space: nowrap;
 }
 .tab-age[data-age="recent"] {
-  background: var(--accent, color-mix(in srgb, Highlight 19%, Canvas));
+  background: var(--age-recent, var(--accent, color-mix(in srgb, Highlight 19%, Canvas)));
   color: var(--fg, CanvasText);
 }
 .tab-age[data-age="week"] {

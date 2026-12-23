@@ -159,7 +159,7 @@ main:not([data-bridge]) .needs-connection, main:is([data-bridge="off"], [data-br
 .step-body { display: grid; gap: 10px; justify-items: start; padding: 4px 18px 18px 58px; overflow-wrap: anywhere; }
 #welcome .keys { margin-inline: 2px; vertical-align: middle; }
 #welcome .key { min-width: 1.85em; height: 1.85em; font-size: 12px; }
-.sidebar-icon { display: inline-block; width: 16px; height: 16px; vertical-align: -3px; background: currentColor; mask: var(--icon) center / contain no-repeat; }
+.sidebar-icon { display: inline-block; width: 1.15em; height: 1.15em; vertical-align: -3px; background: currentColor; mask: var(--icon) center / contain no-repeat; }
 .icon-pencil { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 20h4L19 9l-4-4L4 16v4Zm9-13 4 4'/%3E%3C/svg%3E"); }
 .icon-park { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 8h18V4H3Zm2 0v12h14V8m-9 4h4'/%3E%3C/svg%3E"); }
 #welcome-complete:empty { display: none; }

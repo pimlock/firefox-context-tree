@@ -599,7 +599,7 @@
   },
   "paletteOpen": {
     "message": "Open",
-    "description": "State of a context that has an open window."
+    "description": "Button that brings an open context's window to the front, or opens a saved context in a new window."
   },
   "paletteSavedTabs_one": {
     "message": "Saved · $COUNT$ tab",
@@ -2277,7 +2277,7 @@
     "message": "Select it in this window."
   },
   "paletteGoToTabThere": {
-    "message": "Switch to $CONTEXT$ and select it.",
+    "message": "Go to $CONTEXT$ and select it.",
     "placeholders": {
       "context": {
         "content": "$1"
@@ -2599,10 +2599,7 @@
   "paletteSwitch": {
     "message": "Switch"
   },
-  "paletteSwitchToWindow": {
-    "message": "Switch to window"
-  },
-  "paletteSwitchToWindowDetail": {
+  "paletteOpenWindowDetail": {
     "message": "Focus this context’s window."
   },
   "paletteUnchanged": {

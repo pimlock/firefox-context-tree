@@ -912,7 +912,9 @@ test("the preview outlines a context and a tab's branch", async () => {
   const preview = h.get("preview").textContent;
   assert.match(preview, /Docs.*Open/);
   assert.match(preview, /Docs index/);
-  assert.match(preview, /Switch/);
+  assert.doesNotMatch(preview, /Switch/, "Switch is only for parking the current context first");
+  h.key("ArrowRight");
+  assert.equal(h.labels()[0], "Open", "an open context's first action is named like its button");
   const tabs = await palette({scope: "tabs"});
   tabs.type("child page");
   assert.match(tabs.get("preview").textContent, /under “Home page”/);

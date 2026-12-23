@@ -2230,7 +2230,7 @@
     "message": "Firefox nie mógł dokończyć ani cofnąć przeniesienia. Sprawdź oba okna przed ich zamknięciem."
   },
   "error_moveFocusFailed": {
-    "message": "Karty przeniesiono do $CONTEXT$, ale Firefox nie mógł przełączyć na jego okno: $ERROR$",
+    "message": "Karty przeniesiono do $CONTEXT$, ale Firefox nie mógł przejść do jego okna: $ERROR$",
     "placeholders": {
       "context": {
         "content": "$1"
@@ -2689,7 +2689,7 @@
     "message": "Wybierz ją w tym oknie."
   },
   "paletteGoToTabThere": {
-    "message": "Przełącz na $CONTEXT$ i wybierz ją.",
+    "message": "Przejdź do $CONTEXT$ i wybierz ją.",
     "placeholders": {
       "context": {
         "content": "$1"
@@ -3030,10 +3030,7 @@
   "paletteSwitch": {
     "message": "Przełącz"
   },
-  "paletteSwitchToWindow": {
-    "message": "Przełącz na okno"
-  },
-  "paletteSwitchToWindowDetail": {
+  "paletteOpenWindowDetail": {
     "message": "Przejdź do okna tego kontekstu."
   },
   "paletteUnchanged": {

@@ -143,6 +143,7 @@ main:not([data-bridge]) .needs-connection, main:is([data-bridge="off"], [data-br
 /* The getting-started steps. The one to do next is open. */
 :is(.welcome, .step-texts) { display: grid; gap: 14px; justify-items: start; }
 .welcome > * { max-width: 100%; }
+.welcome > .welcome { justify-self: stretch; }
 /* Chrome makes the text of an extension's page smaller, unless its size is set. */
 #welcome { font-size: 14px; }
 #welcome p { max-width: 66ch; }

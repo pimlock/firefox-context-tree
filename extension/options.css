@@ -150,15 +150,18 @@ main:not([data-bridge]) .needs-connection, main:is([data-bridge="off"], [data-br
 #welcome-steps summary:focus-visible { outline-offset: -3px; border-radius: 9px; }
 #welcome-steps summary .chevron { margin-inline-start: auto; }
 #welcome-steps details[open] summary .chevron { transform: rotate(90deg); }
-.step-mark { display: grid; place-items: center; flex: none; width: 26px; height: 26px; color: var(--muted); font-size: 13px; font-weight: 600; border: 1.5px solid var(--control); border-radius: 50%; }
+.step-mark { display: grid; place-items: center; flex: none; width: 2em; height: 2em; color: var(--muted); font-size: 13px; font-weight: 600; border: 1.5px solid var(--control); border-radius: 50%; }
 [aria-current="step"] .step-mark { color: var(--accent); border-color: var(--accent); }
 .done .step-mark { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
 .done .step-title { color: var(--muted); }
 .step-title { min-width: 0; font-weight: 550; overflow-wrap: anywhere; }
 [aria-current="step"] .step-title { font-size: 15px; font-weight: 650; }
-.step-body { display: grid; gap: 10px; justify-items: start; padding: 0 18px 18px 58px; overflow-wrap: anywhere; }
+.step-body { display: grid; gap: 10px; justify-items: start; padding: 4px 18px 18px 58px; overflow-wrap: anywhere; }
 #welcome .keys { margin-inline: 2px; vertical-align: middle; }
-#welcome .key { min-width: 22px; height: 22px; font-size: 12px; }
+#welcome .key { min-width: 1.85em; height: 1.85em; font-size: 12px; }
+.sidebar-icon { display: inline-block; width: 16px; height: 16px; vertical-align: -3px; background: currentColor; mask: var(--icon) center / contain no-repeat; }
+.icon-pencil { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 20h4L19 9l-4-4L4 16v4Zm9-13 4 4'/%3E%3C/svg%3E"); }
+.icon-park { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 8h18V4H3Zm2 0v12h14V8m-9 4h4'/%3E%3C/svg%3E"); }
 #welcome-complete:empty { display: none; }
 
 .disclosure summary { padding: 14px 18px; font-weight: 550; cursor: pointer; }
@@ -226,7 +229,7 @@ body:has(#approval-screen:target) .settings-layout { display: block; padding: 24
 @media (forced-colors: active) {
   input[role="switch"] { appearance: auto; }
   input[role="switch"]::after { display: none; }
-  .external-icon, .client-icon::before, .chevron, .dot, .connection-state::before { forced-color-adjust: none; background: CanvasText; }
+  .external-icon, .client-icon::before, .chevron, .sidebar-icon, .dot, .connection-state::before { forced-color-adjust: none; background: CanvasText; }
   .segmented button[aria-pressed="true"], .settings-nav a[aria-current] { border-color: Highlight; }
   .tab-counts { background: CanvasText; }
 }

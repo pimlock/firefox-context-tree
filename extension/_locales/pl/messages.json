@@ -1592,7 +1592,12 @@
     "message": "Nadaj oknu nazwę"
   },
   "welcomeNameHow": {
-    "message": "Kliknij ołówek na górze panelu bocznego, wpisz, nad czym pracujesz, i naciśnij Enter. Okno z nazwą to kontekst."
+    "message": "Kliknij ołówek $PENCIL$ na górze panelu bocznego, wpisz, nad czym pracujesz, i naciśnij Enter. Okno z nazwą to kontekst.",
+    "placeholders": {
+      "pencil": {
+        "content": "$1"
+      }
+    }
   },
   "welcomeChildTitle": {
     "message": "Otwórz kartę podrzędną"
@@ -1606,19 +1611,22 @@
     }
   },
   "welcomeMoveTitle": {
-    "message": "Przenieś kartę w drzewie"
+    "message": "Przenieś kartę"
   },
   "welcomeMoveHow": {
     "message": "W panelu bocznym przeciągnij kartę w górę lub w dół. Upuść ją na inną kartę, aby umieścić ją pod nią."
   },
   "welcomeParkTitle": {
-    "message": "Zaparkuj okno"
+    "message": "Zaparkuj kontekst"
   },
   "welcomeParkHow": {
-    "message": "Na razie koniec? Kliknij $PARK$, ostatni przycisk w górnym wierszu panelu bocznego. Context Tree zapisze karty i zamknie okno.",
+    "message": "Na razie koniec? Kliknij $ICON$ $PARK$ na górze panelu bocznego. Context Tree zapisze karty i zamknie okno.",
     "placeholders": {
-      "park": {
+      "icon": {
         "content": "$1"
+      },
+      "park": {
+        "content": "$2"
       }
     }
   },
@@ -1681,7 +1689,7 @@
     "message": "Ukryj te kroki"
   },
   "welcomeOff": {
-    "message": "Kilka krótkich kroków pokaże Ci podstawy. Znajdziesz je tutaj, w sekcji „Pierwsze kroki”, i w palecie poleceń."
+    "message": "Kilka krótkich kroków pokaże Ci podstawy. Możesz je pokazać lub ukryć w każdej chwili."
   },
   "welcomeShow": {
     "message": "Pokaż kroki"

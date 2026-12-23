@@ -28,6 +28,14 @@ function strong(text) {
   return element;
 }
 
+// The icon of a button in the sidebar's header.
+function sidebarIcon(name) {
+  const element = document.createElement("span");
+  element.className = `sidebar-icon icon-${name}`;
+  element.setAttribute("aria-hidden", "true");
+  return element;
+}
+
 const welcomeCaps = shortcut => keyCaps(shortcutKeys(shortcut, WELCOME_ON_MAC));
 
 // How to do a step with the palette: with its key as the user has set it, if it has one.
@@ -68,7 +76,7 @@ const WELCOME_STEPS = [
   {
     id: "name",
     title: t("welcomeNameTitle"),
-    texts: () => [paragraph(t("welcomeNameHow")), paletteHint(t("paletteNameWindow"))],
+    texts: () => [paragraph(t("welcomeNameHow", "{0}"), sidebarIcon("pencil")), paletteHint(t("paletteNameWindow"))],
   },
   {
     id: "child",
@@ -83,7 +91,11 @@ const WELCOME_STEPS = [
   {
     id: "park",
     title: t("welcomeParkTitle"),
-    texts: () => [paragraph(t("welcomeParkHow", "{0}"), strong(t("parkContext"))), parkBackHint()],
+    texts: () => [
+      paragraph(t("welcomeParkHow", ["{0}", "{1}"]), sidebarIcon("park"), strong(t("parkContext"))),
+      paletteHint(t("parkContext")),
+      parkBackHint(),
+    ],
   },
 ].filter(({id}) => id !== "tabs" || WELCOME_IN_FIREFOX);
 

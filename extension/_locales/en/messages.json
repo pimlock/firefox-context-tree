@@ -1252,7 +1252,12 @@
     "message": "Name this window"
   },
   "welcomeNameHow": {
-    "message": "Click the pencil at the top of the sidebar, type what you’re working on, and press Enter. A named window is called a context."
+    "message": "Click the pencil $PENCIL$ at the top of the sidebar, type what you’re working on, and press Enter. A named window is called a context.",
+    "placeholders": {
+      "pencil": {
+        "content": "$1"
+      }
+    }
   },
   "welcomeChildTitle": {
     "message": "Open a child tab"
@@ -1275,10 +1280,13 @@
     "message": "Park a context"
   },
   "welcomeParkHow": {
-    "message": "Finished for now? Click $PARK$, the last button in the sidebar’s top row. Context Tree saves the tabs and closes the window.",
+    "message": "Finished for now? Click $ICON$ $PARK$ at the top of the sidebar. Context Tree saves the tabs and closes the window.",
     "placeholders": {
-      "park": {
+      "icon": {
         "content": "$1"
+      },
+      "park": {
+        "content": "$2"
       }
     }
   },
@@ -1341,7 +1349,7 @@
     "message": "Hide these steps"
   },
   "welcomeOff": {
-    "message": "A few short steps show you the basics. They stay here, under Getting started, and in the command palette."
+    "message": "A few short steps show you the basics. You can show or hide them any time."
   },
   "welcomeShow": {
     "message": "Show the steps"

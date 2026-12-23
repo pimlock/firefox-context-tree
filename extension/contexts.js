@@ -2566,7 +2566,10 @@ async function initialize() {
   commandKeys = Object.fromEntries(keys.map(({name, shortcut}) => [name, shortcut]));
   for (const [source, key] of Object.entries(tabSourceKeys)) tabSources[source] = stored[key] === true;
   branchUndoAvailable = stored[BRANCH_UNDO_KEY] !== undefined;
-  gettingStartedShown = Boolean(stored[FIRST_RUN_KEY] && !stored[FIRST_RUN_KEY].hidden);
+  // Only Firefox has getBrowserInfo, and a step of its own.
+  const steps = browser.runtime.getBrowserInfo ? 5 : 4;
+  const started = stored[FIRST_RUN_KEY];
+  gettingStartedShown = Boolean(started && !started.hidden && started.done.length < steps);
   if (typeof stored[PREVIEW_HEIGHT_KEY] === "number") applyPreviewHeight(stored[PREVIEW_HEIGHT_KEY]);
   [sidebar] = browser.extension?.getViews?.({type: "sidebar", windowId}) ?? [];
   selection = Array.from(sidebar?.selectedTabs?.() ?? [], ({id, title, url}) => ({id, title, url}));

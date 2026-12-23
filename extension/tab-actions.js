@@ -488,6 +488,35 @@ const TAB_ACTIONS = [
     }),
   },
   {
+    id: "fold",
+    icon: "child",
+    item: ({source, tab, childCount}, ops) =>
+      (source === "tab" || source === "unloaded") && childCount > 0
+        ? {
+            label: tab.folded ? t("tabExpand") : t("tabCollapse"),
+            detail: tab.folded ? t("tabExpandDetail") : t("tabCollapseDetail"),
+            run: () => ops.fold(tab, !tab.folded),
+          }
+        : null,
+    // Both commands apply when some of the target tabs with child tabs are folded and others are not.
+    command: ({branches}, ops) => [
+      branches.some(tab => !tab.folded) && {
+        id: "collapse-tab",
+        label: t("tabCollapse"),
+        detail: t("tabCollapseDetail"),
+        usesTabs: true,
+        run: () => ops.foldSelection(true),
+      },
+      branches.some(tab => tab.folded) && {
+        id: "expand-tab",
+        label: t("tabExpand"),
+        detail: t("tabExpandDetail"),
+        usesTabs: true,
+        run: () => ops.foldSelection(false),
+      },
+    ],
+  },
+  {
     id: "unload",
     icon: "unloaded",
     menu: ({tabs, multiple}, ops) => ({
@@ -614,6 +643,7 @@ const PALETTE_ITEM_ORDER = [
   "new-tab-below",
   "new-child-tab",
   "new-tab-in-container",
+  "fold",
   "unload",
   "close-branch",
   "close",
@@ -632,6 +662,7 @@ const PALETTE_COMMAND_ORDER = [
   "new-tab-below",
   "new-child-tab",
   "new-tab-in-container",
+  "fold",
   "reload",
   "mute",
   "reopen-in-container",

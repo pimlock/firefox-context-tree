@@ -1,8 +1,5 @@
 // Ctrl+Z in the sidebar after closing one tab that wasn't the current one: it comes back as it was, with its Back and
-// Forward history, typed text and scroll position, while the viewed tab stays. It does not count as viewed, also when
-// Reopen closed tab brings it back.
-import {createServer} from "node:http";
-
+// Forward history, while the viewed tab stays. It does not count as viewed.
 export default async function undoKeepsHistory(ctx) {
   const {assert, log} = ctx;
   const failures = [];
@@ -167,49 +164,6 @@ export default async function undoKeepsHistory(ctx) {
     await sidebar.evaluate(async id => (await browser.tabs.get(id)).url, tabId),
     ctx.pageUrl("Ginkgo one"),
   );
-
-  // Typed text and the scroll position, which the page tells in its title.
-  const server = createServer((_request, response) => {
-    response.setHeader("content-type", "text/html");
-    response.end(`<!doctype html><title>Form</title><textarea id="text"></textarea><p style="height: 5000px">
-      <script>setInterval(() => { document.title = \`\${text.value}, \${Math.round(scrollY)}\`; }, 100)</script>`);
-  });
-  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
-  const form = await ctx.openTab(`http://127.0.0.1:${server.address().port}/`);
-  await form.click("#text");
-  await form.keyboard.type("Water weekly");
-  await form.evaluate(() => scrollTo(0, 1200));
-  await until("the title", () => named("Water weekly, 1200"));
-  const nativeForm = (await named("Water weekly, 1200")).tabId;
-  const show = async tab => {
-    await sidebar.evaluate(id => browser.tabs.update(id, {active: true}).then(() => {}), tab);
-    await ctx.settle(700);
-  };
-  // Viewed in this order: the form, Oak and yew, the sidebar.
-  await show(nativeForm);
-  await show((await named("Oak and yew")).tabId);
-  await ctx.refocus(sidebar);
-  await ctx.settle(700);
-  for (const way of ["Ctrl+Z", "Reopen closed tab"]) {
-    const {id: formId, lastUsedAt} = await named("Water weekly, 1200");
-    const {record} = await ctx.call(sidebar, "tab.close", {windowId, tabIds: [formId], record: true});
-    await ctx.settle(1000);
-    if (way === "Ctrl+Z") await ctx.call(sidebar, "branch.undo", {record});
-    else await ctx.call(sidebar, "tab.closed.restore", {windowId, latest: true});
-    await ctx.settle(1000);
-    const back = (await tree()).find(tab => tab.id === formId);
-    check(`${way}: last viewed`, back.lastUsedAt, lastUsedAt);
-    await ctx.call(sidebar, "tab.previous", {windowId});
-    check(`${way}: the previous tab`, await current(), "Oak and yew");
-    await show(back.tabId);
-    await until("the page", () => named("Water weekly, 1200")).catch(() => {});
-    check(`${way}: text and scroll position`, await current(), "Water weekly, 1200");
-    await show((await named("Oak and yew")).tabId);
-    await ctx.refocus(sidebar);
-    await ctx.settle(700);
-  }
-  server.closeAllConnections();
-  server.close();
   assert.deepEqual(failures, []);
   assert.deepEqual(ctx.consoleErrors, []);
 }

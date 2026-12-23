@@ -168,8 +168,8 @@ export default async function approveFromAffectedWindow(ctx) {
   assert.deepEqual(await palette.evaluate(() => browser.sessions.getRecentlyClosed({})), []);
   for (let attempt = 0; attempt < 8; attempt++) {
     const replies = await palette.evaluate(async delay => {
-      // The background always answers: 5 s after it asks for the window at the latest. On a busy computer Firefox can
-      // need more than 3 s for a window that opens normally, so a limit here only stops a run that hangs.
+      // The background always answers, about 5 s after it asks for the window at the latest. On a busy computer Firefox
+      // can need more than 3 s for a window that opens normally, so a limit here only stops a run that hangs.
       const open = () =>
         Promise.race([
           browser.runtime.sendMessage({approvalScreen: "open"}).then(reply => reply.ok),

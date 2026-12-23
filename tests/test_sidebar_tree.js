@@ -2143,9 +2143,9 @@ test("a repeat render of 2000 tabs touches one row and reads each tab only a few
   const repeat = render(tabs);
   t.diagnostic(`first ${JSON.stringify(first)}, repeat ${JSON.stringify(repeat)}`);
   assert.ok(first.created >= 2000 * 5 && first.attributes >= 2000, "the first render builds every row");
-  // One row takes 7 at most.
+  // The changed row takes 7 at most, so one more rebuilt row is too many.
   for (const work of ["created", "inserted", "removed", "attributes"]) {
-    assert.ok(repeat[work] <= 20, `the repeat render: ${repeat[work]} ${work}`);
+    assert.ok(repeat[work] <= 7, `the repeat render: ${repeat[work]} ${work}`);
   }
   // A search through all tabs for each tab would be 2000 reads a tab.
   assert.ok(repeat.reads <= 2000 * 100, `the repeat render read the tabs' properties ${repeat.reads} times`);

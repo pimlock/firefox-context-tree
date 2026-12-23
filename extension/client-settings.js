@@ -369,6 +369,12 @@ function levelsSummary(clients) {
   ].join(", ");
 }
 
+// Why an approved batch stopped, translated when the background knows the reason.
+function stoppedBecause({error, errorCode, errorParams}) {
+  const message = codedMessage(errorCode, errorParams);
+  return message ? `${message} ${codedMessage("stepMayBePartial")}` : (error?.message ?? "");
+}
+
 function actionCard(record) {
   const card = clientElement("div", undefined, "client-card action-card");
   card.actionId = record.id;
@@ -388,7 +394,7 @@ function actionCard(record) {
       changeClients(
         "approve-action",
         {actionId: record.id},
-        result => (result.state === "succeeded" ? t("actionRan") : t("actionRunFailed", result.error?.message ?? "")),
+        result => (result.state === "succeeded" ? t("actionRan") : t("actionRunFailed", stoppedBecause(result))),
         actionStatus,
       ),
     ),

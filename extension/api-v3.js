@@ -708,7 +708,7 @@ async function approveApiAction(id) {
     steps,
   });
   await executeApiAction(record);
-  return apiActionResult(record);
+  return {...apiActionResult(record), ...actionLogDetails(record)};
 }
 
 async function endApiAction(id, state, clientId) {

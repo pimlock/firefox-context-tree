@@ -440,6 +440,17 @@ test("the approval queue names the client and its reason, and says that approvin
   result = {state: "failed", error: {message: "Boom."}};
   await button(get("action-queue").children[0], "Approve and run now").onclick();
   assert.equal(get("action-status").textContent, "Approved, but it stopped: Boom.");
+  result = {
+    state: "failed",
+    error: {message: "English."},
+    errorCode: "moveTabClosed",
+    errorParams: [],
+  };
+  await button(get("action-queue").children[0], "Approve and run now").onclick();
+  assert.equal(
+    get("action-status").textContent,
+    "Approved, but it stopped: A tab was closed during the move, so no tabs were moved. The current step may have partially completed. Do not repeat it without inspecting the contexts.",
+  );
   await button(get("action-queue").children[0], "Reject request").onclick();
   assert.deepEqual(messages.at(-2), {apiSettings: "reject-action", actionId: "a1"});
   assert.equal(get("action-status").textContent, "Request rejected.");

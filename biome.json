@@ -78,6 +78,7 @@
           "openedAddresses",
           "lostSavedTabs",
           "ACTION_TTL_MS",
+          "actionLogDetails",
           "ACTION_TYPES",
           "actionContext",
           "actionPolicy",

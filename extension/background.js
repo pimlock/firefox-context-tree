@@ -187,6 +187,8 @@ async function gatherBranches(windowId, ids) {
 // tab below it, so that it takes its children back when it reopens.
 async function keepShownParents(windowId, before, moved) {
   const parents = new Map(before.map(tab => [tab.id, tab.parentId]));
+  // The move can make a loop of stored parents. The first read breaks it, and the second one shows what that changed.
+  await windowTree(windowId);
   const tree = await windowTree(windowId);
   const staying = tree.filter(tab => {
     const parentId = parents.get(tab.id);

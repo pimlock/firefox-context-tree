@@ -578,6 +578,16 @@ test("a new group goes after every pinned tab, also when the pinned tabs are in 
   assert.equal(page.nativeStrip(), "one two kid:Trip z");
 });
 
+test("a tab keeps its place when a drop makes a loop of the tabs it is stored under", async () => {
+  const page = setup([tab("top"), tab("a", "top"), tab("b", "a"), tab("leaf", "b"), tab("z")]);
+  await page.group("One", ["b", "z"], {includeDescendants: false});
+  await page.group("Two", ["a"]);
+  assert.deepEqual(await page.parents(), {top: null, a: null, leaf: "a", b: null, z: null});
+  await page.request("tab.place", {tabId: "top", targetId: "b", position: "inside"});
+  await page.request("tree.get");
+  assert.deepEqual(await page.parents(), {top: "b", a: null, leaf: "a", b: null, z: null});
+});
+
 test("a reopened tab takes back a child that kept its place while the tab was closed", async () => {
   const page = setup([tab("root"), tab("mid", "root"), tab("mid2", "mid"), tab("leaf", "mid2"), tab("last", "root")]);
   await page.request("tab.close", {tabIds: ["mid2"]});

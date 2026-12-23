@@ -126,3 +126,42 @@ html:not([data-os]) .ct-shortcut-other::before {
   box-shadow: 0 10px 30px rgb(0 0 0 / 0.18);
 }
 
+/* Collapsible secondary details */
+.sl-markdown-content details {
+  margin: 0.9rem 0;
+  padding: 0.65rem 0.95rem;
+  border: 1px solid var(--sl-color-gray-5);
+  border-radius: 8px;
+  background: var(--sl-color-bg-nav);
+}
+
+.sl-markdown-content details > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--sl-color-white);
+  list-style: none;
+}
+
+.sl-markdown-content details > summary::-webkit-details-marker {
+  display: none;
+}
+
+.sl-markdown-content details > summary::before {
+  content: '▸';
+  display: inline-block;
+  font-size: 0.85em;
+  color: var(--sl-color-accent);
+  transition: transform 140ms ease;
+}
+
+.sl-markdown-content details[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+.sl-markdown-content details[open] > summary {
+  margin-bottom: 0.55rem;
+}
+

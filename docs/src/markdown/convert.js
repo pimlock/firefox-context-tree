@@ -27,8 +27,10 @@ const COMPONENTS = {
   TabItem: ({ label, content }) => `**${escapeText(label)}**\n\n${content}`,
   Tabs: ({ content }) => content,
   br: () => '<br/>',
+  details: ({ content }) => content,
   kbd: ({ content }) => `<kbd>${content}</kbd>`,
   p: ({ content }) => content,
+  summary: ({ content }) => `**${content}**`,
 };
 
 /**

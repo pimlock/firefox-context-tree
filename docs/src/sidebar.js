@@ -3,6 +3,7 @@ export const sidebar = [
     label: 'Start here',
     items: [
       { label: 'Why Context Tree?', slug: 'getting-started/why' },
+      { label: 'Features', slug: 'getting-started/features' },
       { label: 'Install & quick start', slug: 'getting-started/installation' },
       { label: 'Core concepts', slug: 'getting-started/concepts' },
     ],

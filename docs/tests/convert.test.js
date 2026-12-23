@@ -91,6 +91,10 @@ test('turns cards into lists', () => {
 
 test('turns tabs into labelled sections and keeps code indentation', () => {
   assert.equal(
+    convert('<details>\n<summary>Manual install</summary>\n\nOpen `about:addons`.\n</details>'),
+    '**Manual install**\n\nOpen `about:addons`.',
+  );
+  assert.equal(
     convert(`<Tabs>
   <TabItem label="macOS">
     \`\`\`sh

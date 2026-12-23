@@ -75,6 +75,8 @@
       "javascript": {
         "globals": [
           "browser",
+          "openedAddresses",
+          "lostSavedTabs",
           "ACTION_TTL_MS",
           "ACTION_TYPES",
           "actionContext",
@@ -105,6 +107,7 @@
           "BRANCH_UNDO_KEY",
           "cachedTabNode",
           "capture",
+          "changedLoss",
           "changeApiSettings",
           "checkReturnedContexts",
           "closedGroups",
@@ -308,6 +311,7 @@
         "globals": [
           "browser",
           "actionStepGroups",
+          "lostTabsWarning",
           "ageExamples",
           "AlwaysShowNotesPreference",
           "ANALYTICS_ACTIONS",

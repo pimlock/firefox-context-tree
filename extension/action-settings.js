@@ -73,10 +73,9 @@ function lostTabsWarning({lost, id}) {
     const text =
       unlisted === tabs
         ? tp("actionLosesUnopenedTabs", tabs, name)
-        : [
-            tp("actionLosesSavedTabs", tabs, name),
-            ...(unlisted ? [tp("actionLosesAlsoUnopened", unlisted)] : []),
-          ].join(" ");
+        : [tp("actionLosesSavedTabs", tabs, name), ...(unlisted ? [tp("actionLosesAlsoUnopened", unlisted)] : [])].join(
+            " ",
+          );
     warning.append(actionText("p", text));
   }
   return warning;

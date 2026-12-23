@@ -49,7 +49,7 @@ async function harness({live = ["work"], ...lists} = {}) {
     native,
     windowOf,
     saved: id => firefox.storage["contexts.v1"][id].tabs.map(node => node.id),
-    openIds: id => firefox.windowTabs(windowOf(id)).map(item => item.metadata.id),
+    openIds: id => firefox.windowTabs(windowOf(id)).map(item => item.metadata?.id),
     // Closes a tab by hand: the context keeps it saved.
     closeByHand: id => firefox.browser.tabs.remove(native(id).id),
     lost: async () =>
@@ -143,12 +143,9 @@ for (const [name, {operations, lost, left}] of Object.entries(plans)) {
 
 test("a saved tab that is open in another window, or saved in another context, is not lost (#312)", async () => {
   const h = await harness({work: ["w1", "w2", "w3"], home: ["h1", "w2"]});
-  // Dragged by hand to a window without a name.
-  h.firefox.openWindow([{url: "https://example.com/w3", metadata: {...tab("w3")}}]);
   await h.closeByHand("w2");
-  await h.firefox.browser.tabs.remove(h.native("w3").id);
-  const [windowId] = [...h.firefox.windows.values()].filter(win => !win.contextId).map(win => win.id);
-  if (!windowId) h.firefox.openWindow([{url: "https://example.com/w3", metadata: {...tab("w3")}}]);
+  await h.closeByHand("w3");
+  h.firefox.openWindow([{url: "https://example.com/w3", metadata: tab("w3")}]);
   await h.submit(closeAll("Work"));
   assert.deepEqual(await h.lost(), [["Work", 1, 0]]);
 });
@@ -159,7 +156,6 @@ test("approving is refused when the number of lost tabs changed since the card w
   const batch = await h.submit(close("Work", "w1", "w2"));
   assert.deepEqual(await h.lost(), [["Work", 3, 1]]);
   // A new tab keeps the context from being emptied.
-  h.firefox.openWindow([], {});
   await h.firefox.browser.tabs.create({windowId: h.windowOf("work"), url: "https://example.com/new", active: false});
   const refused = await h.approve(batch);
   assert.deepEqual([refused.code, refused.params], ["tabsChangedIn", ["Work"]]);
@@ -183,7 +179,15 @@ test("a pending reply tells the client nothing about saved tabs it cannot read (
   const h = await harness();
   await h.closeByHand("w3");
   const reply = await h.submit(closeAll("Work"));
-  assert.deepEqual(Object.keys(reply).sort(), ["actionId", "approval", "code", "executed", "expiresAt", "next", "state"]);
+  assert.deepEqual(Object.keys(reply).sort(), [
+    "actionId",
+    "approval",
+    "code",
+    "executed",
+    "expiresAt",
+    "next",
+    "state",
+  ]);
 });
 
 // Firefox shows about:blank for a loaded tab until its site answers.
@@ -218,7 +222,11 @@ for (const [name, answers] of Object.entries({never: () => false, "while the mov
     assert.deepEqual(h.saved("work"), ["w1"]);
     const moved = h.firefox.storage["contexts.v1"].home.tabs[1];
     assert.deepEqual([moved.url, moved.title], [before[0].url, before[0].title]);
-    assert.deepEqual([...h.firefox.windows.values()].map(win => win.contextId), ["work"], "parked again");
+    assert.deepEqual(
+      [...h.firefox.windows.values()].map(win => win.contextId),
+      ["work"],
+      "parked again",
+    );
   });
 }
 
@@ -242,7 +250,13 @@ test("a move into a slow parked context that fails puts every tab back, and park
   assert.equal(result.state, "failed");
   assert.match(result.error.message, /Simulated tabsMove failure/);
   assert.deepEqual(h.openIds("work"), ["w1", "w2", "w3"]);
-  assert.deepEqual([h.saved("trip"), h.saved("work")], [["t1", "t2"], ["w1", "w2", "w3"]]);
+  assert.deepEqual(
+    [h.saved("trip"), h.saved("work")],
+    [
+      ["t1", "t2"],
+      ["w1", "w2", "w3"],
+    ],
+  );
   assert.equal(h.firefox.storage["contexts.v1"].trip.tabs[0].url, "https://example.com/t1");
   assert.equal(h.windowOf("trip"), undefined);
 });
@@ -262,12 +276,19 @@ test("a background stopped while a slow parked context is open marks the batch i
   void h.approve(batch);
   await stopped;
   h.firefox.browser.tabs.move = nativeMove;
+  h.firefox.storage["bridge.v1"] = {enabled: false};
   const restarted = loadBackground(h.firefox);
   await restarted.idle();
   assert.equal(h.firefox.storage["apiActions.v1"][batch.actionId].state, "interrupted");
-  assert.deepEqual([h.openIds("work"), h.openIds("trip")], [["w1", "w3"], ["t1", "t2", "w2"]]);
-  const again = await restarted.message("options.html", {apiSettings: "approve-action", actionId: batch.actionId});
-  assert.equal(again.code, "cannotApprove");
+  assert.deepEqual(
+    [h.openIds("work"), h.openIds("trip")],
+    [
+      ["w1", "w3"],
+      ["t1", "t2", "w2"],
+    ],
+  );
+  // The stopped background still listens in this test, so this asks the new one.
+  await assert.rejects(restarted.call("approveApiAction", batch.actionId), {code: "cannotApprove"});
 });
 
 // Closes tabs by hand at the moment the move's window opens, or right before or after a tab moves.

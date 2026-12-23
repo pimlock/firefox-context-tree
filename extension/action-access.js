@@ -247,11 +247,23 @@ async function lostSavedTabs(steps) {
     for (const id of lost) kept.add(id);
     return {id: contextId, tabs: lost.length, unlisted: lost.filter(id => !closed.has(id)).length};
   };
-  const own = [...new Set(emptied)].map(id => count(id, items[id].tabs.map(tab => tab.id)));
+  const own = [...new Set(emptied)].map(id =>
+    count(
+      id,
+      items[id].tabs.map(tab => tab.id),
+    ),
+  );
   // Tabs that came from a context which keeps others, and were closed here.
   return own.flatMap(({id, tabs, unlisted}) => {
-    const moved = closing.filter(({operation}) => operation.contextId === id).flatMap(({operation}) => operation.tabIds);
-    const total = tabs + count(id, moved.filter(tabId => savedIds.has(tabId))).tabs;
+    const moved = closing
+      .filter(({operation}) => operation.contextId === id)
+      .flatMap(({operation}) => operation.tabIds);
+    const total =
+      tabs +
+      count(
+        id,
+        moved.filter(tabId => savedIds.has(tabId)),
+      ).tabs;
     return total ? [{id, name: items[id].name, tabs: total, unlisted}] : [];
   });
 }
@@ -260,7 +272,11 @@ async function lostSavedTabs(steps) {
 async function changedLoss(shown = [], steps) {
   const lost = await lostSavedTabs(steps);
   const same = (a, b) => a?.tabs === b?.tabs && a?.unlisted === b?.unlisted;
-  const other = (item, list) => !same(item, list.find(({id}) => id === item.id));
+  const other = (item, list) =>
+    !same(
+      item,
+      list.find(({id}) => id === item.id),
+    );
   return lost.find(item => other(item, shown)) ?? shown.find(item => other(item, lost));
 }
 

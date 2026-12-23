@@ -111,6 +111,9 @@ const rangeAdditions = new Set();
 const expandedNotes = new Set();
 const collapsedSearchNotes = new Set();
 let alwaysShowNotes = false;
+let clickFolds = false;
+// The tab of the latest click, and whether it was active before the clicks that a double click is made of.
+let clicked = {};
 let restoreMenuFocus;
 let draggedTabId;
 let draggedGroupId;
@@ -1160,6 +1163,13 @@ treeElement.onmousedown = event => {
   // Row buttons are pointer shortcuts with keyboard equivalents; keep focus on the tree item.
   if (event.target.closest?.("[data-action]")) event.preventDefault();
 };
+// Whether a click on this tab's row folds or expands its branch instead of only showing the tab. Search results stay
+// expanded.
+function foldsOnClick(tab) {
+  return (
+    clickFolds && tab.active && !selectionMode && !renderedFilter && lastTree.some(other => other.parentId === tab.id)
+  );
+}
 treeElement.onclick = event => {
   const entry = rowEntry(event.target);
   const command = event.target.closest("[data-action]")?.dataset.action;
@@ -1187,7 +1197,14 @@ treeElement.onclick = event => {
     setFocusedRow(tab.id);
     if (event.shiftKey) selectRange(tab.id);
     else if (selectionMode) toggleTab(tab.id);
-    else void action(() => call("tab.focus", {tabId: tab.id}));
+    else {
+      // The first click of a double click may have made the tab active: the second one must not fold it then.
+      const current = lastTree.find(other => other.id === tab.id) ?? tab;
+      if (!(event.detail > 1) || clicked.id !== tab.id) clicked = {id: tab.id, active: current.active};
+      if (clicked.active && foldsOnClick(current)) {
+        void action(() => call("tab.fold", {tabId: tab.id, folded: !tab.folded}));
+      } else void action(() => call("tab.focus", {tabId: tab.id}));
+    }
   }
 };
 treeElement.oncontextmenu = event => {
@@ -1363,8 +1380,18 @@ function updateActiveRows(tabs) {
   const activePath = new Set();
   includeBranch(activePath, active, byId);
   if (byId.get(active)?.groupId) activePath.add(groupRowId({id: byId.get(active).groupId}));
-  for (const [id, {entry, row, group}] of rowCache) {
+  for (const [id, {entry, row, group, preview, tooltip}] of rowCache) {
     setAttr(entry, "aria-current", id === active ? "true" : null);
+    const tab = byId.get(id);
+    if (tab) {
+      const folds = foldsOnClick(tab);
+      setAttr(row, "data-click-folds", folds ? "true" : null);
+      const hint = folds && (tab.folded ? t("sidebarClickExpands") : t("sidebarClickCollapses"));
+      const title = hint ? `${tooltip} · ${hint}` : tooltip;
+      for (const part of [row.querySelector(".tab"), preview]) {
+        if (part && part.title !== title) part.title = title;
+      }
+    }
     const onPath = String(activePath.has(id));
     if (row.dataset.activePath !== onPath) row.dataset.activePath = onPath;
     if (group && group.dataset.activePath !== onPath) group.dataset.activePath = onPath;
@@ -1524,6 +1551,7 @@ function buildRow(tab, view, now) {
     twist.title = view.expanded ? t("sidebarCollapse") : t("sidebarExpand");
     twist.setAttribute("aria-expanded", String(view.expanded));
     twist.disabled = view.filtered;
+    twist.dataset.count = formatNumber(view.count);
     row.append(twist);
   }
 
@@ -1603,7 +1631,7 @@ function buildRow(tab, view, now) {
     row.append(close);
   }
   if (preview) row.append(preview);
-  return {row, preview};
+  return {row, preview, tooltip: focus.title};
 }
 
 // The row at the top of a group's card.
@@ -1614,6 +1642,7 @@ function buildGroupRow(group, view) {
   twist.title = view.expanded ? t("sidebarCollapse") : t("sidebarExpand");
   twist.setAttribute("aria-expanded", String(view.expanded));
   twist.disabled = view.filtered;
+  twist.dataset.count = formatNumber(view.count);
   const focus = document.createElement("div");
   focus.className = "tab";
   focus.title = view.name;
@@ -1726,6 +1755,7 @@ function renderTree(tabs) {
       branch,
       expanded,
       filtered: !!filter,
+      count: branch ? descendantCount(tab.id) : 0,
       hidden: branch && !expanded ? descendantCount(tab.id) : 0,
       selectionMode,
       selected: selection.has(tab.id),
@@ -1755,6 +1785,7 @@ function renderTree(tabs) {
       view.branch,
       view.expanded,
       view.filtered,
+      view.count,
       view.hidden,
       view.selectionMode,
       view.selected,
@@ -2196,16 +2227,31 @@ browser.storage.onChanged.addListener((changes, area) => {
   if (area === "local" && changes[AlwaysShowNotesPreference.key]) applyNotesPreference().catch(showNotesError);
 });
 async function applyAppearancePreferences() {
-  const [density, dividers] = await Promise.all([SidebarDensityPreference.load(), TabDividersPreference.load()]);
+  const [density, dividers, foldButton] = await Promise.all([
+    SidebarDensityPreference.load(),
+    TabDividersPreference.load(),
+    FoldButtonPreference.load(),
+  ]);
   treeElement.dataset.density = density;
   treeElement.classList.toggle("tab-dividers", dividers);
+  treeElement.dataset.foldButton = foldButton;
 }
 const showAppearanceError = error => console.error("Context Tree: could not read the sidebar appearance", error);
 applyAppearancePreferences().catch(showAppearanceError);
 browser.storage.onChanged.addListener((changes, area) => {
-  if (area === "local" && (changes[SidebarDensityPreference.key] || changes[TabDividersPreference.key])) {
+  if (area !== "local") return;
+  if ([SidebarDensityPreference, TabDividersPreference, FoldButtonPreference].some(({key}) => changes[key])) {
     applyAppearancePreferences().catch(showAppearanceError);
   }
+});
+async function applyClickFoldsPreference() {
+  clickFolds = await ClickFoldsPreference.load();
+  updateActiveRows(lastTree);
+}
+const showClickFoldsError = error => console.error("Context Tree: could not read the click setting", error);
+applyClickFoldsPreference().catch(showClickFoldsError);
+browser.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && changes[ClickFoldsPreference.key]) applyClickFoldsPreference().catch(showClickFoldsError);
 });
 // The background announces every write of a tab's metadata (name, note, parent, folding), whichever page made it.
 browser.runtime.onMessage.addListener(message => {

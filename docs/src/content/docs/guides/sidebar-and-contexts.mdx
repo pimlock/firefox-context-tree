@@ -40,7 +40,8 @@ Firefox doesn't let extensions open some pages, such as `about:` pages (Settings
 ## Tree tabs and drag-and-drop
 
 - **Automatic nesting**: Links opened in new tabs appear as children under their opener when Firefox exposes that relationship.
-- **Fold and expand**: Click a branch arrow to fold or expand a subtree.
+- **Aligned levels**: Tabs on the same level line up their site icons in one column (pinned tabs show their pin before the icon). A parent tab shows a small box on its icon: **−** while expanded, **+** while folded.
+- **Fold and expand**: Click the box on the parent's icon—or click the active parent's row again—to fold or expand its branch. The command palette also has **Collapse child tabs** and **Expand child tabs**.
 - **Drag and drop**: Drag a tab to the top or bottom edge of another row to place it before or after that branch, or drop it in the middle to make it the last child. You can also drag a tab from one open window's sidebar into another window's sidebar—onto a row to place it there, or into the empty space below the tree to append it at root level. Its children move with it, and Firefox's tab bar keeps the same order as the tree.
 - **Closing branches**: Closing a folded tab closes the parent and all of its descendants. Right-click any parent and choose **Close branch** to close the entire branch even while expanded.
 
@@ -65,7 +66,7 @@ Context Tree shows Firefox's native tab groups. A group in the sidebar and in Fi
 - **Create a group**: Right-click a tab or selection and choose **Add to new group…** (child tabs come along), or click **Group…** in selection mode. A group created from inside a branch sits below that branch, and its tabs return when ungrouped.
 - **Add or remove tabs**: Drag a tab onto a group's name or beside a tab in the group; drag it out to remove it. You can also use **Add to group…** and **Remove from group** in the tab menu.
 - **Move a group**: Drag its name up or down, or into another window's sidebar. Choose **Move group to…** in its menu to move it to another context.
-- **Collapse a group**: Click its name.
+- **Collapse a group**: Click its name or its collapse button.
 - **Group note**: Right-click the group's name and choose **Add group note…**. Click the note icon to toggle showing it under the name (**Always show notes** applies to group notes too; Firefox itself does not display the note).
 - **Ungroup or close**: **Ungroup** removes the group and keeps its tabs open. **Close group** closes all of its tabs; run **Undo close branch** in the command palette to bring the group back. **Reopen closed tab** also puts a tab back in its group with the group's name, color, and note.
 
@@ -137,8 +138,10 @@ Right-click a tab, or focus it and press <Shortcut mac="Shift+F10" other="Shift+
 
 ## Appearance
 
-Under **Settings → Appearance**, adjust tree density and row dividers. Open sidebars update immediately:
+Under **Settings → Appearance**, adjust tree density, how branches fold, and row dividers. Open sidebars update immediately:
 
+- **Collapse button**: **Box on the site icon** is the default. **Count at the end of the row** shows how many tabs are inside each parent or group instead (leaving slightly less room for titles). In the command palette, run **Show collapse buttons as counts** or **Show collapse buttons on site icons**.
+- **Click the current tab to collapse its child tabs**: Clicking the active parent tab's row folds or expands its branch, while clicking any other tab only switches to it (on by default; the command palette has **Don't collapse child tabs when you click the current tab**).
 - **Show lines between tabs**: Draws a thin divider above each tab in the tree (off by default).
 - **Density**: **Compact** fits more tabs with shorter rows and smaller text; **Comfortable** uses taller rows and larger text; **Default** is the standard size.
 

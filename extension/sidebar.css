@@ -721,12 +721,12 @@ ul { margin: 0; padding: 0; list-style: none; }
 #move-dialog::backdrop, #note-dialog::backdrop, #archive-dialog::backdrop, #tab-name-dialog::backdrop, #group-dialog::backdrop, #park-dialog::backdrop {
   background: light-dark(rgb(23 36 30 / 0.22), rgb(0 0 0 / 0.45));
 }
-#move-title, #note-title, #tab-name-title, #group-title, #park-title {
+#move-title, #note-title, #archive-title, #tab-name-title, #group-title, #park-title {
   margin: 0 0 10px;
   padding-inline-end: 18px;
   font-size: 15px;
 }
-#park-title, #move-title { overflow-wrap: anywhere; }
+#park-title, #move-title, #archive-title { overflow-wrap: anywhere; }
 #move-search:focus, #tab-name:focus, #group-name:focus, #tab-note:focus, #archive-note:focus { border-color: var(--brand); }
 #move-submit, #save-note, #archive-confirm, #save-tab-name, #save-group, #park-confirm {
   background: var(--accent);

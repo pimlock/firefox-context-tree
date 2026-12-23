@@ -127,6 +127,19 @@ export default async function archiveContext(ctx) {
   assert.match(await ctx.focused(sidebar), /#archive-note/);
   await sidebar.keyboard.type("Finish after the holidays");
   await ctx.shot(sidebar, "sidebar-dialog");
+  const title = await sidebar.evaluate(() => {
+    const dialog = document.querySelector("#archive-dialog");
+    const heading = document.querySelector("#archive-title");
+    const size = id => getComputedStyle(document.querySelector(id)).fontSize;
+    const shown = heading.textContent;
+    heading.textContent = "m".repeat(80);
+    const overflow = dialog.scrollWidth - dialog.clientWidth;
+    heading.textContent = shown;
+    return {sizes: [size("#archive-title"), size("#note-title")], overflow};
+  });
+  log("dialog title", title);
+  assert.equal(title.sizes[0], title.sizes[1], "the title looks like the other dialogs'");
+  assert.ok(title.overflow <= 0, "a long name wraps");
   await sidebar.keyboard.press("Escape");
   assert.ok((await names()).includes("Errands"), "Esc archives nothing");
 }

@@ -20,9 +20,9 @@ Context Tree is what I built to get out of that.
 
 **Keyboard-centric.** One [command palette](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-301/guides/command-palette.md) searches open tabs, parked contexts, recently closed tabs, bookmarks, and every action — jump anywhere without breaking stride.
 
-## And then agents showed up
+## Bring your agent
 
-Once my tabs were organized, I wanted help keeping them that way. I wanted to tell an AI agent "close all the tabs for PRs that are already merged" and have it done.
+Once your tabs have structure — named contexts, trees, groups, and notes — an AI agent can actually help maintain them. Tell it "close the tabs for PRs that are already merged" or "group these research tabs" and let it draft the cleanup.
 
 Handing a program the keys to my browser didn't sit right, though. So Context Tree has a small local command, `context-tree`, with two rules:
 

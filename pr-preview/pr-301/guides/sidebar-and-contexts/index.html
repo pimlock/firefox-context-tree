@@ -78,7 +78,8 @@
 <div class="sl-heading-wrapper level-h2"><h2 id="tree-tabs-and-drag-and-drop">Tree tabs and drag-and-drop</h2><a class="sl-anchor-link" href="#tree-tabs-and-drag-and-drop"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Tree tabs and drag-and-drop”</span></a></div>
 <ul>
 <li>Links opened in new tabs appear as children under their opener when Firefox exposes that relationship.</li>
-<li>Click a branch arrow to fold or expand a subtree.</li>
+<li><strong>Levels</strong>: Tabs on the same level have their site icons in one column (a pinned tab has its pin before the icon). A tab with child tabs has a small box on its icon: <strong>−</strong> while the branch is expanded, <strong>+</strong> while it is folded.</li>
+<li><strong>Fold or expand a branch</strong>: Click the box. When the tab you are on has child tabs, you can also click its row again. The command palette has <strong>Collapse child tabs</strong> and <strong>Expand child tabs</strong>.</li>
 <li><strong>Drag and drop</strong>: Drag a tab to the top or bottom edge of another row to place it before or after that branch, or drop it in the middle to make it the last child. You can also drag a tab from one open window’s sidebar into another window’s sidebar—onto a row to place it there, or into the empty space below the tree to append it at root level. Its children move with it, and Firefox’s tab bar shows the tabs in the same order as the tree.</li>
 <li><strong>Closing branches</strong>: Closing a folded tab closes the parent and all of its descendants. Right-click any parent and choose <strong>Close branch</strong> to close the entire branch even while expanded.</li>
 </ul>
@@ -90,7 +91,7 @@
 <li><strong>Create a group</strong>: Right-click a tab, or a selection, and choose <strong>Add to new group…</strong>. Child tabs come along. In selection mode, <strong>Group…</strong> does the same. A group made from inside a branch goes below that branch, and its tabs go back when you ungroup them.</li>
 <li><strong>Add or remove tabs</strong>: Drag a tab onto a group’s name, or beside a tab in the group. Drag it out to remove it. The tab’s menu has <strong>Add to group…</strong> and <strong>Remove from group</strong>.</li>
 <li><strong>Move a group</strong>: Drag its name up or down, or into another window’s sidebar. <strong>Move group to…</strong> in its menu moves it to another context.</li>
-<li><strong>Collapse a group</strong>: Click its name.</li>
+<li><strong>Collapse a group</strong>: Click its name or its collapse button.</li>
 <li><strong>Group note</strong>: Right-click the group’s name and choose <strong>Add group note…</strong>. Click the note icon to show the note under the name. <strong>Always show notes</strong> applies to group notes too. Firefox itself does not show the note.</li>
 <li><strong>Ungroup</strong> removes the group and keeps its tabs open. <strong>Close group</strong> closes them all; run <strong>Undo close branch</strong> in the command palette to bring the group back. <strong>Reopen closed tab</strong> also puts a tab back in its group, with the group’s name, color, and note.</li>
 </ul>
@@ -140,8 +141,10 @@
 </li>
 </ul>
 <div class="sl-heading-wrapper level-h2"><h2 id="appearance">Appearance</h2><a class="sl-anchor-link" href="#appearance"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Appearance”</span></a></div>
-<p>Under <strong>Settings → Appearance</strong>, choose how dense the tab tree is and whether rows have dividers. Open sidebars change right away.</p>
+<p>Under <strong>Settings → Appearance</strong>, choose how dense the tab tree is, how you fold branches, and whether rows have dividers. Open sidebars change right away.</p>
 <ul>
+<li><strong>Collapse button</strong>: <strong>Box on the site icon</strong> is the default. <strong>Count at the end of the row</strong> shows how many tabs are inside each tab and group instead, and leaves less room for titles. In the command palette, run <strong>Show collapse buttons as counts</strong> or <strong>Show collapse buttons on site icons</strong>.</li>
+<li><strong>Click the current tab to collapse its child tabs</strong>: Clicking the row of the tab you are on folds or expands its branch. A click on any other tab only shows it. On by default; the command palette has <strong>Don’t collapse child tabs when you click the current tab</strong>.</li>
 <li><strong>Show lines between tabs</strong>: Draws a thin line above each tab in the tree. Off by default.</li>
 <li><strong>Density</strong>: <strong>Compact</strong> has shorter rows and smaller text, so more tabs fit; <strong>Comfortable</strong> has taller rows and larger text. <strong>Default</strong> is the standard size.</li>
 </ul>

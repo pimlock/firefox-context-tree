@@ -43,15 +43,15 @@ Polish letters are optional when searching: `lodz` also matches "Łódź", with 
 Press <kbd>Right</kbd> on a context or tab (with the cursor at the end of your query) to see every action available for it. Press <kbd>Left</kbd> or <kbd>Escape</kbd> (macOS) / <kbd>Esc</kbd> (Windows/Linux) to step back with your query intact.
 
 - **Tabs**: **Go to tab**, **Move to…** (press <kbd>Option+D</kbd> (macOS) / <kbd>Alt+D</kbd> (Windows/Linux) or check **Include descendants** to move whole branches; type an unused name and choose **New context “…”** to move tabs into a new context), **Add to group…** (pick an existing group or type a new name), **Remove from group**, **Copy as Markdown**, notes, **Rename tab…**, pinning, **Mute tab**, **Reload tab**, **Duplicate tab**, **New tab below**, **Collapse child tabs** / **Expand child tabs**, **Unload tab**, **Close branch**, and **Close tab**.
-- **Contexts**: Switch or open, **Park & switch**, move the current tab or sidebar selection into the context, **Rename**, **Copy all tabs as Markdown**, **Park context**, or **Delete permanently…**.
+- **Contexts**: **Open** (brings an open context's window to the front, or opens a saved one in a new window), **Switch** to a saved context (parks the current one first), move the current tab or sidebar selection into the context, **Rename**, **Copy all tabs as Markdown**, **Park context**, or **Delete…**.
 
 As in the sidebar, **Close tab** (or <kbd>Shift+Backspace</kbd> (macOS) / <kbd>Shift+Delete</kbd> (Windows/Linux)) on a folded parent closes its entire branch. **Close branch** and **Close tab** keep the palette open and report how many tabs closed (pointing to **Undo close branch** after closing a branch). On a saved context's tab, **Remove from saved context** reports which context it was removed from.
 
 ### Closing from search
 
 - **Close a tab**: Click **×** beside a tab result or press <kbd>Shift+Backspace</kbd> (macOS) / <kbd>Shift+Delete</kbd> (Windows/Linux) without leaving the palette. Holding the key closes only one tab. Closing an open parent reattaches its children to the nearest surviving ancestor. On a saved context's tab, this removes the tab without opening the context (there is no undo for removing a saved tab). Removing the last tab keeps the context, and the palette says that it is empty.
-- **Park an open context**: Click **×** beside an open context or press <kbd>Shift+Backspace</kbd> (macOS) / <kbd>Shift+Delete</kbd> (Windows/Linux), then confirm **Park context** (or park immediately when **Ask before parking** is off). Repeating the shortcut right after parking does nothing, so it won't accidentally trigger **Delete permanently**. You can also run **Park context** to park the current window.
-- **Delete a saved context**: Press <kbd>Shift+Backspace</kbd> (macOS) / <kbd>Shift+Delete</kbd> (Windows/Linux) or choose **Delete permanently…**, then confirm the saved tab count.
+- **Park an open context**: Click **×** beside an open context or press <kbd>Shift+Backspace</kbd> (macOS) / <kbd>Shift+Delete</kbd> (Windows/Linux), then confirm **Park context** (or park immediately when **Ask before parking** is off). Repeating the shortcut right after parking does nothing, so it won't accidentally trigger **Delete…**. You can also run **Park context** to park the current window.
+- **Delete a saved context**: Press <kbd>Shift+Backspace</kbd> (macOS) / <kbd>Shift+Delete</kbd> (Windows/Linux) or choose **Delete…**, then confirm the saved tab count.
 
 ## Search toggles
 

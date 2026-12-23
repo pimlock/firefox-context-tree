@@ -32,7 +32,7 @@ Automatic updates are enabled in Firefox by default. You can check or change thi
 3. **Switch or park contexts from the keyboard.** Click the Context Tree icon in Firefox's toolbar or press <kbd>Command+Shift+.</kbd> (macOS) / <kbd>Ctrl+Shift+.</kbd> (Windows/Linux) to open **Contexts**. Type a few letters to filter your open and saved contexts:
 
    - Press <kbd>Enter</kbd> on an open context to focus its window, or on a saved context to reopen it in a new window.
-   - Press <kbd>Command+Enter</kbd> (macOS) / <kbd>Ctrl+Enter</kbd> (Windows/Linux) on a saved context to **Park & switch** — saving your current window's tabs, closing it, and opening the one you picked.
+   - Press <kbd>Command+Enter</kbd> (macOS) / <kbd>Ctrl+Enter</kbd> (Windows/Linux) on a saved context to **Switch** — saving your current window's tabs, closing it, and opening the one you picked.
 
    [Image: Context Tree Contexts switcher open from the toolbar, showing the current window and two saved contexts]
 
@@ -60,7 +60,7 @@ When you save or park a context, Context Tree keeps:
 - Folding state, pinned tabs, container IDs, tab notes, and recorded opening times
 - Firefox tab groups (names, colors, and member tabs) and the active tab
 
-When switching with **Park & switch**, Context Tree opens the destination window before closing the current one, so your current tabs stay safe if anything prevents reopening.
+When you **Switch** to a saved context, Context Tree opens the destination window before closing the current one, so your current tabs stay safe if anything prevents reopening.
 
 **What isn't saved (history, form drafts, split views)**
 

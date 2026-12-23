@@ -97,7 +97,15 @@ pub fn read_status() -> Option<Object> {
 /// Stops with a reason the extension, `doctor` and clients can show.
 fn give_up(message: String) -> Result<i32> {
     let _ = private_directory(&socket_dir());
-    write_status(json!({"ok": false, "message": message, "at": now_ms()}));
+    // The file describes the host that runs. The lock is kept while writing, so none can start meanwhile; it is shared,
+    // so that a command that only looks for a host does not count as one.
+    let lock = open_lock();
+    let another_runs = lock
+        .as_ref()
+        .is_ok_and(|lock| matches!(lock.try_lock_shared(), Err(TryLockError::WouldBlock)));
+    if !another_runs {
+        write_status(json!({"ok": false, "message": message, "at": now_ms()}));
+    }
     Err(message.into())
 }
 

@@ -69,6 +69,16 @@ test("a browser with a brand of its own, or with none to read, counts as Chrome"
   }
 });
 
+// Released hosts up to 0.27.0 reject the option. The palette shows an error without the help that Settings has below it.
+test("every text that gives a command with --browser says which context-tree has the option", () => {
+  for (const locale of readdirSync(join(ROOT, "extension/_locales"))) {
+    const chrome = chromeMessages(messagesOf(locale), locale);
+    const giving = Object.keys(chrome).filter(key => /\$(SETUP|DOCTOR)\$/.test(chrome[key].message));
+    assert.deepEqual(giving.sort(), ["error_hostDidNotStart", "error_hostNotFound", "error_hostOutdated"], locale);
+    for (const key of [...giving, "bridgeCheckHelp"]) assert.match(chrome[key].message, /0\.27\.0/, `${locale} ${key}`);
+  }
+});
+
 test("every language gets Chrome's text for the host, with only the placeholders the message has", () => {
   const keys = {};
   for (const locale of readdirSync(join(ROOT, "extension/_locales"))) {

@@ -991,6 +991,30 @@ class ChromeSetupTests(BridgeTestCase):
         self.assertIn("The running host belongs to Firefox", result.stderr)
         self.assertNotIn("Pairing code", result.stdout)
 
+    def test_a_failed_handshake_leaves_the_status_of_the_running_host(self):
+        chrome = self.running("chrome")
+        self.cli("setup", "--no-pair")
+        before = (self.root / "api.status").read_text()
+        outdated = self.firefox(connect=False)
+        outdated.hello()
+        outdated.send({"type": "incompatible", "protocols": [2]})
+        self.assertNotEqual(outdated.process.wait(WAIT), 0)
+
+        self.assertEqual((self.root / "api.status").read_text(), before)
+        self.assertIn("belongs to Google Chrome, so Firefox cannot connect", self.cli("doctor").stdout)
+        setup = self.cli("setup", "--no-wait")
+        self.assertEqual(setup.returncode, 3, setup.stdout + setup.stderr)
+        self.assertIn("The running host belongs to Google Chrome", setup.stderr)
+        self.assertEqual(chrome.clients, {}, "Chrome got no pairing request")
+
+        # Once no host runs, the reason is what doctor should show.
+        chrome.close()
+        outdated = self.firefox(connect=False)
+        outdated.hello()
+        outdated.send({"type": "incompatible", "protocols": [2]})
+        self.assertNotEqual(outdated.process.wait(WAIT), 0)
+        self.assertIn("The last one stopped: Context Tree in Firefox speaks protocol 2", self.cli("doctor").stdout)
+
     def test_setup_pairs_with_chrome_once_it_connects(self):
         host = self.running("chrome")
         setup = self.cli_async("setup", "--browser", "chrome")

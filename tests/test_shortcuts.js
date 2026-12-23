@@ -56,12 +56,21 @@ test("the global keys are near the home row; with Control+Command on macOS and A
       suggested_key: {default: "Alt+L", mac: "MacCtrl+Command+L"},
       description: "__MSG_commandSearchTabs__",
     },
-    "previous-tab": {description: "__MSG_commandPreviousTab__"},
     _execute_sidebar_action: {
       suggested_key: {default: "Alt+Shift+L", mac: "MacCtrl+Command+S"},
       description: "__MSG_commandToggleSidebar__",
     },
+    "previous-tab": {
+      suggested_key: {default: "Alt+U", mac: "MacCtrl+Command+U"},
+      description: "__MSG_commandPreviousTab__",
+    },
   });
+});
+
+// Of two commands with the same key, Firefox runs the first in the manifest. Someone can have given Alt+U to another
+// command before this one had it.
+test("the newest global key comes last, so that a key the user chose for another command wins (#165)", () => {
+  assert.equal(Object.keys(manifest.commands).at(-1), "previous-tab");
 });
 
 const spread = (modifiers, letters, use) => [...letters].map(letter => [macKey(`${modifiers}+${letter}`), use]);
@@ -115,13 +124,14 @@ const WEB_APPS_ELSEWHERE = new Map(
     ["Alt+J", "Notion next page in database peek"],
     ["Alt+K", "Notion previous page in database peek"],
     ["Alt+L", "VS Code find in selection, Figma collapse layers"],
+    ["Alt+U", "Outlook print page setup"],
     ["Alt+Shift+S", "Google Sheets sheet menu, Teams decline call"],
   ].map(([key, use]) => [macKey(key), use]),
 );
-// The clashes the maintainer accepted in #92.
+// The clashes the maintainer accepted in #92 and #165.
 const ACCEPTED = new Set([
   ...["J", "K", "L", "S"].map(letter => `MacCtrl+Command+${letter}`),
-  ...["Alt+J", "Alt+K", "Alt+L"],
+  ...["Alt+J", "Alt+K", "Alt+L", "Alt+U"],
 ]);
 
 const clashes = (keys, ...uses) =>
@@ -151,11 +161,10 @@ test("the clash check reads keys as macOS sees them, however they are spelled", 
   assert.match(clashes(otherDefaults({palette: {suggested_key: {default: "Alt+F"}}}), TAKEN_ELSEWHERE)[0], /menus/);
 });
 
-// Chrome refuses Ctrl or Command together with Alt, function keys, and more than four suggested keys (#92).
+// Chrome refuses Ctrl or Command together with Alt, and function keys (#92). It also takes at most four suggested keys;
+// the Chrome build leaves the rest out.
 test("Chrome's manifest rules accept each global default", () => {
-  const suggested = Object.values(manifest.commands).flatMap(command => command.suggested_key ?? []);
-  const keys = suggested.flatMap(Object.values);
-  assert.ok(suggested.length <= 4);
+  const keys = Object.values(manifest.commands).flatMap(command => Object.values(command.suggested_key));
   for (const key of keys) {
     const modifiers = key.split("+").slice(0, -1);
     assert.match(key, /\+[A-Z0-9]$|\+(Comma|Period)$/);

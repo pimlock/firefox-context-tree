@@ -28,8 +28,10 @@ export default async function previousTab(ctx) {
     );
   };
   assert.equal(await ctx.text(control, `${row} > span`), label);
+  await shown("Alt U");
+  await ctx.shot(control, "settings-default");
+  await control.evaluate(() => browser.commands.update({name: "previous-tab", shortcut: ""}));
   await shown(await message("optionsNotAssigned"));
-  await ctx.shot(control, "settings-not-set");
   await control.evaluate(() => browser.commands.update({name: "previous-tab", shortcut: "Alt+Shift+Period"}));
   await shown("Alt Shift .");
   await ctx.shot(control, "settings-set");

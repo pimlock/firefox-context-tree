@@ -96,15 +96,19 @@
       },
       "description": "__MSG_commandSearchTabs__"
     },
-    "previous-tab": {
-      "description": "__MSG_commandPreviousTab__"
-    },
     "_execute_sidebar_action": {
       "suggested_key": {
         "default": "Alt+Shift+L",
         "mac": "MacCtrl+Command+S"
       },
       "description": "__MSG_commandToggleSidebar__"
+    },
+    "previous-tab": {
+      "suggested_key": {
+        "default": "Alt+U",
+        "mac": "MacCtrl+Command+U"
+      },
+      "description": "__MSG_commandPreviousTab__"
     }
   },
   "options_ui": {

@@ -326,7 +326,7 @@ Groups survive parking and reopening with their tabs, names, colors, and notes. 
 
 ## Container tabs
 
-A tab in one of Firefox's containers shows the container's icon in its color; hover over it for the container name. Manage containers in Firefox by opening `about:preferences` and searching for **Containers**.
+A tab in one of Firefox's containers shows the container's icon in its color; hover over it for the container name. With a high-contrast theme, which removes the colors, containers that share an icon also show the first letter of their name. Manage containers in Firefox by opening `about:preferences` and searching for **Containers**.
 
 - **Open a tab in a container**: Right-click a tab, choose **New tab in container…**, and pick a container. New child tabs and duplicates stay in the original tab's container.
 - **Change a tab's container**: Choose **Reopen in container…** in its menu, or **No container** to remove it. Because Firefox can't change the container of an open page in place, the page reloads without its navigation history while keeping its tree position, children, name, note, and group. **Reopen closed tab** brings the old tab back beside it (with its history, without the children).
@@ -1014,7 +1014,7 @@ The tab tree is a single stop in the Tab order. The keys below work while a tab 
 | <kbd>Option+Shift+Right</kbd> (macOS) / <kbd>Alt+Shift+Right</kbd> (Windows/Linux) / <kbd>Option+Shift+Left</kbd> (macOS) / <kbd>Alt+Shift+Left</kbd> (Windows/Linux) | Make the tab a child of the sibling above, or move it out of its parent |
 | <kbd>Menu</kbd> or <kbd>Shift+F10</kbd> | Open the tab context menu (includes **Show note** / **Hide note** unless **Always show notes** is on) |
 | <kbd>Escape</kbd> (macOS) / <kbd>Esc</kbd> (Windows/Linux) | Leave selection mode |
-| Letters | Jump to the next tab whose title starts with them. <kbd>Backspace</kbd> removes the last one, and closes no tab until 2 seconds later |
+| Letters | Jump to the next tab whose title starts with them. Polish letters are optional: `lodz` finds “Łódź”. <kbd>Backspace</kbd> removes the last one, and closes no tab until 2 seconds later |
 
 Keyboard reordering (<kbd>Option+Shift</kbd> (macOS) / <kbd>Alt+Shift</kbd> (Windows/Linux) + arrows) follows the same rules as dragging: pinned tabs stay before unpinned tabs.
 

@@ -9,6 +9,8 @@
   --hover: light-dark(rgba(23, 36, 30, 0.055), rgba(162, 204, 182, 0.08));
   --accent: light-dark(#1f7a59, #4ec297);
   --active: light-dark(rgba(31, 122, 89, 0.12), rgba(78, 194, 151, 0.16));
+  /* --accent is solid here, too strong to put text on. */
+  --age-recent: light-dark(rgba(31, 122, 89, 0.18), rgba(78, 194, 151, 0.26));
   --accent-line: light-dark(rgba(31, 122, 89, 0.36), rgba(78, 194, 151, 0.38));
   --open: light-dark(#1f7a59, #4ec297);
   --saved: light-dark(#a65232, #e08460);
@@ -82,6 +84,7 @@ body[data-step="note"] #crumb { padding-bottom: 10px; border-bottom: 1px solid v
 .label > .container-mark { display: inline-block; margin-inline-end: 6px; vertical-align: -2px; }
 .option .audio-icon[data-muted="true"] { color: var(--muted); }
 .option.has-url .meta, .option.has-note .meta { grid-column: -2 / -1; grid-row: 1 / -1; max-width: 180px; }
+.option .tab-age { font-size: 11px; }
 .option:hover { background: var(--hover); }
 .option[aria-selected="true"] { background: var(--active); }
 .lead { display: grid; place-items: center; flex: 0 0 18px; height: 18px; color: var(--muted); }

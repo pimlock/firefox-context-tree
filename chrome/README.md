@@ -100,7 +100,7 @@ DevTools attached to the worker stops Chrome from restarting it.
 | Scenario | Covers |
 | --- | --- |
 | `firefox-smoke` | sidebar rename, filter keyboard, palette search, light/dark |
-| `firefox-park-context` | park from palette and sidebar, name step, Park & switch |
+| `firefox-park-context` | park from palette and sidebar, name step, Switch |
 | `firefox-palette-tab-results` | tab results, closed branches, sound rows |
 | `firefox-bridge-v3` | native messaging: pair, read, apply with approval, auto-approval, open parked, Alfred |
 | `host-not-found` | Settings' help when Chrome finds no host, or one that does not allow the extension, and when the host fails |

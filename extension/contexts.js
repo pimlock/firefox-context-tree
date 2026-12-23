@@ -280,7 +280,7 @@ function contextItem(context) {
     haystack: `${context.name} ${context.note ?? ""}`.toLowerCase(),
     primaryLabel: current ? t("paletteRename") : open ? t("paletteSwitch") : t("paletteOpen"),
     run: () => (current ? startRename(context) : openContext(context)),
-    altLabel: !open && canReplace() ? t("paletteParkAndSwitch") : null,
+    altLabel: !open && canReplace() ? t("paletteSwitch") : null,
     altTitle: !open && canReplace() ? t("paletteParkAndSwitchDetail", currentContext().name) : "",
     alt: () => openContext(context, true),
     closeLabel: open ? t("parkContext") : t("paletteDeletePermanentlyMenu"),
@@ -319,7 +319,7 @@ function contextActions(context) {
     if (canReplace()) {
       list.push(
         action(
-          t("paletteParkAndSwitch"),
+          t("paletteSwitch"),
           "replace",
           t("paletteParkAndSwitchDetail", currentContext().name),
           () => openContext(context, true),

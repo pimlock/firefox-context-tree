@@ -693,7 +693,7 @@ test("contexts switch, open, replace, and confirm closing or deleting", async ()
   saved.key("Enter", {ctrlKey: true});
   await settle();
   assert.deepEqual(saved.sent("context.switch"), [{windowId: WINDOW, contextId: "trip"}]);
-  assert.match(saved.get("preview").textContent, /Park & switch/);
+  assert.match(saved.get("preview").textContent, /Switch/);
 
   const closing = await palette();
   closing.type("docs");
@@ -1045,9 +1045,9 @@ test("each key of a shortcut has a cap of its own (#287)", async () => {
     h.type("trip");
     const find = node =>
       node.attributes?.role === "img" ? [node] : (node.children ?? []).flatMap(child => find(child));
-    const [, parkAndSwitch] = find(h.get("preview"));
+    const [, switchTo] = find(h.get("preview"));
     assert.deepEqual(
-      parkAndSwitch.children.map(cap => [cap.className, cap.textContent]),
+      switchTo.children.map(cap => [cap.className, cap.textContent]),
       caps.map(cap => ["key", cap]),
     );
   }

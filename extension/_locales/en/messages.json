@@ -1107,7 +1107,7 @@
     "message": "Import context"
   },
   "analyticsActionContextOpen": {
-    "message": "Switch context"
+    "message": "Open context"
   },
   "analyticsActionContextPark": {
     "message": "Park context"
@@ -1119,7 +1119,7 @@
     "message": "Save context"
   },
   "analyticsActionContextSwitch": {
-    "message": "Park and switch context"
+    "message": "Switch context"
   },
   "analyticsActionSearchTabs": {
     "message": "Search tabs"
@@ -2466,9 +2466,6 @@
         "content": "$1"
       }
     }
-  },
-  "paletteParkAndSwitch": {
-    "message": "Park & switch"
   },
   "paletteResizePreview": {
     "message": "Resize preview panel"

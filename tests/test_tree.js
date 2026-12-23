@@ -1503,7 +1503,7 @@ test("while a page asks whether to leave, parking the last window ends with an e
   );
 });
 
-test("when a page keeps its window open, park & switch ends with an explanation and both windows stay (#86)", async () => {
+test("when a page keeps its window open, switching ends with an explanation and both windows stay (#86)", async () => {
   const h = setupWithShortWaits({
     contexts: {
       work: {id: "work", name: "Work", tabs: [tab("w1", null, {active: true})]},
@@ -1571,7 +1571,7 @@ test("a window that closes when parked leaves no notice (#111)", async () => {
   assert.deepEqual((await h.request("palette.notice", {windowId})).result, null);
 });
 
-test("when a page keeps its window open, park & switch focuses that window again and leaves its notice (#98)", async () => {
+test("when a page keeps its window open, switching focuses that window again and leaves its notice (#98)", async () => {
   const h = setupWithShortWaits({
     contexts: {
       work: {id: "work", name: "Work", tabs: [tab("w1", null, {active: true})]},
@@ -1588,7 +1588,7 @@ test("when a page keeps its window open, park & switch focuses that window again
   assert.deepEqual((await h.request("palette.notice", {windowId})).result, {name: "Work"});
 });
 
-test("park & switch does not pull focus back to a window that had focus while it waited (#98)", async () => {
+test("switching does not pull focus back to a window that had focus while it waited (#98)", async () => {
   const h = setupWithShortWaits({
     contexts: {
       work: {id: "work", name: "Work", tabs: [tab("w1", null, {active: true})]},

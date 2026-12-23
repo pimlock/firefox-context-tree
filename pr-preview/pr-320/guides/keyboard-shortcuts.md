@@ -44,7 +44,7 @@ The tab tree is a single stop in the Tab order. The keys below work while a tab 
 | <kbd>Option+Shift+Right</kbd> (macOS) / <kbd>Alt+Shift+Right</kbd> (Windows/Linux) / <kbd>Option+Shift+Left</kbd> (macOS) / <kbd>Alt+Shift+Left</kbd> (Windows/Linux) | Make the tab a child of the sibling above, or move it out of its parent |
 | <kbd>Menu</kbd> or <kbd>Shift+F10</kbd> | Open the tab context menu (includes **Show note** / **Hide note** unless **Always show notes** is on) |
 | <kbd>Escape</kbd> (macOS) / <kbd>Esc</kbd> (Windows/Linux) | Leave selection mode |
-| Letters | Jump to the next tab whose title starts with them |
+| Letters | Jump to the next tab whose title starts with them. <kbd>Backspace</kbd> removes the last one, and closes no tab until 2 seconds later |
 
 Keyboard reordering (<kbd>Option+Shift</kbd> (macOS) / <kbd>Alt+Shift</kbd> (Windows/Linux) + arrows) follows the same rules as dragging: pinned tabs stay before unpinned tabs.
 
@@ -107,7 +107,7 @@ The keys for one result also work in its list of actions, which shows them. Dele
 
 <kbd>Shift+Backspace</kbd> with an empty search field and <kbd>Shift+Delete</kbd> still close and park. For a few more releases, <kbd>Option+D</kbd> (macOS) / <kbd>Alt+D</kbd> (Windows/Linux) toggles **Include descendants**, and <kbd>Control+Shift+1</kbd> (macOS) / <kbd>Ctrl+Shift+1</kbd> (Windows/Linux) and <kbd>Control+Shift+2</kbd> (macOS) / <kbd>Ctrl+Shift+2</kbd> (Windows/Linux) toggle **Parked contexts** and **Recently closed tabs** unless you gave them other keys.
 
-Search keys you chose in **Settings → Search** stay. If the palette now uses one for an action, that search goes back to its default key, and Settings says so. If you had already given a new default key to another search, the search it belongs to keeps its old key.
+Search keys you chose in **Settings → Search** stay. If the palette now uses one for an action, that search gets its default key instead, and Settings says so. If you had already given a new default key to another search, the search it belongs to keeps its old key.
 
 **How search toggle keys behave in other palette modes**
 

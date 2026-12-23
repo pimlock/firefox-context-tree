@@ -20,6 +20,7 @@ const ROOT = join(__dirname, "..");
 const COMPARE_STEP = "Compare with the reference";
 const REGRESSED_STEP = "Open or comment on the regression issue";
 const CLEAN_STEP = "Close the regression issue after clean nights";
+const MISSING_STEP = "Fail after several nights without a measurable reference";
 const X = "sidebar.render@400";
 const Y = "palette.search@400";
 
@@ -88,7 +89,12 @@ function result(medians, date, reference) {
       ]),
     );
   const measured = reference.error ? reference : {metrics: metrics(reference)};
-  return {schema: 1, env, metrics: metrics(medians), reference: {commit: "ref-commit", ...measured}};
+  return {
+    schema: 1,
+    env,
+    metrics: metrics(medians),
+    reference: {commit: reference.commit ?? "ref-commit", ...measured},
+  };
 }
 
 /** Runs the workflow's compare and issue steps night by night against the stub, with the real bench.mjs append. */
@@ -116,7 +122,13 @@ function workflow(t) {
       Object.assign(issues[number - 1], changes);
       writeFileSync(state, JSON.stringify({issues}));
     },
-    night(medians, reference = REFERENCE) {
+    /** A night that fails before it records anything. */
+    skipNight() {
+      day += 1;
+    },
+    /** `again` runs the last night again instead. */
+    night(medians, reference = REFERENCE, {event = "schedule", again = false} = {}) {
+      if (again) day -= 1;
       day += 1;
       const at = time => `2027-01-${String(day).padStart(2, "0")}T${time}Z`;
       const runUrl = `https://example.invalid/run/${day}`;
@@ -131,18 +143,28 @@ function workflow(t) {
         RUN_URL: runUrl,
         REFERENCE: "ref-commit",
         GITHUB_SHA: "0123456789abcdef",
+        GITHUB_EVENT_NAME: event,
         GITHUB_OUTPUT: output,
         GITHUB_STEP_SUMMARY: summary,
         CLEAN_NIGHTS: "3",
+        MISSING_NIGHTS: setting("MISSING_NIGHTS"),
       };
       // GitHub runs a step without `shell` as `bash -e`.
       const step = name => run("bash", ["-e", "-c", stepScript(name)], env);
       const log = step(COMPARE_STEP);
-      run(process.execPath, ["tests/perf/bench.mjs", "append", "data/history.jsonl", "perf-out/result.json"]);
+      run(process.execPath, ["tests/perf/bench.mjs", "append", "data/history.jsonl", "perf-out/result.json"], env);
       const regressed = readFileSync(output, "utf8").includes("regressed=true");
       step(regressed ? REGRESSED_STEP : CLEAN_STEP);
       const {issues} = JSON.parse(readFileSync(state, "utf8"));
-      return Object.assign(issues, {log, summary: readFileSync(summary, "utf8")});
+      const last =
+        event === "schedule" &&
+        spawnSync("bash", ["-e", "-c", stepScript(MISSING_STEP)], {cwd: dir, encoding: "utf8", env});
+      return Object.assign(issues, {
+        failed: last ? last.status !== 0 : false,
+        error: last.stdout,
+        log,
+        summary: readFileSync(summary, "utf8"),
+      });
     },
   };
 }
@@ -241,7 +263,7 @@ test("only a run on main with the nightly settings is recorded, also when starte
   assert.equal(recorded(false), false, "another branch");
 
   assert.match(workflowText(), /^ {6}ON_MAIN: \$\{\{ github\.ref == 'refs\/heads\/main' \}\}$/m);
-  for (const name of ["Append the result to perf-data", REGRESSED_STEP, CLEAN_STEP]) {
+  for (const name of ["Append the result to perf-data", REGRESSED_STEP, CLEAN_STEP, MISSING_STEP]) {
     const [, condition] = workflowText()
       .split(`      - name: ${name}\n`)[1]
       .match(/^ {8}if: (.*)$/m);
@@ -272,4 +294,59 @@ test("a reference commit that can't be fetched doesn't stop the job before main 
     stepScript("Run the benchmark"),
     /--reference "\$OUT\/reference\/extension" --reference-commit "\$REFERENCE"/,
   );
+});
+
+const LEVEL = {[X]: 100, [Y]: 100};
+const BROKEN = {error: "context.import: Unknown method"};
+const failures = (sim, count, reference = BROKEN, options = undefined) =>
+  Array.from({length: count}, () => sim.night(LEVEL, reference, options).failed);
+
+test("the nightly fails from the third night in a row without a measurable reference, and says what to do", t => {
+  const sim = workflow(t);
+  assert.deepEqual(failures(sim, 2), [false, false]);
+  const third = sim.night(LEVEL, BROKEN);
+  assert.equal(third.failed, true);
+  assert.equal(third.length, 0, "no issue");
+  for (const text of [third.error, third.summary]) {
+    assert.match(text, /ref-com could not be measured for 3 nights in a row.*context\.import: Unknown method/);
+    assert.match(text, /What to do: in a PR, set "commit" in tests\/perf\/reference\.json to a newer commit/);
+  }
+  assert.match(third.error, /^::error title=Move the benchmark reference::[^\n]+\n$/, "an annotation is one line");
+  assert.match(sim.night(LEVEL, BROKEN).error, /for 4 nights in a row/, "and it goes on until someone acts");
+  assert.equal(sim.night(LEVEL).failed, false);
+});
+
+test("a night with a comparison or a moved reference starts the count again", t => {
+  const compared = workflow(t);
+  failures(compared, 2);
+  assert.deepEqual(failures(compared, 1, REFERENCE), [false]);
+  assert.deepEqual(failures(compared, 3), [false, false, true]);
+
+  const moved = workflow(t);
+  failures(moved, 2);
+  assert.deepEqual(failures(moved, 3, {...BROKEN, commit: "ref-2"}), [false, false, true]);
+});
+
+test("a night that failed for another reason doesn't end the row", t => {
+  const sim = workflow(t);
+  failures(sim, 2);
+  sim.skipNight();
+  assert.deepEqual(failures(sim, 1), [true]);
+});
+
+test("runs started by hand and a night run again are not extra nights", t => {
+  const sim = workflow(t);
+  failures(sim, 1);
+  failures(sim, 3, BROKEN, {event: "workflow_dispatch"});
+  assert.deepEqual(failures(sim, 1), [false], "the second night");
+  assert.deepEqual(failures(sim, 2, BROKEN, {again: true}), [false, false], "the second night again");
+  assert.deepEqual(failures(sim, 1), [true]);
+});
+
+test("only the nightly fails for a missing reference, after everything else is done", () => {
+  const steps = [...workflowText().matchAll(/^ {6}- name: (.*)$/gm)].map(match => match[1]);
+  assert.deepEqual(steps.slice(-4), ["Append the result to perf-data", REGRESSED_STEP, CLEAN_STEP, MISSING_STEP]);
+  const step = workflowText().split(`      - name: ${MISSING_STEP}\n`)[1];
+  assert.match(step, /^ {8}if: env\.RECORD == 'true' && github\.event_name == 'schedule'$/m);
+  assert.doesNotMatch(step, /continue-on-error/);
 });

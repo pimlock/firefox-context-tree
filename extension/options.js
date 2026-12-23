@@ -12,6 +12,19 @@ async function refreshShortcut() {
     if (command?.shortcut) output.replaceChildren(keyCaps(shortcutKeys(command.shortcut, platform.os === "mac")));
     else output.replaceChildren(command ? t("optionsNotAssigned") : t("optionsUnavailable"));
   }
+  const shortcuts = commands.map(command => command.shortcut);
+  showMenuKeysHint(shortcuts.filter(shortcut => opensFirefoxMenu(shortcut, platform.os === "mac")));
+}
+
+// Names the keys that open a Firefox menu instead, right beside the button that changes them.
+function showMenuKeysHint(shortcuts) {
+  const hint = $("menu-keys-hint");
+  const keys = new Intl.ListFormat(messageLanguage).format(shortcuts.map(shortcut => shortcutText(shortcut, false)));
+  hint.textContent = shortcuts.length ? tp("optionsMenuKeys", shortcuts.length, [keys]) : "";
+  hint.hidden = !shortcuts.length;
+  // A hidden element would still be read out as the button's description.
+  if (shortcuts.length) $("edit").setAttribute("aria-describedby", hint.id);
+  else $("edit").removeAttribute("aria-describedby");
 }
 
 async function run(callback) {

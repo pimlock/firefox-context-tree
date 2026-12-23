@@ -863,7 +863,7 @@ async function restoreClosedTab(sessionId) {
   invariant(matches.length === 1 && matches[0].tab && !matches[0].tab.incognito, "closedTabUnavailable");
   const {tab} = await browser.sessions.restore(sessionId);
   await browser.windows.update(tab.windowId, {focused: true});
-  return {windowId: tab.windowId};
+  return {windowId: tab.windowId, tabId: tab.id};
 }
 
 // A tab counts as viewed until it closes when it was the current one.
@@ -874,10 +874,8 @@ const CURRENT_WHEN_CLOSED_MS = 500;
 async function reopenLatestTab(windowId) {
   const {sessionId, lastModified, lastAccessed} = await latestClosedTab(windowId);
   const [viewed] = await browser.tabs.query({windowId, active: true});
-  const result = await restoreClosedTab(sessionId);
-  if (viewed && lastModified - lastAccessed > CURRENT_WHEN_CLOSED_MS) {
-    await browser.tabs.update(viewed.id, {active: true});
-  }
+  const {tabId, ...result} = await restoreClosedTab(sessionId);
+  if (viewed && lastModified - lastAccessed > CURRENT_WHEN_CLOSED_MS) await showViewedAgain(viewed, tabId);
   return result;
 }
 
@@ -1583,7 +1581,7 @@ function recordTabUse(windowId, tabId) {
     if (!window.focused) return;
     const tab =
       tabId === undefined ? (await browser.tabs.query({windowId, active: true}))[0] : await browser.tabs.get(tabId);
-    if (!tab || tab.windowId !== windowId) return;
+    if (!tab || tab.windowId !== windowId || reopenedUnseen.has(tab.id)) return;
     let node = await readTabNode(tab);
     if (!node?.id) node = (await windowTree(windowId)).find(item => item.tabId === tab.id);
     if (node && lastUsedAt > (node.lastUsedAt ?? 0)) {

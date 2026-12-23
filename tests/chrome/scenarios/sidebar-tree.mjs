@@ -59,7 +59,6 @@ export default async function sidebarTree(ctx) {
   ctx.log("tabs after close", titles);
   assert.ok(!titles.includes("Sibling page"), "the close button closes the tab");
 
-  // Chrome does not say which window a closed tab was in, so the tab comes back from the sidebar's own record.
   await sidebar.keyboard.down("Control");
   await sidebar.keyboard.press("z");
   await sidebar.keyboard.up("Control");
@@ -68,7 +67,7 @@ export default async function sidebarTree(ctx) {
     {polling: 100},
   );
   await ctx.refocus(sidebar);
-  await sidebar.waitForSelector(row("Sibling page"));
+  await sidebar.waitForSelector('#tree [role=treeitem][aria-label^="Sibling page"]');
   assert.equal(await ctx.text(sidebar, "#status"), "");
   await ctx.shot(sidebar, "closed-tab-back");
 

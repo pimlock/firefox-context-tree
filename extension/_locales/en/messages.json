@@ -1512,6 +1512,23 @@
   "optionsKeyboardShortcutsDescription": {
     "message": "Firefox manages these."
   },
+  "optionsMenuKeys_one": {
+    "message": "Firefox is in a language where $KEYS$ opens one of its menus, so this shortcut doesn't work. Choose “Edit in Firefox” to set another key.",
+    "description": "Below the global shortcuts in Settings. $KEYS$ lists keys, such as Alt+K or Alt+L and Alt+Shift+L. The button's name is optionsEditInFirefox.",
+    "placeholders": {
+      "keys": {
+        "content": "$2"
+      }
+    }
+  },
+  "optionsMenuKeys_other": {
+    "message": "Firefox is in a language where $KEYS$ open its menus, so these shortcuts don't work. Choose “Edit in Firefox” to set other keys.",
+    "placeholders": {
+      "keys": {
+        "content": "$2"
+      }
+    }
+  },
   "optionsEditInFirefox": {
     "message": "Edit in Firefox"
   },

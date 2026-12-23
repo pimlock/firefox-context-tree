@@ -4,6 +4,8 @@ const assert = require("node:assert/strict");
 const {test} = require("node:test");
 const TreeNav = require("../extension/tree-nav.js");
 
+globalThis.SearchMatch = require("../extension/search-match.js");
+
 // a
 // ├ b
 // │ └ c
@@ -94,6 +96,35 @@ test("printable keys start type-ahead that cycles through matching labels", () =
   assert.equal(TreeNav.typeahead(items, 0, "ch"), 2);
   assert.equal(TreeNav.typeahead(items, 1, "bb"), 1);
   assert.equal(TreeNav.typeahead(items, 0, "z"), -1);
+});
+
+test("type-ahead finds Polish names with and without Polish letters, as typed first (#291)", () => {
+  const rows = ["Alpy", "Lublin", "Łódź", "Świnoujście", "Z\u0301rebak", "Llama"].map(label => ({label}));
+  const find = (index, text) => TreeNav.typeahead(rows, index, text);
+  assert.equal(find(1, "l"), 2);
+  assert.equal(find(0, "lod"), 2);
+  assert.equal(find(0, "łód"), 2);
+  assert.equal(find(0, "ł"), 2, "not Lublin, which comes first");
+  assert.equal(find(0, "łu"), 1, "nothing starts with it as typed");
+  assert.equal(find(0, "sw"), 3);
+  assert.equal(find(0, "ź"), 4, "a letter written as two characters");
+  assert.equal(find(2, "ll"), 5, "a repeated letter still cycles");
+  assert.equal(find(5, "ll"), 1);
+  assert.equal(find(0, "ó"), -1);
+});
+
+test("on macOS, characters typed with Option are type-ahead letters (#291)", () => {
+  const option = (name, extra = {}, state = {mac: true}) =>
+    key(name, 0, {...state, modifiers: {altKey: true, ...extra}});
+  assert.deepEqual(option("ł"), {type: "typeahead", char: "ł"});
+  assert.deepEqual(option("Ł", {shiftKey: true}), {type: "typeahead", char: "ł"});
+  assert.equal(option("ł", {}, {}), null, "Alt on other systems");
+  assert.equal(option("ł", {ctrlKey: true}), null);
+  assert.equal(option("ł", {metaKey: true}), null);
+  assert.equal(option("\u00a0"), null, "Option+Space");
+  assert.equal(option("ArrowDown"), null);
+  assert.equal(option("Dead"), null);
+  assert.deepEqual(option("ArrowDown", {shiftKey: true}), {type: "place", index: 0, target: 4, position: "after"});
 });
 
 test("placement keeps branches out of themselves and respects the pinned boundary", () => {

@@ -1560,6 +1560,7 @@ function render({keepActive = false, from = null} = {}) {
   const previous = keepActive ? matches[active] : undefined;
   lastValue = search.value;
   if (!loaded) return renderChrome();
+  holdMouse();
   matches = computeMatches();
   if (!keepActive && !from) moved = false;
   const kept = from?.item ? keptIndex(from) : previous ? matches.indexOf(previous) : -1;
@@ -1742,7 +1743,13 @@ function resultOption(item, index, now) {
   // Only part of a long list may be in the DOM; tell assistive technology the full size.
   row.setAttribute("aria-setsize", String(matches.length));
   row.setAttribute("aria-posinset", String(index + 1));
-  row.onclick = () => activate(index);
+  onAimedClick(
+    row,
+    item,
+    "run",
+    () => activate(index),
+    () => moveHighlight(index),
+  );
   row.onmousemove = () => {
     if (active !== index) moveHighlight(index);
   };
@@ -1782,10 +1789,7 @@ function resultOption(item, index, now) {
     close.title = item.closeTitle || item.closeLabel;
     close.setAttribute("aria-label", t("paletteCloseLabel", [item.closeLabel, item.label]));
     close.append(icon(item.closeIcon ?? "close"));
-    close.onclick = event => {
-      event.stopPropagation();
-      item.close();
-    };
+    onAimedClick(close, item, "close", () => item.close());
     row.append(close);
   }
   return row;
@@ -1820,7 +1824,9 @@ function moveHighlight(index) {
 
 // The preview, the footer, and the text size all change the list's height, which can cover the highlighted row.
 function showActiveRow() {
+  const top = results.scrollTop;
   rowAt(active)?.scrollIntoView({block: "nearest"});
+  if (results.scrollTop !== top) holdMouse();
 }
 new ResizeObserver(showActiveRow).observe(results);
 
@@ -1829,6 +1835,77 @@ function activate(index) {
   highlight(index);
   matches[index].run();
 }
+
+// ---------- Clicks of a mouse at rest ----------
+// When the palette changes under a mouse that stays still, a click right after that can be meant for what was there
+// before. So for a moment, or until the mouse moves, it acts only on that. Removing a saved tab can't be undone, so ×
+// waits for a move however long ago one came under the mouse.
+const SEEN_AFTER = 600;
+const clickTargets = new WeakMap();
+let resting = null;
+let mousePlace;
+// Whether results have been on screen. The first ones replace nothing that a click could be meant for.
+let resultsSeen = false;
+
+// Makes `node` run an action of `item` when it is clicked. `ignored` runs for a click that was meant for something else.
+function onAimedClick(node, item, action, run, ignored = () => {}) {
+  const target = {
+    id: `${action} ${resultKey(item)}`,
+    closes: action === "close" && item.kind === "tab" ? (item.tab.windowId === null ? "saved" : "open") : null,
+  };
+  clickTargets.set(node, target);
+  node.onclick = event => {
+    event.stopPropagation();
+    if (aimedAt(event, target)) run();
+    else ignored();
+  };
+}
+
+function holdMouse() {
+  if ((!resting || resting.drawnAt === -Infinity) && !(resultsSeen && renderedCount)) {
+    resultsSeen = false;
+    // The first results can be clicked at once, except × on a saved tab.
+    resting = {drawnAt: -Infinity};
+    requestAnimationFrame(() => {
+      resultsSeen = true;
+    });
+    return;
+  }
+  const target = clickTargets.get(
+    [...document.querySelectorAll(".option:hover, .close-row:hover, .actions button:hover")].at(-1),
+  );
+  if (!resting || (performance.now() >= resting.drawnAt + SEEN_AFTER && target?.closes !== "saved")) resting = {target};
+  const held = resting;
+  held.drawnAt = Infinity;
+  requestAnimationFrame(() => {
+    held.drawnAt = performance.now();
+  });
+}
+
+// Touch, the keyboard and screen readers choose a result themselves, so their clicks always count.
+function aimedAt(event, {id, closes}) {
+  if (!resting || event.pointerType !== "mouse" || resting.target?.id === id) return true;
+  if (closes === "saved") return false;
+  // Closing one open tab after another in the same place is a habit from tab strips.
+  if (closes === "open" && resting.target?.closes === "open") return true;
+  return event.timeStamp >= resting.drawnAt + SEEN_AFTER;
+}
+
+function releaseMouse(event) {
+  // A move from before the change was drawn was not aimed at the new results.
+  if (event.timeStamp >= resting?.drawnAt) resting = null;
+}
+// In the capture phase, so that it runs before a row's own handler, which can scroll the list.
+window.addEventListener(
+  "mousemove",
+  event => {
+    const place = `${event.screenX} ${event.screenY}`;
+    if (place !== mousePlace) releaseMouse(event);
+    mousePlace = place;
+  },
+  true,
+);
+window.addEventListener("wheel", releaseMouse, {capture: true, passive: true});
 
 // ---------- Preview ----------
 function badge(text, kind = "") {
@@ -1844,17 +1921,18 @@ function heading(text, badgeText, badgeKind) {
 
 function actionButtons(item) {
   const box = element("div", "actions");
-  const add = (key, label, run, {primary = false, title = ""} = {}) => {
+  const add = (key, label, run, {primary = false, title = "", action = key} = {}) => {
     const button = element("button", primary ? "primary" : "");
     button.title = title;
     button.type = "button";
     button.append(shortcutCaps(key), label);
-    button.onclick = () => run();
+    onAimedClick(button, item, action, run);
     box.append(button);
   };
   add("Enter", item.primaryLabel, () => activate(active), {primary: true});
   if (item.altLabel) add(MOD_ENTER, item.altLabel, item.alt, {title: item.altTitle});
-  if (keyAction(item, CLOSE_KEY)) add(CLOSE_KEY, item.closeLabel, item.close, {title: item.closeTitle});
+  if (keyAction(item, CLOSE_KEY))
+    add(CLOSE_KEY, item.closeLabel, item.close, {title: item.closeTitle, action: "close"});
   if (item.actions) add("Right Arrow", t("paletteAllActions"), () => startActions(item));
   return box;
 }
@@ -2570,7 +2648,9 @@ async function initialize() {
   clickFolds = foldsOnClick;
   askBeforeParking = parkQuestion;
   searchShortcuts = shortcuts;
-  commandKeys = Object.fromEntries(keys.map(({name, shortcut}) => [name, shortcut]));
+  // The palette has no room to explain a key that opens a Firefox menu, as Settings does.
+  const working = keys.filter(({shortcut}) => !opensFirefoxMenu(shortcut, IS_MAC));
+  commandKeys = Object.fromEntries(working.map(({name, shortcut}) => [name, shortcut]));
   for (const [source, key] of Object.entries(tabSourceKeys)) tabSources[source] = stored[key] === true;
   branchUndoAvailable = stored[BRANCH_UNDO_KEY] !== undefined;
   // Only Firefox has getBrowserInfo, and a step of its own.

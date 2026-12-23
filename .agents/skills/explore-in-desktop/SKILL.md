@@ -56,6 +56,10 @@ Report what you did, what you saw, and the screenshots. When you find a bug, rep
 - The palette opens with `key alt+k`, the Contexts popup with `key alt+j`, and tab search with `key alt+l`;
   `key alt+shift+l` toggles the sidebar. Key names are X11 names: `Return`, `Escape`, `Down`, `comma`, `slash`.
 - The sidebar is open at start. A new window covers the first one; `key alt+Tab` switches between them.
+- For a Firefox in another language, without changing the image: `docker cp` its language pack
+  (`…/devedition/releases/<version>/linux-<arch>/xpi/de.xpi`) into your own session's `profile/extensions/` as
+  `langpack-de@devedition.mozilla.org.xpi`, add `intl.locale.requested` to its `/opt/desktop/user.js`, remove
+  `/tmp/.X0-lock`, quit Firefox with `ctrl+q`, and `docker start` the container.
 - `ui` reads Firefox's accessibility tree. A control that is visible in the screenshot but has no name there is an
   accessibility finding.
 

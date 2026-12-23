@@ -1,7 +1,7 @@
 "use strict";
 
 // Pure keyboard, placement, and positioning model for the sidebar tab tree.
-// It has no DOM access so tests can run it directly in Node.
+// It has no DOM access so tests can run it directly in Node. Type-ahead needs search-match.js.
 // Items describe the visible rows in display order:
 //   {id, level (1-based), expandable, expanded, label, pinned}
 const TreeNav = (() => {
@@ -42,6 +42,9 @@ const TreeNav = (() => {
     if (rtl && key === "ArrowLeft") key = "ArrowRight";
     else if (rtl && key === "ArrowRight") key = "ArrowLeft";
 
+    const character = key.length === 1 && key.trim() ? {type: "typeahead", char: key.toLowerCase()} : null;
+    // On macOS, Option types characters, such as ł and ó.
+    if (mac && character && event.altKey && !event.ctrlKey && !event.metaKey) return character;
     if (event.altKey && event.shiftKey && !event.ctrlKey && !event.metaKey) {
       // Keyboard alternative to dragging. Uses the same placements as a drop.
       if (key === "ArrowUp") {
@@ -106,27 +109,27 @@ const TreeNav = (() => {
         if (event.shiftKey || (key === "Backspace" && !mac)) return null;
         return {type: "close", index};
     }
-    if (key.length === 1 && key.trim()) return {type: "typeahead", char: key.toLowerCase()};
-    return null;
+    return character;
   }
 
   // Finds the next row whose label starts with `buffer`, wrapping around.
-  // A repeated single character cycles through matches.
+  // A repeated single character cycles through matches. Polish letters match plain ones too; rows that have them as
+  // typed come first.
   function typeahead(items, index, buffer) {
     if (!buffer || !items.length) return -1;
-    const text = buffer.toLowerCase();
+    const typed = buffer.toLowerCase();
+    const folded = SearchMatch.fold(buffer);
+    const match = typed === folded ? -1 : findPrefix(items, index, typed, label => label.toLowerCase());
+    return match >= 0 ? match : findPrefix(items, index, folded, SearchMatch.fold);
+  }
+
+  function findPrefix(items, index, text, convert) {
     const repeated = [...text].every(char => char === text[0]);
     const prefix = repeated ? text[0] : text;
     const start = repeated || text.length === 1 ? index + 1 : index;
     for (let step = 0; step < items.length; step++) {
       const i = (start + step) % items.length;
-      if (
-        String(items[i].label ?? "")
-          .trim()
-          .toLowerCase()
-          .startsWith(prefix)
-      )
-        return i;
+      if (convert(String(items[i].label ?? "").trim()).startsWith(prefix)) return i;
     }
     return -1;
   }

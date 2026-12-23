@@ -4,8 +4,8 @@
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {createFirefox, loadBackground, settle} = require("./helpers/firefox");
-const {readMessages} = require("./helpers/i18n");
+const {createFirefox, loadBackground, loadScript, settle} = require("./helpers/firefox");
+const {fakeI18n} = require("./helpers/i18n");
 const {fakePort} = require("./helpers/native");
 
 // Lets the automatic startup connection fail first, so each test drives its own connection.
@@ -48,7 +48,7 @@ test("an error reported by the host before it is ready is shown as is", async ()
   const port = fakePort();
   const h = await setup(() => port);
   const connection = h.call("connectBridge");
-  const error = "Another Context Tree host is already running (PID 42).";
+  const error = "Cannot open /x/api.lock: Permission denied (os error 13)";
   port.onMessage.fire({type: "error", error});
   assert.deepEqual({...(await connection)}, {ok: false, error});
   assert.equal(port.disconnected, true);
@@ -148,40 +148,220 @@ test("a host with no protocol in common is told which ones this extension speaks
   }
 });
 
-test("another running host is reported with the doctor command's state, and no host's text blames a Firefox profile", async () => {
+// What a host's error becomes: the state, and the text the background, an English page and a Polish page have for it.
+async function hostError(frame, hello = {}) {
+  const {firefox, h, status} = await background({navigator: {platform: "MacIntel"}});
+  const port = fakePort();
+  firefox.browser.runtime.connectNative = () => port;
+  const connection = h.call("connectBridge");
+  port.onMessage.fire({type: "hello", protocols: [3], ...hello});
+  port.onMessage.fire({type: "error", ...frame});
+  const reply = structuredClone(await connection);
+  assert.equal(reply.ok, false);
+  assert.equal(port.disconnected, true);
+  await settle();
+  const {state, ...shown} = structuredClone(await status());
+  assert.deepEqual([shown.error, shown.code, shown.params], [reply.error, reply.code, reply.params]);
+  const texts = ["en", "pl"].map(locale => {
+    const page = loadScript([], {browser: {i18n: fakeI18n(locale)}});
+    page.sandbox.reply = reply;
+    return page.run("replyError(reply)");
+  });
+  assert.equal(texts[0], reply.error);
+  return {state, en: texts[0], pl: texts[1]};
+}
+
+const ANOTHER_HOST = (process, doctor) => ({
+  state: "anotherHost",
+  en: `Another Context Tree host is running${process}, probably for another browser or profile. Close that browser or profile, or stop the process, then try again. \`${doctor}\` shows details.`,
+  pl: `Działa już inny host Context Tree${process}, prawdopodobnie dla innej przeglądarki lub innego profilu. Zamknij tę przeglądarkę lub ten profil albo zatrzymaj proces, a następnie spróbuj ponownie. Szczegóły pokaże \`${doctor}\`.`,
+});
+
+test("another running host is reported in the page's language, with its PID and the doctor command, by every host", async () => {
   const running = "Another Context Tree host is already running (PID 42), probably for another";
-  const current = `${running} browser or profile. Close that browser or profile, or stop the process, then reconnect. \`context-tree doctor\` shows details.`;
-  for (const [sent, shown] of [
-    [current, current],
-    // Host 0.24.0 and older.
-    [
-      `${running} Firefox profile. Close that Firefox window or stop the process, then reconnect. \`context-tree doctor\` shows details.`,
-      current,
-    ],
-    ["Another Context Tree host is already running.", "Another Context Tree host is already running."],
-  ]) {
-    const {firefox, h, status} = await background();
+  const sentence = `${running} browser or profile. Close that browser or profile, or stop the process, then reconnect. \`~/tools/context-tree doctor\` shows details.`;
+  const program = "~/tools/context-tree";
+  assert.deepEqual(
+    await hostError({error: sentence, code: "alreadyRunning", details: {pid: 42}}, {program}),
+    ANOTHER_HOST(" (PID 42)", "~/tools/context-tree doctor"),
+  );
+  assert.deepEqual(
+    await hostError({error: sentence, code: "alreadyRunning", details: {pid: null}}, {program}),
+    ANOTHER_HOST("", "~/tools/context-tree doctor"),
+  );
+  // Host 0.24.0 sends only a sentence, blames a Firefox profile and gives the short name.
+  const oldest = `${running} Firefox profile. Close that Firefox window or stop the process, then reconnect. \`context-tree doctor\` shows details.`;
+  assert.deepEqual(await hostError({error: oldest}), ANOTHER_HOST(" (PID 42)", "context-tree doctor"));
+  assert.deepEqual(
+    await hostError({error: "Another Context Tree host is already running."}),
+    ANOTHER_HOST("", "context-tree doctor"),
+  );
+});
+
+test("an older host's sentence tells where it is, and only a path that is one shell word is used", async () => {
+  // As hosts 0.25.0 to 0.28.0 write it.
+  const sentence = command =>
+    `Another Context Tree host is already running (PID 42), probably for another browser or profile. Close that browser or profile, or stop the process, then reconnect. \`${command}\` shows details.`;
+  const linux = {navigator: {platform: "Linux x86_64"}};
+  const defaultProgram = "~/.local/bin/context-tree";
+  const shown = async (error, hello = {}) => {
+    const {firefox, h, status} = await background({...manualTimers().globals, ...linux});
     const port = fakePort();
     firefox.browser.runtime.connectNative = () => port;
     const connection = h.call("connectBridge");
-    port.onMessage.fire({type: "hello", protocols: [3]});
-    port.onMessage.fire({type: "error", error: sent});
+    port.onMessage.fire({type: "hello", protocols: [3], hostVersion: "0.28.0", ...hello});
+    port.onMessage.fire({type: "error", error});
     const reply = await connection;
-    assert.deepEqual([reply.ok, reply.error], [false, shown]);
     await settle();
-    const {state, error} = await status();
-    assert.deepEqual([state, error], ["anotherHost", shown]);
+    // Settings' own doctor command uses the program in the state.
+    return [reply.error, (await status()).program];
+  };
+  for (const program of ["~/tools/context-tree", "~/'my tools/context-tree'", "'/it'\\''s `here`/context-tree'"]) {
+    for (const option of ["", " --browser chromium"]) {
+      const expected = [ANOTHER_HOST(" (PID 42)", `${program} doctor`).en, program];
+      assert.deepEqual(await shown(sentence(`${program} doctor${option}`)), expected);
+    }
+  }
+  const usual = [ANOTHER_HOST(" (PID 42)", `${defaultProgram} doctor`).en, undefined];
+  for (const command of [
+    "context-tree doctor",
+    "~/x;reboot;/context-tree doctor",
+    "/x/$(reboot) doctor",
+    "/x` `reboot doctor",
+    "'/x\n/context-tree' doctor",
+    "'/x\u202e/context-tree' doctor",
+    `/${"x".repeat(1024)} doctor`,
+    `/${"x".repeat(5000)} doctor`,
+    "/x/context-tree doctor; reboot",
+  ]) {
+    assert.deepEqual(await shown(sentence(command)), usual, JSON.stringify(command).slice(0, 60));
+  }
+  const reported = await shown(sentence("/old/context-tree doctor"), {program: "/new/context-tree"});
+  assert.equal(reported[1], "/new/context-tree", "what the host reports itself comes first");
+});
+
+test("the host's other errors are translated from their code and details", async () => {
+  const error = "The host's own sentence.";
+  const path = "/home/me/.context-tree";
+  for (const [code, details, en, pl] of [
+    ["folderNotPrivate", {path}, `The local host needs ${path} to be a folder`, `Lokalny host wymaga, aby ${path} był`],
+    ["notASocket", {path}, `${path} is in the way of the local host.`, `${path} przeszkadza lokalnemu hostowi.`],
+    ["fileError", {path, errno: 13}, `has no permission to use ${path}.`, `nie ma uprawnień, aby użyć ${path}.`],
+    ["fileError", {path, errno: 28}, `cannot use ${path} (system error 28).`, `użyć ${path} (błąd systemu 28).`],
+  ]) {
+    const shown = await hostError({error, code, details});
+    assert.equal(shown.state, "failed");
+    assert.ok(shown.en.includes(en), shown.en);
+    assert.ok(shown.pl.includes(pl), shown.pl);
   }
 });
 
-test("Settings says another host may be for any browser or profile, in English and Polish", () => {
-  assert.deepEqual(
-    ["en", "pl"].map(locale => readMessages(locale).bridgeStateAnotherHost.message),
-    [
-      "Another Context Tree host is running, probably for another browser or profile.",
-      "Działa już inny host Context Tree, prawdopodobnie dla innej przeglądarki lub innego profilu.",
-    ],
-  );
+test("an older host's sentence is still shown, as are a newer host's code and details that are not known here", async () => {
+  const error = "Cannot listen on /x/api.sock: No space left on device (os error 28)";
+  const long = `/${"x".repeat(1024)}`;
+  for (const frame of [
+    {error},
+    {error, code: "fromTheFuture", details: {}},
+    {error, code: "constructor"},
+    {error, code: ["fileError"], details: {path: "/x", errno: 28}},
+    {error, code: "fileError"},
+    {error, code: "fileError", details: null},
+    {error, code: "fileError", details: {path: "relative", errno: 28}},
+    {error, code: "fileError", details: {path: "/x\u202egnp", errno: 28}},
+    {error, code: "fileError", details: {path: "/x", errno: "28"}},
+    {error, code: "notASocket", details: {path: long}},
+    {error, code: "notASocket", details: {path: {toString: "x"}}},
+  ]) {
+    assert.deepEqual(
+      await hostError(frame),
+      {state: "failed", en: error, pl: error},
+      JSON.stringify(frame).slice(0, 90),
+    );
+  }
+});
+
+test("a host's sentence is bounded plain text, and an error without one still says something", async () => {
+  const {en} = await hostError({error: `<b>one</b>\n\u202etwo\u0007 ${"x".repeat(5000)}`});
+  assert.match(en, /^<b>one<\/b> {2}two {2}x+$/);
+  assert.equal(en.length, 1024);
+  for (const error of [undefined, "", 7, {}]) {
+    assert.equal((await hostError({error})).pl, "Lokalny host się rozłączył.");
+  }
+});
+
+test("Settings gets the command of the host that said hello, only if it is one word for a shell", async () => {
+  const {firefox, h, status} = await background(manualTimers().globals);
+  let port;
+  firefox.browser.runtime.connectNative = () => {
+    port = fakePort();
+    return port;
+  };
+  const connect = async hello => {
+    await h.message("options.html", {bridge: "disconnect"});
+    const connection = h.call("connectBridge");
+    port.onMessage.fire({type: "hello", protocols: [3], ...hello});
+    port.onMessage.fire({type: "ready", protocol: 3});
+    await connection;
+    await settle();
+    return (await status()).program;
+  };
+  for (const program of [
+    "context-tree",
+    "~/tools/context-tree",
+    "~/'my dir/context-tree'",
+    "'/it'\\''s/$HOME/`x`;/context-tree'",
+    "/home/józef/bin/context-tree",
+  ]) {
+    assert.equal(await connect({program}), program);
+  }
+  for (const program of [
+    undefined,
+    null,
+    7,
+    ["context-tree"],
+    "",
+    "rm",
+    "~/",
+    "bin/context-tree",
+    "/x/context-tree --help",
+    "/x/context-tree;reboot",
+    "/x/$(reboot)",
+    "/x/`reboot`",
+    "'/x/context-tree",
+    "'/x/context\ntree'",
+    "'/x/\u202eeert'",
+    `/${"x".repeat(1024)}`,
+  ]) {
+    await connect({program: "/known/context-tree"});
+    assert.equal(await connect({program}), undefined, JSON.stringify(program));
+  }
+
+  await connect({program: "~/tools/context-tree"});
+  port.onDisconnect.fire(port);
+  await settle();
+  assert.equal((await status()).program, "~/tools/context-tree", "it is still the installed one");
+  firefox.browser.runtime.connectNative = () => {
+    throw new Error("No such native application context_tree");
+  };
+  await h.call("connectBridge");
+  await settle();
+  assert.equal((await status()).program, undefined, "a new install goes to the default folder");
+});
+
+test("a host that starts without a word is checked with the command of the last one that said hello", async () => {
+  const timers = manualTimers();
+  const {firefox, h} = await background({...timers.globals, navigator: {platform: "MacIntel"}});
+  for (const [hello, doctor] of [
+    [{program: "/opt/my/context-tree"}, "/opt/my/context-tree doctor"],
+    [{}, "context-tree doctor"],
+  ]) {
+    const port = fakePort();
+    firefox.browser.runtime.connectNative = () => port;
+    const connection = h.call("connectBridge");
+    port.onMessage.fire({type: "hello", protocols: [3], ...hello});
+    timers.fire(timers.pending().find(timer => timer.ms === 6000));
+    assert.match((await connection).error, new RegExp(`Run \`${doctor}\``));
+  }
 });
 
 test("after the host goes away it reconnects with growing delays, until the user disconnects", async () => {

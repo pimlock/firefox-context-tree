@@ -7,9 +7,9 @@ a fork. `chrome/build.mjs` writes `dist/chrome` with these changes:
   classic scripts with `importScripts`. `sidebar_action` becomes `side_panel` and `browser_action` becomes `action`.
   The icons are rendered to PNG with `rsvg-convert`, because Chrome does not accept SVG icons. A public `key` fixes the
   extension ID to `dlnnjcldaipfcbliieliajbkgbbkhfpb`, which the native host allows.
-- **`host-commands.js` and `messages.json`** replace the extension's install help for the native host: `setup` and
-  `doctor` with the running browser's `--browser`, its manifest folder, and texts that do not name Firefox (see
-  [Native host](#native-host)).
+- **`host-commands.js` and `messages.json`** replace the extension's install help for the native host: the install
+  script, `setup` and `doctor` with the running browser's `--browser`, its manifest folder, and texts that do not name
+  Firefox (see [Native host](#native-host)).
 - **`compat.js`** runs before every other script, in each page and in the worker. It defines `browser` on top of
   `chrome` and fills these gaps:
 
@@ -43,6 +43,12 @@ it with your browser and pair. Settings shows the command for the browser it run
 ```sh
 context-tree setup --browser chrome     # Google Chrome
 context-tree setup --browser chromium   # Chromium
+```
+
+On Linux, Settings gives the install script the browser too, so that it registers only that one:
+
+```sh
+curl -fsSL https://pimlock.github.io/firefox-context-tree/install.sh | sh -s -- --browser chrome   # or chromium
 ```
 
 After the install script, use `~/.local/bin/context-tree`. If the command rejects `--browser`, it is older than the

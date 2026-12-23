@@ -4,8 +4,9 @@
 import {spawn} from "node:child_process";
 import {existsSync, readFileSync, rmSync, writeFileSync} from "node:fs";
 
-const SCRIPT = "curl -fsSL https://pimlock.github.io/firefox-context-tree/install.sh | sh";
+const SCRIPT = "curl -fsSL https://pimlock.github.io/firefox-context-tree/install.sh | sh -s -- --browser chromium";
 const SETUP = "~/.local/bin/context-tree setup --browser chromium";
+// Before a host has said which command starts it.
 const DOCTOR = "~/.local/bin/context-tree doctor --browser chromium";
 
 export default async function hostNotFound(ctx) {
@@ -107,12 +108,18 @@ export default async function hostNotFound(ctx) {
     await waitForState("anotherHost");
     const running = `${await ctx.text(settings, "#bridge-state")} ${await ctx.text(settings, "#bridge-help")}`;
     log("another host", running);
-    assert.match(running, /Another Context Tree host is running, probably for another browser or profile\./);
+    const sentence = `host is running (PID ${other.pid}), probably for another browser or profile.`;
+    assert.equal(running.split(sentence).length, 2, `once: ${running}`);
+    assert.doesNotMatch(running, /already running/);
     assert.ok(
-      running.includes(`already running (PID ${other.pid}), probably for another browser or profile.`),
+      running.includes(
+        `\`${registration.path} doctor --browser chromium\` (needs context-tree newer than 0.27.0) shows`,
+      ),
       running,
     );
-    assert.ok(running.includes("context-tree doctor --browser chromium` shows details"), running);
+    assert.deepEqual(await settings.$$eval("#bridge-commands code", items => items.map(item => item.textContent)), [
+      `${registration.path} doctor --browser chromium`,
+    ]);
     assert.doesNotMatch(running, /Firefox/);
     const {stdout} = await ctx.bridge("doctor", "--browser", "chromium");
     log("doctor while another browser's host runs", stdout);

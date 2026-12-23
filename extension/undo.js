@@ -142,34 +142,28 @@ async function forgetBranchUndo(id) {
   if (latest?.id === id) await browser.storage.local.remove(BRANCH_UNDO_KEY);
 }
 
-// Native IDs of tabs that an undo reopens in the background. Firefox shows them for a moment, which is no use of them.
+// Native IDs of tabs reopened in the background. Firefox shows them for a moment, which is no use of them.
 const reopenedUnseen = new Set();
 
-// Reopens a single tab from Firefox's list, as it then keeps its history. Firefox always shows a tab that it reopens and
-// starts to load it, so when it was not the current one as it closed, the viewed tab is shown again and this one is
-// unloaded. Several tabs would all be shown and loaded in turn, so they come back from the record. Returns how many
-// reopened.
+// Firefox always shows a tab that it reopens. Shows the viewed tab again.
+async function showViewedAgain(viewed, reopenedId) {
+  reopenedUnseen.add(reopenedId);
+  await browser.tabs.update(viewed.id, {active: true}).catch(() => {});
+  // The uses of both tabs that Firefox reported meanwhile wait in the queue before this.
+  void serialize(() => reopenedUnseen.delete(reopenedId));
+}
+
+// Reopens a single tab from Firefox's list, as it then keeps its history, typed text and scroll position. It is not
+// unloaded, which would lose the last two. When it was not the current one as it closed, the viewed tab is shown again.
+// Several tabs would all be shown in turn, so they come back from the record. Returns how many reopened.
 async function reopenSingleTab({windowId, branch, tabs, sessions}) {
   if (branch || tabs.length !== 1 || !sessions.length) return 0;
   if (!(await closedTabSessions(windowId)).some(tab => tab.sessionId === sessions[0])) return 0;
   const [viewed] = tabs[0].active ? [] : await browser.tabs.query({windowId, active: true});
   const restored = await browser.sessions.restore(sessions[0]).catch(() => null);
   if (!restored) return 0;
-  let {id} = restored.tab;
-  if (viewed) {
-    const shown = id;
-    reopenedUnseen.add(shown);
-    await browser.tabs.update(viewed.id, {active: true}).catch(() => {});
-    // Chrome gives a tab a new ID as it unloads it.
-    const unloaded = await browser.tabs.discard(id).catch(() => null);
-    id = unloaded?.[0]?.id ?? id;
-    // Unloaded just as its page began to arrive, the tab has the address as its title. Then the page loads after all.
-    const {title, url} = await browser.tabs.get(id);
-    const {pageTitle} = tabs[0];
-    if (pageTitle && isAddressTitle(title, url) && !isAddressTitle(pageTitle, url)) await browser.tabs.reload(id);
-    // The uses of both tabs that Firefox reported meanwhile wait in the queue before this.
-    void serialize(() => reopenedUnseen.delete(shown));
-  }
+  const {id} = restored.tab;
+  if (viewed) await showViewedAgain(viewed, id);
   // Firefox gives the tab its session value back, Chrome does not.
   if (!(await readTabNode({id, windowId}))?.id) await writeTabNode(id, tabs[0]);
   return 1;

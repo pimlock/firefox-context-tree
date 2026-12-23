@@ -307,7 +307,7 @@ for (const [what, tabIds, folded] of [
   });
 }
 
-test("undoing the close of one tab in the background reopens it, with its history, unloaded and not as viewed", async () => {
+test("undoing the close of one tab in the background reopens it, with its history, and not as viewed", async () => {
   for (const browserName of ["Firefox", "Chrome"]) {
     const tabs = [...branchy(), tab("viewed")].map(node => ({...node, active: node.id === "viewed"}));
     Object.assign(tabs[1], {note: "A note", label: "A name", title: "A name", lastUsedAt: 1000});
@@ -318,7 +318,8 @@ test("undoing the close of one tab in the background reopens it, with its histor
     const {record} = await recordedClose(h, windowId, ["a1"]);
     api.create = async () => assert.fail("a new tab has no history");
     const {restore, getRecentlyClosed} = sessions;
-    const {discard} = api;
+    // Unloading would lose typed text and the scroll position.
+    api.discard = async () => assert.fail("the tab is unloaded");
     const viewedTab = h.firefox.windowTabs(windowId).find(({active}) => active);
     sessions.restore = async id => {
       const result = await restore(id);
@@ -329,42 +330,13 @@ test("undoing the close of one tab in the background reopens it, with its histor
     if (browserName === "Chrome") {
       sessions.getRecentlyClosed = async filter =>
         (await getRecentlyClosed(filter)).map(entry => ({...entry, tab: {...entry.tab, windowId: 0}}));
-      // An unloaded tab has another ID.
-      api.discard = async id => {
-        await discard(id);
-        const {tabs: open} = h.firefox;
-        const unloaded = {...open.get(id), id: id + 1000};
-        open.delete(id);
-        open.set(unloaded.id, unloaded);
-        return [unloaded];
-      };
     }
     assert.deepEqual((await h.request("branch.undo", {record})).result, {windowId, restored: 1});
     const back = await liveTree(h, windowId);
     assert.deepEqual(links(back), links(tabs), browserName);
     assert.equal(await viewed(h, windowId), "viewed");
-    const {note, label, lastUsedAt, tabId} = back.find(({id}) => id === "a1");
+    const {note, label, lastUsedAt} = back.find(({id}) => id === "a1");
     assert.deepEqual([note, label, lastUsedAt], ["A note", "A name", 1000]);
-    assert.equal(h.firefox.tabs.get(tabId).discarded, true);
-  }
-});
-
-test("a tab whose page began to arrive before an undo unloaded it loads after all, as only its address is left as title", async () => {
-  const tabs = [tab("a"), tab("viewed", null, {active: true})];
-  const h = setup({contexts: {work: {id: "work", name: "Work", tabs}}, live: ["work"]});
-  const windowId = windowOf(h, "work");
-  const api = h.firefox.browser.tabs;
-  const reloaded = [];
-  api.reload = async id => void reloaded.push(id);
-  const {discard} = api;
-  for (const arrives of [false, true]) {
-    api.discard = async id => {
-      await discard(id);
-      if (arrives) h.firefox.tabs.get(id).title = "example.com/a";
-    };
-    const {record} = await recordedClose(h, windowId, ["a"]);
-    assert.equal((await h.request("branch.undo", {record})).result.restored, 1);
-    assert.equal(reloaded.length, arrives ? 1 : 0);
   }
 });
 

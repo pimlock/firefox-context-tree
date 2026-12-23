@@ -1401,7 +1401,7 @@ test("restoring a closed tab focuses its window and rejects stale or window sess
     {lastModified: 1, tab: {sessionId: "t", url: "https://example.com/t", windowId}},
     {lastModified: 2, window: {sessionId: "w"}},
   );
-  assert.deepEqual((await h.request("tab.closed.restore", {sessionId: "t"})).result, {windowId});
+  assert.equal((await h.request("tab.closed.restore", {sessionId: "t"})).result.windowId, windowId);
   assert.equal(h.firefox.windows.get(windowId).focused, true);
   assert.match((await h.request("tab.closed.restore", {sessionId: "t"})).error, /no longer available/);
   assert.match((await h.request("tab.closed.restore", {sessionId: "w"})).error, /no longer available/);

@@ -227,6 +227,7 @@
           "saveReturnedContexts",
           "SchemaCheck",
           "serialize",
+          "showViewedAgain",
           "tabGroupIds",
           "tabMetadata",
           "contextNote",

@@ -148,10 +148,10 @@ export default async function undoCloseKeys(ctx) {
   for (let i = 0; i < 5; i++) await sidebar.keyboard.press("Backspace");
   await ctx.settle(500);
   assert.equal(await count(), all, "correcting closes nothing");
-  assert.match(await ctx.focused(sidebar), /Oak/);
+  assert.match(await ctx.focused(sidebar), /Oak other/);
   await ctx.settle(2000);
   await sidebar.keyboard.press("Backspace");
   await ctx.settle(700);
-  assert.equal(await count(), mod === "Meta" ? 1 : all, "after a pause, Backspace closes the branch on macOS only");
+  assert.equal(await count(), mod === "Meta" ? all - 1 : all, "after a pause, Backspace closes the tab on macOS only");
   assert.deepEqual(ctx.consoleErrors, []);
 }

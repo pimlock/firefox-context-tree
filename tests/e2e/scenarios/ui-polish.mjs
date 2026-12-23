@@ -109,6 +109,45 @@ export default async function uiPolish(ctx) {
     await ctx.shot(search, `palette-keys-${scheme}`);
   }
 
+  // ---- Tab ages in search results: readable on every background
+  await search.keyboard.press("Escape");
+  await search.click("#scope-tabs");
+  await search.waitForSelector("#results .tab-age[data-age=recent]");
+  for (const scheme of ["light", "dark"]) {
+    await ctx.colorScheme(search, scheme);
+    const contrasts = await search.$$eval("#results .tab-age", badges => {
+      const canvas = document.createElement("canvas").getContext("2d", {willReadFrequently: true});
+      const paint = colors => {
+        for (const color of colors) {
+          canvas.fillStyle = color;
+          canvas.fillRect(0, 0, 1, 1);
+        }
+        const [r, g, b] = [...canvas.getImageData(0, 0, 1, 1).data].map(value => {
+          const part = value / 255;
+          return part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4;
+        });
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      };
+      const style = node => getComputedStyle(node);
+      return badges.flatMap(badge =>
+        ["recent", "week", "older"].map(age => {
+          badge.dataset.age = age;
+          const behind = [
+            style(document.documentElement).backgroundColor,
+            style(badge.closest(".option")).backgroundColor,
+            style(badge).backgroundColor,
+          ];
+          const [low, high] = [paint(behind), paint([...behind, style(badge).color])].sort((a, b) => a - b);
+          badge.dataset.age = "recent";
+          return Math.round(((high + 0.05) / (low + 0.05)) * 10) / 10;
+        }),
+      );
+    });
+    log(`tab age contrast, ${scheme}`, contrasts);
+    assert.ok(Math.min(...contrasts) >= 4.5, `${scheme}: ${contrasts}`);
+    await ctx.shot(search, `tab-ages-${scheme}`);
+  }
+
   // ---- #288
   const settings = await ctx.openExtensionPage("options.html#tools", {width: 1000, height: 800});
   await settings.waitForSelector("#client-list");

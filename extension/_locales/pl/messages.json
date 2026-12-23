@@ -1447,7 +1447,7 @@
     "message": "Import kontekstu"
   },
   "analyticsActionContextOpen": {
-    "message": "Przełączenie kontekstu"
+    "message": "Otwarcie kontekstu"
   },
   "analyticsActionContextPark": {
     "message": "Zaparkowanie kontekstu"
@@ -1459,7 +1459,7 @@
     "message": "Zapisanie kontekstu"
   },
   "analyticsActionContextSwitch": {
-    "message": "Zaparkowanie i przełączenie kontekstu"
+    "message": "Przełączenie kontekstu"
   },
   "analyticsActionSearchTabs": {
     "message": "Wyszukiwanie kart"
@@ -2898,9 +2898,6 @@
         "content": "$1"
       }
     }
-  },
-  "paletteParkAndSwitch": {
-    "message": "Zaparkuj i przełącz"
   },
   "paletteResizePreview": {
     "message": "Zmień rozmiar panelu podglądu"

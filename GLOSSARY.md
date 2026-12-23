@@ -30,8 +30,7 @@ _Avoid_: Close, save and close, hibernate, archive. **Save** means storing tabs 
 
 **Switch**:
 To park the current **Open context** while opening another **Context** in its place.
-The UI says "Park & switch".
-_Avoid_: Replace
+_Avoid_: Replace, park & switch
 
 **Unsupported page**:
 A tab whose URL Firefox cannot reopen from an extension, such as `about:preferences` or a `file://` URL. It is saved like any other tab and reopens as a **Placeholder page**.

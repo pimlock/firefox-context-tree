@@ -9,6 +9,7 @@ import {baseline} from "../e2e/baseline.mjs";
 import {refuseOnMac} from "../e2e/guard.mjs";
 import {
   CLEAN_RUNS,
+  MISSING_NIGHTS,
   SCHEMA,
   WORKLOAD_VERSION,
   appendHistory,
@@ -19,6 +20,8 @@ import {
   formatMarkdown,
   formatSummary,
   formatTable,
+  missingNights,
+  missingReferenceText,
   noComparisonText,
   parseHistory,
   regressionIssueBody,
@@ -36,6 +39,7 @@ const USAGE = `Usage:
   node tests/perf/bench.mjs news history.jsonl --since TIME [--clean-runs 3]
   node tests/perf/bench.mjs streak history.jsonl --since TIME [--state-reason REASON] [--clean-runs 3]
                                    [--markdown FILE]
+  node tests/perf/bench.mjs missing history.jsonl [--missing-nights 3]
 
 run       only on Linux, as in CI; elsewhere use node tests/e2e/vm.mjs bench, which takes the same options.
           Launches a fresh headless Firefox per size (tests/e2e harness), runs every workload, writes one JSON result
@@ -48,14 +52,16 @@ compare   prints a per-metric table with thresholds, of a result with the refere
           with "No comparison:". --issue writes the text of a new issue, or of a comment on the open one, when
           something regressed.
 append    appends RESULT.json to a JSON Lines history file as one line, with whether it was compared with its reference
-          and which metrics regressed.
+          and which metrics regressed, and the event that started the run on GitHub.
 news      prints the metrics of the last run in the history that regressed and that the perf issue opened at --since
           (ISO time) doesn't show yet, one per line. A regression that just persists isn't news.
 streak    prints clean=true when the perf issue opened at --since can close: the last --clean-runs compared runs in the
           history regressed nothing, and each metric that regressed since the issue opened is back near the reference in
           each of them; else clean=false. A reason= line says why. An issue the nightly didn't open (no regression
           recorded just before --since), one with a --state-reason (a reopened issue), and one from before the reference
-          or the workload changed is never clean. --markdown writes those metrics' comparison for the latest run.`;
+          or the workload changed is never clean. --markdown writes those metrics' comparison for the latest run.
+missing   prints what to do when the last --missing-nights nights in the history couldn't measure the reference; else
+          nothing.`;
 
 const {values, positionals} = parseArgs({
   allowPositionals: true,
@@ -67,6 +73,7 @@ const {values, positionals} = parseArgs({
     reference: {type: "string"},
     "reference-commit": {type: "string"},
     "clean-runs": {type: "string", default: String(CLEAN_RUNS)},
+    "missing-nights": {type: "string", default: String(MISSING_NIGHTS)},
     since: {type: "string"},
     "state-reason": {type: "string"},
     "fail-on-regression": {type: "boolean", default: false},
@@ -234,7 +241,7 @@ function append() {
   const [historyPath, resultPath] = positionals.slice(1);
   if (!historyPath || !resultPath) throw new Error("append needs a history file and a result file");
   const text = existsSync(historyPath) ? readFileSync(historyPath, "utf8") : "";
-  writeFileSync(historyPath, appendHistory(text, readJson(resultPath)));
+  writeFileSync(historyPath, appendHistory(text, readJson(resultPath), process.env.GITHUB_EVENT_NAME));
   return 0;
 }
 
@@ -247,6 +254,15 @@ function readHistory(command) {
 function news() {
   const options = {since: values.since, runs: plain("clean-runs", values["clean-runs"])};
   for (const name of regressionNews(readHistory("news"), options)) console.log(name);
+  return 0;
+}
+
+function missing() {
+  const entries = readHistory("missing");
+  const nights = missingNights(entries);
+  if (nights && nights >= plain("missing-nights", values["missing-nights"])) {
+    console.log(missingReferenceText(entries.at(-1), nights));
+  }
   return 0;
 }
 
@@ -276,6 +292,7 @@ async function main() {
   if (command === "append") return append();
   if (command === "news") return news();
   if (command === "streak") return streak();
+  if (command === "missing") return missing();
   console.log(USAGE);
   return 2;
 }

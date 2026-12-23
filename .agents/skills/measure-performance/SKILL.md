@@ -121,15 +121,20 @@ add up until they are flagged. Move it when:
 Before moving it, look at the last nights: what else the new reference has is accepted with it. To try a new one, run the
 workflow on the PR's branch, which records nothing and touches no issue.
 
-When only the reference fails, or its commit can't be fetched, the night has no comparison: the run gets an annotation and a step summary that start with
-"No comparison:", with the error. It isn't a regression, so no issue is opened, commented on or closed. Main's numbers
-are still recorded. Once is a hiccup; every night means the reference has to move.
+When only the reference fails, or its commit can't be fetched, the night has no comparison: the run gets an annotation
+and a step summary that start with "No comparison:", with the error. It isn't a regression, so no issue is opened,
+commented on or closed. Main's numbers are still recorded. Once is a hiccup, so the run stays green. From the third such
+night in a row (`MISSING_NIGHTS` in the workflow), the nightly fails as its last step and says to move the reference;
+`bench.mjs missing` decides this from the history. A run with a comparison or a moved reference starts the count again. A
+night that failed for another reason isn't in the history and changes nothing. A run started by hand never fails for this
+and isn't counted.
 
 ### The history
 
 Every nightly run on main appends one JSON line to `history.jsonl` on the orphan branch `perf-data`: env, each metric's
 median, MAD, min, max and n (no raw samples), the same for the `reference` with its commit (or its `error`), `compared`
-(whether the reference was measured) and `regressed` (the metrics that were worse than it). Lines from before the reference
+(whether the reference was measured), `regressed` (the metrics that were worse than it), and `event` (what started
+the run: `schedule` or `workflow_dispatch`). Lines from before the reference
 have none and `compared: false`. Only runs with the nightly sizes and repeats (100,400,1000 × 4) are recorded; a manual
 run with other inputs only writes the step summary. The workflow creates the branch on its first run. Fetch it without
 checking it out:

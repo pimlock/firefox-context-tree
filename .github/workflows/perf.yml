@@ -7,7 +7,8 @@ name: Performance
 # has something new: another metric, or one that got clearly worse. The issue closes itself once CLEAN_NIGHTS compared
 # nights in a row are clean and every metric that regressed is back near the reference. A perf issue opened or reopened
 # by hand, or one from before the reference moved, never closes itself. To accept a regression, move the reference and
-# close the issue. A reference that can't be measured gives an annotation and a note in the step summary, no issue.
+# close the issue. A reference that can't be measured gives an annotation and a note in the step summary, no issue. After
+# MISSING_NIGHTS such nights in a row, the nightly fails at its very end, so that someone moves the reference.
 # Each run on main with the nightly sizes and repeats appends its result, with the reference's, to history.jsonl on the
 # perf-data branch (created on the first run). Other runs only write the step summary.
 on:
@@ -44,6 +45,8 @@ jobs:
       GH_REPO: ${{ github.repository }}
       # Consecutive clean recorded runs (compared with the reference, nothing regressed) before the perf issue can close.
       CLEAN_NIGHTS: "3"
+      # Nights in a row without a measurable reference before the nightly fails. Runs started by hand never fail for it.
+      MISSING_NIGHTS: "3"
       # Only runs with these settings go into the history, so that its numbers mean the same every night.
       NIGHTLY_SIZES: "100,400,1000"
       # Even, so that both sides get two equal sessions per size around each other.
@@ -197,3 +200,13 @@ jobs:
           gh issue comment "$number" --body-file "$OUT/clean.md"
           gh issue close "$number"
           printf '\n**Auto-close:** closed #%s. %s\n' "$number" "$reason" >> "$GITHUB_STEP_SUMMARY"
+      # Last, so that main's numbers are recorded and the issue is up to date before the run fails.
+      - name: Fail after several nights without a measurable reference
+        if: env.RECORD == 'true' && github.event_name == 'schedule'
+        run: |
+          node tests/perf/bench.mjs missing data/history.jsonl --missing-nights "$MISSING_NIGHTS" > "$OUT/missing.txt"
+          if [ -s "$OUT/missing.txt" ]; then
+            echo "::error title=Move the benchmark reference::$(cat "$OUT/missing.txt")"
+            printf '\n## Move the benchmark reference\n\n%s\n' "$(cat "$OUT/missing.txt")" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi

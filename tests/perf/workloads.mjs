@@ -45,7 +45,7 @@ export async function runSessions(sessions, measure, {error = null, log = consol
     } catch (problem) {
       if (session.side !== "reference") throw problem;
       log(`The reference failed: ${problem.stack ?? problem.message}`);
-      failed = problem.message.split("\n")[0].slice(0, 300);
+      failed = problem.message.split(/[\r\n]/)[0].slice(0, 300) || "unknown error";
     }
   }
   return failed;

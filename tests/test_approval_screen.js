@@ -164,7 +164,9 @@ function stalled() {
   const timers = new Set();
   const h = harness({
     globals: {
-      setTimeout: callback => {
+      setTimeout: (callback, ms) => {
+        // The background's auto-save has a timer of its own.
+        if (ms === 500) return setTimeout(callback, ms);
         timers.add(callback);
         return callback;
       },

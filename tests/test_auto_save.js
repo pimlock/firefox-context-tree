@@ -1,0 +1,538 @@
+"use strict";
+
+// Auto-save of open contexts (auto-save.js, #161): what is saved, when, and what no save may lose.
+
+const assert = require("node:assert/strict");
+const {test} = require("node:test");
+const {createClock, createFirefox, loadBackground, tab} = require("./helpers/firefox");
+
+const page = id => `https://example.com/${id}`;
+// root
+// ├─ a
+// │  └─ a1
+// └─ b
+// other
+const tree = () => [
+  tab("root", null, {active: true}),
+  tab("a", "root", {folded: true, note: "Two bikes"}),
+  tab("a1", "a", {label: "First"}),
+  tab("b", "root", {cookieStoreId: "firefox-container-1"}),
+  tab("other"),
+];
+
+function setup({tabs = tree(), contexts = {work: {id: "work", name: "Work", tabs}}, live = ["work"], ...options} = {}) {
+  const firefox = createFirefox({contexts, live, clock: createClock(Date.UTC(2026, 2, 1)), ...options});
+  firefox.openWindow([{url: page("elsewhere"), active: true}]);
+  const timers = [];
+  const globals = {
+    setTimeout: (run, ms) => {
+      const timer = {run, at: firefox.clock.now() + (ms ?? 0)};
+      timers.push(timer);
+      return timer;
+    },
+    clearTimeout: timer => {
+      if (timers.includes(timer)) timers.splice(timers.indexOf(timer), 1);
+    },
+  };
+  const writes = [];
+  firefox.fault.storageSet = values => {
+    if (values["contexts.v1"]) writes.push(structuredClone(values["contexts.v1"]));
+    return false;
+  };
+  const h = {firefox, timers, writes, globals, ...loadBackground(firefox, {globals})};
+  return h;
+}
+
+const windowOf = (h, id = "work") => [...h.firefox.windows.values()].find(win => win.contextId === id)?.id;
+const stored = (h, id = "work") => h.firefox.storage["contexts.v1"][id];
+const ids = (h, id) => stored(h, id).tabs.map(node => node.id);
+const urls = (h, id) => stored(h, id).tabs.map(node => node.url.replace("https://example.com/", ""));
+const shape = context =>
+  context.tabs.map(({id, parentId, url, title, label, note, folded, pinned, cookieStoreId, active, groupId}) => {
+    return {id, parentId, url, title, label, note, folded, pinned, cookieStoreId, active: active === true, groupId};
+  });
+
+// Lets `ms` pass, running each timer when it is due.
+async function pass(h, ms) {
+  await h.idle();
+  const end = h.firefox.clock.now() + ms;
+  for (;;) {
+    const next = h.timers.filter(timer => timer.at <= end).sort((a, b) => a.at - b.at)[0];
+    if (!next) break;
+    h.timers.splice(h.timers.indexOf(next), 1);
+    h.firefox.clock.set(Math.max(next.at, h.firefox.clock.now()));
+    next.run();
+    await h.idle();
+  }
+  h.firefox.clock.set(end);
+}
+// Past the start of the background, when no window counts as new.
+async function settled(h) {
+  await pass(h, 20000);
+  h.writes.length = 0;
+  return h;
+}
+
+const native = (h, id) => [...h.firefox.tabs.values()].find(item => item.metadata?.id === id);
+async function open(h, url, {windowId = windowOf(h), ...options} = {}) {
+  const created = await h.firefox.browser.tabs.create({windowId, url, title: url, ...options});
+  h.firefox.events.tabs.onCreated.fire(created);
+  await h.idle();
+  return created;
+}
+async function update(h, tabId, values, changes = values) {
+  Object.assign(h.firefox.tabs.get(tabId), values);
+  h.firefox.events.tabs.onUpdated.fire(tabId, changes, structuredClone(h.firefox.tabs.get(tabId)));
+  await h.idle();
+}
+const close = (h, ...tabs) => h.firefox.browser.tabs.remove(tabs.map(id => native(h, id).id));
+const closeWindow = (h, windowId = windowOf(h)) =>
+  h.firefox.browser.tabs.remove(h.firefox.windowTabs(windowId).map(item => item.id));
+
+test("tabs opened since the last save are saved, so closing the window normally keeps them", async () => {
+  const h = await settled(setup());
+  const [root] = h.firefox.windowTabs(windowOf(h));
+  await open(h, page("new"));
+  await open(h, page("child"), {openerTabId: root.id, index: 1});
+  assert.equal(h.writes.length, 0, "not before the changes stop");
+  await pass(h, 500);
+  assert.deepEqual(urls(h), ["root", "child", "a", "a1", "b", "other", "new"]);
+  assert.equal(stored(h).tabs[1].parentId, "root");
+  await closeWindow(h);
+  await pass(h, 20000);
+  assert.deepEqual(urls(h), ["root", "child", "a", "a1", "b", "other", "new"]);
+  assert.equal(h.writes.length, 1);
+});
+
+test("a burst of changes is one write, and nothing is written when nothing changed", async () => {
+  const h = await settled(setup());
+  for (let i = 0; i < 40; i++) await open(h, page(`new-${i}`));
+  await pass(h, 1000);
+  assert.equal(h.writes.length, 1);
+  assert.equal(ids(h).length, 45);
+  h.firefox.events.tabs.onMoved.fire(native(h, "a").id, {windowId: windowOf(h), fromIndex: 1, toIndex: 1});
+  await update(h, native(h, "a").id, {status: "complete"});
+  h.firefox.events.tabs.onActivated.fire({windowId: windowOf(h), tabId: native(h, "root").id});
+  await pass(h, 60000);
+  assert.equal(h.writes.length, 1);
+});
+
+test("a burst that does not end is saved now and then", async () => {
+  const h = await settled(setup());
+  for (let i = 0; i < 40; i++) {
+    await open(h, page(`new-${i}`));
+    await pass(h, 300);
+  }
+  assert.ok(h.writes.length >= 2 && h.writes.length <= 3, `${h.writes.length} writes in 12 seconds`);
+});
+
+test("a page that keeps changing its title, and switching tabs, cause few writes", async () => {
+  const h = await settled(setup());
+  const {id} = native(h, "b");
+  for (let i = 0; i < 300; i++) {
+    await update(h, id, {title: `(${i}) Inbox`});
+    await pass(h, 100);
+  }
+  assert.ok(h.writes.length <= 2, `${h.writes.length} writes in 30 seconds`);
+  await h.firefox.browser.tabs.update(id, {active: true});
+  h.firefox.events.tabs.onActivated.fire({windowId: windowOf(h), tabId: id});
+  await pass(h, 15000);
+  assert.equal(stored(h).tabs.find(node => node.active).id, "b");
+  assert.equal(stored(h).tabs.find(node => node.id === "b").title, "(299) Inbox");
+});
+
+test("after a slow save the next one waits longer", async () => {
+  const h = await settled(setup());
+  const {storageSet} = h.firefox.fault;
+  h.firefox.fault.storageSet = values => {
+    h.firefox.clock.advance(400);
+    return storageSet(values);
+  };
+  await open(h, page("one"));
+  await pass(h, 1000);
+  assert.equal(h.writes.length, 1);
+  await open(h, page("two"));
+  await pass(h, 2500);
+  assert.equal(h.writes.length, 1);
+  await pass(h, 2500);
+  assert.equal(h.writes.length, 2);
+  assert.equal(ids(h).length, 7);
+});
+
+test("a page's title is saved soon after its address", async () => {
+  const h = await settled(setup());
+  const created = await open(h, page("slow"));
+  await update(h, created.id, {url: page("slow"), title: "example.com/slow"});
+  await pass(h, 500);
+  await update(h, created.id, {title: "Slow page"});
+  await pass(h, 500);
+  assert.equal(stored(h).tabs.at(-1).title, "Slow page");
+});
+
+test("changed names, notes, folding, parents, pins, order and groups are saved", async () => {
+  const h = await settled(setup());
+  const windowId = windowOf(h);
+  const change = async (method, params) => {
+    const reply = await h.request(method, {windowId, ...params});
+    assert.equal(reply.ok, true, reply.error);
+    await pass(h, 500);
+    return reply.result;
+  };
+  const node = id => stored(h).tabs.find(item => item.id === id);
+  await change("tab.name.set", {tabId: "b", name: "Bee"});
+  assert.equal(node("b").label, "Bee");
+  await change("tab.note.set", {tabId: "b", note: "Honey"});
+  assert.equal(node("b").note, "Honey");
+  await change("tab.fold", {tabId: "a", folded: false});
+  assert.equal(node("a").folded, false);
+  await change("tab.reparent", {tabId: "b", parentId: null});
+  assert.equal(node("b").parentId, null);
+  const {id} = await change("group.create", {tabIds: ["other"], title: "Trip", color: "red"});
+  assert.equal(node("other").groupId, id);
+  await change("group.note.set", {groupId: id, note: "Book"});
+  assert.deepEqual(
+    stored(h).groups.map(({title, note}) => [title, note]),
+    [["Trip", "Book"]],
+  );
+  await change("group.ungroup", {groupId: id});
+  assert.equal(node("other").groupId, undefined);
+  assert.equal(stored(h).groups, undefined);
+});
+
+test("closing tabs keeps them saved, one by one up to the last (#212)", async () => {
+  const h = await settled(setup());
+  await open(h, page("new"));
+  await pass(h, 500);
+  const before = shape(stored(h));
+  for (const id of ["a", "root", "other", "b"]) {
+    await close(h, id);
+    await pass(h, 600);
+  }
+  // A change in what is left does not drop the closed ones.
+  await update(h, native(h, "a1").id, {url: page("a2"), title: "Next"});
+  await pass(h, 20000);
+  const after = shape(stored(h));
+  const plain = list => list.map(node => ({...node, active: null}));
+  assert.deepEqual(plain(after), plain(before.map(n => (n.id === "a1" ? {...n, url: page("a2"), title: "First"} : n))));
+  assert.equal(after.filter(node => node.active).length, 1);
+  await closeWindow(h);
+  await pass(h, 20000);
+  assert.deepEqual(shape(stored(h)), after);
+});
+
+test("an empty tab that was opened and closed does not stay saved", async () => {
+  const h = await settled(setup());
+  const blank = await open(h, "about:newtab");
+  await pass(h, 500);
+  assert.equal(ids(h).length, 6);
+  await h.firefox.browser.tabs.remove(blank.id);
+  await open(h, page("new"));
+  await pass(h, 500);
+  assert.deepEqual(urls(h), ["root", "a", "a1", "b", "other", "new"]);
+});
+
+test("a window that is closing is not saved, also when it starts to close while it is read", async () => {
+  const h = await settled(setup());
+  const before = structuredClone(stored(h));
+  await open(h, page("new"));
+  const windowId = windowOf(h);
+  // Firefox closes the tabs of a window one after another.
+  const closing = h.firefox.windowTabs(windowId);
+  for (const {id} of closing.slice(0, 4)) {
+    h.firefox.tabs.delete(id);
+    h.firefox.events.tabs.onRemoved.fire(id, {windowId, isWindowClosing: true});
+  }
+  await update(h, closing[4].id, {title: "Still here", url: page("still")});
+  await pass(h, 20000);
+  assert.deepEqual(stored(h), before);
+  assert.equal(h.writes.length, 0);
+
+  const other = await settled(setup());
+  await open(other, page("new"));
+  const {query} = other.firefox.browser.tabs;
+  let closed = false;
+  other.firefox.browser.tabs.query = async info => {
+    const tabs = await query(info);
+    if (info.windowId === windowOf(other) && !closed) {
+      closed = true;
+      await closeWindow(other);
+      other.firefox.events.windows.onRemoved.fire(info.windowId);
+    }
+    return tabs;
+  };
+  await pass(other, 20000);
+  assert.equal(closed, true);
+  assert.deepEqual(stored(other), before);
+});
+
+test("a closed branch that was the whole window stays closed, and its undo works, with a save still waiting (#160)", async () => {
+  const tabs = tree().filter(node => node.id !== "other");
+  const h = await settled(setup({tabs}));
+  await open(h, page("new"), {openerTabId: native(h, "root").id});
+  const reply = await h.request("tab.close", {windowId: windowOf(h), tabIds: ["root"], includeDescendants: true});
+  assert.equal(reply.result.closed, 5);
+  await pass(h, 20000);
+  assert.deepEqual(stored(h).tabs, []);
+  assert.equal((await h.request("branch.undo")).ok, true);
+  await pass(h, 20000);
+  assert.deepEqual(urls(h), ["root", "a", "a1", "b", "new"]);
+});
+
+test("undo close branch puts a branch back that closed before an auto-save", async () => {
+  const h = await settled(setup());
+  await h.request("tab.close", {windowId: windowOf(h), tabIds: ["a"], includeDescendants: true});
+  await open(h, page("new"));
+  await pass(h, 20000);
+  const reply = await h.request("branch.undo");
+  assert.equal(reply.result.restored, 2, reply.error);
+  await pass(h, 20000);
+  assert.deepEqual(ids(h).slice(0, 5), ["root", "a", "a1", "b", "other"]);
+  assert.equal(new Set(ids(h)).size, 6);
+});
+
+test("no save of a window that comes back has less than the context had", async () => {
+  const h = await settled(setup({reopenedPagesLoad: true}));
+  await h.request("group.create", {windowId: windowOf(h), tabIds: ["other"], title: "Trip", color: "red"});
+  await pass(h, 500);
+  const before = structuredClone(stored(h));
+  const pages = context => shape(context).map(node => ({...node, groupId: Boolean(node.groupId)}));
+  assert.equal(pages(before).at(-1).groupId, true);
+  const closedId = windowOf(h);
+  await closeWindow(h);
+  h.firefox.events.windows.onRemoved.fire(closedId);
+  h.writes.length = 0;
+  delete h.firefox.storage["closedGroups.v1"];
+  await h.firefox.browser.sessions.restore(`closed-window-${closedId}`);
+  const [root, ...rest] = h.firefox.windowTabs(windowOf(h));
+  for (const {id} of rest) h.firefox.tabs.delete(id);
+  // Only the selected tab is back, without its page. A tab of another site opens beside it.
+  const beside = await open(h, page("beside"));
+  h.firefox.tabs.get(beside.id).index = 9;
+  await pass(h, 700);
+  const known = ({tabs}) => pages({tabs: tabs.filter(node => before.tabs.some(({id}) => id === node.id))});
+  assert.equal(root.url, "about:blank");
+  assert.deepEqual(known(stored(h)), pages(before));
+  // The others follow, their group later.
+  for (const item of rest) {
+    h.firefox.tabs.set(item.id, item);
+    h.firefox.events.tabs.onCreated.fire(structuredClone(item));
+  }
+  h.firefox.finishLoading();
+  await pass(h, 700);
+  const group = await h.firefox.browser.tabs.group({tabIds: [native(h, "other").id]});
+  await h.firefox.browser.tabGroups.update(group, {title: "Trip", color: "red"});
+  await pass(h, 20000);
+  assert.ok(h.writes.length);
+  for (const write of h.writes) assert.deepEqual(known(write.work), pages(before));
+  assert.equal(stored(h).groups[0].id, group);
+});
+
+test("two windows of one context are both saved, each tab once", async () => {
+  const h = await settled(setup());
+  const second = h.firefox.openWindow([{url: page("second"), active: true}], {contextId: "work"});
+  await open(h, page("beside"), second);
+  await open(h, page("new"));
+  await pass(h, 500);
+  assert.equal(h.writes.length, 1);
+  assert.deepEqual(urls(h).sort(), ["a", "a1", "b", "beside", "new", "other", "root", "second"]);
+  assert.equal(stored(h).tabs.filter(node => node.active).length, 1);
+  await pass(h, 20000);
+  h.writes.length = 0;
+  for (const windowId of [windowOf(h), second.windowId]) {
+    h.firefox.events.tabs.onMoved.fire(0, {windowId, fromIndex: 0, toIndex: 0});
+  }
+  await pass(h, 60000);
+  assert.ok(h.writes.length <= 1, "they do not overwrite each other again and again");
+});
+
+test("a window that Firefox reopens beside its context's open window does not overwrite that one's pages", async () => {
+  const h = await settled(setup());
+  const closedId = windowOf(h);
+  await closeWindow(h);
+  await h.request("context.open", {contextId: "work"});
+  const opened = windowOf(h);
+  await update(h, native(h, "b").id, {url: page("newer"), title: "Newer"});
+  await h.firefox.browser.sessions.restore(`closed-window-${closedId}`);
+  await pass(h, 700);
+  const reopened = [...h.firefox.windows.values()].findLast(win => win.contextId === "work").id;
+  assert.notEqual(reopened, opened);
+  await open(h, page("beside"), {windowId: reopened});
+  await pass(h, 20000);
+  assert.deepEqual(urls(h), ["root", "a", "a1", "newer", "other", "beside"]);
+});
+
+test("a tab dragged to another context's window moves there in one write; one dragged to an unnamed window stays saved", async () => {
+  const contexts = {
+    work: {id: "work", name: "Work", tabs: tree()},
+    home: {id: "home", name: "Home", tabs: [tab("h", null, {active: true})]},
+  };
+  const h = await settled(setup({contexts, live: ["work", "home"]}));
+  const drag = async (id, windowId) => {
+    const {id: tabId, windowId: oldWindowId} = native(h, id);
+    h.firefox.events.tabs.onDetached.fire(tabId, {oldWindowId, oldPosition: 0});
+    await h.firefox.browser.tabs.move(tabId, {windowId, index: -1});
+  };
+  await drag("b", windowOf(h, "home"));
+  await pass(h, 700);
+  assert.equal(h.writes.length, 1);
+  assert.deepEqual(ids(h), ["root", "a", "a1", "other"]);
+  assert.deepEqual(ids(h, "home"), ["h", "b"]);
+  const unnamed = [...h.firefox.windows.values()].find(win => !win.contextId).id;
+  await drag("other", unnamed);
+  await pass(h, 20000);
+  assert.deepEqual(ids(h), ["root", "a", "a1", "other"]);
+});
+
+test("unnamed, private and archived windows save nothing", async () => {
+  const h = await settled(setup({live: []}));
+  const before = structuredClone(h.firefox.storage["contexts.v1"]);
+  const [unnamed] = [...h.firefox.windows.values()];
+  const secret = h.firefox.openWindow([{url: page("secret"), active: true}], {contextId: "work", incognito: true});
+  const archived = h.firefox.openWindow([{url: page("old"), active: true}], {contextId: "gone"});
+  h.firefox.storage["archivedContexts.v1"] = {gone: {id: "gone", name: "Gone", tabs: [tab("g")], archivedAt: 1}};
+  const archive = structuredClone(h.firefox.storage["archivedContexts.v1"]);
+  for (const windowId of [unnamed.id, secret.windowId, archived.windowId]) {
+    const created = await h.firefox.browser.tabs.create({
+      windowId,
+      url: page("x"),
+      incognito: windowId === secret.windowId,
+    });
+    h.firefox.events.tabs.onCreated.fire(created);
+    h.firefox.events.tabs.onActivated.fire({windowId, tabId: created.id});
+    h.firefox.events.tabs.onMoved.fire(created.id, {windowId, fromIndex: 0, toIndex: 1});
+  }
+  await pass(h, 20000);
+  assert.equal(h.writes.length, 0);
+  assert.deepEqual(h.firefox.storage["contexts.v1"], before);
+  assert.deepEqual(h.firefox.storage["archivedContexts.v1"], archive);
+});
+
+test("changes that a stopped background did not save are saved when it starts again", async () => {
+  const h = await settled(setup());
+  await open(h, page("new"));
+  assert.equal(h.writes.length, 0);
+  h.timers.length = 0;
+  for (const group of Object.values(h.firefox.events)) for (const event of Object.values(group)) event.listeners = [];
+  const again = {...h, ...loadBackground(h.firefox, {globals: h.globals})};
+  await pass(again, 1000);
+  assert.deepEqual(urls(h), ["root", "a", "a1", "b", "other", "new"]);
+  await pass(again, 20000);
+  assert.equal(h.writes.length, 1);
+});
+
+test("a save that fails is tried again", async () => {
+  const h = await settled(setup());
+  const {storageSet} = h.firefox.fault;
+  h.firefox.fault.storageSet = values => Boolean(values["contexts.v1"]);
+  await open(h, page("new"));
+  await pass(h, 1000);
+  h.firefox.fault.storageSet = storageSet;
+  assert.equal(ids(h).length, 5);
+  await pass(h, 15000);
+  assert.equal(ids(h).length, 6);
+});
+
+test("parking right after a change saves the window as it is, and no later save changes it", async () => {
+  const h = await settled(setup());
+  await close(h, "other");
+  await open(h, page("new"));
+  const reply = await h.request("context.park", {windowId: windowOf(h)});
+  assert.equal(reply.ok, true, reply.error);
+  assert.deepEqual(urls(h), ["root", "a", "a1", "b", "new"]);
+  const before = structuredClone(stored(h));
+  await pass(h, 20000);
+  assert.deepEqual(stored(h), before);
+});
+
+test("a page that failed to load keeps its own title", async () => {
+  const h = await settled(setup());
+  const {id} = native(h, "b");
+  await update(h, id, {title: "example.com/b", status: "loading"});
+  await update(h, id, {title: "Problem loading page"});
+  await update(h, id, {favIconUrl: "chrome://global/skin/icons/info.svg", status: "complete"});
+  await pass(h, 20000);
+  assert.equal(stored(h).tabs.find(node => node.id === "b").title, "b");
+});
+
+// Trees of up to 14 tabs with parents, pins and holes, from a seeded generator.
+function random(seed) {
+  let state = seed;
+  return n => {
+    state = (state * 1103515245 + 12345) % 2147483648;
+    return Math.floor((state / 2147483648) * n);
+  };
+}
+function randomTree(pick, prefix, count) {
+  const pinned = pick(3);
+  return Array.from({length: count}, (_, i) => ({
+    ...tab(`${prefix}${i}`, i && pick(3) ? `${prefix}${pick(i)}` : null),
+    pinned: i < pinned,
+  }));
+}
+
+test("restoredTree puts tabs where a search for each one would", () => {
+  const h = loadBackground(createFirefox());
+  h.run(`function searchedTree(undo, current) {
+    const tabs = [...current];
+    const known = new Map(current.map(tab => [tab.id, tab.pinned]));
+    const nodes = new Map(undo.tabs.map(tab => [tab.id, tab]));
+    for (let index = undo.order.length - 1; index >= 0; index--) {
+      const {id, pinned} = undo.order[index];
+      if (!nodes.has(id) || known.has(id)) continue;
+      tabs.splice(recordedPosition(undo.order, index, tabs, known), 0, nodes.get(id));
+      known.set(id, pinned);
+    }
+    return tabs.map(tab => tab.id);
+  }`);
+  for (let seed = 1; seed <= 3000; seed++) {
+    const pick = random(seed);
+    const order = randomTree(pick, "t", 1 + pick(14));
+    const kept = order.filter(() => pick(2));
+    const current = [
+      ...randomTree(pick, "n", pick(4)),
+      ...kept.map(node => ({...node, pinned: pick(8) ? node.pinned : !node.pinned})),
+    ]
+      .sort(() => pick(3) - 1)
+      .sort((a, b) => b.pinned - a.pinned);
+    const undo = {order, tabs: order.filter(() => pick(5)), links: []};
+    const [found, wanted] = ["restoredTree", "searchedTree"].map(name => h.call(name, undo, current));
+    assert.deepEqual(
+      [...found].map(node => node.id),
+      [...wanted],
+      `seed ${seed}`,
+    );
+  }
+});
+
+test("random open and saved trees: every tab once, no cycles, and a second save changes nothing", async () => {
+  for (let seed = 1; seed <= 150; seed++) {
+    const pick = random(seed);
+    const tabs = randomTree(pick, "t", 2 + pick(12));
+    tabs[pick(tabs.length)].active = true;
+    const h = await settled(setup({tabs}));
+    const closing = tabs.filter(() => !pick(3)).slice(1);
+    for (const {id} of closing) await h.firefox.browser.tabs.remove(native(h, id).id);
+    await open(h, page("new"), {index: pick(4) + 3});
+    const left = h.firefox.windowTabs(windowOf(h));
+    const moved = left[pick(left.length)];
+    await h.firefox.browser.tabs.move(moved.id, {windowId: windowOf(h), index: moved.pinned ? 0 : -1});
+    await pass(h, 700);
+    const saved = stored(h).tabs;
+    const wanted = [
+      ...tabs.map(node => node.id),
+      native(h, saved.find(node => node.url === page("new")).id).metadata.id,
+    ];
+    assert.deepEqual(saved.map(node => node.id).sort(), wanted.sort(), `seed ${seed}`);
+    const parents = new Map(saved.map(node => [node.id, node.parentId]));
+    for (const {id} of saved) {
+      let steps = 0;
+      for (let parent = parents.get(id); parent; parent = parents.get(parent)) {
+        assert.ok(parents.has(parent) && steps++ < saved.length, `seed ${seed}: the parents of ${id}`);
+      }
+    }
+    const writes = h.writes.length;
+    await update(h, moved.id, {status: "complete"});
+    await pass(h, 20000);
+    assert.equal(h.writes.length, writes, `seed ${seed}`);
+  }
+});

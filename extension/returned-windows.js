@@ -301,8 +301,10 @@ async function saveReturnedWindow(windowId, contextId) {
   const here = new Set(browserTabs.map(node => node.id));
   watch.owner ||= context.tabs.some(node => here.has(node.id));
   if (!watch.owner && context.tabs.length) {
-    // The saved tabs came from another window of the context, or from a save without this window. They stay.
+    // The saved tabs came from another window of the context, or from a save without this window. They stay, and an
+    // auto-save adds this window's.
     returningWindows.delete(windowId);
+    noteWindowChange(windowId);
     return;
   }
   // With only the unused blank tab left, tabs that the user closed are no longer saved.

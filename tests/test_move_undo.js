@@ -480,6 +480,7 @@ test("a context that Close branch emptied stays empty while its window does not 
   h.firefox.events.tabs.onCreated.fire(created);
   h.firefox.events.sessions.onChanged.fire();
   await h.idle();
+  await runTimers(h, 500);
   assert.deepEqual(h.firefox.storage["contexts.v1"].work.tabs, []);
   assert.deepEqual(h.timers, []);
 });
@@ -493,17 +494,25 @@ test("reopening the window of a context deleted after Close branch emptied it do
   assert.deepEqual(h.firefox.storage["contexts.v1"], {});
 });
 
-test("a named window reopened after closing normally keeps its last saved tabs until it is saved (#155)", async () => {
+test("a named window reopened after closing normally keeps the tabs it closed with (#155, #161)", async () => {
   const tabs = [tab("r", null, {active: true}), tab("c", "r")];
-  const h = setup({contexts: {work: {id: "work", name: "Work", tabs}}, live: ["work"]});
+  const contexts = {work: {id: "work", name: "Work", tabs}};
+  const firefox = createFirefox({contexts, live: ["work"], clock: createClock(Date.UTC(2026, 2, 1))});
+  const timers = [];
+  const h = {firefox, timers, ...loadBackground(firefox, {globals: {setTimeout: timerList(firefox, timers)}})};
   h.firefox.openWindow([{url: "https://example.com/elsewhere"}]);
   const windowId = windowOf(h, "work");
   const extra = await h.request("tab.open", {windowId, url: "https://example.com/extra"});
   assert.equal(extra.ok, true, extra.error);
+  await runTimers(h, 500);
+  const latest = [...tabs.map(node => node.url), "https://example.com/extra"];
+  assert.deepEqual(savedUrls(h), latest);
   await h.firefox.browser.tabs.remove(h.firefox.windowTabs(windowId).map(item => item.id));
   await h.firefox.browser.sessions.restore(`closed-window-${windowId}`);
   await h.idle();
-  assert.deepEqual(saved(h, "work"), expected(tabs));
+  await runTimers(h, 500);
+  await runTimers(h);
+  assert.deepEqual(savedUrls(h), latest);
 });
 
 // #160: every surface closes a whole named window with the same result, whether or not it sends the context.
@@ -736,7 +745,9 @@ for (const dragged of [false, true]) {
     await runTimers(h);
     const urls = savedUrls(h);
     for (const {url} of bigTree()) assert.ok(urls.includes(url), `${url} stays saved`);
-    if (!dragged) assert.deepEqual(saved(h, "work"), expected(bigTree()));
+    assert.ok(urls.includes("https://example.com/first"), "the page joins them (#161)");
+    assert.equal(urls.length, bigTree().length + 1);
+    assert.equal(saved(h, "work").filter(node => node.active).length, 1);
   });
 }
 

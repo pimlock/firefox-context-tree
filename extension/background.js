@@ -381,8 +381,9 @@ async function contextTabTree({contextId, windowId}, persist = true) {
   };
 }
 
-// The unused blank tab of an empty context is not saved.
-async function capture(context, windowId) {
+// A window's tabs and groups as its context should hold them: without the unused blank tab of an empty context, and with
+// one active tab. `tree` is every tab.
+async function liveContext(windowId) {
   const tree = await windowTree(windowId);
   const unused = await unusedBlankTab(windowId, tree);
   const used = unused ? pruneTree(tree, id => id !== unused.id) : tree;
@@ -391,6 +392,11 @@ async function capture(context, windowId) {
     tabs: used.map(tab => ({...tab, active: tab.id === activeId})),
     groups: used.some(tab => tab.groupId) ? await windowGroups(windowId) : [],
   };
+  return {tree, live};
+}
+
+async function capture(context, windowId) {
+  const {tree, live} = await liveContext(windowId);
   const {tabs, groups} = await completeReturnedTree(windowId, context, live);
   const {groups: _, ...rest} = context;
   const snapshot = {

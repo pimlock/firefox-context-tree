@@ -641,7 +641,12 @@ function loadBackground(firefox, {files = backgroundScripts(), globals = {}} = {
     console,
     Date: firefox.clock.Date,
     Intl,
-    setTimeout,
+    // The background's long waits must not keep a finished test file running.
+    setTimeout: (run, ms, ...args) => {
+      const timer = setTimeout(run, ms, ...args);
+      if (ms >= 10000) timer.unref();
+      return timer;
+    },
     clearTimeout,
     ...globals,
   });

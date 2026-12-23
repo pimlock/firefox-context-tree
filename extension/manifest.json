@@ -48,6 +48,7 @@
       "move.js",
       "undo.js",
       "archive.js",
+      "returned-windows.js",
       "analytics.js",
       "review-access.js",
       "action-access.js",

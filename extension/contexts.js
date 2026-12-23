@@ -315,9 +315,13 @@ function contextActions(context) {
     );
   else {
     list.push(
-      action(t("paletteOpenInNewWindow"), "window", t("paletteReopenAll", count), () => openContext(context), {
-        shortcut: "Enter",
-      }),
+      action(
+        t("paletteOpenInNewWindow"),
+        "window",
+        context.tabs ? t("paletteReopenAll", count) : t("paletteOpenEmptyDetail"),
+        () => openContext(context),
+        {shortcut: "Enter"},
+      ),
     );
     if (canReplace()) {
       list.push(
@@ -425,6 +429,8 @@ async function closeContext(context, deleting) {
       if (result.saved) {
         context.windowId = null;
         context.tabs = result.tabs;
+        // An untouched empty context stays empty: its blank tab was not saved.
+        if (!result.tabs) tabs = tabs.filter(tab => tab.contextId !== context.id);
         for (const tab of tabs) if (tab.contextId === context.id) tab.windowId = null;
       }
       status.textContent = t("contextParked", context.name);
@@ -556,10 +562,14 @@ async function closeTab(tab, {includeDescendants = false} = {}) {
     if (live) {
       status.textContent = closedMessage(closed);
       if (closed > 1) branchUndoAvailable = true;
-    } else {
-      status.textContent = tp("paletteRemovedSavedTabs", closed, [tab.contextName]);
     }
     contexts = await call("context.list");
+    if (!live) {
+      const emptied = contexts.find(context => context.id === tab.contextId)?.tabs === 0;
+      status.textContent = emptied
+        ? t("paletteRemovedLastSavedTab", tab.contextName)
+        : tp("paletteRemovedSavedTabs", closed, [tab.contextName]);
+    }
     render({keepActive: true});
     if (live) await refreshRecentlyClosed();
   } catch (error) {

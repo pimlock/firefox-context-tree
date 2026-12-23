@@ -33,11 +33,13 @@ function awaitsSite({url, status, title}) {
   return BLANK_URL.test(url) && (status === "loading" || ADDRESS_TITLE.test(title ?? ""));
 }
 
-// Saved tabs of a window: a waiting tab whose address is known gets it.
+// Saved tabs of a window: a waiting tab whose address is known gets it. Its title until then is not the page's.
 function withKnownAddresses(nodes) {
   return nodes.map(node => {
     const address = knownAddress({id: node.tabId, url: node.url});
-    return address ? {...node, url: treeUrl(address)} : node;
+    if (!address) return node;
+    const url = treeUrl(address);
+    return {...node, url, pageTitle: null, title: node.label || url};
   });
 }
 

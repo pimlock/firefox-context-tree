@@ -41,13 +41,13 @@ Polish letters are optional: `lodz` also finds "Łódź". Matches spelled the wa
 Press **→** on a context or tab (with the cursor at the end of your query) to see everything you can do with it. Press **←** or **Esc** to step back with your query intact.
 
 - **Tabs**: **Go to tab**, **Move to…** (press **Option+D** on macOS, **Alt+D** elsewhere, or check **Include descendants** to move whole branches; type a name no context uses yet and choose **New context “…”** to move the tabs into a new context), **Add to group…** (choose a group, or type a name for a new one), **Remove from group**, **Copy as Markdown**, notes, **Rename tab…**, pinning, **Mute tab**, **Reload tab**, **Duplicate tab**, **New tab below**, **Unload tab**, **Close branch**, and **Close tab**. As in the sidebar, **Close tab** (or **Shift+Delete**) on a folded parent closes its whole branch. **Close branch** and **Close tab** keep the palette open and say how many tabs closed; after a branch closes, the message points to **Undo close branch**. On a saved context's tab, **Remove from saved context** says which context the tab was removed from.
-- **Contexts**: Switch or open, **Park & switch**, move the current tab or sidebar selection into the context, **Rename**, **Copy all tabs as Markdown**, **Park context**, or **Delete permanently…**.
+- **Contexts**: Switch or open, **Park & switch**, move the current tab or sidebar selection into the context, **Rename**, **Copy all tabs as Markdown**, **Park context**, or **Delete…**.
 
 ### Closing from search
 
 - Click **×** beside a tab result (or press **Shift+Delete** / **Shift+Backspace**) to close it without leaving the palette. Holding the key closes only one. For an open tab, the palette then says how many tabs closed. On a saved context's tab, this removes the tab without opening the context, and the palette says which context it was removed from. There is no undo for this. Closing a parent keeps its children attached to the nearest surviving ancestor.
-- Click **×** beside an open context (or press **Shift+Delete** / **Shift+Backspace**) and confirm **Park context** to save its tabs and close its window. With **Ask before parking** turned off, it parks right away. A repeated Shift+Delete right after parking does nothing, so it can't turn into **Delete permanently**. To park the current window, you can also run the **Park context** command.
-- On a saved context, press **Shift+Delete** or choose **Delete permanently…** to remove it after confirming the saved tab count.
+- Click **×** beside an open context (or press **Shift+Delete** / **Shift+Backspace**) and confirm **Park context** to save its tabs and close its window. With **Ask before parking** turned off, it parks right away. A repeated Shift+Delete right after parking does nothing, so it can't turn into **Delete…**. To park the current window, you can also run the **Park context** command.
+- On a saved context, press **Shift+Delete** or choose **Delete…** to remove it after confirming the saved tab count.
 
 ## Search toggles
 

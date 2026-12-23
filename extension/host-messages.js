@@ -18,6 +18,17 @@ function hostProgram(program) {
   return program === "context-tree" || /^(?:~\/|'?\/)/.test(program) ? program : undefined;
 }
 
+// The path in the doctor command that ends the "already running" sentence of hosts 0.25.0 to 0.28.0, which report no
+// command in hello. A plain name is no better than the default command: host 0.24.0 always gives it.
+function hostProgramInSentence(sentence) {
+  if (typeof sentence !== "string") return undefined;
+  const [, program] =
+    /already running.*? `(.+) doctor(?: --browser \w+)?` shows details\.$/.exec(
+      sentence.slice(0, 2 * HOST_TEXT_LIMIT),
+    ) ?? [];
+  return program === "context-tree" ? undefined : hostProgram(program);
+}
+
 // A command from host-commands.js, started the way the known host reported.
 function hostCommand(command, program = HOST_PROGRAM) {
   return command && program + command.slice(HOST_PROGRAM.length);

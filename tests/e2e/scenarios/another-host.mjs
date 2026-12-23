@@ -9,19 +9,25 @@ import {join} from "node:path";
 // The origin that Chrome passes to the host it starts, as in native-rs/src/protocol.rs.
 const CHROME_ORIGIN = "chrome-extension://dlnnjcldaipfcbliieliajbkgbbkhfpb/";
 
-// What host 0.24.0 answers while another one holds the lock.
-const OLD_HOST = `#!/usr/bin/env python3
+// What a host up to 0.28.0 does while another one holds the lock: it sends only a sentence.
+const oldHost = (version, sentence) => `#!/usr/bin/env python3
 import json, struct, sys
 def send(message):
     data = json.dumps(message).encode()
     sys.stdout.buffer.write(struct.pack("=I", len(data)) + data)
     sys.stdout.buffer.flush()
-send({"type": "hello", "protocols": [3], "hostVersion": "0.24.0"})
+send({"type": "hello", "protocols": [3], "hostVersion": "${version}"})
 size = struct.unpack("=I", sys.stdin.buffer.read(4))[0]
 sys.stdin.buffer.read(size)
-send({"type": "error", "error": "Another Context Tree host is already running (PID 4242), probably for another Firefox profile. Close that Firefox window or stop the process, then reconnect. \`context-tree doctor\` shows details."})
+send({"type": "error", "error": ${JSON.stringify(sentence)}})
 sys.stdin.buffer.read()
 `;
+
+const SENTENCE_0_24 =
+  "Another Context Tree host is already running (PID 4242), probably for another Firefox profile. Close that Firefox window or stop the process, then reconnect. `context-tree doctor` shows details.";
+// Hosts 0.25.0 to 0.28.0 give their own path.
+const SPACED = "~/'my tools/context-tree'";
+const SENTENCE_0_28 = `Another Context Tree host is already running (PID 4243), probably for another browser or profile. Close that browser or profile, or stop the process, then reconnect. \`${SPACED} doctor\` shows details.`;
 
 const MESSAGE = {
   en: (pid, doctor) =>
@@ -129,13 +135,16 @@ export default async function anotherHost(ctx) {
 
     await disconnect();
     const old = join(ctx.bridgeDir, "old-host.py");
-    writeFileSync(old, OLD_HOST);
+    writeFileSync(old, oldHost("0.24.0", SENTENCE_0_24));
     chmodSync(old, 0o755);
     writeFileSync(manifest, JSON.stringify({...registration, path: old}));
-    // It does not say where it is, so Settings gives the default command.
+    // This one does not say where it is, so Settings gives the default command.
     const platform = await settings.evaluate(() => navigator.platform);
     const program = platform.startsWith("Linux") ? "~/.local/bin/context-tree" : "context-tree";
     await check("older-host-installed", 4242, `${program} doctor`);
+    await disconnect();
+    writeFileSync(old, oldHost("0.28.0", SENTENCE_0_28));
+    await check("older-host-in-another-folder", 4243, `${SPACED} doctor`);
   } finally {
     writeFileSync(manifest, JSON.stringify(registration));
     chrome.stdin.end();

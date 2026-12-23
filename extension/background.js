@@ -1394,6 +1394,7 @@ function connectBridge() {
         return;
       }
       if (message?.type === "error" && !ready) {
+        bridgeProgram ??= hostProgramInSentence(message.error);
         const reply = hostErrorReply(message, hostCommand(HOST_DOCTOR, bridgeProgram));
         fail(bridgeFailure(reply.code === "hostAlreadyRunning" ? "anotherHost" : "failed", reply));
         port.disconnect();

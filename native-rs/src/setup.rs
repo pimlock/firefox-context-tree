@@ -453,10 +453,13 @@ pub fn doctor(out: &mut impl Write, browser: Browser, client: &str, json_output:
         }
         Ok(Err(error)) => {
             let reason = error.message.trim_end_matches('.');
-            let message = format!(
-                "system.describe failed: {reason}. Update the extension in {}.",
-                browser_in_messages()
-            );
+            let browser = browser_in_messages();
+            let advice = if error.code == "unknown_method" {
+                format!("Update the extension in {browser}.")
+            } else {
+                reload_advice(&browser)
+            };
+            let message = format!("system.describe failed: {reason}. {advice}");
             report.add(out, json_output, "fail", "extension", message)?;
         }
         Err(error) => report.add(out, json_output, "fail", "extension", error.to_string())?,

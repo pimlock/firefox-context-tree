@@ -894,6 +894,15 @@ class SetupTests(BridgeTestCase):
                 old = self.cli("doctor").stdout
                 self.assertIn(f"system.describe failed: Unknown method. Update the extension in {name}.", old)
                 self.assertNotIn("Reload", old)
+
+                def broken(ticket: str, req: JSONObject, host: FakeFirefox = host) -> None:
+                    error = {"code": "internal", "message": "Something broke.", "retryable": False}
+                    host.respond(ticket, {"id": req["id"], "ok": False, "error": error})
+
+                host.handler = broken
+                failed = self.cli("doctor").stdout
+                self.assertIn(f"system.describe failed: Something broke. Reload the extension in {name}, or", failed)
+                self.assertNotIn("Update", failed)
                 host.close()
 
 

@@ -154,6 +154,7 @@
           "hostCommand",
           "hostErrorReply",
           "hostProgram",
+          "hostProgramInSentence",
           "isUrlTitle",
           "importContext",
           "invariant",

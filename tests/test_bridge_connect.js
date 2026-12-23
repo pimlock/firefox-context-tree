@@ -189,17 +189,55 @@ test("another running host is reported in the page's language, with its PID and 
     await hostError({error: sentence, code: "alreadyRunning", details: {pid: null}}, {program}),
     ANOTHER_HOST("", "~/tools/context-tree doctor"),
   );
-  // Hosts up to 0.28.0 send only a sentence, and up to 0.24.0 it blames a Firefox profile.
-  for (const error of [
-    sentence,
-    `${running} Firefox profile. Close that Firefox window or stop the process, then reconnect. \`context-tree doctor\` shows details.`,
-  ]) {
-    assert.deepEqual(await hostError({error}), ANOTHER_HOST(" (PID 42)", "context-tree doctor"));
-  }
+  // Host 0.24.0 sends only a sentence, blames a Firefox profile and gives the short name.
+  const oldest = `${running} Firefox profile. Close that Firefox window or stop the process, then reconnect. \`context-tree doctor\` shows details.`;
+  assert.deepEqual(await hostError({error: oldest}), ANOTHER_HOST(" (PID 42)", "context-tree doctor"));
   assert.deepEqual(
     await hostError({error: "Another Context Tree host is already running."}),
     ANOTHER_HOST("", "context-tree doctor"),
   );
+});
+
+test("an older host's sentence tells where it is, and only a path that is one shell word is used", async () => {
+  // As hosts 0.25.0 to 0.28.0 write it.
+  const sentence = command =>
+    `Another Context Tree host is already running (PID 42), probably for another browser or profile. Close that browser or profile, or stop the process, then reconnect. \`${command}\` shows details.`;
+  const linux = {navigator: {platform: "Linux x86_64"}};
+  const defaultProgram = "~/.local/bin/context-tree";
+  const shown = async (error, hello = {}) => {
+    const {firefox, h, status} = await background({...manualTimers().globals, ...linux});
+    const port = fakePort();
+    firefox.browser.runtime.connectNative = () => port;
+    const connection = h.call("connectBridge");
+    port.onMessage.fire({type: "hello", protocols: [3], hostVersion: "0.28.0", ...hello});
+    port.onMessage.fire({type: "error", error});
+    const reply = await connection;
+    await settle();
+    // Settings' own doctor command uses the program in the state.
+    return [reply.error, (await status()).program];
+  };
+  for (const program of ["~/tools/context-tree", "~/'my tools/context-tree'", "'/it'\\''s `here`/context-tree'"]) {
+    for (const option of ["", " --browser chromium"]) {
+      const expected = [ANOTHER_HOST(" (PID 42)", `${program} doctor`).en, program];
+      assert.deepEqual(await shown(sentence(`${program} doctor${option}`)), expected);
+    }
+  }
+  const usual = [ANOTHER_HOST(" (PID 42)", `${defaultProgram} doctor`).en, undefined];
+  for (const command of [
+    "context-tree doctor",
+    "~/x;reboot;/context-tree doctor",
+    "/x/$(reboot) doctor",
+    "/x` `reboot doctor",
+    "'/x\n/context-tree' doctor",
+    "'/x\u202e/context-tree' doctor",
+    `/${"x".repeat(1024)} doctor`,
+    `/${"x".repeat(5000)} doctor`,
+    "/x/context-tree doctor; reboot",
+  ]) {
+    assert.deepEqual(await shown(sentence(command)), usual, JSON.stringify(command).slice(0, 60));
+  }
+  const reported = await shown(sentence("/old/context-tree doctor"), {program: "/new/context-tree"});
+  assert.equal(reported[1], "/new/context-tree", "what the host reports itself comes first");
 });
 
 test("the host's other errors are translated from their code and details", async () => {

@@ -571,7 +571,6 @@ const TAB_ACTIONS = [
         return {
           label: t("paletteRemoveSavedTab"),
           detail: t("paletteRemoveSavedTabDetail"),
-          shortcut: closeKey,
           danger: true,
           run: () => ops.close(tab),
         };

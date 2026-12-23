@@ -247,6 +247,7 @@ function sidebar({
   stored = {},
   replies = {},
   getBrowserInfo,
+  platform = "Linux",
 } = {}) {
   const {document, stats} = fakeDocument();
   const messages = [];
@@ -317,6 +318,7 @@ function sidebar({
     window: {addEventListener: (type, listener) => windowListeners.push({type, listener}), innerHeight: 600},
     getComputedStyle: () => ({direction: "ltr"}),
     setInterval() {},
+    navigator: {platform},
   });
   const html = readFileSync(join(__dirname, "../extension/sidebar.html"), "utf8");
   for (const file of [...html.matchAll(/<script src="([^"]+)"/g)].map(match => match[1])) {
@@ -2251,7 +2253,39 @@ test("the group row works from the keyboard: fold, move, and close", async () =>
   key("group:7", "ArrowRight", shift);
   assert.match(run('$("status").textContent'), /cannot go inside/);
   key("group:7", "Delete");
-  assert.deepEqual(sent("group.close"), [{windowId: 7, groupId: 7}]);
+  assert.deepEqual(sent("group.close"), [{windowId: 7, groupId: 7, record: true}]);
+});
+
+test("a group's row takes the keys of its menu, and Mod+Z undoes its close (#92)", async () => {
+  const page = groupedTree({"group.close": () => ({closed: 3, record: {id: "r1"}})});
+  const {run, key, sent, document} = page;
+  run("render = async () => {}");
+  const opened = [];
+  for (const id of ["move", "note", "group"]) {
+    document.getElementById(`${id}-dialog`).showModal = () => opened.push(id);
+  }
+  document.querySelector = () => null;
+  const press = (letter, extra) =>
+    key("group:7", letter, {code: `Key${letter.toUpperCase()}`, ctrlKey: true, ...extra});
+  press("e");
+  press("i");
+  press("M", {shiftKey: true});
+  press("d");
+  await settle();
+  assert.deepEqual(opened, ["group", "note", "move"]);
+  assert.equal(run("requestedGroup.id"), 7);
+  assert.deepEqual(sent("tab.duplicate"), []);
+  key("group:7", "Delete", {repeat: true});
+  assert.deepEqual(sent("group.close"), []);
+  key("group:7", "Delete");
+  await settle();
+  const target = run('rowCache.get("a").entry');
+  for (const {type, listener} of page.windowListeners) {
+    if (type === "keydown")
+      listener({key: "z", code: "KeyZ", ctrlKey: true, target, preventDefault() {}, stopPropagation() {}});
+  }
+  await settle();
+  assert.equal(sent("branch.undo").length, 1);
 });
 
 test("the group menu lists the shared actions with the colors on one line", async () => {
@@ -2626,4 +2660,317 @@ test("collapse buttons know how many tabs are inside, and the tree follows the s
   await page.changeStorage({"sidebarFoldButton.v1": {newValue: "count"}});
   await settle();
   assert.equal(page.tree.dataset.foldButton, "count");
+});
+
+// A sidebar of `tabs` with key presses as the page gets them: the window first, then the tree or the search field.
+function keyboard({platform = "Linux", tabs = makeTabs(10), replies = {}} = {}) {
+  const page = sidebar({platform, replies});
+  const {run, tree, document, windowListeners, messages} = page;
+  run(`windowId = 7; render = async () => {}; renderTree(${JSON.stringify(tabs)})`);
+  let dialog = null;
+  document.querySelector = selector => (selector === "dialog[open]" ? dialog : null);
+  for (const id of ["move", "note", "tab-name", "group"]) {
+    document.getElementById(`${id}-dialog`).showModal = () => {
+      dialog = id;
+    };
+  }
+  const filter = document.getElementById("filter");
+  filter.closest = selector => (selector.includes("input") ? filter : null);
+  const item = id => treeItems(tree).find(entry => entry.dataset.tabId === id);
+  const press = (target, key, extra = {}) => {
+    let prevented = false;
+    let stopped = false;
+    const event = {
+      key,
+      code: /^[a-z]$/i.test(key) ? `Key${key.toUpperCase()}` : key,
+      target,
+      ...extra,
+      preventDefault: () => {
+        prevented = true;
+      },
+      stopPropagation: () => {
+        stopped = true;
+      },
+    };
+    for (const {type, listener} of windowListeners) if (type === "keydown") listener(event);
+    if (!stopped) (target === filter ? filter : tree).onkeydown(event);
+    return prevented;
+  };
+  const mod = platform === "MacIntel" ? {metaKey: true} : {ctrlKey: true};
+  return {
+    ...page,
+    item,
+    press,
+    filter,
+    mod,
+    pressMod: (target, key, extra) => press(target, key, {...mod, ...extra}),
+    dialog: () => dialog,
+    closeDialog: () => {
+      dialog = null;
+    },
+    sent: method => structuredClone(messages.filter(message => message.method === method).map(({params}) => params)),
+  };
+}
+
+for (const platform of ["Linux", "MacIntel"]) {
+  test(`the tree's keys run the actions of the row's menu (${platform}, #92)`, async () => {
+    const h = keyboard({platform});
+    const row = h.item("t1");
+    for (const [key, extra, dialog] of [
+      ["e", h.mod, "tab-name"],
+      ["F2", {}, "tab-name"],
+      ["i", h.mod, "note"],
+      ["M", {...h.mod, shiftKey: true}, "move"],
+    ]) {
+      assert.equal(h.press(row, key, {...extra, repeat: true}), true);
+      await settle();
+      assert.equal(h.dialog(), null, `held ${key}`);
+      assert.equal(h.press(row, key, extra), true);
+      await settle();
+      assert.equal(h.dialog(), dialog, key);
+      h.closeDialog();
+    }
+    assert.deepEqual(structuredClone(h.run("requestedMove")), ["t1"]);
+    assert.equal(h.pressMod(row, "d"), true);
+    assert.equal(h.pressMod(row, "d", {repeat: true}), true);
+    await settle();
+    assert.deepEqual(h.sent("tab.duplicate"), [{windowId: 7, tabIds: ["t1"]}]);
+    assert.equal(h.pressMod(row, "d", {isComposing: true}), false);
+    assert.equal(h.pressMod(row, "d", {altKey: true, getModifierState: () => true}), false, "AltGr");
+    assert.equal(h.press(h.filter, "e", h.mod), false, "not from the search field");
+  });
+}
+
+test("with several tabs selected, the keys follow the menu: move and duplicate all, rename none (#92)", async () => {
+  const h = keyboard();
+  h.run('setSelectionMode(true); toggleTab("t1"); toggleTab("t2")');
+  const row = h.item("t1");
+  h.pressMod(row, "e");
+  await settle();
+  assert.equal(h.dialog(), null, "the menu has no Rename for a selection");
+  h.pressMod(row, "d");
+  h.pressMod(row, "M", {shiftKey: true});
+  await settle();
+  assert.deepEqual(h.sent("tab.duplicate"), [{windowId: 7, tabIds: ["t1", "t2"]}]);
+  assert.deepEqual(structuredClone(h.run("requestedMove")), ["t1", "t2"]);
+});
+
+test("the tab menu shows each action's key the platform's way, and the keys work while it is open (#92)", async () => {
+  for (const [platform, expected] of [
+    [
+      "Linux",
+      {
+        "Duplicate tab": ["Ctrl+D", "Control+D"],
+        "Rename tab…": ["Ctrl+E", "Control+E"],
+        "Add note…": ["Ctrl+I", "Control+I"],
+        "Move tab to…": ["Ctrl+Shift+M", "Control+Shift+M"],
+        "Close tab": ["Del", "Delete"],
+      },
+    ],
+    [
+      "MacIntel",
+      {
+        "Duplicate tab": ["⌘D", "Meta+D"],
+        "Rename tab…": ["⌘E", "Meta+E"],
+        "Add note…": ["⌘I", "Meta+I"],
+        "Move tab to…": ["⇧⌘M", "Shift+Meta+M"],
+        "Close tab": ["⌫", "Backspace"],
+      },
+    ],
+  ]) {
+    const h = keyboard({platform});
+    const keys = id =>
+      Object.fromEntries(
+        openMenu(h, id)
+          .menu.children.filter(item => item.dataset.keys)
+          .map(item => [item.textContent, [item.dataset.keys, item.getAttribute("aria-keyshortcuts")]]),
+      );
+    assert.deepEqual(keys("t1"), expected);
+    const {menu} = openMenu(h, "t1");
+    menu.onkeydown({key: "d", code: "KeyD", ...h.mod, repeat: true, preventDefault() {}});
+    menu.onkeydown({key: "d", code: "KeyD", ...h.mod, preventDefault() {}});
+    await settle();
+    assert.equal(h.sent("tab.duplicate").length, 1);
+    assert.equal(menu.hidden, true);
+
+    h.run('setSelectionMode(true); toggleTab("t1"); toggleTab("t2")');
+    assert.equal("Close selected tabs" in keys("t1"), false, "the close key takes one tab, not the selection");
+  }
+  const tabs = makeTabs(5);
+  tabs[0].folded = true;
+  const folded = openMenu(keyboard({tabs}), "t0").menu.children;
+  assert.equal(folded.find(item => item.textContent === "Close branch").dataset.keys, "Del");
+});
+
+test("the delete key of a Mac keyboard closes the focused tab, and a held key closes one (#300, #265)", async () => {
+  for (const [platform, key, closes] of [
+    ["MacIntel", "Backspace", true],
+    ["MacIntel", "Delete", true],
+    ["Linux", "Delete", true],
+    ["Linux", "Backspace", false],
+  ]) {
+    const h = keyboard({platform});
+    assert.equal(h.press(h.item("t2"), key), closes);
+    assert.equal(h.press(h.item("t3"), key, {repeat: true}), closes);
+    await settle();
+    assert.deepEqual(
+      h.sent("tab.close").map(({tabIds}) => tabIds),
+      closes ? [["t2"]] : [],
+      `${platform} ${key}`,
+    );
+  }
+});
+
+test("Mod+Z undoes what the last sidebar action closed, with the record of that close (#92)", async () => {
+  for (const platform of ["Linux", "MacIntel"]) {
+    let closes = 0;
+    const h = keyboard({
+      platform,
+      replies: {
+        "tab.close": () => ({closed: 1, record: {id: `r${++closes}`}}),
+        "branch.undo": () => ({windowId: 7, restored: 1}),
+      },
+    });
+    const row = h.item("t3");
+    assert.equal(h.pressMod(row, "z"), false, "nothing was closed here yet");
+    h.press(h.item("t2"), "Delete");
+    await settle();
+    assert.equal(h.sent("tab.close")[0].record, true);
+    assert.equal(h.pressMod(h.filter, "z"), false, "a text field keeps its own undo");
+    assert.equal(h.pressMod(row, "z", {repeat: true}), true);
+    assert.equal(h.pressMod(row, "z"), true);
+    await settle();
+    assert.deepEqual(h.sent("branch.undo"), [{windowId: 7, record: {id: "r1"}}]);
+    assert.equal(h.pressMod(row, "z"), false, "once");
+
+    h.press(h.item("t2"), "Delete");
+    await settle();
+    h.press(row, "Enter");
+    await settle();
+    assert.equal(h.pressMod(row, "z"), false, "showing a tab was the last action");
+    assert.equal(h.sent("branch.undo").length, 1);
+  }
+});
+
+test("after an undo that failed, Mod+Z tries again, and it says when the tabs are open already (#92)", async () => {
+  const outcomes = [
+    {__error: {ok: false, error: "Could not open the tab.", code: "", params: []}},
+    {windowId: 7, restored: 0},
+  ];
+  const h = keyboard({
+    replies: {
+      "tab.close": () => ({closed: 1, record: {id: "r"}}),
+      "branch.undo": () => outcomes.shift(),
+    },
+  });
+  const status = () => h.document.getElementById("status").textContent;
+  h.press(h.item("t2"), "Delete");
+  await settle();
+  h.pressMod(h.item("t3"), "z");
+  await settle();
+  assert.equal(status(), "Could not open the tab.");
+  assert.equal(h.pressMod(h.item("t3"), "z"), true);
+  await settle();
+  assert.equal(h.sent("branch.undo").length, 2);
+  assert.equal(status(), "These tabs are already open again.");
+  assert.equal(h.pressMod(h.item("t3"), "z"), false);
+});
+
+test("Backspace corrects type-to-find, and closes a tab only after a pause or another key (#300)", async () => {
+  for (const platform of ["MacIntel", "Linux"]) {
+    const tabs = makeTabs(5).map((tab, index) => ({
+      ...tab,
+      parentId: null,
+      title: ["Alps", "Oak and yew", "Olive", "Oat field", "Pine"][index],
+    }));
+    const h = keyboard({platform, tabs});
+    const at = () => h.document.activeElement;
+    const closed = () => h.sent("tab.close").length;
+    h.item("t0").focus();
+    for (const letter of "oam") h.press(at(), letter);
+    assert.equal(at().dataset.tabId, "t1");
+    assert.equal(h.press(at(), "Backspace"), true);
+    assert.equal(h.run("typeaheadBuffer"), "oa");
+    assert.equal(at().dataset.tabId, "t1", "the row stays");
+    h.press(at(), "t");
+    assert.equal(at().dataset.tabId, "t3", "the next letter searches for the corrected text");
+    for (let i = 0; i < 6; i++) h.press(at(), "Backspace");
+    await settle();
+    assert.equal(closed(), 0, "also once no letter is left");
+    h.run("typeaheadAt -= 1500; typeaheadBuffer = ''");
+    h.press(at(), "Backspace");
+    await settle();
+    assert.equal(closed(), 0, "nor right after the text was forgotten");
+
+    const closes = platform === "MacIntel";
+    h.run("typeaheadAt -= 2000");
+    h.press(at(), "Backspace");
+    await settle();
+    assert.equal(closed(), closes ? 1 : 0, "after a pause");
+    h.press(at(), "o");
+    h.press(at(), "ArrowUp");
+    h.press(at(), "Backspace");
+    await settle();
+    assert.equal(closed(), closes ? 2 : 0, "after another key");
+    h.press(at(), "o");
+    h.press(at(), "Delete");
+    await settle();
+    assert.equal(closed(), closes ? 3 : 1, "Delete corrects nothing, so it closes at once");
+  }
+});
+
+test("the tab menu hides its keys only when one of them wraps a label, whatever its total height (#92)", () => {
+  const h = keyboard();
+  const {menu} = openMenu(h, "t1");
+  assert.equal(menu.dataset.hideKeys, undefined);
+  // Without the keys the menu is narrower here, so another label gets taller as the one with the key gets shorter.
+  const create = h.document.createElement;
+  h.document.createElement = tag => {
+    const element = create(tag);
+    Object.defineProperty(element, "offsetHeight", {
+      get: () => (element.textContent === (menu.dataset.hideKeys ? "Reload tab" : "Move tab to…") ? 44 : 26),
+    });
+    return element;
+  };
+  openMenu(h, "t1");
+  assert.equal(menu.dataset.hideKeys, "true");
+});
+
+test("Mod+F focuses the sidebar search, also from a text field, but not behind a dialog (#92)", () => {
+  for (const [platform, title, keys] of [
+    ["Linux", "Press / or Ctrl+F to search", "/ Control+F"],
+    ["MacIntel", "Press / or ⌘F to search", "/ Meta+F"],
+  ]) {
+    const h = keyboard({platform});
+    assert.equal(h.document.getElementById("filter-key").title, title);
+    assert.equal(h.filter.getAttribute("aria-keyshortcuts"), keys);
+    assert.equal(h.pressMod(h.item("t1"), "f"), true);
+    assert.equal(h.document.activeElement, h.filter);
+    assert.equal(h.pressMod(h.filter, "f"), true);
+    h.document.getElementById("note-dialog").showModal();
+    assert.equal(h.pressMod(h.item("t1"), "f"), false);
+  }
+});
+
+test("in the sidebar search, Enter opens the first match and Esc clears the text (#92)", async () => {
+  const h = keyboard();
+  const {filter} = h;
+  assert.equal(h.press(filter, "Enter"), false);
+  assert.equal(h.press(filter, "Escape"), false, "an empty field leaves Esc to Firefox");
+  // The tree has not caught up with the text yet, and shows Tab 5 only as the parent of the match.
+  filter.value = "tab 7";
+  assert.equal(h.press(filter, "Enter", {isComposing: true}), false);
+  assert.equal(h.press(filter, "Enter", {repeat: true}), true);
+  assert.deepEqual(h.sent("tab.focus"), []);
+  assert.equal(h.press(filter, "Enter"), true);
+  await settle();
+  assert.deepEqual(h.sent("tab.focus"), [{windowId: 7, tabId: "t7"}]);
+  filter.value = "nothing like this";
+  h.press(filter, "Enter");
+  await settle();
+  assert.equal(h.sent("tab.focus").length, 1);
+  assert.equal(h.press(filter, "Escape", {isComposing: true}), false);
+  assert.equal(h.press(filter, "Escape"), true);
+  assert.equal(filter.value, "");
+  assert.equal(h.document.activeElement, filter);
 });

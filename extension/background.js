@@ -686,7 +686,8 @@ async function closeTabs(params) {
   const canUndo = undoable || descendants.size > 0;
   const groups = targets.some(tab => tab.groupId) ? [...known.groups, ...(await windowGroups(liveId))] : [];
   const unused = await unusedBlankTab(liveId, tree);
-  const earlier = canUndo ? new Set((await closedTabSessions(liveId)).map(tab => tab.sessionId)) : null;
+  const recorded = canUndo || params.record === true;
+  const earlier = recorded ? new Set((await closedTabSessions(liveId)).map(tab => tab.sessionId)) : null;
   const earlierWindows = canUndo ? new Set(await closedWindowSessions()) : null;
   for (const tab of targets) rememberClosedParent(tab.id, (await withStoredParent(tab, liveId)).parentId);
 
@@ -708,14 +709,17 @@ async function closeTabs(params) {
   // close, also of a group, the saved tabs can be the only copy, so they stay.
   const covered = descendants.size > 0 && targets.length === tree.length;
   const empties = Boolean(contextId) && !remaining.size && covered;
-  if (canUndo) {
-    // Undo also makes Firefox forget the closed window, so it brings back every tab that closed with it.
-    const tabs = (remaining.size ? branchTabs : targets).filter(tab => closed.has(tab.id) && tab !== unused);
-    if (tabs.length) {
-      const windowsBefore = live ? null : earlierWindows;
-      await saveBranchUndo(liveId, contextId, tree, tabs, closed, earlier, windowsBefore, groups, empties);
-    }
-  }
+  const id = crypto.randomUUID();
+  const record = async tabs => {
+    const back = tabs.filter(tab => closed.has(tab.id) && tab !== unused);
+    const windowsBefore = live ? null : earlierWindows;
+    return back.length
+      ? closeRecord(id, canUndo, liveId, contextId, tree, back, closed, earlier, windowsBefore, groups, empties)
+      : null;
+  };
+  // Undo also makes Firefox forget the closed window, so it brings back every tab that closed with it.
+  const branch = canUndo && (await record(remaining.size ? branchTabs : targets));
+  if (branch) await browser.storage.local.set({[BRANCH_UNDO_KEY]: branch});
   // After the records, which follow the group when tabs that stayed make it again.
   if (dissolved.length && closed.size < targets.length) {
     await applyGroups(
@@ -728,7 +732,8 @@ async function closeTabs(params) {
     const live = tree.filter(tab => tab !== unused);
     await emptyContext(contextId, live, groups, known.gone);
   }
-  return {closed: closed.size};
+  // The caller keeps this record of everything that closed, and can undo with it.
+  return {closed: closed.size, ...(params.record === true && {record: await record(targets)})};
 }
 
 async function unloadTabs({windowId, tabIds}) {
@@ -848,7 +853,7 @@ async function latestClosedTab(windowId) {
     .filter(({tab}) => tab?.sessionId && !tab.incognito && tab.windowId === windowId)
     .sort((a, b) => b.lastModified - a.lastModified || b.tab.sessionId - a.tab.sessionId);
   invariant(closed.length, "noClosedTab");
-  return closed[0].tab.sessionId;
+  return {lastModified: closed[0].lastModified, ...closed[0].tab};
 }
 
 async function restoreClosedTab(sessionId) {
@@ -859,6 +864,21 @@ async function restoreClosedTab(sessionId) {
   const {tab} = await browser.sessions.restore(sessionId);
   await browser.windows.update(tab.windowId, {focused: true});
   return {windowId: tab.windowId};
+}
+
+// A tab counts as viewed until it closes when it was the current one.
+const CURRENT_WHEN_CLOSED_MS = 500;
+
+// Reopens the tab closed last in the window. Firefox shows every tab that it reopens, so when this one was not the
+// current one as it closed, the tab the user views is shown again.
+async function reopenLatestTab(windowId) {
+  const {sessionId, lastModified, lastAccessed} = await latestClosedTab(windowId);
+  const [viewed] = await browser.tabs.query({windowId, active: true});
+  const result = await restoreClosedTab(sessionId);
+  if (viewed && lastModified - lastAccessed > CURRENT_WHEN_CLOSED_MS) {
+    await browser.tabs.update(viewed.id, {active: true});
+  }
+  return result;
 }
 
 async function revealTab({windowId, contextId, tabId}) {
@@ -995,9 +1015,9 @@ async function dispatch({v, method, params = {}} = {}) {
     case "tab.closed.list":
       return await recentlyClosedTabs();
     case "tab.closed.restore":
-      return await restoreClosedTab(params.latest === true ? await latestClosedTab(params.windowId) : params.sessionId);
+      return params.latest === true ? await reopenLatestTab(params.windowId) : await restoreClosedTab(params.sessionId);
     case "branch.undo":
-      return await undoClosedBranch();
+      return await undoClosedBranch(params.record);
     case "tab.reveal":
       return await revealTab(params);
     case "tree.get":

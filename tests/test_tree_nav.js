@@ -63,6 +63,15 @@ test("Shift extends a range, Delete closes, and browser shortcuts pass through",
   assert.equal(key("Tab", 1), null);
 });
 
+test("Backspace closes like Delete, on macOS only (#300)", () => {
+  assert.deepEqual(key("Backspace", 1, {mac: true}), {type: "close", index: 1});
+  assert.deepEqual(key("Delete", 1, {mac: true}), {type: "close", index: 1});
+  assert.equal(key("Backspace", 1), null);
+  for (const modifier of ["shiftKey", "altKey", "ctrlKey", "metaKey"]) {
+    assert.equal(key("Backspace", 1, {mac: true, modifiers: {[modifier]: true}}), null, modifier);
+  }
+});
+
 test("Alt+Shift+arrows map to the same placements as dragging", () => {
   const move = (name, index) => key(name, index, {modifiers: {altKey: true, shiftKey: true}});
   assert.deepEqual(move("ArrowDown", 1), {type: "place", index: 1, target: 3, position: "after"});

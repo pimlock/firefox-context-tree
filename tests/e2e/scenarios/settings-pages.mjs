@@ -56,7 +56,7 @@ export default async function settingsPages(ctx) {
   await settings.keyboard.up("Control");
   await settings.waitForSelector("#shortcut-saved .key");
   await settings.waitForFunction(() => !document.querySelector("#search-shortcuts-reset").hidden);
-  assert.equal((await stored("searchShortcuts.v1")).saved, "Control+9");
+  assert.equal((await stored("searchShortcuts.v2")).saved, "Control+9");
   assert.match(await ctx.focused(settings), /^button#shortcut-saved/, "focus stays on the shortcut");
   await settings.click("#search-shortcuts-reset");
   await settings.waitForFunction(() => document.querySelector("#search-shortcuts-reset").hidden);

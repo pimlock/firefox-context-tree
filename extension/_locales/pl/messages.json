@@ -1670,6 +1670,25 @@
   "searchDuplicateShortcut": {
     "message": "Przypisz każdemu przełącznikowi inny skrót."
   },
+  "searchShortcutTaken": {
+    "message": "Paleta używa skrótu $KEY$ do innej czynności. Wybierz inny skrót.",
+    "placeholders": {
+      "key": {
+        "content": "$1"
+      }
+    }
+  },
+  "searchShortcutReplaced": {
+    "message": "Paleta używa teraz skrótu $KEY$ do innej czynności, więc „$SOURCE$” już go nie ma.",
+    "placeholders": {
+      "key": {
+        "content": "$1"
+      },
+      "source": {
+        "content": "$2"
+      }
+    }
+  },
   "reviewDescription": {
     "message": "Pozwól połączonemu narzędziu CLI przeglądać karty internetowe w wybranych kontekstach."
   },
@@ -3113,8 +3132,16 @@
   "sidebarSaveNameTitle": {
     "message": "Zapisz nazwę (Enter)"
   },
+  "sidebarAlreadyOpen": {
+    "message": "Te karty są już znowu otwarte."
+  },
   "sidebarSearchKeyTitle": {
-    "message": "Naciśnij /, aby szukać"
+    "message": "Naciśnij / lub $KEY$, aby szukać",
+    "placeholders": {
+      "key": {
+        "content": "$1"
+      }
+    }
   },
   "sidebarSelectTabs": {
     "message": "Zaznacz karty"

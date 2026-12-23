@@ -303,7 +303,10 @@ export default async function keepSavedTabs(ctx) {
       }
       await closeWindow(context.id);
       const palette = await openPalette(`#${name} two packing`);
-      await closeResult(palette);
+      await palette.keyboard.press("ArrowRight");
+      await palette.keyboard.type(await message("paletteRemoveSavedTab"));
+      await ctx.settle(200);
+      await palette.keyboard.press("Enter");
       await until("the message", async () => (await ctx.text(palette, "#status")) !== "");
       await palette.close();
       const left = (await record(context.id)).tabs.map(tab => tab.id);

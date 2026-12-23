@@ -420,6 +420,8 @@ The command palette searches contexts, tabs, and commands in one place.
 - **Open Command palette**: <kbd>Control+Command+K</kbd> (macOS) / <kbd>Alt+K</kbd> (Windows/Linux), or click the palette icon beside the sidebar search field (opens on **All**)
 - **Search tabs** (opens the palette on **Tabs**): <kbd>Control+Command+L</kbd> (macOS) / <kbd>Alt+L</kbd> (Windows/Linux)
 
+Run **Go to previous tab**, or press <kbd>Control+Command+U</kbd> (macOS) / <kbd>Alt+U</kbd> (Windows/Linux), to return to the tab you viewed before this one in the current window. Do it again to come back.
+
 You can also toggle common UI state directly from the palette: run **Toggle sidebar** to show or hide the Context Tree sidebar in the current window (or [use its shortcut](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-341/guides/keyboard-shortcuts.md#global-shortcuts)), **Hide tab ages** / **Show tab ages** for age badges, and **Show all notes** / **Hide all notes** for inline tab notes.
 
 New to Context Tree? Run **Getting started** for the [first steps](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-341/getting-started/installation.md#quick-start). While they show, **Hide getting started** puts them away.
@@ -983,6 +985,11 @@ View or customize these under **Settings → Shortcuts → Edit in Firefox**.
 | Open **Command palette** | <kbd>Control+Command+K</kbd> (macOS) / <kbd>Alt+K</kbd> (Windows/Linux) |
 | **Search tabs** (opens the palette on **Tabs**) | <kbd>Control+Command+L</kbd> (macOS) / <kbd>Alt+L</kbd> (Windows/Linux) |
 | **Toggle sidebar** | <kbd>Control+Command+S</kbd> (macOS) / <kbd>Alt+Shift+L</kbd> (Windows/Linux) |
+| **Go to previous tab** (the tab you viewed before this one) | <kbd>Control+Command+U</kbd> (macOS) / <kbd>Alt+U</kbd> (Windows/Linux) |
+
+**Go to previous tab** returns to the tab you viewed last in the same window. Press it again to come back. Every tab that was shown counts as viewed, also one you only passed through. Closed tabs are skipped, and an unloaded tab loads. This still works after Firefox restarts and in a context you parked and reopened. If there is no tab to go back to, nothing happens. To find a tab in another window, use **Search tabs**, which lists the most recently viewed first.
+
+On Windows and Linux, its default key opens a Firefox menu instead in some languages, such as Spanish (Spain), Portuguese, and Danish: set another one under **Settings → Shortcuts → Edit in Firefox**.
 
 **Toggle sidebar** affects only the current window. If another sidebar (such as Firefox's bookmarks) is open, Context Tree replaces it.
 
@@ -1270,6 +1277,7 @@ These methods are available only to Context Tree's own Firefox pages (sidebar, p
 | `tab.mute` | `windowId`, `tabIds`, `muted` |
 | `tab.close` | `windowId` or `contextId`, `tabIds`, optional `includeFoldedBranches` or `includeDescendants` |
 | `tab.focus` | `windowId`, `tabId` |
+| `tab.previous` | `windowId`; shows the tab viewed before the current one there |
 | `tab.pin` | `windowId`, `tabId` or `tabIds`, `pinned` |
 | `tab.fold` | `windowId`, `tabId`, `folded` |
 | `tab.place` | `windowId`, `tabId`, `targetId`, `position` (`before`, `after`, or `inside`) |

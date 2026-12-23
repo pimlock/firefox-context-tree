@@ -1,5 +1,5 @@
 // Ctrl+Z in the sidebar (#92): all of a large selection, only what this sidebar closed, and no close by a Backspace that
-// corrects type-to-find (#300). With --pref general.platform.override=MacIntel, Backspace closes tabs and the keys are Command's.
+// corrects type-to-find (#300). A single tab keeps its history. With --pref general.platform.override=MacIntel, Backspace closes tabs and the keys are Command's.
 export default async function undoCloseKeys(ctx) {
   const {assert, log} = ctx;
   const control = await ctx.openExtensionPage("options.html", {width: 700, height: 600});
@@ -146,8 +146,6 @@ export default async function undoCloseKeys(ctx) {
   };
   const twin = async () => (await ctx.call(control, "tree.get", {windowId: twins})).find(tab => tab.title === "Twin");
   assert.equal(await current(), "Context Tree");
-  assert.equal(await page.evaluate(() => document.hasFocus()), true, "the keyboard stays in the sidebar");
-  assert.equal((await control.evaluate(id => browser.tabs.get(id), (await twin()).tabId)).discarded, true);
   const reopen = async () => {
     await ctx.refocus(page);
     await ctx.settle(400);

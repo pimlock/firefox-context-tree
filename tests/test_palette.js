@@ -3198,3 +3198,27 @@ test("holding Shift+Delete or Shift+Backspace closes at most one result, and non
     }
   }
 });
+
+test("Archive context… asks for the note, then archives with it (#286)", async () => {
+  const h = await palette({replies: {"context.note.get": () => ({ok: true, result: {note: "Spain"}})}});
+  h.run("startContextNote(contexts[2], true)");
+  await settle();
+  const find = (node, tag) =>
+    node.tagName === tag ? node : (node.children ?? []).map(child => find(child, tag)).find(Boolean);
+  const editor = find(h.get("preview"), "TEXTAREA");
+  assert.equal(editor.value, "Spain");
+  assert.deepEqual(h.sent("context.archive"), []);
+  editor.value = "Spain in May";
+  editor.onkeydown({key: "Enter", ctrlKey: true, preventDefault() {}});
+  await settle();
+  assert.deepEqual(h.sent("context.archive"), [{windowId: WINDOW, contextId: "trip", note: "Spain in May"}]);
+  assert.deepEqual(h.sent("context.note.set"), []);
+});
+
+test("Search archive opens the Archive page (#286)", async () => {
+  const h = await palette({scope: "commands"});
+  h.type("search archive");
+  h.key("Enter");
+  await settle();
+  assert.deepEqual(structuredClone(h.opened), [{url: "moz-extension://test/archive.html"}]);
+});

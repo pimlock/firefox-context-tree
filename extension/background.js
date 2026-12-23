@@ -1051,6 +1051,16 @@ async function dispatch({v, method, params = {}} = {}) {
       await browser.storage.local.set({[DATA_KEY]: items, [CONTEXT_USAGE_KEY]: usage});
       return {id: context.id};
     }
+    case "context.archive":
+      return await archiveContext(params);
+    case "archive.list":
+      return await listArchive();
+    case "archive.restore":
+      return await restoreArchived(params);
+    case "archive.delete":
+      return await deleteArchived(params);
+    case "archive.tab.open":
+      return await openArchivedTab(params);
     case "context.bind": {
       const items = await contexts();
       const windows = await openWindows();

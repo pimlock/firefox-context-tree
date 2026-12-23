@@ -37,6 +37,8 @@ const ERROR_MESSAGES = Object.freeze({
   noteLength: "Use a note of at most 10,000 characters.",
   tabNameLength: "Use a tab name of at most 200 characters.",
   groupPageNameRequired: "Enter a name for this page.",
+  archivedContextNotFound: "This context is no longer in the archive.",
+  actionArchived: "A batch cannot change a context after archiving it.",
   deleteOpenContext: "Park the context before deleting it.",
   savedTabCountChanged: "The saved tab count changed. Reopen Contexts to review it.",
   windowContextChanged: "This window no longer belongs to the selected context.",

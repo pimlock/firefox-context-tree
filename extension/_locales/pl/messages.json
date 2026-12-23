@@ -2251,6 +2251,52 @@
   "error_hostDisconnected": {
     "message": "Lokalny host się rozłączył."
   },
+  "error_hostAlreadyRunning": {
+    "message": "Działa już inny host Context Tree$PROCESS$, prawdopodobnie dla innej przeglądarki lub innego profilu. Zamknij tę przeglądarkę lub ten profil albo zatrzymaj proces, a następnie spróbuj ponownie. Szczegóły pokaże `$DOCTOR$`.",
+    "placeholders": {
+      "process": {
+        "content": "$1"
+      },
+      "doctor": {
+        "content": "$2"
+      }
+    }
+  },
+  "error_hostFolderNotPrivate": {
+    "message": "Lokalny host wymaga, aby $PATH$ był folderem, który należy do Ciebie i który tylko Ty możesz otworzyć (chmod 700). Zmień to, a następnie spróbuj ponownie.",
+    "placeholders": {
+      "path": {
+        "content": "$1"
+      }
+    }
+  },
+  "error_hostNotASocket": {
+    "message": "$PATH$ przeszkadza lokalnemu hostowi. Usuń ten element, a następnie spróbuj ponownie.",
+    "placeholders": {
+      "path": {
+        "content": "$1"
+      }
+    }
+  },
+  "error_hostNoPermission": {
+    "message": "Lokalny host nie ma uprawnień, aby użyć $PATH$.",
+    "placeholders": {
+      "path": {
+        "content": "$1"
+      }
+    }
+  },
+  "error_hostFileError": {
+    "message": "Lokalny host nie może użyć $PATH$ (błąd systemu $NUMBER$).",
+    "placeholders": {
+      "path": {
+        "content": "$1"
+      },
+      "number": {
+        "content": "$2"
+      }
+    }
+  },
   "error_hostOutdated": {
     "message": "Zaktualizuj lokalny host poleceniem `$COMMAND$`, a następnie uruchom `$SETUP$`.",
     "placeholders": {
@@ -3599,12 +3645,6 @@
   "bridgeUpdateHostHelp": {
     "message": "Uruchom te polecenia w terminalu, a następnie połącz ponownie."
   },
-  "bridgeStateExtensionOutdated": {
-    "message": "Zainstalowany host wymaga nowszego Context Tree. Zaktualizuj rozszerzenie w Menedżerze dodatków Firefoksa, a następnie połącz ponownie."
-  },
-  "bridgeStateAnotherHost": {
-    "message": "Działa już inny host Context Tree, prawdopodobnie dla innej przeglądarki lub innego profilu."
-  },
   "bridgeCheck": {
     "message": "Sprawdź instalację"
   },
@@ -3661,7 +3701,7 @@
     }
   },
   "error_extensionOutdated": {
-    "message": "Lokalny host wymaga nowszego Context Tree. Zaktualizuj rozszerzenie w Menedżerze dodatków Firefoksa."
+    "message": "Lokalny host wymaga nowszego Context Tree. Zaktualizuj rozszerzenie w Menedżerze dodatków Firefoksa, a następnie połącz ponownie."
   },
   "error_apiInvalidRequest": {
     "message": "Nieprawidłowe żądanie."

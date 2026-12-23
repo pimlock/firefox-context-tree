@@ -27,7 +27,7 @@ function hostCommands(file, platform, brands) {
 }
 
 // https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging#native-messaging-host-location
-test("the Chrome build installs the host as Firefox's does, but sets up and names the browser that is running", () => {
+test("the Chrome build installs the host as Firefox's does, but registers, sets up and names the browser that is running", () => {
   const rust = read("native-rs/src/browser.rs");
   for (const [platform, brands, browser, manifest] of [
     ["Linux x86_64", CHROME, "chrome", "~/.config/google-chrome/NativeMessagingHosts/context_tree.json"],
@@ -43,6 +43,9 @@ test("the Chrome build installs the host as Firefox's does, but sets up and name
     const firefox = hostCommands("extension/host-commands.js", platform);
     assert.deepEqual(hostCommands("chrome/host-commands.js", platform, brands), {
       ...firefox,
+      // Homebrew registers nothing, so only the script needs the browser.
+      install: firefox.install.replace(/\| sh$/, `| sh -s -- --browser ${browser}`),
+      update: firefox.update.replace(/\| sh$/, `| sh -s -- --browser ${browser}`),
       setup: `${firefox.setup} --browser ${browser}`,
       doctor: `${firefox.doctor} --browser ${browser}`,
       manifest,
@@ -74,7 +77,11 @@ test("every text that gives a command with --browser says which context-tree has
   for (const locale of readdirSync(join(ROOT, "extension/_locales"))) {
     const chrome = chromeMessages(messagesOf(locale), locale);
     const giving = Object.keys(chrome).filter(key => /\$(SETUP|DOCTOR)\$/.test(chrome[key].message));
-    assert.deepEqual(giving.sort(), ["error_hostDidNotStart", "error_hostNotFound", "error_hostOutdated"], locale);
+    assert.deepEqual(
+      giving.sort(),
+      ["error_hostAlreadyRunning", "error_hostDidNotStart", "error_hostNotFound", "error_hostOutdated"],
+      locale,
+    );
     for (const key of [...giving, "bridgeCheckHelp"]) assert.match(chrome[key].message, /0\.27\.0/, `${locale} ${key}`);
   }
 });
@@ -96,7 +103,11 @@ test("every language gets Chrome's text for the host, with only the placeholders
     // The rest of the help for a host that does not connect is Firefox's, so it may not name Firefox.
     for (const key of [
       "bridgeUpdateHostHelp",
-      "bridgeStateAnotherHost",
+      "error_hostAlreadyRunning",
+      "error_hostFolderNotPrivate",
+      "error_hostNotASocket",
+      "error_hostNoPermission",
+      "error_hostFileError",
       "bridgeCheckHelp",
       "bridgeStateFailed",
       "error_hostDidNotStart",

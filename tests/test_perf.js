@@ -197,13 +197,13 @@ test("a run with a reference takes turns, with both sides around each other", as
 
 test("a reference that fails ends only its own part of the run", async () => {
   const {planSessions, runSessions} = await loadWorkloads();
-  const run = async (failing, options) => {
+  const run = async (failing, options, detail = "broke\nat some line") => {
     const measured = [];
     const error = await runSessions(
       planSessions([100, 400], 4, true),
       async ({size, side}) => {
         measured.push(`${side} ${size}`);
-        if (side === failing) throw new Error(`${side} broke\nat some line`);
+        if (side === failing) throw new Error(detail === "" ? "" : `${side} ${detail}`);
       },
       {log() {}, ...options},
     );
@@ -211,6 +211,8 @@ test("a reference that fails ends only its own part of the run", async () => {
   };
   const head = ["head 100", "head 100", "head 400", "head 400"];
   assert.deepEqual(await run("reference"), {measured: ["reference 100", ...head], error: "reference broke"});
+  assert.equal((await run("reference", {}, "broke\r::error::no")).error, "reference broke");
+  assert.equal((await run("reference", {}, "")).error, "unknown error", "a failure without a message still counts");
   assert.deepEqual(await run(null, {error: "missing"}), {measured: head, error: "missing"});
   assert.equal((await run(null)).error, null);
   await assert.rejects(run("head"), /head broke/, "a failure of main fails the run");

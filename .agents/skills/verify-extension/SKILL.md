@@ -22,13 +22,14 @@ node tests/e2e/vm.mjs run smoke your-tabs      # committed scenarios, by name
 node tests/e2e/vm.mjs run --all --out DIR      # every committed scenario, each in DIR/<name>; about 12 minutes
 node tests/e2e/vm.mjs shot sidebar.html --out DIR          # quick look at one page
 node tests/e2e/vm.mjs baseline --out DIR       # extract origin/main's extension/ for a before/after run
-node tests/e2e/vm.mjs clean                    # the VM's disk is full: remove old images of the harness and the desktop
+node tests/e2e/vm.mjs clean                    # the VM's disk is full: remove old images of the harness, Chrome and the desktop
+node tests/e2e/vm.mjs run --browser chrome --all           # the Chrome build's scenarios (tests/chrome/scenarios), in Chromium
 scripts/test.sh e2e                            # committed smoke scenario
 ```
 
 **Firefox runs only in the Linux VM, never on the Mac**: many launches make macOS hang. `vm.mjs` starts the VM when needed
 and needs no `npm ci` or `cargo build` in the checkout. It runs the checkout it is in, with uncommitted changes, in a
-container of its own, so several worktrees can use it at once. At most two runs have a Firefox at the same time, over all
+container of its own, so several worktrees can use it at once. At most two runs have a browser at the same time, over all
 of them; a run that says `Waiting` continues by itself. `drive.mjs` is what runs inside the container. It refuses to run
 on macOS; don't look for a way around that.
 

@@ -111,15 +111,17 @@ const withoutSamples = metrics =>
 
 /**
  * One history line. `compared` says whether the reference was measured in the same run, and `regressed` lists the
- * metrics that were worse than it, so later runs can judge the perf issue from the history alone.
+ * metrics that were worse than it, so later runs can judge the perf issue from the history alone. `event` is what
+ * started the run on GitHub, such as schedule for a night.
  */
-export function historyEntry(result) {
+export function historyEntry(result, event = null) {
   const {compared, regressions} = compareWithReference(result);
   const {reference} = result;
   return {
     schema: result.schema,
     date: result.env.date,
     commit: result.env.commit,
+    event,
     env: result.env,
     compared,
     regressed: regressions.map(row => row.name),
@@ -131,9 +133,9 @@ export function historyEntry(result) {
 }
 
 /** Appends `result` to the history in `text` as one line. */
-export function appendHistory(text, result) {
+export function appendHistory(text, result, event) {
   const prefix = text && !text.endsWith("\n") ? `${text}\n` : (text ?? "");
-  return `${prefix}${JSON.stringify(historyEntry(result))}\n`;
+  return `${prefix}${JSON.stringify(historyEntry(result, event))}\n`;
 }
 
 const wasCompared = entry => entry.compared === true && Boolean(entry.reference?.metrics);
@@ -364,6 +366,25 @@ export function noComparisonText({env, reference}) {
     "",
     "If this happens every night, the reference no longer runs with today's benchmark, or its commit can't be fetched. Move it to a newer commit in `tests/perf/reference.json`; see `.agents/skills/measure-performance/SKILL.md`.",
   ].join("\n");
+}
+
+export const MISSING_NIGHTS = 3;
+
+/**
+ * How many nights in a row, up to the last entry, couldn't measure the reference that the last entry names. A run with
+ * a comparison and one with another reference end the row. Runs started by hand don't count as nights, a night that was
+ * run again counts once, and one that failed before it was recorded isn't in the history, so it changes nothing.
+ */
+export function missingNights(entries) {
+  const commit = entries.at(-1)?.reference?.commit;
+  const start = entries.findLastIndex(({reference}) => !reference?.error || reference.commit !== commit);
+  const nights = entries.slice(start + 1).filter(entry => entry.event === "schedule");
+  return new Set(nights.map(entry => entry.date.slice(0, 10))).size;
+}
+
+/** What to do about a reference that stayed unmeasured for `nights` nights, in one line. */
+export function missingReferenceText({reference}, nights) {
+  return `The reference ${shortCommit(reference.commit)} could not be measured for ${nights} nights in a row, so regressions go unnoticed. Last error: ${reference.error}. What to do: in a PR, set "commit" in tests/perf/reference.json to a newer commit on main that the benchmark can measure, and try it by running this workflow on the PR's branch. See "The reference" in .agents/skills/measure-performance/SKILL.md. This run fails every night until the reference is measured again.`;
 }
 
 export function regressionIssueBody({result, comparison, runUrl}) {

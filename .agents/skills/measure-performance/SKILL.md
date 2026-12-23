@@ -36,9 +36,11 @@ folder in the scratchpad.
 
 - `--reference` measures the second folder in the same run. Per size, each side gets two sessions of Firefox around each
   other (reference, PR, PR, reference; the next size the other way round) and shares `--repeats` between them, so a
-  machine that gets slower during the run moves both sides alike, best with an even number. `context.open` and the memory metrics, one sample per
-  session, get two. Without it, `bench` measures one folder, and `compare BASE.json HEAD.json` compares two results.
-- A full run (`--sizes 100,400,1000 --repeats 5`) takes about 7 minutes in the VM on an M3 Pro, and @@ with `--reference`. For a quick look use
+  machine that gets slower during the run moves both sides alike, best with an even number. `context.open` and the
+  memory metrics, one sample per session, get two. Without it, `bench` measures one folder, and
+  `compare BASE.json HEAD.json` compares two results.
+- A full run (`--sizes 100,400,1000 --repeats 5`) takes about 7 minutes in the VM on an M3 Pro, and a bit more than
+  twice that with `--reference`, because each session sets up and warms up on its own. For a quick look use
   `--sizes 400 --repeats 3`; compare only runs made with the same sizes.
 - `vm.mjs bench` takes both places for a Firefox, so it waits for scenario runs and they wait for it. Desktop sessions
   and builds still run next to it and show up as noise; it names the other containers. Run it again if a
@@ -103,8 +105,8 @@ describes. A new Firefox shifts every metric, but on both sides of a night, so i
 ## The nightly run
 
 `.github/workflows/perf.yml` measures main and the reference in turns in one job, so on one machine, and compares them. A
-night therefore needs no earlier nights: one on a CPU model that never ran before is compared like any other. It takes
-about @@ minutes of benchmark, depending on the CPU. It is report-only: a regression never fails the run.
+night therefore needs no earlier nights: one on a CPU model that never ran before is compared like any other. The
+benchmark takes about 2.3 times as long as one side alone: 20 minutes on a fast CPU, about 35 on the slowest seen. It is report-only: a regression never fails the run.
 
 ### The reference
 
@@ -199,4 +201,6 @@ The thresholds sit above the quiet pair's noise and mostly above the loaded runs
 flags another, except one loaded `context.open@1000`. As a check, a copy of the extension that spends 2 ms more per
 created tab (800 ms over 400 tabs) showed `open.tabs.queue@400` +725 ms and `open.window.queue@400` +665 ms, both
 REGRESSED, and nothing else. The nightly compares two sides of the
-same run, with 5 samples of each timing and 2 of each one-sample metric; @@NOISE
+same run. Two CI runs that measured the same extension on both sides (an EPYC 7763 with 5 repeats and an EPYC 9V45 with 4)
+flagged nothing: timings differed by up to 20% (`open.window.queue@1000`), most by less than 10%, and memory by up to 3%.
+Tighten a threshold once more nights in `perf-data` show the same.

@@ -42,7 +42,7 @@ folder in the scratchpad.
 - A full run (`--sizes 100,400,1000 --repeats 5`) takes about 7 minutes in the VM on an M3 Pro, and a bit more than
   twice that with `--reference`, because each session sets up and warms up on its own. For a quick look use
   `--sizes 400 --repeats 3`; compare only runs made with the same sizes.
-- `vm.mjs bench` takes both places for a Firefox, so it waits for scenario runs and they wait for it. Desktop sessions
+- `vm.mjs bench` takes both places for a browser, so it waits for scenario runs and they wait for it. Desktop sessions
   and builds still run next to it and show up as noise; it names the other containers. Run it again if a
   difference is near its threshold.
 - Results from different machines are not comparable, and the VM is a machine of its own: never compare its numbers with

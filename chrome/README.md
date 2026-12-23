@@ -20,7 +20,7 @@ a fork. `chrome/build.mjs` writes `dist/chrome` with these changes:
   | `port.error` on native disconnect | copied from `runtime.lastError`; Chrome's "not found" and "forbidden" become Firefox's one message for both |
   | `sidebarAction.toggle` | `sidePanel.open` for the page's window (it can only open the panel) |
   | `browserAction.setPopup({windowId})` | `action.setPopup` applied globally for the moment the palette opens |
-  | `_execute_sidebar_action` shortcut | a `toggle-sidebar` command (Ctrl+Shift+S, Control+Shift+S on macOS) that opens the side panel |
+  | `_execute_sidebar_action` shortcut | a `toggle-sidebar` command with the same keys that opens the side panel |
   | `commands.getAll` | Chrome's `_execute_action` and `toggle-sidebar` reported under their Firefox names |
   | `extension.getViews({type: "sidebar"})` | the `sidebar.html` view whose window matches |
   | `tabs.create({discarded, title, cookieStoreId})` | those properties are dropped |
@@ -105,8 +105,8 @@ DevTools attached to the worker stops Chrome from restarting it.
 | `firefox-bridge-v3` | native messaging: pair, read, apply with approval, auto-approval, open parked, Alfred |
 | `host-not-found` | Settings' help when Chrome finds no host, or one that does not allow the extension, and when the host fails; `setup --browser chromium` connects it, and `doctor` names Chromium |
 | `sidebar-tree` | opener nesting, row click, close, real side panel from the palette |
-| `sidebar-shortcut` | real Ctrl+Shift+S opens the side panel; Settings and the palette show the keys |
-| `lifecycle` | binding survives a worker restart, real Ctrl+Shift+, opens the popup, park and reopen |
+| `sidebar-shortcut` | real Alt+Shift+S opens the side panel; Settings and the palette show the keys |
+| `lifecycle` | binding survives a worker restart, real Alt+K opens the popup, park and reopen |
 
 ## Limitations
 

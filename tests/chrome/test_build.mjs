@@ -28,14 +28,14 @@ test("the Chrome manifest is Manifest V3 with a side panel, an action and a fixe
     "search-tabs",
     "toggle-sidebar",
   ]);
-  assert.equal(manifest.commands._execute_action.suggested_key.default, "Ctrl+Shift+Period");
+  assert.equal(manifest.commands._execute_action.suggested_key.default, "Alt+J");
 });
 
-test("the sidebar's Firefox shortcut becomes a Chrome command with its own default keys", async () => {
+test("the sidebar's Firefox shortcut becomes a Chrome command with the same default keys", async () => {
   const {chromeManifest, SIDEBAR_COMMAND} = await load();
   const commands = chromeManifest(firefox).commands;
   assert.equal(commands[SIDEBAR_COMMAND].description, firefox.commands._execute_sidebar_action.description);
-  assert.deepEqual(commands[SIDEBAR_COMMAND].suggested_key, {default: "Ctrl+Shift+S", mac: "MacCtrl+Shift+S"});
+  assert.deepEqual(commands[SIDEBAR_COMMAND].suggested_key, firefox.commands._execute_sidebar_action.suggested_key);
   const suggested = Object.values(commands).filter(command => command.suggested_key);
   assert.ok(suggested.length <= 4, "Chrome allows at most four suggested shortcuts");
 });

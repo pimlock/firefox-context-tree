@@ -16,7 +16,6 @@ const ACTION_ICON_SIZES = [16, 24, 32];
 // Firefox toggles the sidebar itself through _execute_sidebar_action; Chrome needs an ordinary command that
 // compat.js answers by opening the side panel.
 export const SIDEBAR_COMMAND = "toggle-sidebar";
-const SIDEBAR_KEYS = {default: "Ctrl+Shift+S", mac: "MacCtrl+Shift+S"};
 
 export function chromeManifest(firefox) {
   const {
@@ -47,7 +46,7 @@ export function chromeManifest(firefox) {
     commands: {
       _execute_action: _execute_browser_action,
       ...otherCommands,
-      [SIDEBAR_COMMAND]: {..._execute_sidebar_action, suggested_key: SIDEBAR_KEYS},
+      [SIDEBAR_COMMAND]: _execute_sidebar_action,
     },
   };
 }

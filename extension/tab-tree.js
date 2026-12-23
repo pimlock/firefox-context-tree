@@ -73,11 +73,23 @@ function branchEnd(tree, id) {
 
 // Single-tab moves ({id, index}, where index is the tab's index after the move) that turn the `current` order of IDs
 // into `desired`, which holds the same IDs, by moving only the IDs in `moving`. The others must keep their order.
-function blockMoves(current, desired, moving) {
-  const order = [...current];
+// `groups` has the group of each ID whose group moves whole. Such a group moves first as one ({groupId, index}, where
+// index is counted without its tabs), so that it never becomes empty.
+function blockMoves(current, desired, moving, groups = new Map()) {
+  let order = [...current];
   const moves = [];
+  const moved = new Set();
   desired.forEach((id, index) => {
     if (!moving.has(id)) return;
+    const groupId = groups.get(id);
+    if (groupId && !moved.has(groupId)) {
+      moved.add(groupId);
+      const members = order.filter(other => groups.get(other) === groupId);
+      const rest = order.filter(other => groups.get(other) !== groupId);
+      const at = index ? rest.indexOf(desired[index - 1]) + 1 : 0;
+      if (at !== order.indexOf(members[0])) moves.push({groupId, index: at});
+      order = [...rest.slice(0, at), ...members, ...rest.slice(at)];
+    }
     const from = order.indexOf(id);
     order.splice(from, 1);
     const to = index ? order.indexOf(desired[index - 1]) + 1 : 0;

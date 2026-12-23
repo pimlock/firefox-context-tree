@@ -171,7 +171,8 @@ async function moveTabs(
       ? transferred.map(tab => (tab.parentId === null ? {...tab, parentId} : tab))
       : transferred;
     await applyTreeLinks(movedNodes);
-    if (placementTarget?.groupId) {
+    // A tab that comes back can find its children there.
+    if (destinationTree.length) {
       await gatherBranches(destinationWindowId, new Set(transferred.map(tab => tab.id)));
     }
     if (placementTarget && position === "inside" && placementTarget.folded) {
@@ -183,6 +184,7 @@ async function moveTabs(
     }
     const originalParents = new Map(tree.map(tab => [tab.id, tab.parentId]));
     await applyTreeLinks(remaining.filter(tab => tab.parentId !== originalParents.get(tab.id)));
+    await keepShownParents(windowId, tree, new Set(transferred.map(tab => tab.id)));
     const selected =
       follow || fillsEmpty
         ? (transferred.find(tab => tab.active) ?? transferred.find(tab => tab.id === tabIds[0]))

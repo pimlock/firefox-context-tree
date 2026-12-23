@@ -142,6 +142,7 @@
           "forgetTabNode",
           "forgetWindowTabNodes",
           "gatherBranches",
+          "keepShownParents",
           "groupPageUrl",
           "groupNote",
           "groupSlot",

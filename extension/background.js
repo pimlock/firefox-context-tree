@@ -177,6 +177,19 @@ async function gatherBranches(windowId, ids) {
   if (desired.some((tab, index) => tab !== tree[index])) await reorderTabs(windowId, tree, desired, block);
 }
 
+// A tab can be stored under one of the `moved` tabs that a group's edge hides, and show under an ancestor of it. When the
+// moved tab gets another parent, the tab that stays keeps the place it had in the tree `before`, unless it now shows
+// under a moved tab.
+async function keepShownParents(windowId, before, moved) {
+  const parents = new Map(before.map(tab => [tab.id, tab.parentId]));
+  for (const tab of await windowTree(windowId)) {
+    const parentId = parents.get(tab.id);
+    if (parentId === undefined || tab.parentId === parentId) continue;
+    if ([tab.id, tab.parentId, parentId].some(id => moved.has(id))) continue;
+    await writeTabNode(tab.tabId, {...tab, parentId});
+  }
+}
+
 async function readWindowTree(windowId, appearance, persist) {
   await closedParentsLoaded;
   const win = await browser.windows.get(windowId);
@@ -641,6 +654,7 @@ async function placeTab({windowId, tabId, targetId, targetGroupId, position}) {
     (await withStoredParent(target, windowId)).parentId === storedParent;
   if (!reordered && storedParent !== parentId) {
     await writeTabNode(node.tabId, {...node, parentId});
+    await keepShownParents(windowId, tree, new Set(block.map(tab => tab.id)));
   }
   if (position === "inside" && target.folded) {
     await writeTabNode(target.tabId, {...(await withStoredParent(target, windowId)), folded: false});

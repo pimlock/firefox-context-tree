@@ -197,4 +197,41 @@ export default async function (ctx) {
     );
   });
   assert.deepEqual(saved, {"Home base": {groups: 0, goes: ["Read this"]}, Trips: {groups: 0, goes: []}});
+
+  // #337: a group made between the children of two pinned tabs moves as one, so it stays the group it was made as.
+  for (const name of ["Mail", "Board"]) {
+    await open(name);
+    await call("tab.pin", {tabId: ids[name], pinned: true});
+  }
+  await open("Letter", "Mail");
+  await open("Ticket", "Board");
+  await sidebar.waitForFunction(list => list.every(id => document.querySelector(`#tree [data-tab-id="${id}"]`)), {}, [
+    ids.Letter,
+    ids.Ticket,
+  ]);
+  await ctx.settle(500);
+  await ctx.contextMenu(sidebar, `[data-tab-id="${ids.Letter}"] > .row`);
+  await (
+    await sidebar.evaluateHandle(() =>
+      [...document.querySelectorAll("#tab-menu button")].find(item => item.textContent === "Add to new group…"),
+    )
+  ).click();
+  await sidebar.keyboard.type("Trip");
+  await sidebar.keyboard.press("Enter");
+  await until("a new group between pinned parents", async () => (await own()).includes(" Letter:Trip"), true);
+  await ctx.settle(300);
+  await ctx.shot(sidebar, "new-group-with-pinned-parents");
+  assert.equal(await sidebar.$eval("#group-dialog", dialog => dialog.open), false);
+  assert.equal(await ctx.text(sidebar, "#group-status"), "");
+
+  // Leaf is stored under Mid, and shows under Root while only Mid is in a group. It stays there when Mid moves.
+  await open("Root");
+  await open("Between", "Root");
+  await open("Leaf", "Between");
+  await open("Last", "Root");
+  const {id: alone} = await call("group.create", {tabIds: [ids.Between], title: "Alone", includeDescendants: false});
+  await until("Leaf shows under Root", async () => (await own()).includes("Root Leaf<Root Last<Root"), true);
+  await call("tab.place", {tabId: ids.Between, targetGroupId: alone, position: "inside"});
+  await ctx.settle(300);
+  assert.match(await own(), /Root Leaf<Root Last<Root/);
 }

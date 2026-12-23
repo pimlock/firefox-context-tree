@@ -403,6 +403,99 @@ test("a new group of a parent and its child from two groups keeps them in tree o
   await assertStripFollowsTree(page);
 });
 
+test("a new group between the children of pinned parents stays the group it was made as (#337)", async () => {
+  for (const ids of [["letter"], ["letter", "note"]]) {
+    const page = setup([
+      tab("mail", null, {pinned: true}),
+      tab("board", null, {pinned: true}),
+      tab("letter", "mail"),
+      tab("note", "mail"),
+      tab("ticket", "board"),
+    ]);
+    const made = new Set();
+    const {group} = page.firefox.browser.tabs;
+    page.firefox.browser.tabs.group = async options => {
+      const id = await group(options);
+      made.add(id);
+      return id;
+    };
+    const id = await page.group("Trip", ids, {color: "green"});
+    assert.deepEqual([...made], [id], "Firefox's group is never emptied and made again");
+    assert.deepEqual(await page.request("group.list"), [
+      {id, title: "Trip", color: "green", collapsed: false, note: ""},
+    ]);
+    const strip = page.nativeStrip();
+    assert.equal(strip.split(" ").slice(-ids.length).join(" "), ids.map(name => `${name}:Trip`).join(" "), strip);
+  }
+});
+
+// root > mid > leaf, last, where only mid is in a group, so that leaf shows under root.
+async function betweenTabs(options) {
+  const page = setup([tab("root"), tab("mid", "root"), tab("leaf", "mid"), tab("last", "root"), tab("z")], options);
+  const groupId = await page.group("G", ["mid"], {includeDescendants: false});
+  assert.equal((await page.parents()).leaf, "root");
+  return {...page, groupId};
+}
+
+test("a tab keeps its place when the tab between it and its ancestor moves away", async () => {
+  for (const place of [
+    ({groupId}) => ["tab.place", {tabId: "mid", targetGroupId: groupId, position: "inside"}],
+    ({other}) => ["tab.place", {tabId: "mid", targetGroupId: other, position: "inside"}],
+    () => ["tab.place", {tabId: "mid", targetId: "z", position: "after"}],
+    () => ["tab.move", {tabIds: ["mid"], targetWindowId: "away"}],
+  ]) {
+    const page = await betweenTabs({
+      contexts: {away: {id: "away", name: "Away", tabs: row("y")}},
+      firefox: {live: ["home", "away"]},
+    });
+    const other = await page.group("Z", ["z"]);
+    const [method, params] = place({...page, other});
+    if (params.targetWindowId) params.targetWindowId = page.contextWindow("away");
+    await page.request(method, params);
+    assert.equal((await page.parents()).leaf, "root", JSON.stringify(params));
+    await assertStripFollowsTree(page);
+  }
+
+  const page = await betweenTabs();
+  await page.request("tab.place", {tabId: "mid", targetId: "z", position: "after"});
+  assert.equal((await page.parents()).leaf, "mid", "out of its group, it takes its child back");
+
+  const added = setup([tab("root"), tab("top", "root"), tab("mid", "top"), tab("leaf", "mid")]);
+  const groupId = await added.group("G", ["top"], {includeDescendants: false});
+  await added.group("H", ["mid"], {includeDescendants: false});
+  await added.request("group.add", {groupId, tabIds: ["mid"]});
+  assert.deepEqual(await added.parents(), {root: null, top: null, mid: null, leaf: "root"});
+});
+
+test("a tab keeps its place when the tab it is stored under goes below one of its own group", async () => {
+  const page = setup([tab("a"), tab("b"), tab("mid"), tab("leaf", "mid"), tab("c", "a")]);
+  await page.group("G", ["a", "leaf"], {includeDescendants: false});
+  assert.deepEqual(await page.parents(), {a: null, b: null, mid: null, leaf: null, c: null});
+  await page.request("tab.place", {tabId: "mid", targetId: "c", position: "inside"});
+  assert.deepEqual(await page.parents(), {a: null, b: null, mid: "c", leaf: null, c: null});
+  await assertStripFollowsTree(page);
+});
+
+test("a parent that comes back from another window, without a group, takes its child back in the strip too", async () => {
+  const page = setup([tab("p"), tab("c", "p"), ...row("x")], {
+    contexts: {away: {id: "away", name: "Away", tabs: row("y")}},
+    firefox: {live: ["home", "away"]},
+  });
+  const groupId = await page.group("G", ["c"]);
+  const away = page.contextWindow("away");
+  await page.request("tab.move", {tabIds: ["p"], targetWindowId: away});
+  await page.request("group.ungroup", {groupId});
+  await page.request("tab.move", {
+    windowId: away,
+    targetWindowId: page.windowId,
+    tabIds: ["p"],
+    targetId: "x",
+    position: "after",
+  });
+  assert.equal((await page.parents()).c, "p");
+  await assertStripFollowsTree(page);
+});
+
 test("a tab dragged from another window leaves its group, also as the group's only tab (#338)", async () => {
   for (const [position, parentId] of [
     ["inside", "y"],

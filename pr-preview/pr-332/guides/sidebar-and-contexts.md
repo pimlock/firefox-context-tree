@@ -8,7 +8,7 @@ Firefox's sidebar header shows the current window's context name. In an unnamed 
 
 - **Name or rename**: Click the pencil icon, double-click **Unnamed window**, or run **Name this window** / **Rename this context** from the command palette. Type a name (for example, `Ancient trees` or `Q3 roadmap`) and press <kbd>Enter</kbd> to save or <kbd>Escape</kbd> (macOS) / <kbd>Esc</kbd> (Windows/Linux) to cancel.
 - **New context**: Run **New context** from the command palette and type a name to open a new window saved under that name.
-- **Saved while open**: An open context saves its tabs by itself, about half a second after a change, so closing its window with Firefox's own button keeps the latest tabs. (Changed page titles alone, and which tab is selected, can take up to 15 seconds.) A tab you close while the window stays open leaves the context, unless you had saved it yourself: tabs that were open when you named or last parked the context stay saved, and come back when you close the window that way and reopen the context. So does the last tab, whose closing closes the window. Parking saves only the tabs that are open.
+- **Saved while open**: An open context saves its tabs by itself, usually about half a second after a change, and within 5 seconds while changes continue or after a slow save. So closing its window with Firefox's own button keeps the latest tabs. (Changed page titles alone, and which tab is selected, can take up to 15 seconds.) A tab you close while the window stays open leaves the context, unless you had saved it yourself: tabs that were open when you named or last parked the context stay saved, and come back when you close the window that way and reopen the context. So does the last tab, whose closing closes the window. Parking saves only the tabs that are open.
 - **Park context**: Parking saves the context's tabs and closes its window. Click the box icon or run **Park context** from the command palette, then confirm. In an unnamed window, Context Tree asks for a name first. Reopen the context anytime from the **Contexts** panel.
   - To park without confirming, turn off **Settings → Tabs and contexts → Ask before parking a context**, or run **Don't ask before parking** in the command palette (**Ask before parking** turns it back on). Pages that warn before closing, such as an editor with unsaved changes, still ask; unsaved text in pages that don't warn is lost without this reminder.
 
@@ -54,14 +54,16 @@ Run **Undo close branch** from the command palette to restore the latest branch 
 - After an undo, **Reopen closed tab** and Firefox's **Reopen Closed Tab** no longer bring the branch back a second time.
 - When the branch was every tab of its window, Firefox closed the window. The undo then restores the whole window, including tabs outside the branch that were selected and closed with it, and Firefox's **Reopen Closed Window** no longer opens a second copy; if you use **Reopen Closed Window** first, the branch is back and there is nothing left to undo. If you opened the empty context again in the meantime, the undo adds the tabs to that window and closes its blank tab if you haven't used it.
 - If the context had saved tabs that weren't open when you closed the branch, they are saved again too, in their places, but not opened. Tabs you closed or removed since then stay gone.
-- Either way, when a named context's window comes back, the restored tabs are saved in the context again, so closing the window later keeps them. They are saved right away, and again as their pages load and as you open more tabs.
+- Either way, when a named context's window comes back, the restored tabs are saved in the context again, so closing the window later keeps them. They are saved right away, and again as their pages load and as you open more tabs. If you changed the context after that window closed, its newer names, notes, and addresses stay saved until you change those tabs in the window or save it yourself, for example by parking it.
 
 ## Tab groups
 
 Context Tree shows Firefox's native tab groups. A group in the sidebar and in Firefox's tab bar is the same group, so its tabs, name, color, and collapsed state always match. Each group appears as a colored card in the sidebar, and the tabs inside it keep their tree.
 
 - **Create a group**: Right-click a tab or selection and choose **Add to new group…** (child tabs come along), or click **Group…** in selection mode. A group created from inside a branch sits below that branch, and its tabs return when ungrouped.
-- **Add or remove tabs**: Drag a tab onto a group's name or beside a tab in the group; drag it out to remove it. You can also use **Add to group…** and **Remove from group** in the tab menu.
+- **Add tabs**: Drag a tab onto a group's name to make it the first tab in the group (or the last one if the group is collapsed), or to the group's bottom edge to put it at the end. The whole group lights up when the tab would join it at the top level. If only a tab in the group is highlighted, your tab would become its child.
+- **Remove tabs**: Drag a tab out of the group. A line just above or below the group, with the group not lit up, marks a place outside it.
+- **Without dragging**: Use **Add to group…** and **Remove from group** in the tab menu or the command palette. <kbd>Option+Shift+Right</kbd> (macOS) / <kbd>Alt+Shift+Right</kbd> (Windows/Linux) also moves a tab into the group right above it.
 - **Move a group**: Drag its name up or down, or into another window's sidebar. Choose **Move group to…** in its menu to move it to another context.
 - **Collapse a group**: Click its name or its collapse button.
 - **Group note**: Right-click the group's name and choose **Add group note…**. Click the note icon to toggle showing it under the name (**Always show notes** applies to group notes too; Firefox itself does not display the note).
@@ -100,7 +102,7 @@ Drag the sidebar's edge to make it narrower. Below about 270 pixels, tab titles 
 
 ## Tab menu
 
-Right-click a tab, or focus it and press <kbd>Shift+F10</kbd>, to open its menu. The order follows Firefox's own tab menu, with **Close tab** in the last section. Most actions are also available in the command palette:
+Right-click a tab, or focus it and press <kbd>Shift+F10</kbd>, to open its menu. The order follows Firefox's own tab menu, with **Close tab** in the last section, and it shows the [keys](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-332/guides/keyboard-shortcuts.md#sidebar-tab-tree) that run an action straight from the tab list. Most actions are also available in the command palette:
 
 - **New tab below**: Opens a new tab after the clicked tab and its branch at the same level (below a pinned tab, after the last pinned tab). In the palette, it opens after the last selected tab or the active tab.
 - **Reload tab**: Reloads the page (an unloaded tab loads in the background).
@@ -108,7 +110,7 @@ Right-click a tab, or focus it and press <kbd>Shift+F10</kbd>, to open its menu.
 - **Pin tab / Unpin tab**: Keeps pinned shortcuts fixed below the sidebar controls while you scroll.
 - **Duplicate tab**: Creates a sibling copy right after the tab's whole branch, in the sidebar and in Firefox's tab bar. The copy keeps the tab's navigation history, name, note, container, and tab group, but not its pin.
 - **Unload tab**: Frees page memory while keeping the tab in its branch. Select multiple rows to unload them together. Unloaded tabs show a crescent marker and reload when selected (Firefox keeps the active tab loaded).
-- **Reopen closed tab**: Restores the last tab closed in this window with its navigation history. Choose it again for earlier tabs. Tabs closed together return in their original order.
+- **Reopen closed tab**: Restores the last tab closed in this window with its navigation history. You stay on the tab you are viewing, unless the one you closed was the current one. Choose it again for earlier tabs. Tabs closed together return in their original order.
 - **New tab**: Click **+ New tab** after the last row, or run **New tab** from the command palette.
 
 **Reload tab**, **Mute tab**, **Unload tab**, and **Duplicate tab** apply to every selected tab when you right-click one of them; they do not include hidden descendants of a folded tab.

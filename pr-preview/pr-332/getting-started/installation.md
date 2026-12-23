@@ -29,14 +29,14 @@ Automatic updates are enabled in Firefox by default. You can check or change thi
 
    [Image: Context Tree sidebar showing a named window "Ancient trees" with nested Wikipedia tabs and a Bonsai tab group]
 
-3. **Switch or park contexts from the keyboard.** Click the Context Tree icon in Firefox's toolbar or press <kbd>Command+Shift+.</kbd> (macOS) / <kbd>Ctrl+Shift+.</kbd> (Windows/Linux) to open **Contexts**. Type a few letters to filter your open and saved contexts:
+3. **Switch or park contexts from the keyboard.** Click the Context Tree icon in Firefox's toolbar or press <kbd>Control+Command+J</kbd> (macOS) / <kbd>Alt+J</kbd> (Windows/Linux) to open **Contexts**. Type a few letters to filter your open and saved contexts:
 
    - Press <kbd>Enter</kbd> on an open context to focus its window, or on a saved context to reopen it in a new window.
    - Press <kbd>Command+Enter</kbd> (macOS) / <kbd>Ctrl+Enter</kbd> (Windows/Linux) on a saved context to **Switch** — saving your current window's tabs, closing it, and opening the one you picked.
 
    [Image: Context Tree Contexts switcher open from the toolbar, showing the current window and two saved contexts]
 
-4. **Run any action from the command palette.** Press <kbd>Control+Shift+P</kbd> (macOS) / <kbd>Ctrl+Shift+,</kbd> (Windows/Linux) (or click the terminal icon in the sidebar toolbar) to search open tabs, parked contexts, bookmarks, recently closed tabs, and every command.
+4. **Run any action from the command palette.** Press <kbd>Control+Command+K</kbd> (macOS) / <kbd>Alt+K</kbd> (Windows/Linux) (or click the terminal icon in the sidebar toolbar) to search open tabs, parked contexts, bookmarks, recently closed tabs, and every command.
 
 > **Tip**
 >

@@ -10,6 +10,7 @@ async function moveNativeTab(tab, windowId, index) {
   const result = await browser.tabs.move(tab.tabId, {windowId, index});
   const moved = Array.isArray(result) ? result[0] : result;
   invariant(moved?.id === tab.tabId && moved.windowId === windowId, "moveFailed", tab.title);
+  return moved;
 }
 
 // A new window bound to a context that has no tabs yet. Its blank tab is removed once

@@ -232,10 +232,18 @@ async function reorderTabs(windowId, tree, desired, moving) {
   const whole = new Map(
     tree.filter(tab => tab.groupId && !parted.has(tab.groupId)).map(tab => [tab.tabId, tab.groupId]),
   );
+  const wholeIds = new Set(whole.values());
   const moves = grouped ? blockMoves(from, to, ids, whole) : nativeMoves(from, to);
   for (const {id, groupId, index} of moves) {
-    if (groupId) await browser.tabGroups.move(groupId, {index});
-    else await moveNativeTab(byTabId.get(id), windowId, index);
+    if (groupId) {
+      await browser.tabGroups.move(groupId, {index});
+      continue;
+    }
+    const moved = await moveNativeTab(byTabId.get(id), windowId, index);
+    // Firefox can add a tab to the group it lands beside. If that group moves later, the tab must not go with it.
+    if (moved.groupId > 0 && moved.groupId !== groupAfter.get(id) && wholeIds.has(moved.groupId)) {
+      await browser.tabs.ungroup([id]);
+    }
   }
   if (grouped) await applyGroups(windowId, desired, groups);
 }

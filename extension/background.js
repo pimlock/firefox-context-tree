@@ -229,6 +229,12 @@ async function keepShownParents(windowId, before, moved) {
       return [id, parent ?? null];
     }),
   );
+  // Giving one tab its parent back can take another one from the tabs that are stored below it.
+  for (let round = 0; round < 5; round++) if (!(await restoreParents(windowId, parents, moved))) return;
+}
+
+// One round of keepShownParents. Returns whether it changed something.
+async function restoreParents(windowId, parents, moved) {
   // The move can make a loop of stored parents. The first read breaks it, and the second one shows what that changed.
   await windowTree(windowId);
   const tree = await windowTree(windowId);
@@ -237,7 +243,7 @@ async function keepShownParents(windowId, before, moved) {
     if (parentId === undefined || tab.parentId === parentId) return false;
     return moved.has(tab.id) ? moved.has(parentId) : !moved.has(tab.parentId);
   });
-  if (!staying.length) return;
+  if (!staying.length) return false;
   const stored = await readTabNodes(tree.map(tab => ({id: tab.tabId, windowId})));
   // The closed tabs right above each tab, from its stored parent up.
   const closedAbove = new Map(
@@ -245,7 +251,7 @@ async function keepShownParents(windowId, before, moved) {
       const above = new Set();
       let id = stored[index]?.parentId;
       // A tab that is open again can still be in closedParents for a moment.
-      while (closedParents.has(id) && !shown.has(id) && !above.has(id)) {
+      while (closedParents.has(id) && !parents.has(id) && !above.has(id)) {
         above.add(id);
         id = closedParents.get(id);
       }
@@ -263,6 +269,7 @@ async function keepShownParents(windowId, before, moved) {
       await writeTabNode(tab.tabId, {...tab, parentId});
     }
   }
+  return true;
 }
 
 async function readWindowTree(windowId, appearance, persist) {

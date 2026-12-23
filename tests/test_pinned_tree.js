@@ -159,6 +159,24 @@ test("Undo close branch brings back a branch whose pinned parent was unpinned me
   assert.equal(await page.shape(), "q* q1<q p z");
 });
 
+test("Undo close branch keeps a tab beside a group that moves too", async () => {
+  const page = setup([
+    tab("t0", null, PIN),
+    tab("t2", "t0", PIN),
+    tab("e", "t0"),
+    tab("t4"),
+    tab("t3"),
+    tab("t5", "t2"),
+    tab("g", "t0"),
+    tab("z"),
+  ]);
+  await page.request("group.create", {tabIds: ["g", "t4"], title: "G"});
+  await page.request("tab.close", {tabIds: ["t2", "g"], includeDescendants: true});
+  await page.request("tab.place", {tabId: "t4", targetId: "e", position: "before"});
+  await page.request("branch.undo");
+  assert.match(await page.shape(), /^t0\* t2\*<t0 t5<t2 t4<t0 e<t0 /);
+});
+
 test("a branch closed before a group was made of its parent comes back beside it (#352)", async () => {
   const page = setup([tab("t1"), tab("t2", "t1"), tab("t4", "t1"), tab("t3"), tab("t5")]);
   await page.request("tab.close", {tabIds: ["t4", "t2"]});

@@ -334,6 +334,8 @@ async function placeBack(windowId, {order, tabs, placed: earlier}, open) {
     // A tab that Firefox does not move is tried again at the next check, and does not stop the others.
     await place(index).catch(() => placed.delete(id));
   }
+  // The tree can have changed since they closed, and then they go where it shows them.
+  await gatherBranches(windowId, new Set(back.map(index => order[index].id))).catch(() => {});
   return [...placed];
 }
 

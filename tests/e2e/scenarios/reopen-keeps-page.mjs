@@ -40,8 +40,12 @@ export default async function reopenKeepsPage(ctx) {
   const form = await ctx.openTab(`http://127.0.0.1:${server.address().port}/`);
   await form.click("#text");
   await form.keyboard.type("Water weekly");
-  await form.evaluate(() => scrollTo(0, 1200));
-  await until("the title", () => named("Water weekly, 1200"));
+  // Typing scrolls the text box into view, so the page scrolls only once the text is there.
+  await until("the text", () => named("Water weekly, 0"));
+  await until("the title", async () => {
+    await form.evaluate(() => scrollTo(0, 1200));
+    return named("Water weekly, 1200");
+  });
   const nativeForm = (await named("Water weekly, 1200")).tabId;
   const show = async tab => {
     await sidebar.evaluate(id => browser.tabs.update(id, {active: true}).then(() => {}), tab);
@@ -52,7 +56,9 @@ export default async function reopenKeepsPage(ctx) {
   await show((await named("Oak and yew")).tabId);
   await ctx.refocus(sidebar);
   await ctx.settle(700);
-  for (const way of ["Ctrl+Z", "Reopen closed tab"]) {
+  // Reopen closed tab finds no tab in the Chrome build, as Chrome does not say which window a closed tab was in.
+  const chrome = await sidebar.evaluate(() => navigator.userAgent.includes("Chrome"));
+  for (const way of ["Ctrl+Z", ...(chrome ? [] : ["Reopen closed tab"])]) {
     const {id: formId, lastUsedAt} = await named("Water weekly, 1200");
     const {record} = await ctx.call(sidebar, "tab.close", {windowId, tabIds: [formId], record: true});
     await ctx.settle(1000);

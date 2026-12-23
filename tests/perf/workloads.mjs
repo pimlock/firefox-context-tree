@@ -14,6 +14,25 @@ export function checkRunOptions(sizes, repeats) {
 }
 
 /**
+ * The Firefox sessions of a run, in order: `{size, side, repeats}`. With a reference, each size splits its repeats into
+ * two sessions per side, around each other (reference, head, head, reference), so a machine that gets slower or faster
+ * during the run moves both sides alike. Every other size starts with the head.
+ */
+export function planSessions(sizes, repeats, withReference = false) {
+  if (!withReference) return sizes.map(size => ({size, side: "head", repeats}));
+  const halves = [Math.ceil(repeats / 2), Math.floor(repeats / 2)];
+  return sizes.flatMap((size, index) => {
+    const [first, second] = index % 2 ? ["head", "reference"] : ["reference", "head"];
+    return [
+      {size, side: first, repeats: halves[0]},
+      {size, side: second, repeats: halves[0]},
+      {size, side: second, repeats: halves[1]},
+      {size, side: first, repeats: halves[1]},
+    ].filter(session => session.repeats);
+  });
+}
+
+/**
  * A saved context of `size` tabs in groups of 20: a root, four children, and 15 grandchildren spread over the children.
  * Every group is a 20-tab branch. Tab 0 is active.
  */

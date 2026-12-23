@@ -170,6 +170,8 @@ export async function launch({
   viewport = {width: 1200, height: 800},
   prefs = {},
   locale,
+  // Another extension/ folder than EXTENSION_DIR, for the benchmark, which measures two in one run.
+  extension = EXTENSION_DIR,
   // Off for timing runs: it checks Firefox for new errors ten times a second.
   recordErrors = true,
 } = {}) {
@@ -207,12 +209,18 @@ export async function launch({
     if (reply.type === "exception") throw new Error(`In Firefox's chrome scope: ${reply.exceptionDetails.text}`);
     return reply.result.value;
   };
-  const extensionDir = locale ? localizedExtension(locale) : EXTENSION_DIR;
+  const extensionDir = locale ? localizedExtension(locale) : extension;
   const base = `moz-extension://${uuid}/`;
   const consoleErrors = [];
   const expectedErrors = [];
   const extensionErrors = recordErrors && (await recordExtensionErrors({inFirefox, base, target: consoleErrors}));
-  await browser.installExtension(extensionDir);
+  try {
+    await browser.installExtension(extensionDir);
+  } catch (error) {
+    await browser.close();
+    host.remove();
+    throw error;
+  }
   const pages = await startPageServer();
   let shotIndex = 0;
   if (outDir) mkdirSync(outDir, {recursive: true});

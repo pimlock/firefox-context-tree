@@ -181,7 +181,7 @@ Firefox doesn't let extensions open some pages, such as `about:` pages (for exam
 ## Tree tabs and drag-and-drop
 
 - Links opened in new tabs appear as children under their opener when Firefox exposes that relationship.
-- **Levels**: Tabs on the same level have their site icons in one column. A tab with child tabs has a small box on its icon: **−** while the branch is expanded, **+** while it is folded.
+- **Levels**: Tabs on the same level have their site icons in one column (a pinned tab has its pin before the icon). A tab with child tabs has a small box on its icon: **−** while the branch is expanded, **+** while it is folded.
 - **Fold or expand a branch**: Click the box. When the tab you are on has child tabs, you can also click its row again. The command palette has **Collapse child tabs** and **Expand child tabs**.
 - **Drag and drop**: Drag a tab to the top or bottom edge of another row to place it before or after that branch, or drop it in the middle to make it the last child. You can also drag a tab from one open window's sidebar into another window's sidebar—onto a row to place it there, or into the empty space below the tree to append it at root level. Its children move with it, and Firefox's tab bar shows the tabs in the same order as the tree.
 - **Closing branches**: Closing a folded tab closes the parent and all of its descendants. Right-click any parent and choose **Close branch** to close the entire branch even while expanded.
@@ -257,7 +257,7 @@ Right-click a tab, or focus it and press **Shift+F10**, to open its menu. The or
 Under **Settings → Appearance**, choose how dense the tab tree is, how you fold branches, and whether rows have dividers. Open sidebars change right away.
 
 - **Collapse button**: **Box on the site icon** is the default. **Count at the end of the row** shows how many tabs are inside each tab and group instead, and leaves less room for titles. In the command palette, run **Show collapse buttons as counts** or **Show collapse buttons on site icons**.
-- **Click the open tab to collapse it**: Clicking the row of the tab you are on folds or expands its branch. A click on any other tab only shows it. On by default; the command palette has **Don't collapse the open tab on click**.
+- **Click the current tab to collapse its child tabs**: Clicking the row of the tab you are on folds or expands its branch. A click on any other tab only shows it. On by default; the command palette has **Don't collapse child tabs when you click the current tab**.
 - **Show lines between tabs**: Draws a thin line above each tab in the tree. Off by default.
 - **Density**: **Compact** has shorter rows and smaller text, so more tabs fit; **Comfortable** has taller rows and larger text. **Default** is the standard size.
 

@@ -115,6 +115,16 @@ function fakeDocument() {
     get firstElementChild() {
       return this.childNodes[0] ?? null;
     }
+    get lastElementChild() {
+      return this.childNodes.at(-1) ?? null;
+    }
+    get nextElementSibling() {
+      return this.nextSibling;
+    }
+    get previousElementSibling() {
+      const siblings = this.parentNode?.childNodes ?? [];
+      return siblings[siblings.indexOf(this) - 1] ?? null;
+    }
     get nextSibling() {
       const siblings = this.parentNode?.childNodes;
       return siblings ? (siblings[siblings.indexOf(this) + 1] ?? null) : null;
@@ -2280,7 +2290,7 @@ test("a group dragged from another window moves whole, and a tab dropped on a gr
   const page = groupedTree({"group.move": () => ({moved: 3}), "tab.move": () => ({moved: 1})});
   const drop = (type, payload, target) => {
     const dataTransfer = {types: [type], getData: name => (name === type ? JSON.stringify(payload) : "")};
-    const event = {target, clientY: 2, dataTransfer, preventDefault() {}};
+    const event = {target, clientX: 9, clientY: 2, dataTransfer, preventDefault() {}};
     page.tree.ondragover(event);
     page.tree.ondrop(event);
   };
@@ -2289,7 +2299,108 @@ test("a group dragged from another window moves whole, and a tab dropped on a gr
   assert.deepEqual(page.sent("group.move"), [{windowId: 9, targetWindowId: 7, groupId: 3}]);
   drop("application/x-context-tree-tab", {windowId: 9, tabId: "x", pinned: false}, header);
   const [{targetId, position, tabIds}] = page.sent("tab.move");
-  assert.deepEqual([targetId, position, [...tabIds]], ["d", "after", ["x"]]);
+  assert.deepEqual([targetId, position, [...tabIds]], ["b", "before", ["x"]]);
+});
+
+// Drags a tab over `target` at `clientY`, where each row is 28px high, and returns where it shows that it would land:
+// [row, position], with "in group" for the group's top level. `drop` then drops it there.
+function dragTab(page, {tabId, windowId}) {
+  const type = "application/x-context-tree-tab";
+  const payload = {windowId: windowId ?? 7, tabId, pinned: false};
+  const dataTransfer = {
+    types: [type],
+    setData() {},
+    getData: name => (name === type ? JSON.stringify(payload) : ""),
+  };
+  if (windowId === undefined) {
+    const target = page.run(`rowCache.get("${tabId}").row`).querySelector(".tab");
+    page.tree.ondragstart({target, clientX: 0, clientY: 0, dataTransfer});
+  }
+  const event = (target, clientY) => ({target, clientX: 9, clientY, dataTransfer, preventDefault() {}});
+  return {
+    over(target, clientY) {
+      page.tree.ondragover(event(target, clientY));
+      const marked = page.run("dropTargetRow");
+      if (!marked) return null;
+      const entry = marked.closest('[role="treeitem"]');
+      const lit = treeItems(page.tree).filter(item => item.hasAttribute("data-drop-into"));
+      return [
+        entry?.dataset.tabId ?? entry?.dataset.groupId ?? "tree",
+        marked.dataset.dropTarget,
+        ...lit.map(item => `in ${item.dataset.groupId}`),
+      ];
+    },
+    drop(target, clientY) {
+      page.messages.length = 0;
+      page.tree.ondrop(event(target, clientY));
+      const {method, params} = page.messages.find(message => /^tab\.(place|move)$/.test(message.method)) ?? {};
+      const {targetId, targetGroupId, position} = params ?? {};
+      return [method, targetId ?? targetGroupId, position];
+    },
+  };
+}
+
+test("a dragged tab has places at a group's top level, and shows which one it would take (#276)", () => {
+  const page = groupedTree();
+  const row = id => page.run(`rowCache.get("${id}").row`);
+  const item = id => page.run(`rowCache.get("${id}").entry`);
+  const list = page.run('rowCache.get("group:7").group');
+  const drag = dragTab(page, {tabId: "a"});
+
+  assert.deepEqual(drag.over(row("group:7"), 2), ["group:7", "before"]);
+  assert.deepEqual(drag.over(item("group:7"), -1), ["group:7", "before"], "the edge of the card");
+  assert.deepEqual(drag.over(row("group:7"), 14), ["b", "before", "in group:7"], "the name of an open group");
+  assert.deepEqual(drag.over(item("b"), -2), ["b", "before", "in group:7"], "the gap under the name");
+  assert.deepEqual(drag.over(row("b"), 2), ["b", "before", "in group:7"]);
+  assert.deepEqual(drag.over(row("b"), 14), ["b", "inside"], "a child");
+  assert.deepEqual(drag.over(row("c"), 2), ["c", "before"], "a child, beside another one");
+  assert.deepEqual(drag.over(row("d"), 14), ["d", "inside"]);
+  assert.deepEqual(drag.over(row("d"), 19), ["d", "after", "in group:7"], "the last row has a larger bottom edge");
+  assert.deepEqual(drag.over(row("b"), 19), ["b", "inside"], "other rows keep theirs");
+  assert.deepEqual(drag.over(list, 30), ["d", "after", "in group:7"], "the edge of the card");
+  assert.deepEqual(drag.over(item("e"), -2), ["group:7", "after"], "below the card");
+  assert.deepEqual(drag.over(row("group:8"), 14), ["group:8", "inside", "in group:8"], "the name of a collapsed group");
+  assert.deepEqual(drag.over(row("e"), 14), ["e", "inside"]);
+
+  assert.deepEqual(drag.drop(row("group:7"), 14), ["tab.place", "b", "before"]);
+  assert.equal(treeItems(page.tree).filter(entry => entry.hasAttribute("data-drop-into")).length, 0);
+  assert.deepEqual(dragTab(page, {tabId: "a"}).drop(list, 30), ["tab.place", "d", "after"]);
+  assert.deepEqual(dragTab(page, {tabId: "a"}).drop(item("e"), -2), ["tab.place", 7, "after"]);
+});
+
+test("the gap around a group is outside it (#276)", () => {
+  const page = groupedTree();
+  const row = id => page.run(`rowCache.get("${id}").row`);
+  let around = {};
+  page.document.elementFromPoint = (_, y) => around[y < 20 ? "above" : "below"] ?? page.tree;
+  const drag = dragTab(page, {tabId: "e"});
+  around = {above: row("d")};
+  assert.deepEqual(drag.over(page.tree, 20), ["group:7", "after"]);
+  around = {above: row("a"), below: row("group:7")};
+  assert.deepEqual(drag.over(page.tree, 20), ["group:7", "before"]);
+  around = {above: row("a"), below: row("e")};
+  assert.equal(drag.over(page.tree, 20), null);
+
+  const other = dragTab(page, {tabId: "x", windowId: 9});
+  page.run("endTabDrag()");
+  around = {above: row("d")};
+  assert.deepEqual(other.over(page.tree, 20), ["e", "before"], "from another window, beside the tab next to the group");
+  assert.deepEqual(other.drop(page.tree, 20), ["tab.move", "e", "before"]);
+});
+
+test("the bottom edge of a group that ends in a branch is its top level (#276)", () => {
+  const page = groupedTree();
+  const tabs = page.tabs.filter(({id}) => id !== "d");
+  page.run(`renderTree(${JSON.stringify(tabs)})`);
+  const row = id => page.run(`rowCache.get("${id}").row`);
+  const drag = dragTab(page, {tabId: "e"});
+  assert.deepEqual(drag.over(row("c"), 14), ["c", "inside"]);
+  assert.deepEqual(drag.over(row("c"), 20), ["b", "after", "in group:7"]);
+  assert.deepEqual(drag.drop(row("c"), 20), ["tab.place", "b", "after"]);
+  const child = dragTab(page, {tabId: "c"});
+  assert.deepEqual(child.over(row("c"), 20), ["b", "after", "in group:7"], "the child itself moves out of its parent");
+  page.run("endTabDrag()");
+  assert.equal(dragTab(page, {tabId: "b"}).over(row("c"), 20), null, "a branch does not move after itself");
 });
 
 test("Shift+arrows select across a group's name, both ways", () => {

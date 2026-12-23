@@ -1426,7 +1426,7 @@
     "message": "Move tabs & branches"
   },
   "actionCapabilityClose": {
-    "message": "Close tabs"
+    "message": "Close tabs & archive contexts"
   },
   "actionCapabilityNotes": {
     "message": "Edit notes"
@@ -4048,5 +4048,151 @@
   },
   "waitingForTabs": {
     "message": "Waiting for tabs to load…"
+  },
+  "archiveTitlePage": {
+    "message": "Archive"
+  },
+  "archivePageTitle": {
+    "message": "Archive · Context Tree"
+  },
+  "archiveNavigation": {
+    "message": "Archive navigation"
+  },
+  "archiveDescription": {
+    "message": "Contexts you put away for later. They don’t show up anywhere else until you restore them."
+  },
+  "archiveSearch": {
+    "message": "Search archived contexts and tabs"
+  },
+  "archiveEmpty": {
+    "message": "Nothing archived yet. Choose “Archive context…” in the command palette, or right-click below the tabs in the sidebar."
+  },
+  "archiveNoMatches": {
+    "message": "No archived contexts or tabs match."
+  },
+  "archiveNoTabs": {
+    "message": "This context has no tabs."
+  },
+  "archivedOn": {
+    "message": "Archived $DATE$",
+    "placeholders": {
+      "date": {
+        "content": "$1"
+      }
+    }
+  },
+  "archiveMatches_one": {
+    "message": "$COUNT$ matching tab",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "archiveMatches_other": {
+    "message": "$COUNT$ matching tabs",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "archiveRestore": {
+    "message": "Restore"
+  },
+  "archiveRestoreOpen": {
+    "message": "Restore and open"
+  },
+  "archiveRestored": {
+    "message": "Restored “$NAME$”. It is a parked context again.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "archiveRestoredOpen": {
+    "message": "Restored and opened “$NAME$”.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "archiveOpenTab": {
+    "message": "Open “$TITLE$” in a new tab",
+    "placeholders": {
+      "title": {
+        "content": "$1"
+      }
+    }
+  },
+  "archiveMenu": {
+    "message": "Archive context…"
+  },
+  "archiveMenuDetail": {
+    "message": "Put it away for later. It leaves this list, and you can restore it from the Archive page."
+  },
+  "archiveTitle": {
+    "message": "Archive “$NAME$”?",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "archiveHint": {
+    "message": "You can find and restore it on the Archive page."
+  },
+  "archiveHintOpen": {
+    "message": "Saves its tabs and closes the window. You can find and restore it on the Archive page. Save in-page drafts first."
+  },
+  "archiveNotePlaceholder": {
+    "message": "Note (optional): what this was about, or why to come back to it"
+  },
+  "archiveConfirm": {
+    "message": "Archive"
+  },
+  "commandArchiveDetail": {
+    "message": "Save “$NAME$”, close its window, and put it in the archive.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "commandSearchArchive": {
+    "message": "Search archive"
+  },
+  "commandSearchArchiveDetail": {
+    "message": "Find and restore what you archived."
+  },
+  "actionStepArchive": {
+    "message": "Archive \"$CONTEXT$\": save all its tabs, close its window, and put it in the archive.",
+    "placeholders": {
+      "context": {
+        "content": "$1"
+      }
+    }
+  },
+  "eventsArchive": {
+    "message": "Archive \"$CONTEXT$\"",
+    "placeholders": {
+      "context": {
+        "content": "$1"
+      }
+    }
+  },
+  "analyticsActionContextArchive": {
+    "message": "Archive context"
+  },
+  "analyticsActionArchiveRestore": {
+    "message": "Restore archived context"
+  },
+  "error_archivedContextNotFound": {
+    "message": "This context is no longer in the archive."
+  },
+  "error_actionArchived": {
+    "message": "A batch cannot change a context after archiving it."
   }
 }

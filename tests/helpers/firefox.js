@@ -380,11 +380,22 @@ function createFirefox({
         const windowId = options.windowId ?? [...windows.values()].find(win => win.focused)?.id;
         return insert(windowId, {...options, windowId});
       },
-      duplicate: async (id, {active = true} = {}) => {
+      // Like Firefox, the copy is not pinned and stays in the source's group. Without an index it goes to the end of the
+      // group or window, or right after the source when that is the active tab.
+      duplicate: async (id, {active = true, index} = {}) => {
         const source = tabs.get(id);
         if (!source) throw new Error(`Invalid tab ID: ${id}`);
-        if (active) for (const tab of windowTabs(source.windowId)) tab.active = false;
-        return insert(source.windowId, {...clone(source), index: source.index + 1, active});
+        const list = windowTabs(source.windowId);
+        const groupEnd = source.groupId && list.findLastIndex(item => item.groupId === source.groupId) + 1;
+        const at = index ?? (source.active ? source.index + 1 : groupEnd || list.length);
+        if (active) for (const tab of list) tab.active = false;
+        return insert(source.windowId, {
+          ...clone(source),
+          index: Math.max(at, list.filter(item => item.pinned).length),
+          pinned: false,
+          active,
+          lastAccessed: clock.now(),
+        });
       },
       // Like Firefox, removing every tab of a window closes the window, which is recorded as one closed
       // window instead of closed tabs, and each removed tab fires tabs.onRemoved. Closed tabs are listed newest first,
@@ -402,8 +413,8 @@ function createFirefox({
           recentlyClosed.unshift({lastModified: clock.now(), window: {sessionId, tabs: closedTabs}});
           closedWindows.set(sessionId, {
             contextId: windows.get(win).contextId,
-            tabs: windowTabs(win).map(({url, title, pinned, active, cookieStoreId, metadata}) =>
-              clone({url, title, pinned, active, cookieStoreId, metadata}),
+            tabs: windowTabs(win).map(({url, title, pinned, active, cookieStoreId, lastAccessed, metadata}) =>
+              clone({url, title, pinned, active, cookieStoreId, lastAccessed, metadata}),
             ),
           });
         }

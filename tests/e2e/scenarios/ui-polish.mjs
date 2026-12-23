@@ -41,7 +41,12 @@ export default async function uiPolish(ctx) {
   await sidebar.waitForFunction(() => document.querySelector("#context-name").textContent === "Trip");
 
   await ctx.contextMenu(sidebar, "#new-tab");
-  assert.deepEqual((await items()).slice(-3), ["Rename context", "Add context note", "Park context"]);
+  assert.deepEqual((await items()).slice(-4), [
+    "Rename context",
+    "Add context note",
+    "Park context",
+    "Archive context…",
+  ]);
   await ctx.shot(sidebar, "menu-named-window");
   await choose("Add context note");
   await sidebar.waitForSelector("#note-dialog[open]");

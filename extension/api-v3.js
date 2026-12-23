@@ -186,9 +186,15 @@ function autoApproved(client) {
   return ACTION_TYPES.filter(type => client.autoApprove?.includes(type));
 }
 
-function autoApproves(client, types) {
+// Archiving closes the context's window and can replace its note, so it runs without asking when those do. It loses
+// less than closing does: the user can restore the context.
+function approvalTypes({type, note}) {
+  return type === "archive" ? ["close", ...(note === undefined ? [] : ["note"])] : [type];
+}
+
+function autoApproves(client, operations) {
   const allowed = autoApproved(client);
-  return types.every(type => allowed.includes(type));
+  return operations.flatMap(approvalTypes).every(type => allowed.includes(type));
 }
 
 // Before approvals were chosen per client, one policy named the types approved for all of them. Each client that may
@@ -419,7 +425,7 @@ async function storeApiAction(record) {
 
 // Contexts are named by id or exact name, and only within the client's scope. Notes need the notes scope.
 async function normalizeOperation(client, input) {
-  if (input.type === "note") invariant(client.scopes.notes, "apiNoNotes");
+  if (input.note !== undefined) invariant(client.scopes.notes, "apiNoNotes");
   const resolve = async reference => (await resolveContext(client, reference)).context.id;
   const {source, destination, context, ...params} = input;
   const operation = {...params, contextId: await resolve(input.type === "move" ? source : context)};
@@ -456,7 +462,9 @@ function touchedSnapshot(normalized, steps, state) {
     touched.set(id, entry);
   };
   steps.forEach(({operation}, index) => {
-    if (["move", "close"].includes(operation.type)) add(operation.contextId, operation.tabIds, !!normalized[index].all);
+    if (operation.type === "archive") add(operation.contextId, [], true, true);
+    else if (["move", "close"].includes(operation.type))
+      add(operation.contextId, operation.tabIds, !!normalized[index].all);
     else if (operation.type === "note" && !operation.tabId) add(operation.contextId, [], false, true);
     else add(operation.contextId, [operation.tabId, ...(operation.parentId ? [operation.parentId] : [])]);
     if (operation.destinationId) add(operation.destinationId, []);
@@ -498,7 +506,7 @@ async function changedContexts(record) {
 
 // The batch's own automatic approval, if everything is approved, its client runs every type in it without asking, or
 // a five-minute window is open.
-async function automaticApproval(client, types) {
+async function automaticApproval(client, operations) {
   const policy = await actionPolicy();
   if (activeActionPolicy(policy)) {
     return {
@@ -507,7 +515,7 @@ async function automaticApproval(client, types) {
       approval: {mode: "policy", auto: true, operations: [...ACTION_TYPES]},
     };
   }
-  if (autoApproves(client, types)) {
+  if (autoApproves(client, operations)) {
     return {approvalMode: "policy", approval: {mode: "policy", auto: true, operations: autoApproved(client)}};
   }
   const grant = await actionWindow();
@@ -547,8 +555,8 @@ async function executeApiAction(record) {
     if (current.approvalMode !== "policy") return;
     const stored = (await apiClients())[current.clientId];
     const client = narrowedClient(stored, await unsavedLimits(current.clientId));
-    const types = current.steps.map(({operation}) => operation.type);
-    invariant(autoApproves(client, types), "policyRestored");
+    const operations = current.steps.map(({operation}) => operation);
+    invariant(autoApproves(client, operations), "policyRestored");
   };
   await runActionSteps(
     record,
@@ -596,10 +604,7 @@ async function submitAction(client, params, handle = {}) {
     completed: 0,
     approval: {mode: "manual", auto: false},
   };
-  const automatic = await automaticApproval(
-    client,
-    normalized.map(operation => operation.type),
-  );
+  const automatic = await automaticApproval(client, normalized);
   invariant(JSON.stringify(record).length <= 500000, "actionTooLarge");
   if (!automatic) {
     await storeApiAction(record);
@@ -637,16 +642,19 @@ async function clientMayRun(record) {
   return true;
 }
 
-// The client is paired with write access, and each context and note the batch touches is within its scopes.
+// The client is paired with write access, and each context and note the batch still has to touch is within its scopes.
+// A context that a completed step archived is out of every scope.
 async function accessCovers(access, record) {
   const client = await currentAccess(access);
   if (client?.state !== "paired" || !client.scopes.write) return false;
   const readable = new Set((await readableContexts(client)).map(({context}) => context.id));
-  return record.steps.every(
-    ({operation}) =>
-      (operation.type !== "note" || client.scopes.notes) &&
-      [operation.contextId, operation.destinationId].filter(Boolean).every(id => readable.has(id)),
-  );
+  return record.steps
+    .slice(record.completed)
+    .every(
+      ({operation}) =>
+        (operation.note === undefined || client.scopes.notes) &&
+        [operation.contextId, operation.destinationId].filter(Boolean).every(id => readable.has(id)),
+    );
 }
 
 async function rejectForAccess(record) {

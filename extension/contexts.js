@@ -53,6 +53,9 @@ let moved = false;
 let busy = false;
 // The context just parked from here keeps the highlight, so a repeated Shift+Delete must not offer to delete it.
 let justParked = null;
+// The saved tab that got the highlight when an open tab closed from here, so a repeated Shift+Delete must not remove it.
+// Moving the highlight or typing ends that.
+let justListed = null;
 let viewRevision = 0;
 let includeBookmarks = false;
 let showTabAge = true;
@@ -548,6 +551,8 @@ async function closeTab(tab, {includeDescendants = false} = {}) {
   status.textContent = "";
   try {
     const live = tab.windowId !== null;
+    // A saved tab that was highlighted before, while another row's button closed a tab, is still the user's choice.
+    const chosen = matches[active]?.tab?.windowId === null ? matches[active].tab : null;
     const {closed} = await call("tab.close", {
       tabIds: [tab.tabId],
       contextId: tab.contextId,
@@ -564,13 +569,22 @@ async function closeTab(tab, {includeDescendants = false} = {}) {
       if (closed > 1) branchUndoAvailable = true;
     }
     contexts = await call("context.list");
+    // When its window closed, the tabs the context has saved are its results from now on.
+    const context = contexts.find(item => item.id === tab.contextId);
+    const listed = live && context?.windowId === null && context.tabs > 0;
+    if (listed) await loadTabs();
     if (!live) {
-      const emptied = contexts.find(context => context.id === tab.contextId)?.tabs === 0;
+      const emptied = context?.tabs === 0;
       status.textContent = emptied
         ? t("paletteRemovedLastSavedTab", tab.contextName)
         : tp("paletteRemovedSavedTabs", closed, [tab.contextName]);
     }
     render({keepActive: true});
+    const next = matches[active]?.tab;
+    if (live && next?.windowId === null && !(chosen?.tabId === next.tabId && chosen.contextId === next.contextId)) {
+      justListed = next;
+      highlight(active);
+    }
     if (live) await refreshRecentlyClosed();
   } catch (error) {
     status.textContent = error.message;
@@ -1753,14 +1767,16 @@ function rowAt(index) {
   return index >= 0 ? ($(`result-${index}`) ?? null) : null;
 }
 
-// The close action of a result, or null while it is the context just parked.
+// The close action of a result, or null while it is the context just parked, or a saved tab that just got the highlight.
 function closeAction(item) {
+  if (justListed && item?.tab === justListed) return null;
   if (!item?.close || (justParked && item.kind === "context" && item.context.id === justParked)) return null;
   return item.close;
 }
 
 function highlight(index) {
   if (justParked && matches[index]?.context?.id !== justParked) justParked = null;
+  if (justListed && matches[index]?.tab !== justListed) justListed = null;
   const before = rowAt(active);
   if (before?.setAttribute) before.setAttribute("aria-selected", "false");
   active = index;
@@ -2255,6 +2271,7 @@ function setScope(next) {
 }
 
 search.oninput = () => {
+  justListed = null;
   // A scope prefix typed into an empty field switches scope. Typed in its own scope, the prefix is dropped.
   if (!step && !lastValue) {
     const next = SCOPE_ORDER.find(id => SCOPES[id].prefix && search.value.startsWith(SCOPES[id].prefix));

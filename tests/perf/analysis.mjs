@@ -1,7 +1,7 @@
 export const SCHEMA = 1;
 
-// Bump when a workload changes what it measures (sizes, steps, synthetic data), so the history starts a new baseline
-// instead of reporting the change as a regression. 2: the extension also connects to its native host on Linux.
+// Bump when a workload changes what it measures (sizes, steps, synthetic data), so the history shows where its numbers
+// stop being comparable, and a perf issue opened before the change doesn't close itself after it. 2: the extension also connects to its native host on Linux.
 export const WORKLOAD_VERSION = 2;
 
 const COARSE = [
@@ -92,122 +92,144 @@ function byMetric(a, b) {
 export const CLEAN_RUNS = 3;
 
 /**
- * One history line. `compared` says whether the run had at least `minRuns` comparable runs before it, and `regressed`
- * lists the metrics that regressed against them, so later runs can tell a clean streak from the history alone.
+ * Compares a result with the reference measured in the same run. `compared` is false when the reference has no
+ * measurements, because it failed or none was asked for; then nothing can regress.
  */
-export function historyEntry(result, detection) {
-  const metrics = Object.fromEntries(
-    Object.entries(result.metrics).map(([name, {unit, n, median: center, min, max, mad}]) => [
+export function compareWithReference(result, thresholds = THRESHOLDS) {
+  const compared = Boolean(result.reference?.metrics);
+  const rows = compared ? compareMetrics(result.reference.metrics, result.metrics, thresholds) : [];
+  return {compared, rows, regressions: rows.filter(row => row.status === "regressed")};
+}
+
+const withoutSamples = metrics =>
+  Object.fromEntries(
+    Object.entries(metrics).map(([name, {unit, n, median: center, min, max, mad}]) => [
       name,
       {unit, n, median: center, min, max, mad},
     ]),
   );
+
+/**
+ * One history line. `compared` says whether the reference was measured in the same run, and `regressed` lists the
+ * metrics that were worse than it, so later runs can judge the perf issue from the history alone.
+ */
+export function historyEntry(result) {
+  const {compared, regressions} = compareWithReference(result);
+  const {reference} = result;
   return {
     schema: result.schema,
     date: result.env.date,
     commit: result.env.commit,
     env: result.env,
-    compared: detection.compared,
-    regressed: detection.regressions.map(row => row.name),
-    metrics,
+    compared,
+    regressed: regressions.map(row => row.name),
+    metrics: withoutSamples(result.metrics),
+    ...(reference && {
+      reference: {...reference, ...(compared && {metrics: withoutSamples(reference.metrics)})},
+    }),
   };
 }
 
-/** Appends `result`, judged against the runs already in `text`, as one line. */
-export function appendHistory(text, result, options = {}) {
+/** Appends `result` to the history in `text` as one line. */
+export function appendHistory(text, result) {
   const prefix = text && !text.endsWith("\n") ? `${text}\n` : (text ?? "");
-  const detection = detectRegressions(parseHistory(text).entries, result, options);
-  return `${prefix}${JSON.stringify(historyEntry(result, detection))}\n`;
+  return `${prefix}${JSON.stringify(historyEntry(result))}\n`;
 }
 
-/**
- * Whether the last `runs` runs comparable with `env` were each compared with enough history and regressed nothing.
- * Runs on other machines are ignored. A run that failed or was skipped never reached the history, so it neither
- * counts nor breaks the streak.
- */
-export function cleanStreak(entries, env, runs = CLEAN_RUNS) {
-  const recent = entries.filter(entry => comparable(entry, env)).slice(-runs);
-  const clean = recent.filter(
-    entry => entry.compared === true && Array.isArray(entry.regressed) && !entry.regressed.length,
-  );
-  return {clean: recent.length === runs && clean.length === runs, runs: recent.length, cleanRuns: clean.length};
-}
+const wasCompared = entry => entry.compared === true && Boolean(entry.reference?.metrics);
+
+const sameSetup = (a, b) => a.reference.commit === b.reference.commit && a.env.workload === b.env.workload;
 
 /**
- * Whether the perf issue opened at `since` can close. Each kind of runner (and workload version) that recorded a
- * regression since the issue opened is judged on its own runs: its last `runs` runs must be a clean streak, and every
- * metric that regressed on it since then must be within thresholds, in each of those runs, of its baseline from before
- * its first regression there. The rolling baseline absorbs a regression that persists, so neither a streak nor a later
- * regression's baseline can show it is gone. A kind that no longer runs never shows it, so a person closes the issue.
- *
+ * Where the nights that belong to the issue opened at `since` start in `entries`, and whether the nightly opened it.
  * The workflow opens the issue in the run that records the regression, after recording it, so the last entry dated at
- * or before `since` is that regression. When it isn't, the issue was opened by hand (or its run wasn't recorded), and
- * a person decides. So do they for a reopened issue (any `stateReason`, such as REOPENED), whose `since` still points
- * at the regression it was closed for.
+ * or before `since` is that regression. When it isn't, a person opened the issue.
  */
-export function closeCheck(
-  entries,
-  {since, stateReason, runs = CLEAN_RUNS, window = 7, minRuns = 3, thresholds = THRESHOLDS} = {},
-) {
+function issueStart(entries, since) {
   const opened = Date.parse(since);
-  if (Number.isNaN(opened)) throw new Error(`closeCheck needs since, the time the issue opened, got ${since}`);
+  if (Number.isNaN(opened)) throw new Error(`since must be the time the issue opened, got ${since}`);
+  const last = entries.findLastIndex(entry => Date.parse(entry.date) <= opened);
+  const byNightly = last >= 0 && wasCompared(entries[last]) && entries[last].regressed.length > 0;
+  return {byNightly, nights: entries.slice(byNightly ? last : last + 1).filter(wasCompared)};
+}
+
+/**
+ * Whether the perf issue opened at `since` can close: its last `runs` compared nights regressed nothing, and every
+ * metric that regressed since it opened is back in each of them. Nights without a comparison are left out. The
+ * reference doesn't move with the nights, so a regression that persists never looks fixed, whatever else regresses
+ * meanwhile. Nights on any CPU count, since each is compared with the reference on its own machine. "Back" ignores
+ * the absolute threshold: on a faster CPU, the same regression can be too few milliseconds to be flagged.
+ *
+ * After the reference or the workload changed, the nights no longer show whether the old regression is gone, so a
+ * person decides. So do they for an issue opened by hand and a reopened one (any `stateReason`, such as REOPENED).
+ */
+export function closeCheck(entries, {since, stateReason, runs = CLEAN_RUNS, thresholds = THRESHOLDS} = {}) {
+  const {byNightly, nights} = issueStart(entries, since);
   if (stateReason) {
     return {close: false, reason: `The issue was reopened (${stateReason}), so a person closes it.`};
   }
-  const regressions = entries.flatMap((entry, index) =>
-    Array.isArray(entry.regressed) && entry.regressed.length ? [{entry, index}] : [],
-  );
-  const opener = entries.findLastIndex(entry => Date.parse(entry.date) <= opened);
-  const first = regressions.findIndex(({index}) => index === opener);
-  if (first < 0) {
+  if (!byNightly) {
     return {
       close: false,
       reason:
         "The issue wasn't opened by a recorded regression (it was opened by hand, or that run wasn't recorded), so a person closes it.",
     };
   }
-  const involved = regressions.slice(first);
-  const kinds = [];
-  for (const {entry} of involved) if (!kinds.some(env => comparable(entry, env))) kinds.push(entry.env);
-  const waiting = kinds.filter(env => !cleanStreak(entries, env, runs).clean);
-  if (waiting.length) {
+  const changed = nights.find(entry => !sameSetup(entry, nights[0]));
+  if (changed) {
     return {
       close: false,
-      reason: `Not yet ${runs} clean runs in a row on: ${waiting.map(runnerLabel).join("; ")}. A kind of runner that no longer runs (an old workload version, a runner type GitHub stopped handing out) never gets them, so then close the issue by hand.`,
+      reason: `The reference or the workload changed after the issue opened (reference ${shortCommit(nights[0].reference.commit)}, workload ${nights[0].env.workload}, then ${shortCommit(changed.reference.commit)}, workload ${changed.env.workload}), so a person closes it.`,
     };
   }
-  const options = {window, minRuns, thresholds};
-  const named = (row, env) => (kinds.length > 1 ? {...row, name: `${row.name} on ${runnerLabel(env)}`} : row);
-  const still = [];
-  const rows = [];
-  for (const env of kinds) {
-    const firstRegression = new Map();
-    for (const {entry, index} of involved) {
-      if (!comparable(entry, env)) continue;
-      for (const name of entry.regressed) if (!firstRegression.has(name)) firstRegression.set(name, index);
-    }
-    const recent = entries.filter(entry => comparable(entry, env)).slice(-runs);
-    for (const name of [...firstRegression.keys()].sort(byMetric)) {
-      const before = entries.slice(0, firstRegression.get(name));
-      const checked = recent.map(run => detectRegressions(before, run, options).rows.find(row => row.name === name));
-      if (checked.some(row => row?.status !== "ok" && row?.status !== "improved")) {
-        still.push(named({name}, env).name);
+  const recent = nights.slice(-runs);
+  const clean = recent.filter(entry => !entry.regressed.length).length;
+  if (recent.length < runs || clean < runs) {
+    return {close: false, reason: `Not yet ${runs} clean compared runs in a row.`};
+  }
+  const names = [...new Set(nights.flatMap(entry => entry.regressed))].sort(byMetric);
+  const tables = recent.map(entry => compareWithReference(entry, thresholds).rows);
+  const isBack = row => row?.relative <= row?.pct;
+  const still = names.filter(name => !tables.every(rows => isBack(rows.find(row => row.name === name))));
+  const rows = tables.at(-1).filter(row => names.includes(row.name));
+  return still.length
+    ? {
+        close: false,
+        reason: `Not back near the reference in each of the last ${runs} compared runs: ${still.join("; ")}.`,
+        rows,
       }
-      if (checked.at(-1)) rows.push(named(checked.at(-1), env));
+    : {
+        close: true,
+        reason: `Back near the reference in each of the last ${runs} compared runs: ${names.join("; ")}.`,
+        rows,
+      };
+}
+
+/**
+ * The metrics of the last night that the perf issue opened at `since` doesn't show yet, so a regression that persists
+ * isn't posted every night. A metric is news when it regresses for the first time since then, regresses again after
+ * `runs` compared nights without it, or got worse by more than its thresholds since it was last news. A new reference
+ * or workload makes everything news.
+ */
+export function regressionNews(entries, {since, runs = CLEAN_RUNS, thresholds = THRESHOLDS} = {}) {
+  const {nights} = issueStart(entries, since);
+  const known = new Map();
+  let news = [];
+  for (const [index, entry] of nights.entries()) {
+    if (index && !sameSetup(entry, nights[index - 1])) known.clear();
+    news = [];
+    for (const {name, base, head} of compareWithReference(entry, thresholds).rows) {
+      if (!entry.regressed.includes(name)) continue;
+      const before = known.get(name);
+      const isNews =
+        !before ||
+        index - before.index > runs ||
+        judge(name, base * before.ratio, head, thresholds).status === "regressed";
+      if (isNews) news.push(name);
+      known.set(name, {index, ratio: isNews ? head / base : before.ratio});
     }
   }
-  if (still.length) {
-    return {
-      close: false,
-      reason: `Not back within thresholds of the baseline from before each one regressed, in each of the last ${runs} runs: ${still.join("; ")}.`,
-      rows,
-    };
-  }
-  return {
-    close: true,
-    reason: `Back within thresholds of the baseline from before each one regressed, in each of the last ${runs} runs: ${rows.map(row => row.name).join("; ")}.`,
-    rows,
-  };
+  return entries.at(-1) === nights.at(-1) ? news : [];
 }
 
 export function parseHistory(text) {
@@ -226,14 +248,7 @@ export function parseHistory(text) {
   return {entries, skipped};
 }
 
-function runnerLabel(env) {
-  return `${env.cpuModel ?? "unknown CPU"}, ${env.cpus} CPUs, ${env.platform} ${env.arch}, workload ${env.workload}`;
-}
-
-/** Runs comparable with this environment: same OS, CPU architecture, CPU count, CPU model and workload version. */
-export function comparable(entry, env) {
-  return ["platform", "arch", "cpus", "cpuModel", "workload"].every(key => entry.env?.[key] === env?.[key]);
-}
+export const shortCommit = commit => commit?.slice(0, 7) ?? "unknown";
 
 /** What differs between two results' environments and configurations, as readable lines. */
 export function envDifferences(a, b) {
@@ -250,45 +265,6 @@ export function envDifferences(a, b) {
   return fields
     .filter(([, read]) => read(a) !== read(b))
     .map(([label, read]) => `${label}: ${read(a) ?? "unknown"} vs ${read(b) ?? "unknown"}`);
-}
-
-/** Per metric, the median of the last `window` comparable runs' medians. */
-export function historyBaseline(entries, env, {window = 7} = {}) {
-  const recent = entries.filter(entry => comparable(entry, env)).slice(-window);
-  const values = {};
-  for (const entry of recent) {
-    for (const [name, metric] of Object.entries(entry.metrics)) {
-      values[name] ??= {unit: metric.unit, medians: []};
-      values[name].medians.push(metric.median);
-    }
-  }
-  const metrics = Object.fromEntries(
-    Object.entries(values).map(([name, {unit, medians}]) => [name, {unit, median: median(medians), n: medians.length}]),
-  );
-  return {runs: recent, metrics};
-}
-
-/**
- * Compares a result with the recent history. A metric can only regress once it has at least `minRuns` comparable runs
- * behind it, so a fresh history or a new metric reports instead of alarming.
- */
-export function detectRegressions(entries, result, {window = 7, minRuns = 3, thresholds = THRESHOLDS} = {}) {
-  const baseline = historyBaseline(entries, result.env, {window});
-  const rows = compareMetrics(baseline.metrics, result.metrics, thresholds).map(row => {
-    const runs = baseline.metrics[row.name]?.n ?? 0;
-    if (row.status === "regressed" || row.status === "improved") {
-      return runs >= minRuns ? {...row, runs} : {...row, runs, status: "too-few-runs"};
-    }
-    return {...row, runs};
-  });
-  const firefoxChanged = baseline.runs.some(entry => entry.env.firefox !== result.env.firefox);
-  return {
-    rows,
-    regressions: rows.filter(row => row.status === "regressed"),
-    runs: baseline.runs.length,
-    compared: baseline.runs.length >= minRuns,
-    firefoxChanged,
-  };
 }
 
 export function formatValue(value, unit) {
@@ -318,7 +294,6 @@ const STATUS = {
   ok: "ok",
   new: "new",
   missing: "missing",
-  "too-few-runs": "too few runs",
 };
 
 function tableRows(rows, baseLabel) {
@@ -380,32 +355,39 @@ export function formatMarkdown(rows, {baseLabel = "base"} = {}) {
   );
 }
 
-export function regressionIssueBody({result, detection, runUrl}) {
-  const {env} = result;
-  const lines = [
-    "The nightly benchmark found metrics that are worse than the median of the recent nightly runs by more than their thresholds.",
+/** Why a run has no comparison, for the step summary. */
+export function noComparisonText({env, reference}) {
+  return [
+    `No comparison: the reference (${shortCommit(reference?.commit)}) could not be measured, while ${shortCommit(env.commit)} could. This says nothing about the speed of ${shortCommit(env.commit)}.`,
+    "",
+    `Error: ${reference?.error ?? "no reference was given"}`,
+    "",
+    "If this happens every night, the reference no longer runs with today's benchmark, or its commit can't be fetched. Move it to a newer commit in `tests/perf/reference.json`; see `.agents/skills/measure-performance/SKILL.md`.",
+  ].join("\n");
+}
+
+export function regressionIssueBody({result, comparison, runUrl}) {
+  const {env, reference} = result;
+  return [
+    "The nightly benchmark found metrics that are worse than the reference commit, measured in the same run on the same machine, by more than their thresholds.",
     "",
     `- Commit: ${env.commit ?? "unknown"}`,
+    `- Reference: ${reference.commit ?? "unknown"}`,
     `- Run: ${runUrl ?? "local"}`,
     `- ${env.firefox}, ${env.os}, ${env.cpus} CPUs (${env.cpuModel ?? "unknown CPU"})`,
-    `- Compared with ${detection.runs} earlier comparable runs`,
-  ];
-  if (detection.firefoxChanged) {
-    lines.push("- Firefox changed within that history, so a shift in every metric may come from Firefox.");
-  }
-  lines.push(
     "",
     "## Regressed",
     "",
-    formatMarkdown(detection.regressions, {baseLabel: "recent median"}),
+    formatMarkdown(comparison.regressions, {baseLabel: "reference"}),
     "",
     "<details><summary>Every metric</summary>",
     "",
-    formatMarkdown(detection.rows, {baseLabel: "recent median"}),
+    formatMarkdown(comparison.rows, {baseLabel: "reference"}),
     "",
     "</details>",
     "",
-    "While this issue is open, `.github/workflows/perf.yml` adds the table of each later night that regresses as a comment, and closes the issue after a few clean recorded nights once every metric that regressed since it opened is back near its earlier level. Close it by hand if the regression is accepted. See `.agents/skills/measure-performance/SKILL.md` to reproduce.",
-  );
-  return lines.join("\n");
+    "While this issue is open, `.github/workflows/perf.yml` adds the table of a later night as a comment when another metric regresses or one gets clearly worse, and closes the issue after a few clean nights in a row once every metric that regressed is back near the reference.",
+    "",
+    "To accept the regression instead, move the reference in `tests/perf/reference.json` to a commit that has it, and close this issue in that PR. Closing it alone doesn't accept anything: the next night that regresses opens a new one. See `.agents/skills/measure-performance/SKILL.md` to reproduce.",
+  ].join("\n");
 }

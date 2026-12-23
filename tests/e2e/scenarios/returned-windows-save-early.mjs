@@ -142,8 +142,8 @@ export default async function returnedWindowsSaveEarly(ctx) {
       ["Oscar", [page("page", "Oscar root"), {title: "", url: "about:blank"}], 0],
       ["Papa", [page("late", "Papa root"), page("page", "Papa leaf")], 0],
       ["Quebec", [page("late", "Quebec root"), page("page", "Quebec leaf")], 3000],
-      ["Romeo", [page("hang", "Romeo board")], 0],
-      ["Sierra", [page("hang", "Sierra board")], 13000],
+      ["Romeo", [page("hang", "Romeo board"), page("page", "Romeo leaf")], 0],
+      ["Sierra", [page("hang", "Sierra board"), page("page", "Sierra leaf")], 13000],
       ["Tango", Array.from({length: 12}, (_, i) => page("page", `Tango ${i + 1}`)), 3000],
     ]) {
       await soft(`${name}: a reopened window closed after ${wait} ms keeps its tabs`, async () => {

@@ -100,6 +100,18 @@ test("a link opened in a new tab, a new child tab and a nested tab check the chi
   await link.idle();
   assert.deepEqual(done(link), ["child"]);
 
+  // The sidebar can read the tree, which stores the new tab, before the background hears of the tab.
+  const read = await installed();
+  const child = await read.firefox.browser.tabs.create({
+    windowId: read.windowId,
+    url: "https://example.com/child",
+    openerTabId: read.tabIds[0],
+  });
+  await read.tree();
+  read.firefox.events.tabs.onCreated.fire(child);
+  await read.idle();
+  assert.deepEqual(done(read), ["child"]);
+
   const plain = await installed();
   const other = await plain.firefox.browser.tabs.create({windowId: plain.windowId, url: "https://example.com/x"});
   plain.firefox.events.tabs.onCreated.fire(other);

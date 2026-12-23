@@ -1546,9 +1546,9 @@ browser.tabs.onCreated.addListener(tab => {
           }
         }
       }
-      // A tab that Context Tree opened has a stored node by now, and one that Firefox brought back has its old one.
-      if (!stored && firstRunWaiting.has("child") && (await readTabNode(current))?.parentId)
-        await noteFirstRun("child");
+      // A link gives its tab an opener. A tab that Context Tree or the browser opened again has none, and a stored node.
+      const isNew = !stored || tab.openerTabId !== undefined;
+      if (isNew && firstRunWaiting.has("child") && (await readTabNode(current))?.parentId) await noteFirstRun("child");
     } finally {
       openingTimes.delete(tab.id);
     }

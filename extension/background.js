@@ -645,7 +645,7 @@ async function closeTabs(params) {
   const {items, context, windowId: liveId, tabs} = await contextTabTree(params);
   const parked = liveId === null;
   const contextId = parked ? context.id : await browser.sessions.getWindowValue(liveId, WINDOW_KEY);
-  const known = parked ? {tabs, groups: []} : await closingTabs(liveId, tabs, (await contexts())[contextId]);
+  const known = parked ? {tabs} : await closingTabs(liveId, tabs, (await contexts())[contextId]);
   const tree = known.tabs;
   const branchRoots =
     params.includeDescendants === true
@@ -669,6 +669,7 @@ async function closeTabs(params) {
       tabs: remaining.map(tab => ({...tab, active: tab.id === activeId})),
       savedAt: new Date().toISOString(),
     });
+    await forgetUnopenedTabs(ids);
     return {closed: targets.length};
   }
 
@@ -695,10 +696,10 @@ async function closeTabs(params) {
     dissolved,
     targets.filter(tab => closed.has(tab.id)),
   );
-  // Only closing a branch that is the whole window, which Undo close branch covers, or a close that names the context
-  // empties it. After any other close, also of a group, the saved tabs can be the only copy, so they stay.
+  // Only closing a branch that is the whole window, which Undo close branch covers, empties the context. After any other
+  // close, also of a group, the saved tabs can be the only copy, so they stay.
   const covered = descendants.size > 0 && targets.length === tree.length;
-  const empties = Boolean(contextId) && !remaining.size && (covered || context !== null);
+  const empties = Boolean(contextId) && !remaining.size && covered;
   if (canUndo) {
     // Undo also makes Firefox forget the closed window, so it brings back every tab that closed with it.
     const tabs = (remaining.size ? branchTabs : targets).filter(tab => closed.has(tab.id) && tab !== unused);
@@ -716,17 +717,8 @@ async function closeTabs(params) {
     );
   }
   if (empties) {
-    const saved = await contexts();
-    if (Object.hasOwn(saved, contextId)) {
-      const savedAt = new Date().toISOString();
-      emptiedTabs.set(contextId, {
-        savedAt,
-        tabs: tree.filter(tab => tab !== unused).map(({tabId, ...node}) => node),
-        groups: groupsOf(tree, groups),
-      });
-      const {groups: _, ...rest} = saved[contextId];
-      await save(saved, {...rest, tabs: [], savedAt});
-    }
+    const live = tree.filter(tab => tab !== unused);
+    await emptyContext(contextId, live, groups, known.gone);
   }
   return {closed: closed.size};
 }
@@ -1049,6 +1041,7 @@ async function dispatch({v, method, params = {}} = {}) {
       delete items[context.id];
       delete usage[context.id];
       await browser.storage.local.set({[DATA_KEY]: items, [CONTEXT_USAGE_KEY]: usage});
+      await forgetEmptiedContexts(item => item.contextId === context.id);
       return {id: context.id};
     }
     case "context.archive":
@@ -1631,6 +1624,7 @@ function placeReopened({parents, created}) {
       await regroupReopenedTabs().catch(() => {});
       await placeReopenedTabs().catch(() => {});
       await placeTabsClosedTogether().catch(() => {});
+      await saveReturnedBranches().catch(() => {});
       await saveReturnedContexts().catch(() => {});
       const parentIsBack = await reopensClosedParent(check.created);
       if (check.parents || parentIsBack) await placeReopenedParents();

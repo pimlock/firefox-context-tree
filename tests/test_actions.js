@@ -1189,7 +1189,11 @@ test("search resolves the current context window instead of using its stale wind
   const result = await vm.runInContext('dispatch({v: 1, method: "tab.close", params})', h.sandbox);
   assert.equal(result.closed, 1);
   assert.equal(h.tabs.size, 0);
-  assert.deepEqual(h.storage["contexts.v1"].source.tabs, []);
+  assert.deepEqual(
+    h.storage["contexts.v1"].source.tabs.map(({id}) => id),
+    ["last"],
+    "the saved tabs stay (#212)",
+  );
 });
 
 test("search can close a context that was parked after the search results loaded", async () => {

@@ -106,6 +106,7 @@ const ICONS = {
     "M12 4a8 8 0 0 1 3 .6M18.500 7.500a8 8 0 0 1 1.500 4.500M19 16a8 8 0 0 1-3 3M12 20a8 8 0 0 1-3.500-.800M5.500 16.500A8 8 0 0 1 4 12M5 8a8 8 0 0 1 3-3",
   container: "M12 4l8 4-8 4-8-4zM4 12l8 4 8-4M4 16l8 4 8-4",
   search: "M10.5 5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11ZM15 15l4 4",
+  archive: "M4 5h16v4H4zM5 9v10h14V9M12 11v5M9.5 14l2.5 2.5 2.5-2.5",
   log: "M5 4h14v16H5zM9 9h6M9 13h6M9 17h3",
   chart: "M5 20V11M11 20V5M17 20v-6M3 20h18",
   check: "M5 12l5 5 9-10",
@@ -280,9 +281,9 @@ function contextItem(context) {
     note: context.note ?? "",
     meta: current ? t("paletteCurrentWindow") : open ? countLabel(context.tabs) : tp("paletteSavedTabs", context.tabs),
     haystack: `${context.name} ${context.note ?? ""}`.toLowerCase(),
-    primaryLabel: current ? t("paletteRename") : open ? t("paletteSwitch") : t("paletteOpen"),
+    primaryLabel: current ? t("paletteRename") : t("paletteOpen"),
     run: () => (current ? startRename(context) : openContext(context)),
-    altLabel: !open && canReplace() ? t("paletteParkAndSwitch") : null,
+    altLabel: !open && canReplace() ? t("paletteSwitch") : null,
     altTitle: !open && canReplace() ? t("paletteParkAndSwitchDetail", currentContext().name) : "",
     alt: () => openContext(context, true),
     closeLabel: open ? t("parkContext") : t("paletteDeletePermanentlyMenu"),
@@ -308,7 +309,7 @@ function contextActions(context) {
     list.push(action(t("paletteRename"), "pen", t("paletteRenameCurrentDetail"), () => startRename(context)));
   else if (open)
     list.push(
-      action(t("paletteSwitchToWindow"), "window", t("paletteSwitchToWindowDetail"), () => openContext(context), {
+      action(t("paletteOpen"), "window", t("paletteOpenWindowDetail"), () => openContext(context), {
         shortcut: "Enter",
       }),
     );
@@ -325,7 +326,7 @@ function contextActions(context) {
     if (canReplace()) {
       list.push(
         action(
-          t("paletteParkAndSwitch"),
+          t("paletteSwitch"),
           "replace",
           t("paletteParkAndSwitchDetail", currentContext().name),
           () => openContext(context, true),
@@ -367,6 +368,7 @@ function contextActions(context) {
       ),
     );
   }
+  list.push(action(t("archiveMenu"), "archive", t("archiveMenuDetail"), () => startContextNote(context, true)));
   if (open) {
     list.push(
       action(t("parkContext"), "park", t("parkContextDetail"), () => confirmContextClose(context), {
@@ -774,6 +776,17 @@ function commandEntries() {
       "park",
       () => (current ? confirmContextClose(current) : startParkUnnamed()),
     ],
+    ...(current
+      ? [
+          [
+            "archive-context",
+            t("archiveMenu"),
+            t("commandArchiveDetail", current.name),
+            "archive",
+            () => startContextNote(current, true),
+          ],
+        ]
+      : []),
     [
       "toggle-park-question",
       askBeforeParking ? t("commandParkWithoutAsking") : t("commandAskBeforeParking"),
@@ -829,6 +842,13 @@ function commandEntries() {
       () => finish(() => ClickFoldsPreference.set(!clickFolds)),
     ],
     ["search-tabs", t("commandSearchTabs"), t("commandSearchTabsDetail"), "search", () => setScope("tabs")],
+    [
+      "search-archive",
+      t("commandSearchArchive"),
+      t("commandSearchArchiveDetail"),
+      "search",
+      () => finish(() => browser.tabs.create({url: browser.runtime.getURL("archive.html")})),
+    ],
     ...(branchUndoAvailable
       ? [["undo", t("commandUndo"), t("commandUndoDetail"), "undo", () => finish(() => call("branch.undo"))]]
       : []),
@@ -1136,8 +1156,9 @@ async function startNote(tab) {
   }
 }
 
-async function startContextNote(context) {
-  enter({type: "note", context, note: null});
+// With `archive`, saving the note also archives the context.
+async function startContextNote(context, archive = false) {
+  enter({type: "note", context, archive, note: null});
   const noteStep = step;
   try {
     const {note} = await call("context.note.get", {contextId: context.id});
@@ -1184,8 +1205,9 @@ function commitNote(text) {
     return;
   }
   if (step.context) {
-    const {context} = step;
-    finish(() => call("context.note.set", {contextId: context.id, note: text}));
+    const {context, archive} = step;
+    if (archive) finish(() => call("context.archive", {contextId: context.id, note: text}));
+    else finish(() => call("context.note.set", {contextId: context.id, note: text}));
     return;
   }
   const {tab} = step;
@@ -1388,12 +1410,8 @@ async function toggleTabSource(source) {
   if (source === "closed" && enabled) await refreshRecentlyClosed();
 }
 
-// A shortcut's keys as text. Screen readers get their names instead of the macOS symbols.
-function shortcutLabel(tag, className, shortcut) {
-  const label = element(tag, className, shortcutText(shortcut, IS_MAC));
-  label.setAttribute("role", "img");
-  label.setAttribute("aria-label", spokenKeys(shortcutKeys(shortcut, IS_MAC)));
-  return label;
+function shortcutCaps(shortcut) {
+  return keyCaps(shortcutKeys(shortcut, IS_MAC));
 }
 
 function updateSourceToggles() {
@@ -1409,8 +1427,9 @@ function updateSourceToggles() {
     if (shortcut) toggle.setAttribute("aria-keyshortcuts", shortcut);
     else toggle.removeAttribute("aria-keyshortcuts");
     const hint = $(`key-${source}`);
-    hint.textContent = shortcutText(shortcut, IS_MAC);
-    const names = shortcutKeys(shortcut, IS_MAC).map(key => key.name);
+    const keys = shortcut ? shortcutKeys(shortcut, IS_MAC) : [];
+    hint.replaceChildren(...(keys.length ? [keyCaps(keys)] : []));
+    const names = keys.map(key => key.name);
     toggle.title = shortcut ? t("paletteShortcutTitle", names.join("+")) : "";
     hint.hidden = !shortcut;
   }
@@ -1595,7 +1614,9 @@ function renderChrome() {
               ? renameTitle()
               : step.type === "tab-name"
                 ? t("paletteRenameTabTitle", stepTitle())
-                : t("paletteNoteForTitle", stepTitle());
+                : step.archive
+                  ? t("archiveTitle", stepTitle())
+                  : t("paletteNoteForTitle", stepTitle());
   }
   $("scopes").hidden = !!step;
   for (const id of SCOPE_ORDER) $(`scope-${id}`).setAttribute("aria-selected", String(!step && scope === id));
@@ -1708,7 +1729,8 @@ function resultOption(item, index, now) {
     if (description) row.setAttribute("aria-description", description);
   }
   const keys = item.keys ?? item.shortcut;
-  const meta = keys ? shortcutLabel("span", "meta", keys) : element("span", "meta", item.meta ?? "");
+  const meta = element("span", "meta", keys ? "" : (item.meta ?? ""));
+  if (keys) meta.append(shortcutCaps(keys));
   row.append(meta);
   if (item.close && (item.kind === "tab" || item.context?.windowId !== null)) {
     const close = element("button", "close-row");
@@ -1791,7 +1813,7 @@ function actionButtons(item) {
     const button = element("button", primary ? "primary" : "");
     button.title = title;
     button.type = "button";
-    button.append(shortcutLabel("kbd", "", key), label);
+    button.append(shortcutCaps(key), label);
     button.onclick = () => run();
     box.append(button);
   };
@@ -2071,8 +2093,10 @@ function renderPreview() {
   }
   if (step?.type === "note") {
     const title = stepTitle();
-    out.push(heading(title));
+    out.push(heading(step.archive ? t("archiveTitle", title) : title));
     if (step.tab) out.push(element("p", "url", step.tab.url ?? ""));
+    if (step.archive)
+      out.push(element("p", "sub", step.context.windowId === null ? t("archiveHint") : t("archiveHintOpen")));
     if (step.note === null) {
       out.push(element("p", "sub", t("paletteLoadingNote")));
       preview.replaceChildren(...out);
@@ -2098,13 +2122,24 @@ function renderPreview() {
         goBack();
       }
     };
-    out.push(
-      editor,
-      hintRow([
-        [MOD_ENTER, t("saveNote")],
-        ["esc", t("paletteBack")],
-      ]),
-    );
+    if (step.archive) editor.placeholder = t("archiveNotePlaceholder");
+    out.push(editor);
+    if (step.archive) {
+      const confirm = element("button", "primary");
+      confirm.append(shortcutCaps(MOD_ENTER), t("archiveConfirm"));
+      confirm.type = "button";
+      confirm.onclick = () => commitNote(editor.value);
+      const buttons = element("div", "actions");
+      buttons.append(confirm);
+      out.push(buttons);
+    } else {
+      out.push(
+        hintRow([
+          [MOD_ENTER, t("saveNote")],
+          ["esc", t("paletteBack")],
+        ]),
+      );
+    }
     preview.replaceChildren(...out);
     editor.focus();
     return;
@@ -2142,7 +2177,7 @@ function renderPreview() {
       step.descendants = checkbox.checked;
       search.focus();
     };
-    option.append(checkbox, ` ${t("includeDescendants")} `, shortcutLabel("kbd", "", "Alt+D"));
+    option.append(checkbox, ` ${t("includeDescendants")} `, shortcutCaps("Alt+D"));
     out.push(option);
   }
   if (!item) {
@@ -2170,7 +2205,7 @@ function hintRow(pairs) {
   const box = element("p", "hint-row");
   for (const [key, label] of pairs) {
     const part = element("span");
-    part.append(shortcutLabel("kbd", "", key), ` ${label}`);
+    part.append(shortcutCaps(key), ` ${label}`);
     box.append(part);
   }
   return box;
@@ -2189,7 +2224,7 @@ function renderHints() {
         ]
       : step?.type === "note"
         ? [
-            [MOD_ENTER, t("hintSave")],
+            [MOD_ENTER, step.archive ? t("archiveConfirm").toLocaleLowerCase(messageLanguage) : t("hintSave")],
             ["esc", t("hintBack")],
           ]
         : step
@@ -2200,7 +2235,7 @@ function renderHints() {
     ...pairs.map(([key, label, optional]) => {
       // Optional hints hide while the source filters share the footer.
       const part = element("span", optional ? "optional" : "");
-      part.append(shortcutLabel("kbd", "", key), ` ${label}`);
+      part.append(shortcutCaps(key), ` ${label}`);
       return part;
     }),
   );

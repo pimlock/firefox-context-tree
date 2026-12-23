@@ -653,7 +653,7 @@
     "message": "Uwzględnij w wynikach kart"
   },
   "paletteDeletePermanentlyMenu": {
-    "message": "Usuń trwale…"
+    "message": "Usuń…"
   },
   "paletteDeletePermanently": {
     "message": "Usuń trwale"
@@ -1471,7 +1471,7 @@
     "message": "Import kontekstu"
   },
   "analyticsActionContextOpen": {
-    "message": "Przełączenie kontekstu"
+    "message": "Otwarcie kontekstu"
   },
   "analyticsActionContextPark": {
     "message": "Zaparkowanie kontekstu"
@@ -1483,7 +1483,7 @@
     "message": "Zapisanie kontekstu"
   },
   "analyticsActionContextSwitch": {
-    "message": "Zaparkowanie i przełączenie kontekstu"
+    "message": "Przełączenie kontekstu"
   },
   "analyticsActionSearchTabs": {
     "message": "Wyszukiwanie kart"
@@ -1766,7 +1766,7 @@
     "message": "Przenoszenie kart i gałęzi"
   },
   "actionCapabilityClose": {
-    "message": "Zamykanie kart"
+    "message": "Zamykanie kart i archiwizowanie kontekstów"
   },
   "actionCapabilityNotes": {
     "message": "Edycja notatek"
@@ -2230,7 +2230,7 @@
     "message": "Firefox nie mógł dokończyć ani cofnąć przeniesienia. Sprawdź oba okna przed ich zamknięciem."
   },
   "error_moveFocusFailed": {
-    "message": "Karty przeniesiono do $CONTEXT$, ale Firefox nie mógł przełączyć na jego okno: $ERROR$",
+    "message": "Karty przeniesiono do $CONTEXT$, ale Firefox nie mógł przejść do jego okna: $ERROR$",
     "placeholders": {
       "context": {
         "content": "$1"
@@ -2689,7 +2689,7 @@
     "message": "Wybierz ją w tym oknie."
   },
   "paletteGoToTabThere": {
-    "message": "Przełącz na $CONTEXT$ i wybierz ją.",
+    "message": "Przejdź do $CONTEXT$ i wybierz ją.",
     "placeholders": {
       "context": {
         "content": "$1"
@@ -2952,9 +2952,6 @@
       }
     }
   },
-  "paletteParkAndSwitch": {
-    "message": "Zaparkuj i przełącz"
-  },
   "paletteResizePreview": {
     "message": "Zmień rozmiar panelu podglądu"
   },
@@ -3033,10 +3030,7 @@
   "paletteSwitch": {
     "message": "Przełącz"
   },
-  "paletteSwitchToWindow": {
-    "message": "Przełącz na okno"
-  },
-  "paletteSwitchToWindowDetail": {
+  "paletteOpenWindowDetail": {
     "message": "Przejdź do okna tego kontekstu."
   },
   "paletteUnchanged": {
@@ -4923,5 +4917,167 @@
   },
   "waitingForTabs": {
     "message": "Czekam, aż karty się wczytają…"
+  },
+  "archiveTitlePage": {
+    "message": "Archiwum"
+  },
+  "archivePageTitle": {
+    "message": "Archiwum · Context Tree"
+  },
+  "archiveNavigation": {
+    "message": "Nawigacja archiwum"
+  },
+  "archiveDescription": {
+    "message": "Konteksty odłożone na później. Nie pojawiają się nigdzie indziej, dopóki ich nie przywrócisz."
+  },
+  "archiveSearch": {
+    "message": "Szukaj zarchiwizowanych kontekstów i kart"
+  },
+  "archiveEmpty": {
+    "message": "Archiwum jest puste. Wybierz „Archiwizuj kontekst…” w palecie poleceń lub kliknij prawym przyciskiem pod kartami na pasku bocznym."
+  },
+  "archiveNoMatches": {
+    "message": "Brak pasujących kontekstów i kart w archiwum."
+  },
+  "archiveNoTabs": {
+    "message": "Ten kontekst nie ma kart."
+  },
+  "archivedOn": {
+    "message": "Zarchiwizowano $DATE$",
+    "placeholders": {
+      "date": {
+        "content": "$1"
+      }
+    }
+  },
+  "archiveMatches_one": {
+    "message": "$COUNT$ pasująca karta",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "archiveMatches_other": {
+    "message": "$COUNT$ pasującej karty",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "archiveMatches_few": {
+    "message": "$COUNT$ pasujące karty",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "archiveMatches_many": {
+    "message": "$COUNT$ pasujących kart",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "archiveRestore": {
+    "message": "Przywróć"
+  },
+  "archiveRestoreOpen": {
+    "message": "Przywróć i otwórz"
+  },
+  "archiveRestored": {
+    "message": "Przywrócono „$NAME$”. To znów zaparkowany kontekst.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "archiveRestoredOpen": {
+    "message": "Przywrócono i otwarto „$NAME$”.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "archiveOpenTab": {
+    "message": "Otwórz „$TITLE$” w nowej karcie",
+    "placeholders": {
+      "title": {
+        "content": "$1"
+      }
+    }
+  },
+  "archiveMenu": {
+    "message": "Archiwizuj kontekst…"
+  },
+  "archiveMenuDetail": {
+    "message": "Odłóż na później. Zniknie z tej listy, a przywrócisz go na stronie Archiwum."
+  },
+  "archiveTitle": {
+    "message": "Zarchiwizować „$NAME$”?",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "archiveHint": {
+    "message": "Znajdziesz go i przywrócisz na stronie Archiwum."
+  },
+  "archiveHintOpen": {
+    "message": "Zapisuje karty i zamyka okno. Znajdziesz go i przywrócisz na stronie Archiwum. Najpierw zapisz wersje robocze na stronach."
+  },
+  "archiveNotePlaceholder": {
+    "message": "Notatka (opcjonalna): czego dotyczył lub po co do niego wrócić"
+  },
+  "archiveConfirm": {
+    "message": "Archiwizuj"
+  },
+  "commandArchiveDetail": {
+    "message": "Zapisz „$NAME$”, zamknij jego okno i przenieś go do archiwum.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "commandSearchArchive": {
+    "message": "Przeszukaj archiwum"
+  },
+  "commandSearchArchiveDetail": {
+    "message": "Znajdź i przywróć to, co jest w archiwum."
+  },
+  "actionStepArchive": {
+    "message": "Zarchiwizuj „$CONTEXT$”: zapisz wszystkie karty, zamknij okno i przenieś kontekst do archiwum.",
+    "placeholders": {
+      "context": {
+        "content": "$1"
+      }
+    }
+  },
+  "eventsArchive": {
+    "message": "Archiwizacja „$CONTEXT$”",
+    "placeholders": {
+      "context": {
+        "content": "$1"
+      }
+    }
+  },
+  "analyticsActionContextArchive": {
+    "message": "Zarchiwizowanie kontekstu"
+  },
+  "analyticsActionArchiveRestore": {
+    "message": "Przywrócenie kontekstu z archiwum"
+  },
+  "error_archivedContextNotFound": {
+    "message": "Tego kontekstu nie ma już w archiwum."
+  },
+  "error_actionArchived": {
+    "message": "Pakiet nie może zmieniać kontekstu po jego zarchiwizowaniu."
   }
 }

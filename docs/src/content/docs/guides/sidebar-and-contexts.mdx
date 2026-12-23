@@ -24,9 +24,9 @@ Before Firefox 161, the new sidebar's header doesn't reliably show the context n
 <details>
 <summary>Edge cases when parking (unsaved pages, slow or unreachable tabs)</summary>
 
-- **Pages that ask whether to leave**: The command palette closes so you can see the prompt. Parking waits a few seconds for your answer; if the window is still open then, its tabs are already saved, and the sidebar says so (as does the palette the next time you open it there). After **Park & switch**, the window that stayed open comes back to the front. Choosing **Leave page**, even later, closes the window and parks the context; choosing **Stay on page** keeps both open.
+- **Pages that ask whether to leave**: The command palette closes so you can see the prompt. Parking waits a few seconds for your answer; if the window is still open then, its tabs are already saved, and the sidebar says so (as does the palette the next time you open it there). After **Switch**, the window that stayed open comes back to the front. Choosing **Leave page**, even later, closes the window and parks the context; choosing **Stay on page** keeps both open.
 - **Unreachable pages**: If a page can't be reached when you park, Context Tree saves the title the page had before instead of Firefox's error title (or the address if it never knew a title).
-- **Tabs still waiting for a site**: A tab whose site has not answered yet has no address that Context Tree can save. Parking (and **Park & switch**) waits two seconds for it. If the page still doesn't show, nothing is saved or closed, and a message names the tab (as **New Tab** when you typed the address in a new tab). Wait for the page or close the tab, then park again.
+- **Tabs still waiting for a site**: A tab whose site has not answered yet has no address that Context Tree can save. Parking (and **Switch**) waits two seconds for it. If the page still doesn't show, nothing is saved or closed, and a message names the tab (as **New Tab** when you typed the address in a new tab). Wait for the page or close the tab, then park again.
 
 </details>
 
@@ -36,6 +36,15 @@ Before Firefox 161, the new sidebar's header doesn't reliably show the context n
 Firefox doesn't let extensions open some pages, such as `about:` pages (Settings, Add-ons) and `file://` files. Context Tree still saves these tabs. When the context reopens, each one appears in its place in the tree as a placeholder page showing the original title and URL. Click **Copy URL** on the page (or choose **Copy URL** from the tab's menu or the command palette), then paste it into the address bar.
 
 </details>
+
+## Archive
+
+Archive a context that you are done with for now but may want again. It is saved with all its tabs, and no longer shows up in the command palette, in **Move to…**, or to connected tools.
+
+- **Archive**: Run **Archive context…** from the command palette, from a context's actions (<Shortcut mac="Right" other="Right" />), or from the [menu below the tabs](#menu-below-the-tabs). You can add or edit the context's note first, to remember what it was about. An open context's window closes, as when you park it.
+- **Find**: Run **Search archive** from the command palette, or open **Archive** in the sidebar of Settings. The search covers context names and notes, and the titles, addresses and notes of their tabs. Click a tab to open its page in a new tab; the archive keeps it.
+- **Restore**: **Restore** makes it a parked context again, and **Restore and open** also opens it. If another context took its name, a number is added, as in **Trip (2)**.
+- **Delete…** removes it from the archive for good.
 
 ## Tree tabs and drag-and-drop
 
@@ -113,7 +122,7 @@ Right-click a tab, or focus it and press <Shortcut mac="Shift+F10" other="Shift+
 - **Reload tab**: Reloads the page (an unloaded tab loads in the background).
 - **Mute tab / Unmute tab**: Toggles a tab's sound, even while unloaded. When selected tabs have mixed states, the tab you right-click decides; the palette lists whichever command applies (or both when states differ). Playing tabs show a speaker icon and muted tabs show a crossed-out speaker—click the icon to toggle sound, including on pinned shortcuts.
 - **Pin tab / Unpin tab**: Keeps pinned shortcuts fixed below the sidebar controls while you scroll.
-- **Duplicate tab**: Creates a sibling copy that keeps the tab's navigation history, name, and note.
+- **Duplicate tab**: Creates a sibling copy right after the tab's whole branch, in the sidebar and in Firefox's tab bar. The copy keeps the tab's navigation history, name, note, container, and tab group, but not its pin.
 - **Unload tab**: Frees page memory while keeping the tab in its branch. Select multiple rows to unload them together. Unloaded tabs show a crescent marker and reload when selected (Firefox keeps the active tab loaded).
 - **Reopen closed tab**: Restores the last tab closed in this window with its navigation history. Choose it again for earlier tabs. Tabs closed together return in their original order.
 - **New tab**: Click **+ New tab** after the last row, or run **New tab** from the command palette.
@@ -130,6 +139,10 @@ Right-click a tab, or focus it and press <Shortcut mac="Shift+F10" other="Shift+
 - Neither reopens closed windows or tabs from other windows—to find those, turn on [**Recently closed tabs**](../command-palette/#search-toggles) in the command palette.
 
 </details>
+
+### Menu below the tabs
+
+Right-click the empty space below the tabs, or the **+ New tab** button, for the actions of the whole window: **New tab**, **New tab in container…**, **Reopen closed tab**, **Select tabs**, **Name this window** or **Rename context**, the context note, **Park context**, and **Archive context…**. From the keyboard, focus **+ New tab** and press <Shortcut mac="Shift+F10" other="Shift+F10" />. The command palette has the same actions.
 
 ## Tab names, notes, and age
 

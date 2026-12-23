@@ -560,6 +560,45 @@ async function saveNote() {
   }
 }
 
+// Asks for the note and archives this window's context, which closes the window.
+function showArchiveDialog() {
+  $("archive-title").textContent = t("archiveTitle", savedContextName);
+  $("archive-note").value = savedContextNote;
+  $("archive-dialog").showModal();
+  $("archive-note").focus();
+}
+
+async function archiveThisContext() {
+  if (savingContext) return;
+  const name = savedContextName;
+  const params = {contextId: savedContextId, note: $("archive-note").value};
+  $("archive-dialog").close();
+  savingContext = true;
+  updateSaveButtons();
+  await action(async () => {
+    try {
+      await call("context.archive", params);
+    } catch (error) {
+      if (error.code !== "windowNotClosed") throw error;
+      showStillOpen(name);
+    }
+  });
+  savingContext = false;
+  updateSaveButtons();
+}
+
+renderKeyCaps($("archive-key"), isMac ? ["⌘", "↵"] : ["Ctrl", "↵"]);
+$("cancel-archive").onclick = () => $("archive-dialog").close();
+$("archive-form").onsubmit = event => {
+  event.preventDefault();
+  void archiveThisContext();
+};
+$("archive-form").onkeydown = event => {
+  if (event.isComposing || event.key !== "Enter" || !(event.metaKey || event.ctrlKey)) return;
+  event.preventDefault();
+  void archiveThisContext();
+};
+
 let nameTarget;
 // The field's value when the dialog opened.
 let nameTabValue = "";
@@ -694,6 +733,54 @@ function openTabMenu(event, tab, anchor, restoreFocus = () => focusRow(tab.id)) 
     },
   );
   showMenu(event, sections, anchor, restoreFocus);
+}
+
+// The menu of the space around the tabs: actions for the window instead of one tab.
+function openWindowMenu(event) {
+  // The same as pressing that button of the header.
+  const button = (id, icon, label) => ({
+    id,
+    icon,
+    label,
+    enabled: !$(id).disabled,
+    run: () => $(id).onclick(),
+  });
+  const newTab = params => call("tab.open", {url: "about:newtab", ...params});
+  const sections = [
+    [
+      {id: "new-tab", icon: "plus", label: t("commandNewTab"), run: () => newTab()},
+      ...(Containers.any()
+        ? [
+            {
+              id: "new-tab-in-container",
+              icon: "container",
+              label: t("menuNewTabInContainer"),
+              submenu: () => containerSections(container => newTab({containerId: container.id})),
+            },
+          ]
+        : []),
+    ],
+    [
+      {
+        id: "reopen-closed-tab",
+        icon: "undo",
+        label: t("menuReopenClosedTab"),
+        run: () => call("tab.closed.restore", {latest: true}),
+      },
+      button("select-mode", "select", selectionMode ? t("sidebarStopSelecting") : t("sidebarSelectTabs")),
+    ],
+    [
+      button("rename", "pen", savedContextName ? t("sidebarRenameContext") : t("sidebarNamePlaceholder")),
+      ...(savedContextId
+        ? [button("context-note", "note", savedContextNote ? t("sidebarEditContextNote") : t("sidebarAddContextNote"))]
+        : []),
+      button("park", "park", t("parkContext")),
+      ...(savedContextId
+        ? [{id: "archive", icon: "archive", label: t("archiveMenu"), enabled: !savingContext, run: showArchiveDialog}]
+        : []),
+    ],
+  ];
+  showMenu(event, sections, $("new-tab"), () => $("new-tab").focus());
 }
 
 function openGroupMenu(event, group, anchor) {
@@ -1158,6 +1245,10 @@ if (mainElement && mainElement !== treeElement) {
   mainElement.ondragover = onDragOver;
   mainElement.ondragleave = onDragLeave;
   mainElement.ondrop = onDrop;
+  // Right-clicks that no row took: the space below the tabs, and the New tab button.
+  mainElement.oncontextmenu = event => {
+    if (!event.defaultPrevented) openWindowMenu(event);
+  };
 }
 treeElement.onmousedown = event => {
   // Row buttons are pointer shortcuts with keyboard equivalents; keep focus on the tree item.

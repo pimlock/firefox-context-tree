@@ -21,8 +21,8 @@ A window you haven't named is an **unnamed window**. It works like normal Firefo
 ## Moving between contexts
 
 - **Park** (**Park context** in the UI): save an open context's tabs and close its window.
-- **Open**: recreate a parked context's tabs in a new window.
-- **Switch** (**Park & switch** in the UI): park the current context and open another one in its place, in one step.
+- **Open**: go to a context without parking the current one. An open context's window comes to the front; a parked context's tabs are recreated in a new window.
+- **Switch**: park the current context and open another one in its place, in one step.
 
 Switching opens the destination before closing the source. If something goes wrong, you keep the window you had.
 
@@ -43,6 +43,6 @@ Tabs also carry **notes**, **pins**, **names** (shown instead of the page title)
 The optional `context-tree` command lets programs on your Mac or Linux machine, such as a terminal, Alfred or an AI agent, talk to Context Tree. Each pairing is a **client**: your terminal and AI agents share one, and Alfred has its own.
 
 - **Read access** shows the open tabs of the contexts you choose for that client, and their saved tabs and notes if you allow it.
-- **Approved actions** let a client propose an exact batch of moves, closes, notes or reparents. Nothing changes until you approve the batch in Firefox, or you let that client make changes without asking.
+- **Approved actions** let a client propose an exact batch of moves, closes, notes, reparents or archives. Nothing changes until you approve the batch in Firefox, or you let that client make changes without asking.
 
 [Working with AI agents](../../integrations/agents/) explains how they fit together.

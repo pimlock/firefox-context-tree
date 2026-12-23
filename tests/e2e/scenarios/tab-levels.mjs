@@ -1,7 +1,8 @@
 // Which tabs are on the same level, and which have child tabs (#277). A collapse button never moves its tab's site
 // icon, in every density and at 200px, with either place of the button. A click on the current tab folds its branch and a
 // second one expands it, but going to a parent, also with a double click, doesn't fold it. The keyboard folds the
-// same branch, Settings turn the click off, and the palette turns it on again. Works with --locale pl.
+// same branch, Settings turn the click off, and the palette turns it on again. The box keeps its sign under the
+// pointer. Works with --locale pl.
 const PARENT = "Policy changes with a long title that needs cutting";
 const TABS = [
   ["Meeting notes"],
@@ -124,6 +125,33 @@ export default async function tabLevels(ctx) {
   await sidebar.waitForFunction(() => document.querySelector("#tree").dataset.foldButton === "icon");
   await ctx.shot(sidebar, "icon-light");
   await narrow.close();
+
+  // Under the pointer, the box keeps its sign and gets a ring.
+  const lookOf = selector =>
+    sidebar.$eval(selector, node => {
+      const {backgroundImage, backgroundSize, boxShadow} = getComputedStyle(node);
+      return {sign: `${backgroundImage} ${backgroundSize}`.replace(/rgba?\([^)]*\)|color\([^)]*\)/g, "ink"), boxShadow};
+    });
+  for (const scheme of ["light", "dark"]) {
+    await ctx.colorScheme(sidebar, scheme);
+    for (const [name, box] of [
+      ["expanded", `${row(PARENT)} > .twist`],
+      ["collapsed", `${row("Release checklist")} > .twist`],
+      ["group", ".group-row > .twist"],
+    ]) {
+      await sidebar.mouse.move(1, 1);
+      const rest = await lookOf(box);
+      await (await sidebar.$(box)).hover();
+      await sidebar.waitForFunction(selector => document.querySelector(selector).matches(":hover"), {}, box);
+      const hover = await lookOf(box);
+      log(`hover ${name} ${scheme}`, {rest, hover});
+      await ctx.shot(sidebar, `hover-${name}-${scheme}`);
+      assert.match(rest.sign, /gradient/);
+      assert.equal(hover.sign, rest.sign, `${name} ${scheme}: the sign stays under the pointer`);
+      assert.equal(rest.boxShadow, "none");
+      assert.notEqual(hover.boxShadow, "none", `${name} ${scheme}: the box gets a ring`);
+    }
+  }
 
   // Clicks. The sidebar is a tab here, so a real click on it makes it the active tab. Clicks on the current tab are
   // therefore dispatched, as in the sidebar panel, where the page stays active.

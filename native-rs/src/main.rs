@@ -1,4 +1,5 @@
 mod alfred;
+mod browser;
 mod cli;
 mod client;
 mod command;
@@ -17,6 +18,7 @@ use std::process::ExitCode;
 
 use serde_json::json;
 
+use browser::Launch;
 use cli::Args;
 use protocol::{CHROME_EXTENSION_ORIGIN, EXIT_USAGE, EXTENSION_ID, Error, Result};
 
@@ -40,10 +42,21 @@ fn is_chrome_launch(args: &[String]) -> bool {
     args.first().is_some_and(|origin| origin == CHROME_EXTENSION_ORIGIN)
 }
 
+fn host_launch(args: &[String]) -> Option<Launch> {
+    if is_firefox_launch(args) {
+        Some(Launch::Firefox)
+    } else if is_chrome_launch(args) {
+        Some(Launch::Chrome)
+    } else if args.first().is_some_and(|first| first == "host") {
+        Some(Launch::Command)
+    } else {
+        None
+    }
+}
+
 fn run(raw: &[String]) -> i32 {
-    let chrome = is_chrome_launch(raw);
-    if is_firefox_launch(raw) || chrome || raw.first().map(String::as_str) == Some("host") {
-        return report(host::serve(chrome), false);
+    if let Some(launch) = host_launch(raw) {
+        return report(host::serve(launch), false);
     }
     // The Alfred workflow passes its query through unchanged, so alfred parses its own arguments.
     if let Some(("alfred", rest)) = raw.split_first().map(|(first, rest)| (first.as_str(), rest)) {
@@ -105,7 +118,7 @@ fn dispatch(command: &str, args: &Args) -> Result<i32> {
     let err = &mut io::stderr();
     match command {
         "setup" => setup::setup(out, err, args),
-        "doctor" => setup::doctor(out, &args.client("cli"), args.json),
+        "doctor" => setup::doctor(out, args.browser, &args.client("cli"), args.json),
         "pair" => cli::pair(out, err, args),
         "status" => cli::status(out, args),
         "contexts" => cli::contexts(out, args),

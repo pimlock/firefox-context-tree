@@ -23,10 +23,12 @@ import sys
 import time
 import unittest
 from pathlib import Path
+from typing import ClassVar
 
 from bridge_fixture import (
     BIN,
     CHROME_ORIGIN,
+    CONNECT_PLACE,
     CONNECT_SWITCH,
     EXTENSION,
     FRAME,
@@ -126,6 +128,7 @@ class HandshakeTests(BridgeTestCase):
         doctor = (
             "`context-tree doctor` shows" if sys.platform == "darwin" else "`~/.local/bin/context-tree doctor` shows"
         )
+        # The test is no browser the host knows, so for Chrome's arguments it has no `--browser` to suggest.
         for args, expected in ((firefox_args, doctor), ([CHROME_ORIGIN], None)):
             second = FakeFirefox(self.root, *args, binary=installed)
             self.addCleanup(second.kill)
@@ -138,7 +141,7 @@ class HandshakeTests(BridgeTestCase):
             if expected:
                 self.assertIn(expected, error)
             else:
-                self.assertNotIn("doctor", error, "doctor checks only Firefox's registration")
+                self.assertNotIn("doctor", error, "plain doctor checks Firefox's registration")
 
     def test_sigterm_removes_the_socket(self):
         firefox = self.firefox()
@@ -709,6 +712,13 @@ class SetupTests(BridgeTestCase):
         self.assertIn(f"To finish, {reconnect}, then run", self.cli("setup", "--no-wait").stderr)
         waited = self.cli("setup", "--wait", "0")
         self.assertIn(f"Waiting for Firefox to connect: {reconnect}.", waited.stdout)
+        for text in (
+            doctor,
+            self.cli("setup", "--no-pair").stdout,
+            self.cli("setup", "--no-wait").stderr,
+            waited.stdout,
+        ):
+            self.assertEqual(text.count(CONNECT_PLACE), 1, text)
 
     def test_pair_suggests_alfred_only_on_macos(self):
         text = self.cli("pair", "--help").stdout
@@ -801,6 +811,229 @@ class SetupTests(BridgeTestCase):
         paired = self.cli("doctor")
         self.assertIn("Context Tree 1.4.0 in Firefox speaks protocol 3", paired.stdout)
         self.assertIn("Client cli is paired", paired.stdout)
+
+
+class ChromeSetupTests(BridgeTestCase):
+    """`--browser`, and what the commands say when a browser other than Firefox runs the host."""
+
+    FOLDERS: ClassVar = (
+        {
+            "chrome": "Library/Application Support/Google/Chrome",
+            "chromium": "Library/Application Support/Chromium",
+        }
+        if sys.platform == "darwin"
+        else {"chrome": ".config/google-chrome", "chromium": ".config/chromium"}
+    )
+    NAMES: ClassVar = {"chrome": "Google Chrome", "chromium": "Chromium"}
+
+    def manifest(self, browser: str) -> Path:
+        return self.root / "home" / self.FOLDERS[browser] / "NativeMessagingHosts/context_tree.json"
+
+    def manifests(self) -> list[Path]:
+        return sorted((self.root / "home").rglob("context_tree.json"))
+
+    def running(self, browser: str) -> FakeFirefox:
+        """A host whose parent process is the browser's executable, as when that browser starts it."""
+        app = {"chrome": "opt/google/chrome/chrome", "chromium": "usr/lib/chromium/chromium"}[browser]
+        if sys.platform == "darwin":
+            app = f"Applications/{self.NAMES[browser]}.app/Contents/MacOS/{self.NAMES[browser]}"
+        host = self.firefox(CHROME_ORIGIN)
+        # The tests cannot run a browser, so they put its path where the host puts its parent's.
+        status = json.loads((self.root / "api.status").read_text())
+        status["browser"] = f"/{app}"
+        status.pop("browserName")
+        (self.root / "api.status").write_text(json.dumps(status))
+        return host
+
+    def test_setup_registers_only_the_browser_it_is_told(self):
+        for browser, name in self.NAMES.items():
+            with self.subTest(browser):
+                result = self.cli("setup", "--browser", browser, "--no-pair")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(self.manifests(), [self.manifest(browser)])
+                self.assertEqual(
+                    json.loads(self.manifest(browser).read_text()),
+                    {
+                        "name": "context_tree",
+                        "description": "Context Tree local socket host",
+                        "path": str(BIN.resolve()),
+                        "type": "stdio",
+                        "allowed_origins": [CHROME_ORIGIN],
+                    },
+                )
+                self.assertIn(f"{name} will start {BIN.resolve()}", result.stdout)
+                self.assertIn(f"reload Context Tree in {name}, or turn on {CONNECT_SWITCH}", result.stdout)
+                self.assertIn(f"Then run `context-tree setup --browser {browser}` to pair", result.stdout)
+                self.assertNotIn("Firefox", result.stdout)
+                self.assertEqual(self.manifest(browser).parent.stat().st_mode & 0o077, 0, "as Chrome creates it")
+
+                removed = self.cli("setup", "--browser", browser, "--remove")
+                self.assertEqual(removed.returncode, 0, removed.stderr)
+                self.assertEqual(self.manifests(), [])
+        self.assertEqual(self.cli("setup", "--browser", "netscape").returncode, 2)
+
+    def test_each_browser_keeps_its_own_registration(self):
+        for args in ([], ["--browser", "chrome"], ["--browser", "chromium"]):
+            self.assertEqual(self.cli("setup", *args, "--no-pair").returncode, 0)
+        firefox = [path for path in self.manifests() if "ozilla" in str(path)]
+        self.assertEqual(len(self.manifests()), 3)
+        self.cli("setup", "--remove")
+        self.assertEqual(self.manifests(), sorted([self.manifest("chrome"), self.manifest("chromium")]))
+        self.assertEqual(len(firefox), 1)
+
+    def test_setup_for_chrome_leaves_what_firefox_may_still_start(self):
+        launcher = self.root / "home/.context-tree/launch"
+        launcher.parent.mkdir(mode=0o700)
+        launcher.write_text("the Python bridge")
+        self.cli("setup", "--browser", "chrome", "--no-pair")
+        self.assertTrue(launcher.exists(), "Firefox's old registration starts it")
+
+    def test_setup_repairs_an_outdated_registration_but_not_another_program(self):
+        manifest = self.manifest("chrome")
+        manifest.parent.mkdir(parents=True)
+        manifest.write_text(json.dumps({"name": "context_tree", "path": "/old/context-tree"}))
+        repaired = self.cli("setup", "--browser", "chrome", "--no-pair")
+        self.assertIn("Replaced an outdated registration", repaired.stdout)
+        manifest.write_text(json.dumps({"name": "context_tree", "path": "/usr/bin/other"}))
+        for args in (["--no-pair"], ["--remove"]):
+            refused = self.cli("setup", "--browser", "chrome", *args)
+            self.assertEqual(refused.returncode, 1)
+            self.assertIn("different program", refused.stderr)
+        self.assertIn("/usr/bin/other", manifest.read_text())
+
+    @unittest.skipIf(sys.platform == "darwin", "macOS has one place for application data")
+    def test_the_folder_follows_the_variables_chrome_reads_on_linux(self):
+        for variables, base in (
+            ({"XDG_CONFIG_HOME": "xdg"}, "xdg"),
+            ({"XDG_CONFIG_HOME": "xdg2", "CHROME_CONFIG_HOME": "own"}, "own"),
+        ):
+            env = bridge_env(self.root, **{name: str(self.root / folder) for name, folder in variables.items()})
+            result = self.cli("setup", "--browser", "chromium", "--no-pair", env=env)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            manifest = self.root / base / "chromium/NativeMessagingHosts/context_tree.json"
+            self.assertTrue(manifest.is_file(), result.stdout)
+        self.assertEqual(self.manifests(), [])
+
+    def test_doctor_checks_the_browser_it_is_told(self):
+        self.cli("setup", "--no-pair")
+        missing = self.cli("doctor", "--browser", "chrome").stdout
+        self.assertIn(f"{self.manifest('chrome')} is missing. Run `context-tree setup --browser chrome`.", missing)
+        self.assertIn("No host is running. Start Google Chrome with Context Tree", missing)
+        self.assertNotIn("Firefox", missing)
+        self.cli("setup", "--browser", "chrome", "--no-pair")
+        self.assertIn(f"starts {BIN.resolve()} for {CHROME_ORIGIN}", self.cli("doctor", "--browser", "chrome").stdout)
+
+        value = json.loads(self.manifest("chrome").read_text())
+        value["allowed_origins"] = ["chrome-extension://other/"]
+        self.manifest("chrome").write_text(json.dumps(value))
+        wrong = self.cli("doctor", "--browser", "chrome").stdout
+        self.assertIn(f'allows ["chrome-extension://other/"], not "{CHROME_ORIGIN}"', wrong)
+
+    def test_doctor_names_the_browser_whose_host_runs(self):
+        self.cli("setup", "--no-pair")
+        for browser, name in self.NAMES.items():
+            self.cli("setup", "--browser", browser, "--no-pair")
+            with self.subTest(browser):
+                host = self.running(browser)
+                fits = self.cli("doctor", "--browser", browser)
+                self.assertEqual(fits.returncode, 0, fits.stdout)
+                self.assertIn(f"Context Tree 1.4.0 in {name} speaks protocol 3", fits.stdout)
+                self.assertIn(f"approve it in {name} (", fits.stdout)
+                self.assertNotIn("Firefox", fits.stdout)
+
+                other = self.cli("doctor")
+                self.assertEqual(other.returncode, 0, "a warning, as Firefox's own setup is fine")
+                self.assertIn(f"in {name} speaks protocol 3", other.stdout)
+                self.assertIn(f"belongs to {name}, so Firefox cannot connect", other.stdout)
+                self.assertNotIn("in Firefox", other.stdout)
+
+                host.store_token("cli", "b" * 64)
+                self.assertIn(f"{name} no longer accepts client cli's token", self.cli("doctor").stdout)
+                self.assertNotIn("in Firefox", self.cli("doctor").stdout)
+
+                token = self.paired(host)
+                paired = self.cli("doctor").stdout
+                self.assertIn("Client cli is paired", paired)
+                self.assertIn(f"changes need approval in {name}", paired)
+                self.assertNotIn("in Firefox", paired)
+                host.clients[hashlib.sha256(token.encode()).hexdigest()].update(state="pending", code="1234-abcd")
+                pending = self.cli("doctor").stdout
+                self.assertIn(f"Client cli waits for approval in {name}: code", pending)
+                self.assertNotIn("in Firefox", pending)
+                host.close()
+
+    def test_doctor_for_chrome_does_not_take_firefoxs_host_for_chromes(self):
+        self.cli("setup", "--browser", "chrome", "--no-pair")
+        self.firefox()
+        doctor = self.cli("doctor", "--browser", "chrome").stdout
+        self.assertIn("belongs to Firefox, so Google Chrome cannot connect", doctor)
+        self.assertIn("Context Tree 1.4.0 in Firefox speaks protocol 3", doctor)
+
+    def test_a_browser_doctor_does_not_know_gets_no_wrong_name(self):
+        self.cli("setup", "--no-pair")
+        self.firefox(CHROME_ORIGIN)
+        doctor = self.cli("doctor").stdout
+        self.assertIn("in a Chromium-based browser speaks protocol 3", doctor)
+        self.assertNotIn("in Firefox", doctor)
+        # A host from before the status file had the name, started by a browser with an unknown path.
+        status = json.loads((self.root / "api.status").read_text())
+        status.pop("browserName")
+        (self.root / "api.status").write_text(json.dumps(status))
+        unnamed = self.cli("doctor").stdout
+        self.assertIn("Context Tree 1.4.0 speaks protocol 3", unnamed)
+        self.assertNotIn("in Firefox", unnamed)
+
+    def test_setup_does_not_pair_with_another_browsers_host(self):
+        self.firefox()
+        result = self.cli("setup", "--browser", "chrome", "--no-wait")
+        self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
+        self.assertIn("Google Chrome is not connected yet", result.stderr)
+        self.assertIn("The running host belongs to Firefox", result.stderr)
+        self.assertNotIn("Pairing code", result.stdout)
+
+    def test_a_failed_handshake_leaves_the_status_of_the_running_host(self):
+        chrome = self.running("chrome")
+        self.cli("setup", "--no-pair")
+        before = (self.root / "api.status").read_text()
+        outdated = self.firefox(connect=False)
+        outdated.hello()
+        outdated.send({"type": "incompatible", "protocols": [2]})
+        self.assertNotEqual(outdated.process.wait(WAIT), 0)
+
+        self.assertEqual((self.root / "api.status").read_text(), before)
+        self.assertIn("belongs to Google Chrome, so Firefox cannot connect", self.cli("doctor").stdout)
+        setup = self.cli("setup", "--no-wait")
+        self.assertEqual(setup.returncode, 3, setup.stdout + setup.stderr)
+        self.assertIn("The running host belongs to Google Chrome", setup.stderr)
+        self.assertEqual(chrome.clients, {}, "Chrome got no pairing request")
+
+        # Once no host runs, the reason is what doctor should show.
+        chrome.close()
+        outdated = self.firefox(connect=False)
+        outdated.hello()
+        outdated.send({"type": "incompatible", "protocols": [2]})
+        self.assertNotEqual(outdated.process.wait(WAIT), 0)
+        self.assertIn("The last one stopped: Context Tree in Firefox speaks protocol 2", self.cli("doctor").stdout)
+
+    def test_setup_pairs_with_chrome_once_it_connects(self):
+        host = self.running("chrome")
+        setup = self.cli_async("setup", "--browser", "chrome")
+        host.approve_client("Command line")
+        result = setup.result()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("In Google Chrome, compare this code", result.stdout)
+        self.assertIn("Paired cli", result.stdout)
+        self.assertNotIn("Firefox", result.stdout)
+
+    def test_chromes_host_does_not_blame_firefox_for_an_old_extension(self):
+        host = self.firefox(CHROME_ORIGIN, connect=False)
+        host.hello()
+        host.send({"type": "incompatible", "protocols": [2]})
+        self.assertNotEqual(host.process.wait(WAIT), 0)
+        doctor = self.cli("doctor", "--browser", "chrome").stdout
+        self.assertIn("speaks protocol 2; this host needs protocol 3. Update the extension", doctor)
+        self.assertNotIn("Firefox", doctor)
+        self.assertNotIn("about:addons", doctor)
 
 
 class SchemaHonestyTests(unittest.TestCase):

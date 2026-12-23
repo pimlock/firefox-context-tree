@@ -1,10 +1,12 @@
 // Chrome has its own errors for a native host it cannot start. Settings shows the "not installed" help for both, with
-// Chrome's manifest folder, and connects once the host is registered. When another host holds the lock, it does not say
-// which browser that host is for.
+// the commands and the manifest folder of the browser that runs, and connects once `setup` registered the host. When
+// another host holds the lock, Settings does not say which browser that host is for, but `doctor` does.
 import {spawn} from "node:child_process";
-import {readFileSync, rmSync, writeFileSync} from "node:fs";
+import {existsSync, readFileSync, rmSync, writeFileSync} from "node:fs";
 
 const SCRIPT = "curl -fsSL https://pimlock.github.io/firefox-context-tree/install.sh | sh";
+const SETUP = "~/.local/bin/context-tree setup --browser chromium";
+const DOCTOR = "~/.local/bin/context-tree doctor --browser chromium";
 
 export default async function hostNotFound(ctx) {
   const {assert, log} = ctx;
@@ -37,12 +39,23 @@ export default async function hostNotFound(ctx) {
     const message = await ctx.text(settings, "#bridge-state");
     const help = await ctx.text(settings, "#bridge-help");
     log(name, {commands, message, help});
-    assert.deepEqual(commands, [SCRIPT], "no setup command: it registers only Firefox");
+    assert.deepEqual(commands, [SCRIPT, SETUP]);
+    assert.ok(message.includes(`\`${SETUP}\``) && message.includes(`\`${DOCTOR}\``), message);
     assert.match(message, /not installed, or Chrome cannot find it/);
-    assert.ok(message.includes("~/.config/google-chrome/NativeMessagingHosts/context_tree.json"), message);
+    assert.match(message, /needs context-tree newer than 0\.27\.0/);
+    assert.ok(message.includes("~/.config/chromium/NativeMessagingHosts/context_tree.json"), message);
     assert.ok(message.includes(`"${registration.allowed_origins[0]}" in allowed_origins`), message);
-    assert.doesNotMatch(`${message} ${help}`, /doctor|\.mozilla|allowed_extensions/);
+    assert.doesNotMatch(`${message} ${help}`, /Firefox|\.mozilla|google-chrome|allowed_extensions/);
     await ctx.shot(settings, name);
+    await settings.setViewport({width: 420, height: 900});
+    const cut = await settings.evaluate(() =>
+      [document.documentElement, ...document.querySelectorAll("#bridge-state, #bridge-commands .command *")]
+        .filter(part => part.scrollWidth > part.clientWidth + 1 && part.clientWidth)
+        .map(part => part.textContent.slice(0, 60)),
+    );
+    await ctx.shot(settings, `${name}-narrow`);
+    await settings.setViewport({width: 1200, height: 900});
+    assert.deepEqual(cut, [], "nothing is cut off or overflows in a narrow window");
   }
 
   rmSync(ctx.hostManifest);
@@ -53,15 +66,17 @@ export default async function hostNotFound(ctx) {
   );
   await check("forbidden", "Access to the specified native messaging host is forbidden.");
 
-  // A host that starts and stops: `doctor` checks only Firefox, so there is no command to run.
+  // A host that starts and stops.
   writeFileSync(ctx.hostManifest, JSON.stringify({...registration, path: "/bin/true"}));
   await reconnect();
   await waitForState("failed");
   const failed = await ctx.text(settings, "#bridge-help");
   log("failed", failed);
-  assert.equal(await settings.$$eval("#bridge-commands code", items => items.length), 0);
-  assert.match(failed, /manifest you created for Chrome/);
-  assert.doesNotMatch(`${await ctx.text(settings, "#bridge-state")} ${failed}`, /doctor|command/);
+  assert.deepEqual(await settings.$$eval("#bridge-commands code", items => items.map(item => item.textContent)), [
+    DOCTOR,
+  ]);
+  assert.match(failed, /If it rejects --browser, update context-tree/);
+  assert.doesNotMatch(`${await ctx.text(settings, "#bridge-state")} ${failed}`, /Firefox/);
   await ctx.shot(settings, "failed");
 
   // A host for another browser: this one was started with Firefox's arguments.
@@ -69,7 +84,8 @@ export default async function hostNotFound(ctx) {
   await settings.evaluate(() => browser.runtime.sendMessage({bridge: "disconnect"}));
   await waitForState("off");
   const other = spawn(registration.path, ["context_tree.json", "context-tree@pimlock.github.io"], {
-    env: {...process.env, ...ctx.hostEnv},
+    // No extension answers behind this host, so `doctor` need not wait 30 seconds for one.
+    env: {...process.env, ...ctx.hostEnv, CONTEXT_TREE_TIMEOUT_MS: "500"},
     stdio: ["pipe", "pipe", "inherit"],
   });
   const closed = new Promise(done => other.once("exit", done));
@@ -96,15 +112,40 @@ export default async function hostNotFound(ctx) {
       running.includes(`already running (PID ${other.pid}), probably for another browser or profile.`),
       running,
     );
-    assert.doesNotMatch(running, /Firefox|doctor/);
+    assert.ok(running.includes("context-tree doctor --browser chromium` shows details"), running);
+    assert.doesNotMatch(running, /Firefox/);
+    const {stdout} = await ctx.bridge("doctor", "--browser", "chromium");
+    log("doctor while another browser's host runs", stdout);
+    assert.match(stdout, /belongs to Firefox, so Chromium cannot connect/);
     await ctx.shot(settings, "another-host");
   } finally {
     other.stdin.end();
     await closed;
   }
 
-  await settings.click("#bridge-connect");
+  // The real registration: `setup` writes the file Chromium reads, and `doctor` finds nothing wrong with it.
+  await settings.evaluate(() => browser.runtime.sendMessage({bridge: "disconnect"}));
+  await waitForState("off");
+  rmSync(ctx.hostManifest);
+  const setup = await ctx.bridge("setup", "--browser", "chromium", "--no-pair");
+  log("setup", setup);
+  assert.equal(setup.status, 0, setup.stderr);
+  assert.deepEqual(JSON.parse(readFileSync(ctx.hostManifest, "utf8")).allowed_origins, registration.allowed_origins);
+  await settings.click("#bridge-enabled");
   await waitForState("connected");
   await ctx.shot(settings, "connected");
+  const fits = await ctx.bridge("doctor", "--browser", "chromium");
+  log("doctor", fits.stdout);
+  assert.equal(fits.status, 0, fits.stdout);
+  assert.match(fits.stdout, /Context Tree \S+ in Chromium speaks protocol 3/);
+  assert.doesNotMatch(fits.stdout, /Firefox/);
+  const firefox = await ctx.bridge("doctor");
+  log("doctor for Firefox", firefox.stdout);
+  assert.match(firefox.stdout, /belongs to Chromium, so Firefox cannot connect/);
+  assert.doesNotMatch(firefox.stdout, /in Firefox/);
+
+  const removed = await ctx.bridge("setup", "--browser", "chromium", "--remove");
+  assert.equal(removed.status, 0, removed.stderr);
+  assert.equal(existsSync(ctx.hostManifest), false);
   assert.deepEqual(ctx.consoleErrors, []);
 }

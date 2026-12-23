@@ -124,6 +124,19 @@ test("the switch that setup, doctor and the docs name is the one in Settings, an
   assert.equal(named, 2, "the CLI page and the FAQ");
 });
 
+test("setup and doctor say where the switch is, for a Settings page in another language", () => {
+  const ordinals = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth"];
+  const html = read("extension/options.html");
+  const nav = html.split('<nav class="settings-nav"')[1].split("</nav>")[0];
+  const pages = [...nav.matchAll(/<a href="#([\w-]+)"/g)].map(match => match[1]);
+  const tools = html.split('<section id="tools"')[1].split('<section id="review-section"')[0];
+  const switches = [...tools.matchAll(/<input id="([\w-]+)"[^>]*role="switch"/g)].map(match => match[1]);
+  const [page, control] = [pages.indexOf("tools"), switches.indexOf("bridge-enabled")].map(index => ordinals[index]);
+  const place = `If Settings is in another language, the switch is the ${control} one on its ${page} page.`;
+  assert.ok(read("native-rs/src/setup.rs").includes(`"${place}"`), place);
+  assert.ok(read("tests/bridge_fixture.py").includes(`"${place}"`), place);
+});
+
 test("connection errors name the platform's command and manifest, in English and Polish", async () => {
   const errors = async (platform, {protocols, silent} = {}) => {
     const firefox = createFirefox();

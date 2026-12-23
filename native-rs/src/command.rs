@@ -1,6 +1,7 @@
 use clap::builder::styling::{AnsiColor, Effects, Styles};
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
 
+use crate::browser::Browser;
 use crate::cli::Args;
 
 const STYLES: Styles = Styles::styled()
@@ -60,19 +61,22 @@ enum Command {
     /// Register with Firefox, then pair this command line; run again to repair
     #[command(display_order = 1)]
     Setup {
+        /// Browser to register with; the Chrome build is experimental
+        #[arg(long, value_enum, default_value_t, value_name = "BROWSER")]
+        browser: Browser,
         /// Also ask to propose changes
         #[arg(long)]
         write: bool,
-        /// Give up instead of waiting for Firefox to connect
+        /// Give up instead of waiting for the browser to connect
         #[arg(long)]
         no_wait: bool,
         /// Only register, without pairing
         #[arg(long)]
         no_pair: bool,
-        /// Remove the registration with Firefox
+        /// Remove the registration with the browser
         #[arg(long, conflicts_with_all = ["write", "no_wait", "no_pair", "wait"])]
         remove: bool,
-        /// Seconds to wait for Firefox to connect (default 300)
+        /// Seconds to wait for the browser to connect (default 300)
         #[arg(long, value_name = "SECONDS")]
         wait: Option<u64>,
     },
@@ -99,7 +103,11 @@ enum Command {
     },
     /// Check the registration, the running host, the extension and pairing
     #[command(display_order = 3)]
-    Doctor,
+    Doctor {
+        /// Browser whose registration to check; the Chrome build is experimental
+        #[arg(long, value_enum, default_value_t, value_name = "BROWSER")]
+        browser: Browser,
+    },
     /// Show the connection, this client's access and the approval mode
     #[command(display_order = 4)]
     Status,
@@ -251,12 +259,14 @@ impl Cli {
         };
         let name = match self.command {
             Command::Setup {
+                browser,
                 write,
                 no_wait,
                 no_pair,
                 remove,
                 wait,
             } => {
+                args.browser = browser;
                 (args.write, args.no_wait, args.no_pair, args.remove, args.wait) =
                     (write, no_wait, no_pair, remove, wait);
                 "setup"
@@ -273,7 +283,10 @@ impl Cli {
                 (args.write, args.name, args.no_wait, args.wait, args.force) = (write, label, no_wait, wait, force);
                 "pair"
             }
-            Command::Doctor => "doctor",
+            Command::Doctor { browser } => {
+                args.browser = browser;
+                "doctor"
+            }
             Command::Status => "status",
             Command::Contexts => "contexts",
             Command::Context { context } => {
@@ -381,6 +394,8 @@ mod tests {
             &["apply", "plan.json", "--reason"],
             &["setup", "--remove", "--write"],
             &["install"],
+            &["doctor", "--browser", "netscape"],
+            &["pair", "--browser", "chrome"],
         ] {
             let error = parsed(bad).err().unwrap_or_else(|| panic!("{bad:?} parsed"));
             assert_eq!(error.exit_code(), 2, "{bad:?}");

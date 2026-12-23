@@ -587,6 +587,93 @@ test("tab.duplicate gives the copy its own ID while preserving the source's pare
   assert.equal(rows.find(tab => tab.id === "child").parentId, "source");
 });
 
+const stripTitles = (h, windowId) => h.firefox.windowTabs(windowId).map(tab => tab.title);
+// The strip's titles in the order the sidebar shows the rows, which it has to match.
+const treeTitles = async (h, windowId) => {
+  const rows = await tree(h, windowId);
+  const titles = new Map(rows.map(row => [row.id, row.title]));
+  return displayOrder(rows).map(id => titles.get(id));
+};
+
+test("tab.duplicate puts each copy after its source's branch in the tab strip and activates the last one (#102)", async () => {
+  for (const [tabIds, expected, active] of [
+    [["b"], ["a", "b", "c", "b", "d", "z"], 3],
+    [["a"], ["a", "b", "c", "d", "a", "z"], 4],
+    [["z"], ["a", "b", "c", "d", "z", "z"], 5],
+    [["a", "b", "z"], ["a", "b", "c", "b", "d", "a", "z", "z"], 7],
+    [["z", "c"], ["a", "b", "c", "c", "d", "z", "z"], 3],
+  ]) {
+    const h = setup();
+    const {windowId} = branchWindow(h);
+    assert.deepEqual((await h.request("tab.duplicate", {windowId, tabIds})).result, {duplicated: tabIds.length});
+    assert.deepEqual(stripTitles(h, windowId), expected, `duplicated ${tabIds}`);
+    assert.deepEqual(await treeTitles(h, windowId), expected, `the tree after ${tabIds}`);
+    assert.deepEqual(
+      h.firefox.windowTabs(windowId).flatMap((tab, index) => (tab.active ? [index] : [])),
+      [active],
+    );
+  }
+});
+
+test("tab.duplicate places the copies of folded, pinned and container tabs after their branches (#102)", async () => {
+  const h = setup();
+  const {windowId} = h.firefox.openWindow([
+    {...page("pin"), pinned: true, metadata: node("pin")},
+    {...page("pin2"), pinned: true, metadata: node("pin2")},
+    {...page("under pin"), metadata: node("under pin", "pin")},
+    {...page("work"), cookieStoreId: "firefox-container-1", metadata: node("work", null, {folded: true})},
+    {...page("hidden"), metadata: node("hidden", "work")},
+    {...page("z"), active: true, metadata: node("z")},
+  ]);
+  const duplicate = id => h.request("tab.duplicate", {windowId, tabIds: [id]});
+  assert.equal((await duplicate("pin")).ok, true);
+  assert.equal((await duplicate("pin2")).ok, true);
+  assert.equal((await duplicate("work")).ok, true);
+  assert.deepEqual(stripTitles(h, windowId), [
+    "pin",
+    "pin2",
+    "pin2",
+    "under pin",
+    "pin",
+    "work",
+    "hidden",
+    "work",
+    "z",
+  ]);
+  const native = h.firefox.windowTabs(windowId);
+  assert.deepEqual(
+    native.map(tab => tab.pinned),
+    [true, true, ...Array(7).fill(false)],
+  );
+  assert.equal(native[7].cookieStoreId, "firefox-container-1");
+  assert.equal(native[5].metadata.folded, true, "the source stays folded");
+  assert.equal(native[7].metadata.folded, false);
+});
+
+test("tab.duplicate keeps the copy in the source's tab group and never splits another group (#102)", async () => {
+  const h = setup();
+  const {windowId, tabIds} = h.firefox.openWindow([
+    {...page("root"), active: true, metadata: node("root")},
+    {...page("g1"), metadata: node("g1")},
+    {...page("g2"), metadata: node("g2", "g1")},
+    {...page("g3"), metadata: node("g3")},
+    {...page("end"), metadata: node("end", "root")},
+    {...page("z"), metadata: node("z")},
+  ]);
+  const groupId = await h.firefox.browser.tabs.group({tabIds: tabIds.slice(1, 4), createProperties: {windowId}});
+  const strip = () => h.firefox.windowTabs(windowId).map(tab => tab.title + (tab.groupId === groupId ? ":G" : ""));
+  const duplicate = id => h.request("tab.duplicate", {windowId, tabIds: [id]});
+  await duplicate("g1");
+  assert.deepEqual(strip(), ["root", "g1:G", "g2:G", "g1:G", "g3:G", "end", "z"]);
+  await duplicate("g3");
+  assert.deepEqual(strip(), ["root", "g1:G", "g2:G", "g1:G", "g3:G", "g3:G", "end", "z"]);
+  await duplicate("root");
+  assert.deepEqual(strip(), ["root", "g1:G", "g2:G", "g1:G", "g3:G", "g3:G", "end", "root", "z"]);
+  await h.request("tab.close", {windowId, tabIds: ["end"]});
+  await duplicate("root");
+  assert.deepEqual(strip(), ["root", "root", "g1:G", "g2:G", "g1:G", "g3:G", "g3:G", "root", "z"]);
+});
+
 test("closing a parent promotes its children to the nearest surviving ancestor", async () => {
   const h = setup();
   const {windowId} = h.firefox.openWindow([
@@ -1187,6 +1274,74 @@ test("a tab's last viewed time survives parking and reopening its context", asyn
   );
 });
 
+// Creates a tab as an extension does, and tells the background about it.
+async function createUnloaded(h, windowId, id, extra = {}) {
+  const created = await h.firefox.browser.tabs.create({windowId, ...page(id), discarded: true, ...extra});
+  h.firefox.events.tabs.onCreated.fire(created);
+  return created.id;
+}
+
+test("a tab created unloaded gets its opening time then, and no last viewed time until it is viewed (#90)", async () => {
+  for (const readFirst of [false, true]) {
+    const h = setup();
+    const {windowId, tabIds} = h.firefox.openWindow([{...page("a"), active: true, metadata: node("a")}], {
+      focused: true,
+    });
+    const openedAt = h.firefox.clock.now();
+    const id = await createUnloaded(h, windowId, "lazy", {openerTabId: tabIds[0]});
+    const row = async () => (await tree(h, windowId)).find(item => item.tabId === id);
+    h.firefox.clock.advance(5000);
+    // The sidebar can read the window before or after the background stores the time.
+    if (readFirst) assert.equal((await row()).openedAt, openedAt);
+    await h.idle();
+    h.firefox.clock.advance(DAY_MS);
+    assert.equal(h.firefox.tabs.get(id).metadata.openedAt, openedAt);
+    assert.equal((await row()).openedAt, openedAt);
+    assert.equal((await row()).lastUsedAt, null);
+    assert.equal((await row()).parentId, "a");
+    const inPalette = (await h.request("palette.tabs", {windowId})).result.find(item => item.title === "lazy");
+    assert.deepEqual([inPalette.openedAt, inPalette.lastUsedAt], [openedAt, null]);
+    const overview = (await h.request("tab.overview")).result.find(item => item.title === "lazy");
+    assert.equal(overview.openedAt, openedAt);
+
+    await h.firefox.browser.tabs.update(id, {active: true});
+    h.firefox.events.tabs.onActivated.fire({windowId, tabId: id, previousTabId: tabIds[0]});
+    await h.idle();
+    assert.deepEqual([(await row()).openedAt, (await row()).lastUsedAt], [openedAt, h.firefox.clock.now()]);
+  }
+});
+
+test("unloaded tabs of a reopened window keep their times, and stay without one when it is unknown (#90)", async () => {
+  const h = setup();
+  const {windowId, tabIds} = h.firefox.openWindow([
+    {...page("a"), active: true, metadata: node("a", null, {openedAt: 100, lastUsedAt: 200})},
+    {...page("b"), metadata: node("b", null, {openedAt: 300, lastUsedAt: 400})},
+    {...page("legacy"), metadata: node("legacy")},
+    // A tab from before Context Tree was installed, which nothing has read since.
+    page("unread"),
+  ]);
+  h.firefox.openWindow([{...page("other"), active: true, metadata: node("other")}]);
+  const viewed = h.firefox.clock.now();
+  h.firefox.clock.advance(DAY_MS);
+  await h.firefox.browser.tabs.remove(tabIds);
+  await h.firefox.browser.sessions.restore(`closed-window-${windowId}`);
+  await h.idle();
+  const reopened = [...h.firefox.windows.keys()].at(-1);
+  assert.deepEqual(
+    h.firefox.windowTabs(reopened).map(item => item.discarded),
+    [false, true, true, true],
+  );
+  assert.deepEqual(
+    (await tree(h, reopened)).map(row => [row.title, row.openedAt, row.lastUsedAt]),
+    [
+      ["a", 100, 200],
+      ["b", 300, 400],
+      ["legacy", null, null],
+      ["unread", null, viewed],
+    ],
+  );
+});
+
 test("focusing a named window records context use for the context picker", async () => {
   const h = setup({contexts: {work: {id: "work", name: "Work", tabs: [tab("w")]}}, live: ["work"]});
   const [windowId] = h.firefox.windows.keys();
@@ -1503,7 +1658,7 @@ test("while a page asks whether to leave, parking the last window ends with an e
   );
 });
 
-test("when a page keeps its window open, park & switch ends with an explanation and both windows stay (#86)", async () => {
+test("when a page keeps its window open, switching ends with an explanation and both windows stay (#86)", async () => {
   const h = setupWithShortWaits({
     contexts: {
       work: {id: "work", name: "Work", tabs: [tab("w1", null, {active: true})]},
@@ -1571,7 +1726,7 @@ test("a window that closes when parked leaves no notice (#111)", async () => {
   assert.deepEqual((await h.request("palette.notice", {windowId})).result, null);
 });
 
-test("when a page keeps its window open, park & switch focuses that window again and leaves its notice (#98)", async () => {
+test("when a page keeps its window open, switching focuses that window again and leaves its notice (#98)", async () => {
   const h = setupWithShortWaits({
     contexts: {
       work: {id: "work", name: "Work", tabs: [tab("w1", null, {active: true})]},
@@ -1588,7 +1743,7 @@ test("when a page keeps its window open, park & switch focuses that window again
   assert.deepEqual((await h.request("palette.notice", {windowId})).result, {name: "Work"});
 });
 
-test("park & switch does not pull focus back to a window that had focus while it waited (#98)", async () => {
+test("switching does not pull focus back to a window that had focus while it waited (#98)", async () => {
   const h = setupWithShortWaits({
     contexts: {
       work: {id: "work", name: "Work", tabs: [tab("w1", null, {active: true})]},

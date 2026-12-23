@@ -14,7 +14,7 @@ test('formats macOS modifier and navigation keys into symbols with readable name
     hasSymbols: true,
   });
   assert.deepEqual(formatMacShortcut('Command+Enter'), {
-    display: '⌘↩',
+    display: '⌘↵',
     label: 'Command + Return',
     hasSymbols: true,
   });
@@ -24,7 +24,7 @@ test('formats macOS modifier and navigation keys into symbols with readable name
     hasSymbols: true,
   });
   assert.deepEqual(formatMacShortcut('Enter'), {
-    display: '↩',
+    display: '↵',
     label: 'Return',
     hasSymbols: true,
   });

@@ -109,73 +109,108 @@ function captureWindow(pid, outPath, {includePopups = false} = {}) {
 }
 
 function startDemoServer() {
-  const iconSvg = color =>
-    `data:image/svg+xml,${encodeURIComponent(
-      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" rx="4" fill="${color}"/></svg>`,
-    )}`;
+  const wikiIconSvg = `data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" rx="3" fill="#f1f5f9"/><text x="8" y="12.2" text-anchor="middle" font-family="Georgia,serif" font-size="11" font-weight="700" fill="#111827">W</text></svg>`,
+  )}`;
+  const parkIconSvg = `data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" rx="3" fill="#1f6f4a"/><path d="M8 2.5 L12.5 9.5 H9.8 L11.8 13 H4.2 L6.2 9.5 H3.5 Z" fill="#dcfce7"/></svg>`,
+  )}`;
 
   const pages = {
-    "/release-2.4": {
-      title: "Release 2.4 — Checklist",
-      icon: "#35a87d",
-      eyebrow: "Milestone · v2.4.0",
-      heading: "Release 2.4 checklist",
+    "/wiki/Coast_redwood": {
+      title: "Coast redwood — Wikipedia",
+      icon: wikiIconSvg,
+      heading: "Coast redwood",
+      subtitle: "From Wikipedia, the free encyclopedia",
       body: `
-        <p class="lead">Track final polish, documentation updates, and verification before publishing v2.4 to addons.mozilla.org.</p>
-        <div class="card">
-          <h2>Ready for review</h2>
-          <ul>
-            <li class="done">Keyboard-first command palette filtering &amp; Polish locale fixes</li>
-            <li class="done">Preserve tab identity and titles across parked window restores</li>
-            <li class="done">Tab group names and colors restored when reopening a context</li>
-            <li class="todo">Refresh Getting Started docs with macOS screenshots</li>
-            <li class="todo">Final smoke pass on Firefox 140+</li>
-          </ul>
-        </div>
-        <div class="grid">
-          <div class="stat"><span class="label">Open issues</span><span class="value">2</span></div>
-          <div class="stat"><span class="label">Checks passing</span><span class="value">14 / 14</span></div>
-          <div class="stat"><span class="label">Target Firefox</span><span class="value">140+</span></div>
+        <div class="wiki-layout">
+          <div class="wiki-main">
+            <p><strong><em>Sequoia sempervirens</em></strong> is the sole living species of the genus <em>Sequoia</em> in the cypress family Cupressaceae. Common names include <strong>coast redwood</strong>, <strong>coastal redwood</strong>, and <strong>California redwood</strong>.</p>
+            <p>It is an evergreen, long-lived, monoecious tree living 1,200–2,200 years or more. This species includes the tallest living trees on Earth, reaching up to 115.9&nbsp;m (380.3&nbsp;ft) in height and up to 8.9&nbsp;m (29&nbsp;ft) in diameter at breast height.</p>
+            <h2>Distribution and habitat</h2>
+            <p>Coast redwoods occupy a narrow strip of land approximately 750&nbsp;km (470&nbsp;mi) in length and 8–75&nbsp;km (5–47&nbsp;mi) in width along the Pacific coast of North America, where coastal fog supplies much of their summer moisture.</p>
+            <h2>Ecology</h2>
+            <p>Their thick, tannin-rich bark resists fire and insects. Fallen trunks act as nurse logs for ferns, huckleberries, and new saplings across the shaded forest floor.</p>
+          </div>
+          <aside class="infobox">
+            <div class="infobox-title">Coast redwood</div>
+            <div class="infobox-art" aria-hidden="true">
+              <svg viewBox="0 0 180 110" width="180" height="110" xmlns="http://www.w3.org/2000/svg">
+                <defs>
+                  <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#17332b"/>
+                    <stop offset="100%" stop-color="#0e1e1a"/>
+                  </linearGradient>
+                </defs>
+                <rect width="180" height="110" rx="6" fill="url(#sky)"/>
+                <polygon points="52,18 76,68 62,68 82,96 22,96 42,68 28,68" fill="#2d7a59"/>
+                <polygon points="108,8 138,64 122,64 146,96 70,96 94,64 78,64" fill="#35a87d"/>
+                <polygon points="148,34 166,74 156,74 170,96 126,96 140,74 130,74" fill="#246348"/>
+                <rect x="103" y="92" width="10" height="18" fill="#5b3e2b"/>
+              </svg>
+            </div>
+            <dl>
+              <dt>Scientific name</dt><dd><em>Sequoia sempervirens</em></dd>
+              <dt>Family</dt><dd>Cupressaceae</dd>
+              <dt>Max height</dt><dd>115.9 m (380.3 ft)</dd>
+              <dt>Lifespan</dt><dd>1,200–2,200+ years</dd>
+              <dt>Status</dt><dd><span class="badge">Endangered</span></dd>
+            </dl>
+          </aside>
         </div>
       `,
     },
-    "/pr-284": {
-      title: "PR #284: Sidebar polish",
-      icon: "#6f42c1",
-      eyebrow: "Pull Request · #284",
-      heading: "fix(sidebar): tighten spacing and focus rings",
-      body: `<p class="lead">Improves keyboard focus visibility and narrow-sidebar layout across dark and light themes.</p>`,
+    "/wiki/General_Sherman_(tree)": {
+      title: "General Sherman (tree) — Wikipedia",
+      icon: wikiIconSvg,
+      heading: "General Sherman (tree)",
+      subtitle: "From Wikipedia, the free encyclopedia",
+      body: `<p><strong>General Sherman</strong> is a giant sequoia tree located in the Giant Forest of Sequoia National Park in California. By volume, it is the largest known living single-stem tree on Earth.</p>`,
     },
-    "/mdn-sidebar": {
-      title: "sidebarAction — MDN Web Docs",
-      icon: "#3b82f6",
-      eyebrow: "MDN Web Docs · WebExtensions",
-      heading: "sidebarAction",
-      body: `<p class="lead">A sidebar is a pane displayed at the side of the browser window, next to the web page.</p>`,
+    "/wiki/Hyperion_(tree)": {
+      title: "Hyperion (tree) — Wikipedia",
+      icon: wikiIconSvg,
+      heading: "Hyperion (tree)",
+      subtitle: "From Wikipedia, the free encyclopedia",
+      body: `<p><strong>Hyperion</strong> is a coast redwood in California that was measured at 115.92&nbsp;m (380.3&nbsp;ft), making it the world's tallest known living tree.</p>`,
     },
-    "/mdn-manifest": {
-      title: "Manifest V2 permissions — MDN",
-      icon: "#3b82f6",
-      eyebrow: "MDN Web Docs · Manifest",
-      heading: "permissions",
-      body: `<p class="lead">Use the permissions key to request special powers for your extension.</p>`,
+    "/wiki/Redwood_National_and_State_Parks": {
+      title: "Redwood National and State Parks",
+      icon: parkIconSvg,
+      heading: "Redwood National and State Parks",
+      subtitle: "National Park Service · California",
+      body: `<p>A complex of one national park and three state parks protecting 45% of all remaining coast redwood old-growth forests.</p>`,
     },
-    "/canopy-palette": {
-      title: "Canopy theme palette",
-      icon: "#c3ee62",
-      eyebrow: "Design System · Tokens",
-      heading: "Canopy color tokens",
-      body: `<p class="lead">Botanical editorial palette used across the sidebar, command palette, and documentation.</p>`,
+    "/wiki/Bonsai": {
+      title: "Bonsai — Wikipedia",
+      icon: wikiIconSvg,
+      heading: "Bonsai",
+      subtitle: "From Wikipedia, the free encyclopedia",
+      body: `<p><strong>Bonsai</strong> is the Japanese and East Asian art of growing and training miniature trees in containers, developing the scale and character of mature trees in nature.</p>`,
+    },
+    "/wiki/Japanese_black_pine": {
+      title: "Japanese black pine — Wikipedia",
+      icon: wikiIconSvg,
+      heading: "Japanese black pine",
+      subtitle: "From Wikipedia, the free encyclopedia",
+      body: `<p><strong><em>Pinus thunbergii</em></strong>, also called Japanese black pine, is a coastal pine native to Japan and South Korea and a classic species for bonsai cultivation.</p>`,
+    },
+    "/wiki/Bristlecone_pine": {
+      title: "Bristlecone pine — Wikipedia",
+      icon: wikiIconSvg,
+      heading: "Bristlecone pine",
+      subtitle: "From Wikipedia, the free encyclopedia",
+      body: `<p><strong>Bristlecone pines</strong> are three species of pine trees native to the western United States. The Great Basin bristlecone pine includes the oldest known non-clonal living organisms on Earth.</p>`,
     },
   };
 
   const server = createServer((req, res) => {
     const url = new URL(req.url, "http://127.0.0.1");
     const page = pages[url.pathname] ?? {
-      title: url.searchParams.get("title") || "Page",
-      icon: "#35a87d",
-      eyebrow: "Demo page",
-      heading: url.searchParams.get("title") || "Page",
+      title: url.searchParams.get("title") || "Wikipedia",
+      icon: wikiIconSvg,
+      heading: url.searchParams.get("title") || "Article",
+      subtitle: "From Wikipedia, the free encyclopedia",
       body: "",
     };
     res.writeHead(200, {"content-type": "text/html; charset=utf-8"});
@@ -184,73 +219,100 @@ function startDemoServer() {
 <head>
   <meta charset="utf-8" />
   <title>${page.title}</title>
-  <link rel="icon" href="${iconSvg(page.icon)}" />
+  <link rel="icon" href="${page.icon}" />
   <style>
     :root { color-scheme: dark; }
     * { box-sizing: border-box; }
     body {
       margin: 0;
       min-height: 100vh;
-      background: #121715;
-      color: #e4f0e8;
-      font: 400 15px/1.6 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
-      padding: 44px 52px;
+      background: #101418;
+      color: #e2e8f0;
+      font: 400 14.5px/1.65 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+      padding: 28px 42px;
     }
-    .wrap { max-width: 720px; }
-    .eyebrow {
-      font-size: 12px;
-      font-weight: 600;
-      letter-spacing: 0.06em;
-      text-transform: uppercase;
-      color: #6fd3a7;
-      margin-bottom: 10px;
+    .wiki-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 14px;
+      margin-bottom: 22px;
+      border-bottom: 1px solid #26303b;
+      font-size: 13px;
+      color: #94a3b8;
+    }
+    .wiki-brand { font-family: Georgia, "Times New Roman", serif; font-size: 17px; color: #f1f5f9; letter-spacing: 0.04em; }
+    .wiki-search {
+      width: 240px;
+      padding: 5px 10px;
+      border-radius: 6px;
+      border: 1px solid #2c3845;
+      background: #161c23;
+      color: #64748b;
+      font-size: 12.5px;
     }
     h1 {
-      margin: 0 0 12px;
-      font-size: 32px;
-      line-height: 1.15;
-      letter-spacing: -0.02em;
-      color: #f3faf5;
+      margin: 0;
+      padding-bottom: 6px;
+      border-bottom: 1px solid #26303b;
+      font-family: Georgia, "Times New Roman", serif;
+      font-weight: 400;
+      font-size: 30px;
+      line-height: 1.2;
+      color: #f8fafc;
     }
-    .lead { margin: 0 0 28px; color: #a7bbb0; font-size: 16px; }
-    .card {
-      background: #18201d;
-      border: 1px solid #28352f;
-      border-radius: 12px;
-      padding: 20px 24px;
-      margin-bottom: 20px;
+    .subtitle { margin: 6px 0 18px; font-size: 12.5px; color: #8b9bb0; }
+    .wiki-layout { display: grid; grid-template-columns: minmax(0, 1fr) 224px; gap: 28px; align-items: start; }
+    .wiki-main p { margin: 0 0 14px; color: #cbd5e1; }
+    .wiki-main h2 {
+      margin: 22px 0 10px;
+      padding-bottom: 4px;
+      border-bottom: 1px solid #26303b;
+      font-family: Georgia, "Times New Roman", serif;
+      font-weight: 400;
+      font-size: 20px;
+      color: #f1f5f9;
     }
-    .card h2 { margin: 0 0 12px; font-size: 15px; color: #dce8e0; }
-    ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
-    li { display: flex; align-items: center; gap: 10px; color: #d3e2d9; }
-    li::before {
-      content: "";
-      width: 16px;
-      height: 16px;
-      border-radius: 4px;
-      flex: none;
-      border: 1.5px solid #4d6056;
+    .infobox {
+      background: #161c23;
+      border: 1px solid #283340;
+      border-radius: 8px;
+      padding: 12px;
+      font-size: 12.5px;
     }
-    li.done::before {
-      background: #2b8a66;
-      border-color: #35a87d;
+    .infobox-title {
+      text-align: center;
+      font-weight: 700;
+      font-size: 14px;
+      padding: 5px 8px;
+      margin-bottom: 10px;
+      border-radius: 5px;
+      background: #1d3a2f;
+      color: #d8f5e6;
     }
-    li.done { color: #96ada0; }
-    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
-    .stat {
-      background: #18201d;
-      border: 1px solid #28352f;
-      border-radius: 10px;
-      padding: 14px 16px;
+    .infobox-art { display: flex; justify-content: center; margin-bottom: 10px; }
+    .infobox dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; }
+    .infobox dt { color: #8b9bb0; font-weight: 600; }
+    .infobox dd { margin: 0; color: #e2e8f0; }
+    .badge {
+      display: inline-block;
+      padding: 1px 7px;
+      border-radius: 999px;
+      background: #422b18;
+      color: #fbbf24;
+      font-size: 11px;
+      font-weight: 600;
     }
-    .stat .label { display: block; font-size: 12px; color: #8ea398; margin-bottom: 4px; }
-    .stat .value { font-size: 20px; font-weight: 600; color: #f3faf5; }
   </style>
 </head>
 <body>
-  <main class="wrap">
-    <div class="eyebrow">${page.eyebrow}</div>
+  <header class="wiki-top">
+    <span class="wiki-brand">WIKIPEDIA</span>
+    <span class="wiki-search">Search Wikipedia</span>
+  </header>
+  <main>
     <h1>${page.heading}</h1>
+    <div class="subtitle">${page.subtitle}</div>
     ${page.body}
   </main>
 </body>
@@ -323,6 +385,8 @@ async function main() {
         "ui.systemUsesDarkTheme": 1,
         "sidebar.revamp": true,
         "sidebar.verticalTabs": false,
+        "browser.tabs.hoverPreview.enabled": false,
+        "browser.tabs.hoverPreview.showThumbnails": false,
       },
     });
 
@@ -338,47 +402,65 @@ async function main() {
         const call = (method, params = {}) => browser.runtime.sendMessage({v: 1, method, params});
 
         const mainWin = await browser.windows.create({
-          url: urls.release,
+          url: urls.redwood,
           width,
           height,
           left: 80,
           top: 60,
           focused: true,
         });
-        const [releaseTab] = await browser.tabs.query({windowId: mainWin.id});
+        const [redwoodTab] = await browser.tabs.query({windowId: mainWin.id});
 
         await browser.tabs.create({
           windowId: mainWin.id,
-          url: urls.pr,
-          openerTabId: releaseTab.id,
+          url: urls.sherman,
+          openerTabId: redwoodTab.id,
           active: false,
         });
-        const mdnSidebar = await browser.tabs.create({
+        const hyperionTab = await browser.tabs.create({
           windowId: mainWin.id,
-          url: urls.mdnSidebar,
-          openerTabId: releaseTab.id,
+          url: urls.hyperion,
+          openerTabId: redwoodTab.id,
           active: false,
         });
         await browser.tabs.create({
           windowId: mainWin.id,
-          url: urls.mdnManifest,
-          openerTabId: mdnSidebar.id,
+          url: urls.parks,
+          openerTabId: hyperionTab.id,
           active: false,
         });
-        const canopyTab = await browser.tabs.create({
+        const bonsaiTab = await browser.tabs.create({
           windowId: mainWin.id,
-          url: urls.canopy,
+          url: urls.bonsai,
+          active: false,
+        });
+        const blackPineTab = await browser.tabs.create({
+          windowId: mainWin.id,
+          url: urls.blackPine,
+          openerTabId: bonsaiTab.id,
+          active: false,
+        });
+        const bristleconeTab = await browser.tabs.create({
+          windowId: mainWin.id,
+          url: urls.bristlecone,
           active: false,
         });
 
         await new Promise(r => setTimeout(r, 400));
 
+        // Put the two bonsai tabs into a real Firefox tab group in the main window
+        const groupId = await browser.tabs.group({
+          tabIds: [bonsaiTab.id, blackPineTab.id],
+          createProperties: {windowId: mainWin.id},
+        });
+        await browser.tabGroups.update(groupId, {title: "Bonsai", color: "green"});
+
         // Name the main window and add a helpful note
-        await call("context.bind", {windowId: mainWin.id, name: "Release 2.4"});
+        await call("context.bind", {windowId: mainWin.id, name: "Ancient trees"});
         await call("tab.note.set", {
           windowId: mainWin.id,
-          tabId: canopyTab.id,
-          note: "Check light-mode contrast before tagging",
+          tabId: bristleconeTab.id,
+          note: "Compare growth rings with Methuselah",
         });
 
         // Tuck the helper window behind the main window so it never peeks out in region captures.
@@ -391,19 +473,19 @@ async function main() {
           await new Promise(r => setTimeout(r, 400));
           await call("context.park", {windowId: win.id, name});
         };
-        await parkContext("Apartment hunt", [
-          `${urls.base}/demo?title=Saved+listings+%E2%80%94+Midtown`,
-          `${urls.base}/demo?title=Transit+commute+map`,
-          `${urls.base}/demo?title=Viewing+checklist`,
+        await parkContext("Autumn hike", [
+          `${urls.base}/demo?title=Muir+Woods+trail+map`,
+          `${urls.base}/demo?title=Pacific+Northwest+mosses+%E2%80%94+Wikipedia`,
+          `${urls.base}/demo?title=Packing+checklist`,
         ]);
-        await parkContext("Q3 roadmap", [
-          `${urls.base}/demo?title=Q3+goals+%26+milestones`,
-          `${urls.base}/demo?title=Customer+interviews`,
-          `${urls.base}/demo?title=AMO+launch+plan`,
-          `${urls.base}/demo?title=Startup+benchmark+notes`,
+        await parkContext("Botanical gardens", [
+          `${urls.base}/demo?title=Kew+Gardens+%E2%80%94+Wikipedia`,
+          `${urls.base}/demo?title=Arboretum+%E2%80%94+Wikipedia`,
+          `${urls.base}/demo?title=Ginkgo+biloba+%E2%80%94+Wikipedia`,
+          `${urls.base}/demo?title=Japanese+maple+%E2%80%94+Wikipedia`,
         ]);
 
-        await browser.tabs.update(releaseTab.id, {active: true});
+        await browser.tabs.update(redwoodTab.id, {active: true});
         await browser.windows.update(mainWin.id, {focused: true, width, height, left: 80, top: 60});
         return mainWin.id;
       },
@@ -412,11 +494,13 @@ async function main() {
         height: HEIGHT,
         urls: {
           base: demo.url(""),
-          release: demo.url("/release-2.4"),
-          pr: demo.url("/pr-284"),
-          mdnSidebar: demo.url("/mdn-sidebar"),
-          mdnManifest: demo.url("/mdn-manifest"),
-          canopy: demo.url("/canopy-palette"),
+          redwood: demo.url("/wiki/Coast_redwood"),
+          sherman: demo.url("/wiki/General_Sherman_(tree)"),
+          hyperion: demo.url("/wiki/Hyperion_(tree)"),
+          parks: demo.url("/wiki/Redwood_National_and_State_Parks"),
+          bonsai: demo.url("/wiki/Bonsai"),
+          blackPine: demo.url("/wiki/Japanese_black_pine"),
+          bristlecone: demo.url("/wiki/Bristlecone_pine"),
         },
       },
     );

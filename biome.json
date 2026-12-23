@@ -337,6 +337,7 @@
           "openedLabel",
           "opensInContainer",
           "openPalette",
+          "opensFirefoxMenu",
           "otherPageTitle",
           "pageKey",
           "pageKeyFromEvent",
@@ -399,6 +400,7 @@
       "includes": [
         "extension/archive.js",
         "chrome/host-commands.js",
+        "chrome/menu-keys.js",
         "extension/action-access.js",
         "extension/analytics.js",
         "extension/api-schema.js",
@@ -413,6 +415,7 @@
         "extension/i18n.js",
         "extension/import.js",
         "extension/key-caps.js",
+        "extension/menu-keys.js",
         "extension/move.js",
         "extension/page-titles.js",
         "extension/park-preference.js",

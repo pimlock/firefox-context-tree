@@ -9,6 +9,8 @@ const {FakeEvent, loadScript, settle} = require("./helpers/firefox");
 const DENSITY = "sidebarDensity.v1";
 const DIVIDERS = "sidebarTabDividers.v1";
 const NOTES = "sidebarAlwaysShowNotes.v1";
+const FOLD_BUTTON = "sidebarFoldButton.v1";
+const CLICK_FOLDS = "sidebarClickFolds.v1";
 const read = file => readFileSync(join(__dirname, "..", "extension", file), "utf8");
 
 function storage(values = {}) {
@@ -97,6 +99,8 @@ function settings(values, globals = {}) {
   const controls = Object.fromEntries(
     [
       new Control("density"),
+      new Control("fold-button"),
+      new Control("click-folds"),
       new Control("show-tab-age"),
       new Control("show-tab-age-description"),
       new Control("tab-dividers"),
@@ -179,8 +183,9 @@ test("the settings controls and the sidebar both load the appearance preferences
   const section = html.slice(html.indexOf('<section id="appearance"'), html.indexOf('<section id="tabs"'));
   assert.deepEqual(
     [...section.matchAll(/<option value="(\w+)"/g)].map(match => match[1]),
-    ["compact", "default", "comfortable"],
+    ["compact", "default", "comfortable", "icon", "count"],
   );
+  assert.match(section, /<input id="click-folds" type="checkbox"/);
   assert.match(section, /<input id="tab-dividers" type="checkbox"/);
   assert.match(section, /<input id="always-show-notes" type="checkbox"/);
   const palette = scripts("contexts.html");
@@ -197,4 +202,37 @@ test("sidebar CSS overrides the tree metrics for compact and comfortable only, a
     }
   }
   assert.match(css, /#tree\.tab-dividers li/);
+});
+
+test("the collapse button is on the site icon and a click on the current tab folds it, until Settings say otherwise (#277)", async () => {
+  const {run, values} = preferences();
+  assert.equal(await run("FoldButtonPreference.load()"), "icon");
+  assert.equal(await run("ClickFoldsPreference.load()"), true);
+  assert.equal(await run(`FoldButtonPreference.set("count")`), "count");
+  assert.equal(await run("ClickFoldsPreference.set(false)"), false);
+  assert.deepEqual(values, {[FOLD_BUTTON]: "count", [CLICK_FOLDS]: false});
+  assert.equal(await run(`FoldButtonPreference.set("left")`), "count");
+  assert.equal(await run("ClickFoldsPreference.load()"), false);
+  for (const stored of ["left", null, 1, {place: "count"}]) {
+    const other = preferences({[FOLD_BUTTON]: stored, [CLICK_FOLDS]: stored});
+    assert.equal(await other.run("FoldButtonPreference.load()"), "icon", JSON.stringify(stored));
+    assert.equal(await other.run("ClickFoldsPreference.load()"), true, JSON.stringify(stored));
+  }
+});
+
+test("Settings show, save and follow the collapse button and the click on the current tab (#277)", async () => {
+  const {controls, values, browser} = settings({[FOLD_BUTTON]: "count", [CLICK_FOLDS]: false});
+  await settle();
+  const place = controls["fold-button"];
+  const folds = controls["click-folds"];
+  assert.deepEqual([place.disabled, place.value, folds.disabled, folds.checked], [false, "count", false, false]);
+  place.value = "icon";
+  await place.onchange();
+  folds.checked = true;
+  await folds.onchange();
+  assert.deepEqual([values[FOLD_BUTTON], values[CLICK_FOLDS]], ["icon", true]);
+  await browser.storage.local.set({[FOLD_BUTTON]: "count", [CLICK_FOLDS]: false});
+  await settle();
+  assert.deepEqual([place.value, folds.checked], ["count", false]);
+  assert.equal(controls["sidebar-settings-status"].textContent, "");
 });

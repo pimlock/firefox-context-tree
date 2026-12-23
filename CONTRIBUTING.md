@@ -141,9 +141,11 @@ node tests/e2e/vm.mjs run path/to/scenario.mjs --out DIR
 node tests/e2e/vm.mjs run --all                            # every scenario, about 12 minutes
 ```
 
-On macOS this needs Colima and the Docker command (`brew install colima docker`). `vm.mjs` creates and starts a Linux VM of its own, the Colima profile `ct-test` (up to 6 CPUs and 12 GB of memory, 40 GB of disk), and leaves your other Colima profiles, Docker context and containers alone. `colima stop ct-test` frees its memory. On Linux it uses the local Docker. The first run builds an image and the native host, which takes a few minutes; after that a short scenario takes about 5 seconds. Each run copies this checkout, with uncommitted changes, into a container of its own, so worktrees don't get in each other's way. At most two runs have a Firefox at the same time; others wait.
+On macOS this needs Colima and the Docker command (`brew install colima docker`). `vm.mjs` creates and starts a Linux VM of its own, the Colima profile `ct-test` (up to 6 CPUs and 12 GB of memory, 40 GB of disk), and leaves your other Colima profiles, Docker context and containers alone. `colima stop ct-test` frees its memory. On Linux it uses the local Docker. The first run builds an image and the native host, which takes a few minutes; after that a short scenario takes about 5 seconds. Each run copies this checkout, with uncommitted changes, into a container of its own, so worktrees don't get in each other's way. At most two runs have a browser at the same time; others wait.
 
-Each change to an image's files leaves the old image, about 2 GB, in the VM. `node tests/e2e/vm.mjs clean` removes the old images of the harness and the desktop, and nothing else: it keeps this checkout's images, those a container uses, and every image of another project.
+`--browser chrome` runs the scenarios of the experimental Chrome build in Chromium, in the same VM and by the same rules. See [`chrome/README.md`](chrome/README.md#testing).
+
+Each change to an image's files leaves the old image, about 2 GB, in the VM. `node tests/e2e/vm.mjs clean` removes the old images of the harness, the Chrome scenarios and the desktop, and nothing else: it keeps this checkout's images, those a container uses, and every image of another project.
 
 `e2e` is opt-in and not part of the default `scripts/test.sh` run. See `.agents/skills/verify-extension/SKILL.md` for writing scenarios.
 

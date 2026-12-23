@@ -12,7 +12,7 @@ import {promisify} from "node:util";
 
 export const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 export const VM_PROFILE = "ct-test";
-/** The most scenario runs with a Firefox at once, and the most desktop sessions, over all checkouts. */
+/** The most scenario runs with a browser at once, and the most desktop sessions, over all checkouts. */
 export const MAX_FIREFOXES = 2;
 
 const ON_MAC = process.platform === "darwin";

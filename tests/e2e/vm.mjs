@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// The way to run the harness and the benchmark on a developer's computer: in a container with Firefox. On macOS that
-// container is in a Linux VM of its own (tests/vm/docker.mjs), because many Firefox launches make a Mac unusable.
+// The way to run the harness, the Chrome scenarios and the benchmark on a developer's computer: in a container with the
+// browser. On macOS that container is in a Linux VM of its own (tests/vm/docker.mjs), because many Firefox launches make
+// a Mac unusable.
 import {execFile, execFileSync, spawn, spawnSync} from "node:child_process";
 import {createHash, randomBytes} from "node:crypto";
 import {existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync} from "node:fs";
@@ -21,8 +22,11 @@ import {
 } from "../vm/docker.mjs";
 import {baseline} from "./baseline.mjs";
 
-const SCENARIOS = join(REPO_ROOT, "tests/e2e/scenarios");
 const LABEL = "context-tree-e2e";
+const BROWSERS = {
+  firefox: {folder: "tests/e2e", image: harnessImage, prepare: "/opt/e2e/prepare.sh"},
+  chrome: {folder: "tests/chrome", image: chromeImage, prepare: "/opt/e2e/prepare-chrome.sh"},
+};
 // Long enough for the slowest scenario on a busy VM. A run that hangs would keep its place for good.
 const RUN_SECONDS = 900;
 // A full benchmark takes about 7 minutes.
@@ -33,14 +37,17 @@ const USAGE = `Usage:
   node tests/e2e/vm.mjs doctor                           # what is missing; ends with a start of Firefox in the VM
   node tests/e2e/vm.mjs run <scenario>... [options]      # paths, or names from tests/e2e/scenarios
   node tests/e2e/vm.mjs run --all [options]              # every scenario in tests/e2e/scenarios
+  node tests/e2e/vm.mjs run --browser chrome <scenario>...|--all [--out DIR] [--repeat N]
+                                                         # the same for tests/chrome/scenarios, in Chromium
   node tests/e2e/vm.mjs shot <extension-page> [--width N --height N] [options]
   node tests/e2e/vm.mjs baseline [git-ref] --out DIR     # extract <ref>'s extension/ (default origin/main)
   node tests/e2e/vm.mjs bench [--sizes 100,400,1000] [--repeats 5] [--extension DIR] [--out FILE]
-  node tests/e2e/vm.mjs clean                            # remove old images of the harness and the desktop
+  node tests/e2e/vm.mjs clean                            # remove old images of the harness, Chrome and the desktop
 
 Options for run/shot:
-  --out DIR          where screenshots and report.json go (default: tests/e2e/artifacts/<name>). With more than one
-                     run, each gets a folder in it: <name>, or <name>-<n> with --repeat
+  --out DIR          where screenshots and report.json go (default: tests/e2e/artifacts/<name>, with
+                     --browser chrome tests/chrome/artifacts/<name>). With more than one run, each gets a
+                     folder in it: <name>, or <name>-<n> with --repeat
   --extension DIR    load another checkout's extension/ folder, e.g. a PR worktree or a baseline
   --locale CODE      render the extension in another locale, e.g. pl
   --pref KEY=VALUE   extra Firefox pref, repeatable
@@ -49,12 +56,13 @@ Options for run/shot:
 
 Runs this checkout, with uncommitted changes, in a container that is removed at the end. A scenario from outside the
 checkout, or one that git ignores, is copied in with the .mjs, .js and .json files next to it. At most ${MAX_FIREFOXES} runs over
-all checkouts have a Firefox at the same time; others wait. On macOS the containers are in a Colima VM of their own (profile ${VM_PROFILE}), which starts
-when needed; \`colima stop ${VM_PROFILE}\` stops it. \`clean\` keeps this checkout's images and those a container uses. Another
-checkout that needs a removed one builds it again.`;
+all checkouts have a browser at the same time; others wait. On macOS the containers are in a Colima VM of their own
+(profile ${VM_PROFILE}), which starts when needed; \`colima stop ${VM_PROFILE}\` stops it. \`clean\` keeps this checkout's images and
+those a container uses. Another checkout that needs a removed one builds it again.`;
 
 const OPTIONS = {
   all: {type: "boolean", default: false},
+  browser: {type: "string", default: "firefox"},
   out: {type: "string"},
   extension: {type: "string"},
   locale: {type: "string"},
@@ -69,7 +77,7 @@ const OPTIONS = {
 };
 const ALLOWED = {
   doctor: [],
-  run: ["all", "out", "extension", "locale", "pref", "repeat", "jobs"],
+  run: ["all", "browser", "out", "extension", "locale", "pref", "repeat", "jobs"],
   shot: ["out", "extension", "locale", "pref", "width", "height"],
   baseline: ["out"],
   clean: [],
@@ -85,15 +93,17 @@ function count(option, text, most = Infinity) {
 }
 
 /** The runs of `run`: `{name, file, out}` with absolute paths. */
-export function planRuns(targets, {all = false, out, repeat = 1} = {}) {
+export function planRuns(targets, {all = false, browser = "firefox", out, repeat = 1} = {}) {
+  const folder = join(REPO_ROOT, BROWSERS[browser].folder);
+  const scenarios = join(folder, "scenarios");
   if (all === targets.length > 0) throw new Error("run needs scenarios, or --all");
   const files = all
-    ? readdirSync(SCENARIOS)
+    ? readdirSync(scenarios)
         .filter(file => file.endsWith(".mjs"))
         .sort()
-        .map(file => join(SCENARIOS, file))
+        .map(file => join(scenarios, file))
     : targets.map(target => {
-        const file = [resolve(target), join(SCENARIOS, `${target}.mjs`)].find(
+        const file = [resolve(target), join(scenarios, `${target}.mjs`)].find(
           path => /\.m?js$/.test(path) && existsSync(path),
         );
         if (!file) throw new Error(`No scenario ${target}`);
@@ -106,16 +116,16 @@ export function planRuns(targets, {all = false, out, repeat = 1} = {}) {
   return files.flatMap((file, index) =>
     Array.from({length: repeat}, (_, i) => {
       const name = repeat > 1 ? `${names[index]}-${i + 1}` : names[index];
-      const folder = out && single ? out : join(out ?? join(REPO_ROOT, "tests/e2e/artifacts"), name);
-      return {name, file, out: resolve(folder)};
+      return {name, file, out: resolve(out && single ? out : join(out ?? join(folder, "artifacts"), name))};
     }),
   );
 }
 
+const mise = readFileSync(join(REPO_ROOT, "mise.toml"), "utf8");
+const version = pattern => mise.match(pattern)[1];
+
 /** The image's files are in tests/, which also has large ignored folders, so only these are sent to Docker. */
 function harnessImage() {
-  const mise = readFileSync(join(REPO_ROOT, "mise.toml"), "utf8");
-  const version = pattern => mise.match(pattern)[1];
   const own = readdirSync(join(REPO_ROOT, "tests/e2e/image")).map(file => `e2e/image/${file}`);
   return {
     name: LABEL,
@@ -126,6 +136,20 @@ function harnessImage() {
       NODE_VERSION: version(/^node = "([^"]+)"/m),
       RUST_VERSION: version(/^rust = \{ version = "([^"]+)"/m),
       UV_VERSION: version(/^uv = "([^"]+)"/m),
+    },
+  };
+}
+
+function chromeImage() {
+  const own = readdirSync(join(REPO_ROOT, "tests/chrome/image")).map(file => `chrome/image/${file}`);
+  return {
+    name: "context-tree-chrome",
+    root: join(REPO_ROOT, "tests"),
+    dockerfile: "chrome/image/Dockerfile",
+    files: [...own, "e2e/image/prepare.sh", "e2e/image/with-firefox.sh"],
+    buildArgs: {
+      NODE_VERSION: version(/^node = "([^"]+)"/m),
+      RUST_VERSION: version(/^rust = \{ version = "([^"]+)"/m),
     },
   };
 }
@@ -148,8 +172,8 @@ export function toHost(text, folders) {
 }
 
 /** Runs `body` with a container that has this checkout in it, and removes the container however that ends. */
-async function withContainer(body) {
-  const tag = await ensureImage(harnessImage());
+async function withContainer(body, {image, prepare} = BROWSERS.firefox) {
+  const tag = await ensureImage(image());
   const env = await dockerEnv();
   const name = `ct-e2e-vm-${process.pid}-${randomBytes(3).toString("hex")}`;
   const remove = () => spawnSync("docker", ["rm", "--force", "--volumes", name], {env, stdio: "ignore"});
@@ -230,7 +254,7 @@ async function withContainer(body) {
       },
     };
     await container.copyIn(REPO_ROOT, present, `${HOME}/repo`);
-    if (await container.exec(["/opt/e2e/prepare.sh"])) throw new Error("Could not prepare the harness (see above)");
+    if (await container.exec([prepare])) throw new Error("Could not prepare the harness (see above)");
     return await body(container);
   } finally {
     holder.stdin.end();
@@ -252,8 +276,8 @@ function checkExtension(extension) {
   }
 }
 
-/** Runs drive.mjs in the container for each run, `jobs` at a time, and returns the runs that failed. */
-async function drive(container, runs, {command, jobs = 1, options, extension}) {
+/** Runs the drive.mjs of `folder` in the container for each run, `jobs` at a time, and returns the runs that failed. */
+async function drive(container, runs, {command, folder = "tests/e2e", jobs = 1, options, extension}) {
   const checkout = resolve(extension ?? join(REPO_ROOT, "extension"));
   const alone = runs.length === 1;
   const failed = [];
@@ -274,7 +298,7 @@ async function drive(container, runs, {command, jobs = 1, options, extension}) {
         [
           ...["/opt/e2e/with-firefox.sh", String(MAX_FIREFOXES), "one", String(RUN_SECONDS)],
           ...["sh", "-c", 'echo started; exec "$@"', "sh"],
-          ...["node", "tests/e2e/drive.mjs", command, target, "--out", inside, ...options],
+          ...["node", `${folder}/drive.mjs`, command, target, "--out", inside, ...options],
         ],
         text => {
           if (!output) started = Date.now();
@@ -301,18 +325,19 @@ async function drive(container, runs, {command, jobs = 1, options, extension}) {
 }
 
 async function run(targets, values) {
+  const {folder, ...browser} = BROWSERS[values.browser];
   const runs = planRuns(targets, {...values, repeat: count("repeat", values.repeat)});
   const jobs = count("jobs", values.jobs, MAX_FIREFOXES);
   checkExtension(values.extension);
   return withContainer(async container => {
     const options = [...(await extensionOption(container, values.extension)), ...driveOptions(values)];
-    const failed = await drive(container, runs, {command: "run", jobs, options, extension: values.extension});
+    const failed = await drive(container, runs, {command: "run", folder, jobs, options, extension: values.extension});
     if (runs.length > 1) {
       console.log(`${runs.length - failed.length} of ${runs.length} runs passed.`);
       if (failed.length) console.log(`Failed: ${failed.sort().join(" ")}`);
     }
     return failed.length ? 1 : 0;
-  });
+  }, browser);
 }
 
 const driveOptions = ({locale, pref}) => [
@@ -376,7 +401,7 @@ async function bench(values) {
 }
 
 async function clean() {
-  const removed = await removeOldImages([harnessImage(), desktopImage()].map(imageTag));
+  const removed = await removeOldImages([harnessImage(), chromeImage(), desktopImage()].map(imageTag));
   console.log(removed.length ? `Removed ${removed.join(" ")}` : "No old images");
   return 0;
 }
@@ -438,6 +463,14 @@ async function main() {
   for (const [option, {default: standard}] of Object.entries(OPTIONS)) {
     const given = values[option] !== undefined && String(values[option]) !== String(standard);
     if (given && !ALLOWED[command].includes(option)) throw new Error(`${command} has no --${option}`);
+  }
+  if (!Object.hasOwn(BROWSERS, values.browser))
+    throw new Error(`--browser takes ${Object.keys(BROWSERS).join(" or ")}`);
+  if (values.browser === "chrome") {
+    // Chromium has the one screen of its container, so the runs can't share it.
+    const other = ["extension", "locale", "jobs"].find(option => values[option] !== OPTIONS[option].default);
+    if (other ?? values.pref.length) throw new Error(`--browser chrome has no --${other ?? "pref"}`);
+    return run(args, values);
   }
   values.extension ??= ALLOWED[command].includes("extension") ? process.env.CT_EXTENSION_DIR : undefined;
   if (command === "doctor") return doctor();

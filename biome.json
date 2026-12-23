@@ -97,6 +97,7 @@
           "apiSettings",
           "apiTicket",
           "addToGroup",
+          "anyClosed",
           "applyGroups",
           "assignedTabId",
           "awaitsSite",

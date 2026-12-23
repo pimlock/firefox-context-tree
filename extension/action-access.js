@@ -670,11 +670,8 @@ async function applyActionStep(step, lost = () => {}) {
         }
       }
       // Opening a window takes a moment, in which the user can close a tab.
-      const open = await openTabNodeIds();
-      invariant(
-        operation.tabIds.every(id => open.has(id)),
-        "moveTabClosed",
-      );
+      const moving = source.tabs.filter(tab => tab.tabId !== undefined && operation.tabIds.includes(tab.id));
+      invariant(!(await anyClosed(moving)), "moveTabClosed");
       await moveTabs({
         windowId: source.windowId,
         contextId: destination.id,

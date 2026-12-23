@@ -292,20 +292,26 @@ async function placeBack(windowId, {order, tabs, placed: earlier}, open) {
     const present = (await windowTree(windowId)).flatMap(({id}) => (ids.has(id) ? [id] : []));
     if (present.length === order.length && order.every(({id}, index) => id === present[index])) return [...closed];
   }
-  for (const index of back) {
+  const place = async index => {
     const {id, pinned} = order[index];
-    placed.add(id);
     const tree = await windowTree(windowId);
     const node = tree.find(item => item.id === id);
-    if (node?.pinned !== pinned) continue;
+    if (node?.pinned !== pinned) return;
     const others = tree.filter(item => item !== node);
     const settled = new Map(
       others.filter(item => !closed.has(item.id) || placed.has(item.id)).map(item => [item.id, item.pinned]),
     );
-    const position = recordedPosition(order, index, others, settled);
+    // Its recorded place can be inside a group made since then.
+    const position = groupSlot(others, recordedPosition(order, index, others, settled), node.groupId);
     if (position !== tree.indexOf(node)) {
       await reorderTabs(windowId, tree, [...others.slice(0, position), node, ...others.slice(position)], [node]);
     }
+  };
+  for (const index of back) {
+    const {id} = order[index];
+    placed.add(id);
+    // A tab that Firefox does not move is tried again at the next check, and does not stop the others.
+    await place(index).catch(() => placed.delete(id));
   }
   return [...placed];
 }

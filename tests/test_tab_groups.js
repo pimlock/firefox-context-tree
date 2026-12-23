@@ -522,6 +522,74 @@ test("a tab dragged from another window leaves its group, also as the group's on
   }
 });
 
+// Presses Firefox's Reopen Closed Tab until every tab is back. Tabs closed in the same millisecond come back starting
+// with the one that closed first.
+async function reopenAll({firefox, request}) {
+  while (firefox.recentlyClosed.some(entry => entry.tab)) {
+    await firefox.browser.sessions.restore(firefox.recentlyClosed.find(entry => entry.tab).tab.sessionId);
+    for (let i = 0; i < 3; i++) await request("tree.get");
+  }
+}
+
+// x s y z p q e, where s, the only tab of its group, closed together with p and q, and x and y became a group since.
+async function placeInsideAnotherGroup() {
+  const page = setup(row("x", "s", "y", "z", "p", "q", "e"));
+  await page.group("Solo", ["s"]);
+  await page.request("tab.close", {tabIds: ["s", "p", "q"]});
+  assert.equal(new Set(page.firefox.recentlyClosed.map(entry => entry.lastModified)).size, 1);
+  await page.group("New", ["x", "y"]);
+  return page;
+}
+
+test("tabs closed together come back in order when one's place is now inside another group", async () => {
+  const page = await placeInsideAnotherGroup();
+  await reopenAll(page);
+  assert.equal(page.nativeStrip(), "x:New y:New s:new z p q e");
+});
+
+test("a reopened tab that Firefox does not move leaves the others in order", async () => {
+  const page = await placeInsideAnotherGroup();
+  const {move} = page.firefox.browser.tabs;
+  const {move: moveGroup} = page.firefox.browser.tabGroups;
+  const id = name => page.firefox.windowTabs(page.windowId).find(item => item.metadata?.id === name)?.id;
+  page.firefox.browser.tabs.move = async (tabId, options) => {
+    if (tabId === id("s")) throw new Error("refused");
+    return move(tabId, options);
+  };
+  page.firefox.browser.tabGroups.move = async (groupId, options) => {
+    if (page.firefox.windowTabs(page.windowId).some(item => item.id === id("s") && item.groupId === groupId)) {
+      throw new Error("refused");
+    }
+    return moveGroup(groupId, options);
+  };
+  await reopenAll(page);
+  assert.match(page.nativeStrip().replace(/ ?s:new/, ""), /z p q e$/);
+});
+
+test("a new group goes after every pinned tab, also when the pinned tabs are in another order in the tree", async () => {
+  const page = setup([
+    tab("one", "two", {pinned: true}),
+    tab("two", null, {pinned: true}),
+    tab("kid", "one"),
+    ...row("z"),
+  ]);
+  const id = await page.group("Trip", ["kid"]);
+  assert.equal((await page.request("group.list"))[0].id, id);
+  assert.equal(page.nativeStrip(), "one two kid:Trip z");
+});
+
+test("a reopened tab takes back a child that kept its place while the tab was closed", async () => {
+  const page = setup([tab("root"), tab("mid", "root"), tab("mid2", "mid"), tab("leaf", "mid2"), tab("last", "root")]);
+  await page.request("tab.close", {tabIds: ["mid2"]});
+  const groupId = await page.group("G", ["mid"], {includeDescendants: false});
+  assert.equal((await page.parents()).leaf, "root");
+  await page.request("tab.place", {tabId: "mid", targetGroupId: groupId, position: "inside"});
+  assert.equal((await page.parents()).leaf, "root");
+  await reopenAll(page);
+  assert.equal((await page.parents()).leaf, "mid2");
+  await assertStripFollowsTree(page);
+});
+
 test("new groups take colors that the window does not use yet", async () => {
   const {request, group} = setup(row("a", "b", "c"));
   await group("One", ["a"]);

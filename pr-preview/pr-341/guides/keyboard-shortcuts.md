@@ -18,9 +18,16 @@ View or customize these under **Settings → Shortcuts → Edit in Firefox**.
 
 **Go to previous tab** returns to the tab you viewed last in the same window. Press it again to come back. Every tab that was shown counts as viewed, also one you only passed through. Closed tabs are skipped, and an unloaded tab loads. This still works after Firefox restarts and in a context you parked and reopened. If there is no tab to go back to, nothing happens. To find a tab in another window, use **Search tabs**, which lists the most recently viewed first.
 
-On Windows and Linux, its default key opens a Firefox menu instead in some languages, such as Spanish (Spain), Portuguese, and Danish: set another one under **Settings → Shortcuts → Edit in Firefox**.
-
 **Toggle sidebar** affects only the current window. If another sidebar (such as Firefox's bookmarks) is open, Context Tree replaces it.
+
+On Windows and Linux, some default keys open a Firefox menu instead when Firefox runs in certain languages. **Settings → Shortcuts** then names the keys; choose **Edit in Firefox** there to set others. For example:
+
+- **Contexts**: Estonian and Malay
+- **Command palette**: Finnish and Hungarian
+- **Search tabs** and **Toggle sidebar**: German and Dutch
+- **Go to previous tab**: Spanish (Spain), Portuguese, and Danish
+
+With a Cyrillic or Arabic keyboard layout, a menu can take other keys too, and Settings can't tell.
 
 **The keys changed: what happens to mine**
 
@@ -40,7 +47,7 @@ The tab tree is a single stop in the Tab order. The keys below work while a tab 
 | <kbd>Enter</kbd> or <kbd>Space</kbd> | Show the tab (in selection mode, select or deselect it) |
 | <kbd>Shift</kbd> + <kbd>Up</kbd>, <kbd>Down</kbd>, <kbd>Home</kbd>, <kbd>End</kbd>, <kbd>Page Up</kbd>, <kbd>Page Down</kbd>, or <kbd>Space</kbd> | Select a range of tabs |
 | <kbd>Backspace</kbd> (macOS) / <kbd>Delete</kbd> (Windows/Linux) | Close the tab, or the whole branch when folded |
-| <kbd>Command+Z</kbd> (macOS) / <kbd>Ctrl+Z</kbd> (Windows/Linux) | Undo the close, if it was the last thing you did in the sidebar. You stay on the tab you are viewing, unless the one you closed was the current one. Tabs that come back in the background have no back and forward history. After you close the tab you are viewing, Firefox moves the focus to the next page; press <kbd>Command+Shift+T</kbd> (macOS) / <kbd>Ctrl+Shift+T</kbd> (Windows/Linux) there |
+| <kbd>Command+Z</kbd> (macOS) / <kbd>Ctrl+Z</kbd> (Windows/Linux) | Undo the close, if it was the last thing you did in the sidebar. You stay on the tab you are viewing, unless the one you closed was the current one. A single tab keeps its back and forward history, and several tabs or a branch come back without it. Undoing a single tab, or closing the tab you are viewing, moves the focus to the page, so <kbd>Command+Z</kbd> (macOS) / <kbd>Ctrl+Z</kbd> (Windows/Linux) then goes there. To bring back more tabs, press <kbd>Command+Shift+T</kbd> (macOS) / <kbd>Ctrl+Shift+T</kbd> (Windows/Linux) there |
 | <kbd>Command+D</kbd> (macOS) / <kbd>Ctrl+D</kbd> (Windows/Linux) | Duplicate the tab |
 | <kbd>Command+E</kbd> (macOS) / <kbd>Ctrl+E</kbd> (Windows/Linux) or <kbd>F2</kbd> | Rename the tab or group |
 | <kbd>Command+I</kbd> (macOS) / <kbd>Ctrl+I</kbd> (Windows/Linux) | Add or edit the note |
@@ -49,7 +56,7 @@ The tab tree is a single stop in the Tab order. The keys below work while a tab 
 | <kbd>Option+Shift+Right</kbd> (macOS) / <kbd>Alt+Shift+Right</kbd> (Windows/Linux) / <kbd>Option+Shift+Left</kbd> (macOS) / <kbd>Alt+Shift+Left</kbd> (Windows/Linux) | Make the tab a child of the sibling above, or move it out of its parent |
 | <kbd>Menu</kbd> or <kbd>Shift+F10</kbd> | Open the tab context menu (includes **Show note** / **Hide note** unless **Always show notes** is on) |
 | <kbd>Escape</kbd> (macOS) / <kbd>Esc</kbd> (Windows/Linux) | Leave selection mode |
-| Letters | Jump to the next tab whose title starts with them. <kbd>Backspace</kbd> removes the last one, and closes no tab until 2 seconds later |
+| Letters | Jump to the next tab whose title starts with them. Polish letters are optional: `lodz` finds “Łódź”. <kbd>Backspace</kbd> removes the last one, and closes no tab until 2 seconds later |
 
 Keyboard reordering (<kbd>Option+Shift</kbd> (macOS) / <kbd>Alt+Shift</kbd> (Windows/Linux) + arrows) follows the same rules as dragging: pinned tabs stay before unpinned tabs.
 

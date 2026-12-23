@@ -92,24 +92,28 @@ Automatic updates are enabled in Firefox by default. You can check or change thi
 
 After a fresh install, Context Tree opens **Getting started**: a few short steps, checked off as you do them. **Hide these steps** puts them away. To see them again, open **Settings → Getting started** or run **Getting started** in the command palette.
 
-The same basics, with pictures:
+The same steps, in more detail:
 
 1. **Open the sidebar.** Click the **Sidebars** button in Firefox's toolbar and choose **Context Tree**.
 
 2. **Name your current window.** Click the pencil icon beside **Unnamed window** at the top of the sidebar, type a task name (for example, `Ancient trees`), and press <kbd>Enter</kbd>.
 
-   As you open links in new tabs, Context Tree nests them under the page you came from so you can fold or close an entire research branch at once.
+3. **Open a child tab.** Hold <kbd>Command</kbd> (macOS) / <kbd>Ctrl</kbd> (Windows/Linux) and click a link. The new tab appears under the page you came from, so you can fold or close an entire research branch at once.
 
    [Image: Context Tree sidebar showing a named window "Ancient trees" with nested Wikipedia tabs and a Bonsai tab group]
 
-3. **Switch or park contexts from the keyboard.** Click the Context Tree icon in Firefox's toolbar or press <kbd>Control+Command+J</kbd> (macOS) / <kbd>Alt+J</kbd> (Windows/Linux) to open **Contexts**. Type a few letters to filter your open and saved contexts:
+4. **Move a tab.** In the sidebar, drag a tab up or down, or drop it onto another tab to put it under that one.
+
+5. **Put Firefox's own tabs away.** The sidebar already lists your tabs. See [Hide Firefox's built-in tab bar](#hide-firefoxs-built-in-tab-bar) below.
+
+6. **Park the context, and bring it back.** Click **Park context** at the top of the sidebar and confirm. Context Tree saves the tabs and closes the window. To bring them back, click the Context Tree icon in Firefox's toolbar or press <kbd>Control+Command+J</kbd> (macOS) / <kbd>Alt+J</kbd> (Windows/Linux) to open **Contexts**. Type a few letters to filter your open and saved contexts:
 
    - Press <kbd>Enter</kbd> on an open context to focus its window, or on a saved context to reopen it in a new window.
    - Press <kbd>Command+Enter</kbd> (macOS) / <kbd>Ctrl+Enter</kbd> (Windows/Linux) on a saved context to **Switch** — saving your current window's tabs, closing it, and opening the one you picked.
 
    [Image: Context Tree Contexts switcher open from the toolbar, showing the current window and two saved contexts]
 
-4. **Run any action from the command palette.** Press <kbd>Control+Command+K</kbd> (macOS) / <kbd>Alt+K</kbd> (Windows/Linux) (or click the terminal icon in the sidebar toolbar) to search open tabs, parked contexts, bookmarks, recently closed tabs, and every command.
+7. **Run any action from the command palette.** Press <kbd>Control+Command+K</kbd> (macOS) / <kbd>Alt+K</kbd> (Windows/Linux) (or click the terminal icon in the sidebar toolbar) to search open tabs, parked contexts, bookmarks, recently closed tabs, and every command.
 
 > **Tip**
 >

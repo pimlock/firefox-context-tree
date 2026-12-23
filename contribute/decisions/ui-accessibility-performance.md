@@ -34,7 +34,7 @@ Measurements below come from `tests/test_sidebar_tree.js` and a one-off script t
 | Alt+Shift+Right/Left | Become the last child of the previous sibling, or move after the parent |
 | ContextMenu / Shift+F10 | Open the tab menu (native `contextmenu` event, positioned under the row) |
 | Escape | Leave selection mode |
-| Printable characters | Type-ahead to the next title with that prefix (700 ms buffer). A repeated letter cycles |
+| Printable characters | Type-ahead to the next title with that prefix, with or without Polish letters (700 ms buffer). A repeated letter cycles |
 | Down in the search field | Move into the tree |
 
 Ctrl and Cmd combinations pass through to Firefox, except those that #92 added for actions of the tab menu, search, and undoing a close. Left and Right swap in RTL layouts. While a search filter is active, branches are forced open as before, so Left and Right only move focus.

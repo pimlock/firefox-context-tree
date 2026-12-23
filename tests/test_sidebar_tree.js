@@ -2974,3 +2974,23 @@ test("in the sidebar search, Enter opens the first match and Esc clears the text
   assert.equal(filter.value, "");
   assert.equal(h.document.activeElement, filter);
 });
+
+test("Backspace right after a letter typed with Option corrects it and closes no tab (#291)", async () => {
+  const tabs = makeTabs(3).map((tab, index) => ({
+    ...tab,
+    parentId: null,
+    title: ["Alpy", "Lublin", "Łódź"][index],
+  }));
+  const h = keyboard({platform: "MacIntel", tabs});
+  const at = () => h.document.activeElement;
+  h.item("t0").focus();
+  assert.equal(h.press(at(), "ł", {altKey: true, code: "KeyL"}), true);
+  assert.equal(at().dataset.tabId, "t2");
+  h.press(at(), "ó", {altKey: true, code: "KeyO"});
+  assert.equal(h.run("typeaheadBuffer"), "łó");
+  h.press(at(), "Backspace");
+  h.press(at(), "Backspace");
+  await settle();
+  assert.equal(h.run("typeaheadBuffer"), "");
+  assert.deepEqual(h.sent("tab.close"), []);
+});

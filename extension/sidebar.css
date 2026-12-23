@@ -849,8 +849,11 @@ ul { margin: 0; padding: 0; list-style: none; }
 .move-new .move-name { flex: none; overflow-wrap: anywhere; white-space: normal; }
 #move-empty { margin: 6px 0 0; padding: 6px; color: var(--muted); }
 .move-option[hidden] { display: none !important; }
-.move-option { display: flex; align-items: center; gap: 5px; margin: 9px 0; }
+.move-option { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin: 9px 0; }
 .move-option input { flex: none; width: auto; }
+/* In a narrow sidebar the text wraps, and the keys go below it when its longest word leaves them no room. It never goes
+   below the checkbox. */
+.move-option > [data-i18n] { flex: 1 1 min-content; min-width: 0; max-width: calc(100% - 26px); overflow-wrap: break-word; }
 .keys {
   display: inline-flex;
   align-items: center;
@@ -869,7 +872,7 @@ ul { margin: 0; padding: 0; list-style: none; }
 }
 #save-note-key .key, #archive-key .key {
   min-width: auto;
-  height: auto;
+  min-height: auto;
   padding: 0;
   background: transparent;
   border: 0;
@@ -888,8 +891,8 @@ ul { margin: 0; padding: 0; list-style: none; }
   display: inline-grid;
   place-items: center;
   min-width: 19px;
-  height: 19px;
-  padding: 0 5px;
+  min-height: 19px;
+  padding: 1px 5px;
   color: var(--fg);
   font: 500 11.5px/1 system-ui, sans-serif;
   background: var(--bg);

@@ -666,6 +666,10 @@ impl Alfred {
         outcome.unwrap_or_else(|error| workflow_output("notify", &self.explain(&error)))
     }
 
+    fn not_paired(&self) -> String {
+        format!("Alfred is not paired. In a terminal, run: {}", self.pair_command())
+    }
+
     fn explain(&self, error: &Error) -> String {
         match error {
             Error::NotAuthorized(message) => {
@@ -680,7 +684,9 @@ impl Alfred {
                         clean(message, 200)
                     ),
                     // A notification shows only a few lines, so it has the command and nothing after it.
-                    _ => format!("Alfred is not paired. In a terminal, run: {}", self.pair_command()),
+                    Err(Error::NotAuthorized(_)) => self.not_paired(),
+                    Ok(Ok(Err(error))) if error.code == "unauthorized" => self.not_paired(),
+                    _ => clean(message, 200),
                 }
             }
             other => clean(other.message(), 300),

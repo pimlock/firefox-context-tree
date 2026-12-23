@@ -53,6 +53,9 @@ let moved = false;
 let busy = false;
 // The context just parked from here keeps the highlight, so a repeated Shift+Delete must not offer to delete it.
 let justParked = null;
+// The saved tab that got the highlight when an open tab closed from here, so a repeated Shift+Delete must not remove it.
+// Moving the highlight or typing ends that.
+let justListed = null;
 let viewRevision = 0;
 let includeBookmarks = false;
 let showTabAge = true;
@@ -106,6 +109,7 @@ const ICONS = {
     "M12 4a8 8 0 0 1 3 .6M18.500 7.500a8 8 0 0 1 1.500 4.500M19 16a8 8 0 0 1-3 3M12 20a8 8 0 0 1-3.500-.800M5.500 16.500A8 8 0 0 1 4 12M5 8a8 8 0 0 1 3-3",
   container: "M12 4l8 4-8 4-8-4zM4 12l8 4 8-4M4 16l8 4 8-4",
   search: "M10.5 5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11ZM15 15l4 4",
+  archive: "M4 5h16v4H4zM5 9v10h14V9M12 11v5M9.5 14l2.5 2.5 2.5-2.5",
   log: "M5 4h14v16H5zM9 9h6M9 13h6M9 17h3",
   chart: "M5 20V11M11 20V5M17 20v-6M3 20h18",
   check: "M5 12l5 5 9-10",
@@ -367,6 +371,7 @@ function contextActions(context) {
       ),
     );
   }
+  list.push(action(t("archiveMenu"), "archive", t("archiveMenuDetail"), () => startContextNote(context, true)));
   if (open) {
     list.push(
       action(t("parkContext"), "park", t("parkContextDetail"), () => confirmContextClose(context), {
@@ -546,6 +551,8 @@ async function closeTab(tab, {includeDescendants = false} = {}) {
   status.textContent = "";
   try {
     const live = tab.windowId !== null;
+    // A saved tab that was highlighted before, while another row's button closed a tab, is still the user's choice.
+    const chosen = matches[active]?.tab?.windowId === null ? matches[active].tab : null;
     const {closed} = await call("tab.close", {
       tabIds: [tab.tabId],
       contextId: tab.contextId,
@@ -562,13 +569,22 @@ async function closeTab(tab, {includeDescendants = false} = {}) {
       if (closed > 1) branchUndoAvailable = true;
     }
     contexts = await call("context.list");
+    // When its window closed, the tabs the context has saved are its results from now on.
+    const context = contexts.find(item => item.id === tab.contextId);
+    const listed = live && context?.windowId === null && context.tabs > 0;
+    if (listed) await loadTabs();
     if (!live) {
-      const emptied = contexts.find(context => context.id === tab.contextId)?.tabs === 0;
+      const emptied = context?.tabs === 0;
       status.textContent = emptied
         ? t("paletteRemovedLastSavedTab", tab.contextName)
         : tp("paletteRemovedSavedTabs", closed, [tab.contextName]);
     }
     render({keepActive: true});
+    const next = matches[active]?.tab;
+    if (live && next?.windowId === null && !(chosen?.tabId === next.tabId && chosen.contextId === next.contextId)) {
+      justListed = next;
+      highlight(active);
+    }
     if (live) await refreshRecentlyClosed();
   } catch (error) {
     status.textContent = error.message;
@@ -774,6 +790,17 @@ function commandEntries() {
       "park",
       () => (current ? confirmContextClose(current) : startParkUnnamed()),
     ],
+    ...(current
+      ? [
+          [
+            "archive-context",
+            t("archiveMenu"),
+            t("commandArchiveDetail", current.name),
+            "archive",
+            () => startContextNote(current, true),
+          ],
+        ]
+      : []),
     [
       "toggle-park-question",
       askBeforeParking ? t("commandParkWithoutAsking") : t("commandAskBeforeParking"),
@@ -829,6 +856,13 @@ function commandEntries() {
       () => finish(() => ClickFoldsPreference.set(!clickFolds)),
     ],
     ["search-tabs", t("commandSearchTabs"), t("commandSearchTabsDetail"), "search", () => setScope("tabs")],
+    [
+      "search-archive",
+      t("commandSearchArchive"),
+      t("commandSearchArchiveDetail"),
+      "search",
+      () => finish(() => browser.tabs.create({url: browser.runtime.getURL("archive.html")})),
+    ],
     ...(branchUndoAvailable
       ? [["undo", t("commandUndo"), t("commandUndoDetail"), "undo", () => finish(() => call("branch.undo"))]]
       : []),
@@ -1136,8 +1170,9 @@ async function startNote(tab) {
   }
 }
 
-async function startContextNote(context) {
-  enter({type: "note", context, note: null});
+// With `archive`, saving the note also archives the context.
+async function startContextNote(context, archive = false) {
+  enter({type: "note", context, archive, note: null});
   const noteStep = step;
   try {
     const {note} = await call("context.note.get", {contextId: context.id});
@@ -1184,8 +1219,9 @@ function commitNote(text) {
     return;
   }
   if (step.context) {
-    const {context} = step;
-    finish(() => call("context.note.set", {contextId: context.id, note: text}));
+    const {context, archive} = step;
+    if (archive) finish(() => call("context.archive", {contextId: context.id, note: text}));
+    else finish(() => call("context.note.set", {contextId: context.id, note: text}));
     return;
   }
   const {tab} = step;
@@ -1592,7 +1628,9 @@ function renderChrome() {
               ? renameTitle()
               : step.type === "tab-name"
                 ? t("paletteRenameTabTitle", stepTitle())
-                : t("paletteNoteForTitle", stepTitle());
+                : step.archive
+                  ? t("archiveTitle", stepTitle())
+                  : t("paletteNoteForTitle", stepTitle());
   }
   $("scopes").hidden = !!step;
   for (const id of SCOPE_ORDER) $(`scope-${id}`).setAttribute("aria-selected", String(!step && scope === id));
@@ -1729,14 +1767,16 @@ function rowAt(index) {
   return index >= 0 ? ($(`result-${index}`) ?? null) : null;
 }
 
-// The close action of a result, or null while it is the context just parked.
+// The close action of a result, or null while it is the context just parked, or a saved tab that just got the highlight.
 function closeAction(item) {
+  if (justListed && item?.tab === justListed) return null;
   if (!item?.close || (justParked && item.kind === "context" && item.context.id === justParked)) return null;
   return item.close;
 }
 
 function highlight(index) {
   if (justParked && matches[index]?.context?.id !== justParked) justParked = null;
+  if (justListed && matches[index]?.tab !== justListed) justListed = null;
   const before = rowAt(active);
   if (before?.setAttribute) before.setAttribute("aria-selected", "false");
   active = index;
@@ -2069,8 +2109,10 @@ function renderPreview() {
   }
   if (step?.type === "note") {
     const title = stepTitle();
-    out.push(heading(title));
+    out.push(heading(step.archive ? t("archiveTitle", title) : title));
     if (step.tab) out.push(element("p", "url", step.tab.url ?? ""));
+    if (step.archive)
+      out.push(element("p", "sub", step.context.windowId === null ? t("archiveHint") : t("archiveHintOpen")));
     if (step.note === null) {
       out.push(element("p", "sub", t("paletteLoadingNote")));
       preview.replaceChildren(...out);
@@ -2096,13 +2138,24 @@ function renderPreview() {
         goBack();
       }
     };
-    out.push(
-      editor,
-      hintRow([
-        [MOD_ENTER, t("saveNote")],
-        ["esc", t("paletteBack")],
-      ]),
-    );
+    if (step.archive) editor.placeholder = t("archiveNotePlaceholder");
+    out.push(editor);
+    if (step.archive) {
+      const confirm = element("button", "primary");
+      confirm.append(shortcutCaps(MOD_ENTER), t("archiveConfirm"));
+      confirm.type = "button";
+      confirm.onclick = () => commitNote(editor.value);
+      const buttons = element("div", "actions");
+      buttons.append(confirm);
+      out.push(buttons);
+    } else {
+      out.push(
+        hintRow([
+          [MOD_ENTER, t("saveNote")],
+          ["esc", t("paletteBack")],
+        ]),
+      );
+    }
     preview.replaceChildren(...out);
     editor.focus();
     return;
@@ -2187,7 +2240,7 @@ function renderHints() {
         ]
       : step?.type === "note"
         ? [
-            [MOD_ENTER, t("hintSave")],
+            [MOD_ENTER, step.archive ? t("archiveConfirm").toLocaleLowerCase(messageLanguage) : t("hintSave")],
             ["esc", t("hintBack")],
           ]
         : step
@@ -2218,6 +2271,7 @@ function setScope(next) {
 }
 
 search.oninput = () => {
+  justListed = null;
   // A scope prefix typed into an empty field switches scope. Typed in its own scope, the prefix is dropped.
   if (!step && !lastValue) {
     const next = SCOPE_ORDER.find(id => SCOPES[id].prefix && search.value.startsWith(SCOPES[id].prefix));

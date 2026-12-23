@@ -37,6 +37,15 @@ Firefox doesn't let extensions open some pages, such as `about:` pages (Settings
 
 </details>
 
+## Archive
+
+Archive a context that you are done with for now but may want again. It is saved with all its tabs, and no longer shows up in the command palette, in **Move to…**, or to connected tools.
+
+- **Archive**: Run **Archive context…** from the command palette, from a context's actions (<Shortcut mac="Right" other="Right" />), or from the [menu below the tabs](#menu-below-the-tabs). You can add or edit the context's note first, to remember what it was about. An open context's window closes, as when you park it.
+- **Find**: Run **Search archive** from the command palette, or open **Archive** in the sidebar of Settings. The search covers context names and notes, and the titles, addresses and notes of their tabs. Click a tab to open its page in a new tab; the archive keeps it.
+- **Restore**: **Restore** makes it a parked context again, and **Restore and open** also opens it. If another context took its name, a number is added, as in **Trip (2)**.
+- **Delete…** removes it from the archive for good.
+
 ## Tree tabs and drag-and-drop
 
 - **Automatic nesting**: Links opened in new tabs appear as children under their opener when Firefox exposes that relationship.
@@ -44,7 +53,7 @@ Firefox doesn't let extensions open some pages, such as `about:` pages (Settings
 - **Fold and expand**: Click the box on the parent's icon—or click the active parent's row again—to fold or expand its branch. The command palette also has **Collapse child tabs** and **Expand child tabs**.
 - **Drag and drop**: Drag a tab to the top or bottom edge of another row to place it before or after that branch, or drop it in the middle to make it the last child. You can also drag a tab from one open window's sidebar into another window's sidebar—onto a row to place it there, or into the empty space below the tree to append it at root level. Its children move with it, and Firefox's tab bar keeps the same order as the tree.
 - **Closing branches**: Closing a folded tab closes the parent and all of its descendants. Right-click any parent and choose **Close branch** to close the entire branch even while expanded.
-- **Empty contexts**: When closing a branch closes every tab of a context's window, the context stays saved with no tabs until you undo it. Closing a whole [tab group](#tab-groups), or the last tabs one by one in the sidebar or as a selection without a folded branch, keeps the tabs the context had saved. Closing the last tab from the palette's tab results empties the context. Opening an empty context gives you a new window with a blank tab, and the first pages you load there are saved in the context. The blank tab itself is not.
+- **Empty contexts**: When closing a branch closes every tab of a context's window, the context stays saved with no tabs until you undo it. Any other way of closing its last tabs keeps the tabs the context had saved: one by one in the sidebar or the palette's tab results, as a selection without a folded branch, or as a whole [tab group](#tab-groups). Removing the last tab of a saved context in the palette also leaves it empty. Opening an empty context gives you a new window with a blank tab, and the first pages you load there are saved in the context. The blank tab itself is not.
 
 ### Undo close branch
 
@@ -56,6 +65,7 @@ Run **Undo close branch** from the command palette to restore the latest branch 
 - Tabs of the branch that you already reopened with **Reopen closed tab** stay as they are, and the rest of the branch is restored around them.
 - After an undo, **Reopen closed tab** and Firefox's **Reopen Closed Tab** no longer bring the branch back a second time.
 - When the branch was every tab of its window, Firefox closed the window. The undo then restores the whole window, including tabs outside the branch that were selected and closed with it, and Firefox's **Reopen Closed Window** no longer opens a second copy; if you use **Reopen Closed Window** first, the branch is back and there is nothing left to undo. If you opened the empty context again in the meantime, the undo adds the tabs to that window and closes its blank tab if you haven't used it.
+- If the context had saved tabs that weren't open when you closed the branch, they are saved again too, in their places, but not opened. Tabs you closed or removed since then stay gone.
 - Either way, when a named context's window comes back, the restored tabs are saved in the context again, so closing the window later keeps them. They are saved right away, and again for about 10 seconds while their pages load. Tabs you open after that are not saved when you close the window—park the context instead to keep them.
 
 </details>
@@ -133,7 +143,7 @@ Right-click a tab, or focus it and press <Shortcut mac="Shift+F10" other="Shift+
 
 ### Menu below the tabs
 
-Right-click the empty space below the tabs, or the **+ New tab** button, for the actions of the whole window: **New tab**, **New tab in container…**, **Reopen closed tab**, **Select tabs**, **Name this window** or **Rename context**, the context note, and **Park context**. From the keyboard, focus **+ New tab** and press <Shortcut mac="Shift+F10" other="Shift+F10" />. The command palette has the same actions.
+Right-click the empty space below the tabs, or the **+ New tab** button, for the actions of the whole window: **New tab**, **New tab in container…**, **Reopen closed tab**, **Select tabs**, **Name this window** or **Rename context**, the context note, **Park context**, and **Archive context…**. From the keyboard, focus **+ New tab** and press <Shortcut mac="Shift+F10" other="Shift+F10" />. The command palette has the same actions.
 
 ## Tab names, notes, and age
 

@@ -1,7 +1,7 @@
 "use strict";
 
 // Settings' search on the real options.html, in every language: each setting is found by the title it shows, and
-// words inside the titles on Tools and agents do not add that page to searches for something else.
+// words inside the titles on Tools and agents find that page only when nothing else matches.
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
@@ -18,10 +18,14 @@ function settings(locale, {showAll = false} = {}) {
   const all = html.querySelectorAll("[id]");
   const get = id => all.find(element => element.id === id) ?? null;
   if (showAll) for (const element of get("tools-blocks").querySelectorAll("[hidden]")) element.hidden = false;
+  const activityLinks = html
+    .querySelectorAll("a")
+    .filter(link => link.closest(".activity-nav"))
+    .map(link => Object.assign(link, {cloneNode: () => new HtmlElement("a", {})}));
   loadScript(["search-match.js", "settings-pages.js"], {
     document: {
       getElementById: get,
-      querySelectorAll: () => [],
+      querySelectorAll: selector => (selector === ".activity-nav a" ? activityLinks : []),
       createComment: () => new HtmlElement("#comment", {}),
       addEventListener() {},
     },
@@ -33,9 +37,11 @@ function settings(locale, {showAll = false} = {}) {
   });
   const panes = html.querySelectorAll(".pane").filter(pane => pane.id !== "home");
   const field = get("settings-search");
+  let emptyText = "";
   const search = text => {
     field.value = text;
     field.oninput();
+    emptyText = get("settings-empty").textContent;
     return panes
       .filter(pane => !pane.hidden)
       .flatMap(pane => pane.querySelectorAll("[data-search]"))
@@ -43,7 +49,7 @@ function settings(locale, {showAll = false} = {}) {
   };
   const pages = text => [...new Set(search(text).map(row => row.closest(".pane").id))];
   search("a"); // Puts the rows that Home borrows back on their own pages.
-  return {panes, search, pages};
+  return {panes, search, pages, noMatch: () => emptyText !== ""};
 }
 
 test("every setting is found by the title it shows, in every language", () => {
@@ -82,10 +88,35 @@ test("the connection switch is found while its name is being typed", () => {
 
 test("a word inside a title on Tools and agents does not add that page to other searches", () => {
   const {pages} = settings("en");
-  for (const word of ["short", "tree", "this", "while", "use"]) assert.ok(!pages(word).includes("tools"), word);
+  const addsNothing = (found, word) => assert.ok(found.length && !found.includes("tools"), `${word}: ${found}`);
+  for (const word of ["short", "each", "while", "can"]) addsNothing(pages(word), word);
   assert.deepEqual(pages("mcp"), ["tools"], "its word list still finds it");
   assert.deepEqual(pages("everything approve"), ["tools"], "in any order");
-  assert.ok(!settings("pl").pages("chwilę").includes("tools"));
+  addsNothing(settings("pl").pages("każde"), "każde");
+});
+
+test("a word inside a title is found when nothing else is", () => {
+  for (const [locale, texts] of [
+    ["en", ["approvals", "another", "use Context Tree", "ANOTHER", "tree", "tree context use"]],
+    ["pl", ["wszystko", "przez chwilę", "przez chwile", "kolejne", "narzędziom na tym", "narzedziom na tym"]],
+  ]) {
+    const {pages, noMatch} = settings(locale);
+    for (const text of texts) {
+      assert.deepEqual(pages(text), ["tools"], `${locale}: ${text}`);
+      assert.equal(noMatch(), false, `${locale}: ${text}`);
+    }
+  }
+});
+
+test("the no-match message stays when no title has every word", () => {
+  const {pages, noMatch} = settings("en");
+  assert.deepEqual(pages("event log"), [], "a link to the event log is a result too");
+  assert.equal(noMatch(), false);
+  assert.deepEqual(pages("zzz"), []);
+  assert.equal(noMatch(), true, "nothing matches at all");
+  assert.deepEqual(pages("another zzz"), [], "every word has to match");
+  assert.deepEqual(pages("another while"), [], "in one title");
+  assert.equal(noMatch(), true);
 });
 
 test("what is not shown is not found: Alfred outside macOS, and the access of older hosts", () => {

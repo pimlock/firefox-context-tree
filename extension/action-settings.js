@@ -30,6 +30,7 @@ function actionStepGroups(record) {
     const op = step.operation;
     const context = contexts.get(op.contextId);
     const summaries = {
+      archive: () => t("actionStepArchive", context),
       move: () => tp("actionStepMove", step.tabs.length, [context, contexts.get(op.destinationId)]),
       close: () => tp("actionStepClose", step.tabs.length, context),
       note: () =>
@@ -51,7 +52,7 @@ function actionStepGroups(record) {
       }
       group.append(tabs);
     }
-    if (op.type === "note") {
+    if (op.note !== undefined) {
       const original = op.tabId
         ? (step.before[0].tabs.find(t => t.id === op.tabId)?.note ?? "")
         : (step.before[0].note ?? "");

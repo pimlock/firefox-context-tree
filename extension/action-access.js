@@ -128,6 +128,11 @@ function actionSelection(operation, tree, selectable) {
 function simulateAction(operation, state, selectable) {
   const source = state[operation.contextId];
   const tree = source.tabs;
+  invariant(![operation.contextId, operation.destinationId].some(id => state[id]?.archived), "actionArchived");
+  if (operation.type === "archive") {
+    source.archived = true;
+    return tree;
+  }
   if (operation.type === "move" || operation.type === "close") {
     const {transferred: chosen, remaining} = actionSelection(operation, tree, selectable);
     const transferred = wholeGroupsOnly(chosen, tree);
@@ -527,6 +532,10 @@ async function applyActionStep(step, lost = () => {}) {
     if (expected.note !== undefined) {
       invariant((current[expected.id].note ?? "") === expected.note, "tabsChangedDuringExecution");
     }
+  }
+  if (operation.type === "archive") {
+    await archiveContext(operation);
+    return;
   }
   const source = current[operation.contextId];
   const destination = current[operation.destinationId];

@@ -13,8 +13,7 @@ A context is always in one of these states:
 | State | What it means |
 | --- | --- |
 | **Open** | The context is bound to a live Firefox window. Its tabs are the window's tabs. |
-| **Saved** | Its latest tabs are stored in your profile. An open context can also be saved. |
-| **Parked** | It is saved and has no open window. The stored copy is the only copy. |
+| **Parked** | The context has no open window; its tabs are stored in your profile until you reopen it. |
 
 A window you haven't named is an **unnamed window**. It works like normal Firefox until you give it a name.
 
@@ -22,7 +21,7 @@ A window you haven't named is an **unnamed window**. It works like normal Firefo
 
 - **Park** (**Park context** in the UI): save an open context's tabs and close its window.
 - **Open**: recreate a parked context's tabs in a new window.
-- **Switch** (**Park & switch** in the UI): park the current context and open another one in its place, in one step.
+- **Switch**: park the current context and open another one in its place, in one step.
 
 Switching opens the destination before closing the source. If something goes wrong, you keep the window you had.
 

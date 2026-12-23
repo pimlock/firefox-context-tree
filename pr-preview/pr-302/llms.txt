@@ -8,9 +8,10 @@
 
 ## Start here
 
-- [Why Context Tree?](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-302/getting-started/why.md): The problem Context Tree solves, and the habits it was built around.
-- [Install & quick start](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-302/getting-started/installation.md): Install Context Tree in Firefox, name your first window, and switch between contexts in about two minutes.
+- [Why Context Tree?](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-302/getting-started/why.md): How Context Tree turns a crowded tab bar into structured working knowledge you can move through without losing flow.
+- [Install & quick start](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-302/getting-started/installation.md): Install Context Tree in Firefox, name your first window, switch between contexts from the keyboard, and hide Firefox's built-in tab bar.
 - [Core concepts](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-302/getting-started/concepts.md): The handful of words Context Tree uses (contexts, parking, tab trees and branches) and how they fit together.
+- [Features](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-302/getting-started/features.md): A complete overview of what Context Tree can do — contexts, tab trees, groups, notes, keyboard navigation, insights, and integrations.
 
 ## Using Context Tree
 

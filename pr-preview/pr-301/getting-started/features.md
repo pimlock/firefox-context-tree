@@ -25,7 +25,7 @@ Everything Context Tree includes out of the box, organized by how you use it.
 ## Keyboard-centric workflow
 
 - **Unified command palette** — Search open tabs, parked contexts, bookmarks, recently closed tabs, and every action from one keyboard-driven palette.
-- **Sidebar keyboard navigation** — Arrow-key tree navigation, expand/collapse, type-ahead jump, and keyboard placement (`Alt+Shift+Arrows`) without touching the mouse.
+- **Sidebar keyboard navigation** — Arrow-key tree navigation, expand/collapse, type-ahead jump, and keyboard placement (<kbd>Option+Shift+Up</kbd> (macOS) / <kbd>Alt+Shift+Up</kbd> (Windows/Linux) / <kbd>Option+Shift+Down</kbd> (macOS) / <kbd>Alt+Shift+Down</kbd> (Windows/Linux) / <kbd>Option+Shift+Left</kbd> (macOS) / <kbd>Alt+Shift+Left</kbd> (Windows/Linux) / <kbd>Option+Shift+Right</kbd> (macOS) / <kbd>Alt+Shift+Right</kbd> (Windows/Linux)) without touching the mouse.
 - **Customizable shortcuts** — Rebind any global shortcut directly in Firefox's extension shortcut manager.
 
 ## Cleanup & tab insights

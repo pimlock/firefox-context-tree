@@ -821,6 +821,7 @@ ul { margin: 0; padding: 0; list-style: none; }
   background: currentColor;
   mask: var(--note-icon) center / contain no-repeat;
 }
+#archive-hint { margin-block-end: 12px; }
 #tab-note, #archive-note {
   display: block;
   width: 100%;

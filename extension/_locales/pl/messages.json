@@ -4988,7 +4988,7 @@
     "message": "Przeszukaj archiwum"
   },
   "commandSearchArchiveDetail": {
-    "message": "Znajdź zarchiwizowane konteksty i ich karty oraz je przywróć."
+    "message": "Znajdź i przywróć to, co jest w archiwum."
   },
   "actionStepArchive": {
     "message": "Zarchiwizuj „$CONTEXT$”: zapisz wszystkie karty, zamknij okno i przenieś kontekst do archiwum.",

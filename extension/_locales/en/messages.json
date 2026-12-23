@@ -4102,7 +4102,7 @@
     "message": "Search archive"
   },
   "commandSearchArchiveDetail": {
-    "message": "Find archived contexts and their tabs, and restore them."
+    "message": "Find and restore what you archived."
   },
   "actionStepArchive": {
     "message": "Archive \"$CONTEXT$\": save all its tabs, close its window, and put it in the archive.",

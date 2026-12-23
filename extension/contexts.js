@@ -768,13 +768,6 @@ function commandEntries() {
         ]
       : []),
     [
-      "search-archive",
-      t("commandSearchArchive"),
-      t("commandSearchArchiveDetail"),
-      "search",
-      () => finish(() => browser.tabs.create({url: browser.runtime.getURL("archive.html")})),
-    ],
-    [
       "toggle-park-question",
       askBeforeParking ? t("commandParkWithoutAsking") : t("commandAskBeforeParking"),
       t("commandParkQuestionDetail"),
@@ -815,6 +808,13 @@ function commandEntries() {
       () => finish(() => AlwaysShowNotesPreference.set(!alwaysShowNotes)),
     ],
     ["search-tabs", t("commandSearchTabs"), t("commandSearchTabsDetail"), "search", () => setScope("tabs")],
+    [
+      "search-archive",
+      t("commandSearchArchive"),
+      t("commandSearchArchiveDetail"),
+      "search",
+      () => finish(() => browser.tabs.create({url: browser.runtime.getURL("archive.html")})),
+    ],
     ...(branchUndoAvailable
       ? [["undo", t("commandUndo"), t("commandUndoDetail"), "undo", () => finish(() => call("branch.undo"))]]
       : []),
@@ -1580,7 +1580,9 @@ function renderChrome() {
               ? renameTitle()
               : step.type === "tab-name"
                 ? t("paletteRenameTabTitle", stepTitle())
-                : t("paletteNoteForTitle", stepTitle());
+                : step.archive
+                  ? t("archiveTitle", stepTitle())
+                  : t("paletteNoteForTitle", stepTitle());
   }
   $("scopes").hidden = !!step;
   for (const id of SCOPE_ORDER) $(`scope-${id}`).setAttribute("aria-selected", String(!step && scope === id));
@@ -2057,10 +2059,10 @@ function renderPreview() {
   }
   if (step?.type === "note") {
     const title = stepTitle();
-    out.push(heading(title));
+    out.push(heading(step.archive ? t("archiveTitle", title) : title));
     if (step.tab) out.push(element("p", "url", step.tab.url ?? ""));
     if (step.archive)
-      out.push(element("p", "sub", t(step.context.windowId === null ? "archiveHint" : "archiveHintOpen")));
+      out.push(element("p", "sub", step.context.windowId === null ? t("archiveHint") : t("archiveHintOpen")));
     if (step.note === null) {
       out.push(element("p", "sub", t("paletteLoadingNote")));
       preview.replaceChildren(...out);
@@ -2087,20 +2089,22 @@ function renderPreview() {
       }
     };
     if (step.archive) editor.placeholder = t("archiveNotePlaceholder");
-    out.push(
-      editor,
-      hintRow([
-        [MOD_ENTER, step.archive ? t("archiveConfirm") : t("saveNote")],
-        ["esc", t("paletteBack")],
-      ]),
-    );
+    out.push(editor);
     if (step.archive) {
-      const confirm = element("button", "primary", t("archiveConfirm"));
+      const confirm = element("button", "primary");
+      confirm.append(shortcutCaps(MOD_ENTER), t("archiveConfirm"));
       confirm.type = "button";
       confirm.onclick = () => commitNote(editor.value);
       const buttons = element("div", "actions");
       buttons.append(confirm);
       out.push(buttons);
+    } else {
+      out.push(
+        hintRow([
+          [MOD_ENTER, t("saveNote")],
+          ["esc", t("paletteBack")],
+        ]),
+      );
     }
     preview.replaceChildren(...out);
     editor.focus();
@@ -2186,7 +2190,7 @@ function renderHints() {
         ]
       : step?.type === "note"
         ? [
-            [MOD_ENTER, t("hintSave")],
+            [MOD_ENTER, step.archive ? t("archiveConfirm").toLocaleLowerCase(messageLanguage) : t("hintSave")],
             ["esc", t("hintBack")],
           ]
         : step

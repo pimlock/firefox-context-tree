@@ -1,6 +1,6 @@
 ---
 title: Approved Actions & Automation
-description: Propose exact batches of tab moves, closures, note edits, or reparenting, and approve them in Firefox.
+description: Propose exact batches of tab moves, closures, note edits, reparenting, or archiving, and approve them in Firefox.
 ---
 
 import { Steps, Aside } from '@astrojs/starlight/components';
@@ -74,12 +74,14 @@ Each object in the JSON array needs a `type`:
 | `close` | `context` and either `all: true` or `tabIds` | `includeDescendants` |
 | `note` | `context`, `tabId`, `note` | — |
 | `reparent` | `context`, `tabId`, `parentId` | — |
+| `archive` | `context` | `note` |
 
 - **Context references** are exact context names or stable context IDs.
 - **Tab references** are stable Context Tree tab IDs (not Firefox's own tab IDs), as `context-tree context` and `context-tree search` print them.
 - `parentId: null` makes a tab a top-level tab.
 - `note` replaces the whole note (at most 10,000 characters); `""` removes it.
 - `includeDescendants` defaults to `false`. Moving all tabs keeps parent links. Closing a parent keeps its unselected children and attaches them to the nearest surviving ancestor.
+- `archive` puts away a whole context: Firefox saves it, closes its window if it is open, and moves it to the [archive](../../guides/sidebar-and-contexts/#archive). `note` replaces the context's note. Tools cannot see, search or restore archived contexts, so it must be the last operation on that context in the batch.
 - A batch has at most **100 operations**.
 - Changes within or between parked contexts update their saved trees and leave them parked. Moves involving an open context may open a parked context for a moment and park it again. A source context left empty stays saved with no tabs, and its window closes.
 
@@ -115,7 +117,7 @@ Each connected tool has one of three levels:
 | **Ask first** | Proposes changes, and each batch waits for you |
 | **Don’t ask** | Makes any change in the contexts you chose without asking |
 
-A tool on **Ask first** can still skip the question for some kinds of changes. Open its details and tick them under **Skip asking for**: **Move tabs & branches**, **Close tabs**, **Edit notes**, **Change parents**. A batch made only of ticked kinds runs at once; any other batch still waits for you. Run **Choose automatic approvals** from the command palette to get there.
+A tool on **Ask first** can still skip the question for some kinds of changes. Open its details and tick them under **Skip asking for**: **Move tabs & branches**, **Close tabs & archive contexts**, **Edit notes**, **Change parents**. Archiving with a note also needs **Edit notes**. A batch made only of ticked kinds runs at once; any other batch still waits for you. Run **Choose automatic approvals** from the command palette to get there.
 
 ### Approve everything automatically
 

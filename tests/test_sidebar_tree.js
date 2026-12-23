@@ -472,7 +472,7 @@ test("right-clicking below the tabs opens a menu for the window (#284)", async (
 
   run('closeTabMenu(); savedContextId = "a"; savedContextName = "Trip"; showContextName()');
   open();
-  assert.deepEqual(labels().slice(-3), ["Rename context", "Add context note", "Park context"]);
+  assert.deepEqual(labels().slice(-4), ["Rename context", "Add context note", "Park context", "Archive context…"]);
 
   run("closeTabMenu()");
   assert.equal(open({defaultPrevented: true}), false, "a row's own menu is not replaced");

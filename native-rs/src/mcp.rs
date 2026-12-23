@@ -437,7 +437,7 @@ mod tests {
         let apply = tools.iter().find(|tool| tool.name == "apply_changes").unwrap();
         let operations = &apply.input_schema["properties"]["operations"];
         assert_eq!(operations["maxItems"], 100);
-        assert_eq!(operations["items"]["oneOf"].as_array().unwrap().len(), 4);
+        assert_eq!(operations["items"]["oneOf"].as_array().unwrap().len(), 5);
         assert_eq!(operations["items"]["oneOf"][1]["properties"]["type"]["const"], "close");
     }
 

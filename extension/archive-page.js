@@ -98,7 +98,7 @@ function contextRow({context, tabs, partial}, words) {
   date.dateTime = new Date(context.archivedAt).toISOString();
   date.title = formatRelativeTime(context.archivedAt);
   const meta = element("span", "archive-meta");
-  meta.append(date, ` · ${tp("tabCount", context.tabs.length)}`);
+  meta.append(date, ` · ${tp("paletteTabCount", context.tabs.length)}`);
   if (partial) meta.append(` · ${tp("archiveMatches", tabs.length)}`);
   summary.append(marked("span", "event-title", context.name, words), meta);
   if (context.note) summary.append(marked("span", "archive-note", context.note, words));
@@ -161,7 +161,7 @@ function restore(context, open) {
   return run(async () => {
     const {name} = await call("archive.restore", {contextId: context.id, open});
     await refresh();
-    $("archive-status").textContent = t(open ? "archiveRestoredOpen" : "archiveRestored", name);
+    $("archive-status").textContent = open ? t("archiveRestoredOpen", name) : t("archiveRestored", name);
   });
 }
 

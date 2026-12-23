@@ -3,13 +3,16 @@
 // Saves open contexts by themselves: after a change in a window that is bound to a context, its tabs are saved into it.
 //
 // A saved tab that isn't open stays saved, in its place, so a window that is closing or coming back, and shows only some
-// of its tabs, never leaves the context with less than it had. An auto-save drops a tab only when it is open in another
-// context's window and saved there, or when the user closed it, its window is still open, and nothing but an auto-save
+// of its tabs, never leaves the context with less than it had. An auto-save drops a tab only when it moved to another
+// context's window and is saved there, or when the user closed it, its window is still open, and nothing but an auto-save
 // had saved it. Parking, switching, moving tabs and approved batches save the window as it is (`capture`), and the tabs
 // they save stay until the next such save.
 //
 // A saved tab that only an auto-save had saved has `autoSaved: true`. Without it, as in contexts saved before auto-save
 // existed, the tab counts as saved by the user.
+//
+// Firefox can bring back a window that is older than its context, because the context was changed or opened again since.
+// Of a tab in such a window, the context keeps its own address, name and note, until the user changes them there.
 //
 // A window whose context has no saved tabs is saved by returned-windows.js. Requests, parking and moving run in the
 // background's queue, and so does an auto-save, which therefore never sees one of them half-way.
@@ -38,6 +41,20 @@ const closedInWindows = new Map();
 // Window ID -> stable IDs of the saved tabs that an auto-save drops when the user closes them. Closing any other tab
 // changes nothing to save.
 const droppableTabs = new Map();
+// Window ID -> stable IDs of tabs that Firefox moved from it to another window. A tab that is only open elsewhere can be a
+// copy, which Firefox makes with the same stable ID.
+const movedTabIds = new Map();
+// Window session value: the `savedAt` of the context when an auto-save last compared it with the window.
+const COMPARED_KEY = "contextSavedAt";
+// Window ID -> {contextId, isOlder}: whether the window is older than its context. It is decided once per window, and again
+// after another window of the context was saved by the user.
+const olderWindows = new Map();
+// The first save after the background starts looks at the windows that are open then.
+let isFirstSave = true;
+// Native tab ID -> which of `url`, `label` and `note` changed since the tab opened.
+const editedTabs = new Map();
+// Native tab ID -> {url, changedAt} of the last address that Firefox reported for it.
+const tabAddresses = new Map();
 // Native IDs of tabs with a new address whose title has not come yet.
 const untitledTabs = new Set();
 let changesSince = null;
@@ -46,12 +63,13 @@ let autoSaveRestsUntil = 0;
 let autoSaveTimer;
 let autoSaveTimerAt = Infinity;
 
-function noteWindowChange(windowId, minor = false) {
+// A minor change is saved after `wait` at the latest.
+function noteWindowChange(windowId, minor = false, wait = AUTO_SAVE_MINOR_MS) {
   if (!Number.isInteger(windowId) || windowId < 0 || closingWindows.has(windowId)) return;
   changedWindows.add(windowId);
   const now = Date.now();
   if (minor) {
-    autoSaveDue = Math.min(autoSaveDue, now + AUTO_SAVE_MINOR_MS);
+    autoSaveDue = Math.min(autoSaveDue, now + wait);
   } else {
     changesSince ??= now;
     const due = Math.min(now + AUTO_SAVE_QUIET_MS, changesSince + AUTO_SAVE_BURST_MS);
@@ -96,6 +114,8 @@ async function contextIdOf(windowId) {
 }
 
 async function saveOpenContexts(windowIds) {
+  const isFirst = isFirstSave;
+  isFirstSave = false;
   const all = [];
   for (const {id, incognito} of await browser.windows.getAll({windowTypes: ["normal"]})) {
     const contextId = incognito ? null : await contextIdOf(id);
@@ -111,6 +131,18 @@ async function saveOpenContexts(windowIds) {
     if (!items[contextId].tabs.length) {
       empty = true;
       continue;
+    }
+    if (!olderWindows.has(windowId)) {
+      const compared = await browser.sessions.getWindowValue(windowId, COMPARED_KEY).catch(() => undefined);
+      // Windows that were open before this value existed have none. They are the context's.
+      const isKnown = compared === items[contextId].savedAt || (isFirst && compared === undefined);
+      const isSecond = all.find(window => window.contextId === contextId).windowId !== windowId;
+      const isOlder = isSecond || !isKnown;
+      olderWindows.set(windowId, {contextId, isOlder});
+      // So that it is still older after the background restarts.
+      if (isOlder && compared === undefined) {
+        await browser.sessions.setWindowValue(windowId, COMPARED_KEY, "older").catch(() => {});
+      }
     }
     if (!newWindows.has(windowId)) {
       newWindows.set(windowId, true);
@@ -131,7 +163,8 @@ async function saveOpenContexts(windowIds) {
       const others = new Set(first.filter(window => window.contextId === contextId).map(window => window.windowId));
       const taken = others.size ? await openTabNodeIds(others) : new Set();
       const own = pruneTree(tabs, id => !taken.has(id));
-      if (own.length) live.push({windowId, contextId, tabs: own, groups});
+      const current = olderWindows.get(windowId).isOlder ? withNewerSaved(own, items[contextId].tabs) : own;
+      if (own.length) live.push({windowId, contextId, tabs: current, groups});
     } catch {
       // It closed meanwhile, or it changes too fast to be read.
       noteWindowChange(windowId, true);
@@ -145,7 +178,8 @@ async function saveOpenContexts(windowIds) {
     const context = items[window.contextId];
     const closed = new Set(closedInWindows.get(window.windowId));
     const next = await withLiveTabs(context, window, {
-      isElsewhere: id => open.savedElsewhere(id, window.contextId, items, live),
+      isElsewhere: async id =>
+        movedTabIds.get(window.windowId)?.has(id) && (await open.savedElsewhere(id, window.contextId, items, live)),
       isClosed: async id => closed.has(id) && !(await open.isOpen(id)),
       savedByUser,
     });
@@ -167,12 +201,53 @@ async function saveOpenContexts(windowIds) {
     await browser.storage.local.set({[DATA_KEY]: items});
   }
   for (const {windowId, closed} of handled) for (const id of closed) closedInWindows.get(windowId)?.delete(id);
+  for (const {windowId, contextId} of live) {
+    const {savedAt, tabs} = items[contextId];
+    const saved = new Set(tabs.map(node => node.id));
+    for (const id of movedTabIds.get(windowId) ?? []) if (!saved.has(id)) movedTabIds.get(windowId).delete(id);
+    // A window that closed meanwhile then counts as older, which changes nothing.
+    if (olderWindows.get(windowId)?.isOlder === false) {
+      await browser.sessions.setWindowValue(windowId, COMPARED_KEY, savedAt).catch(() => {});
+    }
+  }
   if (empty) await saveReturnedContexts();
+}
+
+// The window's tabs are the context's: it was opened with them, or they are being saved as they are.
+function followWindow(windowId, contextId) {
+  for (const [id, window] of olderWindows) if (window.contextId === contextId) olderWindows.delete(id);
+  olderWindows.set(windowId, {contextId, isOlder: false});
+  if (!returningWindows.has(windowId)) noteWindowChange(windowId);
+}
+
+// The tabs of a window that is older than its context, with the address, name and note that the context has, except those
+// that changed in this window.
+function withNewerSaved(tree, savedTabs) {
+  const saved = new Map(savedTabs.map(node => [node.id, node]));
+  return tree.map(node => {
+    const known = saved.get(node.id);
+    if (!known) return node;
+    const edited = editedTabs.get(node.tabId);
+    const next = {...node};
+    if (!edited?.has("url") && known.url !== node.url && !NEW_TAB_URLS.has(known.url)) {
+      next.url = known.url;
+      next.pageTitle = savedPageTitle(known);
+    }
+    if (!edited?.has("label")) next.label = known.label ?? null;
+    if (!edited?.has("note")) next.note = known.note ?? "";
+    next.title = next.label || next.pageTitle || next.url;
+    return next;
+  });
+}
+
+// A blank tab that was saved before its site had answered isn't empty: its title is the address.
+function isEmptyTab(node) {
+  return isBlankTab(node) && !ADDRESS_TITLE.test(node.title ?? "");
 }
 
 // Nothing is lost with an empty tab that the user closes, whoever saved it.
 function isDroppable(node) {
-  return node.autoSaved === true || isBlankTab(node);
+  return node.autoSaved === true || isEmptyTab(node);
 }
 
 function userSavedIds(items) {
@@ -190,7 +265,7 @@ function markAutoSaved(tabs, known, savedByUser = new Set()) {
   return tabs.map(({autoSaved: _, ...node}) => {
     const saved = before.get(node.id);
     const marked = saved
-      ? saved.autoSaved === true || (isBlankTab(saved) && !isBlankTab(node))
+      ? saved.autoSaved === true || (isEmptyTab(saved) && !isBlankTab(node))
       : !savedByUser.has(node.id);
     return marked ? {...node, autoSaved: true} : node;
   });
@@ -259,7 +334,18 @@ function openTabFinder() {
   };
 }
 
-watchTabNodes((tabId, windowId) => {
+function noteEdit(tabId, field) {
+  if (!editedTabs.has(tabId)) editedTabs.set(tabId, new Set());
+  editedTabs.get(tabId).add(field);
+}
+
+// The address a tab opens with. A tab that Firefox reopens can show about:blank until its page loads.
+function noteAddress({id, url, incognito}) {
+  if (!incognito && !BLANK_URL.test(url) && !tabAddresses.has(id)) tabAddresses.set(id, {url, changedAt: 0});
+}
+
+watchTabNodes((tabId, windowId, changed) => {
+  for (const field of ["label", "note"]) if (changed.includes(field)) noteEdit(tabId, field);
   if (windowId !== undefined) return noteWindowChange(windowId);
   browser.tabs.get(tabId).then(
     tab => noteWindowChange(tab.windowId),
@@ -268,12 +354,23 @@ watchTabNodes((tabId, windowId) => {
 });
 browser.tabs.onCreated.addListener(tab => {
   closingWindows.delete(tab.windowId);
+  noteAddress(tab);
   if (!tab.incognito) noteWindowChange(tab.windowId);
 });
 browser.tabs.onUpdated.addListener(
   (tabId, changes, tab) => {
     if (tab.incognito) return;
-    if (changes.url) untitledTabs.add(tabId);
+    if (changes.url && !BLANK_URL.test(changes.url)) {
+      const last = tabAddresses.get(tabId);
+      const now = Date.now();
+      tabAddresses.set(tabId, {url: changes.url, changedAt: now});
+      if (last && last.url !== changes.url) noteEdit(tabId, "url");
+      // A page can change its own address all the time, such as a map or a long article.
+      if (last && tab.status === "complete" && now - last.changedAt < AUTO_SAVE_BURST_MS) {
+        return noteWindowChange(tab.windowId, true, AUTO_SAVE_BURST_MS);
+      }
+      untitledTabs.add(tabId);
+    }
     const titled = changes.title && !isAddressTitle(changes.title, tab.url) && untitledTabs.delete(tabId);
     const major =
       titled ||
@@ -289,12 +386,23 @@ browser.tabs.onUpdated.addListener(
 );
 browser.tabs.onMoved.addListener((_tabId, {windowId}) => noteWindowChange(windowId));
 browser.tabs.onActivated.addListener(({windowId}) => noteWindowChange(windowId, true));
-browser.tabs.onDetached.addListener((_tabId, info) => noteWindowChange(info?.oldWindowId));
-browser.tabs.onAttached.addListener((_tabId, {newWindowId}) => noteWindowChange(newWindowId));
+browser.tabs.onDetached.addListener((tabId, info) => {
+  if (!info) return;
+  const {oldWindowId} = info;
+  if (!movedTabIds.has(oldWindowId)) movedTabIds.set(oldWindowId, new Set());
+  movedTabIds.get(oldWindowId).add(cachedTabNode(tabId)?.id);
+  noteWindowChange(oldWindowId);
+});
+browser.tabs.onAttached.addListener((tabId, {newWindowId}) => {
+  movedTabIds.get(newWindowId)?.delete(cachedTabNode(tabId)?.id);
+  noteWindowChange(newWindowId);
+});
 browser.tabGroups.onUpdated.addListener(({windowId}) => noteWindowChange(windowId));
 browser.tabGroups.onMoved.addListener(({windowId}) => noteWindowChange(windowId));
 browser.tabs.onRemoved.addListener((tabId, {windowId, isWindowClosing}) => {
   untitledTabs.delete(tabId);
+  editedTabs.delete(tabId);
+  tabAddresses.delete(tabId);
   if (isWindowClosing) {
     closingWindows.add(windowId);
     changedWindows.delete(windowId);
@@ -313,7 +421,13 @@ browser.windows.onRemoved.addListener(windowId => {
   newWindows.delete(windowId);
   closedInWindows.delete(windowId);
   droppableTabs.delete(windowId);
+  movedTabIds.delete(windowId);
+  olderWindows.delete(windowId);
 });
+browser.tabs.query({}).then(
+  tabs => tabs.forEach(noteAddress),
+  () => {},
+);
 // Changes that a background that stopped did not save.
 browser.windows.getAll({windowTypes: ["normal"]}).then(
   windows => {

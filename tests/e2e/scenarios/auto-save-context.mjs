@@ -297,6 +297,89 @@ export default async function autoSaveContext(ctx) {
     await closeWindow(to.id, to.windowId);
   });
 
+  await soft("a window that comes back does not replace newer names, notes and addresses", async () => {
+    const pages = ["Rivers one", "Rivers two", "Rivers three"];
+    const {id, windowId} = await named("Rivers", pages);
+    await ctx.call(control, "context.park", {windowId});
+    const [one, two] = await stored(id);
+    await ctx.call(control, "tab.name.set", {contextId: id, tabId: one.id, name: "Rhine"});
+    await ctx.call(control, "tab.note.set", {contextId: id, tabId: two.id, note: "Book the ferry"});
+    await reopenClosedWindow();
+    await until("the window is back", async () => (await windowOf(id)) !== null);
+    await ctx.settle(2500);
+    await closeWindow(id, await windowOf(id));
+    let saved = await stored(id);
+    assert.equal(saved[0].label, "Rhine");
+    assert.equal(saved[1].note, "Book the ferry");
+    const page = await palette("@Rivers");
+    await ctx.shot(page, "newer-name-kept");
+    await page.close();
+
+    // The context goes on in a new window, and the earlier one comes back after it was parked.
+    const {windowId: newer} = await ctx.call(control, "context.open", {contextId: id});
+    await until("three tabs", async () => (await native(newer)).length === 3);
+    for (const [index, title] of ["Rivers source", "Rivers delta"].entries()) {
+      const tab = (await native(newer))[index];
+      await control.evaluate(
+        (tabId, url) => browser.tabs.update(tabId, {url}).then(() => {}),
+        tab.id,
+        ctx.pageUrl(title),
+      );
+    }
+    await until("the new pages", async () => {
+      const tabs = await native(newer);
+      return tabs[0].title === "Rivers source" && tabs[1].title === "Rivers delta";
+    });
+    await ctx.call(control, "context.park", {windowId: newer});
+    const parked = await stored(id);
+    await ctx.refocus(control);
+    await control.evaluate(async () => {
+      const windows = (await browser.sessions.getRecentlyClosed()).filter(item => item.window);
+      await browser.sessions.restore(windows[1].window.sessionId);
+    });
+    await until("the earlier window is back", async () => (await windowOf(id)) !== null);
+    const earlier = await windowOf(id);
+    await until("its pages", async () => (await native(earlier)).some(tab => tab.title === "Rivers one"));
+    await ctx.settle(12000);
+    await closeWindow(id, earlier);
+    saved = await stored(id);
+    log("saved after the earlier window came back", saved);
+    assert.deepEqual(
+      saved.map(tab => [tab.id, tab.url, tab.pageTitle, tab.label, tab.note]),
+      parked.map(tab => [tab.id, tab.url, tab.pageTitle, tab.label, tab.note]),
+    );
+  });
+
+  await soft("closing the original of a tab that was copied to another context keeps it saved", async () => {
+    const from = await named("Trains", ["Trains one", "Trains two"]);
+    const to = await named("Boats", ["Boats one"]);
+    const [, original] = await native(from.windowId);
+    const [target] = await native(to.windowId);
+    // What dragging a tab with Ctrl does.
+    await ctx.inFirefox(`{
+      const {ExtensionParent} = ChromeUtils.importESModule("resource://gre/modules/ExtensionParent.sys.mjs");
+      const {tabTracker} = ExtensionParent.apiManager.global;
+      tabTracker.getTab(${target.id}).ownerDocument.defaultView.gBrowser.duplicateTab(tabTracker.getTab(${original.id}));
+      true;
+    }`);
+    await until("the copy", async () => (await native(to.windowId)).length === 2);
+    await until("its page", async () => (await native(to.windowId))[1].title === "Trains two");
+    const copy = (await native(to.windowId))[1];
+    await control.evaluate(
+      (tabId, url) => browser.tabs.update(tabId, {url}).then(() => {}),
+      copy.id,
+      ctx.pageUrl("Boats timetable"),
+    );
+    await ctx.settle(1500);
+    await control.evaluate(tabId => browser.tabs.remove(tabId), original.id);
+    await open(from.windowId, ["Trains three"]);
+    await ctx.settle(2500);
+    assert.deepEqual(await titles(from.id), ["Trains one", "Trains two", "Trains three"]);
+    assert.deepEqual(await titles(to.id), ["Boats one", "Boats timetable"]);
+    await closeWindow(from.id, from.windowId);
+    await closeWindow(to.id, to.windowId);
+  });
+
   log("failures", failures);
   assert.deepEqual(failures, []);
   assert.deepEqual(ctx.consoleErrors, []);

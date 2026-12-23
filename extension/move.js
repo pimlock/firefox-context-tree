@@ -106,6 +106,13 @@ async function moveTabs(
   const transferred = wholeGroupsOnly(chosen, tree);
   const groups = tree.some(tab => tab.groupId) ? await windowGroups(windowId) : [];
 
+  if (!liveDestination) {
+    // A tab that was dragged out of the context's window can still be saved there, as an auto-save had saved it. The open
+    // one takes its place.
+    const moving = new Set(transferred.map(tab => tab.id));
+    const replaced = new Set(destination.tabs.filter(tab => tab.autoSaved && moving.has(tab.id)).map(tab => tab.id));
+    if (replaced.size) destination = {...destination, tabs: pruneTree(destination.tabs, id => !replaced.has(id))};
+  }
   const destinationTabs = liveDestination ? await windowTree(liveDestination.id) : destination.tabs;
   const destinationIds = new Set(destinationTabs.map(tab => tab.id));
   invariant(!transferred.some(tab => destinationIds.has(tab.id)), "moveDuplicateTab");

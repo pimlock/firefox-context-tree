@@ -30,7 +30,8 @@ const assignedTabIds = new Map();
 // tabId -> {oldWindowId, since} of its latest move to another window, until its value is stored again.
 const movedTabs = new Map();
 let storingMovedTabs = false;
-// Called as (tabId, windowId) after a write that changed what a context saves of the tab. The window can be unknown.
+// Called as (tabId, windowId, changed) after a write that changed what a context saves of the tab. The window can be
+// unknown. `changed` names the changed fields, and is empty when the tab's earlier value is unknown.
 const tabNodeWatchers = [];
 
 function watchTabNodes(watcher) {
@@ -106,8 +107,9 @@ async function writeTabNode(tabId, fields) {
   if (assignedTabIds.get(tabId) === value.id) assignedTabIds.delete(tabId);
   if (latest) entry.value = {...value};
   browser.runtime.sendMessage({tabNodeChanged: tabId}).catch(() => {});
-  if (previous && ["id", "parentId", "folded", "label", "note"].every(key => previous[key] === value[key])) return;
-  for (const watcher of tabNodeWatchers) watcher(tabId, entry.windowId);
+  const changed = ["id", "parentId", "folded", "label", "note"].filter(key => previous && previous[key] !== value[key]);
+  if (previous && !changed.length) return;
+  for (const watcher of tabNodeWatchers) watcher(tabId, entry.windowId, changed);
 }
 
 // The cached metadata of a tab, without asking Firefox: a tab that is closing can no longer be read.

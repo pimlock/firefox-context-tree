@@ -403,6 +403,7 @@ async function liveContext(windowId) {
 
 // The context with its window's tabs, as saved by the user: without the mark of auto-saved tabs (see auto-save.js).
 async function capture(context, windowId) {
+  followWindow(windowId, context.id);
   const {tree, live} = await liveContext(windowId);
   const {tabs: marked, groups} = await completeReturnedTree(windowId, context, live);
   const tabs = marked.map(({autoSaved: _, ...node}) => node);
@@ -522,6 +523,7 @@ async function openContext(context, windows, focus = true, keepFocus = false) {
       await browser.tabs.remove(placeholder.id);
     }
     if (context.id) await browser.sessions.setWindowValue(created.id, WINDOW_KEY, context.id);
+    followWindow(created.id, context.id);
     if (!context.tabs.length) {
       const [blank] = await windowTree(created.id);
       await browser.sessions.setWindowValue(created.id, BLANK_TAB_KEY, blank.id);
@@ -916,7 +918,8 @@ async function editTabNode({windowId, contextId, tabId}, changes) {
   const parked = liveId === null;
   const changed = await changes(tab, parked);
   if (parked) {
-    await save(items, {...context, tabs: tabs.map(node => (node === tab ? {...node, ...changed} : node))});
+    const edited = tabs.map(node => (node === tab ? {...node, ...changed} : node));
+    await save(items, {...context, tabs: edited, savedAt: new Date().toISOString()});
   } else {
     await writeTabNode(tab.tabId, {...(await withStoredParent(tab, liveId)), ...changed});
     checkReturnedContexts();

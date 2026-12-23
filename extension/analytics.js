@@ -29,6 +29,7 @@ const ANALYTICS_ACTIONS = new Map([
   ["tab.open", "analyticsActionTabOpen"],
   ["tab.pin", "analyticsActionTabPin"],
   ["tab.place", "analyticsActionTabPlace"],
+  ["tab.previous", "analyticsActionTabPrevious"],
   ["tab.reload", "analyticsActionTabReload"],
   ["tab.reparent", "analyticsActionTabReparent"],
   ["tab.reveal", "analyticsActionTabReveal"],

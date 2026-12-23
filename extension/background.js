@@ -1262,11 +1262,13 @@ const BRIDGE_FINAL_STATES = new Set(["hostOutdated", "extensionOutdated"]);
 let bridgeState = {state: "off"};
 let bridgeRetry;
 let bridgeFailures = 0;
+// The command that starts the host that last said hello, if it told.
+let bridgeProgram;
 
 function setBridgeState(state) {
-  bridgeState = state;
+  bridgeState = bridgeProgram ? {...state, program: bridgeProgram} : state;
   bridgeConnected = state.state === "connected";
-  browser.runtime.sendMessage({bridgeState: state}).catch(() => {});
+  browser.runtime.sendMessage({bridgeState}).catch(() => {});
 }
 
 // A failed connection: the reply for whoever asked, and the state Settings shows.
@@ -1278,6 +1280,8 @@ function bridgeFailure(state, reply) {
 // terse error, so spell out both causes and the fix.
 function bridgeError(message) {
   if (!message?.includes("No such native application")) return bridgeFailure("failed", {ok: false, error: message});
+  // Installing the host puts it in the default folder.
+  bridgeProgram = undefined;
   return bridgeFailure(
     "notInstalled",
     errorReply(
@@ -1327,7 +1331,12 @@ function connectBridge() {
     let ready = false;
     let protocol;
     const timeout = setTimeout(() => {
-      fail(bridgeFailure("failed", errorReply(contextTreeError("hostDidNotStart", HOST_DOCTOR))));
+      fail(
+        bridgeFailure(
+          "failed",
+          errorReply(contextTreeError("hostDidNotStart", hostCommand(HOST_DOCTOR, bridgeProgram))),
+        ),
+      );
       port.disconnect();
     }, 6000);
 
@@ -1368,6 +1377,7 @@ function connectBridge() {
     });
     port.onMessage.addListener(async message => {
       if (message?.type === "hello" && !ready) {
+        bridgeProgram = hostProgram(message.program);
         if (Array.isArray(message.protocols)) {
           if (!message.protocols.includes(API_PROTOCOL)) return incompatible(message.protocols);
           protocol = API_PROTOCOL;
@@ -1383,14 +1393,10 @@ function connectBridge() {
         port.postMessage({type: "review-ready", protocol: REVIEW_BRIDGE_PROTOCOL});
         return;
       }
-      if (message?.type === "error" && !ready && typeof message.error === "string") {
-        const state = /already running/i.test(message.error) ? "anotherHost" : "failed";
-        // Hosts up to 0.24.0 blame a Firefox profile, but another browser's host can hold the lock.
-        const error = message.error.replace(
-          "another Firefox profile. Close that Firefox window or",
-          "another browser or profile. Close that browser or profile, or",
-        );
-        fail(bridgeFailure(state, {ok: false, error}));
+      if (message?.type === "error" && !ready) {
+        bridgeProgram ??= hostProgramInSentence(message.error);
+        const reply = hostErrorReply(message, hostCommand(HOST_DOCTOR, bridgeProgram));
+        fail(bridgeFailure(reply.code === "hostAlreadyRunning" ? "anotherHost" : "failed", reply));
         port.disconnect();
         return;
       }

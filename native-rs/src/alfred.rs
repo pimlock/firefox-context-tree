@@ -8,13 +8,13 @@ use serde_json::{Value, json};
 
 use crate::cli::tree_order;
 use crate::client::{ApiError, call, call_ok, idempotency_key, load_token, pending_pairing, request_pairing};
-use crate::host::read_status;
+use crate::host::{browser_in_messages, read_status};
+use crate::program::program_path;
 use crate::protocol::{Error, Result, str_field};
 use crate::render::{Outcome, action_summary, ago, clean, date_time, host_of, now_ms};
 
 const SEARCH_LIMIT: u64 = 50;
 const SUBMIT_WAIT_MS: u64 = 3000;
-const PAIR_COMMAND: &str = "context-tree pair alfred";
 
 pub fn run(raw: &[String]) -> i32 {
     let (client, raw) = match raw {
@@ -157,14 +157,20 @@ impl Alfred {
         }
     }
 
+    /// The one command that pairs Alfred, also after its access was removed.
+    fn pair_command(&self) -> String {
+        format!("{} pair {}", program_path(), self.client)
+    }
+
     fn pairing_rows(&self, message: &str) -> Vec<Value> {
+        let command = self.pair_command();
         let Ok(token) = self.token() else {
             return vec![json!({
                 "title": "Pair Alfred with Context Tree",
-                "subtitle": format!("Return to ask Firefox for read access, then approve the code there. Or run: {PAIR_COMMAND}"),
+                "subtitle": format!("Return to ask Firefox for read access, then approve the code there. Or run: {command}"),
                 "arg": "pair",
                 "valid": true,
-                "text": {"copy": PAIR_COMMAND, "largetype": PAIR_COMMAND},
+                "text": {"copy": command, "largetype": command},
             })];
         };
         if let Ok(Ok(status)) = call("client.status", json!({}), Some(&token)) {
@@ -182,9 +188,10 @@ impl Alfred {
         }
         vec![json!({
             "title": "Pair Alfred with Context Tree again",
-            "subtitle": format!("Firefox no longer accepts Alfred's token. Return to pair again, or run: {PAIR_COMMAND} --force"),
+            "subtitle": format!("Firefox no longer accepts Alfred's token. Return to pair again, or run: {command}"),
             "arg": "pair",
             "valid": true,
+            "text": {"copy": command, "largetype": command},
         })]
     }
 
@@ -659,12 +666,29 @@ impl Alfred {
         outcome.unwrap_or_else(|error| workflow_output("notify", &self.explain(&error)))
     }
 
+    fn not_paired(&self) -> String {
+        format!("Alfred is not paired. In a terminal, run: {}", self.pair_command())
+    }
+
     fn explain(&self, error: &Error) -> String {
         match error {
-            Error::NotAuthorized(message) => format!(
-                "{} Pair Alfred again (`{PAIR_COMMAND}`), or for changes pick a write action in a tab's action list.",
-                clean(message, 200)
-            ),
+            Error::NotAuthorized(message) => {
+                match self.token().map(|token| call("client.status", json!({}), Some(&token))) {
+                    Ok(Ok(Ok(status))) if status["state"] == "pending" => format!(
+                        "Alfred waits for approval in {}: code {}",
+                        browser_in_messages(),
+                        status["code"].as_str().unwrap_or_default()
+                    ),
+                    Ok(Ok(Ok(_))) => format!(
+                        "{} For changes, pick a write action in a tab's action list.",
+                        clean(message, 200)
+                    ),
+                    // A notification shows only a few lines, so it has the command and nothing after it.
+                    Err(Error::NotAuthorized(_)) => self.not_paired(),
+                    Ok(Ok(Err(error))) if error.code == "unauthorized" => self.not_paired(),
+                    _ => clean(message, 200),
+                }
+            }
             other => clean(other.message(), 300),
         }
     }

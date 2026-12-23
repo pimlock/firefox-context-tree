@@ -1858,6 +1858,52 @@
   "error_hostDisconnected": {
     "message": "The local host disconnected."
   },
+  "error_hostAlreadyRunning": {
+    "message": "Another Context Tree host is running$PROCESS$, probably for another browser or profile. Close that browser or profile, or stop the process, then try again. `$DOCTOR$` shows details.",
+    "placeholders": {
+      "process": {
+        "content": "$1"
+      },
+      "doctor": {
+        "content": "$2"
+      }
+    }
+  },
+  "error_hostFolderNotPrivate": {
+    "message": "The local host needs $PATH$ to be a folder that belongs to you and that only you can open (chmod 700). Change it, then try again.",
+    "placeholders": {
+      "path": {
+        "content": "$1"
+      }
+    }
+  },
+  "error_hostNotASocket": {
+    "message": "$PATH$ is in the way of the local host. Remove it, then try again.",
+    "placeholders": {
+      "path": {
+        "content": "$1"
+      }
+    }
+  },
+  "error_hostNoPermission": {
+    "message": "The local host has no permission to use $PATH$.",
+    "placeholders": {
+      "path": {
+        "content": "$1"
+      }
+    }
+  },
+  "error_hostFileError": {
+    "message": "The local host cannot use $PATH$ (system error $NUMBER$).",
+    "placeholders": {
+      "path": {
+        "content": "$1"
+      },
+      "number": {
+        "content": "$2"
+      }
+    }
+  },
   "error_hostOutdated": {
     "message": "Update the local host with `$COMMAND$`, then run `$SETUP$`.",
     "placeholders": {
@@ -3074,12 +3120,6 @@
   "bridgeUpdateHostHelp": {
     "message": "Run these commands in a terminal, then connect again."
   },
-  "bridgeStateExtensionOutdated": {
-    "message": "The installed host needs a newer Context Tree. Update the extension in the Firefox Add-ons Manager, then connect again."
-  },
-  "bridgeStateAnotherHost": {
-    "message": "Another Context Tree host is running, probably for another browser or profile."
-  },
   "bridgeCheck": {
     "message": "Check the installation"
   },
@@ -3120,7 +3160,7 @@
     }
   },
   "error_extensionOutdated": {
-    "message": "The local host needs a newer Context Tree. Update the extension in the Firefox Add-ons Manager."
+    "message": "The local host needs a newer Context Tree. Update the extension in the Firefox Add-ons Manager, then connect again."
   },
   "error_apiInvalidRequest": {
     "message": "Invalid request."

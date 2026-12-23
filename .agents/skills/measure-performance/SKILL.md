@@ -1,6 +1,6 @@
 ---
 name: measure-performance
-description: Measures Context Tree's speed and memory in a real headless Firefox with the benchmark in tests/perf, compares a PR with main or with the nightly history on the perf-data branch, and reads the results. Use when a change touches background listeners, the tree, storage, sidebar or palette rendering, or bulk tab handling, when reviewing such a PR, or when the nightly perf issue reports a regression.
+description: Measures Context Tree's speed and memory in a real headless Firefox with the benchmark in tests/perf, compares a PR with main, and reads the results, also those of the nightly run, which compares main with a pinned reference commit. Use when a change touches background listeners, the tree, storage, sidebar or palette rendering, or bulk tab handling, when reviewing such a PR, or when the nightly perf issue reports a regression.
 ---
 
 # Measure performance
@@ -8,7 +8,7 @@ description: Measures Context Tree's speed and memory in a real headless Firefox
 `tests/perf/bench.mjs` runs fixed, synthetic workloads in a fresh headless Firefox through the e2e harness
 (`tests/e2e/firefox.mjs`: same isolated profile and native host as a scenario). It writes one JSON result. Locally it runs
 in the Linux VM, through `node tests/e2e/vm.mjs bench`; `bench.mjs run` itself refuses to start Firefox on macOS. The
-nightly workflow `.github/workflows/perf.yml` runs it on main and keeps every result on the `perf-data` branch.
+nightly workflow `.github/workflows/perf.yml` runs it on main, next to a pinned reference commit, and keeps every result on the `perf-data` branch.
 
 ## When to run it
 
@@ -26,26 +26,29 @@ Not needed for copy, CSS-only tweaks, docs, or settings pages.
 
 ```sh
 # bench checks --sizes (positive multiples of 20) and --repeats (whole number >= 1) before starting Firefox
-node tests/e2e/vm.mjs bench --out <dir>/pr.json             # this checkout's extension/
 node tests/e2e/vm.mjs baseline --out <dir>/main             # origin/main's extension/
-node tests/e2e/vm.mjs bench --extension <dir>/main/extension --out <dir>/main.json
-node tests/perf/bench.mjs compare <dir>/main.json <dir>/pr.json
+node tests/e2e/vm.mjs bench --reference <dir>/main/extension --out <dir>/pr.json   # this checkout next to main
+node tests/perf/bench.mjs compare <dir>/pr.json             # main is in the "reference" column
 ```
 
-To review a PR from the main checkout, pass `--extension ../ct-review-<PR>/extension`. Keep `<dir>` in your own
+To review a PR from the main checkout, add `--extension ../ct-review-<PR>/extension`. Keep `<dir>` in your own
 folder in the scratchpad.
 
-- A full run (`--sizes 100,400,1000 --repeats 5`) takes about 7 minutes in the VM on an M3 Pro. For a quick look use
+- `--reference` measures the second folder in the same run. Per size, each side gets two sessions of Firefox around each
+  other (reference, PR, PR, reference; the next size the other way round) and shares `--repeats` between them, so a
+  machine that gets slower during the run moves both sides alike, best with an even number. `context.open` and the
+  memory metrics, one sample per session, get two. Without it, `bench` measures one folder, and
+  `compare BASE.json HEAD.json` compares two results.
+- A full run (`--sizes 100,400,1000 --repeats 5`) takes about 7 minutes in the VM on an M3 Pro, and a bit more than
+  twice that with `--reference`, because each session sets up and warms up on its own. For a quick look use
   `--sizes 400 --repeats 3`; compare only runs made with the same sizes.
 - `vm.mjs bench` takes both places for a Firefox, so it waits for scenario runs and they wait for it. Desktop sessions
-  and builds still run next to it and show up as noise; it names the other containers. Run each side twice if a
-  difference is near its threshold; alternate main and PR.
+  and builds still run next to it and show up as noise; it names the other containers. Run it again if a
+  difference is near its threshold.
 - Results from different machines are not comparable, and the VM is a machine of its own: never compare its numbers with
-  ones measured on the Mac itself, also not with the noise table below. Measure both sides again in the VM. The
-  history only compares runs with the same OS, CPU architecture, CPU count, CPU model and workload version. GitHub's
-  4-CPU Linux runners are sometimes an AMD EPYC and sometimes a much faster Intel Xeon, so each builds its own
-  baseline. With nights split between them, each needs about 6 nights before it can flag a regression, and its 7-run
-  window spans about two weeks.
+  ones measured on the Mac itself, also not with the noise table below. Measure both sides again in the VM. The same
+  holds for the nights in the history: GitHub hands out many CPU models (5 in the first 8 nights, some 1.5 times as fast
+  as others), so compare a night only with the reference in the same line.
 
 ## What it measures
 
@@ -72,12 +75,13 @@ The env block records Firefox, commit (and whether `extension/` had uncommitted 
 `workload`, the `WORKLOAD_VERSION` from `tests/perf/analysis.mjs`.
 
 **Changing a workload** (its steps, sizes, synthetic data, or what a metric times): bump `WORKLOAD_VERSION` in the
-same PR. The history only compares runs with the same version, so the nightly starts a fresh baseline instead of
-opening a `perf` issue for the change. It needs 3 new nights before it can flag regressions again.
+same PR. Both sides of a night run today's workloads, so the next night is compared as usual; the version tells readers of
+the history where its numbers change their meaning, and an open `perf` issue from before it no longer closes itself. If
+the reference can't run the new steps, move it in the same PR (see "The reference").
 
 **Changing Firefox**: the nightly installs the Firefox Developer Edition build pinned, with its SHA-256, in
 `tests/desktop/image/firefox.sha256`, shared with the agent desktop. Bump it as CONTRIBUTING ("Updating Firefox")
-describes. A new Firefox shifts every metric; the nightly issue says so when Firefox changed within its history.
+describes. A new Firefox shifts every metric, but on both sides of a night, so it raises no alarm by itself.
 
 ## Read and compare results
 
@@ -87,7 +91,7 @@ describes. A new Firefox shifts every metric; the nightly issue says so when Fir
 
 - Comparing two files prints a WARNING listing what differs in their setups: platform, arch, CPU count or model,
   Firefox, workload version, sizes or repeats. Treat such a comparison as a rough guide only.
-- The spread is `-` for a metric with one sample (`context.open`, the per-size memory metrics and `storage.local`): its noise
+- The spread is `-` for a metric with one sample (without `--reference`: `context.open`, the per-size memory metrics and `storage.local`): its noise
   only shows across runs. A metric marked `*` is coarse, as the footnote says: `memory.extensionProcess` includes
   Firefox's built-in add-ons.
 
@@ -98,61 +102,80 @@ describes. A new Firefox shifts every metric; the nightly issue says so when Fir
   `tree.get` per tab).
 - Before claiming a regression in a PR or review, rerun both sides and quote both runs.
 
-## History and the nightly issue
+## The nightly run
 
-Every nightly run on main appends one JSON line to `history.jsonl` on the orphan branch `perf-data`: env, each
-metric's median, MAD, min, max and n (no raw samples), `compared` (whether it had at least 3 comparable runs before
-it) and `regressed` (the metrics it flagged). Only runs with the nightly sizes and repeats (100,400,1000 × 5) are
-recorded; a manual run with other inputs only writes the step summary. The workflow creates the branch on its first run. Fetch it
-without checking it out:
+`.github/workflows/perf.yml` measures main and the reference in turns in one job, so on one machine, and compares them. A
+night therefore needs no earlier nights: one on a CPU model that never ran before is compared like any other. The
+benchmark takes about 2.3 times as long as one side alone: 20 minutes on a fast CPU, about 35 on the slowest seen. It is report-only: a regression never fails the run.
+
+### The reference
+
+`tests/perf/reference.json` names the commit whose level is accepted, and why. A person moves it in a PR, to a commit that
+is on main already; nothing moves it by itself, so a regression can't become the new normal unnoticed, and many small ones
+add up until they are flagged. Move it when:
+
+- a regression is accepted: to a commit that has it, with the reason, and `Closes #N` for the `perf` issue;
+- an improvement should be kept: otherwise a later change can lose it again without being flagged;
+- the reference no longer runs with today's benchmark or its native host.
+
+Before moving it, look at the last nights: what else the new reference has is accepted with it. To try a new one, run the
+workflow on the PR's branch, which records nothing and touches no issue.
+
+When only the reference fails, or its commit can't be fetched, the night has no comparison: the run gets an annotation
+and a step summary that start with "No comparison:", with the error. It isn't a regression, so no issue is opened,
+commented on or closed. Main's numbers are still recorded. Once is a hiccup, so the run stays green. From the third such
+night in a row (`MISSING_NIGHTS` in the workflow), the nightly fails as its last step and says to move the reference;
+`bench.mjs missing` decides this from the history. A run with a comparison or a moved reference starts the count again. A
+night that failed for another reason isn't in the history and changes nothing. A run started by hand never fails for this
+and isn't counted.
+
+### The history
+
+Every nightly run on main appends one JSON line to `history.jsonl` on the orphan branch `perf-data`: env, each metric's
+median, MAD, min, max and n (no raw samples), the same for the `reference` with its commit (or its `error`), `compared`
+(whether the reference was measured), `regressed` (the metrics that were worse than it), and `event` (what started
+the run: `schedule` or `workflow_dispatch`). Lines from before the reference
+have none and `compared: false`. Only runs with the nightly sizes and repeats (100,400,1000 × 4) are recorded; a manual
+run with other inputs only writes the step summary. The workflow creates the branch on its first run. Fetch it without
+checking it out:
 
 ```sh
 git fetch origin +refs/heads/perf-data:refs/remotes/origin/perf-data
 git show origin/perf-data:history.jsonl > <dir>/history.jsonl
-node tests/perf/bench.mjs compare <dir>/pr.json --history <dir>/history.jsonl    # only meaningful on a similar machine
-jq -r '[.date, .commit[0:7], .metrics["open.tabs.queue@400"].median] | @tsv' <dir>/history.jsonl
+# A metric over time, as a ratio to the reference. Milliseconds of different nights are not comparable.
+jq -r 'select(.compared) | "open.tabs.queue@400" as $m
+  | [.date, .commit[0:7], .reference.commit[0:7], .metrics[$m].median / .reference.metrics[$m].median] | @tsv' <dir>/history.jsonl
 ```
 
-The nightly compares its result with the median of the last 7 comparable runs (a metric needs at least 3) before
-appending it. When a metric regresses past its threshold it opens one issue labelled `perf`, or, if one is open,
-comments on it with that night's run link and table. The description stays the table of the night that opened the
-issue. It never fails the run because of a regression.
+The commits between the last night without a regression and the first one with it are the ones to look at.
 
-A regression that persists is flagged for only a few nights: the rolling 7-run median then absorbs the slower level,
-and later runs compare clean against it. The issue stays open anyway until the regression is gone or someone closes
-it.
+### The perf issue
 
-The issue closes itself only when the regression is gone. On each recorded night that regressed nothing, while a
-`perf` issue is open, the workflow runs `bench.mjs streak` with the issue's creation time. Each kind of runner (CPU
-model, CPU count, workload version) that recorded a regression since the issue opened is judged on its own runs, and
-for each of them both of these must hold:
+When a metric is worse than the reference by more than its threshold, the workflow opens one issue labelled `perf`. Its
+description stays the table of that night. The reference doesn't move, so a regression that persists is flagged every
+night; the workflow comments with a night's run link and table only when it has news: a metric that hasn't regressed
+since the issue opened (or not in the last 3 compared nights), or one that got worse by more than its thresholds since
+it was last posted. On other nights the step summary says that the issue already has it. `bench.mjs news` decides this.
 
-- its last 3 recorded runs (`CLEAN_NIGHTS` in the workflow) were each `compared` with an empty `regressed`;
-- every metric that regressed on it since the issue opened is, in each of those runs, within thresholds of its own
-  baseline from before it *first* regressed there. The regressions since the issue opened start at the run that
-  opened it. The workflow creates the issue right after recording that run, so it is the last history entry dated at
-  or before the issue's creation time. A later regression, a worse step of the same metric, or one noisy night
-  therefore adds a metric to check, but never moves an earlier metric's baseline.
+The issue closes itself when the regression is gone. On each recorded night that regressed nothing, the workflow runs
+`bench.mjs streak` with the issue's creation time, and closes the issue, with a comment, when both hold for the last 3
+compared nights (`CLEAN_NIGHTS` in the workflow):
 
-The workflow then comments with the run link and, for those metrics, the comparison of the latest run with their
-baselines, and closes the issue. The step summary gets an `Auto-close:` line on each night it checks. Apart from the
-issue's creation time and whether it was reopened, the decision comes from the history alone:
+- each of them regressed nothing;
+- in each of them, every metric that regressed since the issue opened is worse than the reference by no more than its
+  relative threshold. The absolute floor doesn't count here: on a faster CPU, the same regression can be too few
+  milliseconds to be flagged.
 
-- A run that failed or was skipped never reaches the history, so it neither counts as clean nor breaks the streak.
-- Runs on kinds of machines that recorded no regression since the issue opened are ignored. A regression seen on both
-  CPU models closes only after 3 fixed nights on each, so it can take about a week when they alternate.
-- A kind of runner that stops running (an old workload version, a runner type GitHub stops handing out) never gets
-  its clean nights, so the issue stays open; the step summary names it, and a person closes it.
-- A `perf` issue opened by hand (the last history entry before its creation time isn't a regression) or reopened by
-  hand (its `stateReason` is `REOPENED`) never closes itself either: a person opened it, so a person closes it.
+Nights on any CPU model count. A night without a comparison, or one that failed, neither counts nor breaks the streak. The
+step summary gets an `Auto-close:` line on each night it checks. A person closes the issue when:
 
-**Close it by hand** to accept a regression (the new level becomes the baseline for later issues), ideally with a
-comment linking the reason, or when the summary says a person must decide. The next recorded regression opens a new
-issue. Each run's full result, with samples, is also a workflow artifact for 30 days.
+- the reference or the workload version changed after it opened: the nights since then don't show whether the regression
+  is gone;
+- it was opened by hand (the last history entry before its creation time isn't a regression) or reopened by hand (its
+  `stateReason` is `REOPENED`).
 
-`bench.mjs streak history.jsonl --since TIME [--state-reason REASON] [--clean-runs 3] [--markdown FILE]` prints
-`clean=true` or `clean=false` and a `reason=` line, judging each kind of runner that regressed since `--since` on its
-own runs in the history.
+**Closing it by hand doesn't accept the regression**: the next night that regresses opens a new issue. Move the reference to
+accept it. Each run's full result, with samples, is also a workflow artifact for 30 days.
 
 To run it by hand: Actions → Performance → Run workflow (sizes and repeats are inputs). Only runs on main with the
 nightly inputs write to `perf-data` or touch the issue.
@@ -182,5 +205,7 @@ the largest gap across all four.
 The thresholds sit above the quiet pair's noise and mostly above the loaded runs'. With them, none of the four runs
 flags another, except one loaded `context.open@1000`. As a check, a copy of the extension that spends 2 ms more per
 created tab (800 ms over 400 tabs) showed `open.tabs.queue@400` +725 ms and `open.window.queue@400` +665 ms, both
-REGRESSED, and nothing else. The nightly compares with a median of up to 7 runs, which is steadier than one run;
-tighten a threshold once `perf-data` shows how noisy the CI runner is.
+REGRESSED, and nothing else. The nightly compares two sides of the
+same run. Two CI runs that measured the same extension on both sides (an EPYC 7763 with 5 repeats and an EPYC 9V45 with 4)
+flagged nothing: timings differed by up to 20% (`open.window.queue@1000`), most by less than 10%, and memory by up to 3%.
+Tighten a threshold once more nights in `perf-data` show the same.

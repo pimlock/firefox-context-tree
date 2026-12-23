@@ -1,14 +1,16 @@
 name: Performance
 
 # Runs the benchmark in tests/perf nightly on main and on demand. Report-only: a regression never fails the run.
-# Each run on main with the nightly sizes and repeats appends its result to history.jsonl on the perf-data branch
-# (created on the first run), and a metric worse than the median of the last 7 runs by more than its threshold opens
-# one issue labelled perf, or comments on the open one and leaves its body as it is. Runs are compared only with runs
-# on the same kind of runner (CPU model and count, workload version). The open perf issue closes itself once each kind
-# of runner that regressed since it opened has CLEAN_NIGHTS clean recorded runs in a row, and every metric that
-# regressed on it is back within thresholds of its baseline there from before that metric first regressed. A perf
-# issue opened or reopened by hand never closes itself; close it by hand, and close one by hand to accept a
-# regression. Other runs only write the step summary.
+# Each run also measures a fixed reference commit (tests/perf/reference.json), in turns with main and on the same
+# machine, because GitHub hands out many CPU models. A metric worse than the reference by more than its threshold opens
+# one issue labelled perf. While it is open, its body stays as it is, and a night is posted as a comment only when it
+# has something new: another metric, or one that got clearly worse. The issue closes itself once CLEAN_NIGHTS compared
+# nights in a row are clean and every metric that regressed is back near the reference. A perf issue opened or reopened
+# by hand, or one from before the reference moved, never closes itself. To accept a regression, move the reference and
+# close the issue. A reference that can't be measured gives an annotation and a note in the step summary, no issue. After
+# MISSING_NIGHTS such nights in a row, the nightly fails at its very end, so that someone moves the reference.
+# Each run on main with the nightly sizes and repeats appends its result, with the reference's, to history.jsonl on the
+# perf-data branch (created on the first run). Other runs only write the step summary.
 on:
   schedule:
     - cron: "41 3 * * *"
@@ -19,7 +21,7 @@ on:
         default: "100,400,1000"
       repeats:
         description: Measured repetitions of each workload
-        default: "5"
+        default: "4"
 
 permissions:
   contents: read
@@ -32,7 +34,7 @@ jobs:
   benchmark:
     name: Benchmark
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     permissions:
       # Push history.jsonl to the perf-data branch.
       contents: write
@@ -41,11 +43,14 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      # Consecutive clean recorded runs (compared with enough history, nothing regressed) before the perf issue can close.
+      # Consecutive clean recorded runs (compared with the reference, nothing regressed) before the perf issue can close.
       CLEAN_NIGHTS: "3"
-      # Only runs with these settings go into the history: storage.local and the baseline depend on them.
+      # Nights in a row without a measurable reference before the nightly fails. Runs started by hand never fail for it.
+      MISSING_NIGHTS: "3"
+      # Only runs with these settings go into the history, so that its numbers mean the same every night.
       NIGHTLY_SIZES: "100,400,1000"
-      NIGHTLY_REPEATS: "5"
+      # Even, so that both sides get two equal sessions per size around each other.
+      NIGHTLY_REPEATS: "4"
       INPUT_SIZES: ${{ inputs.sizes }}
       INPUT_REPEATS: ${{ inputs.repeats }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -88,28 +93,31 @@ jobs:
         run: |
           npm --prefix tests/e2e ci
           node tests/e2e/drive.mjs doctor
+      - name: Get the reference
+        run: |
+          echo "REFERENCE=$(node -p 'require("./tests/perf/reference.json").commit')" >> "$GITHUB_ENV"
+          # Without it, the benchmark still measures main, and the comparison says what is missing.
+          node tests/perf/bench.mjs reference --out "$OUT/reference" || echo "Could not get the reference (see above)."
       - name: Run the benchmark
-        run: node tests/perf/bench.mjs run --sizes "$SIZES" --repeats "$REPEATS" --out "$OUT/result.json"
+        run: |
+          node tests/perf/bench.mjs run --sizes "$SIZES" --repeats "$REPEATS" --out "$OUT/result.json" \
+            --reference "$OUT/reference/extension" --reference-commit "$REFERENCE"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: perf-result
           path: perf-out/result.json
           retention-days: 30
-      - name: Compare with the recent history
+      - name: Compare with the reference
         id: compare
         run: |
-          if git ls-remote --exit-code --heads origin perf-data > /dev/null; then
-            git fetch --quiet origin +refs/heads/perf-data:refs/remotes/origin/perf-data
-            git show origin/perf-data:history.jsonl > "$OUT/history.jsonl" 2>/dev/null || : > "$OUT/history.jsonl"
-          else
-            echo "No perf-data branch yet; this run starts the history."
-            : > "$OUT/history.jsonl"
-          fi
-          node tests/perf/bench.mjs compare "$OUT/result.json" --history "$OUT/history.jsonl" --run-url "$RUN_URL" \
-            --markdown "$OUT/table.md" --issue "$OUT/issue.md"
+          node tests/perf/bench.mjs compare "$OUT/result.json" --run-url "$RUN_URL" \
+            --markdown "$OUT/table.md" --issue "$OUT/issue.md" > "$OUT/compare.txt"
+          cat "$OUT/compare.txt"
           if [ -f "$OUT/issue.md" ]; then echo "regressed=true" >> "$GITHUB_OUTPUT"; fi
+          missing="$(grep '^No comparison:' "$OUT/compare.txt" || true)"
+          if [ -n "$missing" ]; then echo "::error title=Benchmark reference::$missing"; fi
           {
-            echo "## Benchmark against the recent nightly median"
+            echo "## Benchmark against the reference ${REFERENCE::7}"
             echo
             cat "$OUT/table.md"
           } >> "$GITHUB_STEP_SUMMARY"
@@ -149,10 +157,17 @@ jobs:
         run: |
           issue="$OUT/issue.md"
           gh label create perf --color D93F0B --description "Performance regression found by the nightly benchmark" 2>/dev/null || true
-          number="$(gh issue list --label perf --state open --limit 1 --json number --jq '.[0].number // empty')"
-          if [ -n "$number" ]; then
-            # The body stays the table of the night that opened the issue.
-            gh issue comment "$number" --body-file "$issue"
+          open="$(gh issue list --label perf --state open --limit 1 --json number,createdAt \
+            --jq '.[0] // empty | "\(.number) \(.createdAt)"')"
+          if [ -n "$open" ]; then
+            read -r number since <<< "$open"
+            node tests/perf/bench.mjs news data/history.jsonl --since "$since" --clean-runs "$CLEAN_NIGHTS" > "$OUT/news.txt"
+            if [ -s "$OUT/news.txt" ]; then
+              # The body stays the table of the night that opened the issue.
+              gh issue comment "$number" --body-file "$issue"
+            else
+              printf '\nStill regressed, and #%s already says so.\n' "$number" >> "$GITHUB_STEP_SUMMARY"
+            fi
           else
             gh issue create --label perf --body-file "$issue" \
               --title "fix(perf): nightly benchmark regressed past its thresholds"
@@ -178,10 +193,20 @@ jobs:
             exit 0
           fi
           {
-            echo "Closing: on each kind of runner that regressed since this issue opened, the last $CLEAN_NIGHTS recorded runs had no regressed metric, and every metric that regressed there is back within thresholds of its baseline from before it regressed. Latest run: $RUN_URL (commit ${GITHUB_SHA::7})."
+            echo "Closing: the last $CLEAN_NIGHTS compared runs had no regressed metric, and every metric that regressed since this issue opened is back near the reference in each of them. Latest run: $RUN_URL (commit ${GITHUB_SHA::7})."
             echo
             cat "$OUT/cleared.md"
           } > "$OUT/clean.md"
           gh issue comment "$number" --body-file "$OUT/clean.md"
           gh issue close "$number"
           printf '\n**Auto-close:** closed #%s. %s\n' "$number" "$reason" >> "$GITHUB_STEP_SUMMARY"
+      # Last, so that main's numbers are recorded and the issue is up to date before the run fails.
+      - name: Fail after several nights without a measurable reference
+        if: env.RECORD == 'true' && github.event_name == 'schedule'
+        run: |
+          node tests/perf/bench.mjs missing data/history.jsonl --missing-nights "$MISSING_NIGHTS" > "$OUT/missing.txt"
+          if [ -s "$OUT/missing.txt" ]; then
+            echo "::error title=Move the benchmark reference::$(cat "$OUT/missing.txt")"
+            printf '\n## Move the benchmark reference\n\n%s\n' "$(cat "$OUT/missing.txt")" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi

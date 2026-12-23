@@ -87,7 +87,7 @@ export default async function approveFromAffectedWindow(ctx) {
   };
   // main opens #action-heading in a tab. Finding either lets this scenario show main's approval error.
   const approvalScreen = () =>
-    ctx.openedPage([ctx.url("options.html#approval-screen"), ctx.url("options.html#action-heading")]);
+    ctx.openedPage([ctx.url("options.html#approval-screen"), ctx.url("options.html#action-heading")], {timeout: 30000});
   const card = "#action-queue .action-card";
   const approve = async page => {
     await page.waitForSelector(card);

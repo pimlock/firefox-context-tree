@@ -40,6 +40,8 @@ const closedParentsLoaded = browser.storage.local
     }
   })
   .catch(() => {});
+// How long after its creation an unloaded tab is still taken for a new one when Firefox reports it.
+const NEW_UNLOADED_TAB_MS = 5000;
 const SHORTCUT_SCOPES = new Map([
   ["open-command-palette", "commands"],
   ["search-tabs", "tabs"],
@@ -567,10 +569,20 @@ async function liveTabTargets(windowId, tabIds, appearance = false) {
   return targets;
 }
 
+// Where a sibling right after the tab goes in Firefox's tab strip: past the tab's whole branch, in its group.
+function indexAfterBranch(tree, node) {
+  const end = Math.max(branchEnd(tree, node.id), tree.filter(tab => tab.pinned).length);
+  return groupSlot(tree, end, node.groupId);
+}
+
 async function duplicateTabs({windowId, tabIds}) {
   const targets = await liveTabTargets(windowId, tabIds);
-  for (const [index, source] of targets.entries()) {
-    const copy = await browser.tabs.duplicate(source.tabId, {active: index === targets.length - 1});
+  for (const [position, source] of targets.entries()) {
+    // Firefox keeps the copy in the source's group, and does not pin it.
+    const copy = await browser.tabs.duplicate(source.tabId, {
+      active: position === targets.length - 1,
+      index: indexAfterBranch(await windowTree(windowId), source),
+    });
     try {
       await writeTabNode(copy.id, {
         ...source,
@@ -1139,10 +1151,7 @@ async function dispatch({v, method, params = {}} = {}) {
       }
       const anchor = previous ?? parent;
       const groupId = anchor?.groupId;
-      if (anchor) {
-        const end = Math.max(branchEnd(tree, anchor.id), tree.filter(node => node.pinned).length);
-        options.index = groupSlot(tree, end, groupId);
-      }
+      if (anchor) options.index = indexAfterBranch(tree, anchor);
       if (params.url !== "about:newtab") options.url = params.url;
       if (parent) options.openerTabId = parent.tabId;
       const tab = await browser.tabs.create(options);
@@ -1456,8 +1465,14 @@ async function newTabPosition() {
   return value === "child" || value === "below" ? value : "root";
 }
 
+// An unloaded tab that Firefox reopens, alone or with its window, was last viewed before it closed, while a new one
+// counts as viewed when it is created. The reopened one keeps the times stored for it, or has none.
+function isReopenedUnloaded(tab) {
+  return tab.discarded && Date.now() - tab.lastAccessed > NEW_UNLOADED_TAB_MS;
+}
+
 browser.tabs.onCreated.addListener(tab => {
-  if (tab.incognito || tab.discarded) return;
+  if (tab.incognito || isReopenedUnloaded(tab)) return;
   const previousTabId = activeTabs.get(tab.windowId);
   if (tab.active) activeTabs.set(tab.windowId, tab.id);
   openingTimes.set(tab.id, Date.now());
@@ -1475,6 +1490,7 @@ browser.tabs.onCreated.addListener(tab => {
         tab.openerTabId === undefined &&
         current.openerTabId === undefined &&
         tab.active === true &&
+        !tab.discarded &&
         NEW_TAB_URLS.has(tab.url) &&
         NEW_TAB_URLS.has(current.url) &&
         previousTabId !== undefined &&
@@ -1633,8 +1649,8 @@ browser.sessions.onChanged.addListener(() => {
 });
 // After Firefox's Reopen Closed Window, sessions.onChanged can arrive before the reopened window's tabs can be read,
 // so the closed branch is checked again as its tabs are created, and the closed parents when one of them is back.
-// The tabs.onCreated listener that records opening times checks the tabs it reads; this one reads the discarded tabs
-// it skips.
+// The tabs.onCreated listener that records opening times checks the tabs it reads; this one reads the discarded tabs,
+// as that one skips those that were reopened.
 browser.tabs.onCreated.addListener(tab => {
   if (!tab.incognito) placeReopened({parents: false, created: tab.discarded ? tab : undefined});
 });

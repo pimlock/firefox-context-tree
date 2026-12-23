@@ -49,7 +49,7 @@ export default async function yourTabs(ctx) {
   );
   const home = await numbers(settings, "#home-tab-counts");
   log("Home counts after", home);
-  assert.deepEqual(home, [before[0] + added, before[1] + 1, 2, before[3] + 1], "open, loaded, duplicates, new");
+  assert.deepEqual(home, [before[0] + added, before[1] + 1, 2, before[3] + added], "open, loaded, duplicates, new");
   assert.deepEqual(await labels(settings, "#home-tab-counts"), [
     await message("yourTabsOpen"),
     await message("yourTabsLoaded"),
@@ -109,7 +109,7 @@ export default async function yourTabs(ctx) {
   assert.equal(counts[0], all.length, "every open tab is counted");
   assert.equal(counts[1], all.filter(tab => !tab.discarded).length);
   assert.equal(counts[2], 2, "two extra copies of the pull request");
-  assert.ok(counts[3] >= 3 && counts[3] <= counts[1], "tabs opened in this run are new; unloaded ones have no time");
+  assert.ok(counts[3] >= added && counts[3] <= counts[0], "tabs opened in this run are new, also the unloaded ones");
   const sites = await page.$$eval("#tabs-sites li", rows =>
     rows.map(row => [
       row.querySelector(".tab-bar-name").textContent,

@@ -935,6 +935,12 @@
   "commandSearchTabsDetail": {
     "message": "Znajdź karty we wszystkich oknach. Wpisz #, aby tu przejść."
   },
+  "commandPreviousTab": {
+    "message": "Przejdź do poprzedniej karty"
+  },
+  "commandPreviousTabDetail": {
+    "message": "Pokaż kartę wyświetlaną w tym oknie przed bieżącą. Uruchom ponownie, aby wrócić."
+  },
   "commandToggleSidebar": {
     "message": "Pokaż/ukryj panel boczny"
   },
@@ -1523,6 +1529,9 @@
   },
   "analyticsActionTabPlace": {
     "message": "Zmiana kolejności lub rodzica karty"
+  },
+  "analyticsActionTabPrevious": {
+    "message": "Przejście do poprzedniej karty"
   },
   "analyticsActionTabReload": {
     "message": "Odświeżenie kart"
@@ -2206,6 +2215,9 @@
   },
   "error_noClosedTab": {
     "message": "Brak zamkniętej karty do przywrócenia w tym oknie."
+  },
+  "error_noPreviousTab": {
+    "message": "W tym oknie nie ma karty, do której można wrócić."
   },
   "error_groupMissing": {
     "message": "Ta grupa kart nie jest już otwarta."

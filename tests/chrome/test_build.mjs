@@ -25,6 +25,7 @@ test("the Chrome manifest is Manifest V3 with a side panel, an action and a fixe
   assert.deepEqual(Object.keys(manifest.commands).sort(), [
     "_execute_action",
     "open-command-palette",
+    "previous-tab",
     "search-tabs",
     "toggle-sidebar",
   ]);

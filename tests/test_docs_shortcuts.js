@@ -112,6 +112,9 @@ test("the shortcut table shows every global key, and the home page the palette's
     assert.ok(rows[0].includes(shown), `${rows[0]} should show ${shown}`);
     if (command === "open-command-palette") assert.ok(read("docs/src/content/docs/index.mdx").includes(shown));
   }
+  const keyless = Object.keys(manifest.commands).filter(command => !manifest.commands[command].suggested_key);
+  assert.deepEqual(keyless, ["previous-tab"]);
+  assert.ok(tableRows(shortcuts).some(line => /^\| \*\*Go to previous tab\*\* .*\| Not set \|$/.test(line)));
 });
 
 test("the docs show each key of the palette and the sidebar for both platforms (#92)", () => {

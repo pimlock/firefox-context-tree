@@ -56,6 +56,7 @@ test("the global keys are near the home row; with Control+Command on macOS and A
       suggested_key: {default: "Alt+L", mac: "MacCtrl+Command+L"},
       description: "__MSG_commandSearchTabs__",
     },
+    "previous-tab": {description: "__MSG_commandPreviousTab__"},
     _execute_sidebar_action: {
       suggested_key: {default: "Alt+Shift+L", mac: "MacCtrl+Command+S"},
       description: "__MSG_commandToggleSidebar__",
@@ -152,8 +153,9 @@ test("the clash check reads keys as macOS sees them, however they are spelled", 
 
 // Chrome refuses Ctrl or Command together with Alt, function keys, and more than four suggested keys (#92).
 test("Chrome's manifest rules accept each global default", () => {
-  const keys = Object.values(manifest.commands).flatMap(command => Object.values(command.suggested_key));
-  assert.ok(Object.keys(manifest.commands).length <= 4);
+  const suggested = Object.values(manifest.commands).flatMap(command => command.suggested_key ?? []);
+  const keys = suggested.flatMap(Object.values);
+  assert.ok(suggested.length <= 4);
   for (const key of keys) {
     const modifiers = key.split("+").slice(0, -1);
     assert.match(key, /\+[A-Z0-9]$|\+(Comma|Period)$/);

@@ -317,9 +317,10 @@ export default async function paletteTabResults(ctx) {
 
   await search(palette, "#museum hours");
   assert.equal((await results(palette))[0].label, "Museum hours");
-  await palette.keyboard.down("Shift");
-  await palette.keyboard.press("Delete");
-  await palette.keyboard.up("Shift");
+  await palette.keyboard.press("ArrowRight");
+  await palette.keyboard.type(await label("paletteRemoveSavedTab"));
+  await ctx.settle(200);
+  await palette.keyboard.press("Enter");
   await until("row gone", async () => !(await row(palette, "Museum hours")));
   assert.equal(await status(palette), removed);
   assert.match(await ctx.focused(palette), /^input#search/);

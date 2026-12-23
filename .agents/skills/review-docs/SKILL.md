@@ -36,14 +36,14 @@ Use this skill when writing, editing, or reviewing user-facing documentation und
 ### 3. OS-aware keyboard shortcuts
 - Import and use `Shortcut` (`import Shortcut from '../../../components/Shortcut.astro';`) instead of raw `<kbd>` or bold key names whenever referencing shortcuts:
   ```mdx
-  <Shortcut mac="Command+Shift+." other="Ctrl+Shift+." />
+  <Shortcut mac="Control+Command+J" other="Alt+J" />
   <Shortcut mac="Enter" other="Enter" />
   ```
 - Visitors automatically see only their OS's binding: monochrome symbols (`⌘`, `⌃`, `⌥`, `⇧`, `↵`) with full-name hover tooltips on macOS, and standard `Ctrl`/`Alt` labels on Windows/Linux.
 - **Rules enforced by `tests/test_docs_shortcuts.js`**:
   - Always spell macOS modifiers in full words inside `.mdx` source: `Command`, `Control`, `Option`, `Shift` (never `Cmd`, `Opt+`, or raw Unicode `⌘⌃⌥⇧` in `.mdx` or `.astro` files).
   - Never put a bare `Ctrl+` or `Alt+` on a line without its macOS equivalent (`Control+`, `Option+`, or `Command+`) — `<Shortcut mac="..." other="..." />` satisfies this automatically.
-  - Never reference retired macOS palette keys (`Command+Shift+K`, `Command+Shift+P`) outside explicit history notes in `help/faq.mdx` and `guides/keyboard-shortcuts.mdx`.
+  - Never reference retired macOS keys (`Command+Shift+K`, `Command+Shift+P`, `Control+Shift+P`, `Command+Shift+.`) outside explicit history notes in `help/faq.mdx` and `guides/keyboard-shortcuts.mdx`.
   - Keep shortcut tables clean: prefer a single **Default shortcut** column using `<Shortcut />` over duplicate macOS and Windows/Linux columns.
 - When adding new key symbols in `docs/src/components/shortcuts.js`, use monochrome text glyphs (for example `↵` `U+21B5`, not `↩` `U+21A9` which macOS renders as a color emoji) and rely on `font-variant-emoji: text;` on `.ct-kbd`.
 

@@ -77,7 +77,7 @@ export default async function reviewBatch2(ctx) {
     branch.title === "Move branch" &&
       branch.checked &&
       branch.checkbox >= 12 &&
-      JSON.stringify(branch.keys) === JSON.stringify(branch.mac ? ["⌥", "D"] : ["Alt", "D"]),
+      JSON.stringify(branch.keys) === JSON.stringify(branch.mac ? ["⌘", "D"] : ["Ctrl", "D"]),
     branch,
   );
   await ctx.shot(sidebar, "move-branch-200px");

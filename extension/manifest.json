@@ -77,21 +77,30 @@
   "commands": {
     "_execute_browser_action": {
       "suggested_key": {
-        "default": "Ctrl+Shift+Period"
+        "default": "Alt+J",
+        "mac": "MacCtrl+Command+J"
       },
       "description": "__MSG_commandOpenContexts__"
     },
     "open-command-palette": {
       "suggested_key": {
-        "default": "Ctrl+Shift+Comma",
-        "mac": "MacCtrl+Shift+P"
+        "default": "Alt+K",
+        "mac": "MacCtrl+Command+K"
       },
       "description": "__MSG_commandOpenPalette__"
     },
     "search-tabs": {
+      "suggested_key": {
+        "default": "Alt+L",
+        "mac": "MacCtrl+Command+L"
+      },
       "description": "__MSG_commandSearchTabs__"
     },
     "_execute_sidebar_action": {
+      "suggested_key": {
+        "default": "Alt+Shift+L",
+        "mac": "MacCtrl+Command+S"
+      },
       "description": "__MSG_commandToggleSidebar__"
     }
   },

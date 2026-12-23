@@ -17,8 +17,8 @@ export default async function sidebarShortcut(ctx) {
     Object.fromEntries(rows.map(row => [row.dataset.command, row.querySelector(".keys")?.ariaLabel])),
   );
   ctx.log("settings shortcuts", shown);
-  assert.equal(shown._execute_sidebar_action, "Ctrl Shift S");
-  assert.equal(shown._execute_browser_action, "Ctrl Shift .");
+  assert.equal(shown._execute_sidebar_action, "Alt Shift S");
+  assert.equal(shown._execute_browser_action, "Alt J");
 
   const palette = await ctx.openExtensionPage("contexts.html", {width: 900, height: 600});
   await ctx.paletteLoaded(palette);
@@ -26,7 +26,7 @@ export default async function sidebarShortcut(ctx) {
   await ctx.settle();
   const meta = await palette.$eval("#results [aria-selected=true]", row => row.textContent);
   ctx.log("palette row", meta);
-  assert.match(meta, /CtrlShiftS/, "the palette shows the shortcut next to the command");
+  assert.match(meta, /AltShiftS/, "the palette shows the shortcut next to the command");
   assert.deepEqual(ctx.consoleErrors, []);
 }
 
@@ -41,7 +41,7 @@ async function pressUntilPanelOpens(ctx, attempts = 2) {
       .waitForTarget(target => target.url() === ctx.url("sidebar.html"), {timeout: 5000})
       .catch(() => null);
     const pressedAt = Date.now();
-    ctx.xkey("ctrl+shift+s");
+    ctx.xkey("alt+shift+s");
     const target = await opened;
     if (target) return target;
     const commands = await ctx.worker

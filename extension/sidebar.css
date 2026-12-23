@@ -607,6 +607,16 @@ ul { margin: 0; padding: 0; list-style: none; }
   border-inline-end: 1.5px solid var(--muted);
   transform: rotate(45deg);
 }
+#tab-menu button[data-keys]::after {
+  /* The key is in aria-keyshortcuts, so it is no part of the name. */
+  content: attr(data-keys) / "";
+  margin-inline-start: auto;
+  padding-inline-start: 14px;
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+#tab-menu[data-hide-keys] button[data-keys]::after { content: none; }
 #tab-menu button[aria-haspopup]:dir(rtl)::after { transform: rotate(-45deg); }
 #tab-menu button[data-group-color]:not([role="menuitemradio"])::before {
   content: "";

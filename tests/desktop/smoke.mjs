@@ -25,7 +25,7 @@ try {
   await desktop.waitFor({on: "Alpha", role: "page tab", state: "selected"});
   await desktop.screenshot(join(outDir, "01-sidebar.png"));
 
-  await desktop.key("ctrl+shift+comma");
+  await desktop.key("alt+k");
   await desktop.waitFor({on: "Resize preview panel"});
   await desktop.screenshot(join(outDir, "02-palette.png"));
   await desktop.type("Duplicate tab");

@@ -147,7 +147,7 @@ test("parking checks its step, and reopening the context checks no other", async
   assert.deepEqual(done(unnamed), ["name", "park"]);
 });
 
-test("a tool's changes count, but not the parking that a move to a parked context needs", async () => {
+test("a tool's changes check nothing", async () => {
   const h = await start({
     storage: {[KEY]: {done: []}},
     contexts: {
@@ -157,15 +157,18 @@ test("a tool's changes count, but not the parking that a move to a parked contex
     live: ["open"],
   });
   h.sandbox.record = {completed: 0};
-  h.sandbox.operations = [{type: "move", contextId: "open", destinationId: "parked", tabIds: ["a"]}];
+  h.sandbox.operations = [
+    {type: "reparent", contextId: "open", tabId: "b", parentId: "a"},
+    {type: "move", contextId: "open", destinationId: "parked", tabIds: ["b"]},
+  ];
   await h.run(`(async () => {
     checkActionAuthorization = async () => {};
-    applyActionStep = async () => {};
-    await runActionSteps(record, operations.map(operation => ({operation})), async () => {});
+    const {steps} = await actionSteps(operations);
+    await runActionSteps(record, steps, async () => {});
   })()`);
-  assert.deepEqual(done(h), ["move"]);
-  await h.run(`runActionSteps(record, [{operation: {type: "reparent", parentId: "b"}}], async () => {})`);
-  assert.deepEqual(done(h), ["child", "move"]);
+  await h.idle();
+  assert.equal(h.sandbox.record.state, "succeeded", h.sandbox.record.error);
+  assert.deepEqual(done(h), []);
 });
 
 test("steps stay checked, and nothing is written once they are all done or hidden", async () => {

@@ -178,7 +178,6 @@
           "NEW_TAB_URLS",
           "NO_CONTAINER",
           "noteFirstRun",
-          "noteFirstRunOperation",
           "noteFirstRunRequest",
           "noteReturnedTabClosed",
           "noteTabGroup",

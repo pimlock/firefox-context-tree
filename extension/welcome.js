@@ -8,11 +8,11 @@ const WELCOME_STATE = "firstRun.v1";
 const TAB_BAR_GUIDE =
   "https://pimlock.github.io/firefox-context-tree/getting-started/installation/#hide-firefoxs-built-in-tab-bar";
 const WELCOME_ON_MAC = typeof navigator !== "undefined" && /^Mac/.test(navigator.platform ?? "");
-// Only Firefox has this API, and the first step names Firefox's menus.
+// Only Firefox has this API, and the step about its tab bar names its menus.
 const WELCOME_IN_FIREFOX = typeof browser.runtime.getBrowserInfo === "function";
 const byId = id => document.getElementById(id);
 let welcomeKeys = {};
-// The step to do next, or null when all are done.
+// The step to do next, or null when there is none.
 let welcomeCurrent;
 
 // A paragraph with the message, and an element in place of each {0}, {1} ….
@@ -36,6 +36,15 @@ function sidebarIcon(name) {
   return element;
 }
 
+// The icon of the extension's button in the toolbar, whose tooltip has another name.
+function toolbarIcon() {
+  const image = document.createElement("img");
+  image.className = "toolbar-icon";
+  image.src = "contexts.svg";
+  image.alt = "";
+  return image;
+}
+
 const welcomeCaps = shortcut => keyCaps(shortcutKeys(shortcut, WELCOME_ON_MAC));
 
 // How to do a step with the palette: with its key as the user has set it, if it has one.
@@ -48,7 +57,9 @@ function paletteHint(label) {
 
 function parkBackHint() {
   const key = welcomeKeys._execute_browser_action;
-  return key ? paragraph(t("welcomeParkBack", "{0}"), welcomeCaps(key)) : paragraph(t("welcomeParkBackNoKey"));
+  return key
+    ? paragraph(t("welcomeParkBack", ["{0}", "{1}"]), welcomeCaps(key), toolbarIcon())
+    : paragraph(t("welcomeParkBackNoKey", "{0}"), toolbarIcon());
 }
 
 function sidebarHint() {
@@ -63,17 +74,6 @@ function completeText() {
 
 const WELCOME_STEPS = [
   {
-    id: "tabs",
-    title: t("welcomeTabsTitle"),
-    texts: () => [
-      paragraph(
-        t("welcomeTabsHow", ["{0}", "{1}"]),
-        strong(t("welcomeTabsVertical")),
-        strong(t("welcomeTabsSidebars")),
-      ),
-    ],
-  },
-  {
     id: "name",
     title: t("welcomeNameTitle"),
     texts: () => [paragraph(t("welcomeNameHow", "{0}"), sidebarIcon("pencil")), paletteHint(t("paletteNameWindow"))],
@@ -86,7 +86,18 @@ const WELCOME_STEPS = [
   {
     id: "move",
     title: t("welcomeMoveTitle"),
-    texts: () => [paragraph(t("welcomeMoveHow")), paletteHint(t("commandMoveCurrent"))],
+    texts: () => [paragraph(t("welcomeMoveHow"))],
+  },
+  {
+    id: "tabs",
+    title: t("welcomeTabsTitle"),
+    texts: () => [
+      paragraph(
+        t("welcomeTabsHow", ["{0}", "{1}"]),
+        strong(t("welcomeTabsVertical")),
+        strong(t("welcomeTabsSidebars")),
+      ),
+    ],
   },
   {
     id: "park",
@@ -110,11 +121,8 @@ function tabBarControls() {
   const more = document.createElement("a");
   more.href = TAB_BAR_GUIDE;
   more.textContent = t("welcomeTabsMore");
-  // Opened as a link, it would be a child tab and check off a step the user has not come to yet.
-  more.onclick = event => {
-    event.preventDefault();
-    void browser.tabs.create({url: TAB_BAR_GUIDE});
-  };
+  more.target = "_blank";
+  more.rel = "noopener";
   const label = welcomeElement("label", "check");
   const box = document.createElement("input");
   box.type = "checkbox";
@@ -161,10 +169,18 @@ function showStepMark({item, mark, number}, done) {
   }
 }
 
+// The first step that is not done. The one that never checks itself is passed over once the user has gone on to the last.
+function nextStep(isDone) {
+  const passed = isDone({id: "park"});
+  return welcomeSteps.find(step => !isDone(step) && !(step.id === "tabs" && passed)) ?? null;
+}
+
 // Opens the step to do next, and only when that has changed: another step the user opened stays open until then.
 function openCurrentStep(current) {
   if (current === welcomeCurrent) return;
   welcomeCurrent = current;
+  // Closing the step with the focus in it would drop the focus.
+  if (!current) for (const {details} of welcomeSteps) details.open &&= details.contains(document.activeElement);
   for (const {item, summary, details} of welcomeSteps) {
     if (item !== current?.item) {
       summary.removeAttribute("aria-current");
@@ -194,7 +210,7 @@ function showWelcome(state) {
   for (const id of ["welcome-progress", "home-welcome-progress"]) {
     if (byId(id).textContent !== progress) byId(id).textContent = progress;
   }
-  if (shown) openCurrentStep(welcomeSteps.find(step => !isDone(step)) ?? null);
+  if (shown) openCurrentStep(nextStep(isDone));
   if (!complete) byId("welcome-complete").replaceChildren();
   else if (!byId("welcome-complete").firstChild) byId("welcome-complete").replaceChildren(completeText());
 }

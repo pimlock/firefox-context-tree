@@ -1272,7 +1272,7 @@
     "message": "Open a child tab"
   },
   "welcomeChildHow": {
-    "message": "On any page, hold $KEY$ and click a link. The new tab appears under the one you came from.",
+    "message": "Hold $KEY$ and click a link, on this page or any other. In the sidebar, the new tab appears under the one you came from.",
     "placeholders": {
       "key": {
         "content": "$1"
@@ -1289,7 +1289,7 @@
     "message": "Park a context"
   },
   "welcomeParkHow": {
-    "message": "Finished for now? Click $ICON$ $PARK$ at the top of the sidebar. Context Tree saves the tabs and closes the window.",
+    "message": "Finished for now? Click $ICON$ $PARK$ at the top of the sidebar and confirm. Context Tree saves the tabs and closes the window.",
     "placeholders": {
       "icon": {
         "content": "$1"
@@ -1300,15 +1300,23 @@
     }
   },
   "welcomeParkBack": {
-    "message": "This page closes with its window. To bring everything back, press $KEY$ and pick the context.",
+    "message": "This page closes with its window. To bring everything back, press $KEY$ or click the Context Tree button $ICON$ in the toolbar, then pick the context.",
     "placeholders": {
       "key": {
         "content": "$1"
+      },
+      "icon": {
+        "content": "$2"
       }
     }
   },
   "welcomeParkBackNoKey": {
-    "message": "This page closes with its window. To bring everything back, click the Context Tree button in the toolbar and pick the context."
+    "message": "This page closes with its window. To bring everything back, click the Context Tree button $ICON$ in the toolbar, then pick the context.",
+    "placeholders": {
+      "icon": {
+        "content": "$1"
+      }
+    }
   },
   "welcomePalette": {
     "message": "Or press $KEY$ and choose $COMMAND$.",

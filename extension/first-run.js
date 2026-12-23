@@ -1,8 +1,8 @@
 "use strict";
 
 // The getting-started steps on Settings' page #welcome: opens them once after a fresh install, and checks a step off
-// when it has really happened, whichever menu, key, drag or tool did it. Only what the user asked for counts, not the
-// tabs and windows that Context Tree opens again or closes on its own.
+// when it has really happened, whichever menu, key or drag did it. Only what the user does counts, not the changes
+// of a tool, or the tabs and windows that Context Tree opens again or closes on its own.
 
 // Stored as {done: [step, …], hidden?: true}. Nothing is stored for someone who installed before this existed.
 const FIRST_RUN_KEY = "firstRun.v1";
@@ -64,12 +64,6 @@ async function noteFirstRunRequest(method, params, result) {
     case "group.place":
       return noteFirstRun("move");
   }
-}
-
-// A completed operation of a tool's batch.
-function noteFirstRunOperation({type, parentId}) {
-  if (type === "move") return noteFirstRun("move");
-  if (type === "reparent") return noteFirstRun("move", ...(parentId ? ["child"] : []));
 }
 
 // The page's own controls: `shown` shows or hides the steps, `tabs` checks the one step that nothing can notice.

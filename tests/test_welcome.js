@@ -97,8 +97,8 @@ async function welcome({state, keys = DEFAULT_KEYS, platform = "Linux x86_64", l
 
 test("each step names the platform's keys, and follows keys the user changed or cleared", async () => {
   const linux = await welcome({state: {done: []}});
-  assert.match(linux.texts()[1], /AltK.*Name this window/);
-  assert.match(linux.texts()[2], /hold Ctrl and click/);
+  assert.match(linux.texts()[0], /AltK.*Name this window/);
+  assert.match(linux.texts()[1], /hold Ctrl and click/);
   assert.match(linux.texts()[4], /AltJ/);
   assert.match(linux.get("welcome-sidebar").textContent, /AltShiftL/);
 
@@ -107,25 +107,25 @@ test("each step names the platform's keys, and follows keys the user changed or 
     platform: "MacIntel",
     keys: {"open-command-palette": "MacCtrl+Ctrl+K"},
   });
-  assert.match(mac.texts()[1], /⌃⌘K/);
-  assert.match(mac.texts()[2], /hold ⌘ and click/);
+  assert.match(mac.texts()[0], /⌃⌘K/);
+  assert.match(mac.texts()[1], /hold ⌘ and click/);
 
   await linux.setKeys({
     "open-command-palette": "Alt+Shift+Y",
     _execute_browser_action: "",
     _execute_sidebar_action: "",
   });
-  assert.match(linux.texts()[1], /AltShiftY/);
+  assert.match(linux.texts()[0], /AltShiftY/);
   assert.match(linux.texts()[4], /Context Tree button in the toolbar/);
   assert.match(linux.get("welcome-sidebar").textContent, /Click Sidebars/);
   await linux.setKeys({});
-  assert.match(linux.texts()[3], /open the command palette and choose Move tab to…/);
+  assert.match(linux.texts()[1], /open the command palette and choose New child tab/);
 });
 
 test("no text is left with an unfilled place, in every language, with and without keys", async () => {
   for (const locale of localeNames()) {
     for (const keys of [DEFAULT_KEYS, {}]) {
-      const all = ["tabs", "name", "child", "move", "park"];
+      const all = ["name", "child", "move", "tabs", "park"];
       const page = await welcome({state: {done: all}, keys, locale});
       const texts = [...page.texts(), ...["welcome-sidebar", "welcome-complete"].map(id => page.get(id).textContent)];
       for (const text of texts) assert.doesNotMatch(text, /[{}$]|undefined|^\s*$/, `${locale}: ${text}`);
@@ -134,7 +134,7 @@ test("no text is left with an unfilled place, in every language, with and withou
 });
 
 test("the first step that is not done is open and current, and moves on only when it is done", async () => {
-  const page = await welcome({state: {done: ["tabs"]}});
+  const page = await welcome({state: {done: ["name"]}});
   assert.equal(page.open(), 1);
   assert.deepEqual(
     [...page.steps()].map(step => step.summary.attributes["aria-current"]),
@@ -143,10 +143,23 @@ test("the first step that is not done is open and current, and moves on only whe
   assert.equal(page.steps()[0].mark.attributes["aria-label"], "Done");
   assert.equal(page.get("welcome-progress").textContent, "1 of 5 done");
   page.steps()[1].details.open = false;
-  page.change({done: ["tabs", "park"]});
+  page.change({done: ["name", "move"]});
   assert.equal(page.open(), -1, "a later step that is done opens nothing");
-  page.change({done: ["tabs", "park", "name"]});
-  assert.equal(page.open(), 2);
+  page.change({done: ["name", "move", "child"]});
+  assert.equal(page.open(), 3);
+});
+
+test("the step about Firefox's own tabs comes just before parking, and closes when it is skipped", async () => {
+  const page = await welcome({state: {done: ["name", "child", "move"]}});
+  assert.deepEqual(
+    [...page.steps()].map(({id}) => id),
+    ["name", "child", "move", "tabs", "park"],
+  );
+  assert.equal(page.open(), 3);
+  page.change({done: ["name", "child", "move", "park"]});
+  assert.equal(page.open(), -1);
+  assert.equal(page.steps()[3].summary.attributes["aria-current"], undefined);
+  assert.equal(page.get("home-welcome").hidden, false, "it is still there to do");
 });
 
 test("Home shows the row only while there are steps to do, and hidden steps offer to come back", async () => {
@@ -157,7 +170,7 @@ test("Home shows the row only while there are steps to do, and hidden steps offe
   assert.deepEqual(await shown(undefined), ["welcome-off", "welcome-hide"], "someone from before this existed");
   assert.deepEqual(await shown({done: ["name"], hidden: true}), ["welcome-off", "welcome-hide"]);
   assert.deepEqual(await shown({done: ["name"]}), ["home-welcome", "welcome-on", "welcome-hide"]);
-  assert.deepEqual(await shown({done: ["tabs", "name", "child", "move", "park"]}), ["welcome-on"]);
+  assert.deepEqual(await shown({done: ["name", "child", "move", "tabs", "park"]}), ["welcome-on"]);
 });
 
 test("a browser other than Firefox has no step about Firefox's own tabs", async () => {

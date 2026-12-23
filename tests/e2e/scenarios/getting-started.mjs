@@ -124,26 +124,21 @@ export default async function gettingStarted(ctx) {
   assert.deepEqual(await stored(page), {done: ["tabs"]}, "progress survives an update");
   await ctx.shot(page, "home");
 
-  // 3. By keyboard: from Home to the steps, uncheck and check the one step nothing can detect, open another step.
+  // 3. By keyboard: from Home to the steps, open another step, and uncheck the one that nothing can detect.
   await page.focus("#home-welcome");
   await page.keyboard.press("Enter");
   await page.waitForFunction(() => location.hash === "#welcome");
-  assert.equal(await open(page), 1, "the step to do next is open");
-  await page.focus("#welcome-steps li:first-child summary");
+  assert.equal(await open(page), 0, "the step to do next is open");
+  await page.focus("#welcome-steps li:nth-child(4) summary");
   await page.keyboard.press("Enter");
-  assert.equal(await open(page), 0);
+  assert.equal(await open(page), 3);
   const trail = await ctx.tab(page, {times: 2});
-  log("tab through the first step", trail);
+  log("tab through the step about Firefox's tabs", trail);
   assert.match(trail[0], /^a/);
   assert.match(trail[1], /^input#welcome-tabs-done/);
   await page.keyboard.press("Space");
   await waitForChecked(page, 0);
-  await page.keyboard.press("Space");
-  await waitForChecked(page, 1);
-  await page.waitForFunction(() => document.activeElement.matches("#welcome-steps li:nth-child(2) summary"));
-  log("focus after checking", await ctx.focused(page));
-  assert.equal(await open(page), 1);
-  await ctx.shot(page, "next-step");
+  assert.match(await ctx.focused(page), /^input#welcome-tabs-done/);
 
   // 4. The other steps check themselves off from the sidebar and from a web page.
   const sidebar = await ctx.openExtensionPage("sidebar.html", {width: 360, height: 700});
@@ -151,7 +146,7 @@ export default async function gettingStarted(ctx) {
   await sidebar.click("#rename");
   await sidebar.type("#name", "Morning");
   await sidebar.keyboard.press("Enter");
-  await waitForChecked(page, 2);
+  await waitForChecked(page, 1);
 
   const news = await ctx.openTab(ctx.pageUrl("Front page"));
   await news.evaluate(href => {
@@ -161,7 +156,7 @@ export default async function gettingStarted(ctx) {
   await news.keyboard.down("Control");
   await news.click("#story");
   await news.keyboard.up("Control");
-  await waitForChecked(page, 3);
+  await waitForChecked(page, 2);
 
   await ctx.refocus(sidebar);
   await sidebar.evaluate(() => {
@@ -173,8 +168,15 @@ export default async function gettingStarted(ctx) {
   await sidebar.keyboard.press("ArrowUp");
   await sidebar.keyboard.up("Shift");
   await sidebar.keyboard.up("Alt");
-  await waitForChecked(page, 4);
+  await waitForChecked(page, 3);
   await ctx.refocus(page);
+  assert.equal(await open(page), 3);
+  await ctx.shot(page, "own-tabs");
+  await page.focus("#welcome-tabs-done");
+  await page.keyboard.press("Space");
+  await waitForChecked(page, 4);
+  log("focus after checking", await ctx.focused(page));
+  assert.ok(await page.evaluate(() => document.activeElement.matches("#welcome-steps li:nth-child(5) summary")));
   assert.equal(await open(page), 4);
   await ctx.shot(page, "last-step");
 
@@ -219,13 +221,13 @@ export default async function gettingStarted(ctx) {
     await ctx.settle();
     return hints();
   };
-  assert.match((await hints())[1], /AltK/);
+  assert.match((await hints())[0], /AltK/);
   const changed = await setKeys([
     ["open-command-palette", "Alt+Shift+Y"],
     ["_execute_browser_action", ""],
   ]);
   log("changed keys", changed);
-  assert.match(changed[1], /AltShiftY/);
+  assert.match(changed[0], /AltShiftY/);
   assert.doesNotMatch(changed[4], /AltJ|\{0\}/);
   await found.evaluate(async () => {
     for (const name of ["open-command-palette", "_execute_browser_action"]) await browser.commands.reset(name);
@@ -235,7 +237,7 @@ export default async function gettingStarted(ctx) {
   // 7. Narrow, and with text at 200%.
   const narrow = await ctx.openExtensionPage("options.html#welcome", {width: 420, height: 1000});
   await narrow.waitForSelector("#welcome-steps details[open]");
-  for (const step of [1, 5]) {
+  for (const step of [4, 5]) {
     await narrow.$eval(`#welcome-steps li:nth-child(${step}) details`, details => {
       details.open = true;
       details.scrollIntoView({block: "end"});
@@ -251,7 +253,8 @@ export default async function gettingStarted(ctx) {
   await ctx.shot(narrow, "narrow-200-park");
   await narrow.close();
 
-  // 8. Parking closes the window with this page in it. When the context comes back, every step is checked.
+  // 8. Parking closes the window with this page in it. A skipped step about Firefox's tabs does not open again.
+  await ctx.call(found, "first-run.set", {tabs: false});
   const windowId = await found.evaluate(async () => (await browser.windows.getCurrent()).id);
   await ctx.refocus(sidebar);
   await sidebar.click("#park");
@@ -266,9 +269,14 @@ export default async function gettingStarted(ctx) {
   }
   assert.ok(later, "the window closed");
   assert.notEqual(await later.evaluate(async () => (await browser.windows.getCurrent()).id), windowId);
-  await waitForChecked(later, 5);
-  assert.equal(await visible(later, "#home-welcome"), false, "Home stops showing the row");
+  await waitForChecked(later, 4);
   await later.click('.settings-nav a[href="#welcome"]');
+  assert.equal(await open(later), -1, "nothing is left that has to be done");
+  await ctx.shot(later, "skipped");
+  await later.click("#welcome-steps li:nth-child(4) summary");
+  await later.click("#welcome-tabs-done");
+  await waitForChecked(later, 5);
+  assert.equal(await later.$eval("#home-welcome", row => row.hidden), true, "Home stops showing the row");
   assert.equal(await visible(later, "#welcome-complete"), true);
   assert.equal(await visible(later, "#welcome-hide"), false);
   await ctx.shot(later, "complete");

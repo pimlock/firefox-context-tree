@@ -135,6 +135,9 @@ test("a row taller than its title line, from a shown note, keeps the edge zones 
   assert.equal(TreeNav.dropZone(20, 70, 26), "inside");
   assert.equal(TreeNav.dropZone(63.4, 70, 26), "inside");
   assert.equal(TreeNav.dropZone(63.5, 70, 26), "after");
+  // The last row of a group: a third of the title line at the bottom.
+  assert.equal(TreeNav.dropZone(19.9, 30, 30, 3), "inside");
+  assert.equal(TreeNav.dropZone(20, 30, 30, 3), "after");
 });
 
 test("menus flip above the pointer, clamp to the viewport, and scroll when too tall", () => {

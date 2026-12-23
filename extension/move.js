@@ -159,6 +159,9 @@ async function moveTabs(
       ? transferred.map(tab => (tab.parentId === null ? {...tab, parentId} : tab))
       : transferred;
     await applyTreeLinks(movedNodes);
+    if (placementTarget?.groupId) {
+      for (const tab of transferred.filter(item => !item.parentId)) await gatherBranch(destinationWindowId, tab.id);
+    }
     if (placementTarget && position === "inside" && placementTarget.folded) {
       await writeTabNode(placementTarget.tabId, {
         ...(await withStoredParent(placementTarget, destinationWindowId)),

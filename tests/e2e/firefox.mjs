@@ -210,6 +210,8 @@ export async function launch({
     return reply.result.value;
   };
   const extensionDir = locale ? localizedExtension(locale) : extension;
+  // Only the localized copy is ours to remove.
+  const removeCopy = () => locale && rmSync(extensionDir, {recursive: true, force: true});
   const base = `moz-extension://${uuid}/`;
   const consoleErrors = [];
   const expectedErrors = [];
@@ -219,6 +221,7 @@ export async function launch({
   } catch (error) {
     await browser.close();
     host.remove();
+    removeCopy();
     throw error;
   }
   const pages = await startPageServer();
@@ -429,7 +432,7 @@ export async function launch({
       await browser.close().catch(() => {});
       pages.server.close();
       host.remove();
-      if (extensionDir !== EXTENSION_DIR) rmSync(extensionDir, {recursive: true, force: true});
+      removeCopy();
     },
   };
   return session;

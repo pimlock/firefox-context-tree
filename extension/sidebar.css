@@ -339,6 +339,10 @@ ul { margin: 0; padding: 0; list-style: none; }
   border-radius: 3.5px;
   color: var(--ink);
   pointer-events: none;
+}
+/* The sign is part of the background, so this also has to win over button:hover. */
+.twist,
+.twist:hover {
   background:
     linear-gradient(currentColor 0 0) center / var(--sign) 1.5px no-repeat,
     linear-gradient(currentColor 0 0) center / 1.5px var(--sign-up) no-repeat,
@@ -361,6 +365,7 @@ ul { margin: 0; padding: 0; list-style: none; }
   --face: var(--brand);
   border-color: var(--brand);
 }
+.twist:hover:enabled { box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--face) 35%, transparent); }
 .twist:disabled { opacity: 1; }
 /* A tab group has no site icon, so its box stands alone, in the group's color. */
 .group-row > .twist {
@@ -418,6 +423,7 @@ ul { margin: 0; padding: 0; list-style: none; }
 [data-fold-button="count"] .twist:hover:enabled,
 [data-fold-button="count"] .row[data-click-folds]:has(> :is(.tab, .note-preview):hover) > .twist {
   background: color-mix(in srgb, var(--pill) 18%, transparent);
+  box-shadow: none;
 }
 [data-fold-button="count"] .close-tab { order: 2; }
 [data-fold-button="count"] .note-preview { order: 3; }

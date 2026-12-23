@@ -56,7 +56,7 @@ export default async function emptyContexts(ctx) {
   const openPalette = async (query = "") => {
     await ctx.refocus(control);
     const page = await ctx.openExtensionPage("contexts.html", {width: 900, height: 600});
-    await page.waitForFunction(() => document.querySelector("#status").textContent !== "Loading…");
+    await ctx.paletteLoaded(page);
     await page.evaluate(() => {
       window.close = () => {
         window.closed_ = true;

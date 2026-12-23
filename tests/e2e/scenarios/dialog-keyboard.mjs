@@ -33,7 +33,7 @@ async function paletteDialogs(ctx) {
   await savedContext(ctx, palette, "Scratch");
   palette.reload().catch(() => {});
   await ctx.settle(1500);
-  await palette.waitForFunction(() => document.querySelector("#status")?.textContent !== "Loading…");
+  await ctx.paletteLoaded(palette);
 
   await palette.type("#search", "Old project");
   await ctx.settle();

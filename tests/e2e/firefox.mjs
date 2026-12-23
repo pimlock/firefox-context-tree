@@ -8,6 +8,7 @@ import {fileURLToPath} from "node:url";
 import puppeteer from "puppeteer-core";
 import {recordExtensionErrors} from "./extension-errors.mjs";
 import {refuseOnMac} from "./guard.mjs";
+import {paletteLoaded} from "./palette.mjs";
 
 export const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 export const EXTENSION_DIR = resolve(process.env.CT_EXTENSION_DIR ?? join(REPO_ROOT, "extension"));
@@ -329,6 +330,8 @@ export async function launch({
       } while (Date.now() < deadline);
       throw new Error(`Timed out waiting for ${urls.join(" or ")}: ${state}`);
     },
+
+    paletteLoaded,
 
     /** Calls the extension's background API from an extension page (same as the UI does). */
     async call(page, method, params = {}) {

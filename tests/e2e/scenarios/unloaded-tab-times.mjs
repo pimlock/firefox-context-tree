@@ -75,7 +75,7 @@ export default async function unloadedTabTimes(ctx) {
 
   const preview = async (name, title) => {
     const palette = await ctx.openExtensionPage("contexts.html", {width: 900, height: 600});
-    await palette.waitForFunction(() => document.querySelector("#status").textContent !== "Loading…");
+    await ctx.paletteLoaded(palette);
     await palette.type("#search", `# ${title}`);
     await palette.waitForFunction(
       text => document.querySelector("#results [aria-selected=true]")?.textContent.includes(text),

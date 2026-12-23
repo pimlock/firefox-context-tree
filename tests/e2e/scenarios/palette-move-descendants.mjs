@@ -39,7 +39,7 @@ export default async function paletteMoveDescendants(ctx) {
     await ctx.settle(500);
 
     const palette = await ctx.openExtensionPage("contexts.html", {width: 780, height: 580});
-    await palette.waitForFunction(() => document.querySelector("#status").textContent !== "Loading…");
+    await ctx.paletteLoaded(palette);
     const altD = async () => {
       await palette.keyboard.down("Alt");
       // Pressing a key that is already down makes Firefox send a keydown with `repeat` set.

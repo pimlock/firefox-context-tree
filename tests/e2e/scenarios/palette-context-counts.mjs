@@ -59,7 +59,7 @@ export default async function paletteContextCounts(ctx) {
   const openPalette = async (hash = "") => {
     await ctx.refocus(sidebar);
     const page = await ctx.openExtensionPage(`contexts.html${hash}`, {width: 900, height: 600});
-    await page.waitForFunction(() => document.querySelector("#status").textContent !== "Loading…");
+    await ctx.paletteLoaded(page);
     await page.evaluate(() => {
       window.closeCalls = 0;
       window.close = () => {

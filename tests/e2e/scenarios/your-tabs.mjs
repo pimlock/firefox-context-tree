@@ -70,7 +70,7 @@ export default async function yourTabs(ctx) {
 
   // The palette command opens the page.
   const palette = await ctx.openExtensionPage("contexts.html", {width: 900, height: 600});
-  await palette.waitForFunction(() => !document.querySelector("#status").textContent.includes("…"));
+  await ctx.paletteLoaded(palette);
   await palette.type("#search", `>${await message("yourTabsTitle")}`);
   await ctx.settle();
   assert.match(await ctx.text(palette, "#results"), new RegExp(await message("yourTabsTitle")));

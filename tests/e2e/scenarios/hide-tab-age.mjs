@@ -38,7 +38,7 @@ export default async function hideTabAge(ctx) {
   await ctx.shot(sidebar, "sidebar-ages-hidden");
 
   const palette = await ctx.openExtensionPage("contexts.html", {width: 900, height: 600});
-  await palette.waitForFunction(() => document.querySelector("#status").textContent !== "Loading…");
+  await ctx.paletteLoaded(palette);
   await palette.type("#search", ">tab ages");
   await ctx.settle();
   assert.match(await ctx.text(palette, "#results"), /Show tab ages/);

@@ -10,6 +10,7 @@ use serde_json::{Map, Value, json};
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 
 use crate::client::{ApiError, call, call_ok, call_with_progress, idempotency_key, load_token};
+use crate::host::browser_in_messages;
 use crate::protocol::{Error, Result, schema};
 use crate::render::{Outcome, action_summary, approval_summary, clean_value, scopes_summary};
 
@@ -329,7 +330,7 @@ impl Server {
                 "{connected} This client ({}) {}; {}.\n{}",
                 self.client,
                 scopes_summary(&status["scopes"]),
-                approval_summary(&status["approval"]),
+                approval_summary(&status["approval"], &browser_in_messages()),
                 compact(&status)
             ),
             Ok(status) => format!(

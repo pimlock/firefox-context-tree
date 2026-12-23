@@ -1,5 +1,6 @@
 // When Chrome's host holds the lock that all browsers share, Settings in Firefox does not blame a Firefox profile, also
-// with an installed host from before that text changed. Trying again connects once the other host is gone.
+// with an installed host from before that text changed, and `doctor` says which browser's host runs. Trying again
+// connects once the other host is gone. Also checks the switch's place on the page, which `setup` and `doctor` give.
 import {spawn} from "node:child_process";
 import {chmodSync, readFileSync, writeFileSync} from "node:fs";
 import {join} from "node:path";
@@ -53,7 +54,20 @@ export default async function anotherHost(ctx) {
     assert.match(await ctx.focused(settings), /^input#bridge-enabled/);
   };
   await waitForState("connected");
+  const place = await settings.evaluate(() => {
+    const pages = [...document.querySelector(".settings-nav").querySelectorAll("a")];
+    const visible = [...document.querySelectorAll("#settings-main [role=switch]")].filter(item => item.offsetParent);
+    return {page: pages.findIndex(link => link.hash === "#tools") + 1, first: visible[0].id};
+  });
+  log("the switch", place);
+  assert.deepEqual(place, {page: 6, first: "bridge-enabled"}, "the first switch on the sixth page");
+  const own = await ctx.bridge("doctor");
+  log("doctor with Firefox's own host", own.stdout);
+  assert.match(own.stdout, /Context Tree \S+ in Firefox speaks protocol 3/);
   await disconnect();
+  const none = await ctx.bridge("doctor");
+  log("doctor without a host", none.stdout);
+  assert.match(none.stdout, /the switch is the first one on its sixth page\./);
 
   // On Linux the host names its own path, as Firefox starts it without the shell's PATH (native-rs/src/program.rs).
   const doctor = `${process.platform === "linux" ? registration.path : "context-tree"} doctor`;
@@ -77,6 +91,11 @@ export default async function anotherHost(ctx) {
     chrome.stdin.write(Buffer.concat([length, accept]));
     await ready;
     await check("chrome-host-running", chrome.pid, doctor);
+    const other = await ctx.bridge("doctor");
+    log("doctor with Chrome's host", other.stdout);
+    // Node started this host, so its name is not that of Chrome.
+    assert.match(other.stdout, /belongs to a Chromium-based browser, so Firefox cannot connect/);
+    assert.doesNotMatch(other.stdout, /in Firefox/);
 
     await disconnect();
     const old = join(ctx.bridgeDir, "old-host.py");

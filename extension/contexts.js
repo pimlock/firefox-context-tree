@@ -2550,7 +2550,9 @@ async function initialize() {
   clickFolds = foldsOnClick;
   askBeforeParking = parkQuestion;
   searchShortcuts = shortcuts;
-  commandKeys = Object.fromEntries(keys.map(({name, shortcut}) => [name, shortcut]));
+  // The palette has no room to explain a key that opens a Firefox menu, as Settings does.
+  const working = keys.filter(({shortcut}) => !opensFirefoxMenu(shortcut, IS_MAC));
+  commandKeys = Object.fromEntries(working.map(({name, shortcut}) => [name, shortcut]));
   for (const [source, key] of Object.entries(tabSourceKeys)) tabSources[source] = stored[key] === true;
   branchUndoAvailable = stored[BRANCH_UNDO_KEY] !== undefined;
   if (typeof stored[PREVIEW_HEIGHT_KEY] === "number") applyPreviewHeight(stored[PREVIEW_HEIGHT_KEY]);

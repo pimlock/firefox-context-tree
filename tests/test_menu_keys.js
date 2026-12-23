@@ -118,9 +118,21 @@ test("the hint follows the keys that are set, and goes away with the last one", 
   assert.match(page.hint(), /Alt\+L opens/);
 });
 
-test("the table covers the letter of each default key", () => {
-  const context = vm.createContext({});
-  vm.runInContext(read("extension/menu-keys.js"), context);
-  const letters = Object.keys(vm.runInContext("FIREFOX_MENU_KEYS", context));
-  assert.deepEqual(letters, [...new Set(defaults.map(([, key]) => key.split("+").at(-1)))].sort());
+test("a key that a user picks is checked against every menu, also in English and Polish", async () => {
+  for (const [language, letters] of [
+    ["en-US", "BEFHPSTV"],
+    ["pl", "CEHNOPWZ"],
+  ]) {
+    const page = await settings({language});
+    for (const letter of "ABCDEFGHIJKLMNOPQRSTUVWXYZ") {
+      await page.change("open-command-palette", `Alt+${letter}`);
+      assert.equal(page.hint().includes(`Alt+${letter} opens`), letters.includes(letter), `${language} ${letter}`);
+    }
+    for (const key of ["Ctrl+Alt+H", "Ctrl+Shift+H", "Alt+1", "Alt+Comma", "F1"]) {
+      await page.change("open-command-palette", key);
+      assert.equal(page.hint(), "", `${language} ${key}`);
+    }
+    await page.change("open-command-palette", "Alt+Shift+H");
+    assert.match(page.hint(), /Alt\+Shift\+H opens/);
+  }
 });

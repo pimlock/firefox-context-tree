@@ -13,7 +13,7 @@ async function refreshShortcut() {
     else output.replaceChildren(command ? t("optionsNotAssigned") : t("optionsUnavailable"));
   }
   const shortcuts = commands.map(command => command.shortcut);
-  showMenuKeysHint(menuShortcuts(shortcuts, browser.i18n.getUILanguage(), platform.os));
+  showMenuKeysHint(shortcuts.filter(shortcut => opensFirefoxMenu(shortcut, platform.os === "mac")));
 }
 
 // Names the keys that open a Firefox menu instead, right beside the button that changes them.

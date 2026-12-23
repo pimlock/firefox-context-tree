@@ -26,6 +26,12 @@ export default async function menuKeysHint(ctx) {
     const page = await openSettings(language);
     assert.equal(await hint(page), "", language);
     assert.equal(await page.$eval("#edit", button => button.getAttribute("aria-describedby")), null);
+    // A key picked by the user can open a menu in any language: Alt+H is Help in these three.
+    await page.evaluate(() => browser.commands.update({name: "search-tabs", shortcut: "Alt+H"}));
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await ctx.settle();
+    assert.equal(await hint(page), await expected(page, "optionsMenuKeys_one", "Alt+H"), language);
+    await page.evaluate(() => browser.commands.reset("search-tabs"));
     await page.close();
   }
 
@@ -103,6 +109,53 @@ export default async function menuKeysHint(ctx) {
   assert.deepEqual(overflow, {page: 0, hint: 0});
   await narrow.$eval("#edit", button => button.scrollIntoView({block: "center"}));
   await ctx.shot(narrow, "narrow");
+
+  // With 200% text, as in Firefox's Zoom Text Only, the button goes below the hint and leaves it the row's width.
+  await ctx.inFirefox(`{
+    Services.wm.getMostRecentBrowserWindow().gBrowser.selectedBrowser.textZoom = 2;
+    1;
+  }`);
+  await ctx.settle();
+  const large = await narrow.evaluate(() => {
+    const [hint, button, row] = ["#menu-keys-hint", "#edit", ".row:has(#menu-keys-hint)"].map(selector =>
+      document.querySelector(selector).getBoundingClientRect(),
+    );
+    const {scrollWidth, clientWidth} = document.documentElement;
+    return {
+      hint: Math.round(hint.width),
+      row: Math.round(row.width),
+      below: button.top >= hint.bottom,
+      overflow: scrollWidth - clientWidth,
+    };
+  });
+  log("420 px, 200% text", large);
+  await narrow.$eval("#menu-keys-hint", item => item.scrollIntoView({block: "center"}));
+  await ctx.shot(narrow, "narrow-large-text");
+  assert.ok(large.below && large.hint > large.row - 50, JSON.stringify(large));
+  assert.equal(large.overflow, 0);
+  await narrow.close();
+
+  // The palette leaves out the keys that open a menu, and shows the others.
+  assert.equal(await setLanguage("de"), "de");
+  const palette = await ctx.openExtensionPage("contexts.html#commands", {width: 780, height: 580});
+  await ctx.paletteLoaded(palette);
+  const names = ["commandSearchTabs", "commandToggleSidebar", "commandPreviousTab"];
+  const keys = await palette.evaluate(
+    names =>
+      names.map(name => {
+        const label = browser.i18n.getMessage(name);
+        const row = [...document.querySelectorAll("#results [role=option]")].find(
+          item => item.querySelector(".label").textContent === label,
+        );
+        return row.querySelector(".meta").textContent;
+      }),
+    names,
+  );
+  log("keys in the palette, in German", keys);
+  assert.deepEqual(keys, ["", "", "AltU"]);
+  await palette.type("#search", await palette.evaluate(() => browser.i18n.getMessage("commandSearchTabs")));
+  await ctx.settle();
+  await ctx.shot(palette, "palette-without-key");
   await setLanguage("en-US");
 
   assert.deepEqual(ctx.consoleErrors, []);

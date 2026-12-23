@@ -76,6 +76,9 @@ a.row:hover { background: var(--surface); }
 .tab-count { font-size: 24px; font-weight: 650; letter-spacing: -.02em; line-height: 1.25; font-variant-numeric: tabular-nums; }
 .row-text { min-width: 0; display: grid; gap: 1px; overflow-wrap: anywhere; }
 #menu-keys-hint { margin-top: 4px; font-size: 12.5px; }
+/* With large text in a narrow window, the button goes below the hint. */
+.row:has(#menu-keys-hint:not([hidden])) { flex-wrap: wrap; row-gap: 10px; }
+.row-text:has(> #menu-keys-hint:not([hidden])) { flex: 1 1 14em; }
 .row > button, .row > select, .row > input { flex: none; }
 
 button, select { font: inherit; font-size: 13px; min-height: 32px; padding: 5px 11px; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 7px; cursor: pointer; }

@@ -318,6 +318,7 @@ async function palette({
     "search-match.js",
     "shortcuts.js",
     "key-caps.js",
+    "menu-keys.js",
     "host-commands.js",
     "contexts.js",
   ]) {
@@ -629,6 +630,21 @@ test("commands with a shortcut show its key only when one is set", async () => {
   assert.deepEqual(await meta([{name: "search-tabs", shortcut: "MacCtrl+Alt+Shift+Period"}], "MacIntel"), [
     ["Search tabs", "⌃⌥⇧.", "Control Option Shift ."],
   ]);
+});
+
+test("a command shows no key that opens a Firefox menu instead (#345)", async () => {
+  const keyOf = async (shortcut, platform) => {
+    const h = await palette({scope: "commands", locale: "pl", keys: [{name: "search-tabs", shortcut}], platform});
+    return h
+      .rows()
+      .map(row => row.children.find(node => node.className === "meta").textContent)
+      .join("");
+  };
+  // Polish menus have Alt+P, and not Alt+L.
+  assert.equal(await keyOf("Alt+P", "Win32"), "");
+  assert.equal(await keyOf("Alt+Shift+P", "Linux x86_64"), "");
+  assert.equal(await keyOf("Alt+L", "Linux x86_64"), "AltL");
+  assert.equal(await keyOf("Alt+P", "MacIntel"), "⌥P");
 });
 
 test("prefixes, Tab, and Backspace switch scopes without losing the query", async () => {

@@ -220,6 +220,255 @@ test("closing tabs keeps them saved, one by one up to the last (#212)", async ()
   assert.deepEqual(shape(stored(h)), after);
 });
 
+// A window with the tree the user saved, and the pages that only auto-saves have saved.
+async function withAutoSaved(pages, options) {
+  const h = await settled(setup(options));
+  const opened = [];
+  for (const url of pages) opened.push((await open(h, page(url))).id);
+  await pass(h, 500);
+  h.writes.length = 0;
+  return {h, opened, remove: (...tabs) => h.firefox.browser.tabs.remove(tabs)};
+}
+const SAVED = ["root", "a", "a1", "b", "other"];
+const marked = (h, id) =>
+  stored(h, id)
+    .tabs.filter(node => node.autoSaved)
+    .map(node => node.url.replace("https://example.com/", ""));
+
+test("a tab that only auto-saves had saved leaves the context when the user closes it; one the user saved stays", async () => {
+  const {h, opened, remove} = await withAutoSaved(["one", "two", "three"]);
+  assert.deepEqual(marked(h), ["one", "two", "three"]);
+  await remove(opened[0]);
+  await pass(h, 500);
+  assert.deepEqual(urls(h), [...SAVED, "two", "three"]);
+  assert.equal(h.writes.length, 1);
+  await close(h, "b");
+  await pass(h, 20000);
+  assert.equal(h.writes.length, 1, "closing a tab the user saved writes nothing");
+  await remove(opened[1]);
+  await pass(h, 500);
+  assert.deepEqual(urls(h), [...SAVED, "three"]);
+  await closeWindow(h);
+  await pass(h, 20000);
+  assert.deepEqual(urls(h), [...SAVED, "three"]);
+});
+
+test("an explicit save makes auto-saved tabs the user's, and parking leaves no mark", async () => {
+  for (const method of ["context.save", "context.bind"]) {
+    const {h, opened, remove} = await withAutoSaved(["one", "two"]);
+    const reply = await h.request(method, {windowId: windowOf(h), name: "Work"});
+    assert.equal(reply.ok, true, reply.error);
+    assert.deepEqual(marked(h), []);
+    await open(h, page("three"));
+    await pass(h, 500);
+    assert.deepEqual(marked(h), ["three"], "a later auto-save marks only the new tab");
+    await remove(...opened);
+    await pass(h, 20000);
+    assert.deepEqual(urls(h), [...SAVED, "one", "two", "three"], method);
+  }
+  const {h} = await withAutoSaved(["one"]);
+  await h.request("context.park", {windowId: windowOf(h)});
+  assert.deepEqual(urls(h), [...SAVED, "one"]);
+  assert.deepEqual(marked(h), []);
+});
+
+test("closing auto-saved tabs one by one keeps the last, whose closing closes the window", async () => {
+  const contexts = {work: {id: "work", name: "Work", tabs: [{...tab("only", null, {active: true}), autoSaved: true}]}};
+  const {h, opened, remove} = await withAutoSaved(["one", "two"], {contexts});
+  await close(h, "only");
+  await pass(h, 700);
+  await remove(opened[0]);
+  await pass(h, 700);
+  assert.deepEqual(urls(h), ["two"]);
+  await remove(opened[1]);
+  assert.equal(windowOf(h), undefined);
+  await pass(h, 20000);
+  assert.deepEqual(urls(h), ["two"]);
+});
+
+test("tabs that close right before their window stay saved: closing the window can be what closed them", async () => {
+  const {h, opened, remove} = await withAutoSaved(["one", "two"]);
+  await remove(opened[0]);
+  await pass(h, 300);
+  await closeWindow(h);
+  await pass(h, 20000);
+  assert.deepEqual(urls(h), [...SAVED, "one", "two"]);
+
+  // Firefox can report the tabs of a closing window as if they closed one by one.
+  const all = await withAutoSaved(["one", "two"]);
+  for (const {id} of all.h.firefox.windowTabs(windowOf(all.h))) await all.remove(id);
+  await pass(all.h, 20000);
+  assert.deepEqual(urls(all.h), [...SAVED, "one", "two"]);
+});
+
+test("Close selected and Close group on the whole window keep the auto-saved tabs", async () => {
+  const {h} = await withAutoSaved(["one"]);
+  const windowId = windowOf(h);
+  const tabIds = (await h.request("tree.get", {windowId})).result.map(node => node.id);
+  assert.equal((await h.request("tab.close", {windowId, tabIds})).result.closed, 6);
+  await pass(h, 20000);
+  assert.deepEqual(urls(h), [...SAVED, "one"]);
+});
+
+test("an auto-saved tab that the user did not close stays saved", async () => {
+  const {h, opened, remove} = await withAutoSaved(["crashed", "unloaded", "moved", "contained"], {
+    enforceContainers: true,
+    tabs: tree().map(node => ({...node, cookieStoreId: "firefox-default"})),
+  });
+  const [crashed, unloaded, moved, contained] = opened;
+  const windowId = windowOf(h);
+  await h.firefox.browser.tabs.discard(unloaded);
+  await update(h, unloaded, {discarded: true});
+  // It is no longer there, and Firefox never said that it closed.
+  h.firefox.tabs.delete(crashed);
+  // It moves to an unnamed window, and closes there.
+  const unnamed = [...h.firefox.windows.values()].find(win => !win.contextId).id;
+  h.firefox.events.tabs.onDetached.fire(moved, {oldWindowId: windowId, oldPosition: 7});
+  await h.firefox.browser.tabs.move(moved, {windowId: unnamed, index: -1});
+  await pass(h, 700);
+  await remove(moved);
+  // The old tab closes when a tab in the container takes its place.
+  const {cookieStoreId} = await h.firefox.browser.contextualIdentities.create({name: "Work", color: "blue", icon: "x"});
+  const node = (await h.request("tree.get", {windowId})).result.find(item => item.tabId === contained);
+  const reply = await h.request("tab.reopen-in-container", {windowId, tabIds: [node.id], containerId: cookieStoreId});
+  assert.equal(reply.ok, true, reply.error);
+  assert.equal(h.firefox.tabs.has(contained), false);
+  await pass(h, 20000);
+  assert.deepEqual(urls(h).sort(), [...SAVED, "crashed", "unloaded", "moved", "contained"].sort());
+  assert.equal(stored(h).tabs.find(item => item.id === node.id).cookieStoreId, cookieStoreId);
+});
+
+test("Undo close branch and Reopen closed tab bring auto-saved tabs back, saved again", async () => {
+  const {h, opened} = await withAutoSaved(["one", "two"]);
+  const windowId = windowOf(h);
+  const nodes = (await h.request("tree.get", {windowId})).result;
+  const [one, two] = opened.map(id => nodes.find(node => node.tabId === id).id);
+  await h.request("tab.reparent", {windowId, tabId: two, parentId: one});
+  await pass(h, 500);
+  await h.request("tab.close", {windowId, tabIds: [one], includeDescendants: true});
+  await pass(h, 700);
+  assert.deepEqual(urls(h), SAVED);
+  assert.equal((await h.request("branch.undo")).result.restored, 2);
+  await pass(h, 20000);
+  assert.deepEqual(urls(h), [...SAVED, "one", "two"]);
+  assert.equal(stored(h).tabs.at(-1).parentId, one);
+  assert.deepEqual(marked(h), ["one", "two"]);
+
+  await close(h, two);
+  await pass(h, 700);
+  assert.deepEqual(urls(h), [...SAVED, "one"]);
+  assert.equal((await h.request("tab.closed.restore", {windowId, latest: true})).ok, true);
+  h.firefox.events.tabs.onCreated.fire(structuredClone(native(h, two)));
+  await pass(h, 20000);
+  assert.deepEqual(urls(h), [...SAVED, "one", "two"]);
+  assert.equal(stored(h).tabs.at(-1).parentId, one);
+
+  // Reopened before the auto-save that would have dropped it.
+  await close(h, two);
+  await h.request("tab.closed.restore", {windowId, latest: true});
+  h.firefox.events.tabs.onCreated.fire(structuredClone(native(h, two)));
+  await pass(h, 20000);
+  assert.deepEqual(urls(h), [...SAVED, "one", "two"]);
+});
+
+for (const way of ["Reopen Closed Window", "Undo close branch"]) {
+  test(`${way} brings back a closed whole branch, and each tab is still auto-saved or the user's`, async () => {
+    const tabs = [tab("root", null, {active: true}), tab("a", "root")];
+    const {h} = await withAutoSaved([], {tabs});
+    await open(h, page("new"), {openerTabId: native(h, "root").id});
+    await pass(h, 500);
+    // One more that no save has seen yet.
+    await open(h, page("newer"), {openerTabId: native(h, "root").id});
+    const closedId = windowOf(h);
+    await h.request("tab.close", {windowId: closedId, tabIds: ["root"], includeDescendants: true});
+    await pass(h, 20000);
+    assert.deepEqual(urls(h), []);
+    if (way === "Undo close branch") assert.equal((await h.request("branch.undo")).ok, true);
+    else await h.firefox.browser.sessions.restore(`closed-window-${closedId}`);
+    await pass(h, 30000);
+    assert.deepEqual(urls(h), ["root", "a", "new", "newer"]);
+    assert.deepEqual(marked(h), ["new", "newer"]);
+    await close(h, "a");
+    await close(h, stored(h).tabs[2].id);
+    await pass(h, 700);
+    assert.deepEqual(urls(h), ["root", "a", "newer"]);
+  });
+}
+
+test("a window with auto-saved tabs that closes normally comes back with them, and they can still leave", async () => {
+  const {h} = await withAutoSaved(["one", "two"]);
+  const closedId = windowOf(h);
+  await closeWindow(h);
+  await h.firefox.browser.sessions.restore(`closed-window-${closedId}`);
+  await pass(h, 30000);
+  assert.deepEqual(urls(h), [...SAVED, "one", "two"]);
+  assert.deepEqual(marked(h), ["one", "two"]);
+  await close(h, stored(h).tabs.at(-1).id);
+  await pass(h, 700);
+  assert.deepEqual(urls(h), [...SAVED, "one"]);
+});
+
+test("the mark survives a stopped background; a tab closed just before it stopped stays saved", async () => {
+  const {h, opened, remove} = await withAutoSaved(["one", "two"]);
+  await remove(opened[0]);
+  h.timers.length = 0;
+  for (const group of Object.values(h.firefox.events)) for (const event of Object.values(group)) event.listeners = [];
+  const again = {...h, ...loadBackground(h.firefox, {globals: h.globals})};
+  await pass(again, 20000);
+  assert.deepEqual(urls(h), [...SAVED, "one", "two"]);
+  assert.deepEqual(marked(h), ["one", "two"]);
+  await remove(opened[1]);
+  await pass(again, 700);
+  assert.deepEqual(urls(h), [...SAVED, "one"]);
+});
+
+test("a failed save does not forget that the user closed a tab", async () => {
+  const {h, opened, remove} = await withAutoSaved(["one"]);
+  const {storageSet} = h.firefox.fault;
+  h.firefox.fault.storageSet = values => Boolean(values["contexts.v1"]);
+  await remove(opened[0]);
+  await pass(h, 1000);
+  assert.deepEqual(urls(h), [...SAVED, "one"]);
+  h.firefox.fault.storageSet = storageSet;
+  await pass(h, 15000);
+  assert.deepEqual(urls(h), SAVED);
+});
+
+test("a tab dragged to another context keeps the user's save, and a page in a tab saved empty is auto-saved", async () => {
+  const contexts = {
+    work: {id: "work", name: "Work", tabs: tree()},
+    home: {
+      id: "home",
+      name: "Home",
+      tabs: [tab("h", null, {active: true}), tab("empty", null, {url: "about:newtab", title: "New Tab"})],
+    },
+  };
+  const h = await settled(setup({contexts, live: ["work", "home"]}));
+  const {id: tabId, windowId: oldWindowId} = native(h, "b");
+  h.firefox.events.tabs.onDetached.fire(tabId, {oldWindowId, oldPosition: 0});
+  await h.firefox.browser.tabs.move(tabId, {windowId: windowOf(h, "home"), index: -1});
+  await update(h, native(h, "empty").id, {url: page("first"), title: "First"});
+  await pass(h, 700);
+  assert.deepEqual(urls(h, "home"), ["h", "first", "b"]);
+  assert.deepEqual(marked(h, "home"), ["first"]);
+  await close(h, "b");
+  await close(h, "empty");
+  await pass(h, 700);
+  assert.deepEqual(urls(h, "home"), ["h", "b"]);
+});
+
+test("the first pages of an empty context are auto-saved", async () => {
+  const h = await settled(setup({contexts: {work: {id: "work", name: "Work", tabs: []}}, live: []}));
+  const {windowId} = (await h.request("context.open", {contextId: "work"})).result;
+  const first = await open(h, page("first"), {windowId});
+  await open(h, page("second"), {windowId});
+  await pass(h, 30000);
+  assert.deepEqual(marked(h), ["first", "second"]);
+  await h.firefox.browser.tabs.remove(first.id);
+  await pass(h, 700);
+  assert.deepEqual(urls(h), ["second"]);
+});
+
 test("an empty tab that was opened and closed does not stay saved", async () => {
   const h = await settled(setup());
   const blank = await open(h, "about:newtab");

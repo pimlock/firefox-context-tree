@@ -238,7 +238,10 @@ async function undoClosedBranch() {
     }
     if (refills) {
       const activeId = refilled.some(tab => tab.id === selection.id) ? selection.id : refilled[0].id;
-      const tabs = refilled.map(({tabId, ...node}) => ({...node, active: node.id === activeId}));
+      const tabs = markAutoSaved(
+        refilled.map(({tabId, ...node}) => ({...node, active: node.id === activeId})),
+        [...context.tabs, ...(emptied?.tabs ?? []), ...stored.tabs],
+      );
       const known = [...(emptied?.groups ?? []), ...liveGroups, ...(context.groups ?? []), ...(undo.groups ?? [])];
       const groups = groupsOf(tabs, known);
       const {groups: _, ...rest} = context;

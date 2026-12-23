@@ -1,6 +1,7 @@
 // An open context saves its tabs by itself, so closing its window with Firefox's own button keeps the tabs opened since
 // it was named, and what changed in them. A burst of changes is one write, and none happens when nothing changed. Tabs
-// that aren't open, because they were closed or are still coming back, stay saved (#161).
+// that aren't open yet, or whose window is closing, stay saved. A tab that the user closes leaves the context if only an
+// auto-save had saved it; the tabs saved when the context was named stay (#161, #212).
 export default async function autoSaveContext(ctx) {
   const {assert, log} = ctx;
   const failures = [];
@@ -165,18 +166,89 @@ export default async function autoSaveContext(ctx) {
     for (const write of await writes()) assert.deepEqual(write.Coast, pages, "every write is whole");
   });
 
-  await soft("closed tabs stay saved, also up to the last one", async () => {
-    const {id, windowId} = await named("Alps", ["Alps one", "Alps two", "Alps three"]);
-    await open(windowId, ["Alps four"]);
+  // Firefox's own Close Tab, on the first tab of the window.
+  const closeFirstTab = async windowId => {
+    const [{id}] = await native(windowId);
+    await control.evaluate(tabId => browser.tabs.update(tabId, {active: true}).then(() => {}), id);
+    await inWindow(windowId, `win.document.getElementById("cmd_close").doCommand();`);
+    await until("the tab closed", async () => !(await native(windowId)).some(tab => tab.id === id));
+    await ctx.settle(1500);
+  };
+
+  await soft("tabs closed one by one leave the context, except those saved with its name, and the last", async () => {
+    const saved = ["Alps one", "Alps two"];
+    const later = ["Alps search", "Alps huts", "Alps bus", "Alps snow"];
+    const {id, windowId} = await named("Alps", saved);
+    await open(windowId, later);
+    await loaded(windowId, 6);
+    await ctx.settle(1500);
+    assert.deepEqual(await titles(id), [...saved, ...later]);
+    for (const _ of saved) await closeFirstTab(windowId);
+    assert.deepEqual(await titles(id), [...saved, ...later]);
+    await closeFirstTab(windowId);
+    assert.deepEqual(await titles(id), [...saved, ...later.slice(1)]);
+
+    // Firefox's Reopen Closed Tab brings it back, saved again.
+    await inWindow(windowId, `win.document.getElementById("History:UndoCloseTab").doCommand();`);
     await loaded(windowId, 4);
-    await ctx.settle(1000);
-    for (let left = 4; left; left--) {
-      const [tab] = await native(windowId);
-      await control.evaluate(tabId => browser.tabs.remove(tabId), tab.id);
-      await ctx.settle(800);
-    }
+    await ctx.settle(1500);
+    assert.deepEqual([...(await titles(id))].sort(), [...saved, ...later].sort());
+    await closeFirstTab(windowId);
+    await closeFirstTab(windowId);
+    const page = await palette("@Alps");
+    await ctx.shot(page, "open-context-after-closing-tabs");
+    await page.close();
+    await closeWindow(id, windowId);
+    const left = (await titles(id)).filter(title => !saved.includes(title));
+    log("saved after closing tabs, then the window", await titles(id));
+    assert.equal(left.length, 2);
+    assert.deepEqual(
+      (await titles(id)).filter(title => saved.includes(title)),
+      saved,
+    );
+
+    // The window comes back, and its tabs close one by one up to the last.
+    await reopenClosedWindow();
+    await until("the window is back", async () => (await windowOf(id)) !== null);
+    await ctx.settle(12000);
+    const again = await windowOf(id);
+    await closeFirstTab(again);
+    const last = (await native(again)).map(tab => tab.title);
+    assert.equal(last.length, 1);
+    await inWindow(again, `win.document.getElementById("cmd_close").doCommand();`);
     await until("the window closed", async () => (await windowOf(id)) === null);
-    assert.deepEqual(await titles(id), ["Alps one", "Alps two", "Alps three", "Alps four"]);
+    await ctx.settle(1500);
+    assert.deepEqual(await titles(id), [...saved, ...last]);
+    const closed = await palette("@Alps");
+    await ctx.shot(closed, "closed-context-after-closing-tabs");
+    await closed.close();
+  });
+
+  await soft("Undo close branch brings auto-saved tabs back, saved again", async () => {
+    const {id, windowId} = await named("Woods", ["Woods map"]);
+    await open(windowId, ["Woods trail", "Woods inn"]);
+    await loaded(windowId, 3);
+    const [, trail, inn] = await ctx.call(control, "tree.get", {windowId});
+    await ctx.call(control, "tab.reparent", {windowId, tabId: inn.id, parentId: trail.id});
+    await ctx.settle(1500);
+    const close = await palette("#Woods trail");
+    await close.keyboard.press("ArrowRight");
+    await close.keyboard.type(await close.evaluate(`t("menuCloseBranch")`));
+    await ctx.settle(200);
+    await close.keyboard.press("Enter");
+    await until("the branch closed", async () => (await native(windowId)).length === 1);
+    await ctx.settle(1500);
+    await close.close();
+    assert.deepEqual(await titles(id), ["Woods map"]);
+    const undo = await palette(`>${await control.evaluate(`t("commandUndo")`)}`);
+    await undo.keyboard.press("Enter");
+    await until("the branch is back", async () => (await native(windowId)).length === 3);
+    await ctx.settle(1500);
+    await undo.close().catch(() => {});
+    assert.deepEqual(await titles(id), ["Woods map", "Woods trail", "Woods inn"]);
+    assert.equal((await stored(id))[2].parentId, trail.id);
+    await closeWindow(id, windowId);
+    assert.deepEqual(await titles(id), ["Woods map", "Woods trail", "Woods inn"]);
   });
 
   await soft("a closed branch that was the whole window stays closed", async () => {

@@ -395,9 +395,11 @@ async function liveContext(windowId) {
   return {tree, live};
 }
 
+// The context with its window's tabs, as saved by the user: without the mark of auto-saved tabs (see auto-save.js).
 async function capture(context, windowId) {
   const {tree, live} = await liveContext(windowId);
-  const {tabs, groups} = await completeReturnedTree(windowId, context, live);
+  const {tabs: marked, groups} = await completeReturnedTree(windowId, context, live);
+  const tabs = marked.map(({autoSaved: _, ...node}) => node);
   const {groups: _, ...rest} = context;
   const snapshot = {
     ...rest,

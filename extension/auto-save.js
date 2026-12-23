@@ -2,10 +2,14 @@
 
 // Saves open contexts by themselves: after a change in a window that is bound to a context, its tabs are saved into it.
 //
-// An auto-save only adds and updates. A saved tab that isn't open stays saved, in its place, unless it is open in
-// another context's window and saved there. So a window that is closing or coming back, and shows only some of its tabs,
-// never leaves the context with less than it had. Parking, switching, moving tabs and approved batches save the
-// window as it is (`capture`).
+// A saved tab that isn't open stays saved, in its place, so a window that is closing or coming back, and shows only some
+// of its tabs, never leaves the context with less than it had. An auto-save drops a tab only when it is open in another
+// context's window and saved there, or when the user closed it, its window is still open, and nothing but an auto-save
+// had saved it. Parking, switching, moving tabs and approved batches save the window as it is (`capture`), and the tabs
+// they save stay until the next such save.
+//
+// A saved tab that only an auto-save had saved has `autoSaved: true`. Without it, as in contexts saved before auto-save
+// existed, the tab counts as saved by the user.
 //
 // A window whose context has no saved tabs is saved by returned-windows.js. Requests, parking and moving run in the
 // background's queue, and so does an auto-save, which therefore never sees one of them half-way.
@@ -28,6 +32,12 @@ const closingWindows = new Set();
 // new window's tabs and groups back, and after the background starts that can be so for every window. It is new for
 // RETURNED_WINDOW_WAIT_MS after it is first saved.
 const newWindows = new Map();
+// Window ID -> stable IDs of tabs that closed while it stayed open. They wait here for the next auto-save: if the window
+// closes first, or the background stops, nobody knows whether the user meant to close these tabs, and they stay saved.
+const closedInWindows = new Map();
+// Window ID -> stable IDs of the saved tabs that an auto-save drops when the user closes them. Closing any other tab
+// changes nothing to save.
+const droppableTabs = new Map();
 // Native IDs of tabs with a new address whose title has not come yet.
 const untitledTabs = new Set();
 let changesSince = null;
@@ -129,9 +139,18 @@ async function saveOpenContexts(windowIds) {
   }
   let changed = false;
   const open = openTabFinder();
+  const savedByUser = userSavedIds(items);
+  const handled = [];
   for (const window of live) {
     const context = items[window.contextId];
-    const next = await withLiveTabs(context, window, id => open.savedElsewhere(id, window.contextId, items, live));
+    const closed = new Set(closedInWindows.get(window.windowId));
+    const next = await withLiveTabs(context, window, {
+      isElsewhere: id => open.savedElsewhere(id, window.contextId, items, live),
+      isClosed: async id => closed.has(id) && !(await open.isOpen(id)),
+      savedByUser,
+    });
+    handled.push({windowId: window.windowId, closed});
+    droppableTabs.set(window.windowId, new Set(next.tabs.flatMap(node => (isDroppable(node) ? [node.id] : []))));
     if (sameSaved(next, context)) continue;
     items[context.id] = next;
     changed = true;
@@ -147,19 +166,45 @@ async function saveOpenContexts(windowIds) {
     }
     await browser.storage.local.set({[DATA_KEY]: items});
   }
+  for (const {windowId, closed} of handled) for (const id of closed) closedInWindows.get(windowId)?.delete(id);
   if (empty) await saveReturnedContexts();
 }
 
-// The context with the tabs of its window, and with the saved tabs that aren't open there, except those that
-// `isElsewhere` says are saved in another context.
-async function withLiveTabs(context, {windowId, tabs: tree, groups}, isElsewhere) {
+// Nothing is lost with an empty tab that the user closes, whoever saved it.
+function isDroppable(node) {
+  return node.autoSaved === true || isBlankTab(node);
+}
+
+function userSavedIds(items) {
+  return new Set(
+    Object.values(items).flatMap(({tabs}) => tabs.flatMap(node => (node.autoSaved === true ? [] : [node.id]))),
+  );
+}
+
+// The tabs as an auto-save stores them. A tab keeps the mark it has in `known`, the tabs saved before, latest first. A new
+// one is marked, unless it comes from another context where the user saved it. So is a page that opened in a tab that was
+// empty when the user saved it.
+function markAutoSaved(tabs, known, savedByUser = new Set()) {
+  const before = new Map();
+  for (const node of known) if (!before.has(node.id)) before.set(node.id, node);
+  return tabs.map(({autoSaved: _, ...node}) => {
+    const saved = before.get(node.id);
+    const marked = saved
+      ? saved.autoSaved === true || (isBlankTab(saved) && !isBlankTab(node))
+      : !savedByUser.has(node.id);
+    return marked ? {...node, autoSaved: true} : node;
+  });
+}
+
+// The context with the tabs of its window, and with the saved tabs that aren't open there, except those that are saved
+// in another context (`isElsewhere`) and droppable ones that the user closed (`isClosed`).
+async function withLiveTabs(context, {windowId, tabs: tree, groups}, {isElsewhere, isClosed, savedByUser}) {
   const here = new Set(tree.map(node => node.id));
   const missing = context.tabs.filter(node => !here.has(node.id));
   const isNew = newWindows.get(windowId);
   const gone = new Set();
   for (const node of missing) {
-    // Nothing is lost with an empty tab that the user opened and closed.
-    if ((!isNew && isBlankTab(node)) || (await isElsewhere(node.id))) gone.add(node.id);
+    if ((isDroppable(node) && (await isClosed(node.id))) || (await isElsewhere(node.id))) gone.add(node.id);
   }
   const live = storedTabs(
     tree,
@@ -177,7 +222,8 @@ async function withLiveTabs(context, {windowId, tabs: tree, groups}, isElsewhere
     merged.sort((a, b) => place(a) - place(b));
   }
   const activeId = (tree.find(node => node.active) ?? tree[0]).id;
-  const tabs = withoutTabIds(isNew ? merged : merged.map(node => ({...node, active: node.id === activeId})));
+  const active = isNew ? merged : merged.map(node => ({...node, active: node.id === activeId}));
+  const tabs = markAutoSaved(withoutTabIds(active), context.tabs, savedByUser);
   const known = groupsOf(tabs, [...(context.groups ?? []), ...groups]);
   const {groups: _, ...rest} = context;
   return {...rest, ...(known.length && {groups: known}), savedAt: new Date().toISOString(), tabs};
@@ -196,6 +242,10 @@ function openTabFinder() {
   };
   const saved = new Map();
   return {
+    async isOpen(id) {
+      read ??= load();
+      return (await read).has(id);
+    },
     async savedElsewhere(id, contextId, items, live) {
       read ??= load();
       const other = (await read).get(id);
@@ -243,17 +293,26 @@ browser.tabs.onDetached.addListener((_tabId, info) => noteWindowChange(info?.old
 browser.tabs.onAttached.addListener((_tabId, {newWindowId}) => noteWindowChange(newWindowId));
 browser.tabGroups.onUpdated.addListener(({windowId}) => noteWindowChange(windowId));
 browser.tabGroups.onMoved.addListener(({windowId}) => noteWindowChange(windowId));
-// Closing a tab adds nothing to save: the context keeps it.
 browser.tabs.onRemoved.addListener((tabId, {windowId, isWindowClosing}) => {
   untitledTabs.delete(tabId);
-  if (!isWindowClosing) return;
-  closingWindows.add(windowId);
-  changedWindows.delete(windowId);
+  if (isWindowClosing) {
+    closingWindows.add(windowId);
+    changedWindows.delete(windowId);
+    closedInWindows.delete(windowId);
+    return;
+  }
+  const id = cachedTabNode(tabId)?.id;
+  if (!id) return;
+  if (!closedInWindows.has(windowId)) closedInWindows.set(windowId, new Set());
+  closedInWindows.get(windowId).add(id);
+  if (droppableTabs.get(windowId)?.has(id)) noteWindowChange(windowId);
 });
 browser.windows.onRemoved.addListener(windowId => {
   closingWindows.delete(windowId);
   changedWindows.delete(windowId);
   newWindows.delete(windowId);
+  closedInWindows.delete(windowId);
+  droppableTabs.delete(windowId);
 });
 // Changes that a background that stopped did not save.
 browser.windows.getAll({windowTypes: ["normal"]}).then(

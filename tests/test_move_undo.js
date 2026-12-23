@@ -668,10 +668,14 @@ test("the wait ends for a page that never finishes loading, which stays saved (#
   assert.deepEqual(savedPages(h), [page]);
   await runTimers(h);
   assert.equal(h.run("returningWindows.size"), 0);
+  // Auto-save takes over, and looks at a new window twice.
+  await runTimers(h, 500);
+  await runTimers(h);
+  await runTimers(h, 500);
   assert.deepEqual(h.timers, []);
   await h.request("tab.open", {windowId, url: "https://example.com/later"});
   await update(h, blank.id, {title: "Changed later"});
-  assert.deepEqual(savedPages(h), [page], "a window that no longer waits is not saved");
+  assert.deepEqual(savedPages(h), [page], "a window that no longer waits is not saved at once");
 });
 
 test("a blank tab of an empty context that gets a name or note is saved (#162)", async () => {

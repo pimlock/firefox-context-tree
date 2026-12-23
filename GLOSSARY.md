@@ -17,7 +17,7 @@ A **Context** whose latest **Tab tree** has been stored in the profile, whether 
 _Avoid_: Snapshot (when meaning the context itself), bookmark
 
 **Auto-save**:
-Storing an **Open context**'s tabs by itself soon after they change. It adds and updates tabs, and never drops a saved one that isn't open.
+Storing an **Open context**'s tabs by itself soon after they change. A tab that only an auto-save had saved leaves the **Context** when the user closes it. Tabs that the user saved (by naming, saving or parking the **Context**) stay.
 _Avoid_: Sync, backup
 
 **Parked context**:

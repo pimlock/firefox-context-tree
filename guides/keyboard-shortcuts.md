@@ -70,7 +70,7 @@ The sidebar's **Move to…** dialog opens with its search field focused. Type to
 | --- | --- |
 | <kbd>Up</kbd>, <kbd>Down</kbd>, <kbd>Page Up</kbd>, <kbd>Page Down</kbd> | Move through results (long lists load more rows as you move down) |
 | <kbd>Enter</kbd> | Choose the highlighted result |
-| <kbd>Command+Enter</kbd> (macOS) / <kbd>Ctrl+Enter</kbd> (Windows/Linux) | **Park & switch** on a saved context |
+| <kbd>Command+Enter</kbd> (macOS) / <kbd>Ctrl+Enter</kbd> (Windows/Linux) | **Switch** to a saved context, parking the current one |
 | <kbd>Right</kbd> (cursor at end of query) | Open actions for the highlighted context or tab |
 | <kbd>Left</kbd> or <kbd>Escape</kbd> (macOS) / <kbd>Esc</kbd> (Windows/Linux) | Step back from actions with your query intact |
 | `@`, `>`, `#` (empty query) | Jump to **Contexts**, **Commands**, or **Tabs** (the current mode's prefix keeps the mode) |

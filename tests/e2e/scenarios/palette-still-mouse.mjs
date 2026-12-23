@@ -1,6 +1,8 @@
-// A click acts only on what the mouse pointed at before the palette's list changed under it, until the mouse moves (#290):
-// a result pushed down by tabs that arrive late, and the saved tab that takes the place of a closed one, with its ×.
-// Works with --locale pl.
+// Right after the palette's list changes under a mouse that stays still, a click acts only on what it pointed at before
+// (#290): a result pushed down by tabs that arrive late, and the saved tab that takes the place of a closed one, with its
+// ×. A result that has been there for a moment can be clicked without moving the mouse, also when the palette opened
+// under it, and so can × on one open tab after another. tests/desktop/still-mouse.mjs does the same in the real toolbar
+// popup. Works with --locale pl.
 const SIZE = {width: 780, height: 580};
 
 export default async function paletteStillMouse(ctx) {
@@ -140,5 +142,82 @@ export default async function paletteStillMouse(ctx) {
   await press(page);
   await ctx.settle(500);
   check("after a move, × removes the saved tab under the mouse", await savedTabs(), saved - 1);
+  await page.close();
+
+  // ---- No movement at all: the page loads again under the mouse, as the palette opens under one that rests
+  const reopen = async (hash, x, y) => {
+    const still = await ctx.openExtensionPage(`contexts.html${hash}`, SIZE);
+    await ctx.paletteLoaded(still);
+    await still.mouse.move(x, y);
+    await ctx.settle();
+    await still.evaluate(() => {
+      window.old = true;
+      location.reload();
+    });
+    await still.waitForFunction(() => !window.old && document.readyState === "complete");
+    await still.evaluate(() => {
+      window.moves = 0;
+      addEventListener("mousemove", () => window.moves++, true);
+    });
+    await ctx.paletteLoaded(still);
+    return still;
+  };
+  for (const [name, hash, text, wait] of [
+    ["just opened", "#tabs", "", 0],
+    ["opened and seen", "#tabs", "", 3000],
+    ["typed and seen", "#tabs", "dupli", 3000],
+  ]) {
+    // The first result is the palette's own tab, unless something is typed.
+    const nth = text ? 1 : 3;
+    const probe = await ctx.openExtensionPage(`contexts.html${hash}`, SIZE);
+    await ctx.paletteLoaded(probe);
+    if (text) await probe.type("#search", text);
+    await probe.waitForSelector(`#results [role=option]:nth-child(${nth})`);
+    await ctx.settle();
+    const place = await center(probe, `#results [role=option]:nth-child(${nth}) .label`);
+    await probe.close();
+    await ctx.refocus(settings);
+    const still = await reopen(hash, ...place);
+    if (text) await still.type("#search", text);
+    await still.waitForSelector(`#results [role=option]:nth-child(${nth}):hover`);
+    await ctx.settle(wait);
+    const title = await still.$eval(".option:hover .label", label => label.textContent);
+    assert.match(title, /duplicates/);
+    const moves = await still.evaluate(() => window.moves);
+    await press(still);
+    await ctx.settle(600);
+    check(`${name}: a click without a move opens the tab`, [moves, await activeTitle()], [0, title]);
+    await ctx.refocus(settings);
+  }
+
+  // Two saved tabs are left after three open ones; × is clicked five times in one spot.
+  for (const title of ["Gone one", "Gone two", "Gone three"]) await ctx.openTab(ctx.pageUrl(title));
+  const goneWindow = await settings.evaluate(
+    async url => (await browser.windows.create({url})).id,
+    ctx.pageUrl("Gone kept"),
+  );
+  for (let i = 0; i < 50; i++) {
+    if ((await ctx.call(settings, "tree.get", {windowId: goneWindow})).some(tab => tab.title === "Gone kept")) break;
+    await ctx.settle(100);
+  }
+  await ctx.call(settings, "context.park", {windowId: goneWindow, name: "Gone context"});
+  await ctx.refocus(settings);
+  const many = await ctx.openExtensionPage("contexts.html#tabs", SIZE);
+  await ctx.paletteLoaded(many);
+  await many.type("#search", "gone");
+  await many.waitForFunction(() => document.querySelectorAll("#results [role=option]").length === 4);
+  await many.hover("#results [data-kind=tab]");
+  await ctx.settle(100);
+  await many.mouse.move(...(await center(many, "#results [data-kind=tab] .close-row")));
+  const kept = await savedTabs();
+  const left = [];
+  for (let i = 0; i < 5; i++) {
+    await press(many);
+    await ctx.settle(700);
+    left.push(await many.$$eval("#results [role=option]", rows => rows.length));
+  }
+  check("× closes one open tab per click, then stops", left, [3, 2, 1, 1, 1]);
+  check("and no saved tab is removed", await savedTabs(), kept);
+  await ctx.shot(many, "after-five-clicks-on-close");
   assert.deepEqual(failures, []);
 }

@@ -167,8 +167,10 @@ git ignores. Commit a scenario under
   do, and no error is reported. Test drag and drop in `explore-in-desktop`.
 - To drive an extension page in another window, focus that window first and call `openExtensionPage`: it opens the page
   there. See `empty-contexts.mjs`.
-- The palette ignores a mouse click on a result that came under the mouse while it stayed still. Move the mouse to
-  another point first: pressing again at the same place, or `page.mouse.move` to where it already is, is no move.
+- For 600 ms after the palette's list changes, it ignores a mouse click on a result or preview button that came under a
+  still mouse. × on a saved tab that came there waits for a move, however long that takes. Pressing again at the same
+  place, or `page.mouse.move` to where it already is, is no move. `node tests/desktop/still-mouse.mjs` checks this in the
+  real toolbar popup.
 - `page.setViewport` fails once an extension page has loaded ("privileged scope"). Pass the size to
   `openExtensionPage`, and open a new page for each width.
 - In a tab, `browser.extension.getViews({type: "sidebar"})` is empty, so the palette sees no sidebar

@@ -1723,7 +1723,13 @@ function resultOption(item, index, now) {
   // Only part of a long list may be in the DOM; tell assistive technology the full size.
   row.setAttribute("aria-setsize", String(matches.length));
   row.setAttribute("aria-posinset", String(index + 1));
-  row.onclick = event => (aimedAt(event, item) ? activate(index) : moveHighlight(index));
+  onAimedClick(
+    row,
+    item,
+    "run",
+    () => activate(index),
+    () => moveHighlight(index),
+  );
   row.onmousemove = () => {
     if (active !== index) moveHighlight(index);
   };
@@ -1763,10 +1769,7 @@ function resultOption(item, index, now) {
     close.title = item.closeTitle || item.closeLabel;
     close.setAttribute("aria-label", t("paletteCloseLabel", [item.closeLabel, item.label]));
     close.append(icon(item.closeIcon ?? "close"));
-    close.onclick = event => {
-      event.stopPropagation();
-      if (aimedAt(event, item, true)) item.close();
-    };
+    onAimedClick(close, item, "close", () => item.close());
     row.append(close);
   }
   return row;
@@ -1814,21 +1817,42 @@ function activate(index) {
 }
 
 // ---------- Clicks of a mouse at rest ----------
-// When the list changes or scrolls by itself under a mouse that stays still, a click can be meant for what was there
-// before. So until the mouse moves, it acts only on what it pointed at before: a result, or a result's ×.
+// When the palette changes under a mouse that stays still, a click right after that can be meant for what was there
+// before. So for a moment, or until the mouse moves, it acts only on that. Removing a saved tab can't be undone, so ×
+// waits for a move however long ago one came under the mouse.
+const SEEN_AFTER = 600;
+const clickTargets = new WeakMap();
 let resting = null;
 let mousePlace;
+// Whether results have been on screen. The first ones replace nothing that a click could be meant for.
+let resultsSeen = false;
 
-function clickTarget(item, close) {
-  return `${close ? "close" : "run"} ${resultKey(item)}`;
+// Makes `node` run an action of `item` when it is clicked. `ignored` runs for a click that was meant for something else.
+function onAimedClick(node, item, action, run, ignored = () => {}) {
+  const target = {
+    id: `${action} ${resultKey(item)}`,
+    closes: action === "close" && item.kind === "tab" ? (item.tab.windowId === null ? "saved" : "open") : null,
+  };
+  clickTargets.set(node, target);
+  node.onclick = event => {
+    event.stopPropagation();
+    if (aimedAt(event, target)) run();
+    else ignored();
+  };
 }
 
 function holdMouse() {
-  if (!resting) {
-    const row = results.querySelector(".option:hover");
-    const item = row && matches[Number(row.id.replace("result-", ""))];
-    resting = {target: item && clickTarget(item, !!row.querySelector(".close-row:hover"))};
+  if (!resting && !(resultsSeen && renderedCount)) {
+    resultsSeen = false;
+    requestAnimationFrame(() => {
+      resultsSeen = true;
+    });
+    return;
   }
+  const target = clickTargets.get(
+    [...document.querySelectorAll(".option:hover, .close-row:hover, .actions button:hover")].at(-1),
+  );
+  if (!resting || (performance.now() >= resting.drawnAt + SEEN_AFTER && target?.closes !== "saved")) resting = {target};
   const held = resting;
   held.drawnAt = Infinity;
   requestAnimationFrame(() => {
@@ -1837,8 +1861,12 @@ function holdMouse() {
 }
 
 // Touch, the keyboard and screen readers choose a result themselves, so their clicks always count.
-function aimedAt(event, item, close = false) {
-  return !resting || event.pointerType !== "mouse" || resting.target === clickTarget(item, close);
+function aimedAt(event, {id, closes}) {
+  if (!resting || event.pointerType !== "mouse" || resting.target?.id === id) return true;
+  if (closes === "saved") return false;
+  // Closing one open tab after another in the same place is a habit from tab strips.
+  if (closes === "open" && resting.target?.closes === "open") return true;
+  return event.timeStamp >= resting.drawnAt + SEEN_AFTER;
 }
 
 function releaseMouse(event) {
@@ -1871,17 +1899,18 @@ function heading(text, badgeText, badgeKind) {
 
 function actionButtons(item) {
   const box = element("div", "actions");
-  const add = (key, label, run, {primary = false, title = ""} = {}) => {
+  const add = (key, label, run, {primary = false, title = "", action = key} = {}) => {
     const button = element("button", primary ? "primary" : "");
     button.title = title;
     button.type = "button";
     button.append(shortcutCaps(key), label);
-    button.onclick = () => run();
+    onAimedClick(button, item, action, run);
     box.append(button);
   };
   add("Enter", item.primaryLabel, () => activate(active), {primary: true});
   if (item.altLabel) add(MOD_ENTER, item.altLabel, item.alt, {title: item.altTitle});
-  if (keyAction(item, CLOSE_KEY)) add(CLOSE_KEY, item.closeLabel, item.close, {title: item.closeTitle});
+  if (keyAction(item, CLOSE_KEY))
+    add(CLOSE_KEY, item.closeLabel, item.close, {title: item.closeTitle, action: "close"});
   if (item.actions) add("Right Arrow", t("paletteAllActions"), () => startActions(item));
   return box;
 }

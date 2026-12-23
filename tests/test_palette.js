@@ -17,7 +17,7 @@ const settle = async () => {
 
 function fakeDocument() {
   const registry = new Map();
-  const document = {activeElement: null};
+  const document = {activeElement: null, querySelectorAll: () => []};
   class Node {
     constructor(tag = "div") {
       this.tagName = tag.toUpperCase();
@@ -376,26 +376,44 @@ async function palette({
     for (const listener of [...windowListeners]) listener(id);
     await settle();
   };
-  // The mouse over a result, or over its ×. Firefox moves :hover along when the list changes under it.
+  // The mouse over a result, its ×, or a button of the preview. Firefox moves :hover along when the page changes under it.
   let pointed = null;
-  get("results").querySelector = () => {
-    const row = pointed && rows()[pointed.index];
-    return row ? {id: row.id, querySelector: () => (pointed.close ? {} : null)} : null;
+  const previewButtons = (node = get("preview")) =>
+    node.className === "actions"
+      ? node.children
+      : node.children.flatMap(child => (child.children ? previewButtons(child) : []));
+  const under = () => {
+    if (!pointed) return [];
+    if (pointed.button !== undefined) return [previewButtons()[pointed.button]].filter(Boolean);
+    const row = rows()[pointed.index];
+    const close = pointed.close && row?.children.find(child => child.className === "close-row");
+    return [row, close].filter(Boolean);
   };
+  document.querySelectorAll = () => under();
   let mouseX = 0;
   const mouse = {
-    at: (index, close = false) => {
+    // Where it rests when the palette opens under it.
+    rest: (index, close = false) => {
       pointed = {index, close};
+    },
+    at: (index, close = false) => {
+      mouse.rest(index, close);
+      mouse.move();
+    },
+    restButton: button => {
+      pointed = {button};
+    },
+    atButton: button => {
+      mouse.restButton(button);
       mouse.move();
     },
     move: (extra = {}) => listeners.get("mousemove")({screenX: ++mouseX, screenY: 0, timeStamp: state.now, ...extra}),
     stay: () => mouse.move({screenX: mouseX}),
     wheel: () => listeners.get("wheel")({screenX: mouseX, screenY: 0, timeStamp: state.now}),
-    click: (pointerType = "mouse") => {
-      const row = rows()[pointed.index];
-      const node = pointed.close ? row.children.find(child => child.className === "close-row") : row;
-      node.onclick({pointerType, stopPropagation() {}});
-    },
+    click: (pointerType = "mouse") =>
+      under()
+        .at(-1)
+        .onclick({pointerType, timeStamp: state.now, stopPropagation() {}}),
   };
   const broadcast = message => {
     for (const listener of messageListeners) listener(message);
@@ -3635,7 +3653,7 @@ test("a mouse that moved before the new results were drawn has not seen them (#2
   assert.equal(h.sent("tab.reveal").length, 1);
 });
 
-test("a second click on × closes no result that took the place of the closed one (#290)", async () => {
+test("× on the next open tab works at once, and × on a saved tab only after a move (#290)", async () => {
   const h = await palette({
     scope: "tabs",
     stored: {"searchIncludeSavedContexts.v1": true},
@@ -3643,15 +3661,82 @@ test("a second click on × closes no result that took the place of the closed on
   });
   const closed = () => h.sent("tab.close").map(({tabIds}) => tabIds[0]);
   h.mouse.at(0, true);
+  for (let i = 0; i < 6; i++) {
+    h.mouse.click();
+    await settle();
+  }
+  assert.deepEqual(closed(), ["h1", "h2", "d1", "d2"]);
+  assert.deepEqual(h.labels(), ["Saved flight"]);
+  h.state.now += 5000;
+  h.run("renderLoaded()");
+  h.mouse.click();
+  h.state.now += 5000;
+  h.run("renderLoaded()");
   h.mouse.click();
   await settle();
-  h.mouse.click();
-  await settle();
-  assert.deepEqual(closed(), ["h1"]);
+  assert.equal(closed().length, 4, "also seconds later, and after the list is drawn again");
   h.mouse.move();
   h.mouse.click();
   await settle();
-  assert.deepEqual(closed(), ["h1", "h2"]);
+  assert.equal(closed().at(-1), "t1");
+});
+
+test("results seen for a moment can be clicked without moving the mouse (#290)", async () => {
+  const opened = h => h.sent("tab.reveal").map(({tabId}) => tabId);
+  const h = await palette({scope: "tabs"});
+  h.mouse.rest(0);
+  h.mouse.click();
+  await settle();
+  assert.deepEqual(opened(h), ["h1"], "at once, on the first results of a palette that opened under the mouse");
+
+  for (const [wait, expected] of [
+    [400, []],
+    [600, ["d1"]],
+  ]) {
+    const typed = await palette({scope: "tabs"});
+    typed.mouse.rest(0);
+    typed.type("docs index");
+    typed.state.now += wait;
+    typed.mouse.click();
+    await settle();
+    assert.deepEqual(opened(typed), expected, `${wait} ms after typing`);
+  }
+});
+
+test("a first list that was never on screen does not count as seen (#290)", async () => {
+  const frames = [];
+  const h = await palette({scope: "tabs", frames});
+  h.mouse.rest(0);
+  h.run("renderLoaded()");
+  for (const frame of frames.splice(0)) frame();
+  h.mouse.click();
+  await settle();
+  assert.equal(h.sent("tab.reveal").length, 1);
+});
+
+test("a repeated click on the preview's Close tab does not reopen a saved context (#290)", async () => {
+  const h = await palette({
+    scope: "tabs",
+    tabs: defaultTabs().filter(({tabId}) => ["h1", "d1", "t1"].includes(tabId)),
+    stored: {"searchIncludeSavedContexts.v1": true},
+    replies: {"tab.close": () => ({ok: true, result: {closed: 1}})},
+  });
+  h.mouse.atButton(1);
+  for (let i = 0; i < 2; i++) {
+    h.mouse.click();
+    await settle();
+  }
+  assert.equal(h.sent("tab.close").length, 2);
+  assert.deepEqual(h.labels(), ["Saved flight"]);
+  const opened = () => h.messages.filter(({method}) => /^(context\.open|tab\.reveal)$/.test(method)).length;
+  h.mouse.restButton(0);
+  h.mouse.click();
+  await settle();
+  assert.equal(opened(), 0);
+  h.state.now += 600;
+  h.mouse.click();
+  await settle();
+  assert.equal(opened(), 1, "once the user has had time to see the button");
 });
 
 test("a second click on the row of a step's action chooses nothing in the step's list (#290)", async () => {

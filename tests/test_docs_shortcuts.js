@@ -102,8 +102,9 @@ test("the shortcut table and the home page show the palette's macOS key", () => 
     `${table}: the Command palette row should show **${label(macPaletteKey)}**: ${rows[0]}`,
   );
   const home = "docs/src/content/docs/index.mdx";
+  const homeContent = read(home);
   assert.ok(
-    withoutKbd(read(home)).includes(`On a Mac it's ${label(macPaletteKey)}.`),
+    homeContent.includes(`mac="${label(macPaletteKey)}"`),
     `${home}: should show the palette key as ${label(macPaletteKey)}`,
   );
 });

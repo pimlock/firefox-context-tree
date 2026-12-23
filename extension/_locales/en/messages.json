@@ -1349,10 +1349,16 @@
     }
   },
   "welcomePaletteNoKey": {
-    "message": "Or open the command palette and choose $COMMAND$.",
+    "message": "Or click $ICON$ $PALETTE$ at the top of the sidebar and choose $COMMAND$.",
     "placeholders": {
-      "command": {
+      "icon": {
         "content": "$1"
+      },
+      "palette": {
+        "content": "$2"
+      },
+      "command": {
+        "content": "$3"
       }
     }
   },
@@ -1379,7 +1385,15 @@
     }
   },
   "welcomeCompleteNoKey": {
-    "message": "That’s all you need. Open the command palette any time to find a tab or run any command."
+    "message": "That’s all you need. Click $ICON$ $PALETTE$ at the top of the sidebar any time to find a tab or run any command.",
+    "placeholders": {
+      "icon": {
+        "content": "$1"
+      },
+      "palette": {
+        "content": "$2"
+      }
+    }
   },
   "welcomeHide": {
     "message": "Hide these steps"

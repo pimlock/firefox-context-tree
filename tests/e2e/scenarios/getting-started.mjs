@@ -233,6 +233,30 @@ export default async function gettingStarted(ctx) {
     document.dispatchEvent(new Event("visibilitychange"));
   });
 
+  // In German, Alt+Shift+L opens a menu of Firefox (menu-keys.js), so the page does not teach it. Only the language that
+  // Firefox reports changes here, as in menu-keys-hint.mjs.
+  const setLanguage = language =>
+    ctx.inFirefox(`{
+      Services.locale.availableLocales = ["en-US", "${language}"];
+      Services.locale.requestedLocales = ["${language}"];
+      Services.locale.appLocaleAsBCP47;
+    }`);
+  const sidebarHint = async language => {
+    assert.equal(await setLanguage(language), language);
+    const localized = await ctx.openExtensionPage("options.html#welcome", {width: 1000, height: 800});
+    await localized.waitForSelector("#welcome-steps details[open]");
+    const withoutKey = await localized.evaluate(() => browser.i18n.getMessage("welcomeSidebarNoKey"));
+    const hint = await localized.$eval("#welcome-sidebar", element => element.textContent);
+    await ctx.shot(localized, `sidebar-key-${language}`);
+    await localized.close();
+    return {hint, withoutKey};
+  };
+  const german = await sidebarHint("de");
+  log("German", german.hint);
+  assert.equal(german.hint, german.withoutKey);
+  assert.match((await sidebarHint("en-US")).hint, /AltShiftL/);
+  await ctx.refocus(found);
+
   // 7. Narrow, and with text at 200%.
   const narrow = await ctx.openExtensionPage("options.html#welcome", {width: 420, height: 1000});
   await narrow.waitForSelector("#welcome-steps details[open]");

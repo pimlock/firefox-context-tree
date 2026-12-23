@@ -1689,10 +1689,16 @@
     }
   },
   "welcomePaletteNoKey": {
-    "message": "Możesz też otworzyć paletę poleceń i wybrać $COMMAND$.",
+    "message": "Możesz też kliknąć $ICON$ $PALETTE$ na górze panelu bocznego i wybrać $COMMAND$.",
     "placeholders": {
-      "command": {
+      "icon": {
         "content": "$1"
+      },
+      "palette": {
+        "content": "$2"
+      },
+      "command": {
+        "content": "$3"
       }
     }
   },
@@ -1719,7 +1725,15 @@
     }
   },
   "welcomeCompleteNoKey": {
-    "message": "To wszystko, czego potrzebujesz. Otwórz paletę poleceń w dowolnej chwili, aby znaleźć kartę lub uruchomić polecenie."
+    "message": "To wszystko, czego potrzebujesz. Kliknij $ICON$ $PALETTE$ na górze panelu bocznego w dowolnej chwili, aby znaleźć kartę lub uruchomić polecenie.",
+    "placeholders": {
+      "icon": {
+        "content": "$1"
+      },
+      "palette": {
+        "content": "$2"
+      }
+    }
   },
   "welcomeHide": {
     "message": "Ukryj te kroki"

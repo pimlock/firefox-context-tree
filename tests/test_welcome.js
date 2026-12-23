@@ -46,7 +46,7 @@ const DEFAULT_KEYS = {
   _execute_sidebar_action: "Alt+Shift+L",
 };
 
-async function welcome({state, keys = DEFAULT_KEYS, platform = "Linux x86_64", locale, firefox = true} = {}) {
+async function welcome({state, keys = DEFAULT_KEYS, platform = "Linux x86_64", locale, language, firefox = true} = {}) {
   const elements = new Map();
   const get = id => {
     if (!elements.has(id)) elements.set(id, new Element("div"));
@@ -54,31 +54,34 @@ async function welcome({state, keys = DEFAULT_KEYS, platform = "Linux x86_64", l
   };
   const listeners = {};
   let shortcuts = keys;
-  const {run} = loadScript(["shortcuts.js", "key-caps.js", "welcome.js"], {
-    navigator: {platform},
-    document: {
-      activeElement: null,
-      hidden: false,
-      createElement: tag => new Element(tag),
-      getElementById: get,
-      addEventListener: (event, listener) => {
-        listeners[event] = listener;
-      },
-    },
-    browser: {
-      i18n: fakeI18n(locale),
-      storage: {
-        local: {get: async () => (state ? {"firstRun.v1": state} : {})},
-        onChanged: {
-          addListener: listener => {
-            listeners.storage = listener;
-          },
+  const {run} = loadScript(
+    ["shortcuts.js", firefox ? "menu-keys.js" : "../chrome/menu-keys.js", "key-caps.js", "welcome.js"],
+    {
+      navigator: {platform},
+      document: {
+        activeElement: null,
+        hidden: false,
+        createElement: tag => new Element(tag),
+        getElementById: get,
+        addEventListener: (event, listener) => {
+          listeners[event] = listener;
         },
       },
-      commands: {getAll: async () => Object.entries(shortcuts).map(([name, shortcut]) => ({name, shortcut}))},
-      runtime: {...(firefox && {getBrowserInfo: async () => ({name: "Firefox"})})},
+      browser: {
+        i18n: {...fakeI18n(locale), ...(language && {getUILanguage: () => language})},
+        storage: {
+          local: {get: async () => (state ? {"firstRun.v1": state} : {})},
+          onChanged: {
+            addListener: listener => {
+              listeners.storage = listener;
+            },
+          },
+        },
+        commands: {getAll: async () => Object.entries(shortcuts).map(([name, shortcut]) => ({name, shortcut}))},
+        runtime: {...(firefox && {getBrowserInfo: async () => ({name: "Firefox"})})},
+      },
     },
-  });
+  );
   await settle();
   const steps = () => run("welcomeSteps");
   return {
@@ -121,7 +124,27 @@ test("each step names the platform's keys, and follows keys the user changed or 
   assert.match(linux.texts()[4], /Context Tree button \s*in the toolbar/);
   assert.match(linux.get("welcome-sidebar").textContent, /Click Sidebars/);
   await linux.setKeys({});
-  assert.match(linux.texts()[1], /open the command palette and choose New child tab/);
+  assert.match(linux.texts()[1], /click\s+Command palette at the top of the sidebar and choose New child tab/);
+});
+
+test("a key that opens a menu in Firefox's language counts as not set", async () => {
+  const state = {done: []};
+  const sidebar = async options => (await welcome({state, ...options})).get("welcome-sidebar").textContent;
+  const german = await welcome({state, language: "de"});
+  assert.match(german.get("welcome-sidebar").textContent, /Click Sidebars in Firefox’s toolbar, then Context Tree/);
+  assert.match(german.texts()[0], /press AltK/, "Alt+K opens no menu in German");
+  assert.match(german.texts()[2], /AltShift↑/, "only letters open menus");
+  await german.setKeys({...DEFAULT_KEYS, _execute_sidebar_action: "Alt+Shift+Y"});
+  assert.match(german.get("welcome-sidebar").textContent, /Press AltShiftY/);
+
+  const hungarian = await welcome({state, language: "hu"});
+  assert.match(hungarian.texts()[0], /click\s+Command palette at the top of the sidebar and choose Name this window/);
+  const estonian = await welcome({state, language: "et"});
+  assert.match(estonian.texts()[4], /back, click the Context Tree button/);
+
+  for (const language of ["en-US", "pl"]) assert.match(await sidebar({language}), /Press AltShiftL/, language);
+  assert.match(await sidebar({language: "de", platform: "MacIntel"}), /Press ⌥⇧L/);
+  assert.match(await sidebar({language: "de", firefox: false}), /Press AltShiftL/, "Chrome has no such menus");
 });
 
 test("no text is left with an unfilled place, in every language, with and without keys", async () => {

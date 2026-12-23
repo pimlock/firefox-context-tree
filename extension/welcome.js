@@ -2,7 +2,7 @@
 
 // Settings' page #welcome: the getting-started steps, and the row on Home that leads to them. The background stores
 // what is done (first-run.js). This page shows that, and changes it only with first-run.set.
-// Needs shortcuts.js and key-caps.js.
+// Needs shortcuts.js, menu-keys.js and key-caps.js.
 
 const WELCOME_STATE = "firstRun.v1";
 const TAB_BAR_GUIDE =
@@ -11,6 +11,7 @@ const WELCOME_ON_MAC = typeof navigator !== "undefined" && /^Mac/.test(navigator
 // Only Firefox has this API, and the step about its tab bar names its menus.
 const WELCOME_IN_FIREFOX = typeof browser.runtime.getBrowserInfo === "function";
 const byId = id => document.getElementById(id);
+// Command name -> its key, for the commands with a key that works.
 let welcomeKeys = {};
 // The step to do next, or null when there is none.
 let welcomeCurrent;
@@ -52,7 +53,12 @@ function paletteHint(label) {
   const key = welcomeKeys["open-command-palette"];
   return key
     ? paragraph(t("welcomePalette", ["{0}", "{1}"]), welcomeCaps(key), strong(label))
-    : paragraph(t("welcomePaletteNoKey", "{0}"), strong(label));
+    : paragraph(
+        t("welcomePaletteNoKey", ["{0}", "{1}", "{2}"]),
+        sidebarIcon("palette"),
+        strong(t("paletteTitle")),
+        strong(label),
+      );
 }
 
 function parkBackHint() {
@@ -69,7 +75,9 @@ function sidebarHint() {
 
 function completeText() {
   const key = welcomeKeys["open-command-palette"];
-  return key ? paragraph(t("welcomeComplete", "{0}"), welcomeCaps(key)) : paragraph(t("welcomeCompleteNoKey"));
+  return key
+    ? paragraph(t("welcomeComplete", "{0}"), welcomeCaps(key))
+    : paragraph(t("welcomeCompleteNoKey", ["{0}", "{1}"]), sidebarIcon("palette"), strong(t("paletteTitle")));
 }
 
 const WELCOME_STEPS = [
@@ -238,7 +246,8 @@ async function loadWelcome() {
 
 async function loadWelcomeKeys() {
   const commands = await browser.commands.getAll().catch(() => []);
-  welcomeKeys = Object.fromEntries(commands.map(({name, shortcut}) => [name, shortcut]));
+  const working = commands.filter(({shortcut}) => shortcut && !opensFirefoxMenu(shortcut, WELCOME_ON_MAC));
+  welcomeKeys = Object.fromEntries(working.map(({name, shortcut}) => [name, shortcut]));
   for (const {textsElement, texts} of welcomeSteps) textsElement.replaceChildren(...texts());
   byId("welcome-sidebar").replaceChildren(sidebarHint());
   if (byId("welcome-complete").firstChild) byId("welcome-complete").replaceChildren(completeText());

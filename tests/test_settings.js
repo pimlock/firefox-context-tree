@@ -880,7 +880,7 @@ test("every settings page is in the menu, every address used elsewhere exists, a
 
 test("the pages outside Settings share its sidebar: the logo, a link back, and each other, without the search", () => {
   const read = file => readFileSync(join(__dirname, "..", "extension", file), "utf8");
-  const pages = ["tabs.html", "events.html", "analytics.html"];
+  const pages = ["tabs.html", "archive.html", "events.html", "analytics.html"];
   for (const page of pages) {
     const html = read(page);
     const sidebar = html.slice(html.indexOf('<aside class="settings-sidebar">'), html.indexOf("</aside>"));

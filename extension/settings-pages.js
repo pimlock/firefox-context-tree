@@ -39,14 +39,21 @@ function rowText(pane, row) {
   return SearchMatch.fold(`${title} ${pane.dataset.keywords ?? ""} ${row.dataset.keywords ?? row.textContent}`);
 }
 
+// Whether a title in the row that is not hidden passes the test.
+function hasTitle(row, test) {
+  return [...row.querySelectorAll("h2, h3, strong, summary")].some(
+    title =>
+      title.dataset.i18n && !row.contains(title.closest("[hidden]")) && test(SearchMatch.fold(title.textContent)),
+  );
+}
+
 // A block with a word list is also found by its titles, but only from their start. A word inside one, such as "short"
 // in "Approve everything for a short while", would add the whole block to searches for something else.
-function startsTitle(row, words) {
-  const titles = [...row.querySelectorAll("h2, h3, strong, summary")].filter(
-    title => title.dataset.i18n && !row.contains(title.closest("[hidden]")),
-  );
-  return titles.some(title =>
-    SearchMatch.terms(SearchMatch.fold(title.textContent)).join(" ").startsWith(words.join(" ")),
+function matchesRow(pane, row, words) {
+  const text = rowText(pane, row);
+  return (
+    words.every(word => text.includes(word)) ||
+    hasTitle(row, title => SearchMatch.terms(title).join(" ").startsWith(words.join(" ")))
   );
 }
 
@@ -66,17 +73,23 @@ function showActivityResults(words) {
   return !activityResults.hidden;
 }
 
-function showSearchResults(words) {
-  let found = showActivityResults(words);
+// Shows the rows that match and the pages they are on. Returns whether there are any.
+function showRows(matches) {
+  let found = false;
   for (const pane of settingsPanes) {
     const rows = pane === homePane ? [] : [...pane.querySelectorAll("[data-search]")];
-    for (const row of rows) {
-      const text = rowText(pane, row);
-      row.classList.toggle("no-match", !words.every(word => text.includes(word)) && !startsTitle(row, words));
-    }
+    for (const row of rows) row.classList.toggle("no-match", !matches(pane, row));
     pane.hidden = !rows.some(row => !row.classList.contains("no-match"));
     found ||= !pane.hidden;
   }
+  return found;
+}
+
+function showSearchResults(words) {
+  const activity = showActivityResults(words);
+  let found = showRows((pane, row) => matchesRow(pane, row, words)) || activity;
+  // Words inside a title count only when nothing else was found.
+  found ||= showRows((_pane, row) => hasTitle(row, title => words.every(word => title.includes(word))));
   document.getElementById("settings-empty").textContent = found ? "" : t("optionsNoMatches");
 }
 

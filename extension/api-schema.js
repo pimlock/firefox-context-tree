@@ -368,6 +368,9 @@ const API_SCHEMA = JSON.parse(String.raw`{
         },
         {
           "$ref": "#/$defs/ReparentOperation"
+        },
+        {
+          "$ref": "#/$defs/ArchiveOperation"
         }
       ]
     },
@@ -505,6 +508,27 @@ const API_SCHEMA = JSON.parse(String.raw`{
         }
       }
     },
+    "ArchiveOperation": {
+      "description": "Archive a whole context: its window closes, and clients no longer see it. Only the user can restore it, in Firefox. note replaces the context's note.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "context"
+      ],
+      "properties": {
+        "type": {
+          "const": "archive"
+        },
+        "context": {
+          "$ref": "#/$defs/ContextRef"
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 10000
+        }
+      }
+    },
     "SubmitParams": {
       "type": "object",
       "additionalProperties": false,
@@ -584,7 +608,7 @@ const API_SCHEMA = JSON.parse(String.raw`{
           "type": "string"
         },
         "operations": {
-          "description": "With mode policy: the operation types approved without asking.",
+          "description": "With mode policy: the operation types approved without asking. close covers archive, and an archive with a note also needs note.",
           "type": "array",
           "items": {
             "enum": [
@@ -610,7 +634,8 @@ const API_SCHEMA = JSON.parse(String.raw`{
             "move",
             "close",
             "note",
-            "reparent"
+            "reparent",
+            "archive"
           ]
         },
         "context": {

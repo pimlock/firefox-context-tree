@@ -118,7 +118,7 @@ class McpTests(BridgeTestCase):
         self.assertEqual(schema["required"], ["operations", "reason"])
         self.assertEqual(
             [branch["properties"]["type"]["const"] for branch in schema["properties"]["operations"]["items"]["oneOf"]],
-            ["move", "close", "note", "reparent"],
+            ["move", "close", "note", "reparent", "archive"],
         )
         self.assertNotIn("$ref", json.dumps(tools))
 

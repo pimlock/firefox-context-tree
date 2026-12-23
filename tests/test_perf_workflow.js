@@ -2,7 +2,16 @@
 
 const assert = require("node:assert/strict");
 const {spawnSync} = require("node:child_process");
-const {mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync} = require("node:fs");
+const {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} = require("node:fs");
 const {tmpdir} = require("node:os");
 const {delimiter, join} = require("node:path");
 const {test} = require("node:test");
@@ -40,7 +49,7 @@ const actions = {
   "issue list": () => {
     const open = state.issues.find(({closed}) => !closed);
     if (!open) return;
-    const fields = {number: open.number, createdAt: open.createdAt, stateReason: ""};
+    const fields = {number: open.number, createdAt: open.createdAt, stateReason: open.stateReason ?? ""};
     console.log(option("--json").split(",").map(name => fields[name]).join(" "));
   },
   "issue create": () => {
@@ -101,6 +110,12 @@ function workflow(t) {
   const summary = join(dir, "summary.md");
   const output = join(dir, "output.txt");
   return {
+    /** What a person does to issue `number` between nights. */
+    edit(number, changes) {
+      const {issues} = JSON.parse(readFileSync(state, "utf8"));
+      Object.assign(issues[number - 1], changes);
+      writeFileSync(state, JSON.stringify({issues}));
+    },
     night(medians, reference = REFERENCE) {
       day += 1;
       const at = time => `2027-01-${String(day).padStart(2, "0")}T${time}Z`;
@@ -182,4 +197,79 @@ test("a reference that no longer runs gives an annotation and a summary, and tou
   sim.night({[X]: 200, [Y]: 100});
   const [issue] = sim.night({[X]: 100, [Y]: 100}, {error: "context.import: Unknown method"});
   assert.deepEqual([issue.closed, issue.comments], [false, []]);
+});
+
+test("a perf issue that a person reopened stays open", t => {
+  const sim = workflow(t);
+  sim.night({[X]: 200, [Y]: 100});
+  sim.edit(1, {stateReason: "REOPENED"});
+  let night;
+  for (let i = 0; i < 4; i += 1) night = sim.night({[X]: 100, [Y]: 100});
+  assert.equal(night[0].closed, false);
+  assert.match(night.summary, /Auto-close:\*\* no, #1 stays open\. The issue was reopened \(REOPENED\)/);
+});
+
+const workflowText = () => readFileSync(join(ROOT, ".github/workflows/perf.yml"), "utf8");
+const setting = name => workflowText().match(new RegExp(`^ +${name}: "([^"]+)"`, "m"))[1];
+
+test("only a run on main with the nightly settings is recorded, also when started by hand with the defaults", t => {
+  const dir = mkdtempSync(join(tmpdir(), "ct-perf-record-"));
+  t.after(() => rmSync(dir, {recursive: true, force: true}));
+  const nightlySettings = {NIGHTLY_SIZES: setting("NIGHTLY_SIZES"), NIGHTLY_REPEATS: setting("NIGHTLY_REPEATS")};
+  const recorded = (main, sizes = "", repeats = "") => {
+    const file = join(dir, "env.txt");
+    writeFileSync(file, "");
+    const child = spawnSync("bash", ["-e", "-c", stepScript("Choose sizes and whether to record")], {
+      encoding: "utf8",
+      env: {
+        PATH: process.env.PATH,
+        GITHUB_ENV: file,
+        ON_MAIN: String(main),
+        INPUT_SIZES: sizes,
+        INPUT_REPEATS: repeats,
+        ...nightlySettings,
+      },
+    });
+    assert.equal(child.status, 0, child.stderr);
+    return /^RECORD=true$/m.test(readFileSync(file, "utf8"));
+  };
+  const [sizes, repeats] = [...workflowText().matchAll(/^ {8}default: "([^"]+)"/gm)].map(match => match[1]);
+  assert.equal(recorded(true), true, "the schedule");
+  assert.equal(recorded(true, sizes, repeats), true, "the defaults of a manual run");
+  assert.equal(recorded(true, "400", repeats), false);
+  assert.equal(recorded(true, sizes, "1"), false);
+  assert.equal(recorded(false), false, "another branch");
+
+  assert.match(workflowText(), /^ {6}ON_MAIN: \$\{\{ github\.ref == 'refs\/heads\/main' \}\}$/m);
+  for (const name of ["Append the result to perf-data", REGRESSED_STEP, CLEAN_STEP]) {
+    const [, condition] = workflowText()
+      .split(`      - name: ${name}\n`)[1]
+      .match(/^ {8}if: (.*)$/m);
+    assert.match(condition, /^env\.RECORD == 'true'( && |$)/, name);
+  }
+});
+
+test("a reference commit that can't be fetched doesn't stop the job before main is measured", t => {
+  const dir = mkdtempSync(join(tmpdir(), "ct-perf-reference-"));
+  t.after(() => rmSync(dir, {recursive: true, force: true}));
+  const commit = "0123456789012345678901234567890123456789";
+  for (const file of ["perf/bench.mjs", "perf/analysis.mjs", "e2e/baseline.mjs", "e2e/guard.mjs"]) {
+    cpSync(join(ROOT, "tests", file), join(dir, "tests", file));
+  }
+  writeFileSync(join(dir, "tests/perf/reference.json"), JSON.stringify({commit}));
+  spawnSync("git", ["init", "--quiet", dir]);
+  const file = join(dir, "env.txt");
+  const child = spawnSync("bash", ["-e", "-c", stepScript("Get the reference")], {
+    cwd: dir,
+    encoding: "utf8",
+    env: {PATH: process.env.PATH, GITHUB_ENV: file, OUT: "perf-out"},
+  });
+  assert.equal(child.status, 0, child.stderr);
+  assert.match(child.stdout, /Could not get the reference/);
+  assert.equal(readFileSync(file, "utf8"), `REFERENCE=${commit}\n`);
+  assert.equal(existsSync(join(dir, "perf-out/reference/extension")), false);
+  assert.match(
+    stepScript("Run the benchmark"),
+    /--reference "\$OUT\/reference\/extension" --reference-commit "\$REFERENCE"/,
+  );
 });

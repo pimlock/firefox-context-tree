@@ -195,6 +195,27 @@ test("a run with a reference takes turns, with both sides around each other", as
   assert.deepEqual(plan([100], 1, true), ["reference 100x1", "head 100x1"]);
 });
 
+test("a reference that fails ends only its own part of the run", async () => {
+  const {planSessions, runSessions} = await loadWorkloads();
+  const run = async (failing, options) => {
+    const measured = [];
+    const error = await runSessions(
+      planSessions([100, 400], 4, true),
+      async ({size, side}) => {
+        measured.push(`${side} ${size}`);
+        if (side === failing) throw new Error(`${side} broke\nat some line`);
+      },
+      {log() {}, ...options},
+    );
+    return {measured, error};
+  };
+  const head = ["head 100", "head 100", "head 400", "head 400"];
+  assert.deepEqual(await run("reference"), {measured: ["reference 100", ...head], error: "reference broke"});
+  assert.deepEqual(await run(null, {error: "missing"}), {measured: head, error: "missing"});
+  assert.equal((await run(null)).error, null);
+  await assert.rejects(run("head"), /head broke/, "a failure of main fails the run");
+});
+
 test("the pinned reference is a full commit with a reason", () => {
   const pinned = JSON.parse(readFileSync(join(__dirname, "perf/reference.json"), "utf8"));
   assert.match(pinned.commit, /^[0-9a-f]{40}$/);
@@ -350,6 +371,26 @@ test("a metric that regresses again after clean nights is news; one that flicker
   assert.deepEqual(sim.night({[X]: 150, [Y]: 150}).news, [], "two nights apart");
   sim.nights(3, {[X]: 100, [Y]: 150});
   assert.deepEqual(sim.night({[X]: 150, [Y]: 150}).news, [X], "three nights apart");
+});
+
+test("a regression that grows a little each night is compared with the level last posted", async () => {
+  const sim = await nightly();
+  sim.night({[X]: 140});
+  assert.deepEqual(
+    [160, 180, 190, 200].map(value => sim.night({[X]: value}).news),
+    [[], [], [X], []],
+    "190 is more than 30% above 140, though not above the night before",
+  );
+});
+
+test("what is worse than a moved reference is news on the first night after the move", async () => {
+  for (const options of [{commit: "ref-2"}, {env: {...ENV, workload: 2}}]) {
+    const sim = await nightly();
+    sim.night({[X]: 150});
+    assert.deepEqual(sim.night({[X]: 150}).news, []);
+    assert.deepEqual(sim.night({[X]: 150}, options).news, [X]);
+    assert.deepEqual(sim.night({[X]: 150}, options).news, []);
+  }
 });
 
 test("an improvement below the reference closes the issue", async () => {

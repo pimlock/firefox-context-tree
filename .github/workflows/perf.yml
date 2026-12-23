@@ -92,8 +92,9 @@ jobs:
           node tests/e2e/drive.mjs doctor
       - name: Get the reference
         run: |
-          node tests/perf/bench.mjs reference --out "$OUT/reference"
           echo "REFERENCE=$(node -p 'require("./tests/perf/reference.json").commit')" >> "$GITHUB_ENV"
+          # Without it, the benchmark still measures main, and the comparison says what is missing.
+          node tests/perf/bench.mjs reference --out "$OUT/reference" || echo "Could not get the reference (see above)."
       - name: Run the benchmark
         run: |
           node tests/perf/bench.mjs run --sizes "$SIZES" --repeats "$REPEATS" --out "$OUT/result.json" \

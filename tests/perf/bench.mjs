@@ -41,7 +41,7 @@ run       only on Linux, as in CI; elsewhere use node tests/e2e/vm.mjs bench, wh
           Launches a fresh headless Firefox per size (tests/e2e harness), runs every workload, writes one JSON result
           (default tests/e2e/artifacts/perf/result-<time>.json) and prints its path. --reference measures a second
           extension/ folder in the same run, in turns with the first, so it takes a bit more than twice as long. When
-          the reference fails, the result has its error in place of its metrics.
+          the reference fails or is missing, the result has its error in place of its metrics.
 reference extracts extension/ of the commit in tests/perf/reference.json into DIR, fetching the commit if needed.
 compare   prints a per-metric table with thresholds, of a result with the reference in it, or of two results. Exits 1
           on a regression only with --fail-on-regression. Without a measured reference it prints a line that starts
@@ -122,7 +122,7 @@ async function run() {
   refuseOnMac("node tests/e2e/vm.mjs bench [--sizes …] [--repeats …] [--extension …] [--out …]");
   const sizes = values.sizes.split(",").map(size => plain("sizes", size));
   const repeats = plain("repeats", values.repeats);
-  const {checkRunOptions, planSessions, runWorkloads} = await import("./workloads.mjs");
+  const {checkRunOptions, planSessions, runSessions, runWorkloads} = await import("./workloads.mjs");
   checkRunOptions(sizes, repeats);
   if (values.extension) process.env.CT_EXTENSION_DIR = resolve(values.extension);
   const {EXTENSION_DIR, REPO_ROOT, firefoxVersion, launch} = await import("../e2e/firefox.mjs");
@@ -133,34 +133,28 @@ async function run() {
   const samples = {head: {}, reference: {}};
   const started = Date.now();
   let firefox;
-  for (const {size, side, repeats: rounds} of planSessions(sizes, repeats, Boolean(reference))) {
-    if (side === "reference" && reference.error) continue;
+  const measure = async ({size, side, repeats: rounds}) => {
     const record = (name, unit, value) => {
       samples[side][name] ??= {unit, values: []};
       samples[side][name].values.push(value);
     };
-    const measure = async () => {
-      const session = await launch({
-        recordErrors: false,
-        extension: side === "reference" ? reference.extension : EXTENSION_DIR,
-      });
-      firefox ??= firefoxVersion(session.executablePath);
-      try {
-        await runWorkloads(session, {size, repeats: rounds, record, log: line => console.error(line)});
-      } finally {
-        await session.close();
-      }
-    };
     if (reference) console.error(`${side}, size ${size}, ${rounds} repeats`);
+    const session = await launch({
+      recordErrors: false,
+      extension: side === "reference" ? reference.extension : EXTENSION_DIR,
+    });
+    firefox ??= firefoxVersion(session.executablePath);
     try {
-      await measure();
-    } catch (error) {
-      if (side !== "reference") throw error;
-      console.error(`The reference failed: ${error.stack ?? error.message}`);
-      reference.error = error.message.split("\n")[0].slice(0, 300);
+      await runWorkloads(session, {size, repeats: rounds, record, log: line => console.error(line)});
+    } finally {
+      await session.close();
     }
     console.error(`size ${size} done after ${Math.round((Date.now() - started) / 1000)} s`);
-  }
+  };
+  const missing = reference && !existsSync(join(reference.extension, "manifest.json"));
+  const referenceError = await runSessions(planSessions(sizes, repeats, Boolean(reference)), measure, {
+    error: missing ? `no extension in ${values.reference}; its commit could not be fetched` : null,
+  });
   const summaries = side =>
     Object.fromEntries(
       Object.entries(samples[side]).map(([name, {unit, values: list}]) => [name, summarize(list, unit)]),
@@ -173,7 +167,7 @@ async function run() {
     ...(reference && {
       reference: {
         commit: reference.commit,
-        ...(reference.error ? {error: reference.error} : {metrics: summaries("reference")}),
+        ...(referenceError ? {error: referenceError} : {metrics: summaries("reference")}),
       },
     }),
   };

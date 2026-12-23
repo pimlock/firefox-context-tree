@@ -33,6 +33,25 @@ export function planSessions(sizes, repeats, withReference = false) {
 }
 
 /**
+ * Runs `measure` for each session of planSessions, one after the other. A session of the reference that fails ends only
+ * the reference's part. Returns its error in one line, or `error` when the reference is known to be missing, or null.
+ */
+export async function runSessions(sessions, measure, {error = null, log = console.error} = {}) {
+  let failed = error;
+  for (const session of sessions) {
+    if (session.side === "reference" && failed) continue;
+    try {
+      await measure(session);
+    } catch (problem) {
+      if (session.side !== "reference") throw problem;
+      log(`The reference failed: ${problem.stack ?? problem.message}`);
+      failed = problem.message.split("\n")[0].slice(0, 300);
+    }
+  }
+  return failed;
+}
+
+/**
  * A saved context of `size` tabs in groups of 20: a root, four children, and 15 grandchildren spread over the children.
  * Every group is a 20-tab branch. Tab 0 is active.
  */

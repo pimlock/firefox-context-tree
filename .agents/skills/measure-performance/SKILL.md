@@ -121,7 +121,7 @@ add up until they are flagged. Move it when:
 Before moving it, look at the last nights: what else the new reference has is accepted with it. To try a new one, run the
 workflow on the PR's branch, which records nothing and touches no issue.
 
-When only the reference fails, the night has no comparison: the run gets an annotation and a step summary that start with
+When only the reference fails, or its commit can't be fetched, the night has no comparison: the run gets an annotation and a step summary that start with
 "No comparison:", with the error. It isn't a regression, so no issue is opened, commented on or closed. Main's numbers
 are still recorded. Once is a hiccup; every night means the reference has to move.
 

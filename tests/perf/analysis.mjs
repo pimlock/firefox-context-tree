@@ -362,7 +362,7 @@ export function noComparisonText({env, reference}) {
     "",
     `Error: ${reference?.error ?? "no reference was given"}`,
     "",
-    "If this happens every night, the reference no longer runs with today's benchmark. Move it to a newer commit in `tests/perf/reference.json`; see `.agents/skills/measure-performance/SKILL.md`.",
+    "If this happens every night, the reference no longer runs with today's benchmark, or its commit can't be fetched. Move it to a newer commit in `tests/perf/reference.json`; see `.agents/skills/measure-performance/SKILL.md`.",
   ].join("\n");
 }
 

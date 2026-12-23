@@ -58,8 +58,40 @@ test("only macOS is refused, and only the exact override lifts that", async () =
 
 test("instructions run the harness only through the VM", () => {
   const skills = readdirSync(join(ROOT, ".agents/skills")).map(name => `.agents/skills/${name}/SKILL.md`);
-  for (const file of ["AGENTS.md", "CONTRIBUTING.md", ...skills]) {
-    assert.doesNotMatch(read(file), /node tests\/e2e\/drive\.mjs|node tests\/perf\/bench\.mjs run|colima start/, file);
+  for (const file of ["AGENTS.md", "CONTRIBUTING.md", "chrome/README.md", ...skills]) {
+    assert.doesNotMatch(
+      read(file),
+      /node tests\/(e2e|chrome)\/drive\.mjs|node tests\/perf\/bench\.mjs run|colima start/,
+      file,
+    );
+  }
+});
+
+test("Chrome scenarios run through the same command, and their driver refuses to run on macOS too", async () => {
+  const {planRuns} = await import("./e2e/vm.mjs");
+  const [lifecycle] = planRuns(["lifecycle"], {browser: "chrome"});
+  assert.deepEqual(lifecycle, {
+    name: "lifecycle",
+    file: join(ROOT, "tests/chrome/scenarios/lifecycle.mjs"),
+    out: join(ROOT, "tests/chrome/artifacts/lifecycle"),
+  });
+  const all = planRuns([], {all: true, browser: "chrome"}).map(({name}) => `${name}.mjs`);
+  assert.deepEqual(all, readdirSync(join(ROOT, "tests/chrome/scenarios")).sort());
+  assert.throws(() => planRuns(["your-tabs"], {browser: "chrome"}), /No scenario your-tabs/);
+  assert.match(read("scripts/test.sh"), /vm\.mjs run --browser chrome --all/);
+
+  const {status, stderr} = onMac(["tests/chrome/drive.mjs", "run", "a.mjs"]);
+  assert.equal(status, 1);
+  assert.ok(stderr.includes("node tests/e2e/vm.mjs run --browser chrome a.mjs"), stderr);
+  assert.match(read("tests/chrome/chrome.mjs"), /\} = \{\}\) \{\n {2}refuseOnMac\(/);
+  for (const [option, value] of [
+    ["--jobs", "2"],
+    ["--locale", "pl"],
+    ["--pref", "a=1"],
+  ]) {
+    const args = ["tests/e2e/vm.mjs", "run", "--browser", "chrome", "lifecycle", option, value];
+    const refused = spawnSync(process.execPath, args, {cwd: ROOT, encoding: "utf8"});
+    assert.equal(refused.stderr, `--browser chrome has no ${option}\n`);
   }
 });
 

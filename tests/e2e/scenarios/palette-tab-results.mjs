@@ -63,7 +63,7 @@ export default async function paletteTabResults(ctx) {
   const openPalette = async () => {
     await ctx.refocus(sidebar);
     const page = await ctx.openExtensionPage("contexts.html", {width: 780, height: 580});
-    await page.waitForFunction(() => document.querySelector("#status").textContent !== "Loading…");
+    await ctx.paletteLoaded(page);
     await page.evaluate(() => {
       window.closeCalls = 0;
       window.close = () => {

@@ -111,7 +111,7 @@ export default async function reviewBatch2(ctx) {
   // The palette, opened from this window.
   const openPalette = async () => {
     const page = await ctx.openExtensionPage("contexts.html", {width: 900, height: 600});
-    await page.waitForFunction(() => document.querySelector("#status").textContent !== "Loading…");
+    await ctx.paletteLoaded(page);
     await ctx.settle(300);
     return page;
   };

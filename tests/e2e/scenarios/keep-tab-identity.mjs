@@ -169,6 +169,7 @@ export default async function keepTabIdentity(ctx) {
 
     await palette.evaluate(() => browser.storage.local.set({"searchIncludeSavedContexts.v1": true}));
     const search = await ctx.openExtensionPage("contexts.html", {width: 900, height: 600});
+    await ctx.paletteLoaded(search);
     await search.type("#search", "#report");
     await ctx.settle(500);
     const results = await ctx.text(search, "#results");

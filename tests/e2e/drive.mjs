@@ -21,7 +21,7 @@ Options for run/shot:
   --pref KEY=VALUE   extra Firefox pref, repeatable (or CT_EXTRA_PREFS='{"key": value}')
 
 A scenario is an ES module exporting \`default async function (ctx)\`, where ctx is the session from
-firefox.mjs (openExtensionPage, openTab, pageUrl, call, shot, text, focused, tab, contextMenu, refocus,
+firefox.mjs (openExtensionPage, openTab, pageUrl, paletteLoaded, call, shot, text, focused, tab, contextMenu, refocus,
 colorScheme, settle, consoleErrors, expectErrors, flushConsoleErrors, inFirefox) plus \`assert\` and
 \`log(step, data)\` (written to report.json).
 Throwing fails the run, and so does an error in the console that the scenario did not pass to expectErrors. Screenshots and report.json go to --out (default: tests/e2e/artifacts/<name>).`;

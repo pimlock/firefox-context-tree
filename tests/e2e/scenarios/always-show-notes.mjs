@@ -191,7 +191,7 @@ export default async function alwaysShowNotes(ctx) {
   await sidebar.click("#select-mode");
 
   const palette = await ctx.openExtensionPage("contexts.html", {width: 900, height: 600});
-  await palette.waitForFunction(() => document.querySelector("#status").textContent !== "Loading…");
+  await ctx.paletteLoaded(palette);
   const hideAll = await label("commandHideAllNotes");
   await palette.type("#search", `>${hideAll}`);
   await ctx.settle();
@@ -212,7 +212,7 @@ export default async function alwaysShowNotes(ctx) {
   assert.equal(await settings.$eval("#always-show-notes", input => input.checked), false, "Settings follows");
 
   const again = await ctx.openExtensionPage("contexts.html", {width: 900, height: 600});
-  await again.waitForFunction(() => document.querySelector("#status").textContent !== "Loading…");
+  await ctx.paletteLoaded(again);
   const showAll = await label("commandShowAllNotes");
   await again.type("#search", `>${showAll}`);
   await ctx.settle();

@@ -12,8 +12,7 @@ export default async function parkWithoutAsking(ctx) {
 
   async function openPalette() {
     const palette = await ctx.openExtensionPage("contexts.html", {width: 900, height: 600});
-    const loading = await message(palette, "loading");
-    await palette.waitForFunction(text => document.querySelector("#status").textContent !== text, {}, loading);
+    await ctx.paletteLoaded(palette);
     return palette;
   }
 

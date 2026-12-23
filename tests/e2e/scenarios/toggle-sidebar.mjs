@@ -33,7 +33,7 @@ export default async function toggleSidebar(ctx) {
   // Opens the palette on Commands in the focused window and highlights Toggle sidebar.
   const findCommand = async () => {
     const palette = await ctx.openExtensionPage("contexts.html#commands", {width: 780, height: 580});
-    await palette.waitForSelector("#scopes [aria-selected=true]");
+    await ctx.paletteLoaded(palette);
     await palette.type("#search", label);
     await ctx.settle();
     assert.equal(await palette.$eval("#results [aria-selected=true] .label", node => node.textContent), label);

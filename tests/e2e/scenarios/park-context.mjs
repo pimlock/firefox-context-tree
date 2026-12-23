@@ -15,8 +15,7 @@ export default async function parkContext(ctx) {
 
   async function openPalette() {
     const palette = await ctx.openExtensionPage("contexts.html", {width: 780, height: 580});
-    const loading = await message(palette, "loading");
-    await palette.waitForFunction(text => document.querySelector("#status").textContent !== text, {}, loading);
+    await ctx.paletteLoaded(palette);
     return palette;
   }
 

@@ -10,7 +10,7 @@ export default async function approveDuplicatedAndUnloadedTabs(ctx) {
     return {status, stdout, stderr, json: stdout.trim().startsWith("{") ? JSON.parse(stdout) : null};
   };
   const palette = await ctx.openExtensionPage("contexts.html#commands", {width: 780, height: 580});
-  await palette.waitForSelector("#scopes [aria-selected=true]");
+  await ctx.paletteLoaded(palette);
   await palette.evaluate(() => {
     window.close = () => {};
   });

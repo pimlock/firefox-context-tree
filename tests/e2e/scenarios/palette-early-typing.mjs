@@ -34,12 +34,10 @@ export default async function paletteEarlyTyping(ctx) {
     }));
   const isLoading = page =>
     page.evaluate(() => document.querySelector("#status").textContent === browser.i18n.getMessage("loading"));
-  const loaded = page =>
-    page.waitForFunction(
-      () =>
-        document.querySelector("#status").textContent !== browser.i18n.getMessage("loading") &&
-        document.querySelector("#results > li"),
-    );
+  const loaded = async page => {
+    await ctx.paletteLoaded(page);
+    await page.waitForSelector("#results > li");
+  };
 
   // ---- First run
   await keepBusy();

@@ -128,15 +128,10 @@ export default async function parkLeavePrompt(ctx) {
     await ctx.refocus(control);
     if (fromSidebar) await control.click("#open-commands");
     else await control.evaluate(id => browser.browserAction.openPopup({windowId: id}), first);
-    const loading = await message(control, "loading");
+    await ctx.paletteLoaded(control, {popup: true});
     await control.waitForFunction(
-      text => {
-        const [popup] = browser.extension.getViews({type: "popup"});
-        const status = popup?.document.querySelector("#status");
-        return status && status.textContent !== text && popup.document.querySelector("#results [role=option]");
-      },
+      () => browser.extension.getViews({type: "popup"})[0]?.document.querySelector("#results [role=option]"),
       {timeout: 10000},
-      loading,
     );
     // The palette ignores keys pressed before its first results are on screen.
     await control.evaluate(() => {
@@ -251,8 +246,7 @@ export default async function parkLeavePrompt(ctx) {
   // 7. The palette in a tab of that window shows the notice once, clear of the chips. The palette is 780 by 580 px.
   for (const pass of ["notice", "none"]) {
     const palette = await ctx.openExtensionPage("contexts.html#all", {width: 780, height: 580});
-    const loading = await message(palette, "loading");
-    await palette.waitForFunction(text => document.querySelector("#status").textContent !== text, {}, loading);
+    await ctx.paletteLoaded(palette);
     if (pass === "notice") {
       assert.equal(await ctx.text(palette, "#status"), notice);
       const overlap = await palette.evaluate(overlaps);

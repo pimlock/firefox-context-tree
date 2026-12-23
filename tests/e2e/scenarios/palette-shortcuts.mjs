@@ -31,7 +31,7 @@ export default async function paletteShortcuts(ctx) {
     mac ? "Meta+J" : "Control+J",
   );
   const page = await ctx.openExtensionPage("contexts.html", {width: 780, height: 580});
-  await page.waitForSelector("#scopes [aria-selected=true]");
+  await ctx.paletteLoaded(page);
   await page.evaluate(() => {
     window.lastKey = null;
     window.addEventListener("keydown", event => {

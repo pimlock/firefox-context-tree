@@ -287,7 +287,7 @@ export default async function closeParentAndWindowBranch(ctx) {
   const openPalette = async hash => {
     await ctx.refocus(sidebar);
     const palette = await ctx.openExtensionPage(`contexts.html${hash}`, {width: 900, height: 600});
-    await palette.waitForFunction(() => document.querySelector("#status").textContent !== "Loading…");
+    await ctx.paletteLoaded(palette);
     await palette.evaluate(() => {
       window.close = () => {};
     });

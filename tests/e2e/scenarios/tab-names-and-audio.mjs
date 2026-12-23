@@ -155,7 +155,7 @@ export default async function tabNamesAndAudio(ctx) {
   // Palette: #query → → Rename tab… → type → Enter.
   const openPalette = async () => {
     const page = await ctx.openExtensionPage("contexts.html", {width: 900, height: 600});
-    await page.waitForFunction(() => document.querySelector("#status").textContent !== "Loading…");
+    await ctx.paletteLoaded(page);
     return page;
   };
   let palette = await openPalette();

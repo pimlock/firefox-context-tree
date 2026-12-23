@@ -36,7 +36,7 @@ function matches(node, selector) {
 }
 
 function fakeDocument() {
-  const stats = {created: 0, inserted: 0, removed: 0};
+  const stats = {created: 0, inserted: 0, removed: 0, attributes: 0};
   const document = {activeElement: null, documentElement: {clientWidth: 240}, addEventListener() {}};
   class FakeElement {
     constructor(tag) {
@@ -131,9 +131,11 @@ function fakeDocument() {
       return this.attrs.has(name);
     }
     setAttribute(name, value) {
+      stats.attributes++;
       this.attrs.set(name, String(value));
     }
     removeAttribute(name) {
+      stats.attributes++;
       this.attrs.delete(name);
       if (name.startsWith("data-")) delete this.dataset[name.slice(5).replace(/-(\w)/g, (_, c) => c.toUpperCase())];
     }
@@ -2120,23 +2122,35 @@ test("closing the focused row moves focus to its neighbour", () => {
   assert.equal(document.activeElement.getAttribute("tabindex"), "0");
 });
 
-test("rendering 2000 tabs stays within a frame budget on repeat updates", t => {
+// Counts the work instead of timing it, so a busy machine can't fail it (#236).
+test("a repeat render of 2000 tabs touches one row and reads each tab only a few times", t => {
   const {run, stats} = sidebar();
+  let reads = 0;
+  const counted = tab =>
+    new Proxy(tab, {
+      get(target, property) {
+        reads++;
+        return target[property];
+      },
+    });
+  const render = tabs => {
+    reads = 0;
+    Object.assign(stats, {created: 0, inserted: 0, removed: 0, attributes: 0});
+    run("tabs => renderTree(tabs)")(tabs.map(counted));
+    return {...stats, reads};
+  };
   const tabs = makeTabs(2000);
-  const source = JSON.stringify(tabs);
-  let started = process.hrtime.bigint();
-  run(`renderTree(${source})`);
-  const first = Number(process.hrtime.bigint() - started) / 1e6;
+  const first = render(tabs);
   tabs[1000].title = "Changed";
-  const changed = JSON.stringify(tabs);
-  stats.created = 0;
-  started = process.hrtime.bigint();
-  run(`renderTree(${changed})`);
-  const repeat = Number(process.hrtime.bigint() - started) / 1e6;
-  assert.ok(stats.created <= 6);
-  // Generous bound for slow CI machines; locally this is a few milliseconds.
-  assert.ok(repeat < 250, `repeat render took ${repeat.toFixed(1)} ms (first ${first.toFixed(1)} ms)`);
-  t.diagnostic(`2000 tabs: first ${first.toFixed(1)} ms, update ${repeat.toFixed(1)} ms`);
+  const repeat = render(tabs);
+  t.diagnostic(`first ${JSON.stringify(first)}, repeat ${JSON.stringify(repeat)}`);
+  assert.ok(first.created >= 2000 * 5 && first.attributes >= 2000, "the first render builds every row");
+  // The changed row takes 7 at most, so one more rebuilt row is too many.
+  for (const work of ["created", "inserted", "removed", "attributes"]) {
+    assert.ok(repeat[work] <= 7, `the repeat render: ${repeat[work]} ${work}`);
+  }
+  // A search through all tabs for each tab would be 2000 reads a tab.
+  assert.ok(repeat.reads <= 2000 * 100, `the repeat render read the tabs' properties ${repeat.reads} times`);
 });
 
 test("startup registers a valid tabs.onUpdated filter and requests the first render", async () => {

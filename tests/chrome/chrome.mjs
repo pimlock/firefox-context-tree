@@ -9,6 +9,7 @@ import {tmpdir} from "node:os";
 import {join, resolve} from "node:path";
 import puppeteer from "puppeteer-core";
 import {refuseOnMac} from "../e2e/guard.mjs";
+import {paletteLoaded} from "../e2e/palette.mjs";
 
 export const EXTENSION_ID = "dlnnjcldaipfcbliieliajbkgbbkhfpb";
 const BINARY = resolve(import.meta.dirname, "../../native-rs/target/release/context-tree");
@@ -163,6 +164,8 @@ export async function launch({extensionDir, outDir, viewport = null, attachWorke
     },
 
     findPage,
+
+    paletteLoaded,
 
     async call(page, method, params = {}) {
       const reply = await page.evaluate(

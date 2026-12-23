@@ -207,6 +207,8 @@
           "rememberClosedGroups",
           "rememberClosedTab",
           "rememberPageTitle",
+          "rememberSeen",
+          "replaceSource",
           "restoredTree",
           "RETURNED_WINDOW_WAIT_MS",
           "returnedTree",

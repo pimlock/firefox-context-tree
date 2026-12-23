@@ -403,7 +403,6 @@ async function liveContext(windowId) {
 
 // The context with its window's tabs, as saved by the user: without the mark of auto-saved tabs (see auto-save.js).
 async function capture(context, windowId) {
-  followWindow(windowId, context.id);
   const {tree, live} = await liveContext(windowId);
   const {tabs: marked, groups} = await completeReturnedTree(windowId, context, live);
   const tabs = marked.map(({autoSaved: _, ...node}) => node);
@@ -414,6 +413,9 @@ async function capture(context, windowId) {
     savedAt: new Date().toISOString(),
     tabs,
   };
+  // The time of the last change, so that windows from before a save that changed nothing do not count as older.
+  if (context.savedAt && sameSaved(snapshot, context)) snapshot.savedAt = context.savedAt;
+  await followWindow(windowId, context.id, tree, snapshot.savedAt);
   return {snapshot, browserTabs: tree, summary: {saved: true, tabs: tabs.length}};
 }
 
@@ -508,6 +510,7 @@ async function openContext(context, windows, focus = true, keepFocus = false) {
 
   const created = await openBlankWindow(!keepFocus);
   try {
+    const opened = [];
     if (context.tabs.length) {
       const [placeholder] = await browser.tabs.query({windowId: created.id});
       let selected;
@@ -516,6 +519,7 @@ async function openContext(context, windows, focus = true, keepFocus = false) {
         const tab = await createContextTab(node, created.id, index + 1);
         if (node.active) selected = tab.id;
         members.push({tabId: tab.id, groupId: node.groupId});
+        opened.push({id: node.id, tabId: tab.id});
       }
       if (context.groups?.length) await applyGroups(created.id, members, context.groups);
       await forgetClosedGroupTabs(new Set(context.tabs.map(node => node.id)));
@@ -523,7 +527,7 @@ async function openContext(context, windows, focus = true, keepFocus = false) {
       await browser.tabs.remove(placeholder.id);
     }
     if (context.id) await browser.sessions.setWindowValue(created.id, WINDOW_KEY, context.id);
-    followWindow(created.id, context.id);
+    if (context.id) await followWindow(created.id, context.id, opened, context.savedAt);
     if (!context.tabs.length) {
       const [blank] = await windowTree(created.id);
       await browser.sessions.setWindowValue(created.id, BLANK_TAB_KEY, blank.id);

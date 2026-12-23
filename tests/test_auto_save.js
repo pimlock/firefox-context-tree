@@ -689,13 +689,147 @@ test("an older window does not bring back older addresses, also when the newer w
     await pass(h, 20000);
     assert.deepEqual(urls(h), ["new-root", "a", "a1", "new-b", "other", "later"]);
     assert.equal(nodeOf(h, "b").title, "New b");
+    const later = stored(h).tabs.at(-1);
     await update(h, native(h, "b").id, {url: page("changed"), title: "Changed"});
-    await pass(h, 700);
-    assert.deepEqual(urls(h), ["new-root", "a", "a1", "changed", "other", "later"]);
-    // An explicit save takes the window as it is.
+    await update(h, native(h, later.id).id, {url: page("latest"), title: "Latest"});
+    await pass(h, 6000);
+    // Firefox doesn't tell whether the user or the page changed an address. The window's own tabs are followed.
+    assert.deepEqual(urls(h), ["new-root", "a", "a1", "new-b", "other", "latest"]);
+    // An explicit save takes the window as it is, and from then on it is the context's.
     await ask(h, "context.save", {windowId: windowOf(h)});
-    assert.deepEqual(urls(h), ["root", "a", "a1", "changed", "other", "later"]);
+    assert.deepEqual(urls(h), ["root", "a", "a1", "changed", "other", "latest"]);
+    await update(h, native(h, "a").id, {url: page("a-next"), title: "Next"});
+    await pass(h, 6000);
+    assert.equal(nodeOf(h, "a").url, page("a-next"));
   }
+});
+
+test("an older window that comes back changes nothing of what the context has, in any field", async () => {
+  const h = await settled(setup({enforceContainers: true, tabs: tree().map(({cookieStoreId: _, ...node}) => node)}));
+  parkedWindowsReopen(h);
+  const olderId = windowOf(h);
+  const {cookieStoreId} = await h.firefox.browser.contextualIdentities.create({name: "W", color: "red", icon: "x"});
+  const run = (method, params) => ask(h, method, {windowId: windowOf(h), ...params});
+  await run("group.create", {tabIds: ["other"], title: "Trip", color: "red"});
+  await pass(h, 700);
+  await run("context.park");
+  const before = structuredClone(stored(h));
+
+  // The context goes on in another window, where every field of a tab changes.
+  await ask(h, "context.open", {contextId: "work"});
+  await pass(h, 700);
+  await run("tab.name.set", {tabId: "a1", name: "Bee"});
+  await run("tab.note.set", {tabId: "b", note: "Honey"});
+  await run("tab.fold", {tabId: "a", folded: false});
+  await run("tab.reparent", {tabId: "a1", parentId: "root"});
+  await run("tab.reopen-in-container", {tabIds: ["b"], containerId: cookieStoreId});
+  await run("tab.place", {tabId: "a", targetId: "b", position: "after"});
+  await run("group.update", {groupId: native(h, "other").groupId, title: "Journey", color: "blue"});
+  await update(h, native(h, "b").id, {url: page("newer"), title: "Newer"});
+  await run("tab.pin", {tabIds: ["root"], pinned: true});
+  await h.firefox.browser.tabs.update(native(h, "b").id, {active: true});
+  for (const [index, id] of ["root", "a", "a1", "b", "other"].entries()) {
+    native(h, id).metadata.openedAt = index + 1;
+    native(h, id).metadata.lastUsedAt = index + 100;
+  }
+  h.run("tabNodeCache.clear()");
+  await run("context.park");
+  // A field that some later version adds.
+  const saved = h.firefox.storage["contexts.v1"].work;
+  saved.later = {kept: true};
+  for (const node of saved.tabs) node.later = node.id;
+  const after = structuredClone(saved);
+  const fields = new Set(after.tabs.flatMap(node => Object.keys(node)));
+  const older = new Map(before.tabs.map(node => [node.id, node]));
+  for (const field of fields) {
+    if (field === "id") continue;
+    const differs = node => JSON.stringify(node[field] ?? null) !== JSON.stringify(older.get(node.id)[field] ?? null);
+    assert.ok(after.tabs.some(differs), `this test must change "${field}", so that it can tell which window won`);
+  }
+
+  // In the older window, pages load and change by themselves, the user goes through it and opens a tab.
+  const windowId = await reopenWindow(h, olderId);
+  await pass(h, 700);
+  for (const {id, url} of h.firefox.windowTabs(windowId)) {
+    await h.firefox.browser.tabs.update(id, {active: true});
+    h.firefox.events.tabs.onActivated.fire({windowId, tabId: id});
+    await update(h, id, {status: "loading"});
+    await update(h, id, {url: `${url}-login`, title: "Please log in", status: "complete"});
+    await pass(h, 700);
+  }
+  for (const {id, groupId} of h.firefox.windowTabs(windowId)) {
+    if (!groupId) await update(h, id, {pinned: true});
+    h.firefox.events.tabs.onMoved.fire(id, {windowId, fromIndex: 1, toIndex: 0});
+  }
+  await open(h, page("new"), {windowId});
+  await pass(h, 30000);
+  const {tabs, savedAt: _, ...rest} = structuredClone(stored(h));
+  const {tabs: savedTabs, savedAt: __, ...savedRest} = after;
+  assert.deepEqual(rest, savedRest);
+  assert.deepEqual(
+    tabs.filter(node => node.id !== tabs.find(item => item.url === page("new")).id),
+    savedTabs,
+  );
+  assert.equal(tabs.length, savedTabs.length + 1);
+});
+
+test("a tree that a tool changed while the context was parked stays when its window comes back", async () => {
+  const h = await settled(setup());
+  parkedWindowsReopen(h);
+  const windowId = windowOf(h);
+  await ask(h, "context.park", {windowId});
+  h.firefox.clock.advance(1000);
+  const items = structuredClone(h.firefox.storage["contexts.v1"]);
+  items.work.tabs[4].parentId = "b";
+  items.work.savedAt = new Date(h.firefox.clock.now()).toISOString();
+  await h.firefox.browser.storage.local.set({"contexts.v1": items});
+  await reopenWindow(h, windowId);
+  await pass(h, 20000);
+  assert.deepEqual(stored(h), items.work);
+});
+
+test("a parked note stays when another window of the context has an earlier one", async () => {
+  const h = await settled(setup());
+  parkedWindowsReopen(h);
+  const older = windowOf(h);
+  await ask(h, "context.park", {windowId: older});
+  const {windowId: newer} = await ask(h, "context.open", {contextId: "work"});
+  await pass(h, 700);
+  await ask(h, "tab.note.set", {windowId: newer, tabId: "a", note: "One"});
+  await pass(h, 700);
+  const reopened = await reopenWindow(h, older);
+  await pass(h, 700);
+  await ask(h, "tab.note.set", {windowId: reopened, tabId: "b", note: "Earlier"});
+  await pass(h, 700);
+  assert.equal(nodeOf(h, "b").note, "", "the current window has this tab open");
+  await ask(h, "tab.note.set", {windowId: newer, tabId: "b", note: "Later"});
+  await ask(h, "context.park", {windowId: newer});
+  await open(h, page("new"), {windowId: reopened});
+  await pass(h, 20000);
+  assert.equal(nodeOf(h, "b").note, "Later");
+  // With the current window gone, a note that the user changes in the older one is saved.
+  await ask(h, "tab.note.set", {windowId: reopened, tabId: "a", note: "Two"});
+  await pass(h, 700);
+  assert.equal(nodeOf(h, "a").note, "Two");
+  assert.equal(nodeOf(h, "b").note, "Later");
+});
+
+test("a window that comes back right after it was parked is still the context's", async () => {
+  const h = await settled(setup());
+  parkedWindowsReopen(h);
+  const first = windowOf(h);
+  await open(h, page("new"), {title: "New"});
+  await ask(h, "context.park", {windowId: first});
+  // Opening and parking it again changes nothing, so this window is as good as the one after it.
+  await ask(h, "context.open", {contextId: "work"});
+  await update(h, native(h, "root").id, {title: "root"});
+  await pass(h, 700);
+  await ask(h, "context.park", {windowId: windowOf(h)});
+  await reopenWindow(h, first);
+  await pass(h, 700);
+  await update(h, native(h, "b").id, {url: page("next"), title: "Next"});
+  await pass(h, 700);
+  assert.equal(nodeOf(h, "b").url, page("next"));
 });
 
 test("a window that comes back unchanged is the context's: a change made right before it closed is saved", async () => {
@@ -809,83 +943,256 @@ test("a page that keeps changing its own address causes few writes, and its last
   assert.equal(h.writes.length, 2);
 });
 
-test("random closing, parking, editing and reopening: no save replaces newer data with older", async () => {
-  // The last three once failed.
-  for (const seed of [...Array(100).keys(), 128, 255, 467]) {
-    const pick = random(seed);
-    let h = await settled(setup({reopenedPagesLoad: Boolean(pick(2))}));
-    parkedWindowsReopen(h);
-    const closed = [];
-    const log = [];
-    let version = 0;
-    let newest = new Map();
-    const versions = () =>
-      new Map(
-        stored(h).tabs.flatMap(({id, url, note}) => [
-          [`${id} url`, Number(url.split("?v=")[1] ?? 0)],
-          [`${id} note`, Number(note.split("v")[1] ?? 0)],
-        ]),
-      );
-    const check = step => {
-      const now = versions();
-      for (const [key, before] of newest) {
-        if (now.has(key)) assert.ok(now.get(key) >= before, `seed ${seed}: ${key} after ${[...log, step].join(", ")}`);
+// What must never change without a reason, whatever the fields are. Times change with use, and the mark is checked above.
+const comparable = ({openedAt: _, lastUsedAt: __, autoSaved: ___, active: ____, groupId: _____, ...node}) => node;
+const recordOf = h => stored(h).tabs.map(comparable);
+
+// Random work in the windows of one context: the user's changes, parking, closing, older windows that come back, and
+// restarts of the background. The test itself knows which window is the current one. Every write of the context is then
+// compared with the one before, field by field: a saved tab may only change to what the current window has, or in a name,
+// note or fold that the user just changed, and saved tabs keep their order while no current window is open.
+async function randomWork(seed, steps = 25) {
+  const pick = random(seed);
+  let h = await settled(setup({reopenedPagesLoad: Boolean(pick(2)), contexts: undefined}));
+  parkedWindowsReopen(h);
+  const log = [];
+  const closed = [];
+  // The current window, and the windows that can have added each tab.
+  let current = windowOf(h);
+  let explicit = false;
+  const edited = new Set();
+  let userClosed = false;
+  let version = 0;
+  let last = recordOf(h);
+  // Counts the changes of the record. A window that closed as the current one, and comes back while the record is as it
+  // was, is the same as the record. The extension looks at it a little later, so another window can have closed by then.
+  let revision = 0;
+  let state = "";
+  const noteRevision = tabs => {
+    const next = JSON.stringify(tabs.map(({openedAt: _, lastUsedAt: __, autoSaved: ___, ...node}) => node));
+    if (next !== state) revision++;
+    state = next;
+  };
+  const same = new Map();
+  let isSure = true;
+  let maybe = [];
+  noteRevision(stored(h).tabs);
+  const isOpen = () => h.firefox.windows.has(current);
+  const ownWindows = () => [...h.firefox.windows.values()].filter(win => win.contextId === "work").map(win => win.id);
+  const added = new Map();
+  const nativeIn = (windowId, id) => h.firefox.windowTabs(windowId).find(item => item.metadata?.id === id);
+  // The extension catches what a write throws, so a problem found there is thrown after the step.
+  let found = null;
+  const sourcesOf = id =>
+    [isOpen() ? current : null, ...(isSure ? [] : maybe), ...(added.get(id) ?? [])].flatMap(
+      from => nativeIn(from, id) ?? [],
+    );
+  const problem = text => {
+    found ??= new assert.AssertionError({message: `seed ${seed}: ${text} after ${log.join(", ")}`});
+  };
+  const shown = item => ({
+    url: item.url,
+    title: item.title,
+    pageTitle: item.title,
+    pinned: item.pinned,
+    cookieStoreId: item.cookieStoreId,
+    label: item.metadata.label,
+    note: item.metadata.note,
+    folded: item.metadata.folded,
+  });
+  const compare = next => {
+    const back = isOpen() ? [] : ownWindows().filter(id => same.get(id) === revision);
+    if (!back.length) return compareFrom(next).forEach(problem);
+    // One of them became the current one: one that explains the write.
+    isSure = false;
+    const possible = back.filter(id => {
+      current = id;
+      return !compareFrom(next).length;
+    });
+    if (!possible.length) return problem("no window explains a write");
+    current = possible[0];
+    // Which one it was can stay unknown for a while, when the write is only the user's change.
+    for (const id of possible) same.set(id, revision + 1);
+    maybe = possible;
+  };
+  const compareFrom = next => {
+    const problems = [];
+    const problem = text => problems.push(text);
+    const before = new Map(last.map(node => [node.id, node]));
+    const after = new Map(next.map(node => [node.id, node]));
+    for (const [id, node] of before) {
+      const now = after.get(id);
+      if (!now) {
+        if (!userClosed) problem(`${id} is gone`);
+        continue;
       }
-      newest = now;
-      log.push(step);
-    };
-    for (let i = 0; i < 25; i++) {
-      const windows = [...h.firefox.windows.values()].filter(win => win.contextId === "work").map(win => win.id);
-      const windowId = windows[pick(windows.length)];
-      const tabs = windowId ? h.firefox.windowTabs(windowId).filter(item => item.url !== "about:blank") : [];
-      const item = tabs[pick(tabs.length)];
-      const choice = pick(9);
-      let step = "wait";
-      if (choice === 0 && item) {
-        step = "address";
-        await update(h, item.id, {url: `${page(item.index)}?v=${++version}`});
-      } else if (choice === 1 && item?.metadata) {
-        step = "note";
-        await h.request("tab.note.set", {windowId, tabId: item.metadata.id, note: `v${++version}`});
-      } else if (choice === 2 && !windowId) {
-        step = "note while closed";
-        await ask(h, "tab.note.set", {contextId: "work", tabId: ids(h)[pick(ids(h).length)], note: `v${++version}`});
-      } else if (choice === 3 && windowId) {
-        step = "close";
-        closed.push(windowId);
-        await h.firefox.browser.windows.remove(windowId);
-      } else if (choice === 4 && windowId) {
-        // Parking takes the window as it is, also an older one.
-        h.firefox.finishLoading();
-        await pass(h, 700);
-        check("before parking");
-        if ((await h.request("context.park", {windowId})).ok) closed.push(windowId);
-        newest = versions();
-        step = "park";
-      } else if (choice === 5 && !windowId) {
-        step = "open";
-        await ask(h, "context.open", {contextId: "work"});
-      } else if (choice === 6 && closed.length) {
-        step = "reopen";
-        await reopenWindow(h, closed.splice(pick(closed.length), 1)[0]);
-      } else if (choice === 7) {
-        step = "restart";
-        await pass(h, 700);
-        h.timers.length = 0;
-        for (const group of Object.values(h.firefox.events)) {
-          for (const event of Object.values(group)) event.listeners = [];
-        }
-        h = {...h, ...loadBackground(h.firefox, {globals: h.globals})};
-        await h.idle();
-      } else h.firefox.finishLoading();
-      await pass(h, [10, 300, 700, 12000][pick(4)]);
-      check(step);
+      const sources = sourcesOf(id);
+      for (const field of new Set([...Object.keys(node), ...Object.keys(now)])) {
+        if (JSON.stringify(node[field] ?? null) === JSON.stringify(now[field] ?? null)) continue;
+        if (edited.has(`${id} ${field}`) || (field === "title" && edited.has(`${id} label`))) continue;
+        if (field === "parentId" && (sources.length || !after.has(node.parentId))) continue;
+        if (field === "title" && sources.length) continue;
+        if (sources.some(source => shown(source)[field] === now[field])) continue;
+        problem(`${field} of ${id} went from ${node[field]} to ${now[field]}`);
+      }
     }
-    h.firefox.finishLoading();
-    await pass(h, 20000);
-    check("end");
-    assert.equal(new Set(ids(h)).size, ids(h).length, `seed ${seed}`);
+    if (!isOpen()) {
+      const order = list =>
+        list.map(node => node.id).filter(id => before.has(id) && after.has(id) && !sourcesOf(id).length);
+      if (order(last).join() !== order(next).join()) problem("the order changed");
+    }
+    return problems;
+  };
+  h.firefox.fault.storageSet = values => {
+    const context = values["contexts.v1"]?.work;
+    if (!context) return false;
+    const next = context.tabs.map(comparable);
+    if (!explicit) compare(next);
+    noteRevision(context.tabs);
+    // Another window's new tabs are its own.
+    const known = new Set(last.map(node => node.id));
+    for (const {id} of next) {
+      if (known.has(id)) continue;
+      added.set(
+        id,
+        ownWindows().filter(windowId => nativeIn(windowId, id)),
+      );
+    }
+    last = next;
+    return false;
+  };
+  for (let i = 0; i < steps; i++) {
+    const windows = ownWindows();
+    const windowId = windows[pick(windows.length)];
+    const tabs = windowId
+      ? h.firefox.windowTabs(windowId).filter(item => item.metadata && item.url !== "about:blank")
+      : [];
+    const item = tabs[pick(tabs.length)];
+    const id = item?.metadata.id;
+    const choice = pick(20);
+    const note = text => log.push(windowId ? `${windowId}: ${text}` : text);
+    if (choice === 0 && item) {
+      note(`address of ${id}`);
+      await update(h, item.id, {url: page(`v${++version}`)});
+    } else if (choice === 1 && item) {
+      note(`title of ${id}`);
+      await update(h, item.id, {title: `Title ${++version}`});
+    } else if (choice < 5 && item) {
+      const [field, method, value] = [
+        ["note", "tab.note.set", {note: `v${++version}`}],
+        ["label", "tab.name.set", {name: `Name ${version}`}],
+        ["folded", "tab.fold", {folded: !item.metadata.folded}],
+      ][choice - 2];
+      note(`${field} of ${id}`);
+      edited.add(`${id} ${field}`);
+      await h.request(method, {windowId, tabId: id, ...value});
+    } else if (choice === 5 && item) {
+      const {id: parentId} = tabs[pick(tabs.length)].metadata;
+      note(`${id} under ${parentId}`);
+      await h.request("tab.reparent", {windowId, tabId: id, parentId: pick(3) ? parentId : null});
+    } else if (choice === 6 && item) {
+      note(`${id} moves`);
+      const index = item.pinned ? 0 : h.firefox.windowTabs(windowId).length - 1;
+      await h.firefox.browser.tabs.move(item.id, {windowId, index});
+      h.firefox.events.tabs.onMoved.fire(item.id, {windowId, fromIndex: item.index, toIndex: index});
+    } else if (choice === 7 && item) {
+      note(`pin of ${id}`);
+      const pinned = !item.pinned;
+      const pins = h.firefox.windowTabs(windowId).filter(other => other.pinned && other.id !== item.id).length;
+      await h.firefox.browser.tabs.move(item.id, {windowId, index: pins});
+      await update(h, item.id, {pinned});
+    } else if (choice === 8 && item && !item.pinned) {
+      note(`container of ${id}`);
+      const {cookieStoreId} = await h.firefox.browser.contextualIdentities.create({name: "W", color: "red", icon: "x"});
+      await h.request("tab.reopen-in-container", {windowId, tabIds: [id], containerId: cookieStoreId});
+    } else if (choice === 9 && windowId && tabs.length < 12) {
+      note("new tab");
+      await open(h, page(`v${++version}`), {windowId, title: `Page ${version}`});
+    } else if (choice === 10 && tabs.length > 1) {
+      note(`${id} closes`);
+      userClosed = true;
+      await h.firefox.browser.tabs.remove(item.id);
+    } else if (choice === 11 && !windowId) {
+      const {id: tabId} = last[pick(last.length)];
+      note(`note of ${tabId} while closed`);
+      edited.add(`${tabId} note`);
+      await ask(h, "tab.note.set", {contextId: "work", tabId, note: `v${++version}`});
+    } else if (choice < 14 && windowId) {
+      note("closes");
+      closed.push({windowId, revision: windowId === current ? revision : (same.get(windowId) ?? null)});
+      await h.firefox.browser.windows.remove(windowId);
+    } else if (choice === 14 && windowId) {
+      note("parks");
+      h.firefox.finishLoading();
+      explicit = true;
+      [current, isSure] = [windowId, true];
+      const {ok} = await h.request("context.park", {windowId});
+      assert.equal(ok, true);
+      explicit = false;
+      last = recordOf(h);
+      closed.push({windowId, revision});
+    } else if (choice === 15 && !windowId) {
+      note("opens");
+      current = (await ask(h, "context.open", {contextId: "work"})).windowId;
+      isSure = true;
+    } else if (choice < 18 && closed.length) {
+      const [back] = closed.splice(pick(closed.length), 1);
+      const isCurrent = back.revision === revision && !ownWindows().length;
+      const reopened = await reopenWindow(h, back.windowId);
+      note(`${back.windowId} comes back as ${reopened}${isCurrent ? ", current" : ""}`);
+      if (isCurrent) [current, isSure] = [reopened, true];
+      else if (back.revision !== null) same.set(reopened, back.revision);
+    } else if (choice === 18) {
+      note("restart");
+      await pass(h, 700);
+      h.timers.length = 0;
+      for (const group of Object.values(h.firefox.events))
+        for (const event of Object.values(group)) event.listeners = [];
+      h = {...h, ...loadBackground(h.firefox, {globals: h.globals})};
+      await h.idle();
+    } else {
+      note("pages load");
+      h.firefox.finishLoading();
+    }
+    await pass(h, [10, 300, 700, 12000][pick(4)]);
+    if (found) throw found;
+    if (!pick(3)) {
+      await pass(h, 6000);
+      edited.clear();
+      userClosed = false;
+    }
   }
+  h.firefox.finishLoading();
+  await pass(h, 30000);
+  const ids = last.map(node => node.id);
+  assert.equal(new Set(ids).size, ids.length, `seed ${seed}`);
+  for (const node of last) {
+    if (node.parentId && !ids.includes(node.parentId)) problem(`the parent of ${node.id} is missing`);
+    const seen = new Set();
+    for (let id = node.id; id; id = last.find(other => other.id === id).parentId) {
+      if (seen.has(id)) problem(`${node.id} is under itself`);
+      seen.add(id);
+    }
+  }
+  if (found) throw found;
+  // The current window is followed.
+  if (!isOpen() || !isSure) return;
+  const saved = new Map(last.map(node => [node.id, node]));
+  for (const item of h.firefox.windowTabs(current)) {
+    const node = saved.get(item.metadata?.id);
+    if (!node && item.url !== "about:blank") problem(`${item.url} is not saved`);
+    for (const field of ["url", "note", "label", "folded", "pinned", "cookieStoreId"]) {
+      if (item.url === "about:blank" || !node) continue;
+      const [wanted, kept] = [shown(item)[field], node[field]];
+      if (wanted !== kept) problem(`${field} of ${node.id} is ${kept}, not ${wanted},`);
+    }
+  }
+  if (found) throw found;
+}
+
+test("random work in several windows: only the current window, and the user's changes, replace saved data", async () => {
+  // The four numbers once ended with older data.
+  for (const seed of [...Array(120).keys(), 3780, 4112, 8234, 12068]) await randomWork(seed);
 });
 
 test("a tab dragged to another context's window moves there in one write; one dragged to an unnamed window stays saved", async () => {
@@ -1011,8 +1318,7 @@ test("restoredTree puts tabs where a search for each one would", () => {
     }
     return tabs.map(tab => tab.id);
   }`);
-  // The last three once failed.
-  for (const seed of [...Array(100).keys(), 128, 255, 467]) {
+  for (let seed = 1; seed <= 3000; seed++) {
     const pick = random(seed);
     const order = randomTree(pick, "t", 1 + pick(14));
     const kept = order.filter(() => pick(2));

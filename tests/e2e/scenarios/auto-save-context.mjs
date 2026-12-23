@@ -1,3 +1,5 @@
+import {createServer} from "node:http";
+
 // An open context saves its tabs by itself, so closing its window with Firefox's own button keeps the tabs opened since
 // it was named, and what changed in them. A burst of changes is one write, and none happens when nothing changed. Tabs
 // that aren't open yet, or whose window is closing, stay saved. A tab that the user closes leaves the context if only an
@@ -297,57 +299,99 @@ export default async function autoSaveContext(ctx) {
     await closeWindow(to.id, to.windowId);
   });
 
-  await soft("a window that comes back does not replace newer names, notes and addresses", async () => {
-    const pages = ["Rivers one", "Rivers two", "Rivers three"];
-    const {id, windowId} = await named("Rivers", pages);
-    await ctx.call(control, "context.park", {windowId});
-    const [one, two] = await stored(id);
-    await ctx.call(control, "tab.name.set", {contextId: id, tabId: one.id, name: "Rhine"});
-    await ctx.call(control, "tab.note.set", {contextId: id, tabId: two.id, note: "Book the ferry"});
-    await reopenClosedWindow();
-    await until("the window is back", async () => (await windowOf(id)) !== null);
-    await ctx.settle(2500);
-    await closeWindow(id, await windowOf(id));
-    let saved = await stored(id);
-    assert.equal(saved[0].label, "Rhine");
-    assert.equal(saved[1].note, "Book the ferry");
-    const page = await palette("@Rivers");
-    await ctx.shot(page, "newer-name-kept");
-    await page.close();
+  await soft("an older window that comes back changes nothing of what the context has", async () => {
+    // Pages that change their own address and title when they load, as a site does that asks to log in again.
+    const server = createServer((request, response) => {
+      const title = new URL(request.url, "http://localhost").searchParams.get("title");
+      response.setHeader("content-type", "text/html; charset=utf-8");
+      response.end(
+        `<title>${title}</title><script>const again = () => { history.replaceState(0, "", "/login?" + Date.now()); document.title = "Log in"; };
+        if (localStorage[document.title]) setTimeout(again, 300); localStorage[document.title] = 1;</script>`,
+      );
+    });
+    await new Promise(done => server.listen(0, "127.0.0.1", done));
+    try {
+      const self = title => `http://127.0.0.1:${server.address().port}/?title=${encodeURIComponent(title)}`;
+      const windowId = await control.evaluate(
+        async urls => (await browser.windows.create({url: urls})).id,
+        ["Rivers one", "Rivers two", "Rivers three", "Rivers four"].map(self),
+      );
+      await loaded(windowId, 4);
+      const {id} = await ctx.call(control, "context.bind", {windowId, name: "Rivers"});
+      await ctx.settle(1500);
+      await ctx.call(control, "context.park", {windowId});
 
-    // The context goes on in a new window, and the earlier one comes back after it was parked.
-    const {windowId: newer} = await ctx.call(control, "context.open", {contextId: id});
-    await until("three tabs", async () => (await native(newer)).length === 3);
-    for (const [index, title] of ["Rivers source", "Rivers delta"].entries()) {
-      const tab = (await native(newer))[index];
+      // Once more with changes made while it was parked.
+      const [one, two] = await stored(id);
+      await ctx.call(control, "tab.name.set", {contextId: id, tabId: one.id, name: "Rhine"});
+      await ctx.call(control, "tab.note.set", {contextId: id, tabId: two.id, note: "Book the ferry"});
+      const parked = await ctx.call(control, "context.get", {contextId: id});
+      await reopenClosedWindow();
+      await until("the window is back", async () => (await windowOf(id)) !== null);
+      await ctx.settle(2500);
+      await closeWindow(id, await windowOf(id));
+      assert.deepEqual(await ctx.call(control, "context.get", {contextId: id}), parked);
+      const page = await palette("@Rivers");
+      await ctx.shot(page, "newer-name-kept");
+      await page.close();
+
+      // The context goes on in a new window: tree, order, pins, folding, group, container, addresses and titles change.
+      const {windowId: newer} = await ctx.call(control, "context.open", {contextId: id});
+      await until("four tabs", async () => (await native(newer)).length === 4);
+      const ids = (await ctx.call(control, "tree.get", {windowId: newer})).map(tab => tab.id);
+      const change = (method, params) => ctx.call(control, method, {windowId: newer, ...params});
+      const cookieStoreId = await control.evaluate(
+        async () =>
+          (await browser.contextualIdentities.create({name: "Boat", color: "blue", icon: "circle"})).cookieStoreId,
+      );
+      await change("tab.reopen-in-container", {tabIds: [ids[2]], containerId: cookieStoreId});
+      await change("tab.place", {tabId: ids[1], targetId: ids[3], position: "after"});
+      await change("tab.reparent", {tabId: ids[1], parentId: ids[3]});
+      await change("tab.fold", {tabId: ids[3], folded: true});
+      await change("tab.pin", {tabIds: [ids[0]], pinned: true});
+      await change("group.create", {tabIds: [ids[2]], title: "Locks", color: "red"});
+      const third = (await change("tree.get", {})).find(tab => tab.id === ids[3]).tabId;
       await control.evaluate(
         (tabId, url) => browser.tabs.update(tabId, {url}).then(() => {}),
-        tab.id,
-        ctx.pageUrl(title),
+        third,
+        ctx.pageUrl("Rivers delta"),
       );
+      await until("the new page", async () => (await native(newer)).some(tab => tab.title === "Rivers delta"));
+      await ctx.settle(1500);
+      await ctx.call(control, "context.park", {windowId: newer});
+      const latest = await ctx.call(control, "context.get", {contextId: id});
+      log("latest", latest);
+
+      // The earlier window comes back. The user looks at each tab, whose page then changes by itself, and opens another.
+      await ctx.refocus(control);
+      await control.evaluate(async () => {
+        const windows = (await browser.sessions.getRecentlyClosed()).filter(item => item.window);
+        await browser.sessions.restore(windows[1].window.sessionId);
+      });
+      await until("the earlier window is back", async () => (await windowOf(id)) !== null);
+      const earlier = await windowOf(id);
+      await ctx.settle(1500);
+      for (const tab of await native(earlier)) {
+        await control.evaluate(tabId => browser.tabs.update(tabId, {active: true}).then(() => {}), tab.id);
+        await ctx.settle(1200);
+      }
+      log("the earlier window shows", await native(earlier).then(tabs => tabs.map(tab => tab.title)));
+      assert.ok((await native(earlier)).some(tab => tab.title === "Log in"));
+      await open(earlier, ["Rivers new"]);
+      await ctx.settle(12000);
+      await closeWindow(id, earlier);
+      const {tabs, savedAt: _, ...rest} = await ctx.call(control, "context.get", {contextId: id});
+      const {tabs: latestTabs, savedAt: __, ...latestRest} = latest;
+      assert.deepEqual(rest, latestRest);
+      assert.deepEqual(
+        tabs.filter(tab => tab.title !== "Rivers new"),
+        latestTabs,
+      );
+      assert.equal(tabs.length, 5);
+    } finally {
+      server.closeAllConnections();
+      server.close();
     }
-    await until("the new pages", async () => {
-      const tabs = await native(newer);
-      return tabs[0].title === "Rivers source" && tabs[1].title === "Rivers delta";
-    });
-    await ctx.call(control, "context.park", {windowId: newer});
-    const parked = await stored(id);
-    await ctx.refocus(control);
-    await control.evaluate(async () => {
-      const windows = (await browser.sessions.getRecentlyClosed()).filter(item => item.window);
-      await browser.sessions.restore(windows[1].window.sessionId);
-    });
-    await until("the earlier window is back", async () => (await windowOf(id)) !== null);
-    const earlier = await windowOf(id);
-    await until("its pages", async () => (await native(earlier)).some(tab => tab.title === "Rivers one"));
-    await ctx.settle(12000);
-    await closeWindow(id, earlier);
-    saved = await stored(id);
-    log("saved after the earlier window came back", saved);
-    assert.deepEqual(
-      saved.map(tab => [tab.id, tab.url, tab.pageTitle, tab.label, tab.note]),
-      parked.map(tab => [tab.id, tab.url, tab.pageTitle, tab.label, tab.note]),
-    );
   });
 
   await soft("closing the original of a tab that was copied to another context keeps it saved", async () => {

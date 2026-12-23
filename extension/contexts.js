@@ -280,7 +280,7 @@ function contextItem(context) {
     note: context.note ?? "",
     meta: current ? t("paletteCurrentWindow") : open ? countLabel(context.tabs) : tp("paletteSavedTabs", context.tabs),
     haystack: `${context.name} ${context.note ?? ""}`.toLowerCase(),
-    primaryLabel: current ? t("paletteRename") : open ? t("paletteSwitch") : t("paletteOpen"),
+    primaryLabel: current ? t("paletteRename") : t("paletteOpen"),
     run: () => (current ? startRename(context) : openContext(context)),
     altLabel: !open && canReplace() ? t("paletteSwitch") : null,
     altTitle: !open && canReplace() ? t("paletteParkAndSwitchDetail", currentContext().name) : "",
@@ -308,7 +308,7 @@ function contextActions(context) {
     list.push(action(t("paletteRename"), "pen", t("paletteRenameCurrentDetail"), () => startRename(context)));
   else if (open)
     list.push(
-      action(t("paletteSwitchToWindow"), "window", t("paletteSwitchToWindowDetail"), () => openContext(context), {
+      action(t("paletteOpen"), "window", t("paletteOpenWindowDetail"), () => openContext(context), {
         shortcut: "Enter",
       }),
     );

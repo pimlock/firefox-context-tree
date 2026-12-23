@@ -162,6 +162,10 @@ export default async function hostCommands(ctx) {
   const pasted = execFileSync("sh", ["-c", `${pairing[0]} --no-wait --name Pasted`], {env, encoding: "utf8"});
   log("pasted", pasted);
   assert.match(pasted, /^Pairing code: /);
+  const reject = "#client-pairings .actions button:not(.primary)";
+  await settings.waitForSelector(reject);
+  await settings.click(reject);
+  await settings.waitForFunction(selector => !document.querySelector(selector), {}, reject);
   const pairHelp = await ctx.text(settings, "#pair-help");
   log("pair help", pairHelp);
   assert.match(pairHelp, expected.pairHelp[await settings.evaluate(() => document.documentElement.lang)]);

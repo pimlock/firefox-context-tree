@@ -5,6 +5,7 @@ export const sidebar = [
       { label: 'Why Context Tree?', slug: 'getting-started/why' },
       { label: 'Install & quick start', slug: 'getting-started/installation' },
       { label: 'Core concepts', slug: 'getting-started/concepts' },
+      { label: 'Features', slug: 'getting-started/features' },
     ],
   },
   {

@@ -502,6 +502,12 @@
   "sidebarCollapse": {
     "message": "Zwiń"
   },
+  "sidebarClickCollapses": {
+    "message": "Kliknij ponownie, aby zwinąć"
+  },
+  "sidebarClickExpands": {
+    "message": "Kliknij ponownie, aby rozwinąć"
+  },
   "sidebarExpand": {
     "message": "Rozwiń"
   },
@@ -951,6 +957,24 @@
         "content": "$2"
       }
     }
+  },
+  "commandFoldButtonCount": {
+    "message": "Pokaż przyciski zwijania jako liczby"
+  },
+  "commandFoldButtonIcon": {
+    "message": "Pokaż przyciski zwijania na ikonach stron"
+  },
+  "commandFoldButtonDetail": {
+    "message": "Miejsce przycisku zwijania kart z kartami podrzędnymi w panelu bocznym. Dostępne też w ustawieniach."
+  },
+  "commandClickFoldsOff": {
+    "message": "Nie zwijaj kart podrzędnych po kliknięciu bieżącej karty"
+  },
+  "commandClickFoldsOn": {
+    "message": "Kliknij bieżącą kartę, aby zwinąć jej karty podrzędne"
+  },
+  "commandClickFoldsDetail": {
+    "message": "Czy kliknięcie bieżącej karty ukrywa lub pokazuje jej karty podrzędne. Dostępne też w ustawieniach."
   },
   "commandShowAllNotes": {
     "message": "Pokaż wszystkie notatki"
@@ -1585,6 +1609,24 @@
   },
   "optionsDensityComfortable": {
     "message": "Przestronna"
+  },
+  "optionsFoldButton": {
+    "message": "Przycisk zwijania"
+  },
+  "optionsFoldButtonDescription": {
+    "message": "Gdzie karta z kartami podrzędnymi ma przycisk, który je ukrywa lub pokazuje."
+  },
+  "optionsFoldButtonIcon": {
+    "message": "Kwadrat na ikonie strony"
+  },
+  "optionsFoldButtonCount": {
+    "message": "Liczba na końcu wiersza"
+  },
+  "optionsClickFolds": {
+    "message": "Kliknij bieżącą kartę, aby zwinąć jej karty podrzędne"
+  },
+  "optionsClickFoldsDescription": {
+    "message": "Kliknij ją ponownie, aby je pokazać. Kliknięcie innej karty tylko ją otwiera."
   },
   "optionsTabDividers": {
     "message": "Pokazuj linie między kartami"
@@ -4475,6 +4517,18 @@
   },
   "groupNewTabDetail": {
     "message": "Otwórz nową kartę jako ostatnią w grupie."
+  },
+  "tabCollapse": {
+    "message": "Zwiń karty podrzędne"
+  },
+  "tabCollapseDetail": {
+    "message": "Ukryj karty podrzędne tej karty w drzewie."
+  },
+  "tabExpand": {
+    "message": "Rozwiń karty podrzędne"
+  },
+  "tabExpandDetail": {
+    "message": "Pokaż karty podrzędne tej karty w drzewie."
   },
   "groupCollapse": {
     "message": "Zwiń grupę"

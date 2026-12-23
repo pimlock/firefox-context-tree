@@ -98,12 +98,13 @@ test("the shortcut table and the home page show the palette's macOS key", () => 
     .filter(line => line.startsWith("|") && line.includes("Command palette"));
   assert.equal(rows.length, 1, `${table}: expected one table row for Command palette, found ${rows.length}`);
   assert.ok(
-    rows[0].includes(`**${label(macPaletteKey)}**`),
-    `${table}: the Command palette row should show **${label(macPaletteKey)}**: ${rows[0]}`,
+    rows[0].includes(`mac="${label(macPaletteKey)}"`),
+    `${table}: the Command palette row should show mac="${label(macPaletteKey)}": ${rows[0]}`,
   );
   const home = "docs/src/content/docs/index.mdx";
+  const homeContent = read(home);
   assert.ok(
-    withoutKbd(read(home)).includes(`On a Mac it's ${label(macPaletteKey)}.`),
+    homeContent.includes(`mac="${label(macPaletteKey)}"`),
     `${home}: should show the palette key as ${label(macPaletteKey)}`,
   );
 });

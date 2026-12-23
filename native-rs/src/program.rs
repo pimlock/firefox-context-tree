@@ -12,6 +12,9 @@ use crate::setup::current_executable;
 
 const NAME: &str = "context-tree";
 
+/// Homebrew's folders on macOS, which its setup puts on PATH.
+const MACOS_FOLDERS: [&str; 2] = ["/opt/homebrew/bin", "/usr/local/bin"];
+
 /// For a message in the terminal that ran this process: `context-tree` if that starts this binary there, else its
 /// full path.
 pub fn program() -> String {
@@ -21,13 +24,24 @@ pub fn program() -> String {
     )
 }
 
-/// For a message in Settings. Firefox starts the host without the shell's PATH, so on Linux this is always the path,
-/// written from ~ like the other commands there. On macOS those use the name, as Homebrew's folder is on PATH.
+/// For Settings and its messages, which cannot know the terminal's PATH: the browser starts the host without it. This
+/// is the path, written from ~ like the other commands there, except where macOS terminals find the name.
 pub fn program_in_settings() -> String {
-    match executable() {
-        Ok(path) if cfg!(target_os = "linux") => from_home(&path, &home()),
-        _ => NAME.into(),
-    }
+    executable().map_or_else(
+        |_| NAME.into(),
+        |path| {
+            if cfg!(target_os = "macos") && MACOS_FOLDERS.iter().any(|folder| path == Path::new(folder).join(NAME)) {
+                NAME.into()
+            } else {
+                from_home(&path, &home())
+            }
+        },
+    )
+}
+
+/// For Alfred, which starts this binary with a short PATH: always the path, so that every terminal finds it.
+pub fn program_path() -> String {
+    executable().map_or_else(|_| NAME.into(), |path| from_home(&path, &home()))
 }
 
 fn executable() -> io::Result<PathBuf> {

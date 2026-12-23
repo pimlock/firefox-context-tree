@@ -58,6 +58,7 @@
       "api-v3.js",
       "shortcuts.js",
       "host-commands.js",
+      "host-messages.js",
       "approval-screen.js",
       "background.js"
     ]

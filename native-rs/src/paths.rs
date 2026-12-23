@@ -45,8 +45,12 @@ pub fn uid() -> u32 {
 }
 
 pub fn private_directory(path: &Path) -> Result<()> {
-    DirBuilder::new().recursive(true).mode(0o700).create(path)?;
+    create_private_directory(path)?;
     check_private_directory(path)
+}
+
+pub fn create_private_directory(path: &Path) -> io::Result<()> {
+    DirBuilder::new().recursive(true).mode(0o700).create(path)
 }
 
 pub fn check_private_directory(path: &Path) -> Result<()> {

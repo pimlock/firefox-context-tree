@@ -339,6 +339,10 @@ ul { margin: 0; padding: 0; list-style: none; }
   border-radius: 3.5px;
   color: var(--ink);
   pointer-events: none;
+}
+/* The sign is part of the background, so this also has to win over button:hover. */
+.twist,
+.twist:hover {
   background:
     linear-gradient(currentColor 0 0) center / var(--sign) 1.5px no-repeat,
     linear-gradient(currentColor 0 0) center / 1.5px var(--sign-up) no-repeat,
@@ -361,6 +365,7 @@ ul { margin: 0; padding: 0; list-style: none; }
   --face: var(--brand);
   border-color: var(--brand);
 }
+.twist:hover:enabled { box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--face) 35%, transparent); }
 .twist:disabled { opacity: 1; }
 /* A tab group has no site icon, so its box stands alone, in the group's color. */
 .group-row > .twist {
@@ -418,6 +423,7 @@ ul { margin: 0; padding: 0; list-style: none; }
 [data-fold-button="count"] .twist:hover:enabled,
 [data-fold-button="count"] .row[data-click-folds]:has(> :is(.tab, .note-preview):hover) > .twist {
   background: color-mix(in srgb, var(--pill) 18%, transparent);
+  box-shadow: none;
 }
 [data-fold-button="count"] .close-tab { order: 2; }
 [data-fold-button="count"] .note-preview { order: 3; }
@@ -563,6 +569,7 @@ ul { margin: 0; padding: 0; list-style: none; }
 #tab-menu button[data-icon="move"] { --menu-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12h14m-5-5 5 5-5 5'/%3E%3C/svg%3E"); }
 #tab-menu button[data-icon="copy"] { --menu-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 9h11v11H9zM15 9V4H4v11h5'/%3E%3C/svg%3E"); }
 #tab-menu button[data-icon="select"] { --menu-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 2 2 3-3M4 13l2 2 3-3M4 20l2 2 3-3M13 6h8M13 13h8M13 20h8'/%3E%3C/svg%3E"); }
+#tab-menu button[data-icon="park"] { --menu-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 8h18V4H3Zm2 0v12h14V8m-9 4h4'/%3E%3C/svg%3E"); }
 #tab-menu button[data-icon="close"] { --menu-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 6l12 12M18 6 6 18'/%3E%3C/svg%3E"); }
 #tab-menu button[data-icon="undo"] { --menu-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3'/%3E%3C/svg%3E"); }
 #tab-menu button:focus-visible,

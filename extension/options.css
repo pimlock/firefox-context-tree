@@ -132,6 +132,7 @@ main:not([data-bridge]) .needs-connection, main:is([data-bridge="off"], [data-br
 #client-list summary { width: fit-content; max-width: 100%; padding-bottom: 14px; color: var(--muted); font-size: 12.5px; cursor: pointer; }
 .client-access { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 18px 28px; }
 #client-list details > button { margin: 8px 18px 14px 61px; padding-inline: 11px; }
+.client-summary .client-heading { flex: 1; flex-wrap: nowrap; min-width: 0; }
 .client-summary { display: flex; align-items: center; justify-content: space-between; padding-inline-end: 12px; }
 .context-choices { max-height: 240px; margin: 4px 0; padding: 6px 12px; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; }
 .context-choices legend { padding: 0 4px; color: var(--muted); font-size: 12px; }

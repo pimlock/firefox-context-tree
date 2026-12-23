@@ -653,7 +653,7 @@
     "message": "Uwzględnij w wynikach kart"
   },
   "paletteDeletePermanentlyMenu": {
-    "message": "Usuń trwale…"
+    "message": "Usuń…"
   },
   "paletteDeletePermanently": {
     "message": "Usuń trwale"
@@ -1471,7 +1471,7 @@
     "message": "Import kontekstu"
   },
   "analyticsActionContextOpen": {
-    "message": "Przełączenie kontekstu"
+    "message": "Otwarcie kontekstu"
   },
   "analyticsActionContextPark": {
     "message": "Zaparkowanie kontekstu"
@@ -1483,7 +1483,7 @@
     "message": "Zapisanie kontekstu"
   },
   "analyticsActionContextSwitch": {
-    "message": "Zaparkowanie i przełączenie kontekstu"
+    "message": "Przełączenie kontekstu"
   },
   "analyticsActionSearchTabs": {
     "message": "Wyszukiwanie kart"
@@ -2230,7 +2230,7 @@
     "message": "Firefox nie mógł dokończyć ani cofnąć przeniesienia. Sprawdź oba okna przed ich zamknięciem."
   },
   "error_moveFocusFailed": {
-    "message": "Karty przeniesiono do $CONTEXT$, ale Firefox nie mógł przełączyć na jego okno: $ERROR$",
+    "message": "Karty przeniesiono do $CONTEXT$, ale Firefox nie mógł przejść do jego okna: $ERROR$",
     "placeholders": {
       "context": {
         "content": "$1"
@@ -2689,7 +2689,7 @@
     "message": "Wybierz ją w tym oknie."
   },
   "paletteGoToTabThere": {
-    "message": "Przełącz na $CONTEXT$ i wybierz ją.",
+    "message": "Przejdź do $CONTEXT$ i wybierz ją.",
     "placeholders": {
       "context": {
         "content": "$1"
@@ -2952,9 +2952,6 @@
       }
     }
   },
-  "paletteParkAndSwitch": {
-    "message": "Zaparkuj i przełącz"
-  },
   "paletteResizePreview": {
     "message": "Zmień rozmiar panelu podglądu"
   },
@@ -3033,10 +3030,7 @@
   "paletteSwitch": {
     "message": "Przełącz"
   },
-  "paletteSwitchToWindow": {
-    "message": "Przełącz na okno"
-  },
-  "paletteSwitchToWindowDetail": {
+  "paletteOpenWindowDetail": {
     "message": "Przejdź do okna tego kontekstu."
   },
   "paletteUnchanged": {

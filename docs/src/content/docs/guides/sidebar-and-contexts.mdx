@@ -24,9 +24,9 @@ Before Firefox 161, the new sidebar's header doesn't reliably show the context n
 <details>
 <summary>Edge cases when parking (unsaved pages, slow or unreachable tabs)</summary>
 
-- **Pages that ask whether to leave**: The command palette closes so you can see the prompt. Parking waits a few seconds for your answer; if the window is still open then, its tabs are already saved, and the sidebar says so (as does the palette the next time you open it there). After **Park & switch**, the window that stayed open comes back to the front. Choosing **Leave page**, even later, closes the window and parks the context; choosing **Stay on page** keeps both open.
+- **Pages that ask whether to leave**: The command palette closes so you can see the prompt. Parking waits a few seconds for your answer; if the window is still open then, its tabs are already saved, and the sidebar says so (as does the palette the next time you open it there). After **Switch**, the window that stayed open comes back to the front. Choosing **Leave page**, even later, closes the window and parks the context; choosing **Stay on page** keeps both open.
 - **Unreachable pages**: If a page can't be reached when you park, Context Tree saves the title the page had before instead of Firefox's error title (or the address if it never knew a title).
-- **Tabs still waiting for a site**: A tab whose site has not answered yet has no address that Context Tree can save. Parking (and **Park & switch**) waits two seconds for it. If the page still doesn't show, nothing is saved or closed, and a message names the tab (as **New Tab** when you typed the address in a new tab). Wait for the page or close the tab, then park again.
+- **Tabs still waiting for a site**: A tab whose site has not answered yet has no address that Context Tree can save. Parking (and **Switch**) waits two seconds for it. If the page still doesn't show, nothing is saved or closed, and a message names the tab (as **New Tab** when you typed the address in a new tab). Wait for the page or close the tab, then park again.
 
 </details>
 
@@ -131,6 +131,10 @@ Right-click a tab, or focus it and press <Shortcut mac="Shift+F10" other="Shift+
 - Neither reopens closed windows or tabs from other windows—to find those, turn on [**Recently closed tabs**](../command-palette/#search-toggles) in the command palette.
 
 </details>
+
+### Menu below the tabs
+
+Right-click the empty space below the tabs, or the **+ New tab** button, for the actions of the whole window: **New tab**, **New tab in container…**, **Reopen closed tab**, **Select tabs**, **Name this window** or **Rename context**, the context note, and **Park context**. From the keyboard, focus **+ New tab** and press <Shortcut mac="Shift+F10" other="Shift+F10" />. The command palette has the same actions.
 
 ## Tab names, notes, and age
 

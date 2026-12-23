@@ -33,7 +33,7 @@ async function startPageServer() {
   };
 }
 
-// Chromium reads per-profile native messaging hosts from <user data dir>/NativeMessagingHosts on Linux.
+// Chromium reads the user's native messaging hosts from <user data dir>/NativeMessagingHosts on Linux.
 function nativeHost(userDataDir, root) {
   const home = join(root, "home");
   mkdirSync(home, {recursive: true});
@@ -72,8 +72,9 @@ function nativeHost(userDataDir, root) {
 // restarting it normally; its console errors are then not collected.
 export async function launch({extensionDir, outDir, viewport = null, attachWorker = true} = {}) {
   const root = mkdtempSync(join(tmpdir(), "ct-chrome-"));
-  const userDataDir = join(root, "profile");
-  mkdirSync(userDataDir);
+  // Chromium's default place in the temporary home, so `context-tree setup --browser chromium` registers with it.
+  const userDataDir = join(root, "home", ".config", "chromium");
+  mkdirSync(userDataDir, {recursive: true});
   const host = nativeHost(userDataDir, root);
   const browser = await puppeteer.launch({
     executablePath: process.env.CHROME_BIN ?? "/usr/bin/chromium",

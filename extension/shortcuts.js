@@ -36,10 +36,3 @@ function shortcutKeys(shortcut, mac) {
     .sort((a, b) => rank(a) - rank(b))
     .map(name => ({name: name === "Alt" ? "Option" : name, symbol: MAC_KEYS[name] ?? KEY_SIGNS[name] ?? name}));
 }
-
-// A shortcut in one piece, where key caps don't fit: "⌃⇧P" on macOS and "Ctrl+Shift+P" elsewhere.
-function shortcutText(shortcut, mac) {
-  return shortcutKeys(shortcut, mac)
-    .map(key => key.symbol)
-    .join(mac ? "" : "+");
-}

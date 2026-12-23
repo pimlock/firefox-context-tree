@@ -172,15 +172,18 @@ test("shortcuts are not counted as actions or as palette command use", async () 
   assert.deepEqual(structuredClone(h.storage), before);
 });
 
-test("a shortcut as text is all signs on macOS and all words elsewhere", () => {
+test("a shortcut's keys are all signs on macOS and all words elsewhere", () => {
   const {run} = loadScript("shortcuts.js");
-  assert.equal(run('shortcutText("Ctrl+Shift+Period", true)'), "⇧⌘.");
-  assert.equal(run('shortcutText("MacCtrl+Alt+Comma", true)'), "⌃⌥,");
-  assert.equal(run('shortcutText("Ctrl+Shift+Comma", false)'), "Ctrl+Shift+,");
-  assert.equal(run('shortcutText("Control+Shift+1", false)'), "Ctrl+Shift+1");
-  assert.equal(run('shortcutText("Shift+Delete", false)'), "Shift+Del");
-  assert.equal(run('shortcutText("Shift+Backspace", true)'), "⇧⌫");
-  assert.equal(run('shortcutText("Control+Enter", false)'), "Ctrl+↵");
-  assert.equal(run('shortcutText("Meta+Enter", true)'), "⌘↵");
-  assert.equal(run('shortcutText("", false)'), "");
+  const symbols = (shortcut, mac) =>
+    run(`shortcutKeys("${shortcut}", ${mac})`)
+      .map(key => key.symbol)
+      .join(" ");
+  assert.equal(symbols("Ctrl+Shift+Period", true), "⇧ ⌘ .");
+  assert.equal(symbols("MacCtrl+Alt+Comma", true), "⌃ ⌥ ,");
+  assert.equal(symbols("Ctrl+Shift+Comma", false), "Ctrl Shift ,");
+  assert.equal(symbols("Control+Shift+1", false), "Ctrl Shift 1");
+  assert.equal(symbols("Shift+Delete", false), "Shift Del");
+  assert.equal(symbols("Shift+Backspace", true), "⇧ ⌫");
+  assert.equal(symbols("Control+Enter", false), "Ctrl ↵");
+  assert.equal(symbols("Meta+Enter", true), "⌘ ↵");
 });

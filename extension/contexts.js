@@ -283,9 +283,9 @@ function contextItem(context) {
     note: context.note ?? "",
     meta: current ? t("paletteCurrentWindow") : open ? countLabel(context.tabs) : tp("paletteSavedTabs", context.tabs),
     haystack: `${context.name} ${context.note ?? ""}`.toLowerCase(),
-    primaryLabel: current ? t("paletteRename") : open ? t("paletteSwitch") : t("paletteOpen"),
+    primaryLabel: current ? t("paletteRename") : t("paletteOpen"),
     run: () => (current ? startRename(context) : openContext(context)),
-    altLabel: !open && canReplace() ? t("paletteParkAndSwitch") : null,
+    altLabel: !open && canReplace() ? t("paletteSwitch") : null,
     altTitle: !open && canReplace() ? t("paletteParkAndSwitchDetail", currentContext().name) : "",
     alt: () => openContext(context, true),
     closeLabel: open ? t("parkContext") : t("paletteDeletePermanentlyMenu"),
@@ -311,7 +311,7 @@ function contextActions(context) {
     list.push(action(t("paletteRename"), "pen", t("paletteRenameCurrentDetail"), () => startRename(context)));
   else if (open)
     list.push(
-      action(t("paletteSwitchToWindow"), "window", t("paletteSwitchToWindowDetail"), () => openContext(context), {
+      action(t("paletteOpen"), "window", t("paletteOpenWindowDetail"), () => openContext(context), {
         shortcut: "Enter",
       }),
     );
@@ -328,7 +328,7 @@ function contextActions(context) {
     if (canReplace()) {
       list.push(
         action(
-          t("paletteParkAndSwitch"),
+          t("paletteSwitch"),
           "replace",
           t("paletteParkAndSwitchDetail", currentContext().name),
           () => openContext(context, true),
@@ -1399,12 +1399,8 @@ async function toggleTabSource(source) {
   if (source === "closed" && enabled) await refreshRecentlyClosed();
 }
 
-// A shortcut's keys as text. Screen readers get their names instead of the macOS symbols.
-function shortcutLabel(tag, className, shortcut) {
-  const label = element(tag, className, shortcutText(shortcut, IS_MAC));
-  label.setAttribute("role", "img");
-  label.setAttribute("aria-label", spokenKeys(shortcutKeys(shortcut, IS_MAC)));
-  return label;
+function shortcutCaps(shortcut) {
+  return keyCaps(shortcutKeys(shortcut, IS_MAC));
 }
 
 function updateSourceToggles() {
@@ -1420,8 +1416,9 @@ function updateSourceToggles() {
     if (shortcut) toggle.setAttribute("aria-keyshortcuts", shortcut);
     else toggle.removeAttribute("aria-keyshortcuts");
     const hint = $(`key-${source}`);
-    hint.textContent = shortcutText(shortcut, IS_MAC);
-    const names = shortcutKeys(shortcut, IS_MAC).map(key => key.name);
+    const keys = shortcut ? shortcutKeys(shortcut, IS_MAC) : [];
+    hint.replaceChildren(...(keys.length ? [keyCaps(keys)] : []));
+    const names = keys.map(key => key.name);
     toggle.title = shortcut ? t("paletteShortcutTitle", names.join("+")) : "";
     hint.hidden = !shortcut;
   }
@@ -1719,7 +1716,8 @@ function resultOption(item, index, now) {
     if (description) row.setAttribute("aria-description", description);
   }
   const keys = item.keys ?? item.shortcut;
-  const meta = keys ? shortcutLabel("span", "meta", keys) : element("span", "meta", item.meta ?? "");
+  const meta = element("span", "meta", keys ? "" : (item.meta ?? ""));
+  if (keys) meta.append(shortcutCaps(keys));
   row.append(meta);
   if (item.close && (item.kind === "tab" || item.context?.windowId !== null)) {
     const close = element("button", "close-row");
@@ -1804,7 +1802,7 @@ function actionButtons(item) {
     const button = element("button", primary ? "primary" : "");
     button.title = title;
     button.type = "button";
-    button.append(shortcutLabel("kbd", "", key), label);
+    button.append(shortcutCaps(key), label);
     button.onclick = () => run();
     box.append(button);
   };
@@ -2155,7 +2153,7 @@ function renderPreview() {
       step.descendants = checkbox.checked;
       search.focus();
     };
-    option.append(checkbox, ` ${t("includeDescendants")} `, shortcutLabel("kbd", "", "Alt+D"));
+    option.append(checkbox, ` ${t("includeDescendants")} `, shortcutCaps("Alt+D"));
     out.push(option);
   }
   if (!item) {
@@ -2183,7 +2181,7 @@ function hintRow(pairs) {
   const box = element("p", "hint-row");
   for (const [key, label] of pairs) {
     const part = element("span");
-    part.append(shortcutLabel("kbd", "", key), ` ${label}`);
+    part.append(shortcutCaps(key), ` ${label}`);
     box.append(part);
   }
   return box;
@@ -2213,7 +2211,7 @@ function renderHints() {
     ...pairs.map(([key, label, optional]) => {
       // Optional hints hide while the source filters share the footer.
       const part = element("span", optional ? "optional" : "");
-      part.append(shortcutLabel("kbd", "", key), ` ${label}`);
+      part.append(shortcutCaps(key), ` ${label}`);
       return part;
     }),
   );

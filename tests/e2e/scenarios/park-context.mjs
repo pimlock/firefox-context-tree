@@ -1,5 +1,5 @@
 // Parking a context from the palette and the sidebar (#42): the Park context command, the name step in an
-// unnamed window, cancelling, the last open window, and Park & switch. Works with --locale pl too.
+// unnamed window, cancelling, the last open window, and Switch. Works with --locale pl too.
 const LONG_NAME = "Quarterly_planning_and_research_notes_for_the_autumn_release_2026_second_draft_x";
 
 export default async function parkContext(ctx) {
@@ -156,12 +156,12 @@ export default async function parkContext(ctx) {
   assert.match(await ctx.focused(palette), /^input#search/);
   assert.equal((await named(palette, "Work")).windowId, secondWindow);
 
-  // 3. Park & switch, from the saved context's row.
+  // 3. Switch, from the saved context's row.
   await replaceQuery(palette, "");
   await palette.keyboard.press("Backspace");
   await palette.keyboard.type("@Errands");
   await ctx.settle();
-  const switchLabel = await message(palette, "paletteParkAndSwitch");
+  const switchLabel = await message(palette, "paletteSwitch");
   const switchButton = await palette.$$eval("#preview .actions button", buttons =>
     buttons.map(button => ({text: button.innerText, title: button.title})),
   );

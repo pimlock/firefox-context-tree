@@ -133,6 +133,8 @@ export async function launch({extensionDir, outDir, viewport = null, attachWorke
   };
 
   const welcome = await findPage(url => url === `${base}options.html#welcome`);
+  // Closed while it loads, it can leave every later page of the extension without its messages.
+  await welcome.waitForSelector("#welcome-steps details[open]");
   if (!keepWelcome) await welcome.close();
 
   const session = {

@@ -1,0 +1,60 @@
+---
+title: Features
+description: A complete overview of what Context Tree can do — contexts, tab trees, groups, notes, keyboard navigation, insights, and integrations.
+---
+
+import { CardGrid, LinkCard } from '@astrojs/starlight/components';
+import Shortcut from '../../../components/Shortcut.astro';
+
+Everything Context Tree includes out of the box, organized by how you use it.
+
+## Contexts & window parking
+
+- **Named contexts** — Name any Firefox window for the task or topic it holds, and turn it into a reusable context.
+- **Park & reopen** — Save a window's full tab tree and close it to reclaim memory and screen space, then reopen it whenever you return.
+- **Switch** — Jump from your current context to a parked one in a single keystroke; Context Tree opens the destination first so nothing is lost if reopening fails.
+- **Context notes** — Attach a short note to any open or parked context to leave yourself a breadcrumb for next time.
+- **Contexts switcher** — Open the toolbar popup from any window to filter open and parked contexts, preview their tab trees, rename, or park them.
+
+## Tab trees, groups & notes
+
+- **Automatic tab trees** — Links opened in new tabs nest under the page you came from, showing how your research unfolded.
+- **Fold & manage branches** — Collapse branches you don't need right now, move whole branches by drag-and-drop or keyboard, or close an entire branch at once.
+- **Firefox native tab groups** — Create, rename, recolor, fold, move, and annotate Firefox tab groups right inside the sidebar; groups survive parking and reopening.
+- **Custom tab names & inline notes** — Give any tab a readable custom label or attach an inline note explaining why it's still open.
+- **Recency & tab age** — See at a glance which tabs were used just now and which have been sitting untouched.
+- **Pinned tabs & containers** — Full support for Firefox pinned tabs and Multi-Account Containers, preserved across parking.
+- **Multi-select & undo** — Select multiple tabs or branches to move, group, unload, mute, or close together, with Undo that restores closed tabs, branches, and groups in place.
+
+## Keyboard-centric workflow
+
+- **Unified command palette** — Search open tabs, parked contexts, bookmarks, recently closed tabs, and every action from one keyboard-driven palette.
+- **Sidebar keyboard navigation** — Arrow-key tree navigation, expand/collapse, type-ahead jump, and keyboard placement (<Shortcut mac="Option+Shift+Up" other="Alt+Shift+Up" /> / <Shortcut mac="Option+Shift+Down" other="Alt+Shift+Down" /> / <Shortcut mac="Option+Shift+Left" other="Alt+Shift+Left" /> / <Shortcut mac="Option+Shift+Right" other="Alt+Shift+Right" />) without touching the mouse.
+- **Customizable shortcuts** — Rebind any global shortcut directly in Firefox's extension shortcut manager.
+
+## Cleanup & tab insights
+
+- **Memory-friendly unloading** — Discard background tabs or whole branches to free memory while keeping them in your tree.
+- **Bulk tab actions** — Reload, duplicate, mute/unmute, move between contexts, or copy links for a tab, branch, or selection.
+- **Your tabs overview** — See how many tabs are open, loaded, duplicated, or stale, with breakdowns by site, GitHub repositories/PRs, and Google Docs.
+- **Import from Sidebery** — Bring an existing Sidebery window snapshot in as a parked context.
+
+## CLI, Alfred & AI agents
+
+- **Local `context-tree` CLI** — Inspect open and parked contexts from your terminal on macOS and Linux.
+- **Opt-in AI agent support** — Pair local AI agents with per-context read permissions and explicit in-browser approval for every proposed batch of changes.
+- **Alfred workflow** — Switch contexts and search tabs directly from Alfred on macOS.
+
+## Privacy & appearance
+
+- **100% local** — Everything stays in your Firefox profile. Zero telemetry, zero accounts, zero network requests.
+- **Themes & locales** — Built-in light and dark themes plus English and Polish translations.
+
+## Explore further
+
+<CardGrid>
+  <LinkCard title="Install & quick start" description="Set up Context Tree and name your first window in two minutes." href="../installation/" />
+  <LinkCard title="Sidebar & contexts" description="Deep dive into trees, groups, notes, and parking." href="../../guides/sidebar-and-contexts/" />
+  <LinkCard title="Command palette" description="Search everything and act without leaving the keyboard." href="../../guides/command-palette/" />
+  <LinkCard title="Work with AI agents" description="Pair an agent safely with opt-in reading and approved batches." href="../../integrations/agents/" />
+</CardGrid>

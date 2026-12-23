@@ -14,6 +14,13 @@ export default defineConfig({
       },
       favicon: '/favicon.svg',
       customCss: ['./src/styles/custom.css'],
+      head: [
+        {
+          tag: 'script',
+          content:
+            "(() => { const p = navigator.userAgentData?.platform || navigator.platform || navigator.userAgent || ''; document.documentElement.dataset.os = /mac|iphone|ipad|ipod/i.test(p) ? 'mac' : 'other'; })();",
+        },
+      ],
       social: [
         {
           icon: 'github',

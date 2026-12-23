@@ -98,7 +98,7 @@ async function welcome({state, keys = DEFAULT_KEYS, platform = "Linux x86_64", l
 test("each step names the platform's keys, and follows keys the user changed or cleared", async () => {
   const linux = await welcome({state: {done: []}});
   assert.match(linux.texts()[0], /AltK.*Name this window/);
-  assert.match(linux.texts()[1], /hold Ctrl and click/);
+  assert.match(linux.texts()[1], /Hold Ctrl and click/);
   assert.match(linux.texts()[4], /AltJ/);
   assert.match(linux.get("welcome-sidebar").textContent, /AltShiftL/);
 
@@ -108,7 +108,7 @@ test("each step names the platform's keys, and follows keys the user changed or 
     keys: {"open-command-palette": "MacCtrl+Ctrl+K"},
   });
   assert.match(mac.texts()[0], /⌃⌘K/);
-  assert.match(mac.texts()[1], /hold ⌘ and click/);
+  assert.match(mac.texts()[1], /Hold ⌘ and click/);
 
   await linux.setKeys({
     "open-command-palette": "Alt+Shift+Y",

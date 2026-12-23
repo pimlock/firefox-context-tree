@@ -1664,6 +1664,38 @@
   "optionsKeyboardShortcutsDescription": {
     "message": "Tymi skrótami zarządza Firefox."
   },
+  "optionsMenuKeys_one": {
+    "message": "Firefox działa w języku, w którym $KEYS$ otwiera jedno z jego menu, więc ten skrót nie działa. Wybierz „Edytuj w Firefoksie”, aby ustawić inny.",
+    "placeholders": {
+      "keys": {
+        "content": "$2"
+      }
+    }
+  },
+  "optionsMenuKeys_few": {
+    "message": "Firefox działa w języku, w którym $KEYS$ otwierają jego menu, więc te skróty nie działają. Wybierz „Edytuj w Firefoksie”, aby ustawić inne.",
+    "placeholders": {
+      "keys": {
+        "content": "$2"
+      }
+    }
+  },
+  "optionsMenuKeys_many": {
+    "message": "Firefox działa w języku, w którym $KEYS$ otwierają jego menu, więc te skróty nie działają. Wybierz „Edytuj w Firefoksie”, aby ustawić inne.",
+    "placeholders": {
+      "keys": {
+        "content": "$2"
+      }
+    }
+  },
+  "optionsMenuKeys_other": {
+    "message": "Firefox działa w języku, w którym $KEYS$ otwierają jego menu, więc te skróty nie działają. Wybierz „Edytuj w Firefoksie”, aby ustawić inne.",
+    "placeholders": {
+      "keys": {
+        "content": "$2"
+      }
+    }
+  },
   "optionsEditInFirefox": {
     "message": "Edytuj w Firefoksie"
   },

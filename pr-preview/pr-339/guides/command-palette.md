@@ -8,6 +8,8 @@ The command palette searches contexts, tabs, and commands in one place.
 - **Open Command palette**: <kbd>Control+Command+K</kbd> (macOS) / <kbd>Alt+K</kbd> (Windows/Linux), or click the palette icon beside the sidebar search field (opens on **All**)
 - **Search tabs** (opens the palette on **Tabs**): <kbd>Control+Command+L</kbd> (macOS) / <kbd>Alt+L</kbd> (Windows/Linux)
 
+Run **Go to previous tab**, or press <kbd>Control+Command+U</kbd> (macOS) / <kbd>Alt+U</kbd> (Windows/Linux), to return to the tab you viewed before this one in the current window. Do it again to come back.
+
 You can also toggle common UI state directly from the palette: run **Toggle sidebar** to show or hide the Context Tree sidebar in the current window (or [use its shortcut](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-339/guides/keyboard-shortcuts.md#global-shortcuts)), **Hide tab ages** / **Show tab ages** for age badges, and **Show all notes** / **Hide all notes** for inline tab notes.
 
 > **Tip**

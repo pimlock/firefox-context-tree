@@ -186,6 +186,7 @@ These methods are available only to Context Tree's own Firefox pages (sidebar, p
 | `tab.mute` | `windowId`, `tabIds`, `muted` |
 | `tab.close` | `windowId` or `contextId`, `tabIds`, optional `includeFoldedBranches` or `includeDescendants` |
 | `tab.focus` | `windowId`, `tabId` |
+| `tab.previous` | `windowId`; shows the tab viewed before the current one there |
 | `tab.pin` | `windowId`, `tabId` or `tabIds`, `pinned` |
 | `tab.fold` | `windowId`, `tabId`, `folded` |
 | `tab.place` | `windowId`, `tabId`, `targetId`, `position` (`before`, `after`, or `inside`) |

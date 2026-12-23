@@ -55,6 +55,9 @@ Report what you did, what you saw, and the screenshots. When you find a bug, rep
   (`tree item`), so pass `--role`.
 - The palette opens with `key alt+k`, the Contexts popup with `key alt+j`, and tab search with `key alt+l`;
   `key alt+shift+l` toggles the sidebar. Key names are X11 names: `Return`, `Escape`, `Down`, `comma`, `slash`.
+- While a drag rests, Firefox on Linux sends no `dragover`, and the list does not scroll by itself. At the edge of a list,
+  each pointer movement scrolls one step, which can finish after the last `dragover`. A pointer that jumps out of an
+  element during a drag may send no `dragleave`. Test drags with a rest, a jump, and `key Escape`.
 - The sidebar is open at start. A new window covers the first one; `key alt+Tab` switches between them.
 - For a Firefox in another language, without changing the image: `docker cp` its language pack
   (`…/devedition/releases/<version>/linux-<arch>/xpi/de.xpi`) into your own session's `profile/extensions/` as

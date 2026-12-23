@@ -370,6 +370,236 @@ test("Add to group puts the chosen tabs at the group's top level, with their bra
   assert.equal((await page.parents()).q1, "q", "a parent outside the group takes its tab back");
 });
 
+test("Remove from group puts a tab back beside its parent, in the tab strip too (#337)", async () => {
+  const page = setup([tab("p"), tab("k", "p"), tab("k1", "k"), ...row("m"), tab("q"), tab("l", "q"), ...row("z")]);
+  const groupId = await page.group("G", ["k", "l"]);
+  await page.request("group.place", {groupId, targetId: "z", position: "after"});
+  assert.equal(page.nativeStrip(), "p m q z k:G k1:G l:G");
+  await page.request("group.remove", {tabIds: ["k"]});
+  assert.equal(page.nativeStrip(), "p k k1 m q z l:G");
+  await page.request("group.ungroup", {groupId});
+  assert.equal(page.nativeStrip(), "p k k1 m q l z");
+  assert.deepEqual(await page.parents(), {p: null, k: "p", k1: "k", m: null, q: null, l: "q", z: null});
+});
+
+test("Add to group keeps a parent and its child from another group together (#337)", async () => {
+  const page = setup([tab("p"), tab("c", "p"), ...row("x", "z")]);
+  const one = await page.group("One", ["c"]);
+  const groupId = await page.group("Two", ["x"]);
+  await page.request("group.place", {groupId: one, targetId: "z", position: "after"});
+  assert.equal(page.nativeStrip(), "p x:Two z c:One");
+  await page.request("group.add", {groupId, tabIds: ["p", "c"]});
+  assert.equal((await page.parents()).c, "p");
+  await assertStripFollowsTree(page);
+});
+
+test("a new group of a parent and its child from two groups keeps them in tree order (#337)", async () => {
+  const page = setup([tab("p"), tab("c", "p"), ...row("x", "y")]);
+  const one = await page.group("One", ["c", "x"]);
+  await page.request("group.place", {groupId: one, targetId: "p", position: "before"});
+  assert.equal(page.nativeStrip(), "c:One x:One p y");
+  await page.group("Two", ["p", "c"]);
+  assert.equal(page.nativeStrip(), "p:Two c:Two x:One y");
+  await assertStripFollowsTree(page);
+});
+
+test("a new group between the children of pinned parents stays the group it was made as (#337)", async () => {
+  for (const ids of [["letter"], ["letter", "note"]]) {
+    const page = setup([
+      tab("mail", null, {pinned: true}),
+      tab("board", null, {pinned: true}),
+      tab("letter", "mail"),
+      tab("note", "mail"),
+      tab("ticket", "board"),
+    ]);
+    const made = new Set();
+    const {group} = page.firefox.browser.tabs;
+    page.firefox.browser.tabs.group = async options => {
+      const id = await group(options);
+      made.add(id);
+      return id;
+    };
+    const id = await page.group("Trip", ids, {color: "green"});
+    assert.deepEqual([...made], [id], "Firefox's group is never emptied and made again");
+    assert.deepEqual(await page.request("group.list"), [
+      {id, title: "Trip", color: "green", collapsed: false, note: ""},
+    ]);
+    const strip = page.nativeStrip();
+    assert.equal(strip.split(" ").slice(-ids.length).join(" "), ids.map(name => `${name}:Trip`).join(" "), strip);
+  }
+});
+
+// root > mid > leaf, last, where only mid is in a group, so that leaf shows under root.
+async function betweenTabs(options) {
+  const page = setup([tab("root"), tab("mid", "root"), tab("leaf", "mid"), tab("last", "root"), tab("z")], options);
+  const groupId = await page.group("G", ["mid"], {includeDescendants: false});
+  assert.equal((await page.parents()).leaf, "root");
+  return {...page, groupId};
+}
+
+test("a tab keeps its place when the tab between it and its ancestor moves away", async () => {
+  for (const place of [
+    ({groupId}) => ["tab.place", {tabId: "mid", targetGroupId: groupId, position: "inside"}],
+    ({other}) => ["tab.place", {tabId: "mid", targetGroupId: other, position: "inside"}],
+    () => ["tab.place", {tabId: "mid", targetId: "z", position: "after"}],
+    () => ["tab.move", {tabIds: ["mid"], targetWindowId: "away"}],
+  ]) {
+    const page = await betweenTabs({
+      contexts: {away: {id: "away", name: "Away", tabs: row("y")}},
+      firefox: {live: ["home", "away"]},
+    });
+    const other = await page.group("Z", ["z"]);
+    const [method, params] = place({...page, other});
+    if (params.targetWindowId) params.targetWindowId = page.contextWindow("away");
+    await page.request(method, params);
+    assert.equal((await page.parents()).leaf, "root", JSON.stringify(params));
+    await assertStripFollowsTree(page);
+  }
+
+  const page = await betweenTabs();
+  await page.request("tab.place", {tabId: "mid", targetId: "z", position: "after"});
+  assert.equal((await page.parents()).leaf, "mid", "out of its group, it takes its child back");
+
+  const added = setup([tab("root"), tab("top", "root"), tab("mid", "top"), tab("leaf", "mid")]);
+  const groupId = await added.group("G", ["top"], {includeDescendants: false});
+  await added.group("H", ["mid"], {includeDescendants: false});
+  await added.request("group.add", {groupId, tabIds: ["mid"]});
+  assert.deepEqual(await added.parents(), {root: null, top: null, mid: null, leaf: "root"});
+});
+
+test("a tab keeps its place when the tab it is stored under goes below one of its own group", async () => {
+  const page = setup([tab("a"), tab("b"), tab("mid"), tab("leaf", "mid"), tab("c", "a")]);
+  await page.group("G", ["a", "leaf"], {includeDescendants: false});
+  assert.deepEqual(await page.parents(), {a: null, b: null, mid: null, leaf: null, c: null});
+  await page.request("tab.place", {tabId: "mid", targetId: "c", position: "inside"});
+  assert.deepEqual(await page.parents(), {a: null, b: null, mid: "c", leaf: null, c: null});
+  await assertStripFollowsTree(page);
+});
+
+test("a parent that comes back from another window, without a group, takes its child back in the strip too", async () => {
+  const page = setup([tab("p"), tab("c", "p"), ...row("x")], {
+    contexts: {away: {id: "away", name: "Away", tabs: row("y")}},
+    firefox: {live: ["home", "away"]},
+  });
+  const groupId = await page.group("G", ["c"]);
+  const away = page.contextWindow("away");
+  await page.request("tab.move", {tabIds: ["p"], targetWindowId: away});
+  await page.request("group.ungroup", {groupId});
+  await page.request("tab.move", {
+    windowId: away,
+    targetWindowId: page.windowId,
+    tabIds: ["p"],
+    targetId: "x",
+    position: "after",
+  });
+  assert.equal((await page.parents()).c, "p");
+  await assertStripFollowsTree(page);
+});
+
+test("a tab dragged from another window leaves its group, also as the group's only tab (#338)", async () => {
+  for (const [position, parentId] of [
+    ["inside", "y"],
+    ["before", null],
+    ["after", null],
+    [undefined, null],
+  ]) {
+    const page = setup([...row("a"), tab("s", null, {note: "Read", label: "Mine"})], {
+      contexts: {away: {id: "away", name: "Away", tabs: row("y")}},
+      firefox: {live: ["home", "away"]},
+    });
+    const groupId = await page.group("G", ["s"]);
+    await page.request("group.note.set", {groupId, note: "Keep"});
+    const away = page.contextWindow("away");
+    const target = position ? {targetId: "y", position} : {};
+    await page.request("tab.move", {tabIds: ["s"], includeDescendants: true, targetWindowId: away, ...target});
+    const moved = (await page.request("tree.get", {windowId: away})).find(({id}) => id === "s");
+    assert.deepEqual([moved.parentId, moved.groupId, moved.note, moved.title], [parentId, undefined, "Read", "Mine"]);
+    assert.deepEqual(await page.request("group.list", {windowId: away}), []);
+    assert.deepEqual(await page.request("group.list"), []);
+    const {"contexts.v1": saved} = await page.firefox.browser.storage.local.get("contexts.v1");
+    assert.equal(saved.away.groups, undefined);
+    assert.equal(saved.away.tabs.find(({id}) => id === "s").parentId, parentId);
+  }
+});
+
+// Presses Firefox's Reopen Closed Tab until every tab is back. Tabs closed in the same millisecond come back starting
+// with the one that closed first.
+async function reopenAll({firefox, request}) {
+  while (firefox.recentlyClosed.some(entry => entry.tab)) {
+    await firefox.browser.sessions.restore(firefox.recentlyClosed.find(entry => entry.tab).tab.sessionId);
+    for (let i = 0; i < 3; i++) await request("tree.get");
+  }
+}
+
+// x s y z p q e, where s, the only tab of its group, closed together with p and q, and x and y became a group since.
+async function placeInsideAnotherGroup() {
+  const page = setup(row("x", "s", "y", "z", "p", "q", "e"));
+  await page.group("Solo", ["s"]);
+  await page.request("tab.close", {tabIds: ["s", "p", "q"]});
+  assert.equal(new Set(page.firefox.recentlyClosed.map(entry => entry.lastModified)).size, 1);
+  await page.group("New", ["x", "y"]);
+  return page;
+}
+
+test("tabs closed together come back in order when one's place is now inside another group", async () => {
+  const page = await placeInsideAnotherGroup();
+  await reopenAll(page);
+  assert.equal(page.nativeStrip(), "x:New y:New s:new z p q e");
+});
+
+test("a reopened tab that Firefox does not move leaves the others in order", async () => {
+  const page = await placeInsideAnotherGroup();
+  const {move} = page.firefox.browser.tabs;
+  const {move: moveGroup} = page.firefox.browser.tabGroups;
+  const id = name => page.firefox.windowTabs(page.windowId).find(item => item.metadata?.id === name)?.id;
+  page.firefox.browser.tabs.move = async (tabId, options) => {
+    if (tabId === id("s")) throw new Error("refused");
+    return move(tabId, options);
+  };
+  page.firefox.browser.tabGroups.move = async (groupId, options) => {
+    if (page.firefox.windowTabs(page.windowId).some(item => item.id === id("s") && item.groupId === groupId)) {
+      throw new Error("refused");
+    }
+    return moveGroup(groupId, options);
+  };
+  await reopenAll(page);
+  assert.match(page.nativeStrip().replace(/ ?s:new/, ""), /z p q e$/);
+});
+
+test("a new group goes after every pinned tab, also when the pinned tabs are in another order in the tree", async () => {
+  const page = setup([
+    tab("one", "two", {pinned: true}),
+    tab("two", null, {pinned: true}),
+    tab("kid", "one"),
+    ...row("z"),
+  ]);
+  const id = await page.group("Trip", ["kid"]);
+  assert.equal((await page.request("group.list"))[0].id, id);
+  assert.equal(page.nativeStrip(), "one two kid:Trip z");
+});
+
+test("a tab keeps its place when a drop makes a loop of the tabs it is stored under", async () => {
+  const page = setup([tab("top"), tab("a", "top"), tab("b", "a"), tab("leaf", "b"), tab("z")]);
+  await page.group("One", ["b", "z"], {includeDescendants: false});
+  await page.group("Two", ["a"]);
+  assert.deepEqual(await page.parents(), {top: null, a: null, leaf: "a", b: null, z: null});
+  await page.request("tab.place", {tabId: "top", targetId: "b", position: "inside"});
+  await page.request("tree.get");
+  assert.deepEqual(await page.parents(), {top: "b", a: null, leaf: "a", b: null, z: null});
+});
+
+test("a reopened tab takes back a child that kept its place while the tab was closed", async () => {
+  const page = setup([tab("root"), tab("mid", "root"), tab("mid2", "mid"), tab("leaf", "mid2"), tab("last", "root")]);
+  await page.request("tab.close", {tabIds: ["mid2"]});
+  const groupId = await page.group("G", ["mid"], {includeDescendants: false});
+  assert.equal((await page.parents()).leaf, "root");
+  await page.request("tab.place", {tabId: "mid", targetGroupId: groupId, position: "inside"});
+  assert.equal((await page.parents()).leaf, "root");
+  await reopenAll(page);
+  assert.equal((await page.parents()).leaf, "mid2");
+  await assertStripFollowsTree(page);
+});
+
 test("new groups take colors that the window does not use yet", async () => {
   const {request, group} = setup(row("a", "b", "c"));
   await group("One", ["a"]);

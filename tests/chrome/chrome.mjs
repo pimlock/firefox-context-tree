@@ -72,7 +72,8 @@ function nativeHost(userDataDir, root) {
 
 // attachWorker: false leaves the service worker alone, as DevTools attached to it stops Chrome from stopping and
 // restarting it normally; its console errors are then not collected.
-export async function launch({extensionDir, outDir, viewport = null, attachWorker = true} = {}) {
+// keepWelcome: true leaves the Getting started page open, which a fresh install opens; ctx.welcome is that page.
+export async function launch({extensionDir, outDir, viewport = null, attachWorker = true, keepWelcome = false} = {}) {
   refuseOnMac("node tests/e2e/vm.mjs run --browser chrome SCENARIO");
   const root = mkdtempSync(join(tmpdir(), "ct-chrome-"));
   // Chromium's default place in the temporary home, so `context-tree setup --browser chromium` registers with it.
@@ -131,9 +132,13 @@ export async function launch({extensionDir, outDir, viewport = null, attachWorke
     return watch(page, target.url().replace(base, ""));
   };
 
+  const welcome = await findPage(url => url === `${base}options.html#welcome`);
+  if (!keepWelcome) await welcome.close();
+
   const session = {
     browser,
     worker,
+    welcome: keepWelcome ? welcome : null,
     base,
     assert,
     consoleErrors,

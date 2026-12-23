@@ -1542,6 +1542,159 @@
   "optionsSections": {
     "message": "Sekcje ustawień"
   },
+  "welcomeNav": {
+    "message": "Pierwsze kroki"
+  },
+  "welcomeKeywords": {
+    "message": "pierwsze kroki powitanie lista samouczek pomoc początek"
+  },
+  "welcomeIntro": {
+    "message": "Witaj w Context Tree. Panel boczny pokazuje teraz Twoje karty jako drzewo, a każde okno może służyć jednemu zadaniu. Wypróbuj te kroki, aby poznać podstawy."
+  },
+  "welcomeSidebarKey": {
+    "message": "Nie widzisz panelu bocznego? Naciśnij $KEY$.",
+    "placeholders": {
+      "key": {
+        "content": "$1"
+      }
+    }
+  },
+  "welcomeSidebarNoKey": {
+    "message": "Nie widzisz panelu bocznego? Kliknij „Panele boczne” na pasku narzędzi Firefoksa, a potem „Context Tree”."
+  },
+  "welcomeTabsTitle": {
+    "message": "Schowaj karty Firefoksa"
+  },
+  "welcomeTabsHow": {
+    "message": "Panel boczny już pokazuje Twoje karty, więc nie potrzebujesz ich dwa razy. Kliknij puste miejsce na pasku kart prawym przyciskiem myszy i wybierz $VERTICAL$. Potem kliknij $SIDEBARS$ po lewej stronie paska narzędzi, aby zwinąć je do ikon.",
+    "placeholders": {
+      "vertical": {
+        "content": "$1"
+      },
+      "sidebars": {
+        "content": "$2"
+      }
+    }
+  },
+  "welcomeTabsVertical": {
+    "message": "Włącz pionowe karty"
+  },
+  "welcomeTabsSidebars": {
+    "message": "Panele boczne"
+  },
+  "welcomeTabsDone": {
+    "message": "Zrobione albo pomijam"
+  },
+  "welcomeTabsMore": {
+    "message": "Zobacz na obrazkach"
+  },
+  "welcomeNameTitle": {
+    "message": "Nadaj oknu nazwę"
+  },
+  "welcomeNameHow": {
+    "message": "Kliknij ołówek na górze panelu bocznego, wpisz, nad czym pracujesz, i naciśnij Enter. Okno z nazwą to kontekst."
+  },
+  "welcomeChildTitle": {
+    "message": "Otwórz kartę podrzędną"
+  },
+  "welcomeChildHow": {
+    "message": "Na dowolnej stronie przytrzymaj $KEY$ i kliknij odnośnik. Nowa karta pojawi się pod tą, z której ją otwierasz.",
+    "placeholders": {
+      "key": {
+        "content": "$1"
+      }
+    }
+  },
+  "welcomeMoveTitle": {
+    "message": "Przenieś kartę w drzewie"
+  },
+  "welcomeMoveHow": {
+    "message": "W panelu bocznym przeciągnij kartę w górę lub w dół. Upuść ją na inną kartę, aby umieścić ją pod nią."
+  },
+  "welcomeParkTitle": {
+    "message": "Zaparkuj okno"
+  },
+  "welcomeParkHow": {
+    "message": "Na razie koniec? Kliknij $PARK$, ostatni przycisk w górnym wierszu panelu bocznego. Context Tree zapisze karty i zamknie okno.",
+    "placeholders": {
+      "park": {
+        "content": "$1"
+      }
+    }
+  },
+  "welcomeParkBack": {
+    "message": "Ta strona zamknie się razem z oknem. Aby wszystko przywrócić, naciśnij $KEY$ i wybierz kontekst.",
+    "placeholders": {
+      "key": {
+        "content": "$1"
+      }
+    }
+  },
+  "welcomeParkBackNoKey": {
+    "message": "Ta strona zamknie się razem z oknem. Aby wszystko przywrócić, kliknij przycisk Context Tree na pasku narzędzi i wybierz kontekst."
+  },
+  "welcomePalette": {
+    "message": "Możesz też nacisnąć $KEY$ i wybrać $COMMAND$.",
+    "placeholders": {
+      "key": {
+        "content": "$1"
+      },
+      "command": {
+        "content": "$2"
+      }
+    }
+  },
+  "welcomePaletteNoKey": {
+    "message": "Możesz też otworzyć paletę poleceń i wybrać $COMMAND$.",
+    "placeholders": {
+      "command": {
+        "content": "$1"
+      }
+    }
+  },
+  "welcomeProgress": {
+    "message": "Zrobione: $DONE$ z $TOTAL$",
+    "placeholders": {
+      "done": {
+        "content": "$1"
+      },
+      "total": {
+        "content": "$2"
+      }
+    }
+  },
+  "welcomeStepDone": {
+    "message": "Gotowe"
+  },
+  "welcomeComplete": {
+    "message": "To wszystko, czego potrzebujesz. Naciśnij $KEY$ w dowolnej chwili, aby znaleźć kartę lub uruchomić polecenie.",
+    "placeholders": {
+      "key": {
+        "content": "$1"
+      }
+    }
+  },
+  "welcomeCompleteNoKey": {
+    "message": "To wszystko, czego potrzebujesz. Otwórz paletę poleceń w dowolnej chwili, aby znaleźć kartę lub uruchomić polecenie."
+  },
+  "welcomeHide": {
+    "message": "Ukryj te kroki"
+  },
+  "welcomeOff": {
+    "message": "Kilka krótkich kroków pokaże Ci podstawy. Znajdziesz je tutaj, w sekcji „Pierwsze kroki”, i w palecie poleceń."
+  },
+  "welcomeShow": {
+    "message": "Pokaż kroki"
+  },
+  "commandWelcomeDetail": {
+    "message": "Poznaj podstawy w kilku krótkich krokach. Dostępne też w ustawieniach."
+  },
+  "commandWelcomeHide": {
+    "message": "Ukryj pierwsze kroki"
+  },
+  "commandWelcomeHideDetail": {
+    "message": "Ukryj pierwsze kroki i przestań je odhaczać. Możesz je znów pokazać w ustawieniach."
+  },
   "optionsReadOnly": {
     "message": "Dostęp tylko do odczytu"
   },

@@ -1,0 +1,170 @@
+"use strict";
+
+// The Getting started page (extension/welcome.js): the keys in its texts, the step to do next, and the row on Home.
+
+const assert = require("node:assert/strict");
+const {test} = require("node:test");
+const {loadScript, settle} = require("./helpers/firefox");
+const {fakeI18n, localeNames} = require("./helpers/i18n");
+
+class Element {
+  constructor(tag) {
+    Object.assign(this, {tag, children: [], attributes: {}, hidden: false, className: "", text: ""});
+  }
+  get textContent() {
+    return this.text + this.children.map(child => (typeof child === "string" ? child : child.textContent)).join("");
+  }
+  set textContent(text) {
+    this.children = [];
+    this.text = text;
+  }
+  get firstChild() {
+    return this.children[0] ?? null;
+  }
+  append(...children) {
+    this.children.push(...children);
+  }
+  replaceChildren(...children) {
+    this.text = "";
+    this.children = children;
+  }
+  setAttribute(name, value) {
+    this.attributes[name] = value;
+  }
+  removeAttribute(name) {
+    delete this.attributes[name];
+  }
+  contains() {
+    return false;
+  }
+  focus() {}
+}
+
+const DEFAULT_KEYS = {
+  _execute_browser_action: "Alt+J",
+  "open-command-palette": "Alt+K",
+  _execute_sidebar_action: "Alt+Shift+L",
+};
+
+async function welcome({state, keys = DEFAULT_KEYS, platform = "Linux x86_64", locale, firefox = true} = {}) {
+  const elements = new Map();
+  const get = id => {
+    if (!elements.has(id)) elements.set(id, new Element("div"));
+    return elements.get(id);
+  };
+  const listeners = {};
+  let shortcuts = keys;
+  const {run} = loadScript(["shortcuts.js", "key-caps.js", "welcome.js"], {
+    navigator: {platform},
+    document: {
+      activeElement: null,
+      hidden: false,
+      createElement: tag => new Element(tag),
+      getElementById: get,
+      addEventListener: (event, listener) => {
+        listeners[event] = listener;
+      },
+    },
+    browser: {
+      i18n: fakeI18n(locale),
+      storage: {
+        local: {get: async () => (state ? {"firstRun.v1": state} : {})},
+        onChanged: {
+          addListener: listener => {
+            listeners.storage = listener;
+          },
+        },
+      },
+      commands: {getAll: async () => Object.entries(shortcuts).map(([name, shortcut]) => ({name, shortcut}))},
+      runtime: {...(firefox && {getBrowserInfo: async () => ({name: "Firefox"})})},
+    },
+  });
+  await settle();
+  const steps = () => run("welcomeSteps");
+  return {
+    get,
+    steps,
+    texts: () => steps().map(step => step.textsElement.textContent),
+    open: () => steps().findIndex(step => step.details.open),
+    change: newValue => listeners.storage({"firstRun.v1": {newValue}}, "local"),
+    setKeys: async next => {
+      shortcuts = next;
+      listeners.visibilitychange();
+      await settle();
+    },
+  };
+}
+
+test("each step names the platform's keys, and follows keys the user changed or cleared", async () => {
+  const linux = await welcome({state: {done: []}});
+  assert.match(linux.texts()[1], /AltK.*Name this window/);
+  assert.match(linux.texts()[2], /hold Ctrl and click/);
+  assert.match(linux.texts()[4], /AltJ/);
+  assert.match(linux.get("welcome-sidebar").textContent, /AltShiftL/);
+
+  const mac = await welcome({
+    state: {done: []},
+    platform: "MacIntel",
+    keys: {"open-command-palette": "MacCtrl+Ctrl+K"},
+  });
+  assert.match(mac.texts()[1], /⌃⌘K/);
+  assert.match(mac.texts()[2], /hold ⌘ and click/);
+
+  await linux.setKeys({
+    "open-command-palette": "Alt+Shift+Y",
+    _execute_browser_action: "",
+    _execute_sidebar_action: "",
+  });
+  assert.match(linux.texts()[1], /AltShiftY/);
+  assert.match(linux.texts()[4], /Context Tree button in the toolbar/);
+  assert.match(linux.get("welcome-sidebar").textContent, /Click Sidebars/);
+  await linux.setKeys({});
+  assert.match(linux.texts()[3], /open the command palette and choose Move tab to…/);
+});
+
+test("no text is left with an unfilled place, in every language, with and without keys", async () => {
+  for (const locale of localeNames()) {
+    for (const keys of [DEFAULT_KEYS, {}]) {
+      const all = ["tabs", "name", "child", "move", "park"];
+      const page = await welcome({state: {done: all}, keys, locale});
+      const texts = [...page.texts(), ...["welcome-sidebar", "welcome-complete"].map(id => page.get(id).textContent)];
+      for (const text of texts) assert.doesNotMatch(text, /[{}$]|undefined|^\s*$/, `${locale}: ${text}`);
+    }
+  }
+});
+
+test("the first step that is not done is open and current, and moves on only when it is done", async () => {
+  const page = await welcome({state: {done: ["tabs"]}});
+  assert.equal(page.open(), 1);
+  assert.deepEqual(
+    [...page.steps()].map(step => step.summary.attributes["aria-current"]),
+    [undefined, "step", undefined, undefined, undefined],
+  );
+  assert.equal(page.steps()[0].mark.attributes["aria-label"], "Done");
+  assert.equal(page.get("welcome-progress").textContent, "1 of 5 done");
+  page.steps()[1].details.open = false;
+  page.change({done: ["tabs", "park"]});
+  assert.equal(page.open(), -1, "a later step that is done opens nothing");
+  page.change({done: ["tabs", "park", "name"]});
+  assert.equal(page.open(), 2);
+});
+
+test("Home shows the row only while there are steps to do, and hidden steps offer to come back", async () => {
+  const shown = async state => {
+    const {get} = await welcome({state});
+    return ["home-welcome", "welcome-on", "welcome-off", "welcome-hide"].filter(id => !get(id).hidden);
+  };
+  assert.deepEqual(await shown(undefined), ["welcome-off", "welcome-hide"], "someone from before this existed");
+  assert.deepEqual(await shown({done: ["name"], hidden: true}), ["welcome-off", "welcome-hide"]);
+  assert.deepEqual(await shown({done: ["name"]}), ["home-welcome", "welcome-on", "welcome-hide"]);
+  assert.deepEqual(await shown({done: ["tabs", "name", "child", "move", "park"]}), ["welcome-on"]);
+});
+
+test("a browser other than Firefox has no step about Firefox's own tabs", async () => {
+  const {steps, get} = await welcome({state: {done: ["name", "child", "move", "park"]}, firefox: false});
+  assert.deepEqual(
+    [...steps()].map(({id, number}) => `${number} ${id}`),
+    ["1 name", "2 child", "3 move", "4 park"],
+  );
+  assert.equal(get("welcome-progress").textContent, "4 of 4 done");
+});

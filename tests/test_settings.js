@@ -864,13 +864,20 @@ test("every settings page is in the menu, every address used elsewhere exists, a
   const ids = [...html.matchAll(/\sid="([^"]+)"/g)].map(match => match[1]);
   assert.equal(new Set(ids).size, ids.length, "ids are unique, so each control exists once");
   const panes = [...html.matchAll(/<section id="(\w+)" class="pane"/g)].map(match => match[1]);
-  assert.deepEqual(panes, ["home", "appearance", "tabs", "search", "shortcuts", "tools"]);
+  assert.deepEqual(panes, ["home", "appearance", "tabs", "search", "shortcuts", "tools", "welcome"]);
   const nav = html.slice(html.indexOf('<nav class="settings-nav"'), html.indexOf("</nav>"));
   assert.deepEqual(
     [...nav.matchAll(/href="#(\w+)"/g)].map(match => match[1]),
     panes,
   );
-  for (const file of ["contexts.js", "events.html", "analytics.html", "approval-screen.js", "options.html"]) {
+  for (const file of [
+    "contexts.js",
+    "first-run.js",
+    "events.html",
+    "analytics.html",
+    "approval-screen.js",
+    "options.html",
+  ]) {
     for (const [, id] of read(file).matchAll(/(?:options\.html|href=")#([\w-]+)"/g))
       assert.ok(ids.includes(id), `${file} #${id}`);
   }

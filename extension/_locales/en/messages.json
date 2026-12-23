@@ -1202,6 +1202,159 @@
   "optionsSections": {
     "message": "Settings sections"
   },
+  "welcomeNav": {
+    "message": "Getting started"
+  },
+  "welcomeKeywords": {
+    "message": "getting started welcome checklist first steps tutorial help"
+  },
+  "welcomeIntro": {
+    "message": "Welcome to Context Tree. Your tabs now show as a tree in the sidebar, and each window can hold one task. Try these steps to get to know it."
+  },
+  "welcomeSidebarKey": {
+    "message": "Don’t see the sidebar? Press $KEY$.",
+    "placeholders": {
+      "key": {
+        "content": "$1"
+      }
+    }
+  },
+  "welcomeSidebarNoKey": {
+    "message": "Don’t see the sidebar? Click Sidebars in Firefox’s toolbar, then Context Tree."
+  },
+  "welcomeTabsTitle": {
+    "message": "Put Firefox’s own tabs away"
+  },
+  "welcomeTabsHow": {
+    "message": "The sidebar already lists your tabs, so you don’t need them twice. Right-click an empty spot in the tab bar and choose $VERTICAL$. Then click $SIDEBARS$ at the left end of the toolbar to shrink them to icons.",
+    "placeholders": {
+      "vertical": {
+        "content": "$1"
+      },
+      "sidebars": {
+        "content": "$2"
+      }
+    }
+  },
+  "welcomeTabsVertical": {
+    "message": "Turn on Vertical Tabs"
+  },
+  "welcomeTabsSidebars": {
+    "message": "Sidebars"
+  },
+  "welcomeTabsDone": {
+    "message": "Done, or not for me"
+  },
+  "welcomeTabsMore": {
+    "message": "See it with pictures"
+  },
+  "welcomeNameTitle": {
+    "message": "Name this window"
+  },
+  "welcomeNameHow": {
+    "message": "Click the pencil at the top of the sidebar, type what you’re working on, and press Enter. A named window is called a context."
+  },
+  "welcomeChildTitle": {
+    "message": "Open a child tab"
+  },
+  "welcomeChildHow": {
+    "message": "On any page, hold $KEY$ and click a link. The new tab appears under the one you came from.",
+    "placeholders": {
+      "key": {
+        "content": "$1"
+      }
+    }
+  },
+  "welcomeMoveTitle": {
+    "message": "Move a tab"
+  },
+  "welcomeMoveHow": {
+    "message": "In the sidebar, drag a tab up or down. Drop it onto another tab to put it under that one."
+  },
+  "welcomeParkTitle": {
+    "message": "Park a context"
+  },
+  "welcomeParkHow": {
+    "message": "Finished for now? Click $PARK$, the last button in the sidebar’s top row. Context Tree saves the tabs and closes the window.",
+    "placeholders": {
+      "park": {
+        "content": "$1"
+      }
+    }
+  },
+  "welcomeParkBack": {
+    "message": "This page closes with its window. To bring everything back, press $KEY$ and pick the context.",
+    "placeholders": {
+      "key": {
+        "content": "$1"
+      }
+    }
+  },
+  "welcomeParkBackNoKey": {
+    "message": "This page closes with its window. To bring everything back, click the Context Tree button in the toolbar and pick the context."
+  },
+  "welcomePalette": {
+    "message": "Or press $KEY$ and choose $COMMAND$.",
+    "placeholders": {
+      "key": {
+        "content": "$1"
+      },
+      "command": {
+        "content": "$2"
+      }
+    }
+  },
+  "welcomePaletteNoKey": {
+    "message": "Or open the command palette and choose $COMMAND$.",
+    "placeholders": {
+      "command": {
+        "content": "$1"
+      }
+    }
+  },
+  "welcomeProgress": {
+    "message": "$DONE$ of $TOTAL$ done",
+    "placeholders": {
+      "done": {
+        "content": "$1"
+      },
+      "total": {
+        "content": "$2"
+      }
+    }
+  },
+  "welcomeStepDone": {
+    "message": "Done"
+  },
+  "welcomeComplete": {
+    "message": "That’s all you need. Press $KEY$ any time to find a tab or run any command.",
+    "placeholders": {
+      "key": {
+        "content": "$1"
+      }
+    }
+  },
+  "welcomeCompleteNoKey": {
+    "message": "That’s all you need. Open the command palette any time to find a tab or run any command."
+  },
+  "welcomeHide": {
+    "message": "Hide these steps"
+  },
+  "welcomeOff": {
+    "message": "A few short steps show you the basics. They stay here, under Getting started, and in the command palette."
+  },
+  "welcomeShow": {
+    "message": "Show the steps"
+  },
+  "commandWelcomeDetail": {
+    "message": "Learn the basics in a few short steps. Also in Settings."
+  },
+  "commandWelcomeHide": {
+    "message": "Hide getting started"
+  },
+  "commandWelcomeHideDetail": {
+    "message": "Hide the first steps and stop checking them off. You can show them again in Settings."
+  },
   "optionsReadOnly": {
     "message": "Read-only access"
   },

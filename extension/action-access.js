@@ -685,6 +685,7 @@ async function runActionSteps(record, steps, store, check = async () => {}) {
           ? "context.note.set"
           : TOOL_ANALYTICS_ACTIONS.get(step.operation.type);
       await recordAnalytics(analyticsAction);
+      await noteFirstRunOperation(step.operation);
     }
     record.state = "succeeded";
   } catch (error) {

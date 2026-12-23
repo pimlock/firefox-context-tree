@@ -995,6 +995,8 @@ async function dispatch({v, method, params = {}} = {}) {
     }
     case "container.lost":
       return takeLostContainers(params.windowId);
+    case "first-run.set":
+      return await setFirstRun(params);
     case "palette.command-used":
       return await rememberPaletteCommand(params.commandId);
     case "palette.tabs":
@@ -1276,6 +1278,7 @@ function request(message) {
     try {
       const result = await dispatch(message);
       await recordAnalytics(message.method);
+      await noteFirstRunRequest(message.method, message.params ?? {}, result).catch(() => {});
       return {ok: true, result};
     } catch (error) {
       return errorReply(error);
@@ -1543,6 +1546,9 @@ browser.tabs.onCreated.addListener(tab => {
           }
         }
       }
+      // A tab that Context Tree opened has a stored node by now, and one that Firefox brought back has its old one.
+      if (!stored && firstRunWaiting.has("child") && (await readTabNode(current))?.parentId)
+        await noteFirstRun("child");
     } finally {
       openingTimes.delete(tab.id);
     }
@@ -1724,6 +1730,7 @@ browser.runtime.onMessage.addListener((message, sender) => {
   if (message?.bridge === "status") return Promise.resolve({ok: true, connected: bridgeConnected, bridge: bridgeState});
   return request(message);
 });
+void serialize(loadFirstRun).catch(() => {});
 void serialize(recoverActions)
   .then(() => serialize(recoverApiActions))
   .then(() => serialize(migrateActionPolicy))

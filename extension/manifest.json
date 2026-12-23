@@ -47,6 +47,7 @@
       "tab-containers.js",
       "move.js",
       "undo.js",
+      "archive.js",
       "analytics.js",
       "review-access.js",
       "action-access.js",

@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title data-i18n="archivePageTitle"></title>
+  <link rel="stylesheet" href="options.css">
+  <link rel="stylesheet" href="events.css">
+  <link rel="stylesheet" href="archive.css">
+  <script src="i18n.js" defer></script>
+  <script src="search-match.js" defer></script>
+  <script src="archive-page.js" defer></script>
+</head>
+<body>
+  <div class="settings-layout">
+    <aside class="settings-sidebar">
+      <a class="brand" href="options.html" data-i18n-aria-label="navSettings">
+        <img src="icon.svg" width="28" height="28" alt="" aria-hidden="true">
+        <span data-i18n="extensionName"></span>
+      </a>
+      <nav class="settings-nav" data-i18n-aria-label="archiveNavigation">
+        <a href="options.html"><span><span class="back-arrow" aria-hidden="true">←</span> <span data-i18n="settingsTitle"></span></span></a>
+      </nav>
+      <nav class="settings-nav activity-nav" data-i18n-aria-label="optionsActivity">
+        <a href="tabs.html" data-i18n="yourTabsTitle"></a>
+        <a href="archive.html" aria-current="page" data-i18n="archiveTitlePage"></a>
+        <a href="events.html" data-i18n="commandActionEventLog"></a>
+        <a href="analytics.html" data-i18n="commandActionAnalytics"></a>
+      </nav>
+    </aside>
+    <main class="events-page">
+      <header class="page-header">
+        <h1 data-i18n="archiveTitlePage"></h1>
+        <p class="page-description" data-i18n="archiveDescription"></p>
+      </header>
+      <input id="archive-search" type="search" autocomplete="off" spellcheck="false" data-i18n-placeholder="archiveSearch" data-i18n-aria-label="archiveSearch" autofocus>
+      <p id="archive-status" role="status"></p>
+      <p id="archive-empty" class="events-status" data-i18n="loading"></p>
+      <div id="archive-list"></div>
+    </main>
+  </div>
+  <dialog id="archive-delete" aria-labelledby="archive-delete-title" aria-describedby="archive-delete-description">
+    <h2 id="archive-delete-title"></h2>
+    <p id="archive-delete-description" class="description"></p>
+    <form method="dialog" class="actions">
+      <button value="cancel" data-i18n="cancel" autofocus></button>
+      <button class="danger" value="delete" data-i18n="paletteDeletePermanently"></button>
+    </form>
+  </dialog>
+</body>
+</html>

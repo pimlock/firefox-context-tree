@@ -5,6 +5,8 @@ const ANALYTICS_DAYS = 30;
 // Counted actions and the _locales message key that names each one on the analytics page.
 const ANALYTICS_ACTIONS = new Map([
   ["branch.undo", "analyticsActionBranchUndo"],
+  ["archive.restore", "analyticsActionArchiveRestore"],
+  ["context.archive", "analyticsActionContextArchive"],
   ["context.bind", "analyticsActionContextBind"],
   ["context.create", "analyticsActionContextCreate"],
   ["context.import", "analyticsActionContextImport"],
@@ -37,6 +39,7 @@ const TOOL_ANALYTICS_ACTIONS = new Map([
   ["close", "tab.close"],
   ["note", "tab.note.set"],
   ["reparent", "tab.reparent"],
+  ["archive", "context.archive"],
 ]);
 
 function analyticsDayKey(date) {

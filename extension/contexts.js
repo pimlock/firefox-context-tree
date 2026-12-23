@@ -104,6 +104,7 @@ const ICONS = {
     "M12 4a8 8 0 0 1 3 .6M18.500 7.500a8 8 0 0 1 1.500 4.500M19 16a8 8 0 0 1-3 3M12 20a8 8 0 0 1-3.500-.800M5.500 16.500A8 8 0 0 1 4 12M5 8a8 8 0 0 1 3-3",
   container: "M12 4l8 4-8 4-8-4zM4 12l8 4 8-4M4 16l8 4 8-4",
   search: "M10.5 5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11ZM15 15l4 4",
+  archive: "M4 5h16v4H4zM5 9v10h14V9M12 11v5M9.5 14l2.5 2.5 2.5-2.5",
   log: "M5 4h14v16H5zM9 9h6M9 13h6M9 17h3",
   chart: "M5 20V11M11 20V5M17 20v-6M3 20h18",
   check: "M5 12l5 5 9-10",
@@ -361,6 +362,7 @@ function contextActions(context) {
       ),
     );
   }
+  list.push(action(t("archiveMenu"), "archive", t("archiveMenuDetail"), () => startContextNote(context, true)));
   if (open) {
     list.push(
       action(t("parkContext"), "park", t("parkContextDetail"), () => confirmContextClose(context), {
@@ -754,6 +756,24 @@ function commandEntries() {
       "park",
       () => (current ? confirmContextClose(current) : startParkUnnamed()),
     ],
+    ...(current
+      ? [
+          [
+            "archive-context",
+            t("archiveMenu"),
+            t("commandArchiveDetail", current.name),
+            "archive",
+            () => startContextNote(current, true),
+          ],
+        ]
+      : []),
+    [
+      "search-archive",
+      t("commandSearchArchive"),
+      t("commandSearchArchiveDetail"),
+      "search",
+      () => finish(() => browser.tabs.create({url: browser.runtime.getURL("archive.html")})),
+    ],
     [
       "toggle-park-question",
       askBeforeParking ? t("commandParkWithoutAsking") : t("commandAskBeforeParking"),
@@ -1102,8 +1122,9 @@ async function startNote(tab) {
   }
 }
 
-async function startContextNote(context) {
-  enter({type: "note", context, note: null});
+// With `archive`, saving the note also archives the context.
+async function startContextNote(context, archive = false) {
+  enter({type: "note", context, archive, note: null});
   const noteStep = step;
   try {
     const {note} = await call("context.note.get", {contextId: context.id});
@@ -1150,8 +1171,9 @@ function commitNote(text) {
     return;
   }
   if (step.context) {
-    const {context} = step;
-    finish(() => call("context.note.set", {contextId: context.id, note: text}));
+    const {context, archive} = step;
+    if (archive) finish(() => call("context.archive", {contextId: context.id, note: text}));
+    else finish(() => call("context.note.set", {contextId: context.id, note: text}));
     return;
   }
   const {tab} = step;
@@ -2037,6 +2059,8 @@ function renderPreview() {
     const title = stepTitle();
     out.push(heading(title));
     if (step.tab) out.push(element("p", "url", step.tab.url ?? ""));
+    if (step.archive)
+      out.push(element("p", "sub", t(step.context.windowId === null ? "archiveHint" : "archiveHintOpen")));
     if (step.note === null) {
       out.push(element("p", "sub", t("paletteLoadingNote")));
       preview.replaceChildren(...out);
@@ -2062,13 +2086,22 @@ function renderPreview() {
         goBack();
       }
     };
+    if (step.archive) editor.placeholder = t("archiveNotePlaceholder");
     out.push(
       editor,
       hintRow([
-        [MOD_ENTER, t("saveNote")],
+        [MOD_ENTER, step.archive ? t("archiveConfirm") : t("saveNote")],
         ["esc", t("paletteBack")],
       ]),
     );
+    if (step.archive) {
+      const confirm = element("button", "primary", t("archiveConfirm"));
+      confirm.type = "button";
+      confirm.onclick = () => commitNote(editor.value);
+      const buttons = element("div", "actions");
+      buttons.append(confirm);
+      out.push(buttons);
+    }
     preview.replaceChildren(...out);
     editor.focus();
     return;

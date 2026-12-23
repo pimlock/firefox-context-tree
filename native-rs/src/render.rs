@@ -137,6 +137,7 @@ fn receipt_line(receipt: &Value) -> String {
         ),
         "note" if tab_count == 0 => format!("Set the note on {context}"),
         "note" => format!("Set the note on {tabs} in {context}"),
+        "archive" => format!("Archived {context} with {tabs}"),
         "reparent" => format!("Re-parented {tabs} in {context}"),
         other => format!("{other} on {tabs} in {context}"),
     }

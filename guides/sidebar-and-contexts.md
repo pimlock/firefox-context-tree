@@ -25,6 +25,15 @@ Before Firefox 161, the new sidebar's header doesn't reliably show the context n
 
 Firefox doesn't let extensions open some pages, such as `about:` pages (Settings, Add-ons) and `file://` files. Context Tree still saves these tabs. When the context reopens, each one appears in its place in the tree as a placeholder page showing the original title and URL. Click **Copy URL** on the page (or choose **Copy URL** from the tab's menu or the command palette), then paste it into the address bar.
 
+## Archive
+
+Archive a context that you are done with for now but may want again. It is saved with all its tabs, and no longer shows up in the command palette, in **Move to…**, or to connected tools.
+
+- **Archive**: Run **Archive context…** from the command palette, from a context's actions (<kbd>Right</kbd>), or from the [menu below the tabs](#menu-below-the-tabs). You can add or edit the context's note first, to remember what it was about. An open context's window closes, as when you park it.
+- **Find**: Run **Search archive** from the command palette, or open **Archive** in the sidebar of Settings. The search covers context names and notes, and the titles, addresses and notes of their tabs. Click a tab to open its page in a new tab; the archive keeps it.
+- **Restore**: **Restore** makes it a parked context again, and **Restore and open** also opens it. If another context took its name, a number is added, as in **Trip (2)**.
+- **Delete…** removes it from the archive for good.
+
 ## Tree tabs and drag-and-drop
 
 - **Automatic nesting**: Links opened in new tabs appear as children under their opener when Firefox exposes that relationship.
@@ -112,7 +121,7 @@ Right-click a tab, or focus it and press <kbd>Shift+F10</kbd>, to open its menu.
 
 ### Menu below the tabs
 
-Right-click the empty space below the tabs, or the **+ New tab** button, for the actions of the whole window: **New tab**, **New tab in container…**, **Reopen closed tab**, **Select tabs**, **Name this window** or **Rename context**, the context note, and **Park context**. From the keyboard, focus **+ New tab** and press <kbd>Shift+F10</kbd>. The command palette has the same actions.
+Right-click the empty space below the tabs, or the **+ New tab** button, for the actions of the whole window: **New tab**, **New tab in container…**, **Reopen closed tab**, **Select tabs**, **Name this window** or **Rename context**, the context note, **Park context**, and **Archive context…**. From the keyboard, focus **+ New tab** and press <kbd>Shift+F10</kbd>. The command palette has the same actions.
 
 ## Tab names, notes, and age
 

@@ -190,7 +190,7 @@ Tabs also carry **notes**, **pins**, **names** (shown instead of the page title)
 The optional `context-tree` command lets programs on your Mac or Linux machine, such as a terminal, Alfred or an AI agent, talk to Context Tree. Each pairing is a **client**: your terminal and AI agents share one, and Alfred has its own.
 
 - **Read access** shows the open tabs of the contexts you choose for that client, and their saved tabs and notes if you allow it.
-- **Approved actions** let a client propose an exact batch of moves, closes, notes or reparents. Nothing changes until you approve the batch in Firefox, or you let that client make changes without asking.
+- **Approved actions** let a client propose an exact batch of moves, closes, notes, reparents or archives. Nothing changes until you approve the batch in Firefox, or you let that client make changes without asking.
 
 [Working with AI agents](https://pimlock.github.io/firefox-context-tree/integrations/agents.md) explains how they fit together.
 
@@ -205,6 +205,7 @@ Everything Context Tree includes out of the box, organized by how you use it.
 - **Named contexts** — Name any Firefox window for the task or topic it holds, and turn it into a reusable context.
 - **Park & reopen** — Save a window's full tab tree and close it to reclaim memory and screen space, then reopen it whenever you return.
 - **Switch** — Jump from your current context to a parked one in a single keystroke; Context Tree opens the destination first so nothing is lost if reopening fails.
+- **Archive** — Put contexts away for later, out of every list. Search them and their tabs on the Archive page, and restore them when you need them.
 - **Context notes** — Attach a short note to any open or parked context to leave yourself a breadcrumb for next time.
 - **Contexts switcher** — Open the toolbar popup from any window to filter open and parked contexts, preview their tab trees, rename, or park them.
 
@@ -275,6 +276,15 @@ Before Firefox 161, the new sidebar's header doesn't reliably show the context n
 **Restricted pages (`about:` and `file://` placeholders)**
 
 Firefox doesn't let extensions open some pages, such as `about:` pages (Settings, Add-ons) and `file://` files. Context Tree still saves these tabs. When the context reopens, each one appears in its place in the tree as a placeholder page showing the original title and URL. Click **Copy URL** on the page (or choose **Copy URL** from the tab's menu or the command palette), then paste it into the address bar.
+
+## Archive
+
+Archive a context that you are done with for now but may want again. It is saved with all its tabs, and no longer shows up in the command palette, in **Move to…**, or to connected tools.
+
+- **Archive**: Run **Archive context…** from the command palette, from a context's actions (<kbd>Right</kbd>), or from the [menu below the tabs](#menu-below-the-tabs). You can add or edit the context's note first, to remember what it was about. An open context's window closes, as when you park it.
+- **Find**: Run **Search archive** from the command palette, or open **Archive** in the sidebar of Settings. The search covers context names and notes, and the titles, addresses and notes of their tabs. Click a tab to open its page in a new tab; the archive keeps it.
+- **Restore**: **Restore** makes it a parked context again, and **Restore and open** also opens it. If another context took its name, a number is added, as in **Trip (2)**.
+- **Delete…** removes it from the archive for good.
 
 ## Tree tabs and drag-and-drop
 
@@ -363,7 +373,7 @@ Right-click a tab, or focus it and press <kbd>Shift+F10</kbd>, to open its menu.
 
 ### Menu below the tabs
 
-Right-click the empty space below the tabs, or the **+ New tab** button, for the actions of the whole window: **New tab**, **New tab in container…**, **Reopen closed tab**, **Select tabs**, **Name this window** or **Rename context**, the context note, and **Park context**. From the keyboard, focus **+ New tab** and press <kbd>Shift+F10</kbd>. The command palette has the same actions.
+Right-click the empty space below the tabs, or the **+ New tab** button, for the actions of the whole window: **New tab**, **New tab in container…**, **Reopen closed tab**, **Select tabs**, **Name this window** or **Rename context**, the context note, **Park context**, and **Archive context…**. From the keyboard, focus **+ New tab** and press <kbd>Shift+F10</kbd>. The command palette has the same actions.
 
 ## Tab names, notes, and age
 
@@ -438,7 +448,7 @@ Polish letters are optional when searching: `lodz` also matches "Łódź", with 
 Press <kbd>Right</kbd> on a context or tab (with the cursor at the end of your query) to see every action available for it. Press <kbd>Left</kbd> or <kbd>Escape</kbd> (macOS) / <kbd>Esc</kbd> (Windows/Linux) to step back with your query intact.
 
 - **Tabs**: **Go to tab**, **Move to…** (press <kbd>Option+D</kbd> (macOS) / <kbd>Alt+D</kbd> (Windows/Linux) or check **Include descendants** to move whole branches; type an unused name and choose **New context “…”** to move tabs into a new context), **Add to group…** (pick an existing group or type a new name), **Remove from group**, **Copy as Markdown**, notes, **Rename tab…**, pinning, **Mute tab**, **Reload tab**, **Duplicate tab**, **New tab below**, **Collapse child tabs** / **Expand child tabs**, **Unload tab**, **Close branch**, and **Close tab**.
-- **Contexts**: **Open** (brings an open context's window to the front, or opens a saved one in a new window), **Switch** to a saved context (parks the current one first), move the current tab or sidebar selection into the context, **Rename**, **Copy all tabs as Markdown**, **Park context**, or **Delete…**.
+- **Contexts**: **Open** (brings an open context's window to the front, or opens a saved one in a new window), **Switch** to a saved context (parks the current one first), move the current tab or sidebar selection into the context, **Rename**, **Copy all tabs as Markdown**, **Archive context…**, **Park context**, or **Delete…**.
 
 As in the sidebar, **Close tab** (or <kbd>Shift+Backspace</kbd> (macOS) / <kbd>Shift+Delete</kbd> (Windows/Linux)) on a folded parent closes its entire branch. **Close branch** and **Close tab** keep the palette open and report how many tabs closed (pointing to **Undo close branch** after closing a branch). On a saved context's tab, **Remove from saved context** reports which context it was removed from.
 
@@ -571,7 +581,7 @@ claude mcp add --scope user context-tree -- /opt/homebrew/bin/context-tree mcp
 
 ## Things to ask
 
-Every request maps to the [supported operations](https://pimlock.github.io/firefox-context-tree/integrations/actions.md#operation-schema): `move`, `close`, `note`, and `reparent`.
+Every request maps to the [supported operations](https://pimlock.github.io/firefox-context-tree/integrations/actions.md#operation-schema): `move`, `close`, `note`, `reparent`, and `archive`.
 
 - "Close all tabs with PRs that are already merged."
 - "Move my software factory research tabs into the *Software factory research* context."
@@ -765,7 +775,7 @@ If you installed with the script and `~/.local/bin` is not on your `PATH`:
 
 # Approved Actions & Automation
 
-> Propose exact batches of tab moves, closures, note edits, or reparenting, and approve them in Firefox.
+> Propose exact batches of tab moves, closures, note edits, reparenting, or archiving, and approve them in Firefox.
 
 A paired client can propose an exact batch of tab operations. Firefox shows every tab the batch will touch and runs it only when you approve—or immediately if you allow that tool to skip asking.
 
@@ -826,7 +836,9 @@ Each object in the array requires a `type` (up to **100 operations** per batch):
 | `close` | `context` and either `all: true` or `tabIds` | `includeDescendants` |
 | `note` | `context`, `tabId`, `note` | — |
 | `reparent` | `context`, `tabId`, `parentId` | — |
+| `archive` | `context` | `note` |
 
+- `archive` puts away a whole context: Firefox saves it, closes its window if it is open, and moves it to the [archive](https://pimlock.github.io/firefox-context-tree/guides/sidebar-and-contexts.md#archive). `note` replaces the context's note. Tools cannot see or restore archived contexts, so it must be the last operation on that context in the batch.
 - **Contexts** are referenced by exact name or stable context ID.
 - **Tabs** are referenced by stable Context Tree tab IDs (from `context-tree context` or `context-tree search`, not Firefox's internal tab IDs).
 - `parentId: null` moves a tab to the top level.
@@ -869,7 +881,7 @@ Each connected client has one of three levels:
 | **Ask first** | Proposes changes; each batch waits for approval |
 | **Don’t ask** | Applies any change in allowed contexts without asking |
 
-Even on **Ask first**, you can skip approval for specific operation types: expand the client's details (or run **Choose automatic approvals** from the command palette) and tick **Move tabs & branches**, **Close tabs**, **Edit notes**, or **Change parents** under **Skip asking for**. Batches containing only ticked types run immediately; anything else still asks.
+Even on **Ask first**, you can skip approval for specific operation types: expand the client's details (or run **Choose automatic approvals** from the command palette) and tick **Move tabs & branches**, **Close tabs & archive contexts**, **Edit notes**, or **Change parents** under **Skip asking for**. Archiving with a note needs both **Close tabs & archive contexts** and **Edit notes**. Batches containing only ticked types run immediately; anything else still asks.
 
 ### Approve everything automatically
 
@@ -877,7 +889,7 @@ Turn on **Approve everything automatically** to let every paired client read all
 
 > **Caution**
 >
-> With automatic approval on, a paired client can move or close tabs, replace notes, or reparent trees without asking. Closing tabs can lose unsaved work, removing parked tabs may have no restore path, and nothing is rolled back.
+> With automatic approval on, a paired client can move or close tabs, replace notes, reparent trees, or archive contexts without asking. Closing tabs can lose unsaved work, removing parked tabs may have no restore path, and nothing is rolled back.
 
 Except for **Approve everything automatically**, automatic approval never expands what a client can read—and it never grants access to page contents, cookies, passwords, or JavaScript/shell execution. Only Context Tree Settings can enable it, and revoking access or automatic approval stops a running batch after its current operation.
 

@@ -1,6 +1,6 @@
 # Approved Actions & Automation
 
-> Propose exact batches of tab moves, closures, note edits, or reparenting, and approve them in Firefox.
+> Propose exact batches of tab moves, closures, note edits, reparenting, or archiving, and approve them in Firefox.
 
 A paired client can propose an exact batch of tab operations. Firefox shows every tab the batch will touch and runs it only when you approve—or immediately if you allow that tool to skip asking.
 
@@ -61,7 +61,9 @@ Each object in the array requires a `type` (up to **100 operations** per batch):
 | `close` | `context` and either `all: true` or `tabIds` | `includeDescendants` |
 | `note` | `context`, `tabId`, `note` | — |
 | `reparent` | `context`, `tabId`, `parentId` | — |
+| `archive` | `context` | `note` |
 
+- `archive` puts away a whole context: Firefox saves it, closes its window if it is open, and moves it to the [archive](https://pimlock.github.io/firefox-context-tree/guides/sidebar-and-contexts.md#archive). `note` replaces the context's note. Tools cannot see or restore archived contexts, so it must be the last operation on that context in the batch.
 - **Contexts** are referenced by exact name or stable context ID.
 - **Tabs** are referenced by stable Context Tree tab IDs (from `context-tree context` or `context-tree search`, not Firefox's internal tab IDs).
 - `parentId: null` moves a tab to the top level.
@@ -104,7 +106,7 @@ Each connected client has one of three levels:
 | **Ask first** | Proposes changes; each batch waits for approval |
 | **Don’t ask** | Applies any change in allowed contexts without asking |
 
-Even on **Ask first**, you can skip approval for specific operation types: expand the client's details (or run **Choose automatic approvals** from the command palette) and tick **Move tabs & branches**, **Close tabs**, **Edit notes**, or **Change parents** under **Skip asking for**. Batches containing only ticked types run immediately; anything else still asks.
+Even on **Ask first**, you can skip approval for specific operation types: expand the client's details (or run **Choose automatic approvals** from the command palette) and tick **Move tabs & branches**, **Close tabs & archive contexts**, **Edit notes**, or **Change parents** under **Skip asking for**. Archiving with a note needs both **Close tabs & archive contexts** and **Edit notes**. Batches containing only ticked types run immediately; anything else still asks.
 
 ### Approve everything automatically
 
@@ -112,7 +114,7 @@ Turn on **Approve everything automatically** to let every paired client read all
 
 > **Caution**
 >
-> With automatic approval on, a paired client can move or close tabs, replace notes, or reparent trees without asking. Closing tabs can lose unsaved work, removing parked tabs may have no restore path, and nothing is rolled back.
+> With automatic approval on, a paired client can move or close tabs, replace notes, reparent trees, or archive contexts without asking. Closing tabs can lose unsaved work, removing parked tabs may have no restore path, and nothing is rolled back.
 
 Except for **Approve everything automatically**, automatic approval never expands what a client can read—and it never grants access to page contents, cookies, passwords, or JavaScript/shell execution. Only Context Tree Settings can enable it, and revoking access or automatic approval stops a running batch after its current operation.
 

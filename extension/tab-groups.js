@@ -37,17 +37,6 @@ function wholeGroupsOnly(tabs, tree) {
   });
 }
 
-// Moves an insertion index in `tabs` out of the middle of a group, or into `groupId`'s tabs when it is given.
-function groupSlot(tabs, index, groupId) {
-  const first = groupId ? tabs.findIndex(tab => tab.groupId === groupId) : -1;
-  if (first >= 0) {
-    return Math.max(first, Math.min(index, tabs.findLastIndex(tab => tab.groupId === groupId) + 1));
-  }
-  const around = tabs[index]?.groupId;
-  if (!around || tabs[index - 1]?.groupId !== around) return index;
-  return tabs.findLastIndex(tab => tab.groupId === around) + 1;
-}
-
 async function groupNotes() {
   return new Map((await browser.storage.local.get(GROUP_NOTES_KEY))[GROUP_NOTES_KEY] ?? []);
 }
@@ -394,11 +383,12 @@ async function placeTabAtGroup({windowId, tabId, targetGroupId, position}) {
   const groupId = position === "inside" ? targetGroupId : undefined;
   const desired = [...rest.slice(0, at), ...block.map(tab => ({...tab, groupId})), ...rest.slice(at)];
   await reorderTabs(windowId, tree, desired, block);
-  if ((await withStoredParent(node, windowId)).parentId) {
-    await writeTabNode(node.tabId, {...node, parentId: null});
-    await keepShownParents(windowId, tree, new Set(block.map(tab => tab.id)));
+  const reparented = (await withStoredParent(node, windowId)).parentId;
+  if (reparented) await writeTabNode(node.tabId, {...node, parentId: null});
+  if (reparented || node.groupId !== groupId) {
+    await keepShownParents(windowId, tree, new Set([node.id, ...below]));
   }
-  if (node.groupId !== groupId) await gatherBranches(windowId, new Set([node.id]));
+  if (node.groupId !== groupId || tree.some(tab => tab.pinned)) await gatherBranches(windowId, new Set([node.id]));
   return {};
 }
 

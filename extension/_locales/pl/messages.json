@@ -2212,6 +2212,9 @@
   "error_parentNotFound": {
     "message": "Nie znaleziono karty nadrzędnej w tym oknie."
   },
+  "error_pinnedParent": {
+    "message": "Przypięta karta może być tylko na najwyższym poziomie albo pod inną przypiętą kartą."
+  },
   "error_ownBranch": {
     "message": "Karty nie można umieścić we własnej gałęzi."
   },

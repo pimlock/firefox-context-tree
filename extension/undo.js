@@ -123,12 +123,13 @@ function restoredTree(undo, current) {
     known.set(id, pinned);
   }
   const originalLinks = new Map(undo.links.map(link => [link.id, link]));
-  return tabs.map(tab => {
+  const restored = tabs.map(tab => {
     const link = originalLinks.get(tab.id);
     let parentId = link && tab.parentId === link.promotedParent ? link.parentId : tab.parentId;
     while (parentId && !known.has(parentId)) parentId = parents.get(parentId);
     return parentId === tab.parentId ? tab : {...tab, parentId: parentId ?? null};
   });
+  return settlePinned(restored);
 }
 
 // Closes a blank tab unless it has started loading a page.
@@ -235,6 +236,8 @@ async function undoClosedBranch(record) {
       }
       if ([...merged, ...undo.tabs].some(tab => tab.groupId)) await applyGroups(windowId, members, undo.groups);
       await forgetClosedGroupTabs(new Set(undo.tabs.map(tab => tab.id)));
+      // Tabs that stayed can have moved since.
+      await gatherBranches(windowId, new Set(added.map(tab => tab.id)));
     } else {
       const tabs = merged.map(node => ({...node, active: node.id === selection.id}));
       const groups = groupsOf(tabs, [...(context?.groups ?? []), ...(undo.groups ?? [])]);

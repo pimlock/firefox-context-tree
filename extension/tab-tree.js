@@ -36,10 +36,44 @@ function pruneTree(tree, survives) {
 function partitionTree(tree, tabIds, includeDescendants) {
   const moving = new Set(tabIds);
   if (includeDescendants) for (const id of descendantIds(tree, moving)) moving.add(id);
+  const remaining = pruneTree(tree, id => !moving.has(id));
   return {
     transferred: pruneTree(tree, id => moving.has(id)),
-    remaining: pruneTree(tree, id => !moving.has(id)),
+    remaining: gatherOrder(remaining, orphans(tree, remaining)),
   };
+}
+
+// The IDs of the tabs that have another parent in `after` than they had in `before`.
+function orphans(before, after) {
+  const parents = new Map(before.map(tab => [tab.id, tab.parentId]));
+  return new Set(after.filter(tab => parents.get(tab.id) !== tab.parentId).map(tab => tab.id));
+}
+
+// A pinned tab is at the top level or under another pinned tab, because Firefox keeps pinned tabs first. From `parentId`
+// up, returns the first tab that may be the parent, or null for the top level.
+function allowedParent(byId, {pinned}, parentId) {
+  let id = parentId;
+  while (id && pinned && !byId.get(id)?.pinned) id = byId.get(id)?.parentId;
+  return id ?? null;
+}
+
+function validatePinnedParent(node, parent) {
+  if (!node.pinned || !parent || parent.pinned) return;
+  throw Object.assign(new Error("A pinned tab can only be at the top level or under another pinned tab."), {
+    code: "pinnedParent",
+    params: [],
+  });
+}
+
+// Trees saved before that rule can have a pinned tab under an unpinned one. It moves out with its branch.
+function settlePinned(tree) {
+  if (!tree.some(tab => tab.pinned && tab.parentId)) return tree;
+  const byId = new Map(tree.map(tab => [tab.id, tab]));
+  const settled = tree.map(tab => {
+    const parentId = allowedParent(byId, tab, tab.parentId);
+    return parentId === (tab.parentId ?? null) ? tab : {...tab, parentId};
+  });
+  return gatherOrder(settled, orphans(tree, settled));
 }
 
 function validateParent(byId, tabId, parentId) {
@@ -59,6 +93,40 @@ function treeOrder(tree) {
   const children = Map.groupBy(tree, tab => tab.parentId ?? null);
   const walk = parentId => (children.get(parentId) ?? []).flatMap(tab => [tab, ...walk(tab.id)]);
   return walk(null);
+}
+
+// The tree in the order that Firefox's tab strip can have: like treeOrder, with the pinned tabs first.
+function stripOrder(tree) {
+  const shown = treeOrder(tree);
+  return [...shown.filter(tab => tab.pinned), ...shown.filter(tab => !tab.pinned)];
+}
+
+// The tree with the tabs in `ids` and their branches where stripOrder has them. The other tabs keep their order.
+function gatherOrder(tree, ids) {
+  if (!ids.size) return tree;
+  const moving = new Set([...ids, ...descendantIds(tree, ids)]);
+  const desired = tree.filter(tab => !moving.has(tab.id));
+  const order = stripOrder(tree);
+  order.forEach((tab, position) => {
+    if (!moving.has(tab.id)) return;
+    const after = position ? desired.indexOf(order[position - 1]) + 1 : 0;
+    // The strip can have the pinned tabs in another order.
+    const pinned = desired.filter(item => item.pinned).length;
+    const at = tab.pinned ? Math.min(after, pinned) : Math.max(after, pinned);
+    desired.splice(groupSlot(desired, at, tab.groupId), 0, tab);
+  });
+  return desired;
+}
+
+// Moves an insertion index in `tabs` out of the middle of a group, or into `groupId`'s tabs when it is given.
+function groupSlot(tabs, index, groupId) {
+  const first = groupId ? tabs.findIndex(tab => tab.groupId === groupId) : -1;
+  if (first >= 0) {
+    return Math.max(first, Math.min(index, tabs.findLastIndex(tab => tab.groupId === groupId) + 1));
+  }
+  const around = tabs[index]?.groupId;
+  if (!around || tabs[index - 1]?.groupId !== around) return index;
+  return tabs.findLastIndex(tab => tab.groupId === around) + 1;
 }
 
 // Index just past the tab and every tab of its branch, in the tree's (native) order.

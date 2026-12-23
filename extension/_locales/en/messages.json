@@ -1785,6 +1785,9 @@
   "error_parentNotFound": {
     "message": "Parent tab not found in this window."
   },
+  "error_pinnedParent": {
+    "message": "A pinned tab can only be at the top level or under another pinned tab."
+  },
   "error_ownBranch": {
     "message": "A tab cannot be placed under its own branch."
   },

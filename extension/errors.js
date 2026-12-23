@@ -32,6 +32,7 @@ const ERROR_MESSAGES = Object.freeze({
   placementTabMissing: "A tab is no longer in this window.",
   parentNotFound: "Parent tab not found in this window.",
   ownBranch: "A tab cannot be placed under its own branch.",
+  pinnedParent: "A pinned tab can only be at the top level or under another pinned tab.",
   closedSessionId: "Specify a closed tab session ID.",
   closedTabUnavailable: "This tab is no longer available to restore. Refresh the closed tabs list.",
   noteLength: "Use a note of at most 10,000 characters.",

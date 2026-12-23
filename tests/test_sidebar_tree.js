@@ -2436,7 +2436,7 @@ test("the gap around a group is outside it (#276)", () => {
   const page = groupedTree();
   const row = id => page.run(`rowCache.get("${id}").row`);
   let around = {};
-  page.document.elementFromPoint = (_, y) => around[y < 20 ? "above" : "below"] ?? page.tree;
+  page.document.elementFromPoint = (_, y) => (y !== 20 && around[y < 20 ? "above" : "below"]) || page.tree;
   const drag = dragTab(page, {tabId: "e"});
   around = {above: row("d")};
   assert.deepEqual(drag.over(page.tree, 20), ["group:7", "after"]);
@@ -2538,6 +2538,43 @@ test("a dragged tab is accepted where it has no place, because the list can scro
   assert.deepEqual(page.messages, [], "a drop there does nothing");
   page.tree.ondragend();
   assert.equal(accepted("text/uri-list"), false, "a link from a page");
+});
+
+test("the gaps between rows and above the first one are places too, also from another window (#342)", () => {
+  const page = groupedTree();
+  const item = id => page.run(`rowCache.get("${id}").entry`);
+  const list = page.run('rowCache.get("b").group');
+  let level;
+  page.document.elementFromPoint = () => level;
+  for (const source of [{tabId: "f", windowId: 9}, {tabId: "e"}]) {
+    const drag = dragTab(page, source);
+    const method = source.windowId ? "tab.move" : "tab.place";
+    level = item("a");
+    assert.deepEqual(drag.over(item("a"), 0), ["a", "before"], "the gap above the first row");
+    assert.deepEqual(drag.over(page.main, -4), ["a", "before"], "the space above the list");
+    assert.deepEqual(drag.drop(page.main, -4), [method, "a", "before"]);
+  }
+  const drag = dragTab(page, {tabId: "x", windowId: 9});
+  level = item("e");
+  assert.deepEqual(drag.over(item("e"), -2), ["e", "before"]);
+  level = page.run('rowCache.get("c").row');
+  assert.deepEqual(drag.over(list, 14), ["c", "inside"], "beside a row, in the indentation");
+});
+
+test("a pinned tab goes beside or into pinned tabs only (#347)", () => {
+  const page = groupedTree();
+  const tabs = [
+    {...page.tabs[0], id: "p", title: "p", pinned: true},
+    {...page.tabs[0], id: "q", title: "q", pinned: true, active: false},
+    ...page.tabs.map(tab => ({...tab, active: false})),
+  ];
+  page.run(`renderTree(${JSON.stringify(tabs)})`);
+  const row = id => page.run(`rowCache.get("${id}").row`);
+  const drag = dragTab(page, {tabId: "q"});
+  assert.deepEqual(drag.over(row("p"), 14), ["p", "inside"]);
+  assert.equal(drag.over(row("e"), 14), null);
+  assert.equal(drag.over(row("b"), 14), null);
+  assert.deepEqual(drag.drop(row("p"), 14), ["tab.place", "p", "inside"]);
 });
 
 test("the bottom edge of a group that ends in a branch is its top level (#276)", () => {

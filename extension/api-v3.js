@@ -33,6 +33,7 @@ const API_ERROR_CODES = new Map([
   ["actionSameDestination", "invalid_params"],
   ["actionTooLarge", "invalid_params"],
   ["ownBranch", "invalid_params"],
+  ["pinnedParent", "invalid_params"],
   ["apiUnauthorized", "unauthorized"],
   ["apiPairingPending", "unauthorized"],
   ["apiNoWrite", "forbidden"],

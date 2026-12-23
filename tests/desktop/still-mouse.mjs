@@ -2,6 +2,7 @@
 // Clicks in the real toolbar popup with a mouse that never moves (#290): on a result of a palette that opened under it,
 // on a result that was typed for, and × on one open tab after another, which leaves the saved tab after them alone.
 import {join} from "node:path";
+import {docker} from "../vm/docker.mjs";
 import {REPO_ROOT, start} from "./desktop.mjs";
 
 const outDir = join(REPO_ROOT, "tests/desktop/artifacts/still-mouse");
@@ -36,9 +37,9 @@ const page = async title => {
   await desktop.open(`http://localhost:8000/a?title=${encodeURIComponent(title)}`);
   await desktop.waitFor({on: title, role: "tree item"});
 };
-// Clicks where the mouse already is, so it does not move.
 let rest;
-const click = () => desktop.click(rest);
+// desktop.click moves the mouse first, and Firefox then sees a move, even to where the mouse is.
+const click = () => docker(["exec", desktop.container, "xdotool", "click", "1"]);
 
 try {
   await page("Bravo");

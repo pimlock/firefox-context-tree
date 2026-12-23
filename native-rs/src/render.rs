@@ -102,7 +102,8 @@ pub fn scopes_summary(scopes: &Value) -> String {
     parts.join(", ")
 }
 
-pub fn approval_summary(approval: &Value) -> String {
+/// `browser` is what to call the browser where the user approves.
+pub fn approval_summary(approval: &Value, browser: &str) -> String {
     let auto = approval.get("auto").and_then(Value::as_bool) == Some(true);
     match s(approval, "mode") {
         "window" if auto => "changes are auto-approved for now (approval window)".into(),
@@ -113,15 +114,15 @@ pub fn approval_summary(approval: &Value) -> String {
                 .map(|list| list.iter().filter_map(Value::as_str).collect())
                 .unwrap_or_default();
             if kinds.is_empty() {
-                "changes need approval in Firefox".into()
+                format!("changes need approval in {browser}")
             } else {
                 format!(
-                    "{} auto-approved; other changes need approval in Firefox",
+                    "{} auto-approved; other changes need approval in {browser}",
                     kinds.join(", ")
                 )
             }
         }
-        _ => "changes need approval in Firefox".into(),
+        _ => format!("changes need approval in {browser}"),
     }
 }
 
@@ -346,7 +347,7 @@ mod tests {
         assert_eq!(scopes_summary(&scopes), "reads 1 selected context, notes, read-only");
         let policy = json!({"mode": "policy", "auto": true, "operations": ["note"]});
         assert_eq!(
-            approval_summary(&policy),
+            approval_summary(&policy, "Firefox"),
             "note auto-approved; other changes need approval in Firefox"
         );
     }

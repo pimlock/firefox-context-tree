@@ -36,6 +36,8 @@ MESSAGES = json.loads((REPO / "extension/_locales/en/messages.json").read_text()
 CONNECT_SWITCH = (
     f"“{MESSAGES['toolsConnect']['message']}” in Context Tree Settings → {MESSAGES['optionsTools']['message']}"
 )
+# The same switch, for a browser in another language. tests/test_host_commands.js checks it against the page.
+CONNECT_PLACE = "If Settings is in another language, the switch is the first one on its sixth page."
 FRAME = struct.Struct("=I")
 WAIT = 10
 NOW_MS = 1_765_800_000_000
@@ -84,7 +86,9 @@ def bridge_env(root: Path, **extra: str) -> dict[str, str]:
         "HOME": str(root / "home"),
         "CONTEXT_TREE_NO_ACTIVATE": "1",
     }
-    env.pop("CONTEXT_TREE_TIMEOUT_MS", None)
+    # Chrome's and Chromium's folders follow the last two, which would lead out of the temporary home.
+    for name in ("CONTEXT_TREE_TIMEOUT_MS", "CHROME_CONFIG_HOME", "XDG_CONFIG_HOME"):
+        env.pop(name, None)
     return {**env, **extra}
 
 
@@ -170,7 +174,8 @@ class FakeFirefox:
     def __init__(self, root: Path, *args: str, env: dict[str, str] | None = None, binary: Path = BIN) -> None:
         self.root = root
         self.process = subprocess.Popen(
-            [str(binary), *(args or ("host",))],
+            # As Firefox starts it, unless the test says otherwise.
+            [str(binary), *(args or (str(root / "context_tree.json"), EXTENSION))],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,

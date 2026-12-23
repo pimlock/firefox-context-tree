@@ -1,20 +1,18 @@
 {
   "en": {
+    "bridgeCheckHelp": "This command explains what is wrong and how to fix it. If it rejects --browser, update context-tree: the option needs a version newer than 0.27.0.",
+    "bridgeInstallHelp": "Run these commands in a terminal, then try again.",
     "bridgeStateNotInstalled": "The Context Tree host is not installed, or Chrome cannot find it.",
-    "bridgeInstallHelp": "Run this command in a terminal and register the host with Chrome by hand, then try again.",
-    "bridgeCheckHelp": "Check that the manifest you created for Chrome has the full path of context-tree, and that no other browser or profile is using the host. Then try again.",
-    "bridgeUpdateHostHelp": "Run this command in a terminal, then connect again.",
-    "error_hostDidNotStart": "The local host did not start.",
-    "error_hostNotFound": "Chrome could not find a Context Tree host for this extension. Install it with `$COMMAND$`. `context-tree setup` registers it only with Firefox, so create $MANIFEST$ yourself. It must start the host and list \"chrome-extension://$EXTENSION$/\" in allowed_origins.",
-    "error_hostOutdated": "Update the local host with `$COMMAND$`, then connect again."
+    "error_hostDidNotStart": "The local host did not start. Run `$DOCTOR$` (needs context-tree newer than 0.27.0) to check the installation.",
+    "error_hostNotFound": "Chrome could not find a Context Tree host for this extension. Install it with `$COMMAND$`, then run `$SETUP$` (needs context-tree newer than 0.27.0). If it is installed, $MANIFEST$ must list \"chrome-extension://$EXTENSION$/\" in allowed_origins; `$DOCTOR$` checks this.",
+    "error_hostOutdated": "Update the local host with `$COMMAND$`, then run `$SETUP$` (needs context-tree newer than 0.27.0)."
   },
   "pl": {
+    "bridgeCheckHelp": "To polecenie wyjaśnia, co jest nie tak i jak to naprawić. Jeśli odrzuci opcję --browser, zaktualizuj context-tree: opcja wymaga wersji nowszej niż 0.27.0.",
+    "bridgeInstallHelp": "Uruchom te polecenia w terminalu, a następnie spróbuj ponownie.",
     "bridgeStateNotInstalled": "Host Context Tree nie jest zainstalowany albo Chrome nie może go znaleźć.",
-    "bridgeInstallHelp": "Uruchom to polecenie w terminalu i ręcznie zarejestruj hosta w Chrome, a następnie spróbuj ponownie.",
-    "bridgeCheckHelp": "Sprawdź, czy manifest utworzony dla Chrome zawiera pełną ścieżkę do context-tree i czy hosta nie używa inna przeglądarka lub inny profil. Następnie spróbuj ponownie.",
-    "bridgeUpdateHostHelp": "Uruchom to polecenie w terminalu, a następnie połącz ponownie.",
-    "error_hostDidNotStart": "Lokalny host się nie uruchomił.",
-    "error_hostNotFound": "Chrome nie znalazł hosta Context Tree dla tego rozszerzenia. Zainstaluj go poleceniem `$COMMAND$`. `context-tree setup` rejestruje go tylko w Firefoksie, więc utwórz plik $MANIFEST$ samodzielnie. Musi on uruchamiać hosta i zawierać „chrome-extension://$EXTENSION$/” w allowed_origins.",
-    "error_hostOutdated": "Zaktualizuj lokalny host poleceniem `$COMMAND$`, a następnie połącz ponownie."
+    "error_hostDidNotStart": "Lokalny host się nie uruchomił. Uruchom `$DOCTOR$` (wymaga context-tree nowszego niż 0.27.0), aby sprawdzić instalację.",
+    "error_hostNotFound": "Chrome nie znalazł hosta Context Tree dla tego rozszerzenia. Zainstaluj go poleceniem `$COMMAND$`, a następnie uruchom `$SETUP$` (wymaga context-tree nowszego niż 0.27.0). Jeśli host jest zainstalowany, $MANIFEST$ musi zawierać „chrome-extension://$EXTENSION$/” w allowed_origins; sprawdza to `$DOCTOR$`.",
+    "error_hostOutdated": "Zaktualizuj lokalny host poleceniem `$COMMAND$`, a następnie uruchom `$SETUP$` (wymaga context-tree nowszego niż 0.27.0)."
   }
 }

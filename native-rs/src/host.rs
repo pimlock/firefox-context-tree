@@ -16,6 +16,7 @@ use serde_json::{Value, json};
 use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
 use signal_hook::iterator::Signals;
 
+use crate::browser::{Browser, Launch, capitalized};
 use crate::paths::{host_status_path, lock_path, private_directory, socket_dir, socket_path, uid, write_private};
 use crate::peercred::peer_uid;
 use crate::program::program_in_settings;
@@ -26,8 +27,6 @@ use crate::protocol::{
 
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(5);
 const LOCK_WAIT: Duration = Duration::from_secs(2);
-pub const EXTENSION_TOO_OLD: &str = "Context Tree in Firefox is too old for this host: it did not answer the \
-     protocol 3 handshake. Update the extension (about:addons → Check for updates), then reconnect.";
 
 const TOO_LARGE_FOR_FIREFOX: &str =
     "The request is too large to pass to Firefox, which accepts messages of at most 1 MB. Send less at once.";
@@ -48,9 +47,10 @@ enum Event {
     Disconnected,
 }
 
-/// Relays socket requests to Firefox over stdio. Each connection waits on its own ticket, so clients run concurrently.
-#[derive(Default)]
+/// Relays socket requests to the browser over stdio. Each connection waits on its own ticket, so clients run
+/// concurrently.
 struct Host {
+    browser: &'static str,
     waiting: Mutex<HashMap<String, Sender<Event>>>,
 }
 
@@ -87,7 +87,8 @@ fn write_status(status: Value) {
     }
 }
 
-/// The last host status file, if any: `{"ok": bool, "message"?, "extensionVersion"?, "browser"?, "at"}`.
+/// The last host status file, if any: `{"ok": bool, "message"?, "extensionVersion"?, "browser"?, "browserName"?, "at"}`.
+/// "browser" is an application or executable; "browserName" is missing when that is not a browser the host knows.
 pub fn read_status() -> Option<Object> {
     let data = fs::read(host_status_path()).ok()?;
     parse_object(&data)
@@ -96,7 +97,15 @@ pub fn read_status() -> Option<Object> {
 /// Stops with a reason the extension, `doctor` and clients can show.
 fn give_up(message: String) -> Result<i32> {
     let _ = private_directory(&socket_dir());
-    write_status(json!({"ok": false, "message": message, "at": now_ms()}));
+    // The file describes the host that runs. The lock is kept while writing, so none can start meanwhile; it is shared,
+    // so that a command that only looks for a host does not count as one.
+    let lock = open_lock();
+    let another_runs = lock
+        .as_ref()
+        .is_ok_and(|lock| matches!(lock.try_lock_shared(), Err(TryLockError::WouldBlock)));
+    if !another_runs {
+        write_status(json!({"ok": false, "message": message, "at": now_ms()}));
+    }
     Err(message.into())
 }
 
@@ -130,12 +139,28 @@ fn spawn_reader() -> Receiver<std::result::Result<Object, String>> {
     receiver
 }
 
-fn handshake(input: &Receiver<std::result::Result<Object, String>>) -> std::result::Result<String, String> {
+fn handshake(
+    input: &Receiver<std::result::Result<Object, String>>,
+    launch: Launch,
+    browser: &str,
+) -> std::result::Result<String, String> {
+    // The Chrome build has no store to update from.
+    let update = if launch == Launch::Chrome {
+        "Update the extension"
+    } else {
+        "Update the extension (about:addons → Check for updates)"
+    };
+    let too_old = || {
+        format!(
+            "Context Tree in {browser} is too old for this host: it did not answer the protocol 3 handshake. \
+             {update}, then reconnect."
+        )
+    };
     send(&json!({"type": "hello", "protocols": [PROTOCOL], "hostVersion": crate::VERSION}))
         .map_err(|error| error.to_string())?;
     let message = match input.recv_timeout(HANDSHAKE_TIMEOUT) {
         Ok(Ok(message)) => message,
-        Ok(Err(_)) | Err(_) => return Err(EXTENSION_TOO_OLD.into()),
+        Ok(Err(_)) | Err(_) => return Err(too_old()),
     };
     match str_field(&message, "type") {
         Some("accept") if message.get("protocol").and_then(Value::as_u64) == Some(PROTOCOL) => {
@@ -150,17 +175,17 @@ fn handshake(input: &Receiver<std::result::Result<Object, String>>) -> std::resu
             let listed = protocols.iter().map(u64::to_string).collect::<Vec<_>>().join(", ");
             Err(if protocols.iter().any(|&protocol| protocol > PROTOCOL) {
                 format!(
-                    "Context Tree in Firefox speaks protocol {listed}, newer than this host (protocol 3). \
+                    "Context Tree in {browser} speaks protocol {listed}, newer than this host (protocol 3). \
                      Update the host (brew upgrade context-tree, or run install.sh again), then reconnect."
                 )
             } else {
                 format!(
-                    "Context Tree in Firefox speaks protocol {listed}; this host needs protocol 3. \
-                     Update the extension (about:addons → Check for updates), then reconnect."
+                    "Context Tree in {browser} speaks protocol {listed}; this host needs protocol 3. \
+                     {update}, then reconnect."
                 )
             })
         }
-        _ => Err(EXTENSION_TOO_OLD.into()),
+        _ => Err(too_old()),
     }
 }
 
@@ -176,7 +201,7 @@ fn open_lock() -> io::Result<File> {
 }
 
 /// Waits up to two seconds for the lock, so an extension reload can replace a host that is exiting.
-fn take_lock(lock: &File, chrome: bool) -> std::result::Result<(), String> {
+fn take_lock(lock: &File, browser: Option<Browser>) -> std::result::Result<(), String> {
     let deadline = Instant::now() + LOCK_WAIT;
     loop {
         match lock.try_lock() {
@@ -191,12 +216,11 @@ fn take_lock(lock: &File, chrome: bool) -> std::result::Result<(), String> {
                     "Another Context Tree host is already running{owner}, probably for another browser or profile. \
                      Close that browser or profile, or stop the process, then reconnect."
                 );
-                // doctor checks only Firefox's registration.
-                return Err(if chrome {
-                    message
-                } else {
-                    format!("{message} `{} doctor` shows details.", program_in_settings())
-                });
+                // doctor cannot check the registration of a browser it does not know.
+                return Err(browser.map_or(message.clone(), |browser| {
+                    let doctor = format!("{} doctor{}", program_in_settings(), browser.flag());
+                    format!("{message} `{doctor}` shows details.")
+                }));
             }
             Err(TryLockError::Error(error)) => return Err(error.to_string()),
         }
@@ -221,9 +245,12 @@ fn listen(socket: &PathBuf) -> std::result::Result<UnixListener, String> {
     listener.map_err(|error| format!("Cannot listen on {}: {error}", socket.display()))
 }
 
-pub fn serve(chrome: bool) -> Result<i32> {
+pub fn serve(launch: Launch) -> Result<i32> {
+    let app = browser_app();
+    let browser_name = launch.browser_name(app.as_deref());
+    let browser = browser_name.unwrap_or("the browser");
     let input = spawn_reader();
-    let extension_version = match handshake(&input) {
+    let extension_version = match handshake(&input, launch, browser) {
         Ok(version) => version,
         Err(message) => return give_up(message),
     };
@@ -239,7 +266,7 @@ pub fn serve(chrome: bool) -> Result<i32> {
         Ok(lock) => lock,
         Err(error) => return fail(format!("Cannot open {}: {error}", lock_path().display())),
     };
-    if let Err(message) = take_lock(&lock, chrome) {
+    if let Err(message) = take_lock(&lock, launch.browser(app.as_deref())) {
         return fail(message);
     }
     lock.set_len(0)?;
@@ -264,11 +291,15 @@ pub fn serve(chrome: bool) -> Result<i32> {
         "pid": process::id(),
         "hostVersion": crate::VERSION,
         "extensionVersion": extension_version,
-        "browser": browser_app(),
+        "browser": app,
+        "browserName": browser_name,
         "at": now_ms(),
     }));
     send(&json!({"type": "ready", "protocol": PROTOCOL}))?;
-    let host = Arc::new(Host::default());
+    let host = Arc::new(Host {
+        browser,
+        waiting: Mutex::default(),
+    });
     let acceptor = Arc::clone(&host);
     thread::spawn(move || acceptor.accept(listener));
     host.receive(&input)?;
@@ -369,7 +400,7 @@ impl Host {
         let forwarded = send(&forward);
         if let Err(error) = forwarded {
             self.waiting().remove(&ticket);
-            let message = format!("Could not pass the request to Firefox: {error}");
+            let message = format!("Could not pass the request to {}: {error}", self.browser);
             write_line(stream, &error_reply(Some(id), "unavailable", &message, true));
             return;
         }
@@ -389,7 +420,7 @@ impl Host {
                         error_reply(
                             Some(id),
                             "internal",
-                            "Firefox sent a reply that is not an object.",
+                            &format!("{} sent a reply that is not an object.", capitalized(self.browser)),
                             false,
                         )
                     };
@@ -403,7 +434,7 @@ impl Host {
                 Err(RecvTimeoutError::Timeout) => {
                     self.cancel(&ticket);
                     let seconds = timeout.as_secs();
-                    let message = format!("Firefox did not answer within {seconds} seconds.");
+                    let message = format!("{} did not answer within {seconds} seconds.", capitalized(self.browser));
                     write_line(stream, &error_reply(Some(id), "unavailable", &message, true));
                     return;
                 }
@@ -537,7 +568,28 @@ pub fn running_host() -> Option<String> {
     }
 }
 
-/// The application bundle (macOS) or executable (Linux) of the Firefox that started this host.
+/// The name of the browser whose host is running, if there is one and its browser is known.
+pub fn running_browser() -> Option<String> {
+    let pid = running_host()?;
+    // Another host that failed its handshake may have written the file since.
+    let status = read_status().filter(|status| status.get("pid").and_then(Value::as_u64) == pid.parse().ok())?;
+    str_field(&status, "browserName").map(str::to_owned).or_else(|| {
+        // Hosts up to 0.27 wrote no name.
+        let app = str_field(&status, "browser")?;
+        Browser::from_app(app).map(|browser| browser.name().to_owned())
+    })
+}
+
+/// What a message calls the browser the user has to act in: the one that runs the host, or Firefox to start one.
+pub fn browser_in_messages() -> String {
+    match running_browser() {
+        Some(name) => name,
+        None if running_host().is_some() => "your browser".into(),
+        None => Browser::Firefox.name().into(),
+    }
+}
+
+/// The application bundle (macOS) or executable (Linux) of the browser that started this host.
 fn browser_app() -> Option<String> {
     // SAFETY: getppid has no preconditions and cannot fail.
     let parent = unsafe { libc::getppid() };

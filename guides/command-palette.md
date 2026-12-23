@@ -12,6 +12,8 @@ Run **Go to previous tab**, or press <kbd>Control+Command+U</kbd> (macOS) / <kbd
 
 You can also toggle common UI state directly from the palette: run **Toggle sidebar** to show or hide the Context Tree sidebar in the current window (or [use its shortcut](https://pimlock.github.io/firefox-context-tree/guides/keyboard-shortcuts.md#global-shortcuts)), **Hide tab ages** / **Show tab ages** for age badges, and **Show all notes** / **Hide all notes** for inline tab notes.
 
+New to Context Tree? Run **Getting started** for the [first steps](https://pimlock.github.io/firefox-context-tree/getting-started/installation.md#quick-start). While they show, **Hide getting started** puts them away.
+
 > **Tip**
 >
 > To change any global shortcut, open **Settings → Shortcuts → Edit in Firefox**.

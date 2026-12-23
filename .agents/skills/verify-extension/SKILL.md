@@ -126,6 +126,7 @@ git ignores. Commit a scenario under
 | Settings | `options.html` | `openExtensionPage("options.html")` | One page per hash: `#home`, `#appearance` (`#density`, `#show-tab-age`, `#tab-dividers`), `#tabs`, `#search`, `#shortcuts`, `#tools` (connection, clients, approvals). Open the page a control is on; only Home's rows also show on Home. |
 | Approval screen | `options.html#approval-screen` | Palette → **Approve action** | A popup window with only the waiting requests. Find its page with `ctx.openedPage(url)`, as in `approve-from-affected-window.mjs`. |
 | Your tabs | `tabs.html` | `openExtensionPage("tabs.html")`; a known site's breakdown is `tabs.html#github.com` | Counts in `#tab-counts li`, sites in `#tabs-sites`, duplicates in `#tabs-duplicates`. Settings' Home shows the counts in `#home-tab-counts`. For tabs on real sites without loading them, `browser.tabs.create({url, discarded: true, title})`. It refreshes about 250 ms after any tab change, also after its own tab opens, so wait until it is quiet before proving that one change updates it (see `your-tabs.mjs`). |
+| Getting started | `options.html#welcome` | `openExtensionPage("options.html#welcome")`, then **Show the steps** (`#welcome-show`) | Opens by itself only after a real install. The harness loads a temporary add-on, which never opens it; `getting-started.mjs` installs an `.xpi` from inside Firefox. The Chrome harness closes the page unless a scenario has `launchOptions = {keepWelcome: true}`. |
 | Other pages | `events.html`, `analytics.html`, `group.html` | same | |
 
 ### Recipes
@@ -192,6 +193,8 @@ git ignores. Commit a scenario under
   order repeats the close until `lastModified` ties; see `reopen-together.mjs`.
 - Type-to-find in the sidebar tree joins keystrokes typed within ~1 s into one search; wait 1.2 s
   between separate searches.
+- `page.waitForFunction` can miss a change in a page whose tab is in the background. Poll with `page.evaluate` and
+  `ctx.settle` instead.
 - **Shortcuts:** neither the harness nor the desktop shows clashes with websites: their test pages
   have no key handlers. Command+Shift+K shipped as the macOS palette default although GitHub uses it
   for its own command palette (#71), and no run caught it. Check every new or changed shortcut, on

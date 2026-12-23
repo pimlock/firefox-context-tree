@@ -8,7 +8,10 @@
     "error_hostNotFound": "Chrome could not find a Context Tree host for this extension. Install it with `$COMMAND$`, then run `$SETUP$` (needs context-tree newer than 0.27.0). If it is installed, $MANIFEST$ must list \"chrome-extension://$EXTENSION$/\" in allowed_origins; `$DOCTOR$` checks this.",
     "error_hostOutdated": "Update the local host with `$COMMAND$`, then run `$SETUP$` (needs context-tree newer than 0.27.0).",
     "optionsEditInFirefox": "Edit in Chrome",
-    "optionsKeyboardShortcutsDescription": "Chrome manages these. “Go to previous tab” has no key until you set one."
+    "optionsKeyboardShortcutsDescription": "Chrome manages these. “Go to previous tab” has no key until you set one.",
+    "welcomeSidebarNoKey": "Don’t see the sidebar? Open Chrome’s side panel and choose Context Tree.",
+    "welcomeParkBack": "This page closes with its window. To bring everything back, press $KEY$, or click Extensions in the toolbar and choose Context Tree $ICON$. Then pick the context.",
+    "welcomeParkBackNoKey": "This page closes with its window. To bring everything back, click Extensions in the toolbar and choose Context Tree $ICON$. Then pick the context."
   },
   "pl": {
     "bridgeCheckHelp": "To polecenie wyjaśnia, co jest nie tak i jak to naprawić. Jeśli odrzuci opcję --browser, zaktualizuj context-tree: opcja wymaga wersji nowszej niż 0.27.0.",
@@ -19,6 +22,9 @@
     "error_hostNotFound": "Chrome nie znalazł hosta Context Tree dla tego rozszerzenia. Zainstaluj go poleceniem `$COMMAND$`, a następnie uruchom `$SETUP$` (wymaga context-tree nowszego niż 0.27.0). Jeśli host jest zainstalowany, $MANIFEST$ musi zawierać „chrome-extension://$EXTENSION$/” w allowed_origins; sprawdza to `$DOCTOR$`.",
     "error_hostOutdated": "Zaktualizuj lokalny host poleceniem `$COMMAND$`, a następnie uruchom `$SETUP$` (wymaga context-tree nowszego niż 0.27.0).",
     "optionsEditInFirefox": "Edytuj w Chrome",
-    "optionsKeyboardShortcutsDescription": "Tymi skrótami zarządza Chrome. „Przejdź do poprzedniej karty” nie ma skrótu, dopóki go nie ustawisz."
+    "optionsKeyboardShortcutsDescription": "Tymi skrótami zarządza Chrome. „Przejdź do poprzedniej karty” nie ma skrótu, dopóki go nie ustawisz.",
+    "welcomeSidebarNoKey": "Nie widzisz panelu bocznego? Otwórz panel boczny Chrome i wybierz „Context Tree”.",
+    "welcomeParkBack": "Ta strona zamknie się razem z oknem. Aby wszystko przywrócić, naciśnij $KEY$ albo kliknij „Rozszerzenia” na pasku narzędzi i wybierz Context Tree $ICON$. Potem wybierz kontekst.",
+    "welcomeParkBackNoKey": "Ta strona zamknie się razem z oknem. Aby wszystko przywrócić, kliknij „Rozszerzenia” na pasku narzędzi i wybierz Context Tree $ICON$. Potem wybierz kontekst."
   }
 }

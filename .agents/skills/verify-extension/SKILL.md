@@ -55,8 +55,8 @@ or dialogs. The interface font there is Inter, close to GNOME's; text has other 
 on one of these, write "not verified on macOS" and what exactly, in the PR and the report. `--pref
 general.platform.override=MacIntel` shows the pages' texts and key names for macOS, but not how macOS behaves.
 
-`narrow-sidebar` fails on `main` in the VM: at 200px the move dialog's **Include descendants** row is 2px too
-wide, because Linux shows its key as `Alt` `D` (`nothing scrolls sideways: 2`, twice). It is a real layout bug, and
+`narrow-sidebar` fails on `main` in the VM: at 200px the move dialog's **Include descendants** row is 7px too
+wide, because Linux shows its key as `Ctrl` `D` (`nothing scrolls sideways: 7`, twice). It is a real layout bug, and
 larger with wider fonts, so don't change the check. Any other line in its error is new.
 
 ## Writing a scenario
@@ -158,7 +158,7 @@ git ignores. Commit a scenario under
   window, call `browser.browserAction.openPopup({windowId})` from an extension page, then use
   `browser.extension.getViews({type: "popup"})[0]` in that page. The popup sees the real active tab and the
   sidebar's selection. Drive it by dispatching events from that page (untrusted); `ctx.shot` and
-  `page.keyboard` do not target it. It ignores Enter and Shift+Delete until its first results are drawn, so after they are
+  `page.keyboard` do not target it. It ignores Enter and Ctrl+X until its first results are drawn, so after they are
   in the DOM, wait for the popup's own `requestAnimationFrame`. See `openRealPalette` in `park-leave-prompt.mjs`.
 - A page's leave prompt (`beforeunload`) on a web page can be answered: `tab.on("dialog", d => d.dismiss())` is Stay
   on page, `accept()` is Leave page. Firefox asks only after the page had user input, so click and type into it first.

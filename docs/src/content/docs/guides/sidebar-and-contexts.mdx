@@ -76,7 +76,9 @@ Run **Undo close branch** from the command palette to restore the latest branch 
 Context Tree shows Firefox's native tab groups. A group in the sidebar and in Firefox's tab bar is the same group, so its tabs, name, color, and collapsed state always match. Each group appears as a colored card in the sidebar, and the tabs inside it keep their tree.
 
 - **Create a group**: Right-click a tab or selection and choose **Add to new group…** (child tabs come along), or click **Group…** in selection mode. A group created from inside a branch sits below that branch, and its tabs return when ungrouped.
-- **Add or remove tabs**: Drag a tab onto a group's name or beside a tab in the group; drag it out to remove it. You can also use **Add to group…** and **Remove from group** in the tab menu.
+- **Add tabs**: Drag a tab onto a group's name to make it the first tab in the group (or the last one if the group is collapsed), or to the group's bottom edge to put it at the end. The whole group lights up when the tab would join it at the top level. If only a tab in the group is highlighted, your tab would become its child.
+- **Remove tabs**: Drag a tab out of the group. A line just above or below the group, with the group not lit up, marks a place outside it.
+- **Without dragging**: Use **Add to group…** and **Remove from group** in the tab menu or the command palette. <Shortcut mac="Option+Shift+Right" other="Alt+Shift+Right" /> also moves a tab into the group right above it.
 - **Move a group**: Drag its name up or down, or into another window's sidebar. Choose **Move group to…** in its menu to move it to another context.
 - **Collapse a group**: Click its name or its collapse button.
 - **Group note**: Right-click the group's name and choose **Add group note…**. Click the note icon to toggle showing it under the name (**Always show notes** applies to group notes too; Firefox itself does not display the note).
@@ -118,7 +120,7 @@ Drag the sidebar's edge to make it narrower. Below about 270 pixels, tab titles 
 
 ## Tab menu
 
-Right-click a tab, or focus it and press <Shortcut mac="Shift+F10" other="Shift+F10" />, to open its menu. The order follows Firefox's own tab menu, with **Close tab** in the last section. Most actions are also available in the command palette:
+Right-click a tab, or focus it and press <Shortcut mac="Shift+F10" other="Shift+F10" />, to open its menu. The order follows Firefox's own tab menu, with **Close tab** in the last section, and it shows the [keys](../keyboard-shortcuts/#sidebar-tab-tree) that run an action straight from the tab list. Most actions are also available in the command palette:
 
 - **New tab below**: Opens a new tab after the clicked tab and its branch at the same level (below a pinned tab, after the last pinned tab). In the palette, it opens after the last selected tab or the active tab.
 - **Reload tab**: Reloads the page (an unloaded tab loads in the background).
@@ -126,7 +128,7 @@ Right-click a tab, or focus it and press <Shortcut mac="Shift+F10" other="Shift+
 - **Pin tab / Unpin tab**: Keeps pinned shortcuts fixed below the sidebar controls while you scroll.
 - **Duplicate tab**: Creates a sibling copy right after the tab's whole branch, in the sidebar and in Firefox's tab bar. The copy keeps the tab's navigation history, name, note, container, and tab group, but not its pin.
 - **Unload tab**: Frees page memory while keeping the tab in its branch. Select multiple rows to unload them together. Unloaded tabs show a crescent marker and reload when selected (Firefox keeps the active tab loaded).
-- **Reopen closed tab**: Restores the last tab closed in this window with its navigation history. Choose it again for earlier tabs. Tabs closed together return in their original order.
+- **Reopen closed tab**: Restores the last tab closed in this window with its navigation history. You stay on the tab you are viewing, unless the one you closed was the current one. Choose it again for earlier tabs. Tabs closed together return in their original order.
 - **New tab**: Click **+ New tab** after the last row, or run **New tab** from the command palette.
 
 **Reload tab**, **Mute tab**, **Unload tab**, and **Duplicate tab** apply to every selected tab when you right-click one of them; they do not include hidden descendants of a folded tab.

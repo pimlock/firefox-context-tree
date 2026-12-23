@@ -31,10 +31,10 @@ const TreeNav = (() => {
     return -1;
   }
 
-  // Maps a keydown to an action. `state` is {items, index, rtl, pageSize, selectionMode}.
+  // Maps a keydown to an action. `state` is {items, index, rtl, pageSize, selectionMode, mac}.
   // Returns null for keys the tree leaves to the browser.
   function keyAction(event, state) {
-    const {items, rtl = false, pageSize = 10, selectionMode = false} = state;
+    const {items, rtl = false, pageSize = 10, selectionMode = false, mac = false} = state;
     if (!items.length) return null;
     const index = Math.max(0, Math.min(items.length - 1, state.index ?? 0));
     const item = items[index];
@@ -100,8 +100,10 @@ const TreeNav = (() => {
         return {type: selectionMode ? "toggle" : "activate", index};
       case "Escape":
         return selectionMode && !event.shiftKey ? {type: "exit-selection"} : null;
+      case "Backspace":
       case "Delete":
-        if (event.shiftKey) return null;
+        // A Mac keyboard's delete key sends Backspace.
+        if (event.shiftKey || (key === "Backspace" && !mac)) return null;
         return {type: "close", index};
     }
     if (key.length === 1 && key.trim()) return {type: "typeahead", char: key.toLowerCase()};
@@ -143,10 +145,10 @@ const TreeNav = (() => {
   }
 
   // Splits a row into before/inside/after zones for a pointer at `offset` within `height`. The edges
-  // are a quarter of the title line, so a note under the title widens only the inside zone.
-  function dropZone(offset, height, lineHeight = height) {
-    const edge = lineHeight / 4;
-    return offset < edge ? "before" : offset >= height - edge ? "after" : "inside";
+  // are a quarter of the title line, so a note under the title widens only the inside zone. `afterPart` makes the bottom
+  // edge another part of it.
+  function dropZone(offset, height, lineHeight = height, afterPart = 4) {
+    return offset < lineHeight / 4 ? "before" : offset >= height - lineHeight / afterPart ? "after" : "inside";
   }
 
   // Places a menu of the given size at a point, flipping above `flipTop` (or the point) when it

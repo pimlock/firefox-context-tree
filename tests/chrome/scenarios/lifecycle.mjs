@@ -34,7 +34,7 @@ export default async function lifecycle(ctx) {
   const popupOpened = ctx.browser.waitForTarget(target => target.url() === ctx.url("contexts.html#commands"), {
     timeout: 10000,
   });
-  ctx.xkey("ctrl+shift+comma");
+  ctx.xkey("alt+k");
   const popup = await (await popupOpened).asPage();
   await ctx.paletteLoaded(popup);
   await popup.waitForSelector("#results [role=option]");

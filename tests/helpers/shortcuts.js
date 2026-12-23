@@ -19,4 +19,11 @@ function macDefaults(commands) {
     .map(([name, key]) => [name, macKey(key)]);
 }
 
-module.exports = {macDefaults, macKey};
+// Each command's default on Windows and Linux.
+function otherDefaults(commands) {
+  return Object.entries(commands)
+    .map(([name, command]) => [name, command.suggested_key?.default])
+    .filter(([, key]) => key);
+}
+
+module.exports = {macDefaults, macKey, otherDefaults};

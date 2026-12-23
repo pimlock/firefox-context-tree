@@ -63,6 +63,15 @@ test("Shift extends a range, Delete closes, and browser shortcuts pass through",
   assert.equal(key("Tab", 1), null);
 });
 
+test("Backspace closes like Delete, on macOS only (#300)", () => {
+  assert.deepEqual(key("Backspace", 1, {mac: true}), {type: "close", index: 1});
+  assert.deepEqual(key("Delete", 1, {mac: true}), {type: "close", index: 1});
+  assert.equal(key("Backspace", 1), null);
+  for (const modifier of ["shiftKey", "altKey", "ctrlKey", "metaKey"]) {
+    assert.equal(key("Backspace", 1, {mac: true, modifiers: {[modifier]: true}}), null, modifier);
+  }
+});
+
 test("Alt+Shift+arrows map to the same placements as dragging", () => {
   const move = (name, index) => key(name, index, {modifiers: {altKey: true, shiftKey: true}});
   assert.deepEqual(move("ArrowDown", 1), {type: "place", index: 1, target: 3, position: "after"});
@@ -135,6 +144,9 @@ test("a row taller than its title line, from a shown note, keeps the edge zones 
   assert.equal(TreeNav.dropZone(20, 70, 26), "inside");
   assert.equal(TreeNav.dropZone(63.4, 70, 26), "inside");
   assert.equal(TreeNav.dropZone(63.5, 70, 26), "after");
+  // The last row of a group: a third of the title line at the bottom.
+  assert.equal(TreeNav.dropZone(19.9, 30, 30, 3), "inside");
+  assert.equal(TreeNav.dropZone(20, 30, 30, 3), "after");
 });
 
 test("menus flip above the pointer, clamp to the viewport, and scroll when too tall", () => {

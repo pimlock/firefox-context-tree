@@ -116,7 +116,7 @@ test("each step names the platform's keys, and follows keys the user changed or 
     _execute_sidebar_action: "",
   });
   assert.match(linux.texts()[0], /AltShiftY/);
-  assert.match(linux.texts()[4], /Context Tree button in the toolbar/);
+  assert.match(linux.texts()[4], /Context Tree button \s*in the toolbar/);
   assert.match(linux.get("welcome-sidebar").textContent, /Click Sidebars/);
   await linux.setKeys({});
   assert.match(linux.texts()[1], /open the command palette and choose New child tab/);

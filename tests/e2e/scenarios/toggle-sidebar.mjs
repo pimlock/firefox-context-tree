@@ -78,7 +78,7 @@ export default async function toggleSidebar(ctx) {
   await ctx.shot(options, "settings-assigned");
 
   palette = await findCommand();
-  assert.equal(await key(palette), mac ? "⌥⇧," : "Alt+Shift+,");
+  assert.equal(await key(palette), mac ? "⌥⇧," : "AltShift,");
   await ctx.shot(palette, "command-with-key");
   await closes(() => palette.click("#results [aria-selected=true]"));
   await becomes(firstWindow, before);

@@ -549,7 +549,7 @@ test("commands with a shortcut show its key only when one is set", async () => {
       .rows()
       .map(row => [row.children[1].textContent, row.children.find(node => node.className === "meta")])
       .filter(([, node]) => node.textContent)
-      .map(([label, node]) => [label, node.textContent, node.attributes["aria-label"]]);
+      .map(([label, node]) => [label, node.textContent, node.children[0].attributes["aria-label"]]);
   };
   assert.deepEqual(
     await meta([
@@ -565,8 +565,8 @@ test("commands with a shortcut show its key only when one is set", async () => {
       {name: "_execute_sidebar_action", shortcut: "Ctrl+Alt+Comma"},
     ]),
     [
-      ["Toggle sidebar", "Ctrl+Alt+,", "Ctrl Alt ,"],
-      ["Search tabs", "Ctrl+Alt+.", "Ctrl Alt ."],
+      ["Toggle sidebar", "CtrlAlt,", "Ctrl Alt ,"],
+      ["Search tabs", "CtrlAlt.", "Ctrl Alt ."],
     ],
   );
   assert.deepEqual(await meta([{name: "search-tabs", shortcut: "MacCtrl+Alt+Shift+Period"}], "MacIntel"), [
@@ -1009,9 +1009,9 @@ test("the footer's source keys and the move step's key are named the platform's 
   ]);
   for (const platform of ["Linux x86_64", "Win32"]) {
     assert.deepEqual(await shown(platform), [
-      ["Ctrl+B", "Shortcut: Ctrl+B"],
-      ["Ctrl+Shift+1", "Shortcut: Ctrl+Shift+1"],
-      ["Alt+D", "Alt D"],
+      ["CtrlB", "Shortcut: Ctrl+B"],
+      ["CtrlShift1", "Shortcut: Ctrl+Shift+1"],
+      ["AltD", "Alt D"],
     ]);
   }
 });
@@ -1020,19 +1020,36 @@ test("the close key is Shift+Del on Windows and Linux and ⇧⌫ on macOS", asyn
   const find = (node, matches) =>
     matches(node) ? node : (node.children ?? []).map(child => find(child, matches)).find(Boolean);
   for (const [platform, text, name] of [
-    ["Linux x86_64", "Shift+Del", "Shift Delete"],
-    ["Win32", "Shift+Del", "Shift Delete"],
+    ["Linux x86_64", "ShiftDel", "Shift Delete"],
+    ["Win32", "ShiftDel", "Shift Delete"],
     ["MacIntel", "⇧⌫", "Shift Backspace"],
   ]) {
     const h = await palette({platform, scope: "tabs"});
-    const button = find(h.get("preview"), node => node.tagName === "KBD" && node.textContent === text);
+    const button = find(h.get("preview"), node => node.className === "keys" && node.textContent === text);
     assert.equal(button?.attributes["aria-label"], name, platform);
     const closeRow = () => h.rows().find(row => row.children.some(node => node.textContent === text));
     h.type("docs index");
     h.key("ArrowRight");
     const tabMeta = closeRow()?.children.find(node => node.className === "meta");
-    assert.equal(tabMeta?.attributes["aria-label"], name, platform);
+    assert.equal(tabMeta?.children[0].attributes["aria-label"], name, platform);
     assert.equal(closeRow().children[1].textContent, "Close tab", platform);
+  }
+});
+
+test("each key of a shortcut has a cap of its own (#287)", async () => {
+  for (const [platform, caps] of [
+    ["MacIntel", ["⌘", "↵"]],
+    ["Linux x86_64", ["Ctrl", "↵"]],
+  ]) {
+    const h = await palette({platform});
+    h.type("trip");
+    const find = node =>
+      node.attributes?.role === "img" ? [node] : (node.children ?? []).flatMap(child => find(child));
+    const [, parkAndSwitch] = find(h.get("preview"));
+    assert.deepEqual(
+      parkAndSwitch.children.map(cap => [cap.className, cap.textContent]),
+      caps.map(cap => ["key", cap]),
+    );
   }
 });
 
@@ -1042,8 +1059,8 @@ test("Enter is read out by name, alone and with a modifier", async () => {
       ? [[node.textContent, node.attributes["aria-label"]]]
       : (node.children ?? []).flatMap(child => keys(child));
   for (const [platform, locale, text, name] of [
-    ["Linux x86_64", "en", "Ctrl+↵", "Ctrl Enter"],
-    ["Win32", "pl", "Ctrl+↵", "Ctrl Enter"],
+    ["Linux x86_64", "en", "Ctrl↵", "Ctrl Enter"],
+    ["Win32", "pl", "Ctrl↵", "Ctrl Enter"],
     ["MacIntel", "en", "⌘↵", "Command Enter"],
     ["MacIntel", "pl", "⌘↵", "Command Enter"],
   ]) {
@@ -1925,7 +1942,7 @@ test("saved and recently closed sources combine, and late closed-tab replies are
 
 test("source shortcuts work in All and Tabs, ignore repeats, and do nothing elsewhere", async () => {
   const h = await palette({scope: "all", stored: {"searchShortcuts.v1": {bookmarks: "", saved: "Meta+9", closed: ""}}});
-  assert.equal(h.get("key-saved").textContent, "Meta+9");
+  assert.equal(h.get("key-saved").textContent, "Meta9");
   assert.equal(h.get("toggle-saved").attributes["aria-keyshortcuts"], "Meta+9");
   assert.equal(h.get("key-closed").hidden, true);
   assert.equal(h.windowKey({key: "@", code: "Digit2", shiftKey: true}), false);

@@ -419,6 +419,66 @@ test("the row menu pins and duplicates, the pinned shortcut menu unpins, and New
   );
 });
 
+test("right-clicking below the tabs opens a menu for the window (#284)", async () => {
+  const {run, document, main, messages} = sidebar({containers: [{cookieStoreId: "c1", name: "Work", color: "blue"}]});
+  await settle();
+  run(`windowId = 7; renderTree(${JSON.stringify(makeTabs(2))}); updateSaveButtons(); showContextName()`);
+  const menu = document.getElementById("tab-menu");
+  const open = (event = {}) => {
+    let prevented = false;
+    main.oncontextmenu({
+      target: main,
+      preventDefault() {
+        prevented = true;
+      },
+      ...event,
+    });
+    return prevented;
+  };
+  const labels = () => menu.children.filter(node => node.tagName === "BUTTON").map(node => node.textContent);
+  const item = label => menu.children.find(node => node.textContent === label);
+
+  assert.equal(open(), true, "Firefox's own menu stays closed");
+  assert.equal(menu.hidden, false);
+  assert.deepEqual(labels(), [
+    "New tab",
+    "New tab in container…",
+    "Reopen closed tab",
+    "Select tabs",
+    "Name this window",
+    "Park context",
+  ]);
+  await item("New tab").onclick();
+  open();
+  item("New tab in container…").onclick();
+  await item("Work").onclick();
+  open();
+  await item("Reopen closed tab").onclick();
+  open();
+  await item("Select tabs").onclick();
+  assert.equal(run("selectionMode"), true);
+  open();
+  assert.ok(item(run(`t("sidebarStopSelecting")`)));
+  assert.deepEqual(
+    messages
+      .filter(({method}) => method === "tab.open" || method === "tab.closed.restore")
+      .map(({method, params}) => [method, params.containerId ?? params.latest]),
+    [
+      ["tab.open", undefined],
+      ["tab.open", "c1"],
+      ["tab.closed.restore", true],
+    ],
+  );
+
+  run('closeTabMenu(); savedContextId = "a"; savedContextName = "Trip"; showContextName()');
+  open();
+  assert.deepEqual(labels().slice(-3), ["Rename context", "Add context note", "Park context"]);
+
+  run("closeTabMenu()");
+  assert.equal(open({defaultPrevented: true}), false, "a row's own menu is not replaced");
+  assert.equal(menu.hidden, true);
+});
+
 test("tab age badges hide and show with the Settings choice, and the row still tells when a tab was opened", async () => {
   const {run, tree, changeStorage} = sidebar({stored: {"sidebarShowTabAge.v1": false}});
   const tabs = makeTabs(1);

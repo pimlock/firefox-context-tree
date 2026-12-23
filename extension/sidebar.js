@@ -1717,6 +1717,7 @@ const rowFields = [
   "url",
   "pinned",
   "discarded",
+  "failed",
   "group",
   "openedAt",
   "lastUsedAt",
@@ -1804,7 +1805,7 @@ function renderPinnedTabs(tabs) {
     }
     const {button, label} = shortcut;
     if (label.textContent !== tab.title) label.textContent = tab.title;
-    const tooltip = tabTooltip(tab);
+    const tooltip = tabTooltip(tab, withFailure(tab, tab.title));
     if (button.title !== tooltip) button.title = tooltip;
     shortcut.audio = audioIcon(tab, shortcut.audio);
     const containerKey = JSON.stringify(Containers.key(tab));
@@ -1814,7 +1815,11 @@ function renderPinnedTabs(tabs) {
     }
     const description = [Containers.describe(tab), audioDescription(tab)].filter(Boolean).join(". ");
     setAttr(button, "aria-description", description || null);
-    syncChildren(button, [siteIcon(tab, pinnedSiteIcons), label, shortcut.container, shortcut.audio].filter(Boolean));
+    shortcut.failed = tab.failed ? (shortcut.failed ?? failedMark(tab)) : null;
+    syncChildren(
+      button,
+      [siteIcon(tab, pinnedSiteIcons), label, shortcut.failed, shortcut.container, shortcut.audio].filter(Boolean),
+    );
     return button;
   });
   const focused = document.activeElement;
@@ -1879,6 +1884,12 @@ function buildRow(tab, view, now) {
   title.textContent = tab.title;
   if (tab.pinned) focus.append(pinIcon());
   focus.append(siteIcon(tab), title);
+
+  const failed = failedMark(tab);
+  if (failed) {
+    failed.setAttribute("aria-hidden", "true");
+    focus.append(failed);
+  }
 
   if (tab.discarded) {
     const unloaded = document.createElement("span");
@@ -2063,7 +2074,7 @@ function renderTree(tabs) {
     const branch = descendants.length > 0;
     const expanded = !tab.folded || !!filter;
     treeItems.push({id: tab.id, level, expandable: branch, expanded, label: tab.title, pinned: tab.pinned});
-    const name = tab.pinned ? t("sidebarPinnedName", tab.title) : tab.title;
+    const name = withFailure(tab, tab.pinned ? t("sidebarPinnedName", tab.title) : tab.title);
     const noteMatch = !!filter && !!tab.note && finds(tab.note);
     const view = {
       branch,
@@ -2087,6 +2098,7 @@ function renderTree(tabs) {
       tab.url,
       tab.pinned,
       tab.discarded,
+      tab.failed,
       tab.group,
       tab.openedAt,
       tab.favIconUrl,

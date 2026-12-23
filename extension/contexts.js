@@ -1758,6 +1758,8 @@ function resultOption(item, index, now) {
   markTerms(label, item.label);
   const containerMark = item.tab && Containers.mark(item.tab);
   if (containerMark) label.prepend(containerMark);
+  const failed = item.tab && failedMark(item.tab);
+  if (failed) label.prepend(failed);
   row.append(lead(item), label);
   if (hasUrl) {
     const url = element("span", "row-url");
@@ -1961,6 +1963,8 @@ function treeItem(tab, {current = false, hidden = 0} = {}) {
   const title = element("span", "tree-title", tab.title);
   title.title = [tab.title, otherPageTitle(tab)].filter(Boolean).join(" · ");
   row.append(siteIcon(tab), title);
+  const failed = failedMark(tab);
+  if (failed) row.append(failed);
   const container = Containers.mark(tab);
   if (container) row.append(container);
   if (tab.note) {
@@ -2088,6 +2092,7 @@ function tabPreview(item, out, buttons) {
       "p",
       "sub",
       [
+        tab.failed && t("tabFailed"),
         tab.contextName,
         parent && t("paletteUnder", parent.title),
         kids.length && tp("paletteChildCount", kids.length),

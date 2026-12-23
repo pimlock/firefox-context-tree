@@ -314,6 +314,7 @@ async function palette({
     "group-actions.js",
     "tab-age.js",
     "tab-audio.js",
+    "tab-failed.js",
     "container-marks.js",
     "appearance-preferences.js",
     "park-preference.js",
@@ -2022,6 +2023,20 @@ test("tab search finds a named tab by its name or page title, and the preview sh
   assert.equal(h.labels()[0], "API docs");
   h.type("home page");
   assert.doesNotMatch(h.get("preview").textContent, /Page title/, "an unnamed tab shows its title once");
+});
+
+test("tab search marks a tab whose page failed to load and finds it by its earlier title (#264)", async () => {
+  const tabs = namedTabs();
+  tabs.find(tab => tab.tabId === "d1").failed = true;
+  const h = await palette({scope: "tabs", tabs});
+  h.type("docs index");
+  const mark = () => h.rows()[0].children[1].children.find(node => node.className === "failed-mark");
+  assert.equal(h.labels()[0], "API docs");
+  assert.equal(mark().getAttribute("aria-label"), "Couldn’t load");
+  assert.match(h.get("preview").textContent, /Couldn’t load/);
+  h.type("home page");
+  assert.equal(mark(), undefined);
+  assert.doesNotMatch(h.get("preview").textContent, /Couldn’t load/);
 });
 
 test("Rename tab… in a tab's actions edits the name in the search field and saves it for that tab", async () => {

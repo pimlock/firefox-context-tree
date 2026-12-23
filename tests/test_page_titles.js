@@ -171,3 +171,73 @@ test("Undo close branch brings a failed page back with its own title", async () 
   await h.request("tab.close", {windowId, tabIds: ["report"], undoable: true});
   assert.equal(h.firefox.storage["branchUndo.v1"].tabs[0].pageTitle, "Weekly report");
 });
+
+// While the tab is open, the sidebar and the palette show the page's earlier title with a mark (#264).
+
+async function shown(h, windowId) {
+  const {result: tree} = await h.request("tree.get", {windowId, appearance: true});
+  const {result: palette} = await h.request("palette.tabs", {windowId});
+  const pick = ({title, pageTitle, failed}) => ({title, pageTitle, failed: failed === true});
+  assert.deepEqual(tree.map(pick), palette.map(pick), "the sidebar and the palette show the same");
+  return tree.map(pick);
+}
+
+for (const icon of ["info", "warning", "blocked"]) {
+  test(`a failed page (${icon}) shows its earlier title and is marked until it loads`, async () => {
+    const h = setup([saved("report", "Weekly report", {active: true})]);
+    const windowId = await h.open();
+    const item = h.find("report");
+    h.load(item, "Weekly report 2");
+    const loaded = [{title: "Weekly report 2", pageTitle: "Weekly report 2", failed: false}];
+    assert.deepEqual(await shown(h, windowId), loaded);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await h.fail(item, `chrome://global/skin/icons/${icon}.svg`);
+      assert.deepEqual(await shown(h, windowId), [{...loaded[0], failed: true}]);
+      h.change(item, {status: "loading"});
+      assert.deepEqual(await shown(h, windowId), [{...loaded[0], failed: true}], "another try keeps the title");
+    }
+    h.load(item, "Weekly report 3");
+    assert.deepEqual(await shown(h, windowId), [
+      {title: "Weekly report 3", pageTitle: "Weekly report 3", failed: false},
+    ]);
+  });
+}
+
+test("a failed page that never had a title shows its address", async () => {
+  const h = setup([saved("report", "Weekly report", {active: true})]);
+  const windowId = await h.open();
+  const {id} = await h.firefox.browser.tabs.create({windowId, url: "https://example.com/new"});
+  await h.fail(h.firefox.tabs.get(id));
+  assert.deepEqual((await shown(h, windowId))[1], {title: "https://example.com/new", pageTitle: null, failed: true});
+});
+
+test("a renamed tab keeps its name when its page fails, and naming it like the page removes the name", async () => {
+  const h = setup([saved("report", "Weekly report", {active: true, label: "Mine", title: "Mine"})]);
+  h.firefox.storage["contexts.v1"].work.tabs[0].pageTitle = "Weekly report";
+  const windowId = await h.open();
+  await h.fail(h.find("report"));
+  assert.deepEqual(await shown(h, windowId), [{title: "Mine", pageTitle: "Weekly report", failed: true}]);
+  const {result: tree} = await h.request("tree.get", {windowId});
+  const reply = await h.request("tab.name.set", {windowId, tabId: tree[0].id, name: "Weekly report"});
+  assert.deepEqual(reply.result, {name: ""});
+  assert.deepEqual(await shown(h, windowId), [{title: "Weekly report", pageTitle: "Weekly report", failed: true}]);
+});
+
+test("after a restart of the background, a failed page's title comes from the saved context", async () => {
+  const h = setup([saved("report", "Weekly report", {active: true})]);
+  const windowId = await h.open();
+  await h.fail(h.find("report"));
+  const restarted = loadBackground(h.firefox);
+  assert.deepEqual(await shown(restarted, windowId), [
+    {title: "Weekly report", pageTitle: "Weekly report", failed: true},
+  ]);
+});
+
+test("a tab whose failed page was left for another address is not marked", async () => {
+  const h = setup([saved("report", "Weekly report", {active: true})]);
+  const windowId = await h.open();
+  const item = h.find("report");
+  await h.fail(item);
+  h.change(item, {url: "https://example.com/other", status: "loading"});
+  assert.equal((await shown(h, windowId))[0].failed, false);
+});

@@ -25,7 +25,7 @@ const SCENARIOS = join(REPO_ROOT, "tests/e2e/scenarios");
 const LABEL = "context-tree-e2e";
 // Long enough for the slowest scenario on a busy VM. A run that hangs would keep its place for good.
 const RUN_SECONDS = 900;
-// A full benchmark takes about 7 minutes.
+// A full benchmark takes about 7 minutes, and with a reference a bit more than twice that.
 const BENCH_SECONDS = 3600;
 const HOME = "/home/agent";
 
@@ -35,7 +35,7 @@ const USAGE = `Usage:
   node tests/e2e/vm.mjs run --all [options]              # every scenario in tests/e2e/scenarios
   node tests/e2e/vm.mjs shot <extension-page> [--width N --height N] [options]
   node tests/e2e/vm.mjs baseline [git-ref] --out DIR     # extract <ref>'s extension/ (default origin/main)
-  node tests/e2e/vm.mjs bench [--sizes 100,400,1000] [--repeats 5] [--extension DIR] [--out FILE]
+  node tests/e2e/vm.mjs bench [--sizes 100,400,1000] [--repeats 5] [--extension DIR] [--reference DIR] [--out FILE]
   node tests/e2e/vm.mjs clean                            # remove old images of the harness and the desktop
 
 Options for run/shot:
@@ -65,6 +65,7 @@ const OPTIONS = {
   height: {type: "string"},
   sizes: {type: "string"},
   repeats: {type: "string"},
+  reference: {type: "string"},
   help: {type: "boolean", short: "h", default: false},
 };
 const ALLOWED = {
@@ -73,7 +74,7 @@ const ALLOWED = {
   shot: ["out", "extension", "locale", "pref", "width", "height"],
   baseline: ["out"],
   clean: [],
-  bench: ["sizes", "repeats", "extension", "out"],
+  bench: ["sizes", "repeats", "extension", "reference", "out"],
 };
 
 function count(option, text, most = Infinity) {
@@ -240,10 +241,10 @@ async function withContainer(body) {
 }
 
 /** Copies another extension/ in, and returns the option for it. */
-async function extensionOption(container, extension) {
+async function extensionOption(container, extension, option = "extension") {
   if (!extension) return [];
-  await container.copyIn(resolve(extension), ["."], `${HOME}/extension`);
-  return ["--extension", `${HOME}/extension`];
+  await container.copyIn(resolve(extension), ["."], `${HOME}/${option}`);
+  return [`--${option}`, `${HOME}/${option}`];
 }
 
 function checkExtension(extension) {
@@ -336,11 +337,15 @@ async function shot([page], values) {
 
 async function bench(values) {
   checkExtension(values.extension);
+  checkExtension(values.reference);
   const extension = resolve(values.extension ?? join(REPO_ROOT, "extension"));
   const time = new Date().toISOString().replace(/[:.]/g, "-");
   const out = resolve(values.out ?? join(REPO_ROOT, "tests/e2e/artifacts/perf", `result-${time}.json`));
   return withContainer(async container => {
-    const options = await extensionOption(container, values.extension);
+    const options = [
+      ...(await extensionOption(container, values.extension)),
+      ...(await extensionOption(container, values.reference, "reference")),
+    ];
     for (const option of ["sizes", "repeats"]) if (values[option]) options.push(`--${option}`, values[option]);
     const others = (await docker(["ps", "--format", "{{.Names}}"])).split("\n").filter(Boolean);
     if (others.length > 1) {

@@ -58,11 +58,8 @@ export default async function toggleSidebar(ctx) {
   log("commands after install", installed);
   assert.deepEqual(
     installed.find(({name}) => name === "_execute_sidebar_action"),
-    {name: "_execute_sidebar_action", description: label, shortcut: mac ? "MacCtrl+Command+S" : "Alt+Shift+S"},
+    {name: "_execute_sidebar_action", description: label, shortcut: ""},
   );
-  const byDefault = mac ? "Control Command S" : "Alt Shift S";
-  await shown(byDefault);
-  await options.evaluate(() => browser.commands.update({name: "_execute_sidebar_action", shortcut: ""}));
   await shown(await message("optionsNotAssigned"));
   await options.$eval(row, element => element.scrollIntoView({block: "center"}));
   await ctx.shot(options, "settings-not-assigned");
@@ -104,7 +101,7 @@ export default async function toggleSidebar(ctx) {
 
   await ctx.refocus(options);
   await options.evaluate(() => browser.commands.reset("_execute_sidebar_action"));
-  await shown(byDefault);
+  await shown(await message("optionsNotAssigned"));
 
   assert.deepEqual(ctx.consoleErrors, []);
 }

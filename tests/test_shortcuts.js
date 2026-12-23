@@ -42,7 +42,7 @@ function background() {
   };
 }
 
-test("the global keys are near the home row, with Control+Command on macOS and Alt elsewhere (#92)", () => {
+test("the global keys are near the home row; Toggle sidebar has none on Windows and Linux (#92)", () => {
   assert.deepEqual(manifest.commands, {
     _execute_browser_action: {
       suggested_key: {default: "Alt+J", mac: "MacCtrl+Command+J"},
@@ -57,7 +57,7 @@ test("the global keys are near the home row, with Control+Command on macOS and A
       description: "__MSG_commandSearchTabs__",
     },
     _execute_sidebar_action: {
-      suggested_key: {default: "Alt+Shift+S", mac: "MacCtrl+Command+S"},
+      suggested_key: {mac: "MacCtrl+Command+S"},
       description: "__MSG_commandToggleSidebar__",
     },
   });
@@ -77,8 +77,10 @@ const TAKEN_ON_MAC = new Map([
   ...spread("MacCtrl+Command", "DFQ", "macOS look up, full screen and lock screen"),
 ]);
 const TAKEN_ELSEWHERE = new Map([
-  ...spread("Alt", "BDEFHSTV", "Firefox's menus and address bar"),
   ...spread("Alt+Shift", "ABCDINPRTWXZ", "Chrome"),
+  ...spread("Alt", "BDEFHSTV", "Firefox's menus and address bar"),
+  // Firefox opens a menu also with Shift: pressed for real, Alt+Shift+S opened History and not the sidebar.
+  ...spread("Alt+Shift", "BEFHSTV", "Firefox's menus"),
 ]);
 
 // Keys that documented web apps use. Firefox doesn't reserve extension shortcuts, so a page sees the keydown first: a
@@ -118,7 +120,7 @@ const WEB_APPS_ELSEWHERE = new Map(
 // The clashes the maintainer accepted in #92.
 const ACCEPTED = new Set([
   ...["J", "K", "L", "S"].map(letter => `MacCtrl+Command+${letter}`),
-  ...["Alt+J", "Alt+K", "Alt+L", "Alt+Shift+S"],
+  ...["Alt+J", "Alt+K", "Alt+L"],
 ]);
 
 const clashes = (keys, ...uses) =>

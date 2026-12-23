@@ -20,7 +20,7 @@ a fork. `chrome/build.mjs` writes `dist/chrome` with these changes:
   | `port.error` on native disconnect | copied from `runtime.lastError`; Chrome's "not found" and "forbidden" become Firefox's one message for both |
   | `sidebarAction.toggle` | `sidePanel.open` for the page's window (it can only open the panel) |
   | `browserAction.setPopup({windowId})` | `action.setPopup` applied globally for the moment the palette opens |
-  | `_execute_sidebar_action` shortcut | a `toggle-sidebar` command with the same keys that opens the side panel |
+  | `_execute_sidebar_action` shortcut | a `toggle-sidebar` command (Alt+Shift+S, Control+Command+S on macOS) that opens the side panel |
   | `commands.getAll` | Chrome's `_execute_action` and `toggle-sidebar` reported under their Firefox names |
   | `extension.getViews({type: "sidebar"})` | the `sidebar.html` view whose window matches |
   | `tabs.create({discarded, title, cookieStoreId})` | those properties are dropped |

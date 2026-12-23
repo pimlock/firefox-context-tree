@@ -108,7 +108,7 @@ test("the shortcut table shows every global key, and the home page the palette's
   for (const [command, mac] of macDefaults(manifest.commands)) {
     const rows = tableRows(shortcuts).filter(line => line.split("|")[1].includes(names[command]));
     assert.equal(rows.length, 1, `${shortcuts}: expected one row for ${names[command]}`);
-    const shown = `<Shortcut mac="${label(mac)}" other="${others.get(command)}" />`;
+    const shown = `<Shortcut mac="${label(mac)}" other="${others.get(command) ?? "Not set"}" />`;
     assert.ok(rows[0].includes(shown), `${rows[0]} should show ${shown}`);
     if (command === "open-command-palette") assert.ok(read("docs/src/content/docs/index.mdx").includes(shown));
   }

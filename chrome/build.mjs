@@ -18,6 +18,8 @@ const ACTION_ICON_SIZES = [16, 24, 32];
 export const SIDEBAR_COMMAND = "toggle-sidebar";
 // Firefox has Alt+Shift+L instead, since its History menu takes Alt+Shift+S on Windows and Linux. Chrome has no menu bar.
 const SIDEBAR_KEY = "Alt+Shift+S";
+// Chrome takes at most four suggested keys, so this command has none until the user sets one.
+export const KEYLESS_COMMAND = "previous-tab";
 
 export function chromeManifest(firefox) {
   const {
@@ -48,6 +50,7 @@ export function chromeManifest(firefox) {
     commands: {
       _execute_action: _execute_browser_action,
       ...otherCommands,
+      [KEYLESS_COMMAND]: {description: commands[KEYLESS_COMMAND].description},
       [SIDEBAR_COMMAND]: {
         ..._execute_sidebar_action,
         suggested_key: {..._execute_sidebar_action.suggested_key, default: SIDEBAR_KEY},

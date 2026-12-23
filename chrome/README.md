@@ -9,7 +9,7 @@ a fork. `chrome/build.mjs` writes `dist/chrome` with these changes:
   extension ID to `dlnnjcldaipfcbliieliajbkgbbkhfpb`, which the native host allows.
 - **`host-commands.js` and `messages.json`** replace the extension's install help for the native host: the install
   script, `setup` and `doctor` with the running browser's `--browser`, its manifest folder, and texts that do not name
-  Firefox (see [Native host](#native-host)).
+  Firefox (see [Native host](#native-host)). `messages.json` also has the texts of Settings' Shortcuts page.
 - **`compat.js`** runs before every other script, in each page and in the worker. It defines `browser` on top of
   `chrome` and fills these gaps:
 
@@ -21,6 +21,7 @@ a fork. `chrome/build.mjs` writes `dist/chrome` with these changes:
   | `sidebarAction.toggle` | `sidePanel.open` for the page's window (it can only open the panel) |
   | `browserAction.setPopup({windowId})` | `action.setPopup` applied globally for the moment the palette opens |
   | `_execute_sidebar_action` shortcut | a `toggle-sidebar` command (Alt+Shift+S, Control+Command+S on macOS) that opens the side panel |
+  | `previous-tab` shortcut (Alt+U, Control+Command+U on macOS) | no suggested key, since Chrome takes at most four; Settings says that the user can set one |
   | `commands.getAll` | Chrome's `_execute_action` and `toggle-sidebar` reported under their Firefox names |
   | `extension.getViews({type: "sidebar"})` | the `sidebar.html` view whose window matches |
   | `tabs.create({discarded, title, cookieStoreId})` | those properties are dropped |

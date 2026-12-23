@@ -855,6 +855,13 @@ function commandEntries() {
     ],
     ["search-tabs", t("commandSearchTabs"), t("commandSearchTabsDetail"), "search", () => setScope("tabs")],
     [
+      "previous-tab",
+      t("commandPreviousTab"),
+      t("commandPreviousTabDetail"),
+      "undo",
+      () => finish(() => call("tab.previous")),
+    ],
+    [
       "search-archive",
       t("commandSearchArchive"),
       t("commandSearchArchiveDetail"),

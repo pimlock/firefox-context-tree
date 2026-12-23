@@ -7,6 +7,8 @@
     "error_hostDidNotStart": "The local host did not start. Run `$DOCTOR$` (needs context-tree newer than 0.27.0) to check the installation.",
     "error_hostNotFound": "Chrome could not find a Context Tree host for this extension. Install it with `$COMMAND$`, then run `$SETUP$` (needs context-tree newer than 0.27.0). If it is installed, $MANIFEST$ must list \"chrome-extension://$EXTENSION$/\" in allowed_origins; `$DOCTOR$` checks this.",
     "error_hostOutdated": "Update the local host with `$COMMAND$`, then run `$SETUP$` (needs context-tree newer than 0.27.0).",
+    "optionsEditInFirefox": "Edit in Chrome",
+    "optionsKeyboardShortcutsDescription": "Chrome manages these. “Go to previous tab” has no key until you set one.",
     "welcomeSidebarNoKey": "Don’t see the sidebar? Open Chrome’s side panel and choose Context Tree."
   },
   "pl": {
@@ -17,6 +19,8 @@
     "error_hostDidNotStart": "Lokalny host się nie uruchomił. Uruchom `$DOCTOR$` (wymaga context-tree nowszego niż 0.27.0), aby sprawdzić instalację.",
     "error_hostNotFound": "Chrome nie znalazł hosta Context Tree dla tego rozszerzenia. Zainstaluj go poleceniem `$COMMAND$`, a następnie uruchom `$SETUP$` (wymaga context-tree nowszego niż 0.27.0). Jeśli host jest zainstalowany, $MANIFEST$ musi zawierać „chrome-extension://$EXTENSION$/” w allowed_origins; sprawdza to `$DOCTOR$`.",
     "error_hostOutdated": "Zaktualizuj lokalny host poleceniem `$COMMAND$`, a następnie uruchom `$SETUP$` (wymaga context-tree nowszego niż 0.27.0).",
+    "optionsEditInFirefox": "Edytuj w Chrome",
+    "optionsKeyboardShortcutsDescription": "Tymi skrótami zarządza Chrome. „Przejdź do poprzedniej karty” nie ma skrótu, dopóki go nie ustawisz.",
     "welcomeSidebarNoKey": "Nie widzisz panelu bocznego? Otwórz panel boczny Chrome i wybierz „Context Tree”."
   }
 }

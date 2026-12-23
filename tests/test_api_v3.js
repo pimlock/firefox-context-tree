@@ -286,6 +286,17 @@ test("tab.focus and context.open bring a context to the front, opening a parked 
   assert.deepEqual(describe.result.methods, Object.keys(require("./helpers/native").schema.methods));
 });
 
+test("context.open opens a context with no saved tabs as a window with a blank tab (#162)", async () => {
+  const h = await harness();
+  const client = await h.paired("Alfred", {...ALL, write: false});
+  h.firefox.storage["contexts.v1"].trip.tabs = [];
+  const opened = valid("context.open", await client.call("context.open", {context: "Trip"}));
+  assert.deepEqual(opened.result, {context: {id: "trip", name: "Trip"}, opened: true});
+  const tripWindow = [...h.firefox.windows.values()].find(win => win.contextId === "trip");
+  assert.equal(tripWindow.focused, true);
+  assert.equal(h.firefox.windowTabs(tripWindow.id).length, 1);
+});
+
 test("the same idempotency key returns the first batch and never runs it twice", async () => {
   const h = await harness();
   const client = await h.paired("Agent", ALL, ["note"]);

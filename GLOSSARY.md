@@ -65,6 +65,10 @@ _Avoid_: Collapsed tab
 Free text attached to a **Tab node** that travels with it across moves and parking.
 _Avoid_: Comment, annotation
 
+**Context note**:
+Free text attached to a **Context**, shown under the sidebar's toolbar. It stays with the context while it is parked.
+_Avoid_: Description, window note
+
 **Tab name**:
 A name the user gives a **Tab node**, shown instead of its page title until removed. It travels with the tab across moves and parking. Stored as the node's `label`. A **Group page** keeps its name in its own URL instead.
 _Avoid_: Label (in the UI), alias, custom title

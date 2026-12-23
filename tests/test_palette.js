@@ -547,12 +547,7 @@ test("commands change where collapse buttons are and whether a click on the curr
     [{}, "Show collapse buttons as counts", "sidebarFoldButton.v1", "count"],
     [{"sidebarFoldButton.v1": "count"}, "Show collapse buttons on site icons", "sidebarFoldButton.v1", "icon"],
     [{}, "Don't collapse child tabs when you click the current tab", "sidebarClickFolds.v1", false],
-    [
-      {"sidebarClickFolds.v1": false},
-      "Collapse child tabs when you click the current tab",
-      "sidebarClickFolds.v1",
-      true,
-    ],
+    [{"sidebarClickFolds.v1": false}, "Click the current tab to collapse its child tabs", "sidebarClickFolds.v1", true],
   ]) {
     const h = await palette({scope: "commands", stored});
     h.type(label);
@@ -581,6 +576,15 @@ test("Collapse and Expand child tabs act on the active tab or the selection, onl
     h.key("Enter");
     await settle();
     assert.deepEqual(h.sent("tab.fold"), [{windowId: WINDOW, tabId: "h1", folded: !folded}]);
+  }
+  // Also while the command that turns the click on is listed.
+  for (const [locale, query, label] of [
+    ["en", "collapse child tabs", "Collapse child tabs"],
+    ["pl", "zwi", "Zwiń karty podrzędne"],
+  ]) {
+    const h = await palette({scope: "commands", locale, stored: {"sidebarClickFolds.v1": false}});
+    h.type(query);
+    assert.equal(h.labels()[0], label);
   }
   const childless = await open(false, [{id: "h2", title: "Child page", url: "https://example.com/child"}]);
   assert.deepEqual(labels(childless), []);
@@ -2477,7 +2481,7 @@ test("closing from tab results says how many tabs closed or were removed from a 
   assert.equal(status(savedPolish), "Usunięto 1 kartę z kontekstu „Trip”.");
 });
 
-test("Your tabs opens the page that counts the current tabs", async () => {
+test("Your tabs opens the page that counts the open tabs", async () => {
   const h = await palette({scope: "commands"});
   h.type("your tabs");
   assert.equal(h.labels()[0], "Your tabs");

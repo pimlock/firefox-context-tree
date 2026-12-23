@@ -971,7 +971,7 @@
     "message": "Nie zwijaj kart podrzędnych po kliknięciu bieżącej karty"
   },
   "commandClickFoldsOn": {
-    "message": "Zwijaj karty podrzędne po kliknięciu bieżącej karty"
+    "message": "Kliknij bieżącą kartę, aby zwinąć jej karty podrzędne"
   },
   "commandClickFoldsDetail": {
     "message": "Czy kliknięcie bieżącej karty ukrywa lub pokazuje jej karty podrzędne. Dostępne też w ustawieniach."

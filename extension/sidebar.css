@@ -949,7 +949,7 @@ ul { margin: 0; padding: 0; list-style: none; }
   .row[data-drop-target="before"]::after,
   .row[data-drop-target="after"]::after,
   #tree[data-drop-target="append"]::after { forced-color-adjust: none; background: Highlight; }
-  .tree-branch > li::before, .tree-branch > li::after { border-color: CanvasText; }
+  .tree-branch::before, .tree-branch > li::before, .tree-branch > li::after { border-color: CanvasText; }
   #tab-menu::before,
   #move-dialog::before,
   #note-dialog::before,

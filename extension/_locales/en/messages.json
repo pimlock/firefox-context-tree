@@ -773,7 +773,7 @@
     "message": "Don't collapse child tabs when you click the current tab"
   },
   "commandClickFoldsOn": {
-    "message": "Collapse child tabs when you click the current tab"
+    "message": "Click the current tab to collapse its child tabs"
   },
   "commandClickFoldsDetail": {
     "message": "Whether a click on the current tab hides or shows its child tabs. Also in Settings."

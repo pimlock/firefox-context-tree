@@ -34,9 +34,17 @@ scripts/test.sh js python
 
 Firefox frames: a 4-byte native-endian length, then UTF-8 JSON (1 MB cap each way).
 
-1. host → extension: `{"type":"hello","protocols":[3],"hostVersion":"1.0.0"}`
-2. extension → host: `{"type":"accept","protocol":3,"extensionVersion":"1.4.0"}`, or `{"type":"incompatible","protocols":[2,3]}`. An extension that only knows protocol 2 ignores the array form, so a host that hears nothing in 5 s reports that the extension is too old.
-3. host → extension, once it holds the lock and listens on the socket: `{"type":"ready","protocol":3}`, or `{"type":"error","error":"…"}` (for example another host is already running).
+1. host → extension: `{"type":"hello","protocols":[3],"hostVersion":"1.0.0","program":"~/.local/bin/context-tree"}`. `program` starts this host from a terminal, quoted as one word for a shell; Settings shows it in its commands. Hosts up to 0.28.0 don't send it.
+2. extension → host: `{"type":"accept","protocol":3,"extensionVersion":"1.4.0"}`, or `{"type":"incompatible","protocols":[2,3]}`. An extension that only knows protocol 2 ignores the array form, so a host that hears nothing in 5 s reports that the extension does not answer or is too old.
+3. host → extension, once it holds the lock and listens on the socket: `{"type":"ready","protocol":3}`, or `{"type":"error","error":"…","code":"…","details":{…}}` when it cannot run. `error` is an English sentence. The extension translates `code` with its `details`, and shows the sentence when it doesn't know the code or there is none, as with hosts up to 0.28.0. Keep "already running" and the PID in the first sentence, as older extensions look for them:
+
+   | `code` | `details` |
+   | --- | --- |
+   | `alreadyRunning` | `pid`: the running host's process, or null |
+   | `folderNotPrivate` | `path`: the socket's folder, which others can open or which is not a folder of this user |
+   | `notASocket` | `path`: something else is where the socket goes |
+   | `fileError` | `path`, and `errno`: the system's error number |
+
 4. Each client request: host → extension `{"type":"request","ticket":"<32 hex>","request":{…}}`.
 5. Replies: extension → host `{"type":"progress","ticket":"…","progress":{…}}` (any number), then `{"type":"response","ticket":"…","response":{…}}`. The host writes `{"id":<request id>,"progress":…}` lines and the final `response` to the client unchanged.
 6. If the client disconnects first (closing only its sending side does not count), or the host times out: host → extension `{"type":"cancel","ticket":"…"}`. A request still queued in the extension then never starts. A batch already submitted is cancelled only if it was submitted with `onDisconnect: "cancel"`.

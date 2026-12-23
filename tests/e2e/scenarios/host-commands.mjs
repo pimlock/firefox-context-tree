@@ -1,8 +1,10 @@
 // Settings names the commands that install, update, check and pair the native host on this platform, and copies them
-// exactly. Outside macOS, neither Settings nor the palette mentions Alfred.
+// exactly. Once a host has said which command starts it, `doctor` and `pair` use that one, and it works when pasted.
+// Outside macOS, neither Settings nor the palette mentions Alfred.
 // Shows Linux's commands in the VM. For the macOS ones, run it with
 //   --pref general.platform.override=MacIntel
-import {chmodSync, readFileSync, rmSync, writeFileSync} from "node:fs";
+import {execFileSync} from "node:child_process";
+import {chmodSync, copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync} from "node:fs";
 import {join} from "node:path";
 
 const SCRIPT = "curl -fsSL https://pimlock.github.io/firefox-context-tree/install.sh | sh";
@@ -12,8 +14,7 @@ const EXPECTED = {
     hostOutdated: SCRIPT,
     setup: "~/.local/bin/context-tree setup",
     doctor: "~/.local/bin/context-tree doctor",
-    pair: "~/.local/bin/context-tree pair",
-    pairAlfred: [],
+    alfred: false,
     pairHelp: {en: /^Run this in a terminal/, pl: /^Uruchom to polecenie/},
     absent: /brew|Library|`context-tree/,
   },
@@ -22,8 +23,7 @@ const EXPECTED = {
     hostOutdated: "brew upgrade context-tree",
     setup: "context-tree setup",
     doctor: "context-tree doctor",
-    pair: "context-tree pair",
-    pairAlfred: ["context-tree pair alfred"],
+    alfred: true,
     pairHelp: {en: /The second is for Alfred\.$/, pl: /Drugie jest dla Alfreda\.$/},
     absent: /curl|\.mozilla/,
   },
@@ -35,6 +35,22 @@ import json, struct, sys
 hello = json.dumps({"type": "hello", "protocols": [2], "hostVersion": "0.0.1"}).encode()
 sys.stdout.buffer.write(struct.pack("=I", len(hello)) + hello)
 sys.stdout.buffer.flush()
+sys.stdin.buffer.read()
+`;
+
+// A host with a long path that cannot use its socket folder, as native-rs/src/host.rs reports it.
+const LONG_PATH = `/home/me/${"a-long-folder-name-without-a-space/".repeat(5)}.context-tree`;
+const LONG_PROGRAM = `~/'${"a long folder/".repeat(8)}context-tree'`;
+const STOPPING_HOST = `#!/usr/bin/env python3
+import json, struct, sys
+def send(message):
+    data = json.dumps(message).encode()
+    sys.stdout.buffer.write(struct.pack("=I", len(data)) + data)
+    sys.stdout.buffer.flush()
+send({"type": "hello", "protocols": [3], "hostVersion": "1.0.0", "program": ${JSON.stringify(LONG_PROGRAM)}})
+size = struct.unpack("=I", sys.stdin.buffer.read(4))[0]
+sys.stdin.buffer.read(size)
+send({"type": "error", "error": "An English sentence.", "code": "fileError", "details": {"path": "${LONG_PATH}", "errno": 13}})
 sys.stdin.buffer.read()
 `;
 
@@ -118,7 +134,16 @@ export default async function hostCommands(ctx) {
     assert.deepEqual(await settings.evaluate(() => window.copied), copied, "Copy takes what is shown");
     return copied;
   };
-  // Pairing shows once the host is connected.
+  // Pairing shows once the host is connected. This one is in a folder with a space in the user's home folder.
+  await waitForState(settings, "connected");
+  const home = join(ctx.bridgeDir, "home");
+  const installed = join(home, "my tools/context-tree");
+  mkdirSync(join(home, "my tools"), {recursive: true});
+  copyFileSync(registration.path, installed);
+  chmodSync(installed, 0o755);
+  writeFileSync(manifest, JSON.stringify({...registration, path: installed}));
+  const program = "~/'my tools/context-tree'";
+  await reconnect();
   await waitForState(settings, "connected");
   await settings.evaluate(() => {
     const {clipboard} = navigator;
@@ -130,7 +155,13 @@ export default async function hostCommands(ctx) {
     list.closest("details").open = true;
     list.scrollIntoView({block: "center"});
   });
-  assert.deepEqual(await copies("#pair-commands"), [expected.pair, ...expected.pairAlfred]);
+  const pairing = await copies("#pair-commands");
+  log("pair", pairing);
+  assert.deepEqual(pairing, [`${program} pair`, ...(expected.alfred ? [`${program} pair alfred`] : [])]);
+  const env = {...process.env, HOME: home, CONTEXT_TREE_SOCKET: join(ctx.bridgeDir, "api.sock"), PATH: "/usr/bin:/bin"};
+  const pasted = execFileSync("sh", ["-c", `${pairing[0]} --no-wait --name Pasted`], {env, encoding: "utf8"});
+  log("pasted", pasted);
+  assert.match(pasted, /^Pairing code: /);
   const pairHelp = await ctx.text(settings, "#pair-help");
   log("pair help", pairHelp);
   assert.match(pairHelp, expected.pairHelp[await settings.evaluate(() => document.documentElement.lang)]);
@@ -166,10 +197,28 @@ export default async function hostCommands(ctx) {
   await palette.close();
   await ctx.refocus(settings);
 
+  // A host that says where it is, then stops.
   const host = join(ctx.bridgeDir, "old-host.py");
-  writeFileSync(host, OLD_HOST);
+  writeFileSync(host, STOPPING_HOST);
   chmodSync(host, 0o755);
   writeFileSync(manifest, JSON.stringify({...registration, path: host}));
+  await reconnect();
+  await waitForState(settings, "failed");
+  const stopped = await ctx.text(settings, "#bridge-state");
+  log("stopped", stopped);
+  assert.ok(stopped.includes(LONG_PATH), stopped);
+  assert.deepEqual(await copies("#bridge-commands"), [`${LONG_PROGRAM} doctor`]);
+  assert.equal(await fits(settings), true, "nothing is cut off or overflows");
+  await ctx.shot(settings, "stopped");
+  const small = await ctx.openExtensionPage("options.html#tools", {width: 420, height: 900});
+  await waitForState(small, "failed");
+  assert.equal(await fits(small), true, "a long path wraps in a narrow window");
+  await ctx.shot(small, "stopped-narrow");
+  await small.close();
+  await ctx.refocus(settings);
+
+  // It does not say where it is, so the default command is back.
+  writeFileSync(host, OLD_HOST);
   await reconnect();
   await waitForState(settings, "hostOutdated");
   await check("hostOutdated");

@@ -99,7 +99,7 @@ test("shortcut settings show current bindings and delegate editing to Firefox", 
     runtime: {getPlatformInfo: async () => ({os: "mac"})},
   };
   const sandbox = pageContext({document, browser});
-  for (const file of ["shortcuts.js", "key-caps.js", "host-commands.js", "options.js"]) {
+  for (const file of ["shortcuts.js", "key-caps.js", "host-commands.js", "host-messages.js", "options.js"]) {
     vm.runInContext(readFileSync(join(__dirname, "..", "extension", file), "utf8"), sandbox);
   }
   await new Promise(resolve => setImmediate(resolve));
@@ -162,7 +162,7 @@ test("Settings loads, validates, saves, and syncs the default new-tab position u
     runtime: {getPlatformInfo: async () => ({os: "mac"}), sendMessage: async () => ({ok: true, connected: false})},
   };
   const sandbox = pageContext({document, browser});
-  for (const file of ["shortcuts.js", "key-caps.js", "host-commands.js", "options.js"]) {
+  for (const file of ["shortcuts.js", "key-caps.js", "host-commands.js", "host-messages.js", "options.js"]) {
     vm.runInContext(read(file), sandbox);
   }
   await new Promise(resolve => setImmediate(resolve));

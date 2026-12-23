@@ -516,7 +516,7 @@ test("the local connection shows its state with the commands that fix it, and ca
     storage: {local: {get: async () => ({})}, onChanged: {addListener: () => {}}},
     navigator: {platform: "MacIntel", clipboard: {writeText: async value => copied.push(value)}},
   };
-  const {get} = page(["shortcuts.js", "host-commands.js", "options.js"], browser, {
+  const {get} = page(["shortcuts.js", "host-commands.js", "host-messages.js", "options.js"], browser, {
     querySelectorAll: () => [],
     addEventListener: () => {},
   });
@@ -572,7 +572,7 @@ test("on Linux, Settings installs and updates the host with the install script, 
     storage: {local: {get: async () => ({})}, onChanged: {addListener: () => {}}},
     navigator: {platform: "Linux x86_64", clipboard: {writeText: async value => copied.push(value)}},
   };
-  const {get} = page(["shortcuts.js", "host-commands.js", "options.js"], browser, {
+  const {get} = page(["shortcuts.js", "host-commands.js", "host-messages.js", "options.js"], browser, {
     querySelectorAll: () => [],
     addEventListener: () => {},
   });
@@ -605,6 +605,52 @@ test("on Linux, Settings installs and updates the host with the install script, 
   assert.deepEqual(copied.slice(1), ["~/.local/bin/context-tree doctor", ...shown]);
 });
 
+test("Settings gives the reported command in doctor and pair, and says once that another host is running", async () => {
+  let listener;
+  const copied = [];
+  const browser = {
+    runtime: {
+      sendMessage: async () => ({ok: true, bridge: {state: "starting"}}),
+      onMessage: {addListener: callback => (listener = callback)},
+      getPlatformInfo: async () => ({os: "mac"}),
+    },
+    commands: {getAll: async () => []},
+    storage: {local: {get: async () => ({})}, onChanged: {addListener: () => {}}},
+    navigator: {platform: "MacIntel", clipboard: {writeText: async text => copied.push(text)}},
+  };
+  const {get} = page(["shortcuts.js", "host-commands.js", "host-messages.js", "options.js"], browser, {
+    querySelectorAll: () => [],
+    addEventListener: () => {},
+  });
+  await settle();
+  const list = id => get(id).children.map(row => row.children[0].textContent);
+  const program = "~/'my dir/context-tree'";
+  const [first] = get("pair-commands").children;
+  await first.children[1].onclick();
+  assert.deepEqual([copied.pop(), first.children[1].textContent], ["context-tree pair", "Copied"]);
+
+  first.children[1].focus();
+  listener({bridgeState: {state: "connected", protocol: 3, program}});
+  assert.deepEqual(list("pair-commands"), [`${program} pair`, `${program} pair alfred`]);
+  assert.equal(get("pair-commands").children[0], first);
+  assert.equal(Element.focused, first.children[1], "the row stays, so the focus does too");
+  assert.equal(first.children[1].textContent, "Copy", "the new command is not copied yet");
+  await first.children[1].onclick();
+  assert.deepEqual(copied, [`${program} pair`]);
+  listener({bridgeState: {state: "starting", program}});
+  assert.equal(first.children[1].textContent, "Copied");
+
+  const error = "Another Context Tree host is running.";
+  listener({bridgeState: {state: "anotherHost", error, program}});
+  assert.equal(get("bridge-state").textContent, error);
+  assert.deepEqual(list("bridge-commands"), [`${program} doctor`]);
+  listener({bridgeState: {state: "extensionOutdated", error: "Update the extension.", program}});
+  assert.equal(get("bridge-state").textContent, "Update the extension.");
+  // The script and Homebrew do not put a new host where this one was.
+  listener({bridgeState: {state: "hostOutdated", program}});
+  assert.deepEqual(list("bridge-commands"), ["brew upgrade context-tree", "context-tree setup"]);
+});
+
 test("a connection retry keeps the help, the focused button and Copied; a different state moves focus to the switch", async () => {
   let listener;
   const browser = {
@@ -617,7 +663,7 @@ test("a connection retry keeps the help, the focused button and Copied; a differ
     storage: {local: {get: async () => ({})}, onChanged: {addListener: () => {}}},
     navigator: {clipboard: {writeText: async () => {}}},
   };
-  const {get} = page(["shortcuts.js", "host-commands.js", "options.js"], browser, {
+  const {get} = page(["shortcuts.js", "host-commands.js", "host-messages.js", "options.js"], browser, {
     querySelectorAll: () => [],
     addEventListener: () => {},
   });

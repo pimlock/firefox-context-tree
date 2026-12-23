@@ -14,6 +14,7 @@ The whole flow, as a user and the extension see it:
 import hashlib
 import json
 import os
+import shlex
 import shutil
 import signal
 import socket
@@ -36,6 +37,7 @@ from bridge_fixture import (
     BridgeTestCase,
     FakeFirefox,
     Future,
+    JSONObject,
     bridge_env,
     check,
     frame,
@@ -58,6 +60,7 @@ class HandshakeTests(BridgeTestCase):
         self.assertEqual(hello["type"], "hello")
         self.assertEqual(hello["protocols"], [3])
         self.assertIsInstance(hello["hostVersion"], str)
+        self.assertEqual(hello["program"], shlex.quote(str(BIN.resolve())), "the command Settings shows")
         self.assertFalse((self.root / "api.sock").exists(), "the socket waits for the extension to accept")
         firefox.send({"type": "accept", "protocol": 3, "extensionVersion": "1.4.0"})
         self.assertEqual(firefox.receive(), {"type": "ready", "protocol": 3})
@@ -105,7 +108,8 @@ class HandshakeTests(BridgeTestCase):
         self.assertFalse((self.root / "api.sock").exists())
         status = json.loads((self.root / "api.status").read_text())
         self.assertFalse(status["ok"])
-        self.assertIn("too old", status["message"])
+        self.assertIn("did not answer this host. Reload the extension in Firefox, or restart", status["message"])
+        self.assertIn("If that does not help, it is too old for this host. Update the extension", status["message"])
 
     def test_second_host_tells_the_extension_who_holds_the_lock(self):
         first = self.firefox()
@@ -116,6 +120,7 @@ class HandshakeTests(BridgeTestCase):
         self.assertEqual(reply["type"], "error")
         self.assertIn("already running", reply["error"])
         self.assertIn(f"PID {first.process.pid}", reply["error"])
+        self.assertEqual((reply["code"], reply["details"]), ("alreadyRunning", {"pid": first.process.pid}))
         self.assertNotEqual(second.process.wait(WAIT), 0)
         self.assertTrue((self.root / "api.sock").is_socket())
 
@@ -125,9 +130,7 @@ class HandshakeTests(BridgeTestCase):
         installed.parent.mkdir(parents=True)
         shutil.copy2(BIN, installed)
         firefox_args = [str(self.root / "context_tree.json"), EXTENSION]
-        doctor = (
-            "`context-tree doctor` shows" if sys.platform == "darwin" else "`~/.local/bin/context-tree doctor` shows"
-        )
+        doctor = "`~/.local/bin/context-tree doctor` shows"
         # The test is no browser the host knows, so for Chrome's arguments it has no `--browser` to suggest.
         for args, expected in ((firefox_args, doctor), ([CHROME_ORIGIN], None)):
             second = FakeFirefox(self.root, *args, binary=installed)
@@ -142,6 +145,60 @@ class HandshakeTests(BridgeTestCase):
                 self.assertIn(expected, error)
             else:
                 self.assertNotIn("doctor", error, "plain doctor checks Firefox's registration")
+
+    def start(self, binary: Path = BIN, **env: str) -> tuple[FakeFirefox, JSONObject, JSONObject]:
+        """Starts a host that the extension accepts; returns it with its hello and its next message."""
+        host = FakeFirefox(self.root, env=bridge_env(self.root, **env), binary=binary)
+        self.addCleanup(host.kill)
+        hello = host.hello()
+        host.send({"type": "accept", "protocol": 3, "extensionVersion": "1.4.0"})
+        return host, hello, host.receive()
+
+    def test_the_host_reports_a_command_that_works_when_pasted(self):
+        for folder, program in (
+            ("home/.local/bin", "~/.local/bin/context-tree"),
+            ("home/my tools", "~/'my tools/context-tree'"),
+            ("it's my dir", f"'{self.root}/it'\\''s my dir/context-tree'"),
+        ):
+            with self.subTest(folder):
+                binary = self.root / folder / "context-tree"
+                binary.parent.mkdir(parents=True)
+                shutil.copy2(BIN, binary)
+                host, hello, ready = self.start(binary)
+                self.assertEqual(ready, {"type": "ready", "protocol": 3})
+                self.assertEqual(hello["program"], program)
+                host.serve()
+                env = bridge_env(self.root, PATH="/usr/bin:/bin")
+                shell = ["sh", "-c", f"{hello['program']} doctor --json"]
+                doctor = subprocess.run(shell, capture_output=True, text=True, env=env, timeout=WAIT)
+                self.assertIn("checks", json.loads(doctor.stdout), doctor.stderr)
+                host.close()
+
+    def test_an_error_has_a_code_and_details_to_translate_and_a_sentence_for_older_extensions(self):
+        shared = self.root / "shared"
+        shared.mkdir()
+        shared.chmod(0o755)
+        locked = self.root / "locked"
+        locked.mkdir(mode=0o500)
+        taken = self.root / "taken"
+        taken.mkdir(mode=0o700)
+        (taken / "api.sock").write_text("not a socket")
+        long = self.root / ("x" * 120)
+        for socket_path, code, details, sentence in (
+            (shared / "api.sock", "folderNotPrivate", {"path": str(shared)}, "must be a private directory"),
+            (taken / "api.sock", "notASocket", {"path": str(taken / "api.sock")}, "is not a socket"),
+            (locked / "new/api.sock", "fileError", {"path": str(locked / "new"), "errno": 13}, "Cannot create"),
+            (locked / "api.sock", "fileError", {"path": str(locked / "api.lock"), "errno": 13}, "Cannot open"),
+            (long / "api.sock", None, None, "Cannot listen on"),
+        ):
+            with self.subTest(sentence):
+                if code == "fileError" and os.geteuid() == 0:
+                    self.skipTest("root may write anywhere")
+                host, _, error = self.start(CONTEXT_TREE_SOCKET=str(socket_path))
+                self.assertEqual(error["type"], "error")
+                self.assertIn(sentence, error["error"])
+                self.assertEqual((error.get("code"), error.get("details")), (code, details))
+                self.assertNotEqual(host.process.wait(WAIT), 0)
 
     def test_sigterm_removes_the_socket(self):
         firefox = self.firefox()
@@ -811,6 +868,33 @@ class SetupTests(BridgeTestCase):
         paired = self.cli("doctor")
         self.assertIn("Context Tree 1.4.0 in Firefox speaks protocol 3", paired.stdout)
         self.assertIn("Client cli is paired", paired.stdout)
+
+    def test_doctor_tells_a_timeout_from_an_outdated_extension(self):
+        self.cli("setup", "--no-pair")
+        for args, name in (([], "Firefox"), ([CHROME_ORIGIN], "a Chromium-based browser")):
+            with self.subTest(name):
+                host = self.firefox(*args, env=bridge_env(self.root, CONTEXT_TREE_TIMEOUT_MS="1000"))
+                host.store_token("cli", TOKEN)
+                host.handler = lambda ticket, req: None
+                silent = self.cli("doctor")
+                self.assertEqual(silent.returncode, 1, silent.stdout)
+                self.assertIn(
+                    f"did not answer within 1 seconds. Reload the extension in {name}, or restart that browser.",
+                    silent.stdout,
+                )
+                self.assertNotIn("pdate", silent.stdout)
+                self.assertNotIn("pair", silent.stdout, "pairing again cannot help")
+                self.assertEqual(len(host.requests), 1, "it waits only once")
+
+                def outdated(ticket: str, req: JSONObject, host: FakeFirefox = host) -> None:
+                    error = {"code": "unknown_method", "message": "Unknown method.", "retryable": False}
+                    host.respond(ticket, {"id": req["id"], "ok": False, "error": error})
+
+                host.handler = outdated
+                old = self.cli("doctor").stdout
+                self.assertIn(f"system.describe failed: Unknown method. Update the extension in {name}.", old)
+                self.assertNotIn("Reload", old)
+                host.close()
 
 
 class ChromeSetupTests(BridgeTestCase):

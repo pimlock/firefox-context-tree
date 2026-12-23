@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import unittest
 import zipfile
+from pathlib import Path
 from typing import Any
 
 from bridge_fixture import BIN, REPO, BridgeTestCase, FakeFirefox, bridge_env
@@ -225,6 +226,53 @@ class ScriptFilterTests(BridgeTestCase):
         opened = self.rows("tabs", "@c9/t1 info")[4]
         self.assertTrue(opened["title"].startswith("2025-12-1"), opened)
         self.assertEqual(self.rows("tabs", "@c9/gone ")[0]["title"], "This tab is gone")
+
+
+class PairingCommandTests(BridgeTestCase):
+    """What the workflow runs, with Alfred's PATH, in folders that no terminal needs to have on its PATH."""
+
+    # macOS shows a few short lines; the longest path here is a home folder with a long name.
+    NOTIFICATION = 180
+
+    def workflow(self, binary: Path, *args: str) -> Any:
+        env = bridge_env(self.root, CONTEXT_TREE_BIN=str(binary), PATH="/usr/bin:/bin:/usr/sbin:/sbin")
+        script = ["/bin/sh", str(WORKFLOW / "context-tree.sh"), *args]
+        return json.loads(subprocess.run(script, capture_output=True, text=True, env=env, check=True).stdout)
+
+    def test_the_not_paired_notification_fits_and_names_one_command_that_works(self):
+        firefox = self.firefox()
+        for folder in ("home/.local/bin", "home/my tools", "it's here"):
+            binary = self.root / folder / "context-tree"
+            binary.parent.mkdir(parents=True)
+            shutil.copy2(BIN, binary)
+            for state in ("never paired", "revoked"):
+                with self.subTest(folder=folder, state=state):
+                    self.token_file("alfred").unlink(missing_ok=True)
+                    if state == "revoked":
+                        firefox.store_token("alfred", "b" * 64)
+                    output = self.workflow(binary, "run", "close\tc9\tt2")["alfredworkflow"]
+                    self.assertEqual(output["variables"], {"ct_output": "notify"})
+                    self.assertLessEqual(len(output["arg"]), self.NOTIFICATION, output["arg"])
+                    self.assertEqual(output["arg"].count("context-tree"), 1, output["arg"])
+                    said, command = output["arg"].split("run: ")
+                    self.assertEqual(said, "Alfred is not paired. In a terminal, ")
+                    [row] = self.workflow(binary, "tabs", "fix")["items"]
+                    self.assertEqual(row["text"], {"copy": command, "largetype": command})
+                    self.assertTrue(row["subtitle"].endswith(command), row["subtitle"])
+
+                    pasted = subprocess.run(
+                        ["sh", "-c", f"{command} --no-wait"],
+                        capture_output=True,
+                        text=True,
+                        env=bridge_env(self.root, PATH="/usr/bin:/bin"),
+                        timeout=30,
+                    )
+                    self.assertEqual(pasted.returncode, 0, pasted.stderr)
+                    self.assertIn("Pairing code: ", pasted.stdout)
+                    pending = self.workflow(binary, "run", "close\tc9\tt2")["alfredworkflow"]["arg"]
+                    self.assertRegex(pending, r"^Alfred waits for approval in Firefox: code [0-9a-f-]+$")
+                    firefox.approve_client("Alfred")
+                    self.assertEqual(self.workflow(binary, "tabs", "fix")["items"][0]["title"], "Fix login")
 
 
 class RunTests(BridgeTestCase):

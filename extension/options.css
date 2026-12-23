@@ -103,7 +103,7 @@ output { color: var(--muted); font-size: 13px; }
 button.shortcut-field { min-height: 36px; margin-inline-end: -5px; padding: 4px; color: var(--muted); background: transparent; border-color: transparent; border-radius: 8px; }
 button.shortcut-field:not(:has(.keys)) { padding-inline: 10px; }
 
-.connection-state { display: flex; align-items: baseline; gap: 7px; margin-top: 5px; color: var(--muted); font-size: 12.5px; }
+.connection-state { overflow-wrap: anywhere; display: flex; align-items: baseline; gap: 7px; margin-top: 5px; color: var(--muted); font-size: 12.5px; }
 .connection-state::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); }
 main[data-bridge="connected"] .connection-state::before { background: var(--accent); }
 main[data-bridge="starting"] .connection-state::before { background: var(--control); }

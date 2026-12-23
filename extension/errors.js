@@ -70,8 +70,16 @@ const ERROR_MESSAGES = Object.freeze({
   // CLI bridge and settings messages
   hostDidNotStart: "The local host did not start. Run `$1` to check the installation.",
   hostDisconnected: "The local host disconnected.",
+  hostAlreadyRunning:
+    "Another Context Tree host is running$1, probably for another browser or profile. Close that browser or profile, or stop the process, then try again. `$2` shows details.",
+  hostFolderNotPrivate:
+    "The local host needs $1 to be a folder that belongs to you and that only you can open (chmod 700). Change it, then try again.",
+  hostNotASocket: "$1 is in the way of the local host. Remove it, then try again.",
+  hostNoPermission: "The local host has no permission to use $1.",
+  hostFileError: "The local host cannot use $1 (system error $2).",
   hostOutdated: "Update the local host with `$1`, then run `$2`.",
-  extensionOutdated: "The local host needs a newer Context Tree. Update the extension in the Firefox Add-ons Manager.",
+  extensionOutdated:
+    "The local host needs a newer Context Tree. Update the extension in the Firefox Add-ons Manager, then connect again.",
   hostNotFound:
     'Firefox could not find a Context Tree host for this extension. Install it with `$3`, then run `$4`. If it is installed, $1 must list "$2" in allowed_extensions; `$5` checks this.',
   eventLogReadOnly: "The action event log is read-only.",

@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use crate::browser::{Browser, capitalized};
 use crate::cli::{self, Args};
 use crate::client::{call, load_token, not_paired_message, pairing_steps};
-use crate::host::{browser_in_messages, read_status, running_browser, running_host};
+use crate::host::{browser_in_messages, read_status, reload_advice, running_browser, running_host};
 use crate::paths::{private_directory, root_dir, socket_path, uid};
 use crate::program::program;
 use crate::protocol::{EXIT_FAILURE, Error, HOST_NAME, PROTOCOL, Result, str_field};
@@ -438,14 +438,25 @@ pub fn doctor(out: &mut impl Write, browser: Browser, client: &str, json_output:
         }
         Ok(Ok(describe)) => {
             let message = format!(
-                "Context Tree{in_browser} speaks protocol {}; this host needs {PROTOCOL}. Update the extension.",
-                describe["protocol"]
+                "Context Tree{in_browser} speaks protocol {}; this host needs {PROTOCOL}. Update the extension in {}.",
+                describe["protocol"],
+                browser_in_messages()
             );
             report.add(out, json_output, "fail", "extension", message)?;
         }
+        // The browser or the extension hangs. Asking about the pairing would only wait as long again.
+        Ok(Err(error)) if error.code == "unavailable" => {
+            let reason = error.message.trim_end_matches('.');
+            let message = format!("{reason}. {}", reload_advice(&browser_in_messages()));
+            report.add(out, json_output, "fail", "extension", message)?;
+            return finish(out, json_output, report);
+        }
         Ok(Err(error)) => {
             let reason = error.message.trim_end_matches('.');
-            let message = format!("system.describe failed: {reason}. Update the extension.");
+            let message = format!(
+                "system.describe failed: {reason}. Update the extension in {}.",
+                browser_in_messages()
+            );
             report.add(out, json_output, "fail", "extension", message)?;
         }
         Err(error) => report.add(out, json_output, "fail", "extension", error.to_string())?,

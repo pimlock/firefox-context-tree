@@ -1,5 +1,6 @@
-// When Chrome's host holds the lock that all browsers share, Settings in Firefox does not blame a Firefox profile, also
-// with an installed host from before that text changed, and `doctor` says which browser's host runs. Trying again
+// When Chrome's host holds the lock that all browsers share, Settings in Firefox and the palette say so once, in the
+// page's language, with the PID and what to do, also with an installed host that sends only an English sentence. Settings
+// does not blame a Firefox profile, and `doctor` says which browser's host runs. Trying again
 // connects once the other host is gone. Also checks the switch's place on the page, which `setup` and `doctor` give.
 import {spawn} from "node:child_process";
 import {chmodSync, readFileSync, writeFileSync} from "node:fs";
@@ -22,10 +23,13 @@ send({"type": "error", "error": "Another Context Tree host is already running (P
 sys.stdin.buffer.read()
 `;
 
-const SUMMARY = {
-  en: "Another Context Tree host is running, probably for another browser or profile.",
-  pl: "Działa już inny host Context Tree, prawdopodobnie dla innej przeglądarki lub innego profilu.",
+const MESSAGE = {
+  en: (pid, doctor) =>
+    `Another Context Tree host is running (PID ${pid}), probably for another browser or profile. Close that browser or profile, or stop the process, then try again. \`${doctor}\` shows details.`,
+  pl: (pid, doctor) =>
+    `Działa już inny host Context Tree (PID ${pid}), prawdopodobnie dla innej przeglądarki lub innego profilu. Zamknij tę przeglądarkę lub ten profil albo zatrzymaj proces, a następnie spróbuj ponownie. Szczegóły pokaże \`${doctor}\`.`,
 };
+const RETRYING = {en: /^Trying again at \S+( [AP]M)?$/, pl: /^Ponowna próba o \S+( [AP]M)?$/};
 
 export default async function anotherHost(ctx) {
   const {assert, log} = ctx;
@@ -39,7 +43,7 @@ export default async function anotherHost(ctx) {
     await settings.evaluate(() => browser.runtime.sendMessage({bridge: "disconnect"}));
     await waitForState("off");
   };
-  const summary = SUMMARY[await settings.evaluate(() => document.documentElement.lang)];
+  const language = await settings.evaluate(() => document.documentElement.lang);
   const wrong = [];
   const check = async (name, pid, doctor) => {
     await settings.focus("#bridge-enabled");
@@ -48,10 +52,29 @@ export default async function anotherHost(ctx) {
     const shown = await ctx.text(settings, "#bridge-state");
     log(name, shown);
     await ctx.shot(settings, name);
-    if (!shown.startsWith(summary) || /Firefo/.test(shown)) wrong.push(name);
-    assert.ok(shown.includes(`(PID ${pid})`), shown);
-    assert.ok(shown.includes(`\`${doctor}\` shows details`), shown);
+    const message = MESSAGE[language](pid, doctor);
+    const rest = shown.startsWith(message) ? shown.slice(message.length).trim() : null;
+    if (rest === null || (rest && !RETRYING[language].test(rest))) wrong.push(`${name}: ${shown}`);
+    const commands = await settings.$$eval("#bridge-commands code", items => items.map(item => item.textContent));
+    log(`${name}: command`, commands);
+    if (commands.join() !== doctor) wrong.push(`${name}: ${commands}`);
     assert.match(await ctx.focused(settings), /^input#bridge-enabled/);
+
+    // The palette's command shows the same, without Settings' help next to it.
+    const palette = await ctx.openExtensionPage("contexts.html#commands", {width: 900, height: 600});
+    await palette.waitForSelector("#results [role=option]");
+    await palette.type("#search", await palette.evaluate(() => browser.i18n.getMessage("commandConnectLocalClients")));
+    await ctx.settle();
+    await palette.keyboard.press("Enter");
+    await palette
+      .waitForFunction(text => document.querySelector("#status").textContent.includes(text), {timeout: 8000}, `${pid}`)
+      .catch(() => {});
+    const status = await ctx.text(palette, "#status");
+    log(`${name}: palette`, status);
+    await ctx.shot(palette, `${name}-palette`);
+    if (status !== message) wrong.push(`${name}, palette: ${status}`);
+    await palette.close();
+    await ctx.refocus(settings);
   };
   await waitForState("connected");
   const place = await settings.evaluate(() => {
@@ -69,8 +92,8 @@ export default async function anotherHost(ctx) {
   log("doctor without a host", none.stdout);
   assert.match(none.stdout, /the switch is the first one on its sixth page\./);
 
-  // On Linux the host names its own path, as Firefox starts it without the shell's PATH (native-rs/src/program.rs).
-  const doctor = `${process.platform === "linux" ? registration.path : "context-tree"} doctor`;
+  // The host names its own path, as Firefox starts it without the shell's PATH (native-rs/src/program.rs).
+  const doctor = `${registration.path} doctor`;
   const chrome = spawn(registration.path, [CHROME_ORIGIN], {
     env: {
       ...process.env,
@@ -109,7 +132,10 @@ export default async function anotherHost(ctx) {
     writeFileSync(old, OLD_HOST);
     chmodSync(old, 0o755);
     writeFileSync(manifest, JSON.stringify({...registration, path: old}));
-    await check("older-host-installed", 4242, "context-tree doctor");
+    // It does not say where it is, so Settings gives the default command.
+    const platform = await settings.evaluate(() => navigator.platform);
+    const program = platform.startsWith("Linux") ? "~/.local/bin/context-tree" : "context-tree";
+    await check("older-host-installed", 4242, `${program} doctor`);
   } finally {
     writeFileSync(manifest, JSON.stringify(registration));
     chrome.stdin.end();

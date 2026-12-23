@@ -1290,6 +1290,27 @@ test("a branch closed again and again in one context comes back with its own sav
   assert.ok(record(h).tabs.some(node => node.id === child.id));
 });
 
+test("records of windows that are still closed don't make a new tab read the contexts more often (#213)", async () => {
+  const readsForNewTab = async records => {
+    const {h, otherId, close} = await partlyOpen();
+    await close();
+    const [record] = h.firefox.storage["emptiedContexts.v1"];
+    h.firefox.storage["emptiedContexts.v1"] = Array.from({length: records}, () => record);
+    let reads = 0;
+    const {local} = h.firefox.browser.storage;
+    const {get} = local;
+    local.get = key => {
+      if ([key].flat().includes("contexts.v1")) reads++;
+      return get(key);
+    };
+    await fakeOpen(h, otherId, "https://example.com/new");
+    return reads;
+  };
+  const without = await readsForNewTab(0);
+  assert.ok(without > 0);
+  assert.equal(await readsForNewTab(10), without);
+});
+
 test("deleting an emptied context also deletes what was kept for its undo (#213)", async () => {
   const {h, close} = await partlyOpen();
   await close();

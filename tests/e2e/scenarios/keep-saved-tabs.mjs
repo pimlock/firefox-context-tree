@@ -211,6 +211,36 @@ export default async function keepSavedTabs(ctx) {
     assert.equal((await native(await windowOf(context.id))).length, 1);
     await closeWindow(context.id);
     assert.deepEqual(await record(context.id), context.saved, "also after Reopen Closed Window");
+
+    // One press too many doesn't remove a saved tab of another context either. The page that Forecast has saved doesn't
+    // match the search, only the one it has open.
+    const windowId = await control.evaluate(
+      async url => (await browser.windows.create({url, focused: false})).id,
+      ctx.pageUrl("Rain"),
+    );
+    const shows = title => until(title, async () => (await titles(windowId))[0] === title);
+    await shows("Rain");
+    const {id: other} = await ctx.call(control, "context.bind", {windowId, name: "Forecast"});
+    await control.evaluate(({id, url}) => browser.tabs.update(id, {url}).then(() => {}), {
+      id: (await native(windowId))[0].id,
+      url: ctx.pageUrl("Alps weather"),
+    });
+    await shows("Alps weather");
+    const mixed = await openPalette("#Alps");
+    assert.equal((await labels(mixed))[0], "Alps weather");
+    await closeResult(mixed);
+    await closed(other);
+    await ctx.settle(500);
+    await ctx.shot(mixed, "saved-tab-of-another-context");
+    const highlighted = (await ctx.text(mixed, "#results [aria-selected=true] .label")).trim();
+    assert.ok(
+      context.saved.tabs.some(tab => tab.title === highlighted),
+      highlighted,
+    );
+    await closeResult(mixed);
+    await ctx.settle(500);
+    assert.deepEqual(await record(context.id), context.saved, "one press too many");
+    await mixed.close();
   });
 
   for (const [way, bring] of Object.entries(back)) {

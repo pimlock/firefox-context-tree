@@ -2187,6 +2187,48 @@ test("closing a context's last open tab from tab results lists the tabs it still
   assert.deepEqual(h.sent("tab.close")[1], {tabIds: ["s1"], contextId: "docs", windowId: null});
 });
 
+test("a repeated Shift+Delete after an open tab closed does not remove another context's saved tab (#212)", async () => {
+  const open = () =>
+    palette({
+      scope: "tabs",
+      stored: {"searchIncludeSavedContexts.v1": true},
+      tabs: defaultTabs()
+        .filter(tab => ["d1", "t1"].includes(tab.tabId))
+        .map(tab => ({...tab, title: `Match ${tab.tabId}`})),
+      replies: {"tab.close": () => ({ok: true, result: {closed: 1}})},
+    });
+  const removal = {tabIds: ["t1"], contextId: "trip", windowId: null};
+
+  const h = await open();
+  h.type("match");
+  assert.deepEqual(h.labels(), ["Match d1", "Match t1"]);
+  h.key("Delete", {shiftKey: true});
+  await settle();
+  assert.deepEqual(h.labels(), ["Match t1"]);
+  assert.equal(h.key("Delete", {shiftKey: true}), true);
+  await settle();
+  assert.equal(h.sent("tab.close").length, 1, "the saved tab stays");
+  assert.doesNotMatch(h.get("preview").textContent, /Remove from saved context/);
+  h.type("match t");
+  h.key("Delete", {shiftKey: true});
+  await settle();
+  assert.deepEqual(h.sent("tab.close")[1], removal, "a new search makes the key work again");
+
+  // Closing another row with its button leaves the key on the saved tab that was already highlighted.
+  const chosen = await open();
+  chosen.type("match");
+  chosen.key("ArrowDown");
+  chosen
+    .rows()[0]
+    .children.find(node => node.className === "close-row")
+    .onclick({stopPropagation() {}});
+  await settle();
+  assert.deepEqual(chosen.labels(), ["Match t1"]);
+  chosen.key("Delete", {shiftKey: true});
+  await settle();
+  assert.deepEqual(chosen.sent("tab.close")[1], removal);
+});
+
 test("Close tab on a folded parent closes its whole branch, like the sidebar (#119)", async () => {
   const folded = () => {
     const tabs = defaultTabs();

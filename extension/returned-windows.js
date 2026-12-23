@@ -346,9 +346,11 @@ async function saveReturnedBranches() {
   if (!stored.length) return;
   const open = await openTabNodeIds();
   for (const emptied of stored) {
+    // Most records wait for a window that is still closed, and reading all contexts for each would slow down every new tab.
+    if (!emptied.branch.every(id => open.has(id))) continue;
     const items = await contexts();
     const context = items[emptied.contextId];
-    if (!context?.tabs.length || !emptied.branch.every(id => open.has(id))) continue;
+    if (!context?.tabs.length) continue;
     const windows = (await openWindows()).filter(win => win.contextId === context.id);
     const here = await openTabNodeIds(new Set(windows.map(win => win.id)));
     if (!emptied.branch.some(id => here.has(id))) continue;

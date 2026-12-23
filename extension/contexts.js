@@ -53,8 +53,8 @@ let moved = false;
 let busy = false;
 // The context just parked from here keeps the highlight, so a repeated Shift+Delete must not offer to delete it.
 let justParked = null;
-// The saved tab highlighted when its context's last open tab closed from here, so a repeated Shift+Delete must not remove
-// it.
+// The saved tab that got the highlight when an open tab closed from here, so a repeated Shift+Delete must not remove it.
+// Moving the highlight or typing ends that.
 let justListed = null;
 let viewRevision = 0;
 let includeBookmarks = false;
@@ -549,6 +549,8 @@ async function closeTab(tab, {includeDescendants = false} = {}) {
   status.textContent = "";
   try {
     const live = tab.windowId !== null;
+    // A saved tab that was highlighted before, while another row's button closed a tab, is still the user's choice.
+    const chosen = matches[active]?.tab?.windowId === null ? matches[active].tab : null;
     const {closed} = await call("tab.close", {
       tabIds: [tab.tabId],
       contextId: tab.contextId,
@@ -576,8 +578,9 @@ async function closeTab(tab, {includeDescendants = false} = {}) {
         : tp("paletteRemovedSavedTabs", closed, [tab.contextName]);
     }
     render({keepActive: true});
-    if (listed && matches[active]?.tab?.contextId === tab.contextId) {
-      justListed = matches[active].tab;
+    const next = matches[active]?.tab;
+    if (live && next?.windowId === null && !(chosen?.tabId === next.tabId && chosen.contextId === next.contextId)) {
+      justListed = next;
       highlight(active);
     }
     if (live) await refreshRecentlyClosed();
@@ -1740,7 +1743,7 @@ function rowAt(index) {
   return index >= 0 ? ($(`result-${index}`) ?? null) : null;
 }
 
-// The close action of a result, or null while it is the context just parked, or a tab just listed as saved.
+// The close action of a result, or null while it is the context just parked, or a saved tab that just got the highlight.
 function closeAction(item) {
   if (justListed && item?.tab === justListed) return null;
   if (!item?.close || (justParked && item.kind === "context" && item.context.id === justParked)) return null;
@@ -2231,6 +2234,7 @@ function setScope(next) {
 }
 
 search.oninput = () => {
+  justListed = null;
   // A scope prefix typed into an empty field switches scope. Typed in its own scope, the prefix is dropped.
   if (!step && !lastValue) {
     const next = SCOPE_ORDER.find(id => SCOPES[id].prefix && search.value.startsWith(SCOPES[id].prefix));

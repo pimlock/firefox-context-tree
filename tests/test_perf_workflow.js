@@ -126,19 +126,22 @@ function workflow(t) {
     skipNight() {
       day += 1;
     },
-    /** `again` runs the last night again instead. */
+    /** `again` runs the last night again instead, later on the same date. */
     night(medians, reference = REFERENCE, {event = "schedule", again = false} = {}) {
       if (again) day -= 1;
       day += 1;
       const at = time => `2027-01-${String(day).padStart(2, "0")}T${time}Z`;
       const runUrl = `https://example.invalid/run/${day}`;
-      writeFileSync(join(dir, "perf-out/result.json"), JSON.stringify(result(medians, at("03:41:00"), reference)));
+      writeFileSync(
+        join(dir, "perf-out/result.json"),
+        JSON.stringify(result(medians, at(again ? "05:41:00" : "03:41:00"), reference)),
+      );
       writeFileSync(summary, "");
       writeFileSync(output, "");
       const env = {
         PATH: [join(dir, "bin"), process.env.PATH].join(delimiter),
         GH_STUB_STATE: state,
-        GH_STUB_NOW: at("04:30:00"),
+        GH_STUB_NOW: at(again ? "06:30:00" : "04:30:00"),
         OUT: "perf-out",
         RUN_URL: runUrl,
         REFERENCE: "ref-commit",

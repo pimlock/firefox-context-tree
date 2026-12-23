@@ -1,0 +1,356 @@
+"use strict";
+
+// Batches that connected tools ask for: the saved tabs that approving loses (#312), a move into a parked context whose
+// page is slow (#282), and a tab that closes while it moves (#261).
+
+const assert = require("node:assert/strict");
+const {test} = require("node:test");
+const {createFirefox, loadBackground, settle, tab} = require("./helpers/firefox");
+const {connectHost} = require("./helpers/native");
+
+const ALL = {allContexts: true, contextIds: [], notes: true, parked: true, write: true};
+const context = (id, name, ids) => ({
+  id,
+  name,
+  tabs: ids.map((tabId, index) => tab(tabId, null, {active: index === 0})),
+});
+
+async function harness({live = ["work"], ...lists} = {}) {
+  const names = {work: "Work", trip: "Trip", home: "Home"};
+  const ids = {work: ["w1", "w2", "w3"], trip: ["t1", "t2"], home: ["h1"], ...lists};
+  const firefox = createFirefox({
+    live,
+    contexts: Object.fromEntries(Object.keys(names).map(id => [id, context(id, names[id], ids[id])])),
+  });
+  const background = loadBackground(firefox);
+  await background.idle();
+  await settle();
+  const host = await connectHost(firefox, background);
+  const settings = (apiSettings, params = {}) => background.message("options.html", {apiSettings, ...params});
+  const client = host.client("Agent", {write: true});
+  await client.pair();
+  const [{id: clientId}] = (await settings("status")).result.clients;
+  await settings("approve-pairing", {clientId, scopes: ALL, autoApprove: []});
+  let keys = 0;
+  const submit = async (...operations) => {
+    const idempotencyKey = String(++keys).padStart(32, "0");
+    const reply = await client.call("action.submit", {operations, idempotencyKey});
+    assert.equal(reply.ok, true, JSON.stringify(reply));
+    return reply.result;
+  };
+  const native = id => [...firefox.tabs.values()].find(item => item.metadata?.id === id);
+  const windowOf = id => [...firefox.windows.values()].find(win => win.contextId === id)?.id;
+  return {
+    firefox,
+    background,
+    settings,
+    client,
+    submit,
+    native,
+    windowOf,
+    saved: id => firefox.storage["contexts.v1"][id].tabs.map(node => node.id),
+    openIds: id => firefox.windowTabs(windowOf(id)).map(item => item.metadata.id),
+    // Closes a tab by hand: the context keeps it saved.
+    closeByHand: id => firefox.browser.tabs.remove(native(id).id),
+    lost: async () =>
+      (await settings("status")).result.actions[0].lost.map(({name, tabs, unlisted}) => [name, tabs, unlisted]),
+    approve: ({actionId}) => settings("approve-action", {actionId}),
+  };
+}
+
+const closeAll = name => ({type: "close", context: name, all: true});
+const close = (name, ...tabIds) => ({type: "close", context: name, tabIds});
+const move = (source, destination, ...tabIds) => ({type: "move", source, destination, tabIds});
+
+test("a close that empties a context tells how many saved tabs are lost, also those that aren't open (#312)", async () => {
+  const h = await harness();
+  await h.closeByHand("w3");
+  const batch = await h.submit(closeAll("Work"));
+  assert.deepEqual(await h.lost(), [["Work", 3, 1]]);
+  assert.equal((await h.approve(batch)).result.state, "succeeded");
+  assert.deepEqual(h.saved("work"), []);
+});
+
+const plans = {
+  "a parked context lists every tab": {
+    operations: [closeAll("Trip")],
+    lost: [["Trip", 2, 0]],
+    left: {trip: []},
+  },
+  "tabs moved away first are kept": {
+    operations: [move("Work", "Trip", "w1"), closeAll("Work")],
+    lost: [["Work", 2, 1]],
+    left: {work: [], trip: ["t1", "t2", "w1"]},
+  },
+  "closing in steps counts as closing at once": {
+    operations: [close("Work", "w1"), {type: "note", context: "Trip", note: "x"}, close("Work", "w2")],
+    lost: [["Work", 3, 1]],
+    left: {work: []},
+  },
+  "a move that empties the context loses the tabs that weren't open": {
+    operations: [move("Work", "Trip", "w1", "w2")],
+    lost: [["Work", 1, 1]],
+    left: {work: [], trip: ["t1", "t2", "w1", "w2"]},
+  },
+  "a context filled again has still lost its tabs": {
+    operations: [closeAll("Work"), move("Trip", "Work", "t1")],
+    lost: [["Work", 3, 1]],
+    left: {work: ["t1"], trip: ["t2"]},
+  },
+  "several contexts each have a number, and a tab moved between them is counted once": {
+    operations: [move("Trip", "Work", "t1"), closeAll("Work"), closeAll("Trip")],
+    lost: [
+      ["Work", 3, 1],
+      ["Trip", 2, 0],
+    ],
+    left: {work: [], trip: []},
+  },
+  "a tab that came from a context that keeps others is counted where it closes": {
+    operations: [move("Trip", "Work", "t1"), closeAll("Work")],
+    lost: [["Work", 4, 1]],
+    left: {work: [], trip: ["t2"]},
+  },
+  "closing some tabs, or archiving, says nothing": {
+    operations: [close("Work", "w1"), {type: "archive", context: "Trip"}],
+    lost: [],
+    left: {work: ["w2"]},
+  },
+};
+for (const [name, {operations, lost, left}] of Object.entries(plans)) {
+  test(`the number of lost tabs is right for the whole batch: ${name} (#312)`, async () => {
+    const h = await harness();
+    await h.closeByHand("w3");
+    const before = new Set(Object.values(h.firefox.storage["contexts.v1"]).flatMap(({tabs}) => tabs.map(({id}) => id)));
+    const batch = await h.submit(...operations);
+    assert.deepEqual(await h.lost(), lost);
+    const reply = await h.approve(batch);
+    assert.equal(reply.result?.state, "succeeded", JSON.stringify(reply));
+    for (const [id, tabs] of Object.entries(left)) assert.deepEqual(h.saved(id), tabs);
+    const after = new Set(
+      ["contexts.v1", "archivedContexts.v1"].flatMap(key =>
+        Object.values(h.firefox.storage[key] ?? {}).flatMap(({tabs}) => tabs.map(({id}) => id)),
+      ),
+    );
+    if (lost.length) {
+      assert.equal(
+        [...before].filter(id => !after.has(id)).length,
+        lost.reduce((sum, [, tabs]) => sum + tabs, 0),
+        "what really went",
+      );
+    }
+  });
+}
+
+test("a saved tab that is open in another window, or saved in another context, is not lost (#312)", async () => {
+  const h = await harness({work: ["w1", "w2", "w3"], home: ["h1", "w2"]});
+  // Dragged by hand to a window without a name.
+  h.firefox.openWindow([{url: "https://example.com/w3", metadata: {...tab("w3")}}]);
+  await h.closeByHand("w2");
+  await h.firefox.browser.tabs.remove(h.native("w3").id);
+  const [windowId] = [...h.firefox.windows.values()].filter(win => !win.contextId).map(win => win.id);
+  if (!windowId) h.firefox.openWindow([{url: "https://example.com/w3", metadata: {...tab("w3")}}]);
+  await h.submit(closeAll("Work"));
+  assert.deepEqual(await h.lost(), [["Work", 1, 0]]);
+});
+
+test("approving is refused when the number of lost tabs changed since the card was made (#312)", async () => {
+  const h = await harness();
+  await h.closeByHand("w3");
+  const batch = await h.submit(close("Work", "w1", "w2"));
+  assert.deepEqual(await h.lost(), [["Work", 3, 1]]);
+  // A new tab keeps the context from being emptied.
+  h.firefox.openWindow([], {});
+  await h.firefox.browser.tabs.create({windowId: h.windowOf("work"), url: "https://example.com/new", active: false});
+  const refused = await h.approve(batch);
+  assert.deepEqual([refused.code, refused.params], ["tabsChangedIn", ["Work"]]);
+  assert.deepEqual(h.openIds("work").slice(0, 2), ["w1", "w2"], "nothing closed");
+  const {result} = await h.client.call("action.get", {actionId: batch.actionId});
+  assert.deepEqual([result.state, result.error.code], ["rejected", "stale_snapshot"]);
+  assert.equal(result.error.details.contexts[0].id, "work");
+});
+
+test("approving is refused when more saved tabs than the card says would be lost (#312)", async () => {
+  const h = await harness();
+  const batch = await h.submit(close("Work", "w1", "w2", "w3"));
+  assert.deepEqual(await h.lost(), [["Work", 3, 0]]);
+  h.firefox.storage["contexts.v1"].work.tabs.push(tab("w4"));
+  const refused = await h.approve(batch);
+  assert.equal(refused.code, "tabsChangedIn");
+  assert.deepEqual(h.saved("work"), ["w1", "w2", "w3", "w4"]);
+});
+
+test("a pending reply tells the client nothing about saved tabs it cannot read (#312)", async () => {
+  const h = await harness();
+  await h.closeByHand("w3");
+  const reply = await h.submit(closeAll("Work"));
+  assert.deepEqual(Object.keys(reply).sort(), ["actionId", "approval", "code", "executed", "expiresAt", "next", "state"]);
+});
+
+// Firefox shows about:blank for a loaded tab until its site answers.
+function slowSites(h, answers = () => false) {
+  const {tabs} = h.firefox.browser;
+  const create = tabs.create;
+  tabs.create = async options => {
+    const created = await create(options);
+    if (options.discarded || !/^http/.test(options.url ?? "")) return created;
+    const item = h.firefox.tabs.get(created.id);
+    Object.assign(item, {url: "about:blank", status: "loading", title: options.url.replace("https://", "")});
+    if (answers(options)) {
+      setTimeout(() => {
+        Object.assign(item, {url: options.url, status: "complete"});
+        h.firefox.events.tabs.onUpdated.fire(item.id, {url: item.url}, item);
+      });
+    }
+    return structuredClone(item);
+  };
+}
+
+for (const [name, answers] of Object.entries({never: () => false, "while the move runs": () => true})) {
+  test(`a move opens a parked context whose selected page answers ${name} (#282)`, async () => {
+    const h = await harness();
+    slowSites(h, answers);
+    const before = structuredClone(h.firefox.storage["contexts.v1"].trip.tabs);
+    const batch = await h.submit(move("Work", "Trip", "w2"), move("Work", "Trip", "w3"), move("Trip", "Home", "t1"));
+    const reply = await h.approve(batch);
+    assert.equal(reply.result?.state, "succeeded", JSON.stringify(reply));
+    assert.deepEqual(h.saved("trip"), ["t2", "w2", "w3"]);
+    assert.deepEqual(h.saved("home"), ["h1", "t1"]);
+    assert.deepEqual(h.saved("work"), ["w1"]);
+    const moved = h.firefox.storage["contexts.v1"].home.tabs[1];
+    assert.deepEqual([moved.url, moved.title], [before[0].url, before[0].title]);
+    assert.deepEqual([...h.firefox.windows.values()].map(win => win.contextId), ["work"], "parked again");
+  });
+}
+
+test("a move out of a parked context takes its slow selected page into an open one (#282)", async () => {
+  const h = await harness();
+  slowSites(h);
+  const reply = await h.approve(await h.submit(move("Trip", "Work", "t1")));
+  assert.equal(reply.result?.state, "succeeded", JSON.stringify(reply));
+  assert.deepEqual(h.openIds("work"), ["w1", "w2", "w3", "t1"]);
+  assert.deepEqual(h.saved("trip"), ["t2"]);
+  assert.equal(h.firefox.storage["contexts.v1"].work.tabs[3].url, "https://example.com/t1");
+});
+
+test("a move into a slow parked context that fails puts every tab back, and parks the context again (#282)", async () => {
+  const h = await harness();
+  slowSites(h);
+  const source = h.windowOf("work");
+  let moves = 0;
+  h.firefox.fault.tabsMove = (_id, windowId) => windowId !== source && ++moves === 2;
+  const {result} = await h.approve(await h.submit(move("Work", "Trip", "w1", "w2")));
+  assert.equal(result.state, "failed");
+  assert.match(result.error.message, /Simulated tabsMove failure/);
+  assert.deepEqual(h.openIds("work"), ["w1", "w2", "w3"]);
+  assert.deepEqual([h.saved("trip"), h.saved("work")], [["t1", "t2"], ["w1", "w2", "w3"]]);
+  assert.equal(h.firefox.storage["contexts.v1"].trip.tabs[0].url, "https://example.com/t1");
+  assert.equal(h.windowOf("trip"), undefined);
+});
+
+test("a background stopped while a slow parked context is open marks the batch interrupted and repeats nothing (#282)", async () => {
+  const h = await harness();
+  slowSites(h);
+  const batch = await h.submit(move("Work", "Trip", "w2"));
+  const {move: nativeMove} = h.firefox.browser.tabs;
+  const stopped = new Promise(resolve => {
+    h.firefox.browser.tabs.move = async (...args) => {
+      await nativeMove(...args);
+      resolve();
+      return new Promise(() => {});
+    };
+  });
+  void h.approve(batch);
+  await stopped;
+  h.firefox.browser.tabs.move = nativeMove;
+  const restarted = loadBackground(h.firefox);
+  await restarted.idle();
+  assert.equal(h.firefox.storage["apiActions.v1"][batch.actionId].state, "interrupted");
+  assert.deepEqual([h.openIds("work"), h.openIds("trip")], [["w1", "w3"], ["t1", "t2", "w2"]]);
+  const again = await restarted.message("options.html", {apiSettings: "approve-action", actionId: batch.actionId});
+  assert.equal(again.code, "cannotApprove");
+});
+
+// Closes tabs by hand at the moment the move's window opens, or right before or after a tab moves.
+function closeWhile(h, moment, ids) {
+  const {windows, tabs} = h.firefox.browser;
+  const run = async () => {
+    for (const id of ids) if (h.native(id)) await h.closeByHand(id);
+  };
+  if (moment === "the window opens") {
+    const {create} = windows;
+    windows.create = async options => {
+      const created = await create(options);
+      await run();
+      return created;
+    };
+    return;
+  }
+  const {move: nativeMove} = tabs;
+  tabs.move = async (...args) => {
+    tabs.move = nativeMove;
+    const result = await nativeMove(...args);
+    await run();
+    return result;
+  };
+  h.firefox.fault.tabsMove = id => {
+    if (!h.firefox.tabs.has(id)) throw new Error(`Invalid tab ID: ${id}`);
+  };
+}
+
+for (const moment of ["the window opens", "another tab moves"]) {
+  for (const [name, params] of Object.entries({
+    "a new context": {newContextName: "New"},
+    "a parked context": {contextId: "trip"},
+  })) {
+    test(`a move to ${name} says that a tab closed while ${moment}, and the others are back (#261)`, async () => {
+      const h = await harness({work: ["w1", "w2", "w3", "w4"]});
+      const windowId = h.windowOf("work");
+      h.firefox.fault.tabsMove = id => {
+        if (!h.firefox.tabs.has(id)) throw new Error(`Invalid tab ID: ${id}`);
+      };
+      closeWhile(h, moment, ["w2"]);
+      const reply = await h.background.request("tab.move", {windowId, ...params, tabIds: ["w1", "w2", "w4"]});
+      assert.equal(reply.ok, false);
+      assert.equal(reply.error, "A tab was closed during the move, so no tabs were moved.");
+      assert.equal(reply.code, "moveTabClosed");
+      assert.deepEqual(h.openIds("work"), ["w1", "w3", "w4"]);
+      assert.deepEqual(h.saved("trip"), ["t1", "t2"]);
+      assert.equal(Object.keys(h.firefox.storage["contexts.v1"]).length, 3);
+      if (params.newContextName) assert.equal(h.firefox.windows.size, 1);
+    });
+  }
+
+  test(`a tool's move says that a tab closed while ${moment}, and the others are back (#261)`, async () => {
+    const h = await harness();
+    const batch = await h.submit(move("Work", "Trip", "w1", "w2"));
+    closeWhile(h, moment, ["w2"]);
+    const {result} = await h.approve(batch);
+    assert.equal(result.state, "failed");
+    assert.match(result.error.message, /^A tab was closed during the move, so no tabs were moved\./);
+    assert.equal(result.error.code, "stale_snapshot");
+    assert.deepEqual(h.openIds("work"), ["w1", "w3"]);
+    assert.deepEqual(h.saved("trip"), ["t1", "t2"]);
+    assert.equal(h.windowOf("trip"), undefined);
+  });
+}
+
+test("Firefox keeps a window when the only tab closes while it moves to a new context (#261)", async () => {
+  const h = await harness({work: ["w1"]});
+  closeWhile(h, "the window opens", ["w1"]);
+  h.firefox.fault.tabsMove = id => {
+    if (!h.firefox.tabs.has(id)) throw new Error(`Invalid tab ID: ${id}`);
+  };
+  const {create} = h.firefox.browser.tabs;
+  h.firefox.browser.tabs.create = async options => {
+    if (!h.firefox.windows.has(options.windowId)) throw new Error(`Invalid window ID: ${options.windowId}`);
+    return create(options);
+  };
+  const reply = await h.background.request("tab.move", {
+    windowId: h.windowOf("work"),
+    newContextName: "New",
+    tabIds: ["w1"],
+  });
+  assert.equal(reply.code, "moveTabClosed");
+  assert.equal(h.firefox.windows.size, 1);
+  assert.deepEqual(h.saved("work"), ["w1"]);
+});

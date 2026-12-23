@@ -147,6 +147,8 @@ ul.disclosure-body { padding-inline-start: 36px; }
 #action-queue:not(:empty) { display: grid; gap: 16px; }
 .action-card { display: grid; gap: 10px; }
 .action-card + .action-card { padding-top: 16px; border-top: 1px solid var(--line); }
+.lost-tabs { display: grid; gap: 4px; }
+.action-card > .lost-tabs { padding: 0; }
 .action-reason { overflow-wrap: anywhere; white-space: pre-wrap; }
 .status-panel { padding: 10px 14px; font-size: 13px; background: var(--surface); border-radius: 7px; overflow-wrap: anywhere; }
 #action-details { display: grid; gap: 10px; overflow-wrap: anywhere; }
@@ -195,7 +197,7 @@ body:has(#approval-screen:target) .settings-layout { display: block; padding: 24
   .tab-counts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 560px) {
-  #client-list details > *, .client-card > .warning { padding-inline-start: 18px; }
+  #client-list details > *, .client-card > .warning:not(.lost-tabs) { padding-inline-start: 18px; }
   #client-list details > button { margin-inline-start: 7px; padding-inline: 11px; }
 }
 @media (prefers-reduced-motion: reduce) {

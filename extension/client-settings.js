@@ -373,10 +373,12 @@ function actionCard(record) {
   const card = clientElement("div", undefined, "client-card action-card");
   card.actionId = record.id;
   card.append(clientElement("h4", t("actionFromClient", record.clientName)));
+  const warning = lostTabsWarning(record);
   if (record.reason) card.append(clientElement("p", t("actionReason", record.reason), "action-reason"));
   card.append(
     clientElement("p", t("actionCompareCode", record.code)),
     ...actionStepGroups(record),
+    ...(warning ? [warning] : []),
     clientElement("p", t("actionExpiry", formatDate(record.expiresAt, {timeStyle: "medium"}))),
     clientElement("p", t("actionRunsNow"), "description"),
   );
@@ -394,6 +396,7 @@ function actionCard(record) {
       changeClients("reject-action", {actionId: record.id}, t("actionRejected"), actionStatus),
     ),
   ];
+  if (warning) card.buttons[0].setAttribute("aria-describedby", warning.id);
   actions.append(...card.buttons);
   card.append(actions);
   return card;

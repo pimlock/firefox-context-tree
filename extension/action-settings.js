@@ -63,6 +63,25 @@ function actionStepGroups(record) {
   });
 }
 
+// What the approval card says for each context that the batch leaves without tabs, or null when no saved tab is lost.
+function lostTabsWarning({lost, id}) {
+  if (!lost?.length) return null;
+  const warning = document.createElement("div");
+  warning.id = `lost-tabs-${id}`;
+  warning.className = "warning lost-tabs";
+  for (const {name, tabs, unlisted} of lost) {
+    const text =
+      unlisted === tabs
+        ? tp("actionLosesUnopenedTabs", tabs, name)
+        : [
+            tp("actionLosesSavedTabs", tabs, name),
+            ...(unlisted ? [tp("actionLosesAlsoUnopened", unlisted)] : []),
+          ].join(" ");
+    warning.append(actionText("p", text));
+  }
+  return warning;
+}
+
 async function renderActionSettings() {
   const revision = ++actionSettingsRevision;
   const [record, policy, grant] = await Promise.all([
@@ -108,7 +127,9 @@ async function renderActionSettings() {
   actionRequestId = record.id;
   state.textContent = tp("actionRequestSteps", record.steps.length, record.id);
   details.append(actionText("p", t("actionCompareCode", record.code)));
-  details.append(...actionStepGroups(record));
+  const warning = lostTabsWarning(record);
+  details.append(...actionStepGroups(record), ...(warning ? [warning] : []));
+  approve.setAttribute("aria-describedby", warning?.id ?? "");
   details.append(
     actionText("p", t("actionExpiry", formatDate(record.expiresAt, {timeStyle: "medium"}))),
     actionText("p", t("actionExpiryNote")),

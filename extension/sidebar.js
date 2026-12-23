@@ -127,6 +127,7 @@ let restoreMenuFocus;
 let draggedTabId;
 let draggedGroupId;
 let dropTargetRow;
+let dropCard;
 
 function setSelectionMode(on) {
   selectionMode = on;
@@ -1093,10 +1094,15 @@ function parseDragData(dataTransfer) {
   return null;
 }
 
-function setDropTarget(row, position) {
+// Marks where a drop goes. `card` is the group that would take the tab at its top level.
+function setDropTarget(row, position, card) {
   if (dropTargetRow !== row) dropTargetRow?.removeAttribute("data-drop-target");
   dropTargetRow = row;
   if (row && row.dataset.dropTarget !== position) row.dataset.dropTarget = position;
+  if (dropCard === card) return;
+  dropCard?.removeAttribute("data-drop-into");
+  dropCard = card;
+  card?.setAttribute("data-drop-into", "true");
 }
 
 function isDragging() {
@@ -1150,6 +1156,64 @@ function dropAfterLastGroup(event) {
   return {row: treeElement, group, position: "append"};
 }
 
+// A drop beside or inside the tab of a tree item.
+function besideTab(source, entry, position) {
+  const tab = tabsById.get(entry?.dataset.tabId);
+  if (!tab) return {};
+  const node = typeof source === "string" ? tabsById.get(source) : source;
+  const topLevel = tab.groupId && !tab.parentId && !node?.pinned && position !== "inside";
+  return {
+    row: rowCache.get(tab.id).row,
+    tab,
+    position: placement(source, tab, position),
+    card: topLevel ? entry.closest(".tab-group") : undefined,
+  };
+}
+
+// A drop outside a group's card, right above or below it. From another window, a tab goes beside a tab, never beside a
+// group.
+function besideCard(card, position, source, crossWindow) {
+  const node = crossWindow ? source : tabsById.get(source);
+  if (node?.pinned) return {};
+  if (!crossWindow) return {row: card, group: groupsById.get(card.dataset.groupId), position};
+  if (position === "before") return besideTab(source, card.previousElementSibling, "after");
+  const next = card.nextElementSibling;
+  return next ? besideTab(source, next, "before") : {row: treeElement, position: "append"};
+}
+
+// The group whose card a point between the top-level rows is next to, and the side of the card.
+const GROUP_GAP = 6;
+function nextCard({target, clientX, clientY}) {
+  const cardAt = y => document.elementFromPoint(clientX, y)?.closest("#tree .tab-group");
+  if (target === treeElement) {
+    const above = cardAt(clientY - GROUP_GAP);
+    return {card: above ?? cardAt(clientY + GROUP_GAP), position: above ? "after" : "before"};
+  }
+  const previous = target?.parentElement === treeElement && target.previousElementSibling;
+  return {card: previous?.dataset?.groupId ? previous : null, position: "after"};
+}
+
+// The bottom edge of a group's card is the end of the group, also when its last row is a child.
+function isLastRow(entry, card) {
+  if (entry.getAttribute("aria-expanded") === "true") return false;
+  for (let item = entry; item !== card; item = item.parentElement.parentElement) {
+    if (item.parentElement.lastElementChild !== item) return false;
+  }
+  return true;
+}
+
+// A place in a group's card that no row covers: the gap above a row, or the edge above the name or below the last row.
+function insideCard({target, clientY}, card, source, crossWindow) {
+  const entry = rowEntry(target);
+  if (entry !== card) return target === entry ? besideTab(source, entry, "before") : {};
+  if (clientY < card.firstElementChild.getBoundingClientRect().top) {
+    return besideCard(card, "before", source, crossWindow);
+  }
+  const last = card.lastElementChild.lastElementChild;
+  const below = last?.dataset.tabId && clientY >= last.getBoundingClientRect().bottom;
+  return below ? besideTab(source, last, "after") : {};
+}
+
 function dropTarget(event) {
   if (selectionMode) return {};
   if (draggedGroupId !== undefined) return groupDropTarget(event);
@@ -1159,28 +1223,35 @@ function dropTarget(event) {
   const crossWindow =
     draggedTabId === undefined && Number.isInteger(windowId) && hasDragType(event.dataTransfer, TAB_DRAG_TYPE);
   if (draggedTabId === undefined && !crossWindow) return {};
+  const pinned = crossWindow
+    ? hasDragType(event.dataTransfer, TAB_PINNED_DRAG_TYPE)
+    : tabsById.get(draggedTabId)?.pinned;
+  const source = crossWindow ? {id: null, pinned} : draggedTabId;
   const row = event.target?.closest?.("#tree .row");
+  const card = event.target?.closest?.("#tree .tab-group");
   if (!row) {
+    if (card) return insideCard(event, card, source, crossWindow);
+    const beside = nextCard(event);
+    if (beside.card) return besideCard(beside.card, beside.position, source, crossWindow);
     if (!crossWindow) return dropAfterLastGroup(event);
-    if (hasDragType(event.dataTransfer, TAB_PINNED_DRAG_TYPE) && firstUnpinnedId !== undefined) return {};
+    if (pinned && firstUnpinnedId !== undefined) return {};
     return {row: treeElement, position: "append"};
   }
   const group = groupsById.get(row.parentElement.dataset.groupId);
-  if (group) {
-    const pinned = crossWindow
-      ? hasDragType(event.dataTransfer, TAB_PINNED_DRAG_TYPE)
-      : tabsById.get(draggedTabId)?.pinned;
-    if (pinned) return {};
-    const {top, height} = row.getBoundingClientRect();
-    return {row, group, position: !crossWindow && event.clientY - top < height / 3 ? "before" : "inside"};
-  }
-  const tab = tabsById.get(row.parentElement.dataset.tabId);
-  if (!tab) return {};
   const {top, height} = row.getBoundingClientRect();
+  if (group) {
+    if (pinned) return {};
+    if (!crossWindow && event.clientY - top < height / 3) return {row, group, position: "before"};
+    // As in Firefox's vertical tabs: first in an open group, last in a collapsed one.
+    const tabs = card.children[1];
+    return tabs ? besideTab(source, tabs.firstElementChild, "before") : {row, group, position: "inside", card};
+  }
+  const entry = row.parentElement;
+  const last = card && isLastRow(entry, card);
   const line = row.querySelector(".tab")?.offsetHeight;
-  const zone = TreeNav.dropZone(event.clientY - top, height, line && Math.min(height, line + row.clientTop * 2));
-  const source = crossWindow ? {id: null, pinned: hasDragType(event.dataTransfer, TAB_PINNED_DRAG_TYPE)} : draggedTabId;
-  return {row, tab, position: placement(source, tab, zone)};
+  const lineHeight = line && Math.min(height, line + row.clientTop * 2);
+  const zone = TreeNav.dropZone(event.clientY - top, height, lineHeight, last ? 3 : 4);
+  return besideTab(source, last && zone === "after" ? card.lastElementChild.lastElementChild : entry, zone);
 }
 
 function setFocusedRow(id) {
@@ -1240,18 +1311,18 @@ treeElement.ondragstart = event => {
 };
 treeElement.ondragend = endTabDrag;
 function onDragOver(event) {
-  const {row, position} = dropTarget(event);
+  const {row, position, card} = dropTarget(event);
   if (!position) {
     setDropTarget();
     return;
   }
   event.preventDefault();
   event.dataTransfer.dropEffect = "move";
-  setDropTarget(row, position);
+  setDropTarget(row, position, card);
 }
 function onDragLeave(event) {
-  const scope = dropTargetRow === treeElement ? mainElement : dropTargetRow;
-  if (dropTargetRow && !(event.relatedTarget instanceof Node && scope?.contains(event.relatedTarget))) {
+  // The mark can be on another row than the one under the pointer, and dragover moves it.
+  if (dropTargetRow && !(event.relatedTarget instanceof Node && mainElement?.contains(event.relatedTarget))) {
     setDropTarget();
   }
 }

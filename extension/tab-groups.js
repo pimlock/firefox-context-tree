@@ -291,11 +291,22 @@ function groupDetails({title, color, collapsed}) {
   };
 }
 
+// Adds tabs with their branches at a group's top level: a chosen tab whose parent is already there does not go under it.
 async function addToGroup({windowId, groupId, tabIds, includeDescendants = true}) {
   await openGroup(windowId, groupId);
   const targets = await groupTargets(windowId, tabIds, includeDescendants);
   const joining = targets.filter(tab => tab.groupId !== groupId);
-  if (joining.length) await browser.tabs.group({groupId, tabIds: joining.map(tab => tab.tabId)});
+  if (!joining.length) return {added: 0};
+  await browser.tabs.group({groupId, tabIds: joining.map(tab => tab.tabId)});
+  const added = new Set(joining.map(tab => tab.id));
+  const tree = await windowTree(windowId);
+  for (const tab of tree.filter(item => added.has(item.id) && item.parentId && !added.has(item.parentId))) {
+    await writeTabNode(tab.tabId, {...tab, parentId: null});
+  }
+  // Tabs of the group that find their parent among the added ones follow it.
+  if ([...descendantIds(tree, added)].some(id => !added.has(id))) {
+    for (const tab of joining.filter(item => !added.has(item.parentId))) await gatherBranch(windowId, tab.id);
+  }
   return {added: joining.length};
 }
 
@@ -370,6 +381,7 @@ async function placeTabAtGroup({windowId, tabId, targetGroupId, position}) {
   const desired = [...rest.slice(0, at), ...block.map(tab => ({...tab, groupId})), ...rest.slice(at)];
   await reorderTabs(windowId, tree, desired, block);
   if ((await withStoredParent(node, windowId)).parentId) await writeTabNode(node.tabId, {...node, parentId: null});
+  if (node.groupId !== groupId) await gatherBranch(windowId, node.id);
   return {};
 }
 

@@ -304,6 +304,72 @@ test("a tab can go before, after, or into a group, also when it is the group's o
   assert.deepEqual(await request("group.list"), []);
 });
 
+// The strip in the order of the tree, so that a mismatch shows both.
+async function assertStripFollowsTree({request, firefox, windowId}) {
+  const tree = await request("tree.get");
+  const walk = parentId => tree.filter(node => node.parentId === parentId).flatMap(({id}) => [id, ...walk(id)]);
+  assert.deepEqual(
+    firefox.windowTabs(windowId).map(item => item.metadata.id),
+    walk(null),
+  );
+}
+
+test("a parent that joins the group of its child takes it back, in the tab strip too (#276)", async () => {
+  for (const place of [
+    groupId => ["tab.place", {tabId: "p", targetGroupId: groupId, position: "inside"}],
+    () => ["tab.place", {tabId: "p", targetId: "x", position: "after"}],
+    () => ["tab.place", {tabId: "p", targetId: "c", position: "inside"}],
+    groupId => ["group.add", {tabIds: ["p"], groupId}],
+  ]) {
+    const page = setup([tab("p"), tab("c", "p"), tab("c1", "c"), ...row("x", "z")]);
+    const groupId = await page.group("G", ["c", "x"]);
+    assert.equal(page.nativeStrip(), "p c:G c1:G x:G z");
+    const [method, params] = place(groupId);
+    await page.request(method, params);
+    const {p, c} = await page.parents();
+    if (params.targetId === "c") assert.deepEqual([p, c], ["c", null]);
+    else assert.deepEqual([p, c], [null, "p"]);
+    assert.equal((await page.request("tree.get")).find(({id}) => id === "p").groupId, groupId);
+    await assertStripFollowsTree(page);
+  }
+});
+
+test("a parent that leaves the group finds its children outside, in the tab strip too (#276)", async () => {
+  const page = setup([tab("p"), tab("c", "p"), ...row("x", "z")]);
+  await page.group("G", ["p", "x"], {includeDescendants: false});
+  assert.equal((await page.parents()).c, null);
+  await page.request("tab.place", {tabId: "p", targetId: "z", position: "after"});
+  assert.equal((await page.parents()).c, "p");
+  await assertStripFollowsTree(page);
+});
+
+test("a parent that comes back from another window into the group of its child takes it back (#276)", async () => {
+  const page = setup([tab("p"), tab("c", "p"), ...row("x")], {
+    contexts: {away: {id: "away", name: "Away", tabs: row("y")}},
+    firefox: {live: ["home", "away"]},
+  });
+  await page.group("G", ["c", "x"]);
+  const away = page.contextWindow("away");
+  await page.request("tab.move", {tabIds: ["p"], targetWindowId: away});
+  const back = {windowId: away, targetWindowId: page.windowId, tabIds: ["p"], targetId: "x", position: "after"};
+  await page.request("tab.move", back);
+  assert.equal((await page.parents()).c, "p");
+  assert.equal(page.nativeStrip(), "x:G p:G c:G");
+});
+
+test("Add to group puts the chosen tabs at the group's top level, with their branches (#276)", async () => {
+  const page = setup([tab("p"), tab("c", "p"), tab("c1", "c"), tab("q"), tab("q1", "q"), tab("z")]);
+  const groupId = await page.group("G", ["p"], {includeDescendants: false});
+  assert.equal(page.nativeStrip(), "p:G c c1 q q1 z");
+  await page.request("group.add", {groupId, tabIds: ["c", "q1"]});
+  const {p, c, c1, q1} = await page.parents();
+  assert.deepEqual({p, c, c1, q1}, {p: null, c: null, c1: "c", q1: null});
+  assert.equal(page.nativeStrip(), "p:G c:G c1:G q1:G q z");
+
+  await page.request("group.remove", {tabIds: ["q1"]});
+  assert.equal((await page.parents()).q1, "q", "a parent outside the group takes its tab back");
+});
+
 test("new groups take colors that the window does not use yet", async () => {
   const {request, group} = setup(row("a", "b", "c"));
   await group("One", ["a"]);

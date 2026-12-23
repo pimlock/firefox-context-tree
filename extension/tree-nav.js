@@ -145,10 +145,10 @@ const TreeNav = (() => {
   }
 
   // Splits a row into before/inside/after zones for a pointer at `offset` within `height`. The edges
-  // are a quarter of the title line, so a note under the title widens only the inside zone.
-  function dropZone(offset, height, lineHeight = height) {
-    const edge = lineHeight / 4;
-    return offset < edge ? "before" : offset >= height - edge ? "after" : "inside";
+  // are a quarter of the title line, so a note under the title widens only the inside zone. `afterPart` makes the bottom
+  // edge another part of it.
+  function dropZone(offset, height, lineHeight = height, afterPart = 4) {
+    return offset < lineHeight / 4 ? "before" : offset >= height - lineHeight / afterPart ? "after" : "inside";
   }
 
   // Places a menu of the given size at a point, flipping above `flipTop` (or the point) when it

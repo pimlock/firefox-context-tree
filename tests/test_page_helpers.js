@@ -93,7 +93,7 @@ function preferences({stored = {}, granted = false, allow = true} = {}) {
   const browser = {
     storage: {
       local: {
-        get: async key => ({[key]: structuredClone(values[key])}),
+        get: async keys => structuredClone(Object.fromEntries([keys].flat().map(key => [key, values[key]]))),
         set: async update => {
           Object.assign(values, structuredClone(update));
         },
@@ -107,7 +107,7 @@ function preferences({stored = {}, granted = false, allow = true} = {}) {
       },
     },
   };
-  return {values, ...loadScript("search-preferences.js", {browser})};
+  return {values, ...loadScript(["shortcuts.js", "search-preferences.js"], {browser})};
 }
 
 test("bookmark search is on only when both the preference and the permission are present", async () => {
@@ -127,26 +127,82 @@ test("bookmark search is on only when both the preference and the permission are
   assert.equal(await off.run("SearchPreferences.set(false)"), false, "turning off never prompts");
 });
 
-test("search shortcuts fall back per toggle to defaults and reject duplicate keys", async () => {
-  const {run, values} = preferences({stored: {"searchShortcuts.v1": {bookmarks: "", saved: 7, closed: "Alt+X"}}});
-  assert.deepEqual(
-    {...(await run("SearchShortcuts.load()"))},
-    {bookmarks: "", saved: "Control+Shift+1", closed: "Alt+X"},
-  );
+const v1 = shortcuts => ({stored: {"searchShortcuts.v1": shortcuts}});
+const readShortcuts = async (run, mac = false) => structuredClone(await run(`SearchShortcuts.read(${mac})`));
+
+test("search shortcuts default to Command on macOS and Ctrl elsewhere", async () => {
+  const {run} = preferences();
+  assert.deepEqual(await readShortcuts(run, true), {
+    shortcuts: {bookmarks: "Meta+B", saved: "Meta+P", closed: "Meta+R"},
+    replaced: [],
+  });
+  assert.deepEqual(await readShortcuts(run), {
+    shortcuts: {bookmarks: "Control+B", saved: "Control+P", closed: "Control+R"},
+    replaced: [],
+  });
+});
+
+test("an old default stored with another choice is no choice, while a chosen or cleared key stays (#92)", async () => {
+  const stored = v1({bookmarks: "Alt+X", saved: "Control+Shift+1", closed: "Control+Shift+2"});
+  assert.deepEqual((await readShortcuts(preferences(stored).run, true)).shortcuts, {
+    bookmarks: "Alt+X",
+    saved: "Meta+P",
+    closed: "Meta+R",
+  });
+  const cleared = preferences(v1({bookmarks: "", saved: 7, closed: "Control+Shift+1"}));
+  assert.deepEqual((await readShortcuts(cleared.run)).shortcuts, {
+    bookmarks: "",
+    saved: "Control+P",
+    closed: "Control+Shift+1",
+  });
+});
+
+test("a source keeps its old key when another source has its new default (#92)", async () => {
+  const {run} = preferences(v1({bookmarks: "Control+R", saved: "", closed: "Control+Shift+2"}));
+  assert.deepEqual(await readShortcuts(run), {
+    shortcuts: {bookmarks: "Control+R", saved: "", closed: "Control+Shift+2"},
+    replaced: [],
+  });
+});
+
+test("a chosen key that the palette now uses for an action gives way, and is reported (#92)", async () => {
+  for (const [mac, taken] of [
+    [false, ["Control+X", "Control+D", "Control+E", "Control+I", "Control+Shift+M"]],
+    [true, ["Meta+X", "Meta+D", "Meta+E", "Meta+I", "Shift+Meta+M", "Control+N", "Control+P"]],
+  ]) {
+    for (const key of taken) {
+      const {run} = preferences(v1({bookmarks: "Alt+X", saved: "Control+Shift+1", closed: key}));
+      const {shortcuts, replaced} = await readShortcuts(run, mac);
+      assert.equal(shortcuts.closed, mac ? "Meta+R" : "Control+R", key);
+      assert.equal(shortcuts.bookmarks, "Alt+X");
+      assert.deepEqual(replaced, [["closed", key]]);
+    }
+  }
+});
+
+test("saving stores only the choices, and refuses a duplicate or a key of the palette", async () => {
+  const {run, values} = preferences(v1({bookmarks: "Alt+X", saved: "", closed: ""}));
+  const save = shortcuts => run(`SearchShortcuts.save(${JSON.stringify(shortcuts)}, false)`);
+  await assert.rejects(save({bookmarks: "Alt+X", saved: "", closed: "Alt+X"}), /different shortcut/);
   await assert.rejects(
-    run('SearchShortcuts.save({bookmarks: "Alt+X", saved: "", closed: "Alt+X"})'),
-    /different shortcut/,
+    save({bookmarks: "Control+Shift+M", saved: "", closed: ""}),
+    /uses Ctrl\+Shift\+M for an action/,
   );
-  await run('SearchShortcuts.save({bookmarks: "", saved: "", closed: "Alt+X"})');
-  assert.deepEqual(values["searchShortcuts.v1"], {bookmarks: "", saved: "", closed: "Alt+X"});
-  assert.equal(Object.isFrozen(run("SearchShortcuts.defaults")), true);
+  assert.equal(values["searchShortcuts.v2"], undefined);
+  await save({bookmarks: "Control+B", saved: "Control+Shift+1", closed: "Alt+X"});
+  assert.deepEqual(structuredClone(values["searchShortcuts.v2"]), {saved: "Control+Shift+1", closed: "Alt+X"});
+  assert.deepEqual(
+    (await readShortcuts(run)).shortcuts,
+    {bookmarks: "Control+B", saved: "Control+Shift+1", closed: "Alt+X"},
+    "an old default chosen from now on is a choice",
+  );
 });
 
 test("shortcut capture needs a modifier, ignores composition and AltGr, and uses the physical digit", () => {
   const {sandbox, run} = preferences();
   const capture = event => {
     sandbox.event = event;
-    return run("SearchShortcuts.fromEvent(event)");
+    return run("shortcutFromEvent(event)");
   };
   assert.equal(capture({key: "b", ctrlKey: true}), "Control+B");
   assert.equal(capture({key: "!", code: "Digit1", ctrlKey: true, shiftKey: true}), "Control+Shift+1");
@@ -159,6 +215,11 @@ test("shortcut capture needs a modifier, ignores composition and AltGr, and uses
   assert.equal(capture({key: "b", ctrlKey: true, isComposing: true}), null);
   assert.equal(
     capture({key: "@", code: "KeyQ", ctrlKey: true, altKey: true, getModifierState: m => m === "AltGraph"}),
+    null,
+  );
+  // Windows reports AltGr as Ctrl+Alt.
+  assert.equal(
+    capture({key: "ę", code: "KeyE", ctrlKey: true, altKey: true, getModifierState: m => m === "AltGraph"}),
     null,
   );
   assert.equal(capture({key: "Control", code: "ControlLeft", ctrlKey: true}), null);

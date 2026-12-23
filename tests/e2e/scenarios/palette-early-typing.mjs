@@ -1,7 +1,7 @@
 // Text typed before the palette has loaded: it gives results by itself in every view, and keys pressed that early run
 // nothing. A highlight the user moved stays on its result when the tabs arrive later. On first run the typed text
 // starts the name, and only a second Enter saves it.
-// Holding Shift+Delete or Enter closes one tab at most.
+// Holding Ctrl+X, Shift+Delete, Shift+Backspace or Enter closes one tab at most.
 // The real toolbar popup is checked only with --pref extensions.openPopupWithoutUserGesture.enabled=true
 const SIZE = {width: 780, height: 580};
 
@@ -181,7 +181,7 @@ export default async function paletteEarlyTyping(ctx) {
         .filter(title => title.startsWith("Web "))
         .sort(),
     );
-  for (let i = 1; i <= 8; i++) await ctx.openTab(ctx.pageUrl(`Web ${i}`));
+  for (let i = 1; i <= 11; i++) await ctx.openTab(ctx.pageUrl(`Web ${i}`));
   await ctx.settle(500);
   // Every further `down` without an `up` is a key repeat, as from a key that is held.
   const repeat = async (key, times) => {
@@ -191,8 +191,13 @@ export default async function paletteEarlyTyping(ctx) {
     }
   };
   const listed = () => page.$$eval("#results [role=option]", rows => rows.length);
-  let left = 8;
-  for (const key of ["Delete", "Backspace"]) {
+  let left = 11;
+  for (const [modifier, key] of [
+    ["Control", "x"],
+    ["Shift", "Delete"],
+    ["Shift", "Backspace"],
+  ]) {
+    const name = `${modifier}+${key}`;
     await keepBusy();
     page = await ctx.openExtensionPage("contexts.html#tabs", SIZE);
     await page.type("#search", "web");
@@ -200,40 +205,54 @@ export default async function paletteEarlyTyping(ctx) {
       window.repeats = 0;
       addEventListener("keydown", event => (window.repeats += event.repeat ? 1 : 0), true);
     });
-    await page.keyboard.down("Shift");
+    await page.keyboard.down(modifier);
     await page.keyboard.down(key);
-    check(`Shift+${key} held while it was loading`, await isLoading(page), true);
+    check(`${name} held while it was loading`, await isLoading(page), true);
     for (let i = 0; i < 400 && !(await page.$("#results [role=option]")); i++) await repeat(key, 1);
     await repeat(key, 20);
     assert.ok((await page.evaluate(() => window.repeats)) >= 20, "the key repeats");
     await page.keyboard.up(key);
     await ctx.settle(300);
-    check(`Shift+${key} held since before loading closes nothing`, (await webTabs()).length, left);
+    check(`${name} held since before loading closes nothing`, (await webTabs()).length, left);
     await ctx.shot(page, `held-${key.toLowerCase()}-from-loading`);
 
-    // Shift+Backspace edits the text until there are results.
+    // Shift+Backspace edits the text, and closes only once the field is empty.
     await page.$eval("#search", field => field.select());
-    await page.keyboard.up("Shift");
+    await page.keyboard.up(modifier);
     await page.keyboard.type("web");
     await ctx.settle();
-    await page.keyboard.down("Shift");
+    await page.keyboard.down(modifier);
     await repeat(key, 20);
     await page.keyboard.up(key);
     await ctx.settle(300);
+    if (key === "Backspace") {
+      check("Shift+Backspace held deletes the text and closes nothing", (await webTabs()).length, left);
+      await page.keyboard.up(modifier);
+      // Tabs are listed by when they were last viewed, so a web tab is first once this page's own row is not.
+      while (!(await highlighted()).startsWith("Web ")) await page.keyboard.press("ArrowDown");
+      await page.keyboard.down(modifier);
+      await repeat(key, 20);
+      await page.keyboard.up(key);
+      await ctx.settle(300);
+    }
     left--;
     check(
-      `Shift+${key} held on a result closes only that one`,
-      [(await webTabs()).length, await listed()],
-      [left, left],
+      `${name} held on a result closes only that one`,
+      [(await webTabs()).length, key === "Backspace" || (await listed())],
+      [left, key === "Backspace" || left],
     );
     assert.match(await ctx.focused(page), /^input#search/);
     await page.keyboard.press(key);
     await ctx.settle(300);
     left--;
-    check(`Shift+${key} pressed again closes the next`, [(await webTabs()).length, await listed()], [left, left]);
-    await page.keyboard.up("Shift");
+    check(`${name} pressed again closes the next`, [(await webTabs()).length], [left]);
+    await page.keyboard.up(modifier);
 
     // Enter on Close tab, in the tab's actions.
+    if (key === "Backspace") {
+      await page.keyboard.type("web");
+      await ctx.settle();
+    }
     await page.keyboard.press("ArrowRight");
     await page.waitForSelector("body[data-step=actions]");
     const closeTab = await page.evaluate(() => browser.i18n.getMessage("menuCloseTab"));
@@ -246,7 +265,7 @@ export default async function paletteEarlyTyping(ctx) {
     await page.keyboard.up("Enter");
     await ctx.settle(300);
     left--;
-    check(`Enter held on Close tab closes only that one (${key})`, (await webTabs()).length, left);
+    check(`Enter held on Close tab closes only that one (${name})`, (await webTabs()).length, left);
     await page.close();
   }
 

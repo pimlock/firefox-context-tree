@@ -285,14 +285,14 @@ export default async function palettePolish(ctx) {
     chips,
     mac
       ? [
-          ["⌃B", "Control+B"],
-          ["⌃⇧1", "Control+Shift+1"],
-          ["⌃⇧2", "Control+Shift+2"],
+          ["⌘B", "Command+B"],
+          ["⌘P", "Command+P"],
+          ["⌘R", "Command+R"],
         ]
       : [
           ["CtrlB", "Ctrl+B"],
-          ["CtrlShift1", "Ctrl+Shift+1"],
-          ["CtrlShift2", "Ctrl+Shift+2"],
+          ["CtrlP", "Ctrl+P"],
+          ["CtrlR", "Ctrl+R"],
         ],
   );
   await ctx.shot(page, "footer-keys");
@@ -314,7 +314,7 @@ export default async function palettePolish(ctx) {
   check(
     "the close key",
     await page.$$eval("#preview .actions .keys", keys => keys.map(key => [key.textContent, key.ariaLabel])[1]),
-    mac ? ["⇧⌫", "Shift Backspace"] : ["ShiftDel", "Shift Delete"],
+    mac ? ["⌘X", "Command X"] : ["CtrlX", "Ctrl X"],
   );
   check(
     "the other keys are read out by name",

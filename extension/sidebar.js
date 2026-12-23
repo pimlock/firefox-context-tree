@@ -68,7 +68,11 @@ function fitNamedStatus() {
 }
 window.addEventListener("resize", fitNamedStatus);
 
+// What the latest action did. `closed` is set when it closed tabs, which the undo key brings back.
+let lastAction = {};
+
 async function action(callback) {
+  lastAction = {};
   statusLine.clear();
   try {
     await callback();
@@ -94,6 +98,8 @@ let firstUnpinnedId;
 let lastPinnedId;
 // Visible rows in display order for keyboard navigation (see tree-nav.js).
 let treeItems = [];
+// The tabs the search found, without the parents that are shown only for them.
+let foundTabs = new Set();
 // The row that owns the tree's roving tabindex.
 let focusedId;
 let typeaheadBuffer = "";
@@ -191,8 +197,32 @@ async function copyTabs(tabs, markdown) {
 
 async function closeTabs(tabs, includeDescendants = false) {
   const tabIds = tabs.map(tab => tab.id);
+  const branches = new Set(
+    tabs
+      .filter(tab => (includeDescendants || tab.folded) && orderedTabs.some(child => child.parentId === tab.id))
+      .map(tab => tab.id),
+  );
+  const inBranch = tab => !!tab && (branches.has(tab.id) || inBranch(tabsById.get(tab.parentId)));
+  const urls = tabs.filter(tab => !inBranch(tab)).map(tab => tab.url);
+  const current = lastAction;
+  const since = Date.now();
   const {closed} = await call("tab.close", {tabIds, includeFoldedBranches: true, includeDescendants});
+  if (closed) current.closed = {branch: branches.size > 0, urls, since};
   showStatus(tp("sidebarClosedTabs", closed));
+}
+
+// Branches come back as with Undo close branch. Other tabs are Firefox's closed tabs with these addresses, so that a tab
+// closed elsewhere since stays closed.
+async function undoClose({branch, urls, since}) {
+  if (branch) await call("branch.undo");
+  // Chrome knows only the second in which a tab closed.
+  const closed = (await call("tab.closed.list")).filter(tab => tab.closedAt >= since - (since % 1000));
+  const found = urls.flatMap(url => {
+    const index = closed.findIndex(tab => tab.url === url);
+    return index < 0 ? [] : closed.splice(index, 1);
+  });
+  if (!branch && !found.length) throw new Error(t("error_noClosedTab"));
+  for (const {sessionId} of found) await call("tab.closed.restore", {sessionId});
 }
 
 async function unloadTabs(tabs) {
@@ -260,7 +290,9 @@ const groupOperations = {
     showStatus(tp("sidebarUngroupedTabs", removed));
   },
   close: async group => {
+    const current = lastAction;
     const {closed} = await call("group.close", {groupId: group.id});
+    if (closed) current.closed = {branch: true, urls: [], since: Date.now()};
     showStatus(tp("sidebarClosedTabs", closed));
   },
 };
@@ -449,7 +481,9 @@ function renderKeyCaps(container, keys) {
     }),
   );
 }
-renderKeyCaps($("move-children-key"), isMac ? ["⌥", "D"] : ["Alt", "D"]);
+const keySymbols = shortcut => shortcutKeys(shortcut, isMac).map(key => key.symbol);
+renderKeyCaps($("move-children-key"), keySymbols(pageKey("descendants", isMac)));
+$("move-children").setAttribute("aria-keyshortcuts", pageKey("descendants", isMac));
 $("move-children").onchange = showMoveTitle;
 $("move-search").oninput = renderMoveDestinations;
 $("move-context").onmousedown = event => event.preventDefault();
@@ -461,15 +495,15 @@ $("move-search").onkeydown = event => {
     highlightMove(Math.max(0, Math.min(moveMatches.length - 1, moveActive + delta)));
   } else if (event.key === "Enter") {
     event.preventDefault();
-    commitMove();
+    // Holding Enter must not also confirm what the first press opened.
+    if (!event.repeat) commitMove();
   } else if (event.key === "Escape") {
     event.preventDefault();
     $("move-dialog").close();
   }
 };
 $("move-dialog").onkeydown = event => {
-  if (event.isComposing) return;
-  if (event.altKey && !event.ctrlKey && !event.metaKey && event.code === "KeyD") {
+  if (togglesDescendants(shortcutFromEvent(event), isMac)) {
     event.preventDefault();
     if (!event.repeat && !requestedGroup) {
       $("move-children").checked = !$("move-children").checked;
@@ -516,7 +550,7 @@ function editGroupNote(group) {
   input.focus();
 }
 
-renderKeyCaps($("save-note-key"), isMac ? ["⌘", "↵"] : ["Ctrl", "↵"]);
+renderKeyCaps($("save-note-key"), keySymbols(isMac ? "Meta+Enter" : "Control+Enter"));
 $("cancel-note").onclick = () => $("note-dialog").close();
 $("note-dialog").oncancel = event => {
   if ($("save-note").disabled) event.preventDefault();
@@ -638,7 +672,18 @@ function toggleNote(tab) {
   renderTree(lastTree);
 }
 
+// Gives the actions of a row's menu the keys that run them from the tree. `closeId` is the action that treeCloseKey runs.
+function withKeys(sections, closeId) {
+  return sections.map(items =>
+    items.map(item => ({...item, key: item.id === closeId ? treeCloseKey(isMac) : pageKey(item.id, isMac)})),
+  );
+}
+
 function openTabMenu(event, tab, anchor, restoreFocus = () => focusRow(tab.id)) {
+  showMenu(event, tabMenuSections(tab), anchor, restoreFocus);
+}
+
+function tabMenuSections(tab) {
   const tabs = selection.has(tab.id) ? orderedTabs.filter(item => selection.has(item.id)) : [tab];
   const multiple = tabs.length > 1;
   const isBranch = orderedTabs.some(item => item.parentId === tab.id);
@@ -693,7 +738,8 @@ function openTabMenu(event, tab, anchor, restoreFocus = () => focusRow(tab.id)) 
       reopenClosedTab: () => call("tab.closed.restore", {latest: true}),
     },
   );
-  showMenu(event, sections, anchor, restoreFocus);
+  // From the tree, the close key closes this tab only, or its branch when folded, also in a selection.
+  return withKeys(sections, multiple ? null : isBranch && tab.folded ? "close-branch" : "close");
 }
 
 // The menu of the space around the tabs: actions for the window instead of one tab.
@@ -742,6 +788,10 @@ function openWindowMenu(event) {
 }
 
 function openGroupMenu(event, group, anchor) {
+  showMenu(event, groupMenuSections(group), anchor, () => focusRow(groupRowId(group)));
+}
+
+function groupMenuSections(group) {
   const id = groupRowId(group);
   const sections = groupActionSections(group, groupTabs(group).length, groupOperations).map(items =>
     items.map(item => (item.id === "group-color" ? {...item, colors: group} : item)),
@@ -755,7 +805,7 @@ function openGroupMenu(event, group, anchor) {
       run: () => toggleNote({id}),
     });
   }
-  showMenu(event, sections, anchor, () => focusRow(id));
+  return withKeys(sections, "close-group");
 }
 
 // The group's colors as one line of the menu.
@@ -783,7 +833,7 @@ function colorSwatches(group) {
   return line;
 }
 
-// Items are {id, icon, label, run, enabled}. `submenu` returns the sections that replace the menu's, `colors` is a
+// Items are {id, icon, label, run, enabled, key}. `submenu` returns the sections that replace the menu's, `colors` is a
 // group whose color the item picks, and `color` and `container` mark an item that stands for a group or a container.
 function showMenu(event, sections, anchor, restoreFocus) {
   event.preventDefault();
@@ -792,7 +842,7 @@ function showMenu(event, sections, anchor, restoreFocus) {
   menu.replaceChildren(
     ...sections.flatMap((items, index) => [
       ...(index ? [document.createElement("hr")] : []),
-      ...items.map(({id, icon, label, run, enabled = true, submenu, colors, color, container, danger}) => {
+      ...items.map(({id, icon, label, run, enabled = true, submenu, colors, color, container, danger, key}) => {
         if (colors) return colorSwatches(colors);
         const button = document.createElement("button");
         button.type = "button";
@@ -806,6 +856,10 @@ function showMenu(event, sections, anchor, restoreFocus) {
         if (submenu) button.setAttribute("aria-haspopup", "menu");
         if (danger || id === "close" || id === "close-branch") button.dataset.danger = "true";
         button.textContent = label;
+        if (key) {
+          button.dataset.keys = shortcutText(key, isMac);
+          button.setAttribute("aria-keyshortcuts", key);
+        }
         button.disabled = !enabled;
         button.onclick = () => {
           if (submenu) {
@@ -847,6 +901,13 @@ $("tab-menu").onkeydown = event => {
   if (event.key === "Escape" || event.key === "Tab") {
     closeTabMenu(true);
     if (event.key === "Escape") event.preventDefault();
+    return;
+  }
+  const pressed = pageKeyFromEvent(event, isMac);
+  const keyed = pressed && $("tab-menu").querySelector(`[aria-keyshortcuts="${pressed}"]`);
+  if (keyed) {
+    event.preventDefault();
+    if (!event.repeat && !keyed.disabled) keyed.onclick();
     return;
   }
   const focused = document.activeElement;
@@ -1276,19 +1337,38 @@ treeElement.onkeydown = event => {
   const index = treeItems.findIndex(item => item.id === (entry.dataset.groupId ?? entry.dataset.tabId));
   if (index < 0) return;
   setFocusedRow(treeItems[index].id);
+  const pressed = pageKeyFromEvent(event, isMac);
+  if (ROW_KEYS.has(pressed)) {
+    event.preventDefault();
+    if (!event.repeat) runRowKey(treeItems[index].id, pressed);
+    return;
+  }
   // The title line, not the row: a shown note makes the row taller than its neighbours.
   const rowHeight = (rowCache.get(focusedId)?.row.querySelector(".tab")?.offsetHeight + 2 || 28) + 2;
   const command = TreeNav.keyAction(event, {
     items: treeItems,
     index,
     selectionMode,
+    mac: isMac,
     rtl: getComputedStyle(treeElement).direction === "rtl",
     pageSize: Math.max(1, Math.floor((treeElement.parentNode.clientHeight || window.innerHeight) / rowHeight) - 2),
   });
   if (!command) return;
   event.preventDefault();
+  // Holding the key must not go on to close the next rows.
+  if (command.type === "close" && event.repeat) return;
   runTreeCommand(command, index);
 };
+
+const ROW_KEYS = new Set(["duplicate", "rename", "note", "move"].map(id => pageKey(id, isMac)));
+
+// Runs the action that shows this key in the row's menu.
+function runRowKey(id, key) {
+  const group = groupsById.get(id);
+  const sections = group ? groupMenuSections(group) : tabMenuSections(tabsById.get(id));
+  const item = sections.flat().find(entry => entry.key === key && entry.enabled !== false);
+  if (item) void action(item.run);
+}
 
 // Shift+arrows onto a group's row, coming from the row at `index`. A group's name is no tab, so the range ends at the
 // next tab toward its start.
@@ -1779,15 +1859,21 @@ function renderTree(tabs) {
   const folded = SearchMatch.fold(filter);
   const finds = text => SearchMatch.fold(text).includes(folded);
   const matches = new Set();
+  foundTabs = new Set();
   if (filter) {
     for (const tab of tabs) {
-      if (finds(`${tab.title} ${(tab.label && tab.pageTitle) || ""} ${tab.url} ${tab.note ?? ""}`))
-        includeBranch(matches, tab.id, byId);
+      if (!finds(`${tab.title} ${(tab.label && tab.pageTitle) || ""} ${tab.url} ${tab.note ?? ""}`)) continue;
+      foundTabs.add(tab.id);
+      includeBranch(matches, tab.id, byId);
     }
     // A group found by its name or note shows all of its tabs.
     for (const group of groupsById.values()) {
       if (!finds(`${groupName(group)} ${group.note}`)) continue;
-      for (const tab of tabs) if (tab.groupId === group.id) matches.add(tab.id);
+      for (const tab of tabs) {
+        if (tab.groupId !== group.id) continue;
+        foundTabs.add(tab.id);
+        matches.add(tab.id);
+      }
     }
   }
 
@@ -2224,25 +2310,53 @@ $("filter").oninput = () => {
   scheduleRender();
 };
 $("filter").onkeydown = event => {
-  if (event.key !== "ArrowDown" || event.isComposing || !focusedId) return;
-  event.preventDefault();
-  focusRow(focusedId);
+  if (event.isComposing) return;
+  if (event.key === "ArrowDown" && focusedId) {
+    event.preventDefault();
+    focusRow(focusedId);
+  }
+  if (event.shiftKey || event.ctrlKey || event.altKey || event.metaKey || !$("filter").value) return;
+  if (event.key === "Escape") {
+    event.preventDefault();
+    $("clear-filter").onclick();
+  } else if (event.key === "Enter") {
+    event.preventDefault();
+    if (!event.repeat) openFirstFound();
+  }
 };
+function openFirstFound() {
+  // The tree can still show the results for earlier text.
+  if ($("filter").value.trim().toLowerCase() !== renderedFilter) renderTree(lastTree);
+  const id = visibleTabs.find(tab => foundTabs.has(tab));
+  if (id) void action(() => call("tab.focus", {tabId: id}));
+}
 $("clear-filter").onclick = () => {
   $("filter").value = "";
   $("filter").oninput();
   $("filter").focus();
 };
 $("clear-filter").hidden = !$("filter").value;
-// "/" focuses the search field unless the user is typing or a dialog or menu is open.
+$("filter-key").title = t("sidebarSearchKeyTitle", shortcutText(pageKey("search", isMac), isMac));
+$("filter").setAttribute("aria-keyshortcuts", `/ ${pageKey("search", isMac)}`);
+// "/" and the search key focus the search field, and the undo key brings back what the last action closed. A dialog or
+// menu keeps all of them, and a text field "/" and undo.
 window.addEventListener(
   "keydown",
   event => {
-    if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
-    if (event.target?.closest?.("input, textarea, select, [contenteditable], [role='menu']")) return;
-    if (document.querySelector("dialog[open]")) return;
+    const shortcut = shortcutFromEvent(event);
+    const slash = event.key === "/" && !event.ctrlKey && !event.metaKey && !event.altKey && !event.isComposing;
+    const undo = shortcut === pageKey("undo", isMac);
+    if (!slash && !undo && shortcut !== pageKey("search", isMac)) return;
+    if (event.target?.closest?.("[role='menu']") || document.querySelector("dialog[open]")) return;
+    if ((slash || undo) && event.target?.closest?.("input, textarea, select, [contenteditable]")) return;
+    const {closed} = lastAction;
+    if (undo && !closed) return;
     event.preventDefault();
     event.stopPropagation();
+    if (undo) {
+      if (!event.repeat) void action(() => undoClose(closed));
+      return;
+    }
     $("filter").focus();
     $("filter").select();
   },

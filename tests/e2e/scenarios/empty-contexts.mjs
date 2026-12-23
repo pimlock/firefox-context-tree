@@ -409,9 +409,11 @@ export default async function emptyContexts(ctx) {
     await remover.keyboard.type(`#${title}`);
     await ctx.settle(300);
     assert.equal(await selected(remover), title);
-    await remover.keyboard.down("Shift");
-    await remover.keyboard.press("Delete");
-    await remover.keyboard.up("Shift");
+    await remover.keyboard.press("ArrowRight");
+    await remover.waitForSelector("body[data-step=actions]");
+    await remover.keyboard.type(await remover.evaluate(() => browser.i18n.getMessage("paletteRemoveSavedTab")));
+    await ctx.settle(200);
+    await remover.keyboard.press("Enter");
     await until("the message", async () => (await status(remover)) !== "");
     assert.match(await ctx.focused(remover), /^input#search/);
     return status(remover);

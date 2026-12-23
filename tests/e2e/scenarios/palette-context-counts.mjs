@@ -93,10 +93,18 @@ export default async function paletteContextCounts(ctx) {
     await page.keyboard.press("Delete");
     await page.keyboard.up("Shift");
   };
-  const removeFromTabs = async (page, title) => {
+  // Removing or deleting what is saved has no key, only its place in the → list.
+  const chooseAction = async (page, key) => {
+    await page.keyboard.press("ArrowRight");
+    await page.waitForSelector("body[data-step=actions]");
+    await page.keyboard.type(await page.evaluate(name => browser.i18n.getMessage(name), key));
+    await ctx.settle(200);
+    await page.keyboard.press("Enter");
+  };
+  const removeFromTabs = async (page, title, saved = true) => {
     await search(page, `#${title}`);
     assert.equal((await results(page))[0]?.label, title);
-    await shiftDelete(page);
+    await (saved ? chooseAction(page, "paletteRemoveSavedTab") : shiftDelete(page));
     await until(`${title} removed`, async () => !(await results(page)).some(result => result.label === title));
     assert.match(await ctx.focused(page), /^input#search/);
   };
@@ -111,7 +119,7 @@ export default async function paletteContextCounts(ctx) {
 
   await removeFromTabs(palette, "Hotel list");
   await removeFromTabs(palette, "Museum hours");
-  await removeFromTabs(palette, "Bench two");
+  await removeFromTabs(palette, "Bench two", false);
   await until("Bench two closed", async () => (await native(workbench)).length === 2);
   await ctx.shot(palette, "tabs-after-removing");
 
@@ -134,7 +142,7 @@ export default async function paletteContextCounts(ctx) {
 
   // Delete permanently, keyboard only, in the same palette session: the dialog states the count it deletes.
   await search(palette, "@Trip plans");
-  await shiftDelete(palette);
+  await chooseAction(palette, "paletteDeletePermanentlyMenu");
   await palette.waitForSelector("#park-dialog[open]");
   const description = await ctx.text(palette, "#park-description");
   log("delete dialog", description);

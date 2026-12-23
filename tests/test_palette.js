@@ -399,6 +399,15 @@ async function palette({
   };
 }
 
+// Chooses an action by its label in the → list of the highlighted result.
+function chooseAction(h, label) {
+  h.search.selectionStart = h.search.selectionEnd = h.search.value.length;
+  h.key("ArrowRight");
+  h.type(label);
+  assert.equal(h.labels()[0], label);
+  h.key("Enter");
+}
+
 test("each opener starts in its scope, and All groups a few results of each kind", async () => {
   const contexts = await palette();
   assert.equal(contexts.run("scope"), "contexts");
@@ -762,7 +771,7 @@ test("contexts switch, open, replace, and confirm closing or deleting", async ()
   const deleting = await palette();
   deleting.type("trip");
   deleting.get("park-dialog").showModal = () => {};
-  deleting.key("Delete", {shiftKey: true});
+  chooseAction(deleting, "Delete…");
   assert.match(deleting.get("park-description").textContent, /1 saved tab\./);
   deleting.get("park-dialog").returnValue = "delete";
   await deleting.get("park-dialog").onclose();
@@ -876,7 +885,7 @@ test("a context parked with no tabs no longer lists its blank tab (#162)", async
   assert.equal(h.run("tabs.filter(tab => tab.contextId === 'here').length"), 0);
 });
 
-test("a repeated Shift+Delete right after parking does not offer to delete the parked context (#83)", async () => {
+test("a repeated Shift+Delete after parking never offers to delete the parked context (#83, #92)", async () => {
   const h = await palette({contexts: unorderedContexts()});
   const dialog = h.get("park-dialog");
   let opened = 0;
@@ -899,10 +908,7 @@ test("a repeated Shift+Delete right after parking does not offer to delete the p
   for (let i = 0; i < h.labels().indexOf("Plan work"); i++) h.key("ArrowDown");
   assert.equal(h.labels()[h.run("active")], "Plan work");
   h.key("Delete", {shiftKey: true});
-  assert.equal(opened, 2, "after the highlight moves away and back, the key works again");
-  assert.equal(h.get("park-confirm").value, "delete");
-  dialog.returnValue = "cancel";
-  await dialog.onclose();
+  assert.equal(opened, 1, "nor after the highlight moves away and back");
   assert.deepEqual(h.sent("context.delete"), []);
 });
 
@@ -1057,50 +1063,287 @@ test("Alt+D includes descendants wherever focus is in the move step", async () =
   assert.deepEqual(h.sent("tab.move"), [{windowId: 73, contextId: "trip", tabIds: ["d1"], includeDescendants: true}]);
 });
 
-test("the footer's source keys and the move step's key are named the platform's way (#97)", async () => {
+test("source, action and move keys are named the platform's way (#97, #92)", async () => {
   const shown = async platform => {
     const h = await palette({scope: "tabs", platform});
-    const chip = ["bookmarks", "saved"].map(id => [h.get(`key-${id}`).textContent, h.get(`toggle-${id}`).title]);
+    const chips = ["bookmarks", "saved", "closed"].map(id => [
+      h.get(`key-${id}`).textContent,
+      h.get(`toggle-${id}`).title,
+      h.get(`toggle-${id}`).attributes["aria-keyshortcuts"],
+    ]);
+    const keysOf = () =>
+      Object.fromEntries(
+        h.rows().flatMap(row => {
+          const [caps] = row.children.find(node => node.className === "meta").children;
+          return caps ? [[row.children[1].textContent, [caps.textContent, caps.attributes["aria-label"]]]] : [];
+        }),
+      );
     h.type("docs index");
     h.key("ArrowRight");
+    const actions = keysOf();
     h.type("move");
     h.key("Enter");
     const option = h.get("preview").children.find(node => node.className === "option-row");
     const key = option.children.at(-1);
-    return [...chip, [key.textContent, key.attributes["aria-label"]]];
+    const descendants = [key.textContent, key.attributes["aria-label"], option.children[0].attributes];
+    return {chips, actions, descendants};
   };
-  assert.deepEqual(await shown("MacIntel"), [
-    ["⌃B", "Shortcut: Control+B"],
-    ["⌃⇧1", "Shortcut: Control+Shift+1"],
-    ["⌥D", "Option D"],
-  ]);
+  assert.deepEqual(await shown("MacIntel"), {
+    chips: [
+      ["⌘B", "Shortcut: Command+B", "Meta+B"],
+      ["⌘P", "Shortcut: Command+P", "Meta+P"],
+      ["⌘R", "Shortcut: Command+R", "Meta+R"],
+    ],
+    actions: {
+      "Go to tab": ["↵", "Enter"],
+      "Move to…": ["⇧⌘M", "Shift Command M"],
+      "Add note…": ["⌘I", "Command I"],
+      "Rename tab…": ["⌘E", "Command E"],
+      "Duplicate tab": ["⌘D", "Command D"],
+      "Close tab": ["⌘X", "Command X"],
+    },
+    descendants: ["⌘D", "Command D", {"aria-keyshortcuts": "Meta+D"}],
+  });
   for (const platform of ["Linux x86_64", "Win32"]) {
-    assert.deepEqual(await shown(platform), [
-      ["CtrlB", "Shortcut: Ctrl+B"],
-      ["CtrlShift1", "Shortcut: Ctrl+Shift+1"],
-      ["AltD", "Alt D"],
-    ]);
+    assert.deepEqual(await shown(platform), {
+      chips: [
+        ["CtrlB", "Shortcut: Ctrl+B", "Control+B"],
+        ["CtrlP", "Shortcut: Ctrl+P", "Control+P"],
+        ["CtrlR", "Shortcut: Ctrl+R", "Control+R"],
+      ],
+      actions: {
+        "Go to tab": ["↵", "Enter"],
+        "Move to…": ["CtrlShiftM", "Ctrl Shift M"],
+        "Add note…": ["CtrlI", "Ctrl I"],
+        "Rename tab…": ["CtrlE", "Ctrl E"],
+        "Duplicate tab": ["CtrlD", "Ctrl D"],
+        "Close tab": ["CtrlX", "Ctrl X"],
+      },
+      descendants: ["CtrlD", "Ctrl D", {"aria-keyshortcuts": "Control+D"}],
+    });
   }
 });
 
-test("the close key is Shift+Del on Windows and Linux and ⇧⌫ on macOS", async () => {
-  const find = (node, matches) =>
-    matches(node) ? node : (node.children ?? []).map(child => find(child, matches)).find(Boolean);
-  for (const [platform, text, name] of [
-    ["Linux x86_64", "ShiftDel", "Shift Delete"],
-    ["Win32", "ShiftDel", "Shift Delete"],
-    ["MacIntel", "⇧⌫", "Shift Backspace"],
+const letterKey = (h, letter, extra = {}) =>
+  h.key(letter, {code: `Key${letter.toUpperCase()}`, ctrlKey: true, altKey: false, ...extra});
+
+test("the preview names the close key only where it closes (#92)", async () => {
+  for (const [platform, text] of [
+    ["Linux x86_64", "CtrlX"],
+    ["MacIntel", "⌘X"],
   ]) {
-    const h = await palette({platform, scope: "tabs"});
-    const button = find(h.get("preview"), node => node.className === "keys" && node.textContent === text);
-    assert.equal(button?.attributes["aria-label"], name, platform);
-    const closeRow = () => h.rows().find(row => row.children.some(node => node.textContent === text));
-    h.type("docs index");
-    h.key("ArrowRight");
-    const tabMeta = closeRow()?.children.find(node => node.className === "meta");
-    assert.equal(tabMeta?.children[0].attributes["aria-label"], name, platform);
-    assert.equal(closeRow().children[1].textContent, "Close tab", platform);
+    const h = await palette({platform, scope: "all", stored: {"searchIncludeSavedContexts.v1": true}});
+    const buttons = query => {
+      h.type(query);
+      const [head] = h.get("preview").children;
+      return head.children.at(-1).children.map(button => button.textContent);
+    };
+    assert.ok(buttons("docs").includes(`${text}Park context`));
+    assert.ok(buttons("docs index").includes(`${text}Close tab`));
+    assert.deepEqual(buttons("trip").slice(-1), ["→All actions"]);
+    assert.doesNotMatch(buttons("trip").join(), /Delete/);
+    assert.deepEqual(buttons("saved flight"), ["↵Reopen context", "→All actions"]);
   }
+});
+
+test("Mod+X closes and parks, but cuts selected text and edits other fields (#92)", async () => {
+  const h = await palette({scope: "tabs", stored: {"askBeforeParking.v1": false}});
+  h.type("docs child");
+  h.search.focus();
+  h.search.select();
+  assert.equal(letterKey(h, "x"), false, "the field cuts");
+  assert.deepEqual(h.sent("tab.close"), []);
+  h.search.selectionStart = h.search.selectionEnd;
+  assert.equal(letterKey(h, "x", {isComposing: true}), false);
+  assert.equal(letterKey(h, "x", {altKey: true, getModifierState: name => name === "AltGraph"}), false);
+  assert.equal(letterKey(h, "x", {ctrlKey: false, metaKey: true}), false, "Super+X is no key on Linux");
+  assert.deepEqual(h.sent("tab.close"), []);
+  assert.equal(letterKey(h, "x"), true);
+  await settle();
+  assert.deepEqual(h.sent("tab.close"), [
+    {windowId: 73, tabIds: ["d2"], contextId: "docs", includeFoldedBranches: true},
+  ]);
+
+  const parking = await palette({stored: {"askBeforeParking.v1": false}});
+  parking.type("docs");
+  letterKey(parking, "x");
+  await settle();
+  assert.equal(parking.sent("context.park").length, 1);
+  letterKey(parking, "x");
+  await settle();
+  assert.equal(parking.sent("context.park").length, 1);
+  letterKey(parking, "e");
+  assert.equal(parking.run("step.type"), "rename");
+  assert.equal(letterKey(parking, "x"), false, "a name field keeps its own cut");
+
+  const mac = await palette({scope: "tabs", platform: "MacIntel"});
+  assert.equal(letterKey(mac, "x"), false, "Control+X is not Command+X");
+  assert.equal(letterKey(mac, "x", {ctrlKey: false, metaKey: true}), true);
+  await settle();
+  assert.equal(mac.sent("tab.close").length, 1);
+});
+
+test("nothing that can't be undone has a key: a saved context and its tabs (#92)", async () => {
+  const h = await palette({scope: "all", stored: {"searchIncludeSavedContexts.v1": true}});
+  let asked = 0;
+  h.get("park-dialog").showModal = () => {
+    asked++;
+  };
+  for (const [query, label, action] of [
+    ["trip", "Trip", "Delete…"],
+    ["saved flight", "Saved flight", "Remove from saved context"],
+  ]) {
+    for (const inActions of [false, true]) {
+      h.type(query);
+      assert.equal(h.labels()[0], label);
+      if (inActions) h.key("ArrowRight");
+      letterKey(h, "x");
+      h.key("Delete", {shiftKey: true});
+      if (!inActions) h.type("");
+      if (!inActions) h.type(query);
+      h.key("Backspace", {shiftKey: true});
+      await settle();
+      if (!inActions) continue;
+      const row = h.rows().find(item => item.children[1].textContent === action);
+      assert.ok(row, `${action} stays in the list`);
+      assert.equal(row.children.find(node => node.className === "meta").textContent, "");
+      h.key("Escape");
+    }
+  }
+  assert.equal(asked, 0);
+  assert.deepEqual([h.sent("context.delete"), h.sent("tab.close")], [[], []]);
+});
+
+test("Mod+D, Mod+E, F2, Mod+I and Mod+Shift+M run a result's own actions, also from its → list (#92)", async () => {
+  const keys = {
+    duplicate: h => letterKey(h, "d"),
+    rename: h => letterKey(h, "e"),
+    F2: h => h.key("F2"),
+    note: h => letterKey(h, "i"),
+    move: h => letterKey(h, "M", {shiftKey: true}),
+  };
+  const steps = {rename: "tab-name", F2: "tab-name", note: "note", move: "move"};
+  for (const inActions of [false, true]) {
+    for (const [name, press] of Object.entries(keys)) {
+      const h = await palette({scope: "tabs"});
+      h.type("docs child");
+      if (inActions) h.key("ArrowRight");
+      assert.equal(press(h), true, name);
+      await settle();
+      if (name === "duplicate") {
+        assert.deepEqual(h.sent("tab.duplicate"), [{windowId: 73, tabIds: ["d2"]}]);
+      } else assert.equal(h.run("step.type"), steps[name], name);
+      if (name === "move") assert.deepEqual(structuredClone(h.run("step.tabs.map(tab => tab.id)")), ["d2"]);
+    }
+  }
+  const context = await palette();
+  context.type("docs");
+  letterKey(context, "e");
+  assert.equal(context.run("step.context.id"), "docs");
+  context.key("Escape");
+  letterKey(context, "i");
+  assert.equal(context.run("step.type"), "note");
+  context.run("goBack()");
+  for (const other of ["duplicate", "move"]) {
+    assert.equal(keys[other](context), true, `${other} is kept from Firefox`);
+    assert.equal(context.run("step"), null);
+  }
+  const commands = await palette({scope: "commands"});
+  for (const press of Object.values(keys)) assert.equal(press(commands), true);
+  await settle();
+  assert.equal(commands.run("step"), null);
+  assert.deepEqual(commands.sent("tab.duplicate"), []);
+});
+
+test("held action keys, and ones pressed before the results or behind the park question, do nothing (#92)", async () => {
+  const {replies, load} = heldReplies();
+  const early = await palette({scope: "tabs", replies});
+  const letters = ["x", "d", "e", "i"];
+  const before = early.messages.length;
+  for (const letter of [...letters, "b", "p", "r"]) assert.equal(letterKey(early, letter), true, letter);
+  await load();
+  assert.equal(early.run("step"), null);
+  assert.deepEqual(
+    early.messages.slice(before).filter(message => /close|duplicate/.test(message.method)),
+    [],
+  );
+  assert.equal(early.get("toggle-saved").attributes["aria-pressed"], "false");
+
+  const h = await palette({scope: "tabs"});
+  for (const letter of letters) assert.equal(letterKey(h, letter, {repeat: true}), true, letter);
+  h.key("F2", {repeat: true});
+  h.get("park-dialog").open = true;
+  for (const letter of [...letters, "p"]) assert.equal(letterKey(h, letter), true, letter);
+  await settle();
+  assert.equal(h.run("step"), null);
+  assert.deepEqual([h.sent("tab.close"), h.sent("tab.duplicate")], [[], []]);
+  assert.equal(h.get("toggle-saved").attributes["aria-pressed"], "false");
+});
+
+test("Mod+D includes descendants while moving and duplicates nothing (#92)", async () => {
+  for (const [platform, extra] of [
+    ["Linux", {}],
+    ["MacIntel", {ctrlKey: false, metaKey: true}],
+  ]) {
+    const h = await palette({scope: "tabs", platform});
+    h.type("docs index");
+    letterKey(h, "M", {shiftKey: true, ...extra});
+    assert.equal(letterKey(h, "d", extra), true);
+    assert.equal(letterKey(h, "d", {...extra, repeat: true}), true);
+    assert.equal(h.run("step.descendants"), true);
+    h.type("trip");
+    h.key("Enter");
+    await settle();
+    assert.equal(h.sent("tab.move")[0].includeDescendants, true);
+    assert.deepEqual(h.sent("tab.duplicate"), []);
+  }
+});
+
+test("on macOS Control+N and Control+P go down and up; elsewhere Ctrl+P is Parked contexts (#92)", async () => {
+  const mac = await palette({platform: "MacIntel"});
+  assert.equal(letterKey(mac, "n"), true);
+  assert.equal(letterKey(mac, "n", {repeat: true}), true, "held, they go on");
+  assert.equal(mac.run("active"), 2);
+  assert.equal(letterKey(mac, "p"), true);
+  assert.equal(mac.run("active"), 1);
+  assert.equal(letterKey(mac, "n", {isComposing: true}), false);
+  assert.equal(letterKey(mac, "n", {shiftKey: true}), false);
+  assert.equal(mac.run("active"), 1);
+  letterKey(mac, "i", {ctrlKey: false, metaKey: true});
+  assert.equal(mac.windowKey({key: "n", code: "KeyN"}), false, "a note keeps its own line keys");
+
+  const linux = await palette({scope: "tabs"});
+  assert.equal(letterKey(linux, "n"), false);
+  letterKey(linux, "p");
+  await settle();
+  assert.equal(linux.run("active"), 0);
+  assert.equal(linux.get("toggle-saved").attributes["aria-pressed"], "true");
+});
+
+test("the old source keys with digits work while the source has its default (#92)", async () => {
+  const digit = (h, number) => h.windowKey({key: "!", code: `Digit${number}`, shiftKey: true});
+  for (const platform of ["Linux", "MacIntel"]) {
+    const h = await palette({scope: "tabs", platform});
+    assert.equal(digit(h, 1), true);
+    await settle();
+    assert.equal(h.get("toggle-saved").attributes["aria-pressed"], "true", platform);
+    digit(h, 2);
+    await settle();
+    assert.equal(h.get("toggle-closed").attributes["aria-pressed"], "true", platform);
+  }
+  const custom = await palette({
+    scope: "tabs",
+    stored: {"searchShortcuts.v2": {saved: "Alt+X", bookmarks: "Control+Shift+2"}},
+    granted: true,
+  });
+  assert.equal(digit(custom, 1), false);
+  digit(custom, 2);
+  await settle();
+  assert.equal(custom.get("toggle-bookmarks").attributes["aria-pressed"], "true", "a chosen key comes first");
+  assert.equal(custom.get("toggle-closed").attributes["aria-pressed"], "false");
+
+  const mac = await palette({scope: "tabs", platform: "MacIntel"});
+  assert.equal(mac.windowKey({key: "b", code: "KeyB"}), false, "Control+B is the text field's again on macOS");
 });
 
 test("each key of a shortcut has a cap of its own (#287)", async () => {
@@ -1522,7 +1765,7 @@ test("with Ask before parking off, every way to park parks at once, but deleting
 
   const deleting = await parkWith(h => {
     h.type("trip");
-    h.key("Delete", {shiftKey: true});
+    chooseAction(h, "Delete…");
   });
   assert.equal(deleting.shown, 1, "deleting a saved context still asks");
   assert.deepEqual(deleting.h.sent("context.delete"), []);
@@ -2130,7 +2373,7 @@ test("Contexts results show the counts the background reports after a tab is clo
   counts = {docs: 1, trip: 1};
   h.type("");
   h.type("#saved flight");
-  h.key("Delete", {shiftKey: true});
+  chooseAction(h, "Remove from saved context");
   await settle();
   h.type("");
   h.type("#docs child");
@@ -2272,15 +2515,24 @@ test("row quick-action button renders the park icon on open contexts and the clo
   assert.equal(iconPath(rowByLabel("Saved flight")), icons.close, "tabs: saved tab uses close icon");
 });
 
-test("Shift+Backspace also closes, for Mac keyboards without a Delete key", async () => {
-  const h = await palette({scope: "tabs"});
-  assert.equal(h.key("Backspace", {shiftKey: true}), true);
-  await settle();
-  assert.equal(h.run("scope"), "tabs", "Shift+Backspace in an empty field does not leave the scope");
-  assert.deepEqual(
-    h.sent("tab.close").map(params => params.tabIds),
-    [["h1"]],
-  );
+test("Shift+Backspace closes only with an empty field, so correcting a capital letter closes nothing (#299)", async () => {
+  for (const platform of ["Linux", "MacIntel"]) {
+    const h = await palette({scope: "tabs", platform});
+    h.type("D");
+    assert.equal(h.key("Backspace", {shiftKey: true}), false, "the field deletes the letter");
+    await settle();
+    assert.deepEqual(h.sent("tab.close"), []);
+    h.type("");
+    assert.equal(h.key("Backspace", {shiftKey: true, repeat: true}), true);
+    assert.deepEqual(h.sent("tab.close"), [], "nor when held until the field is empty");
+    assert.equal(h.key("Backspace", {shiftKey: true}), true);
+    await settle();
+    assert.equal(h.run("scope"), "tabs", "Shift+Backspace in an empty field does not leave the scope");
+    assert.deepEqual(
+      h.sent("tab.close").map(params => params.tabIds),
+      [["h1"]],
+    );
+  }
 });
 
 test("tab rows show a second-line URL with match highlighting, while contexts stay single-line", async () => {
@@ -2503,7 +2755,7 @@ test("closing from tab results says how many tabs closed or were removed from a 
 
   const saved = await closing(1, {stored: {"searchIncludeSavedContexts.v1": true}});
   saved.type("saved flight");
-  saved.key("Delete", {shiftKey: true});
+  chooseAction(saved, "Remove from saved context");
   await settle();
   assert.deepEqual(saved.sent("tab.close"), [{tabIds: ["t1"], contextId: "trip", windowId: null}]);
   assert.equal(status(saved), "Removed 1 tab from “Trip”.");
@@ -2511,7 +2763,7 @@ test("closing from tab results says how many tabs closed or were removed from a 
 
   const savedPolish = await closing(1, {locale: "pl", stored: {"searchIncludeSavedContexts.v1": true}});
   savedPolish.type("saved flight");
-  savedPolish.key("Delete", {shiftKey: true});
+  chooseAction(savedPolish, "Usuń z zapisanego kontekstu");
   await settle();
   assert.equal(status(savedPolish), "Usunięto 1 kartę z kontekstu „Trip”.");
 });
@@ -2535,7 +2787,7 @@ for (const [locale, message] of [
       },
     });
     h.type("saved flight");
-    h.key("Delete", {shiftKey: true});
+    chooseAction(h, locale === "pl" ? "Usuń z zapisanego kontekstu" : "Remove from saved context");
     await settle();
     assert.equal(h.get("status").textContent, message);
   });
@@ -3160,23 +3412,30 @@ test("the container step follows the palette's rules: polish letters, a moved hi
   assert.equal(back.highlighted(), "New tab in container…");
 });
 
-test("holding Shift+Delete or Shift+Backspace closes at most one result, and none when held since before loading", async () => {
+test("holding Ctrl+X, Shift+Delete or Shift+Backspace closes at most one result, and none when held since before loading", async () => {
   const closed = h => [
     ...h.sent("tab.close").map(({tabIds}) => tabIds[0]),
     ...h.sent("context.park").map(({contextId}) => contextId),
     ...h.sent("context.delete").map(({contextId}) => contextId),
   ];
   const press = async (h, name, repeat = false) => {
-    assert.equal(h.key(name, {shiftKey: true, repeat, timeStamp: 1}), true, "the key never edits the text");
+    assert.equal(h.key(name, {...modifiers(name), repeat, timeStamp: 1}), true, "the key never edits the text");
     await settle();
   };
+  const modifiers = name => (name === "x" ? {ctrlKey: true, code: "KeyX"} : {shiftKey: true});
   const views = [
     ["tabs", "page", ["h1", "h2"]],
     ["all", "page", ["h1", "h2"]],
     ["contexts", "", ["here", "docs"]],
   ];
-  for (const name of ["Delete", "Backspace"]) {
-    for (const [scope, text, expected] of views) {
+  // Shift+Backspace closes only with an empty field.
+  const empty = [
+    ["tabs", "", ["h1", "h2"]],
+    ["all", "", ["here", "docs"]],
+    ["contexts", "", ["here", "docs"]],
+  ];
+  for (const name of ["x", "Delete", "Backspace"]) {
+    for (const [scope, text, expected] of name === "Backspace" ? empty : views) {
       const {replies, load} = heldReplies();
       const replied = {
         ...replies,
@@ -3184,7 +3443,7 @@ test("holding Shift+Delete or Shift+Backspace closes at most one result, and non
       };
       const h = await palette({scope, replies: replied, stored: {"askBeforeParking.v1": false}});
       h.type(text);
-      h.key(name, {shiftKey: true});
+      h.key(name, modifiers(name));
       await load();
       for (let i = 0; i < 5; i++) await press(h, name, true);
       assert.deepEqual(closed(h), [], `${scope}: held since before loading`);

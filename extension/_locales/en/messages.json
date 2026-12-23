@@ -1330,6 +1330,25 @@
   "searchDuplicateShortcut": {
     "message": "Assign a different shortcut to each toggle."
   },
+  "searchShortcutTaken": {
+    "message": "The palette uses $KEY$ for an action. Choose another key.",
+    "placeholders": {
+      "key": {
+        "content": "$1"
+      }
+    }
+  },
+  "searchShortcutReplaced": {
+    "message": "The palette now uses $KEY$ for an action, so $SOURCE$ is back to its default.",
+    "placeholders": {
+      "key": {
+        "content": "$1"
+      },
+      "source": {
+        "content": "$2"
+      }
+    }
+  },
   "reviewDescription": {
     "message": "Let a connected CLI tool inspect the web tabs in contexts you choose."
   },
@@ -2637,7 +2656,12 @@
     "message": "Save name (Enter)"
   },
   "sidebarSearchKeyTitle": {
-    "message": "Press / to search"
+    "message": "Press / or $KEY$ to search",
+    "placeholders": {
+      "key": {
+        "content": "$1"
+      }
+    }
   },
   "sidebarSelectTabs": {
     "message": "Select tabs"

@@ -16,8 +16,7 @@ const ACTION_ICON_SIZES = [16, 24, 32];
 // Firefox toggles the sidebar itself through _execute_sidebar_action; Chrome needs an ordinary command that
 // compat.js answers by opening the side panel.
 export const SIDEBAR_COMMAND = "toggle-sidebar";
-// Firefox has no key for it on Windows and Linux, where its History menu takes Alt+Shift+S. Chrome has no menu bar, and
-// refuses a command with keys for macOS only.
+// Firefox has Alt+Shift+L instead, since its History menu takes Alt+Shift+S on Windows and Linux. Chrome has no menu bar.
 const SIDEBAR_KEY = "Alt+Shift+S";
 
 export function chromeManifest(firefox) {
@@ -51,7 +50,7 @@ export function chromeManifest(firefox) {
       ...otherCommands,
       [SIDEBAR_COMMAND]: {
         ..._execute_sidebar_action,
-        suggested_key: {default: SIDEBAR_KEY, ..._execute_sidebar_action.suggested_key},
+        suggested_key: {..._execute_sidebar_action.suggested_key, default: SIDEBAR_KEY},
       },
     },
   };

@@ -424,7 +424,9 @@ function createFirefox({
           if (item && !closingWindows.has(win)) {
             const sessionId = String(++closedSequence);
             const {url, title, index} = item;
-            const entry = {lastModified: clock.now(), tab: {sessionId, url, title, windowId: win, index}};
+            // Firefox counts the current tab as viewed until it closes.
+            const lastAccessed = item.active ? clock.now() : item.lastAccessed;
+            const entry = {lastModified: clock.now(), tab: {sessionId, url, title, windowId: win, index, lastAccessed}};
             const older = recentlyClosed.findIndex(({lastModified}) => lastModified < entry.lastModified);
             recentlyClosed.splice(older < 0 ? recentlyClosed.length : older, 0, entry);
             if (item.metadata) closedValues.set(sessionId, clone(item.metadata));

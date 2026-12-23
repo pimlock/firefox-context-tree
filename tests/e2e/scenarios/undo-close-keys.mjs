@@ -138,6 +138,39 @@ export default async function undoCloseKeys(ctx) {
   await until("one is back", async () => (await shape(twins)).length === 2);
   await ctx.settle(500);
   assert.deepEqual((await shape(twins))[0], ["Twin", null, null, "Closed in the sidebar"]);
+
+  // ---- The viewed tab, here this sidebar, stays, unless the closed tab was the current one
+  const current = async () => {
+    const [tab] = await control.evaluate(id => browser.tabs.query({windowId: id, active: true}), twins);
+    return tab.title;
+  };
+  const twin = async () => (await ctx.call(control, "tree.get", {windowId: twins})).find(tab => tab.title === "Twin");
+  assert.equal(await current(), "Context Tree");
+  assert.equal(await page.evaluate(() => document.hasFocus()), true, "the keyboard stays in the sidebar");
+  assert.equal((await control.evaluate(id => browser.tabs.get(id), (await twin()).tabId)).discarded, true);
+  const reopen = async () => {
+    await ctx.refocus(page);
+    await ctx.settle(400);
+    await ctx.contextMenu(page, "#tree [role=treeitem]");
+    const label = await page.evaluate(() => window.t("menuReopenClosedTab"));
+    await page.evaluate(
+      text => [...document.querySelectorAll("#tab-menu button")].find(item => item.textContent === text).click(),
+      label,
+    );
+    await until("the tab is back", async () => (await shape(twins)).length === 2);
+    await ctx.settle(500);
+  };
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Delete");
+  await until("Twin closed", async () => (await shape(twins)).length === 1);
+  await reopen();
+  assert.equal(await current(), "Context Tree", "Reopen closed tab, a tab in the background");
+  await control.evaluate(id => browser.tabs.update(id, {active: true}).then(() => {}), (await twin()).tabId);
+  await ctx.settle(1500);
+  await control.evaluate(id => browser.tabs.remove(id), (await twin()).tabId);
+  await until("Twin closed again", async () => (await shape(twins)).length === 1);
+  await reopen();
+  assert.equal(await current(), "Twin", "Reopen closed tab, the current tab");
   await page.close();
 
   // ---- Two windows: each undoes its own close

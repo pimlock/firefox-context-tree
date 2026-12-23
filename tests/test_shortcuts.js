@@ -42,7 +42,7 @@ function background() {
   };
 }
 
-test("the global keys are near the home row; Toggle sidebar has none on Windows and Linux (#92)", () => {
+test("the global keys are near the home row; with Control+Command on macOS and Alt elsewhere (#92)", () => {
   assert.deepEqual(manifest.commands, {
     _execute_browser_action: {
       suggested_key: {default: "Alt+J", mac: "MacCtrl+Command+J"},
@@ -57,7 +57,7 @@ test("the global keys are near the home row; Toggle sidebar has none on Windows 
       description: "__MSG_commandSearchTabs__",
     },
     _execute_sidebar_action: {
-      suggested_key: {mac: "MacCtrl+Command+S"},
+      suggested_key: {default: "Alt+Shift+L", mac: "MacCtrl+Command+S"},
       description: "__MSG_commandToggleSidebar__",
     },
   });

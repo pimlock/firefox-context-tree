@@ -142,23 +142,20 @@ async function forgetBranchUndo(id) {
   if (latest?.id === id) await browser.storage.local.remove(BRANCH_UNDO_KEY);
 }
 
-// Reopens the tabs of a close without a branch from Firefox's list while it has all of them, as they then keep their
-// history. One that fails to reopen comes back from the record. Returns how many reopened.
-async function reopenClosedTabs({windowId, tabs, sessions}) {
-  const listed = new Set((await closedTabSessions(windowId)).map(tab => tab.sessionId));
-  if (sessions.length < tabs.length || !sessions.every(id => listed.has(id))) return 0;
-  let reopened = 0;
-  for (const id of sessions) {
-    if (await browser.sessions.restore(id).catch(() => null)) reopened++;
-  }
-  return reopened;
+// Reopens a tab that was the current one when it closed from Firefox's list, as it then keeps its history. Firefox always
+// shows a tab that it reopens and puts the keyboard in its page, so every other tab comes back from the record, in the
+// background. Returns how many reopened.
+async function reopenCurrentTab({windowId, branch, tabs, sessions}) {
+  if (branch || tabs.length !== 1 || !tabs[0].active || !sessions.length) return 0;
+  if (!(await closedTabSessions(windowId)).some(tab => tab.sessionId === sessions[0])) return 0;
+  return (await browser.sessions.restore(sessions[0]).catch(() => null)) ? 1 : 0;
 }
 
 // Undoes the latest closed branch, or the close with the given record.
 async function undoClosedBranch(record) {
   const stored = record ?? (await browser.storage.local.get(BRANCH_UNDO_KEY))[BRANCH_UNDO_KEY];
   invariant(stored, "noClosedBranch");
-  const reopened = record && !record.branch ? await reopenClosedTabs(record) : 0;
+  const reopened = record ? await reopenCurrentTab(record) : 0;
   // Tabs that are open again, for example after Firefox's Reopen Closed Window, are not restored a second time.
   const open = await openTabNodeIds();
   if (stored.tabs.every(node => open.has(node.id))) {

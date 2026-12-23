@@ -98,6 +98,7 @@
     },
     "_execute_sidebar_action": {
       "suggested_key": {
+        "default": "Alt+Shift+L",
         "mac": "MacCtrl+Command+S"
       },
       "description": "__MSG_commandToggleSidebar__"

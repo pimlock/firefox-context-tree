@@ -845,7 +845,7 @@ async function latestClosedTab(windowId) {
     .filter(({tab}) => tab?.sessionId && !tab.incognito && tab.windowId === windowId)
     .sort((a, b) => b.lastModified - a.lastModified || b.tab.sessionId - a.tab.sessionId);
   invariant(closed.length, "noClosedTab");
-  return closed[0].tab.sessionId;
+  return {lastModified: closed[0].lastModified, ...closed[0].tab};
 }
 
 async function restoreClosedTab(sessionId) {
@@ -856,6 +856,21 @@ async function restoreClosedTab(sessionId) {
   const {tab} = await browser.sessions.restore(sessionId);
   await browser.windows.update(tab.windowId, {focused: true});
   return {windowId: tab.windowId};
+}
+
+// A tab counts as viewed until it closes when it was the current one.
+const CURRENT_WHEN_CLOSED_MS = 500;
+
+// Reopens the tab closed last in the window. Firefox shows every tab that it reopens, so when this one was not the
+// current one as it closed, the tab the user views is shown again.
+async function reopenLatestTab(windowId) {
+  const {sessionId, lastModified, lastAccessed} = await latestClosedTab(windowId);
+  const [viewed] = await browser.tabs.query({windowId, active: true});
+  const result = await restoreClosedTab(sessionId);
+  if (viewed && lastModified - lastAccessed > CURRENT_WHEN_CLOSED_MS) {
+    await browser.tabs.update(viewed.id, {active: true});
+  }
+  return result;
 }
 
 async function revealTab({windowId, contextId, tabId}) {
@@ -992,7 +1007,7 @@ async function dispatch({v, method, params = {}} = {}) {
     case "tab.closed.list":
       return await recentlyClosedTabs();
     case "tab.closed.restore":
-      return await restoreClosedTab(params.latest === true ? await latestClosedTab(params.windowId) : params.sessionId);
+      return params.latest === true ? await reopenLatestTab(params.windowId) : await restoreClosedTab(params.sessionId);
     case "branch.undo":
       return await undoClosedBranch(params.record);
     case "tab.reveal":

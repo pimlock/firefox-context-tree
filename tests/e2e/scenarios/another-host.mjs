@@ -72,7 +72,14 @@ export default async function anotherHost(ctx) {
   // On Linux the host names its own path, as Firefox starts it without the shell's PATH (native-rs/src/program.rs).
   const doctor = `${process.platform === "linux" ? registration.path : "context-tree"} doctor`;
   const chrome = spawn(registration.path, [CHROME_ORIGIN], {
-    env: {...process.env, HOME: home, CFFIXED_USER_HOME: home, CONTEXT_TREE_SOCKET: join(ctx.bridgeDir, "api.sock")},
+    env: {
+      ...process.env,
+      HOME: home,
+      CFFIXED_USER_HOME: home,
+      CONTEXT_TREE_SOCKET: join(ctx.bridgeDir, "api.sock"),
+      // No extension answers behind this host, so `doctor` need not wait 30 seconds for one.
+      CONTEXT_TREE_TIMEOUT_MS: "500",
+    },
     stdio: ["pipe", "pipe", "inherit"],
   });
   const closed = new Promise(done => chrome.once("exit", done));

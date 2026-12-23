@@ -46,6 +46,15 @@ export default async function hostNotFound(ctx) {
     assert.ok(message.includes(`"${registration.allowed_origins[0]}" in allowed_origins`), message);
     assert.doesNotMatch(`${message} ${help}`, /Firefox|\.mozilla|google-chrome|allowed_extensions/);
     await ctx.shot(settings, name);
+    await settings.setViewport({width: 420, height: 900});
+    const cut = await settings.evaluate(() =>
+      [document.documentElement, ...document.querySelectorAll("#bridge-state, #bridge-commands .command *")]
+        .filter(part => part.scrollWidth > part.clientWidth + 1 && part.clientWidth)
+        .map(part => part.textContent.slice(0, 60)),
+    );
+    await ctx.shot(settings, `${name}-narrow`);
+    await settings.setViewport({width: 1200, height: 900});
+    assert.deepEqual(cut, [], "nothing is cut off or overflows in a narrow window");
   }
 
   rmSync(ctx.hostManifest);
@@ -73,7 +82,8 @@ export default async function hostNotFound(ctx) {
   await settings.evaluate(() => browser.runtime.sendMessage({bridge: "disconnect"}));
   await waitForState("off");
   const other = spawn(registration.path, ["context_tree.json", "context-tree@pimlock.github.io"], {
-    env: {...process.env, ...ctx.hostEnv},
+    // No extension answers behind this host, so `doctor` need not wait 30 seconds for one.
+    env: {...process.env, ...ctx.hostEnv, CONTEXT_TREE_TIMEOUT_MS: "500"},
     stdio: ["pipe", "pipe", "inherit"],
   });
   const closed = new Promise(done => other.once("exit", done));

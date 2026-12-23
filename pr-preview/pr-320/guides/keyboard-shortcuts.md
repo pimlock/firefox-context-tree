@@ -13,7 +13,7 @@ View or customize these under **Settings → Shortcuts → Edit in Firefox**.
 | Open **Contexts** | <kbd>Control+Command+J</kbd> (macOS) / <kbd>Alt+J</kbd> (Windows/Linux) |
 | Open **Command palette** | <kbd>Control+Command+K</kbd> (macOS) / <kbd>Alt+K</kbd> (Windows/Linux) |
 | **Search tabs** (opens the palette on **Tabs**) | <kbd>Control+Command+L</kbd> (macOS) / <kbd>Alt+L</kbd> (Windows/Linux) |
-| **Toggle sidebar** | <kbd>Control+Command+S</kbd> (macOS) / <kbd>Not set</kbd> (Windows/Linux) |
+| **Toggle sidebar** | <kbd>Control+Command+S</kbd> (macOS) / <kbd>Alt+Shift+L</kbd> (Windows/Linux) |
 
 **Toggle sidebar** affects only the current window. If another sidebar (such as Firefox's bookmarks) is open, Context Tree replaces it.
 
@@ -35,7 +35,7 @@ The tab tree is a single stop in the Tab order. The keys below work while a tab 
 | <kbd>Enter</kbd> or <kbd>Space</kbd> | Show the tab (in selection mode, select or deselect it) |
 | <kbd>Shift</kbd> + <kbd>Up</kbd>, <kbd>Down</kbd>, <kbd>Home</kbd>, <kbd>End</kbd>, <kbd>Page Up</kbd>, <kbd>Page Down</kbd>, or <kbd>Space</kbd> | Select a range of tabs |
 | <kbd>Backspace</kbd> (macOS) / <kbd>Delete</kbd> (Windows/Linux) | Close the tab, or the whole branch when folded |
-| <kbd>Command+Z</kbd> (macOS) / <kbd>Ctrl+Z</kbd> (Windows/Linux) | Undo the close, if it was the last thing you did in the sidebar. After you close the tab you are viewing, Firefox moves the focus to the next page; press <kbd>Command+Shift+T</kbd> (macOS) / <kbd>Ctrl+Shift+T</kbd> (Windows/Linux) there |
+| <kbd>Command+Z</kbd> (macOS) / <kbd>Ctrl+Z</kbd> (Windows/Linux) | Undo the close, if it was the last thing you did in the sidebar. You stay on the tab you are viewing, unless the one you closed was the current one. Tabs that come back in the background have no back and forward history. After you close the tab you are viewing, Firefox moves the focus to the next page; press <kbd>Command+Shift+T</kbd> (macOS) / <kbd>Ctrl+Shift+T</kbd> (Windows/Linux) there |
 | <kbd>Command+D</kbd> (macOS) / <kbd>Ctrl+D</kbd> (Windows/Linux) | Duplicate the tab |
 | <kbd>Command+E</kbd> (macOS) / <kbd>Ctrl+E</kbd> (Windows/Linux) or <kbd>F2</kbd> | Rename the tab or group |
 | <kbd>Command+I</kbd> (macOS) / <kbd>Ctrl+I</kbd> (Windows/Linux) | Add or edit the note |

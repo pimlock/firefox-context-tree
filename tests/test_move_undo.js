@@ -299,11 +299,46 @@ for (const [what, tabIds, folded] of [
         assert.equal(reply.ok, true, reply.error);
         assert.deepEqual(links(await liveTree(h, windowId)), links(tabs), way);
         assert.equal(await viewed(h, windowId), current ? inClose : "viewed", `${way}, current: ${current}`);
-        if (!current) assert.deepEqual(activated, [], "no tab switch, which would take the keyboard from the sidebar");
+        // Firefox shows a single tab as it reopens it. Several come back without a tab switch, which would take the
+        // keyboard from the sidebar.
+        if (!current && record.tabs.length > 1) assert.deepEqual(activated, []);
       }
     }
   });
 }
+
+test("undoing the close of one tab in the background reopens it, with its history, and not as viewed", async () => {
+  for (const browserName of ["Firefox", "Chrome"]) {
+    const tabs = [...branchy(), tab("viewed")].map(node => ({...node, active: node.id === "viewed"}));
+    Object.assign(tabs[1], {note: "A note", label: "A name", title: "A name", lastUsedAt: 1000});
+    const h = setup({contexts: {work: {id: "work", name: "Work", tabs}}, live: ["work"]});
+    const windowId = windowOf(h, "work");
+    const {tabs: api, sessions} = h.firefox.browser;
+    for (const win of h.firefox.windows.values()) win.focused = true;
+    const {record} = await recordedClose(h, windowId, ["a1"]);
+    api.create = async () => assert.fail("a new tab has no history");
+    const {restore, getRecentlyClosed} = sessions;
+    // Unloading would lose typed text and the scroll position.
+    api.discard = async () => assert.fail("the tab is unloaded");
+    const viewedTab = h.firefox.windowTabs(windowId).find(({active}) => active);
+    sessions.restore = async id => {
+      const result = await restore(id);
+      h.firefox.events.tabs.onActivated.fire({windowId, tabId: result.tab.id, previousTabId: viewedTab.id});
+      if (browserName === "Chrome") delete h.firefox.tabs.get(result.tab.id).metadata;
+      return result;
+    };
+    if (browserName === "Chrome") {
+      sessions.getRecentlyClosed = async filter =>
+        (await getRecentlyClosed(filter)).map(entry => ({...entry, tab: {...entry.tab, windowId: 0}}));
+    }
+    assert.deepEqual((await h.request("branch.undo", {record})).result, {windowId, restored: 1});
+    const back = await liveTree(h, windowId);
+    assert.deepEqual(links(back), links(tabs), browserName);
+    assert.equal(await viewed(h, windowId), "viewed");
+    const {note, label, lastUsedAt} = back.find(({id}) => id === "a1");
+    assert.deepEqual([note, label, lastUsedAt], ["A note", "A name", 1000]);
+  }
+});
 
 test("Reopen closed tab goes back to a tab that was current, and otherwise stays on the viewed one (#92)", async () => {
   for (const current of [false, true]) {

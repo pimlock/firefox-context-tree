@@ -1599,6 +1599,7 @@ test("the new tab commands follow the existing ones and use the selection, or th
   assert.deepEqual(await sent("New child tab", "tab.open"), [{...newTab, parentId: "h1"}]);
   assert.deepEqual(await sent("Reload tab", "tab.reload"), [{windowId, tabIds: ["h1"]}]);
   assert.deepEqual(await sent("Reopen closed tab", "tab.closed.restore"), [{windowId, latest: true}]);
+  assert.deepEqual(await sent("Go to previous tab", "tab.previous", {selection}), [{windowId}]);
 
   const failing = await palette({
     scope: "commands",

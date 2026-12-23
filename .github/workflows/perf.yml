@@ -20,7 +20,7 @@ on:
         default: "100,400,1000"
       repeats:
         description: Measured repetitions of each workload
-        default: "5"
+        default: "4"
 
 permissions:
   contents: read
@@ -46,7 +46,8 @@ jobs:
       CLEAN_NIGHTS: "3"
       # Only runs with these settings go into the history, so that its numbers mean the same every night.
       NIGHTLY_SIZES: "100,400,1000"
-      NIGHTLY_REPEATS: "5"
+      # Even, so that both sides get two equal sessions per size around each other.
+      NIGHTLY_REPEATS: "4"
       INPUT_SIZES: ${{ inputs.sizes }}
       INPUT_REPEATS: ${{ inputs.repeats }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}

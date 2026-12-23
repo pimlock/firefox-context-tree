@@ -22,6 +22,8 @@ const COMPONENTS = {
   Shortcut: ({ mac, other }) =>
     !other || mac === other ? `<kbd>${mac}</kbd>` : `<kbd>${mac}</kbd> (macOS) / <kbd>${other}</kbd> (Windows/Linux)`,
   Steps: ({ content }) => content,
+  TabChaosToOrder: () =>
+    '[Visual comparison: a condensed 100-tab browser bar with unreadable favicons versus the same work organized into named contexts, tab groups, nested tab trees, and inline notes]',
   TabItem: ({ label, content }) => `**${escapeText(label)}**\n\n${content}`,
   Tabs: ({ content }) => content,
   br: () => '<br/>',

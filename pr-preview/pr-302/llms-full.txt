@@ -283,6 +283,7 @@ Firefox doesn't let extensions open some pages, such as `about:` pages (Settings
 - **Fold and expand**: Click the box on the parent's icon—or click the active parent's row again—to fold or expand its branch. The command palette also has **Collapse child tabs** and **Expand child tabs**.
 - **Drag and drop**: Drag a tab to the top or bottom edge of another row to place it before or after that branch, or drop it in the middle to make it the last child. You can also drag a tab from one open window's sidebar into another window's sidebar—onto a row to place it there, or into the empty space below the tree to append it at root level. Its children move with it, and Firefox's tab bar keeps the same order as the tree.
 - **Closing branches**: Closing a folded tab closes the parent and all of its descendants. Right-click any parent and choose **Close branch** to close the entire branch even while expanded.
+- **Empty contexts**: When closing a branch closes every tab of a context's window, the context stays saved with no tabs until you undo it. Closing a whole [tab group](#tab-groups), or the last tabs one by one in the sidebar or as a selection without a folded branch, keeps the tabs the context had saved. Closing the last tab from the palette's tab results empties the context. Opening an empty context gives you a new window with a blank tab, and the first pages you load there are saved in the context. The blank tab itself is not.
 
 ### Undo close branch
 
@@ -292,8 +293,8 @@ Run **Undo close branch** from the command palette to restore the latest branch 
 
 - Tabs of the branch that you already reopened with **Reopen closed tab** stay as they are, and the rest of the branch is restored around them.
 - After an undo, **Reopen closed tab** and Firefox's **Reopen Closed Tab** no longer bring the branch back a second time.
-- When the branch was every tab of its window, Firefox closed the window. After an undo, Firefox's **Reopen Closed Window** no longer opens a second copy either; if you use **Reopen Closed Window** first, the branch is back and there is nothing left to undo.
-- Either way, when a named context's window comes back, the restored tabs are saved in the context again, so closing the window later keeps them. Tabs you open after that are not saved when you close the window—park the context instead to keep them.
+- When the branch was every tab of its window, Firefox closed the window. The undo then restores the whole window, including tabs outside the branch that were selected and closed with it, and Firefox's **Reopen Closed Window** no longer opens a second copy; if you use **Reopen Closed Window** first, the branch is back and there is nothing left to undo. If you opened the empty context again in the meantime, the undo adds the tabs to that window and closes its blank tab if you haven't used it.
+- Either way, when a named context's window comes back, the restored tabs are saved in the context again, so closing the window later keeps them. They are saved right away, and again for about 10 seconds while their pages load. Tabs you open after that are not saved when you close the window—park the context instead to keep them.
 
 ## Tab groups
 
@@ -443,7 +444,7 @@ As in the sidebar, **Close tab** (or <kbd>Shift+Backspace</kbd> (macOS) / <kbd>S
 
 ### Closing from search
 
-- **Close a tab**: Click **×** beside a tab result or press <kbd>Shift+Backspace</kbd> (macOS) / <kbd>Shift+Delete</kbd> (Windows/Linux) without leaving the palette. Holding the key closes only one tab. Closing an open parent reattaches its children to the nearest surviving ancestor. On a saved context's tab, this removes the tab without opening the context (there is no undo for removing a saved tab).
+- **Close a tab**: Click **×** beside a tab result or press <kbd>Shift+Backspace</kbd> (macOS) / <kbd>Shift+Delete</kbd> (Windows/Linux) without leaving the palette. Holding the key closes only one tab. Closing an open parent reattaches its children to the nearest surviving ancestor. On a saved context's tab, this removes the tab without opening the context (there is no undo for removing a saved tab). Removing the last tab keeps the context, and the palette says that it is empty.
 - **Park an open context**: Click **×** beside an open context or press <kbd>Shift+Backspace</kbd> (macOS) / <kbd>Shift+Delete</kbd> (Windows/Linux), then confirm **Park context** (or park immediately when **Ask before parking** is off). Repeating the shortcut right after parking does nothing, so it won't accidentally trigger **Delete…**. You can also run **Park context** to park the current window.
 - **Delete a saved context**: Press <kbd>Shift+Backspace</kbd> (macOS) / <kbd>Shift+Delete</kbd> (Windows/Linux) or choose **Delete…**, then confirm the saved tab count.
 
@@ -1104,7 +1105,7 @@ Generate a random 32-byte token, keep it secret, and send only its SHA-256 diges
 | `system.describe` | none | `protocol` (3), `extensionVersion`, `methods` |
 | `context.list` | none | `contexts`: `id`, `name`, `state` (`open` or `parked`), `tabCount` |
 | `context.get` | `context` (ID or exact name) | `id`, `name`, `state`, `tabs` |
-| `context.open` | `context` | `context` (`id`, `name`), `opened` (true if it was parked) |
+| `context.open` | `context` | `context` (`id`, `name`), `opened` (true if it was parked). A context with no saved tabs opens as a window with a blank tab |
 | `tab.search` | `query` (at most 200 characters), optional `limit` (1–200) | `tabs`: each with `context`, `tab`, and `trail` (ancestor titles, outermost first) |
 | `tab.focus` | `context`, `tabId` | Same as `context.open` |
 | `action.submit` | `operations`, `idempotencyKey`, optional `wait`, `waitMs`, `reason`, `onDisconnect` | An action result |

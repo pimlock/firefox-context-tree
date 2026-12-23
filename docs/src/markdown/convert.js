@@ -19,6 +19,8 @@ const COMPONENTS = {
   Descent: () => '',
   HeroDemo: () => '',
   LinkCard: ({ title, description, href }) => `- [${title}](${href})${description ? `: ${description}` : ''}`,
+  Shortcut: ({ mac, other }) =>
+    !other || mac === other ? `<kbd>${mac}</kbd>` : `<kbd>${mac}</kbd> (macOS) / <kbd>${other}</kbd> (Windows/Linux)`,
   Steps: ({ content }) => content,
   TabItem: ({ label, content }) => `**${escapeText(label)}**\n\n${content}`,
   Tabs: ({ content }) => content,

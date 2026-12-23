@@ -1,0 +1,27 @@
+---
+import { formatMacShortcut } from './shortcuts.js';
+
+interface Props {
+  mac: string;
+  other?: string;
+}
+
+const { mac, other } = Astro.props;
+const macFormatted = formatMacShortcut(mac);
+const otherLabel = other ?? mac;
+const sameOnAll = !other && !macFormatted.hasSymbols;
+---
+
+{
+  sameOnAll ? (
+    <kbd class="ct-kbd">{mac}</kbd>
+  ) : (
+    <span class="ct-shortcut">
+      <kbd
+        class="ct-kbd ct-shortcut-mac"
+        data-tooltip={macFormatted.hasSymbols ? macFormatted.label : undefined}
+        aria-label={macFormatted.label}
+      >{macFormatted.display}</kbd><kbd class="ct-kbd ct-shortcut-other">{otherLabel}</kbd>
+    </span>
+  )
+}

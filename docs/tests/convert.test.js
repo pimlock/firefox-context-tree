@@ -91,6 +91,10 @@ test('turns cards into lists', () => {
 
 test('turns tabs into labelled sections and keeps code indentation', () => {
   assert.equal(
+    convert('<details>\n<summary>Manual install</summary>\n\nOpen `about:addons`.\n</details>'),
+    '**Manual install**\n\nOpen `about:addons`.',
+  );
+  assert.equal(
     convert(`<Tabs>
   <TabItem label="macOS">
     \`\`\`sh
@@ -111,6 +115,11 @@ test('keeps keys, line breaks and explicit spaces', () => {
     'Press \n<kbd>K</kbd>.\n\n| A |\n| --- |\n| x<br/>y |',
   );
   assert.equal(convert("<Aside>Press{' '}<kbd>K</kbd></Aside>"), '> **Note**\n>\n> Press <kbd>K</kbd>');
+  assert.equal(
+    convert('Press <Shortcut mac="Command+Shift+." other="Ctrl+Shift+." />.'),
+    'Press <kbd>Command+Shift+.</kbd> (macOS) / <kbd>Ctrl+Shift+.</kbd> (Windows/Linux).',
+  );
+  assert.equal(convert('Press <Shortcut mac="Enter" />.'), 'Press <kbd>Enter</kbd>.');
 });
 
 test('keeps escaped text escaped', () => {

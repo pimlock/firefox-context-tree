@@ -1,50 +1,100 @@
 ---
 title: Install & quick start
-description: Install Context Tree in Firefox, name your first window, and switch between contexts in about two minutes.
+description: Install Context Tree in Firefox, name your first window, switch between contexts from the keyboard, and hide Firefox's built-in tab bar.
 ---
 
 import { Steps, Aside, LinkCard, CardGrid } from '@astrojs/starlight/components';
+import Shortcut from '../../../components/Shortcut.astro';
 
-By the end of this page you'll have two named windows and you'll be able to jump between them from the keyboard. It takes about two minutes and needs Firefox 140 or newer.
-
-Context Tree is signed by addons.mozilla.org as an unlisted (self-distributed) add-on. Firefox checks `https://pimlock.github.io/firefox-context-tree/updates.json` for new versions and installs them automatically.
-
-The add-on ID is `context-tree@pimlock.github.io`, and its storage belongs to your Firefox profile.
+By the end of this page you'll have Context Tree installed, a named window with a tab tree, and Firefox's built-in tab bar out of your way. It takes about two minutes and requires Firefox 140 or newer on desktop.
 
 ## Install
 
+1. Open the [latest release on GitHub](https://github.com/pimlock/firefox-context-tree/releases/latest) in Firefox and click the `.xpi` file under **Assets**.
+2. Click **Continue to Installation**, then **Add** when Firefox prompts you.
+
+New versions install automatically.
+
+<details>
+<summary>Firefox downloaded the `.xpi` file instead of prompting?</summary>
+
+Open `about:addons`, click the gear menu, choose **Install Add-on From File…**, and select the downloaded `.xpi` file.
+
+</details>
+
+<details>
+<summary>Check or change automatic update settings</summary>
+
+Automatic updates are enabled in Firefox by default. You can check or change this anytime in `about:addons` under the gear menu (**Update Add-ons Automatically**).
+
+</details>
+
+## Quick start
+
 <Steps>
-1. Open [GitHub Releases](https://github.com/pimlock/firefox-context-tree/releases/latest) in Firefox and click the latest `.xpi` file. Firefox will download it and prompt to install the add-on. (If Firefox doesn't prompt automatically, open `about:addons`, click the gear menu, choose **Install Add-on From File…**, and select the downloaded `.xpi`.)
-2. Open **Context Tree** from Firefox's sidebar menu.
-3. Click the pencil beside **Unnamed window** at the top of the sidebar, enter a name, and press **Enter**. Repeat for a second window.
-4. Open **Contexts** from the Firefox toolbar icon or press **Command+Shift+.** (**Ctrl+Shift+.** elsewhere). Type to filter contexts by name:
-   - Press **Enter** on an open context to focus its window, or on a saved context to open it in a new window.
-   - Press **Command+Enter** (**Ctrl+Enter** elsewhere) on a saved context to **Park & switch**, which parks your current named context (saves its tabs and closes its window) and opens the selected one.
+1. **Open the sidebar.** Click the **Sidebars** button in Firefox's toolbar and choose **Context Tree**.
+
+2. **Name your current window.** Click the pencil icon beside **Unnamed window** at the top of the sidebar, type a task name (for example, `Ancient trees`), and press <Shortcut mac="Enter" other="Enter" />.
+
+   As you open links in new tabs, Context Tree nests them under the page you came from so you can fold or close an entire research branch at once.
+
+   ![Context Tree sidebar showing a named window "Ancient trees" with nested Wikipedia tabs and a Bonsai tab group](../../../assets/screenshots/quickstart-named-context.png)
+
+3. **Switch or park contexts from the keyboard.** Click the Context Tree icon in Firefox's toolbar or press <Shortcut mac="Command+Shift+." other="Ctrl+Shift+." /> to open **Contexts**. Type a few letters to filter your open and saved contexts:
+
+   - Press <Shortcut mac="Enter" other="Enter" /> on an open context to focus its window, or on a saved context to reopen it in a new window.
+   - Press <Shortcut mac="Command+Enter" other="Ctrl+Enter" /> on a saved context to **Park & switch** — saving your current window's tabs, closing it, and opening the one you picked.
+
+   ![Context Tree Contexts switcher open from the toolbar, showing the current window and two saved contexts](../../../assets/screenshots/quickstart-contexts-switcher.png)
+
+4. **Run any action from the command palette.** Press <Shortcut mac="Control+Shift+P" other="Ctrl+Shift+," /> (or click the terminal icon in the sidebar toolbar) to search open tabs, parked contexts, bookmarks, recently closed tabs, and every command.
 </Steps>
 
 <Aside type="tip">
-  To customize shortcuts, open **Settings → Shortcuts** and click **Edit in Firefox**.
+  Want different keys? Open **Settings → Shortcuts** and click **Edit in Firefox**, or see the full [Keyboard shortcuts](../../guides/keyboard-shortcuts/) reference.
 </Aside>
+
+## Hide Firefox's built-in tab bar
+
+Once your tabs live in the Context Tree sidebar, Firefox's top tab bar duplicates every tab and takes up vertical space. The cleanest way to get it out of the way uses Firefox's built-in vertical tabs — no custom CSS required:
+
+<Steps>
+1. Open `about:preferences` in Firefox, scroll to **Tabs and browsing** (or search for **Vertical tabs**), and turn on **Vertical tabs**. This removes the top horizontal tab bar.
+2. Collapse Firefox's built-in tab strip to a narrow icon rail by clicking the **Sidebars** button in the toolbar, or click the gear icon at the bottom of the sidebar (**Customize sidebar**) and choose **Hide tabs and sidebar** if you want the toolbar button to toggle it completely out of view.
+3. Open **Context Tree** from the sidebar launcher. Your tree takes over the sidebar with the horizontal tab bar gone.
+</Steps>
+
+![Firefox with Vertical tabs enabled and collapsed, leaving the Context Tree sidebar as the primary tab view](../../../assets/screenshots/quickstart-vertical-tabs.png)
 
 ## What a saved window contains
 
-When you save or park a context, Context Tree saves:
+When you save or park a context, Context Tree keeps:
 
-- Tab URLs, order, and parent links
-- Folding state, pinned state, container IDs, tab notes, and recorded opening times
-- The selected tab
+- Tab URLs, order, and parent–child tree links
+- Folding state, pinned tabs, container IDs, tab notes, and recorded opening times
+- Firefox tab groups (names, colors, and member tabs) and the active tab
 
-Opening a parked context recreates its tabs. It does **not** preserve back/forward navigation history, scroll position, unsaved form drafts, or split views. Firefox's tab groups come back with their names, colors, and tabs.
+When switching with **Park & switch**, Context Tree opens the destination window before closing the current one, so your current tabs stay safe if anything prevents reopening.
 
-Supported page types include HTTP/HTTPS pages, blank pages, the standard new-tab page, and top-level extension pages (such as OneTab, reopened in the same Firefox profile with the owning extension installed). Save in-page drafts before parking a window.
+<details>
+<summary>What isn't saved (history, form drafts, split views)</summary>
 
-When switching with **Park & switch**, Context Tree opens the destination before closing the source. If Firefox cannot recreate the target window, the source stays open. Pages Firefox doesn't let extensions open, such as `about:` pages and `file://` files, are saved too and come back as placeholder pages.
+Reopening a parked context recreates its tabs. It does **not** preserve back/forward navigation history, scroll position, unsaved form drafts, or split views, so save any in-page drafts before parking a window.
+
+</details>
+
+<details>
+<summary>Supported pages & placeholder tabs</summary>
+
+Supported pages include HTTP/HTTPS pages, blank pages, the standard new-tab page, and top-level extension pages (reopened in the same Firefox profile with that extension installed). Pages Firefox doesn't let extensions open directly — such as `about:` pages and `file://` links — are saved too and come back as placeholder pages.
+
+</details>
 
 ## Next steps
 
 <CardGrid>
-  <LinkCard title="Learn the core concepts" description="Contexts, parking, tab trees and branches." href="../concepts/" />
-  <LinkCard title="Master the command palette" description="Search everything, act without leaving the keyboard." href="../../guides/command-palette/" />
+  <LinkCard title="Learn the core concepts" description="Contexts, parking, tab trees, and branches." href="../concepts/" />
+  <LinkCard title="Master the command palette" description="Search everything and act without leaving the keyboard." href="../../guides/command-palette/" />
   <LinkCard title="Bring in an AI agent" description="Let an agent tidy your tabs, with your approval." href="../../integrations/agents/" />
   <LinkCard title="Coming from Sidebery?" description="Import a window as a parked context." href="../../integrations/sidebery-import/" />
 </CardGrid>

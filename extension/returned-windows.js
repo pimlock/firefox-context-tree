@@ -8,17 +8,86 @@ const RETURNED_WINDOW_WAIT_MS = 10000;
 const RETURNED_WINDOW_SAVE_MS = 250;
 // Window session value: the stable ID of the blank tab that an empty context opened with.
 const BLANK_TAB_KEY = "blankTab";
+// Stored, oldest first: what a context had when closing a branch emptied it, as {contextId, branch, others, tabs,
+// groups}. `branch` holds the stable IDs of the tabs its window had, and `tabs` are those together with the saved tabs
+// that weren't open. `others`, open in another window of the context, are in `tabs` only for their places. Each record
+// is used once, when the branch comes back with Undo close branch or with its window. Firefox lists a reopened window's
+// tabs one by one, and the selected one as about:blank until its page loads, so the record also fills in what is not
+// known yet.
+const EMPTIED_CONTEXTS_KEY = "emptiedContexts.v1";
+const EMPTIED_CONTEXT_LIMIT = 10;
 
-// Window ID -> {contextId, owner, waiting, ended, closed, grouped, savedAt, retry}. `owner` says that the context's saved
-// tabs are this window's. `waiting` is false while the window shows no page yet, which can take any time and saves
-// nothing new. `closed` holds the stable IDs of tabs the user closed since, and `grouped` those that have been in a
-// Firefox tab group since.
+// Window ID -> {contextId, owner, waiting, ended, closed, grouped, unopened, emptied, savedAt, retry}. `owner` says that
+// the context's saved tabs are this window's. `waiting` is false while the window shows no page yet, which can take any
+// time and saves nothing new. `closed` holds the stable IDs of tabs the user closed since, `grouped` those that have been
+// in a Firefox tab group since, and `unopened` those of saved tabs that are not expected in the window. `emptied` is the
+// record that the next save uses up.
 const returningWindows = new Map();
-// Context ID -> the tabs and groups its window had when closing them emptied the context, and the `savedAt` of the
-// context then ({tabs, groups, savedAt}), so that they count only until the context is saved again. Firefox lists a
-// reopened window's tabs one by one, and the selected one as about:blank until its page loads, so these fill in what is
-// not known yet.
-const emptiedTabs = new Map();
+
+async function emptiedContexts() {
+  return (await browser.storage.local.get(EMPTIED_CONTEXTS_KEY))[EMPTIED_CONTEXTS_KEY] ?? [];
+}
+
+// The latest record of the context whose window had one of these tabs.
+async function emptiedContext(contextId, ids) {
+  return (await emptiedContexts()).findLast(
+    item => item.contextId === contextId && item.branch.some(id => ids.has(id)),
+  );
+}
+
+const unopenedTabs = ({branch, tabs}) => {
+  const open = new Set(branch);
+  return new Set(tabs.flatMap(({id}) => (open.has(id) ? [] : [id])));
+};
+
+async function forgetEmptiedContexts(matches) {
+  const stored = await emptiedContexts();
+  const left = stored.filter(item => !matches(item));
+  if (left.length < stored.length) await browser.storage.local.set({[EMPTIED_CONTEXTS_KEY]: left});
+}
+
+async function forgetEmptiedContext({contextId, branch}) {
+  const ids = new Set(branch);
+  await forgetEmptiedContexts(item => item.contextId === contextId && item.branch.some(id => ids.has(id)));
+}
+
+// A saved tab that the user closes or removes after the branch closed does not come back with the branch.
+async function forgetUnopenedTabs(ids) {
+  const stored = await emptiedContexts();
+  let changed = false;
+  const items = stored.map(item => {
+    const unopened = unopenedTabs(item);
+    if (![...ids].some(id => unopened.has(id))) return item;
+    changed = true;
+    return {...item, tabs: pruneTree(item.tabs, id => !unopened.has(id) || !ids.has(id))};
+  });
+  if (changed) await browser.storage.local.set({[EMPTIED_CONTEXTS_KEY]: items});
+}
+
+// Saves the context with no tabs after a branch that was its whole window closed, and records what it had: the window's
+// tabs, and the saved tabs that weren't open, except `gone` ones.
+async function emptyContext(contextId, live, liveGroups, gone) {
+  const items = await contexts();
+  if (!Object.hasOwn(items, contextId)) return;
+  const {groups: savedGroups = [], ...context} = items[contextId];
+  const liveById = new Map(live.map(node => [node.id, node]));
+  const saved = context.tabs.map(node => (liveById.has(node.id) ? node : {...node, active: false}));
+  const unopened = new Set(saved.flatMap(({id}) => (liveById.has(id) ? [] : [id])));
+  const tabs = withoutTabIds(withMissingTabs(live, followGroups(saved, liveById), gone, unopened));
+  const windows = (await openWindows()).filter(win => win.contextId === contextId);
+  const open = await openTabNodeIds(new Set(windows.map(win => win.id)));
+  const emptied = {
+    contextId,
+    branch: [...liveById.keys()],
+    others: tabs.flatMap(({id}) => (open.has(id) && !liveById.has(id) ? [id] : [])),
+    tabs,
+    groups: groupsOf(tabs, [...savedGroups, ...liveGroups]),
+  };
+  await browser.storage.local.set({
+    [DATA_KEY]: {...items, [contextId]: {...context, tabs: [], savedAt: new Date().toISOString()}},
+    [EMPTIED_CONTEXTS_KEY]: [...(await emptiedContexts()), emptied].slice(-EMPTIED_CONTEXT_LIMIT),
+  });
+}
 
 // A blank or new tab without a name or note holds nothing worth saving.
 function isBlankTab({url, label, note}) {
@@ -75,8 +144,9 @@ function keepKnownGroup(node, known, settled) {
 // A group that Context Tree makes again has a new ID, so the known tabs follow those that are back in it.
 function followGroups(known, liveById) {
   const ids = new Map();
+  const open = new Set([...liveById.values()].map(node => node.groupId));
   for (const {id, groupId} of known) {
-    const now = groupId && liveById.get(id)?.groupId;
+    const now = groupId && !open.has(groupId) && liveById.get(id)?.groupId;
     if (now && !ids.has(groupId)) ids.set(groupId, now);
   }
   return ids.size
@@ -84,16 +154,25 @@ function followGroups(known, liveById) {
     : known;
 }
 
+// The tabs with the known ones that are not among them at their recorded places, except `gone` ones. A tab goes back
+// under a known parent. If that parent is an `unopened` tab, it does so only while it is where closing the parent left it.
+function withMissingTabs(tabs, known, gone, unopened) {
+  const parents = new Map(tabs.map(node => [node.id, node.parentId]));
+  const missing = known.filter(node => !parents.has(node.id) && !gone.has(node.id));
+  const missingIds = new Set(missing.map(node => node.id));
+  const left = new Map(pruneTree(known, id => parents.has(id)).map(node => [node.id, node.parentId]));
+  const links = known
+    .filter(({id, parentId}) => parents.has(id) && missingIds.has(parentId))
+    .filter(({id, parentId}) => !unopened.has(parentId) || (parents.get(id) ?? null) === left.get(id))
+    .map(({id, parentId}) => ({id, parentId, promotedParent: parents.get(id)}));
+  return restoredTree({order: known, tabs: missing, links}, tabs);
+}
+
 // The window's tabs, with the known tabs that are not back yet at their recorded places. `gone` tabs are not expected.
-function returnedTree(live, recorded, {gone, settled, groupSettled}) {
+function returnedTree(live, recorded, {gone, unopened, settled, groupSettled}) {
   const liveById = new Map(live.map(node => [node.id, node]));
   const known = followGroups(recorded, liveById);
   const knownById = new Map(known.map(node => [node.id, node]));
-  const missing = known.filter(node => !liveById.has(node.id) && !gone.has(node.id));
-  const missingIds = new Set(missing.map(node => node.id));
-  const links = known
-    .filter(node => liveById.has(node.id) && missingIds.has(node.parentId))
-    .map(({id, parentId}) => ({id, parentId, promotedParent: liveById.get(id).parentId}));
   const back = live.map(node => {
     const before = knownById.get(node.id);
     return keepKnownGroup(keepKnownPage(node, before, settled(node)), before, groupSettled(node));
@@ -104,8 +183,8 @@ function returnedTree(live, recorded, {gone, settled, groupSettled}) {
     const parentId = knownById.get(node.id)?.parentId;
     return !node.parentId && pending.has(parentId) ? {...node, parentId} : node;
   });
-  const tabs = restoredTree({order: known, tabs: missing, links}, linked);
-  const activeId = missing.find(node => node.active)?.id;
+  const tabs = withMissingTabs(linked, known, gone, unopened);
+  const activeId = known.find(node => node.active && !liveById.has(node.id) && !gone.has(node.id))?.id;
   return activeId ? tabs.map(node => ({...node, active: node.id === activeId})) : tabs;
 }
 
@@ -120,23 +199,28 @@ async function completeReturnedTree(windowId, context, live) {
   }
   let known = {tabs: context.tabs ?? [], groups: context.groups ?? []};
   if (!known.tabs.length) {
-    const emptied = emptiedTabs.get(context.id);
-    const ids = new Set(emptied?.tabs.map(node => node.id));
-    if (emptied?.savedAt === context.savedAt && live.tabs.some(node => ids.has(node.id))) known = emptied;
+    const emptied = await emptiedContext(context.id, new Set(live.tabs.map(node => node.id)));
+    if (emptied) {
+      known = emptied;
+      watch.emptied = emptied;
+      watch.unopened = unopenedTabs(emptied);
+    }
   }
+  for (const {id} of live.tabs) watch.unopened.delete(id);
   const here = new Set(live.tabs.map(node => node.id));
   let elsewhere = [];
   if (known.tabs.some(node => !here.has(node.id))) {
     // Tabs in another window of this context, such as one that Firefox reopened, still belong to it.
     const others = (await openWindows()).filter(win => win.contextId !== context.id);
-    elsewhere = await openTabNodeIds(new Set(others.map(win => win.id)));
+    elsewhere = [...(await openTabNodeIds(new Set(others.map(win => win.id))))].filter(id => !watch.unopened.has(id));
   }
   const loaded = new Set(
     (await browser.tabs.query({windowId})).filter(tab => tab.status === "complete").map(tab => tab.id),
   );
   await rememberReturnedPages(windowId, live.tabs, known.tabs);
   const tabs = returnedTree(storedTabs(live.tabs, known.tabs), known.tabs, {
-    gone: new Set([...watch.closed, ...elsewhere]),
+    gone: new Set([...watch.closed, ...elsewhere, ...(watch.emptied?.others ?? [])]),
+    unopened: watch.unopened,
     settled: node => watch.ended || loaded.has(node.tabId),
     groupSettled: node => watch.ended || watch.grouped.has(node.id),
   });
@@ -144,12 +228,13 @@ async function completeReturnedTree(windowId, context, live) {
   return {tabs: withoutTabIds(tabs), groups: groupsOf(tabs, [...known.groups, ...live.groups])};
 }
 
-// The tabs of a window that closes, as Undo close branch should bring them back, and the context's saved groups. A tab
-// whose address nobody knows is recorded as Firefox shows it: closing neither waits for it nor is refused.
+// The tabs of a window that closes, as Undo close branch should bring them back, the context's saved groups, and the
+// tabs closed before that the context may still have saved (`gone`). A tab whose address nobody knows is recorded as
+// Firefox shows it: closing neither waits for it nor is refused.
 async function closingTabs(windowId, tree, context) {
   const tabs = storedTabs(tree, context?.tabs);
   const watch = context && returningWindows.get(windowId);
-  if (!watch || watch.contextId !== context.id) return {tabs, groups: []};
+  if (!watch || watch.contextId !== context.id) return {tabs, groups: [], gone: new Set()};
   const saved = new Map(context.tabs.map(node => [node.id, node]));
   return {
     tabs: tabs.map(node => {
@@ -158,6 +243,7 @@ async function closingTabs(windowId, tree, context) {
       return keepKnownGroup(keepKnownPage(node, before, watch.ended), before, groupSettled);
     }),
     groups: context.groups ?? [],
+    gone: new Set(watch.closed),
   };
 }
 
@@ -191,6 +277,8 @@ function waitForWindow(windowId, contextId, owner = false) {
     ended: false,
     closed: new Set(),
     grouped: new Set(),
+    unopened: new Set(),
+    emptied: null,
     savedAt: 0,
     retry: false,
   });
@@ -242,12 +330,50 @@ async function saveReturnedWindow(windowId, contextId) {
       watch.owner = true;
       watch.savedAt = Date.now();
     }
-    emptiedTabs.delete(contextId);
+    if (watch.emptied) await forgetEmptiedContext(watch.emptied);
+    watch.emptied = null;
   }
   if (!ended) return;
   returningWindows.delete(windowId);
   // An empty context waits for its next page.
   if (browserTabs.length && !snapshot.tabs.length) await saveReturnedWindow(windowId, contextId);
+}
+
+// A window can also come back after another page was saved in its context. Once all of its tabs are open again, they join
+// the saved ones, as after Undo close branch, and the window waits for later titles and addresses.
+async function saveReturnedBranches() {
+  const stored = await emptiedContexts();
+  if (!stored.length) return;
+  const open = await openTabNodeIds();
+  for (const emptied of stored) {
+    const items = await contexts();
+    const context = items[emptied.contextId];
+    if (!context?.tabs.length || !emptied.branch.every(id => open.has(id))) continue;
+    const windows = (await openWindows()).filter(win => win.contextId === context.id);
+    const here = await openTabNodeIds(new Set(windows.map(win => win.id)));
+    if (!emptied.branch.some(id => here.has(id))) continue;
+    const tabs = withEmptiedTabs(context.tabs, emptied, new Set(emptied.branch.filter(id => !here.has(id))));
+    if (tabs.length > context.tabs.length) {
+      const groups = groupsOf(tabs, [...emptied.groups, ...(context.groups ?? [])]);
+      const {groups: _, ...rest} = context;
+      await save(items, {...rest, tabs, ...(groups.length && {groups}), savedAt: new Date().toISOString()});
+    }
+    await forgetEmptiedContext(emptied);
+    for (const {id} of windows) {
+      const inWindow = await openTabNodeIds(new Set([id]));
+      if (!emptied.branch.some(tabId => inWindow.has(tabId))) continue;
+      if (!returningWindows.has(id)) waitForWindow(id, context.id, true);
+      returningWindows.get(id).unopened = unopenedTabs(emptied);
+    }
+  }
+}
+
+// The tabs with those of the record at their places, except `gone` ones.
+function withEmptiedTabs(tabs, emptied, gone) {
+  const known = followGroups(emptied.tabs, new Map(tabs.map(node => [node.id, node])));
+  const merged = withMissingTabs(tabs, known, new Set([...gone, ...emptied.others]), unopenedTabs(emptied));
+  const saved = new Set(tabs.map(node => node.id));
+  return merged.map(node => (saved.has(node.id) ? node : {...node, active: false}));
 }
 
 async function saveReturnedContexts() {
@@ -271,8 +397,18 @@ function checkReturnedContexts() {
   }).catch(() => {});
 }
 
-// A tab closed by the user while its window waits is not expected back.
+const closedTabIds = new Set();
+
+// A tab closed by the user while its window waits is not expected back, and neither is one that a record lists.
 function noteReturnedTabClosed(windowId, id) {
+  closedTabIds.add(id);
+  if (closedTabIds.size === 1) {
+    void serialize(() => {
+      const ids = new Set(closedTabIds);
+      closedTabIds.clear();
+      return forgetUnopenedTabs(ids);
+    }).catch(() => {});
+  }
   const watch = returningWindows.get(windowId);
   if (!watch) return;
   watch.closed.add(id);

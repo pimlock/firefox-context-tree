@@ -53,6 +53,9 @@ let moved = false;
 let busy = false;
 // The context just parked from here keeps the highlight, so a repeated Shift+Delete must not offer to delete it.
 let justParked = null;
+// The saved tab highlighted when its context's last open tab closed from here, so a repeated Shift+Delete must not remove
+// it.
+let justListed = null;
 let viewRevision = 0;
 let includeBookmarks = false;
 let showTabAge = true;
@@ -562,13 +565,21 @@ async function closeTab(tab, {includeDescendants = false} = {}) {
       if (closed > 1) branchUndoAvailable = true;
     }
     contexts = await call("context.list");
+    // When its window closed, the tabs the context has saved are its results from now on.
+    const context = contexts.find(item => item.id === tab.contextId);
+    const listed = live && context?.windowId === null && context.tabs > 0;
+    if (listed) await loadTabs();
     if (!live) {
-      const emptied = contexts.find(context => context.id === tab.contextId)?.tabs === 0;
+      const emptied = context?.tabs === 0;
       status.textContent = emptied
         ? t("paletteRemovedLastSavedTab", tab.contextName)
         : tp("paletteRemovedSavedTabs", closed, [tab.contextName]);
     }
     render({keepActive: true});
+    if (listed && matches[active]?.tab?.contextId === tab.contextId) {
+      justListed = matches[active].tab;
+      highlight(active);
+    }
     if (live) await refreshRecentlyClosed();
   } catch (error) {
     status.textContent = error.message;
@@ -1731,14 +1742,16 @@ function rowAt(index) {
   return index >= 0 ? ($(`result-${index}`) ?? null) : null;
 }
 
-// The close action of a result, or null while it is the context just parked.
+// The close action of a result, or null while it is the context just parked, or a tab just listed as saved.
 function closeAction(item) {
+  if (justListed && item?.tab === justListed) return null;
   if (!item?.close || (justParked && item.kind === "context" && item.context.id === justParked)) return null;
   return item.close;
 }
 
 function highlight(index) {
   if (justParked && matches[index]?.context?.id !== justParked) justParked = null;
+  if (justListed && matches[index]?.tab !== justListed) justListed = null;
   const before = rowAt(active);
   if (before?.setAttribute) before.setAttribute("aria-selected", "false");
   active = index;

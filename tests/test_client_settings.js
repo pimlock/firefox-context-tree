@@ -229,15 +229,19 @@ test("a tool's level and exceptions are saved at once, starting from the access 
   };
   assert.equal(get("tools-summary").textContent, "1 asks first");
 
-  await Promise.all([toggle("Close tabs", true), toggle("Edit notes", true), toggle("Tab notes", true)]);
+  await Promise.all([
+    toggle("Close tabs & archive contexts", true),
+    toggle("Edit notes", true),
+    toggle("Tab notes", true),
+  ]);
   assert.deepEqual(state.clients[0].autoApprove, ["close", "note"], "quick choices in a row are all kept");
   assert.equal(state.clients[0].scopes.notes, true);
-  assert.match(text(card()), /doesn’t ask for: Close tabs, Edit notes/);
+  assert.match(text(card()), /doesn’t ask for: Close tabs & archive contexts, Edit notes/);
 
   await button(card(), "Don’t ask").onclick();
   assert.deepEqual(state.clients[0].autoApprove, ["move", "close", "note", "reparent"]);
   assert.match(text(card()), /Undo is not guaranteed/);
-  assert.equal(checkbox(card(), "Close tabs"), undefined);
+  assert.equal(checkbox(card(), "Close tabs & archive contexts"), undefined);
   await button(card(), "Read only").onclick();
   assert.deepEqual([state.clients[0].scopes.write, state.clients[0].autoApprove], [false, []]);
   assert.equal(get("tools-summary").textContent, "1 only reads");

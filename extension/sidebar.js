@@ -594,6 +594,45 @@ async function saveNote() {
   }
 }
 
+// Asks for the note and archives this window's context, which closes the window.
+function showArchiveDialog() {
+  $("archive-title").textContent = t("archiveTitle", savedContextName);
+  $("archive-note").value = savedContextNote;
+  $("archive-dialog").showModal();
+  $("archive-note").focus();
+}
+
+async function archiveThisContext() {
+  if (savingContext) return;
+  const name = savedContextName;
+  const params = {contextId: savedContextId, note: $("archive-note").value};
+  $("archive-dialog").close();
+  savingContext = true;
+  updateSaveButtons();
+  await action(async () => {
+    try {
+      await call("context.archive", params);
+    } catch (error) {
+      if (error.code !== "windowNotClosed") throw error;
+      showStillOpen(name);
+    }
+  });
+  savingContext = false;
+  updateSaveButtons();
+}
+
+renderKeyCaps($("archive-key"), keySymbols(isMac ? "Meta+Enter" : "Control+Enter"));
+$("cancel-archive").onclick = () => $("archive-dialog").close();
+$("archive-form").onsubmit = event => {
+  event.preventDefault();
+  void archiveThisContext();
+};
+$("archive-form").onkeydown = event => {
+  if (event.isComposing || event.key !== "Enter" || !(event.metaKey || event.ctrlKey)) return;
+  event.preventDefault();
+  void archiveThisContext();
+};
+
 let nameTarget;
 // The field's value when the dialog opened.
 let nameTabValue = "";
@@ -782,6 +821,9 @@ function openWindowMenu(event) {
         ? [button("context-note", "note", savedContextNote ? t("sidebarEditContextNote") : t("sidebarAddContextNote"))]
         : []),
       button("park", "park", t("parkContext")),
+      ...(savedContextId
+        ? [{id: "archive", icon: "archive", label: t("archiveMenu"), enabled: !savingContext, run: showArchiveDialog}]
+        : []),
     ],
   ];
   showMenu(event, sections, $("new-tab"), () => $("new-tab").focus());

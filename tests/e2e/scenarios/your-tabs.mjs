@@ -224,7 +224,7 @@ export default async function yourTabs(ctx) {
   }
 
   // The other pages outside Settings share its sidebar: logo, a link back, and the three pages.
-  for (const path of ["events.html", "analytics.html"]) {
+  for (const path of ["archive.html", "events.html", "analytics.html"]) {
     const other = await ctx.openExtensionPage(path, {width: 1000, height: 700});
     await other.waitForSelector(".settings-sidebar .brand img");
     assert.deepEqual(await other.$$eval(".settings-sidebar a", links => links.map(link => link.getAttribute("href"))), [
@@ -232,6 +232,7 @@ export default async function yourTabs(ctx) {
       "options.html",
       ...(path === "events.html" ? ["options.html#action-heading"] : []),
       "tabs.html",
+      "archive.html",
       "events.html",
       "analytics.html",
     ]);

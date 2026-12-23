@@ -16,6 +16,7 @@ function eventOperation(operation) {
   if (operation.type === "note")
     return operation.tabs === 0 ? t("eventsContextNote", operation.context) : t("eventsNote", operation.context);
   if (operation.type === "reparent") return t("eventsReparent", operation.context);
+  if (operation.type === "archive") return t("eventsArchive", operation.context);
   return t("eventsUnavailable");
 }
 

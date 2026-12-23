@@ -2705,6 +2705,14 @@
       }
     }
   },
+  "paletteRemovedLastSavedTab": {
+    "message": "Usunięto ostatnią kartę z kontekstu „$NAME$”. Kontekst jest teraz pusty.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
   "paletteRemovedSavedTabs_one": {
     "message": "Usunięto $COUNT$ kartę z kontekstu „$NAME$”.",
     "placeholders": {
@@ -2910,6 +2918,9 @@
         "content": "$1"
       }
     }
+  },
+  "paletteOpenEmptyDetail": {
+    "message": "Ten kontekst jest pusty. Otwórz go z pustą kartą."
   },
   "paletteReopenAll": {
     "message": "Otwórz ponownie wszystko: $TABS$.",

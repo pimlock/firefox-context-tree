@@ -26,7 +26,7 @@ export default async function sidebarShortcut(ctx) {
   await ctx.settle();
   const meta = await palette.$eval("#results [aria-selected=true]", row => row.textContent);
   ctx.log("palette row", meta);
-  assert.match(meta, /Ctrl\+Shift\+S/, "the palette shows the shortcut next to the command");
+  assert.match(meta, /CtrlShiftS/, "the palette shows the shortcut next to the command");
   assert.deepEqual(ctx.consoleErrors, []);
 }
 

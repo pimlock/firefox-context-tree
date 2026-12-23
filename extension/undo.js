@@ -21,9 +21,11 @@ async function closedWindowSessions() {
   );
 }
 
-// Stable IDs of the tabs open in Firefox's windows.
-async function openTabNodeIds() {
-  const tabs = (await browser.tabs.query({})).filter(tab => !tab.incognito && !removedTabIds.has(tab.id));
+// Stable IDs of the tabs open in Firefox's windows, or in the given ones.
+async function openTabNodeIds(windowIds) {
+  const tabs = (await browser.tabs.query({})).filter(
+    tab => !tab.incognito && !removedTabIds.has(tab.id) && (!windowIds || windowIds.has(tab.windowId)),
+  );
   return new Set((await readTabNodes(tabs)).flatMap(node => (node?.id ? [node.id] : [])));
 }
 
@@ -41,7 +43,17 @@ async function branchSessions(windowId, tabs, earlier) {
 
 // When the branch was every tab of its window, Firefox closed the window and recorded it as a closed window instead
 // of closed tabs: the newest closed window that was not there before the close.
-async function saveBranchUndo(windowId, contextId, tree, tabs, closed, earlier, earlierWindows, groups = []) {
+async function saveBranchUndo(
+  windowId,
+  contextId,
+  tree,
+  tabs,
+  closed,
+  earlier,
+  earlierWindows,
+  groups = [],
+  emptied = false,
+) {
   const sessions = await branchSessions(windowId, tabs, earlier);
   const windowSession = earlierWindows
     ? ((await closedWindowSessions()).find(sessionId => !earlierWindows.has(sessionId)) ?? null)
@@ -64,6 +76,7 @@ async function saveBranchUndo(windowId, contextId, tree, tabs, closed, earlier, 
       groups: groupsOf(tabs, groups),
       sessions,
       windowSession,
+      emptied,
     },
   });
 }
@@ -115,6 +128,12 @@ function restoredTree(undo, current) {
   });
 }
 
+// Closes a blank tab unless it has started loading a page.
+async function closeBlankTab({tabId}) {
+  const tab = await browser.tabs.get(tabId);
+  if (tab.status !== "loading" && isBlankTab(tab)) await browser.tabs.remove(tabId);
+}
+
 async function undoClosedBranch() {
   const stored = (await browser.storage.local.get(BRANCH_UNDO_KEY))[BRANCH_UNDO_KEY];
   invariant(stored, "noClosedBranch");
@@ -133,6 +152,8 @@ async function undoClosedBranch() {
   };
   const windows = await openWindows();
   const live = windows.find(win => (undo.contextId ? win.contextId === undo.contextId : win.id === undo.windowId));
+  // A reopened window that still waits is saved first, so that the branch joins its latest tabs.
+  if (live) await saveReturnedContexts();
   const items = await contexts();
   const context = undo.contextId ? contextById(items, undo.contextId) : null;
   const restoredEntireWindow = stored.tabs.length === undo.order.length && context?.savedAt === undo.savedAt;
@@ -142,6 +163,15 @@ async function undoClosedBranch() {
   const added = merged.filter(tab => !originals.has(tab.id));
   const previousSelection = current.find(tab => tab.active);
   const selection = added.find(tab => tab.active) ?? previousSelection ?? merged.find(tab => tab.active) ?? merged[0];
+  // When the close emptied the context, its saved tabs get the branch back, next to those saved since then.
+  const refills = context && (stored.emptied || !context.tabs.length);
+  const blank = live && refills ? await unusedBlankTab(live.id, current) : null;
+  const base = refills && (context.tabs.length ? context.tabs : current.filter(tab => tab !== blank));
+  // Tabs of the branch that are open in another window stay there, and are not saved here as well.
+  const here = new Set(current.map(tab => tab.id));
+  const returning = stored.tabs.filter(node => !open.has(node.id) || here.has(node.id));
+  const refilled = refills && restoredTree({...stored, tabs: returning}, base);
+  const liveGroups = live && refills ? await windowGroups(live.id) : [];
   let windowId = live?.id;
   const created = [];
   const changed = [];
@@ -166,19 +196,18 @@ async function undoClosedBranch() {
       const tabs = merged.map(node => ({...node, active: node.id === selection.id}));
       const groups = groupsOf(tabs, [...(context?.groups ?? []), ...(undo.groups ?? [])]);
       windowId = await openContext({...context, tabs, groups}, windows, false);
-      // Close branch on every tab of the window saved the context with no tabs; the restored tabs are saved again.
-      if (context && !context.tabs.length) {
-        await save(items, {
-          ...context,
-          tabs,
-          ...(groups.length && {groups}),
-          savedAt: new Date().toISOString(),
-        });
-      }
+    }
+    if (refills) {
+      const activeId = refilled.some(tab => tab.id === selection.id) ? selection.id : refilled[0].id;
+      const tabs = refilled.map(({tabId, ...node}) => ({...node, active: node.id === activeId}));
+      const groups = groupsOf(tabs, [...liveGroups, ...(context.groups ?? []), ...(undo.groups ?? [])]);
+      const {groups: _, ...rest} = context;
+      await save(items, {...rest, tabs, ...(groups.length && {groups}), savedAt: new Date().toISOString()});
     }
     await browser.windows.update(windowId, {focused: true});
     await browser.storage.local.remove(BRANCH_UNDO_KEY);
     await forgetBranchSessions(undo);
+    if (blank) await closeBlankTab(blank).catch(() => {});
   } catch (error) {
     if (!live && windowId !== undefined) {
       await browser.windows.remove(windowId).catch(() => {});
@@ -192,6 +221,28 @@ async function undoClosedBranch() {
     throw error;
   }
   return {windowId, restored: added.length};
+}
+
+// A branch whose close emptied its context can come back with Firefox's Reopen Closed Window after another page was saved
+// there. Its tabs then join the saved ones, as after Undo close branch, and their window waits for later titles and
+// addresses. An empty context is saved with its window.
+async function saveReturnedBranch(undo) {
+  const items = undo.emptied ? await contexts() : {};
+  const context = Object.hasOwn(items, undo.contextId) ? items[undo.contextId] : null;
+  if (!context?.tabs.length) return;
+  const windows = (await openWindows()).filter(win => win.contextId === context.id);
+  const here = await openTabNodeIds(new Set(windows.map(win => win.id)));
+  const saved = new Set(context.tabs.map(node => node.id));
+  const tabs = undo.tabs.filter(({id}) => here.has(id) && !saved.has(id)).map(node => ({...node, active: false}));
+  if (!tabs.length) return;
+  const merged = restoredTree({...undo, tabs}, context.tabs);
+  const groups = groupsOf(merged, [...(context.groups ?? []), ...(undo.groups ?? [])]);
+  const {groups: _, ...rest} = context;
+  await save(items, {...rest, tabs: merged, ...(groups.length && {groups}), savedAt: new Date().toISOString()});
+  for (const {id} of windows) {
+    const open = await openTabNodeIds(new Set([id]));
+    if (!returningWindows.has(id) && tabs.some(node => open.has(node.id))) waitForWindow(id, context.id, true);
+  }
 }
 
 // Firefox reopens a closed tab at the index it had when it closed. That restores the original order only
@@ -212,8 +263,10 @@ async function placeReopenedTabs() {
   }
   const open = await openTabNodeIds();
   const placed = await placeBack(live.id, undo, open);
-  if (undo.tabs.every(({id}) => open.has(id))) await browser.storage.local.remove(BRANCH_UNDO_KEY);
-  else if (placed) await browser.storage.local.set({[BRANCH_UNDO_KEY]: {...undo, placed}});
+  if (undo.tabs.every(({id}) => open.has(id))) {
+    await saveReturnedBranch(undo);
+    await browser.storage.local.remove(BRANCH_UNDO_KEY);
+  } else if (placed) await browser.storage.local.set({[BRANCH_UNDO_KEY]: {...undo, placed}});
 }
 
 // Moves the tabs of a close that are `open` again, and were not placed before, to their recorded places in the window. A
@@ -226,6 +279,12 @@ async function placeBack(windowId, {order, tabs, placed: earlier}, open) {
     closed.has(node.id) && !placed.has(node.id) && open.has(node.id) ? [index] : [],
   );
   if (!back.length) return null;
+  // Firefox reopens a whole window with its tabs in order. Placing them one by one could take a tab out of its group.
+  if (back.length === order.length) {
+    const ids = new Set(order.map(({id}) => id));
+    const present = (await windowTree(windowId)).flatMap(({id}) => (ids.has(id) ? [id] : []));
+    if (present.length === order.length && order.every(({id}, index) => id === present[index])) return [...closed];
+  }
   for (const index of back) {
     const {id, pinned} = order[index];
     placed.add(id);

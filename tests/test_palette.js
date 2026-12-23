@@ -860,6 +860,22 @@ test("parking with a query typed keeps the query and highlights the first match"
   assert.equal(h.get("park-title").textContent, "Park “Plan work”?");
 });
 
+test("a context parked with no tabs no longer lists its blank tab (#162)", async () => {
+  const h = await palette({
+    scope: "commands",
+    replies: {"context.park": () => ({ok: true, result: {saved: true, tabs: 0}})},
+  });
+  const dialog = h.get("park-dialog");
+  dialog.showModal = () => {};
+  h.type("park context");
+  h.key("Enter");
+  await settle();
+  dialog.returnValue = "park";
+  await dialog.onclose();
+  assert.equal(h.run("contexts.find(context => context.id === 'here').tabs"), 0);
+  assert.equal(h.run("tabs.filter(tab => tab.contextId === 'here').length"), 0);
+});
+
 test("a repeated Shift+Delete right after parking does not offer to delete the parked context (#83)", async () => {
   const h = await palette({contexts: unorderedContexts()});
   const dialog = h.get("park-dialog");
@@ -2497,6 +2513,31 @@ test("closing from tab results says how many tabs closed or were removed from a 
   await settle();
   assert.equal(status(savedPolish), "Usunięto 1 kartę z kontekstu „Trip”.");
 });
+
+for (const [locale, message] of [
+  ["en", "Removed the last tab from “Trip”; the context is empty."],
+  ["pl", "Usunięto ostatnią kartę z kontekstu „Trip”. Kontekst jest teraz pusty."],
+]) {
+  test(`removing the last tab of a saved context says that the context is empty (${locale}, #142)`, async () => {
+    const contexts = defaultContexts();
+    const h = await palette({
+      scope: "tabs",
+      locale,
+      contexts,
+      stored: {"searchIncludeSavedContexts.v1": true},
+      replies: {
+        "tab.close": () => {
+          contexts.find(context => context.id === "trip").tabs = 0;
+          return {ok: true, result: {closed: 1}};
+        },
+      },
+    });
+    h.type("saved flight");
+    h.key("Delete", {shiftKey: true});
+    await settle();
+    assert.equal(h.get("status").textContent, message);
+  });
+}
 
 test("Your tabs opens the page that counts the open tabs", async () => {
   const h = await palette({scope: "commands"});

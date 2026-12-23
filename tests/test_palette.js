@@ -3653,6 +3653,25 @@ test("a mouse that moved before the new results were drawn has not seen them (#2
   assert.equal(h.sent("tab.reveal").length, 1);
 });
 
+test("× on a saved tab that the palette opened under the mouse waits for a move (#290)", async () => {
+  const h = await palette({
+    scope: "tabs",
+    stored: {"searchIncludeSavedContexts.v1": true},
+    replies: {"tab.close": () => ({ok: true, result: {closed: 1}})},
+  });
+  const saved = h.labels().indexOf("Saved flight");
+  h.mouse.rest(saved, true);
+  h.mouse.click();
+  h.state.now += 5000;
+  h.mouse.click();
+  await settle();
+  assert.deepEqual(h.sent("tab.close"), []);
+  h.mouse.move();
+  h.mouse.click();
+  await settle();
+  assert.equal(h.sent("tab.close").length, 1, "once it moved");
+});
+
 test("× on the next open tab works at once, and × on a saved tab only after a move (#290)", async () => {
   const h = await palette({
     scope: "tabs",

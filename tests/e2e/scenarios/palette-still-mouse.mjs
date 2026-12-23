@@ -145,8 +145,8 @@ export default async function paletteStillMouse(ctx) {
   await page.close();
 
   // ---- No movement at all: the page loads again under the mouse, as the palette opens under one that rests
-  const reopen = async (hash, x, y) => {
-    const still = await ctx.openExtensionPage(`contexts.html${hash}`, SIZE);
+  const reopen = async (hash, x, y, size = SIZE) => {
+    const still = await ctx.openExtensionPage(`contexts.html${hash}`, size);
     await ctx.paletteLoaded(still);
     await still.mouse.move(x, y);
     await ctx.settle();
@@ -219,5 +219,22 @@ export default async function paletteStillMouse(ctx) {
   check("× closes one open tab per click, then stops", left, [3, 2, 1, 1, 1]);
   check("and no saved tab is removed", await savedTabs(), kept);
   await ctx.shot(many, "after-five-clicks-on-close");
+
+  // The palette opens with the × of a saved tab already under the mouse. All results fit, so none scroll.
+  const tall = {...SIZE, height: 2000};
+  const probe = await ctx.openExtensionPage("contexts.html#tabs", tall);
+  await ctx.paletteLoaded(probe);
+  await probe.waitForSelector("#results [data-kind=saved]");
+  await probe.hover("#results [data-kind=saved]");
+  await ctx.settle(100);
+  const savedClose = await center(probe, "#results [data-kind=saved] .close-row");
+  await probe.close();
+  await ctx.refocus(settings);
+  const covered = await reopen("#tabs", ...savedClose, tall);
+  await covered.waitForSelector("#results [data-kind=saved]:hover");
+  await ctx.settle(1000);
+  await press(covered);
+  await ctx.settle(500);
+  check("opened under the mouse: × on a saved tab waits for a move", await savedTabs(), kept);
   assert.deepEqual(failures, []);
 }

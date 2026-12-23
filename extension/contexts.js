@@ -1842,8 +1842,10 @@ function onAimedClick(node, item, action, run, ignored = () => {}) {
 }
 
 function holdMouse() {
-  if (!resting && !(resultsSeen && renderedCount)) {
+  if ((!resting || resting.drawnAt === -Infinity) && !(resultsSeen && renderedCount)) {
     resultsSeen = false;
+    // The first results can be clicked at once, except × on a saved tab.
+    resting = {drawnAt: -Infinity};
     requestAnimationFrame(() => {
       resultsSeen = true;
     });

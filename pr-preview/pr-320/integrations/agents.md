@@ -65,7 +65,7 @@ claude mcp add --scope user context-tree -- /opt/homebrew/bin/context-tree mcp
 
 ## Things to ask
 
-Every request maps to the [supported operations](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-320/integrations/actions.md#operation-schema): `move`, `close`, `note`, and `reparent`.
+Every request maps to the [supported operations](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-320/integrations/actions.md#operation-schema): `move`, `close`, `note`, `reparent`, and `archive`.
 
 - "Close all tabs with PRs that are already merged."
 - "Move my software factory research tabs into the *Software factory research* context."

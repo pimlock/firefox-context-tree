@@ -103,6 +103,7 @@ test("the shortcut table shows every global key, and the home page the palette's
     _execute_browser_action: "Open **Contexts**",
     "open-command-palette": "**Command palette**",
     "search-tabs": "**Search tabs**",
+    "previous-tab": "**Go to previous tab**",
     _execute_sidebar_action: "**Toggle sidebar**",
   };
   for (const [command, mac] of macDefaults(manifest.commands)) {

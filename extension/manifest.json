@@ -102,6 +102,13 @@
         "mac": "MacCtrl+Command+S"
       },
       "description": "__MSG_commandToggleSidebar__"
+    },
+    "previous-tab": {
+      "suggested_key": {
+        "default": "Alt+U",
+        "mac": "MacCtrl+Command+U"
+      },
+      "description": "__MSG_commandPreviousTab__"
     }
   },
   "options_ui": {

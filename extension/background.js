@@ -881,6 +881,20 @@ async function reopenLatestTab(windowId) {
   return result;
 }
 
+// Shows the tab viewed before the current one, in the same window only, like Firefox's Ctrl+Tab. Two tabs have the same
+// time when one was left as the other was shown, so Firefox's own time decides between them.
+async function showPreviousTab(windowId) {
+  const tree = await windowTree(windowId);
+  const native = new Map((await browser.tabs.query({windowId})).map(tab => [tab.id, tab]));
+  const accessed = tab => native.get(tab.tabId).lastAccessed ?? 0;
+  const [previous] = tree
+    .filter(tab => !tab.active && tab.lastUsedAt > 0 && native.has(tab.tabId) && !native.get(tab.tabId).hidden)
+    .sort((a, b) => b.lastUsedAt - a.lastUsedAt || accessed(b) - accessed(a));
+  invariant(previous, "noPreviousTab");
+  await browser.tabs.update(previous.tabId, {active: true});
+  return {};
+}
+
 async function revealTab({windowId, contextId, tabId}) {
   const windows = await openWindows();
   const context = contextId ? contextById(await contexts(), contextId) : null;
@@ -1222,6 +1236,8 @@ async function dispatch({v, method, params = {}} = {}) {
       await browser.tabs.update(node.tabId, {active: true});
       return {};
     }
+    case "tab.previous":
+      return await showPreviousTab(params.windowId);
     case "tab.pin": {
       invariant(typeof params.pinned === "boolean", "pinnedBoolean");
       const targets = await liveTabTargets(params.windowId, params.tabIds ?? [params.tabId]);
@@ -1579,8 +1595,10 @@ browser.tabs.onActivated.addListener(({windowId, tabId, previousTabId}) => {
 browser.windows.onFocusChanged.addListener(windowId => recordTabUse(windowId));
 
 browser.commands.onCommand.addListener((command, tab) => {
+  if (tab?.windowId === undefined) return;
+  if (command === "previous-tab") void request({v: 1, method: "tab.previous", params: {windowId: tab.windowId}});
   const scope = SHORTCUT_SCOPES.get(command);
-  if (!scope || tab?.windowId === undefined) return;
+  if (!scope) return;
   openPalette(tab.windowId, scope).catch(() => {});
 });
 

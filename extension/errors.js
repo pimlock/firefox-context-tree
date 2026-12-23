@@ -58,6 +58,7 @@ const ERROR_MESSAGES = Object.freeze({
   groupColor: "Unknown tab group color.",
   noClosedBranch: "No closed branch to restore.",
   noClosedTab: "No closed tab to reopen in this window.",
+  noPreviousTab: "There is no tab to go back to in this window.",
   // Moving tabs
   moveFailed: 'Firefox could not move "$1".',
   moveSelection: "Select at least one tab to move.",

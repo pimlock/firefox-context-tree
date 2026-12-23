@@ -19,7 +19,9 @@ export default async function gettingStarted(ctx) {
   await ctx.shot(page, "fresh-install");
 
   await ctx.stopServiceWorker(page);
-  const sidebar = await ctx.openExtensionPage("sidebar.html", {width: 360, height: 700});
+  // Not openExtensionPage: Chrome would give the tab the current one as its opener, which makes it a child tab.
+  await page.evaluate(() => browser.tabs.create({url: browser.runtime.getURL("sidebar.html")}));
+  const sidebar = await ctx.findPage(url => url === ctx.url("sidebar.html"));
   await sidebar.waitForSelector("#rename:not(:disabled)");
   await sidebar.click("#rename");
   await sidebar.type("#name", "Morning");

@@ -4,7 +4,11 @@ export default async function sidebarTree(ctx) {
   const {assert} = ctx;
   const childUrl = ctx.pageUrl("Child page");
   const parent = await ctx.openTab(ctx.pageUrl("Parent page", "parent", {link: childUrl}));
-  await ctx.openTab(ctx.pageUrl("Sibling page"));
+  // Not openTab: Chrome gives a tab opened as with Ctrl+T the current tab as its opener, so it would nest too.
+  const siblingUrl = ctx.pageUrl("Sibling page");
+  const siblingOpened = ctx.browser.waitForTarget(target => target.url() === siblingUrl);
+  await ctx.worker.evaluate(url => browser.tabs.create({url}), siblingUrl);
+  await siblingOpened;
 
   await parent.bringToFront();
   const childOpened = ctx.browser.waitForTarget(target => target.url() === childUrl);

@@ -5,10 +5,12 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
+use crate::browser::{Browser, capitalized};
 use crate::client::{
     ApiError, Pairing, call, call_ok, call_with_progress, display_name, idempotency_key, load_token, pair_command,
     pending_pairing, request_pairing, token_path,
 };
+use crate::host::browser_in_messages;
 use crate::program::program;
 use crate::protocol::{EXIT_FAILURE, EXIT_PENDING, Error, PROTOCOL, Result, is_action_id};
 use crate::render::{Outcome, action_summary, approval_summary, clean, host_of, scopes_summary};
@@ -19,6 +21,7 @@ pub struct Args {
     pub positional: Vec<String>,
     pub json: bool,
     pub client: Option<String>,
+    pub browser: Browser,
     pub write: bool,
     pub no_wait: bool,
     pub force: bool,
@@ -122,8 +125,9 @@ pub fn pair(out: &mut impl Write, err: &mut impl Write, args: &Args) -> Result<i
         writeln!(out, "Pairing code: {}", pairing.code)?;
         writeln!(
             out,
-            "In Firefox, compare this code in Context Tree Settings → Tools and agents, choose what “{name}” may read, \
-             and approve it."
+            "In {}, compare this code in Context Tree Settings → Tools and agents, choose what “{name}” may read, \
+             and approve it.",
+            browser_in_messages()
         )?;
     }
     if args.no_wait {
@@ -164,7 +168,7 @@ fn wait_for_pairing(
                         out,
                         "Paired {client}: {}; {}.",
                         scopes_summary(&status["scopes"]),
-                        approval_summary(&status["approval"])
+                        approval_summary(&status["approval"], &browser_in_messages())
                     )?;
                 }
                 return Ok(0);
@@ -172,7 +176,8 @@ fn wait_for_pairing(
             Ok(_) => {}
             Err(error) if error.code == "unauthorized" => {
                 return Err(Error::NotAuthorized(format!(
-                    "Firefox did not approve the pairing (rejected or expired). Run `{}` again.",
+                    "{} did not approve the pairing (rejected or expired). Run `{}` again.",
+                    capitalized(&browser_in_messages()),
                     pair_command(client)
                 )));
             }
@@ -231,7 +236,7 @@ pub fn status(out: &mut impl Write, args: &Args) -> Result<i32> {
                     "Client {client} is paired as “{}”: {}; {}.",
                     clean(status["name"].as_str().unwrap_or_default(), 60),
                     scopes_summary(&status["scopes"]),
-                    approval_summary(&status["approval"])
+                    approval_summary(&status["approval"], &browser_in_messages())
                 )?;
             }
             Ok(0)

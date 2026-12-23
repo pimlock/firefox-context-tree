@@ -9,6 +9,7 @@ on:
     paths:
       - "chrome/**"
       - "extension/**"
+      - "native-rs/**"
       - "tests/chrome/**"
       - "tests/e2e/scenarios/**"
       - "scripts/test.sh"

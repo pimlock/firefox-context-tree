@@ -1,34 +1,22 @@
 use std::fs;
 use std::io::Write;
-use std::os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt};
+use std::os::unix::fs::{DirBuilderExt, FileTypeExt, MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use std::{env, io, thread};
 
 use serde_json::{Value, json};
 
+use crate::browser::{Browser, capitalized};
 use crate::cli::{self, Args};
 use crate::client::{call, load_token, not_paired_message, pairing_steps};
-use crate::host::{read_status, running_host};
-use crate::paths::{home, private_directory, root_dir, socket_path, uid};
+use crate::host::{browser_in_messages, read_status, running_browser, running_host};
+use crate::paths::{private_directory, root_dir, socket_path, uid};
 use crate::program::program;
-use crate::protocol::{EXIT_FAILURE, EXTENSION_ID, Error, HOST_NAME, PROTOCOL, Result, str_field};
+use crate::protocol::{EXIT_FAILURE, Error, HOST_NAME, PROTOCOL, Result, str_field};
 use crate::render::{approval_summary, scopes_summary};
 
-pub fn manifest_path() -> Result<PathBuf> {
-    let file = format!("{HOST_NAME}.json");
-    if cfg!(target_os = "macos") {
-        Ok(home()
-            .join("Library/Application Support/Mozilla/NativeMessagingHosts")
-            .join(file))
-    } else if cfg!(target_os = "linux") {
-        Ok(home().join(".mozilla/native-messaging-hosts").join(file))
-    } else {
-        Err(format!("setup does not support {} yet", env::consts::OS).into())
-    }
-}
-
-/// The path Firefox should start. Package managers keep each version in its own directory (Homebrew's
+/// The path the browser should start. Package managers keep each version in its own directory (Homebrew's
 /// Cellar and Caskroom), so prefer the unversioned link that upgrades keep in place.
 pub fn stable_executable(path: &Path) -> io::Result<PathBuf> {
     let text = path.to_string_lossy();
@@ -95,9 +83,9 @@ fn python_leftovers() -> Vec<PathBuf> {
     found
 }
 
-/// Writes the native messaging manifest that lets Firefox start this binary.
-fn register(out: &mut impl Write) -> Result<()> {
-    let target = manifest_path()?;
+/// Writes the native messaging manifest that lets the browser start this binary.
+fn register(out: &mut impl Write, browser: Browser) -> Result<()> {
+    let target = browser.manifest_path()?;
     let executable = current_executable()?;
     private_directory(&root_dir())?;
     let previous = read_manifest(&target);
@@ -106,22 +94,25 @@ fn register(out: &mut impl Write) -> Result<()> {
     {
         return Err(format!(
             "{} registers a different program ({}). \
-             If it is an old Context Tree install, delete the file and run `{} setup` again.",
+             If it is an old Context Tree install, delete the file and run `{}` again.",
             target.display(),
             previous.path,
-            program()
+            setup_command(browser)
         )
         .into());
     }
+    let (allowed, extension) = browser.allowed();
     let value = json!({
         "name": HOST_NAME,
         "description": "Context Tree local socket host",
         "path": executable.to_string_lossy(),
         "type": "stdio",
-        "allowed_extensions": [EXTENSION_ID],
+        allowed: [extension],
     });
     if let Some(parent) = target.parent() {
-        fs::create_dir_all(parent)?;
+        // Chrome keeps its whole profile here and creates the folder for its owner only.
+        let mode = if browser == Browser::Firefox { 0o777 } else { 0o700 };
+        fs::DirBuilder::new().recursive(true).mode(mode).create(parent)?;
     }
     let mut data = serde_json::to_vec_pretty(&value).map_err(|error| error.to_string())?;
     data.push(b'\n');
@@ -135,7 +126,12 @@ fn register(out: &mut impl Write) -> Result<()> {
     if replaced {
         writeln!(out, "Replaced an outdated registration in {}", target.display())?;
     }
-    let leftovers = python_leftovers();
+    // Firefox's old registration may still start them, so they stay until Firefox has a new one.
+    let leftovers = if browser == Browser::Firefox {
+        python_leftovers()
+    } else {
+        Vec::new()
+    };
     for path in &leftovers {
         fs::remove_file(path)?;
     }
@@ -143,7 +139,7 @@ fn register(out: &mut impl Write) -> Result<()> {
         writeln!(out, "Removed {} files left by the Python bridge.", leftovers.len())?;
     }
     writeln!(out, "Registered {}", target.display())?;
-    writeln!(out, "Firefox will start {}", executable.display())?;
+    writeln!(out, "{} will start {}", browser.name(), executable.display())?;
     Ok(())
 }
 
@@ -151,42 +147,57 @@ fn register(out: &mut impl Write) -> Result<()> {
 const TURN_ON: &str =
     "turn on “Let tools on this computer use Context Tree” in Context Tree Settings → Tools and agents";
 
-fn reconnect() -> String {
-    format!("reload Context Tree in Firefox, or {TURN_ON}")
+/// Where the switch is, for a browser whose Settings are not in English.
+const PLACE: &str = "If Settings is in another language, the switch is the first one on its sixth page.";
+
+fn reconnect(browser: Browser) -> String {
+    format!("reload Context Tree in {}, or {TURN_ON}", browser.name())
 }
 
-/// Registers this binary with Firefox, waits for Firefox to start it, and pairs the client (cli by default).
+fn setup_command(browser: Browser) -> String {
+    format!("{} setup{}", program(), browser.flag())
+}
+
+/// Registers this binary with the browser, waits for the browser to start it, and pairs the client (cli by default).
 /// Running it again repairs the registration and leaves a paired client as it is.
 pub fn setup(out: &mut impl Write, err: &mut impl Write, args: &Args) -> Result<i32> {
     args.expect(0, 0)?;
     if args.remove {
-        return unregister(out);
+        return unregister(out, args.browser);
     }
-    register(out)?;
+    let browser = args.browser;
+    let command = setup_command(browser);
+    register(out, browser)?;
     if args.no_pair {
         writeln!(
             out,
-            "Next, {}. Then run `{} setup` to pair this command line.",
-            reconnect(),
-            program()
+            "Next, {}. Then run `{command}` to pair this command line. {PLACE}",
+            reconnect(browser)
         )?;
         return Ok(0);
     }
-    if !firefox_connected() {
+    if !connected(browser) {
         let not_connected = || {
             Error::Unavailable(format!(
-                "Firefox is not connected yet. To finish, {}, then run `{} setup` again.",
-                reconnect(),
-                program()
+                "{} is not connected yet. To finish, {}, then run `{command}` again. {PLACE}{}",
+                browser.name(),
+                reconnect(browser),
+                in_the_way(browser)
             ))
         };
         if args.no_wait {
             return Err(not_connected());
         }
-        writeln!(out, "Waiting for Firefox to connect: {}.", reconnect())?;
+        writeln!(
+            out,
+            "Waiting for {} to connect: {}. {PLACE}{}",
+            browser.name(),
+            reconnect(browser),
+            in_the_way(browser)
+        )?;
         out.flush()?;
         let deadline = Instant::now() + Duration::from_secs(args.wait.unwrap_or(300));
-        while !firefox_connected() {
+        while !connected(browser) {
             if Instant::now() >= deadline {
                 return Err(not_connected());
             }
@@ -196,12 +207,21 @@ pub fn setup(out: &mut impl Write, err: &mut impl Write, args: &Args) -> Result<
     cli::pair(out, err, args)
 }
 
-fn firefox_connected() -> bool {
-    matches!(call("system.describe", json!({}), None), Ok(Ok(_)))
+fn connected(browser: Browser) -> bool {
+    matches!(call("system.describe", json!({}), None), Ok(Ok(_))) && browser.may_be(running_browser().as_deref())
 }
 
-fn unregister(out: &mut impl Write) -> Result<i32> {
-    let target = manifest_path()?;
+/// Says so when another browser's host keeps this browser from connecting.
+fn in_the_way(browser: Browser) -> String {
+    running_browser()
+        .filter(|running| !browser.may_be(Some(running)))
+        .map_or_else(String::new, |running| {
+            format!(" The running host belongs to {running}: quit that browser, or turn off the switch there, first.")
+        })
+}
+
+fn unregister(out: &mut impl Write, browser: Browser) -> Result<i32> {
+    let target = browser.manifest_path()?;
     match read_manifest(&target) {
         None => writeln!(out, "{} is not registered.", target.display())?,
         Some(Some(previous)) if !ours(&previous.path, &current_executable()?) => {
@@ -249,7 +269,7 @@ impl Report {
     }
 }
 
-/// Where the binary lives must not be writable by anyone else, or they could replace what Firefox starts.
+/// Where the binary lives must not be writable by anyone else, or they could replace what the browser starts.
 fn check_executable(path: &str) -> std::result::Result<(), String> {
     let path = Path::new(path);
     if !path.is_absolute() {
@@ -290,11 +310,12 @@ fn others_can_replace(mode: u32, gid: u32, is_dir: bool) -> bool {
     mode & 0o002 != 0 || (mode & 0o020 != 0 && !ROOT_EQUIVALENT_GROUPS.contains(&gid))
 }
 
-pub fn doctor(out: &mut impl Write, client: &str, json_output: bool) -> Result<i32> {
+pub fn doctor(out: &mut impl Write, browser: Browser, client: &str, json_output: bool) -> Result<i32> {
     let mut report = Report::default();
-    let setup = format!("{} setup", program());
+    let setup = setup_command(browser);
+    let (allowed_key, extension) = browser.allowed();
     let fix = format!("Run `{setup}`.");
-    let target = match manifest_path() {
+    let target = match browser.manifest_path() {
         Ok(target) => target,
         Err(error) => {
             report.add(out, json_output, "fail", "manifest", error.to_string())?;
@@ -324,13 +345,13 @@ pub fn doctor(out: &mut impl Write, client: &str, json_output: bool) -> Result<i
                 let message = format!("{shown} must have name \"{HOST_NAME}\" and type \"stdio\". {fix}");
                 report.add(out, json_output, "fail", "manifest", message)?;
             }
-            let allowed = &value["allowed_extensions"];
+            let allowed = &value[allowed_key];
             if !allowed
                 .as_array()
-                .is_some_and(|ids| ids.iter().any(|id| id == EXTENSION_ID))
+                .is_some_and(|ids| ids.iter().any(|id| id == extension))
             {
                 problems += 1;
-                let message = format!("{shown} allows {allowed}, not \"{EXTENSION_ID}\". {fix}");
+                let message = format!("{shown} allows {allowed}, not \"{extension}\". {fix}");
                 report.add(out, json_output, "fail", "manifest", message)?;
             }
             if let Err(reason) = check_executable(&path) {
@@ -354,13 +375,15 @@ pub fn doctor(out: &mut impl Write, client: &str, json_output: bool) -> Result<i
                     json_output,
                     "ok",
                     "manifest",
-                    format!("{shown} starts {path} for {EXTENSION_ID}"),
+                    format!("{shown} starts {path} for {extension}"),
                 )?;
             }
         }
     }
     let socket = socket_path();
     let status = read_status();
+    let running = running_browser();
+    let in_browser = running.as_ref().map_or_else(String::new, |name| format!(" in {name}"));
     match running_host() {
         None => {
             let reason = status
@@ -368,7 +391,12 @@ pub fn doctor(out: &mut impl Write, client: &str, json_output: bool) -> Result<i
                 .filter(|status| status.get("ok") == Some(&Value::Bool(false)))
                 .and_then(|status| str_field(status, "message"))
                 .map_or_else(
-                    || format!("No host is running. Start Firefox with Context Tree, or {TURN_ON}."),
+                    || {
+                        format!(
+                            "No host is running. Start {} with Context Tree, or {TURN_ON}. {PLACE}",
+                            browser.name()
+                        )
+                    },
                     |message| format!("No host is running. The last one stopped: {message}"),
                 );
             report.add(out, json_output, "fail", "host", reason)?;
@@ -376,13 +404,19 @@ pub fn doctor(out: &mut impl Write, client: &str, json_output: bool) -> Result<i
         }
         Some(pid) => {
             if fs::symlink_metadata(&socket).is_ok_and(|info| info.file_type().is_socket()) {
-                report.add(
-                    out,
-                    json_output,
-                    "ok",
-                    "host",
-                    format!("Host is running (PID {pid}) on {}", socket.display()),
-                )?;
+                let (level, message) = match running.as_deref().filter(|name| !browser.may_be(Some(name))) {
+                    None => ("ok", format!("Host is running (PID {pid}) on {}", socket.display())),
+                    Some(other) => (
+                        "warn",
+                        format!(
+                            "The running host (PID {pid}) on {} belongs to {other}, so {} cannot connect. \
+                             Quit that browser, or turn off Context Tree's connection in its Settings, then reconnect.",
+                            socket.display(),
+                            browser.name()
+                        ),
+                    ),
+                };
+                report.add(out, json_output, level, "host", message)?;
             } else {
                 let message = format!(
                     "A host is running (PID {pid}) but {} is missing. Stop it and reconnect.",
@@ -397,14 +431,14 @@ pub fn doctor(out: &mut impl Write, client: &str, json_output: bool) -> Result<i
         Ok(Ok(describe)) if describe["protocol"] == PROTOCOL => {
             let version = describe["extensionVersion"].as_str().unwrap_or("?");
             let message = format!(
-                "Context Tree {version} in Firefox speaks protocol {PROTOCOL}; host {}",
+                "Context Tree {version}{in_browser} speaks protocol {PROTOCOL}; host {}",
                 crate::VERSION
             );
             report.add(out, json_output, "ok", "extension", message)?;
         }
         Ok(Ok(describe)) => {
             let message = format!(
-                "Context Tree in Firefox speaks protocol {}; this host needs {PROTOCOL}. Update the extension.",
+                "Context Tree{in_browser} speaks protocol {}; this host needs {PROTOCOL}. Update the extension.",
                 describe["protocol"]
             );
             report.add(out, json_output, "fail", "extension", message)?;
@@ -426,19 +460,23 @@ pub fn doctor(out: &mut impl Write, client: &str, json_output: bool) -> Result<i
                 let message = format!(
                     "Client {client} is paired: {}; {}",
                     scopes_summary(&status["scopes"]),
-                    approval_summary(&status["approval"])
+                    approval_summary(&status["approval"], &browser_in_messages())
                 );
                 report.add(out, json_output, "ok", "pairing", message)?;
             }
             Ok(Ok(status)) => {
                 let code = status["code"].as_str().unwrap_or_default();
-                let message = format!("Client {client} waits for approval in Firefox: code {code}");
+                let message = format!(
+                    "Client {client} waits for approval in {}: code {code}",
+                    browser_in_messages()
+                );
                 report.add(out, json_output, "warn", "pairing", message)?;
             }
             Ok(Err(error)) if error.code == "unauthorized" => {
                 let message = format!(
-                    "Firefox no longer accepts client {client}'s token: it was revoked, or its pairing was rejected \
+                    "{} no longer accepts client {client}'s token: it was revoked, or its pairing was rejected \
                      or expired. {}",
+                    capitalized(&browser_in_messages()),
                     pairing_steps(client)
                 );
                 report.add(out, json_output, "warn", "pairing", message)?;

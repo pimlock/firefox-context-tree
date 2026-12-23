@@ -9,7 +9,8 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
-use crate::host::read_status;
+use crate::browser::capitalized;
+use crate::host::{browser_in_messages, read_status};
 use crate::paths::{check_private_directory, clients_dir, private_directory, root_dir, socket_dir, socket_path, uid};
 use crate::peercred::peer_uid;
 use crate::program::program;
@@ -19,7 +20,8 @@ use crate::protocol::{
 
 fn connect_hint() -> String {
     format!(
-        "Start Firefox with Context Tree; it connects the host on its own. If it still fails, run `{} doctor`.",
+        "Start {} with Context Tree; it connects the host on its own. If it still fails, run `{} doctor`.",
+        browser_in_messages(),
         program()
     )
 }
@@ -72,9 +74,10 @@ pub fn call_with_progress(
     loop {
         let line = read_line(&mut reader).map_err(|error| match error {
             LineError::Io(error) if matches!(error.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut) => {
-                Error::Unavailable(
-                    "Timed out waiting for the Context Tree host. Check that Firefox is responsive.".into(),
-                )
+                Error::Unavailable(format!(
+                    "Timed out waiting for the Context Tree host. Check that {} is responsive.",
+                    browser_in_messages()
+                ))
             }
             LineError::Closed => Error::Unavailable(format!("{} {}", error.message(), connect_hint())),
             _ => Error::Failure(error.message()),
@@ -93,7 +96,7 @@ pub fn call_with_progress(
                 let field = |key| value.get(key).and_then(Value::as_str).unwrap_or_default().to_owned();
                 let mut message = field("message");
                 if message.is_empty() {
-                    message = "Firefox rejected the request.".into();
+                    message = format!("{} rejected the request.", capitalized(&browser_in_messages()));
                 }
                 Ok(Err(ApiError {
                     code: field("code"),
@@ -212,8 +215,9 @@ pub fn pair_command(client: &str) -> String {
 pub fn pairing_steps(client: &str) -> String {
     let pair = pair_command(client);
     format!(
-        "Run `{pair} --write --no-wait` for a code, approve it in Firefox \
-         (Context Tree Settings → Tools and agents), then run `{pair} --write` to finish."
+        "Run `{pair} --write --no-wait` for a code, approve it in {} \
+         (Context Tree Settings → Tools and agents), then run `{pair} --write` to finish.",
+        browser_in_messages()
     )
 }
 

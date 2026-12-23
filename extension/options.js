@@ -29,12 +29,12 @@ async function run(callback) {
 
 $("edit").onclick = () => run(() => browser.commands.openShortcutSettings());
 
-// What to run in a terminal for each connection state. The Chrome build has neither setup nor doctor.
+// What to run in a terminal for each connection state.
 const BRIDGE_COMMANDS = {
-  notInstalled: [HOST_INSTALL, HOST_SETUP].filter(Boolean),
-  hostOutdated: [HOST_UPDATE, HOST_SETUP].filter(Boolean),
-  anotherHost: [HOST_DOCTOR].filter(Boolean),
-  failed: [HOST_DOCTOR].filter(Boolean),
+  notInstalled: [HOST_INSTALL, HOST_SETUP],
+  hostOutdated: [HOST_UPDATE, HOST_SETUP],
+  anotherHost: [HOST_DOCTOR],
+  failed: [HOST_DOCTOR],
 };
 
 function bridgeTexts(state) {

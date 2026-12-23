@@ -2,46 +2,48 @@
 
 > Complete keyboard reference for the sidebar tree, command palette, and global shortcuts.
 
-Where the keys differ, this page gives the macOS keys first and those for Windows and Linux after them. Settings and the palette show the macOS modifier keys as symbols: ⌃ Control, ⌥ Option, ⇧ Shift and ⌘ Command.
+Shortcuts below automatically match your operating system. On macOS, hover any symbol badge to see the full key names.
 
 ## Global shortcuts
 
 View or customize these under **Settings → Shortcuts → Edit in Firefox**.
 
-| Action | macOS | Windows / Linux |
-| --- | --- | --- |
-| Open **Contexts** | **Command+Shift+.** | **Ctrl+Shift+.** |
-| Open **Command palette** | **Control+Shift+P** | **Ctrl+Shift+,** |
-| **Search tabs** (opens the palette on **Tabs**) | Not assigned | Not assigned |
-| **Toggle sidebar** (shows or hides the Context Tree sidebar) | Not assigned | Not assigned |
+| Action | Default shortcut |
+| --- | --- |
+| Open **Contexts** | <kbd>Command+Shift+.</kbd> (macOS) / <kbd>Ctrl+Shift+.</kbd> (Windows/Linux) |
+| Open **Command palette** | <kbd>Control+Shift+P</kbd> (macOS) / <kbd>Ctrl+Shift+,</kbd> (Windows/Linux) |
+| **Search tabs** (opens the palette on **Tabs**) | Not assigned |
+| **Toggle sidebar** (shows or hides the Context Tree sidebar) | Not assigned |
 
-On macOS the palette key uses the **Control** key, not **Command**. Earlier versions used **Command+Shift+P**, which Firefox keeps for **New Private Window**, and then **Command+Shift+K**, which GitHub uses for its own command palette. If you never changed the shortcut, Firefox switches it to **Control+Shift+P** when Context Tree updates. A key you set yourself stays as it is.
+To assign a key to **Search tabs** or **Toggle sidebar**, click **Edit in Firefox** and press the keys in its field. Once set, the shortcut also appears beside the command in the palette.
 
-To give **Search tabs** or **Toggle sidebar** a key, click **Edit in Firefox** and press the keys in its field. Once set, the key also appears beside the command in the palette.
+**Toggle sidebar** affects only the current window. If another sidebar (such as Firefox's bookmarks) is open, Context Tree replaces it.
 
-**Toggle sidebar** changes only the current window. If another sidebar is open, such as Firefox's bookmarks, Context Tree replaces it.
+**Why the macOS palette shortcut uses Control instead of Command**
+
+On macOS the palette key uses **Control**, not **Command**. Earlier versions used **Command+Shift+P**, which Firefox reserves for **New Private Window**, and then **Command+Shift+K**, which GitHub uses for its own command palette. If you never changed the shortcut, Firefox switches it to <kbd>Control+Shift+P</kbd> (macOS) / <kbd>Ctrl+Shift+,</kbd> (Windows/Linux) when Context Tree updates; any shortcut you set yourself stays as it is.
 
 ## Sidebar tab tree
 
-The tab tree is a single stop in the Tab order. Press **/** while the sidebar has focus to jump to the search field, and press **Down** in the search field to move into the tree.
+The tab tree is a single stop in the Tab order. Press <kbd>/</kbd> while the sidebar has focus to jump to the search field, and press <kbd>Down</kbd> in the search field to move into the tree.
 
 | Key | Action |
 | --- | --- |
-| **Up**, **Down**, **Home**, **End**, **Page Up**, **Page Down** | Move between visible tabs |
-| **Right** | Expand a folded branch, or move to its first child |
-| **Left** | Fold a branch, or move to the parent |
-| **Enter** or **Space** | Show the tab. In selection mode, select or deselect it |
-| **Shift** + **Up**, **Down**, **Home**, **End**, **Page Up**, **Page Down**, or **Space** | Select a range of tabs |
-| **Delete** | Close the tab, or the whole branch when folded |
-| **Option+Shift+Up** / **Down** (**Alt+Shift+Up** / **Down** elsewhere) | Move the tab and its branch before or after its sibling |
-| **Option+Shift+Right** / **Left** (**Alt+Shift+Right** / **Left** elsewhere) | Make the tab a child of the sibling above, or move it out of its parent |
-| **Menu** or **Shift+F10** | Open the tab context menu (includes **Show note** / **Hide note** unless **Always show notes** is on) |
-| **Escape** | Leave selection mode |
+| <kbd>Up</kbd>, <kbd>Down</kbd>, <kbd>Home</kbd>, <kbd>End</kbd>, <kbd>Page Up</kbd>, <kbd>Page Down</kbd> | Move between visible tabs |
+| <kbd>Right</kbd> | Expand a folded branch, or move to its first child |
+| <kbd>Left</kbd> | Fold a branch, or move to the parent |
+| <kbd>Enter</kbd> or <kbd>Space</kbd> | Show the tab (in selection mode, select or deselect it) |
+| <kbd>Shift</kbd> + <kbd>Up</kbd>, <kbd>Down</kbd>, <kbd>Home</kbd>, <kbd>End</kbd>, <kbd>Page Up</kbd>, <kbd>Page Down</kbd>, or <kbd>Space</kbd> | Select a range of tabs |
+| <kbd>Delete</kbd> | Close the tab, or the whole branch when folded |
+| <kbd>Option+Shift+Up</kbd> (macOS) / <kbd>Alt+Shift+Up</kbd> (Windows/Linux) / <kbd>Option+Shift+Down</kbd> (macOS) / <kbd>Alt+Shift+Down</kbd> (Windows/Linux) | Move the tab and its branch before or after its sibling |
+| <kbd>Option+Shift+Right</kbd> (macOS) / <kbd>Alt+Shift+Right</kbd> (Windows/Linux) / <kbd>Option+Shift+Left</kbd> (macOS) / <kbd>Alt+Shift+Left</kbd> (Windows/Linux) | Make the tab a child of the sibling above, or move it out of its parent |
+| <kbd>Menu</kbd> or <kbd>Shift+F10</kbd> | Open the tab context menu (includes **Show note** / **Hide note** unless **Always show notes** is on) |
+| <kbd>Escape</kbd> (macOS) / <kbd>Esc</kbd> (Windows/Linux) | Leave selection mode |
 | Letters | Jump to the next tab whose title starts with them |
 
-**Option+Shift** (**Alt+Shift** elsewhere) moves follow the same rules as dragging: pinned tabs stay before unpinned tabs.
+Keyboard reordering (<kbd>Option+Shift</kbd> (macOS) / <kbd>Alt+Shift</kbd> (Windows/Linux) + arrows) follows the same rules as dragging: pinned tabs stay before unpinned tabs.
 
-In the tab menu, **Up** and **Down** move between items and wrap around, **Home** and **End** go to the first and last item, **Enter** chooses, and **Esc** closes the menu.
+In the tab menu, <kbd>Up</kbd> and <kbd>Down</kbd> move between items and wrap around, <kbd>Home</kbd> and <kbd>End</kbd> jump to the first and last item, <kbd>Enter</kbd> chooses, and <kbd>Escape</kbd> (macOS) / <kbd>Esc</kbd> (Windows/Linux) closes the menu.
 
 ### Move to… dialog
 
@@ -49,35 +51,37 @@ The sidebar's **Move to…** dialog opens with its search field focused. Type to
 
 | Key | Action |
 | --- | --- |
-| **Up**, **Down** | Move through destinations |
-| **Enter** | Move to the highlighted destination |
-| **Option+D** (**Alt+D** elsewhere) | Toggle **Include descendants** |
-| **Esc** | Close without moving |
+| <kbd>Up</kbd>, <kbd>Down</kbd> | Move through destinations |
+| <kbd>Enter</kbd> | Move to the highlighted destination |
+| <kbd>Option+D</kbd> (macOS) / <kbd>Alt+D</kbd> (Windows/Linux) | Toggle **Include descendants** |
+| <kbd>Escape</kbd> (macOS) / <kbd>Esc</kbd> (Windows/Linux) | Close without moving |
 
 ### Tab note dialog
 
 | Key | Action |
 | --- | --- |
-| **Command+Enter** (**Ctrl+Enter** elsewhere) | Save the note, wherever focus is in the dialog |
-| **Enter** | Start a new line |
-| **Esc** | Close without saving |
+| <kbd>Command+Enter</kbd> (macOS) / <kbd>Ctrl+Enter</kbd> (Windows/Linux) | Save the note, wherever focus is in the dialog |
+| <kbd>Enter</kbd> | Start a new line |
+| <kbd>Escape</kbd> (macOS) / <kbd>Esc</kbd> (Windows/Linux) | Close without saving |
 
 ## Command palette
 
 | Key | Action |
 | --- | --- |
-| **Up**, **Down**, **Page Up**, **Page Down** | Move through results (long lists load more rows as you move down) |
-| **Enter** | Choose the highlighted result |
-| **Command+Enter** (**Ctrl+Enter** elsewhere) | **Park & switch** on a saved context |
-| **→** (cursor at end of query) | Open actions for the highlighted context or tab |
-| **←** or **Esc** | Step back from actions with your query intact |
-| **@**, **>**, **#** (empty query) | Jump to **Contexts**, **Commands**, or **Tabs** (the current mode's prefix keeps the mode) |
-| **Tab** / **Shift+Tab** | Switch modes (or expand a section in **All**) |
-| **Backspace** (empty query) | Return to **All** |
-| **Shift+Delete** (**Shift+Backspace** on macOS) | Close the highlighted tab, park an open context, or delete a saved context |
-| **Option+D** (**Alt+D** elsewhere) while moving | Toggle **Include descendants** |
-| **Control+B** (**Ctrl+B** elsewhere) | Toggle **Bookmarks** search |
-| **Control+Shift+1** (**Ctrl+Shift+1** elsewhere) | Toggle **Parked contexts** search |
-| **Control+Shift+2** (**Ctrl+Shift+2** elsewhere) | Toggle **Recently closed tabs** search |
+| <kbd>Up</kbd>, <kbd>Down</kbd>, <kbd>Page Up</kbd>, <kbd>Page Down</kbd> | Move through results (long lists load more rows as you move down) |
+| <kbd>Enter</kbd> | Choose the highlighted result |
+| <kbd>Command+Enter</kbd> (macOS) / <kbd>Ctrl+Enter</kbd> (Windows/Linux) | **Park & switch** on a saved context |
+| <kbd>Right</kbd> (cursor at end of query) | Open actions for the highlighted context or tab |
+| <kbd>Left</kbd> or <kbd>Escape</kbd> (macOS) / <kbd>Esc</kbd> (Windows/Linux) | Step back from actions with your query intact |
+| `@`, `>`, `#` (empty query) | Jump to **Contexts**, **Commands**, or **Tabs** (the current mode's prefix keeps the mode) |
+| <kbd>Tab</kbd> / <kbd>Shift+Tab</kbd> | Switch modes (or expand a section in **All**) |
+| <kbd>Backspace</kbd> (empty query) | Return to **All** |
+| <kbd>Shift+Backspace</kbd> (macOS) / <kbd>Shift+Delete</kbd> (Windows/Linux) | Close the highlighted tab, park an open context, or delete a saved context |
+| <kbd>Option+D</kbd> (macOS) / <kbd>Alt+D</kbd> (Windows/Linux) (while moving) | Toggle **Include descendants** |
+| <kbd>Control+B</kbd> (macOS) / <kbd>Ctrl+B</kbd> (Windows/Linux) | Toggle **Bookmarks** search |
+| <kbd>Control+Shift+1</kbd> (macOS) / <kbd>Ctrl+Shift+1</kbd> (Windows/Linux) | Toggle **Parked contexts** search |
+| <kbd>Control+Shift+2</kbd> (macOS) / <kbd>Ctrl+Shift+2</kbd> (Windows/Linux) | Toggle **Recently closed tabs** search |
 
-The search source keys toggle sources in **All** and **Tabs**. In other modes they do nothing, so on Windows and Linux **Ctrl+B** doesn't open Firefox's bookmarks sidebar while the palette is open. Keys a text field uses still work in the field there, such as **Control+B** on macOS or a source key you set to select all.
+**How search toggle keys behave in other palette modes**
+
+The search source keys toggle sources in **All** and **Tabs**. In other modes they do nothing, so on Windows and Linux <kbd>Control+B</kbd> (macOS) / <kbd>Ctrl+B</kbd> (Windows/Linux) doesn't open Firefox's bookmarks sidebar while the palette is open. Keys a text field uses still work in the field there, such as <kbd>Control+B</kbd> (macOS) / <kbd>Ctrl+B</kbd> (Windows/Linux) on macOS or a source key you set to select all.

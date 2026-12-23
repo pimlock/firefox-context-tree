@@ -4,59 +4,63 @@
 
 The command palette searches contexts, tabs, and commands in one place.
 
-- Open **Contexts**: **Command+Shift+.** on macOS (**Ctrl+Shift+.** elsewhere)
-- Open **Command palette**: **Control+Shift+P** on macOS (**Ctrl+Shift+,** elsewhere), or click the palette icon beside the sidebar search field (opens on **All**)
-- **Search tabs**: opens the palette on **Tabs**. It has no key until you set one under **Settings → Shortcuts → Edit in Firefox**
+- **Open Contexts**: <kbd>Command+Shift+.</kbd> (macOS) / <kbd>Ctrl+Shift+.</kbd> (Windows/Linux)
+- **Open Command palette**: <kbd>Control+Shift+P</kbd> (macOS) / <kbd>Ctrl+Shift+,</kbd> (Windows/Linux), or click the palette icon beside the sidebar search field (opens on **All**)
+- **Search tabs**: opens the palette on **Tabs** (unassigned until you set a key in **Settings → Shortcuts → Edit in Firefox**)
 
-To show or hide the Context Tree sidebar in the current window, run **Toggle sidebar**. You can also [give it a key](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-206/guides/keyboard-shortcuts.md#global-shortcuts). To show or hide the tab age badges in the sidebar and the palette, run **Hide tab ages** or **Show tab ages**. To show every tab note in the sidebar, or go back to showing them one by one, run **Show all notes** or **Hide all notes**.
+You can also toggle common UI state directly from the palette: run **Toggle sidebar** to show or hide the Context Tree sidebar in the current window (or [give it a shortcut](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-206/guides/keyboard-shortcuts.md#global-shortcuts)), **Hide tab ages** / **Show tab ages** for age badges, and **Show all notes** / **Hide all notes** for inline tab notes.
 
 > **Tip**
 >
-> To use a different key, open **Settings → Shortcuts → Edit in Firefox**.
+> To change any global shortcut, open **Settings → Shortcuts → Edit in Firefox**.
 
 ## Modes and prefixes
 
 The tabs along the top choose what the palette searches: **All**, **Contexts**, **Commands**, or **Tabs**.
 
-- Type `@`, `>`, or `#` in an empty search field to jump directly to **Contexts**, **Commands**, or **Tabs**. The prefix of the mode you are in keeps that mode, so `>rename` in **Commands** searches for "rename".
-- Press **Tab** or **Shift+Tab** to cycle between modes.
-- Press **Backspace** in an empty search field to return to **All**.
-- You can start typing before the palette has finished loading. The results appear by themselves once it has. When more results arrive later, a highlight you have moved stays on its result.
-- In **All**, a few results of each kind appear; press **Tab** to expand every result of the highlighted kind.
+- Type `@`, `>`, or `#` in an empty search field to jump directly to **Contexts**, **Commands**, or **Tabs**. Typing the prefix of the mode you are already in keeps that mode, so `>rename` in **Commands** searches for "rename".
+- Press <kbd>Tab</kbd> or <kbd>Shift+Tab</kbd> to cycle between modes.
+- Press <kbd>Backspace</kbd> in an empty search field to return to **All**.
+- In **All**, a few results of each kind appear; press <kbd>Tab</kbd> to expand every result of the highlighted kind.
+- You can start typing before the palette finishes loading—results appear automatically once ready, and if you move the highlight while more results arrive, it stays on your chosen item.
 
-The preview pane at the bottom shows the highlighted result: a context's branches and sizes, a tab's place in its tree, its note, its page title when it has a name, and whether it plays sound or is muted, or the tabs a command will affect. Drag its top edge to make it taller or shorter, or double-click the edge to reset its height. The palette remembers the height.
+The preview pane at the bottom shows details for the highlighted result: a context's branches and sizes, a tab's place in its tree, note, underlying page title (when renamed), and sound state, or the tabs a command will affect. Drag its top edge to resize it, or double-click the edge to reset its height; the palette remembers your preference.
 
-**Rename tab…** edits the name in the search field: press **Enter** to save, or clear the field to show the page title again (a group page imported from Sidebery always needs a name). The **Rename tab…** command names the active tab, or the one selected tab in the sidebar.
+Running **Rename tab…** edits the name right in the search field—press <kbd>Enter</kbd> to save, or clear the field to revert to the page title (a group page imported from Sidebery always requires a name). It renames the active tab, or the single selected tab in the sidebar.
 
 ## Result ordering
 
-- **Tabs**: Searches open tabs across windows by name, page title, URL, context name, or note, most recently viewed first. A tab counts as viewed while it is the active tab of the focused window. As in the sidebar, a speaker marks a tab that plays sound, crossed out when it is muted. The preview shows when each tab was opened and last viewed.
-- **Commands**: Frequently used commands rise to the top. Tab commands operate on the current sidebar selection, or on the active tab when nothing is selected. **Reopen closed tab** restores the last tab closed in the current window. Only the commands that apply are listed: **Pin tab** or **Unpin tab** and **Mute tab** or **Unmute tab** (both when the selected tabs differ), **Add note…** or **Edit note…**, **Undo close branch** only while there is a closed branch or group to restore, and the [tab group](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-206/guides/sidebar-and-contexts.md#tab-groups) commands, such as **Rename group…** and **Close group**, only while the active tab or the selection is in one group. **New tab in container…** and **Reopen in container…** are listed while Firefox has [containers](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-206/guides/sidebar-and-contexts.md#container-tabs).
-- **Contexts**: Lists the current window first, then other open contexts, then parked contexts. Open and parked contexts are each ordered by recent use. **Move to…** uses the same order and leaves out the context the tabs are in. When you search, names that start with your query come first. Until you have a context, it offers **Name this window**: type a name and press **Enter** to carry it to the name field, then **Enter** again to save it.
+- **Tabs**: Searches open tabs across windows by custom name, page title, URL, context name, or note, most recently viewed first. A tab counts as viewed while it is the active tab of the focused window. Speaker icons mark playing and muted tabs, and the preview shows when each tab was opened and last viewed.
+- **Commands**: Frequently used commands rise to the top. Tab commands act on the current sidebar selection, or on the active tab when nothing is selected. Only applicable commands appear: **Pin tab** / **Unpin tab** and **Mute tab** / **Unmute tab** (both when selected tabs differ), **Add note…** / **Edit note…**, **Collapse child tabs** / **Expand child tabs** (while a target tab has child tabs), **Undo close branch** (only while a closed branch or group can be restored), [tab group](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-206/guides/sidebar-and-contexts.md#tab-groups) commands (while the active tab or selection is in one group), and [container](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-206/guides/sidebar-and-contexts.md#container-tabs) commands (while Firefox has containers). **Reopen closed tab** restores the last tab closed in the current window.
+- **Contexts**: Lists the current window first, then other open contexts, then parked contexts—each group ordered by recent use. **Move to…** uses the same order and omits the context the tabs are already in. While searching, prefix matches come first. If you have no contexts yet, the palette offers **Name this window**: type a name and press <kbd>Enter</kbd> to fill the name field, then <kbd>Enter</kbd> again to save.
 
-Polish letters are optional: `lodz` also finds "Łódź". Matches spelled the way you typed them come first. The sidebar's search, its **Move to…** dialog, and the search in **Settings** ignore Polish letters the same way.
+**Diacritics and Polish letter matching**
+
+Polish letters are optional when searching: `lodz` also matches "Łódź", with exact matches ranked first. Sidebar search, the **Move to…** dialog, and **Settings** search match the same way.
 
 ## Action drill-down
 
-Press **→** on a context or tab (with the cursor at the end of your query) to see everything you can do with it. Press **←** or **Esc** to step back with your query intact.
+Press <kbd>Right</kbd> on a context or tab (with the cursor at the end of your query) to see every action available for it. Press <kbd>Left</kbd> or <kbd>Escape</kbd> (macOS) / <kbd>Esc</kbd> (Windows/Linux) to step back with your query intact.
 
-- **Tabs**: **Go to tab**, **Move to…** (press **Option+D** on macOS, **Alt+D** elsewhere, or check **Include descendants** to move whole branches; type a name no context uses yet and choose **New context “…”** to move the tabs into a new context), **Add to group…** (choose a group, or type a name for a new one), **Remove from group**, **Copy as Markdown**, notes, **Rename tab…**, pinning, **Mute tab**, **Reload tab**, **Duplicate tab**, **New tab below**, **Unload tab**, **Close branch**, and **Close tab**. As in the sidebar, **Close tab** (or **Shift+Delete**) on a folded parent closes its whole branch. **Close branch** and **Close tab** keep the palette open and say how many tabs closed; after a branch closes, the message points to **Undo close branch**. On a saved context's tab, **Remove from saved context** says which context the tab was removed from.
+- **Tabs**: **Go to tab**, **Move to…** (press <kbd>Option+D</kbd> (macOS) / <kbd>Alt+D</kbd> (Windows/Linux) or check **Include descendants** to move whole branches; type an unused name and choose **New context “…”** to move tabs into a new context), **Add to group…** (pick an existing group or type a new name), **Remove from group**, **Copy as Markdown**, notes, **Rename tab…**, pinning, **Mute tab**, **Reload tab**, **Duplicate tab**, **New tab below**, **Collapse child tabs** / **Expand child tabs**, **Unload tab**, **Close branch**, and **Close tab**.
 - **Contexts**: Switch or open, **Park & switch**, move the current tab or sidebar selection into the context, **Rename**, **Copy all tabs as Markdown**, **Park context**, or **Delete permanently…**.
+
+As in the sidebar, **Close tab** (or <kbd>Shift+Backspace</kbd> (macOS) / <kbd>Shift+Delete</kbd> (Windows/Linux)) on a folded parent closes its entire branch. **Close branch** and **Close tab** keep the palette open and report how many tabs closed (pointing to **Undo close branch** after closing a branch). On a saved context's tab, **Remove from saved context** reports which context it was removed from.
 
 ### Closing from search
 
-- Click **×** beside a tab result (or press **Shift+Delete** / **Shift+Backspace**) to close it without leaving the palette. Holding the key closes only one. For an open tab, the palette then says how many tabs closed. On a saved context's tab, this removes the tab without opening the context, and the palette says which context it was removed from. Removing the last tab keeps the context, and the palette says that it is empty. There is no undo for this. Closing a parent keeps its children attached to the nearest surviving ancestor.
-- Click **×** beside an open context (or press **Shift+Delete** / **Shift+Backspace**) and confirm **Park context** to save its tabs and close its window. With **Ask before parking** turned off, it parks right away. A repeated Shift+Delete right after parking does nothing, so it can't turn into **Delete permanently**. To park the current window, you can also run the **Park context** command.
-- On a saved context, press **Shift+Delete** or choose **Delete permanently…** to remove it after confirming the saved tab count.
+- **Close a tab**: Click **×** beside a tab result or press <kbd>Shift+Backspace</kbd> (macOS) / <kbd>Shift+Delete</kbd> (Windows/Linux) without leaving the palette. Holding the key closes only one tab. Closing an open parent reattaches its children to the nearest surviving ancestor. On a saved context's tab, this removes the tab without opening the context (there is no undo for removing a saved tab). Removing the last tab keeps the context, and the palette says that it is empty.
+- **Park an open context**: Click **×** beside an open context or press <kbd>Shift+Backspace</kbd> (macOS) / <kbd>Shift+Delete</kbd> (Windows/Linux), then confirm **Park context** (or park immediately when **Ask before parking** is off). Repeating the shortcut right after parking does nothing, so it won't accidentally trigger **Delete permanently**. You can also run **Park context** to park the current window.
+- **Delete a saved context**: Press <kbd>Shift+Backspace</kbd> (macOS) / <kbd>Shift+Delete</kbd> (Windows/Linux) or choose **Delete permanently…**, then confirm the saved tab count.
 
 ## Search toggles
 
-Use the toggles at the bottom of the palette (in **All** and **Tabs**) to include additional sources without clearing your query. Each toggle starts off and remembers your choice.
+Use the toggles at the bottom of the palette (in **All** and **Tabs**) to include extra sources without clearing your query. Each toggle starts off and remembers your choice.
 
-| Source | macOS | Windows / Linux | Behavior |
-| --- | --- | --- | --- |
-| **Bookmarks** | **Control+B** | **Ctrl+B** | Matches titles, URLs, and folders; opens in a new tab in the current window. Firefox prompts for bookmarks permission on first use. |
-| **Parked contexts** | **Control+Shift+1** | **Ctrl+Shift+1** | Searches tabs inside parked contexts; selecting one reopens its context and focuses the tab. |
-| **Recently closed tabs** | **Control+Shift+2** | **Ctrl+Shift+2** | Searches up to 50 recently closed Firefox tabs; selecting one restores the tab and its navigation history. |
+| Source | Default shortcut | Behavior |
+| --- | --- | --- |
+| **Bookmarks** | <kbd>Control+B</kbd> (macOS) / <kbd>Ctrl+B</kbd> (Windows/Linux) | Matches titles, URLs, and folders; opens in a new tab in the current window. Firefox prompts for bookmarks permission on first use. |
+| **Parked contexts** | <kbd>Control+Shift+1</kbd> (macOS) / <kbd>Ctrl+Shift+1</kbd> (Windows/Linux) | Searches tabs inside parked contexts; selecting one reopens its context and focuses the tab. |
+| **Recently closed tabs** | <kbd>Control+Shift+2</kbd> (macOS) / <kbd>Ctrl+Shift+2</kbd> (Windows/Linux) | Searches up to 50 recently closed Firefox tabs; selecting one restores the tab and its navigation history. |
 
-These are the default shortcuts. Change or clear them in **Settings → Search**: click a shortcut, then press the new keys, or Backspace to clear it.
+Change or clear these shortcuts in **Settings → Search**: click a shortcut and press the new keys, or press <kbd>Backspace</kbd> to clear it.

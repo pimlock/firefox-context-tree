@@ -47,6 +47,7 @@ function harness({
   saved = false,
   closedTabs = false,
   stored = {},
+  os = "mac",
 } = {}) {
   const values = {
     "searchIncludeBookmarks.v1": enabled,
@@ -109,7 +110,7 @@ function harness({
       },
     },
     runtime: {
-      getPlatformInfo: async () => ({os: "mac"}),
+      getPlatformInfo: async () => ({os}),
       sendMessage: async message => {
         messages.push(message);
         if (message.method === "context.list") return {ok: true, result: []};
@@ -261,8 +262,22 @@ test("Settings says when a chosen source key gave way to a key of the palette, u
   await settle();
   const note = h.get("search-shortcuts-note");
   assert.equal(note.hidden, false);
-  assert.equal(note.textContent, "The palette now uses ⌘D for an action, so Bookmarks is back to its default.");
+  assert.equal(note.textContent, "The palette now uses ⌘D for an action, so Bookmarks no longer has it.");
   assert.equal(h.get("search-shortcuts-reset").hidden, false, "Alt+X is still a choice");
   await h.get("search-shortcuts-reset").onclick();
   assert.equal(note.hidden, true);
+
+  // Another source has the default, so this one has no key. The note must be true then too.
+  const none = harness({
+    os: "linux",
+    stored: {"searchShortcuts.v1": {bookmarks: "Control+D", saved: "", closed: "Control+B"}},
+  });
+  none.get("shortcut-bookmarks-label").textContent = "Bookmarks";
+  vm.runInContext(source("search-settings.js"), none.sandbox);
+  await settle();
+  assert.equal([none.get("shortcut-bookmarks").children].flat().join(), "Not set");
+  assert.equal(
+    none.get("search-shortcuts-note").textContent,
+    "The palette now uses Ctrl+D for an action, so Bookmarks no longer has it.",
+  );
 });

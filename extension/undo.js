@@ -44,6 +44,7 @@ async function branchSessions(windowId, tabs, earlier) {
 // When the branch was every tab of its window, Firefox closed the window and recorded it as a closed window instead
 // of closed tabs: the newest closed window that was not there before the close.
 async function saveBranchUndo(
+  id,
   windowId,
   contextId,
   tree,
@@ -67,6 +68,7 @@ async function saveBranchUndo(
     .map(tab => ({id: tab.id, parentId: tab.parentId, promotedParent: promoted.get(tab.id)}));
   await browser.storage.local.set({
     [BRANCH_UNDO_KEY]: {
+      id,
       windowId,
       contextId: contextId ?? null,
       savedAt: context?.savedAt ?? null,
@@ -134,9 +136,10 @@ async function closeBlankTab({tabId}) {
   if (tab.status !== "loading" && isBlankTab(tab)) await browser.tabs.remove(tabId);
 }
 
-async function undoClosedBranch() {
+// With `undoId`, only the close that had this ID is undone, not a later one.
+async function undoClosedBranch(undoId) {
   const stored = (await browser.storage.local.get(BRANCH_UNDO_KEY))[BRANCH_UNDO_KEY];
-  invariant(stored, "noClosedBranch");
+  invariant(stored && (undoId === undefined || stored.id === undoId), "noClosedBranch");
   // Tabs that are open again, for example after Firefox's Reopen Closed Window, are not restored a second time.
   const open = await openTabNodeIds();
   if (stored.tabs.every(node => open.has(node.id))) {

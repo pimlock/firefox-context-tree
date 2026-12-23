@@ -1679,7 +1679,7 @@
     }
   },
   "searchShortcutReplaced": {
-    "message": "Paleta używa teraz skrótu $KEY$ do innej czynności, więc „$SOURCE$” ma znów skrót domyślny.",
+    "message": "Paleta używa teraz skrótu $KEY$ do innej czynności, więc „$SOURCE$” już go nie ma.",
     "placeholders": {
       "key": {
         "content": "$1"
@@ -3131,6 +3131,17 @@
   },
   "sidebarSaveNameTitle": {
     "message": "Zapisz nazwę (Enter)"
+  },
+  "sidebarUndoneSome": {
+    "message": "Przywrócono karty: $BACK$ z $TOTAL$. Pozostałych szukaj w historii przeglądania.",
+    "placeholders": {
+      "back": {
+        "content": "$1"
+      },
+      "total": {
+        "content": "$2"
+      }
+    }
   },
   "sidebarSearchKeyTitle": {
     "message": "Naciśnij / lub $KEY$, aby szukać",

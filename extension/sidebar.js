@@ -104,6 +104,9 @@ let foundTabs = new Set();
 let focusedId;
 let typeaheadBuffer = "";
 let typeaheadTimer;
+// When type-to-find last changed. Backspace closes no tab for a while after that, as it may still correct a typo.
+let typeaheadAt = 0;
+const TYPEAHEAD_PAUSE = 2000;
 let orderedTabs = [];
 let visibleTabs = [];
 let moveTargets = [];
@@ -195,6 +198,9 @@ async function copyTabs(tabs, markdown) {
   showStatus(tp("sidebarCopiedLinks", count));
 }
 
+// Firefox remembers this many closed tabs of a window (browser.sessionstore.max_tabs_undo).
+const FIREFOX_CLOSED_TABS = 25;
+
 async function closeTabs(tabs, includeDescendants = false) {
   const tabIds = tabs.map(tab => tab.id);
   const branches = new Set(
@@ -203,26 +209,58 @@ async function closeTabs(tabs, includeDescendants = false) {
       .map(tab => tab.id),
   );
   const inBranch = tab => !!tab && (branches.has(tab.id) || inBranch(tabsById.get(tab.parentId)));
-  const urls = tabs.filter(tab => !inBranch(tab)).map(tab => tab.url);
+  const alone = tabs.filter(tab => !inBranch(tab));
+  // Past Firefox's limit, all of them are recorded as a branch is, which brings back the tabs without their history.
+  const undoable = alone.length > FIREFOX_CLOSED_TABS;
+  const closing = [...orderedTabs.filter(inBranch), ...alone];
+  const undo = {
+    id: crypto.randomUUID(),
+    recorded: undoable ? closing : closing.filter(inBranch),
+    others: undoable ? [] : alone,
+    since: Date.now(),
+  };
   const current = lastAction;
-  const since = Date.now();
-  const {closed} = await call("tab.close", {tabIds, includeFoldedBranches: true, includeDescendants});
-  if (closed) current.closed = {branch: branches.size > 0, urls, since};
+  const {closed} = await call("tab.close", {
+    tabIds,
+    includeFoldedBranches: true,
+    includeDescendants,
+    undoId: undo.id,
+    ...(undoable && {undoable}),
+  });
+  if (closed) current.closed = undo;
   showStatus(tp("sidebarClosedTabs", closed));
 }
 
-// Branches come back as with Undo close branch. Other tabs are Firefox's closed tabs with these addresses, so that a tab
-// closed elsewhere since stays closed.
-async function undoClose({branch, urls, since}) {
-  if (branch) await call("branch.undo");
+// Recorded tabs come back as with Undo close branch. When a later close, such as one in another window, took the place of
+// that record, they come back like the others: from Firefox's closed tabs of this window with these addresses.
+async function undoClose({id, recorded, others, since}) {
+  let wanted = others;
+  let undone = false;
+  if (recorded.length) {
+    try {
+      await call("branch.undo", {undoId: id});
+      undone = true;
+    } catch (error) {
+      if (error.code !== "noClosedBranch") throw error;
+      wanted = [...recorded, ...others];
+    }
+  }
+  // Firefox does not remember blank tabs.
+  const missing = wanted.map(tab => tab.url).filter(url => url && !/^about:(blank|newtab|home)$/.test(url));
+  const total = missing.length;
   // Chrome knows only the second in which a tab closed.
-  const closed = (await call("tab.closed.list")).filter(tab => tab.closedAt >= since - (since % 1000));
-  const found = urls.flatMap(url => {
-    const index = closed.findIndex(tab => tab.url === url);
-    return index < 0 ? [] : closed.splice(index, 1);
-  });
-  if (!branch && !found.length) throw new Error(t("error_noClosedTab"));
-  for (const {sessionId} of found) await call("tab.closed.restore", {sessionId});
+  const earliest = since - (since % 1000);
+  const closed = total ? await call("tab.closed.list") : [];
+  for (const tab of closed.filter(item => item.windowId === windowId && item.closedAt >= earliest)) {
+    const index = missing.indexOf(tab.url);
+    if (index < 0) continue;
+    const restored = await call("tab.closed.restore", {sessionId: tab.sessionId}).catch(() => null);
+    if (restored) missing.splice(index, 1);
+  }
+  if (!undone && missing.length === total) throw new Error(t("error_noClosedTab"));
+  if (missing.length) {
+    showStatus(t("sidebarUndoneSome", [formatNumber(total - missing.length), formatNumber(total)]), "notice");
+  }
 }
 
 async function unloadTabs(tabs) {
@@ -291,8 +329,9 @@ const groupOperations = {
   },
   close: async group => {
     const current = lastAction;
-    const {closed} = await call("group.close", {groupId: group.id});
-    if (closed) current.closed = {branch: true, urls: [], since: Date.now()};
+    const undo = {id: crypto.randomUUID(), recorded: groupTabs(group), others: [], since: Date.now()};
+    const {closed} = await call("group.close", {groupId: group.id, undoId: undo.id});
+    if (closed) current.closed = undo;
     showStatus(tp("sidebarClosedTabs", closed));
   },
 };
@@ -919,6 +958,11 @@ function showMenu(event, sections, anchor, restoreFocus) {
   );
   menu.hidden = false;
   menu.style.maxHeight = "";
+  // The keys give way when one of them would wrap a label onto a second line.
+  delete menu.dataset.hideKeys;
+  const height = menu.scrollHeight;
+  menu.dataset.hideKeys = "true";
+  if (menu.scrollHeight === height) delete menu.dataset.hideKeys;
   // Firefox leaves no room for the scrollbar of overflow: auto, which would cut off the longest label.
   menu.style.overflowY = menu.scrollHeight > window.innerHeight - 6 ? "scroll" : "";
   const rect = anchor.getBoundingClientRect();
@@ -1323,6 +1367,7 @@ function foldsOnClick(tab) {
   );
 }
 treeElement.onclick = event => {
+  endTypeahead();
   const entry = rowEntry(event.target);
   const command = event.target.closest("[data-action]")?.dataset.action;
   const group = entry && groupsById.get(entry.dataset.groupId);
@@ -1385,6 +1430,12 @@ treeElement.onkeydown = event => {
     if (!event.repeat) runRowKey(treeItems[index].id, pressed);
     return;
   }
+  const plain = !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey;
+  if (event.key === "Backspace" && plain && Date.now() - typeaheadAt < TYPEAHEAD_PAUSE) {
+    event.preventDefault();
+    if (typeaheadBuffer) setTypeahead(typeaheadBuffer.slice(0, -1));
+    return;
+  }
   // The title line, not the row: a shown note makes the row taller than its neighbours.
   const rowHeight = (rowCache.get(focusedId)?.row.querySelector(".tab")?.offsetHeight + 2 || 28) + 2;
   const command = TreeNav.keyAction(event, {
@@ -1399,6 +1450,7 @@ treeElement.onkeydown = event => {
   event.preventDefault();
   // Holding the key must not go on to close the next rows.
   if (command.type === "close" && event.repeat) return;
+  if (command.type !== "typeahead") endTypeahead();
   runTreeCommand(command, index);
 };
 
@@ -1527,16 +1579,27 @@ function runTreeCommand(command, index) {
       break;
     }
     case "typeahead": {
-      clearTimeout(typeaheadTimer);
-      typeaheadBuffer += command.char;
-      typeaheadTimer = setTimeout(() => {
-        typeaheadBuffer = "";
-      }, 700);
+      setTypeahead(typeaheadBuffer + command.char);
       const match = TreeNav.typeahead(treeItems, index, typeaheadBuffer);
       if (match >= 0) focusRow(treeItems[match].id);
       break;
     }
   }
+}
+
+function setTypeahead(text) {
+  clearTimeout(typeaheadTimer);
+  typeaheadBuffer = text;
+  typeaheadAt = Date.now();
+  typeaheadTimer = setTimeout(() => {
+    typeaheadBuffer = "";
+  }, 700);
+}
+
+// Any other key or a click ends type-to-find.
+function endTypeahead() {
+  typeaheadBuffer = "";
+  typeaheadAt = 0;
 }
 
 function includeBranch(set, id, byId) {

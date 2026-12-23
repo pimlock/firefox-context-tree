@@ -1339,7 +1339,7 @@
     }
   },
   "searchShortcutReplaced": {
-    "message": "The palette now uses $KEY$ for an action, so $SOURCE$ is back to its default.",
+    "message": "The palette now uses $KEY$ for an action, so $SOURCE$ no longer has it.",
     "placeholders": {
       "key": {
         "content": "$1"
@@ -2700,6 +2700,17 @@
   },
   "sidebarSaveNameTitle": {
     "message": "Save name (Enter)"
+  },
+  "sidebarUndoneSome": {
+    "message": "Brought back $BACK$ of $TOTAL$ tabs. Look for the others in your browsing history.",
+    "placeholders": {
+      "back": {
+        "content": "$1"
+      },
+      "total": {
+        "content": "$2"
+      }
+    }
   },
   "sidebarSearchKeyTitle": {
     "message": "Press / or $KEY$ to search",

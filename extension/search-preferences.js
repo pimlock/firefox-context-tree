@@ -27,8 +27,8 @@ const SearchShortcuts = {
   defaults(mac) {
     return Object.fromEntries(Object.keys(this.oldDefaults).map(source => [source, pageKey(source, mac)]));
   },
-  // The key of each source, and as `replaced` the chosen keys that the palette now uses for an action. Those sources are
-  // back to their default. When another source has the new default, a source keeps its old one.
+  // The key of each source, and as `replaced` the chosen keys that the palette now uses for an action. Those sources have
+  // their default instead. When another source has the new default, a source keeps its old one, or none.
   async read(mac) {
     const stored = await browser.storage.local.get([this.key, this.oldKey]);
     const isChoice = stored[this.key] ? () => true : (source, key) => key !== this.oldDefaults[source];

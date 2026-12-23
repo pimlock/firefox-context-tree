@@ -197,6 +197,26 @@ test("undo restores a closed branch in place with its tree links", async () => {
   });
 });
 
+test("an undo that names its close never brings back a later one (#92)", async () => {
+  const h = setup({
+    contexts: {
+      work: {id: "work", name: "Work", tabs: branchy()},
+      trip: {id: "trip", name: "Trip", tabs: [tab("x"), tab("x1", "x"), tab("y")]},
+    },
+    live: ["work", "trip"],
+  });
+  const [work, trip] = ["work", "trip"].map(id => windowOf(h, id));
+  const close = (windowId, tabId, undoId) =>
+    h.request("tab.close", {windowId, tabIds: [tabId], includeDescendants: true, undoId});
+  await close(work, "a", "first");
+  await close(trip, "x", "second");
+  assert.equal((await h.request("branch.undo", {undoId: "first"})).code, "noClosedBranch");
+  assert.equal((await liveTree(h, trip)).length, 1);
+  const listed = (await h.request("tab.closed.list")).result;
+  assert.deepEqual([...new Set(listed.map(({windowId}) => windowId))].sort(), [work, trip].sort());
+  assert.deepEqual((await h.request("branch.undo", {undoId: "second"})).result, {windowId: trip, restored: 2});
+});
+
 test("undo after Firefox reopened part of a closed branch restores the rest around it", async () => {
   const h = setup({contexts: {work: {id: "work", name: "Work", tabs: branchy()}}, live: ["work"]});
   const windowId = windowOf(h, "work");

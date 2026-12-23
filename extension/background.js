@@ -705,7 +705,8 @@ async function closeTabs(params) {
     const tabs = (remaining.size ? branchTabs : targets).filter(tab => closed.has(tab.id) && tab !== unused);
     if (tabs.length) {
       const windowsBefore = live ? null : earlierWindows;
-      await saveBranchUndo(liveId, contextId, tree, tabs, closed, earlier, windowsBefore, groups, empties);
+      const id = params.undoId ?? null;
+      await saveBranchUndo(id, liveId, contextId, tree, tabs, closed, earlier, windowsBefore, groups, empties);
     }
   }
   // After the records, which follow the group when tabs that stayed make it again.
@@ -824,8 +825,9 @@ async function recentlyClosedTabs() {
     .filter(({tab}) => tab?.sessionId && !tab.incognito)
     .sort((a, b) => b.lastModified - a.lastModified)
     .slice(0, CLOSED_TAB_LIMIT)
-    .map(({lastModified, tab: {sessionId, title, url}}) => ({
+    .map(({lastModified, tab: {sessionId, windowId, title, url}}) => ({
       sessionId,
+      windowId,
       title: title || url || "Untitled tab",
       url: url ?? null,
       closedAt: lastModified,
@@ -989,7 +991,7 @@ async function dispatch({v, method, params = {}} = {}) {
     case "tab.closed.restore":
       return await restoreClosedTab(params.latest === true ? await latestClosedTab(params.windowId) : params.sessionId);
     case "branch.undo":
-      return await undoClosedBranch();
+      return await undoClosedBranch(params.undoId);
     case "tab.reveal":
       return await revealTab(params);
     case "tree.get":

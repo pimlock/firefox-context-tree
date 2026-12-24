@@ -74,9 +74,18 @@ function actionTree(tree) {
   }));
 }
 
+// A tab that Context Tree opened counts with its address, also before its site answers. The addresses are copied first:
+// one is forgotten when its page shows, which can happen while the window is read.
 async function actionContext(id) {
+  const addresses = new Map(openedAddresses);
   const {context, windowId, tabs} = await contextTabTree({contextId: id}, false);
-  return {id, name: context.name, note: context.note ?? "", windowId, tabs};
+  return {
+    id,
+    name: context.name,
+    note: context.note ?? "",
+    windowId,
+    tabs: windowId === null ? tabs : withKnownAddresses(tabs, addresses),
+  };
 }
 
 function actionSnapshot(context) {
@@ -213,6 +222,60 @@ async function actionSteps(normalized, state = {}, selectable = () => true) {
   return {snapshots, steps, state};
 }
 
+// The contexts that a batch leaves without tabs at any step, with how many saved tabs that loses: {id, name, tabs,
+// unlisted}. `unlisted` counts those that no step names, because they are saved but not open. Tabs that the batch moves
+// away, that stay open in a window, or that another context has saved are not lost. No tab is counted twice.
+async function lostSavedTabs(steps) {
+  const emptied = steps.flatMap(({operation, after}) =>
+    ["move", "close"].includes(operation.type) && !after.find(({id}) => id === operation.contextId).tabs.length
+      ? [operation.contextId]
+      : [],
+  );
+  if (!emptied.length) return [];
+  const items = await contexts();
+  const final = new Map(steps.flatMap(step => step.after.map(({id, tabs}) => [id, tabs])));
+  const closing = steps.filter(({operation}) => operation.type === "close");
+  const closed = new Set(closing.flatMap(({operation}) => operation.tabIds));
+  const savedIds = new Set([...final.keys()].flatMap(id => items[id].tabs.map(tab => tab.id)));
+  const kept = new Set([
+    ...[...final.values()].flat().map(tab => tab.id),
+    ...Object.values(items).flatMap(({id, tabs}) => (final.has(id) ? [] : tabs.map(tab => tab.id))),
+    ...[...(await openTabNodeIds())].filter(id => !closed.has(id)),
+  ]);
+  const count = (contextId, ids) => {
+    const lost = [...new Set(ids)].filter(id => !kept.has(id));
+    for (const id of lost) kept.add(id);
+    return {id: contextId, tabs: lost.length, unlisted: lost.filter(id => !closed.has(id)).length};
+  };
+  const own = [...new Set(emptied)].map(id =>
+    count(
+      id,
+      items[id].tabs.map(tab => tab.id),
+    ),
+  );
+  // Tabs that came from a context which keeps others, and were closed here.
+  return own.flatMap(({id, tabs, unlisted}) => {
+    const moved = closing
+      .filter(({operation}) => operation.contextId === id)
+      .flatMap(({operation}) => operation.tabIds);
+    const total =
+      tabs +
+      count(
+        id,
+        moved.filter(tabId => savedIds.has(tabId)),
+      ).tabs;
+    return total ? [{id, name: items[id].name, tabs: total, unlisted}] : [];
+  });
+}
+
+// The first context where the number of unlisted tabs, which the approval card shows only as a number, has changed. A
+// listed tab can be saved while the request waits. The card shows it either way, so that changes nothing for the user.
+async function changedLoss(shown = [], steps) {
+  const lost = await lostSavedTabs(steps);
+  const unlisted = (list, id) => list.find(item => item.id === id)?.unlisted ?? 0;
+  return [...lost, ...shown].find(({id}) => unlisted(lost, id) !== unlisted(shown, id));
+}
+
 async function prepareAction(operations, digest, windowToken) {
   invariant(typeof digest === "string" && REVIEW_DIGEST.test(digest), "invalidActionCredential");
   invariant(Array.isArray(operations) && operations.length && operations.length <= 100, "actionCount");
@@ -265,6 +328,7 @@ async function prepareAction(operations, digest, windowToken) {
     expiresAt: Date.now() + ACTION_TTL_MS,
     snapshots,
     steps,
+    lost: await lostSavedTabs(steps),
     completed: 0,
   };
   const policy = await actionPolicy();
@@ -356,6 +420,8 @@ async function checkActionSnapshots(record) {
     // Rebuilt in one key order: Chrome's storage gives stored objects back with their keys sorted.
     invariant(JSON.stringify(current) === JSON.stringify(actionSnapshot(expected)), "tabsChangedIn", expected.name);
   }
+  const changed = await changedLoss(record.lost, record.steps);
+  invariant(!changed, "tabsChangedIn", changed?.name);
 }
 
 // A request whose tabs changed can never run, so it ends and a new one can take its place.
@@ -599,6 +665,9 @@ async function applyActionStep(step, lost = () => {}) {
           invariant(await sameOpenedTree(actual, context.tabs), "tabsChangedWhileOpening");
         }
       }
+      // Opening a window takes a moment, in which the user can close a tab.
+      const moving = source.tabs.filter(tab => tab.tabId !== undefined && operation.tabIds.includes(tab.id));
+      invariant(!(await anyClosed(moving)), "moveTabClosed");
       await moveTabs({
         windowId: source.windowId,
         contextId: destination.id,

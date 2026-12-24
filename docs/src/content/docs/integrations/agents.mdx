@@ -27,7 +27,7 @@ The agent never touches Firefox directly. It calls `context-tree`, and Firefox c
    brew install pimlock/tap/context-tree
    context-tree setup --write
    ```
-   In **Context Tree Settings → Tools and agents**, compare the code, choose which contexts may be read, and click **Approve**.
+   In **Context Tree Settings → Tools and agents**, compare the code, choose which contexts may be read, and click **Approve**. The first time, Firefox also asks for your permission: choose **Allow**.
 
 2. **Point your agent at `context-tree`.** Ask your agent to use `context-tree`—it discovers the rest through `context-tree --help` and `context-tree agents`, which prints the full guide on reading tabs, proposing changes, and asking for approval.
 

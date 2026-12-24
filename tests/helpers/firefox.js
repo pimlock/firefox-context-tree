@@ -111,6 +111,8 @@ function createFirefox({
   reopenedPagesLoad = false,
   sortsStoredKeys = false,
   enforceContainers = false,
+  // The data permissions the user granted, or null for a browser that has none: Chrome, and Firefox before 140.
+  dataPermissions = ["browsingActivity", "websiteContent"],
 } = {}) {
   const storage = {"contexts.v1": contexts, ...seed};
   const windows = new Map();
@@ -125,6 +127,7 @@ function createFirefox({
   let containerSequence = 0;
   // Group ID -> its details. Tabs carry `groupId`, and a group without tabs is gone, as in Firefox.
   const groups = new Map();
+  const granted = {data: dataPermissions};
   const fault = {setTabValue: null, setWindowValue: null, tabsMove: null, storageSet: null};
   let sequence = 0;
   let closedSequence = 0;
@@ -303,9 +306,9 @@ function createFirefox({
           // Like Firefox, the closed list changes, and its listeners can run, before the window and its tabs are back.
           events.sessions.onChanged.fire();
           await new Promise(resolve => setTimeout(resolve));
-          const {contextId, tabs: closedTabs} = closedWindows.get(sessionId);
+          const {contextId, values, tabs: closedTabs} = closedWindows.get(sessionId);
           closedWindows.delete(sessionId);
-          const win = {id: ++sequence, incognito: false, type: "normal", focused: true, contextId, values: {}};
+          const win = {id: ++sequence, incognito: false, type: "normal", focused: true, contextId, values};
           for (const other of windows.values()) other.focused = false;
           windows.set(win.id, win);
           const restoredTabs = closedTabs.map(({metadata, ...spec}) => {
@@ -417,6 +420,7 @@ function createFirefox({
           recentlyClosed.unshift({lastModified: clock.now(), window: {sessionId, tabs: closedTabs}});
           closedWindows.set(sessionId, {
             contextId: windows.get(win).contextId,
+            values: clone(windows.get(win).values),
             tabs: windowTabs(win).map(({url, title, pinned, active, cookieStoreId, lastAccessed, metadata}) =>
               clone({url, title, pinned, active, cookieStoreId, lastAccessed, metadata}),
             ),
@@ -578,6 +582,9 @@ function createFirefox({
       sendMessage: async () => undefined,
       ...events.runtime,
     },
+    permissions: {
+      getAll: async () => ({permissions: [], origins: [], ...(granted.data && {data_collection: [...granted.data]})}),
+    },
     commands: {getAll: async () => [], ...events.commands},
     browserAction: {
       openPopup: async () => {},
@@ -626,6 +633,7 @@ function createFirefox({
     browser,
     button,
     storage,
+    granted,
     finishLoading,
     windows,
     tabs,

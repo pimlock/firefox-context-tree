@@ -7,7 +7,32 @@
 // Invariant: when nodes leave a tree (closed, moved away, or hidden from an export),
 // their children attach to their nearest surviving ancestor, or become roots.
 
-function descendantIds(tree, rootIds) {
+// The tree without loops of parents, which no tree should have, but which would never end in a walk up the parents: the
+// first tab of each loop goes to the top level. Returns the same array when there is no loop.
+function withoutLoops(tree) {
+  const parents = new Map(tree.map(tab => [tab.id, tab.parentId]));
+  const checked = new Set();
+  const loops = [];
+  for (const {id: start} of tree) {
+    const path = new Set();
+    let id = start;
+    while (id && !checked.has(id) && !path.has(id)) {
+      path.add(id);
+      id = parents.get(id);
+    }
+    if (id && path.has(id)) {
+      const ids = [...path];
+      loops.push(new Set(ids.slice(ids.indexOf(id))));
+    }
+    for (const seen of path) checked.add(seen);
+  }
+  if (!loops.length) return tree;
+  const roots = new Set(loops.map(loop => tree.find(tab => loop.has(tab.id)).id));
+  return tree.map(tab => (roots.has(tab.id) ? {...tab, parentId: null} : tab));
+}
+
+function descendantIds(looped, rootIds) {
+  const tree = withoutLoops(looped);
   const roots = new Set(rootIds);
   const parents = new Map(tree.map(tab => [tab.id, tab.parentId]));
   const descendants = new Set();
@@ -22,7 +47,8 @@ function descendantIds(tree, rootIds) {
   return descendants;
 }
 
-function pruneTree(tree, survives) {
+function pruneTree(looped, survives) {
+  const tree = withoutLoops(looped);
   const parents = new Map(tree.map(tab => [tab.id, tab.parentId]));
   return tree
     .filter(tab => survives(tab.id))
@@ -47,7 +73,9 @@ function validateParent(byId, tabId, parentId) {
   if (!(parentId === null || byId.has(parentId))) {
     throw Object.assign(new Error("Parent tab not found in this window."), {code: "parentNotFound", params: []});
   }
-  for (let parent = parentId; parent; parent = byId.get(parent)?.parentId) {
+  const seen = new Set();
+  for (let parent = parentId; parent && !seen.has(parent); parent = byId.get(parent)?.parentId) {
+    seen.add(parent);
     if (parent === tabId) {
       throw Object.assign(new Error("A tab cannot be placed under its own branch."), {code: "ownBranch", params: []});
     }
@@ -56,7 +84,7 @@ function validateParent(byId, tabId, parentId) {
 
 // The tree in the order the sidebar shows it: each tab followed by its children, in the tree's (native) order.
 function treeOrder(tree) {
-  const children = Map.groupBy(tree, tab => tab.parentId ?? null);
+  const children = Map.groupBy(withoutLoops(tree), tab => tab.parentId ?? null);
   const walk = parentId => (children.get(parentId) ?? []).flatMap(tab => [tab, ...walk(tab.id)]);
   return walk(null);
 }

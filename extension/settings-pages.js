@@ -109,9 +109,11 @@ function showSettings() {
   settingsMain.dataset.view = words.length ? "search" : pane.id;
   // Two tabs with different pages can be told apart. Home and the approval screen have the page's general title.
   document.title =
-    pane === homePane || id === "approval-screen"
-      ? t("optionsPageTitle")
-      : t("optionsOpenPageTitle", pane.querySelector("h1").textContent);
+    id === "data-consent"
+      ? t("dataConsentPageTitle")
+      : pane === homePane || id === "approval-screen"
+        ? t("optionsPageTitle")
+        : t("optionsOpenPageTitle", pane.querySelector("h1").textContent);
   if (words.length) {
     showSearchResults(words);
   } else {

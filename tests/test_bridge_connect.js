@@ -8,7 +8,7 @@ const {createFirefox, loadBackground, loadScript, settle} = require("./helpers/f
 const {fakeI18n} = require("./helpers/i18n");
 const {fakePort} = require("./helpers/native");
 
-// Lets the automatic startup connection fail first, so each test drives its own connection.
+// Nothing connects at the start without an earlier connection, so each test drives its own.
 async function setup(connectNative) {
   const firefox = createFirefox();
   const h = loadBackground(firefox);
@@ -409,16 +409,6 @@ test("after the host goes away it reconnects with growing delays, until the user
   assert.equal(ports.length, 7, "a disconnected bridge stays off after a restart");
 });
 
-test("without a previous connection, a failed start at launch does not keep retrying", async () => {
-  const timers = manualTimers();
-  const {status} = await background(timers.globals);
-  assert.equal((await status()).state, "failed");
-  assert.deepEqual(
-    timers.pending().filter(timer => timer.ms !== 6000),
-    [],
-  );
-});
-
 test("without a host, the connection is off until someone asks to connect", async () => {
   const firefox = createFirefox();
   firefox.browser.runtime.connectNative = () => {
@@ -428,7 +418,7 @@ test("without a host, the connection is off until someone asks to connect", asyn
   await h.idle();
   await settle();
   const status = async () => (await h.message("options.html", {bridge: "status"})).bridge;
-  assert.deepEqual({...(await status())}, {state: "off"}, "nothing to fix for someone who never wanted tools");
+  assert.deepEqual({...(await status())}, {state: "off"}, "nothing connects for someone who never wanted tools");
   await h.message("options.html", {bridge: "connect"});
   await settle();
   assert.equal((await status()).state, "notInstalled");

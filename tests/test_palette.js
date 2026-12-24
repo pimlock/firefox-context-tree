@@ -177,6 +177,7 @@ async function palette({
   stored = {},
   granted = false,
   allow = true,
+  toolData = undefined,
   tabGroups = [],
   containers = [],
   closedTabs = [],
@@ -236,6 +237,7 @@ async function palette({
     },
     permissions: {
       contains: async () => state.granted,
+      getAll: async () => ({data_collection: toolData}),
       request: async () => {
         state.requests++;
         if (allow) state.granted = true;
@@ -348,6 +350,7 @@ async function palette({
     "park-preference.js",
     "tab-preferences.js",
     "search-preferences.js",
+    "data-consent.js",
     "search-match.js",
     "shortcuts.js",
     "key-caps.js",
@@ -1874,6 +1877,57 @@ test("common searches run the command they did before the new ones, and never cl
     ],
     ["pl", {}, {podrzedne: "Zwiń karty podrzędne", podrz: "Nowa karta podrzędna", przenies: "Przenieś kartę do…"}],
     ["pl", noted, {pokaz: "Pokaż wszystkie notatki", pokaż: "Pokaż/ukryj panel boczny"}],
+  ]) {
+    const h = await palette({scope: "commands", locale, ...options});
+    for (const [query, first] of Object.entries(searches)) {
+      h.type(query);
+      assert.equal(h.labels()[0], first, `${locale} ${query}`);
+    }
+  }
+  // A verb with the singular or the plural. Park context has "close" and "tabs" in its description.
+  const child = {selection: [selected("h2")]};
+  const group = {id: 5, title: "Trees", color: "blue", collapsed: false, note: ""};
+  const grouped = {
+    selection: [],
+    tabGroups: [group],
+    tabs: defaultTabs().map(tab => (tab.windowId === WINDOW ? {...tab, groupId: 5} : tab)),
+  };
+  for (const [locale, options, searches] of [
+    [
+      "en",
+      {},
+      {
+        "close tab": "Close tab",
+        "close tabs": "Close tab",
+        "close branch": "Close branch",
+        "close context": "Park context",
+        "move tab": "Move tab to…",
+        "copy tabs": "Copy as Markdown",
+        "park context": "Park context",
+        "archive context": "Archive context…",
+        "new context": "New context",
+        "add note": "Add note…",
+      },
+    ],
+    ["en", child, {"close tab": "Close selected tab", "close tabs": "Close selected tab"}],
+    ["en", grouped, {"close group": "Close group", "close tabs": "Close tab", "remove group": "Remove from group"}],
+    [
+      "pl",
+      {},
+      {
+        "zamknij kartę": "Zamknij kartę",
+        "zamknij karte": "Zamknij kartę",
+        "zamknij karty": "Zamknij kartę",
+        "zamknij gałąź": "Zamknij gałąź",
+        "zamknij kontekst": "Zaparkuj kontekst",
+        "przenieś kartę": "Przenieś kartę do…",
+        "zaparkuj kontekst": "Zaparkuj kontekst",
+        "nowy kontekst": "Nowy kontekst",
+        "dodaj notatkę": "Dodaj notatkę…",
+      },
+    ],
+    ["pl", child, {"zamknij kartę": "Zamknij zaznaczoną kartę", "zamknij karty": "Zamknij zaznaczoną kartę"}],
+    ["pl", grouped, {"zamknij grupę": "Zamknij grupę", "zamknij karty": "Zamknij kartę"}],
   ]) {
     const h = await palette({scope: "commands", locale, ...options});
     for (const [query, first] of Object.entries(searches)) {

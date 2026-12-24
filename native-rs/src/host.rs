@@ -27,6 +27,7 @@ use crate::protocol::{
     FrameError, LINE_TOO_LONG, LineError, MAX_MESSAGE, Object, PROTOCOL, Result, TIMEOUT, check_envelope, error_reply,
     parse_object, parse_strict, random_hex, read_frame, read_line, request_timeout, str_field, write_frame,
 };
+use crate::render::tool_name;
 
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(5);
 const LOCK_WAIT: Duration = Duration::from_secs(2);
@@ -466,7 +467,12 @@ impl Host {
             }
         };
         match check_envelope(&request) {
-            Ok(envelope) => self.relay(&stream, request, &envelope.id, request_timeout(envelope.wait_ms)),
+            Ok(envelope) => self.relay(
+                &stream,
+                with_tool_name(request),
+                &envelope.id,
+                request_timeout(envelope.wait_ms),
+            ),
             Err(rejection) => {
                 write_line(&stream, &rejection.reply());
             }
@@ -680,6 +686,16 @@ pub fn browser_in_messages() -> String {
         None if running_host().is_some() => "your browser".into(),
         None => Browser::Firefox.name().into(),
     }
+}
+
+/// Extensions up to 0.30.0 show a tool's name as they get it. One with nothing to show becomes empty, which each refuses.
+fn with_tool_name(mut request: Value) -> Value {
+    if request["method"] == "client.pair"
+        && let Some(name) = request["params"]["name"].as_str().map(tool_name)
+    {
+        request["params"]["name"] = name.into();
+    }
+    request
 }
 
 /// What to do when the extension in `browser` does not answer. An update cannot help with that.

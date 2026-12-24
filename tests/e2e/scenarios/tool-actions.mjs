@@ -67,6 +67,7 @@ export default async function toolActions(ctx) {
   await settings.click(`${pairingCard} .client-scopes > label:first-child input`);
   await settings.click(`${pairingCard} .client-scopes > label:nth-of-type(2) input`);
   await settings.click(`${pairingCard} .actions button.primary`);
+  await ctx.answerFirefox(true);
   await settings.waitForFunction(selector => !document.querySelector(selector), {}, pairingCard);
 
   const card = "#action-queue .action-card";

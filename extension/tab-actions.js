@@ -690,6 +690,7 @@ const TAB_ACTIONS = [
       id: "close",
       label: byTarget(t("commandCloseCurrent"), t("commandCloseSelectedOne"), t("commandCloseSelected")),
       detail: t("commandCloseDetail"),
+      keywords: t("commandCloseKeywords"),
       usesTabs: true,
       run: () => ops.closeSelection(),
     }),

@@ -494,3 +494,93 @@ test("only an error icon that comes or goes reads the open tabs again, not a pag
   assert.equal(waits({favIconUrl: null}), true, "it goes");
   assert.equal(waits({title: "Another"}), true);
 });
+
+// The page's timers and its reads of the tabs, on a clock that the test moves.
+async function watched(readMs = 0) {
+  const clock = {now: 0};
+  const timers = [];
+  let shows = 0;
+  let reads = 0;
+  let reading = 0;
+  let mostAtOnce = 0;
+  const listeners = {};
+  const event = name => ({addListener: listener => (listeners[name] = listener)});
+  const wait = (run, ms = 0) => {
+    const timer = {run, at: clock.now + ms};
+    timers.push(timer);
+    return timer;
+  };
+  const sandbox = pageContext({
+    document: {getElementById: () => null},
+    Date: class extends Date {
+      static now() {
+        return clock.now;
+      }
+    },
+    setTimeout: wait,
+    clearTimeout: timer => timers.includes(timer) && timers.splice(timers.indexOf(timer), 1),
+    browser: {
+      runtime: {
+        sendMessage: () => {
+          reads++;
+          mostAtOnce = Math.max(mostAtOnce, ++reading);
+          return new Promise(resolve =>
+            wait(() => {
+              reading--;
+              resolve({ok: true, result: []});
+            }, readMs),
+          );
+        },
+        onMessage: event("message"),
+      },
+      tabs: Object.fromEntries(
+        ["onCreated", "onRemoved", "onAttached", "onDetached", "onUpdated"].map(name => [name, event(name)]),
+      ),
+    },
+  });
+  sandbox.show = () => shows++;
+  vm.runInContext(source("tab-counts.js"), sandbox);
+  vm.runInContext("void watchOpenTabs(show, undefined, {titles: true})", sandbox);
+  const advance = async (ms, each = () => {}) => {
+    for (const end = clock.now + ms; clock.now < end; ) {
+      clock.now += 50;
+      if (clock.now % 100 === 0) each();
+      for (const timer of timers.filter(({at}) => at <= clock.now)) {
+        timers.splice(timers.indexOf(timer), 1);
+        timer.run();
+      }
+      await new Promise(setImmediate);
+    }
+  };
+  const title = () => listeners.onUpdated(1, {title: String(clock.now)});
+  await advance(readMs + 50);
+  return {advance, title, shows: () => shows, reads: () => reads, mostAtOnce: () => mostAtOnce};
+}
+
+test("the page goes on updating while a title changes every 100 ms, and waits for quiet otherwise (#396)", async () => {
+  const page = await watched();
+  assert.equal(page.shows(), 1);
+  await page.advance(10000, page.title);
+  assert.ok(page.shows() >= 9 && page.shows() <= 12, `${page.shows()} times in ten seconds`);
+  await page.advance(1000);
+  const settled = page.shows();
+  await page.advance(1000);
+  assert.equal(page.shows(), settled, "nothing changes any more");
+  page.title();
+  await page.advance(200);
+  page.title();
+  await page.advance(200);
+  assert.equal(page.shows(), settled, "a short burst is one update");
+  await page.advance(200);
+  assert.equal(page.shows(), settled + 1);
+});
+
+test("the page also updates when reading the tabs takes longer than that, one read at a time (#396)", async () => {
+  const page = await watched(3000);
+  assert.equal(page.shows(), 1);
+  await page.advance(30000, page.title);
+  assert.ok(page.shows() >= 7, `${page.shows()} times in thirty seconds`);
+  assert.equal(page.mostAtOnce(), 1);
+  await page.advance(10000);
+  assert.equal(page.shows(), page.reads(), "the last change is shown");
+});

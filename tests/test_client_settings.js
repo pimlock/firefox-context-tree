@@ -744,6 +744,7 @@ test("Settings says once that the host is not installed, in every language, also
 test("the switch turns the connection off while it is still being turned on", async () => {
   const sent = [];
   let answer;
+  let listener;
   let bridge = {state: "off"};
   const browser = {
     runtime: {
@@ -754,6 +755,7 @@ test("the switch turns the connection off while it is still being turned on", as
         // As a host that says nothing: the answer to "connect" comes seconds later.
         return message === "connect" ? new Promise(resolve => (answer = resolve)) : {ok: true};
       },
+      onMessage: {addListener: callback => (listener = callback)},
       getPlatformInfo: async () => ({os: "linux"}),
     },
     commands: {getAll: async () => []},
@@ -781,6 +783,14 @@ test("the switch turns the connection off while it is still being turned on", as
   await press(true);
   assert.deepEqual(sent, ["connect", "disconnect", "connect"]);
   assert.equal(enabled.checked, true);
+  // What the background said about the press before comes late. The next press must still turn it off.
+  listener({bridgeState: {state: "off"}});
+  assert.equal(enabled.checked, true, "the switch keeps the user's last choice until its answer comes");
+  // Turned off elsewhere meanwhile, as from the palette.
+  bridge = {state: "off"};
+  answer({ok: true});
+  await settle();
+  assert.equal(enabled.checked, false, "then it shows what is true");
 });
 
 test("on Linux, Settings installs and updates the host with the install script, and gives its path in every command", async () => {

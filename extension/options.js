@@ -142,6 +142,9 @@ function showPairCommands(program) {
   });
 }
 
+// Whether the last press of the switch or Try again still waits for its answer.
+let bridgeChanging = false;
+
 function showBridge(status = {}) {
   const bridge = status.bridge ?? {state: status.connected ? "connected" : "off"};
   const {state} = bridge;
@@ -149,7 +152,8 @@ function showBridge(status = {}) {
   const details = summary ? [summary] : [];
   if (bridge.error) details.push(replyError({ok: false, ...bridge}));
   if (bridge.retryAt) details.push(t("bridgeRetrying", formatDate(bridge.retryAt, {timeStyle: "medium"})));
-  $("bridge-enabled").checked = state !== "off";
+  // News about an earlier press can come after the next one, which would then do the opposite of what the user wants.
+  if (!bridgeChanging) $("bridge-enabled").checked = state !== "off";
   $("bridge-enabled").disabled = false;
   $("bridge-state").hidden = state === "off";
   $("bridge-state").textContent = details.join(" ");
@@ -179,15 +183,20 @@ async function refreshBridge() {
 let bridgeActions = 0;
 async function bridgeAction(message) {
   const action = ++bridgeActions;
+  bridgeChanging = true;
   $("bridge-status").textContent = "";
   try {
     const result = await browser.runtime.sendMessage({bridge: message});
+    if (action === bridgeActions) bridgeChanging = false;
     await refreshBridge();
     if (action !== bridgeActions) return;
     // Every other state explains itself next to the switch.
     if (!result.ok && $("bridge-state").hidden) $("bridge-status").textContent = replyError(result);
   } catch (error) {
-    if (action === bridgeActions) $("bridge-status").textContent = error.message;
+    if (action === bridgeActions) {
+      bridgeChanging = false;
+      $("bridge-status").textContent = error.message;
+    }
     await refreshBridge().catch(() => {});
   }
 }

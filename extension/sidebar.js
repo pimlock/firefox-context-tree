@@ -1231,8 +1231,6 @@ function endTabDrag() {
 function placement(source, target, position) {
   if (selectionMode) return null;
   const node = typeof source === "string" ? tabsById.get(source) : source;
-  // A pinned tab cannot join a group, so it would not show under a grouped tab.
-  if (position === "inside" && node?.pinned && target?.groupId) return null;
   const allowed = TreeNav.canPlace(node, target, position, {
     parentOf: id => tabsById.get(id)?.parentId ?? null,
     firstUnpinnedId,
@@ -1324,9 +1322,22 @@ function insideCard({target, clientY}, card, source, crossWindow) {
   return below ? besideTab(source, last, "after") : {};
 }
 
-function dropTarget(event) {
+// The row that a point beside the rows is level with: in the indentation, or in the space above the first row, where
+// `clientY` moves down to it.
+function levelWithRow(event) {
+  const {left, right, top, bottom} = treeElement.getBoundingClientRect();
+  if (event.target?.closest?.("#tree .row") || !(event.clientY < bottom)) return event;
+  const clientY = Math.max(event.clientY, top);
+  const target = document.elementFromPoint((left + right) / 2, clientY);
+  return treeElement.contains(target)
+    ? {target, clientX: event.clientX, clientY, dataTransfer: event.dataTransfer}
+    : event;
+}
+
+function dropTarget(dragEvent) {
   if (selectionMode) return {};
-  if (draggedGroupId !== undefined) return groupDropTarget(event);
+  if (draggedGroupId !== undefined) return groupDropTarget(dragEvent);
+  const event = levelWithRow(dragEvent);
   if (hasDragType(event.dataTransfer, GROUP_DRAG_TYPE)) {
     return Number.isInteger(windowId) ? {row: treeElement, position: "append"} : {};
   }
@@ -1343,6 +1354,9 @@ function dropTarget(event) {
     if (card) return insideCard(event, card, source, crossWindow);
     const beside = nextCard(event);
     if (beside.card) return besideCard(beside.card, beside.position, source, crossWindow);
+    // The gap above a row is its top edge.
+    const below = rowEntry(event.target);
+    if (below) return besideTab(source, below, "before");
     if (!crossWindow) return dropAfterLastGroup(event);
     if (pinned && firstUnpinnedId !== undefined) return {};
     return {row: treeElement, position: "append"};

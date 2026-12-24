@@ -164,11 +164,21 @@ function withMissingTabs(tabs, known, gone, unopened) {
   const missing = known.filter(node => !parents.has(node.id) && !gone.has(node.id));
   const missingIds = new Set(missing.map(node => node.id));
   const left = new Map(pruneTree(known, id => parents.has(id)).map(node => [node.id, node.parentId]));
-  const links = known
+  let links = known
     .filter(({id, parentId}) => parents.has(id) && missingIds.has(parentId))
     .filter(({id, parentId}) => !unopened.has(parentId) || (parents.get(id) ?? null) === left.get(id))
     .map(({id, parentId}) => ({id, parentId, promotedParent: parents.get(id)}));
-  return restoredTree({order: known, tabs: missing, links}, tabs);
+  for (;;) {
+    const tree = restoredTree({order: known, tabs: missing, links}, tabs);
+    // An unopened parent can have to leave its own place, such as a pinned one whose parent was unpinned. A tab that is
+    // open does not go with it.
+    const shown = new Map(pruneTree(tree, id => parents.has(id)).map(node => [node.id, node.parentId]));
+    const right = links.filter(
+      ({id, parentId, promotedParent}) => !unopened.has(parentId) || shown.get(id) === (promotedParent ?? null),
+    );
+    if (right.length === links.length) return tree;
+    links = right;
+  }
 }
 
 // The window's tabs, with the known tabs that are not back yet at their recorded places. `gone` tabs are not expected.

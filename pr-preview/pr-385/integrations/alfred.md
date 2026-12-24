@@ -46,7 +46,7 @@ On any tab result:
 
 ### Making changes from Alfred
 
-Alfred pairs read-only by default. Closing tabs, moving tabs, and editing notes are write actions: the first time you pick one, Alfred offers to request write access. Press <kbd>Return</kbd>, then approve the new code in **Settings → Tools and agents** with **Changes to tabs** set to **Ask first**.
+Alfred pairs read-only by default. Closing tabs, moving tabs, and editing notes are write actions: the first time you pick one, Alfred offers to request write access. Press <kbd>Return</kbd>, then approve the new code in [**Settings → Tools and agents**](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-385/reference/settings.md#what-each-tool-can-do) with **Changes to tabs** set to **Ask first**.
 
 Each change runs as a normal [action batch](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-385/integrations/actions.md). Unless Alfred is allowed to run that action type automatically, Alfred shows a verification code in large type and the change runs once you click **Approve and run now** in Firefox.
 

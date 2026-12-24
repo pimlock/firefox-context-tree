@@ -27,11 +27,11 @@ The same steps, in more detail:
 
 1. **Open the sidebar.** Click the **Sidebars** button in Firefox's toolbar and choose **Context Tree**.
 
-2. **Name your current window.** Click the pencil icon beside **Unnamed window** at the top of the sidebar, type a task name (for example, `Ancient trees`), and press <kbd>Enter</kbd>.
+2. **Name your current window.** Click the pencil icon beside **Unnamed window** at the top of the sidebar, type a task name (for example, `Lisbon in May`), and press <kbd>Enter</kbd>.
 
 3. **Open a child tab.** Hold <kbd>Command</kbd> (macOS) / <kbd>Ctrl</kbd> (Windows/Linux) and click a link. The new tab appears under the page you came from, so you can fold or close an entire research branch at once.
 
-   [Image: Context Tree sidebar showing a named window "Ancient trees" with nested Wikipedia tabs and a Bonsai tab group]
+   [Image: A Firefox window named “Lisbon in May”. The sidebar shows its tabs as a tree, with places to stay nested under a city guide and two tab groups]
 
 4. **Move a tab.** In the sidebar, drag a tab up or down, or drop it onto another tab to put it under that one.
 
@@ -42,13 +42,13 @@ The same steps, in more detail:
    - Press <kbd>Enter</kbd> on an open context to focus its window, or on a saved context to reopen it in a new window.
    - Press <kbd>Command+Enter</kbd> (macOS) / <kbd>Ctrl+Enter</kbd> (Windows/Linux) on a saved context to **Switch** — saving your current window's tabs, closing it, and opening the one you picked.
 
-   [Image: Context Tree Contexts switcher open from the toolbar, showing the current window and two saved contexts]
+   [Image: The Contexts popup below the toolbar button, with the current window, two other open contexts, three saved ones, and a preview of the tabs]
 
 7. **Run any action from the command palette.** Press <kbd>Control+Command+K</kbd> (macOS) / <kbd>Alt+K</kbd> (Windows/Linux) (or click the terminal icon in the sidebar toolbar) to search open tabs, parked contexts, bookmarks, recently closed tabs, and every command.
 
 > **Tip**
 >
-> Want different keys? Open **Settings → Shortcuts** and click **Edit in Firefox**, or see the full [Keyboard shortcuts](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-385/guides/keyboard-shortcuts.md) reference.
+> Want different keys? Open [**Settings → Shortcuts**](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-385/reference/settings.md#shortcuts) and click **Edit in Firefox**, or see the full [Keyboard shortcuts](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-385/guides/keyboard-shortcuts.md) reference.
 
 ## Hide Firefox's built-in tab bar
 
@@ -58,7 +58,7 @@ Once your tabs live in the Context Tree sidebar, Firefox's top tab bar duplicate
 2. Collapse Firefox's built-in tab strip to a narrow icon rail by clicking the **Sidebars** button in the toolbar, or click the gear icon at the bottom of the sidebar (**Customize sidebar**) and choose **Hide tabs and sidebar** if you want the toolbar button to toggle it completely out of view.
 3. Open **Context Tree** from the sidebar launcher. Your tree takes over the sidebar with the horizontal tab bar gone.
 
-[Image: Firefox with Vertical tabs enabled and collapsed, leaving the Context Tree sidebar as the primary tab view]
+[Image: The same window with vertical tabs: Firefox’s own tabs are a narrow column of icons at the left edge, next to the Context Tree sidebar]
 
 ## What a saved window contains
 

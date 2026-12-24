@@ -28,8 +28,11 @@ const sources = new Map(
 const canonical = html => html.match(/<link rel="canonical" href="([^"]+)"/)[1];
 const root = canonical(read('index.html'));
 
+// Addresses of moved or hidden pages, which only lead to another page.
+const isRedirect = path => read(path).includes('http-equiv="refresh"');
+
 const pages = files
-  .filter(path => path.endsWith('.html') && path !== '404.html')
+  .filter(path => path.endsWith('.html') && path !== '404.html' && !isRedirect(path))
   .map(path => {
     const html = read(path);
     const pageUrl = canonical(html);
@@ -78,6 +81,14 @@ test('llms.txt lists the Markdown version of every page once', () => {
     assert.equal(textOf(link), title, `${source} has a different title in llms.txt`);
   }
   assert.ok(!tree.some(node => node.type === 'html'), 'llms.txt has unescaped HTML');
+});
+
+test('redirects lead to a page', () => {
+  for (const path of files.filter(file => file.endsWith('.html') && isRedirect(file))) {
+    const target = canonical(read(path));
+    assert.ok(read(path).includes(`content="0;url=${new URL(target).pathname}"`), `${path} leads away from ${target}`);
+    assert.ok(pages.some(page => page.url === target.replace(/\/$/, '.md')), `${path} leads to ${target}, which is no page`);
+  }
 });
 
 test('only published pages have a Markdown version', () => {

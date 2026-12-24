@@ -67,6 +67,7 @@ function fakeDocument() {
       };
       this.className = "";
       this.classList = {
+        contains: name => this.className.split(/\s+/).includes(name),
         add: name => {
           this.className += ` ${name}`;
         },
@@ -112,8 +113,17 @@ function fakeDocument() {
     get offsetWidth() {
       return 160;
     }
+    // A note's lines are 16 px high, and a clamped note shows three of them.
+    get noteHeight() {
+      return this.className === "note-text" ? 16 * this.textContent.split("\n").length : undefined;
+    }
     get scrollHeight() {
-      return 200;
+      return this.noteHeight ?? 200;
+    }
+    get clientHeight() {
+      if (this.className === "note-more") return 16;
+      const clamped = this.parentNode?.className.split(" ").includes("clamped");
+      return clamped ? Math.min(48, this.noteHeight) : this.noteHeight;
     }
     get children() {
       return this.childNodes;
@@ -271,6 +281,7 @@ function sidebar({
   const storageListeners = [];
   const runtimeListeners = [];
   const containerListeners = [];
+  const resizeObservers = new Set();
   const sidebarTitles = [];
   const windowListeners = [];
   const events = new Proxy(
@@ -334,6 +345,18 @@ function sidebar({
     window: {addEventListener: (type, listener) => windowListeners.push({type, listener}), innerHeight: 600},
     getComputedStyle: () => ({direction: "ltr"}),
     setInterval() {},
+    requestAnimationFrame: callback => callback(),
+    ResizeObserver: class {
+      constructor(callback) {
+        this.callback = callback;
+      }
+      observe() {
+        resizeObservers.add(this);
+      }
+      disconnect() {
+        resizeObservers.delete(this);
+      }
+    },
     BroadcastChannel: class {
       constructor() {
         channels.push(this);
@@ -371,6 +394,7 @@ function sidebar({
     windowListeners,
     changeStorage,
     announce,
+    resizeObservers,
     containersChanged: async () => {
       for (const listener of containerListeners) listener();
       await settle();
@@ -932,7 +956,10 @@ test("Always show notes shows every note under its row without icons or per-tab 
   tabs[0].note = "Read later";
   tabs[2].note = "Ask Ana\nabout the draft";
   page.run(`renderTree(${JSON.stringify(tabs)})`);
-  const notes = () => page.tree.querySelectorAll(".note-preview").map(note => [note.textContent, note.hidden]);
+  const notes = () =>
+    page.tree
+      .querySelectorAll(".note-preview")
+      .map(note => [note.querySelector(".note-text").textContent, note.hidden]);
   const items = treeItems(page.tree);
   assert.deepEqual(notes(), [
     ["Read later", false],
@@ -971,6 +998,181 @@ test("Always show notes shows every note under its row without icons or per-tab 
     [true, true],
     "turning the setting off hides every note, including ones opened before",
   );
+});
+
+const LINES = count => Array.from({length: count}, (_, line) => `Line ${line + 1}`).join("\n");
+
+// Each note as "three more", "full less" or "full": how much of it shows, and its visible control.
+function shownNotes(page) {
+  return page.tree.querySelectorAll(".note-preview").map(note => {
+    const button = note.querySelector(".note-more");
+    const clamped = note.className.split(" ").includes("clamped");
+    return [clamped ? "three" : "full", button && !button.hidden && button.textContent].filter(Boolean).join(" ");
+  });
+}
+
+test("with Always show notes on, a long note shows three lines and a more control that expands it", async () => {
+  const page = sidebar({stored: {"sidebarAlwaysShowNotes.v1": true}});
+  await settle();
+  const tabs = makeTabs(4);
+  tabs[0].note = LINES(3);
+  tabs[1].note = LINES(9);
+  tabs[2].note = LINES(4);
+  page.run(`windowId = 7; renderTree(${JSON.stringify(tabs)})`);
+  assert.deepEqual(shownNotes(page), ["three", "three more", "three more"], "no control when nothing is hidden");
+  const more = () => page.run('rowCache.get("t1").row').querySelector(".note-more");
+  assert.equal(more().getAttribute("aria-hidden"), "true", "the row's menu is the way there for the keyboard");
+  assert.equal(more().tabIndex, -1);
+  assert.equal(more().title, "Show full note");
+  assert.equal(treeItems(page.tree)[1].getAttribute("aria-describedby"), "note-t1");
+  assert.equal(page.tree.querySelectorAll(".note-text")[1].textContent, LINES(9), "a screen reader gets all of it");
+
+  page.messages.length = 0;
+  page.tree.onclick({target: more()});
+  assert.deepEqual(shownNotes(page), ["three", "full less", "three more"]);
+  assert.equal(more().title, "Show less of note");
+  page.tree.onclick({target: more()});
+  assert.deepEqual(shownNotes(page), ["three", "three more", "three more"]);
+  assert.deepEqual(page.messages, [], "the control does not switch to the tab");
+
+  page.tree.onclick({target: page.tree.querySelectorAll(".note-text")[1]});
+  await settle();
+  assert.deepEqual([page.messages[0].method, page.messages[0].params.tabId], ["tab.focus", "t1"]);
+});
+
+test("a double click on the control of a long note only expands it, and blank lines at the end do not count", async () => {
+  const page = sidebar({stored: {"sidebarAlwaysShowNotes.v1": true}});
+  await settle();
+  const tabs = makeTabs(6);
+  tabs[0].note = LINES(9);
+  tabs[1].note = `${LINES(3)}\n\n \n`;
+  tabs[5].groupId = 5;
+  const group = {id: 5, title: "Work", color: "blue", collapsed: false, note: LINES(5)};
+  page.run(`windowId = 7; tabGroups = ${JSON.stringify([group])}; renderTree(${JSON.stringify(tabs)})`);
+  assert.deepEqual(shownNotes(page), ["three more", "three", "three more"]);
+  assert.equal(page.tree.querySelectorAll(".note-text")[1].textContent, LINES(3));
+
+  const controls = () => page.tree.querySelectorAll(".note-more").filter(button => !button.hidden);
+  const titles = page.tree.querySelectorAll(".tab");
+  const listeners = page.document.listeners.filter(({type}) => type === "click");
+  // The document's capture listeners see a click before the tree does.
+  const click = event => {
+    let stopped = false;
+    const stopPropagation = () => {
+      stopped = true;
+    };
+    for (const {listener} of listeners) listener({...event, preventDefault() {}, stopPropagation});
+    if (!stopped) page.tree.onclick(event);
+  };
+  page.messages.length = 0;
+  for (const [index, title] of [
+    [0, titles[2]],
+    [1, titles.at(-2)],
+  ]) {
+    click({target: controls()[index], detail: 1});
+    click({target: title, detail: 2});
+    click({target: title, detail: 3});
+  }
+  assert.deepEqual(shownNotes(page), ["full less", "three", "full less"]);
+  const at = {detail: 1, clientX: 40, clientY: 90};
+  click({...at, target: controls()[0], timeStamp: 1000});
+  click({...at, target: titles[2], timeStamp: 1200});
+  assert.deepEqual(shownNotes(page), ["three more", "three", "full less"]);
+  assert.deepEqual(page.messages, [], "also when the browser counts each click as a first one");
+  click({...at, target: titles[2], timeStamp: 1600});
+  click({target: titles[2], detail: 2});
+  await settle();
+  const focused = page.messages.filter(({method}) => method === "tab.focus");
+  assert.equal(focused.length, 2, "other double clicks work as before");
+});
+
+test("the row menus of tabs and groups expand and shorten a long note", async () => {
+  const page = sidebar({stored: {"sidebarAlwaysShowNotes.v1": true}});
+  await settle();
+  const tabs = makeTabs(6);
+  tabs[0].note = LINES(9);
+  tabs[1].note = "Short";
+  tabs[5].groupId = 5;
+  const group = {id: 5, title: "Work", color: "blue", collapsed: false, note: LINES(5)};
+  page.run(`windowId = 7; tabGroups = ${JSON.stringify([group])}; renderTree(${JSON.stringify(tabs)})`);
+  const noteItems = labels => labels.filter(label => /^Show/.test(label));
+  assert.deepEqual(noteItems(openMenu(page, "t0").labels), ["Show full note"]);
+  assert.deepEqual(noteItems(openMenu(page, "t1").labels), [], "nothing to expand");
+  openMenu(page, "t0").choose("Show full note");
+  assert.deepEqual(noteItems(openMenu(page, "t0").labels), ["Show less of note"]);
+  openMenu(page, "t0").choose("Show less of note");
+  assert.deepEqual(shownNotes(page), ["three more", "three", "three more"]);
+
+  const groupMenu = () => {
+    page.run("openGroupMenu({preventDefault() {}}, tabGroups[0], rowCache.get(groupRowId(tabGroups[0])).row)");
+    return page.document.getElementById("tab-menu").children;
+  };
+  const choose = label =>
+    groupMenu()
+      .find(item => item.textContent === label)
+      .onclick();
+  choose("Show full note");
+  assert.deepEqual(shownNotes(page), ["three more", "three", "full less"]);
+  choose("Show less of note");
+  assert.deepEqual(shownNotes(page), ["three more", "three", "three more"]);
+  const button = page.tree.querySelectorAll(".note-more").at(-1);
+  page.messages.length = 0;
+  page.tree.onclick({target: button});
+  assert.deepEqual(shownNotes(page), ["three more", "three", "full less"]);
+  assert.deepEqual(page.messages, [], "the group stays expanded");
+
+  assert.equal(page.run('fullNote("t0")'), false);
+  tabs[1].note = LINES(9);
+  page.run(`renderTree(${JSON.stringify(tabs)})`);
+  assert.equal(page.run('fullNote("t1")'), false);
+  tabs[0].folded = true;
+  page.run(`renderTree(${JSON.stringify(tabs)})`);
+  assert.equal(page.run('fullNote("t1")'), undefined, "the palette has no command for a row in a folded branch");
+});
+
+test("a sidebar search shows a long note it matches in full, until it is shortened", async () => {
+  const page = sidebar({stored: {"sidebarAlwaysShowNotes.v1": true}});
+  await settle();
+  const tabs = makeTabs(2);
+  tabs[0].note = LINES(9);
+  tabs[1].note = "Line";
+  const filter = page.document.getElementById("filter");
+  const search = query => {
+    filter.value = query;
+    filter.oninput();
+    page.run(`renderTree(${JSON.stringify(tabs)})`);
+  };
+  search("line 8");
+  assert.deepEqual(shownNotes(page), ["full less"]);
+  page.tree.onclick({target: page.tree.querySelector(".note-more")});
+  assert.deepEqual(shownNotes(page), ["three more"]);
+  search("");
+  assert.deepEqual(shownNotes(page), ["three more", "three"]);
+  search("line");
+  assert.deepEqual(shownNotes(page), ["full less", "full"], "a short note has no control when it matches either");
+});
+
+test("notes opened by hand show in full without a control, and the setting starts every note short", async () => {
+  const page = sidebar();
+  await settle();
+  const tabs = makeTabs(2);
+  tabs[0].note = LINES(9);
+  page.run(`renderTree(${JSON.stringify(tabs)})`);
+  openMenu(page, "t0").choose("Show note");
+  assert.deepEqual(shownNotes(page), ["full"]);
+  assert.equal(page.tree.querySelector(".note-more"), null);
+  assert.equal(page.resizeObservers.size, 0, "nothing to measure");
+  await page.changeStorage({"sidebarAlwaysShowNotes.v1": {newValue: true}});
+  assert.deepEqual(shownNotes(page), ["three more"]);
+
+  // A narrower sidebar wraps the note into more lines.
+  assert.equal(page.resizeObservers.size, 1);
+  const button = page.tree.querySelector(".note-more");
+  button.hidden = true;
+  for (const observer of page.resizeObservers) observer.callback();
+  assert.equal(button.hidden, false);
+  await page.changeStorage({"sidebarAlwaysShowNotes.v1": {newValue: false}});
+  assert.equal(page.resizeObservers.size, 0);
 });
 
 test("tab age badges show by default", async () => {

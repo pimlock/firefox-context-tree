@@ -449,6 +449,30 @@ const TAB_ACTIONS = [
             run: () => ops.renameSelection(),
           },
   },
+  // While every note shows, a long one shows its first lines. `fullNote` tells whether all of it shows, and is undefined
+  // for a note that fits, and in the palette when no sidebar is open.
+  {
+    id: "full-note",
+    icon: "note",
+    menu: ({tab, multiple, fullNote}, ops) =>
+      fullNote !== undefined && !multiple
+        ? {
+            label: fullNote ? t("showLessOfNote") : t("showFullNote"),
+            enabled: true,
+            run: () => ops.toggleNote(tab),
+          }
+        : null,
+    command: ({fullNote}, ops) =>
+      fullNote !== undefined
+        ? {
+            id: "full-note",
+            label: fullNote ? t("showLessOfNote") : t("showFullNote"),
+            detail: t("commandFullNoteDetail"),
+            usesTabs: true,
+            run: () => ops.toggleFullNote(),
+          }
+        : null,
+  },
   {
     id: "toggle-note",
     icon: "note",
@@ -717,7 +741,7 @@ const TAB_ACTIONS = [
 const SIDEBAR_MENU_SECTIONS = [
   ["new-tab-below", "new-child-tab", "new-tab-in-container"],
   ["reload", "mute", "pin", "unload", "duplicate", "reopen-in-container"],
-  ["rename", "note", "toggle-note", "note-link"],
+  ["rename", "note", "toggle-note", "full-note", "note-link"],
   ["add-to-new-group", "add-to-group", "remove-from-group"],
   ["move", "move-branch", "copy-url", "copy-markdown", "select"],
   ["close", "close-branch", "reopen-closed-tab"],

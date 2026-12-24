@@ -114,7 +114,7 @@ export default async function alwaysShowNotes(ctx) {
   assert.equal(await focusedTab(), opened["Hosting quotes"].id, "focus stays on its row when notes appear");
   await ctx.refocus(sidebar);
   assert.equal(await focusedTab(), opened["Hosting quotes"].id);
-  const texts = await sidebar.$$eval("#tree .note-preview", previews => previews.map(note => note.textContent));
+  const texts = await sidebar.$$eval("#tree .note-text", previews => previews.map(note => note.textContent));
   assert.deepEqual(texts.toSorted(), Object.values(notes).toSorted());
   const geometry = await sidebar.evaluate(() =>
     [...document.querySelectorAll("#tree .note-preview")].map(note => {

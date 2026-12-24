@@ -729,6 +729,7 @@ function commandEntries() {
       rowVisible: inSidebar && !!target && sidebar.rowVisible(target.tabId),
       noteShown: inSidebar && !!target && sidebar.noteShown(target.tabId),
       alwaysShowNotes,
+      fullNote: targetIds.size === 1 ? sidebar?.fullNote?.([...targetIds][0]) : undefined,
       containers: Containers.any(),
       grouped: tabs.some(
         tab => tab.windowId === windowId && tab.groupId && previewTargets().some(target => target.id === tab.tabId),
@@ -794,6 +795,7 @@ function commandEntries() {
       toggleSelected: ({tabId}) => finish(async () => sidebar.toggleSelected({id: tabId})),
       openNoteLinks: (tab, urls) =>
         pickNoteLink(t("noteChooseLink"), urls, url => finish(() => call("tab.open", {url, parentId: tab.tabId}))),
+      toggleFullNote: () => finish(async () => sidebar.toggleNote({id: [...targetIds][0]})),
     },
   ).map(({id, label, detail, icon: iconName, run, usesTabs, keywords}) => [
     id,
@@ -822,6 +824,16 @@ function commandEntries() {
     ]);
   }
   const contextUrls = noteUrls(current?.note);
+  const fullGroupNote = group && sidebar?.fullNote?.(sidebar.groupRowId(group));
+  if (fullGroupNote !== undefined) {
+    groupCommands.push([
+      "full-group-note",
+      fullGroupNote ? t("commandShowLessOfGroupNote") : t("commandShowFullGroupNote"),
+      t("commandFullNoteDetail"),
+      "note",
+      () => finish(async () => sidebar.toggleNote({id: sidebar.groupRowId(group)})),
+    ]);
+  }
   const commands = [
     [
       "new-tab",
@@ -1693,6 +1705,15 @@ function hasNoContexts() {
   return !step && scope === "contexts" && contextsLoaded && !contexts.length;
 }
 
+// These came later than other commands with words like "show" and "note". Until they are used, they stay behind them, so
+// that a search somebody knows still runs what it ran before.
+const LATE_COMMANDS = new Set(["full-note", "full-group-note"]);
+function foundCommands() {
+  const found = filtered(commandEntries(), true);
+  const late = ({id}) => LATE_COMMANDS.has(id) && !commandUsage[id];
+  return [...found.filter(command => !late(command)), ...found.filter(late)];
+}
+
 function computeMatches() {
   groupTotals = {};
   if (step?.type === "actions") return filtered(step.list);
@@ -1701,14 +1722,14 @@ function computeMatches() {
   if (step) return [];
   if (hasNoContexts()) return commandEntries().filter(command => command.id === "rename");
   if (scope === "contexts") return filtered(contextItems(), true);
-  if (scope === "commands") return filtered(commandEntries(), true);
+  if (scope === "commands") return foundCommands();
   if (scope === "tabs") return filtered(tabItems());
   // All: a few results from each group. Tab opens the whole group.
   const cap = terms().length ? 5 : 3;
   return [
     ["contexts", filtered(contextItems(), true)],
     ["tabs", filtered(tabItems())],
-    ["commands", filtered(commandEntries(), true)],
+    ["commands", foundCommands()],
   ].flatMap(([group, list]) => {
     groupTotals[group] = list.length;
     return list.slice(0, cap);
@@ -2148,8 +2169,22 @@ function siteIcon(tab) {
   return box;
 }
 
-// One row of a preview tree, styled like the sidebar. `current` marks the tab being previewed.
-function treeItem(tab, {current = false, hidden = 0} = {}) {
+// Three lines hold far fewer characters than this, and a note can have 10,000: laying out all of them would slow down
+// every step through the results.
+const CLAMPED_NOTE_LENGTH = 1000;
+
+// A note as the sidebar shows it. Clamped, it has three lines, and its tooltip has the rest.
+function notePreview(note, clamped = false) {
+  const box = element("div", clamped ? "note-preview clamped" : "note-preview");
+  const text = note.trimEnd();
+  box.append(element("span", "note-text", clamped ? text.slice(0, CLAMPED_NOTE_LENGTH) : text));
+  if (clamped) box.title = note;
+  return box;
+}
+
+// One row of a preview tree, styled like the sidebar. `current` marks the tab being previewed, and
+// `noteAbove` one whose note the details above the tree show in full.
+function treeItem(tab, {current = false, hidden = 0, noteAbove = false} = {}) {
   const item = element("li");
   const row = element("div", current ? "tree-row current" : "tree-row");
   if (current) row.setAttribute("aria-current", "true");
@@ -2160,12 +2195,8 @@ function treeItem(tab, {current = false, hidden = 0} = {}) {
   if (failed) row.append(failed);
   const container = Containers.mark(tab);
   if (container) row.append(container);
-  if (tab.note) {
-    const note = element("span", "tree-note", "📝");
-    note.title = tab.note;
-    row.append(note);
-  }
   if (hidden) row.append(element("span", "tree-count", `+${hidden}`));
+  if (tab.note && !noteAbove) row.append(notePreview(tab.note, true));
   item.append(row);
   return item;
 }
@@ -2249,7 +2280,7 @@ function contextPreview(context, out, buttons) {
       buttons,
     ),
   );
-  if (context.note) out.push(element("p", "note-box", context.note));
+  if (context.note) out.push(notePreview(context.note));
   if (!tabs.length && tabsLoad) {
     out.push(element("p", "sub", t("paletteLoadingTabs")));
     return;
@@ -2296,13 +2327,14 @@ function tabPreview(item, out, buttons) {
     ),
   );
   out.push(previewHead(info, buttons));
-  if (tab.note) out.push(element("p", "note-box", tab.note));
+  if (tab.note) out.push(notePreview(tab.note));
   const branch = parent ? [parent, ...childrenOf(parent, siblings)] : [tab, ...kids];
   if (branch.length > 1) {
     const tree = element("ul", "tree");
-    const top = treeItem(branch[0], {current: branch[0] === tab});
+    const branchItem = node => treeItem(node, {current: node === tab, noteAbove: node === tab});
+    const top = branchItem(branch[0]);
     const nested = element("ul");
-    for (const node of branch.slice(1, 7)) nested.append(treeItem(node, {current: node === tab}));
+    for (const node of branch.slice(1, 7)) nested.append(branchItem(node));
     if (branch.length > 7) nested.append(element("li", "tree-more", tp("paletteMore", branch.length - 7)));
     top.append(nested);
     tree.append(top);
@@ -2315,6 +2347,15 @@ function targetList(targets) {
   for (const tab of targets.slice(0, 6)) list.append(element("li", "", tab.title || tab.url));
   if (targets.length > 6) list.append(element("li", "more", tp("paletteMore", targets.length - 6)));
   return list;
+}
+
+// Scrolls the tree of the preview, and nothing around it, to the row of the previewed tab.
+function showCurrentRow() {
+  const row = preview.querySelector(".tree .current")?.getBoundingClientRect();
+  if (!row) return;
+  const tree = preview.querySelector(".tree");
+  const {top, bottom} = tree.getBoundingClientRect();
+  tree.scrollTop += Math.min(row.top - top, Math.max(0, row.bottom - bottom));
 }
 
 function renderPreview() {
@@ -2509,6 +2550,7 @@ function renderPreview() {
     }
   }
   preview.replaceChildren(...out);
+  showCurrentRow();
 }
 
 function hintRow(pairs) {

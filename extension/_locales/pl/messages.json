@@ -561,6 +561,27 @@
   "hideNote": {
     "message": "Ukryj notatkę"
   },
+  "noteMore": {
+    "message": "więcej"
+  },
+  "noteLess": {
+    "message": "mniej"
+  },
+  "showFullNote": {
+    "message": "Pokaż całą notatkę"
+  },
+  "showLessOfNote": {
+    "message": "Pokaż skróconą notatkę"
+  },
+  "commandShowFullGroupNote": {
+    "message": "Pokaż całą notatkę grupy"
+  },
+  "commandShowLessOfGroupNote": {
+    "message": "Pokaż skróconą notatkę grupy"
+  },
+  "commandFullNoteDetail": {
+    "message": "Gdy widać wszystkie notatki, panel boczny skraca długie do trzech wierszy."
+  },
   "menuNewTabBelow": {
     "message": "Nowa karta poniżej"
   },

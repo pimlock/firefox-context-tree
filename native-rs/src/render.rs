@@ -151,7 +151,7 @@ fn receipt_line(receipt: &Value) -> String {
 }
 
 /// One-paragraph summary of an `ActionResult`, plus where it stands.
-pub fn action_summary(result: &Value) -> (String, Outcome) {
+pub fn action_summary(result: &Value, browser: &str) -> (String, Outcome) {
     let id = s(result, "actionId");
     let state = s(result, "state");
     let receipts: Vec<String> = result
@@ -179,7 +179,7 @@ pub fn action_summary(result: &Value) -> (String, Outcome) {
             (format!("Done. {what}{how}."), Outcome::Done)
         }
         "running" => (
-            format!("Running in Firefox: {progress} done. Action {id}."),
+            format!("Running in {browser}: {progress} done. Action {id}."),
             Outcome::Running,
         ),
         "failed" | "interrupted" => {
@@ -206,12 +206,12 @@ pub fn action_summary(result: &Value) -> (String, Outcome) {
                 format!(" {how_to}")
             };
             (
-                format!("Not applied yet. Approve code {code} in Firefox.{how_to} Action {id}."),
+                format!("Not applied yet. Approve code {code} in {browser}.{how_to} Action {id}."),
                 Outcome::Pending { code },
             )
         }
         "rejected" => (
-            format!("The user rejected action {id} in Firefox. Nothing changed."),
+            format!("The user rejected action {id} in {browser}. Nothing changed."),
             Outcome::Ended,
         ),
         "expired" => (
@@ -295,7 +295,7 @@ mod tests {
             "operations": [{"type": "close", "context": {"id": "c9", "name": "PR reviews"},
                 "tabs": [{"id": "t1"}, {"id": "t2"}]}]});
         assert_eq!(
-            action_summary(&done),
+            action_summary(&done, "Firefox"),
             (
                 "Done. Closed 2 tabs in “PR reviews” (auto-approved).".into(),
                 Outcome::Done
@@ -305,7 +305,7 @@ mod tests {
             "approval": {"mode": "policy", "auto": true}, "completed": 1, "total": 1,
             "operations": [{"type": "note", "context": {"id": "c9", "name": "PR reviews"}, "tabs": []}]});
         assert_eq!(
-            action_summary(&ctx_note),
+            action_summary(&ctx_note, "Firefox"),
             (
                 "Done. Set the note on “PR reviews” (auto-approved).".into(),
                 Outcome::Done
@@ -313,7 +313,7 @@ mod tests {
         );
         let pending = json!({"actionId": "a1", "state": "pending", "executed": false, "code": "4f2a-91c0",
             "approval": {"mode": "manual", "auto": false}});
-        let (text, outcome) = action_summary(&pending);
+        let (text, outcome) = action_summary(&pending, "Chromium");
         assert_eq!(
             outcome,
             Outcome::Pending {
@@ -321,11 +321,11 @@ mod tests {
             }
         );
         assert!(
-            text.starts_with("Not applied yet. Approve code 4f2a-91c0 in Firefox"),
+            text.starts_with("Not applied yet. Approve code 4f2a-91c0 in Chromium"),
             "{text}"
         );
         assert_eq!(
-            action_summary(&json!({"actionId": "a", "state": "rejected"})).1,
+            action_summary(&json!({"actionId": "a", "state": "rejected"}), "Firefox").1,
             Outcome::Ended
         );
     }

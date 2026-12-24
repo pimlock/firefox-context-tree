@@ -9,7 +9,8 @@ a fork. `chrome/build.mjs` writes `dist/chrome` with these changes:
   extension ID to `dlnnjcldaipfcbliieliajbkgbbkhfpb`, which the native host allows.
 - **`host-commands.js` and `messages.json`** replace the extension's install help for the native host: the install
   script, `setup` and `doctor` with the running browser's `--browser`, its manifest folder, and texts that do not name
-  Firefox (see [Native host](#native-host)). `messages.json` also has the texts of Settings' Shortcuts page.
+  Firefox (see [Native host](#native-host)). `messages.json` also replaces the other texts that name
+  Firefox. The build puts its English errors into `errors.js` too, for the command and tools.
 - **`menu-keys.js`** replaces the table of keys that Firefox's menus take, so Settings shows no hint about them, and the palette shows every key.
 - **`compat.js`** runs before every other script, in each page and in the worker. It defines `browser` on top of
   `chrome` and fills these gaps:
@@ -175,10 +176,11 @@ DevTools attached to the worker stops Chrome from restarting it.
 
 ### Wording and setup
 
-- **Firefox wording:** Settings says "Preferences for using Context Tree in Firefox". The placeholder for extension
-  pages says Firefox cannot reopen them, but Chrome can, so a reopened context shows this placeholder for its
-  `sidebar.html` tab. `setup`, `doctor` and `pair` name the browser whose host runs, but other messages of the command,
-  such as those of `apply` and the MCP server, still say Firefox.
+- **Every browser is called Chrome** in the pages, also Chromium. The command and the MCP server name the browser that
+  runs the host. Texts about what only Firefox has stay in `extension/_locales` and never show here;
+  `tests/chrome/test_wording.mjs` lists them, and fails when any other text names Firefox.
+- **Extension pages are not reopened.** Chrome could open them, but a reopened context shows the placeholder for its
+  `sidebar.html` tab, as in Firefox.
 - **`--browser` knows only the stable Google Chrome and Chromium.** Other Chrome channels, Chrome for Testing and other
   browsers built on Chromium read other folders. Settings shows Google Chrome's command there; copy the file it writes to
   the browser's own `NativeMessagingHosts` folder.

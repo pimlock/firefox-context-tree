@@ -22,9 +22,9 @@ const AFTER_HELP: &str = "Your terminal, AI agents and `mcp` share the client cl
 
 Exit status:
   0  success
-  1  the request failed or Firefox rejected it
+  1  the request failed or the browser rejected it
   2  invalid command-line usage
-  3  Firefox or the Context Tree host is not connected
+  3  the browser or the Context Tree host is not connected
   4  the action is still waiting for approval (or still running)
   5  this client is not paired or not allowed to do this";
 
@@ -207,7 +207,7 @@ const GROUPS: &[(&str, &[&str])] = &[
     ("Set up", &["setup", "pair", "doctor", "status"]),
     ("Read", &["contexts", "context", "search", "focus", "open"]),
     (
-        "Change (needs write access; you approve each batch in Firefox)",
+        "Change (needs write access; you approve each batch in the browser)",
         &["apply", "wait", "action", "cancel"],
     ),
     ("Other", &["agents", "mcp", "call", "alfred", "version"]),

@@ -32,9 +32,6 @@ use crate::render::tool_name;
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(5);
 const LOCK_WAIT: Duration = Duration::from_secs(2);
 
-const TOO_LARGE_FOR_FIREFOX: &str =
-    "The request is too large to pass to Firefox, which accepts messages of at most 1 MB. Send less at once.";
-
 /// Stops a connection's disconnect watcher when its relay returns, however it returns.
 struct Finished(Arc<AtomicBool>);
 
@@ -160,13 +157,13 @@ fn spawn_reader() -> Receiver<std::result::Result<Object, String>> {
                 Ok(payload) => match parse_object(&payload) {
                     Some(object) => Ok(object),
                     None => {
-                        eprintln!("context-tree host: ignored a Firefox message that is not a JSON object");
+                        eprintln!("context-tree host: ignored a browser message that is not a JSON object");
                         continue;
                     }
                 },
                 Err(FrameError::Eof) => return,
                 Err(FrameError::Oversized(length)) => {
-                    eprintln!("context-tree host: discarded a {length}-byte Firefox message larger than 1 MB");
+                    eprintln!("context-tree host: discarded a {length}-byte browser message larger than 1 MB");
                     continue;
                 }
                 Err(FrameError::Invalid(message)) => Err(message.to_owned()),
@@ -484,10 +481,11 @@ impl Host {
         let ticket = random_hex(16);
         let forward = json!({"type": "request", "ticket": ticket, "request": request});
         if serde_json::to_vec(&forward).map_or(true, |payload| payload.len() > MAX_MESSAGE) {
-            write_line(
-                stream,
-                &error_reply(Some(id), "invalid_request", TOO_LARGE_FOR_FIREFOX, false),
+            let message = format!(
+                "The request is too large to pass to {}, which accepts messages of at most 1 MB. Send less at once.",
+                self.browser
             );
+            write_line(stream, &error_reply(Some(id), "invalid_request", &message, false));
             return;
         }
         let (sender, events) = channel();

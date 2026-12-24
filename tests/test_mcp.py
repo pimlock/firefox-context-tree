@@ -1,11 +1,12 @@
 """`context-tree mcp`: a stdio MCP server whose tools call the host with the client's own token."""
 
+import hashlib
 import json
 import subprocess
 import threading
 from typing import Any
 
-from bridge_fixture import BIN, WAIT, BridgeTestCase, bridge_env, read_exact
+from bridge_fixture import BIN, CHROME_ORIGIN, WAIT, BridgeTestCase, bridge_env, read_exact
 
 TOOLS = {
     "get_status": (True, False),
@@ -106,7 +107,7 @@ class McpTests(BridgeTestCase):
         info = mcp.initialize()
         self.assertEqual(info["serverInfo"]["name"], "context-tree")
         self.assertIn("untrusted", info["instructions"])
-        self.assertIn("approved by the user in Firefox", info["instructions"])
+        self.assertIn("approved by the user in the browser", info["instructions"])
         tools, _ = mcp.request("tools/list")
         hints = {
             tool["name"]: (tool["annotations"]["readOnlyHint"], tool["annotations"]["destructiveHint"])
@@ -190,6 +191,30 @@ class McpTests(BridgeTestCase):
         self.assertTrue(text(result).startswith("Done. Set the note on 1 tab in “PR reviews”. No further call needed."))
         self.assertEqual(firefox.requests[-1]["request"]["params"], {"actionId": action.id, "waitMs": 5000})
         self.assertTrue(any(note["method"] == "notifications/progress" for note in notes))
+
+    def test_texts_name_the_browser_that_runs(self):
+        chrome = self.firefox(CHROME_ORIGIN)
+        mcp = Mcp(self)
+        texts = [json.dumps(mcp.initialize()), json.dumps(mcp.request("tools/list")[0])]
+
+        def call(name: str, arguments: dict[str, Any], progress: str | None = None) -> str:
+            result, notes = mcp.call(name, arguments, progress)
+            texts.append(text(result) + json.dumps(notes))
+            return texts[-1]
+
+        call("list_contexts", {})
+        token = self.paired(chrome, write=True)
+        digest = hashlib.sha256(token.encode()).hexdigest()
+        chrome.clients[digest].update(state="pending", code="1234-abcd")
+        self.assertIn("approve code 1234-abcd in a Chromium-based browser", call("get_status", {}))
+        chrome.clients[digest].update(state="paired")
+        self.assertIn("in a Chromium-based browser (protocol 3)", call("get_status", {}))
+        operations = [{"type": "note", "context": "c9", "tabId": "t1", "note": "merged"}]
+        waiting = call("apply_changes", {"operations": operations, "reason": "Mark", "wait_seconds": 1}, "p1")
+        self.assertIn("Waiting for approval in a Chromium-based browser, code", waiting)
+        self.assertIn("Switched a Chromium-based browser", call("focus_tab", {"context": "c9", "tab_id": "t1"}))
+        for shown in texts:
+            self.assertNotIn("Firefox", shown)
 
     def test_bad_wait_seconds_and_read_only_clients_get_error_results(self):
         firefox = self.firefox()

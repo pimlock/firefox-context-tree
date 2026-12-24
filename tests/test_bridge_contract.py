@@ -680,11 +680,6 @@ class ReadCommandTests(BridgeTestCase):
 
 
 class ActionCommandTests(BridgeTestCase):
-    def write_plan(self, operations: object) -> str:
-        path = self.root / "plan.json"
-        path.write_text(json.dumps(operations))
-        return str(path)
-
     def test_auto_approved_changes_run_at_once(self):
         firefox = self.firefox()
         firefox.auto_approve = True
@@ -1144,6 +1139,37 @@ class ChromeSetupTests(BridgeTestCase):
                 pending = self.cli("doctor").stdout
                 self.assertIn(f"Client cli waits for approval in {name}: code", pending)
                 self.assertNotIn("in Firefox", pending)
+                host.close()
+
+    def test_commands_name_the_browser_whose_host_runs(self):
+        for browser, name in self.NAMES.items():
+            with self.subTest(browser):
+                host = self.running(browser)
+                token = self.paired(host)
+                client = host.clients[hashlib.sha256(token.encode()).hexdigest()]
+                client.update(state="pending", code="1234-abcd")
+                shown = [self.cli("status"), self.cli("contexts")]
+                self.assertIn(f"Client cli is waiting for approval in {name}: code 1234-abcd", shown[0].stderr)
+                self.assertIn(f"waits for approval in {name}: code 1234-abcd", shown[1].stderr)
+                client.update(state="paired")
+
+                plan = self.write_plan([{"type": "close", "context": "c9", "tabIds": ["t2"]}])
+                shown.append(self.cli("apply", plan))
+                self.assertIn(f"in {name}.", shown[-1].stdout)
+                waiting = self.cli_async("apply", plan, "--wait", "5", "--reason", "Again")
+                host.wait_for_progress()
+                host.approve_action([*host.actions][-1])
+                shown.append(waiting.result())
+                self.assertIn(f"Waiting for approval in {name}: compare code", shown[-1].stderr)
+
+                client["scopes"]["write"] = False
+                shown.append(self.cli("apply", plan))
+                self.assertIn(f"approve it in {name} with changes set to", shown[-1].stderr)
+                host.store_token("cli", "b" * 64)
+                shown.append(self.cli("status"))
+                self.assertIn(f"{name} does not know client cli's token", shown[-1].stderr)
+                for result in shown:
+                    self.assertNotIn("Firefox", result.stdout + result.stderr)
                 host.close()
 
     def test_doctor_for_chrome_does_not_take_firefoxs_host_for_chromes(self):

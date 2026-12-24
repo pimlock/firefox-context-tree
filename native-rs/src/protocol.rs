@@ -126,7 +126,7 @@ pub fn write_frame(w: &mut impl Write, payload: &[u8]) -> io::Result<()> {
     if payload.len() > MAX_MESSAGE {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            "Message exceeds the Firefox message limit",
+            "Message exceeds the browser message limit",
         ));
     }
     let mut buf = Vec::with_capacity(4 + payload.len());
@@ -153,23 +153,23 @@ pub fn read_frame(r: &mut impl Read) -> std::result::Result<Vec<u8>, FrameError>
     match read_full(r, &mut header) {
         Ok(0) => return Err(FrameError::Eof),
         Ok(4) => {}
-        _ => return Err(FrameError::Invalid("Incomplete Firefox message header")),
+        _ => return Err(FrameError::Invalid("Incomplete browser message header")),
     }
     let length = u32::from_ne_bytes(header) as usize;
     if length == 0 {
-        return Err(FrameError::Invalid("Invalid Firefox message length"));
+        return Err(FrameError::Invalid("Invalid browser message length"));
     }
     if length > MAX_MESSAGE {
         let drained = io::copy(&mut r.take(length as u64), &mut io::sink());
         if drained.ok() != Some(length as u64) {
-            return Err(FrameError::Invalid("Incomplete Firefox message"));
+            return Err(FrameError::Invalid("Incomplete browser message"));
         }
         return Err(FrameError::Oversized(length));
     }
     let mut payload = vec![0; length];
     match read_full(r, &mut payload) {
         Ok(n) if n == length => Ok(payload),
-        _ => Err(FrameError::Invalid("Incomplete Firefox message")),
+        _ => Err(FrameError::Invalid("Incomplete browser message")),
     }
 }
 
@@ -576,13 +576,13 @@ mod tests {
     fn truncated_frames_are_invalid() {
         assert_eq!(
             read_frame(&mut &[1u8, 0][..]),
-            Err(FrameError::Invalid("Incomplete Firefox message header"))
+            Err(FrameError::Invalid("Incomplete browser message header"))
         );
         let mut stream = 10u32.to_ne_bytes().to_vec();
         stream.extend_from_slice(b"abc");
         assert_eq!(
             read_frame(&mut stream.as_slice()),
-            Err(FrameError::Invalid("Incomplete Firefox message"))
+            Err(FrameError::Invalid("Incomplete browser message"))
         );
     }
 

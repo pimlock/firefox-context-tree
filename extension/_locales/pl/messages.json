@@ -924,7 +924,7 @@
     "message": "Zamknij zaznaczone karty"
   },
   "commandCloseDetail": {
-    "message": "Zamknij też ukryte karty podrzędne."
+    "message": "Zamknij też karty potomne zwiniętych kart."
   },
   "commandNoteDetail": {
     "message": "Napisz lub edytuj notatkę aktywnej karty."

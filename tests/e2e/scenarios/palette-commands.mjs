@@ -270,6 +270,44 @@ export default async function paletteCommands(ctx) {
   await run(await label("commandFollowMovesOn"), {shot: "follow-moves"});
   await closed();
   await until("moves followed", async () => (await stored("followMovedTabs.v1")) === true);
+  const commandNames = async () => {
+    const page = await ctx.openExtensionPage("contexts.html#commands", {width: 780, height: 580});
+    await ctx.paletteLoaded(page);
+    const deselect = await label("menuDeselectTab");
+    // The commands for the selected tab are there once the palette knows the tabs.
+    await until("the tab commands", () =>
+      page.$$eval("#results .label", (nodes, text) => nodes.some(node => node.textContent === text), deselect),
+    );
+    const names = await page.$$eval("#results .label", nodes => nodes.map(node => node.textContent));
+    await page.close();
+    return names;
+  };
+  // Nothing to show for a tab in a collapsed branch, and nothing to select when the search finds nothing.
+  await call("tab.note.set", {tabId: acorns, note: "In the drawer"});
+  await until("the second note", () =>
+    inSidebar(id => !!document.querySelector(`#tree [data-tab-id="${id}"] .note-preview`), acorns),
+  );
+  await select(acorns);
+  const [showNote, selectVisible] = [await label("showNote"), await label("commandSelectVisible")];
+  let names = await commandNames();
+  assert.ok(names.includes(showNote) && names.includes(selectVisible));
+  await call("tab.fold", {tabId: oaks, folded: true});
+  await until("collapsed", () => inSidebar(id => !document.querySelector(`#tree [data-tab-id="${id}"]`), acorns));
+  names = await commandNames();
+  assert.ok(!names.includes(showNote) && names.includes(selectVisible));
+  const search = text =>
+    inSidebar(value => {
+      const field = document.querySelector("#filter");
+      field.value = value;
+      field.dispatchEvent(new Event("input", {bubbles: true}));
+    }, text);
+  await search("no such tab");
+  await until("no tabs", () => inSidebar(() => !document.querySelector("#tree [role=treeitem]")));
+  assert.ok(!(await commandNames()).includes(selectVisible));
+  await search("");
+  await call("tab.fold", {tabId: oaks, folded: false});
+  await inSidebar(() => document.querySelector("#select-mode").click());
+
   // Settings that was open all along, and Settings opened now, show the same.
   const opened = await ctx.openExtensionPage("options.html#tabs", {width: 900, height: 700});
   for (const settings of [setup, opened]) {
@@ -281,4 +319,41 @@ export default async function paletteCommands(ctx) {
     await until("the settings", async () => (await values()) === "false,true,false,child");
   }
   await ctx.shot(opened, "settings");
+  await opened.close();
+
+  // Enter after a common search runs what it names, and never closes a tab. The commands used above would go first among
+  // equally good ones, so the palette starts without them.
+  await setup.evaluate(() => browser.storage.local.remove("paletteCommandUsage.v1"));
+  const enter = async (query, first) => {
+    const page = await ctx.openExtensionPage("contexts.html#commands", {width: 780, height: 580});
+    await ctx.paletteLoaded(page);
+    await page.type("#search", query);
+    await until(query, async () => {
+      const shown = await page
+        .$eval("#results [aria-selected=true] .label", node => node.textContent)
+        .catch(() => null);
+      return shown === first;
+    });
+    await ctx.shot(page, `search-${query}`);
+    await page.keyboard.press("Enter").catch(() => {});
+    return page;
+  };
+  const openTabs = async () => (await call("tree.get")).map(item => item.id);
+  const polish = (await label("menuCloseTab")) !== "Close tab";
+  const before = await openTabs();
+  await enter(polish ? "podrz" : "child", await label("menuNewChildTab"));
+  await closed();
+  await until("one more tab", async () => (await openTabs()).length === before.length + 1);
+  assert.deepEqual(
+    (await openTabs()).filter(id => before.includes(id)),
+    before,
+    "every tab is still open",
+  );
+  const moveTo = await enter(polish ? "przenies" : "move", await label("commandMoveCurrent"));
+  await until("the move step", () => moveTo.evaluate(() => document.body.dataset.step === "move"));
+  assert.equal(await stored("followMovedTabs.v1"), true, "the setting is as it was");
+  await moveTo.close();
+  await enter(polish ? "panel" : "sidebar", await label("commandToggleSidebar"));
+  await closed();
+  await until("the sidebar closed", async () => !(await setup.evaluate(() => browser.sidebarAction.isOpen({}))));
 }

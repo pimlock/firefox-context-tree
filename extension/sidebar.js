@@ -160,7 +160,7 @@ function selectionChanged() {
   $("move-selected").disabled = count === 0;
   $("group-selected").disabled = !count || orderedTabs.some(tab => selection.has(tab.id) && tab.pinned);
   $("select-visible").textContent = allVisibleSelected() ? t("sidebarDeselectVisible") : t("sidebarSelectVisible");
-  $("select-visible").disabled = !visibleTabs.length;
+  $("select-visible").disabled = !hasVisibleTabs();
 }
 
 // Select tab and Deselect tab. The command palette calls this and the functions below through getViews() too.
@@ -169,8 +169,12 @@ function toggleSelected(tab) {
   toggleTab(tab.id);
 }
 
+function hasVisibleTabs() {
+  return visibleTabs.length > 0;
+}
+
 function allVisibleSelected() {
-  return visibleTabs.length > 0 && visibleTabs.every(id => selection.has(id));
+  return hasVisibleTabs() && visibleTabs.every(id => selection.has(id));
 }
 
 function toggleVisibleTabs() {
@@ -721,9 +725,14 @@ function closeTabMenu(restoreFocus = false) {
   restoreMenuFocus = undefined;
 }
 
-// `id` is a tab's, or a group's row ID.
+// Whether the row is in the list, not in a collapsed branch or left out by the search. `id` is a tab's, or a group's
+// row ID, here and in noteShown.
+function rowVisible(id) {
+  return treeItems.some(item => item.id === id);
+}
+
 function noteShown(id) {
-  return rowCache.get(id)?.preview?.hidden === false;
+  return rowVisible(id) && rowCache.get(id)?.preview?.hidden === false;
 }
 
 function toggleNote(tab) {

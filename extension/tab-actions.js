@@ -427,8 +427,9 @@ const TAB_ACTIONS = [
           }
         : null,
     // `inSidebar` tells whether this window's sidebar is open: it holds which notes are shown and what is selected.
-    command: ({target, inSidebar, noteShown, alwaysShowNotes}, ops) =>
-      inSidebar && target?.note && !alwaysShowNotes
+    // Like the menu, the command is for a row that can be seen.
+    command: ({target, rowVisible, noteShown, alwaysShowNotes}, ops) =>
+      rowVisible && target?.note && !alwaysShowNotes
         ? {
             id: "toggle-note",
             label: noteShown ? t("hideNote") : t("showNote"),

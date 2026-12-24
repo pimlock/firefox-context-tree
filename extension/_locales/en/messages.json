@@ -726,7 +726,7 @@
     "message": "Close selected tabs"
   },
   "commandCloseDetail": {
-    "message": "Also close hidden child tabs."
+    "message": "Also close descendants of folded tabs."
   },
   "commandNoteDetail": {
     "message": "Write or edit the active tab’s note."

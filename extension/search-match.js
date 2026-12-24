@@ -20,8 +20,21 @@ const SearchMatch = (() => {
     return lower(query.trim()).split(/\s+/).filter(Boolean);
   }
 
-  // Matches as typed come first, in the order they would have without folding. With `sortByStart`, a label that is the
-  // whole query goes before one that starts with it, and that one before a label that starts with the first word.
+  // How well a label matches: it is the whole query, starts with it, or starts with its first word; all words of the query
+  // start words of the label, or are somewhere in it; or the match is only in the rest of the haystack.
+  function rank(label, words) {
+    const whole = words.join(" ");
+    if (label === whole) return 5;
+    if (label.startsWith(whole)) return 4;
+    if (label.startsWith(words[0])) return 3;
+    const parts = label.split(/[^\p{L}\p{N}]+/u);
+    if (words.every(word => parts.some(part => part.startsWith(word)))) return 2;
+    return Number(words.every(word => label.includes(word)));
+  }
+
+  // Matches as typed come first, in the order they would have without folding. With `sortByStart`, better matches of the
+  // label come first. A query in plain letters then ranks labels with and without Polish letters together, and only
+  // equally good ones have those as typed first. Polish letters in a query are meant, so matches as typed stay first.
   function filter(list, query, sortByStart = false) {
     const words = terms(query);
     if (!words.length) return list;
@@ -36,19 +49,14 @@ const SearchMatch = (() => {
         if (folded.every(word => haystack.includes(word))) similar.push(item);
       }
     }
-    if (sortByStart) {
-      const byStart = convert => {
-        const [whole, first] = [words.join(" "), words[0]].map(convert);
-        const rank = ({label}) => {
-          const text = convert(label);
-          return text === whole ? 3 : text.startsWith(whole) ? 2 : Number(text.startsWith(first));
-        };
-        return (a, b) => rank(b) - rank(a);
-      };
-      typed.sort(byStart(lower));
-      similar.sort(byStart(fold));
-    }
-    return [...typed, ...similar];
+    if (!sortByStart) return [...typed, ...similar];
+    const best = (items, convert) =>
+      items
+        .map(item => ({item, rank: rank(convert(item.label), words.map(convert))}))
+        .sort((a, b) => b.rank - a.rank)
+        .map(({item}) => item);
+    const plain = words.every((word, index) => word === folded[index]);
+    return plain ? best([...typed, ...similar], fold) : [...best(typed, lower), ...best(similar, fold)];
   }
 
   // Maps a range of `convert(text)` back to `text`.

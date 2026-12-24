@@ -689,6 +689,11 @@ function tabActions(tab) {
 }
 
 // ---------- Commands ----------
+// Listed after the command for all tabs with a similar name, so that a search for a word of both finds that one first.
+const SIDEBAR_TAB_COMMANDS = new Set(["select-tab", "toggle-note"]);
+// Commands that close tabs are found only by their names, so Enter never closes a tab for a word of a description.
+const CLOSING_COMMANDS = new Set(["close", "close-branch", "close-group"]);
+
 function commandEntries() {
   const tabAction = async (method, params = {}) => {
     const targets = await actionTabs();
@@ -713,6 +718,7 @@ function commandEntries() {
       unloadable: targets.some(tab => !tab.active && !tab.discarded),
       inSidebar,
       selected: selection.length > 0,
+      rowVisible: inSidebar && !!target && sidebar.rowVisible(target.tabId),
       noteShown: inSidebar && !!target && sidebar.noteShown(target.tabId),
       alwaysShowNotes,
       containers: Containers.any(),
@@ -794,16 +800,7 @@ function commandEntries() {
         .flat()
         .map(({id, label, detail, icon: iconName, run}) => [id, label, detail, iconName, run])
     : [];
-  if (group?.note && inSidebar && !alwaysShowNotes) {
-    const row = {id: sidebar.groupRowId(group)};
-    groupCommands.push([
-      "toggle-group-note",
-      sidebar.noteShown(row.id) ? t("commandHideGroupNote") : t("commandShowGroupNote"),
-      t("commandToggleGroupNoteDetail"),
-      "note",
-      () => finish(async () => sidebar.toggleNote(row)),
-    ]);
-  }
+  const groupRow = group?.note && inSidebar && !alwaysShowNotes ? {id: sidebar.groupRowId(group)} : null;
   const commands = [
     [
       "new-tab",
@@ -812,7 +809,7 @@ function commandEntries() {
       "plus",
       () => finish(() => call("tab.open", {url: "about:newtab"})),
     ],
-    ...tabCommands,
+    ...tabCommands.filter(([id]) => !SIDEBAR_TAB_COMMANDS.has(id)),
     ...groupCommands,
     ["new-context", t("commandNewContext"), t("commandNewContextDetail"), "plus", () => startCreate()],
     [
@@ -876,13 +873,18 @@ function commandEntries() {
             "select",
             () => finish(async () => sidebar.toggleSelectionMode()),
           ],
-          [
-            "select-visible",
-            sidebar.allVisibleSelected() ? t("commandDeselectVisible") : t("commandSelectVisible"),
-            t("commandSelectVisibleDetail"),
-            "select",
-            () => finish(async () => sidebar.toggleVisibleTabs()),
-          ],
+          ...tabCommands.filter(([id]) => id === "select-tab"),
+          ...(sidebar.hasVisibleTabs()
+            ? [
+                [
+                  "select-visible",
+                  sidebar.allVisibleSelected() ? t("commandDeselectVisible") : t("commandSelectVisible"),
+                  t("commandSelectVisibleDetail"),
+                  "select",
+                  () => finish(async () => sidebar.toggleVisibleTabs()),
+                ],
+              ]
+            : []),
         ]
       : []),
     [
@@ -899,6 +901,18 @@ function commandEntries() {
       "note",
       () => finish(() => AlwaysShowNotesPreference.set(!alwaysShowNotes)),
     ],
+    ...tabCommands.filter(([id]) => id === "toggle-note"),
+    ...(groupRow && sidebar.rowVisible(groupRow.id)
+      ? [
+          [
+            "toggle-group-note",
+            sidebar.noteShown(groupRow.id) ? t("commandHideGroupNote") : t("commandShowGroupNote"),
+            t("commandToggleGroupNoteDetail"),
+            "note",
+            () => finish(async () => sidebar.toggleNote(groupRow)),
+          ],
+        ]
+      : []),
     [
       "toggle-fold-button",
       foldButton === "icon" ? t("commandFoldButtonCount") : t("commandFoldButtonIcon"),
@@ -912,43 +926,6 @@ function commandEntries() {
       t("commandClickFoldsDetail"),
       "sidebar",
       () => finish(() => ClickFoldsPreference.set(!clickFolds)),
-    ],
-    [
-      "toggle-tab-dividers",
-      tabDividers ? t("commandHideTabDividers") : t("commandShowTabDividers"),
-      t("commandTabDividersDetail"),
-      "sidebar",
-      () => finish(() => TabDividersPreference.set(!tabDividers)),
-    ],
-    [
-      "sidebar-density",
-      t("commandDensity"),
-      t("commandDensityDetail"),
-      "sidebar",
-      () =>
-        chooseSetting(t("commandDensity"), t("commandDensityDetail"), SidebarDensityPreference, density, {
-          compact: t("optionsDensityCompact"),
-          default: t("optionsDensityDefault"),
-          comfortable: t("optionsDensityComfortable"),
-        }),
-    ],
-    [
-      "new-tab-position",
-      t("commandNewTabPosition"),
-      t("commandNewTabPositionDetail"),
-      "plus",
-      () =>
-        chooseSetting(
-          t("commandNewTabPosition"),
-          t("commandNewTabPositionDetail"),
-          NewTabPositionPreference,
-          newTabPosition,
-          {
-            root: t("optionsNewTabPositionRoot"),
-            child: t("optionsNewTabPositionChild"),
-            below: t("optionsNewTabPositionBelow"),
-          },
-        ),
     ],
     ["search-tabs", t("commandSearchTabs"), t("commandSearchTabsDetail"), "search", () => setScope("tabs")],
     [
@@ -964,13 +941,6 @@ function commandEntries() {
       t("commandSearchArchiveDetail"),
       "search",
       () => finish(() => browser.tabs.create({url: browser.runtime.getURL("archive.html")})),
-    ],
-    [
-      "toggle-follow-moves",
-      followMoves ? t("commandFollowMovesOff") : t("commandFollowMovesOn"),
-      t("commandFollowMovesDetail"),
-      "move",
-      () => finish(() => FollowMovesPreference.set(!followMoves)),
     ],
     ...(branchUndoAvailable
       ? [["undo", t("commandUndo"), t("commandUndoDetail"), "undo", () => finish(() => call("branch.undo"))]]
@@ -1010,6 +980,50 @@ function commandEntries() {
       t("commandActionAnalyticsDetail"),
       "chart",
       () => finish(() => browser.tabs.create({url: browser.runtime.getURL("analytics.html")})),
+    ],
+    [
+      "toggle-tab-dividers",
+      tabDividers ? t("commandHideTabDividers") : t("commandShowTabDividers"),
+      t("commandTabDividersDetail"),
+      "sidebar",
+      () => finish(() => TabDividersPreference.set(!tabDividers)),
+    ],
+    [
+      "sidebar-density",
+      t("commandDensity"),
+      t("commandDensityDetail"),
+      "sidebar",
+      () =>
+        chooseSetting(t("commandDensity"), t("commandDensityDetail"), SidebarDensityPreference, density, {
+          compact: t("optionsDensityCompact"),
+          default: t("optionsDensityDefault"),
+          comfortable: t("optionsDensityComfortable"),
+        }),
+    ],
+    [
+      "new-tab-position",
+      t("commandNewTabPosition"),
+      t("commandNewTabPositionDetail"),
+      "plus",
+      () =>
+        chooseSetting(
+          t("commandNewTabPosition"),
+          t("commandNewTabPositionDetail"),
+          NewTabPositionPreference,
+          newTabPosition,
+          {
+            root: t("optionsNewTabPositionRoot"),
+            child: t("optionsNewTabPositionChild"),
+            below: t("optionsNewTabPositionBelow"),
+          },
+        ),
+    ],
+    [
+      "toggle-follow-moves",
+      followMoves ? t("commandFollowMovesOff") : t("commandFollowMovesOn"),
+      t("commandFollowMovesDetail"),
+      "move",
+      () => finish(() => FollowMovesPreference.set(!followMoves)),
     ],
     [
       "settings",
@@ -1074,7 +1088,7 @@ function commandEntries() {
       icon: iconName,
       keys: commandKeys[BUILT_IN_SHORTCUTS[id] ?? id],
       usesTabs,
-      haystack: `${label} ${detail} ${keywords}`.toLowerCase(),
+      haystack: (CLOSING_COMMANDS.has(id) ? label : `${label} ${detail} ${keywords}`).toLowerCase(),
       primaryLabel: t("paletteRun"),
       run: async () => {
         commandUsage[id] = {count: (commandUsage[id]?.count ?? 0) + 1, lastUsedAt: Date.now()};

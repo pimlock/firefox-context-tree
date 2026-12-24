@@ -25,6 +25,22 @@ test("sortByStart ranks labels that start with the first word first and keeps th
   assert.deepEqual(labels(SearchMatch.filter(list, "alpha")), ["Project Alpha", "Beta alpha", "Alpha research"]);
 });
 
+test("sortByStart ranks a label by how much of it the query names, above a match only in the rest of the text", () => {
+  const list = [
+    {label: "Close", haystack: "close open child tabs"},
+    ...["Reopen", "Where tabs open", "Open files", "Opening", "Open"].map(item),
+  ];
+  assert.deepEqual(labels(SearchMatch.filter(list, "open", true)), [
+    "Open",
+    "Open files",
+    "Opening",
+    "Where tabs open",
+    "Reopen",
+    "Close",
+  ]);
+  assert.equal(labels(SearchMatch.filter(list, "open f", true))[0], "Open files");
+});
+
 test("terms splits a query into lowercase words", () => {
   assert.deepEqual(SearchMatch.terms(" Foo  bAR "), ["foo", "bar"]);
   assert.deepEqual(SearchMatch.terms(""), []);
@@ -44,14 +60,15 @@ test("Polish text is found with and without Polish letters, also when they are w
   assert.deepEqual(labels(SearchMatch.filter([item("Lodz")], "łódź")), ["Lodz"]);
 });
 
-test("matches as typed keep their order and come before matches with other Polish letters", () => {
+test("matches as typed keep their order and come before equally good ones with other Polish letters", () => {
   const list = ["Łoś", "Wyjazd los", "Łosoś", "Los Angeles", "Kłos"].map(item);
   assert.deepEqual(labels(SearchMatch.filter(list, "los")), ["Wyjazd los", "Los Angeles", "Łoś", "Łosoś", "Kłos"]);
+  // How well the label matches counts more; the letters only decide between equally good ones.
   assert.deepEqual(labels(SearchMatch.filter(list, "los", true)), [
-    "Los Angeles",
-    "Wyjazd los",
     "Łoś",
+    "Los Angeles",
     "Łosoś",
+    "Wyjazd los",
     "Kłos",
   ]);
   assert.deepEqual(labels(SearchMatch.filter(["Lodz", "Do łódź"].map(item), "łódź", true)), ["Do łódź", "Lodz"]);

@@ -171,6 +171,8 @@ async function palette({
   tabs = defaultTabs(),
   selection = null,
   shownNotes = [],
+  hiddenRows = [],
+  nothingVisible = false,
   visibleSelected = false,
   stored = {},
   granted = false,
@@ -218,6 +220,8 @@ async function palette({
                 },
                 groupRowId: ({id}) => `group-${id}`,
                 noteShown: id => shownNotes.includes(id),
+                rowVisible: id => !hiddenRows.includes(id),
+                hasVisibleTabs: () => !nothingVisible,
                 allVisibleSelected: () => visibleSelected,
                 toggleNote: ({id}) => state.sidebarCalls.push(["toggleNote", id]),
                 toggleSelected: ({id}) => state.sidebarCalls.push(["toggleSelected", id]),
@@ -1769,6 +1773,9 @@ test("Show note, Select tab and Select visible tabs run in the open sidebar (#11
       .filter(label => /^(Show|Hide) note$|^(Des|S)elect (visible )?tabs?$/.test(label));
   assert.deepEqual(await matching({}), [], "nothing to run them in without the sidebar");
   assert.deepEqual(await matching({selection: [selected("h1"), selected("h2")]}), ["Select visible tabs"]);
+  // A row in a collapsed branch, and a search of the sidebar that finds nothing.
+  assert.ok(!(await matching({selection: [], hiddenRows: ["h1"]})).includes("Show note"));
+  assert.ok(!(await matching({selection: [], nothingVisible: true})).includes("Select visible tabs"));
   const always = {selection: [], stored: {"sidebarAlwaysShowNotes.v1": true}};
   assert.deepEqual(await matching(always), ["Select tab", "Select visible tabs"]);
 });
@@ -1779,8 +1786,10 @@ test("Show group note toggles the note of the active tab's group in the sidebar 
   const options = {tabs, tabGroups: [group], selection: []};
   assert.deepEqual((await runCommand("Show group note", options)).h.state.sidebarCalls, [["toggleNote", "group-5"]]);
   await runCommand("Hide group note", {...options, shownNotes: ["group-5"]});
-  const without = await palette({scope: "commands", ...options, tabGroups: [{...group, note: ""}]});
-  assert.ok(!without.labels().includes("Show group note"));
+  for (const other of [{tabGroups: [{...group, note: ""}]}, {hiddenRows: ["group-5"]}]) {
+    const without = await palette({scope: "commands", ...options, ...other});
+    assert.ok(!without.labels().includes("Show group note"));
+  }
 });
 
 test("the new tab commands show the one tab they use (#114)", async () => {
@@ -1839,6 +1848,49 @@ test("commands choose the density and where new tabs open, starting at the curre
   }
 });
 
+test("common searches run the command they did before the new ones, and never close a tab (#114)", async () => {
+  const open = {selection: []};
+  const childless = {selection: [], tabs: defaultTabs().map(tab => ({...tab, active: tab.tabId === "h2"}))};
+  const noted = {selection: [], tabs: defaultTabs().map(tab => ({...tab, note: "Oaks"}))};
+  for (const [locale, options, searches] of [
+    ["en", {}, {child: "New child tab", "child tab": "New child tab", "child tabs": "Collapse child tabs"}],
+    ["en", open, {child: "New child tab", "child tabs": "Collapse child tabs", sidebar: "Toggle sidebar"}],
+    ["en", noted, {show: "Show all notes", select: "Select tabs in the sidebar", choose: "Choose automatic approvals"}],
+    [
+      "pl",
+      open,
+      {
+        podrzędne: "Zwiń karty podrzędne",
+        podrz: "Nowa karta podrzędna",
+        przenies: "Przenieś kartę do…",
+        pokaz: "Pokaż wszystkie notatki",
+        panel: "Pokaż/ukryj panel boczny",
+      },
+    ],
+    ["pl", {}, {podrzedne: "Zwiń karty podrzędne", podrz: "Nowa karta podrzędna", przenies: "Przenieś kartę do…"}],
+    ["pl", noted, {pokaz: "Pokaż wszystkie notatki", pokaż: "Pokaż/ukryj panel boczny"}],
+  ]) {
+    const h = await palette({scope: "commands", locale, ...options});
+    for (const [query, first] of Object.entries(searches)) {
+      h.type(query);
+      assert.equal(h.labels()[0], first, `${locale} ${query}`);
+    }
+  }
+  // Closing is found by the name only, also where no other command matches.
+  for (const [locale, queries] of Object.entries({
+    en: ["child tabs", "folded", "descendants"],
+    pl: ["podrzędne", "podrzedne", "zwiniętych", "potomne"],
+  })) {
+    for (const options of [{}, childless, {selection: [selected("h2")]}]) {
+      const h = await palette({scope: "commands", locale, ...options});
+      for (const query of queries) {
+        h.type(query);
+        assert.ok(!h.labels().some(label => /^(Close|Zamknij)/.test(label)), `${locale} ${query}`);
+      }
+    }
+  }
+});
+
 test("common searches start with the command they name, also in Polish (#114)", async () => {
   const tabs = defaultTabs();
   tabs[0].note = "Oaks";
@@ -1847,8 +1899,8 @@ test("common searches start with the command they name, also in Polish (#114)", 
       close: ["Close tab", "Close branch"],
       "new tab": ["New tab", "New tab below", "New child tab"],
       move: ["Move tab to…", "Move branch to…"],
-      note: ["Edit note…", "Show note"],
-      select: ["Select tab", "Select tabs in the sidebar", "Select visible tabs"],
+      note: ["Edit note…", "Add context note…"],
+      select: ["Select tabs in the sidebar", "Select tab", "Select visible tabs"],
       fold: ["Collapse child tabs"],
       settings: ["Settings"],
       density: ["Choose sidebar density…"],

@@ -368,6 +368,7 @@
           "SearchShortcuts",
           "shortcutFromEvent",
           "shortcutKeys",
+          "showSettings",
           "shortcutText",
           "showsUrlUnnamed",
           "showTabCounts",

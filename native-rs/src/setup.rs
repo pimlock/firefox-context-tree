@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 use crate::browser::{Browser, capitalized};
 use crate::cli::{self, Args};
-use crate::client::{call, load_token, not_paired_message, pairing_steps};
+use crate::client::{call, data_problem, load_token, not_paired_message, pairing_steps};
 use crate::host::{browser_in_messages, read_status, reload_advice, running_browser, running_host};
 use crate::paths::{private_directory, root_dir, socket_path, uid};
 use crate::program::program;
@@ -478,6 +478,9 @@ pub fn doctor(out: &mut impl Write, browser: Browser, client: &str, json_output:
                     approval_summary(&status["approval"], &browser_in_messages())
                 );
                 report.add(out, json_output, "ok", "pairing", message)?;
+                if let Some(problem) = data_problem(&status) {
+                    report.add(out, json_output, "fail", "permission", problem)?;
+                }
             }
             Ok(Ok(status)) => {
                 let code = status["code"].as_str().unwrap_or_default();

@@ -113,6 +113,10 @@ main[data-bridge="connected"] .connection-state::before { background: var(--acce
 main[data-bridge="starting"] .connection-state::before { background: var(--control); }
 .connection-help { display: grid; gap: 8px; justify-items: start; padding: 16px 18px; }
 main:not([data-consent="needed"]) .firefox-asks { display: none; }
+/* The page that opens for its notice shows it above a batch that waits for approval. */
+main[data-opened-for="data-consent"] #requests { order: 1; }
+#data-consent { overflow-wrap: anywhere; }
+#data-consent:focus { outline: none; }
 #data-consent-status:empty { margin-top: -8px; }
 .pairing > .warning:empty { margin-top: -12px; }
 .commands { display: grid; gap: 6px; width: 100%; }

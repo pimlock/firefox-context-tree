@@ -937,6 +937,10 @@ const API_SCHEMA = JSON.parse(String.raw`{
             },
             "approval": {
               "$ref": "#/$defs/Approval"
+            },
+            "dataAllowed": {
+              "const": false,
+              "description": "Present only while the browser does not have the user's permission to share tabs with tools. Until the user gives it in Settings, every method that needs a paired client fails with forbidden."
             }
           }
         }

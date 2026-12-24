@@ -256,7 +256,13 @@ async function clientStatus(client) {
   if (client.state === "pending") {
     return {state: "pending", name: client.name, code: pairingCode(client.digest), expiresAt: client.expiresAt};
   }
-  return {state: "paired", name: client.name, scopes: client.scopes, approval: await approvalMode(client)};
+  return {
+    state: "paired",
+    name: client.name,
+    scopes: client.scopes,
+    approval: await approvalMode(client),
+    ...(!(await DataConsent.allowed()) && {dataAllowed: false}),
+  };
 }
 
 // ---------- Reads ----------
@@ -928,11 +934,11 @@ async function answer(request, ticket, progress) {
   if (method.pending) return method.run(() => clientNow(request.auth, true), request.params, ticket, progress);
   const access = async () => {
     const client = await clientNow(request.auth);
-    await requireDataConsent();
+    await requireDataConsent(client.name);
     return client;
   };
-  await access(); // A client without access is refused at once, instead of after the work it would wait for.
-  return withDataConsent(() => method.run(access, request.params, ticket, progress));
+  const {name} = await access(); // A client without access is refused at once, instead of after the work it would wait for.
+  return withDataConsent(() => method.run(access, request.params, ticket, progress), name);
 }
 
 // Answers one protocol 3 request with its final Response, or null when the host cancelled its ticket first.

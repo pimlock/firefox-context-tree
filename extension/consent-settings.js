@@ -6,14 +6,35 @@
 const consentNotice = document.getElementById("data-consent");
 const consentAllow = document.getElementById("data-consent-allow");
 const consentStatus = document.getElementById("data-consent-status");
+const consentAsked = document.getElementById("data-consent-asked");
+const settingsPage = document.getElementById("settings-main");
 let askingFirefox = false;
+let noticeShown = false;
+let consentExpiry;
+// Set while this is the page that the background opened (DataConsent.askOnce).
+const openedForConsent = () => location.hash === "#data-consent";
 
 async function showDataConsent() {
-  const {allowed, blocked} = await DataConsent.status();
+  const {allowed, blocked, askedBy, until} = await DataConsent.status();
+  clearTimeout(consentExpiry);
+  if (until) consentExpiry = setTimeout(refreshDataConsent, until - Date.now());
   const focused = consentNotice.contains(document.activeElement);
   // A request to pair says what Firefox will ask.
-  document.getElementById("settings-main").dataset.consent = allowed ? "given" : "needed";
+  settingsPage.dataset.consent = allowed ? "given" : "needed";
+  const appears = blocked && !noticeShown;
+  noticeShown = blocked;
   consentNotice.hidden = !blocked;
+  consentAsked.hidden = !openedForConsent();
+  // The name comes from the tool.
+  consentAsked.textContent = askedBy ? t("dataConsentAsked", askedBy) : t("dataConsentAskedUnnamed");
+  if (openedForConsent()) {
+    if (appears) consentNotice.focus();
+    // Nothing is left to say, so the tab gets the page's own title.
+    if (!blocked) {
+      history.replaceState(null, "", "#tools");
+      showSettings();
+    }
+  }
   consentAllow.disabled = !blocked;
   if (!blocked) consentStatus.textContent = "";
   // Hiding the button drops the focus on it.
@@ -47,6 +68,15 @@ consentAllow.onclick = async () => {
   if (granted) document.getElementById("clients-status").textContent = t("dataConsentAllowed");
   else consentStatus.textContent = t("dataConsentRefused");
 };
+function noteOpenedForConsent() {
+  if (openedForConsent()) settingsPage.dataset.openedFor = "data-consent";
+  else delete settingsPage.dataset.openedFor;
+}
+noteOpenedForConsent();
+window.addEventListener("hashchange", () => {
+  noteOpenedForConsent();
+  refreshDataConsent();
+});
 // The user can also change the permission in Firefox's Add-ons Manager.
 browser.permissions.onAdded.addListener(refreshDataConsent);
 browser.permissions.onRemoved.addListener(refreshDataConsent);

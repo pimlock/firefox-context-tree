@@ -18,6 +18,19 @@ use crate::protocol::{
     Error, LineError, PROTOCOL, Result, hex, is_token, parse_object, random_hex, read_line, request_timeout, str_field,
 };
 
+/// What a paired client's status says when the browser may not share tabs with tools. Older extensions and
+/// browsers without that permission leave `dataAllowed` out.
+pub fn data_problem(status: &Value) -> Option<String> {
+    (status["dataAllowed"] == false).then(|| {
+        let browser = browser_in_messages();
+        format!(
+            "{} does not allow Context Tree to share tabs with tools, so every request for tabs is refused. \
+             In {browser}, open Context Tree Settings → Tools and agents and choose “Allow in Firefox”.",
+            capitalized(&browser)
+        )
+    })
+}
+
 fn connect_hint() -> String {
     format!(
         "Start {} with Context Tree; it connects by itself once tools are turned on in its Settings. \

@@ -891,7 +891,7 @@ function commandEntries() {
             t("commandAllowToolData"),
             t("commandAllowToolDataDetail"),
             "plug",
-            () => finish(() => browser.tabs.create({url: browser.runtime.getURL("options.html#data-consent-allow")})),
+            () => finish(() => DataConsent.show()),
           ],
         ]
       : []),
@@ -980,6 +980,8 @@ function commandEntries() {
   ];
   return commands
     .sort(([a], [b]) => {
+      // It is there only while tools get nothing, so it comes first.
+      if (a === "allow-tool-data" || b === "allow-tool-data") return a === "allow-tool-data" ? -1 : 1;
       const first = commandUsage[a];
       const second = commandUsage[b];
       return (second?.count ?? 0) - (first?.count ?? 0) || (second?.lastUsedAt ?? 0) - (first?.lastUsedAt ?? 0);

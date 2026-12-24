@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title data-i18n="optionsPageTitle"></title>
+  <link rel="icon" href="icon.svg">
   <link rel="stylesheet" href="options.css">
   <script src="i18n.js" defer></script>
   <script src="shortcuts.js" defer></script>
@@ -226,9 +227,10 @@
               <div id="bridge-commands" class="commands"></div>
               <button id="bridge-connect" type="button" data-i18n="bridgeTryAgain"></button>
             </div>
-            <div id="data-consent" class="connection-help" hidden>
+            <div id="data-consent" class="connection-help" tabindex="-1" hidden>
               <strong data-i18n="dataConsentTitle"></strong>
               <p id="data-consent-text" class="description" data-i18n="dataConsentText"></p>
+              <p id="data-consent-asked" class="description" hidden></p>
               <p id="data-consent-status" class="warning" role="status"></p>
               <button id="data-consent-allow" class="primary" type="button" aria-describedby="data-consent-text" data-i18n="dataConsentAllow" disabled></button>
             </div>

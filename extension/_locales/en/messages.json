@@ -3701,6 +3701,20 @@
   "dataConsentTitle": {
     "message": "Tools can’t read your tabs"
   },
+  "dataConsentPageTitle": {
+    "message": "Tools need your OK — Context Tree"
+  },
+  "dataConsentAsked": {
+    "message": "“$NAME$” asked for your tabs, so Context Tree opened this page once. If you don’t use tools with Context Tree, you can close it.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "dataConsentAskedUnnamed": {
+    "message": "A tool you paired asked for your tabs, so Context Tree opened this page once. If you don’t use tools with Context Tree, you can close it."
+  },
   "dataConsentText": {
     "message": "Firefox asks for your permission before Context Tree sends tab addresses, titles and notes to other programs on this computer. It calls them “browsing activity” and “website content”. They go only to the tools you pair, not to Context Tree’s developer. Until you allow it, paired tools get an error instead, and no tool can be paired. What each tool may do stays as you set it."
   },

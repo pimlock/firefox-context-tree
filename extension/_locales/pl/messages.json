@@ -4329,6 +4329,20 @@
   "dataConsentTitle": {
     "message": "Narzędzia nie mogą czytać Twoich kart"
   },
+  "dataConsentPageTitle": {
+    "message": "Narzędzia czekają na Twoją zgodę — Context Tree"
+  },
+  "dataConsentAsked": {
+    "message": "Narzędzie „$NAME$” poprosiło o Twoje karty, więc Context Tree raz otworzył tę stronę. Jeśli nie używasz narzędzi z Context Tree, możesz ją zamknąć.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "dataConsentAskedUnnamed": {
+    "message": "Sparowane narzędzie poprosiło o Twoje karty, więc Context Tree raz otworzył tę stronę. Jeśli nie używasz narzędzi z Context Tree, możesz ją zamknąć."
+  },
   "dataConsentText": {
     "message": "Firefox pyta o Twoją zgodę, zanim Context Tree wyśle adresy, tytuły i notatki kart do innych programów na tym komputerze. Nazywa je „działaniami użytkownika w Internecie” i „treściami witryn”. Trafiają one tylko do sparowanych narzędzi, a nie do autora Context Tree. Dopóki się nie zgodzisz, sparowane narzędzia dostają zamiast nich błąd i nie można sparować żadnego nowego. To, co może każde narzędzie, pozostaje bez zmian."
   },

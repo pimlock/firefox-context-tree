@@ -14,7 +14,7 @@ const {connectHost, credentials, schemaErrors} = require("./helpers/native");
 const manifest = JSON.parse(readFileSync(join(__dirname, "..", "extension", "manifest.json"), "utf8"));
 const DECLARED = manifest.browser_specific_settings.gecko.data_collection_permissions;
 const ALL = {allContexts: true, contextIds: [], notes: true, parked: true, write: true};
-const TOOLS_PAGE = "moz-extension://test/options.html#tools";
+const CONSENT_PAGE = "moz-extension://test/options.html#data-consent";
 const REFUSED = /Firefox does not allow Context Tree to share tabs with paired tools/;
 const digestOf = token => createHash("sha256").update(token).digest("hex");
 
@@ -45,7 +45,7 @@ async function harness({granted = [], paired = true, storage = {}} = {}) {
   const host = await connectHost(firefox, h);
   const call = (method, params = {}) => host.request(method, params, {auth: token}).then(({response}) => response);
   const settings = (apiSettings, params = {}) => h.message("options.html", {apiSettings, ...params});
-  const asked = () => [...firefox.tabs.values()].filter(item => item.url === TOOLS_PAGE).length;
+  const asked = () => [...firefox.tabs.values()].filter(item => item.url === CONSENT_PAGE).length;
   return {firefox, h, host, call, settings, asked, token, client};
 }
 
@@ -83,6 +83,8 @@ test("without the permission every request for a client's data is refused with o
   assert.equal((await h.request("tab.note.get", {contextId: "reviews", tabId: "t1"})).result.note, "secret");
   const status = await call("client.status");
   assert.equal(status.result.state, "paired", "the pairing itself is kept");
+  assert.equal(status.result.dataAllowed, false, "and its status says why it gets nothing");
+  assert.deepEqual(schemaErrors("client.status", status), []);
   assert.doesNotMatch(JSON.stringify(host.port.sent), /PR reviews|Fix login|example\.com|secret/);
 });
 
@@ -94,6 +96,7 @@ test("one of the two kinds is not enough", async () => {
 test("with the permission clients read as before, and removing it stops them at once", async () => {
   const {firefox, call, settings, asked} = await harness({granted: DECLARED.optional});
   assert.equal((await call("context.list")).result.contexts[0].name, "PR reviews");
+  assert.equal("dataAllowed" in (await call("client.status")).result, false);
   firefox.granted.data = [];
   assert.match((await call("context.list")).error.message, REFUSED);
   assert.equal((await settings("status")).result.clients.length, 1);
@@ -131,6 +134,26 @@ test("a permission removed while a request runs or waits keeps its answer in Fir
   const {response} = await host.request("context.list", {}, {auth: token});
   assert.match(response.error.message, REFUSED);
   assert.ok(checks > 2);
+});
+
+test("an answer that was already read stays in Firefox when the permission goes away meanwhile", async () => {
+  const {token} = credentials();
+  const grant = {digest: digestOf(token), allContexts: true, contextIds: [], includeNotes: true};
+  const {firefox, h, call} = await harness({granted: DECLARED.optional, storage: {"reviewAccess.v1": {grant}}});
+  const {query} = firefox.browser.tabs;
+  let reads = 0;
+  // Every check before the reading has passed by now.
+  firefox.browser.tabs.query = async (...args) => {
+    reads++;
+    firefox.granted.data = [];
+    return query(...args);
+  };
+  assert.match((await call("context.list")).error.message, REFUSED);
+  assert.ok(reads > 0);
+  firefox.granted.data = DECLARED.optional;
+  reads = 0;
+  assert.match((await h.socket("review.tabs", {token})).error, REFUSED);
+  assert.ok(reads > 0);
 });
 
 test("a pairing is not made without the permission, and can be approved again", async () => {
@@ -183,7 +206,10 @@ test("someone with tools paired before the update is asked once, when a tool fir
   await Promise.all([call("context.list"), call("tab.search", {query: "login"})]);
   await settle();
   assert.equal(asked(), 1);
-  for (const [id, item] of firefox.tabs) if (item.url === TOOLS_PAGE) firefox.tabs.delete(id);
+  const page = [...firefox.tabs.values()].find(item => item.url === CONSENT_PAGE);
+  assert.equal(page.active, false, "it does not interrupt what the user does");
+  assert.deepEqual(firefox.storage["dataConsent.v1"], {refused: false, askedBy: "Command line"});
+  for (const [id, item] of firefox.tabs) if (item.url === CONSENT_PAGE) firefox.tabs.delete(id);
   await call("context.list");
   await settle();
   assert.equal(asked(), 0, "closing the page is an answer");
@@ -211,6 +237,38 @@ test("a browser without data permissions keeps working as before", async () => {
   const {id} = (await settings("status")).result.clients.find(client => client.state === "pending");
   assert.equal((await settings("approve-pairing", {clientId: id, scopes: ALL})).ok, true);
   assert.equal(asked(), 0);
+});
+
+test("tools are blocked only while one is paired, or waits to be paired after a refusal", async () => {
+  const soon = Date.now() + 60000;
+  const pending = {id: "p", state: "pending", expiresAt: soon};
+  const status = async (storage, granted = []) => {
+    const {h} = await harness({paired: false, granted, storage});
+    return structuredClone(await h.run("DataConsent.status()"));
+  };
+  const refused = {"dataConsent.v1": {refused: true}};
+  assert.equal((await status({...refused})).blocked, false, "the refused tool was rejected or removed");
+  assert.equal((await status({"apiClients.v1": {p: pending}})).blocked, false, "nobody said no yet");
+  const waiting = await status({...refused, "apiClients.v1": {p: pending}});
+  assert.deepEqual([waiting.blocked, waiting.until], [true, soon]);
+  assert.equal((await status({...refused, "apiClients.v1": {p: {...pending, expiresAt: 1}}})).blocked, false);
+  assert.equal((await status({...refused, "reviewAccess.v1": {pending: {expiresAt: soon}}})).blocked, true);
+  assert.equal((await status({"apiClients.v1": {c: {state: "paired"}}})).blocked, true);
+  assert.equal((await status({"apiClients.v1": {c: {state: "paired"}}}, DECLARED.optional)).blocked, false);
+});
+
+test("the palette leads to the page that opened by itself, or opens the button", async () => {
+  const {firefox, h, call} = await harness();
+  for (const win of firefox.windows.values()) win.focused = true;
+  await h.run("DataConsent.show()");
+  assert.ok([...firefox.tabs.values()].some(item => item.url.endsWith("options.html#data-consent-allow")));
+  await call("context.list");
+  await settle();
+  const page = [...firefox.tabs.values()].find(item => item.url === CONSENT_PAGE);
+  const count = firefox.tabs.size;
+  await h.run("DataConsent.show()");
+  assert.equal(firefox.tabs.get(page.id).active, true);
+  assert.equal(firefox.tabs.size, count);
 });
 
 // ---------- Connecting ----------

@@ -49,7 +49,7 @@ const checkbox = (element, label) =>
     .find(item => item.tagName === "label" && item.children.includes(label))
     ?.children.find(item => item.tagName === "input");
 
-function page(files, browser, document = {}) {
+function page(files, browser, document = {}, globals = {}) {
   const elements = new Map();
   const get = id => {
     if (!elements.has(id)) elements.set(id, new Element());
@@ -73,6 +73,7 @@ function page(files, browser, document = {}) {
     clearTimeout: () => {},
     // What consent-settings.js defines: Firefox has the user's permission.
     askFirefox: async () => true,
+    ...globals,
   });
   for (const file of files) vm.runInContext(source(file), sandbox);
   return {get, sandbox};
@@ -723,13 +724,22 @@ test("palette commands lead to client management and automatic approvals, and di
       },
     },
     tabs: {
+      query: async () => [],
       create: async options => {
         opened.push(options.url);
       },
     },
   };
   const {sandbox} = page(
-    ["tab-actions.js", "tab-age.js", "container-marks.js", "host-commands.js", "shortcuts.js", "search-preferences.js"],
+    [
+      "tab-actions.js",
+      "tab-age.js",
+      "container-marks.js",
+      "host-commands.js",
+      "shortcuts.js",
+      "search-preferences.js",
+      "data-consent.js",
+    ],
     browser,
   );
   sandbox.window = {close: () => {}};
@@ -746,6 +756,7 @@ test("palette commands lead to client management and automatic approvals, and di
   vm.runInContext("dataBlocked = true", sandbox);
   assert.match(vm.runInContext(`${allow}.detail`, sandbox), /Firefox needs your permission/);
   await run("allow-tool-data");
+  assert.equal(vm.runInContext("commandEntries()[0].id", sandbox), "allow-tool-data");
   assert.deepEqual(opened, [
     "moz-extension://test/options.html#clients-heading",
     "moz-extension://test/options.html#approve-everything",
@@ -794,12 +805,11 @@ test("approval step rendering describes a context note without a tab list and sh
 });
 
 // Settings with Firefox's data permission: `answer` is what the user chooses in Firefox's question.
-async function consentPage(clients, {granted = [], stored = {}} = {}) {
+async function consentPage(clients, {granted = [], stored = {}, hash = "#tools"} = {}) {
   const {browser, messages} = settingsBrowser({clients, actions: [], contexts: []});
   const firefox = {granted, answer: true, questions: [], stored: {...stored}, changed: []};
   const listen = {addListener: listener => firefox.changed.push(listener)};
-  if (clients.some(client => client.state === "paired"))
-    firefox.stored["apiClients.v1"] = Object.fromEntries(clients.map(client => [client.id, client]));
+  firefox.stored["apiClients.v1"] = Object.fromEntries(clients.map(client => [client.id, client]));
   browser.permissions = {
     getAll: async () => ({permissions: [], origins: [], data_collection: [...firefox.granted]}),
     request: async wanted => {
@@ -816,10 +826,25 @@ async function consentPage(clients, {granted = [], stored = {}} = {}) {
     set: async values => Object.assign(firefox.stored, structuredClone(values)),
   };
   const files = ["data-consent.js", "consent-settings.js", "action-settings.js", "client-settings.js"];
-  const {get} = page(files, browser);
+  const location = {hash};
+  const {get} = page(
+    files,
+    browser,
+    {},
+    {
+      location,
+      history: {
+        replaceState: (_state, _title, url) => {
+          location.hash = url;
+        },
+      },
+      window: {addEventListener: () => {}},
+      showSettings: () => {},
+    },
+  );
   await settle();
   const approvals = () => messages.filter(message => message.apiSettings === "approve-pairing").length;
-  return {get, firefox, approvals};
+  return {get, firefox, approvals, location};
 }
 const PENDING = {id: "c1", name: "Alfred", state: "pending", code: "0123", write: false, expiresAt: 1e15};
 const PAIRED = {
@@ -886,4 +911,22 @@ test("Settings says when paired tools have no permission, and lets the user give
   for (const listener of firefox.changed) listener({data_collection: QUESTION.data_collection});
   await settle();
   assert.equal(notice.hidden, false);
+});
+
+test("the page that opened by itself names the tool, says it can be closed, and becomes a normal page once allowed", async () => {
+  const name = "<b>$1 Tool</b>";
+  const stored = {"dataConsent.v1": {refused: false, askedBy: name}};
+  const {get, location} = await consentPage([PAIRED], {stored, hash: "#data-consent"});
+  const asked = get("data-consent-asked");
+  assert.equal(asked.hidden, false);
+  assert.ok(asked.textContent.startsWith(`“${name}” asked for your tabs`), "as text, whatever the name is");
+  assert.match(asked.textContent, /you can close it\.$/);
+  assert.equal(Element.focused, get("data-consent"), "Tab goes on to the button");
+  assert.equal(get("settings-main").dataset.openedFor, "data-consent");
+  await get("data-consent-allow").onclick();
+  assert.equal(location.hash, "#tools");
+  assert.equal(get("data-consent").hidden, true);
+
+  const normal = await consentPage([PAIRED], {stored});
+  assert.equal(normal.get("data-consent-asked").hidden, true);
 });

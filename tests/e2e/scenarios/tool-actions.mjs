@@ -187,6 +187,48 @@ export default async function toolActions(ctx) {
   assert.deepEqual(await titles(news.windowId), ["Morning"]);
   await ctx.shot(settings, "slow-context-moved");
 
+  // Parked contexts whose selected page goes to another address, by the site's answer or by script (#369).
+  for (const how of ["redirect", "replace", "state"]) {
+    const target = ctx.pageUrl(`Landed by ${how}`);
+    const from = `${ctx.pageUrl(`Leaves by ${how}`)}&${how}=${encodeURIComponent(target)}`;
+    const place = await parked(`Moves by ${how}`, [
+      parkedTab(`Leaves by ${how}`, 0, from),
+      parkedTab(`Stays by ${how}`, 1),
+    ]);
+    await settings.evaluate(
+      async (windowId, urls) => {
+        for (const url of urls) await browser.tabs.create({windowId, url, active: false});
+      },
+      news.windowId,
+      [ctx.pageUrl(`First by ${how}`), ctx.pageUrl(`Second by ${how}`)],
+    );
+    const tree = async () => ctx.call(settings, "tree.get", {windowId: news.windowId});
+    await until(
+      `two tabs by ${how}`,
+      async () => (await tree()).filter(tab => tab.title.endsWith(` by ${how}`)).length === 2,
+    );
+    const ids = (await tree()).filter(tab => tab.title.endsWith(` by ${how}`)).map(tab => tab.id);
+    // Two steps, so that the second opens the context again at the address where the first left it.
+    const twice = await propose(
+      ids.map(id => ({type: "move", source: "News", destination: `Moves by ${how}`, tabIds: [id]})),
+      "File both",
+    );
+    await approve();
+    const done = await result(twice);
+    log(`move into a context that leaves by ${how}`, done);
+    assert.deepEqual([done.state, done.completed], ["succeeded", 2]);
+    const kept = (await saved(place)).map(tab => tab.url);
+    log(`saved after ${how}`, kept);
+    assert.ok([from, target].includes(kept[0]), kept[0]);
+    assert.deepEqual(kept.slice(1), [
+      ctx.pageUrl(`Stays by ${how}`),
+      ctx.pageUrl(`First by ${how}`),
+      ctx.pageUrl(`Second by ${how}`),
+    ]);
+    assert.equal(await windowOf(place), null, "parked again");
+    assert.deepEqual(await titles(news.windowId), ["Morning"]);
+  }
+
   // A tab that closes while the window it moves to opens (#261).
   const closing = await open("Closing", ["One", "Two", "Three", "Four"]);
   const many = Array.from({length: 12}, (_, index) => parkedTab(`Shelf ${index + 1}`, index));

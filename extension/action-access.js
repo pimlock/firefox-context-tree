@@ -109,6 +109,25 @@ async function sameOpenedTree(left, right) {
   return sameActionTree(opened(left), opened(right));
 }
 
+// The tabs with the addresses they have in `expected`. An address is a page's own business, so it tells nothing about a
+// tab that a step has just opened, or about a step's result.
+function withAddressesOf(expected, tabs) {
+  const addresses = new Map(expected.map(({id, url}) => [id, url]));
+  return tabs.map(tab => ({...tab, url: addresses.get(tab.id) ?? tab.url}));
+}
+
+// Parks a context that a step opened. Its page can go to another address between saving and closing the window.
+async function parkAgain(contextId, tries = 3) {
+  const live = (await openWindows()).find(w => w.contextId === contextId);
+  if (!live) return;
+  try {
+    await park(contextById(await contexts(), contextId), live, await contexts());
+  } catch (error) {
+    if (error.code !== "tabsChangedWhileSaving" || tries === 1) throw error;
+    await parkAgain(contextId, tries - 1);
+  }
+}
+
 // The tabs a move or close takes. Only selectable tabs can be named or taken by `all` or with their descendants.
 function actionSelection(operation, tree, selectable) {
   invariant(
@@ -591,13 +610,17 @@ async function saveActionContext(id) {
   await save(items, snapshot ?? {...items[id], tabs: [], savedAt: new Date().toISOString()});
 }
 
-// Calls `lost` with the number of tabs that opened without their container, because it was deleted.
-async function applyActionStep(step, lost = () => {}) {
+// Calls `lost` with the number of tabs that opened without their container, because it was deleted. `landed` has the
+// addresses at which tabs arrived that the batch itself opened: tab ID -> address. Later steps know these tabs by them.
+async function applyActionStep(step, lost = () => {}, landed = new Map()) {
   const operation = step.operation;
   const current = {};
   for (const expected of step.before) {
     current[expected.id] = await actionContext(expected.id);
-    invariant(await sameOpenedTree(current[expected.id].tabs, expected.tabs), "tabsChangedDuringExecution");
+    const {tabs} = current[expected.id];
+    const arrived = tabs.filter(tab => landed.get(tab.id) === tab.url);
+    const known = tabs.map(tab => (arrived.includes(tab) ? withAddressesOf(expected.tabs, [tab])[0] : tab));
+    invariant(await sameOpenedTree(known, expected.tabs), "tabsChangedDuringExecution");
     if (expected.note !== undefined) {
       invariant((current[expected.id].note ?? "") === expected.note, "tabsChangedDuringExecution");
     }
@@ -638,6 +661,7 @@ async function applyActionStep(step, lost = () => {}) {
       await waitForAddresses(source.windowId, new Set(native));
     }
     const opened = [];
+    let moved = false;
     let destinationPlaceholder;
     try {
       for (const context of [source, destination]) {
@@ -646,6 +670,7 @@ async function applyActionStep(step, lost = () => {}) {
             const window = await openBlankWindow();
             context.windowId = window.id;
             opened.push(context);
+            context.opened = true;
             try {
               destinationPlaceholder = (await browser.tabs.query({windowId: window.id}))[0].id;
               await browser.sessions.setWindowValue(window.id, WINDOW_KEY, context.id);
@@ -661,11 +686,13 @@ async function applyActionStep(step, lost = () => {}) {
               true,
             );
             opened.push(context);
+            context.opened = true;
             // This window closes again, so the event log says it instead.
             lost(takeLostContainers(context.windowId).tabs);
           }
           const actual = (await actionContext(context.id)).tabs.filter(tab => tab.tabId !== destinationPlaceholder);
-          invariant(await sameOpenedTree(actual, context.tabs), "tabsChangedWhileOpening");
+          const known = withAddressesOf(context.tabs, actual);
+          invariant(await sameOpenedTree(known, context.tabs), "tabsChangedWhileOpening");
         }
       }
       // Opening a window takes a moment, in which the user can close a tab.
@@ -677,10 +704,11 @@ async function applyActionStep(step, lost = () => {}) {
         tabIds: operation.tabIds,
         includeDescendants: false,
       });
+      moved = true;
       const expectedSource = step.after.find(c => c.id === source.id);
-      if (!expectedSource.tabs.length) {
-        const leftover = await windowTree(source.windowId);
-        invariant(leftover.length === 1 && leftover[0].url === "about:blank", "unexpectedSourceTabs");
+      const leftover = expectedSource.tabs.length ? [] : await windowTree(source.windowId);
+      // Tabs that the user opened there meanwhile stay.
+      if (leftover.length === 1 && leftover[0].url === "about:blank") {
         await save(await contexts(), {
           ...contextById(await contexts(), source.id),
           tabs: [],
@@ -705,8 +733,10 @@ async function applyActionStep(step, lost = () => {}) {
         }
       }
       for (const context of opened) {
-        const live = (await openWindows()).find(w => w.contextId === context.id);
-        if (live) await park(contextById(await contexts(), context.id), live, await contexts());
+        // A page can keep its window open, as when it asks before it is left. The move is made all the same.
+        await parkAgain(context.id).catch(error => {
+          if (!moved) throw error;
+        });
       }
     }
   } else {
@@ -728,11 +758,25 @@ async function applyActionStep(step, lost = () => {}) {
     }
     if (step.after[0].tabs.length) await saveActionContext(source.id);
   }
+  const reopened = Object.values(current).filter(context => context.opened);
+  const opened = new Set(reopened.flatMap(({tabs}) => tabs.map(tab => tab.id)));
   for (const expected of step.after) {
     const actual = await actionContext(expected.id);
-    invariant(await sameOpenedTree(actual.tabs, expected.tabs), "resultDiffers", expected.id);
+    for (const {id, url} of actual.tabs) if (opened.has(id)) landed.set(id, url);
+    if (operation.type === "move") {
+      const isDestination = expected.id === operation.destinationId;
+      const present = new Set(actual.tabs.map(tab => tab.id));
+      invariant(
+        operation.tabIds.every(id => present.has(id) === isDestination),
+        "resultDiffers",
+        actual.name,
+      );
+      continue;
+    }
+    const known = withAddressesOf(expected.tabs, actual.tabs);
+    invariant(await sameOpenedTree(known, expected.tabs), "resultDiffers", actual.name);
     if (expected.note !== undefined) {
-      invariant((actual.note ?? "") === expected.note, "resultDiffers", expected.id);
+      invariant((actual.note ?? "") === expected.note, "resultDiffers", actual.name);
     }
   }
 }
@@ -743,13 +787,15 @@ async function runActionSteps(record, steps, store, check = async () => {}) {
   record.state = "running";
   record.startedAt = new Date().toISOString();
   await store(record);
+  const landed = new Map();
   try {
     for (const step of steps) {
       await checkActionAuthorization(record);
       await check(record);
-      await applyActionStep(step, tabs => {
+      const lost = tabs => {
         if (tabs) record.lostContainers = (record.lostContainers ?? 0) + tabs;
-      });
+      };
+      await applyActionStep(step, lost, landed);
       record.completed++;
       await store(record);
       const analyticsAction =

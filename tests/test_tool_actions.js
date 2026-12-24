@@ -244,6 +244,144 @@ for (const [name, answers] of Object.entries({never: () => false, "while the mov
   });
 }
 
+// Loaded pages go on to another address: when they open, or once `moment` says so.
+function redirects(h, moment) {
+  const {tabs} = h.firefox.browser;
+  const {create} = tabs;
+  const landed = url => `${url}/landed`;
+  const go = item => {
+    if (!h.firefox.tabs.has(item.id) || item.url.endsWith("/landed")) return;
+    item.url = landed(item.url);
+    h.firefox.events.tabs.onUpdated.fire(item.id, {url: item.url}, item);
+  };
+  const opened = [];
+  const goAll = () => opened.splice(0).forEach(go);
+  tabs.create = async options => {
+    const created = await create(options);
+    if (options.discarded || !/^http/.test(options.url ?? "")) return created;
+    const item = h.firefox.tabs.get(created.id);
+    opened.push(item);
+    if (moment === "at once") goAll();
+    return structuredClone(item);
+  };
+  if (moment === "once the tab was moved") {
+    const {move: moveTab} = tabs;
+    tabs.move = async (...args) => {
+      const result = await moveTab(...args);
+      goAll();
+      return result;
+    };
+  }
+  if (moment === "as its window closes") {
+    // Parking reads the window's tabs once more, after it saved them.
+    const {local} = h.firefox.browser.storage;
+    const {set} = local;
+    let saves = 0;
+    local.set = async values => {
+      await set.call(local, values);
+      if (values["contexts.v1"] && opened.length && ++saves > 2) goAll();
+    };
+  }
+}
+
+for (const moment of ["at once", "once the tab was moved", "as its window closes"]) {
+  test(`moves work with a parked context whose selected page goes to another address ${moment} (#369)`, async () => {
+    const h = await harness();
+    redirects(h, moment);
+    const batch = await h.submit(move("Work", "Trip", "w2"), move("Work", "Trip", "w3"), move("Trip", "Home", "t1"));
+    const reply = await h.approve(batch);
+    assert.equal(reply.result?.state, "succeeded", JSON.stringify(reply));
+    assert.deepEqual([h.saved("trip"), h.saved("home"), h.openIds("work")], [["t2", "w2", "w3"], ["h1", "t1"], ["w1"]]);
+    assert.equal(
+      h.firefox.storage["contexts.v1"].trip.tabs[1].url,
+      "https://example.com/w2",
+      "a moved tab keeps its own",
+    );
+    assert.deepEqual([h.windowOf("trip"), h.windowOf("home")], [undefined, undefined], "parked again");
+
+    const out = await harness();
+    redirects(out, moment);
+    const steps = [move("Trip", "Work", "t1"), {type: "note", context: "Work", tabId: "t1", note: "read"}];
+    const outside = await out.approve(await out.submit(...steps, close("Work", "w3")));
+    assert.equal(outside.result?.state, "succeeded", JSON.stringify(outside));
+    assert.deepEqual([out.openIds("work"), out.saved("trip")], [["w1", "w2", "t1"], ["t2"]]);
+    assert.equal(out.windowOf("trip"), undefined);
+  });
+}
+
+test("a batch stops before a tab whose address changed by itself, and before other tabs than the approved ones (#369)", async () => {
+  // Work was open all along, so nobody but its user or its page changed it.
+  const h = await harness();
+  const {move: moveTab} = h.firefox.browser.tabs;
+  h.firefox.browser.tabs.move = async (...args) => {
+    const result = await moveTab(...args);
+    h.native("w3").url = "https://example.com/elsewhere";
+    return result;
+  };
+  const {result} = await h.approve(await h.submit(move("Work", "Trip", "w2"), close("Work", "w3")));
+  assert.deepEqual([result.state, result.completed], ["failed", 1], "the move was made, the close was not");
+  assert.match(result.error.message, /Tabs changed during execution/);
+  assert.deepEqual(
+    [h.openIds("work"), h.saved("trip")],
+    [
+      ["w1", "w3"],
+      ["t1", "t2", "w2"],
+    ],
+  );
+
+  // Someone opens a tab in the parked context's window while it opens.
+  const other = await harness();
+  const {create} = other.firefox.browser.tabs;
+  let added = false;
+  other.firefox.browser.tabs.create = async options => {
+    const created = await create(options);
+    if (!added && options.discarded) {
+      added = true;
+      await create({windowId: options.windowId, url: "https://example.com/other", active: false});
+    }
+    return created;
+  };
+  const refused = await other.approve(await other.submit(move("Work", "Trip", "w2")));
+  assert.equal(refused.result.state, "failed");
+  assert.match(refused.result.error.message, /Tabs changed while opening/);
+  assert.deepEqual(other.openIds("work"), ["w1", "w2", "w3"]);
+});
+
+test("a move that was made is never called failed, whatever its windows do afterwards (#369)", async () => {
+  // The parked context's window does not close again, as with a page that asks before it is left.
+  const h = await harness();
+  const {remove} = h.firefox.browser.windows;
+  h.firefox.browser.windows.remove = async id => {
+    if (h.firefox.windows.get(id)?.contextId === "trip") throw new Error("Not closed");
+    return remove(id);
+  };
+  const reply = await h.approve(await h.submit(move("Work", "Trip", "w2")));
+  assert.equal(reply.result.state, "succeeded", JSON.stringify(reply));
+  assert.deepEqual(
+    [h.openIds("work"), h.openIds("trip"), h.saved("trip")],
+    [
+      ["w1", "w3"],
+      ["t1", "t2", "w2"],
+      ["t1", "t2", "w2"],
+    ],
+  );
+
+  // The user opens a tab in the window that the move leaves empty: it stays.
+  const kept = await harness({work: ["w1"]});
+  const {move: moveTab} = kept.firefox.browser.tabs;
+  const source = kept.windowOf("work");
+  kept.firefox.browser.tabs.move = async (...args) => {
+    const result = await moveTab(...args);
+    await kept.firefox.browser.tabs.create({windowId: source, url: "https://example.com/new"});
+    return result;
+  };
+  const left = await kept.approve(await kept.submit(move("Work", "Trip", "w1")));
+  assert.equal(left.result.state, "succeeded", JSON.stringify(left));
+  assert.deepEqual(kept.saved("trip"), ["t1", "t2", "w1"]);
+  const urls = kept.firefox.windowTabs(source).map(item => item.url);
+  assert.ok(urls.includes("https://example.com/new"), JSON.stringify(urls));
+});
+
 test("a move out of a parked context takes its slow selected page into an open one (#282)", async () => {
   const h = await harness();
   slowSites(h);

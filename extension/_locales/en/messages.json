@@ -2537,9 +2537,6 @@
   "error_tabsChangedWhileOpening": {
     "message": "Tabs changed while opening a context. Submit a new request."
   },
-  "error_unexpectedSourceTabs": {
-    "message": "Unexpected tabs appeared in the source window."
-  },
   "error_resultDiffers": {
     "message": "The result in \"$CONTEXT$\" differs from the approved plan. Inspect the affected contexts before submitting another request.",
     "placeholders": {

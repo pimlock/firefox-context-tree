@@ -8,6 +8,8 @@ const browser = (() => {
   const MAX_RECENTLY_CLOSED = 25;
   const SESSION_PREFIX = "ct.session.";
   const ERROR_MARKER = "__contextTreeError";
+  const NEW_TAB_PAGE = "chrome://newtab/";
+  const showsNewTabPage = tab => [tab.url, tab.pendingUrl].includes(NEW_TAB_PAGE);
 
   const extend = (target, overrides) =>
     new Proxy(target ?? {}, {
@@ -110,19 +112,29 @@ const browser = (() => {
   // Entries from before the browser started have none, as their windows are gone. The IDs, like this record, last until
   // Chrome quits.
   const CLOSED_TABS_KEY = "ct.closedTabWindows";
+  // {id, windowId} of each closed tab that is not noted yet.
   const closedIn = [];
+  // IDs of tabs that never left the new-tab page. Chrome does not list them when they close.
+  const NEW_TABS_KEY = "ct.newTabs";
   // Tabs that were reopened in a window that is not theirs and close there. Their own window is still gone.
   const strayTabs = new Set();
   let noted = Promise.resolve();
-  const closedTabWindows = async () => (await chrome.storage.session.get(CLOSED_TABS_KEY))[CLOSED_TABS_KEY];
+  const sessionRecord = async key => (await chrome.storage.session.get(key))[key];
+  const closedTabWindows = () => sessionRecord(CLOSED_TABS_KEY);
 
   async function noteClosedTabs() {
     const before = await closedTabWindows();
     const listed = (await chrome.sessions.getRecentlyClosed()).flatMap(({tab}) => (tab ? [tab.sessionId] : []));
+    const newTabs = (await sessionRecord(NEW_TABS_KEY)) ?? [];
+    const closedNewTabs = closedIn.filter(({id}) => newTabs.includes(id)).map(({id}) => id);
+    if (closedNewTabs.length) {
+      closedIn.splice(0, Infinity, ...closedIn.filter(({id}) => !newTabs.includes(id)));
+      await chrome.storage.session.set({[NEW_TABS_KEY]: newTabs.filter(id => !closedNewTabs.includes(id))});
+    }
     const added = listed.filter(id => !Object.hasOwn(before ?? {}, id)).sort((a, b) => a - b);
     // The event of a tab that is already listed can still be on its way, and is then what notes these entries.
     if (before && added.length > closedIn.length) return;
-    const windows = closedIn.splice(0);
+    const windows = closedIn.splice(0).map(({windowId}) => windowId);
     if (before && !added.length) return;
     const windowsOf = id => {
       if (!before) return [];
@@ -131,13 +143,26 @@ const browser = (() => {
     const entries = listed.map(id => [id, before?.[id] ?? windowsOf(id)]);
     await chrome.storage.session.set({[CLOSED_TABS_KEY]: Object.fromEntries(entries)});
   }
-  function queueNote() {
-    noted = noted.then(noteClosedTabs).catch(() => {});
+  async function noteNewTab(id, isNew) {
+    const newTabs = (await sessionRecord(NEW_TABS_KEY)) ?? [];
+    if (newTabs.includes(id) === isNew) return;
+    await chrome.storage.session.set({
+      [NEW_TABS_KEY]: isNew ? [...newTabs, id] : newTabs.filter(other => other !== id),
+    });
+  }
+  function queueNote(note = noteClosedTabs) {
+    noted = noted.then(note).catch(() => {});
   }
   if (inWorker) {
     queueNote();
+    chrome.tabs.onCreated.addListener(tab => {
+      if (showsNewTabPage(tab)) queueNote(() => noteNewTab(tab.id, true));
+    });
+    chrome.tabs.onUpdated.addListener((id, {url}) => {
+      if (url && url !== NEW_TAB_PAGE) queueNote(() => noteNewTab(id, false));
+    });
     chrome.tabs.onRemoved.addListener((id, {windowId}) => {
-      closedIn.push(strayTabs.delete(id) ? null : windowId);
+      closedIn.push({id, windowId: strayTabs.delete(id) ? null : windowId});
       queueNote();
     });
   }
@@ -280,8 +305,6 @@ const browser = (() => {
   // Chrome gives a tab opened with Ctrl+T the tab before it as its opener, as if a link there had opened it, and keeps
   // that opener when the user then goes to a page. Firefox gives it none. The extension opens its own child tabs with a
   // stored parent, so none of them needs the opener of a new-tab page.
-  const NEW_TAB_PAGE = "chrome://newtab/";
-  const showsNewTabPage = tab => [tab.url, tab.pendingUrl].includes(NEW_TAB_PAGE);
   const newTabIds = new Set();
   if (inWorker) chrome.tabs.onRemoved.addListener(id => newTabIds.delete(id));
 

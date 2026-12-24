@@ -2045,6 +2045,17 @@ test("Reopen closed tab leaves a tab of another open window to that one", async 
   assert.deepEqual(asked, [["9"]], "its own window is there, so the browser finds it");
 });
 
+test("Reopen closed tab brings back the window's own tabs before those of a closed window", async () => {
+  const h = workAndHome();
+  await pass(h, 20000);
+  const work = windowOf(h);
+  reopensLikeChrome(h, work, {url: page("own"), title: "Own"});
+  await pass(h, 5000);
+  const asked = reopensLikeChrome(h, 0, {sessionId: "10", url: page("lost"), title: "Lost", windowIsGone: true});
+  await h.request("tab.closed.restore", {windowId: work, latest: true});
+  assert.deepEqual(asked, [["9"]]);
+});
+
 test("a tab that Chrome reopens takes the place of its saved tab, found by address and title", async () => {
   const h = workAndHome();
   await pass(h, 20000);

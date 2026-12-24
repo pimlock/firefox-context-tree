@@ -18,7 +18,7 @@ function fakeChrome(overrides = {}) {
   return {
     runtime: {onMessage: event(), getManifest: () => ({action: {default_popup: "contexts.html"}})},
     windows: {getCurrent: async () => ({id: 1}), getAll: async () => [], onRemoved: event()},
-    tabs: {onUpdated: event(), onRemoved: event()},
+    tabs: {onCreated: event(), onUpdated: event(), onRemoved: event()},
     storage: {onChanged: event(), session: {get: async () => ({}), set: async () => {}}},
     sessions: {},
     commands: {getAll: async () => []},
@@ -65,8 +65,10 @@ test("the worker knows whether the window of a closed tab is gone, also after Ch
   const list = [];
   let open = [1, 2, 3];
   let removed;
+  let created;
+  let updated;
   const start = () => {
-    removed = [];
+    [removed, created, updated] = [[], [], []];
     const on = {addListener: listener => removed.push(listener)};
     const chrome = fakeChrome({
       commands: {getAll: async () => [], onCommand: event()},
@@ -81,14 +83,19 @@ test("the worker knows whether the window of a closed tab is gone, also after Ch
       },
     });
     chrome.tabs.onRemoved = on;
+    chrome.tabs.onCreated = {addListener: listener => created.push(listener)};
+    chrome.tabs.onUpdated = {addListener: listener => updated.push(listener)};
     class ServiceWorkerGlobalScope {}
     const context = vm.createContext({chrome, ServiceWorkerGlobalScope});
     context.self = Object.create(ServiceWorkerGlobalScope.prototype);
     vm.runInContext(COMPAT, context);
     return vm.runInContext("browser", context);
   };
+  const close = (id, windowId) => {
+    for (const listener of removed) listener(id, {windowId});
+  };
   const remove = (...windowIds) => {
-    for (const windowId of windowIds) for (const listener of removed) listener(1, {windowId});
+    for (const windowId of windowIds) close(1, windowId);
   };
   const seen = async browser =>
     Object.fromEntries(
@@ -122,6 +129,21 @@ test("the worker knows whether the window of a closed tab is gone, also after Ch
   assert.deepEqual(await seen(browser), {10: "gone", 11: "gone", 12: "gone", 13: 2, 14: "gone", 15: -1});
   open = [4];
   assert.equal((await seen(browser))[15], "gone", "whichever window it was, it is gone");
+
+  // Chrome lists no closed new-tab page, so the tab that closes with it is the other window's, also after a stop.
+  open = [5, 6];
+  for (const id of [50, 51]) for (const listener of created) listener({id, url: "", pendingUrl: "chrome://newtab/"});
+  for (const listener of updated) listener(51, {url: "https://example.com/"});
+  await seen(browser);
+  browser = start();
+  list.unshift("16");
+  close(50, 5);
+  close(60, 6);
+  await settled();
+  list.unshift("17");
+  close(51, 5);
+  const last = await seen(browser);
+  assert.deepEqual([last[16], last[17]], [6, 5]);
 });
 
 // A window 1 that asks, and a window 2 in which Chrome reopens the tab of a window that is gone.
@@ -163,6 +185,7 @@ function strayingChrome({fails = false} = {}) {
       },
     },
     tabs: {
+      onCreated: event(),
       onUpdated: event(),
       onRemoved: {addListener: listener => removed.push(listener)},
       query: async () => tabs.filter(tab => tab.active).map(tab => ({...tab})),

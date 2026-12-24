@@ -149,10 +149,11 @@ DevTools attached to the worker stops Chrome from restarting it.
 - **Recently closed holds at most 25 entries,** Chrome's limit, so undo and closed branches reach less far back than
   in Firefox.
 - **Reopen closed tab can skip a tab.** Chrome does not say in which window a tab closed, so the worker notes it. When a
-  tab closes in the same moment as another window, nobody can tell whose it was. While any of the windows it may be from
-  is open, the command skips this tab and brings back an older one; the palette's search still finds it. A tab whose window
-  is gone, for example after a restart, can be reopened in every window. It goes to the window that asked, and is saved in
-  that window's context. The reopened tab is always shown, also when it was not the current one as it closed.
+  tab closes in the same moment as another window, or as a tab of another window that Chrome does not list as closed,
+  nobody can tell whose it was. A new-tab page is such a tab, but the worker leaves out those that it saw open. While any
+  of the windows the tab may be from is open, the command skips it and brings back an older one; the palette's search
+  still finds it. A tab whose window is gone, for example after a restart, can be reopened in every window, after that
+  window's own tabs. It goes to the window that asked, and is saved in that window's context. The reopened tab is always shown, also when it was not the current one as it closed.
 - **A reopened tab is a new tab.** It gets a new ID, so its name, note and place in the tree are lost. Only a tab that is
   still saved in the window's context gets them back: the extension finds it by its address and title, if exactly one such
   saved tab isn't open. When the title has changed since, the context has the tab twice. Chrome's own Ctrl+Shift+T looks

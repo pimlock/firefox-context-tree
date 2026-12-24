@@ -79,6 +79,32 @@ export default async function reopenOwnWindow(ctx) {
   await ask("Work asks again", work);
   await until(() => titles(work), "Mail, Invoice, News, Draft");
 
+  // A new-tab page, which Chrome does not list as closed, in one window at once with a tab of the other.
+  const blank = await page.evaluate(async id => (await browser.tabs.create({windowId: id})).id, work);
+  await ctx.settle(1000);
+  const shopping = (await tabs(home)).find(tab => tab.title === "Shopping").id;
+  await page.evaluate(ids => browser.tabs.remove(ids), [blank, shopping]);
+  await ctx.settle(500);
+  assert.equal((await ask("Work asks after its new tab closed", work)).code, "noClosedTab");
+  assert.deepEqual((await ask("Home asks for its tab", home)).result, {windowId: home});
+  await until(() => titles(home), "Recipes, Garden, Shopping");
+
+  // The window's own tabs come before a later one of a window that is gone, also when that was the window's last tab.
+  const gone = await open(["Atlas", "Museum"]);
+  await close([work, "News"]);
+  await ctx.settle(1200);
+  await close([gone, "Museum"]);
+  await page.evaluate(id => browser.windows.remove(id), gone);
+  await ctx.settle(500);
+  assert.deepEqual((await ask("Work asks, with a later tab of a closed window", work)).result, {windowId: work});
+  await until(() => titles(work), "Mail, Invoice, News, Draft");
+  const single = await open(["Boarding pass"]);
+  await close([work, "Draft"]);
+  await ctx.settle(1200);
+  await close([single, "Boarding pass"]);
+  await ask("Work asks, with a later one-tab window", work);
+  await until(() => titles(work), "Mail, Invoice, News, Draft");
+
   // A popup takes no tabs. The tab whose window is gone stays closed, and Work gets it.
   const spare = await open(["Atlas", "Ticket"]);
   await close([spare, "Ticket"]);

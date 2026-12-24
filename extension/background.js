@@ -1006,11 +1006,17 @@ async function recentlyClosedTabs() {
 
 // Closed windows are skipped: they hold whole contexts, not a tab of this one. Of tabs closed in the same millisecond,
 // the one that closed last has the highest session ID: Firefox lists it last, while Chrome, which knows only the
-// second, lists it first. A tab whose window is gone has window 0 in Chrome, and any window can reopen it.
+// second, lists it first. In Chrome, any window can reopen a tab whose window is gone, which has window 0. The window's own
+// tabs come before those.
 async function latestClosedTab(windowId) {
   const closed = (await browser.sessions.getRecentlyClosed({}))
     .filter(({tab}) => tab?.sessionId && !tab.incognito && [windowId, 0].includes(tab.windowId))
-    .sort((a, b) => b.lastModified - a.lastModified || b.tab.sessionId - a.tab.sessionId);
+    .sort(
+      (a, b) =>
+        (b.tab.windowId === windowId) - (a.tab.windowId === windowId) ||
+        b.lastModified - a.lastModified ||
+        b.tab.sessionId - a.tab.sessionId,
+    );
   invariant(closed.length, "noClosedTab");
   return {lastModified: closed[0].lastModified, ...closed[0].tab};
 }

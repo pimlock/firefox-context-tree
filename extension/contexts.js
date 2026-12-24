@@ -252,6 +252,23 @@ async function finish(callback) {
   }
 }
 
+function openApprovals() {
+  return finish(async () => {
+    const result = await browser.runtime.sendMessage({approvalScreen: "open"});
+    if (!result.ok) throw new Error(replyError(result));
+  });
+}
+
+const APPROVALS_TARGET = {id: "approvals", closes: null};
+
+// With large text the line moves the results, and it can always come up under the mouse.
+function showApprovals(count) {
+  const line = $("approvals");
+  if (line.hidden !== !count) holdMouse();
+  line.hidden = !count;
+  line.textContent = count ? tp("approvalsWaiting", count) : "";
+}
+
 function action(label, iconName, detail, run, extra = {}) {
   return {
     kind: "action",
@@ -873,17 +890,7 @@ function commandEntries() {
     ...(branchUndoAvailable
       ? [["undo", t("commandUndo"), t("commandUndoDetail"), "undo", () => finish(() => call("branch.undo"))]]
       : []),
-    [
-      "approve-action",
-      t("commandApproveAction"),
-      t("commandApproveActionDetail"),
-      "check",
-      () =>
-        finish(async () => {
-          const result = await browser.runtime.sendMessage({approvalScreen: "open"});
-          if (!result.ok) throw new Error(replyError(result));
-        }),
-    ],
+    ["approve-action", t("commandApproveAction"), t("commandApproveActionDetail"), "check", () => openApprovals()],
     ...(dataBlocked
       ? [
           [
@@ -978,35 +985,34 @@ function commandEntries() {
         }),
     ],
   ];
-  return commands
-    .sort(([a], [b]) => {
-      // It is there only while tools get nothing, so it comes first.
-      if (a === "allow-tool-data" || b === "allow-tool-data") return a === "allow-tool-data" ? -1 : 1;
-      const first = commandUsage[a];
-      const second = commandUsage[b];
-      return (second?.count ?? 0) - (first?.count ?? 0) || (second?.lastUsedAt ?? 0) - (first?.lastUsedAt ?? 0);
-    })
-    .map(([id, label, detail, iconName, runCommand, usesTabs]) => ({
-      kind: "command",
-      group: "commands",
-      id,
-      label,
-      detail,
-      icon: iconName,
-      keys: commandKeys[BUILT_IN_SHORTCUTS[id] ?? id],
-      usesTabs: usesTabs === true,
-      haystack: `${label} ${detail}`.toLowerCase(),
-      primaryLabel: t("paletteRun"),
-      run: async () => {
-        commandUsage[id] = {count: (commandUsage[id]?.count ?? 0) + 1, lastUsedAt: Date.now()};
-        void call("palette.command-used", {commandId: id}).catch(() => {});
-        try {
-          await runCommand();
-        } catch (error) {
-          status.textContent = error.message;
-        }
-      },
-    }));
+  commands.sort(([a], [b]) => {
+    // It is there only while tools get nothing, so it comes first.
+    if (a === "allow-tool-data" || b === "allow-tool-data") return a === "allow-tool-data" ? -1 : 1;
+    const first = commandUsage[a];
+    const second = commandUsage[b];
+    return (second?.count ?? 0) - (first?.count ?? 0) || (second?.lastUsedAt ?? 0) - (first?.lastUsedAt ?? 0);
+  });
+  return commands.map(([id, label, detail, iconName, runCommand, usesTabs]) => ({
+    kind: "command",
+    group: "commands",
+    id,
+    label,
+    detail,
+    icon: iconName,
+    keys: commandKeys[BUILT_IN_SHORTCUTS[id] ?? id],
+    usesTabs: usesTabs === true,
+    haystack: `${label} ${detail}`.toLowerCase(),
+    primaryLabel: t("paletteRun"),
+    run: async () => {
+      commandUsage[id] = {count: (commandUsage[id]?.count ?? 0) + 1, lastUsedAt: Date.now()};
+      void call("palette.command-used", {commandId: id}).catch(() => {});
+      try {
+        await runCommand();
+      } catch (error) {
+        status.textContent = error.message;
+      }
+    },
+  }));
 }
 
 // ---------- Tab groups ----------
@@ -1887,7 +1893,7 @@ function holdMouse() {
     return;
   }
   const target = clickTargets.get(
-    [...document.querySelectorAll(".option:hover, .close-row:hover, .actions button:hover")].at(-1),
+    [...document.querySelectorAll(".option:hover, .close-row:hover, .actions button:hover, #approvals:hover")].at(-1),
   );
   if (!resting || (performance.now() >= resting.drawnAt + SEEN_AFTER && target?.closes !== "saved")) resting = {target};
   const held = resting;
@@ -2703,7 +2709,16 @@ async function initialize() {
 browser.runtime.onMessage.addListener(message => {
   if (windowId !== undefined && message?.windowClosing === windowId) window.close();
   if (busy && message?.waitingForTabs !== undefined) status.textContent = t("waitingForTabs");
+  if (message?.approvalsWaiting !== undefined) showApprovals(message.approvalsWaiting);
 });
+clickTargets.set($("approvals"), APPROVALS_TARGET);
+$("approvals").onclick = event => {
+  if (aimedAt(event, APPROVALS_TARGET)) return openApprovals();
+};
+browser.runtime
+  .sendMessage({approvalScreen: "waiting"})
+  .then(reply => showApprovals(reply?.ok ? reply.result : 0))
+  .catch(() => {});
 
 // openPalette puts the scope in the URL. The toolbar button and Open Contexts have none.
 const requestedScope = location.hash.slice(1);

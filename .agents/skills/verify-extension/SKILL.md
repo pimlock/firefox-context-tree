@@ -144,6 +144,8 @@ git ignores. Commit a scenario under
   answer Firefox's question with `ctx.answerFirefox(true)`. The extension starts the host only once it was told to: click
   `#bridge-enabled`, or send `{bridge: "connect"}`. See
   `tests/e2e/scenarios/bridge-v3.mjs` for pairing, reading, `apply`, approving in Settings, and `wait`.
+- **What Firefox itself draws**, such as the toolbar badge, also in its light and dark themes: `drawSnapshot` through
+  `ctx.inFirefox`. See `approval-badge.mjs`.
 - **Many items / scrolling:** create 10+ contexts, then assert `scrollHeight > clientHeight` before
   testing that the highlighted row stays visible.
 

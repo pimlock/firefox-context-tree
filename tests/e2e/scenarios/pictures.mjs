@@ -242,6 +242,9 @@ async function takePictures(ctx, all, sites) {
 
   // The real toolbar popup. The harness can't type into it, so its keys and text are events from the control page.
   const openPalette = async windowId => {
+    // “used just now” and the order of the contexts must not depend on how long the run takes.
+    const used = Date.now();
+    await store("contextUsage.v1", {[TRIP.id]: used, [FLAT.id]: used - 1000, [REPORT.id]: used - 2000});
     await focusWindow(windowId);
     await control.evaluate(id => browser.browserAction.openPopup({windowId: id}), windowId);
     await ctx.paletteLoaded(control, {popup: true});
@@ -407,12 +410,23 @@ async function takePictures(ctx, all, sites) {
     "helper",
     "--wait",
     "0",
+    "--json",
     "--reason",
     reason,
   );
   assert.equal(proposed.status, 4, proposed.stderr);
   const approval = await ctx.openExtensionPage("options.html#approval-screen", {width: 720, height: 900});
   await approval.waitForSelector("#action-queue .action-card");
+  // The same code and time in every run, so that taking the pictures again changes only what changed in the product.
+  await approval.evaluate(code => {
+    const texts = [...document.querySelectorAll("#action-queue .action-card p")];
+    const replace = (from, to) => {
+      const line = texts.find(({textContent}) => textContent.match(from));
+      line.textContent = line.textContent.replace(from, to);
+    };
+    replace(code, "4f2a-91c0");
+    replace(/\d+:\d+:\d+\s[AP]M/, "10:30:00 AM");
+  }, JSON.parse(proposed.stdout).code);
   for (const theme of ["light", "dark"]) {
     await setTheme(theme);
     await pagePicture(`docs/approval-${theme}`, approval, DOCS_SCALE, "#approval-screen");

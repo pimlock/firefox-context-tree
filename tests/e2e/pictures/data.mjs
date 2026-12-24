@@ -29,7 +29,7 @@ export const TRIP = {
     {id: "bags", title: "Cabin bag sizes", site: "fairflights", age: 0.2, parent: "flights", group: 1},
     {id: "pasteis", title: "The best pastéis de nata", site: "tastynotes", age: 2, group: 2},
     {id: "seafood", title: "Seafood by the beach in Cascais", site: "tastynotes", age: 0.1, group: 2},
-    {id: "packing", title: "Packing list for a long weekend", site: "ourdocs", age: 0.02},
+    {id: "packing", title: "Packing list for a long weekend", site: "ourdocs", age: 1.5 / 24},
   ],
 };
 

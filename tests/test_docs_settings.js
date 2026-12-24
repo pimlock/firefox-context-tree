@@ -1,13 +1,13 @@
 "use strict";
 
 // The docs' Settings page lists every setting of options.html under the name of its page, with the options to choose
-// from, the default keys, and only palette commands that exist.
+// from, the defaults, and only palette commands that exist.
 
 const assert = require("node:assert/strict");
 const {readFileSync} = require("node:fs");
 const {join} = require("node:path");
 const {test} = require("node:test");
-const {loadScript, source} = require("./helpers/firefox");
+const {loadScript, settle, source} = require("./helpers/firefox");
 const {readHtml} = require("./helpers/html");
 const {macDefaults, otherDefaults} = require("./helpers/shortcuts");
 
@@ -58,6 +58,74 @@ test("every setting is on the docs' Settings page", () => {
       .map(name => `${section}: ${name}`),
   );
   assert.deepEqual(missing, [], `add these to ${PAGE}`);
+});
+
+// The cells of a setting's row on the page: name, what it does, default, and the palette command if there is a column.
+function cellsOf(section, title) {
+  const row = sections
+    .get(section)
+    .split("\n")
+    .find(line => line.startsWith(`| **${title}** |`));
+  assert.ok(row, `no row for ${title}`);
+  return row.slice(2, -2).split(" | ");
+}
+
+test("the docs' Settings page has no options that are gone", () => {
+  const gone = settingRows().flatMap(({section, row, title}) => {
+    const options = row.querySelectorAll("option").map(text);
+    if (!options.length) return [];
+    return [...cellsOf(section, title)[1].matchAll(/\*\*(.+?)\*\*/g)]
+      .map(([, name]) => name)
+      .filter(name => !options.includes(name));
+  });
+  assert.deepEqual(gone, []);
+});
+
+// Settings' own scripts fill in the controls, with nothing stored yet.
+test("the docs' Settings page has the defaults", async () => {
+  const controls = new Map();
+  const element = () => ({
+    children: [],
+    dataset: {},
+    append() {},
+    contains: () => false,
+    removeAttribute() {},
+    replaceChildren(...children) {
+      this.children = children.map(() => ({children: [{}, {}]}));
+    },
+    setAttribute() {},
+  });
+  const getElementById = id => {
+    if (!controls.has(id)) controls.set(id, element());
+    return controls.get(id);
+  };
+  const document = {getElementById, createElement: element, querySelectorAll: () => [], addEventListener() {}};
+  const browser = {
+    commands: {getAll: async () => []},
+    permissions: {contains: async () => false},
+    runtime: {getPlatformInfo: async () => ({os: "linux"}), sendMessage: async () => ({})},
+    storage: {local: {get: async () => ({})}, onChanged: {addListener() {}}},
+  };
+  const files = html.querySelectorAll("script").map(({attributes}) => attributes.src);
+  const skipped =
+    /^(i18n|settings-pages|consent-settings|review-settings|action-settings|client-settings|welcome)\.js$/;
+  loadScript(
+    files.filter(file => !skipped.test(file) && !file.startsWith("tab-counts")),
+    {document, browser, navigator: {platform: "Linux"}},
+  );
+  await settle();
+  const wrong = settingRows()
+    .filter(({section}) => section !== text(html.querySelectorAll("h1").find(({id}) => id === "tools-title")))
+    .flatMap(({section, row, title}) => {
+      const [control] = row.querySelectorAll("input, select");
+      if (!control) return [];
+      const {checked, value} = controls.get(control.id) ?? {};
+      const option = row.querySelectorAll("option").find(({attributes}) => attributes.value === value);
+      const actual = option ? text(option) : {true: "On", false: "Off"}[checked];
+      const documented = cellsOf(section, title)[2];
+      return documented === actual ? [] : [`${title}: ${actual}, not ${documented}`];
+    });
+  assert.deepEqual(wrong, []);
 });
 
 test("the access of each tool is on the docs' Settings page", () => {

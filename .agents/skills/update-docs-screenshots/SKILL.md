@@ -29,8 +29,8 @@ Then **look at every picture**, also the small text in it, and run `npm --prefix
   sites end in `.example`.
 - Whole windows have the real sidebar panel and the real toolbar popup. Firefox draws a popup apart from its window, so
   the scenario puts the two together, where Firefox shows the popup.
-- Ages such as `5d` count back from the moment of the run, so they stay the same. The approval picture has a new code and
-  time in each run.
+- Two runs of the same product give the same files, so a changed picture means that the product looks different. Keep it so:
+  ages such as `5d` count back from the moment of the run, and the approval picture has a fixed code and time.
 - It is Firefox on Linux: keys show as `Ctrl` and `Alt`, and text is in Inter.
 
 ## Adding a picture to the docs

@@ -871,9 +871,20 @@ test("Settings gives the reported command in doctor and pair, and says once that
   assert.deepEqual(list("bridge-commands"), [`${program} doctor`]);
   listener({bridgeState: {state: "extensionOutdated", error: "Update the extension.", program}});
   assert.equal(get("bridge-state").textContent, "Update the extension.");
+  const helpParts = ["bridge-help-title", "bridge-help-text", "bridge-commands"];
+  assert.equal(get("bridge-help").hidden, false, "it has Try again");
+  assert.deepEqual(
+    helpParts.map(id => get(id).hidden),
+    [true, true, true],
+    "nothing empty is above Try again (#382)",
+  );
   // The script and Homebrew do not put a new host where this one was.
   listener({bridgeState: {state: "hostOutdated", program}});
   assert.deepEqual(list("bridge-commands"), ["brew upgrade context-tree", "context-tree setup"]);
+  assert.deepEqual(
+    helpParts.map(id => get(id).hidden),
+    [false, false, false],
+  );
 });
 
 test("a connection retry keeps the help, the focused button and Copied; a different state moves focus to the switch", async () => {

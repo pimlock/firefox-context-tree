@@ -160,9 +160,13 @@ function showBridge(status = {}) {
   $("settings-main").dataset.bridge = state;
   const focused = help.contains(document.activeElement) ? document.activeElement : null;
   help.hidden = ["off", "starting", "connected"].includes(state);
+  const commands = bridgeCommands(state, bridge.program) ?? [];
   $("bridge-help-title").textContent = helpTitle;
+  $("bridge-help-title").hidden = !helpTitle;
   $("bridge-help-text").textContent = helpText;
-  showCommands(bridgeCommands(state, bridge.program) ?? []);
+  $("bridge-help-text").hidden = !helpText;
+  showCommands(commands);
+  $("bridge-commands").hidden = !commands.length;
   if (focused && (help.hidden || !help.contains(focused))) $("bridge-enabled").focus({preventScroll: true});
 }
 

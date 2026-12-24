@@ -61,7 +61,7 @@ Handing a program the keys to my browser didn't sit right, though. So Context Tr
 
 ## What it isn't
 
-- **Not a sync service.** Everything stays in your Firefox profile. Context Tree makes no network requests and collects no data.
+- **Not a sync service.** Everything stays in your Firefox profile. Context Tree makes no network requests. Only tools that you pair on this computer can read your tabs, and only after you [allow it in Firefox](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-359/integrations/cli-and-read-only.md#firefoxs-permission).
 - **Not a session manager for history.** A parked context keeps URLs, the tree, notes and pins. Back/forward history, scroll position and unsaved form drafts are not kept.
 - **Not on Windows for agents (yet).** The sidebar and palette work wherever Firefox 140+ runs. The `context-tree` command, for the CLI and agents, runs on macOS and Linux.
 
@@ -746,8 +746,8 @@ Read-only clients paired with the old Python bridge keep working and appear unde
 
 No client gets anything from Context Tree without Firefox's permission to share browsing activity and website content. It covers all your tools; what each one may read is still your choice in Settings.
 
-- **Tools paired before Context Tree asked for this** stay paired, but get an error until you allow it. The first time one of them asks for data, Context Tree opens **Tools and agents** once. Click **Allow in Firefox…** there.
-- **To take it back**, open Firefox's Add-ons Manager and choose **Context Tree → Permissions and data**. From then on, every tool gets an error that says so.
+- **Tools paired before Context Tree asked for this** stay paired, but get an error until you allow it. The first time one of them asks for data, Context Tree opens a tab named **Tools need your OK** once, in the background. Click **Allow in Firefox…** there. If you closed it, use one of the ways below. `context-tree status` and `context-tree doctor` also say when the permission is missing.
+- **To take it back**, open Firefox's Add-ons Manager and choose **Context Tree → Permissions and data**. Firefox labels the switches “Share browsing activity with extension developer” and “Share website content with extension developer” for every extension, but Context Tree sends this data only to the tools you pair, never to its developer. From then on, every tool gets an error that says so.
 - **To give it again**, click **Allow in Firefox…** in **Context Tree Settings → Tools and agents**, or run **Let paired tools read your tabs** in the command palette.
 
 ## What a client sees
@@ -1179,7 +1179,7 @@ Generate a random 32-byte token, keep it secret, and send only its SHA-256 diges
 | Method | Params | Result |
 | --- | --- | --- |
 | `client.pair` | `name` (1–60 characters), `digest`, optional `write` | `code`, `expiresAt` |
-| `client.status` | none | `state: "pending"` with `name`, `code`, `expiresAt`; or `state: "paired"` with `name`, `scopes`, `approval` |
+| `client.status` | none | `state: "pending"` with `name`, `code`, `expiresAt`; or `state: "paired"` with `name`, `scopes`, `approval`, and `dataAllowed: false` while Firefox's permission to share tabs with tools is missing |
 | `system.describe` | none | `protocol` (3), `extensionVersion`, `methods` |
 | `context.list` | none | `contexts`: `id`, `name`, `state` (`open` or `parked`), `tabCount` |
 | `context.get` | `context` (ID or exact name) | `id`, `name`, `state`, `tabs` |

@@ -121,8 +121,8 @@ Read-only clients paired with the old Python bridge keep working and appear unde
 
 No client gets anything from Context Tree without Firefox's permission to share browsing activity and website content. It covers all your tools; what each one may read is still your choice in Settings.
 
-- **Tools paired before Context Tree asked for this** stay paired, but get an error until you allow it. The first time one of them asks for data, Context Tree opens **Tools and agents** once. Click **Allow in Firefox…** there.
-- **To take it back**, open Firefox's Add-ons Manager and choose **Context Tree → Permissions and data**. From then on, every tool gets an error that says so.
+- **Tools paired before Context Tree asked for this** stay paired, but get an error until you allow it. The first time one of them asks for data, Context Tree opens a tab named **Tools need your OK** once, in the background. Click **Allow in Firefox…** there. If you closed it, use one of the ways below. `context-tree status` and `context-tree doctor` also say when the permission is missing.
+- **To take it back**, open Firefox's Add-ons Manager and choose **Context Tree → Permissions and data**. Firefox labels the switches “Share browsing activity with extension developer” and “Share website content with extension developer” for every extension, but Context Tree sends this data only to the tools you pair, never to its developer. From then on, every tool gets an error that says so.
 - **To give it again**, click **Allow in Firefox…** in **Context Tree Settings → Tools and agents**, or run **Let paired tools read your tabs** in the command palette.
 
 ## What a client sees

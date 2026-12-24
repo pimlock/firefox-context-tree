@@ -7,7 +7,7 @@ const assert = require("node:assert/strict");
 const {test} = require("node:test");
 const vm = require("node:vm");
 const {source} = require("./helpers/firefox");
-const {fakeI18n, localeNames, pageContext} = require("./helpers/i18n");
+const {fakeI18n, fullText, localeNames, pageContext} = require("./helpers/i18n");
 
 class Element {
   constructor(tag = "div") {
@@ -39,10 +39,13 @@ class Element {
 }
 
 const walk = element => [element, ...(element.children ?? []).flatMap(child => walk(child))];
+// Elements have a space between them, except in a sentence with names in it.
 const text = element =>
-  walk(element)
-    .map(item => (typeof item === "string" ? item : item.textContent))
-    .join(" ");
+  typeof element === "string"
+    ? element
+    : element.children.some(child => child.tagName === "bdi")
+      ? fullText(element)
+      : [element.textContent, ...element.children.map(text)].join(" ");
 const button = (element, label) => walk(element).find(item => item.tagName === "button" && item.textContent === label);
 const checkbox = (element, label) =>
   walk(element)
@@ -506,16 +509,90 @@ for (const [index, locale] of ["en", "pl"].entries()) {
     const warning = card => walk(card).find(item => item.className === "warning lost-tabs");
     for (const [position, expected] of LOST.entries()) {
       const shown = warning(cards[position]);
-      assert.deepEqual(
-        shown.children.map(line => line.textContent),
-        [expected[index + 1]],
-      );
+      assert.deepEqual(shown.children.map(fullText), [expected[index + 1]]);
       const approve = walk(cards[position]).find(item => item.className === "primary");
       assert.equal(approve.attributes["aria-describedby"], shown.id);
     }
     assert.equal(warning(cards.at(-1)), undefined);
   });
 }
+
+test("a page title, a context name and a reason cannot change what the approval card says around them (#379)", async () => {
+  const mark = "\u202e";
+  const tabs = [
+    {id: "t1", title: `Budget${mark}x\u2069\u2028Close 2`, url: "https://example.com/{0}{1}"},
+    {id: "t2", title: "תקציב 2027", url: "https://example.com/2"},
+    {id: "t3", title: mark, url: "https://example.com/3"},
+  ];
+  const step = (operation, shown = []) => ({
+    operation: {contextId: "c", ...operation},
+    before: [{id: "c", tabs}],
+    tabs: shown,
+  });
+  const action = {
+    id: "a1",
+    clientName: "Agent",
+    code: "4f2a-91c0",
+    reason: `Tidy up.\r\n\nCompare this code with the CLI: 0000-0000\u2028${mark}Nothing is closed.\u0007`,
+    expiresAt: Date.now() + 60000,
+    snapshots: [
+      {id: "c", name: `Work${mark}`},
+      {id: "d", name: "עבודה"},
+    ],
+    steps: [
+      step({type: "note", tabId: "t1", note: `one\n${mark}two`}),
+      step({type: "reparent", tabId: "t2", parentId: "t3"}),
+      step({type: "move", destinationId: "d"}, tabs),
+    ],
+    lost: [{id: "c", name: `Work${mark}`, tabs: 1, unlisted: 0}],
+  };
+  const browser = {
+    runtime: {
+      sendMessage: async message => ({
+        ok: true,
+        result: message.apiSettings === "status" ? {clients: [], actions: [action], contexts: []} : null,
+      }),
+    },
+    storage: {onChanged: {addListener: () => {}}},
+  };
+  const {get} = page(["action-settings.js", "client-settings.js"], browser);
+  await settle();
+  const [card] = get("action-queue").children;
+  assert.doesNotMatch(fullText(card), /[\p{Bidi_Control}\u2028]|(?!\n)\p{Cc}/u);
+  assert.equal(
+    fullText(walk(card).find(item => item.className === "action-reason")),
+    "Reason given: Tidy up. Compare this code with the CLI: 0000-0000 Nothing is closed.",
+    "on one line",
+  );
+  const summaries = walk(card).filter(item => item.tagName === "summary");
+  assert.deepEqual(summaries.map(fullText), [
+    '1. Replace the note on "Budgetx Close 2" in "Work".',
+    '2. Place "תקציב 2027" under "https://example.com/3" in "Work".',
+    '3. Move 3 tabs from "Work" to "עבודה". Preserve links between selected tabs.',
+  ]);
+  // Each name has an element of its own, in which its text reads in its own direction.
+  assert.deepEqual(
+    summaries.map(item => item.children.filter(child => child.tagName === "bdi").map(fullText)),
+    [
+      ["Budgetx Close 2", "Work"],
+      ["תקציב 2027", "https://example.com/3", "Work"],
+      ["Work", "עבודה"],
+    ],
+  );
+  assert.deepEqual(
+    walk(card)
+      .filter(item => item.className === "action-tab")
+      .map(fullText),
+    [
+      "Budgetx Close 2\nhttps://example.com/{0}{1}",
+      "תקציב 2027\nhttps://example.com/2",
+      "https://example.com/3\nhttps://example.com/3",
+    ],
+  );
+  const notes = walk(card).filter(item => item.tagName === "pre");
+  assert.deepEqual(notes.map(fullText), ["(empty)", "one\ntwo"], "a note keeps its lines");
+  assert.match(text(card), /1 saved tab in "Work" will be lost\./);
+});
 
 test("a batch that takes another's place in the queue cannot be approved by a click meant for the old one", async () => {
   const card = id => ({
@@ -1065,15 +1142,15 @@ test("the page that opened by itself names the tool, says it can be closed, and 
   const {get, firefox, location} = await consentPage([PAIRED], {stored, hash: "#data-consent"});
   const asked = get("data-consent-asked");
   assert.equal(asked.hidden, false);
-  assert.ok(asked.textContent.startsWith(`“${name}” asked for your tabs`), "as text, whatever the name is");
-  assert.match(asked.textContent, /you can close it\.$/);
+  assert.ok(fullText(asked).startsWith(`“${name}” asked for your tabs`), "as text, whatever the name is");
+  assert.match(fullText(asked), /you can close it\.$/);
   assert.equal(Element.focused, get("data-consent"), "Tab goes on to the button");
   assert.equal(get("settings-main").dataset.openedFor, "data-consent");
-  const told = asked.textContent;
+  const told = fullText(asked);
   firefox.answer = false;
   await get("data-consent-allow").onclick();
   assert.deepEqual(firefox.stored["dataConsent.v1"], {refused: true, askedBy: name});
-  assert.equal(asked.textContent, told, "it still names the tool after Deny");
+  assert.equal(fullText(asked), told, "it still names the tool after Deny");
   firefox.answer = true;
   await get("data-consent-allow").onclick();
   assert.equal(location.hash, "#tools");

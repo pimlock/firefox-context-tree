@@ -33,6 +33,14 @@ export default async function sidebarTree(ctx) {
   assert.equal(byName["Child page"].parent, "Parent page", "the link's tab nests under its opener");
   assert.equal(byName["Child page"].level, byName["Parent page"].level + 1);
   assert.equal(byName["Sibling page"].parent, null);
+  // Settings has an icon of the extension's own.
+  await ctx.worker.evaluate(() =>
+    browser.tabs.create({url: browser.runtime.getURL("options.html#tabs"), active: false}),
+  );
+  const ownIcon = page => page.$$eval("img", images => images.map(image => image.src));
+  const isOwn = source => source.startsWith(ctx.url(""));
+  await sidebar.waitForFunction(() => document.querySelector("#tree .has-image img"), {timeout: 5000}).catch(() => {});
+  assert.ok((await ownIcon(sidebar)).some(isOwn), `the icon of an extension page: ${await ownIcon(sidebar)}`);
   await ctx.shot(sidebar, "tree");
 
   const activeTitle = () =>
@@ -74,6 +82,13 @@ export default async function sidebarTree(ctx) {
   // Chrome's side panel needs a user action to open: the palette command, chosen with real key presses.
   const palette = await ctx.openExtensionPage("contexts.html", {width: 900, height: 600});
   await ctx.paletteLoaded(palette);
+  await palette.keyboard.type("#Tabs and contexts");
+  await ctx.settle(800);
+  await ctx.shot(palette, "own-icon-in-palette");
+  assert.ok((await ownIcon(palette)).some(isOwn), `the icon in the palette: ${await ownIcon(palette)}`);
+  await palette.keyboard.down("Control");
+  await palette.keyboard.press("a");
+  await palette.keyboard.up("Control");
   await palette.keyboard.type(">Toggle sidebar");
   await ctx.settle();
   assert.equal(await palette.$eval("#results [aria-selected=true] .label", node => node.textContent), "Toggle sidebar");

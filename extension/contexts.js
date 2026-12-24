@@ -2157,7 +2157,7 @@ function actionButtons(item) {
 function siteIcon(tab) {
   const box = element("span", "tree-icon");
   box.append(icon("tab"));
-  if (typeof tab.favIconUrl === "string" && /^(https?:|data:image\/|moz-extension:)/i.test(tab.favIconUrl)) {
+  if (typeof tab.favIconUrl === "string" && /^(https?:|data:image\/|(moz|chrome)-extension:)/i.test(tab.favIconUrl)) {
     const image = element("img");
     image.alt = "";
     image.decoding = "async";

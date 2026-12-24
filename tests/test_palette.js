@@ -188,6 +188,7 @@ async function palette({
   intl = Intl,
   typed = "",
   frames = null,
+  sidebarView = {},
   toggleSidebar = async state => {
     state.sidebarToggles++;
   },
@@ -231,6 +232,7 @@ async function palette({
                 toggleContextNote: () => {
                   state.noteShown = !state.noteShown;
                 },
+                ...sidebarView,
               },
             ]
           : [],
@@ -3292,9 +3294,9 @@ test("context notes appear in palette rows, search, move destinations, preview, 
   assert.equal(workNote.title, "Sprint 42\nAuth migration");
   assert.equal(h.rows()[1].className, "option");
 
-  // Preview shows .note-box with full multiline note.
-  const noteBox = h.get("preview").children.find(node => node.className === "note-box");
-  assert.equal(noteBox.textContent, "Sprint 42\nAuth migration");
+  // Preview shows the full multiline note, as the sidebar does.
+  const note = h.get("preview").children.find(node => node.className === "note-preview");
+  assert.equal(note.textContent, "Sprint 42\nAuth migration");
 
   // Searching matches text inside context notes and highlights the term.
   h.type("krakow");
@@ -4239,4 +4241,137 @@ test("a click on the line about requests that just came up under the mouse does 
   h.state.now += 300;
   await click("mouse");
   assert.equal(opened(), 1, "once the user has had time to see it");
+});
+
+test("preview trees show each tab's note under its title, clamped, and the details show the tab's own note in full, once", async () => {
+  const tabs = defaultTabs();
+  const long = "word ".repeat(1999).trim();
+  tabs[0].note = "Start here";
+  tabs[1].note = long;
+  const h = await palette({scope: "tabs", tabs});
+  const find = (className, node = h.get("preview")) =>
+    node.children.flatMap(child =>
+      typeof child === "string" ? [] : [...(child.className === className ? [child] : []), ...find(className, child)],
+    );
+  h.type("home");
+  const [note] = find("note-preview clamped");
+  assert.equal(find("note-preview clamped").length, 1);
+  assert.equal(note.title, long, "the tooltip has the rest");
+  assert.ok(
+    long.startsWith(note.textContent) && note.textContent.length === 1000,
+    "only text that can show is laid out",
+  );
+  const texts = className => find(className).map(node => node.textContent);
+  assert.deepEqual(texts("note-preview"), ["Start here"]);
+  h.type("child page");
+  assert.deepEqual(texts("note-preview"), [long]);
+  assert.deepEqual(texts("note-preview clamped"), ["Start here"], "the parent keeps its note");
+
+  tabs[0].note = "Start here\n\n";
+  const blank = await palette({scope: "tabs", tabs});
+  blank.type("child page");
+  assert.equal(find("note-preview clamped", blank.get("preview"))[0].textContent, "Start here", "no blank lines");
+
+  const context = await palette({scope: "contexts", tabs});
+  assert.deepEqual(
+    find("note-preview clamped", context.get("preview")).map(node => node.title),
+    ["Start here\n\n", long],
+    "a context's details have no tab's note, so its tree has all of them",
+  );
+});
+
+// `fullNotes` is what the sidebar says about each row: true when all of a long note shows, false when it is cut.
+const withLongNotes = (fullNotes, options = {}) =>
+  palette({
+    scope: "commands",
+    selection: [],
+    stored: {"sidebarAlwaysShowNotes.v1": true},
+    ...options,
+    sidebarView: {
+      groupRowId: ({id}) => `group-${id}`,
+      fullNote: id => fullNotes[id],
+      toggleNote: ({id}) => {
+        fullNotes[id] = !fullNotes[id];
+      },
+    },
+  });
+
+test("a command shows a long note in full in the open sidebar, and shortens it again", async () => {
+  const fullNotes = {h1: false};
+  for (const [label, full] of [
+    ["Show full note", true],
+    ["Show less of note", false],
+  ]) {
+    const h = await withLongNotes(fullNotes);
+    h.type(label);
+    assert.deepEqual(h.labels(), [label]);
+    h.key("Enter");
+    await settle();
+    assert.equal(fullNotes.h1, full);
+    assert.equal(h.state.closed, true);
+  }
+
+  const selected = await withLongNotes({h2: false}, {selection: [{id: "h2", title: "Child page"}]});
+  selected.type("show full note");
+  assert.deepEqual(selected.labels(), ["Show full note"], "it is for the tab selected in the sidebar");
+
+  const none = [
+    await withLongNotes({}),
+    await withLongNotes(
+      {h1: false, h2: false},
+      {
+        selection: [
+          {id: "h1", title: "Home page"},
+          {id: "h2", title: "Child page"},
+        ],
+      },
+    ),
+    await palette({scope: "commands", stored: {"sidebarAlwaysShowNotes.v1": true}}),
+  ];
+  for (const h of none) {
+    h.type("show full note");
+    assert.deepEqual(h.labels(), [], "a note that fits, several tabs, or no open sidebar");
+  }
+});
+
+test("a command shows a long group note in full", async () => {
+  const tabs = defaultTabs();
+  tabs[0].groupId = 5;
+  const fullNotes = {"group-5": false};
+  const h = await withLongNotes(fullNotes, {tabs, tabGroups: [{id: 5, title: "Work", color: "blue", note: "Long"}]});
+  h.type("show full group note");
+  assert.deepEqual(h.labels(), ["Show full group note"]);
+  h.key("Enter");
+  await settle();
+  assert.equal(fullNotes["group-5"], true);
+});
+
+test("a search that finds another command never finds the commands for long notes first, until they are used", async () => {
+  const tabs = defaultTabs();
+  tabs[0].groupId = 5;
+  const options = {tabs, tabGroups: [{id: 5, title: "Work", color: "blue", note: "Long"}]};
+  for (const locale of ["en", "pl"]) {
+    for (const full of [false, true]) {
+      const before = await withLongNotes({}, {...options, locale});
+      const h = await withLongNotes({h1: full, "group-5": full}, {...options, locale});
+      const own = h.labels().filter(label => !before.labels().includes(label));
+      assert.equal(own.length, 2);
+      const words = own.flatMap(label => label.toLowerCase().split(" "));
+      const queries = new Set(words.flatMap(word => Array.from(word, (_, end) => word.slice(0, end + 1))));
+      for (const first of words) for (const second of words) queries.add(`${first} ${second}`);
+      for (const query of queries) {
+        before.type(query);
+        h.type(query);
+        if (before.labels().length) assert.equal(h.labels()[0], before.labels()[0], query);
+      }
+    }
+  }
+  const used = await withLongNotes(
+    {h1: false},
+    {
+      replies: {"palette.usage": () => ({ok: true, result: {"full-note": {count: 1, lastUsedAt: 1}}})},
+    },
+  );
+  used.type("show");
+  assert.equal(used.labels()[0], "Show full note", "a command that is used rises, like any other");
 });

@@ -2,6 +2,9 @@
   "en": {
     "bridgeCheckHelp": "This command explains what is wrong and how to fix it. If it rejects --browser, update context-tree: the option needs a version newer than 0.27.0.",
     "bridgeInstallHelp": "Run these commands in a terminal, then try again.",
+    "error_extensionOutdated": "The local host needs a newer Context Tree. Update the extension on Chrome’s extensions page (chrome://extensions), then connect again.",
+    "commandReopenClosedTabDetail": "Restore the last closed tab, with its history.",
+    "error_noClosedTab": "No closed tab to reopen.",
     "error_hostAlreadyRunning": "Another Context Tree host is running$PROCESS$, probably for another browser or profile. Close that browser or profile, or stop the process, then try again. `$DOCTOR$` (needs context-tree newer than 0.27.0) shows details.",
     "error_hostDidNotStart": "The local host did not start. Run `$DOCTOR$` (needs context-tree newer than 0.27.0) to check the installation.",
     "error_hostNotFound": "Chrome could not find a Context Tree host for this extension. Install it with `$COMMAND$`, then run `$SETUP$` (needs context-tree newer than 0.27.0). If it is installed, $MANIFEST$ must list \"chrome-extension://$EXTENSION$/\" in allowed_origins; `$DOCTOR$` checks this.",
@@ -16,6 +19,9 @@
   "pl": {
     "bridgeCheckHelp": "To polecenie wyjaśnia, co jest nie tak i jak to naprawić. Jeśli odrzuci opcję --browser, zaktualizuj context-tree: opcja wymaga wersji nowszej niż 0.27.0.",
     "bridgeInstallHelp": "Uruchom te polecenia w terminalu, a następnie spróbuj ponownie.",
+    "error_extensionOutdated": "Lokalny host wymaga nowszego Context Tree. Zaktualizuj rozszerzenie na stronie rozszerzeń Chrome (chrome://extensions), a następnie połącz ponownie.",
+    "commandReopenClosedTabDetail": "Przywróć ostatnio zamkniętą kartę, razem z historią.",
+    "error_noClosedTab": "Brak zamkniętej karty do przywrócenia.",
     "error_hostAlreadyRunning": "Działa już inny host Context Tree$PROCESS$, prawdopodobnie dla innej przeglądarki lub innego profilu. Zamknij tę przeglądarkę lub ten profil albo zatrzymaj proces, a następnie spróbuj ponownie. Szczegóły pokaże `$DOCTOR$` (wymaga context-tree nowszego niż 0.27.0).",
     "error_hostDidNotStart": "Lokalny host się nie uruchomił. Uruchom `$DOCTOR$` (wymaga context-tree nowszego niż 0.27.0), aby sprawdzić instalację.",
     "error_hostNotFound": "Chrome nie znalazł hosta Context Tree dla tego rozszerzenia. Zainstaluj go poleceniem `$COMMAND$`, a następnie uruchom `$SETUP$` (wymaga context-tree nowszego niż 0.27.0). Jeśli host jest zainstalowany, $MANIFEST$ musi zawierać „chrome-extension://$EXTENSION$/” w allowed_origins; sprawdza to `$DOCTOR$`.",

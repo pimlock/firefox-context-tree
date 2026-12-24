@@ -82,14 +82,16 @@ A change to an open context is saved right away, and changes nothing else in the
 
 - **One batch per client:** Each client can have at most one pending or running batch at a time.
 - **10-minute expiry:** Unapproved batches expire automatically after 10 minutes.
-- **Snapshot verification:** Firefox checks that every touched tab is unchanged before running; if something moved or changed, the batch stops instead of guessing.
+- **Snapshot verification:** Firefox checks that every touched tab is unchanged before running, and checks again before each step; if something moved or changed, the batch stops instead of guessing.
 - **No rollback:** Completed steps stay applied if a later step fails or Firefox restarts mid-batch.
 
 **Queueing, idempotency, snapshots, and result details**
 
 - **Queueing & conflicts:** Submitting a second batch while one is pending or running returns a `conflict` error. **Waiting for your approval** shows one card per client side by side; since AI agents and your terminal share the `cli` client, they take turns.
 - **Idempotency:** `apply` attaches a random idempotency key so retried calls return the existing batch instead of creating a duplicate.
-- **What snapshots check:** On submission, Firefox records the URL, parent, note, pin, and container for every tab named in the batch, their branches, and target parents (or every tab when `all: true`). Unrelated tabs in the same context can still change freely, unless that changes how many of the lost tabs on the approval card aren't open. If any recorded tab changes before or during execution, the batch stops with `stale_snapshot` and you should re-read and propose a fresh batch.
+- **What snapshots check:** On submission, Firefox records the URL, parent, note, pin, and container for every tab named in the batch, their branches, and target parents (or every tab when `all: true`). Unrelated tabs in the same context can still change freely, unless that changes how many of the lost tabs on the approval card aren't open. If any recorded tab changed when the batch starts, it stops with `stale_snapshot` and you should re-read and propose a fresh batch.
+- **What each step checks:** Before every step, Firefox compares all tabs of the contexts that the step works on with the approved plan: which tabs there are, their order, parent, note, name, pin, container, and whether they are folded. Any difference stops the batch before that step, also when you open or close a tab there. URLs count only for the tabs that the step names, and for a new parent, because other pages can redirect at any time. (`archive` takes every tab of its context, so there every URL counts.) A tab that `close` names must still be at the URL on the approval card. For the other types, a tab that the batch itself opened from a parked context may also be where its page redirected to.
+- **What counts as done:** A move or close is done when its tabs have moved or closed, whatever else happened in the window meanwhile.
 - **Partial runs & results:** If a step fails or Firefox restarts mid-batch, the result lists completed steps and warns that the current step may have partially run—inspect the contexts before proposing a follow-up. Finished results list each completed operation with its tabs, plus the new revision and tab count for each changed context.
 
 ## Automatic approvals

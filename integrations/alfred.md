@@ -33,7 +33,7 @@ In `bw`:
 - **Open context:** <kbd>Return</kbd> or <kbd>Tab</kbd> lists its tabs as a tree; <kbd>Option+Return</kbd> switches to its window.
 - **Parked context:** <kbd>Return</kbd> opens it; <kbd>Tab</kbd> lists its tabs.
 
-In `bwt`, each result shows the tab's context and ancestor trail, its note (if Alfred may read notes), and when it was opened and last used.
+In `bwt`, each result shows the tab's context and ancestor trail, its note (if Alfred may read notes), and when it was opened and last used. **couldn't load** marks a tab whose page failed to load.
 
 ## Tab actions
 

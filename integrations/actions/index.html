@@ -136,7 +136,7 @@
 <li><code dir="auto">archive</code> puts away a whole context: Firefox saves it, closes its window if it is open, and moves it to the <a href="../../guides/sidebar-and-contexts/#archive">archive</a>. <code dir="auto">note</code> replaces the context’s note. Tools cannot see or restore archived contexts, so it must be the last operation on that context in the batch.</li>
 <li><strong>Contexts</strong> are referenced by exact name or stable context ID.</li>
 <li><strong>Tabs</strong> are referenced by stable Context Tree tab IDs (from <code dir="auto">context-tree context</code> or <code dir="auto">context-tree search</code>, not Firefox’s internal tab IDs).</li>
-<li><code dir="auto">parentId: null</code> moves a tab to the top level. In an open context, <code dir="auto">reparent</code> also moves the tab in the tab strip, to follow the tree. A pinned tab can only have a pinned parent; anything else fails with <code dir="auto">invalid_params</code>.</li>
+<li><code dir="auto">parentId: null</code> moves a tab to the top level. In an open context, <code dir="auto">reparent</code> also moves the tab in the tab strip, to follow the tree. A pinned tab can only have a pinned parent; anything else fails with <code dir="auto">invalid_params</code>. The <code dir="auto">pinned</code> field of a tab tells which ones are.</li>
 <li><code dir="auto">note</code> replaces the entire note (up to 10,000 characters); <code dir="auto">""</code> clears it.</li>
 <li><code dir="auto">includeDescendants</code> defaults to <code dir="auto">false</code>. Moving <code dir="auto">all: true</code> preserves parent links; closing a parent attaches unselected children to the nearest surviving ancestor.</li>
 </ul>

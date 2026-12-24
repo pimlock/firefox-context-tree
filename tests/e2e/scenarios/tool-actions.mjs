@@ -229,6 +229,54 @@ export default async function toolActions(ctx) {
     assert.deepEqual(await titles(news.windowId), ["Morning"]);
   }
 
+  // A tab that the batch moves out of a parked context, and whose page then redirects, is not closed at an address that
+  // is not on the card.
+  const landing = ctx.pageUrl("Landed elsewhere");
+  const leaving = `${ctx.pageUrl("Leaves home")}&redirect=${encodeURIComponent(landing)}`;
+  await parked("Home base", [parkedTab("Leaves home", 0, leaving), parkedTab("Stays home", 1)]);
+  const homeTabs = (await cli(["context", "Home base", "--json"])).json.tabs;
+  const outAndClosed = await propose(
+    [
+      {type: "move", source: "Home base", destination: "News", tabIds: [homeTabs[0].id]},
+      {type: "close", context: "News", tabIds: [homeTabs[0].id]},
+    ],
+    "Move it, then close it",
+  );
+  await approve();
+  const refused = await result(outAndClosed);
+  log("a moved tab that redirected", refused);
+  assert.deepEqual([refused.state, refused.completed, refused.error.code], ["failed", 1, "stale_snapshot"]);
+  assert.ok((await titles(news.windowId)).includes("Landed elsewhere"), "its page stays open");
+
+  // Moving the selected tab makes Firefox select and load its unloaded neighbour, which redirects.
+  const desk = await open("Desk", ["Selected one", "Third one", "Last one"]);
+  await settings.evaluate(
+    async (windowId, url) => {
+      await browser.tabs.create({windowId, index: 1, url, title: "Neighbour", active: false, discarded: true});
+      const [first] = await browser.tabs.query({windowId, index: 0});
+      await browser.tabs.update(first.id, {active: true});
+    },
+    desk.windowId,
+    `${ctx.pageUrl("Neighbour")}&redirect=${encodeURIComponent(ctx.pageUrl("Neighbour landed"))}`,
+  );
+  await ctx.settle(300);
+  const deskTabs = await ctx.call(settings, "tree.get", {windowId: desk.windowId});
+  assert.equal(deskTabs.length, 4);
+  const [third, last] = ["Third one", "Last one"].map(title => deskTabs.find(tab => tab.title === title).id);
+  const besideIt = await propose(
+    [
+      {type: "move", source: "Desk", destination: "Home base", tabIds: [deskTabs[0].id]},
+      {type: "close", context: "Desk", tabIds: [third]},
+      {type: "close", context: "Desk", tabIds: [last]},
+    ],
+    "Work beside a page that redirects",
+  );
+  await approve();
+  const besides = await result(besideIt);
+  log("steps beside a tab that redirects", besides);
+  assert.deepEqual([besides.state, besides.completed], ["succeeded", 3]);
+  await until("the neighbour landed", async () => (await titles(desk.windowId)).join() === "Neighbour landed");
+
   // A tab that closes while the window it moves to opens (#261).
   const closing = await open("Closing", ["One", "Two", "Three", "Four"]);
   const many = Array.from({length: 12}, (_, index) => parkedTab(`Shelf ${index + 1}`, index));

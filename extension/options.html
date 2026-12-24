@@ -16,6 +16,8 @@
   <script src="settings-pages.js" defer></script>
   <script src="search-preferences.js" defer></script>
   <script src="search-settings.js" defer></script>
+  <script src="data-consent.js" defer></script>
+  <script src="consent-settings.js" defer></script>
   <script src="review-settings.js" defer></script>
   <script src="action-settings.js" defer></script>
   <script src="client-settings.js" defer></script>
@@ -224,6 +226,12 @@
               <div id="bridge-commands" class="commands"></div>
               <button id="bridge-connect" type="button" data-i18n="bridgeTryAgain"></button>
             </div>
+            <div id="data-consent" class="connection-help" hidden>
+              <strong data-i18n="dataConsentTitle"></strong>
+              <p id="data-consent-text" class="description" data-i18n="dataConsentText"></p>
+              <p id="data-consent-status" class="warning" role="status"></p>
+              <button id="data-consent-allow" class="primary" type="button" aria-describedby="data-consent-text" data-i18n="dataConsentAllow" disabled></button>
+            </div>
             <label class="row needs-connection">
               <span class="row-text">
                 <strong data-i18n="toolsApproveEverything"></strong>
@@ -261,6 +269,7 @@
                 <p data-i18n="reviewPrivateDescription"></p>
                 <p data-i18n="reviewIncludedTabs"></p>
                 <p data-i18n="reviewIncludedAddresses"></p>
+                <p data-i18n="toolsPrivacyPermission"></p>
               </div>
             </details>
             <details class="disclosure">

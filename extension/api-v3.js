@@ -40,6 +40,7 @@ const API_ERROR_CODES = new Map([
   ["apiNoParked", "forbidden"],
   ["apiAccessChanged", "forbidden"],
   ["apiAccessLost", "forbidden"],
+  ["dataNotAllowed", "forbidden"],
   ["apiContextNotFound", "not_found"],
   ["apiTabNotFound", "not_found"],
   ["apiActionNotFound", "not_found"],
@@ -923,9 +924,15 @@ async function answer(request, ticket, progress) {
   const errors = apiSchemaErrors(paramsDefinition(request.method), request.params);
   if (errors.length) throw apiErrorWith(contextTreeError("apiInvalidParams"), schemaDetails(errors));
   if (method.public) return method.run(request.auth, request.params, ticket, progress);
-  const access = () => clientNow(request.auth, method.pending);
+  // A client that may be pending gets only its own pairing's status, which has no tab data.
+  if (method.pending) return method.run(() => clientNow(request.auth, true), request.params, ticket, progress);
+  const access = async () => {
+    const client = await clientNow(request.auth);
+    await requireDataConsent();
+    return client;
+  };
   await access(); // A client without access is refused at once, instead of after the work it would wait for.
-  return method.run(access, request.params, ticket, progress);
+  return withDataConsent(() => method.run(access, request.params, ticket, progress));
 }
 
 // Answers one protocol 3 request with its final Response, or null when the host cancelled its ticket first.
@@ -1125,6 +1132,7 @@ async function apiSettings(message) {
   const approve = message.apiSettings === "approve-pairing";
   invariant(approve || message.apiSettings === "update-client", "unknownReviewAction");
   invariant(client && liveClient(client) && client.state === (approve ? "pending" : "paired"), "clientChanged");
+  if (approve) invariant(await DataConsent.allowed(), "dataNotAllowed");
   const {expiresAt, replaces, ...rest} = client;
   // Approving a request for different access updates the client it came from, which keeps its id and batches.
   const id = approve && clients[replaces]?.state === "paired" ? replaces : client.id;

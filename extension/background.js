@@ -1390,8 +1390,6 @@ async function scheduleBridgeRetry(state) {
   clearTimeout(bridgeRetry);
   bridgeRetry = undefined;
   const enabled = await bridgeEnabled();
-  // Firefox looks for the host at startup. Without one, and before anyone asked to connect, the connection is just off.
-  if (enabled === undefined && state.state === "notInstalled") return setBridgeState({state: "off"});
   if (BRIDGE_FINAL_STATES.has(state.state) || enabled !== true) return setBridgeState(state);
   const seconds = BRIDGE_RETRY_SECONDS[Math.min(bridgeFailures, BRIDGE_RETRY_SECONDS.length - 1)];
   bridgeFailures++;
@@ -1550,9 +1548,13 @@ async function disableBridge() {
   return {ok: true};
 }
 
+// Starts the host only for someone who turned the connection on. Whoever paired a tool did, but older versions that
+// connected by themselves did not always store it.
 async function startBridge() {
-  if ((await bridgeEnabled()) === false) return setBridgeState({state: "off"});
-  return connectBridge();
+  const enabled = await bridgeEnabled();
+  if (enabled) return connectBridge();
+  if (enabled === undefined && (await DataConsent.status()).paired) return enableBridge();
+  setBridgeState({state: "off"});
 }
 
 async function newTabPosition() {

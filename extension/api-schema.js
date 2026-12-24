@@ -51,7 +51,8 @@ const API_SCHEMA = JSON.parse(String.raw`{
         "$ref": "#/$defs/ContextList"
       },
       "errors": [
-        "unauthorized"
+        "unauthorized",
+        "forbidden"
       ]
     },
     "context.get": {
@@ -94,7 +95,8 @@ const API_SCHEMA = JSON.parse(String.raw`{
       },
       "errors": [
         "invalid_params",
-        "unauthorized"
+        "unauthorized",
+        "forbidden"
       ]
     },
     "tab.focus": {
@@ -140,6 +142,7 @@ const API_SCHEMA = JSON.parse(String.raw`{
       "errors": [
         "invalid_params",
         "unauthorized",
+        "forbidden",
         "not_found"
       ]
     },
@@ -154,6 +157,7 @@ const API_SCHEMA = JSON.parse(String.raw`{
       "errors": [
         "invalid_params",
         "unauthorized",
+        "forbidden",
         "not_found"
       ]
     },
@@ -168,6 +172,7 @@ const API_SCHEMA = JSON.parse(String.raw`{
       "errors": [
         "invalid_params",
         "unauthorized",
+        "forbidden",
         "not_found",
         "conflict"
       ]

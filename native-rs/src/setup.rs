@@ -150,8 +150,9 @@ const TURN_ON: &str =
 /// Where the switch is, for a browser whose Settings are not in English.
 const PLACE: &str = "If Settings is in another language, the switch is the first one on its sixth page.";
 
+/// The extension connects by itself only once the user has turned the switch on.
 fn reconnect(browser: Browser) -> String {
-    format!("reload Context Tree in {}, or {TURN_ON}", browser.name())
+    format!("{TURN_ON} in {}, or reload the extension if it is on", browser.name())
 }
 
 fn setup_command(browser: Browser) -> String {

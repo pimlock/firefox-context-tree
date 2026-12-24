@@ -111,6 +111,8 @@ function createFirefox({
   reopenedPagesLoad = false,
   sortsStoredKeys = false,
   enforceContainers = false,
+  // The data permissions the user granted, or null for a browser that has none: Chrome, and Firefox before 140.
+  dataPermissions = ["browsingActivity", "websiteContent"],
 } = {}) {
   const storage = {"contexts.v1": contexts, ...seed};
   const windows = new Map();
@@ -125,6 +127,7 @@ function createFirefox({
   let containerSequence = 0;
   // Group ID -> its details. Tabs carry `groupId`, and a group without tabs is gone, as in Firefox.
   const groups = new Map();
+  const granted = {data: dataPermissions};
   const fault = {setTabValue: null, setWindowValue: null, tabsMove: null, storageSet: null};
   let sequence = 0;
   let closedSequence = 0;
@@ -574,6 +577,9 @@ function createFirefox({
       sendMessage: async () => undefined,
       ...events.runtime,
     },
+    permissions: {
+      getAll: async () => ({permissions: [], origins: [], ...(granted.data && {data_collection: [...granted.data]})}),
+    },
     commands: {getAll: async () => [], ...events.commands},
     browserAction: {openPopup: async () => {}},
     i18n: fakeI18n(),
@@ -615,6 +621,7 @@ function createFirefox({
   return {
     browser,
     storage,
+    granted,
     finishLoading,
     windows,
     tabs,

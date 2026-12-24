@@ -59,6 +59,8 @@ let foldButton = "icon";
 let clickFolds = true;
 let askBeforeParking = true;
 let gettingStartedShown = false;
+// Whether paired tools get nothing because Firefox's data permission is missing.
+let dataBlocked = false;
 let branchUndoAvailable = false;
 let bookmarkEntries = [];
 let bookmarkLoad;
@@ -882,6 +884,17 @@ function commandEntries() {
           if (!result.ok) throw new Error(replyError(result));
         }),
     ],
+    ...(dataBlocked
+      ? [
+          [
+            "allow-tool-data",
+            t("commandAllowToolData"),
+            t("commandAllowToolDataDetail"),
+            "plug",
+            () => finish(() => browser.tabs.create({url: browser.runtime.getURL("options.html#data-consent-allow")})),
+          ],
+        ]
+      : []),
     [
       "local-clients",
       t("commandLocalClients"),
@@ -2620,6 +2633,7 @@ async function initialize() {
     notice,
     open,
     lost,
+    consent,
   ] = await Promise.all([
     call("context.list"),
     call("palette.usage").catch(() => ({})),
@@ -2635,6 +2649,7 @@ async function initialize() {
     call("palette.notice").catch(() => null),
     call("group.list").catch(() => []),
     call("container.lost").catch(() => null),
+    DataConsent.status().catch(() => ({blocked: false})),
     Containers.load(),
   ]);
   groups = open;
@@ -2647,6 +2662,7 @@ async function initialize() {
   foldButton = foldButtonPlace;
   clickFolds = foldsOnClick;
   askBeforeParking = parkQuestion;
+  dataBlocked = consent.blocked;
   searchShortcuts = shortcuts;
   // The palette has no room to explain a key that opens a Firefox menu, as Settings does.
   const working = keys.filter(({shortcut}) => !opensFirefoxMenu(shortcut, IS_MAC));

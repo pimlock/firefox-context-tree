@@ -761,10 +761,10 @@ class SetupTests(BridgeTestCase):
         self.assertIn("then run `context-tree setup` again", result.stderr)
 
     def test_setup_and_doctor_name_the_switch_in_settings(self):
-        turn_on = f"or turn on {CONNECT_SWITCH}"
+        turn_on = f"turn on {CONNECT_SWITCH}"
         doctor = self.cli("doctor").stdout
-        self.assertIn(f"No host is running. Start Firefox with Context Tree, {turn_on}.", doctor)
-        reconnect = f"reload Context Tree in Firefox, {turn_on}"
+        self.assertIn(f"No host is running. Start Firefox with Context Tree, or {turn_on}.", doctor)
+        reconnect = f"{turn_on} in Firefox, or reload the extension if it is on"
         self.assertIn(f"Next, {reconnect}. Then run", self.cli("setup", "--no-pair").stdout)
         self.assertIn(f"To finish, {reconnect}, then run", self.cli("setup", "--no-wait").stderr)
         waited = self.cli("setup", "--wait", "0")
@@ -955,7 +955,7 @@ class ChromeSetupTests(BridgeTestCase):
                     },
                 )
                 self.assertIn(f"{name} will start {BIN.resolve()}", result.stdout)
-                self.assertIn(f"reload Context Tree in {name}, or turn on {CONNECT_SWITCH}", result.stdout)
+                self.assertIn(f"Next, turn on {CONNECT_SWITCH} in {name}, or reload the extension", result.stdout)
                 self.assertIn(f"Then run `context-tree setup --browser {browser}` to pair", result.stdout)
                 self.assertNotIn("Firefox", result.stdout)
                 self.assertEqual(self.manifest(browser).parent.stat().st_mode & 0o077, 0, "as Chrome creates it")

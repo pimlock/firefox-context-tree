@@ -112,6 +112,8 @@ button.shortcut-field:not(:has(.keys)) { padding-inline: 10px; }
 main[data-bridge="connected"] .connection-state::before { background: var(--accent); }
 main[data-bridge="starting"] .connection-state::before { background: var(--control); }
 .connection-help { display: grid; gap: 8px; justify-items: start; padding: 16px 18px; }
+#data-consent-status:empty { margin-top: -8px; }
+.pairing > .warning:empty { margin-top: -12px; }
 .commands { display: grid; gap: 6px; width: 100%; }
 .command { display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 12px; background: var(--surface); border-radius: 7px; }
 .command code { flex: 1; }

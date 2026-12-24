@@ -71,6 +71,8 @@ function page(files, browser, document = {}) {
     navigator: browser.navigator,
     setTimeout: () => 0,
     clearTimeout: () => {},
+    // What consent-settings.js defines: Firefox has the user's permission.
+    askFirefox: async () => true,
   });
   for (const file of files) vm.runInContext(source(file), sandbox);
   return {get, sandbox};
@@ -343,6 +345,7 @@ test("a change made while a new pairing is being saved starts from the access ju
   const [request] = get("client-pairings").children;
   checkbox(request, "Tab notes").checked = false;
   const approving = button(request, "Approve").onclick();
+  await settle(); // Firefox answers that its permission is there.
   const card = () => get("client-list").children[0];
   assert.equal(checkbox(card(), "Tab notes").checked, false);
   const parked = checkbox(card(), "Parked contexts too");
@@ -737,11 +740,17 @@ test("palette commands lead to client management and automatic approvals, and di
   await run("local-clients");
   await run("auto-approve");
   await run("disconnect-local-clients");
+  assert.deepEqual(structuredClone(messages.at(-1)), {bridge: "disconnect"});
+  const allow = 'commandEntries().find(entry => entry.id === "allow-tool-data")';
+  assert.equal(vm.runInContext(allow, sandbox), undefined, "nothing to allow while tools can read");
+  vm.runInContext("dataBlocked = true", sandbox);
+  assert.match(vm.runInContext(`${allow}.detail`, sandbox), /Firefox needs your permission/);
+  await run("allow-tool-data");
   assert.deepEqual(opened, [
     "moz-extension://test/options.html#clients-heading",
     "moz-extension://test/options.html#approve-everything",
+    "moz-extension://test/options.html#data-consent-allow",
   ]);
-  assert.deepEqual(structuredClone(messages.at(-1)), {bridge: "disconnect"});
 });
 
 test("approval step rendering describes a context note without a tab list and shows current and replacement notes", async () => {
@@ -782,4 +791,99 @@ test("approval step rendering describes a context note without a tab list and sh
   assert.match(text(details), /Replace the note on "PR reviews"\./);
   assert.match(text(details), /Old summary/);
   assert.match(text(details), /New summary/);
+});
+
+// Settings with Firefox's data permission: `answer` is what the user chooses in Firefox's question.
+async function consentPage(clients, {granted = [], stored = {}} = {}) {
+  const {browser, messages} = settingsBrowser({clients, actions: [], contexts: []});
+  const firefox = {granted, answer: true, questions: [], stored: {...stored}, changed: []};
+  const listen = {addListener: listener => firefox.changed.push(listener)};
+  if (clients.some(client => client.state === "paired"))
+    firefox.stored["apiClients.v1"] = Object.fromEntries(clients.map(client => [client.id, client]));
+  browser.permissions = {
+    getAll: async () => ({permissions: [], origins: [], data_collection: [...firefox.granted]}),
+    request: async wanted => {
+      firefox.questions.push(structuredClone(wanted));
+      const answer = await firefox.answer;
+      if (answer) firefox.granted = wanted.data_collection;
+      return answer;
+    },
+    onAdded: listen,
+    onRemoved: listen,
+  };
+  browser.storage.local = {
+    get: async () => structuredClone(firefox.stored),
+    set: async values => Object.assign(firefox.stored, structuredClone(values)),
+  };
+  const files = ["data-consent.js", "consent-settings.js", "action-settings.js", "client-settings.js"];
+  const {get} = page(files, browser);
+  await settle();
+  const approvals = () => messages.filter(message => message.apiSettings === "approve-pairing").length;
+  return {get, firefox, approvals};
+}
+const PENDING = {id: "c1", name: "Alfred", state: "pending", code: "0123", write: false, expiresAt: 1e15};
+const PAIRED = {
+  id: "c2",
+  name: "Command line",
+  state: "paired",
+  code: "x",
+  scopes: {allContexts: true, contextIds: [], notes: true, parked: true, write: true},
+};
+const QUESTION = {data_collection: ["browsingActivity", "websiteContent"]};
+
+test("Approve asks Firefox first, and a refusal makes no pairing, says why, and can be tried again", async () => {
+  const {get, firefox, approvals} = await consentPage([PENDING]);
+  assert.equal(get("data-consent").hidden, true, "nothing is wrong before the first pairing");
+  const [card] = get("client-pairings").children;
+  firefox.answer = false;
+  const approve = button(card, "Approve");
+  const answered = approve.onclick();
+  assert.deepEqual(firefox.questions, [QUESTION], "asked within the click");
+  await answered;
+  await settle();
+  assert.equal(approvals(), 0);
+  assert.equal(get("client-pairings").children[0], card, "the request keeps waiting, with its choices");
+  assert.match(text(card), /Not paired: Alfred\. Firefox did not get your permission.*choose Approve/);
+  assert.equal(get("data-consent").hidden, false);
+  assert.deepEqual(firefox.stored["dataConsent.v1"], {refused: true});
+
+  firefox.answer = true;
+  await approve.onclick();
+  assert.equal(approvals(), 1);
+  assert.equal(get("data-consent").hidden, true);
+  assert.match(get("clients-status").textContent, /Alfred is connected/);
+});
+
+test("a second press while Firefox's question is open does nothing", async () => {
+  const {get, firefox, approvals} = await consentPage([PENDING]);
+  let answer;
+  firefox.answer = new Promise(resolve => {
+    answer = resolve;
+  });
+  const approve = button(get("client-pairings").children[0], "Approve");
+  const first = approve.onclick();
+  await approve.onclick();
+  assert.equal(firefox.questions.length, 1);
+  answer(true);
+  await first;
+  assert.equal(approvals(), 1);
+});
+
+test("Settings says when paired tools have no permission, and lets the user give it or notice it was taken back", async () => {
+  const {get, firefox} = await consentPage([PAIRED]);
+  const [notice, allow] = [get("data-consent"), get("data-consent-allow")];
+  assert.deepEqual([notice.hidden, allow.disabled], [false, false]);
+  firefox.answer = false;
+  await allow.onclick();
+  assert.match(get("data-consent-status").textContent, /tools still can’t read your tabs/);
+  assert.equal(notice.hidden, false);
+  firefox.answer = true;
+  await allow.onclick();
+  assert.deepEqual([notice.hidden, get("data-consent-status").textContent], [true, ""]);
+  assert.match(get("clients-status").textContent, /^Allowed/);
+
+  firefox.granted = [];
+  for (const listener of firefox.changed) listener({data_collection: QUESTION.data_collection});
+  await settle();
+  assert.equal(notice.hidden, false);
 });

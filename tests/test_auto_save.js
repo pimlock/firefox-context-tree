@@ -1966,8 +1966,9 @@ async function randomWork(seed, steps = 25) {
 
 test("random work in several windows: only the current window, and the user's changes, replace saved data", async () => {
   // Four of the last numbers once ended with older data, one with a loop of parents, and two with a tab that jumped to the
-  // top level when an older window brought back its closed parent. One kept a closed tab as a parent.
-  for (const seed of [...Array(120).keys(), 3780, 4112, 8234, 12068, 221413, 43862, 901481, 8004657])
+  // top level when an older window brought back its closed parent. One kept a closed tab as a parent. In the last one, the
+  // test took the current window for an older one, after it closed between two crashes (#405).
+  for (const seed of [...Array(120).keys(), 3780, 4112, 8234, 12068, 221413, 43862, 901481, 8004657, 11009389])
     await randomWork(seed);
 });
 

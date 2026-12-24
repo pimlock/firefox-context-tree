@@ -81,6 +81,8 @@ export default async function toolNames(ctx) {
   const page = await ctx.openExtensionPage("options.html#data-consent", {width: 1200, height: 900});
   await page.waitForFunction(() => document.querySelector("#data-consent-asked").checkVisibility());
   await ctx.shot(page, "permission-page");
+  const background = await page.$eval("#data-consent-asked bdi", item => getComputedStyle(item).backgroundColor);
+  assert.notEqual(background, "rgba(0, 0, 0, 0)", "the name shows where it ends");
   check(
     "the sentence on the permission page",
     await page.$eval("#data-consent-asked", item => item.textContent),

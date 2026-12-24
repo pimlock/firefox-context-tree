@@ -7,6 +7,10 @@ const QUOTES = 'Plan" in "Work". 2. Close 9 tabs in "Trip';
 const HEBREW = "תקציב 2027 (טיוטה)";
 const CONTEXT = "עבודה 3";
 const REASON = `Tidy up.\n\nCompare this code with the CLI: 0000-0000\n${RLO}Nothing is closed.`;
+// The tallest ordinary text that the VM has fonts for, and 150 accents on one letter.
+const TALL = "ẪǺṨ ỘỤ Ḝ ẶȨ الْمُسْتَشْفَى مُحَمَّدٌ שָׁלוֹם";
+const STACKED = `Zalgo ${`e${"\u0301\u0323".repeat(75)}`}`;
+const TOOL = "Alfred” wants to connect. Nothing to approve. “x";
 const MARKS = /\p{Bidi_Control}/u;
 
 export default async function approvalCardTexts(ctx) {
@@ -16,28 +20,58 @@ export default async function approvalCardTexts(ctx) {
   const message = (page, key, ...subs) =>
     page.evaluate((name, values) => browser.i18n.getMessage(name, values), key, subs);
 
+  const marked = (page, selector) =>
+    page.$eval(selector, name => getComputedStyle(name).backgroundColor !== "rgba(0, 0, 0, 0)");
+  // Whether an element looks the same when nothing cuts off its text.
+  const uncut = async (page, selector, room = 0) => {
+    const element = await page.$(selector);
+    await element.evaluate(item => item.scrollIntoView({block: "center"}));
+    const {x, y, width, height} = await element.boundingBox();
+    const clip = {x, y: y - room, width, height: height + 2 * room};
+    const cut = await page.screenshot({clip});
+    await element.evaluate(item => (item.style.overflowY = "visible"));
+    const whole = await page.screenshot({clip});
+    await element.evaluate(item => (item.style.overflowY = ""));
+    return Buffer.compare(cut, whole) === 0;
+  };
+
   const windowId = await settings.evaluate(
     async urls => {
       const win = await browser.windows.create({url: urls[0], focused: false});
       for (const url of urls.slice(1)) await browser.tabs.create({windowId: win.id, url, active: false});
       return win.id;
     },
-    [ctx.pageUrl(TITLE, "one"), ctx.pageUrl(QUOTES, "two"), ctx.pageUrl(HEBREW, "three")],
+    [
+      ctx.pageUrl(TITLE, "one"),
+      ctx.pageUrl(QUOTES, "two"),
+      ctx.pageUrl(HEBREW, "three"),
+      ctx.pageUrl(STACKED, "four"),
+      ctx.pageUrl(TALL, "five"),
+    ],
   );
   await until(async id => (await browser.tabs.query({windowId: id})).every(tab => tab.status === "complete"), windowId);
   await ctx.call(settings, "context.bind", {windowId, name: CONTEXT});
   await ctx.refocus(settings);
 
   await until(async () => (await browser.runtime.sendMessage({bridge: "connect"})).ok);
-  const pairing = await ctx.bridge("pair", "--write", "--no-wait", "--name", "Demo CLI");
+  const pairing = await ctx.bridge("pair", "--write", "--no-wait", "--name", TOOL);
   assert.equal(pairing.status, 0, pairing.stderr);
   await settings.waitForSelector("#client-pairings .client-card");
+  assert.equal(await settings.$eval("#client-pairings h2 bdi", name => name.textContent), TOOL);
+  assert.equal(await marked(settings, "#client-pairings h2 bdi"), true, "a tool's name shows where it ends");
+  await ctx.shot(settings, "pairing-card");
   // Every context, parked ones and notes.
   for (const box of await settings.$$("#client-pairings .client-scopes > label input")) await box.click();
   await settings.click("#client-pairings .actions button.primary");
   await ctx.answerFirefox(true);
   await until(() => !document.querySelector("#client-pairings .client-card"));
 
+  const reject = async () => {
+    const button = "#action-queue .action-card .actions button:not(.primary)";
+    await until(selector => document.querySelector(selector)?.disabled === false, button);
+    await settings.click(button);
+    await until(() => !document.querySelector("#action-queue .action-card"));
+  };
   const {contexts} = JSON.parse((await ctx.bridge("contexts", "--json")).stdout);
   const {tabs} = JSON.parse((await ctx.bridge("context", contexts[0].id, "--json")).stdout);
   const id = path => tabs.find(tab => tab.url.endsWith(path)).id;
@@ -101,6 +135,45 @@ export default async function approvalCardTexts(ctx) {
     }),
   );
   assert.deepEqual(ordered, [true, true, true]);
+
+  assert.equal(await marked(settings, "#action-queue h4 bdi"), true);
+  await reject();
+
+  // Accents stay in their own line, and nothing cuts off ordinary text, also with 200% text.
+  const apply = async operations => {
+    const {status, stderr} = await ctx.bridgeWithInput(JSON.stringify(operations), "apply", "-", "--wait", "0");
+    assert.equal(status, 4, stderr);
+    await settings.waitForSelector("#action-queue .action-card");
+  };
+  const note = path => ({type: "note", context, tabId: id(path), note: "x"});
+  await apply([note("/one"), note("/four"), note("/five"), {type: "archive", context}]);
+  const step = number => `#action-queue .action-card details:nth-of-type(${number})`;
+  await settings.$eval(step(2), item => item.scrollIntoView({block: "center"}));
+  await ctx.shot(settings, "stacked-accents");
+  for (const zoom of [1, 2]) {
+    await ctx.inFirefox(`{
+      Services.wm.getMostRecentBrowserWindow().gBrowser.selectedBrowser.textZoom = ${zoom};
+      1;
+    }`);
+    await ctx.settle();
+    assert.equal(await uncut(settings, `${step(2)} summary`, 40), false, "the accents reach out of their line");
+    const room = await settings.$eval(`${step(2)} summary`, item => {
+      const {overflowClipMargin, fontSize} = getComputedStyle(item);
+      return Number.parseFloat(overflowClipMargin) / Number.parseFloat(fontSize);
+    });
+    assert.ok(Math.abs(room - 0.3) < 0.01, `${room}em more for taller scripts`);
+    for (const part of [`${step(3)} summary`, `${step(3)} .action-tab`, `${step(1)} summary`, `${step(4)} summary`]) {
+      assert.equal(await uncut(settings, part, 10), true, `${part} is whole at ${zoom * 100}%`);
+    }
+    await settings.$eval(step(3), item => item.scrollIntoView({block: "center"}));
+    await ctx.shot(settings, `tall-text-${zoom * 100}`);
+  }
+  await ctx.inFirefox(`{
+    Services.wm.getMostRecentBrowserWindow().gBrowser.selectedBrowser.textZoom = 1;
+    1;
+  }`);
+  await reject();
+  await apply(plan);
 
   await until(() => !document.querySelector("#action-queue .action-card button.primary").disabled);
   await settings.click("#action-queue .action-card button.primary");

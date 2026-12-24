@@ -195,7 +195,9 @@ ul.disclosure-body { padding-inline-start: 36px; }
 :is(#action-details, .action-card) details { padding: 10px 14px; border: 1px solid var(--line); border-radius: 8px; }
 :is(#action-details, .action-card) summary { font-weight: 550; cursor: pointer; }
 /* Where a title or a name starts and ends, whatever is written in it. */
-:is(#action-details, .action-card) summary bdi, .action-reason bdi, .lost-tabs bdi { background: color-mix(in srgb, currentColor 13%, transparent); border-radius: 3px; }
+/* Stacked accents stay with their own text. The margin leaves room for scripts taller than Latin. */
+:has(> bdi), .client-card h3 { overflow-y: clip; overflow-clip-margin: .3em; }
+:not(.action-tab) > bdi { background: color-mix(in srgb, currentColor 13%, transparent); border-radius: 3px; }
 :is(#action-details, .action-card) pre { padding: 10px; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--surface); border-radius: 6px; }
 .action-tab { margin: 7px 0; font-size: 12.5px; white-space: pre-wrap; overflow-wrap: anywhere; }
 /* The protocol 3 queue has its own cards; the empty-state line is for protocol 2 requests only. */

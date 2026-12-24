@@ -22,6 +22,14 @@ function forgetAddress(tabId) {
   openedAddresses.delete(tabId);
 }
 
+// While a tab waits, Firefox titles it with the address that it loads. Another address than the known one means that the
+// user went elsewhere in the tab, and only the site's answer tells where exactly.
+function forgetReplacedAddress({id, url, title}) {
+  const address = knownAddress({id, url});
+  if (!address || !ADDRESS_TITLE.test(title ?? "") || isAddressTitle(title, address)) return;
+  if (title !== pageTitles.get(id)?.title) forgetAddress(id);
+}
+
 function knownAddress({id, url}, addresses = openedAddresses) {
   return BLANK_URL.test(url) ? addresses.get(id) : undefined;
 }

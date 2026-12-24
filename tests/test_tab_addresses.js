@@ -112,6 +112,37 @@ test("an address is forgotten once the tab shows another page", async () => {
   assert.equal(h.saved().tabs.at(-1).url, "about:blank");
 });
 
+test("an address typed over one that Context Tree opened is not lost to the first (#281)", async () => {
+  const trip = {id: "trip", name: "Trip", tabs: [tab("x", null, {active: true, title: "example.com/news"}), tab("y")]};
+  const open = async () => {
+    const h = setup([tab("a", null, {active: true})], {trip});
+    const {windowId} = (await h.request("context.open", {contextId: "trip"})).result;
+    const change = async changes => {
+      Object.assign(h.native("x"), changes);
+      h.firefox.events.tabs.onUpdated.fire(h.native("x").id, changes, structuredClone(h.native("x")));
+      await h.background.idle();
+    };
+    await change({...SLOW, title: "example.com/x"});
+    return {h, windowId, change, park: () => h.request("context.park", {windowId})};
+  };
+  const typed = await open();
+  await typed.change({title: "second.example/page?q=1"});
+  const reply = await typed.park();
+  assert.deepEqual([reply.code, reply.params], ["tabsNotLoaded", ["second.example/page?q=1"]]);
+  assert.equal(typed.h.saved("trip").tabs[0].url, "https://example.com/x", "nothing is saved in its place");
+  await typed.change({url: "https://second.example/page?q=1", title: "Second", status: "complete"});
+  assert.equal((await typed.park()).ok, true);
+  assert.equal(typed.h.saved("trip").tabs[0].url, "https://second.example/page?q=1");
+
+  // Titles that do not tell of another address: Firefox's, the known address, and the title of the saved page.
+  for (const title of ["New Tab", "", "www.example.com/x", "example.com/news"]) {
+    const {h, change, park} = await open();
+    await change({title});
+    assert.equal((await park()).ok, true, title);
+    assert.equal(h.saved("trip").tabs[0].url, "https://example.com/x");
+  }
+});
+
 test("a client's move into a parked context stops before it starts when a moving tab has no address", async () => {
   const trip = {id: "trip", name: "Trip", tabs: [tab("x", null, {active: true})]};
   const h = setup([tab("a", null, {active: true}), tab("b")], {trip});

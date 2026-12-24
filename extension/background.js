@@ -1724,10 +1724,11 @@ browser.tabs.onAttached.addListener(tabId => {
   browser.tabs.get(tabId).then(noteTabGroup, () => {});
 });
 browser.tabs.onUpdated.addListener(
-  (tabId, changes) => {
+  (tabId, changes, tab) => {
     if (changes.url && !BLANK_URL.test(changes.url)) forgetAddress(tabId);
+    else if (changes.title) forgetReplacedAddress(tab);
   },
-  {properties: ["url"]},
+  {properties: ["title", "url"]},
 );
 browser.tabs.onCreated.addListener(noteTabGroup);
 browser.tabs.onUpdated.addListener((_tabId, _changes, tab) => noteTabGroup(tab), {properties: ["groupId"]});

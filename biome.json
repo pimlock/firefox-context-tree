@@ -305,7 +305,9 @@
           "isAddressTitle",
           "withWindow",
           "withoutLoops",
-          "withoutTreeLoops"
+          "withoutTreeLoops",
+          "pageTitles",
+          "forgetReplacedAddress"
         ]
       }
     },

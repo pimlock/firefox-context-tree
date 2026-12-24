@@ -78,6 +78,39 @@ export default async function parkLoadingTabs(ctx) {
   await call("context.park", {windowId: fresh.windowId});
   assert.deepEqual(await savedUrls(fresh.id), [slow("Typed", 6000)]);
 
+  // Another address typed in a tab that Context Tree opened, before its page shows (#281).
+  const typedOver = slow("Typed over", 8000);
+  const {id: replaced} = await call("context.import", {
+    name: "Replaced",
+    containers: [],
+    tabs: [
+      {
+        id: "1",
+        parentId: null,
+        title: "First address",
+        url: slow("First address", 30000),
+        active: true,
+        pinned: false,
+        folded: false,
+        containerId: null,
+      },
+    ],
+  });
+  const {windowId: replacing} = await call("context.open", {contextId: replaced});
+  await until("the first address loads", async () => /first-address/.test((await tabs(replacing))[0].title));
+  await ctx.inFirefox(`(() => {
+    const win = Services.wm.getMostRecentWindow("navigator:browser");
+    win.gURLBar.value = ${JSON.stringify(typedOver)};
+    win.gURLBar.handleCommand();
+  })()`);
+  await until("the second one loads", async () => /typed-over/.test((await tabs(replacing))[0].title));
+  const stopped = await attempt("context.park", {windowId: replacing});
+  assert.equal(stopped.code, "tabsNotLoaded");
+  assert.match(stopped.params[0], /typed-over/);
+  await until("the second page", async () => (await tabs(replacing))[0].url === typedOver);
+  await call("context.park", {windowId: replacing});
+  assert.deepEqual(await savedUrls(replaced), [typedOver]);
+
   // The message in the sidebar.
   const here = await control.evaluate(async () => (await browser.windows.getCurrent()).id);
   await call("context.bind", {windowId: here, name: "Third"});

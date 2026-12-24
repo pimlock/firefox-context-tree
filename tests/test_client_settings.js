@@ -7,7 +7,7 @@ const assert = require("node:assert/strict");
 const {test} = require("node:test");
 const vm = require("node:vm");
 const {source} = require("./helpers/firefox");
-const {pageContext} = require("./helpers/i18n");
+const {fakeI18n, pageContext} = require("./helpers/i18n");
 
 class Element {
   constructor(tag = "div") {
@@ -229,15 +229,19 @@ test("a tool's level and exceptions are saved at once, starting from the access 
   };
   assert.equal(get("tools-summary").textContent, "1 asks first");
 
-  await Promise.all([toggle("Close tabs", true), toggle("Edit notes", true), toggle("Tab notes", true)]);
+  await Promise.all([
+    toggle("Close tabs & archive contexts", true),
+    toggle("Edit notes", true),
+    toggle("Tab notes", true),
+  ]);
   assert.deepEqual(state.clients[0].autoApprove, ["close", "note"], "quick choices in a row are all kept");
   assert.equal(state.clients[0].scopes.notes, true);
-  assert.match(text(card()), /doesn’t ask for: Close tabs, Edit notes/);
+  assert.match(text(card()), /doesn’t ask for: Close tabs & archive contexts, Edit notes/);
 
   await button(card(), "Don’t ask").onclick();
   assert.deepEqual(state.clients[0].autoApprove, ["move", "close", "note", "reparent"]);
   assert.match(text(card()), /Undo is not guaranteed/);
-  assert.equal(checkbox(card(), "Close tabs"), undefined);
+  assert.equal(checkbox(card(), "Close tabs & archive contexts"), undefined);
   await button(card(), "Read only").onclick();
   assert.deepEqual([state.clients[0].scopes.write, state.clients[0].autoApprove], [false, []]);
   assert.equal(get("tools-summary").textContent, "1 only reads");
@@ -436,10 +440,78 @@ test("the approval queue names the client and its reason, and says that approvin
   result = {state: "failed", error: {message: "Boom."}};
   await button(get("action-queue").children[0], "Approve and run now").onclick();
   assert.equal(get("action-status").textContent, "Approved, but it stopped: Boom.");
+  result = {
+    state: "failed",
+    error: {message: "English."},
+    errorCode: "moveTabClosed",
+    errorParams: [],
+  };
+  await button(get("action-queue").children[0], "Approve and run now").onclick();
+  assert.equal(
+    get("action-status").textContent,
+    "Approved, but it stopped: A tab was closed during the move, so no tabs were moved. The current step may have partially completed. Do not repeat it without inspecting the contexts.",
+  );
   await button(get("action-queue").children[0], "Reject request").onclick();
   assert.deepEqual(messages.at(-2), {apiSettings: "reject-action", actionId: "a1"});
   assert.equal(get("action-status").textContent, "Request rejected.");
 });
+
+const LOST = [
+  [{tabs: 1, unlisted: 0}, '1 saved tab in "Work" will be lost.', "Przepadnie 1 zapisana karta z „Work”."],
+  [
+    {tabs: 5, unlisted: 1},
+    '5 saved tabs in "Work" will be lost. 1 of them is not open, so it is not listed above.',
+    "Przepadnie 5 zapisanych kart z „Work”. 1 z nich nie jest otwarta, więc nie ma jej na liście powyżej.",
+  ],
+  [
+    {tabs: 22, unlisted: 3},
+    '22 saved tabs in "Work" will be lost. 3 of them are not open, so they are not listed above.',
+    "Przepadną 22 zapisane karty z „Work”. 3 z nich nie są otwarte, więc nie ma ich na liście powyżej.",
+  ],
+  [
+    {tabs: 2, unlisted: 2},
+    '2 saved tabs in "Work" will be lost. They are not open, so they are not listed above.',
+    "Przepadną 2 zapisane karty z „Work”. Nie są otwarte, więc nie ma ich na liście powyżej.",
+  ],
+];
+for (const [index, locale] of ["en", "pl"].entries()) {
+  test(`the approval card says how many saved tabs are lost, and Approve is described by it (${locale}, #312)`, async () => {
+    const step = {operation: {type: "note", contextId: "c", note: "x"}, before: [{id: "c", tabs: []}], tabs: []};
+    const actions = [...LOST.map(([lost]) => [{id: "c", name: "Work", ...lost}]), []].map((lost, id) => ({
+      id: `a${id}`,
+      clientName: "Agent",
+      code: "0000-0000",
+      expiresAt: Date.now() + 60000,
+      snapshots: [{id: "c", name: "Work"}],
+      steps: [step],
+      lost,
+    }));
+    const browser = {
+      i18n: fakeI18n(locale),
+      runtime: {
+        sendMessage: async message => ({
+          ok: true,
+          result: message.apiSettings === "status" ? {clients: [], actions, contexts: []} : null,
+        }),
+      },
+      storage: {onChanged: {addListener: () => {}}},
+    };
+    const {get} = page(["action-settings.js", "client-settings.js"], browser);
+    await settle();
+    const cards = get("action-queue").children;
+    const warning = card => walk(card).find(item => item.className === "warning lost-tabs");
+    for (const [position, expected] of LOST.entries()) {
+      const shown = warning(cards[position]);
+      assert.deepEqual(
+        shown.children.map(line => line.textContent),
+        [expected[index + 1]],
+      );
+      const approve = walk(cards[position]).find(item => item.className === "primary");
+      assert.equal(approve.attributes["aria-describedby"], shown.id);
+    }
+    assert.equal(warning(cards.at(-1)), undefined);
+  });
+}
 
 test("a batch that takes another's place in the queue cannot be approved by a click meant for the old one", async () => {
   const card = id => ({
@@ -516,7 +588,7 @@ test("the local connection shows its state with the commands that fix it, and ca
     storage: {local: {get: async () => ({})}, onChanged: {addListener: () => {}}},
     navigator: {platform: "MacIntel", clipboard: {writeText: async value => copied.push(value)}},
   };
-  const {get} = page(["shortcuts.js", "host-commands.js", "options.js"], browser, {
+  const {get} = page(["shortcuts.js", "host-commands.js", "host-messages.js", "options.js"], browser, {
     querySelectorAll: () => [],
     addEventListener: () => {},
   });
@@ -572,7 +644,7 @@ test("on Linux, Settings installs and updates the host with the install script, 
     storage: {local: {get: async () => ({})}, onChanged: {addListener: () => {}}},
     navigator: {platform: "Linux x86_64", clipboard: {writeText: async value => copied.push(value)}},
   };
-  const {get} = page(["shortcuts.js", "host-commands.js", "options.js"], browser, {
+  const {get} = page(["shortcuts.js", "host-commands.js", "host-messages.js", "options.js"], browser, {
     querySelectorAll: () => [],
     addEventListener: () => {},
   });
@@ -605,6 +677,52 @@ test("on Linux, Settings installs and updates the host with the install script, 
   assert.deepEqual(copied.slice(1), ["~/.local/bin/context-tree doctor", ...shown]);
 });
 
+test("Settings gives the reported command in doctor and pair, and says once that another host is running", async () => {
+  let listener;
+  const copied = [];
+  const browser = {
+    runtime: {
+      sendMessage: async () => ({ok: true, bridge: {state: "starting"}}),
+      onMessage: {addListener: callback => (listener = callback)},
+      getPlatformInfo: async () => ({os: "mac"}),
+    },
+    commands: {getAll: async () => []},
+    storage: {local: {get: async () => ({})}, onChanged: {addListener: () => {}}},
+    navigator: {platform: "MacIntel", clipboard: {writeText: async text => copied.push(text)}},
+  };
+  const {get} = page(["shortcuts.js", "host-commands.js", "host-messages.js", "options.js"], browser, {
+    querySelectorAll: () => [],
+    addEventListener: () => {},
+  });
+  await settle();
+  const list = id => get(id).children.map(row => row.children[0].textContent);
+  const program = "~/'my dir/context-tree'";
+  const [first] = get("pair-commands").children;
+  await first.children[1].onclick();
+  assert.deepEqual([copied.pop(), first.children[1].textContent], ["context-tree pair", "Copied"]);
+
+  first.children[1].focus();
+  listener({bridgeState: {state: "connected", protocol: 3, program}});
+  assert.deepEqual(list("pair-commands"), [`${program} pair`, `${program} pair alfred`]);
+  assert.equal(get("pair-commands").children[0], first);
+  assert.equal(Element.focused, first.children[1], "the row stays, so the focus does too");
+  assert.equal(first.children[1].textContent, "Copy", "the new command is not copied yet");
+  await first.children[1].onclick();
+  assert.deepEqual(copied, [`${program} pair`]);
+  listener({bridgeState: {state: "starting", program}});
+  assert.equal(first.children[1].textContent, "Copied");
+
+  const error = "Another Context Tree host is running.";
+  listener({bridgeState: {state: "anotherHost", error, program}});
+  assert.equal(get("bridge-state").textContent, error);
+  assert.deepEqual(list("bridge-commands"), [`${program} doctor`]);
+  listener({bridgeState: {state: "extensionOutdated", error: "Update the extension.", program}});
+  assert.equal(get("bridge-state").textContent, "Update the extension.");
+  // The script and Homebrew do not put a new host where this one was.
+  listener({bridgeState: {state: "hostOutdated", program}});
+  assert.deepEqual(list("bridge-commands"), ["brew upgrade context-tree", "context-tree setup"]);
+});
+
 test("a connection retry keeps the help, the focused button and Copied; a different state moves focus to the switch", async () => {
   let listener;
   const browser = {
@@ -617,7 +735,7 @@ test("a connection retry keeps the help, the focused button and Copied; a differ
     storage: {local: {get: async () => ({})}, onChanged: {addListener: () => {}}},
     navigator: {clipboard: {writeText: async () => {}}},
   };
-  const {get} = page(["shortcuts.js", "host-commands.js", "options.js"], browser, {
+  const {get} = page(["shortcuts.js", "host-commands.js", "host-messages.js", "options.js"], browser, {
     querySelectorAll: () => [],
     addEventListener: () => {},
   });
@@ -676,7 +794,15 @@ test("palette commands lead to client management and automatic approvals, and di
     },
   };
   const {sandbox} = page(
-    ["note-links.js", "tab-actions.js", "tab-age.js", "container-marks.js", "host-commands.js"],
+    [
+      "note-links.js",
+      "tab-actions.js",
+      "tab-age.js",
+      "container-marks.js",
+      "host-commands.js",
+      "shortcuts.js",
+      "search-preferences.js",
+    ],
     browser,
   );
   sandbox.window = {close: () => {}};

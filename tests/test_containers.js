@@ -1,7 +1,10 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+const {readFileSync} = require("node:fs");
+const {join} = require("node:path");
 const test = require("node:test");
+const vm = require("node:vm");
 const {createFirefox, loadBackground, tab} = require("./helpers/firefox");
 
 const WORK = "firefox-container-1";
@@ -310,4 +313,35 @@ test("after Stay on page, the discarded copy comes back without the tab's childr
   assert.equal(tree.get("a").note, "n");
   assert.equal(tree.get("a1").parentId, "a");
   assert.equal(tree.size, 4);
+});
+
+test("only containers that share an icon get a letter, and no two get the same one (#278)", async () => {
+  const names = ["Bank", "work", "Webshop", "Żabka", "Work", "Travel"];
+  const icons = ["dollar", "circle", "circle", "circle", "circle", "tree"];
+  let list = names.map((name, index) => ({
+    cookieStoreId: `c${index}`,
+    name,
+    colorCode: "#37adff",
+    iconUrl: `resource://c/${icons[index]}.svg`,
+  }));
+  const node = () => ({style: {setProperty() {}}, dataset: {}, setAttribute() {}});
+  const sandbox = vm.createContext({
+    browser: {contextualIdentities: {query: async () => list}},
+    document: {createElement: node},
+    t: (_key, name) => name,
+  });
+  vm.runInContext(readFileSync(join(__dirname, "../extension/container-marks.js"), "utf8"), sandbox);
+  const letters = async () => {
+    await vm.runInContext("Containers.load()", sandbox);
+    return list.map(
+      ({cookieStoreId}) =>
+        vm.runInContext(`Containers.mark({cookieStoreId: "${cookieStoreId}"})`, sandbox).dataset.letter,
+    );
+  };
+  const key = () => JSON.stringify(vm.runInContext('Containers.key({cookieStoreId: "c1"})', sandbox));
+  assert.deepEqual(await letters(), [undefined, "W", "W2", "Ż", "W3", undefined]);
+  const before = key();
+  list = list.filter(({name}) => name === "work" || name === "Travel");
+  assert.deepEqual(await letters(), [undefined, undefined]);
+  assert.notEqual(key(), before, "a row with the mark is drawn again");
 });

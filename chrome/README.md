@@ -7,9 +7,10 @@ a fork. `chrome/build.mjs` writes `dist/chrome` with these changes:
   classic scripts with `importScripts`. `sidebar_action` becomes `side_panel` and `browser_action` becomes `action`.
   The icons are rendered to PNG with `rsvg-convert`, because Chrome does not accept SVG icons. A public `key` fixes the
   extension ID to `dlnnjcldaipfcbliieliajbkgbbkhfpb`, which the native host allows.
-- **`host-commands.js` and `messages.json`** replace the extension's install help for the native host: `setup` and
-  `doctor` with the running browser's `--browser`, its manifest folder, and texts that do not name Firefox (see
-  [Native host](#native-host)).
+- **`host-commands.js` and `messages.json`** replace the extension's install help for the native host: the install
+  script, `setup` and `doctor` with the running browser's `--browser`, its manifest folder, and texts that do not name
+  Firefox (see [Native host](#native-host)). `messages.json` also has the texts of Settings' Shortcuts page.
+- **`menu-keys.js`** replaces the table of keys that Firefox's menus take, so Settings shows no hint about them, and the palette shows every key.
 - **`compat.js`** runs before every other script, in each page and in the worker. It defines `browser` on top of
   `chrome` and fills these gaps:
 
@@ -20,7 +21,8 @@ a fork. `chrome/build.mjs` writes `dist/chrome` with these changes:
   | `port.error` on native disconnect | copied from `runtime.lastError`; Chrome's "not found" and "forbidden" become Firefox's one message for both |
   | `sidebarAction.toggle` | `sidePanel.open` for the page's window (it can only open the panel) |
   | `browserAction.setPopup({windowId})` | `action.setPopup` applied globally for the moment the palette opens |
-  | `_execute_sidebar_action` shortcut | a `toggle-sidebar` command (Ctrl+Shift+S, Control+Shift+S on macOS) that opens the side panel |
+  | `_execute_sidebar_action` shortcut | a `toggle-sidebar` command (Alt+Shift+S, Control+Command+S on macOS) that opens the side panel |
+  | `previous-tab` shortcut (Alt+U, Control+Command+U on macOS) | no suggested key, since Chrome takes at most four; Settings says that the user can set one |
   | `commands.getAll` | Chrome's `_execute_action` and `toggle-sidebar` reported under their Firefox names |
   | `extension.getViews({type: "sidebar"})` | the `sidebar.html` view whose window matches |
   | `tabs.create({discarded, title, cookieStoreId})` | those properties are dropped |
@@ -28,6 +30,7 @@ a fork. `chrome/build.mjs` writes `dist/chrome` with these changes:
   | `sessions.getRecentlyClosed` | capped at Chrome's 25 entries; `lastModified` converted from seconds to milliseconds |
   | tab group IDs that survive a restart | none: a group's note is lost when Chrome restarts, unless its context was parked |
   | `contextualIdentities`, `forgetClosedTab/Window` | no-ops |
+  | `runtime.getBrowserInfo` | none, so Getting started leaves out the step about Firefox's own tab bar |
 
 The extension's own code changed in only one way, a bug that Chrome exposed. Chrome's storage gives objects back with
 their keys in alphabetical order. The stale-snapshot checks in `api-v3.js` and `action-access.js` compared stored
@@ -43,6 +46,12 @@ it with your browser and pair. Settings shows the command for the browser it run
 ```sh
 context-tree setup --browser chrome     # Google Chrome
 context-tree setup --browser chromium   # Chromium
+```
+
+On Linux, Settings gives the install script the browser too, so that it registers only that one:
+
+```sh
+curl -fsSL https://pimlock.github.io/firefox-context-tree/install.sh | sh -s -- --browser chrome   # or chromium
 ```
 
 After the install script, use `~/.local/bin/context-tree`. If the command rejects `--browser`, it is older than the
@@ -82,15 +91,21 @@ workflow, `.github/workflows/chrome.yml`, so a Chrome failure never fails Firefo
 ```sh
 scripts/test.sh chrome                                # unit tests for build.mjs and compat.js, then a build
 scripts/test.sh chrome-e2e                            # every scenario, in Chromium in a Linux container
-tests/chrome/run.sh tests/chrome/scenarios/lifecycle.mjs
+node tests/e2e/vm.mjs run --browser chrome lifecycle  # one scenario: a name from tests/chrome/scenarios, or a path
 ```
 
 `node chrome/build.mjs --out DIR` replaces DIR, so it refuses a folder that is neither empty nor an earlier build.
 
-`tests/chrome/image` contains Debian's Chromium, Xvfb, openbox and a `context-tree` binary built from this checkout.
-Chromium runs headed, so the real side panel, the action popup and the manifest shortcuts all work. The image uses
-Chromium because Google Chrome has no arm64 Linux build. On macOS, Docker runs on colima. Screenshots and
-`report.json` files go to `tests/chrome/artifacts/`.
+The scenarios run in the same place and by the same rules as
+[the Firefox ones](../CONTRIBUTING.md#end-to-end-checks-in-real-firefox): on macOS in the Colima VM `ct-test`, never on
+the Mac itself, in a container of their own with this checkout, uncommitted changes included. Firefox and Chrome runs
+share the two places for a browser, so a run that says `Waiting` continues by itself. `--out DIR` and `--repeat N` work
+as for Firefox; `--jobs`, `--extension`, `--locale` and `--pref` don't.
+
+`tests/chrome/image` contains Debian's Chromium, Xvfb and openbox. Chromium runs headed, so the real side panel, the
+action popup and the manifest shortcuts all work. The image uses Chromium because Google Chrome has no arm64 Linux
+build. The first run builds it, which takes about a minute and 1.6 GB of the VM's disk. `node tests/e2e/vm.mjs clean`
+also removes its old versions. Screenshots and `report.json` files go to `tests/chrome/artifacts/`.
 
 `tests/chrome/chrome.mjs` provides the same `ctx` as the Firefox harness, so Firefox scenarios run unchanged. It also
 adds `screen()` (a capture of the whole X screen), `xkey()` (real key presses), `findPage()` and
@@ -102,11 +117,13 @@ DevTools attached to the worker stops Chrome from restarting it.
 | `firefox-smoke` | sidebar rename, filter keyboard, palette search, light/dark |
 | `firefox-park-context` | park from palette and sidebar, name step, Switch |
 | `firefox-palette-tab-results` | tab results, closed branches, sound rows |
+| `firefox-undo-keeps-history` | Ctrl+Z after closing one tab: history, name, note, place and group come back |
+| `firefox-reopen-keeps-page` | Ctrl+Z brings a tab back with its typed text and scroll position, and it does not count as viewed |
 | `firefox-bridge-v3` | native messaging: pair, read, apply with approval, auto-approval, open parked, Alfred |
 | `host-not-found` | Settings' help when Chrome finds no host, or one that does not allow the extension, and when the host fails; `setup --browser chromium` connects it, and `doctor` names Chromium |
 | `sidebar-tree` | opener nesting, row click, close, real side panel from the palette |
-| `sidebar-shortcut` | real Ctrl+Shift+S opens the side panel; Settings and the palette show the keys |
-| `lifecycle` | binding survives a worker restart, real Ctrl+Shift+, opens the popup, park and reopen |
+| `sidebar-shortcut` | real Alt+Shift+S opens the side panel; Settings and the palette show the keys |
+| `lifecycle` | binding survives a worker restart, real Alt+K opens the popup, park and reopen |
 
 ## Limitations
 

@@ -20,6 +20,14 @@ _Avoid_: Snapshot (when meaning the context itself), bookmark
 A **Saved context** with no open window; its stored **Tab tree** is the only copy.
 _Avoid_: Closed context, archived context, hibernated
 
+**Archived context**:
+A **Context** put away for later, with its **Tab tree** and note. Only the Archive page shows it; it is in no list, search or **Client**'s reach until the user restores it, which makes it a **Parked context** again.
+_Avoid_: Hidden context, deleted context
+
+**Archive** (verb):
+To turn a **Context** into an **Archived context**. An **Open context** is parked first.
+_Avoid_: Park, delete
+
 **Unnamed window**:
 A normal Firefox window that is not bound to any **Context**.
 _Avoid_: Unbound context
@@ -112,7 +120,7 @@ The short code derived from a credential digest that the user compares in Contex
 _Avoid_: PIN, OTP
 
 **Action request**:
-A batch of up to 100 operations (move, close, note, reparent) proposed by a **Client** with write scope. Each client has at most one pending or running batch. It runs as soon as it is approved, at most once.
+A batch of up to 100 operations (move, close, note, reparent, archive) proposed by a **Client** with write scope. Each client has at most one pending or running batch. It runs as soon as it is approved, at most once.
 _Avoid_: Job, command, plan
 
 **Action snapshot**:

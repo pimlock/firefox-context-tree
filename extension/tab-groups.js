@@ -39,9 +39,8 @@ function wholeGroupsOnly(tabs, tree) {
 
 // Moves an insertion index in `tabs` out of the middle of a group, or into `groupId`'s tabs when it is given.
 function groupSlot(tabs, index, groupId) {
-  if (groupId) {
-    const first = tabs.findIndex(tab => tab.groupId === groupId);
-    if (first < 0) return index;
+  const first = groupId ? tabs.findIndex(tab => tab.groupId === groupId) : -1;
+  if (first >= 0) {
     return Math.max(first, Math.min(index, tabs.findLastIndex(tab => tab.groupId === groupId) + 1));
   }
   const around = tabs[index]?.groupId;
@@ -229,15 +228,26 @@ function rememberClosedTab(tabId, id) {
 
 // Moves the tabs of a window from the `tree` order to the `desired` one, where some tabs may have a new group. Without
 // groups it makes the fewest moves; with groups it moves only the `moving` tabs, because a tab that moves alone leaves
-// its group.
+// its group. Firefox removes a group when its last tab leaves, so a group that keeps its tabs moves as one.
 async function reorderTabs(windowId, tree, desired, moving) {
   const byTabId = new Map(tree.map(tab => [tab.tabId, tab]));
   const from = tree.map(tab => tab.tabId);
   const to = desired.map(tab => tab.tabId);
   const grouped = desired.some(tab => tab.groupId) || tree.some(tab => tab.groupId);
   const groups = grouped ? await windowGroups(windowId) : [];
-  const moves = grouped ? blockMoves(from, to, new Set(moving.map(tab => tab.tabId))) : nativeMoves(from, to);
-  for (const move of moves) await moveNativeTab(byTabId.get(move.id), windowId, move.index);
+  const ids = new Set(moving.map(tab => tab.tabId));
+  const groupAfter = new Map(desired.map(tab => [tab.tabId, tab.groupId]));
+  const parted = new Set(
+    tree.filter(tab => !ids.has(tab.tabId) || groupAfter.get(tab.tabId) !== tab.groupId).map(tab => tab.groupId),
+  );
+  const whole = new Map(
+    tree.filter(tab => tab.groupId && !parted.has(tab.groupId)).map(tab => [tab.tabId, tab.groupId]),
+  );
+  const moves = grouped ? blockMoves(from, to, ids, whole) : nativeMoves(from, to);
+  for (const {id, groupId, index} of moves) {
+    if (groupId) await browser.tabGroups.move(groupId, {index});
+    else await moveNativeTab(byTabId.get(id), windowId, index);
+  }
   if (grouped) await applyGroups(windowId, desired, groups);
 }
 
@@ -266,6 +276,7 @@ async function createGroup({windowId, tabIds, includeDescendants = true, title, 
       await browser.tabGroups.move(groupId, {index: Math.max(end, rest.filter(tab => tab.pinned).length)});
     }
   }
+  await gatherBranches(windowId, new Set(targets.map(tab => tab.id)));
   return {...(await openGroup(windowId, groupId)), added: targets.length};
 }
 
@@ -291,11 +302,22 @@ function groupDetails({title, color, collapsed}) {
   };
 }
 
+// Adds tabs with their branches at a group's top level: a chosen tab whose parent is already there does not go under it.
 async function addToGroup({windowId, groupId, tabIds, includeDescendants = true}) {
   await openGroup(windowId, groupId);
   const targets = await groupTargets(windowId, tabIds, includeDescendants);
   const joining = targets.filter(tab => tab.groupId !== groupId);
-  if (joining.length) await browser.tabs.group({groupId, tabIds: joining.map(tab => tab.tabId)});
+  if (!joining.length) return {added: 0};
+  const before = await windowTree(windowId);
+  await browser.tabs.group({groupId, tabIds: joining.map(tab => tab.tabId)});
+  const added = new Set(joining.map(tab => tab.id));
+  const tree = await windowTree(windowId);
+  for (const tab of tree.filter(item => added.has(item.id) && item.parentId && !added.has(item.parentId))) {
+    await writeTabNode(tab.tabId, {...tab, parentId: null});
+  }
+  await keepShownParents(windowId, before, added);
+  // The added tabs can come from different places, and can find their children in the group.
+  await gatherBranches(windowId, added);
   return {added: joining.length};
 }
 
@@ -304,7 +326,10 @@ async function removeFromGroup({windowId, tabIds, includeDescendants = true}) {
   const chosen = (await liveTabTargets(windowId, tabIds)).filter(tab => !tab.pinned).map(tab => tab.id);
   if (!chosen.length) return {removed: 0};
   const targets = (await groupTargets(windowId, chosen, includeDescendants)).filter(tab => tab.groupId);
-  if (targets.length) await browser.tabs.ungroup(targets.map(tab => tab.tabId));
+  if (!targets.length) return {removed: 0};
+  await browser.tabs.ungroup(targets.map(tab => tab.tabId));
+  // A tab whose parent is outside the group goes back under it.
+  await gatherBranches(windowId, new Set(targets.map(tab => tab.id)));
   return {removed: targets.length};
 }
 
@@ -323,13 +348,13 @@ async function ungroup({windowId, groupId}) {
   return removeFromGroup({windowId, tabIds: await groupTabIds(windowId, groupId), includeDescendants: false});
 }
 
-async function closeGroup({windowId, groupId}) {
-  return closeTabs({windowId, tabIds: await groupTabIds(windowId, groupId), undoable: true});
+async function closeGroup({windowId, groupId, record}) {
+  return closeTabs({windowId, tabIds: await groupTabIds(windowId, groupId), undoable: true, record});
 }
 
 // Moves a whole group to another context or window, like tab.move, which takes the same destinations.
 async function moveGroup({groupId, tabIds: _, includeDescendants: __, ...params}, follow) {
-  return moveTabs({...params, tabIds: await groupTabIds(params.windowId, groupId)}, follow);
+  return moveTabs({...params, tabIds: await groupTabIds(params.windowId, groupId), wholeGroup: true}, follow);
 }
 
 // Moves a whole group within its window, before or after a tab's branch or another group.
@@ -369,7 +394,11 @@ async function placeTabAtGroup({windowId, tabId, targetGroupId, position}) {
   const groupId = position === "inside" ? targetGroupId : undefined;
   const desired = [...rest.slice(0, at), ...block.map(tab => ({...tab, groupId})), ...rest.slice(at)];
   await reorderTabs(windowId, tree, desired, block);
-  if ((await withStoredParent(node, windowId)).parentId) await writeTabNode(node.tabId, {...node, parentId: null});
+  if ((await withStoredParent(node, windowId)).parentId) {
+    await writeTabNode(node.tabId, {...node, parentId: null});
+    await keepShownParents(windowId, tree, new Set(block.map(tab => tab.id)));
+  }
+  if (node.groupId !== groupId) await gatherBranches(windowId, new Set([node.id]));
   return {};
 }
 

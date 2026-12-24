@@ -19,6 +19,9 @@ class Element {
   setAttribute(name, value) {
     this.attributes[name] = value;
   }
+  removeAttribute(name) {
+    delete this.attributes[name];
+  }
   focus() {}
   contains() {
     return false;
@@ -99,7 +102,14 @@ test("shortcut settings show current bindings and delegate editing to Firefox", 
     runtime: {getPlatformInfo: async () => ({os: "mac"})},
   };
   const sandbox = pageContext({document, browser});
-  for (const file of ["shortcuts.js", "key-caps.js", "host-commands.js", "options.js"]) {
+  for (const file of [
+    "shortcuts.js",
+    "key-caps.js",
+    "menu-keys.js",
+    "host-commands.js",
+    "host-messages.js",
+    "options.js",
+  ]) {
     vm.runInContext(readFileSync(join(__dirname, "..", "extension", file), "utf8"), sandbox);
   }
   await new Promise(resolve => setImmediate(resolve));
@@ -162,7 +172,14 @@ test("Settings loads, validates, saves, and syncs the default new-tab position u
     runtime: {getPlatformInfo: async () => ({os: "mac"}), sendMessage: async () => ({ok: true, connected: false})},
   };
   const sandbox = pageContext({document, browser});
-  for (const file of ["shortcuts.js", "key-caps.js", "host-commands.js", "options.js"]) {
+  for (const file of [
+    "shortcuts.js",
+    "key-caps.js",
+    "menu-keys.js",
+    "host-commands.js",
+    "host-messages.js",
+    "options.js",
+  ]) {
     vm.runInContext(read(file), sandbox);
   }
   await new Promise(resolve => setImmediate(resolve));
@@ -387,6 +404,8 @@ test("palette commands open the approval panel and event log without granting ap
   vm.runInContext(readFileSync(join(__dirname, "..", "extension", "container-marks.js"), "utf8"), sandbox);
   vm.runInContext(readFileSync(join(__dirname, "..", "extension", "tab-age.js"), "utf8"), sandbox);
   vm.runInContext(readFileSync(join(__dirname, "..", "extension", "host-commands.js"), "utf8"), sandbox);
+  vm.runInContext(readFileSync(join(__dirname, "..", "extension", "shortcuts.js"), "utf8"), sandbox);
+  vm.runInContext(readFileSync(join(__dirname, "..", "extension", "search-preferences.js"), "utf8"), sandbox);
   const source = readFileSync(join(__dirname, "..", "extension", "contexts.js"), "utf8");
   vm.runInContext(source.slice(0, source.indexOf("// ---------- Steps ----------")), sandbox);
   const entry = vm.runInContext("commandEntries().find(entry => entry.label === 'Approve action')", sandbox);
@@ -863,13 +882,20 @@ test("every settings page is in the menu, every address used elsewhere exists, a
   const ids = [...html.matchAll(/\sid="([^"]+)"/g)].map(match => match[1]);
   assert.equal(new Set(ids).size, ids.length, "ids are unique, so each control exists once");
   const panes = [...html.matchAll(/<section id="(\w+)" class="pane"/g)].map(match => match[1]);
-  assert.deepEqual(panes, ["home", "appearance", "tabs", "search", "shortcuts", "tools"]);
+  assert.deepEqual(panes, ["home", "appearance", "tabs", "search", "shortcuts", "tools", "welcome"]);
   const nav = html.slice(html.indexOf('<nav class="settings-nav"'), html.indexOf("</nav>"));
   assert.deepEqual(
     [...nav.matchAll(/href="#(\w+)"/g)].map(match => match[1]),
     panes,
   );
-  for (const file of ["contexts.js", "events.html", "analytics.html", "approval-screen.js", "options.html"]) {
+  for (const file of [
+    "contexts.js",
+    "first-run.js",
+    "events.html",
+    "analytics.html",
+    "approval-screen.js",
+    "options.html",
+  ]) {
     for (const [, id] of read(file).matchAll(/(?:options\.html|href=")#([\w-]+)"/g))
       assert.ok(ids.includes(id), `${file} #${id}`);
   }
@@ -881,7 +907,7 @@ test("every settings page is in the menu, every address used elsewhere exists, a
 
 test("the pages outside Settings share its sidebar: the logo, a link back, and each other, without the search", () => {
   const read = file => readFileSync(join(__dirname, "..", "extension", file), "utf8");
-  const pages = ["tabs.html", "events.html", "analytics.html"];
+  const pages = ["tabs.html", "archive.html", "events.html", "analytics.html"];
   for (const page of pages) {
     const html = read(page);
     const sidebar = html.slice(html.indexOf('<aside class="settings-sidebar">'), html.indexOf("</aside>"));

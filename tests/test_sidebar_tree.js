@@ -36,8 +36,14 @@ function matches(node, selector) {
 }
 
 function fakeDocument() {
-  const stats = {created: 0, inserted: 0, removed: 0};
-  const document = {activeElement: null, documentElement: {clientWidth: 240}, addEventListener() {}};
+  const stats = {created: 0, inserted: 0, removed: 0, attributes: 0};
+  const document = {
+    activeElement: null,
+    documentElement: {clientWidth: 240},
+    listeners: [],
+    addEventListener: (type, listener) => document.listeners.push({type, listener}),
+    elementFromPoint: () => null,
+  };
   class FakeElement {
     constructor(tag) {
       this.tagName = tag.toUpperCase();
@@ -115,6 +121,16 @@ function fakeDocument() {
     get firstElementChild() {
       return this.childNodes[0] ?? null;
     }
+    get lastElementChild() {
+      return this.childNodes.at(-1) ?? null;
+    }
+    get nextElementSibling() {
+      return this.nextSibling;
+    }
+    get previousElementSibling() {
+      const siblings = this.parentNode?.childNodes ?? [];
+      return siblings[siblings.indexOf(this) - 1] ?? null;
+    }
     get nextSibling() {
       const siblings = this.parentNode?.childNodes;
       return siblings ? (siblings[siblings.indexOf(this) + 1] ?? null) : null;
@@ -131,9 +147,11 @@ function fakeDocument() {
       return this.attrs.has(name);
     }
     setAttribute(name, value) {
+      stats.attributes++;
       this.attrs.set(name, String(value));
     }
     removeAttribute(name) {
+      stats.attributes++;
       this.attrs.delete(name);
       if (name.startsWith("data-")) delete this.dataset[name.slice(5).replace(/-(\w)/g, (_, c) => c.toUpperCase())];
     }
@@ -240,6 +258,8 @@ function sidebar({
   stored = {},
   replies = {},
   getBrowserInfo,
+  channels = [],
+  platform = "Linux",
 } = {}) {
   const {document, stats} = fakeDocument();
   const messages = [];
@@ -310,6 +330,16 @@ function sidebar({
     window: {addEventListener: (type, listener) => windowListeners.push({type, listener}), innerHeight: 600},
     getComputedStyle: () => ({direction: "ltr"}),
     setInterval() {},
+    BroadcastChannel: class {
+      constructor() {
+        channels.push(this);
+      }
+      // As in Firefox, the sender does not hear its own message.
+      postMessage(data) {
+        for (const channel of channels) if (channel !== this) channel.onmessage?.({data});
+      }
+    },
+    navigator: {platform},
   });
   const html = readFileSync(join(__dirname, "../extension/sidebar.html"), "utf8");
   for (const file of [...html.matchAll(/<script src="([^"]+)"/g)].map(match => match[1])) {
@@ -477,7 +507,7 @@ test("right-clicking below the tabs opens a menu for the window (#284)", async (
 
   run('closeTabMenu(); savedContextId = "a"; savedContextName = "Trip"; showContextName()');
   open();
-  assert.deepEqual(labels().slice(-3), ["Rename context", "Add context note", "Park context"]);
+  assert.deepEqual(labels().slice(-4), ["Rename context", "Add context note", "Park context", "Archive context…"]);
 
   run("closeTabMenu()");
   assert.equal(open({defaultPrevented: true}), false, "a row's own menu is not replaced");
@@ -700,7 +730,7 @@ test("dragging a pinned tab sets both tab and pinned MIME types; cross-window dr
       prevented = true;
     },
   });
-  assert.equal(prevented, false);
+  assert.equal(prevented, true, "the list can still scroll a place under it");
   assert.equal(rowOf("p0").hasAttribute("data-drop-target"), false);
 
   // Cross-window drag of a pinned tab from window 9 over pinned row p0 (before) is accepted
@@ -751,7 +781,7 @@ test("dragging a pinned tab sets both tab and pinned MIME types; cross-window dr
       prevented = true;
     },
   });
-  assert.equal(prevented, false);
+  assert.equal(prevented, true, "the list can still scroll a place under it");
   assert.equal(page.tree.hasAttribute("data-drop-target"), false);
 
   // Empty-space drop in <main> sets data-drop-target="append" on #tree and moves without targetId/position
@@ -2126,23 +2156,35 @@ test("closing the focused row moves focus to its neighbour", () => {
   assert.equal(document.activeElement.getAttribute("tabindex"), "0");
 });
 
-test("rendering 2000 tabs stays within a frame budget on repeat updates", t => {
+// Counts the work instead of timing it, so a busy machine can't fail it (#236).
+test("a repeat render of 2000 tabs touches one row and reads each tab only a few times", t => {
   const {run, stats} = sidebar();
+  let reads = 0;
+  const counted = tab =>
+    new Proxy(tab, {
+      get(target, property) {
+        reads++;
+        return target[property];
+      },
+    });
+  const render = tabs => {
+    reads = 0;
+    Object.assign(stats, {created: 0, inserted: 0, removed: 0, attributes: 0});
+    run("tabs => renderTree(tabs)")(tabs.map(counted));
+    return {...stats, reads};
+  };
   const tabs = makeTabs(2000);
-  const source = JSON.stringify(tabs);
-  let started = process.hrtime.bigint();
-  run(`renderTree(${source})`);
-  const first = Number(process.hrtime.bigint() - started) / 1e6;
+  const first = render(tabs);
   tabs[1000].title = "Changed";
-  const changed = JSON.stringify(tabs);
-  stats.created = 0;
-  started = process.hrtime.bigint();
-  run(`renderTree(${changed})`);
-  const repeat = Number(process.hrtime.bigint() - started) / 1e6;
-  assert.ok(stats.created <= 6);
-  // Generous bound for slow CI machines; locally this is a few milliseconds.
-  assert.ok(repeat < 250, `repeat render took ${repeat.toFixed(1)} ms (first ${first.toFixed(1)} ms)`);
-  t.diagnostic(`2000 tabs: first ${first.toFixed(1)} ms, update ${repeat.toFixed(1)} ms`);
+  const repeat = render(tabs);
+  t.diagnostic(`first ${JSON.stringify(first)}, repeat ${JSON.stringify(repeat)}`);
+  assert.ok(first.created >= 2000 * 5 && first.attributes >= 2000, "the first render builds every row");
+  // The changed row takes 7 at most, so one more rebuilt row is too many.
+  for (const work of ["created", "inserted", "removed", "attributes"]) {
+    assert.ok(repeat[work] <= 7, `the repeat render: ${repeat[work]} ${work}`);
+  }
+  // A search through all tabs for each tab would be 2000 reads a tab.
+  assert.ok(repeat.reads <= 2000 * 100, `the repeat render read the tabs' properties ${repeat.reads} times`);
 });
 
 test("startup registers a valid tabs.onUpdated filter and requests the first render", async () => {
@@ -2165,8 +2207,8 @@ const GROUPS = [
 ];
 
 // a, [b > c, d] in group 7, e, [f] in group 8.
-function groupedTree(replies = {}) {
-  const page = sidebar({replies});
+function groupedTree(replies = {}, options = {}) {
+  const page = sidebar({replies, ...options});
   const tabs = [
     ["a", null],
     ["b", null, 7],
@@ -2235,7 +2277,39 @@ test("the group row works from the keyboard: fold, move, and close", async () =>
   key("group:7", "ArrowRight", shift);
   assert.match(run('$("status").textContent'), /cannot go inside/);
   key("group:7", "Delete");
-  assert.deepEqual(sent("group.close"), [{windowId: 7, groupId: 7}]);
+  assert.deepEqual(sent("group.close"), [{windowId: 7, groupId: 7, record: true}]);
+});
+
+test("a group's row takes the keys of its menu, and Mod+Z undoes its close (#92)", async () => {
+  const page = groupedTree({"group.close": () => ({closed: 3, record: {id: "r1"}})});
+  const {run, key, sent, document} = page;
+  run("render = async () => {}");
+  const opened = [];
+  for (const id of ["move", "note", "group"]) {
+    document.getElementById(`${id}-dialog`).showModal = () => opened.push(id);
+  }
+  document.querySelector = () => null;
+  const press = (letter, extra) =>
+    key("group:7", letter, {code: `Key${letter.toUpperCase()}`, ctrlKey: true, ...extra});
+  press("e");
+  press("i");
+  press("M", {shiftKey: true});
+  press("d");
+  await settle();
+  assert.deepEqual(opened, ["group", "note", "move"]);
+  assert.equal(run("requestedGroup.id"), 7);
+  assert.deepEqual(sent("tab.duplicate"), []);
+  key("group:7", "Delete", {repeat: true});
+  assert.deepEqual(sent("group.close"), []);
+  key("group:7", "Delete");
+  await settle();
+  const target = run('rowCache.get("a").entry');
+  for (const {type, listener} of page.windowListeners) {
+    if (type === "keydown")
+      listener({key: "z", code: "KeyZ", ctrlKey: true, target, preventDefault() {}, stopPropagation() {}});
+  }
+  await settle();
+  assert.equal(sent("branch.undo").length, 1);
 });
 
 test("the group menu lists the shared actions with the colors on one line", async () => {
@@ -2288,7 +2362,7 @@ test("a group dragged from another window moves whole, and a tab dropped on a gr
   const page = groupedTree({"group.move": () => ({moved: 3}), "tab.move": () => ({moved: 1})});
   const drop = (type, payload, target) => {
     const dataTransfer = {types: [type], getData: name => (name === type ? JSON.stringify(payload) : "")};
-    const event = {target, clientY: 2, dataTransfer, preventDefault() {}};
+    const event = {target, clientX: 9, clientY: 2, dataTransfer, preventDefault() {}};
     page.tree.ondragover(event);
     page.tree.ondrop(event);
   };
@@ -2297,7 +2371,196 @@ test("a group dragged from another window moves whole, and a tab dropped on a gr
   assert.deepEqual(page.sent("group.move"), [{windowId: 9, targetWindowId: 7, groupId: 3}]);
   drop("application/x-context-tree-tab", {windowId: 9, tabId: "x", pinned: false}, header);
   const [{targetId, position, tabIds}] = page.sent("tab.move");
-  assert.deepEqual([targetId, position, [...tabIds]], ["d", "after", ["x"]]);
+  assert.deepEqual([targetId, position, [...tabIds]], ["b", "before", ["x"]]);
+});
+
+// Drags a tab over `target` at `clientY`, where each row is 28px high, and returns where it shows that it would land:
+// [row, position], with "in group" for the group's top level. `drop` then drops it there.
+function dragTab(page, {tabId, windowId}) {
+  const type = "application/x-context-tree-tab";
+  const payload = {windowId: windowId ?? 7, tabId, pinned: false};
+  const dataTransfer = {
+    types: [type],
+    setData() {},
+    getData: name => (name === type ? JSON.stringify(payload) : ""),
+  };
+  if (windowId === undefined) {
+    const target = page.run(`rowCache.get("${tabId}").row`).querySelector(".tab");
+    page.tree.ondragstart({target, clientX: 0, clientY: 0, dataTransfer});
+  }
+  const event = (target, clientY) => ({target, clientX: 9, clientY, dataTransfer, preventDefault() {}});
+  return {
+    over(target, clientY) {
+      page.tree.ondragover(event(target, clientY));
+      const marked = page.run("dropTargetRow");
+      if (!marked) return null;
+      const entry = marked.closest('[role="treeitem"]');
+      const lit = treeItems(page.tree).filter(item => item.hasAttribute("data-drop-into"));
+      return [
+        entry?.dataset.tabId ?? entry?.dataset.groupId ?? "tree",
+        marked.dataset.dropTarget,
+        ...lit.map(item => `in ${item.dataset.groupId}`),
+      ];
+    },
+    drop(target, clientY) {
+      page.messages.length = 0;
+      page.tree.ondrop(event(target, clientY));
+      const {method, params} = page.messages.find(message => /^tab\.(place|move)$/.test(message.method)) ?? {};
+      const {targetId, targetGroupId, position} = params ?? {};
+      return [method, targetId ?? targetGroupId, position];
+    },
+  };
+}
+
+test("a dragged tab has places at a group's top level, and shows which one it would take (#276)", () => {
+  const page = groupedTree();
+  const row = id => page.run(`rowCache.get("${id}").row`);
+  const item = id => page.run(`rowCache.get("${id}").entry`);
+  const list = page.run('rowCache.get("group:7").group');
+  const drag = dragTab(page, {tabId: "a"});
+
+  assert.deepEqual(drag.over(row("group:7"), 2), ["group:7", "before"]);
+  assert.deepEqual(drag.over(item("group:7"), -1), ["group:7", "before"], "the edge of the card");
+  assert.deepEqual(drag.over(row("group:7"), 14), ["b", "before", "in group:7"], "the name of an open group");
+  assert.deepEqual(drag.over(item("b"), -2), ["b", "before", "in group:7"], "the gap under the name");
+  assert.deepEqual(drag.over(row("b"), 2), ["b", "before", "in group:7"]);
+  assert.deepEqual(drag.over(row("b"), 14), ["b", "inside"], "a child");
+  assert.deepEqual(drag.over(row("c"), 2), ["c", "before"], "a child, beside another one");
+  assert.deepEqual(drag.over(row("d"), 14), ["d", "inside"]);
+  assert.deepEqual(drag.over(row("d"), 19), ["d", "after", "in group:7"], "the last row has a larger bottom edge");
+  assert.deepEqual(drag.over(row("b"), 19), ["b", "inside"], "other rows keep theirs");
+  assert.deepEqual(drag.over(list, 30), ["d", "after", "in group:7"], "the edge of the card");
+  assert.deepEqual(drag.over(item("e"), -2), ["group:7", "after"], "below the card");
+  assert.deepEqual(drag.over(row("group:8"), 14), ["group:8", "inside", "in group:8"], "the name of a collapsed group");
+  assert.deepEqual(drag.over(row("e"), 14), ["e", "inside"]);
+
+  assert.deepEqual(drag.drop(row("group:7"), 14), ["tab.place", "b", "before"]);
+  assert.equal(treeItems(page.tree).filter(entry => entry.hasAttribute("data-drop-into")).length, 0);
+  assert.deepEqual(dragTab(page, {tabId: "a"}).drop(list, 30), ["tab.place", "d", "after"]);
+  assert.deepEqual(dragTab(page, {tabId: "a"}).drop(item("e"), -2), ["tab.place", 7, "after"]);
+});
+
+test("the gap around a group is outside it (#276)", () => {
+  const page = groupedTree();
+  const row = id => page.run(`rowCache.get("${id}").row`);
+  let around = {};
+  page.document.elementFromPoint = (_, y) => around[y < 20 ? "above" : "below"] ?? page.tree;
+  const drag = dragTab(page, {tabId: "e"});
+  around = {above: row("d")};
+  assert.deepEqual(drag.over(page.tree, 20), ["group:7", "after"]);
+  around = {above: row("a"), below: row("group:7")};
+  assert.deepEqual(drag.over(page.tree, 20), ["group:7", "before"]);
+  around = {above: row("a"), below: row("e")};
+  assert.equal(drag.over(page.tree, 20), null);
+
+  const other = dragTab(page, {tabId: "x", windowId: 9});
+  page.run("endTabDrag()");
+  around = {above: row("d")};
+  assert.deepEqual(other.over(page.tree, 20), ["e", "before"], "from another window, beside the tab next to the group");
+  assert.deepEqual(other.drop(page.tree, 20), ["tab.move", "e", "before"]);
+});
+
+test("the drop mark goes away when the drag leaves the list or ends (#335)", () => {
+  const channels = [];
+  const source = groupedTree({}, {channels});
+  const page = groupedTree({}, {channels});
+  const {document} = page;
+  const send = (type, event) => {
+    for (const item of document.listeners.filter(item => item.type === type)) item.listener(event);
+  };
+  const row = id => page.run(`rowCache.get("${id}").row`);
+  const marked = () => page.run("Boolean(dropTargetRow || dropCard)");
+  const drag = dragTab(page, {tabId: "x", windowId: 9});
+  const mark = () => {
+    drag.over(row("d"), 19);
+    assert.equal(marked(), true);
+  };
+
+  mark();
+  send("dragexit", {target: row("d"), relatedTarget: row("e")});
+  send("dragover", {target: row("e")});
+  assert.equal(marked(), true, "still over the list");
+  send("dragexit", {target: document, relatedTarget: null});
+  assert.equal(marked(), false, "onto the page, another window, or the desktop");
+  page.main.onscroll();
+  assert.equal(marked(), false, "and scrolling later does not bring it back");
+
+  mark();
+  send("dragover", {target: document.getElementById("status")});
+  assert.equal(marked(), false, "onto the status line");
+
+  mark();
+  source.tree.ondragend();
+  assert.equal(marked(), false, "ended in the window it came from, with Esc");
+
+  dragTab(source, {tabId: "a"});
+  mark();
+  source.windowListeners.find(item => item.type === "pagehide").listener();
+  assert.equal(marked(), false, "the window it came from closed");
+});
+
+test("the drop mark moves when the list scrolls or changes under a resting tab (#336)", () => {
+  const page = groupedTree();
+  const row = id => page.run(`rowCache.get("${id}").row`);
+  let under;
+  page.document.elementFromPoint = () => row(under);
+  for (const source of [{tabId: "a"}, {tabId: "x", windowId: 9}]) {
+    const drag = dragTab(page, source);
+    const marked = () => page.run("dropTargetRow?.parentElement.dataset.tabId");
+    drag.over(row("e"), 14);
+    assert.equal(marked(), "e");
+    under = "d";
+    page.main.onscroll();
+    assert.equal(marked(), "d");
+    assert.deepEqual(drag.drop(row("d"), 14).slice(1), ["d", "inside"]);
+    page.main.onscroll();
+    assert.equal(marked(), undefined, "the drag is over");
+  }
+
+  dragTab(page, {tabId: "x", windowId: 9}).over(row("e"), 14);
+  under = "e";
+  page.run(`renderTree(lastTree.map(tab => ({...tab, title: tab.title + "!"})))`);
+  assert.equal(row("e").dataset.dropTarget, "inside", "a row that is drawn again keeps the mark");
+});
+
+test("a dragged tab is accepted where it has no place, because the list can scroll one under it (#336)", () => {
+  const page = groupedTree();
+  const target = page.run('rowCache.get("a").row');
+  const accepted = type => {
+    let prevented = false;
+    const dataTransfer = {types: [type]};
+    page.tree.ondragover({target, clientX: 9, clientY: 14, dataTransfer, preventDefault: () => (prevented = true)});
+    return prevented;
+  };
+  dragTab(page, {tabId: "a"});
+  assert.equal(accepted("application/x-context-tree-tab"), true, "over itself");
+  assert.equal(page.run("dropTargetRow"), undefined);
+  page.messages.length = 0;
+  page.tree.ondrop({
+    target,
+    clientX: 9,
+    clientY: 14,
+    dataTransfer: {types: [], getData: () => ""},
+    preventDefault() {},
+  });
+  assert.deepEqual(page.messages, [], "a drop there does nothing");
+  page.tree.ondragend();
+  assert.equal(accepted("text/uri-list"), false, "a link from a page");
+});
+
+test("the bottom edge of a group that ends in a branch is its top level (#276)", () => {
+  const page = groupedTree();
+  const tabs = page.tabs.filter(({id}) => id !== "d");
+  page.run(`renderTree(${JSON.stringify(tabs)})`);
+  const row = id => page.run(`rowCache.get("${id}").row`);
+  const drag = dragTab(page, {tabId: "e"});
+  assert.deepEqual(drag.over(row("c"), 14), ["c", "inside"]);
+  assert.deepEqual(drag.over(row("c"), 20), ["b", "after", "in group:7"]);
+  assert.deepEqual(drag.drop(row("c"), 20), ["tab.place", "b", "after"]);
+  const child = dragTab(page, {tabId: "c"});
+  assert.deepEqual(child.over(row("c"), 20), ["b", "after", "in group:7"], "the child itself moves out of its parent");
+  page.run("endTabDrag()");
+  assert.equal(dragTab(page, {tabId: "b"}).over(row("c"), 20), null, "a branch does not move after itself");
 });
 
 test("Shift+arrows select across a group's name, both ways", () => {
@@ -2594,4 +2857,337 @@ test("a link in a note opens a tab and does nothing else", async () => {
 
   const menu = openMenu(page, "t0");
   assert.ok(menu.labels.includes("Open link in note…"));
+});
+
+// A sidebar of `tabs` with key presses as the page gets them: the window first, then the tree or the search field.
+function keyboard({platform = "Linux", tabs = makeTabs(10), replies = {}} = {}) {
+  const page = sidebar({platform, replies});
+  const {run, tree, document, windowListeners, messages} = page;
+  run(`windowId = 7; render = async () => {}; renderTree(${JSON.stringify(tabs)})`);
+  let dialog = null;
+  document.querySelector = selector => (selector === "dialog[open]" ? dialog : null);
+  for (const id of ["move", "note", "tab-name", "group"]) {
+    document.getElementById(`${id}-dialog`).showModal = () => {
+      dialog = id;
+    };
+  }
+  const filter = document.getElementById("filter");
+  filter.closest = selector => (selector.includes("input") ? filter : null);
+  const item = id => treeItems(tree).find(entry => entry.dataset.tabId === id);
+  const press = (target, key, extra = {}) => {
+    let prevented = false;
+    let stopped = false;
+    const event = {
+      key,
+      code: /^[a-z]$/i.test(key) ? `Key${key.toUpperCase()}` : key,
+      target,
+      ...extra,
+      preventDefault: () => {
+        prevented = true;
+      },
+      stopPropagation: () => {
+        stopped = true;
+      },
+    };
+    for (const {type, listener} of windowListeners) if (type === "keydown") listener(event);
+    if (!stopped) (target === filter ? filter : tree).onkeydown(event);
+    return prevented;
+  };
+  const mod = platform === "MacIntel" ? {metaKey: true} : {ctrlKey: true};
+  return {
+    ...page,
+    item,
+    press,
+    filter,
+    mod,
+    pressMod: (target, key, extra) => press(target, key, {...mod, ...extra}),
+    dialog: () => dialog,
+    closeDialog: () => {
+      dialog = null;
+    },
+    sent: method => structuredClone(messages.filter(message => message.method === method).map(({params}) => params)),
+  };
+}
+
+for (const platform of ["Linux", "MacIntel"]) {
+  test(`the tree's keys run the actions of the row's menu (${platform}, #92)`, async () => {
+    const h = keyboard({platform});
+    const row = h.item("t1");
+    for (const [key, extra, dialog] of [
+      ["e", h.mod, "tab-name"],
+      ["F2", {}, "tab-name"],
+      ["i", h.mod, "note"],
+      ["M", {...h.mod, shiftKey: true}, "move"],
+    ]) {
+      assert.equal(h.press(row, key, {...extra, repeat: true}), true);
+      await settle();
+      assert.equal(h.dialog(), null, `held ${key}`);
+      assert.equal(h.press(row, key, extra), true);
+      await settle();
+      assert.equal(h.dialog(), dialog, key);
+      h.closeDialog();
+    }
+    assert.deepEqual(structuredClone(h.run("requestedMove")), ["t1"]);
+    assert.equal(h.pressMod(row, "d"), true);
+    assert.equal(h.pressMod(row, "d", {repeat: true}), true);
+    await settle();
+    assert.deepEqual(h.sent("tab.duplicate"), [{windowId: 7, tabIds: ["t1"]}]);
+    assert.equal(h.pressMod(row, "d", {isComposing: true}), false);
+    assert.equal(h.pressMod(row, "d", {altKey: true, getModifierState: () => true}), false, "AltGr");
+    assert.equal(h.press(h.filter, "e", h.mod), false, "not from the search field");
+  });
+}
+
+test("with several tabs selected, the keys follow the menu: move and duplicate all, rename none (#92)", async () => {
+  const h = keyboard();
+  h.run('setSelectionMode(true); toggleTab("t1"); toggleTab("t2")');
+  const row = h.item("t1");
+  h.pressMod(row, "e");
+  await settle();
+  assert.equal(h.dialog(), null, "the menu has no Rename for a selection");
+  h.pressMod(row, "d");
+  h.pressMod(row, "M", {shiftKey: true});
+  await settle();
+  assert.deepEqual(h.sent("tab.duplicate"), [{windowId: 7, tabIds: ["t1", "t2"]}]);
+  assert.deepEqual(structuredClone(h.run("requestedMove")), ["t1", "t2"]);
+});
+
+test("the tab menu shows each action's key the platform's way, and the keys work while it is open (#92)", async () => {
+  for (const [platform, expected] of [
+    [
+      "Linux",
+      {
+        "Duplicate tab": ["Ctrl+D", "Control+D"],
+        "Rename tab…": ["Ctrl+E", "Control+E"],
+        "Add note…": ["Ctrl+I", "Control+I"],
+        "Move tab to…": ["Ctrl+Shift+M", "Control+Shift+M"],
+        "Close tab": ["Del", "Delete"],
+      },
+    ],
+    [
+      "MacIntel",
+      {
+        "Duplicate tab": ["⌘D", "Meta+D"],
+        "Rename tab…": ["⌘E", "Meta+E"],
+        "Add note…": ["⌘I", "Meta+I"],
+        "Move tab to…": ["⇧⌘M", "Shift+Meta+M"],
+        "Close tab": ["⌫", "Backspace"],
+      },
+    ],
+  ]) {
+    const h = keyboard({platform});
+    const keys = id =>
+      Object.fromEntries(
+        openMenu(h, id)
+          .menu.children.filter(item => item.dataset.keys)
+          .map(item => [item.textContent, [item.dataset.keys, item.getAttribute("aria-keyshortcuts")]]),
+      );
+    assert.deepEqual(keys("t1"), expected);
+    const {menu} = openMenu(h, "t1");
+    menu.onkeydown({key: "d", code: "KeyD", ...h.mod, repeat: true, preventDefault() {}});
+    menu.onkeydown({key: "d", code: "KeyD", ...h.mod, preventDefault() {}});
+    await settle();
+    assert.equal(h.sent("tab.duplicate").length, 1);
+    assert.equal(menu.hidden, true);
+
+    h.run('setSelectionMode(true); toggleTab("t1"); toggleTab("t2")');
+    assert.equal("Close selected tabs" in keys("t1"), false, "the close key takes one tab, not the selection");
+  }
+  const tabs = makeTabs(5);
+  tabs[0].folded = true;
+  const folded = openMenu(keyboard({tabs}), "t0").menu.children;
+  assert.equal(folded.find(item => item.textContent === "Close branch").dataset.keys, "Del");
+});
+
+test("the delete key of a Mac keyboard closes the focused tab, and a held key closes one (#300, #265)", async () => {
+  for (const [platform, key, closes] of [
+    ["MacIntel", "Backspace", true],
+    ["MacIntel", "Delete", true],
+    ["Linux", "Delete", true],
+    ["Linux", "Backspace", false],
+  ]) {
+    const h = keyboard({platform});
+    assert.equal(h.press(h.item("t2"), key), closes);
+    assert.equal(h.press(h.item("t3"), key, {repeat: true}), closes);
+    await settle();
+    assert.deepEqual(
+      h.sent("tab.close").map(({tabIds}) => tabIds),
+      closes ? [["t2"]] : [],
+      `${platform} ${key}`,
+    );
+  }
+});
+
+test("Mod+Z undoes what the last sidebar action closed, with the record of that close (#92)", async () => {
+  for (const platform of ["Linux", "MacIntel"]) {
+    let closes = 0;
+    const h = keyboard({
+      platform,
+      replies: {
+        "tab.close": () => ({closed: 1, record: {id: `r${++closes}`}}),
+        "branch.undo": () => ({windowId: 7, restored: 1}),
+      },
+    });
+    const row = h.item("t3");
+    assert.equal(h.pressMod(row, "z"), false, "nothing was closed here yet");
+    h.press(h.item("t2"), "Delete");
+    await settle();
+    assert.equal(h.sent("tab.close")[0].record, true);
+    assert.equal(h.pressMod(h.filter, "z"), false, "a text field keeps its own undo");
+    assert.equal(h.pressMod(row, "z", {repeat: true}), true);
+    assert.equal(h.pressMod(row, "z"), true);
+    await settle();
+    assert.deepEqual(h.sent("branch.undo"), [{windowId: 7, record: {id: "r1"}}]);
+    assert.equal(h.pressMod(row, "z"), false, "once");
+
+    h.press(h.item("t2"), "Delete");
+    await settle();
+    h.press(row, "Enter");
+    await settle();
+    assert.equal(h.pressMod(row, "z"), false, "showing a tab was the last action");
+    assert.equal(h.sent("branch.undo").length, 1);
+  }
+});
+
+test("after an undo that failed, Mod+Z tries again, and it says when the tabs are open already (#92)", async () => {
+  const outcomes = [
+    {__error: {ok: false, error: "Could not open the tab.", code: "", params: []}},
+    {windowId: 7, restored: 0},
+  ];
+  const h = keyboard({
+    replies: {
+      "tab.close": () => ({closed: 1, record: {id: "r"}}),
+      "branch.undo": () => outcomes.shift(),
+    },
+  });
+  const status = () => h.document.getElementById("status").textContent;
+  h.press(h.item("t2"), "Delete");
+  await settle();
+  h.pressMod(h.item("t3"), "z");
+  await settle();
+  assert.equal(status(), "Could not open the tab.");
+  assert.equal(h.pressMod(h.item("t3"), "z"), true);
+  await settle();
+  assert.equal(h.sent("branch.undo").length, 2);
+  assert.equal(status(), "These tabs are already open again.");
+  assert.equal(h.pressMod(h.item("t3"), "z"), false);
+});
+
+test("Backspace corrects type-to-find, and closes a tab only after a pause or another key (#300)", async () => {
+  for (const platform of ["MacIntel", "Linux"]) {
+    const tabs = makeTabs(5).map((tab, index) => ({
+      ...tab,
+      parentId: null,
+      title: ["Alps", "Oak and yew", "Olive", "Oat field", "Pine"][index],
+    }));
+    const h = keyboard({platform, tabs});
+    const at = () => h.document.activeElement;
+    const closed = () => h.sent("tab.close").length;
+    h.item("t0").focus();
+    for (const letter of "oam") h.press(at(), letter);
+    assert.equal(at().dataset.tabId, "t1");
+    assert.equal(h.press(at(), "Backspace"), true);
+    assert.equal(h.run("typeaheadBuffer"), "oa");
+    assert.equal(at().dataset.tabId, "t1", "the row stays");
+    h.press(at(), "t");
+    assert.equal(at().dataset.tabId, "t3", "the next letter searches for the corrected text");
+    for (let i = 0; i < 6; i++) h.press(at(), "Backspace");
+    await settle();
+    assert.equal(closed(), 0, "also once no letter is left");
+    h.run("typeaheadAt -= 1500; typeaheadBuffer = ''");
+    h.press(at(), "Backspace");
+    await settle();
+    assert.equal(closed(), 0, "nor right after the text was forgotten");
+
+    const closes = platform === "MacIntel";
+    h.run("typeaheadAt -= 2000");
+    h.press(at(), "Backspace");
+    await settle();
+    assert.equal(closed(), closes ? 1 : 0, "after a pause");
+    h.press(at(), "o");
+    h.press(at(), "ArrowUp");
+    h.press(at(), "Backspace");
+    await settle();
+    assert.equal(closed(), closes ? 2 : 0, "after another key");
+    h.press(at(), "o");
+    h.press(at(), "Delete");
+    await settle();
+    assert.equal(closed(), closes ? 3 : 1, "Delete corrects nothing, so it closes at once");
+  }
+});
+
+test("the tab menu hides its keys only when one of them wraps a label, whatever its total height (#92)", () => {
+  const h = keyboard();
+  const {menu} = openMenu(h, "t1");
+  assert.equal(menu.dataset.hideKeys, undefined);
+  // Without the keys the menu is narrower here, so another label gets taller as the one with the key gets shorter.
+  const create = h.document.createElement;
+  h.document.createElement = tag => {
+    const element = create(tag);
+    Object.defineProperty(element, "offsetHeight", {
+      get: () => (element.textContent === (menu.dataset.hideKeys ? "Reload tab" : "Move tab to…") ? 44 : 26),
+    });
+    return element;
+  };
+  openMenu(h, "t1");
+  assert.equal(menu.dataset.hideKeys, "true");
+});
+
+test("Mod+F focuses the sidebar search, also from a text field, but not behind a dialog (#92)", () => {
+  for (const [platform, title, keys] of [
+    ["Linux", "Press / or Ctrl+F to search", "/ Control+F"],
+    ["MacIntel", "Press / or ⌘F to search", "/ Meta+F"],
+  ]) {
+    const h = keyboard({platform});
+    assert.equal(h.document.getElementById("filter-key").title, title);
+    assert.equal(h.filter.getAttribute("aria-keyshortcuts"), keys);
+    assert.equal(h.pressMod(h.item("t1"), "f"), true);
+    assert.equal(h.document.activeElement, h.filter);
+    assert.equal(h.pressMod(h.filter, "f"), true);
+    h.document.getElementById("note-dialog").showModal();
+    assert.equal(h.pressMod(h.item("t1"), "f"), false);
+  }
+});
+
+test("in the sidebar search, Enter opens the first match and Esc clears the text (#92)", async () => {
+  const h = keyboard();
+  const {filter} = h;
+  assert.equal(h.press(filter, "Enter"), false);
+  assert.equal(h.press(filter, "Escape"), false, "an empty field leaves Esc to Firefox");
+  // The tree has not caught up with the text yet, and shows Tab 5 only as the parent of the match.
+  filter.value = "tab 7";
+  assert.equal(h.press(filter, "Enter", {isComposing: true}), false);
+  assert.equal(h.press(filter, "Enter", {repeat: true}), true);
+  assert.deepEqual(h.sent("tab.focus"), []);
+  assert.equal(h.press(filter, "Enter"), true);
+  await settle();
+  assert.deepEqual(h.sent("tab.focus"), [{windowId: 7, tabId: "t7"}]);
+  filter.value = "nothing like this";
+  h.press(filter, "Enter");
+  await settle();
+  assert.equal(h.sent("tab.focus").length, 1);
+  assert.equal(h.press(filter, "Escape", {isComposing: true}), false);
+  assert.equal(h.press(filter, "Escape"), true);
+  assert.equal(filter.value, "");
+  assert.equal(h.document.activeElement, filter);
+});
+
+test("Backspace right after a letter typed with Option corrects it and closes no tab (#291)", async () => {
+  const tabs = makeTabs(3).map((tab, index) => ({
+    ...tab,
+    parentId: null,
+    title: ["Alpy", "Lublin", "Łódź"][index],
+  }));
+  const h = keyboard({platform: "MacIntel", tabs});
+  const at = () => h.document.activeElement;
+  h.item("t0").focus();
+  assert.equal(h.press(at(), "ł", {altKey: true, code: "KeyL"}), true);
+  assert.equal(at().dataset.tabId, "t2");
+  h.press(at(), "ó", {altKey: true, code: "KeyO"});
+  assert.equal(h.run("typeaheadBuffer"), "łó");
+  h.press(at(), "Backspace");
+  h.press(at(), "Backspace");
+  await settle();
+  assert.equal(h.run("typeaheadBuffer"), "");
+  assert.deepEqual(h.sent("tab.close"), []);
 });

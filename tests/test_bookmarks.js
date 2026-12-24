@@ -40,11 +40,20 @@ class Element {
   }
 }
 
-function harness({enabled = false, granted = false, allow = true, saved = false, closedTabs = false} = {}) {
+function harness({
+  enabled = false,
+  granted = false,
+  allow = true,
+  saved = false,
+  closedTabs = false,
+  stored = {},
+  os = "mac",
+} = {}) {
   const values = {
     "searchIncludeBookmarks.v1": enabled,
     "searchIncludeSavedContexts.v1": saved,
     "searchIncludeRecentlyClosed.v1": closedTabs,
+    ...stored,
   };
   const elements = new Map();
   const get = id => {
@@ -101,7 +110,7 @@ function harness({enabled = false, granted = false, allow = true, saved = false,
       },
     },
     runtime: {
-      getPlatformInfo: async () => ({os: "mac"}),
+      getPlatformInfo: async () => ({os}),
       sendMessage: async message => {
         messages.push(message);
         if (message.method === "context.list") return {ok: true, result: []};
@@ -204,26 +213,29 @@ test("search shortcut settings save each recorded shortcut, reject duplicates, c
   const reset = h.get("search-shortcuts-reset");
   const status = h.get("search-shortcuts-status");
   const send = (field, event) => field.onkeydown({preventDefault() {}, stopPropagation() {}, ...event});
-  assert.equal(shown(saved), "⌃ ⇧ 1");
+  assert.equal(shown(saved), "⌘ P");
   assert.equal(reset.hidden, true);
 
   await send(saved, {key: "9", metaKey: true});
-  assert.equal(h.values["searchShortcuts.v1"], undefined, "keys count only after a click on the shortcut");
+  assert.equal(h.values["searchShortcuts.v2"], undefined, "keys count only after a click on the shortcut");
   saved.onclick();
   assert.equal(shown(saved), "Press keys…");
-  await send(saved, {key: "b", ctrlKey: true});
+  await send(saved, {key: "b", metaKey: true});
   assert.match(status.textContent, /different shortcut/);
-  assert.equal(h.values["searchShortcuts.v1"], undefined);
-  assert.equal(shown(saved), "⌃ ⇧ 1");
+  saved.onclick();
+  await send(saved, {key: "m", metaKey: true, shiftKey: true});
+  assert.equal(status.textContent, "The palette uses ⇧⌘M for an action. Choose another key.");
+  assert.equal(h.values["searchShortcuts.v2"], undefined);
+  assert.equal(shown(saved), "⌘ P");
 
   saved.onclick();
   await send(saved, {key: "9", metaKey: true});
-  assert.equal(h.values["searchShortcuts.v1"].saved, "Meta+9");
+  assert.equal(h.values["searchShortcuts.v2"].saved, "Meta+9");
   assert.equal(shown(saved), "⌘ 9");
   assert.equal(status.textContent, "");
   closed.onclick();
   await send(closed, {key: "Backspace"});
-  assert.equal(h.values["searchShortcuts.v1"].closed, "");
+  assert.equal(h.values["searchShortcuts.v2"].closed, "");
   assert.equal(shown(closed), "Not set");
 
   saved.onclick();
@@ -234,6 +246,38 @@ test("search shortcut settings save each recorded shortcut, reject duplicates, c
 
   assert.equal(reset.hidden, false);
   await reset.onclick();
-  assert.equal(h.values["searchShortcuts.v1"].closed, "Control+Shift+2");
+  assert.deepEqual(structuredClone(h.values["searchShortcuts.v2"]), {});
+  assert.equal(shown(closed), "⌘ R");
   assert.equal(reset.hidden, true);
+});
+
+test("Settings says when a chosen source key gave way to a key of the palette, until the next change (#92)", async () => {
+  const h = harness({stored: {"searchShortcuts.v1": {bookmarks: "Meta+D", saved: "Alt+X", closed: "Control+Shift+2"}}});
+  for (const [source, name] of [
+    ["bookmarks", "Bookmarks"],
+    ["saved", "Parked contexts"],
+  ])
+    h.get(`shortcut-${source}-label`).textContent = name;
+  vm.runInContext(source("search-settings.js"), h.sandbox);
+  await settle();
+  const note = h.get("search-shortcuts-note");
+  assert.equal(note.hidden, false);
+  assert.equal(note.textContent, "The palette now uses ⌘D for an action, so Bookmarks no longer has it.");
+  assert.equal(h.get("search-shortcuts-reset").hidden, false, "Alt+X is still a choice");
+  await h.get("search-shortcuts-reset").onclick();
+  assert.equal(note.hidden, true);
+
+  // Another source has the default, so this one has no key. The note must be true then too.
+  const none = harness({
+    os: "linux",
+    stored: {"searchShortcuts.v1": {bookmarks: "Control+D", saved: "", closed: "Control+B"}},
+  });
+  none.get("shortcut-bookmarks-label").textContent = "Bookmarks";
+  vm.runInContext(source("search-settings.js"), none.sandbox);
+  await settle();
+  assert.equal([none.get("shortcut-bookmarks").children].flat().join(), "Not set");
+  assert.equal(
+    none.get("search-shortcuts-note").textContent,
+    "The palette now uses Ctrl+D for an action, so Bookmarks no longer has it.",
+  );
 });

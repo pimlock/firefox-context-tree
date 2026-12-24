@@ -52,8 +52,8 @@
     <div id="toolbar" class="toolbar">
       <div class="window-search">
         <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg>
-        <input id="filter" type="search" autocomplete="off" spellcheck="false" data-i18n-placeholder="commandSearchTabs" data-i18n-aria-label="sidebarSearch" aria-keyshortcuts="/">
-        <kbd id="filter-key" aria-hidden="true" data-i18n-title="sidebarSearchKeyTitle">/</kbd>
+        <input id="filter" type="search" autocomplete="off" spellcheck="false" data-i18n-placeholder="commandSearchTabs" data-i18n-aria-label="sidebarSearch">
+        <kbd id="filter-key" aria-hidden="true">/</kbd>
         <button id="clear-filter" type="button" data-i18n-aria-label="sidebarClearSearch" data-i18n-title="sidebarClearSearch" hidden>
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg>
         </button>
@@ -100,7 +100,7 @@
       <input id="move-search" type="text" role="combobox" aria-controls="move-context" aria-expanded="true" aria-autocomplete="list" autocomplete="off" spellcheck="false" data-i18n-placeholder="paletteSearchDestinations">
       <ul id="move-context" role="listbox" tabindex="-1" data-i18n-aria-label="sidebarDestinationContext"></ul>
       <p id="move-empty" hidden></p>
-      <label id="move-children-option" class="move-option"><input id="move-children" type="checkbox" aria-keyshortcuts="Alt+D"> <span data-i18n="includeDescendants"></span> <span id="move-children-key" class="keys" aria-hidden="true"></span></label>
+      <label id="move-children-option" class="move-option"><input id="move-children" type="checkbox"> <span data-i18n="includeDescendants"></span> <span id="move-children-key" class="keys" aria-hidden="true"></span></label>
       <div class="controls">
         <button id="cancel-move" type="button" data-i18n="cancel"></button>
         <button id="move-submit" type="submit" data-i18n="sidebarMove"></button>
@@ -115,6 +115,17 @@
       <div class="controls">
         <button id="cancel-note" type="button" data-i18n="cancel"></button>
         <button id="save-note" type="submit" aria-keyshortcuts="Meta+Enter Control+Enter"><span data-i18n="saveNote"></span> <span id="save-note-key" class="keys" aria-hidden="true"></span></button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="archive-dialog" aria-labelledby="archive-title" aria-describedby="archive-hint">
+    <form id="archive-form">
+      <h2 id="archive-title"></h2>
+      <p id="archive-hint" class="dialog-detail" data-i18n="archiveHintOpen"></p>
+      <textarea id="archive-note" data-i18n-aria-label="contextNote" data-i18n-placeholder="archiveNotePlaceholder" maxlength="10000" rows="5"></textarea>
+      <div class="controls">
+        <button id="cancel-archive" type="button" data-i18n="cancel"></button>
+        <button id="archive-confirm" type="submit" aria-keyshortcuts="Meta+Enter Control+Enter"><span data-i18n="archiveConfirm"></span> <span id="archive-key" class="keys" aria-hidden="true"></span></button>
       </div>
     </form>
   </dialog>

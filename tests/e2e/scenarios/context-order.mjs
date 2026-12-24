@@ -66,7 +66,7 @@ export default async function contextOrder(ctx) {
 
   async function openPalette() {
     const palette = await ctx.openExtensionPage("contexts.html", {width: 780, height: 580});
-    await palette.waitForFunction(() => document.querySelector("#status").textContent !== "Loading…");
+    await ctx.paletteLoaded(palette);
     await ctx.settle();
     return palette;
   }

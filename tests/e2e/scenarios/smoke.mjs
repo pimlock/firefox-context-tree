@@ -21,7 +21,7 @@ export default async function smoke(ctx) {
   assert.match(await ctx.focused(sidebar), /#filter/);
 
   const palette = await ctx.openExtensionPage("contexts.html", {width: 900, height: 600});
-  await palette.waitForFunction(() => document.querySelector("#status").textContent !== "Loading…");
+  await ctx.paletteLoaded(palette);
   await palette.type("#search", "Smoke");
   await ctx.settle();
   assert.match(await ctx.text(palette, "#results"), /Smoke context/);

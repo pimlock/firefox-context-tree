@@ -40,6 +40,8 @@ const closedParentsLoaded = browser.storage.local
     }
   })
   .catch(() => {});
+// How long after its creation an unloaded tab is still taken for a new one when Firefox reports it.
+const NEW_UNLOADED_TAB_MS = 5000;
 const SHORTCUT_SCOPES = new Map([
   ["open-command-palette", "commands"],
   ["search-tabs", "tabs"],
@@ -144,26 +146,77 @@ async function placeReopenedParents() {
   const windowIds = new Set(tabs.filter((_, i) => closedParents.has(nodes[i]?.id)).map(tab => tab.windowId));
   if (!windowIds.size) return;
   for (const windowId of windowIds) {
-    const reopened = (await windowTree(windowId)).filter(node => closedParents.has(node.id));
-    for (const {id} of reopened) {
-      closedParents.delete(id);
-      const tree = await windowTree(windowId);
-      const node = tree.find(item => item.id === id);
-      const below = descendantIds(tree, [id]);
-      if (!node || !below.size) continue;
-      const block = tree.filter(tab => tab === node || (below.has(tab.id) && tab.pinned === node.pinned));
-      const rest = tree.filter(tab => !block.includes(tab));
-      // The group goes right after the tab the sidebar shows before the parent.
-      const shown = treeOrder(tree).filter(tab => !block.includes(tab) || tab === node);
-      const previous = shown[shown.indexOf(node) - 1];
-      const pinned = rest.filter(tab => tab.pinned).length;
-      const after = previous ? rest.indexOf(previous) + 1 : 0;
-      const at = groupSlot(rest, node.pinned ? Math.min(after, pinned) : Math.max(after, pinned), node.groupId);
-      const desired = [...rest.slice(0, at), ...block, ...rest.slice(at)];
-      await reorderTabs(windowId, tree, desired, block);
-    }
+    const tree = await windowTree(windowId);
+    const parents = new Set(tree.map(tab => tab.parentId));
+    const reopened = tree.filter(node => closedParents.delete(node.id) && parents.has(node.id));
+    // A window that Firefox does not change must not stop the others.
+    if (reopened.length) await gatherBranches(windowId, new Set(reopened.map(node => node.id))).catch(() => {});
   }
   await saveClosedParents();
+}
+
+// Moves the tabs in Firefox's tab strip to where the tree shows them, each with its branch right behind it.
+async function gatherBranches(windowId, ids) {
+  const tree = await windowTree(windowId);
+  const byId = new Map(tree.map(tab => [tab.id, tab]));
+  const shown = treeOrder(tree);
+  const order = [...shown.filter(tab => tab.pinned), ...shown.filter(tab => !tab.pinned)];
+  const moving = new Set();
+  // Pinned tabs come first in the strip, so a branch that has both kinds stays apart.
+  for (const tab of shown) {
+    if (ids.has(tab.id) || (moving.has(tab.parentId) && byId.get(tab.parentId).pinned === tab.pinned)) {
+      moving.add(tab.id);
+    }
+  }
+  const desired = tree.filter(tab => !moving.has(tab.id));
+  order.forEach((tab, position) => {
+    if (!moving.has(tab.id)) return;
+    const after = position ? desired.indexOf(order[position - 1]) + 1 : 0;
+    // The tree can show the pinned tabs in another order than the strip.
+    const pinned = desired.filter(item => item.pinned).length;
+    const at = tab.pinned ? Math.min(after, pinned) : Math.max(after, pinned);
+    desired.splice(groupSlot(desired, at, tab.groupId), 0, tab);
+  });
+  const block = tree.filter(tab => moving.has(tab.id));
+  if (desired.some((tab, index) => tab !== tree[index])) await reorderTabs(windowId, tree, desired, block);
+}
+
+// A tab can be stored under one of the `moved` tabs that a group's edge hides, and show under an ancestor of it. When the
+// moved tab gets another parent, the tab that stays keeps the place it had in the tree `before`, unless it now shows
+// under a moved tab. When it is stored under a closed tab, that one gets the parent instead, if this is right for every
+// tab below it, so that it takes its children back when it reopens.
+async function keepShownParents(windowId, before, moved) {
+  const parents = new Map(before.map(tab => [tab.id, tab.parentId]));
+  // The move can make a loop of stored parents. The first read breaks it, and the second one shows what that changed.
+  await windowTree(windowId);
+  const tree = await windowTree(windowId);
+  const staying = tree.filter(tab => {
+    const parentId = parents.get(tab.id);
+    if (parentId === undefined || tab.parentId === parentId) return false;
+    return ![tab.id, tab.parentId, parentId].some(id => moved.has(id));
+  });
+  if (!staying.length) return;
+  const stored = await readTabNodes(tree.map(tab => ({id: tab.tabId, windowId})));
+  // The closed tabs right above each tab, from its stored parent up.
+  const closedAbove = new Map(
+    tree.map((tab, index) => {
+      const above = new Set();
+      for (let id = stored[index]?.parentId; closedParents.has(id) && !above.has(id); id = closedParents.get(id)) {
+        above.add(id);
+      }
+      return [tab.id, above];
+    }),
+  );
+  for (const tab of staying) {
+    const parentId = parents.get(tab.id);
+    const top = [...closedAbove.get(tab.id)].at(-1);
+    const below = tree.filter(other => closedAbove.get(other.id).has(top));
+    if (moved.has(closedParents.get(top)) && below.every(other => parents.get(other.id) === parentId)) {
+      rememberClosedParent(top, parentId);
+    } else if (closedParents.get(top) !== parentId) {
+      await writeTabNode(tab.tabId, {...tab, parentId});
+    }
+  }
 }
 
 async function readWindowTree(windowId, appearance, persist) {
@@ -567,10 +620,20 @@ async function liveTabTargets(windowId, tabIds, appearance = false) {
   return targets;
 }
 
+// Where a sibling right after the tab goes in Firefox's tab strip: past the tab's whole branch, in its group.
+function indexAfterBranch(tree, node) {
+  const end = Math.max(branchEnd(tree, node.id), tree.filter(tab => tab.pinned).length);
+  return groupSlot(tree, end, node.groupId);
+}
+
 async function duplicateTabs({windowId, tabIds}) {
   const targets = await liveTabTargets(windowId, tabIds);
-  for (const [index, source] of targets.entries()) {
-    const copy = await browser.tabs.duplicate(source.tabId, {active: index === targets.length - 1});
+  for (const [position, source] of targets.entries()) {
+    // Firefox keeps the copy in the source's group, and does not pin it.
+    const copy = await browser.tabs.duplicate(source.tabId, {
+      active: position === targets.length - 1,
+      index: indexAfterBranch(await windowTree(windowId), source),
+    });
     try {
       await writeTabNode(copy.id, {
         ...source,
@@ -620,10 +683,13 @@ async function placeTab({windowId, tabId, targetId, targetGroupId, position}) {
     (await withStoredParent(target, windowId)).parentId === storedParent;
   if (!reordered && storedParent !== parentId) {
     await writeTabNode(node.tabId, {...node, parentId});
+    await keepShownParents(windowId, tree, new Set(block.map(tab => tab.id)));
   }
   if (position === "inside" && target.folded) {
     await writeTabNode(target.tabId, {...(await withStoredParent(target, windowId)), folded: false});
   }
+  // In another group, or in none, the tab can find children that a group's edge kept apart from it.
+  if (node.groupId !== groupId) await gatherBranches(windowId, new Set([node.id]));
   return {};
 }
 
@@ -633,7 +699,7 @@ async function closeTabs(params) {
   const {items, context, windowId: liveId, tabs} = await contextTabTree(params);
   const parked = liveId === null;
   const contextId = parked ? context.id : await browser.sessions.getWindowValue(liveId, WINDOW_KEY);
-  const known = parked ? {tabs, groups: []} : await closingTabs(liveId, tabs, (await contexts())[contextId]);
+  const known = parked ? {tabs} : await closingTabs(liveId, tabs, (await contexts())[contextId]);
   const tree = known.tabs;
   const branchRoots =
     params.includeDescendants === true
@@ -657,6 +723,7 @@ async function closeTabs(params) {
       tabs: remaining.map(tab => ({...tab, active: tab.id === activeId})),
       savedAt: new Date().toISOString(),
     });
+    await forgetUnopenedTabs(ids);
     return {closed: targets.length};
   }
 
@@ -665,7 +732,8 @@ async function closeTabs(params) {
   const canUndo = undoable || descendants.size > 0;
   const groups = targets.some(tab => tab.groupId) ? [...known.groups, ...(await windowGroups(liveId))] : [];
   const unused = await unusedBlankTab(liveId, tree);
-  const earlier = canUndo ? new Set((await closedTabSessions(liveId)).map(tab => tab.sessionId)) : null;
+  const recorded = canUndo || params.record === true;
+  const earlier = recorded ? new Set((await closedTabSessions(liveId)).map(tab => tab.sessionId)) : null;
   const earlierWindows = canUndo ? new Set(await closedWindowSessions()) : null;
   for (const tab of targets) rememberClosedParent(tab.id, (await withStoredParent(tab, liveId)).parentId);
 
@@ -683,18 +751,21 @@ async function closeTabs(params) {
     dissolved,
     targets.filter(tab => closed.has(tab.id)),
   );
-  // Only closing a branch that is the whole window, which Undo close branch covers, or a close that names the context
-  // empties it. After any other close, also of a group, the saved tabs can be the only copy, so they stay.
+  // Only closing a branch that is the whole window, which Undo close branch covers, empties the context. After any other
+  // close, also of a group, the saved tabs can be the only copy, so they stay.
   const covered = descendants.size > 0 && targets.length === tree.length;
-  const empties = Boolean(contextId) && !remaining.size && (covered || context !== null);
-  if (canUndo) {
-    // Undo also makes Firefox forget the closed window, so it brings back every tab that closed with it.
-    const tabs = (remaining.size ? branchTabs : targets).filter(tab => closed.has(tab.id) && tab !== unused);
-    if (tabs.length) {
-      const windowsBefore = live ? null : earlierWindows;
-      await saveBranchUndo(liveId, contextId, tree, tabs, closed, earlier, windowsBefore, groups, empties);
-    }
-  }
+  const empties = Boolean(contextId) && !remaining.size && covered;
+  const id = crypto.randomUUID();
+  const record = async tabs => {
+    const back = tabs.filter(tab => closed.has(tab.id) && tab !== unused);
+    const windowsBefore = live ? null : earlierWindows;
+    return back.length
+      ? closeRecord(id, canUndo, liveId, contextId, tree, back, closed, earlier, windowsBefore, groups, empties)
+      : null;
+  };
+  // Undo also makes Firefox forget the closed window, so it brings back every tab that closed with it.
+  const branch = canUndo && (await record(remaining.size ? branchTabs : targets));
+  if (branch) await browser.storage.local.set({[BRANCH_UNDO_KEY]: branch});
   // After the records, which follow the group when tabs that stayed make it again.
   if (dissolved.length && closed.size < targets.length) {
     await applyGroups(
@@ -704,19 +775,11 @@ async function closeTabs(params) {
     );
   }
   if (empties) {
-    const saved = await contexts();
-    if (Object.hasOwn(saved, contextId)) {
-      const savedAt = new Date().toISOString();
-      emptiedTabs.set(contextId, {
-        savedAt,
-        tabs: tree.filter(tab => tab !== unused).map(({tabId, ...node}) => node),
-        groups: groupsOf(tree, groups),
-      });
-      const {groups: _, ...rest} = saved[contextId];
-      await save(saved, {...rest, tabs: [], savedAt});
-    }
+    const live = tree.filter(tab => tab !== unused);
+    await emptyContext(contextId, live, groups, known.gone);
   }
-  return {closed: closed.size};
+  // The caller keeps this record of everything that closed, and can undo with it.
+  return {closed: closed.size, ...(params.record === true && {record: await record(targets)})};
 }
 
 async function unloadTabs({windowId, tabIds}) {
@@ -836,7 +899,7 @@ async function latestClosedTab(windowId) {
     .filter(({tab}) => tab?.sessionId && !tab.incognito && tab.windowId === windowId)
     .sort((a, b) => b.lastModified - a.lastModified || b.tab.sessionId - a.tab.sessionId);
   invariant(closed.length, "noClosedTab");
-  return closed[0].tab.sessionId;
+  return {lastModified: closed[0].lastModified, ...closed[0].tab};
 }
 
 async function restoreClosedTab(sessionId) {
@@ -846,7 +909,34 @@ async function restoreClosedTab(sessionId) {
   invariant(matches.length === 1 && matches[0].tab && !matches[0].tab.incognito, "closedTabUnavailable");
   const {tab} = await browser.sessions.restore(sessionId);
   await browser.windows.update(tab.windowId, {focused: true});
-  return {windowId: tab.windowId};
+  return {windowId: tab.windowId, tabId: tab.id};
+}
+
+// A tab counts as viewed until it closes when it was the current one.
+const CURRENT_WHEN_CLOSED_MS = 500;
+
+// Reopens the tab closed last in the window. Firefox shows every tab that it reopens, so when this one was not the
+// current one as it closed, the tab the user views is shown again.
+async function reopenLatestTab(windowId) {
+  const {sessionId, lastModified, lastAccessed} = await latestClosedTab(windowId);
+  const [viewed] = await browser.tabs.query({windowId, active: true});
+  const {tabId, ...result} = await restoreClosedTab(sessionId);
+  if (viewed && lastModified - lastAccessed > CURRENT_WHEN_CLOSED_MS) await showViewedAgain(viewed, tabId);
+  return result;
+}
+
+// Shows the tab viewed before the current one, in the same window only, like Firefox's Ctrl+Tab. Two tabs have the same
+// time when one was left as the other was shown, so Firefox's own time decides between them.
+async function showPreviousTab(windowId) {
+  const tree = await windowTree(windowId);
+  const native = new Map((await browser.tabs.query({windowId})).map(tab => [tab.id, tab]));
+  const accessed = tab => native.get(tab.tabId).lastAccessed ?? 0;
+  const [previous] = tree
+    .filter(tab => !tab.active && tab.lastUsedAt > 0 && native.has(tab.tabId) && !native.get(tab.tabId).hidden)
+    .sort((a, b) => b.lastUsedAt - a.lastUsedAt || accessed(b) - accessed(a));
+  invariant(previous, "noPreviousTab");
+  await browser.tabs.update(previous.tabId, {active: true});
+  return {};
 }
 
 async function revealTab({windowId, contextId, tabId}) {
@@ -963,6 +1053,8 @@ async function dispatch({v, method, params = {}} = {}) {
     }
     case "container.lost":
       return takeLostContainers(params.windowId);
+    case "first-run.set":
+      return await setFirstRun(params);
     case "palette.command-used":
       return await rememberPaletteCommand(params.commandId);
     case "palette.tabs":
@@ -983,9 +1075,9 @@ async function dispatch({v, method, params = {}} = {}) {
     case "tab.closed.list":
       return await recentlyClosedTabs();
     case "tab.closed.restore":
-      return await restoreClosedTab(params.latest === true ? await latestClosedTab(params.windowId) : params.sessionId);
+      return params.latest === true ? await reopenLatestTab(params.windowId) : await restoreClosedTab(params.sessionId);
     case "branch.undo":
-      return await undoClosedBranch();
+      return await undoClosedBranch(params.record);
     case "tab.reveal":
       return await revealTab(params);
     case "tree.get":
@@ -1037,8 +1129,19 @@ async function dispatch({v, method, params = {}} = {}) {
       delete items[context.id];
       delete usage[context.id];
       await browser.storage.local.set({[DATA_KEY]: items, [CONTEXT_USAGE_KEY]: usage});
+      await forgetEmptiedContexts(item => item.contextId === context.id);
       return {id: context.id};
     }
+    case "context.archive":
+      return await archiveContext(params);
+    case "archive.list":
+      return await listArchive();
+    case "archive.restore":
+      return await restoreArchived(params);
+    case "archive.delete":
+      return await deleteArchived(params);
+    case "archive.tab.open":
+      return await openArchivedTab(params);
     case "context.bind": {
       const items = await contexts();
       const windows = await openWindows();
@@ -1139,10 +1242,7 @@ async function dispatch({v, method, params = {}} = {}) {
       }
       const anchor = previous ?? parent;
       const groupId = anchor?.groupId;
-      if (anchor) {
-        const end = Math.max(branchEnd(tree, anchor.id), tree.filter(node => node.pinned).length);
-        options.index = groupSlot(tree, end, groupId);
-      }
+      if (anchor) options.index = indexAfterBranch(tree, anchor);
       if (params.url !== "about:newtab") options.url = params.url;
       if (parent) options.openerTabId = parent.tabId;
       const tab = await browser.tabs.create(options);
@@ -1182,6 +1282,8 @@ async function dispatch({v, method, params = {}} = {}) {
       await browser.tabs.update(node.tabId, {active: true});
       return {};
     }
+    case "tab.previous":
+      return await showPreviousTab(params.windowId);
     case "tab.pin": {
       invariant(typeof params.pinned === "boolean", "pinnedBoolean");
       const targets = await liveTabTargets(params.windowId, params.tabIds ?? [params.tabId]);
@@ -1236,6 +1338,7 @@ function request(message) {
     try {
       const result = await dispatch(message);
       await recordAnalytics(message.method);
+      await noteFirstRunRequest(message.method, message.params ?? {}, result).catch(() => {});
       return {ok: true, result};
     } catch (error) {
       return errorReply(error);
@@ -1250,11 +1353,13 @@ const BRIDGE_FINAL_STATES = new Set(["hostOutdated", "extensionOutdated"]);
 let bridgeState = {state: "off"};
 let bridgeRetry;
 let bridgeFailures = 0;
+// The command that starts the host that last said hello, if it told.
+let bridgeProgram;
 
 function setBridgeState(state) {
-  bridgeState = state;
+  bridgeState = bridgeProgram ? {...state, program: bridgeProgram} : state;
   bridgeConnected = state.state === "connected";
-  browser.runtime.sendMessage({bridgeState: state}).catch(() => {});
+  browser.runtime.sendMessage({bridgeState}).catch(() => {});
 }
 
 // A failed connection: the reply for whoever asked, and the state Settings shows.
@@ -1266,6 +1371,8 @@ function bridgeFailure(state, reply) {
 // terse error, so spell out both causes and the fix.
 function bridgeError(message) {
   if (!message?.includes("No such native application")) return bridgeFailure("failed", {ok: false, error: message});
+  // Installing the host puts it in the default folder.
+  bridgeProgram = undefined;
   return bridgeFailure(
     "notInstalled",
     errorReply(
@@ -1315,7 +1422,12 @@ function connectBridge() {
     let ready = false;
     let protocol;
     const timeout = setTimeout(() => {
-      fail(bridgeFailure("failed", errorReply(contextTreeError("hostDidNotStart", HOST_DOCTOR))));
+      fail(
+        bridgeFailure(
+          "failed",
+          errorReply(contextTreeError("hostDidNotStart", hostCommand(HOST_DOCTOR, bridgeProgram))),
+        ),
+      );
       port.disconnect();
     }, 6000);
 
@@ -1356,6 +1468,7 @@ function connectBridge() {
     });
     port.onMessage.addListener(async message => {
       if (message?.type === "hello" && !ready) {
+        bridgeProgram = hostProgram(message.program);
         if (Array.isArray(message.protocols)) {
           if (!message.protocols.includes(API_PROTOCOL)) return incompatible(message.protocols);
           protocol = API_PROTOCOL;
@@ -1371,14 +1484,10 @@ function connectBridge() {
         port.postMessage({type: "review-ready", protocol: REVIEW_BRIDGE_PROTOCOL});
         return;
       }
-      if (message?.type === "error" && !ready && typeof message.error === "string") {
-        const state = /already running/i.test(message.error) ? "anotherHost" : "failed";
-        // Hosts up to 0.24.0 blame a Firefox profile, but another browser's host can hold the lock.
-        const error = message.error.replace(
-          "another Firefox profile. Close that Firefox window or",
-          "another browser or profile. Close that browser or profile, or",
-        );
-        fail(bridgeFailure(state, {ok: false, error}));
+      if (message?.type === "error" && !ready) {
+        bridgeProgram ??= hostProgramInSentence(message.error);
+        const reply = hostErrorReply(message, hostCommand(HOST_DOCTOR, bridgeProgram));
+        fail(bridgeFailure(reply.code === "hostAlreadyRunning" ? "anotherHost" : "failed", reply));
         port.disconnect();
         return;
       }
@@ -1451,8 +1560,14 @@ async function newTabPosition() {
   return value === "child" || value === "below" ? value : "root";
 }
 
+// An unloaded tab that Firefox reopens, alone or with its window, was last viewed before it closed, while a new one
+// counts as viewed when it is created. The reopened one keeps the times stored for it, or has none.
+function isReopenedUnloaded(tab) {
+  return tab.discarded && Date.now() - tab.lastAccessed > NEW_UNLOADED_TAB_MS;
+}
+
 browser.tabs.onCreated.addListener(tab => {
-  if (tab.incognito || tab.discarded) return;
+  if (tab.incognito || isReopenedUnloaded(tab)) return;
   const previousTabId = activeTabs.get(tab.windowId);
   if (tab.active) activeTabs.set(tab.windowId, tab.id);
   openingTimes.set(tab.id, Date.now());
@@ -1470,6 +1585,7 @@ browser.tabs.onCreated.addListener(tab => {
         tab.openerTabId === undefined &&
         current.openerTabId === undefined &&
         tab.active === true &&
+        !tab.discarded &&
         NEW_TAB_URLS.has(tab.url) &&
         NEW_TAB_URLS.has(current.url) &&
         previousTabId !== undefined &&
@@ -1490,6 +1606,9 @@ browser.tabs.onCreated.addListener(tab => {
           }
         }
       }
+      // A link gives its tab an opener. A tab that Context Tree or the browser opened again has none, and a stored node.
+      const isNew = !stored || tab.openerTabId !== undefined;
+      if (isNew && firstRunWaiting.has("child") && (await readTabNode(current))?.parentId) await noteFirstRun("child");
     } finally {
       openingTimes.delete(tab.id);
     }
@@ -1508,7 +1627,7 @@ function recordTabUse(windowId, tabId) {
     if (!window.focused) return;
     const tab =
       tabId === undefined ? (await browser.tabs.query({windowId, active: true}))[0] : await browser.tabs.get(tabId);
-    if (!tab || tab.windowId !== windowId) return;
+    if (!tab || tab.windowId !== windowId || reopenedUnseen.has(tab.id)) return;
     let node = await readTabNode(tab);
     if (!node?.id) node = (await windowTree(windowId)).find(item => item.tabId === tab.id);
     if (node && lastUsedAt > (node.lastUsedAt ?? 0)) {
@@ -1526,8 +1645,10 @@ browser.tabs.onActivated.addListener(({windowId, tabId, previousTabId}) => {
 browser.windows.onFocusChanged.addListener(windowId => recordTabUse(windowId));
 
 browser.commands.onCommand.addListener((command, tab) => {
+  if (tab?.windowId === undefined) return;
+  if (command === "previous-tab") void request({v: 1, method: "tab.previous", params: {windowId: tab.windowId}});
   const scope = SHORTCUT_SCOPES.get(command);
-  if (!scope || tab?.windowId === undefined) return;
+  if (!scope) return;
   openPalette(tab.windowId, scope).catch(() => {});
 });
 
@@ -1605,6 +1726,7 @@ function placeReopened({parents, created}) {
       await regroupReopenedTabs().catch(() => {});
       await placeReopenedTabs().catch(() => {});
       await placeTabsClosedTogether().catch(() => {});
+      await saveReturnedBranches().catch(() => {});
       await saveReturnedContexts().catch(() => {});
       const parentIsBack = await reopensClosedParent(check.created);
       if (check.parents || parentIsBack) await placeReopenedParents();
@@ -1628,8 +1750,8 @@ browser.sessions.onChanged.addListener(() => {
 });
 // After Firefox's Reopen Closed Window, sessions.onChanged can arrive before the reopened window's tabs can be read,
 // so the closed branch is checked again as its tabs are created, and the closed parents when one of them is back.
-// The tabs.onCreated listener that records opening times checks the tabs it reads; this one reads the discarded tabs
-// it skips.
+// The tabs.onCreated listener that records opening times checks the tabs it reads; this one reads the discarded tabs,
+// as that one skips those that were reopened.
 browser.tabs.onCreated.addListener(tab => {
   if (!tab.incognito) placeReopened({parents: false, created: tab.discarded ? tab : undefined});
 });
@@ -1637,6 +1759,9 @@ browser.tabs.onCreated.addListener(tab => {
 browser.runtime.onMessage.addListener((message, sender) => {
   if (message?.approvalScreen === "open" && sender.id === browser.runtime.id) {
     return openApprovalScreen().then(() => ({ok: true}), errorReply);
+  }
+  if (message?.approvalScreen === "waiting" && sender.id === browser.runtime.id) {
+    return pendingApprovals().then(({length}) => ({ok: true, result: length}), errorReply);
   }
   if (sender.url?.split("#")[0] === browser.runtime.getURL("events.html")) {
     if (sender.id !== browser.runtime.id || message?.actionSettings !== "history") {
@@ -1670,6 +1795,7 @@ browser.runtime.onMessage.addListener((message, sender) => {
   if (message?.bridge === "status") return Promise.resolve({ok: true, connected: bridgeConnected, bridge: bridgeState});
   return request(message);
 });
+void serialize(loadFirstRun).catch(() => {});
 void serialize(recoverActions)
   .then(() => serialize(recoverApiActions))
   .then(() => serialize(migrateActionPolicy))

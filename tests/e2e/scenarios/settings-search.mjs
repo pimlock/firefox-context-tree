@@ -1,5 +1,5 @@
 // Settings' search finds every setting by the title it shows, typed with the keyboard, and shows its row. A word that
-// is only inside a title on Tools and agents does not add that page to other searches.
+// is only inside a title on Tools and agents finds that page when nothing else matches, and else adds nothing.
 export default async function settingsSearch(ctx) {
   const {assert, log} = ctx;
   const settings = await ctx.openExtensionPage("options.html", {width: 1100, height: 900});
@@ -65,9 +65,28 @@ export default async function settingsSearch(ctx) {
   await settings.keyboard.press("Space");
   await bridge("connected");
 
-  await search(polish ? "chwilę" : "short");
+  await search(polish ? "każde" : "short");
   log("a word inside a title", await panes());
+  assert.ok((await panes()).length);
   assert.ok(!(await panes()).includes("tools"));
   await ctx.shot(settings, "word-inside-a-title");
+
+  const empty = () => ctx.text(settings, "#settings-empty");
+  const inside = polish
+    ? ["wszystko przez", "kolejne", "narzędziom na tym", "narzedziom na tym"]
+    : ["approvals", "another", "use Context Tree"];
+  for (const text of inside) {
+    await search(text);
+    log(`only inside a title: ${text}`, await panes());
+    assert.deepEqual(await panes(), ["tools"], text);
+    assert.equal(await empty(), "", text);
+  }
+  await ctx.shot(settings, "only-inside-a-title");
+  for (const text of ["alfred", "another zzz"]) {
+    await search(text);
+    assert.deepEqual(await panes(), [], text);
+    assert.notEqual(await empty(), "", text);
+  }
+  await ctx.shot(settings, "no-match");
   assert.deepEqual(ctx.consoleErrors, []);
 }

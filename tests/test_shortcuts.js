@@ -9,7 +9,7 @@ const {readFileSync} = require("node:fs");
 const {join} = require("node:path");
 const {test} = require("node:test");
 const {createFirefox, loadBackground, loadScript, settle} = require("./helpers/firefox");
-const {macDefaults, macKey} = require("./helpers/shortcuts");
+const {macDefaults, macKey, otherDefaults} = require("./helpers/shortcuts");
 
 const manifest = JSON.parse(readFileSync(join(__dirname, "..", "extension", "manifest.json"), "utf8"));
 
@@ -42,43 +42,60 @@ function background() {
   };
 }
 
-test("the palette opens with Control+Shift+P on macOS; tab search and the sidebar have no default key", () => {
+test("the global keys are near the home row; with Control+Command on macOS and Alt elsewhere (#92)", () => {
   assert.deepEqual(manifest.commands, {
     _execute_browser_action: {
-      suggested_key: {default: "Ctrl+Shift+Period"},
+      suggested_key: {default: "Alt+J", mac: "MacCtrl+Command+J"},
       description: "__MSG_commandOpenContexts__",
     },
     "open-command-palette": {
-      suggested_key: {default: "Ctrl+Shift+Comma", mac: "MacCtrl+Shift+P"},
+      suggested_key: {default: "Alt+K", mac: "MacCtrl+Command+K"},
       description: "__MSG_commandOpenPalette__",
     },
-    "search-tabs": {description: "__MSG_commandSearchTabs__"},
-    _execute_sidebar_action: {description: "__MSG_commandToggleSidebar__"},
+    "search-tabs": {
+      suggested_key: {default: "Alt+L", mac: "MacCtrl+Command+L"},
+      description: "__MSG_commandSearchTabs__",
+    },
+    _execute_sidebar_action: {
+      suggested_key: {default: "Alt+Shift+L", mac: "MacCtrl+Command+S"},
+      description: "__MSG_commandToggleSidebar__",
+    },
+    "previous-tab": {
+      suggested_key: {default: "Alt+U", mac: "MacCtrl+Command+U"},
+      description: "__MSG_commandPreviousTab__",
+    },
   });
 });
 
-// Command+Shift+<letter> keys in Firefox's macOS keyset (browser-sets.inc.xhtml, devtools KeyShortcuts).
-// Command+Shift+P is New Private Window and is reserved, so an extension never receives it.
-const FIREFOX_MAC_COMMAND_SHIFT_LETTERS = new Set("ABCDEFGHJLNOPRSTWXYZ");
-
-// Control+Shift keys in Firefox's macOS keyset: Control+Shift+Tab (all tabs), Control+Shift+4 (Nightly window
-// recording), and devtools' Control+Shift+1/2/5 (profiler and tracer, once their buttons are enabled).
-const FIREFOX_MAC_CONTROL_SHIFT_KEYS = new Set(["Tab", "1", "2", "4", "5"]);
-
-test("default shortcuts avoid Firefox's own Command+Shift and Control+Shift shortcuts on macOS", () => {
-  for (const [name, key] of macDefaults(manifest.commands)) {
-    const command = /^Command\+Shift\+([A-Z])$/.exec(key);
-    if (command) assert.ok(!FIREFOX_MAC_COMMAND_SHIFT_LETTERS.has(command[1]), `${name}: ${key} is taken in Firefox`);
-    const control = /^MacCtrl\+Shift\+(\w+)$/.exec(key);
-    if (control) assert.ok(!FIREFOX_MAC_CONTROL_SHIFT_KEYS.has(control[1]), `${name}: ${key} is taken in Firefox`);
-  }
+// Of two commands with the same key, Firefox runs the first in the manifest. Someone can have given Alt+U to another
+// command before this one had it.
+test("the newest global key comes last, so that a key the user chose for another command wins (#165)", () => {
+  assert.equal(Object.keys(manifest.commands).at(-1), "previous-tab");
 });
 
-// Firefox doesn't reserve extension shortcuts, so a page sees the keydown first. On a clash, a site that handles
-// the key takes it from the extension (GitHub's palette took Command+Shift+K, #71), and one that doesn't loses it
-// to the extension. These macOS keys are documented shortcuts of popular web apps. Open Contexts still clashes
-// with GitHub and Google Docs (#92).
-const WEB_APP_MAC_KEYS = new Map(
+const spread = (modifiers, letters, use) => [...letters].map(letter => [macKey(`${modifiers}+${letter}`), use]);
+
+// Keys that a default must never have, because Firefox, Chrome (the experimental build has the same keys) or the
+// system uses them.
+const TAKEN_ON_MAC = new Map([
+  ...spread("Command", "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "Firefox"),
+  // Command+Shift+P is New Private Window and is reserved, so an extension never receives it.
+  ...spread("Command+Shift", "ABCDEFGHJLNOPRSTWXYZ", "Firefox"),
+  ...spread("Command+Shift", "Q", "macOS log out"),
+  ...spread("MacCtrl+Shift", "1245", "Firefox profiler, tracer and window recording"),
+  ...spread("MacCtrl+Command", "CPWXZ", "Chrome tab groups"),
+  ...spread("MacCtrl+Command", "DFQ", "macOS look up, full screen and lock screen"),
+]);
+const TAKEN_ELSEWHERE = new Map([
+  ...spread("Alt+Shift", "ABCDINPRTWXZ", "Chrome"),
+  ...spread("Alt", "BDEFHSTV", "Firefox's menus and address bar"),
+  // Firefox opens a menu also with Shift: pressed for real, Alt+Shift+S opened History and not the sidebar.
+  ...spread("Alt+Shift", "BEFHSTV", "Firefox's menus"),
+]);
+
+// Keys that documented web apps use. Firefox doesn't reserve extension shortcuts, so a page sees the keydown first: a
+// site that handles the key takes it from the extension (GitHub's palette took Command+Shift+K, #71).
+const WEB_APPS_ON_MAC = new Map(
   [
     ["Command+Shift+K", "GitHub command palette (command mode), Slack new message, VS Code delete line"],
     ["Command+Alt+K", "GitHub command palette"],
@@ -86,33 +103,74 @@ const WEB_APP_MAC_KEYS = new Map(
     ["Alt+Shift+P", "GitHub edit parent issue"],
     ["Command+Shift+Space", "Slack huddle mute, Google Sheets select all, VS Code parameter hints"],
     ["Command+Shift+Comma", "Google Docs decrease font size, VS Code replace with previous value"],
+    ["Command+Shift+Period", "Google Docs increase font size, GitHub quote, Linear copy branch name"],
     ["MacCtrl+Shift+K", "Notion previous page in database peek"],
+    ["MacCtrl+Command+J", "Google Docs and Slides shrink image"],
+    ["MacCtrl+Command+K", "Google Docs and Slides enlarge image, Teams join meeting"],
+    ["MacCtrl+Command+L", "Teams chat list"],
+    ["MacCtrl+Command+S", "VS Code attach window screenshot"],
   ].map(([key, use]) => [macKey(key), use]),
 );
+const WEB_APPS_ELSEWHERE = new Map(
+  [
+    ["Ctrl+Shift+Comma", "Google Docs decrease font size, Confluence subscript"],
+    ["Ctrl+Shift+Period", "Google Docs increase font size, GitHub quote, Confluence superscript"],
+    ["Ctrl+Shift+S", "Google Docs voice typing, Confluence strikethrough, VS Code save as"],
+    ["Alt+Shift+Period", "VS Code auto fix"],
+    ["Alt+Period", "Word and Excel ribbon keys"],
+    ["Alt+Shift+K", "Google Sheets list of sheets"],
+    ["Alt+A", "Figma align left"],
+    ["Alt+G", "Google Drive navigation, GitHub jump to line"],
+    ["Alt+J", "Notion next page in database peek"],
+    ["Alt+K", "Notion previous page in database peek"],
+    ["Alt+L", "VS Code find in selection, Figma collapse layers"],
+    ["Alt+U", "Outlook print page setup"],
+    ["Alt+Shift+S", "Google Sheets sheet menu, Teams decline call"],
+  ].map(([key, use]) => [macKey(key), use]),
+);
+// The clashes the maintainer accepted in #92 and #165.
+const ACCEPTED = new Set([
+  ...["J", "K", "L", "S"].map(letter => `MacCtrl+Command+${letter}`),
+  ...["Alt+J", "Alt+K", "Alt+L", "Alt+U"],
+]);
 
-function paletteWebAppClash(commands) {
-  const [, key] = macDefaults(commands).find(([name]) => name === "open-command-palette") ?? [];
-  assert.ok(key, "open-command-palette has no macOS key");
-  return WEB_APP_MAC_KEYS.has(key) ? `${key} is used by ${WEB_APP_MAC_KEYS.get(key)}` : null;
-}
+const clashes = (keys, ...uses) =>
+  keys
+    .filter(([, key]) => !ACCEPTED.has(key))
+    .flatMap(([name, key]) =>
+      uses.flatMap(map => (map.has(macKey(key)) ? `${name}: ${key} is ${map.get(macKey(key))}` : [])),
+    );
 
-test("the palette's macOS key isn't a popular web app's shortcut", () => {
-  assert.equal(paletteWebAppClash(manifest.commands), null);
+test("no global default is a key of Firefox, Chrome or the system, and web app clashes are known ones", () => {
+  for (const [name, key] of macDefaults(manifest.commands)) assert.ok(!TAKEN_ON_MAC.has(key), `${name}: ${key}`);
+  for (const [name, key] of otherDefaults(manifest.commands)) {
+    assert.ok(!TAKEN_ELSEWHERE.has(macKey(key)), `${name}: ${key}`);
+  }
+  assert.deepEqual(clashes(macDefaults(manifest.commands), WEB_APPS_ON_MAC), []);
+  assert.deepEqual(clashes(otherDefaults(manifest.commands), WEB_APPS_ELSEWHERE), []);
 });
 
-test("the web app check reads the palette key as macOS sees it", () => {
-  const palette = suggested_key => ({"open-command-palette": {suggested_key}});
-  assert.match(paletteWebAppClash(palette({default: "Ctrl+Shift+Comma", mac: "Ctrl+Shift+K"})), /GitHub/);
-  assert.match(paletteWebAppClash(palette({default: "Ctrl+Shift+K"})), /GitHub/);
-  assert.match(paletteWebAppClash(palette({default: "Ctrl+Shift+Comma", mac: "Command+Alt+P"})), /Figma/);
-});
-
-test("the web app check compares keys, not how they are spelled", () => {
-  const palette = mac => ({"open-command-palette": {suggested_key: {default: "Ctrl+Shift+Comma", mac}}});
-  for (const mac of ["Alt+Command+P", "Alt+Ctrl+P", "Shift+Command+K", "Shift+MacCtrl+K"]) {
-    assert.ok(paletteWebAppClash(palette(mac)), mac);
+test("the clash check reads keys as macOS sees them, however they are spelled", () => {
+  const found = suggested_key => clashes(macDefaults({palette: {suggested_key}}), TAKEN_ON_MAC, WEB_APPS_ON_MAC);
+  assert.match(found({default: "Alt+K", mac: "Ctrl+Shift+K"})[0], /GitHub/);
+  assert.match(found({default: "Ctrl+Shift+K"})[0], /GitHub/);
+  for (const mac of ["Alt+Command+P", "Alt+Ctrl+P", "Shift+Command+K", "Shift+MacCtrl+K", "Command+MacCtrl+F"]) {
+    assert.equal(found({default: "Alt+K", mac}).length, 1, mac);
   }
   assert.equal(macKey("Alt+Ctrl+P"), "Command+Alt+P");
+  assert.match(clashes(otherDefaults({palette: {suggested_key: {default: "Alt+F"}}}), TAKEN_ELSEWHERE)[0], /menus/);
+});
+
+// Chrome refuses Ctrl or Command together with Alt, and function keys (#92). It also takes at most four suggested keys;
+// the Chrome build leaves the rest out.
+test("Chrome's manifest rules accept each global default", () => {
+  const keys = Object.values(manifest.commands).flatMap(command => Object.values(command.suggested_key));
+  for (const key of keys) {
+    const modifiers = key.split("+").slice(0, -1);
+    assert.match(key, /\+[A-Z0-9]$|\+(Comma|Period)$/);
+    assert.ok(modifiers.length <= 2 && modifiers.some(name => name !== "Shift"), key);
+    assert.ok(!modifiers.includes("Alt") || modifiers.every(name => name === "Alt" || name === "Shift"), key);
+  }
 });
 
 test("each shortcut opens the palette on its scope in the window where it was pressed", async () => {
@@ -172,6 +230,25 @@ test("shortcuts are not counted as actions or as palette command use", async () 
   assert.deepEqual(structuredClone(h.storage), before);
 });
 
+test("each page key is Command on macOS and Ctrl elsewhere, as events and aria-keyshortcuts spell it (#92)", () => {
+  const {run} = loadScript("shortcuts.js");
+  const event = modifiers => ({key: "m", code: "KeyM", shiftKey: true, ...modifiers});
+  for (const [mac, key, text, modifiers] of [
+    [true, "Shift+Meta+M", "⇧⌘M", {metaKey: true}],
+    [false, "Control+Shift+M", "Ctrl+Shift+M", {ctrlKey: true}],
+  ]) {
+    assert.equal(run(`pageKey("move", ${mac})`), key);
+    assert.equal(run(`shortcutText(pageKey("move", ${mac}), ${mac})`), text);
+    assert.equal(run(`pageKeyFromEvent(${JSON.stringify(event(modifiers))}, ${mac})`), key);
+    assert.equal(run(`pageKeyFromEvent({key: "F2"}, ${mac})`), run(`pageKey("rename", ${mac})`));
+    assert.equal(run(`pageKeyFromEvent({key: "F2", shiftKey: true}, ${mac})`), null);
+    assert.equal(run(`pageKeyFromEvent({key: "F2", isComposing: true}, ${mac})`), null);
+  }
+  assert.equal(run('pageKey("pin", true)'), undefined);
+  assert.equal(run("shortcutText(treeCloseKey(true), true)"), "⌫");
+  assert.equal(run("shortcutText(treeCloseKey(false), false)"), "Del");
+});
+
 test("a shortcut's keys are all signs on macOS and all words elsewhere", () => {
   const {run} = loadScript("shortcuts.js");
   const symbols = (shortcut, mac) =>
@@ -180,6 +257,7 @@ test("a shortcut's keys are all signs on macOS and all words elsewhere", () => {
       .join(" ");
   assert.equal(symbols("Ctrl+Shift+Period", true), "⇧ ⌘ .");
   assert.equal(symbols("MacCtrl+Alt+Comma", true), "⌃ ⌥ ,");
+  assert.equal(symbols("MacCtrl+Command+K", true), "⌃ ⌘ K");
   assert.equal(symbols("Ctrl+Shift+Comma", false), "Ctrl Shift ,");
   assert.equal(symbols("Control+Shift+1", false), "Ctrl Shift 1");
   assert.equal(symbols("Shift+Delete", false), "Shift Del");

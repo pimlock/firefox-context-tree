@@ -25,19 +25,31 @@ test("the Chrome manifest is Manifest V3 with a side panel, an action and a fixe
   assert.deepEqual(Object.keys(manifest.commands).sort(), [
     "_execute_action",
     "open-command-palette",
+    "previous-tab",
     "search-tabs",
     "toggle-sidebar",
   ]);
-  assert.equal(manifest.commands._execute_action.suggested_key.default, "Ctrl+Shift+Period");
+  assert.equal(manifest.commands._execute_action.suggested_key.default, "Alt+J");
 });
 
-test("the sidebar's Firefox shortcut becomes a Chrome command with its own default keys", async () => {
+test("the sidebar's Firefox shortcut becomes a Chrome command with a key on every platform", async () => {
   const {chromeManifest, SIDEBAR_COMMAND} = await load();
   const commands = chromeManifest(firefox).commands;
   assert.equal(commands[SIDEBAR_COMMAND].description, firefox.commands._execute_sidebar_action.description);
-  assert.deepEqual(commands[SIDEBAR_COMMAND].suggested_key, {default: "Ctrl+Shift+S", mac: "MacCtrl+Shift+S"});
-  const suggested = Object.values(commands).filter(command => command.suggested_key);
-  assert.ok(suggested.length <= 4, "Chrome allows at most four suggested shortcuts");
+  assert.deepEqual(commands[SIDEBAR_COMMAND].suggested_key, {default: "Alt+Shift+S", mac: "MacCtrl+Command+S"});
+});
+
+test("Chrome's four suggested keys leave Go to previous tab without one, and Settings says so", async () => {
+  const {chromeManifest, chromeMessages} = await load();
+  const commands = chromeManifest(firefox).commands;
+  const suggested = Object.keys(commands).filter(name => commands[name].suggested_key);
+  assert.deepEqual(suggested.sort(), ["_execute_action", "open-command-palette", "search-tabs", "toggle-sidebar"]);
+  assert.deepEqual(commands["previous-tab"], {description: firefox.commands["previous-tab"].description});
+  for (const locale of ["en", "pl"]) {
+    const messages = JSON.parse(readFileSync(join(ROOT, `extension/_locales/${locale}/messages.json`), "utf8"));
+    const {optionsKeyboardShortcutsDescription: text, commandPreviousTab: name} = chromeMessages(messages, locale);
+    assert.ok(text.message.includes(name.message), text.message);
+  }
 });
 
 test("the service worker loads the compatibility layer, then the Firefox background scripts in order", async () => {

@@ -1,4 +1,4 @@
-// A context with a duplicated tab and an unloaded tab, neither read by the sidebar yet, can be moved over the real
+// A context with a duplicated tab and an unloaded tab, neither shown in the sidebar yet, can be moved over the real
 // context-tree binary (protocol 3): approval does not report "Tabs changed" when nothing changed, and still does
 // after a real change to the touched tabs.
 
@@ -10,7 +10,7 @@ export default async function approveDuplicatedAndUnloadedTabs(ctx) {
     return {status, stdout, stderr, json: stdout.trim().startsWith("{") ? JSON.parse(stdout) : null};
   };
   const palette = await ctx.openExtensionPage("contexts.html#commands", {width: 780, height: 580});
-  await palette.waitForSelector("#scopes [aria-selected=true]");
+  await ctx.paletteLoaded(palette);
   await palette.evaluate(() => {
     window.close = () => {};
   });
@@ -115,7 +115,7 @@ export default async function approveDuplicatedAndUnloadedTabs(ctx) {
   assert.equal(ended.json.error.code, "stale_snapshot");
   assert.deepEqual(await titles(destinationWindow), ["Paper"]);
 
-  // The duplicate still has no stored ID of its own. An unloaded tab has none either.
+  // The unloaded tab gets its ID and opening time stored when it is created, and the duplicate its own ID with it.
   await palette.evaluate(
     (windowId, url) => browser.tabs.create({windowId, url, title: "Unloaded", discarded: true, active: false}),
     sourceWindow,

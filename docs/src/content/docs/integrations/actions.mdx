@@ -1,6 +1,6 @@
 ---
 title: Approved Actions & Automation
-description: Propose exact batches of tab moves, closures, note edits, or reparenting, and approve them in Firefox.
+description: Propose exact batches of tab moves, closures, note edits, reparenting, or archiving, and approve them in Firefox.
 ---
 
 import { Steps, Aside } from '@astrojs/starlight/components';
@@ -36,9 +36,9 @@ Create a JSON array of operations—for example, moving every tab and branch fro
    Then run: context-tree wait 4f2a91c0…
    ```
 
-2. **Open the approval card in Firefox.** Open the command palette (<Shortcut mac="Control+Shift+P" other="Ctrl+Shift+," />) and run **Approve action** (opens in its own window so it won't disturb the target tabs), or check **Waiting for your approval** at the top of Context Tree Settings (**Home** or **Tools and agents**).
+2. **Open the approval card in Firefox.** The toolbar button shows how many requests are waiting. Click it, then click the same message next to the scopes at the top of the palette. Or open the command palette (<Shortcut mac="Control+Command+K" other="Alt+K" />) and run **Approve action** (opens in its own window so it won't disturb the target tabs), or check **Waiting for your approval** at the top of Context Tree Settings (**Home** or **Tools and agents**).
 
-3. **Verify and approve.** Compare the verification code, read the reason, inspect the exact tab list, and click **Approve and run now** (or **Reject request** to discard it). Firefox runs the batch immediately even if the client stopped waiting.
+3. **Verify and approve.** Compare the verification code, read the reason, inspect the exact tab list and any warning about saved tabs that will be lost, and click **Approve and run now** (or **Reject request** to discard it). Firefox runs the batch immediately even if the client stopped waiting.
 
 4. **Read the result:**
    ```sh
@@ -70,7 +70,9 @@ Each object in the array requires a `type` (up to **100 operations** per batch):
 | `close` | `context` and either `all: true` or `tabIds` | `includeDescendants` |
 | `note` | `context`, `tabId`, `note` | — |
 | `reparent` | `context`, `tabId`, `parentId` | — |
+| `archive` | `context` | `note` |
 
+- `archive` puts away a whole context: Firefox saves it, closes its window if it is open, and moves it to the [archive](../../guides/sidebar-and-contexts/#archive). `note` replaces the context's note. Tools cannot see or restore archived contexts, so it must be the last operation on that context in the batch.
 - **Contexts** are referenced by exact name or stable context ID.
 - **Tabs** are referenced by stable Context Tree tab IDs (from `context-tree context` or `context-tree search`, not Firefox's internal tab IDs).
 - `parentId: null` moves a tab to the top level.
@@ -81,6 +83,8 @@ Each object in the array requires a `type` (up to **100 operations** per batch):
 <summary>Behavior with parked and empty contexts</summary>
 
 Changes within or between parked contexts update their saved trees while keeping them parked. Moves involving an open context may briefly open a parked context and park it again. A source context left empty stays saved with no tabs, and its window closes.
+
+Any change to an open context, even a tab's note, saves the context with the tabs that are open then. Saved tabs that aren't open, such as tabs you closed by hand since the context was last saved, are removed from it, and this can't be undone. The approval card warns only when the batch leaves a context with no tabs: it says how many saved tabs will be lost, and how many of them aren't open. If the number that aren't open changes before you approve, the batch is refused with `stale_snapshot`.
 
 </details>
 
@@ -96,7 +100,7 @@ Changes within or between parked contexts update their saved trees while keeping
 
 - **Queueing & conflicts:** Submitting a second batch while one is pending or running returns a `conflict` error. **Waiting for your approval** shows one card per client side by side; since AI agents and your terminal share the `cli` client, they take turns.
 - **Idempotency:** `apply` attaches a random idempotency key so retried calls return the existing batch instead of creating a duplicate.
-- **What snapshots check:** On submission, Firefox records the URL, parent, note, pin, and container for every tab named in the batch, their branches, and target parents (or every tab when `all: true`). Unrelated tabs in the same context can still change freely. If any recorded tab changes before or during execution, the batch stops with `stale_snapshot` and you should re-read and propose a fresh batch.
+- **What snapshots check:** On submission, Firefox records the URL, parent, note, pin, and container for every tab named in the batch, their branches, and target parents (or every tab when `all: true`). Unrelated tabs in the same context can still change freely, unless that changes how many of the lost tabs on the approval card aren't open. If any recorded tab changes before or during execution, the batch stops with `stale_snapshot` and you should re-read and propose a fresh batch.
 - **Partial runs & results:** If a step fails or Firefox restarts mid-batch, the result lists completed steps and warns that the current step may have partially run—inspect the contexts before proposing a follow-up. Finished results list each completed operation with its tabs, plus the new revision and tab count for each changed context.
 
 </details>
@@ -119,14 +123,14 @@ Each connected client has one of three levels:
 | **Ask first** | Proposes changes; each batch waits for approval |
 | **Don’t ask** | Applies any change in allowed contexts without asking |
 
-Even on **Ask first**, you can skip approval for specific operation types: expand the client's details (or run **Choose automatic approvals** from the command palette) and tick **Move tabs & branches**, **Close tabs**, **Edit notes**, or **Change parents** under **Skip asking for**. Batches containing only ticked types run immediately; anything else still asks.
+Even on **Ask first**, you can skip approval for specific operation types: expand the client's details (or run **Choose automatic approvals** from the command palette) and tick **Move tabs & branches**, **Close tabs & archive contexts**, **Edit notes**, or **Change parents** under **Skip asking for**. Archiving with a note needs both **Close tabs & archive contexts** and **Edit notes**. Batches containing only ticked types run immediately; anything else still asks.
 
 ### Approve everything automatically
 
 Turn on **Approve everything automatically** to let every paired client read all contexts (including parked ones and notes) and apply changes without asking. New clients still need their pairing code approved. Turning it off restores each tool's previous access and level.
 
 <Aside type="caution">
-  With automatic approval on, a paired client can move or close tabs, replace notes, or reparent trees without asking. Closing tabs can lose unsaved work, removing parked tabs may have no restore path, and nothing is rolled back.
+  With automatic approval on, a paired client can move or close tabs, replace notes, reparent trees, or archive contexts without asking. Closing tabs can lose unsaved work, removing parked tabs may have no restore path, and nothing is rolled back.
 </Aside>
 
 Except for **Approve everything automatically**, automatic approval never expands what a client can read—and it never grants access to page contents, cookies, passwords, or JavaScript/shell execution. Only Context Tree Settings can enable it, and revoking access or automatic approval stops a running batch after its current operation.

@@ -228,6 +228,8 @@ function createFirefox({
     commands: {onCommand: new FakeEvent()},
   };
 
+  // What the toolbar button shows in every window.
+  const button = {};
   const browser = {
     storage: {
       local: {
@@ -242,6 +244,8 @@ function createFirefox({
         set: async values => {
           failIf("storageSet", values);
           Object.assign(storage, sortsStoredKeys ? sortedKeys(clone(values)) : clone(values));
+          const changes = Object.entries(values).map(([key, newValue]) => [key, {newValue: clone(newValue)}]);
+          events.storage.onChanged.fire(Object.fromEntries(changes), "local");
         },
         remove: async key => {
           for (const name of Array.isArray(key) ? key : [key]) delete storage[name];
@@ -380,11 +384,22 @@ function createFirefox({
         const windowId = options.windowId ?? [...windows.values()].find(win => win.focused)?.id;
         return insert(windowId, {...options, windowId});
       },
-      duplicate: async (id, {active = true} = {}) => {
+      // Like Firefox, the copy is not pinned and stays in the source's group. Without an index it goes to the end of the
+      // group or window, or right after the source when that is the active tab.
+      duplicate: async (id, {active = true, index} = {}) => {
         const source = tabs.get(id);
         if (!source) throw new Error(`Invalid tab ID: ${id}`);
-        if (active) for (const tab of windowTabs(source.windowId)) tab.active = false;
-        return insert(source.windowId, {...clone(source), index: source.index + 1, active});
+        const list = windowTabs(source.windowId);
+        const groupEnd = source.groupId && list.findLastIndex(item => item.groupId === source.groupId) + 1;
+        const at = index ?? (source.active ? source.index + 1 : groupEnd || list.length);
+        if (active) for (const tab of list) tab.active = false;
+        return insert(source.windowId, {
+          ...clone(source),
+          index: Math.max(at, list.filter(item => item.pinned).length),
+          pinned: false,
+          active,
+          lastAccessed: clock.now(),
+        });
       },
       // Like Firefox, removing every tab of a window closes the window, which is recorded as one closed
       // window instead of closed tabs, and each removed tab fires tabs.onRemoved. Closed tabs are listed newest first,
@@ -402,8 +417,8 @@ function createFirefox({
           recentlyClosed.unshift({lastModified: clock.now(), window: {sessionId, tabs: closedTabs}});
           closedWindows.set(sessionId, {
             contextId: windows.get(win).contextId,
-            tabs: windowTabs(win).map(({url, title, pinned, active, cookieStoreId, metadata}) =>
-              clone({url, title, pinned, active, cookieStoreId, metadata}),
+            tabs: windowTabs(win).map(({url, title, pinned, active, cookieStoreId, lastAccessed, metadata}) =>
+              clone({url, title, pinned, active, cookieStoreId, lastAccessed, metadata}),
             ),
           });
         }
@@ -413,7 +428,9 @@ function createFirefox({
           if (item && !closingWindows.has(win)) {
             const sessionId = String(++closedSequence);
             const {url, title, index} = item;
-            const entry = {lastModified: clock.now(), tab: {sessionId, url, title, windowId: win, index}};
+            // Firefox counts the current tab as viewed until it closes.
+            const lastAccessed = item.active ? clock.now() : item.lastAccessed;
+            const entry = {lastModified: clock.now(), tab: {sessionId, url, title, windowId: win, index, lastAccessed}};
             const older = recentlyClosed.findIndex(({lastModified}) => lastModified < entry.lastModified);
             recentlyClosed.splice(older < 0 ? recentlyClosed.length : older, 0, entry);
             if (item.metadata) closedValues.set(sessionId, clone(item.metadata));
@@ -562,7 +579,13 @@ function createFirefox({
       ...events.runtime,
     },
     commands: {getAll: async () => [], ...events.commands},
-    browserAction: {openPopup: async () => {}},
+    browserAction: {
+      openPopup: async () => {},
+      setBadgeText: async ({text}) => void Object.assign(button, {text: text}),
+      setBadgeBackgroundColor: async ({color}) => void Object.assign(button, {background: color}),
+      setBadgeTextColor: async ({color}) => void Object.assign(button, {color: color}),
+      setTitle: async ({title}) => void Object.assign(button, {title: title}),
+    },
     i18n: fakeI18n(),
   };
 
@@ -601,6 +624,7 @@ function createFirefox({
 
   return {
     browser,
+    button,
     storage,
     finishLoading,
     windows,
@@ -630,7 +654,8 @@ function loadBackground(firefox, {files = backgroundScripts(), globals = {}} = {
     console,
     Date: firefox.clock.Date,
     Intl,
-    setTimeout,
+    // A long wait, such as for a request to expire, does not keep the test process running.
+    setTimeout: (run, ms) => (ms >= 10000 ? setTimeout(run, ms).unref() : setTimeout(run, ms)),
     clearTimeout,
     ...globals,
   });

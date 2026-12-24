@@ -33,7 +33,7 @@ async function paletteDialogs(ctx) {
   await savedContext(ctx, palette, "Scratch");
   palette.reload().catch(() => {});
   await ctx.settle(1500);
-  await palette.waitForFunction(() => document.querySelector("#status")?.textContent !== "Loading…");
+  await ctx.paletteLoaded(palette);
 
   await palette.type("#search", "Old project");
   await ctx.settle();
@@ -66,9 +66,10 @@ async function paletteDialogs(ctx) {
   });
   await palette.type("#search", "Scratch");
   await ctx.settle();
-  await palette.keyboard.down("Shift");
-  await palette.keyboard.press("Backspace");
-  await palette.keyboard.up("Shift");
+  await palette.keyboard.press("ArrowRight");
+  await palette.type("#search", "Delete");
+  await ctx.settle();
+  await palette.keyboard.press("Enter");
   await ctx.settle();
   assert.equal(await openDialog(palette), "park-dialog");
   assert.equal(await focused(palette), "Cancel");

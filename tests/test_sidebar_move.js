@@ -118,6 +118,7 @@ function sidebar({platform = "Linux"} = {}) {
     browser,
     window: {addEventListener() {}},
     setInterval() {},
+    BroadcastChannel: class {},
     getComputedStyle: () => ({}),
     navigator: {platform},
     setTimeout() {},
@@ -125,6 +126,7 @@ function sidebar({platform = "Linux"} = {}) {
   });
   const run = code => vm.runInContext(code, context);
   run(readFileSync(join(__dirname, "../extension/search-match.js"), "utf8"));
+  run(readFileSync(join(__dirname, "../extension/shortcuts.js"), "utf8"));
   run(readFileSync(join(__dirname, "../extension/status-line.js"), "utf8"));
   run(readFileSync(join(__dirname, "../extension/container-marks.js"), "utf8"));
   run(readFileSync(join(__dirname, "../extension/sidebar.js"), "utf8"));
@@ -300,19 +302,45 @@ test("the title says branch while Include descendants is checked (#113)", () => 
   assert.equal(get("move-title").textContent, "Move 2 branches");
 });
 
-test("the Include descendants key is written the platform's way (#113)", () => {
-  assert.deepEqual(
-    sidebar()
-      .get("move-children-key")
-      .children.map(cap => cap.textContent),
-    ["Alt", "D"],
-  );
-  assert.deepEqual(
-    sidebar({platform: "MacIntel"})
-      .get("move-children-key")
-      .children.map(cap => cap.textContent),
-    ["⌥", "D"],
-  );
+test("the Include descendants key is written the platform's way (#113, #92)", () => {
+  for (const [platform, caps, name] of [
+    ["Linux", ["Ctrl", "D"], "Control+D"],
+    ["MacIntel", ["⌘", "D"], "Meta+D"],
+  ]) {
+    const {get} = sidebar({platform});
+    assert.deepEqual(
+      get("move-children-key").children.map(cap => cap.textContent),
+      caps,
+    );
+    assert.equal(get("move-children").getAttribute("aria-keyshortcuts"), name);
+  }
+});
+
+test("Mod+D toggles Include descendants once per press, but not for a group (#92)", () => {
+  for (const [platform, modifier] of [
+    ["Linux", "ctrlKey"],
+    ["MacIntel", "metaKey"],
+  ]) {
+    const {run, get, key} = sidebar({platform});
+    const press = extra => key("d", {code: "KeyD", [modifier]: true, ...extra}).defaultPrevented;
+    run('showMoveDialog([{id: "t1"}])');
+    assert.equal(press({isComposing: true}), false);
+    assert.equal(press(), true);
+    assert.equal(press({repeat: true}), true);
+    assert.equal(get("move-children").checked, true);
+    run("requestedGroup = {id: 1}");
+    assert.equal(press(), true, "the key is kept from Firefox");
+    assert.equal(get("move-children").checked, true);
+  }
+});
+
+test("holding the Enter that opened the dialog moves nothing (#92)", async () => {
+  const {run, get, key, calls} = sidebar();
+  run('showMoveDialog([{id: "t1"}])');
+  assert.equal(key("Enter", {repeat: true}).defaultPrevented, true);
+  await settle();
+  assert.equal(get("move-dialog").open, true);
+  assert.deepEqual(calls, []);
 });
 
 test("holding Alt+D toggles Include descendants once and types nothing", () => {

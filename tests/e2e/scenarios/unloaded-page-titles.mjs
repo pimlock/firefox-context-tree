@@ -174,7 +174,7 @@ export default async function unloadedPageTitles(ctx) {
     ["Holiday", null],
   ]) {
     const palette = await ctx.openExtensionPage("contexts.html", {width: 900, height: 600});
-    await palette.waitForFunction(() => document.querySelector("#status").textContent !== "Loading…");
+    await ctx.paletteLoaded(palette);
     await palette.type("#search", `#${name}`);
     await ctx.settle();
     await palette.keyboard.press("ArrowRight");

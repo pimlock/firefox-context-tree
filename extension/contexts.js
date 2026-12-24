@@ -10,8 +10,8 @@ const preview = $("preview");
 const status = $("status");
 const IS_MAC = typeof navigator !== "undefined" && /Mac/.test(navigator.platform ?? "");
 const MOD_ENTER = IS_MAC ? "Meta+Enter" : "Control+Enter";
-// Mac keyboards usually lack a Delete key, so Shift+Backspace closes too. It has no editing role of its own.
-const CLOSE_KEY = IS_MAC ? "Shift+Backspace" : "Shift+Delete";
+const CLOSE_KEY = pageKey("closeResult", IS_MAC);
+const ACTION_KEYS = new Set(paletteActionKeys(IS_MAC));
 
 const SCOPES = {
   all: {prefix: "", placeholder: t("paletteSearchAll")},
@@ -51,8 +51,6 @@ let active = -1;
 // Whether the user moved the highlight in these results. It then stays on its result when more arrive.
 let moved = false;
 let busy = false;
-// The context just parked from here keeps the highlight, so a repeated Shift+Delete must not offer to delete it.
-let justParked = null;
 let viewRevision = 0;
 let includeBookmarks = false;
 let showTabAge = true;
@@ -60,6 +58,7 @@ let alwaysShowNotes = false;
 let foldButton = "icon";
 let clickFolds = true;
 let askBeforeParking = true;
+let gettingStartedShown = false;
 let branchUndoAvailable = false;
 let bookmarkEntries = [];
 let bookmarkLoad;
@@ -67,13 +66,14 @@ let bookmarkBusy = false;
 const tabSourceKeys = {saved: "searchIncludeSavedContexts.v1", closed: "searchIncludeRecentlyClosed.v1"};
 const PREVIEW_HEIGHT_KEY = "palettePreviewHeight.v1";
 const BRANCH_UNDO_KEY = "branchUndo.v1";
+const FIRST_RUN_KEY = "firstRun.v1";
 const PREVIEW_MIN_HEIGHT = 64;
 const PREVIEW_MAX_HEIGHT = 360;
 const tabSources = {saved: false, closed: false};
 let previewHeight = null;
 let closedEntries = [];
 let closedRevision = 0;
-let searchShortcuts = {};
+let searchShortcuts = SearchShortcuts.defaults(IS_MAC);
 let commandKeys = {};
 let lastValue = "";
 
@@ -107,6 +107,7 @@ const ICONS = {
     "M12 4a8 8 0 0 1 3 .6M18.500 7.500a8 8 0 0 1 1.500 4.500M19 16a8 8 0 0 1-3 3M12 20a8 8 0 0 1-3.500-.800M5.500 16.500A8 8 0 0 1 4 12M5 8a8 8 0 0 1 3-3",
   container: "M12 4l8 4-8 4-8-4zM4 12l8 4 8-4M4 16l8 4 8-4",
   search: "M10.5 5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11ZM15 15l4 4",
+  archive: "M4 5h16v4H4zM5 9v10h14V9M12 11v5M9.5 14l2.5 2.5 2.5-2.5",
   log: "M5 4h14v16H5zM9 9h6M9 13h6M9 17h3",
   chart: "M5 20V11M11 20V5M17 20v-6M3 20h18",
   check: "M5 12l5 5 9-10",
@@ -250,6 +251,23 @@ async function finish(callback) {
   }
 }
 
+function openApprovals() {
+  return finish(async () => {
+    const result = await browser.runtime.sendMessage({approvalScreen: "open"});
+    if (!result.ok) throw new Error(replyError(result));
+  });
+}
+
+const APPROVALS_TARGET = {id: "approvals", closes: null};
+
+// With large text the line moves the results, and it can always come up under the mouse.
+function showApprovals(count) {
+  const line = $("approvals");
+  if (line.hidden !== !count) holdMouse();
+  line.hidden = !count;
+  line.textContent = count ? tp("approvalsWaiting", count) : "";
+}
+
 function action(label, iconName, detail, run, extra = {}) {
   return {
     kind: "action",
@@ -286,9 +304,9 @@ function contextItem(context) {
     altLabel: !open && canReplace() ? t("paletteSwitch") : null,
     altTitle: !open && canReplace() ? t("paletteParkAndSwitchDetail", currentContext().name) : "",
     alt: () => openContext(context, true),
-    closeLabel: open ? t("parkContext") : t("paletteDeletePermanentlyMenu"),
-    closeTitle: open ? t("parkContextTooltip") : "",
-    closeIcon: open ? "park" : "close",
+    closeLabel: t("parkContext"),
+    closeTitle: t("parkContextTooltip"),
+    closeIcon: "park",
     close: () => confirmContextClose(context),
     actions: () => contextActions(context),
   };
@@ -304,9 +322,10 @@ function contextActions(context) {
   const current = context.windowId === windowId;
   const open = context.windowId !== null;
   const count = countLabel(context.tabs);
+  const rename = {shortcut: pageKey("rename", IS_MAC)};
   const list = [];
   if (current)
-    list.push(action(t("paletteRename"), "pen", t("paletteRenameCurrentDetail"), () => startRename(context)));
+    list.push(action(t("paletteRename"), "pen", t("paletteRenameCurrentDetail"), () => startRename(context), rename));
   else if (open)
     list.push(
       action(t("paletteOpen"), "window", t("paletteOpenWindowDetail"), () => openContext(context), {
@@ -349,11 +368,17 @@ function contextActions(context) {
         }),
       ),
     );
-    list.push(action(t("paletteRename"), "pen", t("paletteRenameDetail", context.name), () => startRename(context)));
+    list.push(
+      action(t("paletteRename"), "pen", t("paletteRenameDetail", context.name), () => startRename(context), rename),
+    );
   }
   list.push(
-    action(context.note ? t("paletteEditNote") : t("paletteAddNote"), "note", t("paletteContextNoteDetail"), () =>
-      startContextNote(context),
+    action(
+      context.note ? t("paletteEditNote") : t("paletteAddNote"),
+      "note",
+      t("paletteContextNoteDetail"),
+      () => startContextNote(context),
+      {shortcut: pageKey("note", IS_MAC)},
     ),
   );
   list.push(
@@ -368,6 +393,7 @@ function contextActions(context) {
       ),
     );
   }
+  list.push(action(t("archiveMenu"), "archive", t("archiveMenuDetail"), () => startContextNote(context, true)));
   if (open) {
     list.push(
       action(t("parkContext"), "park", t("parkContextDetail"), () => confirmContextClose(context), {
@@ -381,7 +407,7 @@ function contextActions(context) {
         "close",
         t("paletteDeleteDetail", count),
         () => confirmContextClose(context),
-        {shortcut: CLOSE_KEY, danger: true},
+        {danger: true},
       ),
     );
   }
@@ -433,7 +459,6 @@ async function closeContext(context, deleting) {
         for (const tab of tabs) if (tab.contextId === context.id) tab.windowId = null;
       }
       status.textContent = t("contextParked", context.name);
-      justParked = context.id ?? result.id;
     }
     if (step) leaveSteps();
     render();
@@ -456,7 +481,6 @@ function parkWhenClosed(context) {
     context.windowId = null;
     for (const tab of tabs) if (tab.contextId === context.id) tab.windowId = null;
     status.textContent = t("contextParked", context.name);
-    if (context.id) justParked = context.id;
     if (!step || step.type === "actions" || step.type === "move") render({keepActive: true});
   };
   browser.windows.onRemoved.addListener(listener);
@@ -486,7 +510,10 @@ function tabItem(tab) {
 
 function linkItemActions(context, ops) {
   return paletteTabItemActions(context, ops).map(entry =>
-    action(entry.label, entry.icon, entry.detail, entry.run, {shortcut: entry.shortcut, danger: entry.danger}),
+    action(entry.label, entry.icon, entry.detail, entry.run, {
+      shortcut: entry.id === "close" ? entry.shortcut : pageKey(entry.id, IS_MAC),
+      danger: entry.danger,
+    }),
   );
 }
 
@@ -563,8 +590,12 @@ async function closeTab(tab, {includeDescendants = false} = {}) {
       if (closed > 1) branchUndoAvailable = true;
     }
     contexts = await call("context.list");
+    // When its window closed, the tabs the context has saved are its results from now on.
+    const context = contexts.find(item => item.id === tab.contextId);
+    const listed = live && context?.windowId === null && context.tabs > 0;
+    if (listed) await loadTabs();
     if (!live) {
-      const emptied = contexts.find(context => context.id === tab.contextId)?.tabs === 0;
+      const emptied = context?.tabs === 0;
       status.textContent = emptied
         ? t("paletteRemovedLastSavedTab", tab.contextName)
         : tp("paletteRemovedSavedTabs", closed, [tab.contextName]);
@@ -817,6 +848,17 @@ function commandEntries() {
       "park",
       () => (current ? confirmContextClose(current) : startParkUnnamed()),
     ],
+    ...(current
+      ? [
+          [
+            "archive-context",
+            t("archiveMenu"),
+            t("commandArchiveDetail", current.name),
+            "archive",
+            () => startContextNote(current, true),
+          ],
+        ]
+      : []),
     [
       "toggle-park-question",
       askBeforeParking ? t("commandParkWithoutAsking") : t("commandAskBeforeParking"),
@@ -872,20 +914,24 @@ function commandEntries() {
       () => finish(() => ClickFoldsPreference.set(!clickFolds)),
     ],
     ["search-tabs", t("commandSearchTabs"), t("commandSearchTabsDetail"), "search", () => setScope("tabs")],
+    [
+      "previous-tab",
+      t("commandPreviousTab"),
+      t("commandPreviousTabDetail"),
+      "undo",
+      () => finish(() => call("tab.previous")),
+    ],
+    [
+      "search-archive",
+      t("commandSearchArchive"),
+      t("commandSearchArchiveDetail"),
+      "search",
+      () => finish(() => browser.tabs.create({url: browser.runtime.getURL("archive.html")})),
+    ],
     ...(branchUndoAvailable
       ? [["undo", t("commandUndo"), t("commandUndoDetail"), "undo", () => finish(() => call("branch.undo"))]]
       : []),
-    [
-      "approve-action",
-      t("commandApproveAction"),
-      t("commandApproveActionDetail"),
-      "check",
-      () =>
-        finish(async () => {
-          const result = await browser.runtime.sendMessage({approvalScreen: "open"});
-          if (!result.ok) throw new Error(replyError(result));
-        }),
-    ],
+    ["approve-action", t("commandApproveAction"), t("commandApproveActionDetail"), "check", () => openApprovals()],
     [
       "local-clients",
       t("commandLocalClients"),
@@ -928,6 +974,24 @@ function commandEntries() {
       "gear",
       () => finish(() => browser.runtime.openOptionsPage()),
     ],
+    [
+      "getting-started",
+      t("welcomeNav"),
+      t("commandWelcomeDetail"),
+      "check",
+      () => finish(() => browser.tabs.create({url: browser.runtime.getURL("options.html#welcome")})),
+    ],
+    ...(gettingStartedShown
+      ? [
+          [
+            "hide-getting-started",
+            t("commandWelcomeHide"),
+            t("commandWelcomeHideDetail"),
+            "check",
+            () => finish(() => call("first-run.set", {shown: false})),
+          ],
+        ]
+      : []),
     [
       "connect-local-clients",
       t("commandConnectLocalClients"),
@@ -1194,8 +1258,9 @@ async function startNote(tab) {
   }
 }
 
-async function startContextNote(context) {
-  enter({type: "note", context, note: null});
+// With `archive`, saving the note also archives the context.
+async function startContextNote(context, archive = false) {
+  enter({type: "note", context, archive, note: null});
   const noteStep = step;
   try {
     const {note} = await call("context.note.get", {contextId: context.id});
@@ -1242,8 +1307,9 @@ function commitNote(text) {
     return;
   }
   if (step.context) {
-    const {context} = step;
-    finish(() => call("context.note.set", {contextId: context.id, note: text}));
+    const {context, archive} = step;
+    if (archive) finish(() => call("context.archive", {contextId: context.id, note: text}));
+    else finish(() => call("context.note.set", {contextId: context.id, note: text}));
     return;
   }
   const {tab} = step;
@@ -1450,6 +1516,11 @@ function shortcutCaps(shortcut) {
   return keyCaps(shortcutKeys(shortcut, IS_MAC));
 }
 
+// The action of a result that has this key, as its → list shows it.
+function keyAction(item, shortcut) {
+  return item?.actions?.().find(entry => entry.shortcut === shortcut);
+}
+
 function updateSourceToggles() {
   $("search-sources").hidden = !showsTabSources();
   const button = $("toggle-bookmarks");
@@ -1554,6 +1625,7 @@ function render({keepActive = false, from = null} = {}) {
   const previous = keepActive ? matches[active] : undefined;
   lastValue = search.value;
   if (!loaded) return renderChrome();
+  holdMouse();
   matches = computeMatches();
   if (!keepActive && !from) moved = false;
   const kept = from?.item ? keptIndex(from) : previous ? matches.indexOf(previous) : -1;
@@ -1650,7 +1722,9 @@ function renderChrome() {
               ? renameTitle()
               : step.type === "tab-name"
                 ? t("paletteRenameTabTitle", stepTitle())
-                : t("paletteNoteForTitle", stepTitle());
+                : step.archive
+                  ? t("archiveTitle", stepTitle())
+                  : t("paletteNoteForTitle", stepTitle());
   }
   $("scopes").hidden = !!step;
   for (const id of SCOPE_ORDER) $(`scope-${id}`).setAttribute("aria-selected", String(!step && scope === id));
@@ -1734,7 +1808,13 @@ function resultOption(item, index, now) {
   // Only part of a long list may be in the DOM; tell assistive technology the full size.
   row.setAttribute("aria-setsize", String(matches.length));
   row.setAttribute("aria-posinset", String(index + 1));
-  row.onclick = () => activate(index);
+  onAimedClick(
+    row,
+    item,
+    "run",
+    () => activate(index),
+    () => moveHighlight(index),
+  );
   row.onmousemove = () => {
     if (active !== index) moveHighlight(index);
   };
@@ -1769,15 +1849,12 @@ function resultOption(item, index, now) {
   if (item.close && (item.kind === "tab" || item.context?.windowId !== null)) {
     const close = element("button", "close-row");
     close.type = "button";
-    // Pointer shortcut. Keyboard users press Shift+Delete on the highlighted option.
+    // Pointer shortcut. Keyboard users press Ctrl or Command+X on the highlighted option.
     close.tabIndex = -1;
     close.title = item.closeTitle || item.closeLabel;
     close.setAttribute("aria-label", t("paletteCloseLabel", [item.closeLabel, item.label]));
     close.append(icon(item.closeIcon ?? "close"));
-    close.onclick = event => {
-      event.stopPropagation();
-      item.close();
-    };
+    onAimedClick(close, item, "close", () => item.close());
     row.append(close);
   }
   return row;
@@ -1787,14 +1864,7 @@ function rowAt(index) {
   return index >= 0 ? ($(`result-${index}`) ?? null) : null;
 }
 
-// The close action of a result, or null while it is the context just parked.
-function closeAction(item) {
-  if (!item?.close || (justParked && item.kind === "context" && item.context.id === justParked)) return null;
-  return item.close;
-}
-
 function highlight(index) {
-  if (justParked && matches[index]?.context?.id !== justParked) justParked = null;
   const before = rowAt(active);
   if (before?.setAttribute) before.setAttribute("aria-selected", "false");
   active = index;
@@ -1819,7 +1889,9 @@ function moveHighlight(index) {
 
 // The preview, the footer, and the text size all change the list's height, which can cover the highlighted row.
 function showActiveRow() {
+  const top = results.scrollTop;
   rowAt(active)?.scrollIntoView({block: "nearest"});
+  if (results.scrollTop !== top) holdMouse();
 }
 new ResizeObserver(showActiveRow).observe(results);
 
@@ -1828,6 +1900,77 @@ function activate(index) {
   highlight(index);
   matches[index].run();
 }
+
+// ---------- Clicks of a mouse at rest ----------
+// When the palette changes under a mouse that stays still, a click right after that can be meant for what was there
+// before. So for a moment, or until the mouse moves, it acts only on that. Removing a saved tab can't be undone, so ×
+// waits for a move however long ago one came under the mouse.
+const SEEN_AFTER = 600;
+const clickTargets = new WeakMap();
+let resting = null;
+let mousePlace;
+// Whether results have been on screen. The first ones replace nothing that a click could be meant for.
+let resultsSeen = false;
+
+// Makes `node` run an action of `item` when it is clicked. `ignored` runs for a click that was meant for something else.
+function onAimedClick(node, item, action, run, ignored = () => {}) {
+  const target = {
+    id: `${action} ${resultKey(item)}`,
+    closes: action === "close" && item.kind === "tab" ? (item.tab.windowId === null ? "saved" : "open") : null,
+  };
+  clickTargets.set(node, target);
+  node.onclick = event => {
+    event.stopPropagation();
+    if (aimedAt(event, target)) run();
+    else ignored();
+  };
+}
+
+function holdMouse() {
+  if ((!resting || resting.drawnAt === -Infinity) && !(resultsSeen && renderedCount)) {
+    resultsSeen = false;
+    // The first results can be clicked at once, except × on a saved tab.
+    resting = {drawnAt: -Infinity};
+    requestAnimationFrame(() => {
+      resultsSeen = true;
+    });
+    return;
+  }
+  const target = clickTargets.get(
+    [...document.querySelectorAll(".option:hover, .close-row:hover, .actions button:hover, #approvals:hover")].at(-1),
+  );
+  if (!resting || (performance.now() >= resting.drawnAt + SEEN_AFTER && target?.closes !== "saved")) resting = {target};
+  const held = resting;
+  held.drawnAt = Infinity;
+  requestAnimationFrame(() => {
+    held.drawnAt = performance.now();
+  });
+}
+
+// Touch, the keyboard and screen readers choose a result themselves, so their clicks always count.
+function aimedAt(event, {id, closes}) {
+  if (!resting || event.pointerType !== "mouse" || resting.target?.id === id) return true;
+  if (closes === "saved") return false;
+  // Closing one open tab after another in the same place is a habit from tab strips.
+  if (closes === "open" && resting.target?.closes === "open") return true;
+  return event.timeStamp >= resting.drawnAt + SEEN_AFTER;
+}
+
+function releaseMouse(event) {
+  // A move from before the change was drawn was not aimed at the new results.
+  if (event.timeStamp >= resting?.drawnAt) resting = null;
+}
+// In the capture phase, so that it runs before a row's own handler, which can scroll the list.
+window.addEventListener(
+  "mousemove",
+  event => {
+    const place = `${event.screenX} ${event.screenY}`;
+    if (place !== mousePlace) releaseMouse(event);
+    mousePlace = place;
+  },
+  true,
+);
+window.addEventListener("wheel", releaseMouse, {capture: true, passive: true});
 
 // ---------- Preview ----------
 function badge(text, kind = "") {
@@ -1843,17 +1986,18 @@ function heading(text, badgeText, badgeKind) {
 
 function actionButtons(item) {
   const box = element("div", "actions");
-  const add = (key, label, run, {primary = false, title = ""} = {}) => {
+  const add = (key, label, run, {primary = false, title = "", action = key} = {}) => {
     const button = element("button", primary ? "primary" : "");
     button.title = title;
     button.type = "button";
     button.append(shortcutCaps(key), label);
-    button.onclick = () => run();
+    onAimedClick(button, item, action, run);
     box.append(button);
   };
   add("Enter", item.primaryLabel, () => activate(active), {primary: true});
   if (item.altLabel) add(MOD_ENTER, item.altLabel, item.alt, {title: item.altTitle});
-  if (closeAction(item) && item.closeLabel) add(CLOSE_KEY, item.closeLabel, item.close, {title: item.closeTitle});
+  if (keyAction(item, CLOSE_KEY))
+    add(CLOSE_KEY, item.closeLabel, item.close, {title: item.closeTitle, action: "close"});
   if (item.actions) add("Right Arrow", t("paletteAllActions"), () => startActions(item));
   return box;
 }
@@ -2127,8 +2271,10 @@ function renderPreview() {
   }
   if (step?.type === "note") {
     const title = stepTitle();
-    out.push(heading(title));
+    out.push(heading(step.archive ? t("archiveTitle", title) : title));
     if (step.tab) out.push(element("p", "url", step.tab.url ?? ""));
+    if (step.archive)
+      out.push(element("p", "sub", step.context.windowId === null ? t("archiveHint") : t("archiveHintOpen")));
     if (step.note === null) {
       out.push(element("p", "sub", t("paletteLoadingNote")));
       preview.replaceChildren(...out);
@@ -2154,13 +2300,24 @@ function renderPreview() {
         goBack();
       }
     };
-    out.push(
-      editor,
-      hintRow([
-        [MOD_ENTER, t("saveNote")],
-        ["esc", t("paletteBack")],
-      ]),
-    );
+    if (step.archive) editor.placeholder = t("archiveNotePlaceholder");
+    out.push(editor);
+    if (step.archive) {
+      const confirm = element("button", "primary");
+      confirm.append(shortcutCaps(MOD_ENTER), t("archiveConfirm"));
+      confirm.type = "button";
+      confirm.onclick = () => commitNote(editor.value);
+      const buttons = element("div", "actions");
+      buttons.append(confirm);
+      out.push(buttons);
+    } else {
+      out.push(
+        hintRow([
+          [MOD_ENTER, t("saveNote")],
+          ["esc", t("paletteBack")],
+        ]),
+      );
+    }
     preview.replaceChildren(...out);
     editor.focus();
     return;
@@ -2194,11 +2351,12 @@ function renderPreview() {
     const checkbox = element("input");
     checkbox.type = "checkbox";
     checkbox.checked = step.descendants;
+    checkbox.setAttribute("aria-keyshortcuts", pageKey("descendants", IS_MAC));
     checkbox.onchange = () => {
       step.descendants = checkbox.checked;
       search.focus();
     };
-    option.append(checkbox, ` ${t("includeDescendants")} `, shortcutCaps("Alt+D"));
+    option.append(checkbox, ` ${t("includeDescendants")} `, shortcutCaps(pageKey("descendants", IS_MAC)));
     out.push(option);
   }
   if (!item) {
@@ -2245,7 +2403,7 @@ function renderHints() {
         ]
       : step?.type === "note"
         ? [
-            [MOD_ENTER, t("hintSave")],
+            [MOD_ENTER, step.archive ? t("archiveConfirm").toLocaleLowerCase(messageLanguage) : t("hintSave")],
             ["esc", t("hintBack")],
           ]
         : step
@@ -2297,6 +2455,10 @@ search.oninput = () => {
   render();
 };
 
+function textSelected() {
+  return search.selectionStart !== search.selectionEnd;
+}
+
 function caretAtEnd() {
   return search.selectionStart === search.value.length && search.selectionEnd === search.value.length;
 }
@@ -2309,9 +2471,10 @@ search.onkeydown = event => {
   const unseen = event.timeStamp < drawnAt;
   const mod = event.metaKey || event.ctrlKey;
   const plain = !event.metaKey && !event.ctrlKey && !event.altKey;
-  if ((event.key === "ArrowDown" || event.key === "ArrowUp") && matches.length) {
+  const arrow = (IS_MAC && MAC_ARROWS[shortcutFromEvent(event)]) || event.key;
+  if ((arrow === "ArrowDown" || arrow === "ArrowUp") && matches.length) {
     event.preventDefault();
-    moveHighlight(active + (event.key === "ArrowDown" ? 1 : -1));
+    moveHighlight(active + (arrow === "ArrowDown" ? 1 : -1));
   } else if ((event.key === "PageDown" || event.key === "PageUp") && matches.length) {
     event.preventDefault();
     moveHighlight(active + (event.key === "PageDown" ? 5 : -5));
@@ -2350,13 +2513,14 @@ search.onkeydown = event => {
   } else if (
     event.shiftKey &&
     plain &&
-    (event.key === "Backspace" || (event.key === "Delete" && search.selectionStart === search.selectionEnd))
+    (event.key === "Backspace" ? !search.value : event.key === "Delete" && !textSelected())
   ) {
-    // With selected text, leave Shift+Delete to the field (Cut on Windows).
+    // The older keys for CLOSE_KEY. Shift can still be down from a capital letter while Backspace corrects it, and
+    // Shift+Delete cuts selected text on Windows.
     if (item?.close && !step) {
       event.preventDefault();
       // Holding the key must not go on to close the results after this one.
-      if (!unseen && !event.repeat) closeAction(item)?.();
+      if (!unseen && !event.repeat) keyAction(item, CLOSE_KEY)?.run();
     }
   } else if (event.key === "Escape") {
     if (step) {
@@ -2393,15 +2557,20 @@ window.addEventListener("focus", () => {
   if (step?.type === "note") $("note")?.focus();
   else search.focus();
 });
+// Runs an action of the highlighted result, or of the one whose → list is open. Where the key does nothing, it is kept
+// from Firefox, which would bookmark the page for Ctrl+D.
+function runActionKey(event, shortcut) {
+  const editing = ["rename", "tab-name", "note"].includes(step?.type);
+  if (shortcut === CLOSE_KEY && (editing || (textSelected() && document.activeElement === search))) return;
+  event.preventDefault();
+  if (event.repeat || busy || event.timeStamp < drawnAt || $("park-dialog").open) return;
+  const item = step ? step.type === "actions" && step.item : matches[active];
+  keyAction(item, shortcut)?.run();
+}
 window.addEventListener("keydown", event => {
-  if (
-    step?.type === "move" &&
-    !event.isComposing &&
-    event.altKey &&
-    !event.ctrlKey &&
-    !event.metaKey &&
-    event.code === "KeyD"
-  ) {
+  const shortcut = pageKeyFromEvent(event, IS_MAC);
+  if (!shortcut) return;
+  if (step?.type === "move" && togglesDescendants(shortcut, IS_MAC)) {
     event.preventDefault();
     if (event.repeat) return;
     step.descendants = !step.descendants;
@@ -2409,11 +2578,10 @@ window.addEventListener("keydown", event => {
     search.focus();
     return;
   }
-  const shortcut = SearchShortcuts.fromEvent(event);
-  if (!shortcut) return;
-  const source = Object.keys(searchShortcuts).find(key => searchShortcuts[key] === shortcut);
+  if (ACTION_KEYS.has(shortcut)) return runActionKey(event, shortcut);
+  const source = SearchShortcuts.sourceFor(shortcut, searchShortcuts, IS_MAC);
   if (!source) return;
-  const toggles = showsTabSources();
+  const toggles = showsTabSources() && !$("park-dialog").open;
   // Where the key toggles nothing, keep it from Firefox (Ctrl+B is its bookmarks sidebar on Windows and Linux),
   // unless the focused text field uses it.
   if (!toggles && fieldUsesKey(event, shortcut)) return;
@@ -2526,8 +2694,8 @@ async function initialize() {
     FoldButtonPreference.load(),
     ClickFoldsPreference.load(),
     ParkConfirmPreference.load(),
-    browser.storage.local.get([...Object.values(tabSourceKeys), PREVIEW_HEIGHT_KEY, BRANCH_UNDO_KEY]),
-    SearchShortcuts.load(),
+    browser.storage.local.get([...Object.values(tabSourceKeys), PREVIEW_HEIGHT_KEY, BRANCH_UNDO_KEY, FIRST_RUN_KEY]),
+    SearchShortcuts.load(IS_MAC),
     browser.commands.getAll().catch(() => []),
     call("palette.notice").catch(() => null),
     call("group.list").catch(() => []),
@@ -2545,9 +2713,15 @@ async function initialize() {
   clickFolds = foldsOnClick;
   askBeforeParking = parkQuestion;
   searchShortcuts = shortcuts;
-  commandKeys = Object.fromEntries(keys.map(({name, shortcut}) => [name, shortcut]));
+  // The palette has no room to explain a key that opens a Firefox menu, as Settings does.
+  const working = keys.filter(({shortcut}) => !opensFirefoxMenu(shortcut, IS_MAC));
+  commandKeys = Object.fromEntries(working.map(({name, shortcut}) => [name, shortcut]));
   for (const [source, key] of Object.entries(tabSourceKeys)) tabSources[source] = stored[key] === true;
   branchUndoAvailable = stored[BRANCH_UNDO_KEY] !== undefined;
+  // Only Firefox has getBrowserInfo, and a step of its own.
+  const steps = browser.runtime.getBrowserInfo ? 5 : 4;
+  const started = stored[FIRST_RUN_KEY];
+  gettingStartedShown = Boolean(started && !started.hidden && started.done.length < steps);
   if (typeof stored[PREVIEW_HEIGHT_KEY] === "number") applyPreviewHeight(stored[PREVIEW_HEIGHT_KEY]);
   [sidebar] = browser.extension?.getViews?.({type: "sidebar", windowId}) ?? [];
   selection = Array.from(sidebar?.selectedTabs?.() ?? [], ({id, title, url}) => ({id, title, url}));
@@ -2576,7 +2750,16 @@ async function initialize() {
 browser.runtime.onMessage.addListener(message => {
   if (windowId !== undefined && message?.windowClosing === windowId) window.close();
   if (busy && message?.waitingForTabs !== undefined) status.textContent = t("waitingForTabs");
+  if (message?.approvalsWaiting !== undefined) showApprovals(message.approvalsWaiting);
 });
+clickTargets.set($("approvals"), APPROVALS_TARGET);
+$("approvals").onclick = event => {
+  if (aimedAt(event, APPROVALS_TARGET)) return openApprovals();
+};
+browser.runtime
+  .sendMessage({approvalScreen: "waiting"})
+  .then(reply => showApprovals(reply?.ok ? reply.result : 0))
+  .catch(() => {});
 
 // openPalette puts the scope in the URL. The toolbar button and Open Contexts have none.
 const requestedScope = location.hash.slice(1);

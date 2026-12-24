@@ -291,6 +291,17 @@ ul { margin: 0; padding: 0; list-style: none; }
   box-shadow: none;
 }
 #tree > .tab-group:first-child { margin-block-start: 0; }
+/* A dragged tab would land in this group, at its top level. */
+#tree .tab-group[data-drop-into] {
+  border-color: var(--group);
+  background: color-mix(in srgb, var(--group) 20%, transparent);
+  box-shadow: 0 0 0 1px var(--group);
+}
+/* On a collapsed group's name, only the group lights up: the row's own mark is for becoming a tab's child. */
+#tree .tab-group[data-drop-into] > .row {
+  outline: none;
+  background: color-mix(in srgb, var(--group) 17%, transparent);
+}
 .group-tabs { padding: 0 2px 2px; }
 #tree.tab-dividers .group-tabs > li:first-child { box-shadow: none; }
 .group-row {
@@ -571,6 +582,7 @@ ul { margin: 0; padding: 0; list-style: none; }
 #tab-menu button[data-icon="copy"] { --menu-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 9h11v11H9zM15 9V4H4v11h5'/%3E%3C/svg%3E"); }
 #tab-menu button[data-icon="select"] { --menu-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 2 2 3-3M4 13l2 2 3-3M4 20l2 2 3-3M13 6h8M13 13h8M13 20h8'/%3E%3C/svg%3E"); }
 #tab-menu button[data-icon="park"] { --menu-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 8h18V4H3Zm2 0v12h14V8m-9 4h4'/%3E%3C/svg%3E"); }
+#tab-menu button[data-icon="archive"] { --menu-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 5h16v4H4zM5 9v10h14V9M12 11v5M9.5 14l2.5 2.5 2.5-2.5'/%3E%3C/svg%3E"); }
 #tab-menu button[data-icon="close"] { --menu-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 6l12 12M18 6 6 18'/%3E%3C/svg%3E"); }
 #tab-menu button[data-icon="undo"] { --menu-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3'/%3E%3C/svg%3E"); }
 #tab-menu button:focus-visible,
@@ -596,6 +608,16 @@ ul { margin: 0; padding: 0; list-style: none; }
   border-inline-end: 1.5px solid var(--muted);
   transform: rotate(45deg);
 }
+#tab-menu button[data-keys]::after {
+  /* The key is in aria-keyshortcuts, so it is no part of the name. */
+  content: attr(data-keys) / "";
+  margin-inline-start: auto;
+  padding-inline-start: 14px;
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+#tab-menu[data-hide-keys] button[data-keys]::after { content: none; }
 #tab-menu button[aria-haspopup]:dir(rtl)::after { transform: rotate(-45deg); }
 #tab-menu button[data-group-color]:not([role="menuitemradio"])::before {
   content: "";
@@ -690,7 +712,7 @@ ul { margin: 0; padding: 0; list-style: none; }
 #status .status-detail { display: block; white-space: normal; }
 #status .status-name { display: inline-block; vertical-align: bottom; overflow: hidden; text-overflow: ellipsis; }
 
-#move-dialog, #note-dialog, #tab-name-dialog, #group-dialog, #park-dialog {
+#move-dialog, #note-dialog, #archive-dialog, #tab-name-dialog, #group-dialog, #park-dialog {
   position: fixed;
   width: min(270px, calc(100vw - 16px));
   max-width: calc(100vw - 16px);
@@ -706,7 +728,7 @@ ul { margin: 0; padding: 0; list-style: none; }
     0 1px 3px light-dark(rgb(23 36 30 / 0.08), rgb(0 0 0 / 0.2)),
     inset 0 1px 0 light-dark(rgb(255 255 255 / 0.55), rgb(255 255 255 / 0.05));
 }
-#move-dialog::before, #note-dialog::before, #tab-name-dialog::before, #group-dialog::before, #park-dialog::before {
+#move-dialog::before, #note-dialog::before, #archive-dialog::before, #tab-name-dialog::before, #group-dialog::before, #park-dialog::before {
   content: "";
   position: absolute;
   top: 9px;
@@ -718,22 +740,22 @@ ul { margin: 0; padding: 0; list-style: none; }
   pointer-events: none;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 11 C4 6 7 3 11 3 C11 7 8 10 3 11 Z'/%3E%3C/svg%3E") center / contain no-repeat;
 }
-#move-dialog::backdrop, #note-dialog::backdrop, #tab-name-dialog::backdrop, #group-dialog::backdrop, #park-dialog::backdrop {
+#move-dialog::backdrop, #note-dialog::backdrop, #archive-dialog::backdrop, #tab-name-dialog::backdrop, #group-dialog::backdrop, #park-dialog::backdrop {
   background: light-dark(rgb(23 36 30 / 0.22), rgb(0 0 0 / 0.45));
 }
-#move-title, #note-title, #tab-name-title, #group-title, #park-title {
+#move-title, #note-title, #archive-title, #tab-name-title, #group-title, #park-title {
   margin: 0 0 10px;
   padding-inline-end: 18px;
   font-size: 15px;
 }
-#park-title, #move-title { overflow-wrap: anywhere; }
-#move-search:focus, #tab-name:focus, #group-name:focus, #tab-note:focus { border-color: var(--brand); }
-#move-submit, #save-note, #save-tab-name, #save-group, #park-confirm {
+#park-title, #move-title, #archive-title { overflow-wrap: anywhere; }
+#move-search:focus, #tab-name:focus, #group-name:focus, #tab-note:focus, #archive-note:focus { border-color: var(--brand); }
+#move-submit, #save-note, #archive-confirm, #save-tab-name, #save-group, #park-confirm {
   background: var(--accent);
   border-color: var(--accent-line);
   font-weight: 550;
 }
-#move-submit:hover:enabled, #save-note:hover:enabled, #save-tab-name:hover:enabled, #save-group:hover:enabled, #park-confirm:hover:enabled {
+#move-submit:hover:enabled, #save-note:hover:enabled, #archive-confirm:hover:enabled, #save-tab-name:hover:enabled, #save-group:hover:enabled, #park-confirm:hover:enabled {
   background: color-mix(in srgb, var(--brand) 20%, var(--bg));
 }
 .dialog-detail {
@@ -828,27 +850,30 @@ ul { margin: 0; padding: 0; list-style: none; }
 .move-new .move-name { flex: none; overflow-wrap: anywhere; white-space: normal; }
 #move-empty { margin: 6px 0 0; padding: 6px; color: var(--muted); }
 .move-option[hidden] { display: none !important; }
-.move-option { display: flex; align-items: center; gap: 5px; margin: 9px 0; }
+.move-option { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin: 9px 0; }
 .move-option input { flex: none; width: auto; }
+/* In a narrow sidebar the text wraps, and the keys go below it when its longest word leaves them no room. It never goes
+   below the checkbox. */
+.move-option > [data-i18n] { flex: 1 1 min-content; min-width: 0; max-width: calc(100% - 26px); overflow-wrap: break-word; }
 .keys {
   display: inline-flex;
   align-items: center;
   gap: 3px;
 }
 .move-option .keys { margin-inline-start: auto; }
-#save-note {
+#save-note, #archive-confirm {
   display: inline-flex;
   align-items: center;
   gap: 6px;
 }
-#save-note-key {
+#save-note-key, #archive-key {
   gap: 2px;
   padding-inline-start: 6px;
   border-inline-start: 1px solid var(--accent-line);
 }
-#save-note-key .key {
+#save-note-key .key, #archive-key .key {
   min-width: auto;
-  height: auto;
+  min-height: auto;
   padding: 0;
   background: transparent;
   border: 0;
@@ -856,19 +881,19 @@ ul { margin: 0; padding: 0; list-style: none; }
   color: color-mix(in srgb, var(--fg) 68%, transparent);
   font: 500 11.5px/1 system-ui, sans-serif;
 }
-#save-note-key .key:last-child {
+#save-note-key .key:last-child, #archive-key .key:last-child {
   font-size: 13.5px;
   transform: translateY(-0.5px);
 }
-#note-dialog .controls button {
+#note-dialog .controls button, #archive-dialog .controls button {
   min-height: 29px;
 }
 .key {
   display: inline-grid;
   place-items: center;
   min-width: 19px;
-  height: 19px;
-  padding: 0 5px;
+  min-height: 19px;
+  padding: 1px 5px;
   color: var(--fg);
   font: 500 11.5px/1 system-ui, sans-serif;
   background: var(--bg);
@@ -929,7 +954,8 @@ ul { margin: 0; padding: 0; list-style: none; }
   background: currentColor;
   mask: var(--note-icon) center / contain no-repeat;
 }
-#tab-note {
+#archive-hint { margin-block-end: 12px; }
+#tab-note, #archive-note {
   display: block;
   width: 100%;
   margin-bottom: 8px;
@@ -956,6 +982,7 @@ ul { margin: 0; padding: 0; list-style: none; }
 @media (forced-colors: active) {
   .row { border-color: CanvasText; }
   #tree .tab-group { border-color: CanvasText; }
+  #tree .tab-group[data-drop-into] { outline: 2px solid Highlight; }
   #tab-menu [data-group-color]::before { forced-color-adjust: none; }
   #tree > li[data-drop-target]::after { forced-color-adjust: none; background: Highlight; }
   [aria-current="true"] > .row,
@@ -973,7 +1000,7 @@ ul { margin: 0; padding: 0; list-style: none; }
   .tree-branch::before, .tree-branch > li::before, .tree-branch > li::after { border-color: CanvasText; }
   #tab-menu::before,
   #move-dialog::before,
-  #note-dialog::before,
+  #note-dialog::before, #archive-dialog::before,
   #tab-name-dialog::before,
   #group-dialog::before,
   #park-dialog::before { display: none; }
@@ -1004,6 +1031,7 @@ ul { margin: 0; padding: 0; list-style: none; }
   [aria-selected="true"] > .row .selection-check { forced-color-adjust: none; background: HighlightText; color: Highlight; }
   #move-submit:enabled,
   #save-note:enabled,
+  #archive-confirm:enabled,
   #save-tab-name:enabled,
   #save-group:enabled,
   #park-confirm:enabled { border-color: Highlight; }
@@ -1060,7 +1088,7 @@ ul { margin: 0; padding: 0; list-style: none; }
 
   #tab-menu { scrollbar-width: thin; }
   #tab-menu button { gap: 5px; padding-inline: 6px 3px; }
-  #move-dialog, #note-dialog, #tab-name-dialog, #group-dialog, #park-dialog { padding: 12px 10px; }
+  #move-dialog, #note-dialog, #archive-dialog, #tab-name-dialog, #group-dialog, #park-dialog { padding: 12px 10px; }
   .move-meta { grid-column: 2 / -1; grid-row: 2; }
   .move-note { grid-row: 3; }
 }

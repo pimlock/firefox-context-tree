@@ -22,13 +22,14 @@ node tests/e2e/vm.mjs run smoke your-tabs      # committed scenarios, by name
 node tests/e2e/vm.mjs run --all --out DIR      # every committed scenario, each in DIR/<name>; about 12 minutes
 node tests/e2e/vm.mjs shot sidebar.html --out DIR          # quick look at one page
 node tests/e2e/vm.mjs baseline --out DIR       # extract origin/main's extension/ for a before/after run
-node tests/e2e/vm.mjs clean                    # the VM's disk is full: remove old images of the harness and the desktop
+node tests/e2e/vm.mjs clean                    # the VM's disk is full: remove old images of the harness, Chrome and the desktop
+node tests/e2e/vm.mjs run --browser chrome --all           # the Chrome build's scenarios (tests/chrome/scenarios), in Chromium
 scripts/test.sh e2e                            # committed smoke scenario
 ```
 
 **Firefox runs only in the Linux VM, never on the Mac**: many launches make macOS hang. `vm.mjs` starts the VM when needed
 and needs no `npm ci` or `cargo build` in the checkout. It runs the checkout it is in, with uncommitted changes, in a
-container of its own, so several worktrees can use it at once. At most two runs have a Firefox at the same time, over all
+container of its own, so several worktrees can use it at once. At most two runs have a browser at the same time, over all
 of them; a run that says `Waiting` continues by itself. `drive.mjs` is what runs inside the container. It refuses to run
 on macOS; don't look for a way around that.
 
@@ -54,10 +55,6 @@ or dialogs. The interface font there is Inter, close to GNOME's; text has other 
 on one of these, write "not verified on macOS" and what exactly, in the PR and the report. `--pref
 general.platform.override=MacIntel` shows the pages' texts and key names for macOS, but not how macOS behaves.
 
-`narrow-sidebar` fails on `main` in the VM: at 200px the move dialog's **Include descendants** row is 2px too
-wide, because Linux shows its key as `Alt` `D` (`nothing scrolls sideways: 2`, twice). It is a real layout bug, and
-larger with wider fonts, so don't change the check. Any other line in its error is new.
-
 ## Writing a scenario
 
 A scenario is an ES module whose default export receives `ctx` (see `tests/e2e/firefox.mjs`):
@@ -68,6 +65,7 @@ A scenario is an ES module whose default export receives `ctx` (see `tests/e2e/f
 | `pageUrl(title)` | URL of a local http page titled `title`. Use it for every fake tab: `data:` tabs can't be parked or opened via `windows.create`. |
 | `openExtensionPage(path, {width, height})` | Opens `sidebar.html`, `contexts.html` (palette/popup), `options.html`, … in a tab. Returns a Puppeteer `Page`. |
 | `openedPage(url, {ready, timeout})` | Waits for an extension page that a command, link or `browser.tabs.create` opened. Returns its `Page`. |
+| `paletteLoaded(page)` | Waits until the palette in `page` has loaded, in any language. Use it before you type into it; text such as "Loading…" is translated. With `{popup: true}` it waits for the real toolbar popup, from another extension page. |
 | `call(page, method, params)` | Calls the background API the same way the UI does (`{v: 1, method, params}`). Use for **setup** only. |
 | `shot(page, name)` | Saves `NN-name.png` in the out dir; returns the path. |
 | `text(page, selector)` | `innerText`, for assertions. |
@@ -124,10 +122,11 @@ git ignores. Commit a scenario under
 | Surface | Page | How to get there | Notes |
 | --- | --- | --- | --- |
 | Sidebar | `sidebar.html` | `openExtensionPage("sidebar.html", {width: 360, height: 700})` | Shows the tab's own window, so the sidebar tab itself appears in the tree. Rename: `#rename` → `#name` → Enter. Selection mode: `#select-mode`. "Move to…" opens `<dialog id="move-dialog">`. |
-| Command palette / Contexts popup | `contexts.html` | `openExtensionPage("contexts.html", {width: 900, height: 600})`, wait until `#status` is not `Loading…` | `#search`, `#results` (listbox). Prefixes: `@` contexts, `>` commands, `#` tabs. `→` opens actions on the active result; `Esc` steps back. |
+| Command palette / Contexts popup | `contexts.html` | `openExtensionPage("contexts.html", {width: 900, height: 600})`, then `ctx.paletteLoaded(page)` | `#search`, `#results` (listbox). Prefixes: `@` contexts, `>` commands, `#` tabs. `→` opens actions on the active result; `Esc` steps back. |
 | Settings | `options.html` | `openExtensionPage("options.html")` | One page per hash: `#home`, `#appearance` (`#density`, `#show-tab-age`, `#tab-dividers`), `#tabs`, `#search`, `#shortcuts`, `#tools` (connection, clients, approvals). Open the page a control is on; only Home's rows also show on Home. |
 | Approval screen | `options.html#approval-screen` | Palette → **Approve action** | A popup window with only the waiting requests. Find its page with `ctx.openedPage(url)`, as in `approve-from-affected-window.mjs`. |
 | Your tabs | `tabs.html` | `openExtensionPage("tabs.html")`; a known site's breakdown is `tabs.html#github.com` | Counts in `#tab-counts li`, sites in `#tabs-sites`, duplicates in `#tabs-duplicates`. Settings' Home shows the counts in `#home-tab-counts`. For tabs on real sites without loading them, `browser.tabs.create({url, discarded: true, title})`. It refreshes about 250 ms after any tab change, also after its own tab opens, so wait until it is quiet before proving that one change updates it (see `your-tabs.mjs`). |
+| Getting started | `options.html#welcome` | `openExtensionPage("options.html#welcome")`, then **Show the steps** (`#welcome-show`) | Opens by itself only after a real install. The harness loads a temporary add-on, which never opens it; `getting-started.mjs` installs an `.xpi` from inside Firefox. The Chrome harness closes the page unless a scenario has `launchOptions = {keepWelcome: true}`. |
 | Other pages | `events.html`, `analytics.html`, `group.html` | same | |
 
 ### Recipes
@@ -142,6 +141,8 @@ git ignores. Commit a scenario under
 - **A paired client:** `ctx.bridge("pair", "--write", "--no-wait", "--name", "Demo CLI")`, then approve the card in
   `options.html` (`#client-pairings .client-card`, button `.actions button.primary`). See
   `tests/e2e/scenarios/bridge-v3.mjs` for pairing, reading, `apply`, approving in Settings, and `wait`.
+- **What Firefox itself draws**, such as the toolbar badge, also in its light and dark themes: `drawSnapshot` through
+  `ctx.inFirefox`. See `approval-badge.mjs`.
 - **Many items / scrolling:** create 10+ contexts, then assert `scrollHeight > clientHeight` before
   testing that the highlighted row stays visible.
 
@@ -156,7 +157,7 @@ git ignores. Commit a scenario under
   window, call `browser.browserAction.openPopup({windowId})` from an extension page, then use
   `browser.extension.getViews({type: "popup"})[0]` in that page. The popup sees the real active tab and the
   sidebar's selection. Drive it by dispatching events from that page (untrusted); `ctx.shot` and
-  `page.keyboard` do not target it. It ignores Enter and Shift+Delete until its first results are drawn, so after they are
+  `page.keyboard` do not target it. It ignores Enter and Ctrl+X until its first results are drawn, so after they are
   in the DOM, wait for the popup's own `requestAnimationFrame`. See `openRealPalette` in `park-leave-prompt.mjs`.
 - A page's leave prompt (`beforeunload`) on a web page can be answered: `tab.on("dialog", d => d.dismiss())` is Stay
   on page, `accept()` is Leave page. Firefox asks only after the page had user input, so click and type into it first.
@@ -169,6 +170,10 @@ git ignores. Commit a scenario under
   do, and no error is reported. Test drag and drop in `explore-in-desktop`.
 - To drive an extension page in another window, focus that window first and call `openExtensionPage`: it opens the page
   there. See `empty-contexts.mjs`.
+- For 600 ms after the palette's list changes, it ignores a mouse click on a result or preview button that came under a
+  still mouse. × on a saved tab that came there waits for a move, however long that takes. Pressing again at the same
+  place, or `page.mouse.move` to where it already is, is no move. `node tests/desktop/still-mouse.mjs` checks this in the
+  real toolbar popup.
 - `page.setViewport` fails once an extension page has loaded ("privileged scope"). Pass the size to
   `openExtensionPage`, and open a new page for each width.
 - In a tab, `browser.extension.getViews({type: "sidebar"})` is empty, so the palette sees no sidebar
@@ -190,6 +195,8 @@ git ignores. Commit a scenario under
   order repeats the close until `lastModified` ties; see `reopen-together.mjs`.
 - Type-to-find in the sidebar tree joins keystrokes typed within ~1 s into one search; wait 1.2 s
   between separate searches.
+- `page.waitForFunction` can miss a change in a page whose tab is in the background. Poll with `page.evaluate` and
+  `ctx.settle` instead.
 - **Shortcuts:** neither the harness nor the desktop shows clashes with websites: their test pages
   have no key handlers. Command+Shift+K shipped as the macOS palette default although GitHub uses it
   for its own command palette (#71), and no run caught it. Check every new or changed shortcut, on

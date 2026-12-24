@@ -5,7 +5,7 @@ use std::net::Shutdown;
 use std::os::fd::{AsRawFd, RawFd};
 use std::os::unix::fs::{FileExt, FileTypeExt, OpenOptionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -17,7 +17,10 @@ use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
 use signal_hook::iterator::Signals;
 
 use crate::browser::{Browser, Launch, capitalized};
-use crate::paths::{host_status_path, lock_path, private_directory, socket_dir, socket_path, uid, write_private};
+use crate::paths::{
+    check_private_directory, create_private_directory, host_status_path, lock_path, private_directory, socket_dir,
+    socket_path, uid, write_private,
+};
 use crate::peercred::peer_uid;
 use crate::program::program_in_settings;
 use crate::protocol::{
@@ -94,6 +97,43 @@ pub fn read_status() -> Option<Object> {
     parse_object(&data)
 }
 
+/// Why the host cannot run. The extension translates the code with its details; an older extension, and any case without
+/// a code, shows the sentence.
+struct Problem {
+    message: String,
+    code: Option<&'static str>,
+    details: Value,
+}
+
+impl Problem {
+    fn new(message: String, code: &'static str, details: Value) -> Problem {
+        Problem {
+            message,
+            code: Some(code),
+            details,
+        }
+    }
+
+    /// The system refused to open or create `path`.
+    fn file(message: String, path: &Path, error: &io::Error) -> Problem {
+        let details = json!({"path": path.to_string_lossy(), "errno": error.raw_os_error()});
+        Problem {
+            message,
+            code: error.raw_os_error().map(|_| "fileError"),
+            details,
+        }
+    }
+
+    fn frame(&self) -> Value {
+        let mut frame = json!({"type": "error", "error": self.message});
+        if let Some(code) = self.code {
+            frame["code"] = code.into();
+            frame["details"] = self.details.clone();
+        }
+        frame
+    }
+}
+
 /// Stops with a reason the extension, `doctor` and clients can show.
 fn give_up(message: String) -> Result<i32> {
     let _ = private_directory(&socket_dir());
@@ -156,11 +196,25 @@ fn handshake(
              {update}, then reconnect."
         )
     };
-    send(&json!({"type": "hello", "protocols": [PROTOCOL], "hostVersion": crate::VERSION}))
-        .map_err(|error| error.to_string())?;
+    // An extension from before protocol 3 says nothing, and neither does a browser that hangs.
+    let silent = || {
+        format!(
+            "Context Tree in {browser} did not answer this host. {} If that does not help, it is too old for this \
+             host. {update}, then reconnect.",
+            reload_advice(browser)
+        )
+    };
+    send(&json!({
+        "type": "hello",
+        "protocols": [PROTOCOL],
+        "hostVersion": crate::VERSION,
+        "program": program_in_settings(),
+    }))
+    .map_err(|error| error.to_string())?;
     let message = match input.recv_timeout(HANDSHAKE_TIMEOUT) {
         Ok(Ok(message)) => message,
-        Ok(Err(_)) | Err(_) => return Err(too_old()),
+        Ok(Err(_)) => return Err(too_old()),
+        Err(_) => return Err(silent()),
     };
     match str_field(&message, "type") {
         Some("accept") if message.get("protocol").and_then(Value::as_u64) == Some(PROTOCOL) => {
@@ -201,7 +255,7 @@ fn open_lock() -> io::Result<File> {
 }
 
 /// Waits up to two seconds for the lock, so an extension reload can replace a host that is exiting.
-fn take_lock(lock: &File, browser: Option<Browser>) -> std::result::Result<(), String> {
+fn take_lock(lock: &File, browser: Option<Browser>) -> std::result::Result<(), Problem> {
     let deadline = Instant::now() + LOCK_WAIT;
     loop {
         match lock.try_lock() {
@@ -210,29 +264,55 @@ fn take_lock(lock: &File, browser: Option<Browser>) -> std::result::Result<(), S
                 thread::sleep(Duration::from_millis(100));
             }
             Err(TryLockError::WouldBlock) => {
-                let owner = read_pid(lock).map_or_else(String::new, |pid| format!(" (PID {pid})"));
+                let pid = read_pid(lock);
+                let owner = pid.as_ref().map_or_else(String::new, |pid| format!(" (PID {pid})"));
                 // All browsers share the lock, which names only a PID.
                 let message = format!(
                     "Another Context Tree host is already running{owner}, probably for another browser or profile. \
                      Close that browser or profile, or stop the process, then reconnect."
                 );
                 // doctor cannot check the registration of a browser it does not know.
-                return Err(browser.map_or(message.clone(), |browser| {
+                let message = browser.map_or(message.clone(), |browser| {
                     let doctor = format!("{} doctor{}", program_in_settings(), browser.flag());
                     format!("{message} `{doctor}` shows details.")
-                }));
+                });
+                let pid = pid.and_then(|pid| pid.parse::<u32>().ok());
+                return Err(Problem::new(message, "alreadyRunning", json!({"pid": pid})));
             }
-            Err(TryLockError::Error(error)) => return Err(error.to_string()),
+            Err(TryLockError::Error(error)) => {
+                let path = lock_path();
+                return Err(Problem::file(
+                    format!("Cannot lock {}: {error}", path.display()),
+                    &path,
+                    &error,
+                ));
+            }
         }
     }
 }
 
-fn listen(socket: &PathBuf) -> std::result::Result<UnixListener, String> {
+fn prepare_directory(path: &Path) -> std::result::Result<(), Problem> {
+    create_private_directory(path)
+        .map_err(|error| Problem::file(format!("Cannot create {}: {error}", path.display()), path, &error))?;
+    check_private_directory(path).map_err(|error| {
+        Problem::new(
+            error.to_string(),
+            "folderNotPrivate",
+            json!({"path": path.to_string_lossy()}),
+        )
+    })
+}
+
+fn listen(socket: &Path) -> std::result::Result<UnixListener, Problem> {
     if let Ok(info) = fs::symlink_metadata(socket) {
         if !info.file_type().is_socket() {
-            return Err(format!(
-                "{} exists and is not a socket. Remove it, then reconnect.",
-                socket.display()
+            return Err(Problem::new(
+                format!(
+                    "{} exists and is not a socket. Remove it, then reconnect.",
+                    socket.display()
+                ),
+                "notASocket",
+                json!({"path": socket.to_string_lossy()}),
             ));
         }
         let _ = fs::remove_file(socket);
@@ -242,7 +322,13 @@ fn listen(socket: &PathBuf) -> std::result::Result<UnixListener, String> {
     let listener = UnixListener::bind(socket);
     // SAFETY: as above.
     unsafe { libc::umask(previous) };
-    listener.map_err(|error| format!("Cannot listen on {}: {error}", socket.display()))
+    listener.map_err(|error| {
+        Problem::file(
+            format!("Cannot listen on {}: {error}", socket.display()),
+            socket,
+            &error,
+        )
+    })
 }
 
 pub fn serve(launch: Launch) -> Result<i32> {
@@ -254,27 +340,34 @@ pub fn serve(launch: Launch) -> Result<i32> {
         Ok(version) => version,
         Err(message) => return give_up(message),
     };
-    let fail = |message: String| {
+    let fail = |problem: Problem| {
         // Tell the extension why before exiting; otherwise Firefox only reports a disconnect.
-        let _ = send(&json!({"type": "error", "error": message}));
-        Err(message.into())
+        let _ = send(&problem.frame());
+        Err(problem.message.into())
     };
-    if let Err(error) = private_directory(&socket_dir()) {
-        return fail(error.to_string());
+    if let Err(problem) = prepare_directory(&socket_dir()) {
+        return fail(problem);
     }
     let lock = match open_lock() {
         Ok(lock) => lock,
-        Err(error) => return fail(format!("Cannot open {}: {error}", lock_path().display())),
+        Err(error) => {
+            let path = lock_path();
+            return fail(Problem::file(
+                format!("Cannot open {}: {error}", path.display()),
+                &path,
+                &error,
+            ));
+        }
     };
-    if let Err(message) = take_lock(&lock, launch.browser(app.as_deref())) {
-        return fail(message);
+    if let Err(problem) = take_lock(&lock, launch.browser(app.as_deref())) {
+        return fail(problem);
     }
     lock.set_len(0)?;
     lock.write_all_at(format!("{}\n", process::id()).as_bytes(), 0)?;
     let socket = socket_path();
     let listener = match listen(&socket) {
         Ok(listener) => listener,
-        Err(message) => return fail(message),
+        Err(problem) => return fail(problem),
     };
     let _socket_file = SocketFile(socket.clone());
 
@@ -587,6 +680,11 @@ pub fn browser_in_messages() -> String {
         None if running_host().is_some() => "your browser".into(),
         None => Browser::Firefox.name().into(),
     }
+}
+
+/// What to do when the extension in `browser` does not answer. An update cannot help with that.
+pub fn reload_advice(browser: &str) -> String {
+    format!("Reload the extension in {browser}, or restart that browser.")
 }
 
 /// The application bundle (macOS) or executable (Linux) of the browser that started this host.

@@ -395,6 +395,8 @@ test("the command palette is fully translated in Polish and keeps its English la
     vm.runInContext(read("container-marks.js"), sandbox);
     vm.runInContext(read("tab-age.js"), sandbox);
     vm.runInContext(read("host-commands.js"), sandbox);
+    vm.runInContext(read("shortcuts.js"), sandbox);
+    vm.runInContext(read("search-preferences.js"), sandbox);
     vm.runInContext(source.slice(0, source.indexOf("// ---------- Steps ----------")), sandbox);
     sandbox.selected = selected;
     return vm.runInContext(

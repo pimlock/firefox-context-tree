@@ -184,11 +184,9 @@ export default async function renameTabs(ctx) {
           .includes(value.toLowerCase()),
       text,
     );
-  const loadingText = await label("loading");
   const openPalette = async query => {
     const page = await ctx.openExtensionPage("contexts.html", {width: 900, height: 600});
-    // Keys typed before the palette has loaded are lost, so this compares with the translated text.
-    await waitFor(page, "the palette", text => document.querySelector("#status").textContent !== text, loadingText);
+    await ctx.paletteLoaded(page);
     await page.type("#search", query);
     await selectedResult(page, query.slice(1));
     await ctx.settle();

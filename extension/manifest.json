@@ -47,8 +47,10 @@
       "tab-containers.js",
       "move.js",
       "undo.js",
+      "archive.js",
       "returned-windows.js",
       "analytics.js",
+      "first-run.js",
       "review-access.js",
       "action-access.js",
       "schema-check.js",
@@ -56,7 +58,9 @@
       "api-v3.js",
       "shortcuts.js",
       "host-commands.js",
+      "host-messages.js",
       "approval-screen.js",
+      "approval-badge.js",
       "background.js"
     ]
   },
@@ -75,22 +79,38 @@
   "commands": {
     "_execute_browser_action": {
       "suggested_key": {
-        "default": "Ctrl+Shift+Period"
+        "default": "Alt+J",
+        "mac": "MacCtrl+Command+J"
       },
       "description": "__MSG_commandOpenContexts__"
     },
     "open-command-palette": {
       "suggested_key": {
-        "default": "Ctrl+Shift+Comma",
-        "mac": "MacCtrl+Shift+P"
+        "default": "Alt+K",
+        "mac": "MacCtrl+Command+K"
       },
       "description": "__MSG_commandOpenPalette__"
     },
     "search-tabs": {
+      "suggested_key": {
+        "default": "Alt+L",
+        "mac": "MacCtrl+Command+L"
+      },
       "description": "__MSG_commandSearchTabs__"
     },
     "_execute_sidebar_action": {
+      "suggested_key": {
+        "default": "Alt+Shift+L",
+        "mac": "MacCtrl+Command+S"
+      },
       "description": "__MSG_commandToggleSidebar__"
+    },
+    "previous-tab": {
+      "suggested_key": {
+        "default": "Alt+U",
+        "mac": "MacCtrl+Command+U"
+      },
+      "description": "__MSG_commandPreviousTab__"
     }
   },
   "options_ui": {

@@ -6,10 +6,13 @@ import {execFile, execFileSync} from "node:child_process";
 import {mkdirSync, mkdtempSync, rmSync, writeFileSync} from "node:fs";
 import {createServer} from "node:http";
 import {tmpdir} from "node:os";
-import {join} from "node:path";
+import {join, resolve} from "node:path";
 import puppeteer from "puppeteer-core";
+import {refuseOnMac} from "../e2e/guard.mjs";
+import {paletteLoaded} from "../e2e/palette.mjs";
 
 export const EXTENSION_ID = "dlnnjcldaipfcbliieliajbkgbbkhfpb";
+const BINARY = resolve(import.meta.dirname, "../../native-rs/target/release/context-tree");
 const sleep = ms => new Promise(done => setTimeout(done, ms));
 
 async function startPageServer() {
@@ -37,7 +40,6 @@ async function startPageServer() {
 function nativeHost(userDataDir, root) {
   const home = join(root, "home");
   mkdirSync(home, {recursive: true});
-  const binary = process.env.CONTEXT_TREE_BIN ?? "/usr/local/bin/context-tree";
   const env = {HOME: home, CONTEXT_TREE_SOCKET: join(root, "api.sock")};
   const manifests = join(userDataDir, "NativeMessagingHosts");
   mkdirSync(manifests, {recursive: true});
@@ -46,7 +48,7 @@ function nativeHost(userDataDir, root) {
     JSON.stringify({
       name: "context_tree",
       description: "Context Tree e2e host",
-      path: binary,
+      path: BINARY,
       type: "stdio",
       allowed_origins: [`chrome-extension://${EXTENSION_ID}/`],
     }),
@@ -56,7 +58,7 @@ function nativeHost(userDataDir, root) {
     manifest: join(manifests, "context_tree.json"),
     run: (args, input) =>
       new Promise(done => {
-        const child = execFile(binary, args, {env: {...process.env, ...env}}, (error, stdout, stderr) =>
+        const child = execFile(BINARY, args, {env: {...process.env, ...env}}, (error, stdout, stderr) =>
           done({status: error ? (error.code ?? 1) : 0, stdout, stderr}),
         );
         // The command may exit before reading its input; the pipe's EPIPE would otherwise crash the whole run.
@@ -70,7 +72,9 @@ function nativeHost(userDataDir, root) {
 
 // attachWorker: false leaves the service worker alone, as DevTools attached to it stops Chrome from stopping and
 // restarting it normally; its console errors are then not collected.
-export async function launch({extensionDir, outDir, viewport = null, attachWorker = true} = {}) {
+// keepWelcome: true leaves the Getting started page open, which a fresh install opens; ctx.welcome is that page.
+export async function launch({extensionDir, outDir, viewport = null, attachWorker = true, keepWelcome = false} = {}) {
+  refuseOnMac("node tests/e2e/vm.mjs run --browser chrome SCENARIO");
   const root = mkdtempSync(join(tmpdir(), "ct-chrome-"));
   // Chromium's default place in the temporary home, so `context-tree setup --browser chromium` registers with it.
   const userDataDir = join(root, "home", ".config", "chromium");
@@ -128,9 +132,15 @@ export async function launch({extensionDir, outDir, viewport = null, attachWorke
     return watch(page, target.url().replace(base, ""));
   };
 
+  const welcome = await findPage(url => url === `${base}options.html#welcome`);
+  // Closed while it loads, it can leave every later page of the extension without its messages.
+  await welcome.waitForSelector("#welcome-steps details[open]");
+  if (!keepWelcome) await welcome.close();
+
   const session = {
     browser,
     worker,
+    welcome: keepWelcome ? welcome : null,
     base,
     assert,
     consoleErrors,
@@ -161,6 +171,8 @@ export async function launch({extensionDir, outDir, viewport = null, attachWorke
     },
 
     findPage,
+
+    paletteLoaded,
 
     async call(page, method, params = {}) {
       const reply = await page.evaluate(

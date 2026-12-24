@@ -8,6 +8,7 @@ import {fileURLToPath} from "node:url";
 import puppeteer from "puppeteer-core";
 import {recordExtensionErrors} from "./extension-errors.mjs";
 import {refuseOnMac} from "./guard.mjs";
+import {paletteLoaded} from "./palette.mjs";
 
 export const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 export const EXTENSION_DIR = resolve(process.env.CT_EXTENSION_DIR ?? join(REPO_ROOT, "extension"));
@@ -170,6 +171,8 @@ export async function launch({
   viewport = {width: 1200, height: 800},
   prefs = {},
   locale,
+  // Another extension/ folder than EXTENSION_DIR, for the benchmark, which measures two in one run.
+  extension = EXTENSION_DIR,
   // Off for timing runs: it checks Firefox for new errors ten times a second.
   recordErrors = true,
 } = {}) {
@@ -207,12 +210,21 @@ export async function launch({
     if (reply.type === "exception") throw new Error(`In Firefox's chrome scope: ${reply.exceptionDetails.text}`);
     return reply.result.value;
   };
-  const extensionDir = locale ? localizedExtension(locale) : EXTENSION_DIR;
+  const extensionDir = locale ? localizedExtension(locale) : extension;
+  // Only the localized copy is ours to remove.
+  const removeCopy = () => locale && rmSync(extensionDir, {recursive: true, force: true});
   const base = `moz-extension://${uuid}/`;
   const consoleErrors = [];
   const expectedErrors = [];
   const extensionErrors = recordErrors && (await recordExtensionErrors({inFirefox, base, target: consoleErrors}));
-  await browser.installExtension(extensionDir);
+  try {
+    await browser.installExtension(extensionDir);
+  } catch (error) {
+    await browser.close();
+    host.remove();
+    removeCopy();
+    throw error;
+  }
   const pages = await startPageServer();
   let shotIndex = 0;
   if (outDir) mkdirSync(outDir, {recursive: true});
@@ -319,6 +331,8 @@ export async function launch({
       throw new Error(`Timed out waiting for ${urls.join(" or ")}: ${state}`);
     },
 
+    paletteLoaded,
+
     /** Calls the extension's background API from an extension page (same as the UI does). */
     async call(page, method, params = {}) {
       const reply = await page.evaluate(
@@ -421,7 +435,7 @@ export async function launch({
       await browser.close().catch(() => {});
       pages.server.close();
       host.remove();
-      if (extensionDir !== EXTENSION_DIR) rmSync(extensionDir, {recursive: true, force: true});
+      removeCopy();
     },
   };
   return session;

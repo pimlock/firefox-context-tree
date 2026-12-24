@@ -49,7 +49,7 @@ export default async function yourTabs(ctx) {
   );
   const home = await numbers(settings, "#home-tab-counts");
   log("Home counts after", home);
-  assert.deepEqual(home, [before[0] + added, before[1] + 1, 2, before[3] + 1], "open, loaded, duplicates, new");
+  assert.deepEqual(home, [before[0] + added, before[1] + 1, 2, before[3] + added], "open, loaded, duplicates, new");
   assert.deepEqual(await labels(settings, "#home-tab-counts"), [
     await message("yourTabsOpen"),
     await message("yourTabsLoaded"),
@@ -70,7 +70,7 @@ export default async function yourTabs(ctx) {
 
   // The palette command opens the page.
   const palette = await ctx.openExtensionPage("contexts.html", {width: 900, height: 600});
-  await palette.waitForFunction(() => !document.querySelector("#status").textContent.includes("…"));
+  await ctx.paletteLoaded(palette);
   await palette.type("#search", `>${await message("yourTabsTitle")}`);
   await ctx.settle();
   assert.match(await ctx.text(palette, "#results"), new RegExp(await message("yourTabsTitle")));
@@ -109,7 +109,7 @@ export default async function yourTabs(ctx) {
   assert.equal(counts[0], all.length, "every open tab is counted");
   assert.equal(counts[1], all.filter(tab => !tab.discarded).length);
   assert.equal(counts[2], 2, "two extra copies of the pull request");
-  assert.ok(counts[3] >= 3 && counts[3] <= counts[1], "tabs opened in this run are new; unloaded ones have no time");
+  assert.ok(counts[3] >= added && counts[3] <= counts[0], "tabs opened in this run are new, also the unloaded ones");
   const sites = await page.$$eval("#tabs-sites li", rows =>
     rows.map(row => [
       row.querySelector(".tab-bar-name").textContent,
@@ -224,7 +224,7 @@ export default async function yourTabs(ctx) {
   }
 
   // The other pages outside Settings share its sidebar: logo, a link back, and the three pages.
-  for (const path of ["events.html", "analytics.html"]) {
+  for (const path of ["archive.html", "events.html", "analytics.html"]) {
     const other = await ctx.openExtensionPage(path, {width: 1000, height: 700});
     await other.waitForSelector(".settings-sidebar .brand img");
     assert.deepEqual(await other.$$eval(".settings-sidebar a", links => links.map(link => link.getAttribute("href"))), [
@@ -232,6 +232,7 @@ export default async function yourTabs(ctx) {
       "options.html",
       ...(path === "events.html" ? ["options.html#action-heading"] : []),
       "tabs.html",
+      "archive.html",
       "events.html",
       "analytics.html",
     ]);

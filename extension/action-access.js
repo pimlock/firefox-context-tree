@@ -742,13 +742,17 @@ async function applyActionStep(step, lost = () => {}, dropped = () => {}, landed
       const leftover = expectedSource.tabs.length ? [] : await windowTree(source.windowId);
       // Tabs that the user opened there meanwhile stay.
       if (leftover.length === 1 && leftover[0].url === "about:blank") {
-        dropped(await unlistedSavedTabs(source.id, step.before.find(c => c.id === source.id).tabs));
-        await save(await contexts(), {
-          ...contextById(await contexts(), source.id),
-          tabs: [],
-          savedAt: new Date().toISOString(),
-        });
-        await browser.windows.remove(source.windowId);
+        const unlisted = await unlistedSavedTabs(source.id, step.before.find(c => c.id === source.id).tabs);
+        const saved = contextById(await contexts(), source.id);
+        await save(await contexts(), {...saved, tabs: [], savedAt: new Date().toISOString()});
+        // Closing the blank tab closes the window, unless the user has just opened another tab there.
+        await browser.tabs.remove(leftover[0].tabId);
+        const live = (await openWindows()).find(win => win.id === source.windowId);
+        const others = live ? (await windowTree(live.id)).filter(tab => !isBlankTab(tab)) : [];
+        if (others.length) {
+          await save(await contexts(), saved);
+          await saveActionChange(source.id, {removed: [...operation.tabIds, leftover[0].id]});
+        } else dropped(unlisted);
       }
     } finally {
       if (destinationPlaceholder !== undefined) {
@@ -816,11 +820,15 @@ async function applyActionStep(step, lost = () => {}, dropped = () => {}, landed
       );
       continue;
     }
-    const known = withAddressesOf(expected.tabs, actual.tabs);
-    invariant(await sameOpenedTree(known, expected.tabs), "resultDiffers", actual.name);
-    if (expected.note !== undefined) {
-      invariant((actual.note ?? "") === expected.note, "resultDiffers", actual.name);
-    }
+    // Only what the step set. The user can have closed the tab or its new parent since.
+    const {type, tabId, note, parentId} = operation;
+    const tab = tabId ? actual.tabs.find(({id}) => id === tabId) : actual;
+    const made =
+      !tab ||
+      (type === "note"
+        ? (tab.note ?? "") === note
+        : (tab.parentId ?? null) === parentId || !actual.tabs.some(({id}) => id === parentId));
+    invariant(made, "resultDiffers", actual.name);
   }
 }
 

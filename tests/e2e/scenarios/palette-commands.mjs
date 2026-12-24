@@ -270,15 +270,15 @@ export default async function paletteCommands(ctx) {
   await run(await label("commandFollowMovesOn"), {shot: "follow-moves"});
   await closed();
   await until("moves followed", async () => (await stored("followMovedTabs.v1")) === true);
-  await setup.evaluate(() => {
-    location.hash = "#tabs";
-  });
-  assert.deepEqual(
-    await setup.evaluate(() => [
-      document.querySelector("#follow-moved-tabs").checked,
-      document.querySelector("#new-tab-position").value,
-    ]),
-    [true, "child"],
-    "Settings shows the same",
-  );
+  // Settings that was open all along, and Settings opened now, show the same.
+  const opened = await ctx.openExtensionPage("options.html#tabs", {width: 900, height: 700});
+  for (const settings of [setup, opened]) {
+    const values = () =>
+      settings.evaluate(() => {
+        const [follow, place] = ["#follow-moved-tabs", "#new-tab-position"].map(id => document.querySelector(id));
+        return [follow.disabled, follow.checked, place.disabled, place.value].join();
+      });
+    await until("the settings", async () => (await values()) === "false,true,false,child");
+  }
+  await ctx.shot(opened, "settings");
 }

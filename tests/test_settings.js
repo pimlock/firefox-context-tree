@@ -972,3 +972,10 @@ test("the protocol 2 read-only section shows only while an old bridge's grant or
   await vm.runInContext("renderReviewAccess()", sandbox);
   assert.equal(get("review-section").hidden, false);
 });
+
+test("Settings loads its preferences before the script that reads them at once (#114)", () => {
+  const html = readFileSync(join(__dirname, "..", "extension", "options.html"), "utf8");
+  const scripts = [...html.matchAll(/<script src="([^"]+)"/g)].map(([, src]) => src);
+  assert.ok(scripts.includes("tab-preferences.js"));
+  assert.ok(scripts.indexOf("tab-preferences.js") < scripts.indexOf("options.js"));
+});

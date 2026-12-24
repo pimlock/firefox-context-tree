@@ -1015,6 +1015,8 @@ On Windows and Linux, some default keys open a Firefox menu instead when Firefox
 - **Search tabs** and **Toggle sidebar**: German and Dutch
 - **Go to previous tab**: Spanish (Spain), Portuguese, and Danish
 
+If two commands have the same key, for example after an update, only one of them works. **Settings → Shortcuts** then names both commands and the key; choose **Edit in Firefox** there to change one.
+
 With a Cyrillic or Arabic keyboard layout, a menu can take other keys too, and Settings can't tell.
 
 **The keys changed: what happens to mine**

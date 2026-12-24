@@ -40,6 +40,7 @@ function fakeDocument() {
   const document = {
     activeElement: null,
     hasFocus: () => false,
+    querySelector: () => null,
     documentElement: {clientWidth: 240},
     listeners: [],
     addEventListener: (type, listener) => document.listeners.push({type, listener}),
@@ -3250,4 +3251,163 @@ test("the palette learns which rows can be seen, and whether there are any (#114
   document.getElementById("filter").value = "no such tab";
   run(`refreshTree(${JSON.stringify(tabs)})`);
   assert.equal(seen(), "false,false,false");
+});
+
+// A sidebar that records the rows the list scrolls to. `show` renders another current tab, as after a switch that
+// Firefox reports.
+function followed({tabs = makeTabs(10), groups = [], ...options} = {}) {
+  const page = sidebar(options);
+  const {run, tree, main, document} = page;
+  const scrolled = [];
+  const shownTabs = {tabs};
+  const watch = () => {
+    for (const entry of treeItems(tree)) {
+      const row = entry.querySelector(".row");
+      row.scrollIntoView = how => {
+        scrolled.push(entry.dataset.groupId ?? entry.dataset.tabId);
+        assert.deepEqual(structuredClone(how), {block: "nearest"}, "the least scrolling, without an animation");
+        main.scrollTop = 100 * scrolled.length;
+      };
+    }
+  };
+  const refresh = () => {
+    run(`refreshTree(${JSON.stringify(shownTabs.tabs)}, ${JSON.stringify(groups)})`);
+    watch();
+  };
+  main.scrollTop = 0;
+  document.getElementById("tab-menu").hidden = true;
+  const makeCurrent = id => {
+    shownTabs.tabs = shownTabs.tabs.map(tab => ({...tab, active: tab.id === id}));
+  };
+  refresh();
+  return {
+    ...page,
+    scrolled,
+    makeCurrent,
+    refresh,
+    show(id) {
+      makeCurrent(id);
+      refresh();
+    },
+    async quiet() {
+      await new Promise(resolve => setTimeout(resolve, 600));
+    },
+  };
+}
+
+test("the list scrolls to the tab that became current outside the sidebar, once (#343)", () => {
+  const h = followed();
+  assert.deepEqual(h.scrolled, [], "not when the sidebar opens");
+  h.show("t9");
+  assert.deepEqual(h.scrolled, ["t9"]);
+  h.refresh();
+  h.refresh();
+  assert.deepEqual(h.scrolled, ["t9"], "a later change of the tabs leaves the list where it is");
+  h.show("t3");
+  assert.deepEqual(h.scrolled, ["t9", "t3"]);
+});
+
+test("a current tab that is hidden scrolls to the row that holds it, and nothing unfolds (#343)", () => {
+  const tabs = makeTabs(15);
+  tabs[5].folded = true;
+  const groups = [{id: 4, title: "Reading", color: "blue", collapsed: true, note: ""}];
+  for (const index of [10, 11, 12, 13, 14]) tabs[index].groupId = 4;
+  const h = followed({tabs, groups});
+  h.show("t7");
+  h.show("t12");
+  assert.deepEqual(h.scrolled, ["t5", h.run(`groupRowId({id: 4})`)]);
+  assert.equal(h.run(`rowVisible("t7") || rowVisible("t12")`), false);
+  assert.equal(h.messages.filter(({method}) => /fold|group.update/.test(method)).length, 0);
+});
+
+test("a tab shown from the sidebar itself does not move the list (#343)", async () => {
+  const h = followed({replies: {"tree.get": () => h.current()}});
+  h.current = () => makeTabs(10).map(tab => ({...tab, active: tab.id === "t8"}));
+  await settle();
+  h.run("windowId = 7");
+  // Firefox reports the switch while the click's action still runs.
+  const running = h.run(`var release; action(() => new Promise(resolve => { release = resolve; }))`);
+  h.show("t8");
+  h.run("release()");
+  await running;
+  assert.deepEqual(h.scrolled, []);
+
+  // A render that started for another change takes the place of the one after the action.
+  h.current = () => makeTabs(10).map(tab => ({...tab, active: tab.id === "t2"}));
+  await h.run(`Promise.all([action(async () => {}), Promise.resolve().then(() => Promise.resolve()).then(render)])`);
+  assert.equal(h.run("currentId"), "t2");
+  assert.deepEqual(h.scrolled, []);
+
+  h.refresh();
+  h.show("t9");
+  assert.equal(h.scrolled.at(-1), "t9", "the next switch outside is followed again");
+});
+
+test("the list stays where it is while the user does something in it (#343)", () => {
+  const states = {
+    "a drag from this list": ["draggedTabId = 't1'", "draggedTabId = undefined"],
+    "a drag from another window": ["dragPoint = {}", "dragPoint = undefined"],
+    "a rename of the window": ["renaming = true", "renaming = false"],
+    "an open menu": [`$("tab-menu").hidden = false`, `$("tab-menu").hidden = true`],
+    "a dialog, as for a note or a name": [
+      "document.querySelector = selector => selector === 'dialog[open]'",
+      "document.querySelector = () => null",
+    ],
+  };
+  for (const [name, [start, end]] of Object.entries(states)) {
+    const h = followed();
+    h.run(start);
+    h.show("t9");
+    assert.deepEqual(h.scrolled, [], name);
+    h.run(end);
+    h.show("t4");
+    assert.deepEqual(h.scrolled, ["t4"], `after ${name}`);
+  }
+  const h = followed();
+  h.document.getElementById("filter").value = "tab";
+  h.run("renderTree(lastTree)");
+  h.show("t9");
+  assert.deepEqual(h.scrolled, [], "a search");
+});
+
+test("just after a key press, a click or a scroll the list waits, and another one keeps it there (#343)", async () => {
+  const touches = {
+    scroll(h) {
+      h.main.scrollTop += 40;
+      h.main.onscroll();
+    },
+    click(h) {
+      const target = h.document.getElementById("tree");
+      for (const {type, listener} of h.document.listeners) if (type === "pointerdown") listener({target});
+    },
+    "key press"(h) {
+      const target = treeItems(h.tree)[0];
+      h.tree.onkeydown({key: "ArrowDown", target, preventDefault() {}});
+    },
+  };
+  await Promise.all(
+    Object.entries(touches).map(async ([name, touch]) => {
+      const once = followed();
+      const again = followed();
+      for (const h of [once, again]) {
+        touch(h);
+        h.scrolled.length = 0;
+        h.show("t9");
+        assert.deepEqual(h.scrolled, [], name);
+      }
+      touch(again);
+      again.scrolled.length = 0;
+      await once.quiet();
+      assert.deepEqual(once.scrolled, ["t9"], `${name}, then quiet`);
+      assert.deepEqual(again.scrolled, [], `${name}, then another`);
+    }),
+  );
+});
+
+test("the list's own scroll to the current tab does not count as the user's (#343)", () => {
+  const h = followed();
+  h.show("t9");
+  h.main.onscroll();
+  h.show("t3");
+  assert.deepEqual(h.scrolled, ["t9", "t3"]);
 });

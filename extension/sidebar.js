@@ -71,11 +71,21 @@ window.addEventListener("resize", fitNamedStatus);
 // What the latest action did. `closed` is set when it closed tabs, which the undo key brings back.
 let lastAction = {};
 
+// Actions that still run, and whether one ended after the latest render. Such a render shows what the sidebar did.
+let runningActions = 0;
+let actionToRender = false;
+
 async function action(callback) {
   lastAction = {};
   statusLine.clear();
+  runningActions++;
   try {
-    await callback();
+    try {
+      await callback();
+      actionToRender = true;
+    } finally {
+      runningActions--;
+    }
     await render();
   } catch (error) {
     showStatus(error.message, "notice");
@@ -1104,6 +1114,7 @@ $("tab-menu").onkeydown = event => {
   event.preventDefault();
 };
 document.addEventListener("pointerdown", event => {
+  touchList();
   if (!$("tab-menu").contains(event.target)) closeTabMenu();
 });
 window.addEventListener("resize", () => closeTabMenu());
@@ -1376,6 +1387,67 @@ function focusRow(id) {
   cached.row.scrollIntoView({block: "nearest"});
 }
 
+// The current tab in the latest render.
+let currentId;
+// When the user last pressed or scrolled something in the list.
+let touchedAt = 0;
+// Where the list was after it last scrolled to the current tab.
+let revealedTop;
+let revealTimer;
+const TOUCH_PAUSE = 500;
+
+function touchList() {
+  touchedAt = Date.now();
+  clearTimeout(revealTimer);
+}
+
+function listInUse() {
+  return !!(
+    isDragging() ||
+    dragPoint ||
+    renderedFilter ||
+    renaming ||
+    !$("tab-menu").hidden ||
+    document.querySelector("dialog[open]")
+  );
+}
+
+// The tab's row, or the one that hides it: its closest shown parent or its collapsed group.
+function rowHolding(id) {
+  let tab = tabsById.get(id);
+  const group = rowCache.get(groupRowId({id: tab?.groupId}));
+  while (tab && !rowCache.get(tab.id)?.entry.isConnected) tab = tabsById.get(tab.parentId);
+  return (tab ? rowCache.get(tab.id) : group)?.row;
+}
+
+// Scrolls to the current tab when another one became current outside the sidebar, and leaves the list alone while the
+// user does something in it. Just after a key press, click or scroll it waits, and a further one keeps the list there.
+function revealCurrentTab(tabs) {
+  const id = tabs.find(tab => tab.active)?.id;
+  const changed = currentId !== undefined && id !== currentId;
+  const ownChange = runningActions > 0 || actionToRender;
+  if (!runningActions) actionToRender = false;
+  currentId = id;
+  if (!changed) return;
+  clearTimeout(revealTimer);
+  if (ownChange || listInUse()) return;
+  const reveal = () => {
+    rowHolding(id)?.scrollIntoView({block: "nearest"});
+    revealedTop = mainElement.scrollTop;
+  };
+  const wait = touchedAt + TOUCH_PAUSE - Date.now();
+  if (wait <= 0) return reveal();
+  revealTimer = setTimeout(() => {
+    if (!listInUse()) reveal();
+  }, wait);
+}
+
+function onListScroll() {
+  refreshDropTarget();
+  if (mainElement.scrollTop !== revealedTop) touchList();
+  revealedTop = undefined;
+}
+
 // Moves the roving focus off a row that is about to disappear.
 function focusNeighbor(id) {
   if (focusedId !== id) return;
@@ -1523,7 +1595,7 @@ if (mainElement && mainElement !== treeElement) {
   mainElement.ondragover = onDragOver;
   mainElement.ondragleave = onDragLeave;
   mainElement.ondrop = onDrop;
-  mainElement.onscroll = refreshDropTarget;
+  mainElement.onscroll = onListScroll;
   // Right-clicks that no row took: the space below the tabs, and the New tab button.
   mainElement.oncontextmenu = event => {
     if (!event.defaultPrevented) openWindowMenu(event);
@@ -1599,6 +1671,7 @@ treeElement.onkeydown = event => {
   if (!entry || event.target !== entry) return;
   const index = treeItems.findIndex(item => item.id === (entry.dataset.groupId ?? entry.dataset.tabId));
   if (index < 0) return;
+  touchList();
   setFocusedRow(treeItems[index].id);
   const pressed = pageKeyFromEvent(event, isMac);
   if (ROW_KEYS.has(pressed)) {
@@ -1844,6 +1917,7 @@ function refreshTree(tabs, groups = []) {
     tabs.every((tab, index) => rowFields.every(field => tab[field] === lastTree[index][field]));
   if (!sameRows) {
     renderTree(tabs);
+    revealCurrentTab(tabs);
     return;
   }
   if (tabs.some((tab, index) => tab.active !== lastTree[index].active)) updateActiveRows(tabs);
@@ -1852,6 +1926,7 @@ function refreshTree(tabs, groups = []) {
   tabsById = new Map(tabs.map(tab => [tab.id, tab]));
   orderedTabs = orderedTabs.map(tab => tabsById.get(tab.id));
   selectionChanged();
+  revealCurrentTab(tabs);
 }
 
 // Sets or removes an attribute only when it changes, so unchanged rows cause no DOM mutations.

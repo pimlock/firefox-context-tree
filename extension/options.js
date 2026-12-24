@@ -142,6 +142,9 @@ function showPairCommands(program) {
   });
 }
 
+// Whether the last press of the switch or Try again still waits for its answer.
+let bridgeChanging = false;
+
 function showBridge(status = {}) {
   const bridge = status.bridge ?? {state: status.connected ? "connected" : "off"};
   const {state} = bridge;
@@ -149,7 +152,8 @@ function showBridge(status = {}) {
   const details = summary ? [summary] : [];
   if (bridge.error) details.push(replyError({ok: false, ...bridge}));
   if (bridge.retryAt) details.push(t("bridgeRetrying", formatDate(bridge.retryAt, {timeStyle: "medium"})));
-  $("bridge-enabled").checked = state !== "off";
+  // News about an earlier press can come after the next one, which would then do the opposite of what the user wants.
+  if (!bridgeChanging) $("bridge-enabled").checked = state !== "off";
   $("bridge-enabled").disabled = false;
   $("bridge-state").hidden = state === "off";
   $("bridge-state").textContent = details.join(" ");
@@ -160,9 +164,13 @@ function showBridge(status = {}) {
   $("settings-main").dataset.bridge = state;
   const focused = help.contains(document.activeElement) ? document.activeElement : null;
   help.hidden = ["off", "starting", "connected"].includes(state);
+  const commands = bridgeCommands(state, bridge.program) ?? [];
   $("bridge-help-title").textContent = helpTitle;
+  $("bridge-help-title").hidden = !helpTitle;
   $("bridge-help-text").textContent = helpText;
-  showCommands(bridgeCommands(state, bridge.program) ?? []);
+  $("bridge-help-text").hidden = !helpText;
+  showCommands(commands);
+  $("bridge-commands").hidden = !commands.length;
   if (focused && (help.hidden || !help.contains(focused))) $("bridge-enabled").focus({preventScroll: true});
 }
 
@@ -171,21 +179,25 @@ async function refreshBridge() {
 }
 
 // Disabling the switch meanwhile would move keyboard focus to the page.
-let bridgeChanging = false;
+// Turning it on can take seconds, and turning it off meanwhile must not wait for that.
+let bridgeActions = 0;
 async function bridgeAction(message) {
-  if (bridgeChanging) return refreshBridge();
+  const action = ++bridgeActions;
   bridgeChanging = true;
   $("bridge-status").textContent = "";
   try {
     const result = await browser.runtime.sendMessage({bridge: message});
+    if (action === bridgeActions) bridgeChanging = false;
     await refreshBridge();
+    if (action !== bridgeActions) return;
     // Every other state explains itself next to the switch.
     if (!result.ok && $("bridge-state").hidden) $("bridge-status").textContent = replyError(result);
   } catch (error) {
-    $("bridge-status").textContent = error.message;
+    if (action === bridgeActions) {
+      bridgeChanging = false;
+      $("bridge-status").textContent = error.message;
+    }
     await refreshBridge().catch(() => {});
-  } finally {
-    bridgeChanging = false;
   }
 }
 

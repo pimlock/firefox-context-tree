@@ -191,7 +191,7 @@ function pairingCard(client, contexts, current, approvesEverything) {
     };
   };
   card.append(
-    clientElement("h2", t("clientWantsAccess", client.name)),
+    appendNamed(clientElement("h2"), t("clientWantsAccess", "{0}"), [client.name]),
     clientElement("p", t("clientPairingCode", client.code), "client-code"),
     clientElement("p", client.write ? t("clientAsksWrite") : t("clientAsksRead"), "description"),
     ...(current
@@ -380,16 +380,18 @@ function levelsSummary(clients) {
 
 // Why an approved batch stopped, translated when the background knows the reason.
 function stoppedBecause({error, errorCode, errorParams}) {
-  const message = codedMessage(errorCode, errorParams);
-  return message ? `${message} ${codedMessage("stepMayBePartial")}` : (error?.message ?? "");
+  const message = codedMessage(errorCode, plainParams(errorParams));
+  return message ? `${message} ${codedMessage("stepMayBePartial")}` : plainText(error?.message);
 }
 
 function actionCard(record) {
   const card = clientElement("div", undefined, "client-card action-card");
   card.actionId = record.id;
-  card.append(clientElement("h4", t("actionFromClient", record.clientName)));
+  card.append(appendNamed(clientElement("h4"), t("actionFromClient", "{0}"), [record.clientName]));
   const warning = lostTabsWarning(record);
-  if (record.reason) card.append(clientElement("p", t("actionReason", record.reason), "action-reason"));
+  if (plainText(record.reason)) {
+    card.append(appendNamed(clientElement("p", undefined, "action-reason"), t("actionReason", "{0}"), [record.reason]));
+  }
   card.append(
     clientElement("p", t("actionCompareCode", record.code)),
     ...actionStepGroups(record),

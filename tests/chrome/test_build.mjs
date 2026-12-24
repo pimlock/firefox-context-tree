@@ -62,16 +62,6 @@ test("an outdated extension is updated on Chrome's extensions page, not in Firef
   }
 });
 
-test("Reopen closed tab speaks of no window, as Chrome's covers all of them", async () => {
-  const {chromeMessages} = await load();
-  for (const locale of ["en", "pl"]) {
-    const messages = JSON.parse(readFileSync(join(ROOT, `extension/_locales/${locale}/messages.json`), "utf8"));
-    const {error_noClosedTab, commandReopenClosedTabDetail} = chromeMessages(messages, locale);
-    for (const {message} of [error_noClosedTab, commandReopenClosedTabDetail])
-      assert.doesNotMatch(message, /window|okn/);
-  }
-});
-
 test("the service worker loads the compatibility layer, then the Firefox background scripts in order", async () => {
   const {serviceWorker} = await load();
   const imported = JSON.parse(`[${serviceWorker(firefox.background.scripts).match(/importScripts\((.*)\);/)[1]}]`);

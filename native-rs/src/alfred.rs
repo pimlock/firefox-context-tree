@@ -6,6 +6,7 @@ use std::process::{Command, Stdio};
 
 use serde_json::{Value, json};
 
+use crate::browser::capitalized;
 use crate::cli::tree_order;
 use crate::client::{
     ApiError, call, call_ok, connect_hint, idempotency_key, load_token, pending_pairing, request_pairing,
@@ -53,6 +54,8 @@ pub fn run(raw: &[String]) -> i32 {
 struct Alfred {
     client: String,
     icon: Option<Value>,
+    /// What messages call the browser. One list can name it in every row.
+    browser: String,
 }
 
 fn item(title: &str, subtitle: &str) -> Value {
@@ -144,7 +147,11 @@ fn workflow_output(kind: &str, text: &str) -> Value {
 impl Alfred {
     fn new(client: String) -> Alfred {
         let icon = firefox_app().map(|path| json!({"type": "fileicon", "path": path}));
-        Alfred { client, icon }
+        Alfred {
+            client,
+            icon,
+            browser: browser_in_messages(),
+        }
     }
 
     fn token(&self) -> Result<String> {
@@ -189,7 +196,7 @@ impl Alfred {
         let Ok(token) = self.token() else {
             return vec![json!({
                 "title": "Pair Alfred with Context Tree",
-                "subtitle": format!("Return to ask Firefox for read access, then approve the code there. Or run: {command}"),
+                "subtitle": format!("Return to ask {} for read access, then approve the code there. Or run: {command}", self.browser),
                 "arg": "pair",
                 "valid": true,
                 "text": {"copy": command, "largetype": command},
@@ -199,7 +206,7 @@ impl Alfred {
             if status["state"] == "pending" {
                 let code = status["code"].as_str().unwrap_or_default();
                 return vec![json!({
-                    "title": format!("Waiting for approval in Firefox: code {code}"),
+                    "title": format!("Waiting for approval in {}: code {code}", self.browser),
                     "subtitle": "Compare the code in Context Tree Settings → Tools and agents and approve it.",
                     "valid": false,
                     "text": {"copy": code, "largetype": code},
@@ -210,7 +217,7 @@ impl Alfred {
         }
         vec![json!({
             "title": "Pair Alfred with Context Tree again",
-            "subtitle": format!("Firefox no longer accepts Alfred's token. Return to pair again, or run: {command}"),
+            "subtitle": format!("{} no longer accepts Alfred's token. Return to pair again, or run: {command}", capitalized(&self.browser)),
             "arg": "pair",
             "valid": true,
             "text": {"copy": command, "largetype": command},
@@ -253,7 +260,7 @@ impl Alfred {
                 "cmd": {"arg": url, "subtitle": format!("Copy {url}"), "valid": true},
                 "alt": {
                     "arg": join(&["close", context_id, tab_id]),
-                    "subtitle": "Close this tab (Firefox asks you to approve unless changes are auto-approved)",
+                    "subtitle": format!("Close this tab ({} asks you to approve unless changes are auto-approved)", self.browser),
                     "valid": true,
                 },
             },
@@ -266,7 +273,7 @@ impl Alfred {
         }
         if query.trim().is_empty() {
             return Ok(vec![item(
-                "Search Firefox tabs",
+                "Search tabs",
                 "Type a title, URL, context or note. Tab on a result shows its actions.",
             )]);
         }
@@ -488,7 +495,7 @@ impl Alfred {
         if let Some((_, status)) = pending_pairing(&self.client) {
             let code = status["code"].as_str().unwrap_or_default();
             return json!({
-                "title": format!("Waiting for approval in Firefox: code {code}"),
+                "title": format!("Waiting for approval in {}: code {code}", self.browser),
                 "subtitle": "Compare the code in Context Tree Settings → Tools and agents and approve it.",
                 "valid": false,
                 "text": {"copy": code, "largetype": code},
@@ -496,7 +503,7 @@ impl Alfred {
         }
         json!({
             "title": title,
-            "subtitle": "Alfred may only read. Return to ask Firefox for write access: approve the new code there.",
+            "subtitle": format!("Alfred may only read. Return to ask {} for write access: approve the new code there.", self.browser),
             "arg": "pair-write",
             "valid": true,
         })
@@ -520,7 +527,7 @@ impl Alfred {
         rows.push(if can_write {
             json!({
                 "title": "Close tab",
-                "subtitle": format!("Close “{title}”. Firefox asks you to approve unless changes are auto-approved."),
+                "subtitle": format!("Close “{title}”. {} asks you to approve unless changes are auto-approved.", capitalized(&self.browser)),
                 "arg": join(&["close", context_id, tab_id]),
                 "valid": true,
             })
@@ -608,7 +615,7 @@ impl Alfred {
         }
         vec![json!({
             "title": format!("Set the note to “{}”", clean(text, 100)),
-            "subtitle": "Firefox asks you to approve unless changes are auto-approved",
+            "subtitle": format!("{} asks you to approve unless changes are auto-approved", capitalized(&self.browser)),
             "arg": join(&["note", context_id, tab_id, text]),
             "valid": true,
         })]
@@ -701,7 +708,7 @@ impl Alfred {
                 match self.token().map(|token| call("client.status", json!({}), Some(&token))) {
                     Ok(Ok(Ok(status))) if status["state"] == "pending" => format!(
                         "Alfred waits for approval in {}: code {}",
-                        browser_in_messages(),
+                        self.browser,
                         status["code"].as_str().unwrap_or_default()
                     ),
                     Ok(Ok(Ok(_))) => format!(
@@ -757,11 +764,14 @@ impl Alfred {
             "onDisconnect": "keep",
         });
         let result = call("action.submit", params, Some(&token))?.map_err(|error: ApiError| error.into_error())?;
-        let (summary, outcome) = action_summary(&result);
+        let (summary, outcome) = action_summary(&result, &self.browser);
         Ok(match outcome {
             Outcome::Pending { code } => workflow_output(
                 "largetype",
-                &format!("Approve in Firefox\n{code}\nThe change runs once you approve it."),
+                &format!(
+                    "Approve in {}\n{code}\nThe change runs once you approve it.",
+                    self.browser
+                ),
             ),
             _ => workflow_output("notify", &summary),
         })
@@ -776,7 +786,8 @@ impl Alfred {
         Ok(workflow_output(
             "largetype",
             &format!(
-                "Pairing code\n{code}\nApprove it in Firefox (Context Tree Settings → Tools and agents) to let Alfred {what}."
+                "Pairing code\n{code}\nApprove it in {} (Context Tree Settings → Tools and agents) to let Alfred {what}.",
+                self.browser
             ),
         ))
     }
@@ -837,6 +848,7 @@ mod tests {
         let alfred = Alfred {
             client: "Alfred".into(),
             icon: None,
+            browser: "Firefox".into(),
         };
         let open = json!({"id": "c1", "name": "Work", "state": "open", "tabCount": 3, "note": "Sprint 42\nAuth PRs"});
         let row = alfred.context_row(1, &open, "auth");

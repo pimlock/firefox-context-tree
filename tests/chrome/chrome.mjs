@@ -255,11 +255,25 @@ export async function launch({extensionDir, outDir, viewport = null, attachWorke
       await cdp.detach();
     },
 
-    /** Quits Chromium and starts it again with the same profile. Only for a scenario with attachWorker: false. */
-    async restart() {
+    /**
+     * Quits Chromium, starts it again with the same profile and opens an extension page. Only for a scenario with
+     * attachWorker: false.
+     */
+    async restart(path) {
       await browser.close();
       browser = await start();
       session.browser = browser;
+      const page = watch(await browser.newPage(), path);
+      // Until Chromium has loaded the extension, it blocks its pages. A second tab would end up among the closed ones.
+      for (let attempt = 1; ; attempt += 1) {
+        try {
+          await page.goto(session.url(path), {waitUntil: "load"});
+          return page;
+        } catch (error) {
+          if (attempt === 50 || !error.message.includes("ERR_BLOCKED_BY_CLIENT")) throw error;
+          await sleep(100);
+        }
+      }
     },
 
     async refocus(page) {

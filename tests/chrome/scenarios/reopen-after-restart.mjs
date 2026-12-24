@@ -60,8 +60,7 @@ export default async function reopenAfterRestart(ctx) {
   await close(work, "Draft");
   await until("Draft dropped", async () => !(await saved()).Work.includes("Draft"));
 
-  await ctx.restart();
-  page = await ctx.openExtensionPage("analytics.html");
+  page = await ctx.restart("analytics.html");
   const known = await contexts();
   const openContext = async (name, pages) => {
     const {windowId} = await call("context.open", {contextId: known[name].id});

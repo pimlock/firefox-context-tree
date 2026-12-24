@@ -146,9 +146,10 @@ async function writeTabNode(tabId, fields) {
   for (const watcher of tabNodeWatchers) watcher(tabId, entry.windowId, changed);
 }
 
-// The metadata of a copy that Firefox made of a tab, which starts with the tab's own. Nobody has folded its branch.
-function copiedNode(node) {
-  return {...node, id: crypto.randomUUID(), folded: false};
+// The metadata of a copy that Firefox made of a tab, which starts with the tab's own. It opened now, and nobody has seen
+// it or folded its branch.
+function copiedNode(node, openedAt) {
+  return {...node, id: crypto.randomUUID(), folded: false, openedAt, lastUsedAt: null};
 }
 
 function isStoredElsewhere(tabId, id) {

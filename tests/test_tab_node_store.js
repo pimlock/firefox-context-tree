@@ -439,7 +439,7 @@ test("a copy that Firefox reports only while it moves keeps the name and note it
   await movesStored(h);
   const stored = plain(firefox.tabs.get(copy.id).metadata);
   assert.notEqual(stored.id, "a");
-  assert.deepEqual([stored.label, stored.note], ["Name", "Note"]);
+  assert.deepEqual([stored.label, stored.note, stored.openedAt], ["Name", "Note", 5000]);
 });
 
 test("a copy that has no value yet when Firefox reports it keeps the name and note it was made with", async () => {
@@ -454,10 +454,35 @@ test("a copy that has no value yet when Firefox reports it keeps the name and no
   firefox.events.tabs.onCreated.fire({...structuredClone(copy), ...COPY_LOOKS});
   const {result} = await h.request("tree.get", {windowId});
   await h.idle();
-  const {label, note, id: ownId} = result.find(tab => tab.tabId === copy.id);
-  assert.deepEqual([label, note], ["Name", "Note"]);
+  const {label, note, openedAt, id: ownId} = result.find(tab => tab.tabId === copy.id);
+  assert.deepEqual([label, note, openedAt], ["Name", "Note", 5000]);
   assert.notEqual(ownId, "a");
   assert.equal(firefox.tabs.get(copy.id).metadata.id, ownId);
+});
+
+test("a copy made by Firefox was opened when it was made, and has not been viewed (#318)", async () => {
+  // The sidebar can read the tree before the copy's own turn comes.
+  for (const isRead of [false, true]) {
+    const clock = createClock(5000);
+    const {firefox, windowId, id, h} = sourceTab(clock);
+    await h.idle();
+    clock.advance(1000);
+    if (isRead) void h.request("tree.get", {windowId});
+    const copyId = await duplicated(firefox, id);
+    await h.idle();
+    const {id: ownId, ...copy} = plain(firefox.tabs.get(copyId).metadata);
+    assert.notEqual(ownId, "a");
+    assert.deepEqual(copy, {
+      parentId: null,
+      folded: false,
+      label: "Name",
+      openedAt: 6000,
+      lastUsedAt: null,
+      note: "Note",
+    });
+    const source = plain(firefox.tabs.get(id).metadata);
+    assert.deepEqual([source.id, source.openedAt, source.lastUsedAt, source.folded], ["a", 1000, 2000, true]);
+  }
 });
 
 test("tabs that Firefox restores keep their IDs and times, also when the same tabs are open in another window", async () => {

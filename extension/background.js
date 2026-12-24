@@ -314,11 +314,17 @@ async function readWindowTree(windowId, appearance, persist) {
   invariant(!win.incognito, "privateWindow");
   const tabs = (await browser.tabs.query({windowId})).filter(tab => !removedTabIds.has(tab.id));
   const stored = await readTabNodes(tabs);
-  const allIds = new Set();
+  // Stable ID -> native ID of the tab that has it.
+  const allIds = new Map();
   const nodes = tabs.map((tab, index) => {
-    const value = stored[index];
-    const id = value?.id && !allIds.has(value.id) ? value.id : assignedTabId(tab.id, allIds);
-    allIds.add(id);
+    let value = stored[index];
+    const isOwn = value?.id && !allIds.has(value.id);
+    // A copy that Firefox made just now. Two tabs with one ID can also come back together with their window.
+    if (value?.id && !isOwn && openingTimes.has(tab.id) && !openingTimes.has(allIds.get(value.id))) {
+      value = copiedNode(value, openingTimes.get(tab.id));
+    }
+    const id = isOwn ? value.id : assignedTabId(tab.id, allIds);
+    allIds.set(id, tab.id);
     return tabMetadata({
       id,
       parentId: value?.parentId ?? null,
@@ -1716,7 +1722,7 @@ async function newTabNode(tab, windowId, openedBefore) {
   if (!stored?.id || !isStoredElsewhere(tab.id, stored.id)) return stored;
   const others = (await browser.tabs.query({windowId})).filter(({id}) => openedBefore(id) && !removedTabIds.has(id));
   if (!(await readTabNodes(others)).some(node => node?.id === stored.id)) return stored;
-  const own = copiedNode(stored);
+  const own = copiedNode(stored, openingTimes.get(tab.id));
   await writeTabNode(tab.id, own);
   return own;
 }

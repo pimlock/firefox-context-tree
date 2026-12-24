@@ -117,7 +117,8 @@ export default async function keepTabIdentity(ctx) {
   failures.push(() => assert.deepEqual(ids, [copy.id, parent.id]));
   await sidebar.evaluate(id => browser.tabs.remove(id), copyId);
 
-  // Copies that move to another window at once, also in the other order of Firefox's answers (#280).
+  // Copies that move to another window at once, also in the other order of Firefox's answers (#280), and the times of a
+  // copy (#318).
   const options = await ctx.openExtensionPage("options.html");
   const target = await options.evaluate(async url => (await browser.windows.create({url})).id, ctx.pageUrl("Target"));
   await ctx.call(options, "tab.note.set", {windowId, tabId: parent.id, note: "Bring it back"});
@@ -141,7 +142,8 @@ export default async function keepTabIdentity(ctx) {
   const own = [];
   for (const id of copies) own.push(await inFirefox(id));
   const wrong = own.filter(
-    ({id, label, note}) => !id || id === source.id || label !== "Garden tools" || note !== "Bring it back",
+    ({id, label, note, openedAt}) =>
+      !id || id === source.id || label !== "Garden tools" || note !== "Bring it back" || openedAt <= source.openedAt,
   );
   ctx.log("copies moved at once", {copies: own.length, ids: new Set(own.map(({id}) => id)).size, wrong});
   failures.push(() => assert.deepEqual(wrong, []));

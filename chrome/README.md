@@ -174,8 +174,9 @@ DevTools attached to the worker stops Chrome from restarting it.
 
 ### Wording and setup
 
-- **Firefox wording:** Settings says "Preferences for using Context Tree in Firefox". `setup`, `doctor` and `pair` name the browser whose host runs, but other messages of the command,
-  such as those of `apply` and the MCP server, still say Firefox.
+- **Firefox wording:** Settings says "Preferences for using Context Tree in Firefox". `setup`, `doctor` and `pair` name
+  the browser whose host runs, but other messages of the command, such as those of `apply` and the MCP server, still say
+  Firefox.
 - **`--browser` knows only the stable Google Chrome and Chromium.** Other Chrome channels, Chrome for Testing and other
   browsers built on Chromium read other folders. Settings shows Google Chrome's command there; copy the file it writes to
   the browser's own `NativeMessagingHosts` folder.

@@ -33,7 +33,7 @@ Create a JSON array of operations—for example, moving every tab and branch fro
 
 2. **Open the approval card in Firefox.** The toolbar button shows how many requests are waiting. Click it, then click the same message next to the scopes at the top of the palette. Or open the command palette (<kbd>Control+Command+K</kbd> (macOS) / <kbd>Alt+K</kbd> (Windows/Linux)) and run **Approve action** (opens in its own window so it won't disturb the target tabs), or check **Waiting for your approval** at the top of Context Tree Settings (**Home** or **Tools and agents**).
 
-3. **Verify and approve.** Compare the verification code, read the reason, inspect the exact tab list, and click **Approve and run now** (or **Reject request** to discard it). Firefox runs the batch immediately even if the client stopped waiting.
+3. **Verify and approve.** Compare the verification code, read the reason, inspect the exact tab list and any warning about saved tabs that will be lost, and click **Approve and run now** (or **Reject request** to discard it). Firefox runs the batch immediately even if the client stopped waiting.
 
 4. **Read the result:**
    ```sh
@@ -74,6 +74,8 @@ Each object in the array requires a `type` (up to **100 operations** per batch):
 
 Changes within or between parked contexts update their saved trees while keeping them parked. Moves involving an open context may briefly open a parked context and park it again. A source context left empty stays saved with no tabs, and its window closes.
 
+Any change to an open context, even a tab's note, saves the context with the tabs that are open then. Saved tabs that aren't open, such as tabs you closed by hand since the context was last saved, are removed from it, and this can't be undone. The approval card warns only when the batch leaves a context with no tabs: it says how many saved tabs will be lost, and how many of them aren't open. If the number that aren't open changes before you approve, the batch is refused with `stale_snapshot`.
+
 ## Safety guarantees
 
 - **One batch per client:** Each client can have at most one pending or running batch at a time.
@@ -85,7 +87,7 @@ Changes within or between parked contexts update their saved trees while keeping
 
 - **Queueing & conflicts:** Submitting a second batch while one is pending or running returns a `conflict` error. **Waiting for your approval** shows one card per client side by side; since AI agents and your terminal share the `cli` client, they take turns.
 - **Idempotency:** `apply` attaches a random idempotency key so retried calls return the existing batch instead of creating a duplicate.
-- **What snapshots check:** On submission, Firefox records the URL, parent, note, pin, and container for every tab named in the batch, their branches, and target parents (or every tab when `all: true`). Unrelated tabs in the same context can still change freely. If any recorded tab changes before or during execution, the batch stops with `stale_snapshot` and you should re-read and propose a fresh batch.
+- **What snapshots check:** On submission, Firefox records the URL, parent, note, pin, and container for every tab named in the batch, their branches, and target parents (or every tab when `all: true`). Unrelated tabs in the same context can still change freely, unless that changes how many of the lost tabs on the approval card aren't open. If any recorded tab changes before or during execution, the batch stops with `stale_snapshot` and you should re-read and propose a fresh batch.
 - **Partial runs & results:** If a step fails or Firefox restarts mid-batch, the result lists completed steps and warns that the current step may have partially run—inspect the contexts before proposing a follow-up. Finished results list each completed operation with its tabs, plus the new revision and tab count for each changed context.
 
 ## Automatic approvals

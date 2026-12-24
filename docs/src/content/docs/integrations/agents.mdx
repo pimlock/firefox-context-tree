@@ -86,7 +86,7 @@ Every request maps to the [supported operations](../actions/#operation-schema): 
 
 For the first prompt, the agent reads your tabs, checks each PR (for example with `gh pr view`), and proposes a single `close` batch. Open the command palette (<Shortcut mac="Control+Command+K" other="Alt+K" />), run **Approve action**, compare the code, review the tab list, and click **Approve and run now**.
 
-Agents only see open contexts unless you enable **Parked contexts too**; reading a parked context or closing some of its tabs leaves it parked. To change permissions later, adjust **Command line** in **Context Tree Settings → Tools and agents** (**Read only**, **Ask first**, or **Don’t ask**).
+Agents only see open contexts unless you enable **Parked contexts too**; reading a parked context or closing some of its tabs leaves it parked. To change permissions later, adjust **Command line** in [**Context Tree Settings → Tools and agents**](../../reference/settings/#what-each-tool-can-do) (**Read only**, **Ask first**, or **Don’t ask**).
 
 <Aside type="note">
   An agent can't create contexts or add tabs, though it can open a parked context it may read. To move tabs somewhere new, create the destination context yourself first (name a window), then ask the agent to move tabs into it.

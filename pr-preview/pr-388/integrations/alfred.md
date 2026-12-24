@@ -33,7 +33,7 @@ In `bw`:
 - **Open context:** <kbd>Return</kbd> or <kbd>Tab</kbd> lists its tabs as a tree; <kbd>Option+Return</kbd> switches to its window.
 - **Parked context:** <kbd>Return</kbd> opens it; <kbd>Tab</kbd> lists its tabs.
 
-In `bwt`, each result shows the tab's context and ancestor trail, its note (if Alfred may read notes), and when it was opened and last used.
+In `bwt`, each result shows the tab's context and ancestor trail, its note (if Alfred may read notes), and when it was opened and last used. **couldn't load** marks a tab whose page failed to load.
 
 ## Tab actions
 
@@ -46,7 +46,7 @@ On any tab result:
 
 ### Making changes from Alfred
 
-Alfred pairs read-only by default. Closing tabs, moving tabs, and editing notes are write actions: the first time you pick one, Alfred offers to request write access. Press <kbd>Return</kbd>, then approve the new code in **Settings → Tools and agents** with **Changes to tabs** set to **Ask first**.
+Alfred pairs read-only by default. Closing tabs, moving tabs, and editing notes are write actions: the first time you pick one, Alfred offers to request write access. Press <kbd>Return</kbd>, then approve the new code in [**Settings → Tools and agents**](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-388/reference/settings.md#what-each-tool-can-do) with **Changes to tabs** set to **Ask first**.
 
 Each change runs as a normal [action batch](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-388/integrations/actions.md). Unless Alfred is allowed to run that action type automatically, Alfred shows a verification code in large type and the change runs once you click **Approve and run now** in Firefox.
 

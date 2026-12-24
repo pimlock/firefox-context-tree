@@ -52,7 +52,7 @@ claude mcp add --scope user context-tree -- /opt/homebrew/bin/context-tree mcp
 | --- | --- |
 | `get_status` | Whether Firefox is connected, what the agent may read and change, and the approval mode |
 | `list_contexts` | Contexts the agent may read, open and parked, with tab counts |
-| `get_context` | One context's tab tree |
+| `get_context` | One context's tab tree, with the pinned tabs and the pages that failed to load |
 | `search_tabs` | Tabs whose title, URL or note has every word of a query |
 | `apply_changes` | Proposes a batch (`operations`, `reason`, optional `wait_seconds`, default 60) |
 | `wait_for_action` | Waits for a pending batch to be approved and run (`action_id`, optional `wait_seconds`, default 120) |
@@ -74,7 +74,7 @@ Every request maps to the [supported operations](https://pimlock.github.io/firef
 
 For the first prompt, the agent reads your tabs, checks each PR (for example with `gh pr view`), and proposes a single `close` batch. Open the command palette (<kbd>Control+Command+K</kbd> (macOS) / <kbd>Alt+K</kbd> (Windows/Linux)), run **Approve action**, compare the code, review the tab list, and click **Approve and run now**.
 
-Agents only see open contexts unless you enable **Parked contexts too**; reading a parked context or closing some of its tabs leaves it parked. To change permissions later, adjust **Command line** in **Context Tree Settings → Tools and agents** (**Read only**, **Ask first**, or **Don’t ask**).
+Agents only see open contexts unless you enable **Parked contexts too**; reading a parked context or closing some of its tabs leaves it parked. To change permissions later, adjust **Command line** in [**Context Tree Settings → Tools and agents**](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-388/reference/settings.md#what-each-tool-can-do) (**Read only**, **Ask first**, or **Don’t ask**).
 
 > **Note**
 >

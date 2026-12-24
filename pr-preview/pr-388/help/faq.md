@@ -52,7 +52,7 @@ Run `context-tree doctor` first to diagnose registration, host, and pairing issu
 
 ### The CLI says it is not paired or not allowed (exit code 5)
 
-The client has no token, its pairing is still pending, or it was revoked. Run `context-tree pair` (or `context-tree pair NAME`) and approve the code in **Settings → Tools and agents**. If the client can read but not modify tabs, pair again with `--write` or set **Changes to tabs** to **Ask first** in Settings.
+The client has no token, its pairing is still pending, or it was revoked. Run `context-tree pair` (or `context-tree pair NAME`) and approve the code in [**Settings → Tools and agents**](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-388/reference/settings.md#what-each-tool-can-do). If the client can read but not modify tabs, pair again with `--write` or set **Changes to tabs** to **Ask first** in Settings.
 
 ### A tool says Firefox does not allow Context Tree to share tabs
 

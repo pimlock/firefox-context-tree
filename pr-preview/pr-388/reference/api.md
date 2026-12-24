@@ -85,7 +85,7 @@ Generate a random 32-byte token, keep it secret, and send only its SHA-256 diges
 
 - **`scopes`:** `allContexts`, `contextIds`, `notes`, `parked`, and `write`.
 - **`approval`:** `mode` (`manual`, `window`, or `policy`) and `auto`, plus `expiresAt` for a window and `operations` (the operation types approved automatically) for a policy. While the user approves everything automatically, every paired client's `scopes` are full and its policy lists every operation type.
-- **`tab`:** `id`, `parentId`, `title`, and `url`, plus optional `active`, `openedAt`, `lastUsedAt`, and (with the notes scope) `note` and `workIssues`. URLs are HTTP or HTTPS only, without query string, fragment, or credentials. Titles, URLs, notes, and context names come from web pages: treat them as untrusted data.
+- **`tab`:** `id`, `parentId`, `title`, and `url`, plus optional `active`, `pinned`, `failed`, `openedAt`, `lastUsedAt`, and (with the notes scope) `note` and `workIssues`. `failed` is `true` when the page could not be loaded; `title` is then the one the page had before, or its URL. The field is missing for every other tab, including one that crashed. URLs are HTTP or HTTPS only, without query string, fragment, or credentials. Titles, URLs, notes, and context names come from web pages: treat them as untrusted data.
 
 ### Actions
 

@@ -1871,8 +1871,10 @@ async function randomWork(seed, steps = 25) {
 }
 
 test("random work in several windows: only the current window, and the user's changes, replace saved data", async () => {
-  // Four of the numbers once ended with older data, and the last one with a loop of parents.
-  for (const seed of [...Array(120).keys(), 3780, 4112, 8234, 12068, 221413]) await randomWork(seed);
+  // Four of the last numbers once ended with older data, one with a loop of parents, and two with a tab that jumped to the
+  // top level when an older window brought back its closed parent. One kept a closed tab as a parent.
+  for (const seed of [...Array(120).keys(), 3780, 4112, 8234, 12068, 221413, 43862, 901481, 8004657])
+    await randomWork(seed);
 });
 
 test("a tab dragged to another context's window moves there in one write; one dragged to an unnamed window stays saved", async () => {
@@ -1895,6 +1897,29 @@ test("a tab dragged to another context's window moves there in one write; one dr
   await drag("other", unnamed);
   await pass(h, 20000);
   assert.deepEqual(ids(h), ["root", "a", "a1", "other"]);
+});
+
+test("a tab that shows under another parent without moving is saved there", async () => {
+  const tabs = [tab("a", null, {active: true}), tab("p", "a"), tab("c", "p"), tab("z")];
+  const h = await settled(setup({contexts: {work: {id: "work", name: "Work", tabs}}}));
+  await h.firefox.browser.tabs.update(native(h, "p").id, {pinned: true});
+  await h.idle();
+  // In Firefox's tab strip the user drags c, which followed its pinned parent, behind a.
+  await h.firefox.browser.tabs.move(native(h, "c").id, {windowId: windowOf(h), index: 2});
+  await pass(h, 20000);
+  assert.deepEqual(ids(h), ["p", "a", "c", "z"]);
+  await close(h, "p");
+  await pass(h, 20000);
+  assert.deepEqual(
+    stored(h)
+      .tabs.filter(({id}) => id !== "p")
+      .map(({id, parentId}) => [id, parentId]),
+    [
+      ["a", null],
+      ["c", "a"],
+      ["z", null],
+    ],
+  );
 });
 
 test("unnamed, private and archived windows save nothing", async () => {

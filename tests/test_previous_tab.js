@@ -202,6 +202,59 @@ test("tabs viewed at the same time are told apart by when Firefox last showed th
   assert.equal(h.shown(windowId), "shown");
 });
 
+test("views are recorded in order after the clock was set back (#344)", async () => {
+  const h = setup();
+  const windowId = threeTabs(h);
+  for (const title of ["b", "c", "a"]) await h.view(title);
+  h.firefox.clock.advance(-3600000);
+  await h.view("b");
+  await h.press(windowId);
+  assert.equal(h.shown(windowId), "a", "the tab viewed before the change is still the previous one");
+  await h.view("c");
+  await h.press(windowId);
+  assert.equal(h.shown(windowId), "a");
+  const now = h.firefox.clock.now();
+  const times = h.firefox.windowTabs(windowId).map(item => item.metadata.lastUsedAt);
+  assert.ok(Math.max(...times) <= now, "no tab was viewed in the future");
+});
+
+test("the tabs viewed before the clock was set back keep their order (#344)", async () => {
+  const h = setup();
+  const windowId = threeTabs(h);
+  for (const title of ["c", "b", "a"]) await h.view(title);
+  h.firefox.clock.advance(-3600000);
+  await h.firefox.browser.tabs.create({windowId, url: "https://example.com/d", title: "d"});
+  await h.view("d");
+  const {result} = await h.request("tree.get", {windowId});
+  const byView = result.filter(({title}) => title !== "d").sort((x, y) => y.lastUsedAt - x.lastUsedAt);
+  assert.deepEqual(
+    byView.map(({title}) => title),
+    ["a", "b", "c"],
+  );
+  await h.press(windowId);
+  assert.equal(h.shown(windowId), "a");
+});
+
+test("a context used after the clock was set back is the latest one (#344)", async () => {
+  const clock = createClock(Date.UTC(2026, 0, 15, 12));
+  const contexts = Object.fromEntries(["one", "two"].map(id => [id, {id, name: id, tabs: [tab(id)]}]));
+  const firefox = createFirefox({clock, contexts, live: ["one", "two"]});
+  const h = loadBackground(firefox);
+  await h.idle();
+  const windowOf = id => [...firefox.windows.values()].find(win => win.contextId === id).id;
+  const use = async id => {
+    clock.advance(1000);
+    firefox.events.windows.onFocusChanged.fire(windowOf(id));
+    await h.idle();
+  };
+  await use("one");
+  await use("two");
+  clock.advance(-3600000);
+  await use("one");
+  const usage = firefox.storage["contextUsage.v1"];
+  assert.ok(usage.one > usage.two, JSON.stringify(usage));
+});
+
 test("going back by key counts as the same local activity as from the palette", async () => {
   const h = setup();
   const windowId = threeTabs(h);

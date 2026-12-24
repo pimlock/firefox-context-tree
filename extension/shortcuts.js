@@ -85,14 +85,10 @@ const MAC_KEYS = {
   Alt: "⌥",
   Shift: "⇧",
   Command: "⌘",
-  Up: "↑",
-  Down: "↓",
-  Left: "←",
-  Right: "→",
   Backspace: "⌫",
 };
 // Keys shown the same way on every platform.
-const KEY_SIGNS = {Enter: "↵", "Right Arrow": "→"};
+const KEY_SIGNS = {Enter: "↵", "Right Arrow": "→", Up: "↑", Down: "↓", Left: "←", Right: "→"};
 
 // A shortcut's keys in the order the platform writes them, each with the symbol to show and the name to read out.
 // Takes both browser.commands' format, whose Ctrl is the Command key on macOS, and pageKey's.

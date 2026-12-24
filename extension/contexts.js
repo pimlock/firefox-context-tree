@@ -58,6 +58,7 @@ let alwaysShowNotes = false;
 let foldButton = "icon";
 let clickFolds = true;
 let askBeforeParking = true;
+let gettingStartedShown = false;
 let branchUndoAvailable = false;
 let bookmarkEntries = [];
 let bookmarkLoad;
@@ -65,6 +66,7 @@ let bookmarkBusy = false;
 const tabSourceKeys = {saved: "searchIncludeSavedContexts.v1", closed: "searchIncludeRecentlyClosed.v1"};
 const PREVIEW_HEIGHT_KEY = "palettePreviewHeight.v1";
 const BRANCH_UNDO_KEY = "branchUndo.v1";
+const FIRST_RUN_KEY = "firstRun.v1";
 const PREVIEW_MIN_HEIGHT = 64;
 const PREVIEW_MAX_HEIGHT = 360;
 const tabSources = {saved: false, closed: false};
@@ -922,6 +924,24 @@ function commandEntries() {
       "gear",
       () => finish(() => browser.runtime.openOptionsPage()),
     ],
+    [
+      "getting-started",
+      t("welcomeNav"),
+      t("commandWelcomeDetail"),
+      "check",
+      () => finish(() => browser.tabs.create({url: browser.runtime.getURL("options.html#welcome")})),
+    ],
+    ...(gettingStartedShown
+      ? [
+          [
+            "hide-getting-started",
+            t("commandWelcomeHide"),
+            t("commandWelcomeHideDetail"),
+            "check",
+            () => finish(() => call("first-run.set", {shown: false})),
+          ],
+        ]
+      : []),
     [
       "connect-local-clients",
       t("commandConnectLocalClients"),
@@ -2609,7 +2629,7 @@ async function initialize() {
     FoldButtonPreference.load(),
     ClickFoldsPreference.load(),
     ParkConfirmPreference.load(),
-    browser.storage.local.get([...Object.values(tabSourceKeys), PREVIEW_HEIGHT_KEY, BRANCH_UNDO_KEY]),
+    browser.storage.local.get([...Object.values(tabSourceKeys), PREVIEW_HEIGHT_KEY, BRANCH_UNDO_KEY, FIRST_RUN_KEY]),
     SearchShortcuts.load(IS_MAC),
     browser.commands.getAll().catch(() => []),
     call("palette.notice").catch(() => null),
@@ -2633,6 +2653,10 @@ async function initialize() {
   commandKeys = Object.fromEntries(working.map(({name, shortcut}) => [name, shortcut]));
   for (const [source, key] of Object.entries(tabSourceKeys)) tabSources[source] = stored[key] === true;
   branchUndoAvailable = stored[BRANCH_UNDO_KEY] !== undefined;
+  // Only Firefox has getBrowserInfo, and a step of its own.
+  const steps = browser.runtime.getBrowserInfo ? 5 : 4;
+  const started = stored[FIRST_RUN_KEY];
+  gettingStartedShown = Boolean(started && !started.hidden && started.done.length < steps);
   if (typeof stored[PREVIEW_HEIGHT_KEY] === "number") applyPreviewHeight(stored[PREVIEW_HEIGHT_KEY]);
   [sidebar] = browser.extension?.getViews?.({type: "sidebar", windowId}) ?? [];
   selection = Array.from(sidebar?.selectedTabs?.() ?? [], ({id, title, url}) => ({id, title, url}));

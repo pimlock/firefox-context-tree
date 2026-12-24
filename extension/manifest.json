@@ -50,6 +50,7 @@
       "archive.js",
       "returned-windows.js",
       "analytics.js",
+      "first-run.js",
       "review-access.js",
       "action-access.js",
       "schema-check.js",

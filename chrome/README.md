@@ -30,6 +30,7 @@ a fork. `chrome/build.mjs` writes `dist/chrome` with these changes:
   | `sessions.getRecentlyClosed` | capped at Chrome's 25 entries; `lastModified` converted from seconds to milliseconds |
   | tab group IDs that survive a restart | none: a group's note is lost when Chrome restarts, unless its context was parked |
   | `contextualIdentities`, `forgetClosedTab/Window` | no-ops |
+  | `runtime.getBrowserInfo` | none, so Getting started leaves out the step about Firefox's own tab bar |
 
 The extension's own code changed in only one way, a bug that Chrome exposed. Chrome's storage gives objects back with
 their keys in alphabetical order. The stale-snapshot checks in `api-v3.js` and `action-access.js` compared stored

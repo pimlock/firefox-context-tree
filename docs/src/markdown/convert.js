@@ -21,6 +21,8 @@ const COMPONENTS = {
   LinkCard: ({ title, description, href }) => `- [${title}](${href})${description ? `: ${description}` : ''}`,
   Shortcut: ({ mac, other }) =>
     !other || mac === other ? `<kbd>${mac}</kbd>` : `<kbd>${mac}</kbd> (macOS) / <kbd>${other}</kbd> (Windows/Linux)`,
+  // Astro gives images from src/ a new file name in every build.
+  Screenshot: ({ alt }) => `[Image: ${escapeText(alt)}]`,
   Steps: ({ content }) => content,
   TabChaosToOrder: () =>
     '[Visual comparison: a condensed 100-tab browser bar with unreadable favicons versus the same work organized into named contexts, tab groups, nested tab trees, and inline notes]',

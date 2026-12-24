@@ -160,6 +160,11 @@ class ScriptFilterTests(BridgeTestCase):
         self.assertEqual(self.rows("tabs", "nothing matches")[0]["title"], "No matching tabs")
         self.assertEqual(self.rows("tabs", "flights")[0]["uid"], "c2:t5", "parked contexts are searched too")
 
+    def test_a_tab_whose_page_failed_to_load_says_so(self):
+        self.connected().contexts[0]["tabs"][0]["failed"] = True
+        subtitle = self.rows("tabs", "login")[0]["subtitle"]
+        self.assertTrue(subtitle.startswith("PR reviews · example.com · couldn't load · opened "), subtitle)
+
     def test_command_return_only_ever_copies_text_because_alfred_sends_it_to_the_clipboard(self):
         self.connected()
         rows = self.rows("contexts", "") + self.rows("contexts", "2/") + self.rows("tabs", "login")

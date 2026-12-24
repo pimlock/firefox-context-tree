@@ -1,5 +1,7 @@
 // A client pairs over the real context-tree binary, reads, and changes tabs with and without approval (protocol 3).
 
+import {createServer} from "node:http";
+
 export default async function bridgeV3(ctx) {
   const {assert, log} = ctx;
   const cli = async (args, input) => {
@@ -115,6 +117,72 @@ export default async function bridgeV3(ctx) {
   assert.equal(automatic.status, 0, automatic.stderr);
   assert.equal(automatic.json.executed, true);
   assert.equal(automatic.json.approval.auto, true);
+
+  // A page whose site went away: its earlier title and `failed`. Closing it can be approved after it loads again.
+  async function closeFailedPage() {
+    const server = createServer((_request, response) => {
+      response.setHeader("content-type", "text/html");
+      response.setHeader("cache-control", "no-store");
+      response.end("<!doctype html><title>Release notes</title>");
+    });
+    server.unref();
+    const listen = port => new Promise(resolve => server.listen(port, "127.0.0.1", resolve));
+    await listen(0);
+    const {port} = server.address();
+    const release = await settings.evaluate(
+      async (windowId, url) => (await browser.tabs.create({windowId, url, active: false})).id,
+      prs.windowId,
+      `http://127.0.0.1:${port}/notes`,
+    );
+    const named = async title =>
+      (await cli(["context", "PR reviews", "--json"])).json.tabs.find(tab => tab.title === title);
+    const until = async (what, done) => {
+      for (let attempt = 0; attempt < 100; attempt++) {
+        if (await done()) return;
+        await ctx.settle(100);
+      }
+      throw new Error(`Timed out: ${what}`);
+    };
+    await until("the page's title", () => named("Release notes"));
+    assert.equal("failed" in (await named("Release notes")), false);
+    server.closeAllConnections();
+    await new Promise(resolve => server.close(resolve));
+    const reload = () => settings.evaluate(id => browser.tabs.reload(id), release);
+    await reload();
+    await until("the failure", async () => (await named("Release notes"))?.failed);
+    const readable = await cli(["context", "PR reviews"]);
+    log("a failed page", readable.stdout);
+    assert.match(readable.stdout, /Release notes — 127\.0\.0\.1:\d+ {2}\[\S+\] \(couldn't load\)/);
+    const {id: releaseId} = await named("Release notes");
+    const closing = JSON.stringify([{type: "close", context: "PR reviews", tabIds: [releaseId]}]);
+    const closePending = await cli(["apply", "-", "--reason", "Close the old notes", "--json"], closing);
+    await settings.waitForSelector(actionCard);
+    assert.match(await ctx.text(settings, actionCard), /Release notes/);
+    await settings.$eval(actionCard, element => element.scrollIntoView({block: "center"}));
+    await ctx.shot(settings, "approve-closing-a-failed-page");
+    await listen(port);
+    await reload();
+    await until("the page again", async () => !(await named("Release notes"))?.failed);
+    await settings.click(`${actionCard} .actions button.primary`);
+    await settings.waitForFunction(() => !document.querySelector("#action-queue .action-card"));
+    const closeDone = await cli(["wait", closePending.json.actionId, "--json"]);
+    assert.equal(closeDone.json.state, "succeeded", closeDone.stdout);
+    assert.equal(closeDone.json.operations[0].tabs[0].title, "Release notes");
+    server.closeAllConnections();
+    server.close();
+  }
+
+  // Tools see which tabs are pinned.
+  const pinnedTabs = async () =>
+    (await cli(["context", "PR reviews", "--json"])).json.tabs.filter(tab => tab.pinned).map(tab => tab.id);
+  assert.deepEqual(await pinnedTabs(), []);
+  await ctx.call(settings, "tab.pin", {windowId: prs.windowId, tabIds: [kept.id], pinned: true});
+  assert.deepEqual(await pinnedTabs(), [kept.id]);
+  assert.match((await cli(["context", "PR reviews"])).stdout, /Fix login .*\(pinned\)/);
+
+  // Chrome gives a page that failed to load no icon that tells, so the extension can't mark it there.
+  const chrome = await settings.evaluate(() => navigator.userAgent.includes("Chrome"));
+  if (!chrome) await closeFailedPage();
 
   const opened = await cli(["open", "Trip", "--json"]);
   log("open parked", opened.json);

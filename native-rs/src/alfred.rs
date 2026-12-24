@@ -813,7 +813,11 @@ mod tests {
 
     #[test]
     fn context_row_shows_note_excerpt_in_subtitle() {
-        let alfred = Alfred::new("Alfred".into());
+        // Alfred::new would look for the browser in the user's own host status file.
+        let alfred = Alfred {
+            client: "Alfred".into(),
+            icon: None,
+        };
         let open = json!({"id": "c1", "name": "Work", "state": "open", "tabCount": 3, "note": "Sprint 42\nAuth PRs"});
         let row = alfred.context_row(1, &open, "auth");
         assert!(

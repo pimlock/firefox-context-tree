@@ -288,7 +288,9 @@
           "withStoredParent",
           "writeTabNode",
           "isAddressTitle",
-          "withWindow"
+          "withWindow",
+          "withoutLoops",
+          "withoutTreeLoops"
         ]
       }
     },

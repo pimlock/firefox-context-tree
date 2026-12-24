@@ -56,8 +56,8 @@ const savedWindows = new Map();
 // has one of its names, and nothing else changed the context since.
 //
 // Firefox can lose the last seconds of a window's values, after a crash or when a window closes, so auto-saves leave the
-// name alone. A window gets a new name only when it becomes the current one, or is parked: what Firefox then has of it
-// from before counts as older. The new name is stored first, next to the one that still counts, so that the window is
+// name alone. A window gets a new name only when it becomes the current one, or when the user saves it: what Firefox then
+// has of it from before counts as older. The new name is stored first, next to the one that still counts, so that the window is
 // the current one whichever of the two the context has.
 const NAMES_KEY = "contextWindow";
 // The first save after the background starts looks at the windows that are open then.
@@ -246,8 +246,8 @@ function withWindow(context) {
 }
 
 // The window becomes the context's current one: the context was opened in it (`isOpened`), or is being saved with its
-// `tabs` ({id, tabId}) as they are. `closes`: the window closes after that.
-async function followWindow(windowId, context, tabs, {isOpened = false, closes = false} = {}) {
+// `tabs` ({id, tabId}) as they are. `isAuto`: the user did not ask for that save.
+async function followWindow(windowId, context, tabs, {isOpened = false, isAuto = false} = {}) {
   if (!isOpened && savedWindows.get(windowId)?.contextId !== context.id) {
     await compareWindow(windowId, context, isFirstSave);
   }
@@ -256,7 +256,7 @@ async function followWindow(windowId, context, tabs, {isOpened = false, closes =
   for (const window of savedWindows.values()) if (window.contextId === context.id) window.isCurrent = false;
   savedWindows.set(windowId, {contextId: context.id, isCurrent: true, name: before?.name});
   for (const {id, tabId} of tabs) sourcesOf(context.id).set(id, tabId);
-  if (!wasCurrent || closes || !before.name) {
+  if (!wasCurrent || !isAuto || !before.name) {
     const isSaved = context.window && context.window.savedAt === context.savedAt;
     await nameWindow(
       windowId,
@@ -357,7 +357,7 @@ function currentTree(context, windowId, live, gone) {
   const here = new Set(live.map(node => node.id));
   const merged = returnedTree(live, context.tabs, {
     gone,
-    unopened: new Set(isNew ? [] : context.tabs.flatMap(({id}) => (here.has(id) ? [] : [id]))),
+    unopened: new Set(context.tabs.flatMap(({id}) => (here.has(id) ? [] : [id]))),
     settled: () => true,
     groupSettled: () => !isNew,
   });
@@ -387,22 +387,8 @@ function olderTree(context, tree, live, gone) {
     {order: live, tabs: added, links: []},
     pruneTree(kept, id => !gone.has(id)),
   );
-  const parents = new Map(merged.map(node => [node.id, node.parentId]));
   const activeId = (merged.find(node => node.active) ?? merged[0]).id;
-  const linked = merged.map(node => {
-    // The window's own tab can be under a tab that the context has below it.
-    const seen = new Set([node.id]);
-    let parentId = node.parentId;
-    for (let id = parentId; id; id = parents.get(id)) {
-      if (seen.has(id)) {
-        parentId = null;
-        parents.set(node.id, null);
-        break;
-      }
-      seen.add(id);
-    }
-    return {...node, parentId, active: node.id === activeId};
-  });
+  const linked = merged.map(node => ({...node, active: node.id === activeId}));
   return [...linked.filter(node => node.pinned), ...linked.filter(node => !node.pinned)];
 }
 

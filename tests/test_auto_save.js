@@ -914,6 +914,188 @@ test("after a crash, a window that Firefox restores some seconds old is still cu
   assert.deepEqual(stored(parked), before);
 });
 
+for (const [how, saveIt] of Object.entries({
+  "naming its window again": (h, windowId) => ask(h, "context.bind", {windowId, name: "Work"}),
+  "a save": (h, windowId) => ask(h, "context.save", {windowId}),
+  "Move to…": (h, windowId) => ask(h, "tab.move", {windowId, contextId: "home", tabIds: ["other"]}),
+})) {
+  test(`what the user saved with ${how} stays after a crash that brings back an older window`, async () => {
+    const contexts = {
+      work: {id: "work", name: "Work", tabs: tree()},
+      home: {id: "home", name: "Home", tabs: [tab("h", null, {active: true})]},
+    };
+    let h = await settled(setup({contexts, live: ["work", "home"]}));
+    const windowId = windowOf(h);
+    const file = sessionFile(h);
+    await ask(h, "tab.note.set", {windowId, tabId: "b", note: "Honey"});
+    await ask(h, "tab.name.set", {windowId, tabId: "a", name: "Bee"});
+    await ask(h, "tab.reparent", {windowId, tabId: "a1", parentId: "b"});
+    await ask(h, "tab.place", {windowId, tabId: "a", targetId: "b", position: "after"});
+    await ask(h, "tab.pin", {windowId, tabIds: ["root"], pinned: true});
+    await saveIt(h, windowId);
+    const before = structuredClone(stored(h));
+    file();
+    h = await restart(h);
+    await open(h, page("new"), {windowId});
+    await ask(h, "tab.note.set", {windowId, tabId: "b", note: "Wax"});
+    await pass(h, 20000);
+    const kept = stored(h).tabs.filter(node => before.tabs.some(({id}) => id === node.id));
+    assert.deepEqual(
+      kept,
+      before.tabs.map(node => (node.id === "b" ? {...node, note: "Wax"} : node)),
+    );
+    assert.ok(urls(h).includes("new"), "new tabs and notes are still saved");
+    // Saving it again makes the window the current one.
+    await ask(h, "context.save", {windowId});
+    await isFollowed(h, windowId);
+  });
+}
+
+test("a tab that the user moved from under a closed parent stays where it is, also in a new window", async () => {
+  const tabs = [tab("root", null, {active: true}), tab("a", "root"), tab("x", "a"), tab("other")];
+  const h = await settled(setup({tabs}));
+  parkedWindowsReopen(h);
+  await ask(h, "context.park", {windowId: windowOf(h)});
+  const {windowId} = await ask(h, "context.open", {contextId: "work"});
+  await pass(h, 1000);
+  await close(h, "a");
+  await ask(h, "tab.reparent", {windowId, tabId: "x", parentId: null});
+  await ask(h, "tab.reparent", {windowId, tabId: "root", parentId: "x"});
+  await pass(h, 1000);
+  await closeWindow(h, windowId);
+  const parents = Object.fromEntries(stored(h).tabs.map(node => [node.id, node.parentId]));
+  assert.equal(parents.x, null);
+  assert.equal(parents.root, "x");
+  assert.deepEqual(ids(h).sort(), ["a", "other", "root", "x"]);
+  await ask(h, "tab.close", {contextId: "work", tabIds: ["other"]});
+  assert.deepEqual(ids(h).sort(), ["a", "root", "x"]);
+});
+
+test("withoutLoops moves the first tab of each loop to the top level, and nothing else", () => {
+  const h = loadBackground(createFirefox());
+  const run = tabs => structuredClone(h.call("withoutLoops", tabs)).map(({id, parentId}) => `${id}<${parentId ?? ""}`);
+  const nodes = text => text.split(" ").map(item => tab(item.split("<")[0], item.split("<")[1] || null));
+  assert.deepEqual(run(nodes("a< b<a c<b d<gone")), ["a<", "b<a", "c<b", "d<gone"]);
+  assert.deepEqual(run(nodes("in<b a<c b<a c<b self<self x<y y<x")), [
+    "in<b",
+    "a<",
+    "b<a",
+    "c<b",
+    "self<",
+    "x<",
+    "y<x",
+  ]);
+  for (let seed = 1; seed <= 500; seed++) {
+    const pick = random(seed);
+    const count = 1 + pick(12);
+    const tabs = Array.from({length: count}, (_, i) => tab(`t${i}`, pick(4) ? `t${pick(count)}` : null));
+    const fixed = structuredClone(h.call("withoutLoops", tabs));
+    assert.deepEqual(
+      fixed.map(node => node.id),
+      tabs.map(node => node.id),
+    );
+    const parents = new Map(fixed.map(node => [node.id, node.parentId]));
+    for (const {id} of fixed) {
+      let steps = 0;
+      for (let parent = parents.get(id); parent; parent = parents.get(parent))
+        assert.ok(steps++ < count, `seed ${seed}`);
+    }
+    for (const name of ["descendantIds", "treeOrder", "pruneTree"]) {
+      const args = {descendantIds: [tabs, ["t0"]], treeOrder: [tabs]}[name];
+      const result = args ? h.call(name, ...args) : h.run(`pruneTree(${JSON.stringify(tabs)}, id => id !== "t0")`);
+      if (name === "treeOrder") assert.equal(result.length, count, "no tab is lost");
+      if (name === "pruneTree") assert.equal(result.length, count - 1);
+    }
+  }
+});
+
+test("saved trees that already have a loop stop nothing, lose no tab, and are stored without it", async () => {
+  const looped = () => [
+    tab("root", "x", {active: true}),
+    tab("a", "root"),
+    tab("x", "a"),
+    tab("self", "self"),
+    tab("other"),
+  ];
+  const all = ["a", "other", "root", "self", "x"];
+  const setUp = async (options = {}) => {
+    const contexts = {
+      work: {id: "work", name: "Work", savedAt: "2026-01-01", tabs: looped()},
+      home: {id: "home", name: "Home", tabs: [tab("h", null, {active: true})]},
+    };
+    const h = await settled(setup({contexts, live: ["home"], ...options}));
+    parkedWindowsReopen(h);
+    return h;
+  };
+  const isSound = tabs => {
+    const parents = new Map(tabs.map(node => [node.id, node.parentId]));
+    for (const id of parents.keys()) {
+      let steps = 0;
+      for (let parent = parents.get(id); parent; parent = parents.get(parent)) assert.ok(steps++ < parents.size, id);
+    }
+  };
+  const acts = {
+    "context.list": {},
+    "palette.tabs": {windowId: 1, all: true},
+    "context.get": {contextId: "work"},
+    "tab.note.set": {contextId: "work", tabId: "x", note: "N"},
+    "context.rename": {contextId: "work", name: "Other"},
+    "context.open": {contextId: "work"},
+    "context.switch": {windowId: 1, contextId: "work"},
+    "tab.move": {windowId: 1, contextId: "work", tabIds: ["h"]},
+    "tab.close": {contextId: "work", tabIds: ["other"], includeDescendants: true},
+    "context.archive": {contextId: "work"},
+  };
+  for (const [method, params] of Object.entries(acts)) {
+    const h = await setUp();
+    await ask(h, method, params);
+    await pass(h, 20000);
+    const items = {...h.firefox.storage["contexts.v1"], ...h.firefox.storage["archivedContexts.v1"]};
+    const saved = items.work.tabs;
+    const wanted = method === "tab.close" ? all.filter(id => id !== "other") : all;
+    assert.deepEqual(
+      saved
+        .map(node => node.id)
+        .filter(id => id !== "h")
+        .sort(),
+      wanted,
+      method,
+    );
+    if (!["context.list", "palette.tabs", "context.get"].includes(method)) isSound(saved);
+  }
+  const archived = {work: {id: "work", name: "Work", archivedAt: 1, tabs: looped()}};
+  const h = await setUp({contexts: {}, live: [], storage: {"archivedContexts.v1": archived}});
+  assert.equal((await ask(h, "archive.list")).length, 1);
+  await ask(h, "archive.restore", {contextId: "work", open: true});
+  await pass(h, 20000);
+  assert.deepEqual(ids(h).sort(), all);
+  isSound(stored(h).tabs);
+
+  // The records of a closed branch.
+  const undo = await settled(
+    setup({tabs: looped().map(node => ({...node, parentId: node.id === "root" ? null : "root"}))}),
+  );
+  const windowId = windowOf(undo);
+  await ask(undo, "tab.close", {windowId, tabIds: ["root", "a", "x", "self", "other"], includeDescendants: true});
+  const parents = new Map(looped().map(node => [node.id, node.parentId]));
+  let changed = 0;
+  for (const key of ["emptiedContexts.v1", "branchUndo.v1"]) {
+    const value = undo.firefox.storage[key];
+    for (const list of [value].flat().flatMap(item => [item?.tabs, item?.order])) {
+      for (const node of list ?? []) {
+        node.parentId = parents.get(node.id);
+        changed++;
+      }
+    }
+  }
+  assert.ok(changed >= 10, "both records have a loop now");
+  assert.deepEqual(stored(undo).tabs, []);
+  await ask(undo, "branch.undo");
+  await pass(undo, 20000);
+  assert.deepEqual(ids(undo).sort(), all);
+  isSound(stored(undo).tabs);
+});
+
 test("a window that closes while its change is being stored is current when it comes back", async () => {
   const h = await settled(setup());
   const windowId = windowOf(h);
@@ -1414,17 +1596,21 @@ async function randomWork(seed, steps = 25) {
       } else if (choice === 19) {
         note("crash");
         // Until Firefox has stored a window's new name, a crash makes it an older one.
-        if (namesOf(current) !== names) isSure = false;
+        const wasOpen = ownWindows().length > 0;
+        if (wasOpen && namesOf(current) !== names) isSure = false;
         file();
         h = await restart(h);
-        if (!isSure) [current, maybe] = [undefined, ownWindows()];
+        if (wasOpen && !isSure) [current, maybe] = [undefined, ownWindows()];
       } else {
         note("pages load");
         h.firefox.finishLoading();
       }
     };
-    if (control && isStopping) await Promise.race([work(), control.stopped]);
-    else await work();
+    if (control && isStopping) {
+      await Promise.race([work(), control.stopped]);
+      // What the step itself was still doing in Firefox ends before the next one.
+      if (control.isStopped) await new Promise(resolve => setTimeout(resolve, 2));
+    } else await work();
     await Promise.race([pass(h, [10, 300, 700, 12000][pick(4)]), control?.stopped].filter(Boolean));
     if (isStopping) {
       isStopping = false;
@@ -1451,7 +1637,7 @@ async function randomWork(seed, steps = 25) {
     if (node.parentId && !ids.includes(node.parentId)) problem(`the parent of ${node.id} is missing`);
     const seen = new Set();
     for (let id = node.id; id; id = last.find(other => other.id === id).parentId) {
-      if (seen.has(id)) problem(`${node.id} is under itself`);
+      if (seen.has(id)) assert.fail(`seed ${seed}: ${node.id} is under itself after ${log.join(", ")}`);
       seen.add(id);
     }
   }
@@ -1472,8 +1658,8 @@ async function randomWork(seed, steps = 25) {
 }
 
 test("random work in several windows: only the current window, and the user's changes, replace saved data", async () => {
-  // The four numbers once ended with older data.
-  for (const seed of [...Array(120).keys(), 3780, 4112, 8234, 12068]) await randomWork(seed);
+  // Four of the numbers once ended with older data, and the last one with a loop of parents.
+  for (const seed of [...Array(120).keys(), 3780, 4112, 8234, 12068, 221413]) await randomWork(seed);
 });
 
 test("a tab dragged to another context's window moves there in one write; one dragged to an unnamed window stays saved", async () => {

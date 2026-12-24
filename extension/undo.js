@@ -142,7 +142,7 @@ function restoredTree(undo, current) {
   const list = linkedTabs(current);
   const known = new Map(current.map(tab => [tab.id, tab.pinned]));
   const archived = new Map(undo.tabs.map(tab => [tab.id, tab]));
-  const parents = new Map(undo.order.map(tab => [tab.id, tab.parentId]));
+  const parents = new Map(withoutLoops(undo.order).map(tab => [tab.id, tab.parentId]));
   // Pinned or not -> the nearest later tab of the order that is in the list. The result is that of recordedPosition for
   // each tab, without a search through both lists for each.
   const next = new Map();
@@ -157,12 +157,14 @@ function restoredTree(undo, current) {
     if (known.has(id)) next.set(known.get(id), id);
   }
   const originalLinks = new Map(undo.links.map(link => [link.id, link]));
-  return list.toArray().map(tab => {
+  const restored = list.toArray().map(tab => {
     const link = originalLinks.get(tab.id);
     let parentId = link && tab.parentId === link.promotedParent ? link.parentId : tab.parentId;
     while (parentId && !known.has(parentId)) parentId = parents.get(parentId);
     return parentId === tab.parentId ? tab : {...tab, parentId: parentId ?? null};
   });
+  // The recorded parents and those of now can be the other way round.
+  return withoutLoops(restored);
 }
 
 // Closes a blank tab unless it has started loading a page.

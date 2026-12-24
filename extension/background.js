@@ -55,11 +55,17 @@ function serialize(action) {
 
 async function contexts() {
   const values = await browser.storage.local.get(DATA_KEY);
-  return values[DATA_KEY] ?? {};
+  return withoutTreeLoops(values[DATA_KEY] ?? {});
+}
+
+// An earlier version could save a loop of parents. The next save of the context stores it without.
+function withoutTreeLoops(items) {
+  for (const context of Object.values(items)) if (context.tabs) context.tabs = withoutLoops(context.tabs);
+  return items;
 }
 
 async function save(items, context) {
-  await browser.storage.local.set({[DATA_KEY]: {...items, [context.id]: withWindow(context)}});
+  await browser.storage.local.set({[DATA_KEY]: withoutTreeLoops({...items, [context.id]: withWindow(context)})});
 }
 
 async function usageFor(key) {
@@ -447,7 +453,7 @@ async function liveContext(windowId) {
 }
 
 // The context with its window's tabs, as saved by the user: without the mark of auto-saved tabs (see auto-save.js).
-async function capture(context, windowId, {closes = false} = {}) {
+async function capture(context, windowId, {isAuto = false} = {}) {
   const {tree, live} = await liveContext(windowId);
   const {tabs: marked, groups} = await completeReturnedTree(windowId, context, live);
   const tabs = marked.map(({autoSaved: _, ...node}) => node);
@@ -458,7 +464,7 @@ async function capture(context, windowId, {closes = false} = {}) {
     savedAt: new Date().toISOString(),
     tabs,
   };
-  await followWindow(windowId, context, tree, {closes});
+  await followWindow(windowId, context, tree, {isAuto});
   return {snapshot, browserTabs: tree, summary: {saved: true, tabs: tabs.length}};
 }
 
@@ -602,7 +608,7 @@ function namedContext(items, window, input) {
 
 async function park(context, window, items) {
   await waitForAddresses(window.id);
-  const {snapshot, browserTabs, summary} = await capture(context, window.id, {closes: true});
+  const {snapshot, browserTabs, summary} = await capture(context, window.id);
   await save(items, snapshot);
   if (window.contextId !== context.id) {
     await browser.sessions.setWindowValue(window.id, WINDOW_KEY, context.id);
@@ -1215,7 +1221,7 @@ async function dispatch({v, method, params = {}} = {}) {
       const win = boundWindow(windows, windowId);
       const context = contextById(items, win.contextId);
       if (method === "context.switch" && params.contextId !== context.id) await waitForAddresses(win.id);
-      const {snapshot, browserTabs, summary} = await capture(context, win.id, {closes: method === "context.switch"});
+      const {snapshot, browserTabs, summary} = await capture(context, win.id);
       if (method === "context.save") {
         await save(items, snapshot);
         return {id: context.id, ...summary};

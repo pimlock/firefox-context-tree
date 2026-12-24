@@ -390,6 +390,7 @@ test("the command palette is fully translated in Polish and keeps its English la
   const labels = (locale, selected) => {
     const sandbox = pageContext({document: {getElementById: () => ({})}, browser: {}}, locale);
     const source = read("contexts.js");
+    vm.runInContext(read("note-links.js"), sandbox);
     vm.runInContext(read("tab-actions.js"), sandbox);
     vm.runInContext(read("container-marks.js"), sandbox);
     vm.runInContext(read("tab-age.js"), sandbox);

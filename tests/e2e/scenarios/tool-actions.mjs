@@ -1,6 +1,7 @@
 // What connected tools ask for, over the real context-tree binary. The approval card says how many saved tabs a batch
 // loses, and approving is refused when that number changed (#312). A move opens a parked context whose selected page is
-// slow (#282). When a tab closes while it moves, the tool, the sidebar and the palette say so, and the other tabs are
+// slow (#282). A change that leaves a context with tabs keeps its saved ones that aren't open (#362), and the event log
+// says how many a batch removed (#368). When a tab closes while it moves, the tool, the sidebar and the palette say so, and the other tabs are
 // back (#261). Works with --locale pl too.
 export default async function toolActions(ctx) {
   const {assert, log} = ctx;
@@ -143,6 +144,38 @@ export default async function toolActions(ctx) {
   assert.equal((await result(batch)).state, "succeeded");
   assert.deepEqual([await saved(work.id), await saved(talks)], [[], []]);
   assert.deepEqual(await savedTitles(trip), ["Hotels", "Budget"]);
+
+  // The event log says how many of them weren't open (#368).
+  const events = await ctx.openExtensionPage("events.html", {width: 720, height: 600});
+  const dropped = await plural("eventsDroppedTabs", 2);
+  await events.waitForSelector("#events-list details");
+  await events.$eval("#events-list details", element => {
+    element.open = true;
+  });
+  assert.ok((await ctx.text(events, "#events-list details")).includes(dropped));
+  await ctx.shot(events, "event-log-removed-tabs");
+  await events.close();
+
+  // A tool's changes keep the saved tabs that aren't open, and a tab it closes leaves the context (#362).
+  const garden = await open("Garden", ["Seeds", "Tools", "Soil", "Compost"]);
+  await settings.evaluate(id => browser.tabs.remove(id), await native(garden.windowId, "Compost"));
+  await ctx.refocus(settings);
+  const plants = await ctx.call(settings, "tree.get", {windowId: garden.windowId});
+  const partial = await propose(
+    [
+      {type: "reparent", context: "Garden", tabId: plants[2].id, parentId: plants[1].id},
+      {type: "close", context: "Garden", tabIds: [plants[0].id]},
+    ],
+    "Plan the garden",
+  );
+  assert.equal(await settings.$(warning), null);
+  assert.equal(await approve(), await message("actionRan"));
+  assert.equal((await result(partial)).state, "succeeded");
+  for (const wait of [0, 1500]) {
+    await ctx.settle(wait);
+    assert.deepEqual(await savedTitles(garden.id), ["Tools", "Soil", "Compost"]);
+  }
+  assert.equal((await saved(garden.id))[1].parentId, plants[1].id);
 
   // The number changed before the approval.
   const news = await open("News", ["Morning", "Evening"]);

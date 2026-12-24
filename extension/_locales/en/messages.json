@@ -4615,6 +4615,22 @@
       }
     }
   },
+  "eventsDroppedTabs_one": {
+    "message": "$COUNT$ saved tab that was not open was removed, because the batch left its context without tabs.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "eventsDroppedTabs_other": {
+    "message": "$COUNT$ saved tabs that were not open were removed, because the batch left their context without tabs.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
   "error_containerLoading": {
     "message": "The page has not started to load yet. Try again when it shows."
   },

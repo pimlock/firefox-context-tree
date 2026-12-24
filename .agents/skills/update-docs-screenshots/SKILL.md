@@ -1,59 +1,47 @@
 ---
 name: update-docs-screenshots
-description: Capture or refresh user-facing documentation screenshots on macOS using local Firefox and the automated screenshot script.
+description: Take the pictures of the docs and of the store listing again from the real product, in the Linux VM, with one command. Use when a UI change makes them outdated, or to add a picture.
 ---
 
 # Update docs screenshots
 
-Use this skill when UI changes affect documentation screenshots or when adding new screenshots to `docs/`.
+One command takes every picture again:
 
-## Where screenshots live
+```sh
+npm --prefix docs ci                  # once
+node scripts/docs-screenshots.mjs
+```
 
-- Store all documentation screenshots as PNGs in `docs/src/assets/screenshots/`.
-- Use lowercase kebab-case names grouped by page or flow, for example:
-  - `quickstart-named-context.png`
-  - `quickstart-contexts-switcher.png`
-  - `quickstart-vertical-tabs.png`
-- Reference them from `.mdx` pages using relative paths (e.g. `../../../assets/screenshots/quickstart-named-context.png`) so Astro optimizes and fingerprints them at build time.
-- Do not put documentation screenshots in `docs/public/` unless they must be served at a fixed unhashed URL (such as social meta images).
+It runs the scenario `tests/e2e/scenarios/pictures.mjs` in the Linux VM (see `verify-extension`), and never starts Firefox
+on the Mac. The scenario stays in `vm.mjs run --all`, so a change that breaks it is noticed.
 
-## How to recapture screenshots
+| Pictures | Where | Format |
+| --- | --- | --- |
+| Docs | `docs/src/assets/screenshots/<name>-light.webp` and `<name>-dark.webp`, committed | WebP, enough pixels for high-density screens |
+| Store listing | `tests/e2e/artifacts/pictures/store/`, ignored by git | PNG, 1280×800, numbered in the order they tell the story |
 
-Screenshots are captured on **macOS** against a local Firefox build (default: `/Applications/Firefox Developer Edition.app`, or set `FIREFOX_BIN` to another macOS Firefox binary).
+Then **look at every picture**, also the small text in it, and run `npm --prefix docs run build`.
 
-1. Make sure E2E dependencies are installed (for `puppeteer-core`):
-   ```bash
-   npm --prefix tests/e2e ci
+## What is in them
+
+- The contexts, tabs, notes and groups are in `tests/e2e/pictures/data.mjs`, the web pages behind them in `pages.mjs`.
+  Use things that anyone recognises (a trip, a flat, a report), never test names, real people, brands or addresses. The
+  sites end in `.example`.
+- Whole windows have the real sidebar panel and the real toolbar popup. Firefox draws a popup apart from its window, so
+  the scenario puts the two together, where Firefox shows the popup.
+- Two runs of the same product give the same files, so a changed picture means that the product looks different. Keep it so:
+  ages such as `5d` count back from the moment of the run, and the approval picture has a fixed code and time.
+- It is Firefox on Linux: keys show as `Ctrl` and `Alt`, and text is in Inter.
+
+## Adding a picture to the docs
+
+1. Take it in the scenario, once per look, as `docs/<name>-light` and `docs/<name>-dark`.
+2. Run the command above and look at the result.
+3. Show it with `Screenshot`, which picks the look of the reader's docs. `width` is the widest it shows, in CSS pixels.
+   The alt text says what the picture shows:
+
+   ```mdx
+   import Screenshot from '../../../components/Screenshot.astro';
+
+   <Screenshot name="sidebar" width="350" alt="The sidebar with a context note, nested tabs and two tab groups" />
    ```
-2. Run the automated capture script from the repository root:
-   ```bash
-   node scripts/docs-screenshots.mjs
-   ```
-   To recapture a single screenshot:
-   ```bash
-   node scripts/docs-screenshots.mjs --only quickstart-contexts-switcher
-   ```
-3. Visually inspect **every** updated PNG (for example with the `read` tool) to confirm:
-   - The macOS window chrome is clean (no BiDi remote-control stripes, no extra windows peeking behind the frame, no personal bookmarks or third-party extensions).
-   - The extension UI is settled (no "Loading…" states, no clipped popups, readable contrast).
-   - Demo tab titles and context names are realistic and free of sensitive or personal data.
-4. Rebuild and test the docs site to verify all image links and Markdown exports:
-   ```bash
-   npm --prefix docs run build
-   ```
-
-## Framing, size, and consistency rules
-
-- **Platform & theme**: Capture on macOS in dark mode so screenshots match the docs site and Canopy theme.
-- **Resolution**: Normalize every full-window screenshot to **`1280×800`** PNG (16:10). Keep consistent window dimensions across a guide so images align cleanly down the page.
-- **Disposable profile**: Always use a fresh temporary profile (handled by `scripts/docs-screenshots.mjs`) — never capture from a personal Firefox profile.
-- **Real extension views**: Capture the real Firefox sidebar (`SidebarController.show`) and real toolbar popup (`browser.browserAction.openPopup`), not standalone tab previews of `sidebar.html` or `contexts.html`.
-- **Clean demo content**: Serve local mock pages from `scripts/docs-screenshots.mjs` rather than live external websites, so captures are deterministic, offline-safe, and never break when third-party sites redesign.
-- **Alt text**: Every screenshot embedded in `.mdx` must have concise, descriptive alt text explaining what the screenshot shows.
-
-## Adding a new screenshot
-
-1. Add the mock page (if needed) and capture block in `scripts/docs-screenshots.mjs`, gated by `wanted.has("<name>")`.
-2. Run `node scripts/docs-screenshots.mjs --only <name>` and visually inspect the output PNG.
-3. Embed it in the target `.mdx` file using a relative path into `docs/src/assets/screenshots/`.
-4. Run `npm --prefix docs run build` and verify the built page renders cleanly.

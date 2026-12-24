@@ -1,4 +1,4 @@
 {
-  "commit": "f8dfdd91f394084e7d22b7c33102a115a6e1427c",
-  "reason": "The first reference: main when the nightly started to compare with one."
+  "commit": "69abd0afe7c7bfd582f83cf5bcce1899f4a2f1e5",
+  "reason": "Auto-save (#332) saves an open context with every field of its tabs, so storage.local is about 32% larger at 1000 tabs. The background's memory is measured while a save can be running."
 }

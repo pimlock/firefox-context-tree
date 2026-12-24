@@ -613,6 +613,13 @@ async function actionSettings(message) {
   return {};
 }
 
+// Saves what a step changed in an open context, and nothing else.
+async function saveActionChange(id, change) {
+  const {windowId} = await actionContext(id);
+  const items = await contexts();
+  if (windowId !== null) await save(items, await captureChange(items[id], windowId, change));
+}
+
 async function saveActionContext(id) {
   const current = await actionContext(id);
   const items = await contexts();
@@ -620,9 +627,19 @@ async function saveActionContext(id) {
   await save(items, snapshot ?? {...items[id], tabs: [], savedAt: new Date().toISOString()});
 }
 
-// Calls `lost` with the number of tabs that opened without their container, because it was deleted. Adds
-// to `landed` the addresses at which the tabs arrived that the step opened.
-async function applyActionStep(step, lost = () => {}, landed = new Map()) {
+// How many saved tabs go with a context that a step leaves empty, of those that were not among its tabs, `listed` for the
+// user. One that is open elsewhere, or that another context has saved, is not gone.
+async function unlistedSavedTabs(contextId, listed) {
+  const items = await contexts();
+  const others = Object.values(items).flatMap(({id, tabs}) => (id === contextId ? [] : tabs));
+  const kept = new Set([...(await openTabNodeIds()), ...[...listed, ...others].map(tab => tab.id)]);
+  return items[contextId].tabs.filter(tab => !kept.has(tab.id)).length;
+}
+
+// Calls `lost` with the number of tabs that opened without their container, because it was deleted, and `dropped` with
+// that of saved tabs that weren't open and are gone, because the step left their context empty. Adds to
+// `landed` the addresses at which the tabs arrived that the step opened.
+async function applyActionStep(step, lost = () => {}, dropped = () => {}, landed = new Map()) {
   const operation = step.operation;
   const current = {};
   for (const expected of step.before) {
@@ -725,6 +742,7 @@ async function applyActionStep(step, lost = () => {}, landed = new Map()) {
       const leftover = expectedSource.tabs.length ? [] : await windowTree(source.windowId);
       // Tabs that the user opened there meanwhile stay.
       if (leftover.length === 1 && leftover[0].url === "about:blank") {
+        dropped(await unlistedSavedTabs(source.id, step.before.find(c => c.id === source.id).tabs));
         await save(await contexts(), {
           ...contextById(await contexts(), source.id),
           tabs: [],
@@ -767,15 +785,21 @@ async function applyActionStep(step, lost = () => {}, landed = new Map()) {
       // The user can have opened a tab in the window meanwhile.
       const others = live ? (await windowTree(live.id)).filter(tab => !isBlankTab(tab)) : [];
       if (!step.after[0].tabs.length && !others.length) {
+        dropped(await unlistedSavedTabs(source.id, step.before[0].tabs));
         const items = await contexts();
         await save(items, {...items[source.id], tabs: [], savedAt: new Date().toISOString()});
-      } else if (!step.after[0].tabs.length) await saveActionContext(source.id);
+      } else if (!step.after[0].tabs.length) await saveActionChange(source.id, {removed: operation.tabIds});
     } else if (operation.type === "note") {
       await tabNote({contextId: source.id, tabId: operation.tabId, note: operation.note}, true);
     } else {
       await reparentTab({windowId: source.windowId, tabId: operation.tabId}, () => ({parentId: operation.parentId}));
     }
-    if (step.after[0].tabs.length) await saveActionContext(source.id);
+    if (step.after[0].tabs.length) {
+      const {type, tabId, tabIds} = operation;
+      const change =
+        type === "close" ? {removed: tabIds} : {changed: {[tabId]: [type === "note" ? "note" : "parentId"]}};
+      await saveActionChange(source.id, change);
+    }
   }
   const reopened = Object.values(current).filter(context => context.opened);
   const opened = new Set(reopened.flatMap(({tabs}) => tabs.map(tab => tab.id)));
@@ -811,10 +835,10 @@ async function runActionSteps(record, steps, store, check = async () => {}) {
     for (const step of steps) {
       await checkActionAuthorization(record);
       await check(record);
-      const lost = tabs => {
-        if (tabs) record.lostContainers = (record.lostContainers ?? 0) + tabs;
+      const count = field => tabs => {
+        if (tabs) record[field] = (record[field] ?? 0) + tabs;
       };
-      await applyActionStep(step, lost, landed);
+      await applyActionStep(step, count("lostContainers"), count("droppedTabs"), landed);
       record.completed++;
       await store(record);
       const analyticsAction =
@@ -873,6 +897,7 @@ function actionLogDetails(record) {
   return {
     ...(record.errorCode && {errorCode: record.errorCode, errorParams: record.errorParams ?? []}),
     ...(record.lostContainers && {lostContainers: record.lostContainers}),
+    ...(record.droppedTabs && {droppedTabs: record.droppedTabs}),
   };
 }
 

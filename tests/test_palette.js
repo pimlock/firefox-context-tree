@@ -170,6 +170,10 @@ async function palette({
   contexts = defaultContexts(),
   tabs = defaultTabs(),
   selection = null,
+  shownNotes = [],
+  hiddenRows = [],
+  nothingVisible = false,
+  visibleSelected = false,
   stored = {},
   granted = false,
   allow = true,
@@ -195,7 +199,16 @@ async function palette({
   const messages = [];
   const opened = [];
   const listeners = new Map();
-  const state = {closed: false, granted, requests: 0, reads: 0, clipboard: null, sidebarToggles: 0, now: 0};
+  const state = {
+    closed: false,
+    granted,
+    requests: 0,
+    reads: 0,
+    clipboard: null,
+    sidebarToggles: 0,
+    sidebarCalls: [],
+    now: 0,
+  };
   const browser = {
     extension: {
       getViews: () =>
@@ -206,6 +219,14 @@ async function palette({
                 toggleSelectionMode: () => {
                   state.toggled = true;
                 },
+                groupRowId: ({id}) => `group-${id}`,
+                noteShown: id => shownNotes.includes(id),
+                rowVisible: id => !hiddenRows.includes(id),
+                hasVisibleTabs: () => !nothingVisible,
+                allVisibleSelected: () => visibleSelected,
+                toggleNote: ({id}) => state.sidebarCalls.push(["toggleNote", id]),
+                toggleSelected: ({id}) => state.sidebarCalls.push(["toggleSelected", id]),
+                toggleVisibleTabs: () => state.sidebarCalls.push(["toggleVisibleTabs"]),
                 contextNoteShown: () => state.noteShown === true,
                 toggleContextNote: () => {
                   state.noteShown = !state.noteShown;
@@ -328,6 +349,7 @@ async function palette({
     "container-marks.js",
     "appearance-preferences.js",
     "park-preference.js",
+    "tab-preferences.js",
     "search-preferences.js",
     "data-consent.js",
     "search-match.js",
@@ -1638,13 +1660,13 @@ test("the new tab commands follow the existing ones and use the selection, or th
     "Copy URLs of selected tabs",
     "Copy selected tabs as Markdown",
     "Close selected tabs",
-    "Add note…",
     "New tab below",
     "New child tab",
     "Collapse child tabs",
     "Reload selected tabs",
     "Mute selected tabs",
     "Unmute selected tabs",
+    "Unload selected tabs",
     "Reopen closed tab",
     "New context",
   ]);
@@ -1681,6 +1703,296 @@ test("the new tab commands follow the existing ones and use the selection, or th
   await settle();
   assert.equal(failing.state.closed, false);
   assert.equal(failing.get("status").textContent, "No closed tab to reopen in this window.");
+});
+
+const selected = id => {
+  const {title, url} = defaultTabs().find(tab => tab.tabId === id);
+  return {id, title, url};
+};
+
+// Runs a command by its label and returns what the background and the sidebar were asked for.
+async function runCommand(label, options = {}) {
+  const h = await palette({scope: "commands", ...options});
+  h.type(label);
+  assert.equal(h.labels()[0], label);
+  const preview = h.get("preview").textContent;
+  h.key("Enter");
+  await settle();
+  return {h, preview};
+}
+
+test("Unload tab unloads the selection, and is listed only when a tab can be unloaded (#114)", async () => {
+  const {h, preview} = await runCommand("Unload tab", {selection: [selected("h2")]});
+  assert.match(preview, /Applies to the sidebar selection:Child page/);
+  assert.deepEqual(h.sent("tab.unload"), [{windowId: WINDOW, tabIds: ["h2"]}]);
+  assert.equal(h.state.closed, true);
+  const both = await runCommand("Unload selected tabs", {selection: [selected("h1"), selected("h2")]});
+  assert.deepEqual(both.h.sent("tab.unload"), [{windowId: WINDOW, tabIds: ["h1", "h2"]}]);
+
+  const unloaded = defaultTabs().map(tab => (tab.tabId === "h2" ? {...tab, discarded: true} : tab));
+  for (const options of [{}, {selection: [selected("h1")]}, {selection: [selected("h2")], tabs: unloaded}]) {
+    const listed = await palette({scope: "commands", ...options});
+    assert.ok(!listed.labels().some(label => label.startsWith("Unload")), JSON.stringify(options.selection));
+  }
+});
+
+test("Close branch and Move branch to… act on the active or the one selected tab with child tabs (#114)", async () => {
+  for (const options of [{}, {selection: [selected("h1")]}]) {
+    const {h} = await runCommand("Close branch", options);
+    assert.deepEqual(h.sent("tab.close"), [{windowId: WINDOW, tabIds: ["h1"], includeDescendants: true}]);
+    const move = await runCommand("Move branch to…", options);
+    move.h.type("trip");
+    move.h.key("Enter");
+    await settle();
+    assert.deepEqual(move.h.sent("tab.move"), [
+      {windowId: WINDOW, contextId: "trip", tabIds: ["h1"], includeDescendants: true},
+    ]);
+  }
+  for (const selection of [[selected("h2")], [selected("h1"), selected("h2")]]) {
+    const listed = await palette({scope: "commands", selection});
+    assert.ok(!listed.labels().some(label => /branch/.test(label)));
+  }
+});
+
+test("the note command follows the sidebar selection like Rename tab… (#114)", async () => {
+  const active = await runCommand("Add note…");
+  assert.deepEqual(active.h.sent("tab.note.get"), [{windowId: WINDOW, contextId: "here", tabId: "h1"}]);
+  const {h, preview} = await runCommand("Edit note…", {selection: [selected("h2")]});
+  assert.match(preview, /Applies to the sidebar selection:Child page/);
+  assert.equal(h.run("step.type"), "note");
+  assert.deepEqual(h.sent("tab.note.get"), [{windowId: WINDOW, contextId: "here", tabId: "h2"}]);
+  const several = await palette({scope: "commands", selection: [selected("h1"), selected("h2")]});
+  assert.ok(!several.labels().some(label => /^(Add|Edit) note…|^Rename.* tab…/.test(label)));
+});
+
+test("Show note, Select tab and Select visible tabs run in the open sidebar (#114)", async () => {
+  const tabs = defaultTabs().map(tab => ({...tab, note: "Read later"}));
+  const calls = async (label, options) => (await runCommand(label, {tabs, ...options})).h.state.sidebarCalls;
+  assert.deepEqual(await calls("Show note", {selection: []}), [["toggleNote", "h1"]]);
+  assert.deepEqual(await calls("Hide note", {selection: [selected("h2")], shownNotes: ["h2"]}), [["toggleNote", "h2"]]);
+  assert.deepEqual(await calls("Select tab", {selection: []}), [["toggleSelected", "h1"]]);
+  assert.deepEqual(await calls("Deselect tab", {selection: [selected("h2")]}), [["toggleSelected", "h2"]]);
+  assert.deepEqual(await calls("Select visible tabs", {selection: []}), [["toggleVisibleTabs"]]);
+  assert.deepEqual(await calls("Deselect visible tabs", {selection: [selected("h2")], visibleSelected: true}), [
+    ["toggleVisibleTabs"],
+  ]);
+  const matching = async options =>
+    (await palette({scope: "commands", tabs, ...options}))
+      .labels()
+      .filter(label => /^(Show|Hide) note$|^(Des|S)elect (visible )?tabs?$/.test(label));
+  assert.deepEqual(await matching({}), [], "nothing to run them in without the sidebar");
+  assert.deepEqual(await matching({selection: [selected("h1"), selected("h2")]}), ["Select visible tabs"]);
+  // A row in a collapsed branch, and a search of the sidebar that finds nothing.
+  assert.ok(!(await matching({selection: [], hiddenRows: ["h1"]})).includes("Show note"));
+  assert.ok(!(await matching({selection: [], nothingVisible: true})).includes("Select visible tabs"));
+  const always = {selection: [], stored: {"sidebarAlwaysShowNotes.v1": true}};
+  assert.deepEqual(await matching(always), ["Select tab", "Select visible tabs"]);
+});
+
+test("Show group note toggles the note of the active tab's group in the sidebar (#114)", async () => {
+  const tabs = defaultTabs().map(tab => (tab.windowId === WINDOW ? {...tab, groupId: 5} : tab));
+  const group = {id: 5, title: "Trees", color: "blue", collapsed: false, note: "Oaks"};
+  const options = {tabs, tabGroups: [group], selection: []};
+  assert.deepEqual((await runCommand("Show group note", options)).h.state.sidebarCalls, [["toggleNote", "group-5"]]);
+  await runCommand("Hide group note", {...options, shownNotes: ["group-5"]});
+  for (const other of [{tabGroups: [{...group, note: ""}]}, {hiddenRows: ["group-5"]}]) {
+    const without = await palette({scope: "commands", ...options, ...other});
+    assert.ok(!without.labels().includes("Show group note"));
+  }
+});
+
+test("the new tab commands show the one tab they use (#114)", async () => {
+  const selection = [selected("h1"), selected("h2")];
+  for (const label of ["New tab below", "New child tab"]) {
+    const {preview} = await runCommand(label, {selection});
+    assert.match(preview, /Applies to the sidebar selection:Child page$/);
+    assert.match((await runCommand(label)).preview, /Applies to the active tab:Home page$/);
+  }
+});
+
+test("commands change the lines between tabs and what moving tabs shows, like Settings (#114)", async () => {
+  for (const [on, off, key] of [
+    ["Show lines between tabs", "Hide lines between tabs", "sidebarTabDividers.v1"],
+    [
+      "Switch to the destination after moving tabs",
+      "Don’t switch to the destination after moving tabs",
+      "followMovedTabs.v1",
+    ],
+  ]) {
+    assert.equal((await runCommand(on)).h.values[key], true);
+    assert.equal((await runCommand(off, {stored: {[key]: true}})).h.values[key], false);
+  }
+});
+
+test("commands choose the density and where new tabs open, starting at the current choice (#114)", async () => {
+  for (const [label, key, stored, choices, current, next, value] of [
+    [
+      "Choose sidebar density…",
+      "sidebarDensity.v1",
+      "compact",
+      ["Compact", "Default", "Comfortable"],
+      0,
+      "Comfortable",
+      "comfortable",
+    ],
+    [
+      "Choose where new tabs open…",
+      "newTabPosition.v1",
+      "below",
+      ["At the end of the window", "As a child of the current tab", "Below the current tab"],
+      2,
+      "As a child of the current tab",
+      "child",
+    ],
+  ]) {
+    const {h} = await runCommand(label, {stored: {[key]: stored}});
+    assert.deepEqual(h.labels(), choices);
+    assert.equal(h.run("active"), current);
+    assert.match(h.rows()[current].textContent, /Current setting$/);
+    h.type(next);
+    h.key("Enter");
+    await settle();
+    assert.equal(h.values[key], value);
+    assert.equal(h.state.closed, true);
+  }
+});
+
+test("common searches run the command they did before the new ones, and never close a tab (#114)", async () => {
+  const open = {selection: []};
+  const childless = {selection: [], tabs: defaultTabs().map(tab => ({...tab, active: tab.tabId === "h2"}))};
+  const noted = {selection: [], tabs: defaultTabs().map(tab => ({...tab, note: "Oaks"}))};
+  for (const [locale, options, searches] of [
+    ["en", {}, {child: "New child tab", "child tab": "New child tab", "child tabs": "Collapse child tabs"}],
+    ["en", open, {child: "New child tab", "child tabs": "Collapse child tabs", sidebar: "Toggle sidebar"}],
+    ["en", noted, {show: "Show all notes", select: "Select tabs in the sidebar", choose: "Choose automatic approvals"}],
+    [
+      "pl",
+      open,
+      {
+        podrzędne: "Zwiń karty podrzędne",
+        podrz: "Nowa karta podrzędna",
+        przenies: "Przenieś kartę do…",
+        pokaz: "Pokaż wszystkie notatki",
+        panel: "Pokaż/ukryj panel boczny",
+      },
+    ],
+    ["pl", {}, {podrzedne: "Zwiń karty podrzędne", podrz: "Nowa karta podrzędna", przenies: "Przenieś kartę do…"}],
+    ["pl", noted, {pokaz: "Pokaż wszystkie notatki", pokaż: "Pokaż/ukryj panel boczny"}],
+  ]) {
+    const h = await palette({scope: "commands", locale, ...options});
+    for (const [query, first] of Object.entries(searches)) {
+      h.type(query);
+      assert.equal(h.labels()[0], first, `${locale} ${query}`);
+    }
+  }
+  // A verb with the singular or the plural. Park context has "close" and "tabs" in its description.
+  const child = {selection: [selected("h2")]};
+  const group = {id: 5, title: "Trees", color: "blue", collapsed: false, note: ""};
+  const grouped = {
+    selection: [],
+    tabGroups: [group],
+    tabs: defaultTabs().map(tab => (tab.windowId === WINDOW ? {...tab, groupId: 5} : tab)),
+  };
+  for (const [locale, options, searches] of [
+    [
+      "en",
+      {},
+      {
+        "close tab": "Close tab",
+        "close tabs": "Close tab",
+        "close branch": "Close branch",
+        "close context": "Park context",
+        "move tab": "Move tab to…",
+        "park context": "Park context",
+        "archive context": "Archive context…",
+        "new context": "New context",
+        "add note": "Add note…",
+      },
+    ],
+    ["en", child, {"close tab": "Close selected tab", "close tabs": "Close selected tab"}],
+    ["en", grouped, {"close group": "Close group", "close tabs": "Close tab", "remove group": "Remove from group"}],
+    [
+      "pl",
+      {},
+      {
+        "zamknij kartę": "Zamknij kartę",
+        "zamknij karte": "Zamknij kartę",
+        "zamknij karty": "Zamknij kartę",
+        "zamknij gałąź": "Zamknij gałąź",
+        "zamknij kontekst": "Zaparkuj kontekst",
+        "przenieś kartę": "Przenieś kartę do…",
+        "zaparkuj kontekst": "Zaparkuj kontekst",
+        "nowy kontekst": "Nowy kontekst",
+        "dodaj notatkę": "Dodaj notatkę…",
+      },
+    ],
+    ["pl", child, {"zamknij kartę": "Zamknij zaznaczoną kartę", "zamknij karty": "Zamknij zaznaczoną kartę"}],
+    ["pl", grouped, {"zamknij grupę": "Zamknij grupę", "zamknij karty": "Zamknij kartę"}],
+  ]) {
+    const h = await palette({scope: "commands", locale, ...options});
+    for (const [query, first] of Object.entries(searches)) {
+      h.type(query);
+      assert.equal(h.labels()[0], first, `${locale} ${query}`);
+    }
+  }
+  // Closing is found by the name only, also where no other command matches.
+  for (const [locale, queries] of Object.entries({
+    en: ["child tabs", "folded", "descendants"],
+    pl: ["podrzędne", "podrzedne", "zwiniętych", "potomne"],
+  })) {
+    for (const options of [{}, childless, {selection: [selected("h2")]}]) {
+      const h = await palette({scope: "commands", locale, ...options});
+      for (const query of queries) {
+        h.type(query);
+        assert.ok(!h.labels().some(label => /^(Close|Zamknij)/.test(label)), `${locale} ${query}`);
+      }
+    }
+  }
+});
+
+test("common searches start with the command they name, also in Polish (#114)", async () => {
+  const tabs = defaultTabs();
+  tabs[0].note = "Oaks";
+  for (const [locale, searches] of Object.entries({
+    en: {
+      close: ["Close tab", "Close branch"],
+      "new tab": ["New tab", "New tab below", "New child tab"],
+      move: ["Move tab to…", "Move branch to…"],
+      note: ["Edit note…", "Add context note…"],
+      select: ["Select tabs in the sidebar", "Select tab", "Select visible tabs"],
+      fold: ["Collapse child tabs"],
+      settings: ["Settings"],
+      density: ["Choose sidebar density…"],
+    },
+    pl: {
+      zamknij: ["Zamknij kartę", "Zamknij gałąź"],
+      "nowa karta": ["Nowa karta", "Nowa karta poniżej", "Nowa karta podrzędna"],
+      przejdź: ["Przejdź do poprzedniej karty"],
+      zwin: ["Zwiń karty podrzędne"],
+      gestosc: ["Wybierz gęstość panelu bocznego…"],
+    },
+  })) {
+    const h = await palette({scope: "commands", tabs, locale, selection: []});
+    for (const [query, first] of Object.entries(searches)) {
+      h.type(query);
+      assert.deepEqual(h.labels().slice(0, first.length), first, query);
+    }
+  }
+  const usage = {
+    "palette.usage": () => ({ok: true, result: {"select-visible": {count: 9}, "new-tab-below": {count: 9}}}),
+  };
+  const often = await palette({scope: "commands", selection: [], replies: usage});
+  for (const [query, first] of [
+    ["select tab", "Select tab"],
+    ["new tab", "New tab"],
+    ["select", "Select visible tabs"],
+  ]) {
+    often.type(query);
+    assert.equal(often.labels()[0], first, "the exact name comes before a command that is used more");
+  }
+  const unload = await palette({scope: "commands", selection: [selected("h2")]});
+  unload.type("suspend");
+  assert.deepEqual(unload.labels(), ["Unload tab"]);
 });
 
 test("a tab's actions reload, mute, and open a new tab in that tab's window", async () => {

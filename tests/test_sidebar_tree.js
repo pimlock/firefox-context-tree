@@ -3217,3 +3217,18 @@ test("Backspace right after a letter typed with Option corrects it and closes no
   assert.equal(h.run("typeaheadBuffer"), "");
   assert.deepEqual(h.sent("tab.close"), []);
 });
+
+test("the palette learns which rows can be seen, and whether there are any (#114)", () => {
+  const {run, document} = sidebar();
+  const tabs = makeTabs(2);
+  Object.assign(tabs[1], {note: "Oaks", parentId: tabs[0].id});
+  const seen = () => run(`[rowVisible("${tabs[1].id}"), noteShown("${tabs[1].id}"), hasVisibleTabs()].join()`);
+  run(`renderTree(${JSON.stringify(tabs)}); toggleNote({id: "${tabs[1].id}"})`);
+  assert.equal(seen(), "true,true,true");
+  tabs[0].folded = true;
+  run(`refreshTree(${JSON.stringify(tabs)})`);
+  assert.equal(seen(), "false,false,true");
+  document.getElementById("filter").value = "no such tab";
+  run(`refreshTree(${JSON.stringify(tabs)})`);
+  assert.equal(seen(), "false,false,false");
+});

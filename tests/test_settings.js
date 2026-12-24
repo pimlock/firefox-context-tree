@@ -108,6 +108,7 @@ test("shortcut settings show current bindings and delegate editing to Firefox", 
     "menu-keys.js",
     "host-commands.js",
     "host-messages.js",
+    "tab-preferences.js",
     "options.js",
   ]) {
     vm.runInContext(readFileSync(join(__dirname, "..", "extension", file), "utf8"), sandbox);
@@ -178,6 +179,7 @@ test("Settings loads, validates, saves, and syncs the default new-tab position u
     "menu-keys.js",
     "host-commands.js",
     "host-messages.js",
+    "tab-preferences.js",
     "options.js",
   ]) {
     vm.runInContext(read(file), sandbox);
@@ -970,4 +972,11 @@ test("the protocol 2 read-only section shows only while an old bridge's grant or
   status = {grant: {contextIds: [], allContexts: true}, pending: null, contexts: []};
   await vm.runInContext("renderReviewAccess()", sandbox);
   assert.equal(get("review-section").hidden, false);
+});
+
+test("Settings loads its preferences before the script that reads them at once (#114)", () => {
+  const html = readFileSync(join(__dirname, "..", "extension", "options.html"), "utf8");
+  const scripts = [...html.matchAll(/<script src="([^"]+)"/g)].map(([, src]) => src);
+  assert.ok(scripts.includes("tab-preferences.js"));
+  assert.ok(scripts.indexOf("tab-preferences.js") < scripts.indexOf("options.js"));
 });

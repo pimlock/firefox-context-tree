@@ -13,7 +13,7 @@ The Alfred workflow lets you browse contexts, search tabs, and propose tab chang
    ```
 2. Download `Firefox-Contexts.alfredworkflow` from the [latest release](https://github.com/pimlock/firefox-context-tree/releases/latest) and open it to import it into Alfred.
 3. Type `bw` in Alfred. On first run it shows **Pair Alfred with Context Tree** — press <kbd>Return</kbd> to get a pairing code.
-4. Open **Context Tree Settings → Tools and agents**, compare the code, choose which contexts Alfred may read, and click **Approve**.
+4. Open **Context Tree Settings → Tools and agents**, compare the code, choose which contexts Alfred may read, and click **Approve**. The first time, Firefox also asks for your permission: choose **Allow**.
 
 **Build from source, pair from a terminal, or use a custom binary path**
 

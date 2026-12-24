@@ -20,7 +20,8 @@ use crate::protocol::{
 
 fn connect_hint() -> String {
     format!(
-        "Start {} with Context Tree; it connects the host on its own. If it still fails, run `{} doctor`.",
+        "Start {} with Context Tree; it connects by itself once tools are turned on in its Settings. \
+         If it still fails, run `{} doctor`.",
         browser_in_messages(),
         program()
     )

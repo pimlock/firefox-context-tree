@@ -4330,7 +4330,7 @@
     "message": "Narzędzia nie mogą czytać Twoich kart"
   },
   "dataConsentText": {
-    "message": "Firefox pyta o Twoją zgodę, zanim Context Tree wyśle adresy, tytuły i notatki kart do innych programów na tym komputerze. Dopóki się nie zgodzisz, sparowane narzędzia dostają zamiast nich błąd i nie można sparować żadnego nowego. To, co może każde narzędzie, pozostaje bez zmian."
+    "message": "Firefox pyta o Twoją zgodę, zanim Context Tree wyśle adresy, tytuły i notatki kart do innych programów na tym komputerze. Nazywa je „działaniami użytkownika w Internecie” i „treściami witryn”. Trafiają one tylko do sparowanych narzędzi, a nie do autora Context Tree. Dopóki się nie zgodzisz, sparowane narzędzia dostają zamiast nich błąd i nie można sparować żadnego nowego. To, co może każde narzędzie, pozostaje bez zmian."
   },
   "dataConsentAllow": {
     "message": "Zezwól w Firefoksie…"
@@ -4348,6 +4348,9 @@
         "content": "$1"
       }
     }
+  },
+  "clientFirefoxAsks": {
+    "message": "Firefox też zapyta o Twoją zgodę. Adresy, tytuły i notatki kart, które mogą czytać narzędzia, nazywa „działaniami użytkownika w Internecie” i „treściami witryn”. Trafiają one tylko do sparowanych narzędzi, a nie do autora Context Tree."
   },
   "commandAllowToolData": {
     "message": "Pozwól sparowanym narzędziom czytać karty"

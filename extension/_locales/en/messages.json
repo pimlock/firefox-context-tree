@@ -3702,7 +3702,7 @@
     "message": "Tools can’t read your tabs"
   },
   "dataConsentText": {
-    "message": "Firefox asks for your permission before Context Tree sends tab addresses, titles and notes to other programs on this computer. Until you allow it, the tools you paired get an error instead, and no tool can be paired. What each tool may do stays as you set it."
+    "message": "Firefox asks for your permission before Context Tree sends tab addresses, titles and notes to other programs on this computer. It calls them “browsing activity” and “website content”. They go only to the tools you pair, not to Context Tree’s developer. Until you allow it, paired tools get an error instead, and no tool can be paired. What each tool may do stays as you set it."
   },
   "dataConsentAllow": {
     "message": "Allow in Firefox…"
@@ -3720,6 +3720,9 @@
         "content": "$1"
       }
     }
+  },
+  "clientFirefoxAsks": {
+    "message": "Firefox asks for your permission too. It calls the tab addresses, titles and notes that tools can read “browsing activity” and “website content”. They go only to the tools you pair, not to Context Tree’s developer."
   },
   "commandAllowToolData": {
     "message": "Let paired tools read your tabs"

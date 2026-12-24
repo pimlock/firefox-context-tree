@@ -9,8 +9,10 @@ const consentStatus = document.getElementById("data-consent-status");
 let askingFirefox = false;
 
 async function showDataConsent() {
-  const {blocked} = await DataConsent.status();
+  const {allowed, blocked} = await DataConsent.status();
   const focused = consentNotice.contains(document.activeElement);
+  // A request to pair says what Firefox will ask.
+  document.getElementById("settings-main").dataset.consent = allowed ? "given" : "needed";
   consentNotice.hidden = !blocked;
   consentAllow.disabled = !blocked;
   if (!blocked) consentStatus.textContent = "";

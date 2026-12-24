@@ -112,6 +112,7 @@ button.shortcut-field:not(:has(.keys)) { padding-inline: 10px; }
 main[data-bridge="connected"] .connection-state::before { background: var(--accent); }
 main[data-bridge="starting"] .connection-state::before { background: var(--control); }
 .connection-help { display: grid; gap: 8px; justify-items: start; padding: 16px 18px; }
+main:not([data-consent="needed"]) .firefox-asks { display: none; }
 #data-consent-status:empty { margin-top: -8px; }
 .pairing > .warning:empty { margin-top: -12px; }
 .commands { display: grid; gap: 6px; width: 100%; }
@@ -231,7 +232,7 @@ body:has(#approval-screen:target) .settings-layout { display: block; padding: 24
   .tab-counts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 560px) {
-  #client-list details > *, .client-card > .warning { padding-inline-start: 18px; }
+  #client-list details > *, .client-card:not(.pairing) > .warning { padding-inline-start: 18px; }
   #client-list details > button { margin-inline-start: 7px; padding-inline: 11px; }
 }
 @media (prefers-reduced-motion: reduce) {

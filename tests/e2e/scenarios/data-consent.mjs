@@ -49,6 +49,8 @@ export default async function dataConsent(ctx) {
   const approve = "#client-pairings .client-card .actions button.primary";
   await settings.waitForSelector(approve);
   await settings.click("#client-pairings .client-scopes > label:first-child input");
+  await until(() => document.querySelector("#client-pairings .firefox-asks").checkVisibility());
+  await ctx.shot(settings, "pairing-request");
 
   // Refused, with the keyboard, then dismissed with Escape.
   for (const [answer, name] of [

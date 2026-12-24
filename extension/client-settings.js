@@ -214,6 +214,7 @@ function pairingCard(client, contexts, current, approvesEverything) {
         ]
       : [form]),
   );
+  card.append(clientElement("p", t("clientFirefoxAsks"), "description firefox-asks"));
   const refused = clientElement("p", "", "warning");
   refused.setAttribute("role", "status");
   card.append(refused);

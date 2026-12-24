@@ -1076,6 +1076,35 @@ test("of tabs that closed in the same millisecond, the one that closed last reop
   assert.deepEqual(stripOrder(h, windowId), ["a", "b", "c", "d", "z"]);
 });
 
+test("many moves do not make Context Tree ask for the window's tabs each time (#260)", async () => {
+  const h = setup();
+  const names = [...Array(40).keys()].map(index => `t${index}`);
+  const {windowId, tabIds} = h.firefox.openWindow(
+    names.map(id => ({...page(id), active: id === "t0", metadata: node(id)})),
+  );
+  await tree(h, windowId);
+  const {query} = h.firefox.browser.tabs;
+  let asked = 0;
+  h.firefox.browser.tabs.query = (...args) => {
+    asked++;
+    return query(...args);
+  };
+  for (const id of tabIds.slice(1, 31)) {
+    await h.firefox.browser.tabs.move(id, {windowId, index: -1});
+    await h.idle();
+  }
+  assert.ok(asked < 10, `asked ${asked} times`);
+  // The places are still right.
+  const before = stripOrder(h, windowId);
+  await h.firefox.browser.tabs.remove([tabIds[4], tabIds[5], tabIds[6]]);
+  await h.idle();
+  const oldest = h.firefox.recentlyClosed.find(({tab}) => tab.title === "t4" || tab.url.endsWith("/t4"));
+  await h.firefox.browser.sessions.restore(oldest.tab.sessionId);
+  await h.idle();
+  await reopenWith(h, windowId, ["tree", "tree"]);
+  assert.deepEqual(stripOrder(h, windowId), before);
+});
+
 for (const [how, close] of [
   ["together", async (firefox, ids) => firefox.browser.tabs.remove(ids)],
   [

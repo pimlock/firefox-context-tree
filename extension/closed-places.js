@@ -10,8 +10,6 @@ const CLOSED_PLACE_LIMIT = 1000;
 // {id, pinned, isGrouped, parentGroupId} for each closed one, and `closed` has the closed ones by their stable IDs,
 // oldest first.
 const closedPlaces = new Map();
-// Window ID -> whether its tabs changed again since they were asked for.
-const askedOrders = new Map();
 
 // Takes over the order of the window's open tabs. A closed tab stays behind the tab that was before it.
 function noteTabOrder(windowId, tabs) {
@@ -37,21 +35,28 @@ function noteTabOrder(windowId, tabs) {
 }
 
 async function askTabOrder(windowId) {
-  if (askedOrders.has(windowId)) {
-    askedOrders.set(windowId, true);
-    return;
-  }
   try {
-    do {
-      askedOrders.set(windowId, false);
-      noteTabOrder(windowId, await browser.tabs.query({windowId}));
-    } while (askedOrders.get(windowId));
+    noteTabOrder(windowId, await browser.tabs.query({windowId}));
   } catch {
     // The window is gone.
     closedPlaces.delete(windowId);
-  } finally {
-    askedOrders.delete(windowId);
   }
+}
+
+// Takes over the place of one open tab from Firefox's event. Asking for all tabs after each of many moves is slow.
+function noteTabPlace(windowId, tabId, index, isPinned) {
+  const place = closedPlaces.get(windowId);
+  if (!place) return;
+  const from = place.order.findIndex(item => item.tabId === tabId);
+  const [item] = from < 0 ? [{tabId, pinned: isPinned === true}] : place.order.splice(from, 1);
+  let left = index;
+  const at = place.order.findIndex(other => other.tabId && left-- === 0);
+  place.order.splice(at < 0 ? place.order.length : at, 0, item);
+}
+
+function forgetTabPlace(windowId, tabId) {
+  const place = closedPlaces.get(windowId);
+  if (place) place.order = place.order.filter(item => item.tabId !== tabId);
 }
 
 // For a tab that closed while its window stays open.
@@ -139,9 +144,16 @@ async function placeClosedTabs() {
   }
 }
 
-browser.tabs.onCreated.addListener(({windowId}) => void askTabOrder(windowId));
-browser.tabs.onMoved.addListener((_tabId, {windowId}) => void askTabOrder(windowId));
-browser.tabs.onAttached.addListener((_tabId, {newWindowId}) => void askTabOrder(newWindowId));
+browser.tabs.onCreated.addListener(({id, windowId, index, pinned}) => {
+  if (closedPlaces.has(windowId)) noteTabPlace(windowId, id, index, pinned);
+  else void askTabOrder(windowId);
+});
+browser.tabs.onMoved.addListener((tabId, {windowId, toIndex}) => noteTabPlace(windowId, tabId, toIndex));
+browser.tabs.onAttached.addListener((tabId, {newWindowId, newPosition}) => {
+  if (closedPlaces.has(newWindowId)) noteTabPlace(newWindowId, tabId, newPosition);
+  else void askTabOrder(newWindowId);
+});
+browser.tabs.onDetached.addListener((tabId, {oldWindowId}) => forgetTabPlace(oldWindowId, tabId));
 browser.windows.onRemoved.addListener(windowId => closedPlaces.delete(windowId));
 void browser.windows
   .getAll({windowTypes: ["normal"]})

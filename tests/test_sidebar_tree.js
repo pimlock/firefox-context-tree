@@ -177,7 +177,11 @@ function fakeDocument() {
       return node;
     }
     append(...nodes) {
-      for (const node of nodes) this.insertBefore(node, null);
+      for (const node of nodes) {
+        const text = typeof node === "string" && new FakeElement("#text");
+        if (text) text.textContent = node;
+        this.insertBefore(text || node, null);
+      }
     }
     replaceChildren(...nodes) {
       for (const node of [...this.childNodes]) node.remove();

@@ -66,6 +66,9 @@ export default async function approvalCardTexts(ctx) {
   await ctx.answerFirefox(true);
   await until(() => !document.querySelector("#client-pairings .client-card"));
 
+  // The message after pairing shows where the name ends too (#390).
+  assert.equal(await settings.$eval("#clients-status bdi", name => name.textContent), TOOL);
+  assert.equal(await marked(settings, "#clients-status bdi"), true);
   const reject = async () => {
     const button = "#action-queue .action-card .actions button:not(.primary)";
     await until(selector => document.querySelector(selector)?.disabled === false, button);

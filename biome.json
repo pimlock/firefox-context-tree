@@ -119,6 +119,10 @@
           "branchEnd",
           "BRANCH_UNDO_KEY",
           "cachedTabNode",
+          "copiedNode",
+          "isStoredElsewhere",
+          "pullBackLaterUses",
+          "readNewTabNode",
           "capture",
           "changedLoss",
           "changeApiSettings",
@@ -315,6 +319,12 @@
           "isAddressTitle",
           "withWindow",
           "withoutLoops",
+          "pageTitles",
+          "forgetReplacedAddress",
+          "saveOpenContexts",
+          "reopenContext",
+          "captureChange",
+          "withNewerFields",
           "withSettledTrees"
         ]
       }
@@ -354,6 +364,7 @@
         "globals": [
           "actionStepGroups",
           "appendNamed",
+          "joinTexts",
           "lostTabsWarning",
           "ageExamples",
           "AlwaysShowNotesPreference",
@@ -420,6 +431,7 @@
           "SearchShortcuts",
           "shortcutFromEvent",
           "shortcutKeys",
+          "showNamed",
           "showSettings",
           "shortcutText",
           "showsUrlUnnamed",

@@ -387,7 +387,7 @@ async function showContext(entry) {
     await browser.windows.update(entry.windowId, {focused: true});
     return {windowId: entry.windowId, opened: false};
   }
-  return {windowId: await openContext(entry.context, await openWindows(), true), opened: true};
+  return {windowId: await reopenContext(entry.context, await openWindows()), opened: true};
 }
 
 async function openClientContext(client, {context}) {
@@ -1058,6 +1058,7 @@ async function apiHistory() {
         ...(record.approvalMode && {approvalMode: record.approvalMode}),
         ...(record.approvalMode === "window" && {approvalScope: "all-clients"}),
         ...(record.lostContainers && {lostContainers: record.lostContainers}),
+        ...(record.droppedTabs && {droppedTabs: record.droppedTabs}),
         ...(record.error && {error: record.error, errorCode: record.errorCode, errorParams: record.errorParams ?? []}),
       };
     });

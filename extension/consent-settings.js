@@ -26,8 +26,7 @@ async function showDataConsent() {
   consentNotice.hidden = !blocked;
   consentAsked.hidden = !openedForConsent();
   // The name comes from the tool.
-  consentAsked.replaceChildren();
-  appendNamed(consentAsked, askedBy ? t("dataConsentAsked", "{0}") : t("dataConsentAskedUnnamed"), [askedBy]);
+  showNamed(consentAsked, askedBy ? t("dataConsentAsked", "{0}") : t("dataConsentAskedUnnamed"), askedBy);
   if (openedForConsent()) {
     if (appears) consentNotice.focus();
     // Nothing is left to say, so the tab gets the page's own title.

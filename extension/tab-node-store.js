@@ -23,10 +23,17 @@
 const TAB_KEY = "node";
 const MOVE_POLL_MS = 50;
 const MOVE_WAIT_MS = 10000;
+// Requests wait for a new tab that moves at once, so not for long.
+const NEW_TAB_MOVE_WAIT_MS = 2000;
 // tabId -> {version, windowId, value?}. "value" is present only when the entry is a cache hit.
 const tabNodeCache = new Map();
 // tabId -> stable ID generated for a tab whose session value has none of its own yet.
 const assignedTabIds = new Map();
+// tabId -> promise of a new tab's value. Everyone who reads the tab meanwhile gets the same answer.
+const firstReads = new Map();
+// Firefox reports a copy of a tab a few milliseconds before it gives it the other tab's value. In measurements, the
+// second question found the value nearly always, and the eleventh at the latest.
+const COPY_READS = 20;
 // tabId -> {oldWindowId, since} of its latest move to another window, until its value is stored again.
 const movedTabs = new Map();
 let storingMovedTabs = false;
@@ -52,8 +59,15 @@ function tabMetadata({id, parentId, folded, label, openedAt, lastUsedAt, note}) 
 
 // Returns the stored metadata of a native tab ({id, windowId}), or undefined if none is stored.
 async function readTabNode(tab) {
-  let entry = tabNodeCache.get(tab.id);
+  const entry = tabNodeCache.get(tab.id);
   if (entry && Object.hasOwn(entry, "value")) return {...entry.value};
+  if (!firstReads.has(tab.id)) return askTabNode(tab);
+  await firstReads.get(tab.id);
+  return cachedTabNode(tab.id) ?? askTabNode(tab);
+}
+
+async function askTabNode(tab) {
+  let entry = tabNodeCache.get(tab.id);
   if (!entry) {
     entry = {version: 0, windowId: tab.windowId};
     tabNodeCache.set(tab.id, entry);
@@ -65,6 +79,26 @@ async function readTabNode(tab) {
     entry.windowId = tab.windowId;
   }
   return value;
+}
+
+// Starts to read a tab that just opened, so that a copy is known as one before anything stores a value of its own for it,
+// and before it moves: Firefox answers as if a moving tab had no value.
+function readNewTabNode(tab) {
+  const read = (async () => {
+    const isMaybeCopy = tab.url === "about:blank" && tab.openerTabId === undefined && tab.status === "loading";
+    for (let asked = 0; asked < (isMaybeCopy ? COPY_READS : 1); asked++) if (await askTabNode(tab)) return;
+    if (!isMaybeCopy) return;
+    // Firefox reports the start of a move before it answers this.
+    await browser.tabs.get(tab.id);
+    if (!movedTabs.has(tab.id)) return;
+    for (let waited = 0; movedTabs.has(tab.id) && waited < NEW_TAB_MOVE_WAIT_MS; waited += MOVE_POLL_MS) {
+      await new Promise(resolve => setTimeout(resolve, MOVE_POLL_MS));
+    }
+    await askTabNode(tab);
+  })()
+    .catch(() => {})
+    .finally(() => firstReads.delete(tab.id));
+  firstReads.set(tab.id, read);
 }
 
 function readTabNodes(tabs) {
@@ -110,6 +144,28 @@ async function writeTabNode(tabId, fields) {
   const changed = ["id", "parentId", "folded", "label", "note"].filter(key => previous && previous[key] !== value[key]);
   if (previous && !changed.length) return;
   for (const watcher of tabNodeWatchers) watcher(tabId, entry.windowId, changed);
+}
+
+// The metadata of a copy that Firefox made of a tab, which starts with the tab's own. It opened now, and nobody has seen
+// it or folded its branch.
+function copiedNode(node, openedAt) {
+  return {...node, id: crypto.randomUUID(), folded: false, openedAt, lastUsedAt: null};
+}
+
+function isStoredElsewhere(tabId, id) {
+  for (const [other, {value}] of tabNodeCache) if (other !== tabId && value?.id === id) return true;
+  return false;
+}
+
+// After the computer's clock was set back, tabs can have been viewed later than now. They get times right before `time`,
+// in the same order, so that every view from now on is later.
+async function pullBackLaterUses(time) {
+  const later = [...tabNodeCache]
+    .filter(([, {value}]) => value?.lastUsedAt > time)
+    .sort(([, a], [, b]) => b.value.lastUsedAt - a.value.lastUsedAt);
+  for (const [index, [tabId, {value}]] of later.entries()) {
+    await writeTabNode(tabId, {...value, lastUsedAt: time - index - 1}).catch(() => {});
+  }
 }
 
 // The cached metadata of a tab, without asking Firefox: a tab that is closing can no longer be read.

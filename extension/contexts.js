@@ -257,9 +257,14 @@ function openApprovals() {
   });
 }
 
+const APPROVALS_TARGET = {id: "approvals", closes: null};
+
+// With large text the line moves the results, and it can always come up under the mouse.
 function showApprovals(count) {
-  $("approvals").hidden = !count;
-  $("approvals-text").textContent = count ? tp("approvalsWaiting", count) : "";
+  const line = $("approvals");
+  if (line.hidden !== !count) holdMouse();
+  line.hidden = !count;
+  line.textContent = count ? tp("approvalsWaiting", count) : "";
 }
 
 function action(label, iconName, detail, run, extra = {}) {
@@ -1874,7 +1879,7 @@ function holdMouse() {
     return;
   }
   const target = clickTargets.get(
-    [...document.querySelectorAll(".option:hover, .close-row:hover, .actions button:hover")].at(-1),
+    [...document.querySelectorAll(".option:hover, .close-row:hover, .actions button:hover, #approvals:hover")].at(-1),
   );
   if (!resting || (performance.now() >= resting.drawnAt + SEEN_AFTER && target?.closes !== "saved")) resting = {target};
   const held = resting;
@@ -2689,7 +2694,10 @@ browser.runtime.onMessage.addListener(message => {
   if (busy && message?.waitingForTabs !== undefined) status.textContent = t("waitingForTabs");
   if (message?.approvalsWaiting !== undefined) showApprovals(message.approvalsWaiting);
 });
-$("approvals").onclick = openApprovals;
+clickTargets.set($("approvals"), APPROVALS_TARGET);
+$("approvals").onclick = event => {
+  if (aimedAt(event, APPROVALS_TARGET)) return openApprovals();
+};
 browser.runtime
   .sendMessage({approvalScreen: "waiting"})
   .then(reply => showApprovals(reply?.ok ? reply.result : 0))

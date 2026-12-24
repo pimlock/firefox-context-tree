@@ -48,17 +48,17 @@ svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width:
 #search::placeholder { color: var(--muted); opacity: 1; }
 #search::-webkit-search-cancel-button { appearance: none; }
 
-#scopes { display: flex; align-items: center; gap: 3px; padding: 0 12px 8px; border-bottom: 1px solid var(--line); }
+#scope-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 0 12px 8px; border-bottom: 1px solid var(--line); }
+body[data-step] #scope-row { display: none; }
+#scopes { display: flex; align-items: center; gap: 3px; }
+/* How many requests wait for approval. It has room beside the scopes, so the results stay where they are when it comes
+   and goes, except with large text. No taller than a scope, for the same reason. */
+#approvals { margin-inline-start: auto; padding: 2px 9px; border-color: var(--accent-line); color: var(--accent); font-size: 12px; font-weight: 600; text-align: start; }
 #scopes button { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border: 0; background: transparent; color: var(--muted); font-size: 12px; }
 #scopes button:hover { color: var(--fg); background: var(--hover); }
 #scopes button[aria-selected="true"] { color: var(--fg); background: var(--active); font-weight: 600; }
 #crumb:not([hidden]) ~ .search-field { border-bottom: 1px solid var(--line); padding-top: 8px; }
 body[data-step="note"] #crumb { padding-bottom: 10px; border-bottom: 1px solid var(--line); }
-
-/* Requests from tools that wait for approval, as the toolbar badge counts them. */
-#approvals { display: flex; align-items: center; justify-content: space-between; gap: 4px 12px; flex-wrap: wrap; margin: 8px 12px 4px; padding: 7px 12px; border-color: var(--accent-line); background: var(--surface); text-align: start; }
-#approvals-open { color: var(--accent); font-weight: 600; }
-body[data-step] #approvals { display: none; }
 
 .panes { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 /* Room for a two-line result and its scroll padding, also with large text and a long message. The preview gives way. */

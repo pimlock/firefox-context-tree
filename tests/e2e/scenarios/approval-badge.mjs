@@ -1,5 +1,7 @@
 // The toolbar button shows how many batches from tools wait for approval, in every window, until none waits (#27). The
-// real toolbar popup has a button to the approval screen, which works with the keyboard too. Works with --locale pl too.
+// real toolbar popup has a button to the approval screen, which works with the keyboard too. When it comes or goes while
+// the palette is open, the results stay in place, or with large text, a click of a mouse at rest does nothing.
+// Works with --locale pl too.
 import {writeFileSync} from "node:fs";
 import {join} from "node:path";
 
@@ -119,7 +121,7 @@ export default async function approvalBadge(ctx) {
   const palette = await ctx.openExtensionPage("contexts.html", {width: 780, height: 580});
   await ctx.paletteLoaded(palette);
   await palette.waitForSelector("#approvals:not([hidden])");
-  assert.equal(await ctx.text(palette, "#approvals-text"), await waitingText(2));
+  assert.equal(await ctx.text(palette, "#approvals"), await waitingText(2));
   await ctx.shot(palette, "palette-two-wait");
   await ctx.colorScheme(palette, "light");
   await ctx.shot(palette, "palette-two-wait-light");
@@ -153,7 +155,7 @@ export default async function approvalBadge(ctx) {
     return shown;
   });
   log("the real popup's button", popupButton);
-  assert.ok(popupButton.startsWith(await waitingText(2)));
+  assert.equal(popupButton, await waitingText(2));
   const approvals = await ctx.openedPage(ctx.url("options.html#approval-screen"));
   await approvals.waitForSelector("#action-queue .action-card");
   assert.equal(await approvals.$$eval("#action-queue .action-card", cards => cards.length), 2);
@@ -173,6 +175,118 @@ export default async function approvalBadge(ctx) {
   });
   await approvals.click("#action-queue .action-card .actions button.primary");
   await until("approved", async () => (await button()).every(([badge]) => badge === ""));
+
+  // A request arrives and ends while the mouse rests in an open palette.
+  await settings.evaluate(async () => {
+    for (const {id} of await browser.windows.getAll({windowTypes: ["popup"]})) await browser.windows.remove(id);
+    await browser.storage.local.set({"searchIncludeSavedContexts.v1": true});
+  });
+  const later = await settings.evaluate(async url => (await browser.windows.create({url})).id, ctx.pageUrl("Later"));
+  await until("the page loaded", async () =>
+    (await ctx.call(settings, "tree.get", {windowId: later})).every(tab => tab.title === "Later"),
+  );
+  await ctx.call(settings, "context.bind", {windowId: later, name: "Later"});
+  const shelf = await ctx.call(settings, "context.import", {
+    name: "Shelf",
+    tabs: Array.from({length: 6}, (_, index) => ({
+      id: String(index),
+      parentId: null,
+      title: `Shelf ${index + 1}`,
+      url: ctx.pageUrl(`Shelf ${index + 1}`),
+      active: index === 0,
+      pinned: false,
+      folded: false,
+      containerId: null,
+    })),
+  });
+  const saved = async () => (await ctx.call(settings, "context.get", {contextId: shelf.id})).tabs.length;
+  const [{id: tabId}] = await ctx.call(settings, "tree.get", {windowId: later});
+  const request = JSON.stringify([{type: "close", context: "Later", tabIds: [tabId]}]);
+  const arrive = async page => {
+    const reply = await cli(["apply", "-", "--client", "one", "--json"], request);
+    assert.equal(reply.status, 4, reply.stdout + reply.stderr);
+    await page.waitForSelector("#approvals:not([hidden])");
+    return reply.json.actionId;
+  };
+  const leave = async (page, actionId) => {
+    assert.equal((await cli(["cancel", actionId, "--client", "one"])).status, 0);
+    await page.waitForSelector("#approvals", {hidden: true});
+  };
+  const press = async page => {
+    await page.mouse.down();
+    await page.mouse.up();
+  };
+  const center = async (page, selector) => {
+    const box = await (await page.$(selector)).boundingBox();
+    return [box.x + box.width / 2, box.y + box.height / 2];
+  };
+  const openTabs = async () => {
+    await ctx.refocus(settings);
+    const page = await ctx.openExtensionPage("contexts.html#tabs", {width: 780, height: 640});
+    await ctx.paletteLoaded(page);
+    await page.type("#search", "shelf");
+    await page.waitForFunction(() => document.querySelectorAll("#results [data-kind=saved]").length === 6);
+    await ctx.settle(700);
+    return page;
+  };
+  const places = page =>
+    page.$$eval("#results [role=option], #preview button", nodes =>
+      nodes.map(node => Math.round(node.getBoundingClientRect().top)),
+    );
+  const under = page => page.$eval(".option:hover .label", label => label.textContent);
+
+  const wide = await openTabs();
+  const tops = await places(wide);
+  const first = await arrive(wide);
+  const linePlace = await center(wide, "#approvals");
+  await ctx.shot(wide, "arrived-while-open");
+  assert.deepEqual(await places(wide), tops, "the results did not move");
+  await leave(wide, first);
+  assert.deepEqual(await places(wide), tops, "nor when it went away");
+  // The line comes up under the mouse.
+  await wide.mouse.move(...linePlace);
+  await ctx.settle(700);
+  await arrive(wide);
+  await press(wide);
+  await ctx.settle(700);
+  const screens = () => settings.evaluate(async () => (await browser.windows.getAll({windowTypes: ["popup"]})).length);
+  assert.equal(await screens(), 0, "a click meant for what was there opens nothing");
+  await press(wide).catch(() => {});
+  await until("the approval screen opened", async () => (await screens()) === 1);
+  await settings.evaluate(async () => {
+    for (const {id} of await browser.windows.getAll({windowTypes: ["popup"]})) await browser.windows.remove(id);
+  });
+  const waiting = async () => {
+    const records = await settings.evaluate(
+      async () => (await browser.storage.local.get("apiActions.v1"))["apiActions.v1"],
+    );
+    return Object.values(records).find(({state}) => state === "pending").id;
+  };
+  assert.equal((await cli(["cancel", await waiting(), "--client", "one"])).status, 0);
+
+  // Large text: the line does not fit beside the scopes.
+  await ctx.inFirefox(`Services.prefs.setIntPref("font.minimum-size.x-western", 24)`);
+  const large = await openTabs();
+  for (const [name, change] of [
+    ["arrived", () => arrive(large)],
+    ["left", async () => leave(large, await waiting())],
+  ]) {
+    await large.hover("#results [role=option]:nth-of-type(4)");
+    await ctx.settle(100);
+    await large.mouse.move(...(await center(large, ".option:hover .close-row")));
+    await ctx.settle(700);
+    const aimed = await under(large);
+    await change();
+    await ctx.shot(large, `large-text-${name}`);
+    const now = await under(large);
+    await press(large);
+    await ctx.settle(500);
+    log(`large text: ${name}`, {aimed, now, saved: await saved()});
+    assert.notEqual(now, aimed, "the results moved");
+    assert.equal(await saved(), 6, `${name}: no saved tab is removed`);
+    assert.equal(large.isClosed(), false);
+  }
+  await large.close();
 
   assert.deepEqual(ctx.consoleErrors, []);
 }

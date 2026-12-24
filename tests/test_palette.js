@@ -308,6 +308,7 @@ async function palette({
     },
   });
   document.getElementById("search").value = typed;
+  document.getElementById("approvals").hidden = true;
   loadI18n(sandbox, locale);
   for (const file of [
     "context-order.js",
@@ -3794,12 +3795,55 @@ test("the palette says how many batches wait for approval, and its button opens 
   assert.equal(none.get("approvals").hidden, true);
   const h = await palette({approvals: 1});
   assert.equal(h.get("approvals").hidden, false);
-  assert.equal(h.get("approvals-text").textContent, "1 request is waiting for your approval");
+  assert.equal(h.get("approvals").textContent, "1 request is waiting for your approval");
   h.broadcast({approvalsWaiting: 2});
-  assert.equal(h.get("approvals-text").textContent, "2 requests are waiting for your approval");
-  await h.get("approvals").onclick();
+  assert.equal(h.get("approvals").textContent, "2 requests are waiting for your approval");
+  await h.get("approvals").onclick({pointerType: ""});
   assert.deepEqual(h.messages.at(-1), {approvalScreen: "open"});
   assert.equal(h.state.closed, true);
   h.broadcast({approvalsWaiting: 0});
   assert.equal(h.get("approvals").hidden, true);
+});
+
+test("when the line about requests comes or goes, a mouse at rest removes no other saved tab (#27)", async () => {
+  for (const [before, after] of [
+    [0, 1],
+    [1, 0],
+  ]) {
+    const h = await palette({
+      scope: "tabs",
+      approvals: before,
+      stored: {"searchIncludeSavedContexts.v1": true},
+      replies: {"tab.close": () => ({ok: true, result: {closed: 1}})},
+    });
+    const saved = h.labels().indexOf("Saved flight");
+    h.state.now += 1000;
+    h.mouse.at(saved - 1);
+    h.broadcast({approvalsWaiting: after});
+    // The rows moved, and the saved tab is now under the mouse.
+    h.mouse.rest(saved, true);
+    h.mouse.click();
+    h.state.now += 5000;
+    h.mouse.click();
+    await settle();
+    assert.deepEqual(h.sent("tab.close"), []);
+    h.mouse.move();
+    h.mouse.click();
+    await settle();
+    assert.equal(h.sent("tab.close").length, 1);
+  }
+});
+
+test("a click on the line about requests that just came up under the mouse does nothing (#27)", async () => {
+  const h = await palette({scope: "tabs"});
+  h.state.now += 1000;
+  h.broadcast({approvalsWaiting: 1});
+  const click = pointerType => h.get("approvals").onclick({pointerType, timeStamp: h.state.now});
+  const opened = () => h.messages.filter(({approvalScreen}) => approvalScreen === "open").length;
+  h.state.now += 300;
+  await click("mouse");
+  assert.equal(opened(), 0);
+  h.state.now += 300;
+  await click("mouse");
+  assert.equal(opened(), 1, "once the user has had time to see it");
 });

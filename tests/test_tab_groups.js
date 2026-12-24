@@ -613,6 +613,15 @@ test("a tab keeps its place when its closed parent comes back in an older window
     page.firefox.windowTabs(windowId).map(item => item.metadata.id),
     ["root", "a1", "a"],
   );
+  // So do those of a background that starts again.
+  const restarted = loadBackground(page.firefox);
+  await restarted.request("tree.get", {windowId});
+  page.firefox.events.sessions.onChanged.fire();
+  for (let i = 0; i < 4; i++) await restarted.request("tree.get", {windowId});
+  assert.deepEqual(
+    page.firefox.windowTabs(windowId).map(item => item.metadata.id),
+    ["root", "a1", "a"],
+  );
   // When the parent also comes back here, it takes its child back.
   await reopenAll(page);
   assert.deepEqual(await page.parents(), {root: null, a: "root", a1: "a", z: null});
@@ -641,6 +650,24 @@ test("a reopened tab takes back a child that kept its place while the tab was cl
   await reopenAll(page);
   assert.equal((await page.parents()).leaf, "mid2");
   await assertStripFollowsTree(page);
+});
+
+test("a reopened tab takes its child back also while an older window needs it (#386)", async () => {
+  const branch = [tab("root"), tab("mid", "root"), tab("mid2", "mid"), tab("leaf", "mid2")];
+  const page = setup([...branch, tab("last", "root")]);
+  const older = page.firefox.openWindow(
+    branch.map(({id, parentId}) => ({url: `https://example.com/${id}`, metadata: {id, parentId, folded: false}})),
+  );
+  await page.parents(older.windowId);
+  await page.firefox.browser.tabs.remove(older.tabIds[2]);
+  await page.request("tab.close", {tabIds: ["mid2"]});
+  const groupId = await page.group("G", ["mid"], {includeDescendants: false});
+  await page.request("tab.place", {tabId: "mid", targetGroupId: groupId, position: "inside"});
+  assert.equal((await page.parents()).leaf, "root");
+  await page.request("tab.closed.restore", {latest: true});
+  for (let i = 0; i < 4; i++) await page.request("tree.get");
+  const {mid2, leaf} = await page.parents();
+  assert.deepEqual([mid2, leaf], ["root", "mid2"]);
 });
 
 test("new groups take colors that the window does not use yet", async () => {

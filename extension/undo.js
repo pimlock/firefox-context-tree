@@ -2,7 +2,7 @@
 
 const BRANCH_UNDO_KEY = "branchUndo.v1";
 
-// The recently closed tabs of a window, as Firefox lists them, newest first. Chrome gives every closed tab window 0.
+// The recently closed tabs of a window, as Firefox lists them, newest first. In Chrome, window 0 is one that is gone.
 async function closedTabSessions(windowId) {
   return (await browser.sessions.getRecentlyClosed({})).flatMap(({tab}) =>
     tab?.sessionId && [windowId, 0].includes(tab.windowId) ? [tab] : [],

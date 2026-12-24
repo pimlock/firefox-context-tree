@@ -50,7 +50,8 @@ Use this skill when writing, editing, or reviewing user-facing documentation und
 ### 4. Visuals, screenshots, and realistic examples
 - Prefer showing over explaining when a concept is visual (such as a condensed 100-tab bar vs. organized contexts, groups, and trees).
 - Any custom Astro visual component (like `TabChaosToOrder.astro`) must use Starlight CSS variables so it looks crisp in **both dark and light themes**, avoid redundant nested boxes, and stay responsive on narrow viewports.
-- Use realistic, consistent, on-theme examples across prose, visuals, and screenshots (for example, `Ancient trees`, `Botanical gardens`, `Autumn hike`, `Q3 roadmap`, Wikipedia tree articles, and a `Bonsai` tab group) instead of synthetic placeholder text.
+- Use realistic, consistent, on-theme examples across prose, visuals, and screenshots (for example, `Lisbon in May`, `Flat hunt` and `Quarterly report`, as in the pictures, or `Ancient trees` and `Q3 roadmap`) instead of synthetic placeholder text.
+- Every setting is on `reference/settings.mdx` (`tests/test_docs_settings.js` checks it). Link there instead of repeating what a setting does.
 - If UI changes affect documentation screenshots, recapture and visually inspect them using the `update-docs-screenshots` skill (`.agents/skills/update-docs-screenshots/SKILL.md`).
 
 ### 5. Accuracy, anchors, and test-checked strings

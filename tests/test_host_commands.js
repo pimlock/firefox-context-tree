@@ -107,7 +107,8 @@ test("the switch that setup, doctor and the docs name is the one in Settings, an
       readdirSync(join(__dirname, "..", folder)).map(file => `${folder}/${file}`),
     ),
     ...readdirSync(docs, {recursive: true})
-      .filter(file => file.endsWith(".mdx"))
+      // Its table of settings names the commands in a column. test_docs_settings.js checks it.
+      .filter(file => file.endsWith(".mdx") && file !== "reference/settings.mdx")
       .map(file => `docs/src/content/docs/${file}`),
   ];
   let named = 0;

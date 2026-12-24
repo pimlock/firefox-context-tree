@@ -646,5 +646,10 @@ class BridgeTestCase(unittest.TestCase):
             input=stdin,
         )
 
+    def write_plan(self, operations: object) -> str:
+        path = self.root / "plan.json"
+        path.write_text(json.dumps(operations))
+        return str(path)
+
     def cli_async(self, *args: str) -> Future:
         return Future(lambda: self.cli(*args))

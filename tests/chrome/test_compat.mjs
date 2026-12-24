@@ -87,8 +87,8 @@ test("the worker knows whether the window of a closed tab is gone, also after Ch
     vm.runInContext(COMPAT, context);
     return vm.runInContext("browser", context);
   };
-  const remove = windowId => {
-    for (const listener of removed) listener(1, {windowId});
+  const remove = (...windowIds) => {
+    for (const windowId of windowIds) for (const listener of removed) listener(1, {windowId});
   };
   const seen = async browser =>
     Object.fromEntries(
@@ -98,25 +98,124 @@ test("the worker knows whether the window of a closed tab is gone, also after Ch
       ]),
     );
 
-  list.push("old");
+  list.push("10");
   let browser = start();
-  assert.deepEqual(await seen(browser), {old: "gone"}, "closed before Chrome started");
+  assert.deepEqual(await seen(browser), {10: "gone"}, "closed before Chrome started");
 
   // Two tabs of one window at once: the first event finds both listed.
-  list.unshift("a", "b");
+  list.unshift("12", "11");
   remove(1);
   await settled();
   remove(1);
-  assert.deepEqual(await seen(browser), {a: 0, b: 0, old: "gone"});
+  assert.deepEqual(await seen(browser), {10: "gone", 11: 1, 12: 1});
 
-  // Tabs of two windows at once, of which one closes afterwards.
-  list.unshift("c", "d");
-  remove(2);
-  remove(3);
-  assert.deepEqual(await seen(browser), {c: 0, d: 0, a: 0, b: 0, old: "gone"});
+  // Tabs of two windows at once: Chrome numbers them in the order they closed.
+  list.unshift("14", "13");
+  remove(2, 3);
+  // A tab while another window closes with its two tabs, which Chrome lists as a window.
+  await settled();
+  list.unshift("15");
+  remove(3, 2, 3);
+  assert.deepEqual(await seen(browser), {10: "gone", 11: 1, 12: 1, 13: 2, 14: 3, 15: -1});
   browser = start();
   open = [2];
-  assert.deepEqual(await seen(browser), {c: -1, d: -1, a: "gone", b: "gone", old: "gone"});
+  assert.deepEqual(await seen(browser), {10: "gone", 11: "gone", 12: "gone", 13: 2, 14: "gone", 15: -1});
+  open = [4];
+  assert.equal((await seen(browser))[15], "gone", "whichever window it was, it is gone");
+});
+
+// A window 1 that asks, and a window 2 in which Chrome reopens the tab of a window that is gone.
+function strayingChrome({fails = false} = {}) {
+  const tabs = [
+    {id: 11, windowId: 1, active: true},
+    {id: 21, windowId: 2, active: true},
+  ];
+  const closed = [{lastModified: 1, tab: {sessionId: "5", windowId: 0, url: "https://example.com/"}}];
+  const stored = {};
+  const removed = [];
+  let restored = 0;
+  const show = tab => {
+    for (const other of tabs) if (other.windowId === tab.windowId) other.active = other === tab;
+    return {...tab};
+  };
+  const chrome = fakeChrome({
+    commands: {getAll: async () => [], onCommand: event()},
+    windows: {
+      onRemoved: event(),
+      get: async id => ({id, type: id === 3 ? "popup" : "normal"}),
+      getAll: async () => [{id: 1}, {id: 2}, {id: 3}],
+    },
+    storage: {
+      onChanged: event(),
+      session: {
+        get: async key => ({[key]: structuredClone(stored[key])}),
+        set: async values => void Object.assign(stored, plain(values)),
+      },
+    },
+    sessions: {
+      getRecentlyClosed: async () => structuredClone(closed),
+      restore: async () => {
+        restored += 1;
+        closed.shift();
+        const tab = {id: 100, windowId: 2};
+        tabs.push(tab);
+        return {tab: show(tab)};
+      },
+    },
+    tabs: {
+      onUpdated: event(),
+      onRemoved: {addListener: listener => removed.push(listener)},
+      query: async () => tabs.filter(tab => tab.active).map(tab => ({...tab})),
+      move: async (id, {windowId}) => {
+        if (fails) throw new Error("Tabs cannot be edited right now (user may be dragging a tab).");
+        Object.assign(
+          tabs.find(tab => tab.id === id),
+          {windowId},
+        );
+      },
+      update: async id => show(tabs.find(tab => tab.id === id)),
+      remove: async id => {
+        const [{windowId}] = tabs.splice(
+          tabs.findIndex(tab => tab.id === id),
+          1,
+        );
+        closed.unshift({lastModified: 2, tab: {sessionId: "6", windowId: 0, url: "https://example.com/"}});
+        for (const listener of removed) listener(id, {windowId, isWindowClosing: false});
+      },
+    },
+  });
+  class ServiceWorkerGlobalScope {}
+  const context = vm.createContext({chrome, ServiceWorkerGlobalScope});
+  context.self = Object.create(ServiceWorkerGlobalScope.prototype);
+  vm.runInContext(COMPAT, context);
+  return {browser: vm.runInContext("browser", context), tabs, restored: () => restored};
+}
+
+test("a tab that Chrome reopens in another window is brought to the one that asked", async () => {
+  const {browser, tabs} = strayingChrome();
+  await browser.sessions.getRecentlyClosed();
+  const {tab} = await browser.sessions.restore("5", 1);
+  assert.deepEqual([tab.id, tab.windowId, tab.active], [100, 1, true]);
+  const active = tabs.filter(({active}) => active).map(({id}) => id);
+  assert.deepEqual(active, [21, 100], "the other window shows the tab it showed before");
+});
+
+test("a tab that can't be brought is closed again, and stays one whose window is gone", async () => {
+  const {browser, tabs} = strayingChrome({fails: true});
+  await browser.sessions.getRecentlyClosed();
+  await assert.rejects(browser.sessions.restore("5", 1), /cannot be edited/);
+  assert.deepEqual(
+    tabs.map(({id}) => id),
+    [11, 21],
+  );
+  const [{tab}] = await browser.sessions.getRecentlyClosed();
+  assert.deepEqual([tab.sessionId, tab.windowId, tab.windowIsGone], ["6", 0, true], "not a tab of window 2");
+});
+
+test("a window that takes no tabs reopens none", async () => {
+  const {browser, restored} = strayingChrome();
+  await assert.rejects(browser.sessions.restore("5", 3), /only in a normal window/);
+  assert.equal(restored(), 0);
 });
 
 test("recently closed asks Chrome for at most its own limit of entries", async () => {

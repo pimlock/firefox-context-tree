@@ -29,7 +29,8 @@ a fork. `chrome/build.mjs` writes `dist/chrome` with these changes:
   | a new tab (Ctrl+T) has no opener | its opener is left out, so it is not a child tab; Settings' place for new tabs works |
   | `tabs.duplicate` with `index` and `active` | duplicated, then unpinned, moved, and the viewed tab shown again |
   | `tabs.onUpdated` filter, `tabs.discard([ids])` | filtered and looped in the shim |
-  | `sessions.getRecentlyClosed` | capped at Chrome's 25 entries; `lastModified` converted from seconds to milliseconds, `lastAccessed` and blank tabs left out; the worker notes in which window each tab closed, to tell when that window is gone |
+  | `sessions.getRecentlyClosed` | capped at Chrome's 25 entries; `lastModified` converted from seconds to milliseconds, `lastAccessed` and blank tabs left out; the worker notes in which window each tab closed |
+  | `sessions.restore` of a tab whose window is gone | Chrome picks any window; the shim moves the tab to the one that asked |
   | tab group IDs that survive a restart | none: a group's note is lost when Chrome restarts, unless its context was parked |
   | `contextualIdentities`, `forgetClosedTab/Window` | no-ops |
   | `runtime.getBrowserInfo` | none, so Getting started leaves out the step about Firefox's own tab bar |
@@ -127,6 +128,7 @@ DevTools attached to the worker stops Chrome from restarting it.
 | `new-tab` | Ctrl+T opens a top-level tab, a link a child; Settings' place for new tabs, also after a worker stop |
 | `duplicate-tab` | Duplicate tab from the sidebar and the palette: after the branch, unpinned, in the group, and a selection |
 | `reopen-closed-tab` | Reopen closed tab from the sidebar and the palette brings back the last closed tab, at its place |
+| `reopen-own-window` | Reopen closed tab leaves tabs of another open window alone, also when tabs of both closed at once |
 | `reopen-after-opening` | after a saved context was opened, Reopen closed tab skips the blank tab that its window started with |
 | `reopen-after-restart` | a closed tab whose window is gone comes back in the window that asked, also as its saved tab with its note |
 | `sidebar-shortcut` | real Alt+Shift+S opens the side panel; Settings and the palette show the keys |
@@ -145,9 +147,11 @@ DevTools attached to the worker stops Chrome from restarting it.
 - **No containers.** `cookieStoreId` is absent, the container icons and commands do not show, and Sidebery imports drop container assignments.
 - **Recently closed holds at most 25 entries,** Chrome's limit, so undo and closed branches reach less far back than
   in Firefox.
-- **Reopen closed tab covers all windows.** Chrome does not say in which window a tab closed, so the last closed tab of
-  any window comes back, in its own window. It is always shown, also when it was not the current one as it closed. When
-  its window is gone, for example after a restart, it goes to the window that asked, and is saved in that window's context.
+- **Reopen closed tab can skip a tab.** Chrome does not say in which window a tab closed, so the worker notes it. When a
+  tab closes in the same moment as another window, nobody can tell whose it was. While any of the windows it may be from
+  is open, the command skips this tab and brings back an older one; the palette's search still finds it. A tab whose window
+  is gone, for example after a restart, can be reopened in every window. It goes to the window that asked, and is saved in
+  that window's context. The reopened tab is always shown, also when it was not the current one as it closed.
 - **A reopened tab is a new tab.** It gets a new ID, so its name, note and place in the tree are lost. Only a tab that is
   still saved in the window's context gets them back: the extension finds it by its address and title, if exactly one such
   saved tab isn't open. When the title has changed since, the context has the tab twice. Chrome's own Ctrl+Shift+T looks

@@ -143,6 +143,10 @@ test('describes images that have no stable URL', () => {
   assert.equal(convert('![Logo](https://x.test/a.png)'), '![Logo](https://x.test/a.png)');
 });
 
+test('describes screenshots', () => {
+  assert.equal(convert('<Screenshot name="a" width="720" alt="The [sidebar]" />'), '[Image: The \\[sidebar\\]]');
+});
+
 test('refuses MDX it cannot convert instead of dropping it', () => {
   assert.throws(() => convert('<FileTree>\n- a\n</FileTree>'), /<FileTree>/);
   assert.throws(() => convert('A <Badge text="new" /> page'), /<Badge>/);

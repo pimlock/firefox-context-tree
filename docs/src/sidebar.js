@@ -33,6 +33,7 @@ export const sidebar = [
   {
     label: 'Reference',
     items: [
+      { label: 'Settings', slug: 'reference/settings' },
       { label: 'Keyboard shortcuts', slug: 'guides/keyboard-shortcuts' },
       { label: 'Local & internal API', slug: 'reference/api' },
     ],

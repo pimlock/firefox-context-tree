@@ -448,6 +448,48 @@ test("batch notes, reparenting, and parent-only closures leave unselected childr
   }
 });
 
+test("a batch keeps pinned tabs out of unpinned branches, and the order it was approved with (#347)", async () => {
+  const pin = {pinned: true};
+  const sourceTabs = [
+    tab("p", null, pin),
+    tab("q", null, pin),
+    tab("p1", "p"),
+    tab("q1", "q"),
+    tab("a"),
+    tab("b", "a"),
+  ];
+  const destinationTabs = [tab("x", null, pin), tab("x1", "x"), tab("y")];
+  for (const live of [[], ["source"], ["source", "destination"]]) {
+    const h = harness({live, sourceTabs, destinationTabs});
+    const refused = await h.request("action.prepare", {
+      digest,
+      operations: [{type: "reparent", context: "source", tabId: "q", parentId: "a"}],
+    });
+    assert.match(refused.error, /A pinned tab can only be at the top level or under another pinned tab\./);
+    const id = await h.prepare([
+      {type: "reparent", context: "source", tabId: "b", parentId: "p"},
+      {type: "close", context: "source", tabIds: ["p"]},
+      {type: "move", source: "source", destination: "destination", tabIds: ["q"], includeDescendants: true},
+    ]);
+    await h.settings("approve", {id});
+    const {result} = await h.execute(id);
+    assert.equal(result.state, "succeeded", JSON.stringify(result));
+    const saved = name => h.storage["contexts.v1"][name].tabs.map(item => [item.id, item.parentId]);
+    assert.deepEqual(saved("destination"), [
+      ["x", null],
+      ["q", null],
+      ["x1", "x"],
+      ["q1", "q"],
+      ["y", null],
+    ]);
+    assert.deepEqual(saved("source"), [
+      ["p1", null],
+      ["b", null],
+      ["a", null],
+    ]);
+  }
+});
+
 test("invalid batches never produce an approvable request", async () => {
   for (const operations of [
     [{type: "reparent", context: "source", tabId: "parent", parentId: "child"}],

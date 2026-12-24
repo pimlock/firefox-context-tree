@@ -163,6 +163,11 @@
           "forgetTabNode",
           "forgetWindowTabNodes",
           "gatherBranches",
+          "allowedParent",
+          "gatherOrder",
+          "orphans",
+          "settlePinned",
+          "validatePinnedParent",
           "keepShownParents",
           "groupPageUrl",
           "groupNote",
@@ -191,7 +196,7 @@
           "lostContainers",
           "markAutoSaved",
           "migrateActionPolicy",
-          "modifyTab",
+          "reparentTab",
           "moveGroup",
           "moveNativeTab",
           "moveTabs",
@@ -309,7 +314,7 @@
           "isAddressTitle",
           "withWindow",
           "withoutLoops",
-          "withoutTreeLoops"
+          "withSettledTrees"
         ]
       }
     },

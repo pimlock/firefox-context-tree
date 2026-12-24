@@ -91,7 +91,7 @@ async function withoutUnusedBlank(result) {
   // Another tab beside it means that the user has begun to work in the window.
   if (!blank || tree.length !== result.moved + 1) return result;
   const tab = await browser.tabs.get(blank.tabId);
-  if (tab.pinned || tab.status === "loading" || awaitsSite(tab)) return result;
+  if (!isUntouchedBlank(tab, blank)) return result;
   const moved = tree.find(node => node !== blank);
   if (tab.active) await browser.tabs.update(moved.tabId, {active: true});
   await browser.tabs.remove(blank.tabId);

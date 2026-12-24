@@ -164,6 +164,7 @@
           "firstRunWaiting",
           "forgetPageTitle",
           "isBlankTab",
+          "isUntouchedBlank",
           "learnPageTitle",
           "forgetTabNode",
           "forgetWindowTabNodes",

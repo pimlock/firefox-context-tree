@@ -725,9 +725,9 @@ async function closeUnusedSpare(windowId) {
   const blankId = await browser.sessions.getWindowValue(windowId, SPARE_WINDOW_KEY);
   if (!blankId) return;
   const [tab, ...others] = await browser.tabs.query({windowId});
-  if (others.length || tab.pinned || tab.status === "loading" || awaitsSite(tab)) return;
+  if (others.length) return;
   const [node] = await windowTree(windowId);
-  if (node.id !== blankId || !isBlankTab(node) || (await closedTabSessions(windowId)).length) return;
+  if (node.id !== blankId || !isUntouchedBlank(tab, node) || (await closedTabSessions(windowId)).length) return;
   await browser.windows.remove(windowId);
 }
 

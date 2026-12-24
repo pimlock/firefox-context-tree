@@ -7,8 +7,10 @@ use std::process::{Command, Stdio};
 use serde_json::{Value, json};
 
 use crate::cli::tree_order;
-use crate::client::{ApiError, call, call_ok, idempotency_key, load_token, pending_pairing, request_pairing};
-use crate::host::{browser_in_messages, read_status};
+use crate::client::{
+    ApiError, call, call_ok, connect_hint, idempotency_key, load_token, pending_pairing, request_pairing,
+};
+use crate::host::{browser_in_messages, read_status, running_host};
 use crate::program::program_path;
 use crate::protocol::{Error, Result, str_field};
 use crate::render::{Outcome, action_summary, ago, clean, date_time, host_of, now_ms};
@@ -689,6 +691,12 @@ impl Alfred {
                     _ => clean(message, 200),
                 }
             }
+            // The browser is not running, or its host stopped. The reason can be long, and `doctor` has it.
+            Error::Unavailable(message) if running_host().is_none() || message.ends_with(&connect_hint()) => format!(
+                "Context Tree is not connected. Start {}, or in a terminal, run: {} doctor",
+                browser_in_messages(),
+                program_path()
+            ),
             other => clean(other.message(), 300),
         }
     }

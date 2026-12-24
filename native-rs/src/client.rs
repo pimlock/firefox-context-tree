@@ -18,7 +18,8 @@ use crate::protocol::{
     Error, LineError, PROTOCOL, Result, hex, is_token, parse_object, random_hex, read_line, request_timeout, str_field,
 };
 
-fn connect_hint() -> String {
+/// The end of every message about a host that cannot be reached, unless it stopped with a reason of its own.
+pub fn connect_hint() -> String {
     format!(
         "Start {} with Context Tree; it connects the host on its own. If it still fails, run `{} doctor`.",
         browser_in_messages(),

@@ -1451,13 +1451,45 @@ function sessionFile({firefox}) {
 const comparable = ({openedAt: _, lastUsedAt: __, autoSaved: ___, active: ____, groupId: _____, ...node}) => node;
 const recordOf = h => stored(h).tabs.map(comparable);
 
+// A tree that an earlier version could save: pinned tabs under unpinned ones, and now and then a loop of parents.
+function oldTree(pick) {
+  const tabs = randomTree(pick, "t", 5 + pick(4)).map((node, i) => ({
+    ...node,
+    ...(!pick(3) && {note: `Note ${i}`}),
+    ...(!pick(3) && {label: `Name ${i}`}),
+  }));
+  const first = tabs.find(node => node.pinned && !node.parentId);
+  if (first && pick(3)) first.parentId = tabs.at(-1).id;
+  tabs[pick(tabs.length)].active = true;
+  return tabs;
+}
+
+// "id<parent" for each tab, in order, and a failed assertion when a pinned tab is under an unpinned one.
+function shownTree(tabs, message) {
+  const pinned = new Set(tabs.filter(node => node.pinned).map(node => node.id));
+  for (const {id, parentId} of tabs) {
+    assert.ok(!pinned.has(id) || !parentId || pinned.has(parentId), `${message}: ${id} is pinned under ${parentId}`);
+  }
+  return tabs.map(({id, parentId, pinned}) => `${id}${pinned ? "*" : ""}<${parentId ?? ""}`).join(" ");
+}
+
+const noted = tabs => tabs.map(({id, note, label}) => [id, note ?? "", label]).sort();
+
 // Random work in the windows of one context: the user's changes, parking, closing, older windows that come back, and
 // restarts of the background. The test itself knows which window is the current one. Every write of the context is then
 // compared with the one before, field by field: a saved tab may only change to what the current window has, or in a name,
 // note or fold that the user just changed, and saved tabs keep their order while no current window is open.
 async function randomWork(seed, steps = 25) {
   const pick = random(seed);
-  let h = await settled(setup({reopenedPagesLoad: Boolean(pick(2)), contexts: undefined}));
+  const tabs = pick(2) ? oldTree(pick) : tree();
+  let h = await settled(setup({reopenedPagesLoad: Boolean(pick(2)), contexts: undefined, tabs}));
+  assert.deepEqual(
+    recordOf(h)
+      .map(node => [node.id, node.note ?? "", node.label])
+      .sort(),
+    noted(tabs),
+    `seed ${seed}`,
+  );
   parkedWindowsReopen(h);
   const log = [];
   const closed = [];
@@ -1473,7 +1505,8 @@ async function randomWork(seed, steps = 25) {
   let file = sessionFile(h);
   const namesOf = windowId => JSON.stringify(h.firefox.windows.get(windowId)?.values.contextWindow);
   let names = namesOf(current);
-  let last = recordOf(h);
+  // Until its first change, the record can still have the tree of an earlier version. Every reader sees the settled one.
+  let last = structuredClone(h.call("settlePinned", recordOf(h)));
   // Counts the changes of the record. A window that closed as the current one, and comes back while the record is as it
   // was, is the same as the record. The extension looks at it a little later, so another window can have closed by then.
   let revision = 0;
@@ -1541,6 +1574,8 @@ async function randomWork(seed, steps = 25) {
         if (JSON.stringify(node[field] ?? null) === JSON.stringify(now[field] ?? null)) continue;
         if (edited.has(`${id} ${field}`) || (field === "title" && edited.has(`${id} label`))) continue;
         if (field === "parentId" && (sources.length || !after.has(node.parentId))) continue;
+        // Its parent was unpinned.
+        if (field === "parentId" && now.pinned && !after.get(node.parentId).pinned) continue;
         if (field === "title" && sources.length) continue;
         if (sources.some(source => shown(source)[field] === now[field])) continue;
         problem(`${field} of ${id} went from ${node[field]} to ${now[field]}`);
@@ -1613,10 +1648,15 @@ async function randomWork(seed, steps = 25) {
         note(`${id} moves`);
         const index = item.pinned ? 0 : h.firefox.windowTabs(windowId).length - 1;
         await h.firefox.browser.tabs.move(item.id, {windowId, index});
-        h.firefox.events.tabs.onMoved.fire(item.id, {windowId, fromIndex: item.index, toIndex: index});
       } else if (choice === 7 && item) {
         note(`pin of ${id}`);
         const pinned = !item.pinned;
+        if (pick(3)) {
+          note(pinned ? "(pins)" : "(unpins)");
+          if (pick(2)) await h.request("tab.pin", {windowId, tabId: id, pinned});
+          else await h.firefox.browser.tabs.update(item.id, {pinned});
+          return;
+        }
         const pins = h.firefox.windowTabs(windowId).filter(other => other.pinned && other.id !== item.id).length;
         await h.firefox.browser.tabs.move(item.id, {windowId, index: pins});
         await update(h, item.id, {pinned});
@@ -1729,6 +1769,7 @@ async function randomWork(seed, steps = 25) {
     }
   }
   if (found) throw found;
+  shownTree(last, `seed ${seed}: saved, after ${log.join(", ")}`);
   // The current window is followed.
   if (!isOpen() || !isSure) return;
   const saved = new Map(last.map(node => [node.id, node]));
@@ -1742,6 +1783,16 @@ async function randomWork(seed, steps = 25) {
     }
   }
   if (found) throw found;
+  // The saved tabs that are open have the tree of the window. Saved tabs that aren't open can be their parents, and move
+  // the children of pinned tabs among each other, so the order is compared as the sidebar would show it.
+  const shownTabs = (await h.request("tree.get", {windowId: current})).result.filter(node => saved.has(node.id));
+  const shownIds = new Set(shownTabs.map(node => node.id));
+  const pruned = [...h.sandbox.pruneTree(last, id => shownIds.has(id))];
+  const message = `seed ${seed}: the saved tree after ${log.join(", ")}`;
+  const inTree = nodes => shownTree(structuredClone([...h.sandbox.stripOrder(nodes)]), message);
+  assert.equal(inTree(pruned), inTree(shownTabs), message);
+  const isMixed = last.some(node => node.pinned && !shownIds.has(node.id));
+  if (!isMixed) assert.equal(shownTree(pruned, message), shownTree(shownTabs, message), message);
 }
 
 test("random work in several windows: only the current window, and the user's changes, replace saved data", async () => {
@@ -1842,6 +1893,95 @@ test("a page that failed to load keeps its own title", async () => {
   assert.equal(stored(h).tabs.find(node => node.id === "b").title, "b");
 });
 
+test("pinning, unpinning and a tree from before the rule for pinned tabs are saved as the window shows them", async () => {
+  // Saved by an earlier version: pin is pinned under an unpinned tab.
+  const old = [
+    tab("pin", "mid", {pinned: true, note: "Keep", label: "Mine", folded: true}),
+    tab("root", null, {active: true}),
+    tab("mid", "root", {note: "Middle"}),
+    tab("kid", "pin", {label: "Kid"}),
+    tab("last", "root"),
+  ];
+  const h = await settled(setup({tabs: old}));
+  const windowId = windowOf(h);
+  const check = async expected => {
+    await pass(h, 30000);
+    const open = (await h.request("tree.get", {windowId: windowOf(h)})).result;
+    assert.equal(shownTree(stored(h).tabs, "saved"), expected);
+    assert.equal(shownTree(open, "open"), expected);
+    const {pin, mid, kid} = Object.fromEntries(stored(h).tabs.map(node => [node.id, node]));
+    assert.deepEqual([pin.note, pin.label, pin.folded, mid.note, kid.label], ["Keep", "Mine", true, "Middle", "Kid"]);
+  };
+  await check("pin*< kid<pin root< mid<root last<root");
+  await h.request("tab.pin", {windowId, tabId: "mid", pinned: true});
+  await check("mid*< pin*<mid kid<pin root< last<root");
+  await h.firefox.browser.tabs.update(native(h, "pin").id, {pinned: false});
+  await check("mid*< pin<mid kid<pin root< last<root");
+  await h.request("tab.pin", {windowId, tabId: "mid", pinned: false});
+  await check("root< mid<root pin<mid kid<pin last<root");
+  // A pin is saved right away, so closing the window keeps it, and Firefox brings the same tree back.
+  await h.request("tab.pin", {windowId, tabId: "pin", pinned: true});
+  await pass(h, 700);
+  await closeWindow(h, windowId);
+  await pass(h, 20000);
+  assert.equal(shownTree(stored(h).tabs, "closed"), "pin*< kid<pin root< mid<root last<root");
+  await h.firefox.browser.sessions.restore(`closed-window-${windowId}`);
+  await check("pin*< kid<pin root< mid<root last<root");
+  // Its branch is remembered by Firefox, not by the saved context.
+  await h.request("tab.pin", {windowId: windowOf(h), tabId: "pin", pinned: false});
+  await check("root< mid<root pin<mid kid<pin last<root");
+  await h.request("tab.pin", {windowId: windowOf(h), tabId: "pin", pinned: true});
+  await h.request("context.park", {windowId: windowOf(h)});
+  await h.request("context.open", {contextId: "work"});
+  await check("pin*< kid<pin root< mid<root last<root");
+});
+
+test("a closed pinned tab that stays saved does not take an open child along when its parent is unpinned", async () => {
+  const pin = {pinned: true};
+  const tabs = [
+    tab("a", null, pin),
+    tab("b", "a", pin),
+    tab("c", "b", pin),
+    tab("kid", "c"),
+    tab("z", null, {active: true}),
+  ];
+  const h = await settled(setup({tabs}));
+  await close(h, "c");
+  await h.request("tab.pin", {windowId: windowOf(h), tabId: "b", pinned: false});
+  await pass(h, 30000);
+  const open = (await h.request("tree.get", {windowId: windowOf(h)})).result;
+  assert.equal(shownTree(open, "open"), "a*< b<a kid<b z<");
+  const saved = stored(h).tabs;
+  assert.deepEqual(saved.map(node => node.id).sort(), ["a", "b", "c", "kid", "z"], "the closed tab stays saved");
+  assert.equal(
+    shownTree(
+      saved.filter(node => node.id !== "c"),
+      "saved",
+    ),
+    "a*< b<a kid<b z<",
+  );
+});
+
+test("settlePinned ends for a loop of unpinned tabs above a pinned one, and changes nothing the second time", () => {
+  const h = loadBackground(createFirefox());
+  const run = tabs => structuredClone([...h.call("settlePinned", tabs)]);
+  assert.equal(
+    shownTree(run([tab("p", "x", {pinned: true}), tab("x", "y"), tab("y", "x"), tab("k", "p")]), "loop"),
+    "p*< k<p x< y<x",
+  );
+  for (let seed = 1; seed <= 1000; seed++) {
+    const pick = random(seed);
+    const tabs = randomTree(pick, "t", 1 + pick(12)).map((node, _, all) => {
+      return pick(4) ? node : {...node, parentId: all[pick(all.length)].id};
+    });
+    const once = run(tabs);
+    shownTree(once, `seed ${seed}`);
+    assert.deepEqual(run(once), once, `seed ${seed}`);
+    assert.deepEqual(once.map(node => node.id).sort(), tabs.map(node => node.id).sort(), `seed ${seed}`);
+    assert.equal(h.call("withoutLoops", once).length, once.length);
+  }
+});
+
 // Trees of up to 14 tabs with parents, pins and holes, from a seeded generator.
 function random(seed) {
   let state = seed;
@@ -1872,6 +2012,7 @@ test("restoredTree puts tabs where a search for each one would", () => {
     }
     return tabs.map(tab => tab.id);
   }`);
+  const settle = h.sandbox.settlePinned;
   for (let seed = 1; seed <= 3000; seed++) {
     const pick = random(seed);
     const order = randomTree(pick, "t", 1 + pick(14));
@@ -1883,12 +2024,26 @@ test("restoredTree puts tabs where a search for each one would", () => {
       .sort(() => pick(3) - 1)
       .sort((a, b) => b.pinned - a.pinned);
     const undo = {order, tabs: order.filter(() => pick(5)), links: []};
-    const [found, wanted] = ["restoredTree", "searchedTree"].map(name => h.call(name, undo, current));
+    const wanted = [...h.call("searchedTree", undo, current)];
+    h.sandbox.settlePinned = tabs => tabs;
+    const unsettled = structuredClone([...h.call("restoredTree", undo, current)]);
+    h.sandbox.settlePinned = settle;
     assert.deepEqual(
-      [...found].map(node => node.id),
-      [...wanted],
+      unsettled.map(node => node.id),
+      wanted,
       `seed ${seed}`,
     );
+    // The recorded parents and the pins of now can put a pinned tab under an unpinned one. Such a tab moves out with its
+    // branch, as when the user pins it, and every other tab stays at the place it was searched for.
+    const found = structuredClone([...h.call("restoredTree", undo, current)]);
+    const byId = new Map(unsettled.map(node => [node.id, node]));
+    const leaves = id => byId.get(id)?.pinned && byId.get(byId.get(id).parentId)?.pinned === false;
+    const moves = id => Boolean(id) && (leaves(id) || moves(byId.get(id).parentId));
+    const staying = ids => ids.filter(id => !moves(id));
+    const placed = found.map(node => node.id);
+    assert.deepEqual(staying(placed), staying(wanted), `seed ${seed}`);
+    assert.deepEqual([...placed].sort(), [...wanted].sort(), `seed ${seed}`);
+    shownTree(found, `seed ${seed}`);
   }
 });
 

@@ -588,6 +588,19 @@ test("a tab keeps its place when a drop makes a loop of the tabs it is stored un
   assert.deepEqual(await page.parents(), {top: "b", a: null, leaf: "a", b: null, z: null});
 });
 
+test("giving one tab its place back does not take another one's", async () => {
+  // leaf is stored under mid, mid under top, and top under gone. mid is in a group with other, which it shows under.
+  const page = setup(
+    [tab("other"), tab("gone", "other"), tab("top", "gone"), tab("mid", "top"), tab("leaf", "mid"), tab("z")],
+    {contexts: {away: {id: "away", name: "Away", tabs: row("y")}}, firefox: {live: ["home", "away"]}},
+  );
+  await page.group("G", ["other", "mid"], {includeDescendants: false});
+  const {leaf, mid} = await page.parents();
+  assert.deepEqual([leaf, mid], ["top", "other"]);
+  await page.request("tab.move", {tabIds: ["gone"], targetWindowId: page.contextWindow("away")});
+  assert.deepEqual(await page.parents(), {other: null, top: null, mid: "other", leaf: "top", z: null});
+});
+
 test("a reopened tab takes back a child that kept its place while the tab was closed", async () => {
   const page = setup([tab("root"), tab("mid", "root"), tab("mid2", "mid"), tab("leaf", "mid2"), tab("last", "root")]);
   await page.request("tab.close", {tabIds: ["mid2"]});

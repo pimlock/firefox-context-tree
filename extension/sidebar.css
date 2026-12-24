@@ -1058,7 +1058,7 @@ ul { margin: 0; padding: 0; list-style: none; }
   .tab { gap: 5px; padding-inline-end: 2px; }
   /* Narrower than in a wide sidebar, but as tall as the row allows. */
   .close-tab, .note-marker, .audio-toggle { flex-basis: 18px; width: 18px; height: calc(var(--row-height) - 4px); margin-inline-end: 0; }
-  .tab .container-mark { flex-basis: 12px; width: 12px; height: 12px; margin-inline-start: -2px; }
+  .tab :is(.container-mark, .failed-mark) { flex-basis: 12px; width: 12px; height: 12px; margin-inline-start: -2px; }
   .row:has(.pin-icon) { --note-pin: 16px; }
   .row:has(.selection-check) { --note-check: 18px; }
   .note-preview { column-gap: 5px; }

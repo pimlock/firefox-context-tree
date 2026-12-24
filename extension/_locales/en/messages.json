@@ -361,6 +361,20 @@
       }
     }
   },
+  "tabFailed": {
+    "message": "Couldn’t load"
+  },
+  "tabFailedTitle": {
+    "message": "Couldn’t load. Reload to try again."
+  },
+  "tabFailedName": {
+    "message": "$NAME$ (couldn’t load)",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
   "sidebarHasNote": {
     "message": "Has a note"
   },
@@ -730,6 +744,81 @@
   },
   "commandNoteDetail": {
     "message": "Write or edit the active tab’s note."
+  },
+  "commandNoteSelectedOneDetail": {
+    "message": "Write or edit the selected tab’s note."
+  },
+  "commandToggleNoteDetail": {
+    "message": "Show or hide the note under the tab in the sidebar."
+  },
+  "commandShowGroupNote": {
+    "message": "Show group note"
+  },
+  "commandHideGroupNote": {
+    "message": "Hide group note"
+  },
+  "commandToggleGroupNoteDetail": {
+    "message": "Show or hide the note under the group’s name in the sidebar."
+  },
+  "commandSelectTabDetail": {
+    "message": "Start selecting in the sidebar with this tab."
+  },
+  "commandDeselectTabDetail": {
+    "message": "Take this tab out of the sidebar selection."
+  },
+  "commandSelectVisible": {
+    "message": "Select visible tabs"
+  },
+  "commandDeselectVisible": {
+    "message": "Deselect visible tabs"
+  },
+  "commandSelectVisibleDetail": {
+    "message": "Every tab that the sidebar shows now, such as the ones its search found."
+  },
+  "commandUnloadSelectedDetail": {
+    "message": "Free their memory and keep them in the tree."
+  },
+  "commandCloseKeywords": {
+    "message": "tabs"
+  },
+  "commandUnloadKeywords": {
+    "message": "discard suspend sleep"
+  },
+  "commandCollapseKeywords": {
+    "message": "fold branch"
+  },
+  "commandExpandKeywords": {
+    "message": "unfold branch"
+  },
+  "commandShowTabDividers": {
+    "message": "Show lines between tabs"
+  },
+  "commandHideTabDividers": {
+    "message": "Hide lines between tabs"
+  },
+  "commandTabDividersDetail": {
+    "message": "A thin divider above each tab in the sidebar. Also in Settings."
+  },
+  "commandDensity": {
+    "message": "Choose sidebar density…"
+  },
+  "commandDensityDetail": {
+    "message": "Row height and text size: compact, default or comfortable. Also in Settings."
+  },
+  "commandNewTabPosition": {
+    "message": "Choose where new tabs open…"
+  },
+  "commandNewTabPositionDetail": {
+    "message": "For Firefox’s new tab button and shortcut. Also in Settings."
+  },
+  "commandFollowMovesOn": {
+    "message": "Switch to the destination after moving tabs"
+  },
+  "commandFollowMovesOff": {
+    "message": "Don’t switch to the destination after moving tabs"
+  },
+  "commandFollowMovesDetail": {
+    "message": "Whether the destination window comes forward. Also in Settings."
   },
   "commandSearchTabs": {
     "message": "Search tabs"
@@ -1543,6 +1632,36 @@
       }
     }
   },
+  "optionsSharedKey": {
+    "message": "$COMMANDS$ have the same key, $KEY$, so only one of them works.",
+    "description": "Below the global shortcuts in Settings. $COMMANDS$ lists two or more names, such as “Search tabs” and “Toggle sidebar”. $KEY$ is a key, such as Alt+K.",
+    "placeholders": {
+      "commands": {
+        "content": "$1"
+      },
+      "key": {
+        "content": "$2"
+      }
+    }
+  },
+  "optionsSharedKeyCommand": {
+    "message": "“$NAME$”",
+    "description": "A command in $COMMANDS$ of optionsSharedKey.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "optionsSharedKeyChange": {
+    "message": "Choose “$BUTTON$” to change one.",
+    "description": "After one or more optionsSharedKey. $BUTTON$ is optionsEditInFirefox.",
+    "placeholders": {
+      "button": {
+        "content": "$1"
+      }
+    }
+  },
   "optionsEditInFirefox": {
     "message": "Edit in Firefox"
   },
@@ -2063,6 +2182,9 @@
   "error_parentNotFound": {
     "message": "Parent tab not found in this window."
   },
+  "error_pinnedParent": {
+    "message": "A pinned tab can only be at the top level or under another pinned tab."
+  },
   "error_ownBranch": {
     "message": "A tab cannot be placed under its own branch."
   },
@@ -2581,6 +2703,9 @@
   },
   "paletteBack": {
     "message": "Back"
+  },
+  "paletteCurrentSetting": {
+    "message": "Current setting"
   },
   "paletteBadgeCurrent": {
     "message": "Current"
@@ -3414,9 +3539,6 @@
   },
   "bridgeStateOff": {
     "message": "Not connected."
-  },
-  "bridgeStateNotInstalled": {
-    "message": "The Context Tree host is not installed, or Firefox cannot find it."
   },
   "bridgeInstall": {
     "message": "Install the host"

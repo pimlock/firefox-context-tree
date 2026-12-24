@@ -42,7 +42,8 @@ export default async function hostNotFound(ctx) {
     log(name, {commands, message, help});
     assert.deepEqual(commands, [SCRIPT, SETUP]);
     assert.ok(message.includes(`\`${SETUP}\``) && message.includes(`\`${DOCTOR}\``), message);
-    assert.match(message, /not installed, or Chrome cannot find it/);
+    assert.match(message, /^Chrome could not find a Context Tree host for this extension\./);
+    assert.doesNotMatch(message, /not installed/, "the message is there once");
     assert.match(message, /needs context-tree newer than 0\.27\.0/);
     assert.ok(message.includes("~/.config/chromium/NativeMessagingHosts/context_tree.json"), message);
     assert.ok(message.includes(`"${registration.allowed_origins[0]}" in allowed_origins`), message);

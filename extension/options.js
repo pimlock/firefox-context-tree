@@ -12,18 +12,52 @@ async function refreshShortcut() {
     if (command?.shortcut) output.replaceChildren(keyCaps(shortcutKeys(command.shortcut, platform.os === "mac")));
     else output.replaceChildren(command ? t("optionsNotAssigned") : t("optionsUnavailable"));
   }
-  const shortcuts = commands.map(command => command.shortcut);
-  showMenuKeysHint(shortcuts.filter(shortcut => opensFirefoxMenu(shortcut, platform.os === "mac")));
+  showKeyHints(commands, platform.os === "mac");
 }
 
-// Names the keys that open a Firefox menu instead, right beside the button that changes them.
-function showMenuKeysHint(shortcuts) {
-  const hint = $("menu-keys-hint");
-  const keys = new Intl.ListFormat(messageLanguage).format(shortcuts.map(shortcut => shortcutText(shortcut, false)));
-  hint.textContent = shortcuts.length ? tp("optionsMenuKeys", shortcuts.length, [keys]) : "";
-  hint.hidden = !shortcuts.length;
+// The command's name in its row. Chrome gives no description for the toolbar button's command.
+function commandLabel({name}) {
+  const row = shortcutSettings.find(item => item.dataset.command === name);
+  return row.querySelector("[data-i18n]").textContent;
+}
+
+// Says which keys don't do what the rows above show, right beside the button that changes them: those that open a
+// Firefox menu instead, and those that several commands have. A key that opens a menu runs none of its commands.
+function showKeyHints(commands, mac) {
+  const assigned = commands.filter(({shortcut}) => shortcut);
+  // The modifiers of the same key can come in any order.
+  const id = ({shortcut}) =>
+    shortcutKeys(shortcut, mac)
+      .map(({name}) => name)
+      .sort()
+      .join("+");
+  const keys = [...Map.groupBy(assigned, id).values()].map(group => ({
+    text: shortcutText(group[0].shortcut, mac),
+    menu: opensFirefoxMenu(group[0].shortcut, mac),
+    commands: group,
+  }));
+  const list = items => new Intl.ListFormat(messageLanguage).format(items);
+  const menus = keys.filter(({menu}) => menu).map(({text}) => text);
+  const shared = keys.filter(({menu, commands: group}) => !menu && group.length > 1);
+  const hints = {
+    "menu-keys-hint": menus.length ? tp("optionsMenuKeys", menus.length, [list(menus)]) : "",
+    "shared-keys-hint": shared.length
+      ? [
+          ...shared.map(({text, commands: group}) => {
+            const names = group.map(command => t("optionsSharedKeyCommand", commandLabel(command)));
+            return t("optionsSharedKey", [list(names), text]);
+          }),
+          t("optionsSharedKeyChange", t("optionsEditInFirefox")),
+        ].join(" ")
+      : "",
+  };
+  for (const [name, text] of Object.entries(hints)) {
+    $(name).textContent = text;
+    $(name).hidden = !text;
+  }
   // A hidden element would still be read out as the button's description.
-  if (shortcuts.length) $("edit").setAttribute("aria-describedby", hint.id);
+  const shown = Object.keys(hints).filter(name => hints[name]);
+  if (shown.length) $("edit").setAttribute("aria-describedby", shown.join(" "));
   else $("edit").removeAttribute("aria-describedby");
 }
 
@@ -58,7 +92,7 @@ function bridgeTexts(state) {
     off: [t("bridgeStateOff"), "", ""],
     starting: [t("optionsConnecting"), "", ""],
     connected: [t("optionsConnected"), "", ""],
-    notInstalled: [t("bridgeStateNotInstalled"), t("bridgeInstall"), t("bridgeInstallHelp")],
+    notInstalled: ["", t("bridgeInstall"), t("bridgeInstallHelp")],
     hostOutdated: [t("bridgeStateHostOutdated"), t("bridgeUpdateHost"), t("bridgeUpdateHostHelp")],
     extensionOutdated: ["", "", ""],
     anotherHost: ["", t("bridgeCheck"), t("bridgeCheckHelp")],
@@ -174,13 +208,11 @@ document.addEventListener("visibilitychange", () => {
 run(refreshShortcut);
 
 const followMoves = $("follow-moved-tabs");
-const followMovesKey = "followMovedTabs.v1";
 const moveSettingsStatus = $("move-settings-status");
 
 async function loadMovePreference() {
   try {
-    const values = await browser.storage.local.get(followMovesKey);
-    followMoves.checked = values[followMovesKey] === true;
+    followMoves.checked = await FollowMovesPreference.load();
     followMoves.disabled = false;
   } catch (error) {
     moveSettingsStatus.textContent = error.message;
@@ -190,28 +222,25 @@ async function loadMovePreference() {
 followMoves.onchange = async () => {
   moveSettingsStatus.textContent = "";
   try {
-    await browser.storage.local.set({[followMovesKey]: followMoves.checked});
+    await FollowMovesPreference.set(followMoves.checked);
   } catch (error) {
     followMoves.checked = !followMoves.checked;
     moveSettingsStatus.textContent = error.message;
   }
 };
 browser.storage.onChanged.addListener((changes, area) => {
-  if (area === "local" && changes[followMovesKey]) followMoves.checked = changes[followMovesKey].newValue === true;
+  const change = area === "local" && changes[FollowMovesPreference.key];
+  if (change) followMoves.checked = change.newValue === true;
 });
 void loadMovePreference();
 
 const newTabPosition = $("new-tab-position");
-const newTabPositionKey = "newTabPosition.v1";
 const newTabSettingsStatus = $("new-tab-settings-status");
-const NEW_TAB_POSITIONS = new Set(["root", "child", "below"]);
-const normalizeNewTabPosition = value => (NEW_TAB_POSITIONS.has(value) ? value : "root");
 let savedNewTabPosition = "root";
 
 async function loadNewTabPreference() {
   try {
-    const values = await browser.storage.local.get(newTabPositionKey);
-    savedNewTabPosition = normalizeNewTabPosition(values[newTabPositionKey]);
+    savedNewTabPosition = await NewTabPositionPreference.load();
     newTabPosition.value = savedNewTabPosition;
     newTabPosition.disabled = false;
   } catch (error) {
@@ -221,19 +250,17 @@ async function loadNewTabPreference() {
 
 newTabPosition.onchange = async () => {
   newTabSettingsStatus.textContent = "";
-  const next = normalizeNewTabPosition(newTabPosition.value);
   try {
-    await browser.storage.local.set({[newTabPositionKey]: next});
-    savedNewTabPosition = next;
+    savedNewTabPosition = await NewTabPositionPreference.set(newTabPosition.value);
   } catch (error) {
     newTabPosition.value = savedNewTabPosition;
     newTabSettingsStatus.textContent = error.message;
   }
 };
 browser.storage.onChanged.addListener((changes, area) => {
-  if (area === "local" && changes[newTabPositionKey]) {
-    savedNewTabPosition = normalizeNewTabPosition(changes[newTabPositionKey].newValue);
-    newTabPosition.value = savedNewTabPosition;
-  }
+  const change = area === "local" && changes[NewTabPositionPreference.key];
+  if (!change) return;
+  savedNewTabPosition = NewTabPositionPreference.normalize(change.newValue);
+  newTabPosition.value = savedNewTabPosition;
 });
 void loadNewTabPreference();

@@ -161,6 +161,7 @@ function simulateAction(operation, state, selectable) {
         ...destination.tabs.filter(tab => !tab.pinned),
         ...transferred.filter(tab => !tab.pinned),
       ];
+      destination.tabs = gatherOrder(destination.tabs, new Set(transferred.map(tab => tab.id)));
       for (const tab of destination.tabs) tab.active = tab.id === destinationActive;
     }
     return transferred;
@@ -179,11 +180,13 @@ function simulateAction(operation, state, selectable) {
       "parentNotFound",
     );
     validateParent(byId, tab.id, operation.parentId);
+    validatePinnedParent(tab, byId.get(operation.parentId));
     invariant(
       operation.parentId === null || byId.get(operation.parentId).groupId === tab.groupId,
       "actionAcrossGroups",
     );
     tab.parentId = operation.parentId;
+    source.tabs = gatherOrder(source.tabs, new Set([tab.id]));
   }
   return [tab];
 }
@@ -740,7 +743,7 @@ async function applyActionStep(step, lost = () => {}, dropped = () => {}) {
     } else if (operation.type === "note") {
       await tabNote({contextId: source.id, tabId: operation.tabId, note: operation.note}, true);
     } else {
-      await modifyTab({windowId: source.windowId, tabId: operation.tabId}, () => ({parentId: operation.parentId}));
+      await reparentTab({windowId: source.windowId, tabId: operation.tabId}, () => ({parentId: operation.parentId}));
     }
     if (step.after[0].tabs.length) {
       const {type, tabId, tabIds} = operation;

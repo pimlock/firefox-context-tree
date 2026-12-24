@@ -242,6 +242,8 @@ function createFirefox({
     commands: {onCommand: new FakeEvent()},
   };
 
+  // What the toolbar button shows in every window.
+  const button = {};
   const browser = {
     storage: {
       local: {
@@ -256,6 +258,8 @@ function createFirefox({
         set: async values => {
           failIf("storageSet", values);
           Object.assign(storage, sortsStoredKeys ? sortedKeys(clone(values)) : clone(values));
+          const changes = Object.entries(values).map(([key, newValue]) => [key, {newValue: clone(newValue)}]);
+          events.storage.onChanged.fire(Object.fromEntries(changes), "local");
         },
         remove: async key => {
           for (const name of Array.isArray(key) ? key : [key]) delete storage[name];
@@ -313,9 +317,9 @@ function createFirefox({
           // Like Firefox, the closed list changes, and its listeners can run, before the window and its tabs are back.
           events.sessions.onChanged.fire();
           await new Promise(resolve => setTimeout(resolve));
-          const {contextId, tabs: closedTabs} = closedWindows.get(sessionId);
+          const {contextId, values, tabs: closedTabs} = closedWindows.get(sessionId);
           closedWindows.delete(sessionId);
-          const win = {id: ++sequence, incognito: false, type: "normal", focused: true, contextId, values: {}};
+          const win = {id: ++sequence, incognito: false, type: "normal", focused: true, contextId, values};
           for (const other of windows.values()) other.focused = false;
           windows.set(win.id, win);
           const restoredTabs = closedTabs.map(({metadata, ...spec}) => {
@@ -430,6 +434,7 @@ function createFirefox({
           recentlyClosed.unshift({lastModified: clock.now(), window: {sessionId, tabs: closedTabs}});
           closedWindows.set(sessionId, {
             contextId: windows.get(win).contextId,
+            values: clone(windows.get(win).values),
             tabs: windowTabs(win).map(({url, title, pinned, active, cookieStoreId, lastAccessed, metadata}) =>
               clone({url, title, pinned, active, cookieStoreId, lastAccessed, metadata}),
             ),
@@ -476,6 +481,7 @@ function createFirefox({
         failIf("tabsMove", id, windowId, index);
         const item = tabs.get(id);
         const from = item.windowId;
+        const fromIndex = item.index;
         const list = windowTabs(windowId);
         // Firefox keeps the pinned tabs first.
         const pinned = list.filter(other => other.pinned && other !== item).length;
@@ -500,6 +506,8 @@ function createFirefox({
         if (from !== windowId && !windowTabs(from).length) windows.delete(from);
         if (from !== windowId)
           events.tabs.onAttached.fire(id, {newWindowId: windowId, newPosition: tabs.get(id).index});
+        const toIndex = tabs.get(id).index;
+        if (from === windowId && fromIndex !== toIndex) events.tabs.onMoved.fire(id, {windowId, fromIndex, toIndex});
         return clone(tabs.get(id));
       },
       group: async ({tabIds, groupId, createProperties}) => {
@@ -603,7 +611,13 @@ function createFirefox({
       ...events.runtime,
     },
     commands: {getAll: async () => [], ...events.commands},
-    browserAction: {openPopup: async () => {}},
+    browserAction: {
+      openPopup: async () => {},
+      setBadgeText: async ({text}) => void Object.assign(button, {text: text}),
+      setBadgeBackgroundColor: async ({color}) => void Object.assign(button, {background: color}),
+      setBadgeTextColor: async ({color}) => void Object.assign(button, {color: color}),
+      setTitle: async ({title}) => void Object.assign(button, {title: title}),
+    },
     i18n: fakeI18n(),
   };
 
@@ -642,6 +656,7 @@ function createFirefox({
 
   return {
     browser,
+    button,
     storage,
     finishLoading,
     windows,
@@ -671,7 +686,8 @@ function loadBackground(firefox, {files = backgroundScripts(), globals = {}} = {
     console,
     Date: firefox.clock.Date,
     Intl,
-    setTimeout,
+    // A long wait, such as for a request to expire, does not keep the test process running.
+    setTimeout: (run, ms) => (ms >= 10000 ? setTimeout(run, ms).unref() : setTimeout(run, ms)),
     clearTimeout,
     ...globals,
   });

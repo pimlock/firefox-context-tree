@@ -58,6 +58,8 @@ const API_ERROR_CODES = new Map([
   ["tabsChangedIn", "stale_snapshot"],
   ["tabsChangedDuringExecution", "stale_snapshot"],
   ["tabsChangedWhileOpening", "stale_snapshot"],
+  ["moveTabClosed", "stale_snapshot"],
+  ["moveTabMissing", "stale_snapshot"],
   ["apiTooLarge", "invalid_params"],
 ]);
 const API_RETRYABLE = new Set(["apiTooManyPairings", "apiActionPending", "tabsChangedIn"]);
@@ -406,7 +408,7 @@ function actionState(record) {
 // A batch that has ended keeps only what its receipt needs, not the plan it was approved or run from.
 function endedRecord(record) {
   if (API_OPEN_STATES.has(actionState(record)) || !record.touched) return record;
-  const {touched, ...rest} = record;
+  const {touched, lost, ...rest} = record;
   return {...rest, steps: rest.steps.map(({operation, tabs}) => ({operation, tabs}))};
 }
 
@@ -602,6 +604,7 @@ async function submitAction(client, params, handle = {}) {
     snapshots: snapshots.map(({id: contextId, name}) => ({id: contextId, name})),
     touched: touchedSnapshot(normalized, steps, state),
     steps,
+    lost: await lostSavedTabs(steps),
     completed: 0,
     approval: {mode: "manual", auto: false},
   };
@@ -683,6 +686,13 @@ async function approveApiAction(id) {
       {},
       clientCanSee,
     ));
+    const changed = await changedLoss(record.lost, steps);
+    if (changed) {
+      const {tabs, note} = await actionContext(changed.id);
+      throw apiErrorWith(contextTreeError("tabsChangedIn", changed.name), {
+        contexts: [{id: changed.id, revision: await contextRevision(tabs, note)}],
+      });
+    }
   } catch (error) {
     await storeApiAction({
       ...record,
@@ -699,7 +709,7 @@ async function approveApiAction(id) {
     steps,
   });
   await executeApiAction(record);
-  return apiActionResult(record);
+  return {...apiActionResult(record), ...actionLogDetails(record)};
 }
 
 async function endApiAction(id, state, clientId) {

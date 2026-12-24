@@ -212,8 +212,8 @@ export default async function keepSavedTabs(ctx) {
     await closeWindow(context.id);
     assert.deepEqual(await record(context.id), context.saved, "also after Reopen Closed Window");
 
-    // One press too many doesn't remove a saved tab of another context either. The page that Forecast has saved doesn't
-    // match the search, only the one it has open.
+    // One press too many doesn't remove a saved tab of another context either, nor the page that Forecast has saved. An
+    // auto-save has replaced the page it was named with by the one it went to (#161), so that one matches the search too.
     const windowId = await control.evaluate(
       async url => (await browser.windows.create({url, focused: false})).id,
       ctx.pageUrl("Rain"),
@@ -226,6 +226,8 @@ export default async function keepSavedTabs(ctx) {
       url: ctx.pageUrl("Alps weather"),
     });
     await shows("Alps weather");
+    await until("it is saved", async () => (await record(other)).tabs[0].title === "Alps weather");
+    const forecast = await record(other);
     const mixed = await openPalette("#Alps");
     assert.equal((await labels(mixed))[0], "Alps weather");
     await closeResult(mixed);
@@ -234,12 +236,13 @@ export default async function keepSavedTabs(ctx) {
     await ctx.shot(mixed, "saved-tab-of-another-context");
     const highlighted = (await ctx.text(mixed, "#results [aria-selected=true] .label")).trim();
     assert.ok(
-      context.saved.tabs.some(tab => tab.title === highlighted),
+      [...context.saved.tabs, ...forecast.tabs].some(tab => tab.title === highlighted),
       highlighted,
     );
     await closeResult(mixed);
     await ctx.settle(500);
     assert.deepEqual(await record(context.id), context.saved, "one press too many");
+    assert.deepEqual(await record(other), forecast, "one press too many, on the other context");
     await mixed.close();
   });
 
@@ -309,13 +312,25 @@ export default async function keepSavedTabs(ctx) {
       await palette.keyboard.press("Enter");
       await until("the message", async () => (await ctx.text(palette, "#status")) !== "");
       await palette.close();
-      const left = (await record(context.id)).tabs.map(tab => tab.id);
-      assert.equal(left.includes(context.packing), false);
+      const left = (await record(context.id)).tabs;
+      assert.equal(
+        left.some(tab => tab.id === context.packing),
+        false,
+      );
       await ctx.call(control, "context.open", {contextId: context.id});
       await ctx.settle(1000);
+      // Ferries was closed when Trains went under Ticket, so it was saved between Ticket's children. It opens with them,
+      // and the strip has the tree's order now: after the whole branch, where the sidebar shows it. Nothing else changes.
+      const shown = parentId => left.filter(tab => tab.parentId === parentId).flatMap(tab => [tab, ...shown(tab.id)]);
+      const saved = (await record(context.id)).tabs.map(tab => ({...tab, active: null, group: null}));
       assert.deepEqual(
-        (await record(context.id)).tabs.map(tab => tab.id),
-        left,
+        saved,
+        shown(null).map(tab => ({...tab, active: null, group: null})),
+      );
+      const strip = await ctx.call(control, "tree.get", {windowId: await windowOf(context.id)});
+      assert.deepEqual(
+        strip.map(tab => tab.id),
+        shown(null).map(tab => tab.id),
       );
       await closeWindow(context.id);
     });

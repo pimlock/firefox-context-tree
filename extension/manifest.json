@@ -49,6 +49,7 @@
       "undo.js",
       "archive.js",
       "returned-windows.js",
+      "auto-save.js",
       "analytics.js",
       "first-run.js",
       "review-access.js",
@@ -60,6 +61,7 @@
       "host-commands.js",
       "host-messages.js",
       "approval-screen.js",
+      "approval-badge.js",
       "background.js"
     ]
   },

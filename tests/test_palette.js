@@ -177,6 +177,7 @@ async function palette({
   containers = [],
   closedTabs = [],
   replies = {},
+  approvals = 0,
   platform = "Linux",
   locale = "en",
   intl = Intl,
@@ -203,6 +204,10 @@ async function palette({
                 selectedTabs: () => selection,
                 toggleSelectionMode: () => {
                   state.toggled = true;
+                },
+                contextNoteShown: () => state.noteShown === true,
+                toggleContextNote: () => {
+                  state.noteShown = !state.noteShown;
                 },
               },
             ]
@@ -259,6 +264,7 @@ async function palette({
       },
       sendMessage: async message => {
         messages.push(structuredClone(message));
+        if (message.approvalScreen) return {ok: true, result: approvals};
         const params = message.params;
         if (message.method in replies) return replies[message.method](params);
         const result = {
@@ -306,10 +312,12 @@ async function palette({
     },
   });
   document.getElementById("search").value = typed;
+  document.getElementById("approvals").hidden = true;
   loadI18n(sandbox, locale);
   for (const file of [
     "context-order.js",
     "tab-links.js",
+    "note-links.js",
     "tab-actions.js",
     "group-actions.js",
     "tab-age.js",
@@ -3580,6 +3588,64 @@ test("holding Ctrl+X, Shift+Delete or Shift+Backspace closes at most one result,
   }
 });
 
+test("the context's note shows and hides in the open sidebar, unless every note shows", async () => {
+  const contexts = defaultContexts();
+  contexts[0].note = "Ship it";
+  for (const label of ["Show context note", "Hide context note"]) {
+    const h = await palette({scope: "commands", contexts, selection: []});
+    h.state.noteShown = label === "Hide context note";
+    h.type("context note top of the sidebar");
+    assert.deepEqual(h.labels(), [label]);
+    h.key("Enter");
+    await settle();
+    assert.equal(h.state.noteShown, label === "Show context note");
+    assert.equal(h.state.closed, true);
+  }
+  for (const options of [
+    {contexts},
+    {contexts: defaultContexts(), selection: []},
+    {contexts, selection: [], stored: {"sidebarAlwaysShowNotes.v1": true}},
+  ]) {
+    const h = await palette({scope: "commands", ...options});
+    h.type("context note top of the sidebar");
+    assert.deepEqual(h.labels(), []);
+  }
+});
+
+test("commands open the links of the tab's, group's and context's notes", async () => {
+  const contexts = defaultContexts();
+  contexts[0].note = "Plan https://plan.test/";
+  const tabs = defaultTabs();
+  Object.assign(tabs[0], {note: "https://one.test/ https://two.test/", groupId: "g"});
+  tabs[1].note = "https://child.test/";
+  const tabGroups = [{id: "g", title: "Work", color: "blue", note: "https://group.test/"}];
+  const replies = {"tree.get": () => ({ok: true, result: [{id: "h1", groupId: "g", parentId: null}]})};
+  const run = async (query, label, choice, options = {}) => {
+    const h = await palette({scope: "commands", contexts, tabs, tabGroups, replies, ...options});
+    h.type(query);
+    assert.ok(h.labels().includes(label), `${label} in ${h.labels()}`);
+    await h.run(`matches.find(item => item.label === ${JSON.stringify(label)}).run()`);
+    if (choice) {
+      h.type(choice);
+      h.key("Enter");
+    }
+    await settle();
+    return h.sent("tab.open");
+  };
+  assert.deepEqual(await run("open link", "Open link in note…", "two"), [
+    {windowId: WINDOW, url: "https://two.test/", parentId: "h1"},
+  ]);
+  assert.deepEqual(await run("open link", "Open link in note", null, {selection: [{id: "h2"}]}), [
+    {windowId: WINDOW, url: "https://child.test/", parentId: "h2"},
+  ]);
+  assert.deepEqual(await run("open link", "Open link in group note"), [
+    {windowId: WINDOW, url: "https://group.test/", afterId: "h1"},
+  ]);
+  assert.deepEqual(await run("open link", "Open link in context note"), [
+    {windowId: WINDOW, url: "https://plan.test/"},
+  ]);
+});
+
 test("Archive context… asks for the note, then archives with it (#286)", async () => {
   const h = await palette({replies: {"context.note.get": () => ({ok: true, result: {note: "Spain"}})}});
   h.run("startContextNote(contexts[2], true)");
@@ -3785,4 +3851,62 @@ test("a second click on the row of a step's action chooses nothing in the step's
   await settle();
   assert.equal(h.state.closed, false);
   assert.equal(h.messages.filter(({method}) => /move/.test(method)).length, 0);
+});
+
+test("the palette says how many batches wait for approval, and its button opens the approval screen (#27)", async () => {
+  const none = await palette();
+  assert.equal(none.get("approvals").hidden, true);
+  const h = await palette({approvals: 1});
+  assert.equal(h.get("approvals").hidden, false);
+  assert.equal(h.get("approvals").textContent, "1 request is waiting for your approval");
+  h.broadcast({approvalsWaiting: 2});
+  assert.equal(h.get("approvals").textContent, "2 requests are waiting for your approval");
+  await h.get("approvals").onclick({pointerType: ""});
+  assert.deepEqual(h.messages.at(-1), {approvalScreen: "open"});
+  assert.equal(h.state.closed, true);
+  h.broadcast({approvalsWaiting: 0});
+  assert.equal(h.get("approvals").hidden, true);
+});
+
+test("when the line about requests comes or goes, a mouse at rest removes no other saved tab (#27)", async () => {
+  for (const [before, after] of [
+    [0, 1],
+    [1, 0],
+  ]) {
+    const h = await palette({
+      scope: "tabs",
+      approvals: before,
+      stored: {"searchIncludeSavedContexts.v1": true},
+      replies: {"tab.close": () => ({ok: true, result: {closed: 1}})},
+    });
+    const saved = h.labels().indexOf("Saved flight");
+    h.state.now += 1000;
+    h.mouse.at(saved - 1);
+    h.broadcast({approvalsWaiting: after});
+    // The rows moved, and the saved tab is now under the mouse.
+    h.mouse.rest(saved, true);
+    h.mouse.click();
+    h.state.now += 5000;
+    h.mouse.click();
+    await settle();
+    assert.deepEqual(h.sent("tab.close"), []);
+    h.mouse.move();
+    h.mouse.click();
+    await settle();
+    assert.equal(h.sent("tab.close").length, 1);
+  }
+});
+
+test("a click on the line about requests that just came up under the mouse does nothing (#27)", async () => {
+  const h = await palette({scope: "tabs"});
+  h.state.now += 1000;
+  h.broadcast({approvalsWaiting: 1});
+  const click = pointerType => h.get("approvals").onclick({pointerType, timeStamp: h.state.now});
+  const opened = () => h.messages.filter(({approvalScreen}) => approvalScreen === "open").length;
+  h.state.now += 300;
+  await click("mouse");
+  assert.equal(opened(), 0);
+  h.state.now += 300;
+  await click("mouse");
+  assert.equal(opened(), 1, "once the user has had time to see it");
 });

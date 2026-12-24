@@ -94,6 +94,7 @@ const ICONS = {
   reload: "M19 12a7 7 0 1 1-2-5l3 3M20 4v6h-6",
   mute: "M4 9h4l5-4v14l-5-4H4zM17 9l5 6M22 9l-5 6",
   note: "M5 4h14v12l-4 4H5zM15 20v-4h4M9 9h6M9 13h4",
+  open: "M13 5h6v6M19 5l-9 9M10 6H5v13h13v-5",
   pen: "M4 20h4L19 9l-4-4L4 16v4Zm9-13 4 4",
   sidebar: "M4 5h16v14H4zM10 5v14",
   select: "m4 6 2 2 3-3M4 13l2 2 3-3M4 20l2 2 3-3M13 6h8M13 13h8M13 20h8",
@@ -248,6 +249,23 @@ async function finish(callback) {
   } finally {
     busy = false;
   }
+}
+
+function openApprovals() {
+  return finish(async () => {
+    const result = await browser.runtime.sendMessage({approvalScreen: "open"});
+    if (!result.ok) throw new Error(replyError(result));
+  });
+}
+
+const APPROVALS_TARGET = {id: "approvals", closes: null};
+
+// With large text the line moves the results, and it can always come up under the mouse.
+function showApprovals(count) {
+  const line = $("approvals");
+  if (line.hidden !== !count) holdMouse();
+  line.hidden = !count;
+  line.textContent = count ? tp("approvalsWaiting", count) : "";
 }
 
 function action(label, iconName, detail, run, extra = {}) {
@@ -630,6 +648,10 @@ function tabActions(tab) {
         move: () => startMove([{id: tab.tabId, title: tab.title, url: tab.url}], tab.windowId),
         copy: copyLinks,
         note: target => startNote(target),
+        openNoteLinks: (_target, urls) =>
+          pickNoteLink(t("noteChooseLink"), urls, url =>
+            saved ? finish(() => call("tab.open", {url})) : openBeside({parentId: tab.tabId, url}),
+          ),
         rename: target => startTabName(target),
         pin: (_target, pinned) => finish(() => call("tab.pin", {...live, pinned})),
         mute: (_target, muted) => finish(() => call("tab.mute", {...live, muted})),
@@ -676,6 +698,8 @@ function commandEntries() {
       pinned: targetsShare("pinned"),
       muted: targetsShare("muted"),
       activeNote: !!activeTab?.note,
+      noteTab:
+        targetIds.size === 1 ? tabs.find(tab => tab.windowId === windowId && targetIds.has(tab.tabId)) : undefined,
       containers: Containers.any(),
       grouped: tabs.some(
         tab => tab.windowId === windowId && tab.groupId && previewTargets().some(target => target.id === tab.tabId),
@@ -738,6 +762,8 @@ function commandEntries() {
         if (!tab) throw new Error(t("paletteNoActiveTab"));
         startTabName({...tab, windowId});
       },
+      openNoteLinks: (tab, urls) =>
+        pickNoteLink(t("noteChooseLink"), urls, url => finish(() => call("tab.open", {url, parentId: tab.tabId}))),
       noteActive: async () => {
         const tab = (await call("palette.tabs")).find(item => item.active);
         if (!tab) throw new Error(t("paletteNoActiveTab"));
@@ -751,6 +777,17 @@ function commandEntries() {
         .flat()
         .map(({id, label, detail, icon: iconName, run}) => [id, label, detail, iconName, run])
     : [];
+  const groupUrls = noteUrls(group?.note);
+  if (groupUrls.length) {
+    groupCommands.push([
+      "group-note-link",
+      groupUrls.length === 1 ? t("groupNoteOpenLink") : t("groupNoteChooseLink"),
+      groupUrls.join(" "),
+      "open",
+      () => pickNoteLink(t("groupNoteChooseLink"), groupUrls, url => groupOperations.openNoteLink(group, url)),
+    ]);
+  }
+  const contextUrls = noteUrls(current?.note);
   const commands = [
     [
       "new-tab",
@@ -778,6 +815,29 @@ function commandEntries() {
             t("commandContextNoteDetail", current.name),
             "note",
             () => startContextNote(current),
+          ],
+        ]
+      : []),
+    // Shows the note in this window's open sidebar.
+    ...(current?.note && !alwaysShowNotes && typeof sidebar?.toggleContextNote === "function"
+      ? [
+          [
+            "toggle-context-note",
+            sidebar.contextNoteShown() ? t("sidebarHideContextNote") : t("sidebarShowContextNote"),
+            t("commandToggleContextNoteDetail"),
+            "note",
+            () => finish(async () => sidebar.toggleContextNote()),
+          ],
+        ]
+      : []),
+    ...(contextUrls.length
+      ? [
+          [
+            "context-note-link",
+            contextUrls.length === 1 ? t("contextNoteOpenLink") : t("contextNoteChooseLink"),
+            contextUrls.join(" "),
+            "open",
+            () => pickNoteLink(t("contextNoteChooseLink"), contextUrls, url => finish(() => call("tab.open", {url}))),
           ],
         ]
       : []),
@@ -871,17 +931,7 @@ function commandEntries() {
     ...(branchUndoAvailable
       ? [["undo", t("commandUndo"), t("commandUndoDetail"), "undo", () => finish(() => call("branch.undo"))]]
       : []),
-    [
-      "approve-action",
-      t("commandApproveAction"),
-      t("commandApproveActionDetail"),
-      "check",
-      () =>
-        finish(async () => {
-          const result = await browser.runtime.sendMessage({approvalScreen: "open"});
-          if (!result.ok) throw new Error(replyError(result));
-        }),
-    ],
+    ["approve-action", t("commandApproveAction"), t("commandApproveActionDetail"), "check", () => openApprovals()],
     [
       "local-clients",
       t("commandLocalClients"),
@@ -1019,6 +1069,11 @@ const groupOperations = {
       ),
     }),
   note: group => enter({type: "note", group, note: group.note}),
+  openNoteLink: (group, url) =>
+    finish(async () => {
+      const last = (await call("tree.get")).findLast(tab => tab.groupId === group.id && !tab.parentId);
+      await call("tab.open", {url, afterId: last?.id});
+    }),
   move: group =>
     enter({
       type: "move",
@@ -1035,6 +1090,16 @@ const groupOperations = {
 async function reopenInContainer(params) {
   const {loading} = await call("tab.reopen-in-container", params);
   if (loading) throw new Error(tp("containerTabsLoading", loading));
+}
+
+// Opens the only link of a note, or asks which one.
+function pickNoteLink(label, urls, open) {
+  if (urls.length === 1) return open(urls[0]);
+  enter({
+    type: "actions",
+    item: {kind: "command", label, detail: ""},
+    list: urls.map(url => action(url, "open", "", () => open(url))),
+  });
 }
 
 // Chooses a container for the action called `label`, without the one that all of `targets` are already in.
@@ -1872,7 +1937,7 @@ function holdMouse() {
     return;
   }
   const target = clickTargets.get(
-    [...document.querySelectorAll(".option:hover, .close-row:hover, .actions button:hover")].at(-1),
+    [...document.querySelectorAll(".option:hover, .close-row:hover, .actions button:hover, #approvals:hover")].at(-1),
   );
   if (!resting || (performance.now() >= resting.drawnAt + SEEN_AFTER && target?.closes !== "saved")) resting = {target};
   const held = resting;
@@ -2685,7 +2750,16 @@ async function initialize() {
 browser.runtime.onMessage.addListener(message => {
   if (windowId !== undefined && message?.windowClosing === windowId) window.close();
   if (busy && message?.waitingForTabs !== undefined) status.textContent = t("waitingForTabs");
+  if (message?.approvalsWaiting !== undefined) showApprovals(message.approvalsWaiting);
 });
+clickTargets.set($("approvals"), APPROVALS_TARGET);
+$("approvals").onclick = event => {
+  if (aimedAt(event, APPROVALS_TARGET)) return openApprovals();
+};
+browser.runtime
+  .sendMessage({approvalScreen: "waiting"})
+  .then(reply => showApprovals(reply?.ok ? reply.result : 0))
+  .catch(() => {});
 
 // openPalette puts the scope in the URL. The toolbar button and Open Contexts have none.
 const requestedScope = location.hash.slice(1);

@@ -73,7 +73,10 @@ async function emptyContext(contextId, live, liveGroups, gone) {
   const liveById = new Map(live.map(node => [node.id, node]));
   const saved = context.tabs.map(node => (liveById.has(node.id) ? node : {...node, active: false}));
   const unopened = new Set(saved.flatMap(({id}) => (liveById.has(id) ? [] : [id])));
-  const tabs = withoutTabIds(withMissingTabs(live, followGroups(saved, liveById), gone, unopened));
+  const tabs = markAutoSaved(
+    withoutTabIds(withMissingTabs(live, followGroups(saved, liveById), gone, unopened)),
+    context.tabs,
+  );
   const windows = (await openWindows()).filter(win => win.contextId === contextId);
   const open = await openTabNodeIds(new Set(windows.map(win => win.id)));
   const emptied = {
@@ -161,11 +164,21 @@ function withMissingTabs(tabs, known, gone, unopened) {
   const missing = known.filter(node => !parents.has(node.id) && !gone.has(node.id));
   const missingIds = new Set(missing.map(node => node.id));
   const left = new Map(pruneTree(known, id => parents.has(id)).map(node => [node.id, node.parentId]));
-  const links = known
+  let links = known
     .filter(({id, parentId}) => parents.has(id) && missingIds.has(parentId))
     .filter(({id, parentId}) => !unopened.has(parentId) || (parents.get(id) ?? null) === left.get(id))
     .map(({id, parentId}) => ({id, parentId, promotedParent: parents.get(id)}));
-  return restoredTree({order: known, tabs: missing, links}, tabs);
+  for (;;) {
+    const tree = restoredTree({order: known, tabs: missing, links}, tabs);
+    // An unopened parent can have to leave its own place, such as a pinned one whose parent was unpinned. A tab that is
+    // open does not go with it.
+    const shown = new Map(pruneTree(tree, id => parents.has(id)).map(node => [node.id, node.parentId]));
+    const right = links.filter(
+      ({id, parentId, promotedParent}) => !unopened.has(parentId) || shown.get(id) === (promotedParent ?? null),
+    );
+    if (right.length === links.length) return tree;
+    links = right;
+  }
 }
 
 // The window's tabs, with the known tabs that are not back yet at their recorded places. `gone` tabs are not expected.
@@ -297,12 +310,15 @@ async function saveReturnedWindow(windowId, contextId) {
   }
   const watch = returningWindows.get(windowId);
   const {ended} = watch;
-  const {snapshot, browserTabs} = await capture(context, windowId);
+  const {snapshot, browserTabs} = await capture(context, windowId, {isAuto: true});
+  snapshot.tabs = markAutoSaved(snapshot.tabs, [...context.tabs, ...(watch.emptied?.tabs ?? [])], userSavedIds(items));
   const here = new Set(browserTabs.map(node => node.id));
   watch.owner ||= context.tabs.some(node => here.has(node.id));
   if (!watch.owner && context.tabs.length) {
-    // The saved tabs came from another window of the context, or from a save without this window. They stay.
+    // The saved tabs came from another window of the context, or from a save without this window. They stay, and an
+    // auto-save adds this window's.
     returningWindows.delete(windowId);
+    noteWindowChange(windowId);
     return;
   }
   // With only the unused blank tab left, tabs that the user closed are no longer saved.
@@ -335,6 +351,7 @@ async function saveReturnedWindow(windowId, contextId) {
   }
   if (!ended) return;
   returningWindows.delete(windowId);
+  noteWindowChange(windowId);
   // An empty context waits for its next page.
   if (browserTabs.length && !snapshot.tabs.length) await saveReturnedWindow(windowId, contextId);
 }

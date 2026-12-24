@@ -221,6 +221,11 @@ function fakeDocument() {
     }
     return ids.get(id);
   };
+  document.createTextNode = text => {
+    const node = new FakeElement("#text");
+    node.textContent = text;
+    return node;
+  };
   document.createElement = tag => {
     stats.created++;
     return new FakeElement(tag);
@@ -1687,8 +1692,11 @@ test("the sidebar context note button opens the note dialog for a named context 
 
   await page.run("render()");
   assert.equal(get("context-note").className.includes("has-note"), true);
-  assert.equal(get("context-note").getAttribute("aria-label"), "Edit context note");
-  assert.equal(get("context-note").title, "Edit context note\nFocus on auth PRs");
+  assert.equal(get("context-note").getAttribute("aria-label"), "Show context note");
+  assert.equal(get("context-note").title, "Show context note\nFocus on auth PRs");
+  get("edit-context-note").onclick();
+  assert.equal(dialog.open, true, "the pencil beside the note edits it");
+  assert.equal(get("tab-note").value, "Focus on auth PRs");
 
   // Editing a tab note still sets the Tab note heading.
   page.run('editNote({id: "t1", note: "tab detail"})');
@@ -2801,6 +2809,91 @@ test("collapse buttons know how many tabs are inside, and the tree follows the s
   await page.changeStorage({"sidebarFoldButton.v1": {newValue: "count"}});
   await settle();
   assert.equal(page.tree.dataset.foldButton, "count");
+});
+
+test("the context's note opens under the toolbar, and stays open while every note shows", async () => {
+  const contexts = [{id: "work", windowId: 7, name: "Work", note: "Plan: https://example.com/plan"}];
+  const page = sidebar({contexts});
+  await settle();
+  const get = id => page.document.getElementById(id);
+  const button = get("context-note");
+  const view = get("context-note-view");
+  page.run("windowId = 7");
+  await page.run("render()");
+  assert.equal(view.hidden, true, "closed at first, like a tab's note");
+  assert.equal(button.getAttribute("aria-expanded"), "false");
+
+  button.onclick();
+  assert.equal(view.hidden, false);
+  assert.equal(get("context-note-text").textContent, "Plan: https://example.com/plan");
+  assert.equal(button.getAttribute("aria-expanded"), "true");
+  assert.equal(button.title, "Hide context note");
+
+  contexts[0].note = "Changed elsewhere";
+  await page.run("render()");
+  assert.equal(get("context-note-text").textContent, "Changed elsewhere");
+  button.onclick();
+  assert.equal(view.hidden, true);
+
+  await page.changeStorage({"sidebarAlwaysShowNotes.v1": {newValue: true}});
+  assert.equal(view.hidden, false);
+  assert.equal(button.hidden, true, "nothing to toggle, as with a tab's note icon");
+  contexts[0].note = "";
+  await page.run("render()");
+  assert.equal(view.hidden, true);
+  assert.equal(button.hidden, false, "adding a note still works");
+  contexts[0].note = "Back";
+  await page.run("render()");
+  await page.changeStorage({"sidebarAlwaysShowNotes.v1": {newValue: false}});
+  assert.equal(view.hidden, true);
+
+  button.onclick();
+  contexts[0] = {id: "home", windowId: 7, name: "Home", note: "Another note"};
+  await page.run("render()");
+  assert.equal(view.hidden, true, "another context's note starts closed");
+});
+
+test("a link in a note opens a tab and does nothing else", async () => {
+  const contexts = [{id: "work", windowId: 7, name: "Work", note: "https://example.com/context"}];
+  const tabs = makeTabs(2);
+  tabs[0].note = "See https://example.com/a and https://example.com/b.";
+  const stored = {"sidebarAlwaysShowNotes.v1": true};
+  const page = sidebar({contexts, stored, replies: {"tree.get": () => tabs}});
+  await settle();
+  page.run("windowId = 7");
+  await page.run("render()");
+  const links = page.tree.querySelectorAll(".note-link");
+  assert.deepEqual(
+    links.map(link => link.getAttribute("href")),
+    ["https://example.com/a", "https://example.com/b"],
+  );
+  const [context] = page.document.getElementById("context-note-text").querySelectorAll(".note-link");
+  const sent = async (handler, target, extra = {}) => {
+    page.messages.length = 0;
+    let prevented = false;
+    const preventDefault = () => {
+      prevented = true;
+    };
+    handler({target, button: 0, preventDefault, ...extra});
+    await settle();
+    const calls = page.messages
+      .filter(({method}) => method.startsWith("tab."))
+      .map(({method, params}) => [method, params]);
+    return structuredClone({prevented, calls});
+  };
+  const opens = params => ({prevented: true, calls: [["tab.open", {windowId: 7, ...params}]]});
+  const {onclick, onauxclick} = page.tree;
+  assert.deepEqual(await sent(onclick, links[0]), opens({url: "https://example.com/a", active: true, parentId: "t0"}));
+  const background = opens({url: "https://example.com/b", active: false, parentId: "t0"});
+  assert.deepEqual(await sent(onclick, links[1], {metaKey: true}), background);
+  assert.deepEqual(await sent(onclick, links[1], {ctrlKey: true}), background);
+  assert.deepEqual(await sent(onauxclick, links[1], {button: 1}), background);
+  assert.deepEqual(await sent(onauxclick, links[1], {button: 2}), {prevented: false, calls: []});
+  const view = page.document.getElementById("context-note-text");
+  assert.deepEqual(await sent(view.onclick, context), opens({url: "https://example.com/context", active: true}));
+
+  const menu = openMenu(page, "t0");
+  assert.ok(menu.labels.includes("Open link in note…"));
 });
 
 // A sidebar of `tabs` with key presses as the page gets them: the window first, then the tree or the search field.

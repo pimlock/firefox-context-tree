@@ -55,16 +55,18 @@ function serialize(action) {
 
 async function contexts() {
   const values = await browser.storage.local.get(DATA_KEY);
-  return Object.fromEntries(
-    Object.entries(values[DATA_KEY] ?? {}).map(([id, context]) => {
-      const tabs = settlePinned(context.tabs);
-      return [id, tabs === context.tabs ? context : {...context, tabs}];
-    }),
-  );
+  return withSettledTrees(values[DATA_KEY] ?? {});
+}
+
+// An earlier version could save a loop of parents, or a pinned tab under an unpinned one. The next save of the context
+// stores it without.
+function withSettledTrees(items) {
+  for (const context of Object.values(items)) if (context.tabs) context.tabs = settlePinned(context.tabs);
+  return items;
 }
 
 async function save(items, context) {
-  await browser.storage.local.set({[DATA_KEY]: {...items, [context.id]: context}});
+  await browser.storage.local.set({[DATA_KEY]: withSettledTrees({...items, [context.id]: withWindow(context)})});
 }
 
 async function usageFor(key) {
@@ -195,7 +197,10 @@ function gatherStrays(windowId, {tabId, leftId}) {
       const ids = tree.filter(
         tab => waiting.tabIds.has(tab.tabId) || !waiting.leftIds.isDisjointFrom(storedAbove(tab.id, parents)),
       );
-      if (ids.length) await gatherBranches(windowId, new Set(ids.map(tab => tab.id)));
+      if (!ids.length) return;
+      await gatherBranches(windowId, new Set(ids.map(tab => tab.id)));
+      // They can have another parent now, also when none of them had to move.
+      noteWindowChange(windowId);
     }).catch(() => {});
   }
   if (tabId !== undefined) waiting.tabIds.add(tabId);
@@ -491,8 +496,9 @@ async function contextTabTree({contextId, windowId}, persist = true) {
   };
 }
 
-// The unused blank tab of an empty context is not saved.
-async function capture(context, windowId) {
+// A window's tabs and groups as its context should hold them: without the unused blank tab of an empty context, and with
+// one active tab. `tree` is every tab.
+async function liveContext(windowId) {
   const tree = await windowTree(windowId);
   const unused = await unusedBlankTab(windowId, tree);
   const used = unused ? pruneTree(tree, id => id !== unused.id) : tree;
@@ -501,7 +507,14 @@ async function capture(context, windowId) {
     tabs: used.map(tab => ({...tab, active: tab.id === activeId})),
     groups: used.some(tab => tab.groupId) ? await windowGroups(windowId) : [],
   };
-  const {tabs, groups} = await completeReturnedTree(windowId, context, live);
+  return {tree, live};
+}
+
+// The context with its window's tabs, as saved by the user: without the mark of auto-saved tabs (see auto-save.js).
+async function capture(context, windowId, {isAuto = false} = {}) {
+  const {tree, live} = await liveContext(windowId);
+  const {tabs: marked, groups} = await completeReturnedTree(windowId, context, live);
+  const tabs = marked.map(({autoSaved: _, ...node}) => node);
   const {groups: _, ...rest} = context;
   const snapshot = {
     ...rest,
@@ -509,6 +522,7 @@ async function capture(context, windowId) {
     savedAt: new Date().toISOString(),
     tabs,
   };
+  await followWindow(windowId, context, tree, {isAuto});
   return {snapshot, browserTabs: tree, summary: {saved: true, tabs: tabs.length}};
 }
 
@@ -603,6 +617,7 @@ async function openContext(context, windows, focus = true, keepFocus = false) {
 
   const created = await openBlankWindow(!keepFocus);
   try {
+    const opened = [];
     if (context.tabs.length) {
       const [placeholder] = await browser.tabs.query({windowId: created.id});
       let selected;
@@ -611,13 +626,23 @@ async function openContext(context, windows, focus = true, keepFocus = false) {
         const tab = await createContextTab(node, created.id, index + 1);
         if (node.active) selected = tab.id;
         members.push({tabId: tab.id, groupId: node.groupId});
+        opened.push({id: node.id, tabId: tab.id});
       }
       if (context.groups?.length) await applyGroups(created.id, members, context.groups);
       await forgetClosedGroupTabs(new Set(context.tabs.map(node => node.id)));
       if (selected !== undefined) await browser.tabs.update(selected, {active: true});
       await browser.tabs.remove(placeholder.id);
     }
-    if (context.id) await browser.sessions.setWindowValue(created.id, WINDOW_KEY, context.id);
+    if (context.id) {
+      await followWindow(created.id, context, opened, {isOpened: true});
+      await browser.sessions.setWindowValue(created.id, WINDOW_KEY, context.id);
+      const items = await contexts();
+      if (Object.hasOwn(items, context.id)) {
+        // If this fails, the next auto-save does it. A caller can save what it read before, so it gets the name too.
+        await save(items, items[context.id]).catch(() => {});
+        context.window = withWindow(items[context.id]).window;
+      }
+    }
     if (!context.tabs.length) {
       const [blank] = await windowTree(created.id);
       await browser.sessions.setWindowValue(created.id, BLANK_TAB_KEY, blank.id);
@@ -1044,7 +1069,8 @@ async function editTabNode({windowId, contextId, tabId}, changes) {
   const parked = liveId === null;
   const changed = await changes(tab, parked);
   if (parked) {
-    await save(items, {...context, tabs: tabs.map(node => (node === tab ? {...node, ...changed} : node))});
+    const edited = tabs.map(node => (node === tab ? {...node, ...changed} : node));
+    await save(items, {...context, tabs: edited, savedAt: new Date().toISOString()});
   } else {
     await writeTabNode(tab.tabId, {...(await withStoredParent(tab, liveId)), ...changed});
     checkReturnedContexts();
@@ -1238,7 +1264,7 @@ async function dispatch({v, method, params = {}} = {}) {
       const created = await browser.windows.create({focused: true});
       try {
         await browser.sessions.setWindowValue(created.id, WINDOW_KEY, context.id);
-        const {snapshot} = await capture(context, created.id, true);
+        const {snapshot} = await capture(context, created.id);
         await save(items, snapshot);
       } catch (error) {
         await browser.windows.remove(created.id).catch(() => {});
@@ -1852,6 +1878,9 @@ browser.tabs.onCreated.addListener(tab => {
 browser.runtime.onMessage.addListener((message, sender) => {
   if (message?.approvalScreen === "open" && sender.id === browser.runtime.id) {
     return openApprovalScreen().then(() => ({ok: true}), errorReply);
+  }
+  if (message?.approvalScreen === "waiting" && sender.id === browser.runtime.id) {
+    return pendingApprovals().then(({length}) => ({ok: true, result: length}), errorReply);
   }
   if (sender.url?.split("#")[0] === browser.runtime.getURL("events.html")) {
     if (sender.id !== browser.runtime.id || message?.actionSettings !== "history") {

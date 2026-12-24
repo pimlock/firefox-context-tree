@@ -66,6 +66,23 @@ async function openBlankWindow(inFront = false) {
   return created;
 }
 
+async function tabClosed({tabId}) {
+  return removedTabIds.has(tabId) || !(await browser.tabs.get(tabId).catch(() => null));
+}
+
+// Undoes something for a tab, unless the tab has closed.
+async function undoFor(tab, undo) {
+  try {
+    await undo();
+  } catch (error) {
+    if (!(await tabClosed(tab))) throw error;
+  }
+}
+
+async function anyClosed(tabs) {
+  return (await Promise.all(tabs.map(tabClosed))).some(Boolean);
+}
+
 async function moveTabs(
   {
     windowId,
@@ -119,6 +136,13 @@ async function moveTabs(
     toWindow && !wholeGroup ? chosen.map(({groupId: _, ...tab}) => tab) : wholeGroupsOnly(chosen, tree);
   const groups = tree.some(tab => tab.groupId) ? await windowGroups(windowId) : [];
 
+  if (!liveDestination) {
+    // A tab that was dragged out of the context's window can still be saved there, as an auto-save had saved it. The open
+    // one takes its place.
+    const moving = new Set(transferred.map(tab => tab.id));
+    const replaced = new Set(destination.tabs.filter(tab => tab.autoSaved && moving.has(tab.id)).map(tab => tab.id));
+    if (replaced.size) destination = {...destination, tabs: pruneTree(destination.tabs, id => !replaced.has(id))};
+  }
   const destinationTabs = liveDestination ? await windowTree(liveDestination.id) : destination.tabs;
   const destinationIds = new Set(destinationTabs.map(tab => tab.id));
   invariant(!transferred.some(tab => destinationIds.has(tab.id)), "moveDuplicateTab");
@@ -205,12 +229,12 @@ async function moveTabs(
     if (destination || source) {
       const next = {...items};
       if (destination) {
-        const updated = await capture(destination, destinationWindowId, true);
-        next[destination.id] = updated.snapshot;
+        const updated = await capture(destination, destinationWindowId);
+        next[destination.id] = withWindow(updated.snapshot);
       }
       if (source) {
-        const {snapshot} = await capture(source, windowId, true);
-        next[source.id] = snapshot ?? {...source, tabs: [], savedAt: new Date().toISOString()};
+        const {snapshot} = await capture(source, windowId);
+        next[source.id] = snapshot ? withWindow(snapshot) : {...source, tabs: [], savedAt: new Date().toISOString()};
       }
       await browser.storage.local.set({[DATA_KEY]: next});
     }
@@ -222,30 +246,39 @@ async function moveTabs(
       }
       const targetIds = new Set((await browser.tabs.query({windowId: destinationWindowId})).map(tab => tab.id));
       const transferredIds = new Set(transferred.map(tab => tab.tabId));
-      for (const [index, tab] of tree.entries()) {
+      let index = 0;
+      for (const tab of tree) {
+        if (await tabClosed(tab)) continue;
         if (transferredIds.has(tab.tabId) && targetIds.has(tab.tabId)) {
-          await moveNativeTab(tab, windowId, index);
+          await undoFor(tab, () => moveNativeTab(tab, windowId, index));
         }
+        index++;
       }
       if (groups.length) await applyGroups(windowId, tree, groups);
-      await applyTreeLinks(tree);
+      for (const tab of tree) await undoFor(tab, () => writeTabNode(tab.tabId, tab));
       if (unfoldedTarget) {
-        await writeTabNode(placementTarget.tabId, {
-          ...(await withStoredParent(placementTarget, destinationWindowId)),
-          folded: true,
-        });
+        await undoFor(placementTarget, async () =>
+          writeTabNode(placementTarget.tabId, {
+            ...(await withStoredParent(placementTarget, destinationWindowId)),
+            folded: true,
+          }),
+        );
       }
       const selected = tree.find(tab => tab.active);
-      if (selected) await browser.tabs.update(selected.tabId, {active: true});
-      if (!fillsEmpty) {
-        const destActive = destinationTree.find(tab => tab.active);
-        if (destActive) await browser.tabs.update(destActive.tabId, {active: true});
+      const destActive = !fillsEmpty && destinationTree.find(tab => tab.active);
+      for (const tab of [selected, destActive]) {
+        if (tab) await undoFor(tab, () => browser.tabs.update(tab.tabId, {active: true}));
       }
       if (placeholder) await browser.tabs.remove(placeholder.id);
-      if (fillsEmpty) await browser.windows.remove(destinationWindowId).catch(() => {});
+      // The source window is gone when its last tab closed. Firefox quits without any window, so the new one then stays.
+      if (fillsEmpty && (await browser.windows.getAll()).length > 1) {
+        await browser.windows.remove(destinationWindowId).catch(() => {});
+      }
     } catch {
       throw contextTreeError("moveRollbackFailed");
     }
+    const missing = error.code === "moveFailed" || /^Invalid (tab|window) ID/.test(error.message);
+    if (missing && (await anyClosed([...tree, ...destinationTree]))) throw contextTreeError("moveTabClosed");
     throw error;
   }
   if (follow) {

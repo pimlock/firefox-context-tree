@@ -61,15 +61,18 @@ function tabNames(tabs) {
 }
 
 // Before the window's tabs are saved and closed: gives waiting tabs a moment, then fails if an address is still unknown,
-// because closing the tab would lose it. `tabIds` limits it to these native tabs.
-async function waitForAddresses(windowId, tabIds) {
+// because closing the tab would lose it. `tabIds` limits it to these native tabs. `beforeWait` runs once, if it has to wait.
+async function waitForAddresses(windowId, tabIds, beforeWait) {
   for (let waited = 0; ; waited += ADDRESS_POLL_MS) {
     const waiting = (await browser.tabs.query({windowId})).filter(
       tab => (!tabIds || tabIds.has(tab.id)) && !removedTabIds.has(tab.id) && awaitsSite(tab) && !knownAddress(tab),
     );
     if (!waiting.length) return;
     invariant(waited < ADDRESS_WAIT_MS, "tabsNotLoaded", tabNames(waiting));
-    if (!waited) browser.runtime.sendMessage({waitingForTabs: windowId}).catch(() => {});
+    if (!waited) {
+      browser.runtime.sendMessage({waitingForTabs: windowId}).catch(() => {});
+      await beforeWait?.();
+    }
     await new Promise(resolve => setTimeout(resolve, ADDRESS_POLL_MS));
   }
 }

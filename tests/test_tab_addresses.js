@@ -41,7 +41,48 @@ test("parking waits until a slow site's address is known", async () => {
   );
 });
 
-test("parking and switching stop, and change nothing, while an address is unknown", async () => {
+const expectedTabs = context => context.tabs.map(({id, parentId}) => ({id, parentId}));
+
+test("a window that closes while parking or switching waits for an address keeps its latest tabs (#283)", async () => {
+  const trip = {id: "trip", name: "Trip", tabs: [tab("x", null, {active: true})]};
+  for (const [method, params] of [
+    ["context.park", {}],
+    ["context.park", {name: "Renamed"}],
+    ["context.switch", {contextId: "trip"}],
+  ]) {
+    const h = setup([tab("a", null, {active: true}), tab("b")], {trip});
+    for (const id of ["new", "slow"]) {
+      const {result} = await h.request("tab.open", {url: `https://example.com/${id}`, active: false});
+      if (id === "slow") Object.assign(h.firefox.tabs.get(result.tabId), {...SLOW, title: "other.example/typed"});
+      if (id === "slow") h.background.run(`forgetAddress(${result.tabId})`);
+    }
+    h.waited.push(count => {
+      if (count === 2) void h.firefox.browser.tabs.remove(h.firefox.windowTabs(h.windowId).map(item => item.id));
+    });
+    const reply = await h.request(method, params);
+    assert.equal(reply.ok, false, "there is nothing left to park");
+    assert.deepEqual(
+      h.saved().tabs.map(({url}) => url),
+      ["https://example.com/a", "https://example.com/b", "https://example.com/new", "about:blank"],
+      method,
+    );
+    assert.equal(h.saved().name, "Home");
+  }
+});
+
+test("parking saves what the wait's own save stored, with the addresses that arrived (#283)", async () => {
+  const h = setup([tab("a", null, {active: true}), tab("b")]);
+  Object.assign(h.native("b"), SLOW);
+  h.waited.push(count => {
+    if (count === 3) Object.assign(h.native("b"), {url: "https://slow.example/report", status: "complete"});
+  });
+  assert.equal((await h.request("context.park", {name: "Later"})).ok, true);
+  assert.equal(h.saved().name, "Later");
+  assert.equal(h.saved().tabs[1].url, "https://slow.example/report");
+  assert.equal(h.saved().window.savedAt, h.saved().savedAt, "a window that comes back is the context's");
+});
+
+test("parking and switching stop, and close nothing, while an address is unknown", async () => {
   const trip = {id: "trip", name: "Trip", tabs: [tab("x", null, {active: true})]};
   for (const state of [
     SLOW,
@@ -56,12 +97,12 @@ test("parking and switching stop, and change nothing, while an address is unknow
       ["context.switch", {contextId: "trip"}],
     ]) {
       const h = setup([tab("a", null, {active: true}), tab("b")], {trip});
-      const before = structuredClone(h.saved());
+      const before = expectedTabs(h.saved());
       Object.assign(h.native("b"), state);
       const reply = await h.request(method, params);
       assert.equal(reply.code, "tabsNotLoaded", `${method} ${JSON.stringify(state)}`);
       assert.deepEqual(reply.params, [state.title]);
-      assert.deepEqual(h.saved(), before);
+      assert.deepEqual(expectedTabs(h.saved()), before);
       assert.deepEqual([...h.firefox.windows.keys()], [h.windowId], "no window opened or closed");
     }
   }

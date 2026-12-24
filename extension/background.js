@@ -606,8 +606,20 @@ function namedContext(items, window, input) {
   return {...items[window.contextId], id: window.contextId ?? crypto.randomUUID(), name};
 }
 
-async function park(context, window, items) {
-  await waitForAddresses(window.id);
+// Waits for the window's addresses before it is parked or switched away from. The user can close it meanwhile, so an
+// auto-save comes first. Returns the contexts, read again after that.
+async function contextsAfterWait(windowId, items) {
+  let waited = false;
+  await waitForAddresses(windowId, undefined, async () => {
+    waited = true;
+    await saveOpenContexts([windowId]).catch(() => {});
+  });
+  return waited ? contexts() : items;
+}
+
+async function park(named, window, before) {
+  const items = await contextsAfterWait(window.id, before);
+  const context = {...named, ...items[named.id], name: named.name};
   const {snapshot, browserTabs, summary} = await capture(context, window.id);
   await save(items, snapshot);
   if (window.contextId !== context.id) {
@@ -1211,7 +1223,7 @@ async function dispatch({v, method, params = {}} = {}) {
     }
     case "context.save":
     case "context.switch": {
-      const items = await contexts();
+      let items = await contexts();
       const windows = await openWindows();
       const windowId =
         params.windowId ??
@@ -1219,8 +1231,10 @@ async function dispatch({v, method, params = {}} = {}) {
           ? (await browser.windows.getLastFocused({windowTypes: ["normal"]})).id
           : undefined);
       const win = boundWindow(windows, windowId);
+      if (method === "context.switch" && params.contextId !== win.contextId) {
+        items = await contextsAfterWait(win.id, items);
+      }
       const context = contextById(items, win.contextId);
-      if (method === "context.switch" && params.contextId !== context.id) await waitForAddresses(win.id);
       const {snapshot, browserTabs, summary} = await capture(context, win.id);
       if (method === "context.save") {
         await save(items, snapshot);

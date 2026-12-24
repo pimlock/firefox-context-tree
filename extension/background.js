@@ -1125,7 +1125,7 @@ async function rejoinSavedTab(tabId, windowId, {url, title}) {
   const open = await openTabNodeIds();
   const same = order.filter(node => node.url === url && savedPageTitle(node) === title && !open.has(node.id));
   if (same.length !== 1) return;
-  await writeTabNode(tabId, same[0]);
+  await writeLostNode(tabId, same[0]);
   await placeBack(windowId, {order, tabs: same}, new Set([same[0].id]));
 }
 

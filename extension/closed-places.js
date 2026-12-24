@@ -83,6 +83,13 @@ function forgetClosedPlaces(ids) {
   }
 }
 
+// Gives a tab that Chrome reopened its node. Chrome puts the tab back into its group itself, and reports that a closing
+// tab left its group before it reports the close, so what is remembered of its place here can be wrong.
+async function writeLostNode(tabId, node) {
+  forgetClosedPlaces(new Set([node.id]));
+  await writeTabNode(tabId, node);
+}
+
 // Firefox puts a tab that it reopens between two tabs of a group in that group, also when the tab was in none.
 // It stays there only if its parent has joined the group since, as the tab would have done with it.
 async function ungroupReopenedTabs() {

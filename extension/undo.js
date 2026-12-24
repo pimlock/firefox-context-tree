@@ -195,7 +195,7 @@ async function reopenSingleTab({windowId, branch, tabs, sessions}) {
   const {id} = restored.tab;
   if (viewed) await showViewedAgain(viewed, id);
   // Firefox gives the tab its session value back, Chrome does not.
-  if (!(await readTabNode({id, windowId}))?.id) await writeTabNode(id, tabs[0]);
+  if (!(await readTabNode({id, windowId}))?.id) await writeLostNode(id, tabs[0]);
   return 1;
 }
 

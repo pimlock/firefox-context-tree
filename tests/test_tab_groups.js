@@ -939,6 +939,33 @@ test("a reopened tab that was in no group stays out of the group it comes back i
   }
 });
 
+test("an undone close in Chrome keeps the tab in its group", async () => {
+  const page = setup(row("a", "b", "c", "z"));
+  await page.group("G", ["b", "c"]);
+  await page.request("tree.get");
+  const {tabs, sessions} = page.firefox.browser;
+  // Chrome reports that a closing tab left its group, then the close. It reopens it in its group, without its node.
+  const {remove} = tabs;
+  const groupId = page.firefox.windowTabs(page.windowId)[1].groupId;
+  tabs.remove = async ids => {
+    for (const id of [ids].flat()) {
+      page.firefox.events.tabs.onUpdated.fire(id, {groupId: -1}, {...page.firefox.tabs.get(id), groupId: -1});
+      delete page.firefox.tabs.get(id).metadata;
+    }
+    return remove(ids);
+  };
+  const {restore} = sessions;
+  sessions.restore = async id => {
+    const {tab: reopened} = await restore(id);
+    await tabs.group({groupId, tabIds: [reopened.id]});
+    return {tab: reopened};
+  };
+  const {record} = await page.request("tab.close", {tabIds: ["c"], record: true});
+  await page.request("branch.undo", {record});
+  for (let i = 0; i < 3; i++) await page.request("tree.get");
+  assert.equal(page.nativeStrip(), "a b:G c:G z");
+});
+
 test("a closed tab comes back into its group after the group's window was closed and reopened (#272)", async () => {
   for (const isUngrouped of [false, true]) {
     const page = setup(row("a", "b", "c", "z"));

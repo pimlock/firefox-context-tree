@@ -98,6 +98,7 @@ const ICONS = {
   reload: "M19 12a7 7 0 1 1-2-5l3 3M20 4v6h-6",
   mute: "M4 9h4l5-4v14l-5-4H4zM17 9l5 6M22 9l-5 6",
   note: "M5 4h14v12l-4 4H5zM15 20v-4h4M9 9h6M9 13h4",
+  open: "M13 5h6v6M19 5l-9 9M10 6H5v13h13v-5",
   pen: "M4 20h4L19 9l-4-4L4 16v4Zm9-13 4 4",
   sidebar: "M4 5h16v14H4zM10 5v14",
   select: "m4 6 2 2 3-3M4 13l2 2 3-3M4 20l2 2 3-3M13 6h8M13 13h8M13 20h8",
@@ -660,6 +661,10 @@ function tabActions(tab) {
         move: () => startMove([{id: tab.tabId, title: tab.title, url: tab.url}], tab.windowId),
         copy: copyLinks,
         note: target => startNote(target),
+        openNoteLinks: (_target, urls) =>
+          pickNoteLink(t("noteChooseLink"), urls, url =>
+            saved ? finish(() => call("tab.open", {url})) : openBeside({parentId: tab.tabId, url}),
+          ),
         rename: target => startTabName(target),
         pin: (_target, pinned) => finish(() => call("tab.pin", {...live, pinned})),
         mute: (_target, muted) => finish(() => call("tab.mute", {...live, muted})),
@@ -784,6 +789,8 @@ function commandEntries() {
       noteSelection: async () => startNote(await targetTab()),
       toggleNote: ({tabId}) => finish(async () => sidebar.toggleNote({id: tabId})),
       toggleSelected: ({tabId}) => finish(async () => sidebar.toggleSelected({id: tabId})),
+      openNoteLinks: (tab, urls) =>
+        pickNoteLink(t("noteChooseLink"), urls, url => finish(() => call("tab.open", {url, parentId: tab.tabId}))),
     },
   ).map(({id, label, detail, icon: iconName, run, usesTabs, keywords}) => [
     id,
@@ -801,6 +808,17 @@ function commandEntries() {
         .map(({id, label, detail, icon: iconName, run}) => [id, label, detail, iconName, run])
     : [];
   const groupRow = group?.note && inSidebar && !alwaysShowNotes ? {id: sidebar.groupRowId(group)} : null;
+  const groupUrls = noteUrls(group?.note);
+  if (groupUrls.length) {
+    groupCommands.push([
+      "group-note-link",
+      groupUrls.length === 1 ? t("groupNoteOpenLink") : t("groupNoteChooseLink"),
+      groupUrls.join(" "),
+      "open",
+      () => pickNoteLink(t("groupNoteChooseLink"), groupUrls, url => groupOperations.openNoteLink(group, url)),
+    ]);
+  }
+  const contextUrls = noteUrls(current?.note);
   const commands = [
     [
       "new-tab",
@@ -828,6 +846,29 @@ function commandEntries() {
             t("commandContextNoteDetail", current.name),
             "note",
             () => startContextNote(current),
+          ],
+        ]
+      : []),
+    // Shows the note in this window's open sidebar.
+    ...(current?.note && !alwaysShowNotes && typeof sidebar?.toggleContextNote === "function"
+      ? [
+          [
+            "toggle-context-note",
+            sidebar.contextNoteShown() ? t("sidebarHideContextNote") : t("sidebarShowContextNote"),
+            t("commandToggleContextNoteDetail"),
+            "note",
+            () => finish(async () => sidebar.toggleContextNote()),
+          ],
+        ]
+      : []),
+    ...(contextUrls.length
+      ? [
+          [
+            "context-note-link",
+            contextUrls.length === 1 ? t("contextNoteOpenLink") : t("contextNoteChooseLink"),
+            contextUrls.join(" "),
+            "open",
+            () => pickNoteLink(t("contextNoteChooseLink"), contextUrls, url => finish(() => call("tab.open", {url}))),
           ],
         ]
       : []),
@@ -1127,6 +1168,11 @@ const groupOperations = {
       ),
     }),
   note: group => enter({type: "note", group, note: group.note}),
+  openNoteLink: (group, url) =>
+    finish(async () => {
+      const last = (await call("tree.get")).findLast(tab => tab.groupId === group.id && !tab.parentId);
+      await call("tab.open", {url, afterId: last?.id});
+    }),
   move: group =>
     enter({
       type: "move",
@@ -1156,6 +1202,16 @@ function chooseSetting(label, detail, preference, current, names) {
 async function reopenInContainer(params) {
   const {loading} = await call("tab.reopen-in-container", params);
   if (loading) throw new Error(tp("containerTabsLoading", loading));
+}
+
+// Opens the only link of a note, or asks which one.
+function pickNoteLink(label, urls, open) {
+  if (urls.length === 1) return open(urls[0]);
+  enter({
+    type: "actions",
+    item: {kind: "command", label, detail: ""},
+    list: urls.map(url => action(url, "open", "", () => open(url))),
+  });
 }
 
 // Chooses a container for the action called `label`, without the one that all of `targets` are already in.

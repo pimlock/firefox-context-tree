@@ -401,6 +401,7 @@ test("palette commands open the approval panel and event log without granting ap
       },
     },
   });
+  vm.runInContext(readFileSync(join(__dirname, "..", "extension", "note-links.js"), "utf8"), sandbox);
   vm.runInContext(readFileSync(join(__dirname, "..", "extension", "tab-actions.js"), "utf8"), sandbox);
   vm.runInContext(readFileSync(join(__dirname, "..", "extension", "container-marks.js"), "utf8"), sandbox);
   vm.runInContext(readFileSync(join(__dirname, "..", "extension", "tab-age.js"), "utf8"), sandbox);

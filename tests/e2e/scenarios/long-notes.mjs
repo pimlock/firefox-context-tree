@@ -157,6 +157,16 @@ export default async function longNotes(ctx) {
   await sidebar.click(button("Hosting"));
   assert.equal((await notes()).Hosting.control, less);
   assert.equal(await sidebar.$$eval("#tree [data-selected=true]", rows => rows.length), 1, "still only one selected");
+  if (await sidebar.evaluate(() => matchMedia("(forced-colors: active)").matches)) {
+    // In the headless dark theme HighlightText is the color of the text around it, so only the light one can show this.
+    await ctx.colorScheme(sidebar, "light");
+    const [link, control, title] = await sidebar.$eval(row("Hosting"), element =>
+      [".note-link", ".note-more", ".tab-title"].map(part => getComputedStyle(element.querySelector(part)).color),
+    );
+    assert.deepEqual([link, control], [title, title], "the link and the control are as readable as the title");
+    await ctx.shot(sidebar, "selected-forced-colors");
+    await ctx.colorScheme(sidebar, "dark");
+  }
   await ctx.shot(sidebar, "selected");
   await sidebar.click(button("Hosting"));
   await sidebar.click("#select-mode");

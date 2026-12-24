@@ -1011,7 +1011,7 @@ ul { margin: 0; padding: 0; list-style: none; }
   #tab-menu button[data-icon]:hover:enabled::before { background: Highlight; }
   .pin-icon, .folder-icon::before { forced-color-adjust: none; background: CanvasText; }
   .note-more, .group-row .note-more { color: CanvasText; text-decoration: underline; }
-  .row[data-selected="true"] .note-more { color: HighlightText; }
+  .row[data-selected="true"] :is(.note-more, .note-link) { color: HighlightText; }
   .audio-toggle:hover .audio-icon { background: Highlight; }
   .note-marker::before { forced-color-adjust: none; background: currentColor; }
   .note-marker:hover { forced-color-adjust: none; background: Highlight; color: HighlightText; }

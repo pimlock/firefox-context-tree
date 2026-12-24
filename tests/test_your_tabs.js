@@ -8,7 +8,7 @@ const {readFileSync} = require("node:fs");
 const {join} = require("node:path");
 const {test} = require("node:test");
 const vm = require("node:vm");
-const {createFirefox, loadBackground, loadScript, source} = require("./helpers/firefox");
+const {createFirefox, loadBackground, loadScript, source, tab} = require("./helpers/firefox");
 const {pageContext} = require("./helpers/i18n");
 
 const DAY = 86400000;
@@ -122,6 +122,17 @@ test("GitHub tabs break down by repository and by kind, read from the address al
   assert.equal(breakdown("constructor"), null);
 });
 
+test("a page open more than once is failed only when every copy is, and is named by a copy that knows its title (#367)", () => {
+  const url = "https://example.com/report";
+  const copies = (...tabs) => stats(tabs.map(extra => open(url, extra))).stats.duplicatePages;
+  const page = {url, title: "Weekly report", site: "example.com", tabs: 2, windows: 1};
+  const failed = {title: "Weekly report", failed: true};
+  assert.deepEqual(copies(failed, failed), [{...page, failed: true}]);
+  assert.deepEqual(copies({failed: true}, failed), [{...page, failed: true}], "one copy never had a title");
+  assert.deepEqual(copies({...failed, title: "Older title"}, {title: "Weekly report"}), [page]);
+  assert.deepEqual(copies({failed: true}, {failed: true}), [{...page, title: url, failed: true}]);
+});
+
 test("path segments named like built-in properties are ordinary pages, and GitHub's own pages are not owners", () => {
   const {breakdown} = stats([
     open("https://github.com/constructor"),
@@ -197,6 +208,23 @@ test("the background lists every open tab of normal windows with its stored open
   assert.equal(firefox.storage["actionAnalytics.v1"], undefined, "reading the tabs is not a counted action");
 });
 
+test("the background gives a failed page's earlier title, also after a restart, and marks it (#367)", async () => {
+  const url = "https://example.com/report";
+  const saved = {...tab("report", null, {url, title: "Weekly report", pageTitle: "Weekly report"})};
+  const firefox = createFirefox({contexts: {work: {id: "work", name: "Work", tabs: [saved]}}, live: ["work"]});
+  const [item] = firefox.tabs.values();
+  Object.assign(item, {title: "Problem loading page", favIconUrl: "chrome://global/skin/icons/info.svg"});
+  firefox.openWindow([{url: "https://example.com/new", title: "Problem loading page", favIconUrl: item.favIconUrl}]);
+  const {result} = await loadBackground(firefox).request("tab.overview");
+  assert.deepEqual(
+    result.map(({title, failed}) => ({title, failed})),
+    [
+      {title: "Weekly report", failed: true},
+      {title: "https://example.com/new", failed: true},
+    ],
+  );
+});
+
 test("Your tabs is its own page, linked from Settings' menu and Home, which only load the counts", () => {
   const options = read("options.html");
   const nav = options.slice(options.indexOf('class="settings-nav activity-nav"'));
@@ -210,7 +238,13 @@ test("Your tabs is its own page, linked from Settings' menu and Home, which only
   const scripts = html => [...html.matchAll(/<script src="([^"]+)"/g)].map(match => match[1]);
   assert.ok(!scripts(options).includes("tabs-page.js"), "Settings does not load the page");
   for (const file of ["tab-stats.js", "tab-counts.js"]) assert.ok(scripts(options).includes(file), file);
-  assert.deepEqual(scripts(read("tabs.html")), ["i18n.js", "tab-stats.js", "tab-counts.js", "tabs-page.js"]);
+  assert.deepEqual(scripts(read("tabs.html")), [
+    "i18n.js",
+    "tab-failed.js",
+    "tab-stats.js",
+    "tab-counts.js",
+    "tabs-page.js",
+  ]);
   assert.match(read("tabs.html"), /<a href="options\.html">/);
 });
 
@@ -312,7 +346,8 @@ async function yourTabsPage(tabs, hash = "") {
     },
   });
   sandbox.window = {addEventListener: (name, listener) => (listeners[name] = listener), scrollTo() {}};
-  for (const file of ["tab-stats.js", "tab-counts.js", "tabs-page.js"]) vm.runInContext(source(file), sandbox);
+  for (const file of ["tab-failed.js", "tab-stats.js", "tab-counts.js", "tabs-page.js"])
+    vm.runInContext(source(file), sandbox);
   await new Promise(setImmediate);
   return {
     elements,
@@ -325,6 +360,8 @@ async function yourTabsPage(tabs, hash = "") {
       if (heard) listeners.hashchange();
     },
     heard: () => listeners.hashchange(),
+    changed: change => listeners.onUpdated(1, change),
+    waiting: () => timers.length,
     async refresh(next) {
       reply = next ? {ok: true, result: next} : {ok: false, error: "no answer"};
       listeners.onRemoved();
@@ -412,4 +449,20 @@ test("when the tabs cannot be read, Your tabs moves the focus from what it hides
   assert.equal(page.focused(), "tabs-title");
   await page.refresh([github, docs]);
   assert.equal(page.focused(), "tabs-title");
+});
+
+test("a page that failed to load has the mark, and the page is read again when only its icon tells (#367)", async () => {
+  const copy = open("https://example.com/report", {title: "Weekly report"});
+  const failed = {...copy, failed: true};
+  const page = await yourTabsPage([failed, failed]);
+  const [row] = page.elements["tabs-duplicates"].children;
+  const mark = () => row.querySelector("strong").querySelector("span");
+  assert.equal(row.querySelector("strong").textContent, "Weekly report");
+  assert.equal(mark().className, "failed-mark");
+  assert.equal(mark().attributes["aria-label"], "Couldn’t load");
+  page.changed({favIconUrl: "chrome://global/skin/icons/info.svg"});
+  assert.equal(page.waiting(), 1);
+  await page.refresh([copy, copy]);
+  assert.equal(mark(), null);
+  assert.equal(row.querySelector("strong").textContent, "Weekly report");
 });

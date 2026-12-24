@@ -1062,10 +1062,15 @@ async function nameTab(params) {
 async function openTabOverview() {
   const tabs = (await browser.tabs.query({})).filter(tab => !tab.incognito && !removedTabIds.has(tab.id));
   const stored = await readTabNodes(tabs);
+  tabs.forEach(learnPageTitle);
+  const pages = tabs.map((tab, index) => ({id: stored[index]?.id, tabId: tab.id, url: tab.url, pageTitle: tab.title}));
+  await learnSavedTitles(pages);
+  const titles = withEarlierTitles(pages.map(page => ({...page, title: page.pageTitle})));
   return tabs.map((tab, index) => ({
     windowId: tab.windowId,
     url: tab.url,
-    title: tab.title,
+    title: titles[index].title,
+    ...(titles[index].failed && {failed: true}),
     discarded: tab.discarded === true,
     openedAt:
       (Object.hasOwn(stored[index] ?? {}, "openedAt") ? stored[index].openedAt : openingTimes.get(tab.id)) ?? null,

@@ -353,14 +353,18 @@ async function withLiveTabs(context, window, {isElsewhere, isClosed, savedByUser
 
 // The context after a move, or a change by a tool, in its window, as it should be saved: only that change, next to what an
 // auto-save would do. So saved tabs that aren't open stay, and an older window changes nothing else. `removed` holds the
-// stable IDs of tabs that left the window, `added` those that came to it, and `changed` the changed fields by stable ID.
+// tabs ({id, tabId}) that left the window, `added` the stable IDs of those that came to it, and `changed` the changed
+// fields by stable ID.
 async function captureChange(context, windowId, {removed = [], added = [], changed} = {}) {
   if (!context.tabs.length || returningWindows.has(windowId)) return (await capture(context, windowId)).snapshot;
   if (savedWindows.get(windowId)?.contextId !== context.id) await compareWindow(windowId, context, isFirstSave);
   const {tree, live} = await liveContext(windowId);
-  const gone = new Set(removed);
+  // A tab that the context has from another open tab with the same ID, in its current window, doesn't leave it.
+  const sources = sourcesOf(context.id);
+  const leaves = ({id, tabId}) => !sources.has(id) || sources.get(id) === tabId;
+  const gone = new Set(removed.filter(leaves).map(node => node.id));
   const came = new Set(added);
-  for (const {id, tabId} of tree) if (came.has(id)) sourcesOf(context.id).set(id, tabId);
+  for (const {id, tabId} of tree) if (came.has(id)) sources.set(id, tabId);
   let snapshot;
   if (live.tabs.length) {
     snapshot = await withLiveTabs(

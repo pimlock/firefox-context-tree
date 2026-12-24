@@ -774,6 +774,7 @@ async function applyActionStep(step, lost = () => {}, dropped = () => {}, landed
       }
     }
   } else {
+    const closing = source.tabs.filter(tab => operation.tabIds?.includes(tab.id));
     if (operation.type === "close") {
       await closeTabs({
         windowId: source.windowId,
@@ -788,16 +789,16 @@ async function applyActionStep(step, lost = () => {}, dropped = () => {}, landed
         dropped(await unlistedSavedTabs(source.id, step.before[0].tabs));
         const items = await contexts();
         await save(items, {...items[source.id], tabs: [], savedAt: new Date().toISOString()});
-      } else if (!step.after[0].tabs.length) await saveActionChange(source.id, {removed: operation.tabIds});
+      } else if (!step.after[0].tabs.length) await saveActionChange(source.id, {removed: closing});
     } else if (operation.type === "note") {
       await tabNote({contextId: source.id, tabId: operation.tabId, note: operation.note}, true);
     } else {
       await reparentTab({windowId: source.windowId, tabId: operation.tabId}, () => ({parentId: operation.parentId}));
     }
     if (step.after[0].tabs.length) {
-      const {type, tabId, tabIds} = operation;
+      const {type, tabId} = operation;
       const change =
-        type === "close" ? {removed: tabIds} : {changed: {[tabId]: [type === "note" ? "note" : "parentId"]}};
+        type === "close" ? {removed: closing} : {changed: {[tabId]: [type === "note" ? "note" : "parentId"]}};
       await saveActionChange(source.id, change);
     }
   }

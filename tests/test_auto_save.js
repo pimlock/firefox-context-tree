@@ -1218,6 +1218,36 @@ for (const [name, act] of Object.entries(CLOSINGS)) {
   });
 }
 
+test("a tab stays saved when its copy moves out of an older window (#403)", async () => {
+  const contexts = {
+    work: {id: "work", name: "Work", tabs: tree()},
+    home: {id: "home", name: "Home", tabs: [tab("h", null, {active: true})]},
+  };
+  const h = await settled(setup({contexts, live: ["work", "home"]}));
+  parkedWindowsReopen(h);
+  const first = windowOf(h);
+  await ask(h, "context.park", {windowId: first});
+  const {windowId: current} = await ask(h, "context.open", {contextId: "work"});
+  await pass(h, 700);
+  const older = await reopenWindow(h, first);
+  await pass(h, 700);
+  await ask(h, "tab.note.set", {windowId: current, tabId: "b", note: "Honey"});
+  await pass(h, 700);
+  const before = structuredClone(stored(h).tabs);
+  await ask(h, "tab.move", {windowId: older, contextId: "home", tabIds: ["b", "other"]});
+  assert.deepEqual(stored(h).tabs, before, "the current window still has both");
+  assert.deepEqual(ids(h, "home"), ["h", "b", "other"]);
+  await closeWindow(h, current);
+  await pass(h, 20000);
+  assert.deepEqual(stored(h).tabs, before);
+  assert.equal(nodeOf(h, "b").note, "Honey");
+
+  // Without a copy elsewhere, a tab that moves leaves the context, also from an older window.
+  await ask(h, "tab.move", {windowId: older, contextId: "home", tabIds: ["a1"]});
+  await pass(h, 20000);
+  assert.deepEqual(ids(h), ["root", "a", "b", "other"]);
+});
+
 test("a tab moved out of an older window keeps the name, note and folding that its context has (#354)", async () => {
   const contexts = {
     work: {id: "work", name: "Work", tabs: tree()},

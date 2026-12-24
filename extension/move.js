@@ -234,7 +234,7 @@ async function moveTabs(
         next[destination.id] = withWindow(await captureChange(destination, destinationWindowId, {added: moved}));
       }
       if (source) {
-        next[source.id] = withWindow(await captureChange(source, windowId, {removed: moved}));
+        next[source.id] = withWindow(await captureChange(source, windowId, {removed: transferred}));
       }
       await browser.storage.local.set({[DATA_KEY]: next});
     }

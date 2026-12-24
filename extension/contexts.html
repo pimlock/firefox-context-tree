@@ -42,11 +42,14 @@
       data-i18n-placeholder="paletteSearchAll" autofocus>
     <kbd class="key" aria-hidden="true" data-i18n="keyEscape"></kbd>
   </header>
-  <div id="scopes" role="tablist" data-i18n-aria-label="paletteSearchIn">
-    <button id="scope-all" type="button" role="tab" aria-selected="false" data-scope="all" data-i18n="paletteScopeAll"></button>
-    <button id="scope-contexts" type="button" role="tab" aria-selected="false" data-scope="contexts" aria-keyshortcuts="@"><span data-i18n="contextsTitle"></span> <kbd class="key" aria-hidden="true">@</kbd></button>
-    <button id="scope-commands" type="button" role="tab" aria-selected="false" data-scope="commands" aria-keyshortcuts=">"><span data-i18n="paletteCommands"></span> <kbd class="key" aria-hidden="true">&gt;</kbd></button>
-    <button id="scope-tabs" type="button" role="tab" aria-selected="false" data-scope="tabs" aria-keyshortcuts="#"><span data-i18n="paletteScopeTabs"></span> <kbd class="key" aria-hidden="true">#</kbd></button>
+  <div id="scope-row">
+    <div id="scopes" role="tablist" data-i18n-aria-label="paletteSearchIn">
+      <button id="scope-all" type="button" role="tab" aria-selected="false" data-scope="all" data-i18n="paletteScopeAll"></button>
+      <button id="scope-contexts" type="button" role="tab" aria-selected="false" data-scope="contexts" aria-keyshortcuts="@"><span data-i18n="contextsTitle"></span> <kbd class="key" aria-hidden="true">@</kbd></button>
+      <button id="scope-commands" type="button" role="tab" aria-selected="false" data-scope="commands" aria-keyshortcuts=">"><span data-i18n="paletteCommands"></span> <kbd class="key" aria-hidden="true">&gt;</kbd></button>
+      <button id="scope-tabs" type="button" role="tab" aria-selected="false" data-scope="tabs" aria-keyshortcuts="#"><span data-i18n="paletteScopeTabs"></span> <kbd class="key" aria-hidden="true">#</kbd></button>
+    </div>
+    <button id="approvals" type="button" hidden></button>
   </div>
   <div class="panes">
     <ul id="results" role="listbox" data-i18n-aria-label="paletteResults"></ul>

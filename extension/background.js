@@ -450,7 +450,8 @@ function canReopen(url) {
   if (url === "about:blank" || url === "about:newtab") return true;
   try {
     const {protocol, hostname} = new URL(url);
-    return !!hostname && ["http:", "https:", "moz-extension:"].includes(protocol);
+    // moz-extension: in Firefox, chrome-extension: in the Chrome build.
+    return !!hostname && ["http:", "https:", new URL(placeholderPage()).protocol].includes(protocol);
   } catch {
     return false;
   }

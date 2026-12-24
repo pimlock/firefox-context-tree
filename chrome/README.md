@@ -129,6 +129,7 @@ DevTools attached to the worker stops Chrome from restarting it.
 | `reopen-closed-tab` | Reopen closed tab from the sidebar and the palette brings back the last closed tab, at its place |
 | `reopen-after-opening` | after a saved context was opened, Reopen closed tab skips the blank tab that its window started with |
 | `reopen-after-restart` | a closed tab whose window is gone comes back in the window that asked, also as its saved tab with its note |
+| `reopen-own-pages` | a reopened context opens Settings and a group page again, not the placeholder |
 | `sidebar-shortcut` | real Alt+Shift+S opens the side panel; Settings and the palette show the keys |
 | `lifecycle` | binding survives a worker restart, real Alt+K opens the popup, park and reopen |
 
@@ -173,9 +174,7 @@ DevTools attached to the worker stops Chrome from restarting it.
 
 ### Wording and setup
 
-- **Firefox wording:** Settings says "Preferences for using Context Tree in Firefox". The placeholder for extension
-  pages says Firefox cannot reopen them, but Chrome can, so a reopened context shows this placeholder for its
-  `sidebar.html` tab. `setup`, `doctor` and `pair` name the browser whose host runs, but other messages of the command,
+- **Firefox wording:** Settings says "Preferences for using Context Tree in Firefox". `setup`, `doctor` and `pair` name the browser whose host runs, but other messages of the command,
   such as those of `apply` and the MCP server, still say Firefox.
 - **`--browser` knows only the stable Google Chrome and Chromium.** Other Chrome channels, Chrome for Testing and other
   browsers built on Chromium read other folders. Settings shows Google Chrome's command there; copy the file it writes to

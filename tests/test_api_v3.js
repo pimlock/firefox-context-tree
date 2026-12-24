@@ -1459,3 +1459,51 @@ test("context notes respect the notes scope on reads and support open/parked wri
   });
   assert.equal(emptyTabId.error.code, "invalid_params");
 });
+
+// Direction marks and control characters in a tool's name would reorder or break the text around it in Settings (#373).
+const SCRAMBLED = "\u202eA\u2066ge\u200fnt\u061c\u0007\n\tone\u2028\u2069 ";
+
+test("a tool's name loses direction marks and control characters when it pairs, and other names stay as they are", async () => {
+  const h = await harness();
+  const names = async () => (await h.settings("status")).clients.map(client => client.name);
+  // A released host passes the name on as the tool sent it.
+  assert.equal((await h.host.client(SCRAMBLED).pair()).ok, true);
+  assert.deepEqual(structuredClone(await names()), ["Agent  one"]);
+  const [pending] = Object.values(h.storage["apiClients.v1"]);
+  assert.equal(pending.name, "Agent  one", "the stored name too");
+  const client = h.host.client("עוזר הדפדפן");
+  await client.pair();
+  assert.equal((await client.call("client.status")).result.name, "עוזר הדפדפן");
+  for (const name of ["مساعد المتصفح ۲", "می‌خواهم", "浏览器助手", "Przeglądarka 👩‍💻", "Agent (2)"]) {
+    await h.settings("reject-pairing", {clientId: (await h.settings("status")).clients.at(-1).id});
+    await h.host.client(name).pair();
+    assert.equal((await names()).at(-1), name);
+  }
+  const empty = await h.host.client("\u202e\u200f").pair();
+  assert.deepEqual([empty.ok, empty.error.code], [false, "invalid_params"], "a name with nothing else is refused");
+  assert.equal(empty.error.details.errors[0].path, "/name");
+});
+
+test("names stored before are shown without them, and their pairing keeps working", async () => {
+  const h = await harness();
+  const client = await h.paired("Agent");
+  const unnamed = await h.paired("Second");
+  const operations = [{type: "note", context: "reviews", tabId: "t1", note: "read"}];
+  const submitted = await client.call("action.submit", {operations, idempotencyKey: "1".repeat(32), wait: "none"});
+  assert.equal(submitted.ok, true, submitted.error?.message);
+  // As an earlier version stored them.
+  h.storage["apiClients.v1"][client.id].name = SCRAMBLED;
+  h.storage["apiClients.v1"][unnamed.id].name = "\u202e";
+  h.storage["apiActions.v1"][submitted.result.actionId].clientName = SCRAMBLED;
+
+  const status = await h.settings("status");
+  assert.deepEqual(structuredClone(status.clients.map(({name}) => name)), ["Agent  one", unnamed.id.slice(0, 8)]);
+  assert.equal(status.actions[0].clientName, "Agent  one");
+  assert.equal((await client.call("client.status")).result.name, "Agent  one");
+  assert.equal((await client.call("context.list")).ok, true, "the pairing still works");
+  await h.settings("approve-action", {actionId: submitted.result.actionId});
+  const history = await h.h.message("events.html", {actionSettings: "history"});
+  assert.ok(JSON.stringify(history).includes('"client":"Agent  one"'), JSON.stringify(history));
+  await h.settings("update-client", {clientId: client.id, scopes: ALL, autoApprove: ["note"]});
+  assert.equal((await client.call("client.status")).result.approval.auto, true, "and can be changed");
+});

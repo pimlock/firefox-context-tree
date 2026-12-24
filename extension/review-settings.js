@@ -88,15 +88,25 @@ async function changeReviewAccess(action, params, message) {
   }
 }
 
-reviewForm.onsubmit = event => {
+reviewForm.onsubmit = async event => {
   event.preventDefault();
+  // Changing the access of a client that is already paired needs no question from Firefox.
+  const request = pairing;
+  if (request) {
+    const granted = await askFirefox();
+    if (granted === null) return;
+    if (!granted) {
+      reviewStatus.textContent = t("clientNotPaired", t("optionsReadOnly"));
+      return;
+    }
+  }
   const contextIds = [...reviewContexts.querySelectorAll("input:checked")].map(input => input.value);
-  changeReviewAccess(
-    pairing ? "approve" : "update",
+  await changeReviewAccess(
+    request ? "approve" : "update",
     {
       contextIds,
       allContexts: reviewAllContexts.checked,
-      digest: pairing?.digest,
+      digest: request?.digest,
       includeNotes: reviewNotes.checked,
       includeSaved: reviewSavedContexts.checked,
       includeTags: false,

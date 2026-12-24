@@ -247,6 +247,11 @@ export async function launch({extensionDir, outDir, viewport = null, attachWorke
       await page.waitForFunction(value => matchMedia(`(prefers-color-scheme: ${value})`).matches, {}, scheme);
     },
 
+    /** Firefox asks the user before a tool is paired; Chrome has no such question. */
+    async answerFirefox() {
+      return "";
+    },
+
     /** Stops the extension's service worker, as Chrome does after 30 s idle; the next event starts it again. */
     async stopServiceWorker(page) {
       const cdp = await page.createCDPSession();

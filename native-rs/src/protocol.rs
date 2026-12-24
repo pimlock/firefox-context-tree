@@ -49,6 +49,17 @@ impl Error {
         }
     }
 
+    /// What `--json` prints as `error`.
+    pub fn to_json(&self) -> Value {
+        let kind = match self {
+            Error::Failure(_) => "failure",
+            Error::Usage(_) => "usage",
+            Error::Unavailable(_) => "unavailable",
+            Error::NotAuthorized(_) => "not_authorized",
+        };
+        json!({"kind": kind, "message": self.message()})
+    }
+
     pub fn message(&self) -> &str {
         match self {
             Error::Failure(message)

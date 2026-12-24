@@ -98,13 +98,7 @@ fn report(outcome: Result<i32>, json: bool) -> i32 {
         }
         Err(error) => {
             if json {
-                let kind = match error {
-                    Error::Failure(_) => "failure",
-                    Error::Usage(_) => "usage",
-                    Error::Unavailable(_) => "unavailable",
-                    Error::NotAuthorized(_) => "not_authorized",
-                };
-                println!("{}", json!({"error": {"kind": kind, "message": error.message()}}));
+                println!("{}", json!({"error": error.to_json()}));
             } else {
                 eprintln!("error: {error}");
             }

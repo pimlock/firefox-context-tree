@@ -84,7 +84,7 @@ Each object in the array requires a `type` (up to **100 operations** per batch):
 
 Changes within or between parked contexts update their saved trees while keeping them parked. Moves involving an open context may briefly open a parked context and park it again. A source context left empty stays saved with no tabs, and its window closes.
 
-A change to an open context is saved right away, and changes nothing else in the saved context: saved tabs that aren't open, such as tabs you closed by hand since you last saved it, stay. A tab that the tool closes leaves the context, also when you had saved it. When a batch leaves a context with no tabs, its saved tabs that aren't open are removed too, and this can't be undone. The approval card then says how many saved tabs will be lost, and how many of them aren't open. If the number that aren't open changes before you approve, the batch is refused with `stale_snapshot`.
+A change to an open context is saved right away, and changes nothing else in the saved context: saved tabs that aren't open, such as tabs you closed by hand since you last saved it, stay. A tab that the tool closes leaves the context, also when you had saved it. When a batch leaves a context with no tabs, its saved tabs that aren't open are removed too, and this can't be undone. The approval card then says how many saved tabs will be lost, and how many of them aren't open; the event log says how many that weren't open were removed. If the number that aren't open changes before you approve, the batch is refused with `stale_snapshot`.
 
 </details>
 
@@ -137,5 +137,5 @@ Except for **Approve everything automatically**, automatic approval never expand
 
 ## Event log and analytics
 
-- **Action event log** (command palette or Settings menu) lists approved batches newest first with client name, operation summaries, timestamps, approval method, completed steps, and errors.
+- **Action event log** (command palette or Settings menu) lists approved batches newest first with client name, operation summaries, timestamps, approval method, completed steps, errors, and how many saved tabs that weren't open a batch removed.
 - **Action analytics** (Settings, command palette, or the event log) shows daily counts and top actions over the last 7 or 30 days, stored locally in your Firefox profile.

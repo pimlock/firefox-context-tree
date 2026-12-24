@@ -186,6 +186,17 @@ test("a tool's change in a window that is older than its context saves only that
   assert.deepEqual(work().tabs, [before[0], {...before[2], note: "Tool", parentId: "w1"}]);
 });
 
+test("the event log says how many saved tabs that weren't open a batch removed (#368)", async () => {
+  const h = await harness({trip: ["t1", "t2"], home: ["h1", "w3"]});
+  for (const id of ["w2", "w3"]) await h.closeByHand(id);
+  const log = async () => (await h.background.message("events.html", {actionSettings: "history"})).result;
+  const batch = await h.submit(closeAll("Work"), closeAll("Trip"));
+  assert.equal((await h.approve(batch)).result.state, "succeeded");
+  const entry = (await log()).find(({id}) => id === batch.actionId);
+  assert.equal(entry.droppedTabs, 1, "not the listed ones, nor one that another context has");
+  assert.equal(JSON.stringify(entry).includes("example.com"), false);
+});
+
 test("a saved tab that is open in another window, or saved in another context, is not lost (#312)", async () => {
   const h = await harness({work: ["w1", "w2", "w3"], home: ["h1", "w2"]});
   await h.closeByHand("w2");

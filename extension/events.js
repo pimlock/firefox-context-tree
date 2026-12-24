@@ -103,6 +103,9 @@ async function renderEvents() {
       if (entry.lostContainers) {
         body.append(eventText("p", tp("containersLost", entry.lostContainers), "event-error event-warning"));
       }
+      if (entry.droppedTabs) {
+        body.append(eventText("p", tp("eventsDroppedTabs", entry.droppedTabs), "event-error event-warning"));
+      }
       body.append(eventText("h3", t("eventsRequestedChanges")));
       const operations = eventText("ol", "", "event-operations");
       for (const operation of entry.operations ?? []) operations.append(eventText("li", eventOperation(operation)));

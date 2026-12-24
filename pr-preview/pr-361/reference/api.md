@@ -68,8 +68,8 @@ Generate a random 32-byte token, keep it secret, and send only its SHA-256 diges
 
 | Method | Params | Result |
 | --- | --- | --- |
-| `client.pair` | `name` (1–60 characters), `digest`, optional `write` | `code`, `expiresAt` |
-| `client.status` | none | `state: "pending"` with `name`, `code`, `expiresAt`; or `state: "paired"` with `name`, `scopes`, `approval` |
+| `client.pair` | `name` (1–60 characters; direction marks and control characters are removed), `digest`, optional `write` | `code`, `expiresAt` |
+| `client.status` | none | `state: "pending"` with `name`, `code`, `expiresAt`; or `state: "paired"` with `name`, `scopes`, `approval`, and `dataAllowed: false` while Firefox's permission to share tabs with tools is missing |
 | `system.describe` | none | `protocol` (3), `extensionVersion`, `methods` |
 | `context.list` | none | `contexts`: `id`, `name`, `state` (`open` or `parked`), `tabCount` |
 | `context.get` | `context` (ID or exact name) | `id`, `name`, `state`, `tabs` |
@@ -144,7 +144,7 @@ An error has `code`, `message`, `retryable`, and sometimes `details`. `retryable
 | `unknown_method` | The extension does not serve this method |
 | `invalid_params` | The params do not match the method's definition, or ask for something impossible. `details.errors` lists up to 20 failing paths, and `details.more` counts the rest. Also returned when the reply would be too large for the connection: ask for less, for example with `tab.search`. |
 | `unauthorized` | The token is missing, unknown, revoked, or its pairing is still pending |
-| `forbidden` | The client is paired but its scopes do not allow this (for example notes, parked contexts, or writes) |
+| `forbidden` | The client is paired but its scopes do not allow this (for example notes, parked contexts, or writes), or Firefox's permission to share tabs with tools is missing |
 | `not_found` | No such context, tab, or action for this client |
 | `conflict` | Another request is in the way, such as this client's pending batch or too many pairing requests |
 | `stale_snapshot` | Tabs a batch touches changed since it was submitted. `details.contexts` lists the changed contexts and their new revisions. |

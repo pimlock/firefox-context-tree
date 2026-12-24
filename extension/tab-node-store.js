@@ -21,6 +21,9 @@
 // stores an ID or the tab is forgotten, so reads that don't write still agree with each other.
 
 const TAB_KEY = "node";
+// Second session value, of a tab that closes because a tab in another container takes its place: the ID that it gives to
+// that tab.
+const REPLACED_KEY = "replacedId";
 const MOVE_POLL_MS = 50;
 const MOVE_WAIT_MS = 10000;
 // Requests wait for a new tab that moves at once, so not for long.
@@ -144,6 +147,15 @@ async function writeTabNode(tabId, fields) {
   const changed = ["id", "parentId", "folded", "label", "note"].filter(key => previous && previous[key] !== value[key]);
   if (previous && !changed.length) return;
   for (const watcher of tabNodeWatchers) watcher(tabId, entry.windowId, changed);
+}
+
+function readReplacedId(tabId) {
+  return browser.sessions.getTabValue(tabId, REPLACED_KEY);
+}
+
+async function writeReplacedId(tabId, id) {
+  if (id) await browser.sessions.setTabValue(tabId, REPLACED_KEY, id);
+  else await browser.sessions.removeTabValue(tabId, REPLACED_KEY);
 }
 
 // The metadata of a copy that Firefox made of a tab, which starts with the tab's own. It opened now, and nobody has seen

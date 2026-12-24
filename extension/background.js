@@ -1798,7 +1798,8 @@ browser.tabs.onCreated.addListener(tab => {
   void serialize(async () => {
     try {
       const current = await browser.tabs.get(tab.id);
-      const stored = await newTabNode(current, tab.windowId, id => id < tab.id && !opening.has(id));
+      let stored = await newTabNode(current, tab.windowId, id => id < tab.id && !opening.has(id));
+      if (stored?.id) stored = await takeBackId(current, stored);
       await closedParentsLoaded;
       if (closedParents.has(stored?.id)) placeReopened({parents: true});
       const tree = !Object.hasOwn(stored ?? {}, "openedAt") ? await windowTree(current.windowId) : null;

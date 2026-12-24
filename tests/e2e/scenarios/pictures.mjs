@@ -1,10 +1,10 @@
 // The pictures of the docs and of the store listing, taken from the real product: whole Firefox windows with the real
 // sidebar panel and toolbar popup, Settings, and a tool's request over the real context-tree binary. The people, places
-// and sites are made up (tests/e2e/pictures). `node scripts/docs-screenshots.mjs` runs this and puts the pictures in place.
+// and sites are made up (tests/e2e/pictures). `node scripts/docs-screenshots.mjs` runs this and puts them in place.
 //
-// Firefox draws the pictures itself (drawSnapshot), so they are as sharp as the scale it is given. It draws a popup apart from its
-// window, so the two are put together here, where Firefox shows the popup. The store's second picture shows the sidebars
-// of three windows next to each other.
+// Firefox draws the pictures itself (drawSnapshot), so they are as sharp as the scale it is given. It draws a popup
+// apart from its window, so the two are put together here, where Firefox shows the popup. The store's second picture
+// shows the sidebars of three windows next to each other.
 import {mkdirSync, writeFileSync} from "node:fs";
 import {join} from "node:path";
 import {FLAT, PARKED, REPORT, TRIP, savedContext} from "../pictures/data.mjs";

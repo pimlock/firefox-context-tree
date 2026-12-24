@@ -581,6 +581,13 @@ async function actionSettings(message) {
   return {};
 }
 
+// Saves what a step changed in an open context, and nothing else.
+async function saveActionChange(id, change) {
+  const {windowId} = await actionContext(id);
+  const items = await contexts();
+  if (windowId !== null) await save(items, await captureChange(items[id], windowId, change));
+}
+
 async function saveActionContext(id) {
   const current = await actionContext(id);
   const items = await contexts();
@@ -723,7 +730,12 @@ async function applyActionStep(step, lost = () => {}) {
     } else {
       await modifyTab({windowId: source.windowId, tabId: operation.tabId}, () => ({parentId: operation.parentId}));
     }
-    if (step.after[0].tabs.length) await saveActionContext(source.id);
+    if (step.after[0].tabs.length) {
+      const {type, tabId, tabIds} = operation;
+      const change =
+        type === "close" ? {removed: tabIds} : {changed: {[tabId]: [type === "note" ? "note" : "parentId"]}};
+      await saveActionChange(source.id, change);
+    }
   }
   for (const expected of step.after) {
     const actual = await actionContext(expected.id);

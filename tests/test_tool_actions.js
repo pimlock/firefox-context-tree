@@ -113,7 +113,7 @@ const plans = {
   "closing some tabs, or archiving, says nothing": {
     operations: [close("Work", "w1"), {type: "archive", context: "Trip"}],
     lost: [],
-    left: {work: ["w2"]},
+    left: {work: ["w2", "w3"]},
   },
 };
 for (const [name, {operations, lost, left}] of Object.entries(plans)) {
@@ -140,6 +140,51 @@ for (const [name, {operations, lost, left}] of Object.entries(plans)) {
     }
   });
 }
+
+for (const [name, operations, left] of [
+  ["a closed tab, which leaves the context itself", [close("Work", "w1")], ["w2", "w3"]],
+  ["a tab's note", [{type: "note", context: "Work", tabId: "w2", note: "x"}], ["w1", "w2", "w3"]],
+  ["the context's note", [{type: "note", context: "Work", note: "x"}], ["w1", "w2", "w3"]],
+  ["another parent", [{type: "reparent", context: "Work", tabId: "w2", parentId: "w1"}], ["w1", "w2", "w3"]],
+  ["a tab moved out", [move("Work", "Trip", "w1")], ["w2", "w3"]],
+  ["a tab moved in", [move("Trip", "Work", "t1")], ["w1", "w2", "w3", "t1"]],
+]) {
+  test(`a tool's change keeps the saved tabs that aren't open: ${name} (#362)`, async () => {
+    const h = await harness();
+    await h.closeByHand("w3");
+    const kept = h.firefox.storage["contexts.v1"].work.tabs[2];
+    const batch = await h.submit(...operations);
+    assert.deepEqual(await h.lost(), [], "the card has nothing to warn about");
+    const reply = await h.approve(batch);
+    assert.equal(reply.result?.state, "succeeded", JSON.stringify(reply));
+    assert.deepEqual([...h.saved("work")].sort(), [...left].sort());
+    const {tabs} = h.firefox.storage["contexts.v1"].work;
+    assert.deepEqual(
+      tabs.find(({id}) => id === "w3"),
+      kept,
+    );
+  });
+}
+
+test("a tool's change in a window that is older than its context saves only that change (#362)", async () => {
+  const h = await harness({live: ["work", "home"]});
+  const work = () => h.firefox.storage["contexts.v1"].work;
+  await h.background.idle();
+  // Another save since, as after the context was open in another window.
+  Object.assign(work().tabs[0], {note: "Newer", label: "Newer", title: "Newer"});
+  work().tabs[1].parentId = null;
+  work().savedAt = "2030-01-01T00:00:00.000Z";
+  work().window = {name: "another window", savedAt: "2030-01-01T00:00:00.000Z"};
+  h.background.run("savedWindows.clear(); sourceTabs.clear()");
+  const before = structuredClone(work().tabs);
+  const batch = await h.submit(
+    {type: "note", context: "Work", tabId: "w3", note: "Tool"},
+    {type: "reparent", context: "Work", tabId: "w3", parentId: "w1"},
+    close("Work", "w2"),
+  );
+  assert.equal((await h.approve(batch)).result.state, "succeeded");
+  assert.deepEqual(work().tabs, [before[0], {...before[2], note: "Tool", parentId: "w1"}]);
+});
 
 test("a saved tab that is open in another window, or saved in another context, is not lost (#312)", async () => {
   const h = await harness({work: ["w1", "w2", "w3"], home: ["h1", "w2"]});

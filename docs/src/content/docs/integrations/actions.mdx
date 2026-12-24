@@ -84,7 +84,7 @@ Each object in the array requires a `type` (up to **100 operations** per batch):
 
 Changes within or between parked contexts update their saved trees while keeping them parked. Moves involving an open context may briefly open a parked context and park it again. A source context left empty stays saved with no tabs, and its window closes.
 
-Any change to an open context, even a tab's note, saves the context with the tabs that are open then. Saved tabs that aren't open, such as tabs you closed by hand since the context was last saved, are removed from it, and this can't be undone. The approval card warns only when the batch leaves a context with no tabs: it says how many saved tabs will be lost, and how many of them aren't open. If the number that aren't open changes before you approve, the batch is refused with `stale_snapshot`.
+A change to an open context is saved right away, and changes nothing else in the saved context: saved tabs that aren't open, such as tabs you closed by hand since you last saved it, stay. A tab that the tool closes leaves the context, also when you had saved it. When a batch leaves a context with no tabs, its saved tabs that aren't open are removed too, and this can't be undone. The approval card then says how many saved tabs will be lost, and how many of them aren't open. If the number that aren't open changes before you approve, the batch is refused with `stale_snapshot`.
 
 </details>
 

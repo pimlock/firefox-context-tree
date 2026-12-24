@@ -1168,6 +1168,21 @@ test("saved trees that already have a loop stop nothing, lose no tab, and are st
   isSound(stored(undo).tabs);
 });
 
+test("a window stays current after several saves by the user that failed, and a stop", async () => {
+  for (const failures of [1, 2, 3]) {
+    let h = await settled(setup());
+    const {storageSet} = h.firefox.fault;
+    h.firefox.fault.storageSet = values => Boolean(values["contexts.v1"]);
+    for (let i = 0; i < failures; i++) {
+      assert.equal((await h.request("context.save", {windowId: windowOf(h)})).ok, false);
+    }
+    h.firefox.fault.storageSet = storageSet;
+    h = await restart(h);
+    await pass(h, 700);
+    await isFollowed(h, windowOf(h), `${failures} failures`);
+  }
+});
+
 test("a window that closes while its change is being stored is current when it comes back", async () => {
   const h = await settled(setup());
   const windowId = windowOf(h);

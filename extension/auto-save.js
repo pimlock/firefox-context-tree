@@ -257,11 +257,10 @@ async function followWindow(windowId, context, tabs, {isOpened = false, isAuto =
   savedWindows.set(windowId, {contextId: context.id, isCurrent: true, name: before?.name});
   for (const {id, tabId} of tabs) sourcesOf(context.id).set(id, tabId);
   if (!wasCurrent || !isAuto || !before.name) {
+    // The name that still counts is the one the context has. After a save that failed, the window's last one is newer.
     const isSaved = context.window && context.window.savedAt === context.savedAt;
-    await nameWindow(
-      windowId,
-      isOpened && isSaved ? [context.window.name] : wasCurrent && before.name ? [before.name] : [],
-    );
+    const counting = isSaved ? context.window.name : before?.name;
+    await nameWindow(windowId, (isOpened || wasCurrent) && counting ? [counting] : []);
   }
   if (!returningWindows.has(windowId)) noteWindowChange(windowId);
 }

@@ -123,7 +123,7 @@ function forgetPageTitle(tabId) {
 
 // A tree node as it is stored: a page that failed to load, or that has not sent its title yet, keeps its own title, from
 // this session or from the same tab in the saved context. A failed page falls back to its URL when that is unknown.
-function savedTreeNode({tabId, ...node}, savedTabs = []) {
+function savedTreeNode({tabId, splitId, ...node}, savedTabs = []) {
   const remembered = pageTitles.get(tabId);
   const known = remembered?.url === node.url ? remembered : null;
   const untitled = !node.pageTitle || isAddressTitle(node.pageTitle, node.url);

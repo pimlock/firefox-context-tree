@@ -349,6 +349,7 @@ async function palette({
     "tab-audio.js",
     "tab-failed.js",
     "container-marks.js",
+    "split-view.js",
     "appearance-preferences.js",
     "park-preference.js",
     "tab-preferences.js",
@@ -2378,6 +2379,17 @@ test("tab search marks a tab whose page failed to load and finds it by its earli
   h.type("home page");
   assert.equal(mark(), undefined);
   assert.doesNotMatch(h.get("preview").textContent, /Couldn’t load/);
+});
+
+test("tab search marks the tabs of a split view and names the other tab (#410)", async () => {
+  const tabs = namedTabs();
+  const [first, second] = [tabs.find(tab => tab.tabId === "d1"), tabs.find(tab => tab.tabId !== "d1")];
+  first.splitId = second.splitId = 3;
+  const h = await palette({scope: "tabs", tabs});
+  h.type("docs index");
+  const mark = h.rows()[0].children[1].children.find(node => node.className === "split-mark");
+  assert.equal(mark.title, `In split view with “${second.title}”`);
+  assert.match(h.rows()[0].getAttribute("aria-description"), /In split view with/);
 });
 
 test("Rename tab… in a tab's actions edits the name in the search field and saves it for that tab", async () => {

@@ -217,6 +217,7 @@
           "park",
           "partitionTree",
           "placeGroup",
+          "placeBack",
           "placeReopenedTabs",
           "placeTabAtGroup",
           "placeTabsClosedTogether",

@@ -2,12 +2,21 @@
 // the commands and the manifest folder of the browser that runs, and connects once `setup` registered the host. When
 // another host holds the lock, Settings does not say which browser that host is for, but `doctor` does.
 import {spawn} from "node:child_process";
-import {existsSync, readFileSync, rmSync, writeFileSync} from "node:fs";
+import {chmodSync, existsSync, readFileSync, rmSync, writeFileSync} from "node:fs";
+import {join} from "node:path";
 
 const SCRIPT = "curl -fsSL https://pimlock.github.io/firefox-context-tree/install.sh | sh -s -- --browser chromium";
 const SETUP = "~/.local/bin/context-tree setup --browser chromium";
 // Before a host has said which command starts it.
 const DOCTOR = "~/.local/bin/context-tree doctor --browser chromium";
+
+const NEWER_HOST = `#!${process.execPath}
+const message = Buffer.from(JSON.stringify({type: "hello", protocols: [4], hostVersion: "9.0.0"}));
+const length = Buffer.alloc(4);
+length.writeUInt32LE(message.length);
+process.stdout.write(Buffer.concat([length, message]));
+process.stdin.resume();
+`;
 
 export default async function hostNotFound(ctx) {
   const {assert, log} = ctx;
@@ -80,6 +89,19 @@ export default async function hostNotFound(ctx) {
   assert.match(failed, /If it rejects --browser, update context-tree/);
   assert.doesNotMatch(`${await ctx.text(settings, "#bridge-state")} ${failed}`, /Firefox/);
   await ctx.shot(settings, "failed");
+
+  // A host that speaks only a protocol this extension does not know yet.
+  const newer = join(ctx.outDir, "newer-host.mjs");
+  writeFileSync(newer, NEWER_HOST);
+  chmodSync(newer, 0o755);
+  writeFileSync(ctx.hostManifest, JSON.stringify({...registration, path: newer}));
+  await reconnect();
+  await waitForState("extensionOutdated");
+  const outdated = await ctx.text(settings, "#bridge-state");
+  log("extension outdated", outdated);
+  await ctx.shot(settings, "extension-outdated");
+  assert.match(outdated, /Chrome’s extensions page \(chrome:\/\/extensions\)/);
+  assert.doesNotMatch(outdated, /Firefox/);
 
   // A host for another browser: this one was started with Firefox's arguments.
   writeFileSync(ctx.hostManifest, JSON.stringify(registration));

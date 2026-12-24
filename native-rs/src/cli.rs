@@ -13,7 +13,7 @@ use crate::client::{
 use crate::host::browser_in_messages;
 use crate::program::program;
 use crate::protocol::{EXIT_FAILURE, EXIT_PENDING, Error, PROTOCOL, Result, is_action_id};
-use crate::render::{Outcome, action_summary, approval_summary, clean, host_of, scopes_summary};
+use crate::render::{Outcome, action_summary, approval_summary, clean, host_of, scopes_summary, tool_name};
 
 /// Parsed command line: positional arguments and `--flags`.
 #[derive(Debug, Default)]
@@ -71,7 +71,12 @@ pub fn pair(out: &mut impl Write, err: &mut impl Write, args: &Args) -> Result<i
         (Some(name), None) => name.clone(),
         (None, _) => args.client("cli"),
     };
-    let name = args.name.clone().unwrap_or_else(|| display_name(&client));
+    let name = tool_name(&args.name.clone().unwrap_or_else(|| display_name(&client)));
+    if name.is_empty() {
+        return Err(Error::Usage(
+            "--name needs more than spaces, direction marks and control characters.".into(),
+        ));
+    }
     let mut waiting = None;
     if !args.force
         && token_path(&client).exists()

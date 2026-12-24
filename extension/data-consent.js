@@ -4,6 +4,15 @@
 // on this computer. The background, Settings and the palette share this file.
 // https://extensionworkshop.com/documentation/develop/firefox-builtin-data-consent/
 
+// The name a tool gave itself, without what would reorder or break the text around it: direction marks and control
+// characters. Right-to-left letters need no marks. Empty if nothing else is in it.
+function toolName(name = "") {
+  return name
+    .replace(/\s/gu, " ")
+    .replace(/[\p{Cc}\p{Bidi_Control}]/gu, "")
+    .trim();
+}
+
 const DataConsent = {
   // What paired tools can read: tab addresses with their times, and tab titles and notes. The manifest offers the same.
   types: ["browsingActivity", "websiteContent"],
@@ -34,7 +43,7 @@ const DataConsent = {
       allowed,
       paired,
       asked: stored[this.key] !== undefined,
-      askedBy,
+      askedBy: toolName(askedBy),
       blocked: !allowed && (paired || waiting),
       ...(waiting && !paired && {until}),
     };

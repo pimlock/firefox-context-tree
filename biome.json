@@ -256,6 +256,7 @@
           "takeLostContainers",
           "tokenDigest",
           "TOOL_ANALYTICS_ACTIONS",
+          "toolName",
           "treeOrder",
           "treeUrl",
           "turnActionPolicyOff",

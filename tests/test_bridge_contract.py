@@ -417,6 +417,36 @@ class PairingTests(BridgeTestCase):
         self.assertIn(problem, doctor.stdout)
         self.assertIn(problem, self.cli("pair").stdout)
 
+    def test_a_name_loses_direction_marks_and_control_characters(self):
+        firefox = self.firefox()
+
+        def sent() -> str:
+            return str(firefox.requests[-1]["request"]["params"]["name"])
+
+        scrambled = "\u202eA\u2066ge\u200fnt\u061c\u0007\n\tone\u2028\u2069 "
+        result = self.cli("pair", "one", "--no-wait", "--name", scrambled)
+        self.assertEqual((result.returncode, sent()), (0, "Agent  one"))
+        self.assertIn("what “Agent  one” may read", result.stdout)
+        # A tool with its own client for the socket. The extension may be one that shows the name as it gets it.
+        params = {"name": scrambled, "digest": "c" * 64}
+        self.assertEqual(self.cli("call", "client.pair", json.dumps(params)).returncode, 0)
+        self.assertEqual(sent(), "Agent  one")
+        for name in (
+            "עוזר הדפדפן",
+            "مساعد المتصفح ۲",
+            "\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645",
+            "浏览器助手",
+            "Przeglądarka 👩\u200d💻",
+        ):
+            with self.subTest(name):
+                self.assertEqual(self.cli("pair", "two", "--force", "--no-wait", "--name", name).returncode, 0)
+                self.assertEqual(sent(), name)
+        count = len(firefox.requests)
+        empty = self.cli("pair", "three", "--no-wait", "--name", "\u202e\u200f")
+        self.assertEqual(empty.returncode, 2, empty.stdout)
+        self.assertIn("--name", empty.stderr)
+        self.assertEqual(len(firefox.requests), count, "nothing was asked")
+
     def test_status_json_is_one_document_in_every_state(self):
         firefox = self.firefox()
 

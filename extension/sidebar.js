@@ -120,6 +120,8 @@ const rangeAdditions = new Set();
 const expandedNotes = new Set();
 const collapsedSearchNotes = new Set();
 let alwaysShowNotes = false;
+// The context whose note the user opened.
+let openContextNote = null;
 let clickFolds = false;
 // The tab of the latest click, and whether it was active before the clicks that a double click is made of.
 let clicked = {};
@@ -286,6 +288,8 @@ const groupOperations = {
   rename: group => showGroupDialog({group}),
   color: (group, color) => call("group.update", {groupId: group.id, color}),
   note: group => editGroupNote(group),
+  openNoteLink: (group, url, active = true) =>
+    call("tab.open", {url, active, afterId: groupTabs(group).findLast(tab => !tab.parentId)?.id}),
   move: group => showMoveDialog(groupTabs(group), false, group),
   ungroup: async group => {
     const {removed} = await call("group.ungroup", {groupId: group.id});
@@ -713,6 +717,54 @@ function toggleNote(tab) {
   renderTree(lastTree);
 }
 
+function contextNoteShown() {
+  return Boolean(savedContextId && savedContextNote) && (alwaysShowNotes || openContextNote === savedContextId);
+}
+
+// Also called by the command palette, like contextNoteShown.
+function toggleContextNote() {
+  openContextNote = contextNoteShown() ? null : savedContextId;
+  updateContextNote();
+}
+
+// Opened from a tab's note, a page goes under that tab, like a link opened from the tab's own page.
+function openTabNoteLink(tab, url, active = true) {
+  return call("tab.open", {url, active, parentId: tab.id});
+}
+
+function openContextNoteLink(url, active = true) {
+  return call("tab.open", {url, active});
+}
+
+function noteLinkSections(urls, open) {
+  return [urls.map(url => ({id: "note-link", icon: "open", label: url, run: () => open(url)}))];
+}
+
+function noteLinkItem(urls, one, several, open) {
+  if (!urls.length) return [];
+  const item = {id: "note-link", icon: "open"};
+  return urls.length === 1
+    ? [{...item, label: one, run: () => open(urls[0])}]
+    : [{...item, label: several, submenu: () => noteLinkSections(urls, open)}];
+}
+
+// Follows a clicked link of a note, and tells whether there was one. Firefox would load it in the sidebar itself.
+function followNoteLink(event) {
+  const link = event.target.closest?.(".note-link");
+  if (!link || event.button > 1) return false;
+  event.preventDefault();
+  const url = link.getAttribute("href");
+  const active = !(event.button === 1 || event.metaKey || event.ctrlKey);
+  const entry = rowEntry(link);
+  const group = entry && groupsById.get(entry.dataset.groupId);
+  const tab = entry && tabsById.get(entry.dataset.tabId);
+  void action(() => {
+    if (group) return groupOperations.openNoteLink(group, url, active);
+    return tab ? openTabNoteLink(tab, url, active) : openContextNoteLink(url, active);
+  });
+  return true;
+}
+
 // Gives the actions of a row's menu the keys that run them from the tree. `closeId` is the action that treeCloseKey runs.
 function withKeys(sections, closeId) {
   return sections.map(items =>
@@ -757,6 +809,8 @@ function tabMenuSections(tab) {
       note: target => editNote(target),
       rename: target => editTabName(target),
       toggleNote: target => toggleNote(target),
+      openNoteLink: (target, url) => openTabNoteLink(target, url),
+      chooseNoteLink: (target, urls) => noteLinkSections(urls, url => openTabNoteLink(target, url)),
       move: (target, includeDescendants) => showMoveDialog(target, includeDescendants),
       newGroup: target => showGroupDialog({tabs: target}),
       chooseGroup: (target, groups) => [
@@ -820,8 +874,32 @@ function openWindowMenu(event) {
     [
       button("rename", "pen", savedContextName ? t("sidebarRenameContext") : t("sidebarNamePlaceholder")),
       ...(savedContextId
-        ? [button("context-note", "note", savedContextNote ? t("sidebarEditContextNote") : t("sidebarAddContextNote"))]
+        ? [
+            {
+              id: "edit-context-note",
+              icon: "note",
+              label: savedContextNote ? t("sidebarEditContextNote") : t("sidebarAddContextNote"),
+              enabled: !$("context-note").disabled,
+              run: () => editContextNote(),
+            },
+          ]
         : []),
+      ...(savedContextNote && !alwaysShowNotes
+        ? [
+            {
+              id: "toggle-context-note",
+              icon: "note",
+              label: contextNoteShown() ? t("sidebarHideContextNote") : t("sidebarShowContextNote"),
+              run: () => toggleContextNote(),
+            },
+          ]
+        : []),
+      ...noteLinkItem(
+        noteUrls(savedContextNote),
+        t("contextNoteOpenLink"),
+        t("contextNoteChooseLink"),
+        openContextNoteLink,
+      ),
       button("park", "park", t("parkContext")),
       ...(savedContextId
         ? [{id: "archive", icon: "archive", label: t("archiveMenu"), enabled: !savingContext, run: showArchiveDialog}]
@@ -849,6 +927,11 @@ function groupMenuSections(group) {
       run: () => toggleNote({id}),
     });
   }
+  sections[1].push(
+    ...noteLinkItem(noteUrls(group.note), t("noteOpenLink"), t("noteChooseLink"), url =>
+      groupOperations.openNoteLink(group, url),
+    ),
+  );
   return withKeys(sections, "close-group");
 }
 
@@ -1440,8 +1523,10 @@ function foldsOnClick(tab) {
     clickFolds && tab.active && !selectionMode && !renderedFilter && lastTree.some(other => other.parentId === tab.id)
   );
 }
+treeElement.onauxclick = followNoteLink;
 treeElement.onclick = event => {
   endTypeahead();
+  if (followNoteLink(event)) return;
   const entry = rowEntry(event.target);
   const command = event.target.closest("[data-action]")?.dataset.action;
   const group = entry && groupsById.get(entry.dataset.groupId);
@@ -1933,7 +2018,7 @@ function buildRow(tab, view, now) {
     preview = document.createElement("div");
     preview.id = `note-${tab.id}`;
     preview.className = "note-preview";
-    preview.textContent = tab.note;
+    preview.append(noteText(tab.note));
     preview.title = focus.title;
     preview.draggable = focus.draggable;
     preview.hidden = !view.noteOpen;
@@ -1981,7 +2066,7 @@ function buildGroupRow(group, view) {
     preview = document.createElement("div");
     preview.id = `note-group-${group.id}`;
     preview.className = "note-preview";
-    preview.textContent = group.note;
+    preview.append(noteText(group.note));
     preview.title = view.name;
     preview.draggable = focus.draggable;
     preview.hidden = !view.noteOpen;
@@ -2310,14 +2395,39 @@ function scheduleRender() {
   );
 }
 
-function updateContextNoteButton() {
+let shownContextNote = "";
+function updateContextNote() {
   const button = $("context-note");
+  const view = $("context-note-view");
   const hasNote = Boolean(savedContextId && savedContextNote);
+  const shown = contextNoteShown();
+  if (shown && shownContextNote !== savedContextNote) {
+    $("context-note-text").replaceChildren(noteText(savedContextNote, true));
+    shownContextNote = savedContextNote;
+  }
+  const buttonHadFocus = document.activeElement === button;
+  const viewHadFocus = view.contains(document.activeElement);
+  view.hidden = !shown;
+  // Like a tab's note icon, the button goes away while every note shows. The pencil beside the note edits it.
+  button.hidden = noteButtonHidden();
+  if (viewHadFocus && !shown) button.focus();
+  else if (buttonHadFocus && button.hidden && shown) $("edit-context-note").focus();
   button.disabled = windowId === undefined || savingContext || !savedContextId;
   button.classList.toggle("has-note", hasNote);
-  const label = hasNote ? t("sidebarEditContextNote") : t("sidebarAddContextNote");
+  const label = !hasNote
+    ? t("sidebarAddContextNote")
+    : shown
+      ? t("sidebarHideContextNote")
+      : t("sidebarShowContextNote");
   button.setAttribute("aria-label", label);
-  button.title = hasNote ? `${label}\n${savedContextNote}` : label;
+  button.title = hasNote && !shown ? `${label}\n${savedContextNote}` : label;
+  if (hasNote) button.setAttribute("aria-expanded", String(shown));
+  else button.removeAttribute("aria-expanded");
+  $("edit-context-note").disabled = button.disabled;
+}
+
+function noteButtonHidden() {
+  return (toolbarHasName() && renaming) || (alwaysShowNotes && Boolean(savedContextId && savedContextNote));
 }
 
 function updateSaveButtons() {
@@ -2325,7 +2435,7 @@ function updateSaveButtons() {
   $("save").disabled = unavailable || !$("name").value.trim();
   $("park").disabled = unavailable;
   $("rename").disabled = unavailable;
-  updateContextNoteButton();
+  updateContextNote();
 }
 
 function showContextName() {
@@ -2351,10 +2461,14 @@ async function firefoxShowsSidebarTitle() {
   }
 }
 
+function toolbarHasName() {
+  return firefoxShowsName && !titleRefused && Boolean(savedContextName);
+}
+
 // When Firefox's header shows a named context's name, ours is out of view and rename and park sit beside the search.
 // An unnamed window keeps its row, since Firefox's header then just says "Context Tree".
 function layoutHeader() {
-  const inToolbar = firefoxShowsName && !titleRefused && Boolean(savedContextName);
+  const inToolbar = toolbarHasName();
   const focused = document.activeElement;
   const buttons = [$("rename"), $("context-note"), $("park")];
   const place = inToolbar ? $("toolbar") : $("context-view");
@@ -2364,7 +2478,7 @@ function layoutHeader() {
   }
   $("sidebar-header").classList.toggle("name-in-firefox", inToolbar);
   for (const button of buttons) {
-    button.hidden = inToolbar && renaming;
+    button.hidden = button.id === "context-note" ? noteButtonHidden() : inToolbar && renaming;
     button.classList.toggle("quiet", !inToolbar);
   }
 }
@@ -2493,7 +2607,10 @@ $("name-form").onkeydown = event => {
 };
 $("cancel-rename").onclick = () => setRenaming(false);
 $("rename").onclick = () => setRenaming(true);
-$("context-note").onclick = () => editContextNote();
+$("context-note").onclick = () => (savedContextNote ? toggleContextNote() : editContextNote());
+$("edit-context-note").onclick = () => editContextNote();
+$("context-note-text").onclick = followNoteLink;
+$("context-note-text").onauxclick = followNoteLink;
 $("context-name").ondblclick = () => setRenaming(true);
 $("park").onclick = () => (savedContextName ? void saveContext(true) : setRenaming(true, true));
 $("filter").oninput = () => {
@@ -2574,6 +2691,8 @@ async function applyNotesPreference() {
   alwaysShowNotes = shown;
   expandedNotes.clear();
   collapsedSearchNotes.clear();
+  openContextNote = null;
+  updateContextNote();
   renderTree(lastTree);
 }
 const showNotesError = error => console.error("Context Tree: could not read the notes setting", error);

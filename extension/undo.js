@@ -110,25 +110,61 @@ function recordedPosition(order, index, tabs, known) {
         : tabs.length;
 }
 
+// A list of tabs in which many tabs can be put before others.
+function linkedTabs(tabs) {
+  const start = {};
+  const cells = new Map();
+  const insertAfter = (cell, tab) => {
+    const added = {tab, previous: cell, next: cell.next};
+    if (cell.next) cell.next.previous = added;
+    cell.next = added;
+    cells.set(tab.id, added);
+    return added;
+  };
+  let last = start;
+  for (const tab of tabs) last = insertAfter(last, tab);
+  return {
+    insertBefore: (id, tab) => insertAfter(cells.get(id).previous, tab),
+    insertAt(index, tab) {
+      let cell = start;
+      for (let left = index; left; left--) cell = cell.next;
+      insertAfter(cell, tab);
+    },
+    toArray() {
+      const result = [];
+      for (let cell = start.next; cell; cell = cell.next) result.push(cell.tab);
+      return result;
+    },
+  };
+}
+
 function restoredTree(undo, current) {
-  const tabs = [...current];
+  const list = linkedTabs(current);
   const known = new Map(current.map(tab => [tab.id, tab.pinned]));
   const archived = new Map(undo.tabs.map(tab => [tab.id, tab]));
-  const parents = new Map(undo.order.map(tab => [tab.id, tab.parentId]));
+  const parents = new Map(withoutLoops(undo.order).map(tab => [tab.id, tab.parentId]));
+  // Pinned or not -> the nearest later tab of the order that is in the list. The result is that of recordedPosition for
+  // each tab, without a search through both lists for each.
+  const next = new Map();
   for (let index = undo.order.length - 1; index >= 0; index--) {
     const {id, pinned} = undo.order[index];
     const node = archived.get(id);
-    if (!node || known.has(id)) continue;
-    tabs.splice(recordedPosition(undo.order, index, tabs, known), 0, node);
-    known.set(id, pinned);
+    if (node && !known.has(id)) {
+      if (next.has(pinned)) list.insertBefore(next.get(pinned), node);
+      else list.insertAt(recordedPosition(undo.order, index, list.toArray(), known), node);
+      known.set(id, pinned);
+    }
+    if (known.has(id)) next.set(known.get(id), id);
   }
   const originalLinks = new Map(undo.links.map(link => [link.id, link]));
-  return tabs.map(tab => {
+  const restored = list.toArray().map(tab => {
     const link = originalLinks.get(tab.id);
     let parentId = link && tab.parentId === link.promotedParent ? link.parentId : tab.parentId;
     while (parentId && !known.has(parentId)) parentId = parents.get(parentId);
     return parentId === tab.parentId ? tab : {...tab, parentId: parentId ?? null};
   });
+  // The recorded parents and those of now can be the other way round.
+  return withoutLoops(restored);
 }
 
 // Closes a blank tab unless it has started loading a page.
@@ -242,7 +278,10 @@ async function undoClosedBranch(record) {
     }
     if (refills) {
       const activeId = refilled.some(tab => tab.id === selection.id) ? selection.id : refilled[0].id;
-      const tabs = refilled.map(({tabId, ...node}) => ({...node, active: node.id === activeId}));
+      const tabs = markAutoSaved(
+        refilled.map(({tabId, ...node}) => ({...node, active: node.id === activeId})),
+        [...context.tabs, ...(emptied?.tabs ?? []), ...stored.tabs],
+      );
       const known = [...(emptied?.groups ?? []), ...liveGroups, ...(context.groups ?? []), ...(undo.groups ?? [])];
       const groups = groupsOf(tabs, known);
       const {groups: _, ...rest} = context;

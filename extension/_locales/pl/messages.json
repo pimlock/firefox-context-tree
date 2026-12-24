@@ -3058,9 +3058,6 @@
   "error_tabsChangedWhileOpening": {
     "message": "Karty zmieniły się podczas otwierania kontekstu. Wyślij nowe żądanie."
   },
-  "error_unexpectedSourceTabs": {
-    "message": "W oknie źródłowym pojawiły się nieoczekiwane karty."
-  },
   "error_resultDiffers": {
     "message": "Wynik w „$CONTEXT$” różni się od zatwierdzonego planu. Sprawdź zmienione konteksty przed wysłaniem kolejnego żądania.",
     "placeholders": {
@@ -5553,6 +5550,38 @@
   },
   "containersLost_other": {
     "message": "$COUNT$ karty otworzyło się bez kontenera, bo ich kontenery usunięto w Firefoksie.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "eventsDroppedTabs_one": {
+    "message": "$COUNT$ zapisana karta, która nie była otwarta, została usunięta, bo po zmianach jej kontekst został bez kart.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "eventsDroppedTabs_few": {
+    "message": "$COUNT$ zapisane karty, które nie były otwarte, zostały usunięte, bo po zmianach ich kontekst został bez kart.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "eventsDroppedTabs_many": {
+    "message": "$COUNT$ zapisanych kart, które nie były otwarte, zostało usuniętych, bo po zmianach ich kontekst został bez kart.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "eventsDroppedTabs_other": {
+    "message": "$COUNT$ zapisanej karty, która nie była otwarta, zostało usunięte, bo po zmianach ich kontekst został bez kart.",
     "placeholders": {
       "count": {
         "content": "$1"

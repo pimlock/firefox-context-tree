@@ -23,11 +23,42 @@ const I18N_ATTRIBUTES = {
   "data-i18n-keywords": "data-keywords",
 };
 
-function messageSubstitutions(subs) {
-  return (Array.isArray(subs) ? subs : [subs]).map(value => value ?? "").map(String);
+// Letters written from right to left: Hebrew, Arabic and the scripts beside them in Unicode.
+const RIGHT_TO_LEFT = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc\u{10800}-\u{10fff}\u{1e800}-\u{1efff}]/u;
+const [ISOLATE, END_ISOLATE] = ["\u2068", "\u2069"];
+
+// Whether each start of an isolated part has its end, as in a message that is put into another one.
+function isolatesMatch(text) {
+  let open = 0;
+  for (const char of text) {
+    if (char === ISOLATE) open++;
+    if (char === END_ISOLATE && --open < 0) return false;
+  }
+  return open === 0;
 }
 
-// Returns the message for `key`, or the key itself so a missing message is visible.
+// A text to put among our own words: a title, a name, an address. Websites, tools and the user write them, so the marks
+// that reorder text go. One with right-to-left letters reads in its own direction, and leaves the words around it theirs.
+function isolated(text) {
+  const line = text.replace(/[\t\n\v\f\r\u0085\u2028\u2029]+/gu, " ");
+  const kept = isolatesMatch(line) ? /(?![\u2068\u2069])[\p{Cc}\p{Bidi_Control}]/gu : /[\p{Cc}\p{Bidi_Control}]/gu;
+  const plain = line.replace(kept, "");
+  return RIGHT_TO_LEFT.test(plain) ? ISOLATE + plain + END_ISOLATE : plain;
+}
+
+// Texts beside each other on one line, without the empty ones.
+function joinTexts(texts) {
+  return texts
+    .filter(Boolean)
+    .map(text => isolated(String(text)))
+    .join(" · ");
+}
+
+function messageSubstitutions(subs) {
+  return (Array.isArray(subs) ? subs : [subs]).map(value => isolated(String(value ?? "")));
+}
+
+// Returns the message for `key`, with each of `subs` isolated, or the key itself so a missing message is visible.
 function t(key, subs = []) {
   return browser.i18n.getMessage(key, messageSubstitutions(subs)) || key;
 }
@@ -80,11 +111,18 @@ function appendNamed(element, message, names) {
   const pieces = message.split(/\{(\d)\}/).map((piece, index) => {
     if (index % 2 === 0) return piece;
     const name = document.createElement("bdi");
+    name.className = "named";
     name.textContent = plainText(names[piece]);
     return name;
   });
   element.append(...pieces.filter(piece => piece !== ""));
   return element;
+}
+
+// Shows a message with names as the element's only text, for a question whose names must not be mistaken for our words.
+function showNamed(element, message, ...names) {
+  element.replaceChildren();
+  return appendNamed(element, message, names);
 }
 
 function formatNumber(value) {

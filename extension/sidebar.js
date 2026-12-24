@@ -38,8 +38,8 @@ function showNamedStatus(name, message, detail = "", kind = "done") {
   const [before, after] = message(mark).split(mark);
   const lead = before.match(/\S*$/)[0];
   const part = (className, text) => Object.assign(document.createElement("span"), {className, textContent: text});
-  const named = part("status-name", name);
-  named.title = name;
+  const named = part("status-name", plainText(name));
+  named.title = plainText(name);
   const end = part("status-end", "");
   end.append(part("", lead), named, part("", after));
   $("status").replaceChildren(part("", before.slice(0, before.length - lead.length)), end);
@@ -627,7 +627,7 @@ async function saveNote() {
 
 // Asks for the note and archives this window's context, which closes the window.
 function showArchiveDialog() {
-  $("archive-title").textContent = t("archiveTitle", savedContextName);
+  showNamed($("archive-title"), t("archiveTitle", "{0}"), savedContextName);
   $("archive-note").value = savedContextNote;
   $("archive-dialog").showModal();
   $("archive-note").focus();
@@ -1959,7 +1959,7 @@ function pinIcon() {
 }
 
 function tabTooltip(tab, name = tab.title) {
-  return [name, otherPageTitle(tab), Containers.describe(tab)].filter(Boolean).join(" · ");
+  return joinTexts([name, otherPageTitle(tab), Containers.describe(tab)]);
 }
 
 function renderPinnedTabs(tabs) {
@@ -2062,7 +2062,7 @@ function buildRow(tab, view, now) {
 
   const focus = document.createElement("div");
   focus.className = "tab";
-  focus.title = [tabTooltip(tab, view.name), view.age, view.lastViewed].filter(Boolean).join(" · ");
+  focus.title = joinTexts([tabTooltip(tab, view.name), view.age, view.lastViewed]);
   focus.draggable = !view.selectionMode;
   if (view.selectionMode) {
     const check = document.createElement("span");
@@ -2473,7 +2473,7 @@ async function render() {
     savedContextName = contextName;
     if (!renaming) $("name").value = contextName;
     showContextName();
-    browser.sidebarAction.setTitle({windowId, title: contextName || null}).catch(error => {
+    browser.sidebarAction.setTitle({windowId, title: plainText(contextName) || null}).catch(error => {
       console.error("Context Tree: could not update the sidebar title", error);
       titleRefused = true;
       layoutHeader();
@@ -2657,7 +2657,7 @@ function showContainers() {
 // Asks before parking in the same dialog and words as the palette.
 function confirmPark(name) {
   const dialog = $("park-dialog");
-  $("park-title").textContent = t("paletteParkTitle", name);
+  showNamed($("park-title"), t("paletteParkTitle", "{0}"), name);
   dialog.returnValue = "";
   return new Promise(resolve => {
     dialog.onclose = () => resolve(dialog.returnValue === "park");

@@ -295,7 +295,11 @@ export default async function emptyContexts(ctx) {
         await Promise.race([page.click("#close-selected").catch(() => {}), ctx.settle(2000)]);
       }
       await until(`${name}'s window closed`, async () => (await windowOf(id)) === null);
-      assert.deepEqual(await stored(id), pages);
+      // This scenario's sidebar page is a tab of the window too. An auto-save adds it when it is open for long enough.
+      assert.deepEqual(
+        (await stored(id)).filter(title => title !== "Context Tree"),
+        pages,
+      );
     });
   }
 

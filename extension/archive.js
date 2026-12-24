@@ -80,7 +80,7 @@ async function restoreArchived({contextId, open}) {
   delete archived[contextId];
   await browser.storage.local.set({[DATA_KEY]: {...items, [contextId]: restored}, [ARCHIVE_KEY]: archived});
   await rememberContextUse(contextId, Date.now());
-  if (open === true) await openContext(restored, await openWindows());
+  if (open === true) await reopenContext(restored, await openWindows());
   return {id: contextId, name: restored.name};
 }
 

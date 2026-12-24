@@ -2558,9 +2558,6 @@
   "error_tabsChangedWhileOpening": {
     "message": "Tabs changed while opening a context. Submit a new request."
   },
-  "error_unexpectedSourceTabs": {
-    "message": "Unexpected tabs appeared in the source window."
-  },
   "error_resultDiffers": {
     "message": "The result in \"$CONTEXT$\" differs from the approved plan. Inspect the affected contexts before submitting another request.",
     "placeholders": {
@@ -4612,6 +4609,22 @@
   },
   "containersLost_other": {
     "message": "$COUNT$ tabs opened without a container, because their containers were deleted in Firefox.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "eventsDroppedTabs_one": {
+    "message": "$COUNT$ saved tab that was not open was removed, because the batch left its context without tabs.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "eventsDroppedTabs_other": {
+    "message": "$COUNT$ saved tabs that were not open were removed, because the batch left their context without tabs.",
     "placeholders": {
       "count": {
         "content": "$1"

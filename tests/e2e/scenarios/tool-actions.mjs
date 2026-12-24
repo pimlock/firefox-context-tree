@@ -1,6 +1,7 @@
 // What connected tools ask for, over the real context-tree binary. The approval card says how many saved tabs a batch
 // loses, and approving is refused when that number changed (#312). A move opens a parked context whose selected page is
-// slow (#282). When a tab closes while it moves, the tool, the sidebar and the palette say so, and the other tabs are
+// slow (#282). A change that leaves a context with tabs keeps its saved ones that aren't open (#362), and the event log
+// says how many a batch removed (#368). When a tab closes while it moves, the tool, the sidebar and the palette say so, and the other tabs are
 // back (#261). Works with --locale pl too.
 export default async function toolActions(ctx) {
   const {assert, log} = ctx;
@@ -144,6 +145,38 @@ export default async function toolActions(ctx) {
   assert.deepEqual([await saved(work.id), await saved(talks)], [[], []]);
   assert.deepEqual(await savedTitles(trip), ["Hotels", "Budget"]);
 
+  // The event log says how many of them weren't open (#368).
+  const events = await ctx.openExtensionPage("events.html", {width: 720, height: 600});
+  const dropped = await plural("eventsDroppedTabs", 2);
+  await events.waitForSelector("#events-list details");
+  await events.$eval("#events-list details", element => {
+    element.open = true;
+  });
+  assert.ok((await ctx.text(events, "#events-list details")).includes(dropped));
+  await ctx.shot(events, "event-log-removed-tabs");
+  await events.close();
+
+  // A tool's changes keep the saved tabs that aren't open, and a tab it closes leaves the context (#362).
+  const garden = await open("Garden", ["Seeds", "Tools", "Soil", "Compost"]);
+  await settings.evaluate(id => browser.tabs.remove(id), await native(garden.windowId, "Compost"));
+  await ctx.refocus(settings);
+  const plants = await ctx.call(settings, "tree.get", {windowId: garden.windowId});
+  const partial = await propose(
+    [
+      {type: "reparent", context: "Garden", tabId: plants[2].id, parentId: plants[1].id},
+      {type: "close", context: "Garden", tabIds: [plants[0].id]},
+    ],
+    "Plan the garden",
+  );
+  assert.equal(await settings.$(warning), null);
+  assert.equal(await approve(), await message("actionRan"));
+  assert.equal((await result(partial)).state, "succeeded");
+  for (const wait of [0, 1500]) {
+    await ctx.settle(wait);
+    assert.deepEqual(await savedTitles(garden.id), ["Tools", "Soil", "Compost"]);
+  }
+  assert.equal((await saved(garden.id))[1].parentId, plants[1].id);
+
   // The number changed before the approval.
   const news = await open("News", ["Morning", "Evening"]);
   await settings.evaluate(id => browser.tabs.remove(id), await native(news.windowId, "Evening"));
@@ -186,6 +219,96 @@ export default async function toolActions(ctx) {
   assert.equal(await windowOf(reports), null, "parked again");
   assert.deepEqual(await titles(news.windowId), ["Morning"]);
   await ctx.shot(settings, "slow-context-moved");
+
+  // Parked contexts whose selected page goes to another address, by the site's answer or by script (#369).
+  for (const how of ["redirect", "replace", "state"]) {
+    const target = ctx.pageUrl(`Landed by ${how}`);
+    const from = `${ctx.pageUrl(`Leaves by ${how}`)}&${how}=${encodeURIComponent(target)}`;
+    const place = await parked(`Moves by ${how}`, [
+      parkedTab(`Leaves by ${how}`, 0, from),
+      parkedTab(`Stays by ${how}`, 1),
+    ]);
+    await settings.evaluate(
+      async (windowId, urls) => {
+        for (const url of urls) await browser.tabs.create({windowId, url, active: false});
+      },
+      news.windowId,
+      [ctx.pageUrl(`First by ${how}`), ctx.pageUrl(`Second by ${how}`)],
+    );
+    const tree = async () => ctx.call(settings, "tree.get", {windowId: news.windowId});
+    await until(
+      `two tabs by ${how}`,
+      async () => (await tree()).filter(tab => tab.title.endsWith(` by ${how}`)).length === 2,
+    );
+    const ids = (await tree()).filter(tab => tab.title.endsWith(` by ${how}`)).map(tab => tab.id);
+    // Two steps, so that the second opens the context again at the address where the first left it.
+    const twice = await propose(
+      ids.map(id => ({type: "move", source: "News", destination: `Moves by ${how}`, tabIds: [id]})),
+      "File both",
+    );
+    await approve();
+    const done = await result(twice);
+    log(`move into a context that leaves by ${how}`, done);
+    assert.deepEqual([done.state, done.completed], ["succeeded", 2]);
+    const kept = (await saved(place)).map(tab => tab.url);
+    log(`saved after ${how}`, kept);
+    assert.ok([from, target].includes(kept[0]), kept[0]);
+    assert.deepEqual(kept.slice(1), [
+      ctx.pageUrl(`Stays by ${how}`),
+      ctx.pageUrl(`First by ${how}`),
+      ctx.pageUrl(`Second by ${how}`),
+    ]);
+    assert.equal(await windowOf(place), null, "parked again");
+    assert.deepEqual(await titles(news.windowId), ["Morning"]);
+  }
+
+  // A tab that the batch moves out of a parked context, and whose page then redirects, is not closed at an address that
+  // is not on the card.
+  const landing = ctx.pageUrl("Landed elsewhere");
+  const leaving = `${ctx.pageUrl("Leaves home")}&redirect=${encodeURIComponent(landing)}`;
+  await parked("Home base", [parkedTab("Leaves home", 0, leaving), parkedTab("Stays home", 1)]);
+  const homeTabs = (await cli(["context", "Home base", "--json"])).json.tabs;
+  const outAndClosed = await propose(
+    [
+      {type: "move", source: "Home base", destination: "News", tabIds: [homeTabs[0].id]},
+      {type: "close", context: "News", tabIds: [homeTabs[0].id]},
+    ],
+    "Move it, then close it",
+  );
+  await approve();
+  const refused = await result(outAndClosed);
+  log("a moved tab that redirected", refused);
+  assert.deepEqual([refused.state, refused.completed, refused.error.code], ["failed", 1, "stale_snapshot"]);
+  assert.ok((await titles(news.windowId)).includes("Landed elsewhere"), "its page stays open");
+
+  // Moving the selected tab makes Firefox select and load its unloaded neighbour, which redirects.
+  const desk = await open("Desk", ["Selected one", "Third one", "Last one"]);
+  await settings.evaluate(
+    async (windowId, url) => {
+      await browser.tabs.create({windowId, index: 1, url, title: "Neighbour", active: false, discarded: true});
+      const [first] = await browser.tabs.query({windowId, index: 0});
+      await browser.tabs.update(first.id, {active: true});
+    },
+    desk.windowId,
+    `${ctx.pageUrl("Neighbour")}&redirect=${encodeURIComponent(ctx.pageUrl("Neighbour landed"))}`,
+  );
+  await ctx.settle(300);
+  const deskTabs = await ctx.call(settings, "tree.get", {windowId: desk.windowId});
+  assert.equal(deskTabs.length, 4);
+  const [third, last] = ["Third one", "Last one"].map(title => deskTabs.find(tab => tab.title === title).id);
+  const besideIt = await propose(
+    [
+      {type: "move", source: "Desk", destination: "Home base", tabIds: [deskTabs[0].id]},
+      {type: "close", context: "Desk", tabIds: [third]},
+      {type: "close", context: "Desk", tabIds: [last]},
+    ],
+    "Work beside a page that redirects",
+  );
+  await approve();
+  const besides = await result(besideIt);
+  log("steps beside a tab that redirects", besides);
+  assert.deepEqual([besides.state, besides.completed], ["succeeded", 3]);
+  await until("the neighbour landed", async () => (await titles(desk.windowId)).join() === "Neighbour landed");
 
   // A tab that closes while the window it moves to opens (#261).
   const closing = await open("Closing", ["One", "Two", "Three", "Four"]);

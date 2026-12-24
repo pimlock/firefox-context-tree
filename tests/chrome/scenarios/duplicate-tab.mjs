@@ -63,6 +63,12 @@ export default async function duplicateTab(ctx) {
       copies.map(row => row.tabId),
     );
     await until(strip, start);
+    // The sidebar follows a little later. Until then, a click can land on the row that takes the place of a copy.
+    await sidebar.waitForFunction(
+      ids => ids.every(id => !document.querySelector(`#tree [data-tab-id="${id}"]`)),
+      {},
+      copies.map(row => row.id),
+    );
   };
 
   await duplicate(ids.Parent);

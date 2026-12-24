@@ -4,9 +4,12 @@ description: Search contexts, tabs, bookmarks, recently closed tabs, and command
 ---
 
 import { Aside } from '@astrojs/starlight/components';
+import Screenshot from '../../../components/Screenshot.astro';
 import Shortcut from '../../../components/Shortcut.astro';
 
 The command palette searches contexts, tabs, and commands in one place.
+
+<Screenshot name="palette" width="720" alt="The command palette with results for the word “park”: a context, a tab and commands, with a preview below" />
 
 - **Open Contexts**: <Shortcut mac="Control+Command+J" other="Alt+J" />
 - **Open Command palette**: <Shortcut mac="Control+Command+K" other="Alt+K" />, or click the palette icon beside the sidebar search field (opens on **All**)
@@ -19,7 +22,7 @@ You can also toggle common UI state directly from the palette: run **Toggle side
 New to Context Tree? Run **Getting started** for the [first steps](../../getting-started/installation/#quick-start). While they show, **Hide getting started** puts them away.
 
 <Aside type="tip">
-  To change any global shortcut, open **Settings → Shortcuts → Edit in Firefox**.
+  To change any global shortcut, open [**Settings → Shortcuts → Edit in Firefox**](../../reference/settings/#shortcuts).
 </Aside>
 
 ## Modes and prefixes
@@ -75,4 +78,4 @@ Use the toggles at the bottom of the palette (in **All** and **Tabs**) to includ
 | **Parked contexts** | <Shortcut mac="Command+P" other="Ctrl+P" /> | Searches tabs inside parked contexts; selecting one reopens its context and focuses the tab. |
 | **Recently closed tabs** | <Shortcut mac="Command+R" other="Ctrl+R" /> | Searches up to 50 recently closed Firefox tabs; selecting one restores the tab and its navigation history. |
 
-Change or clear these shortcuts in **Settings → Search**: click a shortcut and press the new keys, or press <Shortcut mac="Backspace" other="Backspace" /> to clear it. Keys that the palette uses for its own actions can't be chosen.
+Change or clear these shortcuts in [**Settings → Search**](../../reference/settings/#search): click a shortcut and press the new keys, or press <Shortcut mac="Backspace" other="Backspace" /> to clear it. Keys that the palette uses for its own actions can't be chosen.

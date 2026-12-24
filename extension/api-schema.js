@@ -480,7 +480,7 @@ const API_SCHEMA = JSON.parse(String.raw`{
       }
     },
     "ReparentOperation": {
-      "description": "Give a tab a new parent in the same context. null makes it a top-level tab. A pinned tab can only have a pinned parent; anything else fails with invalid_params.",
+      "description": "Give a tab a new parent in the same context. null makes it a top-level tab. In an open context the tab also moves in the tab strip, to follow the tree. A pinned tab can only have a pinned parent; anything else fails with invalid_params.",
       "type": "object",
       "additionalProperties": false,
       "required": [

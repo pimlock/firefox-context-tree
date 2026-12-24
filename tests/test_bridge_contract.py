@@ -767,6 +767,10 @@ class ActionCommandTests(BridgeTestCase):
         firefox = self.firefox()
         self.paired(firefox)
         plan = self.write_plan([{"type": "close", "context": "c9", "all": True}])
+        # A shell starts background jobs with SIGINT ignored, and so would the command be. With a handler here, the
+        # command starts with the default action, as in a terminal.
+        previous = signal.signal(signal.SIGINT, signal.default_int_handler)
+        self.addCleanup(signal.signal, signal.SIGINT, previous)
         process = subprocess.Popen(
             [str(BIN), "apply", plan, "--wait", "30"],
             env=bridge_env(self.root),

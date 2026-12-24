@@ -791,7 +791,7 @@
     "message": "Hide all notes"
   },
   "commandAllNotesDetail": {
-    "message": "Always show each tab's note inside its row in the sidebar, or show notes only when you click their icon. Also in Settings."
+    "message": "Always show every note in the sidebar, or each one only when you click its icon. Also in Settings."
   },
   "commandParkWithoutAsking": {
     "message": "Don’t ask before parking"
@@ -1467,7 +1467,7 @@
     "message": "Always show notes"
   },
   "optionsAlwaysShowNotesDescription": {
-    "message": "Show each tab's note in its row. When off, click a tab's note icon to read it."
+    "message": "Show the notes of the context, tab groups and tabs in the sidebar. When off, click a note icon to read one."
   },
   "optionsDensity": {
     "message": "Density"
@@ -4063,6 +4063,33 @@
   },
   "sidebarAddContextNote": {
     "message": "Add context note"
+  },
+  "sidebarShowContextNote": {
+    "message": "Show context note"
+  },
+  "sidebarHideContextNote": {
+    "message": "Hide context note"
+  },
+  "commandToggleContextNoteDetail": {
+    "message": "Show or hide this context's note at the top of the sidebar."
+  },
+  "noteOpenLink": {
+    "message": "Open link in note"
+  },
+  "noteChooseLink": {
+    "message": "Open link in note…"
+  },
+  "groupNoteOpenLink": {
+    "message": "Open link in group note"
+  },
+  "groupNoteChooseLink": {
+    "message": "Open link in group note…"
+  },
+  "contextNoteOpenLink": {
+    "message": "Open link in context note"
+  },
+  "contextNoteChooseLink": {
+    "message": "Open link in context note…"
   },
   "sidebarEditContextNote": {
     "message": "Edit context note"

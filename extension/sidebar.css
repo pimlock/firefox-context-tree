@@ -947,6 +947,33 @@ ul { margin: 0; padding: 0; list-style: none; }
 #context-note-text { max-height: 25vh; overflow: auto; }
 #edit-context-note { flex: none; width: 24px; height: 24px; margin-block: -4px; }
 #edit-context-note svg { width: 14px; height: 14px; }
+/* While every note shows, a long one shows three lines, and a control under them for the rest. */
+.note-preview.clamped > .note-text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.note-more {
+  /* The text's column, which is the only one in a group's row. */
+  grid-column: -2;
+  position: relative;
+  justify-self: start;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--brand);
+  font: inherit;
+  font-style: normal;
+  font-weight: 600;
+}
+.note-more:hover { background: none; text-decoration: underline; }
+.note-more[hidden] { display: none; }
+/* The brand color is too weak on the tint of a group. */
+.group-row .note-more { color: var(--fg); }
+/* A larger target than its one line of text. */
+.note-more::after { content: ""; position: absolute; inset: -2px -8px -5px; }
 .note-marker::before {
   content: "";
   width: 13px;
@@ -1010,6 +1037,8 @@ ul { margin: 0; padding: 0; list-style: none; }
   #tab-menu button[data-icon]:focus-visible::before,
   #tab-menu button[data-icon]:hover:enabled::before { background: Highlight; }
   .pin-icon, .folder-icon::before, .note-preview::before { forced-color-adjust: none; background: CanvasText; }
+  .note-more, .group-row .note-more { color: CanvasText; text-decoration: underline; }
+  .row[data-selected="true"] .note-more { color: HighlightText; }
   .audio-toggle:hover .audio-icon { background: Highlight; }
   .note-marker::before { forced-color-adjust: none; background: currentColor; }
   .note-marker:hover { forced-color-adjust: none; background: Highlight; color: HighlightText; }

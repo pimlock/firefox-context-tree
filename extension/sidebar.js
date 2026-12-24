@@ -704,9 +704,17 @@ function closeTabMenu(restoreFocus = false) {
   restoreMenuFocus = undefined;
 }
 
+// While every note shows: whether this row's long note shows in full (true) or only its first lines (false). Undefined
+// for a note that fits, and for a row that the tree does not show now. `id` is a tab's, or a group's row ID. The command
+// palette calls this and toggleNote too.
+function fullNote(id) {
+  const more = treeItems.some(item => item.id === id) && rowCache.get(id)?.more;
+  return more && !more.hidden ? more.getAttribute("aria-expanded") === "true" : undefined;
+}
+
 function toggleNote(tab) {
   const entry = rowCache.get(tab.id);
-  const open = entry?.preview ? !entry.preview.hidden : false;
+  const open = fullNote(tab.id) ?? (entry?.preview ? !entry.preview.hidden : false);
   if (open) {
     expandedNotes.delete(tab.id);
     if (renderedFilter) collapsedSearchNotes.add(tab.id);
@@ -715,6 +723,26 @@ function toggleNote(tab) {
     collapsedSearchNotes.delete(tab.id);
   }
   renderTree(lastTree);
+  if (alwaysShowNotes) rowCache.get(tab.id)?.row.scrollIntoView({block: "nearest"});
+}
+
+// Shows the control only on notes that have more than the lines shown. Reads every size before it writes, for one layout.
+function updateNoteButtons() {
+  if (!alwaysShowNotes) return;
+  const notes = [...rowCache.values()].filter(({more}) => more);
+  // The control of an expanded note is a line high, to compare with. It goes again when the note is short.
+  for (const {more, preview} of notes) if (!preview.classList.contains("clamped")) more.hidden = false;
+  const long = notes.map(({more, preview}) => {
+    const text = preview.firstChild;
+    // Rows in a folded branch have no size. They are measured when they show.
+    if (!text.clientHeight) return null;
+    return preview.classList.contains("clamped")
+      ? text.scrollHeight > text.clientHeight + 1
+      : text.clientHeight > 3.5 * more.clientHeight;
+  });
+  notes.forEach(({more}, index) => {
+    if (long[index] !== null && more.hidden === long[index]) more.hidden = !long[index];
+  });
 }
 
 function contextNoteShown() {
@@ -788,6 +816,7 @@ function tabMenuSections(tab) {
       isBranch,
       noteShown: rowCache.get(tab.id)?.preview?.hidden === false,
       alwaysShowNotes,
+      fullNote: fullNote(tab.id),
       selected: selection.has(tab.id),
       groups: tabGroups.filter(group => tabs.some(item => item.groupId !== group.id)),
       containers: Containers.any(),
@@ -924,6 +953,15 @@ function groupMenuSections(group) {
       id: "toggle-note",
       icon: "note",
       label: shown ? t("hideNote") : t("showNote"),
+      run: () => toggleNote({id}),
+    });
+  }
+  const full = fullNote(id);
+  if (full !== undefined) {
+    sections[1].push({
+      id: "full-note",
+      icon: "note",
+      label: full ? t("showLessOfNote") : t("showFullNote"),
       run: () => toggleNote({id}),
     });
   }
@@ -1931,6 +1969,21 @@ function rowButton(className, command) {
   return button;
 }
 
+// Puts the text in a note's preview. While every note shows, returns the control that expands a long one:
+// updateNoteButtons shows it.
+function fillNote(preview, note, full) {
+  preview.append(noteText(note));
+  if (!alwaysShowNotes) return null;
+  preview.classList.toggle("clamped", !full);
+  const more = rowButton("note-more", "note");
+  more.textContent = full ? t("noteLess") : t("noteMore");
+  more.title = full ? t("showLessOfNote") : t("showFullNote");
+  more.setAttribute("aria-expanded", String(full));
+  more.hidden = true;
+  preview.append(more);
+  return more;
+}
+
 function buildRow(tab, view, now) {
   const row = document.createElement("div");
   row.className = "row";
@@ -2003,11 +2056,12 @@ function buildRow(tab, view, now) {
   }
 
   let preview = null;
+  let more = null;
   if (tab.note) {
     preview = document.createElement("div");
     preview.id = `note-${tab.id}`;
     preview.className = "note-preview";
-    preview.append(noteText(tab.note));
+    more = fillNote(preview, tab.note, view.noteFull);
     preview.title = focus.title;
     preview.draggable = focus.draggable;
     preview.hidden = !view.noteOpen;
@@ -2024,7 +2078,7 @@ function buildRow(tab, view, now) {
     row.append(close);
   }
   if (preview) row.append(preview);
-  return {row, preview, tooltip: focus.title};
+  return {row, preview, more, tooltip: focus.title};
 }
 
 // The row at the top of a group's card.
@@ -2051,11 +2105,12 @@ function buildGroupRow(group, view) {
   focus.append(title, count);
   row.append(twist, focus);
   let preview = null;
+  let more = null;
   if (group.note) {
     preview = document.createElement("div");
     preview.id = `note-group-${group.id}`;
     preview.className = "note-preview";
-    preview.append(noteText(group.note));
+    more = fillNote(preview, group.note, view.noteFull);
     preview.title = view.name;
     preview.draggable = focus.draggable;
     preview.hidden = !view.noteOpen;
@@ -2067,7 +2122,7 @@ function buildGroupRow(group, view) {
     }
     row.append(preview);
   }
-  return {row, preview};
+  return {row, preview, more};
 }
 
 function renderTree(tabs) {
@@ -2150,6 +2205,7 @@ function renderTree(tabs) {
     treeItems.push({id: tab.id, level, expandable: branch, expanded, label: tab.title, pinned: tab.pinned});
     const name = tab.pinned ? t("sidebarPinnedName", tab.title) : tab.title;
     const noteMatch = !!filter && !!tab.note && finds(tab.note);
+    const noteFull = expandedNotes.has(tab.id) || (noteMatch && !collapsedSearchNotes.has(tab.id));
     const view = {
       branch,
       expanded,
@@ -2160,9 +2216,8 @@ function renderTree(tabs) {
       selected: selection.has(tab.id),
       closesBranch: tab.folded && branchChildren.length > 0,
       alwaysShowNotes,
-      noteOpen:
-        !!tab.note &&
-        (alwaysShowNotes || expandedNotes.has(tab.id) || (noteMatch && !collapsedSearchNotes.has(tab.id))),
+      noteFull,
+      noteOpen: !!tab.note && (alwaysShowNotes || noteFull),
       name: tab.discarded ? t("sidebarUnloadedName", name) : name,
       age: hasTabAge(tab) ? openedLabel(tab.openedAt) : t("tabOpeningUnknown"),
       lastViewed: lastViewedLabel(tab),
@@ -2190,6 +2245,7 @@ function renderTree(tabs) {
       view.selected,
       view.closesBranch,
       view.alwaysShowNotes,
+      view.noteFull,
       view.noteOpen,
       view.lastViewed,
     ]);
@@ -2247,6 +2303,7 @@ function renderTree(tabs) {
     const count = tabs.filter(tab => tab.groupId === group.id).length;
     const expanded = !group.collapsed || !!filter;
     const noteMatch = !!filter && finds(group.note);
+    const noteFull = expandedNotes.has(id) || (noteMatch && !collapsedSearchNotes.has(id));
     treeItems.push({id, level: 1, expandable: true, expanded, label: name, pinned: false});
     const view = {
       name,
@@ -2254,8 +2311,8 @@ function renderTree(tabs) {
       expanded,
       filtered: !!filter,
       selectionMode,
-      noteOpen:
-        !!group.note && (alwaysShowNotes || expandedNotes.has(id) || (noteMatch && !collapsedSearchNotes.has(id))),
+      noteFull,
+      noteOpen: !!group.note && (alwaysShowNotes || noteFull),
     };
     let cached = rowCache.get(id);
     if (!cached) {
@@ -2325,6 +2382,7 @@ function renderTree(tabs) {
   renderPinnedTabs(tabs);
   updateActiveRows(tabs);
   selectionChanged();
+  updateNoteButtons();
   if (hadFocus && !tree.contains(document.activeElement)) {
     rowCache.get(focusedId)?.entry.focus({preventScroll: true});
   }
@@ -2672,6 +2730,9 @@ applyTabAgePreference().catch(showTabAgeError);
 browser.storage.onChanged.addListener((changes, area) => {
   if (area === "local" && changes[TabAgePreference.key]) applyTabAgePreference().catch(showTabAgeError);
 });
+// Another width or text size wraps notes into more or fewer lines. The buttons wait for the next frame, because they
+// change the size of the tree again.
+let notesResize;
 // Turning the setting either way starts every note closed, so "Hide all notes" hides them all.
 async function applyNotesPreference() {
   const shown = await AlwaysShowNotesPreference.load();
@@ -2681,6 +2742,11 @@ async function applyNotesPreference() {
   collapsedSearchNotes.clear();
   openContextNote = null;
   updateContextNote();
+  notesResize?.disconnect();
+  if (shown) {
+    notesResize ??= new ResizeObserver(() => requestAnimationFrame(updateNoteButtons));
+    notesResize.observe(treeElement);
+  }
   renderTree(lastTree);
 }
 const showNotesError = error => console.error("Context Tree: could not read the notes setting", error);

@@ -700,6 +700,7 @@ function commandEntries() {
       activeNote: !!activeTab?.note,
       noteTab:
         targetIds.size === 1 ? tabs.find(tab => tab.windowId === windowId && targetIds.has(tab.tabId)) : undefined,
+      fullNote: targetIds.size === 1 ? sidebar?.fullNote?.([...targetIds][0]) : undefined,
       containers: Containers.any(),
       grouped: tabs.some(
         tab => tab.windowId === windowId && tab.groupId && previewTargets().some(target => target.id === tab.tabId),
@@ -769,6 +770,7 @@ function commandEntries() {
         if (!tab) throw new Error(t("paletteNoActiveTab"));
         startNote({...tab, windowId});
       },
+      toggleFullNote: () => finish(async () => sidebar.toggleNote({id: [...targetIds][0]})),
     },
   ).map(command => [command.id, command.label, command.detail, command.icon, command.run, command.usesTabs]);
   const group = targetGroup();
@@ -788,6 +790,16 @@ function commandEntries() {
     ]);
   }
   const contextUrls = noteUrls(current?.note);
+  const fullGroupNote = group && sidebar?.fullNote?.(sidebar.groupRowId(group));
+  if (fullGroupNote !== undefined) {
+    groupCommands.push([
+      "full-group-note",
+      fullGroupNote ? t("commandShowLessOfGroupNote") : t("commandShowFullGroupNote"),
+      t("commandFullNoteDetail"),
+      "note",
+      () => finish(async () => sidebar.toggleNote({id: sidebar.groupRowId(group)})),
+    ]);
+  }
   const commands = [
     [
       "new-tab",
@@ -1565,6 +1577,15 @@ function hasNoContexts() {
   return !step && scope === "contexts" && contextsLoaded && !contexts.length;
 }
 
+// These came later than other commands with words like "show" and "note". Until they are used, they stay behind them, so
+// that a search somebody knows still runs what it ran before.
+const LATE_COMMANDS = new Set(["full-note", "full-group-note"]);
+function foundCommands() {
+  const found = filtered(commandEntries(), true);
+  const late = ({id}) => LATE_COMMANDS.has(id) && !commandUsage[id];
+  return [...found.filter(command => !late(command)), ...found.filter(late)];
+}
+
 function computeMatches() {
   groupTotals = {};
   if (step?.type === "actions") return filtered(step.list);
@@ -1573,14 +1594,14 @@ function computeMatches() {
   if (step) return [];
   if (hasNoContexts()) return commandEntries().filter(command => command.id === "rename");
   if (scope === "contexts") return filtered(contextItems(), true);
-  if (scope === "commands") return filtered(commandEntries(), true);
+  if (scope === "commands") return foundCommands();
   if (scope === "tabs") return filtered(tabItems());
   // All: a few results from each group. Tab opens the whole group.
   const cap = terms().length ? 5 : 3;
   return [
     ["contexts", filtered(contextItems(), true)],
     ["tabs", filtered(tabItems())],
-    ["commands", filtered(commandEntries(), true)],
+    ["commands", foundCommands()],
   ].flatMap(([group, list]) => {
     groupTotals[group] = list.length;
     return list.slice(0, cap);

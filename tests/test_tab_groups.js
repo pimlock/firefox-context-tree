@@ -588,6 +588,35 @@ test("a tab keeps its place when a drop makes a loop of the tabs it is stored un
   assert.deepEqual(await page.parents(), {top: "b", a: null, leaf: "a", b: null, z: null});
 });
 
+test("a tab keeps its place when its closed parent comes back in an older window (#386)", async () => {
+  const page = setup([tab("root"), tab("a", "root"), tab("a1", "a"), ...row("z")]);
+  await page.parents();
+  await page.firefox.browser.tabs.remove(page.firefox.windowTabs(page.windowId)[1].id);
+  assert.deepEqual(await page.parents(), {root: null, a1: "root", z: null});
+  const older = page.firefox.openWindow(
+    [tab("root"), tab("a", "root"), tab("a1", "a")].map(({id, parentId}) => ({
+      url: `https://example.com/${id}`,
+      metadata: {id, parentId, folded: false},
+    })),
+  );
+  page.firefox.events.sessions.onChanged.fire();
+  for (let i = 0; i < 4; i++) await page.request("tree.get");
+  assert.deepEqual(await page.parents(), {root: null, a1: "root", z: null});
+  assert.deepEqual(await page.parents(older.windowId), {root: null, a: "root", a1: "a"});
+  // In the older window the user moves the tab that came back. Later checks leave it there.
+  const {tabIds, windowId} = older;
+  await page.firefox.browser.tabs.move(tabIds[1], {windowId, index: 2});
+  page.firefox.events.sessions.onChanged.fire();
+  for (let i = 0; i < 4; i++) await page.request("tree.get");
+  assert.deepEqual(
+    page.firefox.windowTabs(windowId).map(item => item.metadata.id),
+    ["root", "a1", "a"],
+  );
+  // When the parent also comes back here, it takes its child back.
+  await reopenAll(page);
+  assert.deepEqual(await page.parents(), {root: null, a: "root", a1: "a", z: null});
+});
+
 test("giving one tab its place back does not take another one's", async () => {
   // leaf is stored under mid, mid under top, and top under gone. mid is in a group with other, which it shows under.
   const page = setup(

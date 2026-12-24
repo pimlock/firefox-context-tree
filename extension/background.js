@@ -143,19 +143,29 @@ async function saveClosedParents() {
   await browser.storage.local.set({[CLOSED_PARENTS_KEY]: [...closedParents]});
 }
 
+// Native IDs of open tabs that were closed before and have been placed since, while another tab still needs the closed one.
+const placedTabs = new Set();
+
 // A closed tab that is back goes where the tree shows it, also when its parent has moved since, and gets its children
-// back; it takes them along in Firefox's tab strip too, so that the strip keeps the tree's order. Each closed tab is handled once, when it is first seen open again.
+// back; it takes them along in Firefox's tab strip too, so that the strip keeps the tree's order. Each closed tab is
+// handled once, when it is first seen open again.
 async function placeReopenedParents() {
   await closedParentsLoaded;
   if (!closedParents.size) return;
   const tabs = (await browser.tabs.query({})).filter(tab => !tab.incognito && !removedTabIds.has(tab.id));
   const nodes = await readTabNodes(tabs);
-  const windowIds = new Set(tabs.filter((_, i) => closedParents.has(nodes[i]?.id)).map(tab => tab.windowId));
-  if (!windowIds.size) return;
-  for (const windowId of windowIds) {
-    const tree = await windowTree(windowId);
-    const reopened = tree.filter(node => closedParents.delete(node.id));
+  const back = tabs.filter((tab, i) => closedParents.has(nodes[i]?.id) && !placedTabs.has(tab.id));
+  if (!back.length) return;
+  const needed = closedParentsNeeded(tabs, nodes);
+  for (const windowId of new Set(back.map(tab => tab.windowId))) {
+    const isBack = new Set(back.map(tab => tab.id));
+    const reopened = (await windowTree(windowId)).filter(node => isBack.has(node.tabId));
     for (const node of reopened) {
+      if (needed.has(node.id)) {
+        placedTabs.add(node.tabId);
+        continue;
+      }
+      closedParents.delete(node.id);
       const parentId = movedClosedTabs.get(node.id);
       if (movedClosedTabs.delete(node.id)) await writeTabNode(node.tabId, {...node, parentId});
     }
@@ -163,6 +173,22 @@ async function placeReopenedParents() {
     if (reopened.length) await gatherBranches(windowId, new Set(reopened.map(node => node.id))).catch(() => {});
   }
   await saveClosedParents();
+}
+
+// The closed tabs that a tab is stored below and that are not open in its own window. An older window can have its own
+// copy of them, which says nothing about this one.
+function closedParentsNeeded(tabs, nodes) {
+  const needed = new Set();
+  const windows = Map.groupBy([...tabs.keys()], index => tabs[index].windowId);
+  for (const indexes of windows.values()) {
+    const stored = new Map(
+      indexes.flatMap(index => (nodes[index]?.id ? [[nodes[index].id, nodes[index].parentId]] : [])),
+    );
+    for (const id of stored.keys()) {
+      for (const above of storedAbove(id, stored)) if (!stored.has(above)) needed.add(above);
+    }
+  }
+  return needed;
 }
 
 // Moves the tabs with their branches in Firefox's tab strip to where the tree shows them.
@@ -197,10 +223,8 @@ function gatherStrays(windowId, {tabId, leftId}) {
       const ids = tree.filter(
         tab => waiting.tabIds.has(tab.tabId) || !waiting.leftIds.isDisjointFrom(storedAbove(tab.id, parents)),
       );
-      if (!ids.length) return;
-      await gatherBranches(windowId, new Set(ids.map(tab => tab.id)));
-      // They can have another parent now, also when none of them had to move.
-      noteWindowChange(windowId);
+      // A tab that gets another parent always has to move, which saves the window again.
+      if (ids.length) await gatherBranches(windowId, new Set(ids.map(tab => tab.id)));
     }).catch(() => {});
   }
   if (tabId !== undefined) waiting.tabIds.add(tabId);
@@ -1798,6 +1822,7 @@ browser.tabs.onRemoved.addListener((tabId, {windowId, isWindowClosing}) => {
   rememberClosedTab(tabId, isWindowClosing ? null : node?.id);
   forgetAddress(tabId);
   forgetTabNode(tabId);
+  placedTabs.delete(tabId);
   forgetPageTitle(tabId);
 });
 // While a page loads, its tab can still have the title of the page before it, until Firefox reports a new one.

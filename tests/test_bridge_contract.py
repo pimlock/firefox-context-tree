@@ -14,6 +14,7 @@ The whole flow, as a user and the extension see it:
 import hashlib
 import json
 import os
+import re
 import shlex
 import shutil
 import signal
@@ -33,6 +34,7 @@ from bridge_fixture import (
     CONNECT_SWITCH,
     EXTENSION,
     FRAME,
+    REPO,
     WAIT,
     BridgeTestCase,
     FakeFirefox,
@@ -1274,6 +1276,42 @@ class ChromeSetupTests(BridgeTestCase):
         self.assertIn("speaks protocol 2; this host needs protocol 3. Update the extension", doctor)
         self.assertNotIn("Firefox", doctor)
         self.assertNotIn("about:addons", doctor)
+
+
+class WordingTests(BridgeTestCase):
+    """The binary serves every browser, so its texts name Firefox only where they are about Firefox."""
+
+    # The browsers' own names, the apps Alfred looks for, and the name of a button that only Firefox has.
+    ABOUT_FIREFOX: ClassVar = {
+        '["Firefox.app", "Firefox Developer Edition.app", "Firefox Nightly.app"]',
+        'Browser::Firefox => "Firefox",',
+        'In {browser}, open Context Tree Settings → Tools and agents and choose “Allow in Firefox”.",',
+    }
+
+    def test_no_help_names_firefox(self):
+        top = self.cli("--help").stdout
+        self.assertIn("Register with the browser, then pair", top)
+        commands = re.findall(r"^  ([a-z]+)  ", top, re.MULTILINE)
+        self.assertIn("setup", commands)
+        for command in commands:
+            for flag in ("-h", "--help"):
+                result = self.cli(command, flag)
+                shown = result.stdout + result.stderr
+                self.assertRegex(shown, "(?i)usage:", command)
+                # `setup --browser` lists its values, in lower case.
+                self.assertNotIn("Firefox", shown, command)
+        self.assertNotIn("Firefox", top)
+
+    def test_no_message_in_the_source_names_firefox(self):
+        naming = set()
+        for file in sorted((REPO / "native-rs/src").glob("*.rs")):
+            source = file.read_text().split("#[cfg(test)]\nmod tests")[0]
+            for line in source.splitlines():
+                text = re.sub(r"(^|\s)//.*", "", line)
+                # The variants of the two enums, unless the line has the name in a text too.
+                if re.search(r"\bFirefox\b", re.sub(r"\b(Browser|Launch)::Firefox\b|^\s*Firefox,$", "", text)):
+                    naming.add(text.strip())
+        self.assertEqual(naming, self.ABOUT_FIREFOX)
 
 
 class SchemaHonestyTests(unittest.TestCase):

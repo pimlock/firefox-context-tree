@@ -68,18 +68,20 @@ test("the English errors that tools get are Chrome's too, with the same paramete
 // The errors above, and the files that chrome/ replaces.
 const CHECKED_ELSEWHERE = ["errors.js", "host-commands.js", "menu-keys.js"];
 
+// A name such as askFirefox has no word break before "Firefox", so every match outside of comments is in a text.
+const withoutComments = source =>
+  source
+    .replace(/<!--.*?-->|^\s*\/\*.*?\*\//gms, "")
+    .replace(/^\s*\/\/.*$/gm, "")
+    .replace(/\s\/\/ .*$/gm, "");
+
 test("no page or script of the Chrome build has a text of its own that names Firefox", () => {
   const naming = readdirSync(join(ROOT, "extension"))
     .filter(file => /\.(html|js)$/.test(file) && !CHECKED_ELSEWHERE.includes(file))
     .concat("../chrome/compat.js", "../chrome/host-commands.js", "../chrome/menu-keys.js")
-    .flatMap(file =>
-      read(join("extension", file))
-        .split("\n")
-        .filter(line => !/^\s*(\/\/|\/?\*)/.test(line))
-        .map(line => line.replace(/\s\/\/ .*$/, ""))
-        // In a quoted text, or outside of tags in HTML. Names in code have no word break before "Firefox".
-        .filter(line => /(["'`])(?:(?!\1).)*\b(Firefox|Mozilla)\b.*\1|>[^<]*\bFirefox\b/.test(line))
-        .map(line => `${file}: ${line.trim()}`),
-    );
+    .flatMap(file => {
+      const lines = withoutComments(read(join("extension", file))).split("\n");
+      return lines.filter(line => /\b(Firefox|Mozilla)\b/.test(line)).map(line => `${file}: ${line.trim()}`);
+    });
   assert.deepEqual(naming, []);
 });

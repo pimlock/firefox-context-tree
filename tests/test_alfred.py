@@ -318,7 +318,7 @@ class PairingCommandTests(BridgeTestCase):
                     self.assertEqual(output["variables"], {"ct_output": "notify"})
                     self.assertLessEqual(len(output["arg"]), self.NOTIFICATION, output["arg"])
                     said, command = output["arg"].split("run: ")
-                    self.assertEqual(said, "Context Tree is not connected. Start Firefox, or in a terminal, ")
+                    self.assertEqual(said, "Context Tree is not connected. Start your browser, or in a terminal, ")
                     self.assertEqual(command.count("context-tree"), 1, command)
                     pasted = subprocess.run(
                         ["sh", "-c", command],

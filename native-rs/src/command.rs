@@ -58,7 +58,7 @@ const PAIR_NAME: &str = if cfg!(target_os = "macos") {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Register with Firefox, then pair this command line; run again to repair
+    /// Register with the browser, then pair this command line; run again to repair
     #[command(display_order = 1)]
     Setup {
         /// Browser to register with; the Chrome build is experimental
@@ -80,7 +80,7 @@ enum Command {
         #[arg(long, value_name = "SECONDS")]
         wait: Option<u64>,
     },
-    /// Pair a client (default: this command line); approve the code in Firefox
+    /// Pair a client (default: this command line); approve the code in the browser
     #[command(display_order = 2)]
     Pair {
         #[arg(help = PAIR_NAME)]
@@ -88,7 +88,7 @@ enum Command {
         /// Ask to propose changes, not only read
         #[arg(long)]
         write: bool,
-        /// Label Firefox shows for the client
+        /// Label the browser shows for the client
         #[arg(long = "name", value_name = "TEXT")]
         label: Option<String>,
         /// Print the code and return without waiting for approval

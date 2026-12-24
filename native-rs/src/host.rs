@@ -677,13 +677,9 @@ pub fn running_browser() -> Option<String> {
     })
 }
 
-/// What a message calls the browser the user has to act in: the one that runs the host, or Firefox to start one.
+/// What a message calls the browser the user has to act in: the one that runs the host, if it is known.
 pub fn browser_in_messages() -> String {
-    match running_browser() {
-        Some(name) => name,
-        None if running_host().is_some() => "your browser".into(),
-        None => Browser::Firefox.name().into(),
-    }
+    running_browser().unwrap_or_else(|| "your browser".into())
 }
 
 /// Extensions up to 0.30.0 show a tool's name as they get it. One with nothing to show becomes empty, which each refuses.

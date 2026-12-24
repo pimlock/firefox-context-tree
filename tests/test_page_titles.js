@@ -241,3 +241,40 @@ test("a tab whose failed page was left for another address is not marked", async
   h.change(item, {url: "https://example.com/other", status: "loading"});
   assert.equal((await shown(h, windowId))[0].failed, false);
 });
+
+test("a working page that clears its title and sets another one shows the new title, without a mark", async () => {
+  const h = setup([saved("report", "Inbox", {active: true})]);
+  const windowId = await h.open();
+  const item = h.find("report");
+  h.load(item, "Inbox");
+  h.change(item, {title: item.url.replace("https://", "")});
+  h.change(item, {title: "Inbox (2)"});
+  assert.deepEqual(await shown(h, windowId), [{title: "Inbox (2)", pageTitle: "Inbox (2)", failed: false}]);
+  h.change(item, {title: "Inbox (3)"});
+  assert.deepEqual(await shown(h, windowId), [{title: "Inbox (3)", pageTitle: "Inbox (3)", failed: false}]);
+  await h.request("context.save", {windowId});
+  assert.equal(h.saved()[0].pageTitle, "Inbox (3)");
+});
+
+test("a crashed tab shows Firefox's title without a mark, and its context keeps the page's title", async () => {
+  const h = setup([saved("report", "Weekly report", {active: true})]);
+  const windowId = await h.open();
+  const item = h.find("report");
+  h.load(item, "Weekly report");
+  h.change(item, {title: item.url.replace("https://", "")});
+  h.change(item, {title: "Awaria karty"});
+  assert.deepEqual(await shown(h, windowId), [{title: "Awaria karty", pageTitle: "Awaria karty", failed: false}]);
+  await h.request("context.save", {windowId});
+  assert.equal(h.saved()[0].pageTitle, "Weekly report");
+
+  // Learning the page's title again, as for a reopened tab, makes the guess no surer.
+  h.run(`seedPageTitle(${item.id}, ${JSON.stringify(item.url)}, "Weekly report")`);
+  assert.equal((await shown(h, windowId))[0].failed, false);
+
+  // A failed load after that is sure again.
+  h.change(item, {status: "loading"});
+  await h.fail(item);
+  assert.deepEqual(await shown(h, windowId), [{title: "Weekly report", pageTitle: "Weekly report", failed: true}]);
+  await h.park(windowId);
+  assert.equal(h.saved()[0].pageTitle, "Weekly report");
+});

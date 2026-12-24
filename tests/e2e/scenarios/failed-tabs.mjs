@@ -1,6 +1,7 @@
 // A tab whose page failed to load shows its earlier title with a "couldn't load" mark, in the sidebar and the palette,
 // until the page loads (#264): sites that can't be reached, also while Firefox is offline, a blocked port, a renamed, a
-// pinned and an unloaded tab, and one that never had a title. The tab is found by its title, and its context keeps it.
+// pinned and an unloaded tab, and one that never had a title. A working page and a crashed tab are not marked. The tab is found by
+// its title, and its context keeps it.
 // Works with --locale pl.
 
 import {createServer} from "node:http";
@@ -233,6 +234,42 @@ export default async function failedTabs(ctx) {
   assert.equal((await rows())[0].name, TITLES[0]);
   assert.equal(await sidebar.$("#pinned-shortcuts .failed-mark"), null);
   await ctx.shot(sidebar, "sidebar-loaded-again");
+
+  // A working page that clears its title and sets another one, and a crashed tab, look alike to the extension. Neither is
+  // marked, and the context keeps the crashed page's own title.
+  const shown = async url => {
+    const tab = (await call("tree.get", {appearance: true})).find(item => item.url === url);
+    return tab && {title: tab.title, failed: !!tab.failed};
+  };
+  const inboxUrl = ctx.pageUrl("Inbox");
+  const inbox = await ctx.openTab(inboxUrl);
+  await until("the page's title", async () => (await shown(inboxUrl))?.title === "Inbox");
+  const retitle = async title => {
+    await inbox.evaluate(text => {
+      document.title = text;
+    }, title);
+    await until(`title "${title}"`, async () => (await shown(inboxUrl)).title === (title || inboxUrl.slice(7)));
+  };
+  await retitle("");
+  await retitle("Inbox (2)");
+  assert.deepEqual(await shown(inboxUrl), {title: "Inbox (2)", failed: false});
+  await retitle("Inbox (3)");
+  await ctx.inFirefox(`{
+    const {gBrowser} = Services.wm.getMostRecentWindow("navigator:browser");
+    const {osPid} = gBrowser.selectedBrowser.frameLoader.remoteTab;
+    Cc["@mozilla.org/processtools-service;1"].getService(Ci.nsIProcessToolsService).kill(osPid);
+  }`);
+  // For a moment, the crashed tab can be about:blank.
+  await until("the crash", async () => {
+    const tab = await shown(inboxUrl);
+    return tab && !/^(Inbox|127)/.test(tab.title);
+  });
+  log("the crashed tab", await shown(inboxUrl));
+  assert.equal((await shown(inboxUrl)).failed, false);
+  await call("context.save");
+  const kept = (await call("context.get", {contextId})).tabs.find(tab => tab.url === inboxUrl);
+  assert.equal(kept.pageTitle, "Inbox (3)");
+  await ctx.refocus(sidebar);
 
   // Offline.
   await ctx.inFirefox("Services.io.offline = true");

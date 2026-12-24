@@ -26,6 +26,7 @@ a fork. `chrome/build.mjs` writes `dist/chrome` with these changes:
   | `commands.getAll` | Chrome's `_execute_action` and `toggle-sidebar` reported under their Firefox names |
   | `extension.getViews({type: "sidebar"})` | the `sidebar.html` view whose window matches |
   | `tabs.create({discarded, title, cookieStoreId})` | those properties are dropped |
+  | a new tab (Ctrl+T) has no opener | its opener is left out, so it is not a child tab; Settings' place for new tabs works |
   | `tabs.duplicate` with `index` and `active` | duplicated, then unpinned, moved, and the viewed tab shown again |
   | `tabs.onUpdated` filter, `tabs.discard([ids])` | filtered and looped in the shim |
   | `sessions.getRecentlyClosed` | capped at Chrome's 25 entries; `lastModified` converted from seconds to milliseconds |
@@ -123,6 +124,7 @@ DevTools attached to the worker stops Chrome from restarting it.
 | `firefox-bridge-v3` | native messaging: pair, read, apply with approval, auto-approval, open parked, Alfred |
 | `host-not-found` | Settings' help when Chrome finds no host, or one that does not allow the extension, and when the host fails; `setup --browser chromium` connects it, and `doctor` names Chromium |
 | `sidebar-tree` | opener nesting, row click, close, real side panel from the palette |
+| `new-tab` | Ctrl+T opens a top-level tab, a link a child; Settings' place for new tabs, also after a worker stop |
 | `duplicate-tab` | Duplicate tab from the sidebar and the palette: after the branch, unpinned, in the group, and a selection |
 | `sidebar-shortcut` | real Alt+Shift+S opens the side panel; Settings and the palette show the keys |
 | `lifecycle` | binding survives a worker restart, real Alt+K opens the popup, park and reopen |
@@ -147,6 +149,7 @@ DevTools attached to the worker stops Chrome from restarting it.
 
 - **Tabs reopen loaded.** Chrome cannot create a discarded tab, so reopening a large context loads every tab. One
   option is to discard each tab after it is created, which may change its ID.
+- **An address opened with Alt+Enter makes a child tab.** Chrome reports it like a link opened from the page.
 - **Copies show for a moment.** Chrome shows every copy that Duplicate tab makes, so of several, the earlier ones flash
   by and count as just viewed.
 - **The side panel cannot be closed or retitled from the extension.** Toggle sidebar and its shortcut only open it,

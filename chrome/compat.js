@@ -185,7 +185,47 @@ const browser = (() => {
     };
   }
 
+  // Chrome gives a tab opened with Ctrl+T the tab before it as its opener, as if a link there had opened it, and keeps
+  // that opener when the user then goes to a page. Firefox gives it none. The extension opens its own child tabs with a
+  // stored parent, so none of them needs the opener of a new-tab page.
+  const NEW_TAB_PAGE = "chrome://newtab/";
+  const showsNewTabPage = tab => [tab.url, tab.pendingUrl].includes(NEW_TAB_PAGE);
+  const newTabIds = new Set();
+  if (inWorker) chrome.tabs.onRemoved.addListener(id => newTabIds.delete(id));
+
+  function withoutNewTabOpener(tab) {
+    if (tab.openerTabId === undefined || !(newTabIds.has(tab.id) || showsNewTabPage(tab))) return tab;
+    const {openerTabId: _opener, ...rest} = tab;
+    return rest;
+  }
+
+  // Under Firefox's address, the extension puts a new tab where Settings says. The opener is the tab viewed before it,
+  // which the extension itself does not know when Chrome has just started its worker again.
+  const asFirefoxNewTab = tab =>
+    showsNewTabPage(tab)
+      ? {...withoutNewTabOpener(tab), url: "about:newtab", previousTabId: tab.openerTabId}
+      : withoutNewTabOpener(tab);
+
+  function createdTabs(event) {
+    const wrapped = new WeakMap();
+    return {
+      addListener(listener) {
+        const callback = tab => {
+          if (showsNewTabPage(tab)) newTabIds.add(tab.id);
+          listener(asFirefoxNewTab(tab));
+        };
+        wrapped.set(listener, callback);
+        event.addListener(callback);
+      },
+      removeListener: listener => event.removeListener(wrapped.get(listener)),
+      hasListener: listener => wrapped.has(listener) && event.hasListener(wrapped.get(listener)),
+    };
+  }
+
   const tabs = extend(chrome.tabs, {
+    get: async id => asFirefoxNewTab(await chrome.tabs.get(id)),
+    query: async filter => (await chrome.tabs.query(filter)).map(withoutNewTabOpener),
+    onCreated: createdTabs(chrome.tabs.onCreated),
     create: createTab,
     update: updateTab,
     duplicate: duplicateTab,

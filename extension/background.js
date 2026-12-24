@@ -1568,7 +1568,7 @@ function isReopenedUnloaded(tab) {
 
 browser.tabs.onCreated.addListener(tab => {
   if (tab.incognito || isReopenedUnloaded(tab)) return;
-  const previousTabId = activeTabs.get(tab.windowId);
+  const previousTabId = tab.previousTabId ?? activeTabs.get(tab.windowId);
   if (tab.active) activeTabs.set(tab.windowId, tab.id);
   openingTimes.set(tab.id, Date.now());
   void serialize(async () => {

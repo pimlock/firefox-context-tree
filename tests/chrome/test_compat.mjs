@@ -130,6 +130,45 @@ test("a copy that Chrome does not move is closed again", async () => {
   assert.equal(tabs.strip.length, 2);
 });
 
+test("a new-tab page has no opener, also after the user goes to a page there; a link's tab keeps its own", async () => {
+  let created;
+  let list = [];
+  const browser = loadCompat(
+    fakeChrome({
+      tabs: {
+        ...fakeChrome().tabs,
+        onCreated: {addListener: listener => (created = listener)},
+        get: async id => list.find(tab => tab.id === id),
+        query: async () => list,
+      },
+    }),
+  );
+  const seen = [];
+  browser.tabs.onCreated.addListener(tab => seen.push(tab));
+  const open = tab => {
+    list = [...list.filter(({id}) => id !== tab.id), tab];
+    created(tab);
+  };
+  open({id: 2, openerTabId: 1, url: "", pendingUrl: "chrome://newtab/"});
+  open({id: 3, openerTabId: 1, url: "", pendingUrl: "https://example.com/"});
+  open({id: 4, openerTabId: 1, url: ""});
+  assert.deepEqual(
+    seen.map(tab => [tab.id, tab.openerTabId, tab.url]),
+    [
+      [2, undefined, "about:newtab"],
+      [3, 1, ""],
+      [4, 1, ""],
+    ],
+  );
+  assert.equal(seen[0].previousTabId, 1, "the opener of a new tab is the tab viewed before it");
+
+  list = list.map(tab => (tab.id === 2 ? {id: 2, openerTabId: 1, url: "https://example.org/"} : tab));
+  const openers = Object.fromEntries((await browser.tabs.query({})).map(tab => [tab.id, tab.openerTabId]));
+  assert.deepEqual(openers, {2: undefined, 3: 1, 4: 1});
+  const typed = await browser.tabs.get(2);
+  assert.deepEqual([typed.openerTabId, typed.url], [undefined, "https://example.org/"]);
+});
+
 test("commands keep the Firefox names the pages look up", async () => {
   const browser = loadCompat(
     fakeChrome({

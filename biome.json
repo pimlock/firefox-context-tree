@@ -70,12 +70,21 @@
         "extension/host-commands.js",
         "extension/host-messages.js",
         "extension/approval-screen.js",
+        "extension/approval-badge.js",
         "extension/background.js"
       ],
       "javascript": {
         "globals": [
           "browser",
+          "ACTION_ACCESS_KEY",
+          "actionRecord",
+          "API_ACTIONS_KEY",
+          "apiActions",
+          "pendingApprovals",
+          "openedAddresses",
+          "lostSavedTabs",
           "ACTION_TTL_MS",
+          "actionLogDetails",
           "ACTION_TYPES",
           "actionContext",
           "actionPolicy",
@@ -95,6 +104,7 @@
           "apiSettings",
           "apiTicket",
           "addToGroup",
+          "anyClosed",
           "applyGroups",
           "assignedTabId",
           "awaitsSite",
@@ -105,6 +115,7 @@
           "BRANCH_UNDO_KEY",
           "cachedTabNode",
           "capture",
+          "changedLoss",
           "changeApiSettings",
           "checkReturnedContexts",
           "closedGroups",
@@ -302,12 +313,14 @@
         "!extension/host-commands.js",
         "!extension/host-messages.js",
         "!extension/approval-screen.js",
+        "!extension/approval-badge.js",
         "!extension/background.js"
       ],
       "javascript": {
         "globals": [
           "browser",
           "actionStepGroups",
+          "lostTabsWarning",
           "ageExamples",
           "AlwaysShowNotesPreference",
           "ANALYTICS_ACTIONS",

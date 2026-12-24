@@ -2160,6 +2160,38 @@
   "actionRiskRestore": {
     "message": "Przywrócenie zatwierdzania zatrzymuje pozostałe kroki po zakończeniu bieżącej operacji. Sprawdzanie migawek, potwierdzenia wykonania i ochrona przed powtórzeniem pozostają aktywne."
   },
+  "approvalsWaiting_one": {
+    "message": "$COUNT$ żądanie czeka na Twoje zatwierdzenie",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "approvalsWaiting_few": {
+    "message": "$COUNT$ żądania czekają na Twoje zatwierdzenie",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "approvalsWaiting_many": {
+    "message": "$COUNT$ żądań czeka na Twoje zatwierdzenie",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "approvalsWaiting_other": {
+    "message": "$COUNT$ żądania czeka na Twoje zatwierdzenie",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
   "actionPending": {
     "message": "Czeka na Twoje zatwierdzenie"
   },
@@ -2389,6 +2421,126 @@
   "actionClearNote": {
     "message": "(wyczyść notatkę)"
   },
+  "actionLosesSavedTabs_one": {
+    "message": "Przepadnie $COUNT$ zapisana karta z „$CONTEXT$”.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "context": {
+        "content": "$2"
+      }
+    }
+  },
+  "actionLosesSavedTabs_few": {
+    "message": "Przepadną $COUNT$ zapisane karty z „$CONTEXT$”.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "context": {
+        "content": "$2"
+      }
+    }
+  },
+  "actionLosesSavedTabs_many": {
+    "message": "Przepadnie $COUNT$ zapisanych kart z „$CONTEXT$”.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "context": {
+        "content": "$2"
+      }
+    }
+  },
+  "actionLosesSavedTabs_other": {
+    "message": "Przepadnie $COUNT$ zapisanej karty z „$CONTEXT$”.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "context": {
+        "content": "$2"
+      }
+    }
+  },
+  "actionLosesAlsoUnopened_one": {
+    "message": "$COUNT$ z nich nie jest otwarta, więc nie ma jej na liście powyżej.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "actionLosesAlsoUnopened_few": {
+    "message": "$COUNT$ z nich nie są otwarte, więc nie ma ich na liście powyżej.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "actionLosesAlsoUnopened_many": {
+    "message": "$COUNT$ z nich nie jest otwartych, więc nie ma ich na liście powyżej.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "actionLosesAlsoUnopened_other": {
+    "message": "$COUNT$ z nich nie jest otwarte, więc nie ma ich na liście powyżej.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "actionLosesUnopenedTabs_one": {
+    "message": "Przepadnie $COUNT$ zapisana karta z „$CONTEXT$”. Nie jest otwarta, więc nie ma jej na liście powyżej.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "context": {
+        "content": "$2"
+      }
+    }
+  },
+  "actionLosesUnopenedTabs_few": {
+    "message": "Przepadną $COUNT$ zapisane karty z „$CONTEXT$”. Nie są otwarte, więc nie ma ich na liście powyżej.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "context": {
+        "content": "$2"
+      }
+    }
+  },
+  "actionLosesUnopenedTabs_many": {
+    "message": "Przepadnie $COUNT$ zapisanych kart z „$CONTEXT$”. Nie są otwarte, więc nie ma ich na liście powyżej.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "context": {
+        "content": "$2"
+      }
+    }
+  },
+  "actionLosesUnopenedTabs_other": {
+    "message": "Przepadnie $COUNT$ zapisanej karty z „$CONTEXT$”. Nie są otwarte, więc nie ma ich na liście powyżej.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "context": {
+        "content": "$2"
+      }
+    }
+  },
   "actionExpiry": {
     "message": "Wygasa o: $TIME$",
     "placeholders": {
@@ -2562,6 +2714,9 @@
   },
   "error_moveDuplicateTab": {
     "message": "Cel zawiera już jedną z tych kart. Zapisz oba okna i spróbuj ponownie."
+  },
+  "error_moveTabClosed": {
+    "message": "Podczas przenoszenia zamknięto kartę, więc żadna karta nie została przeniesiona."
   },
   "error_moveRollbackFailed": {
     "message": "Firefox nie mógł dokończyć ani cofnąć przeniesienia. Sprawdź oba okna przed ich zamknięciem."

@@ -329,7 +329,13 @@ async function readWindowTree(windowId, appearance, persist) {
       ...(tab.groupId > 0 && {groupId: tab.groupId}),
     };
   });
-  return appearance ? withEarlierTitles(windowId, tree) : tree;
+  await learnSavedTitles(tree);
+  // A tab that Firefox duplicated has the stored ID of the other one until it gets its own.
+  tree.forEach(({id, tabId}, index) => {
+    const from = stored[index]?.id;
+    if (from && from !== id) copyPageTitle(tree.find(node => node.id === from)?.tabId, tabId);
+  });
+  return appearance ? withEarlierTitles(tree) : tree;
 }
 
 // Whether a title is only the tab's URL, in any spelling that leads to the same address.
@@ -661,6 +667,7 @@ async function duplicateTabs({windowId, tabIds}) {
       active: position === targets.length - 1,
       index: indexAfterBranch(await windowTree(windowId), source),
     });
+    copyPageTitle(source.tabId, copy.id);
     try {
       await writeTabNode(copy.id, {
         ...source,
@@ -993,7 +1000,7 @@ async function editTabNode({windowId, contextId, tabId}, changes) {
   invariant(tab, "tabMissing");
   if (!changes) return tab;
   const parked = liveId === null;
-  const changed = await changes(parked ? tab : (await withEarlierTitles(liveId, [tab]))[0], parked);
+  const changed = await changes(parked ? tab : withEarlierTitles([tab])[0], parked);
   if (parked) {
     const edited = tabs.map(node => (node === tab ? {...node, ...changed} : node));
     await save(items, {...context, tabs: edited, savedAt: new Date().toISOString()});

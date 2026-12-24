@@ -75,18 +75,42 @@ function pageFailed({tabId, url}) {
   return known?.url === url && known.failed && !known.crash;
 }
 
-// The tabs as the sidebar and the palette show them: a failed one with its page's own title, or its URL when that is
-// unknown, and marked as `failed`.
-async function withEarlierTitles(windowId, tree) {
-  if (!tree.some(pageFailed)) return tree;
-  let savedTabs = [];
-  if (tree.some(node => pageFailed(node) && !pageTitles.get(node.tabId).title)) {
-    const [contextId, items] = await Promise.all([browser.sessions.getWindowValue(windowId, WINDOW_KEY), contexts()]);
-    savedTabs = items[contextId]?.tabs ?? [];
+// A copy of a tab shows the same page, so it starts with that page's title.
+function copyPageTitle(fromId, toId) {
+  const source = pageTitles.get(fromId);
+  const known = pageTitles.get(toId);
+  if (source?.title && !(known?.title && known.url === source.url)) seedPageTitle(toId, source.url, source.title);
+}
+
+// Learns the titles of failed pages that only a saved context has, as after a restart: from any context, because the tab
+// can have moved since. `nodes` have the title that Firefox shows as `pageTitle`.
+async function learnSavedTitles(nodes) {
+  const lacksTitle = ({tabId, url}) => {
+    const known = pageTitles.get(tabId);
+    return known?.url === url && known.failed && !known.title;
+  };
+  const wanted = new Map(nodes.filter(lacksTitle).map(node => [node.id, node]));
+  if (!wanted.size) return;
+  for (const {tabs} of Object.values(await contexts())) {
+    for (const saved of tabs) {
+      const node = wanted.get(saved.id);
+      const title = node?.url === saved.url ? savedPageTitle(saved) : null;
+      // Earlier versions could save the error page's title. The page can have changed while the contexts were read.
+      if (title && title !== node.pageTitle && lacksTitle(node)) {
+        pageTitles.set(node.tabId, {...pageTitles.get(node.tabId), title});
+      }
+    }
   }
-  return tree.map(node =>
-    pageFailed(node) ? {...savedTreeNode(node, savedTabs), tabId: node.tabId, failed: true} : node,
-  );
+}
+
+// The tabs as Context Tree shows them and tools read them: a failed one with its page's own title, or its URL when that
+// is unknown, and marked as `failed`.
+function withEarlierTitles(tree) {
+  return tree.map(node => {
+    if (!pageFailed(node)) return node;
+    const {title: pageTitle} = pageTitles.get(node.tabId);
+    return {...node, pageTitle, title: node.label || pageTitle || node.url, failed: true};
+  });
 }
 
 function forgetPageTitle(tabId) {

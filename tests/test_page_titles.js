@@ -278,3 +278,86 @@ test("a crashed tab shows Firefox's title without a mark, and its context keeps 
   await h.park(windowId);
   assert.equal(h.saved()[0].pageTitle, "Weekly report");
 });
+
+// A failed tab whose title only its saved context has: its context was opened after a restart.
+async function failedAfterRestart(tabs = [saved("report", "Weekly report", {active: true})]) {
+  const h = setup(tabs);
+  const windowId = await h.open();
+  await h.fail(h.find("report"));
+  return {firefox: h.firefox, windowId, item: h.find("report"), fail: h.fail, ...loadBackground(h.firefox)};
+}
+
+test("a failed tab moved to a new context after a restart keeps its title there (#370)", async () => {
+  const h = await failedAfterRestart([saved("home", "Home", {active: true}), saved("report", "Weekly report")]);
+  const {windowId} = h;
+  const reply = await h.request("tab.move", {windowId, tabIds: ["report"], newContextName: "Later"});
+  assert.equal(reply.ok, true, reply.error);
+  assert.deepEqual(
+    (await shown(h, h.firefox.tabs.get(h.item.id).windowId)).filter(tab => tab.failed),
+    [{title: "Weekly report", pageTitle: "Weekly report", failed: true}],
+  );
+  const later = Object.values(h.firefox.storage["contexts.v1"]).find(context => context.name === "Later");
+  assert.deepEqual(
+    later.tabs.map(({title, pageTitle}) => ({title, pageTitle})),
+    [{title: "Weekly report", pageTitle: "Weekly report"}],
+  );
+});
+
+test("a failed tab found in its saved context keeps its title when that context no longer has it (#370)", async () => {
+  const h = await failedAfterRestart();
+  await shown(h, h.windowId);
+  h.firefox.storage["contexts.v1"].work.tabs = [];
+  assert.equal((await shown(h, h.windowId))[0].title, "Weekly report");
+});
+
+for (const [how, duplicate] of [
+  [
+    "Context Tree",
+    async h => {
+      const reply = await h.request("tab.duplicate", {windowId: h.windowId, tabIds: ["report"]});
+      assert.equal(reply.ok, true, reply.error);
+    },
+  ],
+  // Firefox's own copy has the ID that Context Tree stored for the tab, until the window is read.
+  [
+    "Firefox",
+    async h => {
+      const {id} = await h.firefox.browser.tabs.duplicate(h.item.id);
+      const value = await h.firefox.browser.sessions.getTabValue(h.item.id, "node");
+      await h.firefox.browser.sessions.setTabValue(id, "node", value);
+    },
+  ],
+]) {
+  test(`a copy of a failed tab made by ${how} has its title, also in its saved context (#370)`, async () => {
+    const h = await failedAfterRestart();
+    await shown(h, h.windowId);
+    await duplicate(h);
+    await shown(h, h.windowId);
+    const copy = [...h.firefox.tabs.values()].find(item => item.id !== h.item.id && item.url === h.item.url);
+    delete copy.favIconUrl;
+    await h.fail(copy);
+    const expected = {title: "Weekly report", pageTitle: "Weekly report", failed: true};
+    assert.deepEqual(await shown(h, h.windowId), [expected, expected]);
+    await h.request("context.save", {windowId: h.windowId});
+    assert.deepEqual(
+      h.firefox.storage["contexts.v1"].work.tabs.map(({pageTitle}) => pageTitle),
+      ["Weekly report", "Weekly report"],
+    );
+  });
+}
+
+test("the titles of failed tabs are looked up in the saved contexts once, not on every refresh (#370)", async () => {
+  const h = await failedAfterRestart();
+  const {local} = h.firefox.browser.storage;
+  const {get} = local;
+  let reads = 0;
+  local.get = keys => {
+    if (keys === "contexts.v1") reads++;
+    return get(keys);
+  };
+  const refresh = () => h.request("tree.get", {windowId: h.windowId, appearance: true});
+  assert.equal((await refresh()).result[0].title, "Weekly report");
+  assert.equal(reads, 1);
+  await refresh();
+  assert.equal(reads, 1);
+});

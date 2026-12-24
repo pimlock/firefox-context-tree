@@ -1,11 +1,6 @@
 "use strict";
 
 const BRANCH_UNDO_KEY = "branchUndo.v1";
-const CLOSED_TOGETHER_LIMIT = 10;
-
-// The latest closes of several tabs at once, oldest first: {windowId, order, tabs, placed}, as in the record that
-// closeRecord returns. They last until the background restarts.
-const closedTogether = [];
 
 // The recently closed tabs of a window, as Firefox lists them, newest first. Chrome gives every closed tab window 0.
 async function closedTabSessions(windowId) {
@@ -92,8 +87,7 @@ async function forgetBranchSessions(undo) {
     if (sessions.has(sessionId)) await browser.sessions.forgetClosedTab(undo.windowId, sessionId).catch(() => {});
   }
   if (undo.windowSession) await browser.sessions.forgetClosedWindow(undo.windowSession).catch(() => {});
-  const restored = new Set(undo.tabs.map(tab => tab.id));
-  for (const record of closedTogether) record.tabs = record.tabs.filter(tab => !restored.has(tab.id));
+  forgetClosedPlaces(new Set(undo.tabs.map(tab => tab.id)));
 }
 
 // Where the tab at `index` of the recorded order goes among `tabs`, so that the tabs keep their recorded order.
@@ -375,25 +369,4 @@ async function placeBack(windowId, {order, tabs, placed: earlier}, open) {
   // The tree can have changed since they closed, and then they go where it shows them.
   await gatherBranches(windowId, new Set(back.map(index => order[index].id))).catch(() => {});
   return [...placed];
-}
-
-function rememberClosedTogether(windowId, tree, tabs) {
-  if (tabs.length < 2) return;
-  const order = tree.map(({id, parentId, pinned}) => ({id, parentId, pinned}));
-  closedTogether.push({windowId, order, tabs: tabs.map(({id}) => ({id}))});
-  if (closedTogether.length > CLOSED_TOGETHER_LIMIT) closedTogether.shift();
-}
-
-// Does for every recent close of several tabs, also without a branch, what placeReopenedTabs does for the latest
-// closed branch. Tabs closed in the same millisecond need it when Firefox's own commands reopen some of them, as
-// Firefox starts with the one that closed first.
-async function placeTabsClosedTogether() {
-  if (!closedTogether.length) return;
-  const windowIds = new Set((await openWindows()).map(win => win.id));
-  const open = await openTabNodeIds();
-  for (const record of [...closedTogether]) {
-    const live = windowIds.has(record.windowId);
-    if (live) record.placed = (await placeBack(record.windowId, record, open)) ?? record.placed;
-    if (!live || record.tabs.every(({id}) => open.has(id))) closedTogether.splice(closedTogether.indexOf(record), 1);
-  }
 }

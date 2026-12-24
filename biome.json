@@ -58,6 +58,7 @@
         "extension/tab-containers.js",
         "extension/move.js",
         "extension/undo.js",
+        "extension/closed-places.js",
         "extension/archive.js",
         "extension/returned-windows.js",
         "extension/auto-save.js",
@@ -224,7 +225,8 @@
           "placeBack",
           "placeReopenedTabs",
           "placeTabAtGroup",
-          "placeTabsClosedTogether",
+          "placeBack",
+          "placeClosedTabs",
           "pruneTree",
           "readTabNode",
           "readTabNodes",
@@ -245,7 +247,9 @@
           "sameSaved",
           "seedPageTitle",
           "startTabNodeMove",
-          "rememberClosedTogether",
+          "rememberClosedPlace",
+          "forgetClosedPlaces",
+          "noteTabOrder",
           "removedTabIds",
           "removeFromGroup",
           "reopenInContainer",
@@ -336,6 +340,7 @@
         "!extension/tab-containers.js",
         "!extension/move.js",
         "!extension/undo.js",
+        "!extension/closed-places.js",
         "!extension/archive.js",
         "!extension/returned-windows.js",
         "!extension/auto-save.js",
@@ -513,7 +518,8 @@
         "extension/tab-node-store.js",
         "extension/tab-stats.js",
         "extension/tab-tree.js",
-        "extension/undo.js"
+        "extension/undo.js",
+        "extension/closed-places.js"
       ],
       "linter": {
         "rules": {

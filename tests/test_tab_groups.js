@@ -841,8 +841,7 @@ test("a group that changed between two closes comes back as it was last", async 
   await h.request("tab.close", {tabIds: ["c"]});
   await reopen(h, "b", "c");
   assert.deepEqual(await details(h.request), ["Renamed/New"]);
-  // Firefox reopens each tab at the index it had when it closed.
-  assert.equal(h.nativeStrip(), "a c:new b:new");
+  assert.equal(h.nativeStrip(), "a b:new c:new");
 });
 
 test("a tab closed before the rest of its group comes back into it, whoever closed it", async () => {

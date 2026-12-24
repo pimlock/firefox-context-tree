@@ -1076,6 +1076,64 @@ test("of tabs that closed in the same millisecond, the one that closed last reop
   assert.deepEqual(stripOrder(h, windowId), ["a", "b", "c", "d", "z"]);
 });
 
+for (const [how, close] of [
+  ["together", async (firefox, ids) => firefox.browser.tabs.remove(ids)],
+  [
+    "one by one",
+    async (firefox, ids) => {
+      for (const id of ids) {
+        await firefox.browser.tabs.remove(id);
+        firefox.clock.advance(1000);
+      }
+    },
+  ],
+]) {
+  for (const commands of [
+    ["oldest", "tree", "tree"],
+    ["oldest", "oldest", "tree"],
+    ["tree", "oldest", "tree"],
+    ["tree", "tree", "tree"],
+  ]) {
+    test(`tabs closed ${how} in Firefox go back to their places when reopened with ${commands.join(", ")} (#260)`, async () => {
+      for (const order of [
+        [1, 2, 4],
+        [4, 2, 1],
+        [2, 4, 1],
+      ]) {
+        const h = setup();
+        const {windowId, tabIds} = h.firefox.openWindow(
+          ["a", "b", "c", "d", "e", "z"].map(id => ({...page(id), active: id === "z", metadata: node(id)})),
+        );
+        await tree(h, windowId);
+        // The user has moved a tab since anything read the window's tabs.
+        await h.firefox.browser.tabs.move(tabIds[3], {windowId, index: 0});
+        await h.idle();
+        await close(
+          h.firefox,
+          order.map(index => tabIds[index]),
+        );
+        await h.idle();
+        assert.deepEqual(stripOrder(h, windowId), ["d", "a", "z"]);
+        for (const command of commands) {
+          if (command === "tree") await reopenWith(h, windowId, ["tree"]);
+          else {
+            const [oldest] = h.firefox.recentlyClosed.map(entry => entry.tab).sort((x, y) => x.sessionId - y.sessionId);
+            await h.firefox.browser.sessions.restore(oldest.sessionId);
+            await h.idle();
+          }
+          const shown = stripOrder(h, windowId);
+          assert.deepEqual(
+            shown,
+            ["d", "a", "b", "c", "e", "z"].filter(id => shown.includes(id)),
+            `${order}`,
+          );
+        }
+        assert.equal(stripOrder(h, windowId).length, 6);
+      }
+    });
+  }
+}
+
 for (const commands of [
   ["tree", "tree", "tree"],
   ["firefox", "tree", "tree"],

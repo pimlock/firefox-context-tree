@@ -313,6 +313,7 @@ async function readWindowTree(windowId, appearance, persist) {
   const win = await browser.windows.get(windowId);
   invariant(!win.incognito, "privateWindow");
   const tabs = (await browser.tabs.query({windowId})).filter(tab => !removedTabIds.has(tab.id));
+  noteTabOrder(windowId, tabs);
   const stored = await readTabNodes(tabs);
   // Stable ID -> native ID of the tab that has it.
   const allIds = new Map();
@@ -883,11 +884,6 @@ async function closeTabs(params) {
     const {remaining: left} = partitionTree(tree, [...closed], false);
     await gatherBranches(liveId, orphans(tree, left)).catch(() => {});
   }
-  rememberClosedTogether(
-    liveId,
-    tree,
-    targets.filter(tab => closed.has(tab.id)),
-  );
   await rememberClosedGroups(
     dissolved,
     targets.filter(tab => closed.has(tab.id)),
@@ -1907,6 +1903,7 @@ browser.tabs.onRemoved.addListener((tabId, {windowId, isWindowClosing}) => {
   if (activeTabs.get(windowId) === tabId) activeTabs.delete(windowId);
   removedTabIds.add(tabId);
   const node = cachedTabNode(tabId);
+  if (!isWindowClosing) rememberClosedPlace(windowId, tabId, node?.id);
   if (node?.id && !isWindowClosing) {
     rememberClosedParent(node.id, node.parentId);
     noteReturnedTabClosed(windowId, node.id);
@@ -1967,7 +1964,7 @@ function placeReopened({parents, created}) {
       // Groups first: a tab that joins a group goes to its edge, and is then placed among the group's tabs.
       await regroupReopenedTabs().catch(() => {});
       await placeReopenedTabs().catch(() => {});
-      await placeTabsClosedTogether().catch(() => {});
+      await placeClosedTabs().catch(() => {});
       await saveReturnedBranches().catch(() => {});
       await saveReturnedContexts().catch(() => {});
       const parentIsBack = await reopensClosedParent(check.created);

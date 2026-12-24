@@ -53,6 +53,7 @@
       "tab-containers.js",
       "move.js",
       "undo.js",
+      "closed-places.js",
       "archive.js",
       "returned-windows.js",
       "auto-save.js",

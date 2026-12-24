@@ -1,0 +1,119 @@
+"use strict";
+
+// Where the closed tabs of each open window were. Firefox reopens a tab at the index it had when it closed, which is its
+// old place only if the tabs come back in reverse closing order. So the order of a window's tabs keeps its closed tabs,
+// however they closed, and each one that is back moves once to its place among the others. It lasts until the window
+// closes or the background stops.
+
+const CLOSED_PLACE_LIMIT = 1000;
+// Window ID -> {order, closed}. `order` has {tabId, pinned} for each open tab and {id, pinned} for each closed one, and
+// `closed` has the closed ones by their stable IDs, oldest first.
+const closedPlaces = new Map();
+// Window ID -> whether its tabs changed again since they were asked for.
+const askedOrders = new Map();
+
+// Takes over the order of the window's open tabs. A closed tab stays behind the tab that was before it.
+function noteTabOrder(windowId, tabs) {
+  const {order, closed} = closedPlaces.get(windowId) ?? {order: [], closed: new Map()};
+  const open = tabs.filter(tab => !removedTabIds.has(tab.id)).map(({id, pinned}) => ({tabId: id, pinned}));
+  if (!closed.size) {
+    closedPlaces.set(windowId, {order: open, closed});
+    return;
+  }
+  const present = new Set(open.map(item => item.tabId));
+  // Native ID of an open tab, or undefined for the window's start -> the closed tabs that follow it.
+  const following = new Map([[undefined, []]]);
+  let previous;
+  for (const item of order) {
+    if (item.id) following.get(previous).push(item);
+    else if (present.has(item.tabId)) {
+      previous = item.tabId;
+      following.set(previous, []);
+    }
+  }
+  const merged = open.flatMap(item => [item, ...(following.get(item.tabId) ?? [])]);
+  closedPlaces.set(windowId, {order: [...following.get(undefined), ...merged], closed});
+}
+
+async function askTabOrder(windowId) {
+  if (askedOrders.has(windowId)) {
+    askedOrders.set(windowId, true);
+    return;
+  }
+  try {
+    do {
+      askedOrders.set(windowId, false);
+      noteTabOrder(windowId, await browser.tabs.query({windowId}));
+    } while (askedOrders.get(windowId));
+  } catch {
+    // The window is gone.
+    closedPlaces.delete(windowId);
+  } finally {
+    askedOrders.delete(windowId);
+  }
+}
+
+// For a tab that closed while its window stays open.
+function rememberClosedPlace(windowId, tabId, id) {
+  const place = closedPlaces.get(windowId);
+  const index = place?.order.findIndex(item => item.tabId === tabId) ?? -1;
+  if (index < 0) return;
+  if (!id) {
+    place.order.splice(index, 1);
+    return;
+  }
+  forgetClosedPlaces(new Set([id]));
+  const item = {id, pinned: place.order.find(other => other.tabId === tabId).pinned};
+  place.order[place.order.findIndex(other => other.tabId === tabId)] = item;
+  place.closed.set(id, item);
+  if (place.closed.size > CLOSED_PLACE_LIMIT) forgetClosedPlaces(new Set([place.closed.keys().next().value]));
+}
+
+function forgetClosedPlaces(ids) {
+  for (const place of closedPlaces.values()) {
+    if (ids.isDisjointFrom(place.closed)) continue;
+    for (const id of ids) place.closed.delete(id);
+    place.order = place.order.filter(item => !ids.has(item.id));
+  }
+}
+
+// Moves the closed tabs that are open again to their places. One that is open in another window stays where the user
+// puts it.
+async function placeClosedTabs() {
+  if (![...closedPlaces.values()].some(({closed}) => closed.size)) return;
+  const open = await openTabNodeIds();
+  for (const [windowId, {closed}] of [...closedPlaces]) {
+    if (![...closed.keys()].some(id => open.has(id))) continue;
+    const tree = await windowTree(windowId).catch(() => null);
+    if (!tree) continue;
+    const ids = new Map(tree.map(node => [node.tabId, node.id]));
+    const order = closedPlaces
+      .get(windowId)
+      .order.flatMap(({tabId, id = ids.get(tabId), pinned}) =>
+        id && !(tabId && closed.has(id)) ? [{id, pinned}] : [],
+      );
+    const placed = await placeBack(windowId, {order, tabs: [...closed.values()]}, open);
+    // Each one takes its place in the order as an open tab, and the closed tabs around it stay around it.
+    const place = closedPlaces.get(windowId);
+    if (!place) continue;
+    const back = new Map(tree.filter(node => closed.has(node.id)).map(node => [node.id, node.tabId]));
+    const done = new Set(placed);
+    const native = new Set([...done].map(id => back.get(id)));
+    place.order = place.order.flatMap(item => {
+      if (item.tabId) return native.has(item.tabId) ? [] : [item];
+      if (!done.has(item.id)) return [item];
+      return back.has(item.id) ? [{tabId: back.get(item.id), pinned: item.pinned}] : [];
+    });
+    for (const id of done) closed.delete(id);
+    await askTabOrder(windowId);
+  }
+}
+
+browser.tabs.onCreated.addListener(({windowId}) => void askTabOrder(windowId));
+browser.tabs.onMoved.addListener((_tabId, {windowId}) => void askTabOrder(windowId));
+browser.tabs.onAttached.addListener((_tabId, {newWindowId}) => void askTabOrder(newWindowId));
+browser.windows.onRemoved.addListener(windowId => closedPlaces.delete(windowId));
+void browser.windows
+  .getAll({windowTypes: ["normal"]})
+  .then(windows => Promise.all(windows.map(({id}) => askTabOrder(id))))
+  .catch(() => {});

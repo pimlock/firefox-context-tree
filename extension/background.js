@@ -8,6 +8,8 @@ const HOST = "context_tree";
 const CLOSED_TAB_LIMIT = 50;
 const CLOSED_PARENTS_KEY = "closedTabParents.v1";
 const CLOSED_PARENT_LIMIT = 200;
+// Window session value: parking Firefox's last window made this one, so that Firefox stays open.
+const SPARE_WINDOW_KEY = "spareWindow";
 const NEW_TAB_POSITION_KEY = "newTabPosition.v1";
 const NEW_TAB_URLS = new Set(["about:newtab", "about:blank"]);
 const WINDOW_CLOSE_WAIT_MS = 5000;
@@ -596,6 +598,24 @@ async function openContext(context, windows, focus = true, keepFocus = false) {
   }
 }
 
+// Opens a context that the user goes on with. The spare window that parking the last one left behind is not needed then.
+async function reopenContext(context, windows, focus) {
+  const windowId = await openContext(context, windows, focus);
+  for (const win of await openWindows()) {
+    if (win.id !== windowId && !win.contextId) await closeUnusedSpare(win.id).catch(() => {});
+  }
+  return windowId;
+}
+
+// Closes the window if parking made it and nothing was opened in it since.
+async function closeUnusedSpare(windowId) {
+  if (!(await browser.sessions.getWindowValue(windowId, SPARE_WINDOW_KEY))) return;
+  const [tab, ...others] = await browser.tabs.query({windowId});
+  if (others.length || tab.status === "loading" || awaitsSite(tab)) return;
+  const [node] = await windowTree(windowId);
+  if (isBlankTab(node)) await browser.windows.remove(windowId);
+}
+
 function namedContext(items, window, input) {
   const name = typeof input === "string" ? input.trim() : "";
   invariant(name && name.length <= 80, "nameLength");
@@ -626,6 +646,7 @@ async function park(named, window, before) {
     await browser.sessions.setWindowValue(window.id, WINDOW_KEY, context.id);
   }
   const blank = (await openWindows()).length === 1 ? await browser.windows.create({url: "about:blank"}) : null;
+  if (blank) await browser.sessions.setWindowValue(blank.id, SPARE_WINDOW_KEY, true).catch(() => {});
   try {
     await closeCapturedWindow(window.id, browserTabs, context);
   } catch (error) {
@@ -987,7 +1008,7 @@ async function revealTab({windowId, contextId, tabId}) {
       "tabMissing",
     );
   }
-  const id = existing?.id ?? (await openContext(context, windows, false));
+  const id = existing?.id ?? (await reopenContext(context, windows, false));
   const tab = (await windowTree(id)).find(item => item.id === tabId);
   invariant(tab, "tabMissing");
   await browser.tabs.update(tab.tabId, {active: true});
@@ -1266,7 +1287,7 @@ async function dispatch({v, method, params = {}} = {}) {
     }
     case "context.open": {
       const context = contextById(await contexts(), params.contextId);
-      return {windowId: await openContext(context, await openWindows())};
+      return {windowId: await reopenContext(context, await openWindows())};
     }
     case "tab.open": {
       const tree = await windowTree(params.windowId);

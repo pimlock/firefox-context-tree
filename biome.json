@@ -308,7 +308,8 @@
           "withoutTreeLoops",
           "pageTitles",
           "forgetReplacedAddress",
-          "saveOpenContexts"
+          "saveOpenContexts",
+          "reopenContext"
         ]
       }
     },

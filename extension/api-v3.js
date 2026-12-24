@@ -371,7 +371,7 @@ async function showContext(entry) {
     await browser.windows.update(entry.windowId, {focused: true});
     return {windowId: entry.windowId, opened: false};
   }
-  return {windowId: await openContext(entry.context, await openWindows(), true), opened: true};
+  return {windowId: await reopenContext(entry.context, await openWindows()), opened: true};
 }
 
 async function openClientContext(client, {context}) {

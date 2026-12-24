@@ -1596,6 +1596,25 @@ function foldsOnClick(tab) {
   );
 }
 treeElement.onauxclick = followNoteLink;
+// The last click on a note's "more" or "less". The control moves away then, so the second click of a double click lands on
+// what took its place, where it would switch tabs, collapse a group, or open a tab with the button below the tree. A
+// browser can also count that one as a first click.
+let moreClick = null;
+function repeatsMoreClick({detail, timeStamp, clientX, clientY}) {
+  if (!moreClick) return false;
+  const near = Math.hypot(clientX - moreClick.clientX, clientY - moreClick.clientY) < 5;
+  return detail > 1 || (near && timeStamp - moreClick.timeStamp < 500);
+}
+document.addEventListener(
+  "click",
+  event => {
+    if (repeatsMoreClick(event)) {
+      event.preventDefault();
+      event.stopPropagation();
+    } else moreClick = event.target.closest?.(".note-more") ? event : null;
+  },
+  true,
+);
 treeElement.onclick = event => {
   endTypeahead();
   if (followNoteLink(event)) return;
@@ -2011,7 +2030,8 @@ function rowButton(className, command) {
 // Puts the text in a note's preview. While every note shows, returns the control that expands a long one:
 // updateNoteButtons shows it.
 function fillNote(preview, note, full) {
-  preview.append(noteText(note));
+  // Blank lines at the end are nothing to expand.
+  preview.append(noteText(note.trimEnd()));
   if (!alwaysShowNotes) return null;
   preview.classList.toggle("clamped", !full);
   const more = rowButton("note-more", "note");

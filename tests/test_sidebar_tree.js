@@ -1036,6 +1036,52 @@ test("with Always show notes on, a long note shows three lines and a more contro
   assert.deepEqual([page.messages[0].method, page.messages[0].params.tabId], ["tab.focus", "t1"]);
 });
 
+test("a double click on the control of a long note only expands it, and blank lines at the end do not count", async () => {
+  const page = sidebar({stored: {"sidebarAlwaysShowNotes.v1": true}});
+  await settle();
+  const tabs = makeTabs(6);
+  tabs[0].note = LINES(9);
+  tabs[1].note = `${LINES(3)}\n\n \n`;
+  tabs[5].groupId = 5;
+  const group = {id: 5, title: "Work", color: "blue", collapsed: false, note: LINES(5)};
+  page.run(`windowId = 7; tabGroups = ${JSON.stringify([group])}; renderTree(${JSON.stringify(tabs)})`);
+  assert.deepEqual(shownNotes(page), ["three more", "three", "three more"]);
+  assert.equal(page.tree.querySelectorAll(".note-text")[1].textContent, LINES(3));
+
+  const controls = () => page.tree.querySelectorAll(".note-more").filter(button => !button.hidden);
+  const titles = page.tree.querySelectorAll(".tab");
+  const listeners = page.document.listeners.filter(({type}) => type === "click");
+  // The document's capture listeners see a click before the tree does.
+  const click = event => {
+    let stopped = false;
+    const stopPropagation = () => {
+      stopped = true;
+    };
+    for (const {listener} of listeners) listener({...event, preventDefault() {}, stopPropagation});
+    if (!stopped) page.tree.onclick(event);
+  };
+  page.messages.length = 0;
+  for (const [index, title] of [
+    [0, titles[2]],
+    [1, titles.at(-2)],
+  ]) {
+    click({target: controls()[index], detail: 1});
+    click({target: title, detail: 2});
+    click({target: title, detail: 3});
+  }
+  assert.deepEqual(shownNotes(page), ["full less", "three", "full less"]);
+  const at = {detail: 1, clientX: 40, clientY: 90};
+  click({...at, target: controls()[0], timeStamp: 1000});
+  click({...at, target: titles[2], timeStamp: 1200});
+  assert.deepEqual(shownNotes(page), ["three more", "three", "full less"]);
+  assert.deepEqual(page.messages, [], "also when the browser counts each click as a first one");
+  click({...at, target: titles[2], timeStamp: 1600});
+  click({target: titles[2], detail: 2});
+  await settle();
+  const focused = page.messages.filter(({method}) => method === "tab.focus");
+  assert.equal(focused.length, 2, "other double clicks work as before");
+});
+
 test("the row menus of tabs and groups expand and shorten a long note", async () => {
   const page = sidebar({stored: {"sidebarAlwaysShowNotes.v1": true}});
   await settle();

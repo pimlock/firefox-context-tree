@@ -9,6 +9,7 @@ import {join} from "node:path";
 const LONG =
   "Compare the three quotes in https://example.com/quotes before Friday and write down which one includes backups, support hours, a migration plan, and a price that stays the same after the first year. Ask Ana about the invoice.";
 const LINES = Array.from({length: 8}, (_, line) => `Step ${line + 1}`).join("\n");
+const THREE = "One\nTwo\nThree\n\n  \n";
 const WRAPS = "This one fits a wide sidebar, and it has more than three lines in one that is only 200 pixels wide";
 
 export default async function longNotes(ctx) {
@@ -30,7 +31,7 @@ export default async function longNotes(ctx) {
   for (const [title, parent, note] of [
     ["Hosting", undefined, LONG],
     ["Checklist", "Hosting", LINES],
-    ["Three lines", "Checklist", "One\nTwo\nThree"],
+    ["Three lines", "Checklist", THREE],
     ["Wraps when narrow", undefined, WRAPS],
     ["Plain", undefined, ""],
     ["Grouped", undefined, ""],
@@ -112,10 +113,41 @@ export default async function longNotes(ctx) {
   await sidebar.click("#tree .group-row .note-more");
   assert.deepEqual(await notes(), start);
   assert.equal(await active(), before, "the control does not switch tabs");
+  assert.equal(
+    (await call("tree.get")).find(tab => tab.id === ids["Three lines"]).note,
+    THREE,
+    "the note is unchanged",
+  );
+
+  // The second click of a double click lands on what moved to the control's place. It does nothing.
+  const tabCount = (await call("tree.get")).length;
+  const invoices = "#tree .group-row .note-more";
+  for (const control of [button("Hosting"), button("Checklist"), invoices]) {
+    for (const text of [less, more]) {
+      await sidebar.$eval(control, element => element.scrollIntoView({block: "nearest"}));
+      const place = await sidebar.$eval(control, element => {
+        const {left, top, width, height} = element.getBoundingClientRect();
+        return [left + width / 2, top + height / 2];
+      });
+      await sidebar.mouse.click(...place, {count: 2});
+      // Longer than a double click, so that the next one starts counting again.
+      await ctx.settle(700);
+      assert.equal(await sidebar.$eval(control, element => element.textContent), text, control);
+      assert.equal(await active(), before, `a double click for "${text}" does not switch tabs`);
+      assert.ok(await sidebar.$eval(row("Grouped"), element => element.checkVisibility()), "or collapse a group");
+      assert.equal((await call("tree.get")).length, tabCount, "or open a tab");
+    }
+  }
+  assert.deepEqual(await notes(), start);
+  await sidebar.click("#tree .group-row .tab");
+  await until("a click right after it works", async () => !(await sidebar.$(row("Grouped"))));
+  await sidebar.click("#tree .group-row .tab");
+  await until("the group is open again", () => sidebar.$(row("Grouped")));
 
   // The keyboard: the row's menu. A page gets no contextmenu event for a synthetic Shift+F10.
   await sidebar.click("#filter");
   await sidebar.keyboard.press("ArrowDown");
+  await sidebar.keyboard.press("Home");
   for (let step = 0; step < 10 && (await focused(sidebar)) !== ids.Checklist; step++) {
     await sidebar.keyboard.press("ArrowDown");
   }

@@ -187,10 +187,10 @@ These methods are available only to Context Tree's own Firefox pages (sidebar, p
 | `tab.close` | `windowId` or `contextId`, `tabIds`, optional `includeFoldedBranches` or `includeDescendants` |
 | `tab.focus` | `windowId`, `tabId` |
 | `tab.previous` | `windowId`; shows the tab viewed before the current one there |
-| `tab.pin` | `windowId`, `tabId` or `tabIds`, `pinned` |
+| `tab.pin` | `windowId`, `tabId` or `tabIds`, `pinned`. A pinned child leaves its unpinned branch with its own children |
 | `tab.fold` | `windowId`, `tabId`, `folded` |
-| `tab.place` | `windowId`, `tabId`, `targetId`, `position` (`before`, `after`, or `inside`) |
-| `tab.reparent` | `windowId`, `tabId`, `parentId` or `null` |
+| `tab.place` | `windowId`, `tabId`, `targetId`, `position` (`before`, `after`, or `inside`). A pinned tab cannot go inside an unpinned one |
+| `tab.reparent` | `windowId`, `tabId`, `parentId` or `null`. A pinned tab can only have a pinned parent |
 
 **Design references**
 

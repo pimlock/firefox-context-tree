@@ -29,10 +29,11 @@ export default async function paletteNotes(ctx) {
   await open("Quotes");
   await open("Provider A", "Quotes");
   await open("Provider B", "Quotes");
+  await open("Contract", "Quotes");
   await open("Checklist");
   await open("Backups", "Checklist");
   for (let index = 1; index <= 6; index++) await open(`Archive ${index}`, "Checklist");
-  await until("titles", async () => (await call("tree.get")).filter(tab => ids[tab.title]).length === 11);
+  await until("titles", async () => (await call("tree.get")).filter(tab => ids[tab.title]).length === 12);
 
   const openPalette = async scope => {
     const page = await ctx.openExtensionPage(`contexts.html#${scope}`, {width: 780, height: 580});
@@ -48,11 +49,23 @@ export default async function paletteNotes(ctx) {
       },
       title,
     );
-    await until(title, () =>
-      page.evaluate(text => document.querySelector("[aria-selected=true] .label")?.textContent === text, title),
-    );
+    // Other tabs can match too, for example by a digit of the test page's port.
+    await until(title, async () => {
+      const found = await page.evaluate(text => {
+        const label = document.querySelector("#results [aria-selected=true] .label")?.textContent;
+        const listed = [...document.querySelectorAll("#results .label")].some(node => node.textContent === text);
+        return label === text ? "highlighted" : listed && "listed";
+      }, title);
+      if (found === "listed") await page.keyboard.press("ArrowDown");
+      return found === "highlighted";
+    });
   };
-  const notes = {Quotes: "Decide by Friday", "Provider A": LONG, "Provider B": LINES, Checklist: "One\nTwo\nThree"};
+  const notes = {
+    Quotes: "Decide by Friday",
+    "Provider A": LONG,
+    "Provider B": `${LINES}\n\n`,
+    Checklist: "One\nTwo\nThree",
+  };
   for (let index = 1; index <= 6; index++) notes[`Archive ${index}`] = HUGE;
   for (const [title, note] of Object.entries(notes)) await call("tab.note.set", {tabId: ids[title], note});
 
@@ -136,6 +149,7 @@ export default async function paletteNotes(ctx) {
       Quotes: null,
       "Provider A": {lines: 3, cut: true, inRow: true, indent: 0},
       "Provider B": {lines: 3, cut: true, inRow: true, indent: 0},
+      Contract: null,
     },
   });
   assert.deepEqual(await page.evaluate(look, "#preview .tree .note-preview.clamped"), inSidebar);
@@ -153,6 +167,26 @@ export default async function paletteNotes(ctx) {
   await ctx.shot(page, "details-light");
   await ctx.colorScheme(page, "dark");
   await ctx.shot(page, "details-dark");
+
+  // The highlighted tab's own row is in view in its tree, below the long notes of its parent and siblings, and so are
+  // the actions above the tree.
+  for (const title of ["Contract", "Archive 5"]) {
+    await highlight(page, title);
+    const view = await page.evaluate(() => {
+      const box = selector => document.querySelector(selector).getBoundingClientRect();
+      const [preview, tree, own] = ["#preview", "#preview .tree", "#preview .current"].map(box);
+      return {
+        inTree: own.top >= tree.top - 1 && own.bottom <= tree.bottom + 1,
+        inPreview: own.top >= preview.top && own.bottom <= preview.bottom,
+        actions: box("#preview .actions").top >= preview.top,
+        height: preview.height,
+      };
+    });
+    log(`the row of ${title}`, view);
+    // The details of Archive 5 have a note that is longer than the preview, so all of its tree is below that.
+    assert.deepEqual(view, {inTree: true, inPreview: title === "Contract", actions: true, height: 180});
+    await ctx.shot(page, `own-row-${title.replace(" ", "-")}`);
+  }
 
   // Taller, to see a whole tree, and then with 200% text.
   await highlight(page, "Quotes");

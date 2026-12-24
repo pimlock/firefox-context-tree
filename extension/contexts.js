@@ -2176,7 +2176,8 @@ const CLAMPED_NOTE_LENGTH = 1000;
 // A note as the sidebar shows it. Clamped, it has three lines, and its tooltip has the rest.
 function notePreview(note, clamped = false) {
   const box = element("div", clamped ? "note-preview clamped" : "note-preview");
-  box.append(element("span", "note-text", clamped ? note.slice(0, CLAMPED_NOTE_LENGTH) : note));
+  const text = note.trimEnd();
+  box.append(element("span", "note-text", clamped ? text.slice(0, CLAMPED_NOTE_LENGTH) : text));
   if (clamped) box.title = note;
   return box;
 }
@@ -2348,6 +2349,15 @@ function targetList(targets) {
   for (const tab of targets.slice(0, 6)) list.append(element("li", "", tab.title || tab.url));
   if (targets.length > 6) list.append(element("li", "more", tp("paletteMore", targets.length - 6)));
   return list;
+}
+
+// Scrolls the tree of the preview, and nothing around it, to the row of the previewed tab.
+function showCurrentRow() {
+  const row = preview.querySelector(".tree .current")?.getBoundingClientRect();
+  if (!row) return;
+  const tree = preview.querySelector(".tree");
+  const {top, bottom} = tree.getBoundingClientRect();
+  tree.scrollTop += Math.min(row.top - top, Math.max(0, row.bottom - bottom));
 }
 
 function renderPreview() {
@@ -2542,6 +2552,7 @@ function renderPreview() {
     }
   }
   preview.replaceChildren(...out);
+  showCurrentRow();
 }
 
 function hintRow(pairs) {

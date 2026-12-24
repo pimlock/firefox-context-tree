@@ -4267,10 +4267,15 @@ test("preview trees show each tab's note under its title, clamped, and the detai
   assert.deepEqual(texts("note-preview"), [long]);
   assert.deepEqual(texts("note-preview clamped"), ["Start here"], "the parent keeps its note");
 
+  tabs[0].note = "Start here\n\n";
+  const blank = await palette({scope: "tabs", tabs});
+  blank.type("child page");
+  assert.equal(find("note-preview clamped", blank.get("preview"))[0].textContent, "Start here", "no blank lines");
+
   const context = await palette({scope: "contexts", tabs});
   assert.deepEqual(
     find("note-preview clamped", context.get("preview")).map(node => node.title),
-    ["Start here", long],
+    ["Start here\n\n", long],
     "a context's details have no tab's note, so its tree has all of them",
   );
 });

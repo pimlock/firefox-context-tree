@@ -118,6 +118,9 @@ mark { background: none; color: var(--accent); font-weight: 650; }
 #preview[data-resized="true"] { max-height: none; }
 /* A preview with a tree has one height, so the notes in the tree never move the results. */
 #preview:has(.tree) { height: 180px; }
+/* The tree scrolls by itself, so the tab's own row can be in view without moving its details away. A long note in the
+   details leaves it two rows. */
+#preview > .tree { min-height: 56px; overflow-y: auto; }
 .preview-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .preview-info { display: flex; flex-direction: column; gap: 3px; flex: 1 1 auto; min-width: 0; }
 /* Wide enough for a saved context's four buttons in one row. */

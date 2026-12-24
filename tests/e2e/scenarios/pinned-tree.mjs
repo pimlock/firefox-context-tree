@@ -166,4 +166,66 @@ export default async function pinnedTree(ctx) {
     await ctx.settle(500);
   }
   await shows("reopened after grouping", "Parent One<Parent Two<Parent Behind Between");
+
+  // Auto-save (#161) saves the tree that the window shows after each pin, also when the window closes and comes back.
+  const trip = await sidebar.evaluate(async urls => {
+    const {id} = await browser.windows.create({url: urls[0]});
+    for (const url of urls.slice(1)) await browser.tabs.create({windowId: id, url, active: false});
+    return id;
+  }, ["Top", "Child", "Leaf", "Rest"].map(ctx.pageUrl));
+  await shows("a window to save", "Top Child Leaf Rest", trip);
+  const [top, child, leaf] = (await ctx.call(sidebar, "tree.get", {windowId: trip})).map(tab => tab.id);
+  await ctx.call(sidebar, "tab.reparent", {windowId: trip, tabId: child, parentId: top});
+  await ctx.call(sidebar, "tab.reparent", {windowId: trip, tabId: leaf, parentId: child});
+  await ctx.call(sidebar, "tab.note.set", {windowId: trip, tabId: child, note: "Keep"});
+  await ctx.call(sidebar, "tab.name.set", {windowId: trip, tabId: leaf, name: "Named"});
+  const {id: tripId} = await ctx.call(sidebar, "context.bind", {windowId: trip, name: "Trip"});
+  const tripWindow = async () =>
+    (await ctx.call(sidebar, "context.list")).find(context => context.id === tripId).windowId ?? null;
+  const saved = async () =>
+    sidebar.evaluate(async id => {
+      const {"contexts.v1": contexts} = await browser.storage.local.get("contexts.v1");
+      const {tabs} = contexts[id];
+      const title = parentId => tabs.find(tab => tab.id === parentId).title;
+      return tabs
+        .map(tab => {
+          const parent = tab.parentId ? `<${title(tab.parentId)}` : "";
+          return `${tab.title}${tab.pinned ? "*" : ""}${parent}${tab.note ? `(${tab.note})` : ""}`;
+        })
+        .join(" ");
+    }, tripId);
+  const isSaved = async (what, expected) => {
+    let last;
+    for (let i = 0; i < 150; i++) {
+      last = await saved();
+      if (last === expected) break;
+      await ctx.settle(100);
+    }
+    ctx.log(`saved: ${what}`, last);
+    assert.equal(last, expected, what);
+    const windowOfTrip = await tripWindow();
+    if (windowOfTrip !== null) await shows(what, expected.replace("(Keep)", ""), windowOfTrip);
+  };
+  const together = "Top Child<Top(Keep) Named<Child Rest";
+  const apart = "Child*(Keep) Named<Child Top Rest";
+  await isSaved("before the pin", together);
+  await ctx.call(sidebar, "tab.pin", {windowId: trip, tabId: child, pinned: true});
+  await isSaved("pinned", apart);
+  await ctx.settle(16000);
+  await sidebar.evaluate(id => browser.windows.remove(id), trip);
+  for (let i = 0; i < 50 && (await tripWindow()) !== null; i++) await ctx.settle(100);
+  await isSaved("closed", apart);
+  await ctx.refocus(sidebar);
+  await inFirefox(`win.document.getElementById("History:UndoCloseWindow").doCommand();`);
+  for (let i = 0; i < 100 && (await tripWindow()) === null; i++) await ctx.settle(100);
+  await isSaved("Reopen Closed Window", apart);
+  await ctx.settle(12000);
+  await isSaved("a while later", apart);
+  await ctx.call(sidebar, "tab.pin", {windowId: await tripWindow(), tabId: child, pinned: false});
+  await isSaved("unpinned", together);
+  await ctx.call(sidebar, "tab.pin", {windowId: await tripWindow(), tabId: child, pinned: true});
+  await ctx.call(sidebar, "context.park", {windowId: await tripWindow()});
+  await isSaved("parked", apart);
+  await ctx.call(sidebar, "context.open", {contextId: tripId});
+  await isSaved("opened again", apart);
 }

@@ -49,11 +49,17 @@ const droppableTabs = new Map();
 const movedTabIds = new Map();
 // Context ID -> stable ID of a saved tab -> native ID of the open tab that its data come from.
 const sourceTabs = new Map();
-// Window ID -> {contextId, isCurrent, seen}. `seen` is the window's SEEN_KEY.
+// Window ID -> {contextId, isCurrent, name}. `name` is the window's last name, see NAMES_KEY.
 const savedWindows = new Map();
-// Window session value: the `savedAt` that the context had when it was last the same as this window. Firefox brings it back
-// with the window, which is older if the context has another one by then.
-const SEEN_KEY = "contextSavedAt";
+// Window session value: the names of the window, at most two. A context stores the name of its current window with the
+// `savedAt` it had then, as `window: {name, savedAt}`, in the same write as its tabs. So a window is current if the context
+// has one of its names, and nothing else changed the context since.
+//
+// Firefox can lose the last seconds of a window's values, after a crash or when a window closes, so auto-saves leave the
+// name alone. A window gets a new name only when it becomes the current one, or is parked: what Firefox then has of it
+// from before counts as older. The new name is stored first, next to the one that still counts, so that the window is
+// the current one whichever of the two the context has.
+const NAMES_KEY = "contextWindow";
 // The first save after the background starts looks at the windows that are open then.
 let isFirstSave = true;
 // Native tab ID -> field -> when the user last changed it. Context Tree itself writes these, and nothing else does.
@@ -177,6 +183,13 @@ async function saveOpenContexts(windowIds) {
     items[context.id] = next;
     changed = true;
   }
+  for (const contextId of new Set(live.map(window => window.contextId))) {
+    const marked = withWindow(items[contextId]);
+    const [before, now] = [items[contextId].window, marked.window];
+    if (before?.name === now?.name && before?.savedAt === now?.savedAt) continue;
+    items[contextId] = marked;
+    changed = true;
+  }
   if (changed) {
     for (const {windowId} of live) {
       // Its tabs disappeared while they were read. The context keeps what it had. The other windows are read again.
@@ -199,40 +212,57 @@ async function saveOpenContexts(windowIds) {
     const saved = new Set(items[contextId].tabs.map(node => node.id));
     for (const id of movedTabIds.get(windowId) ?? []) if (!saved.has(id)) movedTabIds.get(windowId).delete(id);
   }
-  for (const contextId of new Set(live.map(window => window.contextId))) {
-    for (const [windowId, window] of savedWindows) {
-      if (window.contextId === contextId && window.isCurrent) await rememberSeen(windowId, items[contextId].savedAt);
-    }
-  }
   if (empty) await saveReturnedContexts();
 }
 
 // Decides whether a window that was not saved before, in this run of the background, is its context's current one.
 async function compareWindow(windowId, context, isFirst) {
-  const seen = await browser.sessions.getWindowValue(windowId, SEEN_KEY).catch(() => null);
-  // A window without the value was open before the value existed.
-  const isSame = seen === context.savedAt || (isFirst && seen === undefined);
-  savedWindows.set(windowId, {contextId: context.id, isCurrent: isSame && !currentWindow(context.id), seen});
+  const names = (await browser.sessions.getWindowValue(windowId, NAMES_KEY).catch(() => null)) ?? [];
+  const {window} = context;
+  // A context that was saved before windows had names has none. Its window is one that is open when the background starts.
+  const isSame = window ? window.savedAt === context.savedAt && names.includes(window.name) : isFirst;
+  const isCurrent = isSame && !currentWindow(context.id);
+  savedWindows.set(windowId, {contextId: context.id, isCurrent, name: names.at(-1)});
+  if (isCurrent && !names.length) await nameWindow(windowId, []);
+  // Firefox can bring back a window twice, for example with Restore Previous Session. Only one of them keeps the name.
+  if (isSame && !isCurrent) await browser.sessions.setWindowValue(windowId, NAMES_KEY, []).catch(() => {});
 }
 
 function currentWindow(contextId) {
   return [...savedWindows.values()].find(window => window.contextId === contextId && window.isCurrent);
 }
 
-async function rememberSeen(windowId, savedAt) {
-  const window = savedWindows.get(windowId);
-  if (!window || window.seen === savedAt) return;
-  window.seen = savedAt;
-  await browser.sessions.setWindowValue(windowId, SEEN_KEY, savedAt).catch(() => {});
+async function nameWindow(windowId, names) {
+  const name = crypto.randomUUID();
+  savedWindows.get(windowId).name = name;
+  await browser.sessions.setWindowValue(windowId, NAMES_KEY, [...names, name]).catch(() => {});
 }
 
-// The window becomes the context's current one: the context was opened in it, or is being saved with its `tabs`
-// ({id, tabId}) as they are.
-async function followWindow(windowId, contextId, tabs, savedAt) {
-  for (const window of savedWindows.values()) if (window.contextId === contextId) window.isCurrent = false;
-  savedWindows.set(windowId, {...savedWindows.get(windowId), contextId, isCurrent: true});
-  for (const {id, tabId} of tabs) sourcesOf(contextId).set(id, tabId);
-  await rememberSeen(windowId, savedAt);
+// The context with the name of its current window, for the write that saves it. Without an open one it keeps the last
+// name, which no longer counts once `savedAt` changes.
+function withWindow(context) {
+  const name = currentWindow(context.id)?.name;
+  return name ? {...context, window: {name, savedAt: context.savedAt}} : context;
+}
+
+// The window becomes the context's current one: the context was opened in it (`isOpened`), or is being saved with its
+// `tabs` ({id, tabId}) as they are. `closes`: the window closes after that.
+async function followWindow(windowId, context, tabs, {isOpened = false, closes = false} = {}) {
+  if (!isOpened && savedWindows.get(windowId)?.contextId !== context.id) {
+    await compareWindow(windowId, context, isFirstSave);
+  }
+  const before = savedWindows.get(windowId);
+  const wasCurrent = before?.contextId === context.id && before.isCurrent;
+  for (const window of savedWindows.values()) if (window.contextId === context.id) window.isCurrent = false;
+  savedWindows.set(windowId, {contextId: context.id, isCurrent: true, name: before?.name});
+  for (const {id, tabId} of tabs) sourcesOf(context.id).set(id, tabId);
+  if (!wasCurrent || closes || !before.name) {
+    const isSaved = context.window && context.window.savedAt === context.savedAt;
+    await nameWindow(
+      windowId,
+      isOpened && isSaved ? [context.window.name] : wasCurrent && before.name ? [before.name] : [],
+    );
+  }
   if (!returningWindows.has(windowId)) noteWindowChange(windowId);
 }
 

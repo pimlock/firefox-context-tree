@@ -301,8 +301,6 @@ async function saveReturnedWindow(windowId, contextId) {
   const watch = returningWindows.get(windowId);
   const {ended} = watch;
   const {snapshot, browserTabs} = await capture(context, windowId);
-  // Until this is saved, the window has seen what the context has.
-  await rememberSeen(windowId, context.savedAt);
   snapshot.tabs = markAutoSaved(snapshot.tabs, [...context.tabs, ...(watch.emptied?.tabs ?? [])], userSavedIds(items));
   const here = new Set(browserTabs.map(node => node.id));
   watch.owner ||= context.tabs.some(node => here.has(node.id));
@@ -335,7 +333,6 @@ async function saveReturnedWindow(windowId, contextId) {
         return;
       }
       await save(items, snapshot);
-      await rememberSeen(windowId, snapshot.savedAt);
       watch.owner = true;
       watch.savedAt = Date.now();
     }

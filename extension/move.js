@@ -202,12 +202,12 @@ async function moveTabs(
     if (destination || source) {
       const next = {...items};
       if (destination) {
-        const updated = await capture(destination, destinationWindowId, true);
-        next[destination.id] = updated.snapshot;
+        const updated = await capture(destination, destinationWindowId);
+        next[destination.id] = withWindow(updated.snapshot);
       }
       if (source) {
-        const {snapshot} = await capture(source, windowId, true);
-        next[source.id] = snapshot ?? {...source, tabs: [], savedAt: new Date().toISOString()};
+        const {snapshot} = await capture(source, windowId);
+        next[source.id] = snapshot ? withWindow(snapshot) : {...source, tabs: [], savedAt: new Date().toISOString()};
       }
       await browser.storage.local.set({[DATA_KEY]: next});
     }

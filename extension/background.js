@@ -59,7 +59,7 @@ async function contexts() {
 }
 
 async function save(items, context) {
-  await browser.storage.local.set({[DATA_KEY]: {...items, [context.id]: context}});
+  await browser.storage.local.set({[DATA_KEY]: {...items, [context.id]: withWindow(context)}});
 }
 
 async function usageFor(key) {
@@ -447,7 +447,7 @@ async function liveContext(windowId) {
 }
 
 // The context with its window's tabs, as saved by the user: without the mark of auto-saved tabs (see auto-save.js).
-async function capture(context, windowId) {
+async function capture(context, windowId, {closes = false} = {}) {
   const {tree, live} = await liveContext(windowId);
   const {tabs: marked, groups} = await completeReturnedTree(windowId, context, live);
   const tabs = marked.map(({autoSaved: _, ...node}) => node);
@@ -458,9 +458,7 @@ async function capture(context, windowId) {
     savedAt: new Date().toISOString(),
     tabs,
   };
-  // The time of the last change, so that windows from before a save that changed nothing do not count as older.
-  if (context.savedAt && sameSaved(snapshot, context)) snapshot.savedAt = context.savedAt;
-  await followWindow(windowId, context.id, tree, snapshot.savedAt);
+  await followWindow(windowId, context, tree, {closes});
   return {snapshot, browserTabs: tree, summary: {saved: true, tabs: tabs.length}};
 }
 
@@ -571,8 +569,16 @@ async function openContext(context, windows, focus = true, keepFocus = false) {
       if (selected !== undefined) await browser.tabs.update(selected, {active: true});
       await browser.tabs.remove(placeholder.id);
     }
-    if (context.id) await browser.sessions.setWindowValue(created.id, WINDOW_KEY, context.id);
-    if (context.id) await followWindow(created.id, context.id, opened, context.savedAt);
+    if (context.id) {
+      await followWindow(created.id, context, opened, {isOpened: true});
+      await browser.sessions.setWindowValue(created.id, WINDOW_KEY, context.id);
+      const items = await contexts();
+      if (Object.hasOwn(items, context.id)) {
+        // If this fails, the next auto-save does it. A caller can save what it read before, so it gets the name too.
+        await save(items, items[context.id]).catch(() => {});
+        context.window = withWindow(items[context.id]).window;
+      }
+    }
     if (!context.tabs.length) {
       const [blank] = await windowTree(created.id);
       await browser.sessions.setWindowValue(created.id, BLANK_TAB_KEY, blank.id);
@@ -596,7 +602,7 @@ function namedContext(items, window, input) {
 
 async function park(context, window, items) {
   await waitForAddresses(window.id);
-  const {snapshot, browserTabs, summary} = await capture(context, window.id);
+  const {snapshot, browserTabs, summary} = await capture(context, window.id, {closes: true});
   await save(items, snapshot);
   if (window.contextId !== context.id) {
     await browser.sessions.setWindowValue(window.id, WINDOW_KEY, context.id);
@@ -1175,7 +1181,7 @@ async function dispatch({v, method, params = {}} = {}) {
       const created = await browser.windows.create({focused: true});
       try {
         await browser.sessions.setWindowValue(created.id, WINDOW_KEY, context.id);
-        const {snapshot} = await capture(context, created.id, true);
+        const {snapshot} = await capture(context, created.id);
         await save(items, snapshot);
       } catch (error) {
         await browser.windows.remove(created.id).catch(() => {});
@@ -1209,7 +1215,7 @@ async function dispatch({v, method, params = {}} = {}) {
       const win = boundWindow(windows, windowId);
       const context = contextById(items, win.contextId);
       if (method === "context.switch" && params.contextId !== context.id) await waitForAddresses(win.id);
-      const {snapshot, browserTabs, summary} = await capture(context, win.id);
+      const {snapshot, browserTabs, summary} = await capture(context, win.id, {closes: method === "context.switch"});
       if (method === "context.save") {
         await save(items, snapshot);
         return {id: context.id, ...summary};

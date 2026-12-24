@@ -511,7 +511,7 @@ test("a window that is closing is not saved, also when it starts to close while 
   };
   await pass(other, 20000);
   assert.equal(closed, true);
-  assert.deepEqual(stored(other), before);
+  assert.deepEqual(stored(other).tabs, before.tabs);
 });
 
 test("a closed branch that was the whole window stays closed, and its undo works, with a save still waiting (#160)", async () => {
@@ -620,7 +620,7 @@ function parkedWindowsReopen(h) {
 async function reopenWindow(h, windowId) {
   h.firefox.clock.advance(10);
   await h.firefox.browser.sessions.restore(`closed-window-${windowId}`);
-  await h.idle();
+  await Promise.race([h.idle(), h.control?.stopped].filter(Boolean));
   return Math.max(...h.firefox.windows.keys());
 }
 const nodeOf = (h, id) => stored(h).tabs.find(node => node.id === id);
@@ -814,17 +814,196 @@ test("a parked note stays when another window of the context has an earlier one"
   assert.equal(nodeOf(h, "b").note, "Later");
 });
 
+// The window is still the context's current one: a page and an arrangement in its old tabs are saved.
+async function isFollowed(h, windowId, message, id = "work") {
+  const [first] = h.firefox.windowTabs(windowId).filter(item => item.metadata && item.url !== "about:blank");
+  const url = page(`followed-${windowId}`);
+  await update(h, first.id, {url, title: "Followed", status: "complete"});
+  await pass(h, 6000);
+  const node = stored(h, id).tabs.find(item => item.id === first.metadata.id);
+  assert.equal(node?.url, url, message);
+}
+
+const STOPS = {
+  "an auto-save": async (h, windowId) => {
+    await open(h, page("new"), {windowId});
+    await pass(h, 700);
+  },
+  "a note and an auto-save": async (h, windowId) => {
+    await h.request("tab.note.set", {windowId, tabId: "b", note: "Honey"});
+    await pass(h, 700);
+  },
+  "an explicit save": (h, windowId) => h.request("context.save", {windowId}),
+  parking: (h, windowId) => h.request("context.park", {windowId}),
+  "parking and opening": async (h, windowId) => {
+    await h.request("context.park", {windowId});
+    await h.request("context.open", {contextId: "work"});
+  },
+  switching: (h, windowId) => h.request("context.switch", {windowId, contextId: "home"}),
+  "moving a tab to another context": (h, windowId) =>
+    h.request("tab.move", {windowId, contextId: "home", tabIds: ["b"]}),
+  "Close branch and its undo": async (h, windowId) => {
+    await h.request("tab.close", {windowId, tabIds: ["a"], includeDescendants: true});
+    await h.request("branch.undo");
+  },
+  "Close branch on the whole window and its undo": async (h, windowId) => {
+    const {result} = await h.request("tree.get", {windowId});
+    await h.request("tab.close", {windowId, tabIds: result.map(node => node.id), includeDescendants: true});
+    await h.request("branch.undo");
+  },
+  "reopening a tab in a container": async (h, windowId) => {
+    const {cookieStoreId} = await h.firefox.browser.contextualIdentities.create({name: "W", color: "red", icon: "x"});
+    await h.request("tab.reopen-in-container", {windowId, tabIds: ["a1"], containerId: cookieStoreId});
+  },
+};
+for (const [name, act] of Object.entries(STOPS)) {
+  test(`a background that stops after any write of ${name} keeps the windows current, and loses no tab`, async () => {
+    let stops = 0;
+    for (let count = 1; ; count++) {
+      const tabs = tree().map(node => ({...node, parentId: node.id === "root" ? null : (node.parentId ?? "root")}));
+      const contexts = {
+        work: {id: "work", name: "Work", tabs},
+        home: {id: "home", name: "Home", tabs: [tab("h", null, {active: true})]},
+      };
+      let h = await settled(setup({contexts}));
+      parkedWindowsReopen(h);
+      h = await restart(h, count);
+      await Promise.race([act(h, windowOf(h)), h.control.stopped]);
+      if (!h.control.isStopped) await Promise.race([pass(h, 700), h.control.stopped]);
+      const {isStopped} = h.control;
+      h = await restart(h);
+      await pass(h, 30000);
+      const saved = [...ids(h), ...ids(h, "home")];
+      const emptied = (h.firefox.storage["emptiedContexts.v1"] ?? []).flatMap(item => item.tabs.map(node => node.id));
+      for (const {id} of [...tabs, {id: "h"}]) assert.ok([...saved, ...emptied].includes(id), `${id}, stop ${count}`);
+      for (const {id: windowId, contextId} of [...h.firefox.windows.values()]) {
+        if (contextId) await isFollowed(h, windowId, `window ${windowId} after stop ${count}`, contextId);
+      }
+      if (!isStopped) break;
+      stops++;
+    }
+    assert.ok(stops >= 2, `${stops} stops`);
+  });
+}
+
+test("after a crash, a window that Firefox restores some seconds old is still current; a parked context is not changed", async () => {
+  const h = await settled(setup());
+  const windowId = windowOf(h);
+  const file = sessionFile(h);
+  await update(h, native(h, "b").id, {url: page("latest"), title: "Latest"});
+  await open(h, page("new"));
+  await pass(h, 700);
+  file();
+  const again = await restart(h);
+  await pass(again, 700);
+  assert.ok(urls(h).includes("new"), "a tab that Firefox lost stays saved");
+  await isFollowed(again, windowId);
+
+  // The same with a context that was parked in those seconds: Firefox restores its window.
+  const parked = await settled(setup());
+  const older = windowOf(parked);
+  const [win, tabs] = [parked.firefox.windows.get(older), parked.firefox.windowTabs(older)].map(value =>
+    structuredClone(value),
+  );
+  await update(parked, native(parked, "b").id, {url: page("latest"), title: "Latest"});
+  await ask(parked, "context.park", {windowId: older});
+  const before = structuredClone(stored(parked));
+  parked.firefox.windows.set(older, win);
+  for (const item of tabs) parked.firefox.tabs.set(item.id, item);
+  await pass(await restart(parked), 20000);
+  assert.deepEqual(stored(parked), before);
+});
+
+test("a window that closes while its change is being stored is current when it comes back", async () => {
+  const h = await settled(setup());
+  const windowId = windowOf(h);
+  const {set} = h.firefox.browser.storage.local;
+  let finish;
+  h.firefox.browser.storage.local.set = async values => {
+    await new Promise(resolve => {
+      finish = resolve;
+    });
+    await set(values);
+  };
+  await update(h, native(h, "b").id, {url: page("latest"), title: "Latest"});
+  h.firefox.clock.advance(500);
+  h.timers.shift().run();
+  while (!finish) await new Promise(resolve => setImmediate(resolve));
+  h.firefox.browser.storage.local.set = set;
+  await closeWindow(h);
+  h.firefox.events.windows.onRemoved.fire(windowId);
+  finish();
+  await h.idle();
+  assert.equal(nodeOf(h, "b").url, page("latest"));
+  await reopenWindow(h, windowId);
+  await pass(h, 700);
+  await isFollowed(h, windowOf(h));
+});
+
+test("a window that Firefox restores twice is current once, also after the background restarts", async () => {
+  let h = await settled(setup());
+  const first = windowOf(h);
+  const copy = h.firefox.openWindow(
+    h.firefox.windowTabs(first).map(({url, title, active, metadata}) => ({url, title, active, metadata})),
+    {contextId: "work"},
+  );
+  h.firefox.windows.get(copy.windowId).values = structuredClone(h.firefox.windows.get(first).values);
+  h.firefox.events.tabs.onMoved.fire(0, {windowId: copy.windowId, fromIndex: 0, toIndex: 0});
+  await pass(h, 700);
+  await isFollowed(h, first);
+  await update(h, copy.tabIds[3], {url: page("copy"), title: "Copy"});
+  for (let i = 0; i < 2; i++) {
+    h = await restart(h);
+    await pass(h, 20000);
+    assert.ok(!urls(h).includes("copy"));
+  }
+  await h.firefox.browser.tabs.remove(h.firefox.windowTabs(first).map(item => item.id));
+  h = await restart(h);
+  await pass(h, 20000);
+  assert.ok(!urls(h).includes("copy"), "the copy stays the older one");
+});
+
+test("a context saved before windows had names takes the window that is open at the start", async () => {
+  for (let count = 1; count < 6; count++) {
+    let h = await settled(setup());
+    const windowId = windowOf(h);
+    delete stored(h).window;
+    h.firefox.windows.get(windowId).values = {};
+    h = await restart(h, count);
+    await Promise.race([pass(h, 700), h.control.stopped]);
+    h = await restart(h);
+    await pass(h, 700);
+    assert.ok(stored(h).window.name);
+    await isFollowed(h, windowId, `stop ${count}`);
+  }
+  // One that comes back later can be from before other changes.
+  const h = await settled(setup());
+  const windowId = windowOf(h);
+  await closeWindow(h);
+  delete stored(h).window;
+  const before = structuredClone(stored(h));
+  await reopenWindow(h, windowId);
+  await update(h, native(h, "b").id, {url: page("older"), title: "Older"});
+  await pass(h, 20000);
+  assert.deepEqual(stored(h), before);
+});
+
+test("a stored context from another browser or an import names no window here", async () => {
+  const contexts = {work: {id: "work", name: "Work", savedAt: "2026-01-01", tabs: tree()}};
+  contexts.work.window = {name: "from another computer", savedAt: "2026-01-01"};
+  const h = await settled(setup({contexts, live: []}));
+  const {windowId} = await ask(h, "context.open", {contextId: "work"});
+  await pass(h, 700);
+  assert.notEqual(stored(h).window.name, "from another computer");
+  await isFollowed(h, windowId);
+});
+
 test("a window that comes back right after it was parked is still the context's", async () => {
   const h = await settled(setup());
   parkedWindowsReopen(h);
   const first = windowOf(h);
   await open(h, page("new"), {title: "New"});
   await ask(h, "context.park", {windowId: first});
-  // Opening and parking it again changes nothing, so this window is as good as the one after it.
-  await ask(h, "context.open", {contextId: "work"});
-  await update(h, native(h, "root").id, {title: "root"});
-  await pass(h, 700);
-  await ask(h, "context.park", {windowId: windowOf(h)});
   await reopenWindow(h, first);
   await pass(h, 700);
   await update(h, native(h, "b").id, {url: page("next"), title: "Next"});
@@ -943,6 +1122,62 @@ test("a page that keeps changing its own address causes few writes, and its last
   assert.equal(h.writes.length, 2);
 });
 
+// Everything that the background changes in Firefox or its storage, one call at a time.
+const WRITES =
+  /^(storage\.local\.(set|remove)|sessions\.(set|remove|forget)\w+|(tabs|windows|tabGroups)\.(create|update|move|remove|group|ungroup|discard|duplicate))$/;
+
+// Starts the background again, as after an extension update or a crash. With `stopAfter`, it stops for good right after
+// that many writes: no later call of it does anything or returns. `stopped` resolves then.
+async function restart(h, stopAfter = Infinity) {
+  h.timers.length = 0;
+  for (const group of Object.values(h.firefox.events)) for (const event of Object.values(group)) event.listeners = [];
+  const control = {left: stopAfter, isStopped: false};
+  control.stopped = new Promise(resolve => {
+    control.stop = resolve;
+  });
+  const guard = (object, path) =>
+    new Proxy(object, {
+      get(target, key) {
+        const value = target[key];
+        const name = path ? `${path}.${String(key)}` : String(key);
+        if (typeof value === "object" && value) return guard(value, name);
+        if (typeof value !== "function") return value;
+        return (...args) => {
+          if (control.isStopped) return new Promise(() => {});
+          const result = value.apply(target, args);
+          if (!WRITES.test(name)) return result;
+          return Promise.resolve(result).then(done => {
+            if (control.isStopped) return new Promise(() => {});
+            if (--control.left > 0) return done;
+            control.isStopped = true;
+            h.timers.length = 0;
+            for (const group of Object.values(h.firefox.events)) {
+              for (const event of Object.values(group)) event.listeners = [];
+            }
+            control.stop();
+            return new Promise(() => {});
+          });
+        };
+      },
+    });
+  const again = loadBackground({...h.firefox, browser: guard(h.firefox.browser, "")}, {globals: h.globals});
+  const next = {...h, ...again, control};
+  await Promise.race([next.idle(), control.stopped]);
+  return next;
+}
+
+// What Firefox has of its windows on disk can be some seconds old. Returns a function that puts it back, as a start
+// after a crash does.
+function sessionFile({firefox}) {
+  const {windows, tabs} = structuredClone({windows: firefox.windows, tabs: firefox.tabs});
+  return () => {
+    for (const [id, win] of windows) if (firefox.windows.has(id)) firefox.windows.set(id, structuredClone(win));
+    const isOld = item => windows.has(item.windowId) && firefox.windows.has(item.windowId);
+    for (const [id, item] of [...firefox.tabs]) if (isOld(item)) firefox.tabs.delete(id);
+    for (const [id, item] of tabs) if (isOld(item)) firefox.tabs.set(id, structuredClone(item));
+  };
+}
+
 // What must never change without a reason, whatever the fields are. Times change with use, and the mark is checked above.
 const comparable = ({openedAt: _, lastUsedAt: __, autoSaved: ___, active: ____, groupId: _____, ...node}) => node;
 const recordOf = h => stored(h).tabs.map(comparable);
@@ -963,6 +1198,12 @@ async function randomWork(seed, steps = 25) {
   const edited = new Set();
   let userClosed = false;
   let version = 0;
+  // Before a step, sometimes: the background stops after some write in it.
+  let isStopping = false;
+  let isWritten = false;
+  let file = sessionFile(h);
+  const namesOf = windowId => JSON.stringify(h.firefox.windows.get(windowId)?.values.contextWindow);
+  let names = namesOf(current);
   let last = recordOf(h);
   // Counts the changes of the record. A window that closed as the current one, and comes back while the record is as it
   // was, is the same as the record. The extension looks at it a little later, so another window can have closed by then.
@@ -1048,6 +1289,7 @@ async function randomWork(seed, steps = 25) {
     if (!context) return false;
     const next = context.tabs.map(comparable);
     if (!explicit) compare(next);
+    else isWritten = true;
     noteRevision(context.tabs);
     // Another window's new tabs are its own.
     const known = new Set(last.map(node => node.id));
@@ -1069,92 +1311,131 @@ async function randomWork(seed, steps = 25) {
       : [];
     const item = tabs[pick(tabs.length)];
     const id = item?.metadata.id;
-    const choice = pick(20);
+    const choice = pick(22);
     const note = text => log.push(windowId ? `${windowId}: ${text}` : text);
-    if (choice === 0 && item) {
-      note(`address of ${id}`);
-      await update(h, item.id, {url: page(`v${++version}`)});
-    } else if (choice === 1 && item) {
-      note(`title of ${id}`);
-      await update(h, item.id, {title: `Title ${++version}`});
-    } else if (choice < 5 && item) {
-      const [field, method, value] = [
-        ["note", "tab.note.set", {note: `v${++version}`}],
-        ["label", "tab.name.set", {name: `Name ${version}`}],
-        ["folded", "tab.fold", {folded: !item.metadata.folded}],
-      ][choice - 2];
-      note(`${field} of ${id}`);
-      edited.add(`${id} ${field}`);
-      await h.request(method, {windowId, tabId: id, ...value});
-    } else if (choice === 5 && item) {
-      const {id: parentId} = tabs[pick(tabs.length)].metadata;
-      note(`${id} under ${parentId}`);
-      await h.request("tab.reparent", {windowId, tabId: id, parentId: pick(3) ? parentId : null});
-    } else if (choice === 6 && item) {
-      note(`${id} moves`);
-      const index = item.pinned ? 0 : h.firefox.windowTabs(windowId).length - 1;
-      await h.firefox.browser.tabs.move(item.id, {windowId, index});
-      h.firefox.events.tabs.onMoved.fire(item.id, {windowId, fromIndex: item.index, toIndex: index});
-    } else if (choice === 7 && item) {
-      note(`pin of ${id}`);
-      const pinned = !item.pinned;
-      const pins = h.firefox.windowTabs(windowId).filter(other => other.pinned && other.id !== item.id).length;
-      await h.firefox.browser.tabs.move(item.id, {windowId, index: pins});
-      await update(h, item.id, {pinned});
-    } else if (choice === 8 && item && !item.pinned) {
-      note(`container of ${id}`);
-      const {cookieStoreId} = await h.firefox.browser.contextualIdentities.create({name: "W", color: "red", icon: "x"});
-      await h.request("tab.reopen-in-container", {windowId, tabIds: [id], containerId: cookieStoreId});
-    } else if (choice === 9 && windowId && tabs.length < 12) {
-      note("new tab");
-      await open(h, page(`v${++version}`), {windowId, title: `Page ${version}`});
-    } else if (choice === 10 && tabs.length > 1) {
-      note(`${id} closes`);
-      userClosed = true;
-      await h.firefox.browser.tabs.remove(item.id);
-    } else if (choice === 11 && !windowId) {
-      const {id: tabId} = last[pick(last.length)];
-      note(`note of ${tabId} while closed`);
-      edited.add(`${tabId} note`);
-      await ask(h, "tab.note.set", {contextId: "work", tabId, note: `v${++version}`});
-    } else if (choice < 14 && windowId) {
-      note("closes");
-      closed.push({windowId, revision: windowId === current ? revision : (same.get(windowId) ?? null)});
-      await h.firefox.browser.windows.remove(windowId);
-    } else if (choice === 14 && windowId) {
-      note("parks");
-      h.firefox.finishLoading();
-      explicit = true;
-      [current, isSure] = [windowId, true];
-      const {ok} = await h.request("context.park", {windowId});
-      assert.equal(ok, true);
-      explicit = false;
-      last = recordOf(h);
-      closed.push({windowId, revision});
-    } else if (choice === 15 && !windowId) {
-      note("opens");
-      current = (await ask(h, "context.open", {contextId: "work"})).windowId;
-      isSure = true;
-    } else if (choice < 18 && closed.length) {
-      const [back] = closed.splice(pick(closed.length), 1);
-      const isCurrent = back.revision === revision && !ownWindows().length;
-      const reopened = await reopenWindow(h, back.windowId);
-      note(`${back.windowId} comes back as ${reopened}${isCurrent ? ", current" : ""}`);
-      if (isCurrent) [current, isSure] = [reopened, true];
-      else if (back.revision !== null) same.set(reopened, back.revision);
-    } else if (choice === 18) {
-      note("restart");
-      await pass(h, 700);
-      h.timers.length = 0;
-      for (const group of Object.values(h.firefox.events))
-        for (const event of Object.values(group)) event.listeners = [];
-      h = {...h, ...loadBackground(h.firefox, {globals: h.globals})};
-      await h.idle();
-    } else {
-      note("pages load");
-      h.firefox.finishLoading();
+    if (!pick(6)) {
+      h = await restart(h, 1 + pick(12));
+      isStopping = true;
+      log.push("(stops)");
     }
-    await pass(h, [10, 300, 700, 12000][pick(4)]);
+    const {control} = h;
+    const before = current;
+    const work = async () => {
+      if (choice === 0 && item) {
+        note(`address of ${id}`);
+        await update(h, item.id, {url: page(`v${++version}`)});
+      } else if (choice === 1 && item) {
+        note(`title of ${id}`);
+        await update(h, item.id, {title: `Title ${++version}`});
+      } else if (choice < 5 && item) {
+        const [field, method, value] = [
+          ["note", "tab.note.set", {note: `v${++version}`}],
+          ["label", "tab.name.set", {name: `Name ${version}`}],
+          ["folded", "tab.fold", {folded: !item.metadata.folded}],
+        ][choice - 2];
+        note(`${field} of ${id}`);
+        edited.add(`${id} ${field}`);
+        await h.request(method, {windowId, tabId: id, ...value});
+      } else if (choice === 5 && item) {
+        const {id: parentId} = tabs[pick(tabs.length)].metadata;
+        note(`${id} under ${parentId}`);
+        await h.request("tab.reparent", {windowId, tabId: id, parentId: pick(3) ? parentId : null});
+      } else if (choice === 6 && item) {
+        note(`${id} moves`);
+        const index = item.pinned ? 0 : h.firefox.windowTabs(windowId).length - 1;
+        await h.firefox.browser.tabs.move(item.id, {windowId, index});
+        h.firefox.events.tabs.onMoved.fire(item.id, {windowId, fromIndex: item.index, toIndex: index});
+      } else if (choice === 7 && item) {
+        note(`pin of ${id}`);
+        const pinned = !item.pinned;
+        const pins = h.firefox.windowTabs(windowId).filter(other => other.pinned && other.id !== item.id).length;
+        await h.firefox.browser.tabs.move(item.id, {windowId, index: pins});
+        await update(h, item.id, {pinned});
+      } else if (choice === 8 && item && !item.pinned) {
+        note(`container of ${id}`);
+        const {cookieStoreId} = await h.firefox.browser.contextualIdentities.create({
+          name: "W",
+          color: "red",
+          icon: "x",
+        });
+        await h.request("tab.reopen-in-container", {windowId, tabIds: [id], containerId: cookieStoreId});
+      } else if (choice === 9 && windowId && tabs.length < 12) {
+        note("new tab");
+        await open(h, page(`v${++version}`), {windowId, title: `Page ${version}`});
+      } else if (choice === 10 && tabs.length > 1) {
+        note(`${id} closes`);
+        userClosed = true;
+        await h.firefox.browser.tabs.remove(item.id);
+      } else if (choice === 11 && !windowId) {
+        const {id: tabId} = last[pick(last.length)];
+        note(`note of ${tabId} while closed`);
+        edited.add(`${tabId} note`);
+        await ask(h, "tab.note.set", {contextId: "work", tabId, note: `v${++version}`});
+      } else if (choice < 14 && windowId) {
+        note("closes");
+        closed.push({windowId, revision: windowId === current ? revision : (same.get(windowId) ?? null)});
+        await h.firefox.browser.windows.remove(windowId);
+      } else if (choice === 14 && windowId) {
+        note("parks");
+        h.firefox.finishLoading();
+        explicit = true;
+        isWritten = false;
+        const wasSure = isSure;
+        const previous = current;
+        [current, isSure] = [windowId, true];
+        const parking = h.request("context.park", {windowId});
+        await Promise.race([parking, control?.stopped ?? parking]);
+        explicit = false;
+        last = recordOf(h);
+        // Stopped before the save, it is what it was. Stopped after it, it can still be open.
+        if (!isWritten) [current, isSure] = [previous, wasSure];
+        else revision++;
+        if (!h.firefox.windows.has(windowId)) closed.push({windowId, revision});
+      } else if (choice === 15 && !windowId) {
+        note("opens");
+        const opening = ask(h, "context.open", {contextId: "work"});
+        await Promise.race([opening, control?.stopped ?? opening]);
+        const [opened] = ownWindows();
+        if (opened) [current, isSure] = [opened, true];
+        // Until a change is saved, a stop can leave the window before it as good as this one.
+        if (!control?.isStopped) revision++;
+      } else if (choice < 18 && closed.length) {
+        const [back] = closed.splice(pick(closed.length), 1);
+        const isCurrent = back.revision === revision && !ownWindows().length;
+        const reopened = await reopenWindow(h, back.windowId);
+        note(`${back.windowId} comes back as ${reopened}${isCurrent ? ", current" : ""}`);
+        if (maybe.includes(back.windowId)) maybe = [...maybe, reopened];
+        if (isCurrent) [current, isSure] = [reopened, true];
+        else if (back.revision !== null) same.set(reopened, back.revision);
+      } else if (choice === 18) {
+        note("restart");
+        await pass(h, pick(2) * 700);
+        h = await restart(h);
+      } else if (choice === 19) {
+        note("crash");
+        // Until Firefox has stored a window's new name, a crash makes it an older one.
+        if (namesOf(current) !== names) isSure = false;
+        file();
+        h = await restart(h);
+        if (!isSure) [current, maybe] = [undefined, ownWindows()];
+      } else {
+        note("pages load");
+        h.firefox.finishLoading();
+      }
+    };
+    if (control && isStopping) await Promise.race([work(), control.stopped]);
+    else await work();
+    await Promise.race([pass(h, [10, 300, 700, 12000][pick(4)]), control?.stopped].filter(Boolean));
+    if (isStopping) {
+      isStopping = false;
+      explicit = false;
+      h = await restart(h);
+      await pass(h, 700);
+    }
+    if (current !== before || !pick(4)) {
+      file = sessionFile(h);
+      names = namesOf(current);
+    }
     if (found) throw found;
     if (!pick(3)) {
       await pass(h, 6000);

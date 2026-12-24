@@ -392,7 +392,7 @@ Right-click the empty space below the tabs, or the **+ New tab** button, for the
 ## Tab names, notes, and age
 
 - **Names**: Right-click a tab and choose **Rename tab…** (or run **Rename tab…** in the command palette) to display your own label instead of the page title—handy for shortening pinned tabs. Custom names persist across title changes, navigation, moves, duplicates, and parking. Hover over a row to see the underlying page title; search works on both. Click **Use page title** (or save an empty name) to clear it. Renaming a [group page imported from Sidebery](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-389/integrations/sidebery-import.md) renames the page itself, so it always requires a name.
-- **Notes**: Choose **Add note** / **Edit note** from the tab menu or command palette, which uses the tab selected in the sidebar, or the active tab. Click a tab's note icon to toggle showing the note beneath its title. To show all notes automatically, enable **Settings → Appearance → Always show notes** or run **Show all notes** in the command palette (**Hide all notes** turns it back off). Save an empty note to clear it. Notes persist across moves and parking.
+- **Notes**: Choose **Add note** / **Edit note** from the tab menu or command palette, which uses the tab selected in the sidebar, or the active tab. Click a tab's note icon to toggle showing the note beneath its title. To show all notes automatically, enable **Settings → Appearance → Always show notes** or run **Show all notes** in the command palette (**Hide all notes** turns it back off). A long note then shows three lines: click **more** under it to read the rest, and **less** to shorten it again. **Show full note** in the tab menu and the command palette does the same. Save an empty note to clear it. Notes persist across moves and parking.
 - **Context note**: Click the note button at the top of the sidebar to write a note for the whole context. Once there is one, the button shows and hides it under the toolbar, and the pencil beside the note edits it. **Always show notes** keeps it open too.
 - **Links in notes**: Click an `http://` or `https://` address in a note to open it in a new tab, or middle-click it to open it in the background. From the keyboard, choose **Open link in note** in the tab's menu or the command palette. A link from a tab's note opens as that tab's child, and one from a group's note opens in the group.
 - **Age**: The sidebar and command palette show how long ago a tab was opened when Context Tree recorded its opening time. Hover over a row for the exact opened and last-viewed timestamps. Both timestamps survive moving, unloading, parking, and reopening. Older tabs without a recorded opening time show no badge. To hide badges, turn off **Settings → Appearance → Show tab ages** or run **Hide tab ages** in the command palette (hovering still shows the timestamps).
@@ -449,7 +449,7 @@ The tabs along the top choose what the palette searches: **All**, **Contexts**, 
 - In **All**, a few results of each kind appear; press <kbd>Tab</kbd> to expand every result of the highlighted kind.
 - You can start typing before the palette finishes loading—results appear automatically once ready, and if you move the highlight while more results arrive, it stays on your chosen item.
 
-The preview pane at the bottom shows details for the highlighted result: a context's branches and sizes, a tab's place in its tree, note, underlying page title (when renamed), and sound state, or the tabs a command will affect. Drag its top edge to resize it, or double-click the edge to reset its height; the palette remembers your preference.
+The preview pane at the bottom shows details for the highlighted result: a context's branches and sizes, a tab's place in its tree, note, underlying page title (when renamed), and sound state, or the tabs a command will affect. Trees show up to three lines of each tab's note, except a note that the details already show. Drag its top edge to resize it, or double-click the edge to reset its height; the palette remembers your preference.
 
 Running **Rename tab…** edits the name right in the search field—press <kbd>Enter</kbd> to save, or clear the field to revert to the page title (a group page imported from Sidebery always requires a name). It renames the active tab, or the single selected tab in the sidebar.
 
@@ -1048,7 +1048,7 @@ The tab tree is a single stop in the Tab order. The keys below work while a tab 
 | <kbd>Command+Shift+M</kbd> (macOS) / <kbd>Ctrl+Shift+M</kbd> (Windows/Linux) | Open **Move to…** |
 | <kbd>Option+Shift+Up</kbd> (macOS) / <kbd>Alt+Shift+Up</kbd> (Windows/Linux) / <kbd>Option+Shift+Down</kbd> (macOS) / <kbd>Alt+Shift+Down</kbd> (Windows/Linux) | Move the tab and its branch before or after its sibling |
 | <kbd>Option+Shift+Right</kbd> (macOS) / <kbd>Alt+Shift+Right</kbd> (Windows/Linux) / <kbd>Option+Shift+Left</kbd> (macOS) / <kbd>Alt+Shift+Left</kbd> (Windows/Linux) | Make the tab a child of the sibling above, or move it out of its parent |
-| <kbd>Menu</kbd> or <kbd>Shift+F10</kbd> | Open the tab context menu (includes **Show note** / **Hide note** unless **Always show notes** is on) |
+| <kbd>Menu</kbd> or <kbd>Shift+F10</kbd> | Open the tab context menu (includes **Show note** / **Hide note**, or **Show full note** / **Show less of note** for a long note while **Always show notes** is on) |
 | <kbd>Escape</kbd> (macOS) / <kbd>Esc</kbd> (Windows/Linux) | Leave selection mode |
 | Letters | Jump to the next tab whose title starts with them. Polish letters are optional: `lodz` finds “Łódź”. <kbd>Backspace</kbd> removes the last one, and closes no tab until 2 seconds later |
 
@@ -1189,7 +1189,7 @@ Generate a random 32-byte token, keep it secret, and send only its SHA-256 diges
 
 | Method | Params | Result |
 | --- | --- | --- |
-| `client.pair` | `name` (1–60 characters; direction marks and control characters are removed), `digest`, optional `write` | `code`, `expiresAt` |
+| `client.pair` | `name` (1–60 characters; direction marks and control characters are removed, and something visible must be left), `digest`, optional `write` | `code`, `expiresAt` |
 | `client.status` | none | `state: "pending"` with `name`, `code`, `expiresAt`; or `state: "paired"` with `name`, `scopes`, `approval`, and `dataAllowed: false` while Firefox's permission to share tabs with tools is missing |
 | `system.describe` | none | `protocol` (3), `extensionVersion`, `methods` |
 | `context.list` | none | `contexts`: `id`, `name`, `state` (`open` or `parked`), `tabCount` |

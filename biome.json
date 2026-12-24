@@ -117,6 +117,7 @@
           "branchEnd",
           "BRANCH_UNDO_KEY",
           "cachedTabNode",
+          "pullBackLaterUses",
           "capture",
           "changedLoss",
           "changeApiSettings",

@@ -112,6 +112,17 @@ async function writeTabNode(tabId, fields) {
   for (const watcher of tabNodeWatchers) watcher(tabId, entry.windowId, changed);
 }
 
+// After the computer's clock was set back, tabs can have been viewed later than now. They get times right before `time`,
+// in the same order, so that every view from now on is later.
+async function pullBackLaterUses(time) {
+  const later = [...tabNodeCache]
+    .filter(([, {value}]) => value?.lastUsedAt > time)
+    .sort(([, a], [, b]) => b.value.lastUsedAt - a.value.lastUsedAt);
+  for (const [index, [tabId, {value}]] of later.entries()) {
+    await writeTabNode(tabId, {...value, lastUsedAt: time - index - 1}).catch(() => {});
+  }
+}
+
 // The cached metadata of a tab, without asking Firefox: a tab that is closing can no longer be read.
 function cachedTabNode(tabId) {
   const entry = tabNodeCache.get(tabId);

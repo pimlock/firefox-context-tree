@@ -76,6 +76,13 @@ async function usageFor(key) {
 async function rememberContextUse(contextId, time) {
   if (!contextId) return;
   const usage = await usageFor(CONTEXT_USAGE_KEY);
+  // The clock was set back since: as pullBackLaterUses does for tabs.
+  const later = Object.keys(usage).filter(id => usage[id] > time);
+  later
+    .sort((a, b) => usage[b] - usage[a])
+    .forEach((id, index) => {
+      usage[id] = time - index - 1;
+    });
   if (time > (usage[contextId] ?? 0)) {
     await browser.storage.local.set({[CONTEXT_USAGE_KEY]: {...usage, [contextId]: time}});
   }
@@ -1769,6 +1776,7 @@ function recordTabUse(windowId, tabId) {
     const tab =
       tabId === undefined ? (await browser.tabs.query({windowId, active: true}))[0] : await browser.tabs.get(tabId);
     if (!tab || tab.windowId !== windowId || reopenedUnseen.has(tab.id)) return;
+    await pullBackLaterUses(lastUsedAt);
     let node = await readTabNode(tab);
     if (!node?.id) node = (await windowTree(windowId)).find(item => item.tabId === tab.id);
     if (node && lastUsedAt > (node.lastUsedAt ?? 0)) {

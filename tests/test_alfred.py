@@ -274,6 +274,41 @@ class PairingCommandTests(BridgeTestCase):
                     firefox.approve_client("Alfred")
                     self.assertEqual(self.workflow(binary, "tabs", "fix")["items"][0]["title"], "Fix login")
 
+    def test_the_not_connected_notification_fits_and_names_one_command_that_works(self):
+        for folder in ("home/.local/bin", "home/my tools", "it's here"):
+            binary = self.root / folder / "context-tree"
+            binary.parent.mkdir(parents=True)
+            shutil.copy2(BIN, binary)
+        reason = "The host cannot use its folder. " * 20
+        for state in ("never started", "stopped"):
+            if state == "stopped":
+                (self.root / "api.status").write_text(json.dumps({"ok": False, "message": reason, "at": 0}))
+            for folder in ("home/.local/bin", "home/my tools", "it's here"):
+                with self.subTest(folder=folder, state=state):
+                    output = self.workflow(self.root / folder / "context-tree", "run", "open\tc9")["alfredworkflow"]
+                    self.assertEqual(output["variables"], {"ct_output": "notify"})
+                    self.assertLessEqual(len(output["arg"]), self.NOTIFICATION, output["arg"])
+                    said, command = output["arg"].split("run: ")
+                    self.assertEqual(said, "Context Tree is not connected. Start Firefox, or in a terminal, ")
+                    self.assertEqual(command.count("context-tree"), 1, command)
+                    pasted = subprocess.run(
+                        ["sh", "-c", command],
+                        capture_output=True,
+                        text=True,
+                        env=bridge_env(self.root, PATH="/usr/bin:/bin"),
+                        timeout=30,
+                    )
+                    self.assertEqual(pasted.stderr, "")
+                    self.assertIn("No host is running.", pasted.stdout)
+                    self.assertEqual(reason.strip() in pasted.stdout, state == "stopped", pasted.stdout)
+
+    def test_a_slow_browser_is_not_called_unconnected(self):
+        firefox = self.firefox(env=bridge_env(self.root, CONTEXT_TREE_TIMEOUT_MS="1000"))
+        self.paired(firefox, "alfred")
+        firefox.handler = lambda ticket, request: None
+        output = self.workflow(BIN, "run", "open\tc9")["alfredworkflow"]
+        self.assertRegex(output["arg"], r"^\S+( \S+)? did not answer within \d+ seconds\.$")
+
     def test_a_refusal_is_not_called_unpaired_when_the_status_cannot_be_read(self):
         firefox = self.firefox()
         self.paired(firefox, "alfred")

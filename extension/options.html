@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title data-i18n="optionsPageTitle"></title>
+  <link rel="icon" href="icon.svg">
   <link rel="stylesheet" href="options.css">
   <script src="i18n.js" defer></script>
   <script src="shortcuts.js" defer></script>
@@ -11,11 +12,14 @@
   <script src="menu-keys.js" defer></script>
   <script src="host-commands.js" defer></script>
   <script src="host-messages.js" defer></script>
+  <script src="tab-preferences.js" defer></script>
   <script src="options.js" defer></script>
   <script src="search-match.js" defer></script>
   <script src="settings-pages.js" defer></script>
   <script src="search-preferences.js" defer></script>
   <script src="search-settings.js" defer></script>
+  <script src="data-consent.js" defer></script>
+  <script src="consent-settings.js" defer></script>
   <script src="review-settings.js" defer></script>
   <script src="action-settings.js" defer></script>
   <script src="client-settings.js" defer></script>
@@ -201,7 +205,7 @@
             <output data-i18n="loading"></output>
           </div>
           <div class="row" data-search>
-            <span class="row-text"><span class="description" data-i18n="optionsKeyboardShortcutsDescription"></span><span id="menu-keys-hint" hidden></span></span>
+            <span class="row-text"><span class="description" data-i18n="optionsKeyboardShortcutsDescription"></span><span id="menu-keys-hint" class="key-hint" hidden></span><span id="shared-keys-hint" class="key-hint" hidden></span></span>
             <button id="edit" type="button"><span data-i18n="optionsEditInFirefox"></span> <span aria-hidden="true">↗</span></button>
           </div>
         </div>
@@ -223,6 +227,13 @@
               <p id="bridge-help-text" class="description"></p>
               <div id="bridge-commands" class="commands"></div>
               <button id="bridge-connect" type="button" data-i18n="bridgeTryAgain"></button>
+            </div>
+            <div id="data-consent" class="connection-help" tabindex="-1" hidden>
+              <strong data-i18n="dataConsentTitle"></strong>
+              <p id="data-consent-text" class="description" data-i18n="dataConsentText"></p>
+              <p id="data-consent-asked" class="description" hidden></p>
+              <p id="data-consent-status" class="warning" role="status"></p>
+              <button id="data-consent-allow" class="primary" type="button" aria-describedby="data-consent-text" data-i18n="dataConsentAllow" disabled></button>
             </div>
             <label class="row needs-connection">
               <span class="row-text">
@@ -261,6 +272,7 @@
                 <p data-i18n="reviewPrivateDescription"></p>
                 <p data-i18n="reviewIncludedTabs"></p>
                 <p data-i18n="reviewIncludedAddresses"></p>
+                <p data-i18n="toolsPrivacyPermission"></p>
               </div>
             </details>
             <details class="disclosure">

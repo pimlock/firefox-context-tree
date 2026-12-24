@@ -181,6 +181,8 @@ class FakeFirefox:
             stderr=subprocess.PIPE,
             env=env or bridge_env(root),
         )
+        # Whether Firefox has the user's permission to share tabs with tools. Older extensions never say.
+        self.data_allowed = True
         self.write_lock = threading.Lock()
         self.lock = threading.Lock()
         self.requests: list[JSONObject] = []
@@ -406,7 +408,8 @@ class FakeFirefox:
         client = self.client_for(request, pending_ok=True)
         if client["state"] == "pending":
             return {"state": "pending", "name": client["name"], "code": client["code"], "expiresAt": NOW_MS + 600_000}
-        return {"state": "paired", "name": client["name"], "scopes": client["scopes"], "approval": self.approval()}
+        status = {"state": "paired", "name": client["name"], "scopes": client["scopes"], "approval": self.approval()}
+        return status if self.data_allowed else {**status, "dataAllowed": False}
 
     def m_context_list(self, ticket: str, request: JSONObject, params: JSONObject) -> JSONObject:
         return {"contexts": [self.summary(context) for context in self.visible(self.client_for(request))]}

@@ -158,7 +158,8 @@ test("cross-window virtual sources (id: null) respect the pinned boundary withou
   assert.equal(TreeNav.canPlace(pinned, tab("a"), "before", options), true);
   assert.equal(TreeNav.canPlace(pinned, tab("b"), "before", options), false);
   assert.equal(TreeNav.canPlace(pinned, tab("a"), "after", options), false);
-  assert.equal(TreeNav.canPlace(pinned, tab("b"), "inside", options), true);
+  assert.equal(TreeNav.canPlace(pinned, tab("b"), "inside", options), false);
+  assert.equal(TreeNav.canPlace(pinned, tab("p", true), "inside", options), true);
 });
 
 test("drop zones split a row into quarters", () => {

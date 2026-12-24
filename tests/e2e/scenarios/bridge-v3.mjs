@@ -49,6 +49,7 @@ export default async function bridgeV3(ctx) {
   for (const box of boxes.slice(1, 3)) await box.click(); // parked contexts, notes
   await ctx.shot(settings, "pairing-request");
   await settings.click(`${card} .actions button.primary`);
+  await ctx.answerFirefox(true);
   await settings.waitForFunction(() => !document.querySelector("#client-pairings .client-card"));
   await ctx.shot(settings, "client-paired");
 

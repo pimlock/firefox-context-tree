@@ -446,6 +446,7 @@ export default async function emptyContexts(ctx) {
       const boxes = await settings.$$(`${card} .client-scopes > label input`);
       for (const box of boxes.slice(0, 2)) await box.click(); // all contexts, parked ones too
       await settings.click(`${card} .actions button.primary`);
+      await ctx.answerFirefox(true);
       await settings.waitForFunction(() => !document.querySelector("#client-pairings .client-card"));
       const reply = await ctx.bridge("open", soloName, "--json");
       log("context-tree open", reply);

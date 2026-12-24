@@ -389,6 +389,34 @@ export async function launch({
       return trail;
     },
 
+    /**
+     * Waits for the question Firefox itself shows when the extension asks for a permission, in any window, and presses
+     * "Allow" or "Deny" (`allow` true or false), or the Escape key (`"escape"`). Returns the question's text.
+     */
+    async answerFirefox(allow, {timeout = 5000} = {}) {
+      const deadline = Date.now() + timeout;
+      while (Date.now() < deadline) {
+        const text = await inFirefox(`(async () => {
+          for (const win of Services.wm.getEnumerator("navigator:browser")) {
+            const panel = win.document.getElementById("notification-popup");
+            const question = win.document.getElementById("addon-webext-permissions-notification");
+            if (panel?.state !== "open" || !question) continue;
+            const text = question.innerText || question.textContent;
+            // Firefox ignores a press that comes right after the question appears.
+            await new Promise(done => win.setTimeout(done, 1000));
+            const answer = ${JSON.stringify(allow)};
+            if (answer === "escape") panel.hidePopup();
+            else (answer ? question.button : question.secondaryButton).click();
+            return text.replace(/\\s+/g, " ").trim();
+          }
+          return "";
+        })()`);
+        if (text) return text;
+        await sleep(100);
+      }
+      throw new Error("Firefox shows no permission question");
+    },
+
     /** Opens the page's context menu on an element. There is no ContextMenu key, and Shift+F10 does nothing. */
     async contextMenu(page, selector) {
       const element = typeof selector === "string" ? await page.$(selector) : selector;

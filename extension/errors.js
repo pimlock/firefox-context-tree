@@ -32,6 +32,7 @@ const ERROR_MESSAGES = Object.freeze({
   placementTabMissing: "A tab is no longer in this window.",
   parentNotFound: "Parent tab not found in this window.",
   ownBranch: "A tab cannot be placed under its own branch.",
+  pinnedParent: "A pinned tab can only be at the top level or under another pinned tab.",
   closedSessionId: "Specify a closed tab session ID.",
   closedTabUnavailable: "This tab is no longer available to restore. Refresh the closed tabs list.",
   noteLength: "Use a note of at most 10,000 characters.",
@@ -180,6 +181,8 @@ const ERROR_MESSAGES = Object.freeze({
   apiTooLarge:
     "The reply is too large for the local connection. Ask for less, for example with a search instead of the whole context.",
   invalidScopes: "Invalid client access.",
+  dataNotAllowed:
+    "Firefox does not allow Context Tree to share tabs with paired tools. Open Context Tree Settings → Tools and agents in Firefox and choose Allow in Firefox.",
   clientChanged: "The client changed. Refresh the settings.",
   // Imports
   importEmpty: "An imported context needs at least one tab.",

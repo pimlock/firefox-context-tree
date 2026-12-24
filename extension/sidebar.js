@@ -161,9 +161,34 @@ function selectionChanged() {
   $("close-selected").disabled = count === 0;
   $("move-selected").disabled = count === 0;
   $("group-selected").disabled = !count || orderedTabs.some(tab => selection.has(tab.id) && tab.pinned);
-  const allVisible = visibleTabs.length && visibleTabs.every(id => selection.has(id));
-  $("select-visible").textContent = allVisible ? t("sidebarDeselectVisible") : t("sidebarSelectVisible");
-  $("select-visible").disabled = !visibleTabs.length;
+  $("select-visible").textContent = allVisibleSelected() ? t("sidebarDeselectVisible") : t("sidebarSelectVisible");
+  $("select-visible").disabled = !hasVisibleTabs();
+}
+
+// Select tab and Deselect tab. The command palette calls this and the functions below through getViews() too.
+function toggleSelected(tab) {
+  setSelectionMode(true);
+  toggleTab(tab.id);
+}
+
+function hasVisibleTabs() {
+  return visibleTabs.length > 0;
+}
+
+function allVisibleSelected() {
+  return hasVisibleTabs() && visibleTabs.every(id => selection.has(id));
+}
+
+function toggleVisibleTabs() {
+  setSelectionMode(true);
+  rangeAdditions.clear();
+  const deselect = allVisibleSelected();
+  for (const id of visibleTabs) {
+    if (deselect) selection.delete(id);
+    else selection.add(id);
+  }
+  selectionAnchor = [...selection].at(-1);
+  renderTree(lastTree);
 }
 
 function toggleTab(id) {
@@ -704,18 +729,26 @@ function closeTabMenu(restoreFocus = false) {
   restoreMenuFocus = undefined;
 }
 
+// Whether the row is in the list, not in a collapsed branch or left out by the search. `id` is a tab's, or a group's
+// row ID, here and in noteShown.
+function rowVisible(id) {
+  return treeItems.some(item => item.id === id);
+}
+
+function noteShown(id) {
+  return rowVisible(id) && rowCache.get(id)?.preview?.hidden === false;
+}
+
 // While every note shows: whether this row's long note shows in full (true) or only its first lines (false). Undefined
 // for a note that fits, and for a row that the tree does not show now. `id` is a tab's, or a group's row ID. The command
 // palette calls this and toggleNote too.
 function fullNote(id) {
-  const more = treeItems.some(item => item.id === id) && rowCache.get(id)?.more;
+  const more = rowVisible(id) && rowCache.get(id)?.more;
   return more && !more.hidden ? more.getAttribute("aria-expanded") === "true" : undefined;
 }
 
 function toggleNote(tab) {
-  const entry = rowCache.get(tab.id);
-  const open = fullNote(tab.id) ?? (entry?.preview ? !entry.preview.hidden : false);
-  if (open) {
+  if (fullNote(tab.id) ?? noteShown(tab.id)) {
     expandedNotes.delete(tab.id);
     if (renderedFilter) collapsedSearchNotes.add(tab.id);
   } else {
@@ -814,7 +847,7 @@ function tabMenuSections(tab) {
       tabs,
       multiple,
       isBranch,
-      noteShown: rowCache.get(tab.id)?.preview?.hidden === false,
+      noteShown: noteShown(tab.id),
       alwaysShowNotes,
       fullNote: fullNote(tab.id),
       selected: selection.has(tab.id),
@@ -853,10 +886,7 @@ function tabMenuSections(tab) {
       ],
       removeFromGroup: target => removeFromGroup(target),
       copy: (target, markdown) => copyTabs(target, markdown),
-      toggleSelected: target => {
-        setSelectionMode(true);
-        toggleTab(target.id);
-      },
+      toggleSelected: target => toggleSelected(target),
       close: target => closeTabs(target),
       closeBranch: target => closeTabs([target], true),
       reopenClosedTab: () => call("tab.closed.restore", {latest: true}),
@@ -948,11 +978,10 @@ function groupMenuSections(group) {
     items.map(item => (item.id === "group-color" ? {...item, colors: group} : item)),
   );
   if (group.note && !alwaysShowNotes) {
-    const shown = rowCache.get(id)?.preview?.hidden === false;
     sections[1].push({
       id: "toggle-note",
       icon: "note",
-      label: shown ? t("hideNote") : t("showNote"),
+      label: noteShown(id) ? t("hideNote") : t("showNote"),
       run: () => toggleNote({id}),
     });
   }
@@ -1128,16 +1157,7 @@ document.addEventListener(
 );
 
 $("select-mode").onclick = toggleSelectionMode;
-$("select-visible").onclick = () => {
-  rangeAdditions.clear();
-  const allVisible = visibleTabs.every(id => selection.has(id));
-  for (const id of visibleTabs) {
-    if (allVisible) selection.delete(id);
-    else selection.add(id);
-  }
-  selectionAnchor = [...selection].at(-1);
-  renderTree(lastTree);
-};
+$("select-visible").onclick = toggleVisibleTabs;
 $("copy-url-selected").onclick = () => action(() => copyTabs(selectedTabs(), false));
 $("copy-selected").onclick = () => action(() => copyTabs(selectedTabs(), true));
 $("close-selected").onclick = () => action(() => closeTabs(selectedTabs()));
@@ -1249,8 +1269,6 @@ function endTabDrag() {
 function placement(source, target, position) {
   if (selectionMode) return null;
   const node = typeof source === "string" ? tabsById.get(source) : source;
-  // A pinned tab cannot join a group, so it would not show under a grouped tab.
-  if (position === "inside" && node?.pinned && target?.groupId) return null;
   const allowed = TreeNav.canPlace(node, target, position, {
     parentOf: id => tabsById.get(id)?.parentId ?? null,
     firstUnpinnedId,
@@ -1342,9 +1360,22 @@ function insideCard({target, clientY}, card, source, crossWindow) {
   return below ? besideTab(source, last, "after") : {};
 }
 
-function dropTarget(event) {
+// The row that a point beside the rows is level with: in the indentation, or in the space above the first row, where
+// `clientY` moves down to it.
+function levelWithRow(event) {
+  const {left, right, top, bottom} = treeElement.getBoundingClientRect();
+  if (event.target?.closest?.("#tree .row") || !(event.clientY < bottom)) return event;
+  const clientY = Math.max(event.clientY, top);
+  const target = document.elementFromPoint((left + right) / 2, clientY);
+  return treeElement.contains(target)
+    ? {target, clientX: event.clientX, clientY, dataTransfer: event.dataTransfer}
+    : event;
+}
+
+function dropTarget(dragEvent) {
   if (selectionMode) return {};
-  if (draggedGroupId !== undefined) return groupDropTarget(event);
+  if (draggedGroupId !== undefined) return groupDropTarget(dragEvent);
+  const event = levelWithRow(dragEvent);
   if (hasDragType(event.dataTransfer, GROUP_DRAG_TYPE)) {
     return Number.isInteger(windowId) ? {row: treeElement, position: "append"} : {};
   }
@@ -1361,6 +1392,9 @@ function dropTarget(event) {
     if (card) return insideCard(event, card, source, crossWindow);
     const beside = nextCard(event);
     if (beside.card) return besideCard(beside.card, beside.position, source, crossWindow);
+    // The gap above a row is its top edge.
+    const below = rowEntry(event.target);
+    if (below) return besideTab(source, below, "before");
     if (!crossWindow) return dropAfterLastGroup(event);
     if (pinned && firstUnpinnedId !== undefined) return {};
     return {row: treeElement, position: "append"};
@@ -1840,6 +1874,7 @@ const rowFields = [
   "url",
   "pinned",
   "discarded",
+  "failed",
   "group",
   "openedAt",
   "lastUsedAt",
@@ -1927,7 +1962,7 @@ function renderPinnedTabs(tabs) {
     }
     const {button, label} = shortcut;
     if (label.textContent !== tab.title) label.textContent = tab.title;
-    const tooltip = tabTooltip(tab);
+    const tooltip = tabTooltip(tab, withFailure(tab, tab.title));
     if (button.title !== tooltip) button.title = tooltip;
     shortcut.audio = audioIcon(tab, shortcut.audio);
     const containerKey = JSON.stringify(Containers.key(tab));
@@ -1937,7 +1972,11 @@ function renderPinnedTabs(tabs) {
     }
     const description = [Containers.describe(tab), audioDescription(tab)].filter(Boolean).join(". ");
     setAttr(button, "aria-description", description || null);
-    syncChildren(button, [siteIcon(tab, pinnedSiteIcons), label, shortcut.container, shortcut.audio].filter(Boolean));
+    shortcut.failed = tab.failed ? (shortcut.failed ?? failedMark(tab)) : null;
+    syncChildren(
+      button,
+      [siteIcon(tab, pinnedSiteIcons), label, shortcut.failed, shortcut.container, shortcut.audio].filter(Boolean),
+    );
     return button;
   });
   const focused = document.activeElement;
@@ -2017,6 +2056,12 @@ function buildRow(tab, view, now) {
   title.textContent = tab.title;
   if (tab.pinned) focus.append(pinIcon());
   focus.append(siteIcon(tab), title);
+
+  const failed = failedMark(tab);
+  if (failed) {
+    failed.setAttribute("aria-hidden", "true");
+    focus.append(failed);
+  }
 
   if (tab.discarded) {
     const unloaded = document.createElement("span");
@@ -2203,7 +2248,7 @@ function renderTree(tabs) {
     const branch = descendants.length > 0;
     const expanded = !tab.folded || !!filter;
     treeItems.push({id: tab.id, level, expandable: branch, expanded, label: tab.title, pinned: tab.pinned});
-    const name = tab.pinned ? t("sidebarPinnedName", tab.title) : tab.title;
+    const name = withFailure(tab, tab.pinned ? t("sidebarPinnedName", tab.title) : tab.title);
     const noteMatch = !!filter && !!tab.note && finds(tab.note);
     const noteFull = expandedNotes.has(tab.id) || (noteMatch && !collapsedSearchNotes.has(tab.id));
     const view = {
@@ -2227,6 +2272,7 @@ function renderTree(tabs) {
       tab.url,
       tab.pinned,
       tab.discarded,
+      tab.failed,
       tab.group,
       tab.openedAt,
       tab.favIconUrl,

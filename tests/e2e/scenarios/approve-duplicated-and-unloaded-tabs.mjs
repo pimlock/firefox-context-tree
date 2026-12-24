@@ -46,6 +46,7 @@ export default async function approveDuplicatedAndUnloadedTabs(ctx) {
   );
   await settings.click("#client-pairings .client-card .client-scopes > label:first-child input");
   await settings.click("#client-pairings .client-card .actions button.primary");
+  await ctx.answerFirefox(true);
   await settings.waitForFunction(() => !document.querySelector("#client-pairings .client-card"));
   await settings.close();
 

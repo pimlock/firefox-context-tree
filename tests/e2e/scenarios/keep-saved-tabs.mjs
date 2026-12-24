@@ -312,13 +312,25 @@ export default async function keepSavedTabs(ctx) {
       await palette.keyboard.press("Enter");
       await until("the message", async () => (await ctx.text(palette, "#status")) !== "");
       await palette.close();
-      const left = (await record(context.id)).tabs.map(tab => tab.id);
-      assert.equal(left.includes(context.packing), false);
+      const left = (await record(context.id)).tabs;
+      assert.equal(
+        left.some(tab => tab.id === context.packing),
+        false,
+      );
       await ctx.call(control, "context.open", {contextId: context.id});
       await ctx.settle(1000);
+      // Ferries was closed when Trains went under Ticket, so it was saved between Ticket's children. It opens with them,
+      // and the strip has the tree's order now: after the whole branch, where the sidebar shows it. Nothing else changes.
+      const shown = parentId => left.filter(tab => tab.parentId === parentId).flatMap(tab => [tab, ...shown(tab.id)]);
+      const saved = (await record(context.id)).tabs.map(tab => ({...tab, active: null, group: null}));
       assert.deepEqual(
-        (await record(context.id)).tabs.map(tab => tab.id),
-        left,
+        saved,
+        shown(null).map(tab => ({...tab, active: null, group: null})),
+      );
+      const strip = await ctx.call(control, "tree.get", {windowId: await windowOf(context.id)});
+      assert.deepEqual(
+        strip.map(tab => tab.id),
+        shown(null).map(tab => tab.id),
       );
       await closeWindow(context.id);
     });

@@ -76,6 +76,7 @@ A scenario is an ES module whose default export receives `ctx` (see `tests/e2e/f
 | `colorScheme(page, "light")` | Switches one extension page to `"light"` or `"dark"`; throws if it did not switch. Other pages keep their theme. |
 | `bridge(...args)` | Runs this checkout's `context-tree` binary against this Firefox over real native messaging; returns `{status, stdout, stderr}`. Plan files can go in `ctx.bridgeDir`. |
 | `bridgeWithInput(input, ...args)` | Same, with `input` on stdin (for `apply -`). |
+| `answerFirefox(allow)` | Waits for Firefox's own permission question and presses Allow (`true`), Deny (`false`) or Escape (`"escape"`). Returns the question's text. In Chrome, which has no such question, it does nothing. |
 | `hostManifest` | Path of the manifest in which Firefox finds the native host. Rewrite or remove it to replace the host; Firefox reads it on every connection. |
 | `log(step, data)` | Records a step in `report.json` — use it for focus traces and before/after values. |
 | `outDir` | The run's output directory, for extra files (traces, JSON dumps). Don't invent env vars for it. |
@@ -139,7 +140,9 @@ git ignores. Commit a scenario under
 - **A note was saved:** re-read `ctx.call(page, "tree.get")`. (`tab.note.get` needs the browser tab id,
   not the row's `dataset.tabId`.)
 - **A paired client:** `ctx.bridge("pair", "--write", "--no-wait", "--name", "Demo CLI")`, then approve the card in
-  `options.html` (`#client-pairings .client-card`, button `.actions button.primary`). See
+  `options.html` (`#client-pairings .client-card`, button `.actions button.primary`) and
+  answer Firefox's question with `ctx.answerFirefox(true)`. The extension starts the host only once it was told to: click
+  `#bridge-enabled`, or send `{bridge: "connect"}`. See
   `tests/e2e/scenarios/bridge-v3.mjs` for pairing, reading, `apply`, approving in Settings, and `wait`.
 - **What Firefox itself draws**, such as the toolbar badge, also in its light and dark themes: `drawSnapshot` through
   `ctx.inFirefox`. See `approval-badge.mjs`.
@@ -176,8 +179,9 @@ git ignores. Commit a scenario under
   real toolbar popup.
 - `page.setViewport` fails once an extension page has loaded ("privileged scope"). Pass the size to
   `openExtensionPage`, and open a new page for each width.
-- In a tab, `browser.extension.getViews({type: "sidebar"})` is empty, so the palette sees no sidebar
-  selection. Arrange selection-dependent flows from the sidebar page instead.
+- `browser.extension.getViews({type: "sidebar"})` has only the real sidebar panel, not `sidebar.html` in a tab. So the
+  palette in a tab sees a selection only while the panel is open: open it with `browser.sidebarAction.open()` in a click,
+  and click its rows through that view. See `palette-commands.mjs`, which also takes a picture of the whole Firefox window.
 - Native `confirm()`/`alert()` dialogs block the page. On extension pages `page.on("dialog")` fires, but
   `accept()` and `dismiss()` fail ("privileged scope"), so replace `window.confirm` in the page, record the
   question, and say so in the report. See `tests/e2e/scenarios/park-context.mjs`. The desktop can answer the real one.

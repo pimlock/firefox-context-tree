@@ -82,6 +82,8 @@ export default async function anotherHost(ctx) {
     await palette.close();
     await ctx.refocus(settings);
   };
+  await waitForState("off");
+  await settings.click("#bridge-enabled");
   await waitForState("connected");
   const place = await settings.evaluate(() => {
     const pages = [...document.querySelector(".settings-nav").querySelectorAll("a")];

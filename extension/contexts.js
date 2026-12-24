@@ -58,7 +58,13 @@ let alwaysShowNotes = false;
 let foldButton = "icon";
 let clickFolds = true;
 let askBeforeParking = true;
+let tabDividers = false;
+let density = "default";
+let followMoves = false;
+let newTabPosition = "root";
 let gettingStartedShown = false;
+// Whether paired tools get nothing because Firefox's data permission is missing.
+let dataBlocked = false;
 let branchUndoAvailable = false;
 let bookmarkEntries = [];
 let bookmarkLoad;
@@ -111,6 +117,7 @@ const ICONS = {
   log: "M5 4h14v16H5zM9 9h6M9 13h6M9 17h3",
   chart: "M5 20V11M11 20V5M17 20v-6M3 20h18",
   check: "M5 12l5 5 9-10",
+  none: "",
   replace: "M4 8h13l-3-3M20 16H7l3 3",
   plug: "M9 3v5M15 3v5M7 8h10v4a5 5 0 0 1-10 0zM12 17v4",
 };
@@ -201,6 +208,14 @@ async function actionTabs() {
   const tab = (await call("palette.tabs")).find(item => item.active);
   if (!tab) throw new Error(t("paletteNoActiveTab"));
   return [{id: tab.tabId, title: tab.title, url: tab.url}];
+}
+
+// The one tab that Rename tab… and the note command are for.
+async function targetTab() {
+  const [{id}] = await actionTabs();
+  const tab = (await call("palette.tabs")).find(item => item.tabId === id);
+  if (!tab) throw new Error(t("error_selectedTabMissing"));
+  return {...tab, windowId};
 }
 
 function previewTargets() {
@@ -681,15 +696,24 @@ function tabActions(tab) {
 }
 
 // ---------- Commands ----------
+// Listed after the command for all tabs with a similar name, so that a search for a word of both finds that one first.
+const SIDEBAR_TAB_COMMANDS = new Set(["select-tab", "toggle-note"]);
+// Commands that close tabs are found only by their names and hidden words, so Enter never closes a tab for a word of a
+// description.
+const CLOSING_COMMANDS = new Set(["close", "close-branch", "close-group"]);
+
 function commandEntries() {
   const tabAction = async (method, params = {}) => {
     const targets = await actionTabs();
     await call(method, {tabIds: targets.map(tab => tab.id), ...params});
   };
   const current = currentContext();
-  const activeTab = tabs.find(tab => tab.windowId === windowId && tab.active);
   const targetIds = new Set(previewTargets().map(target => target.id));
-  const branches = tabs.filter(tab => tab.windowId === windowId && targetIds.has(tab.tabId) && childrenOf(tab).length);
+  const targets = tabs.filter(tab => tab.windowId === windowId && targetIds.has(tab.tabId));
+  const branches = targets.filter(tab => childrenOf(tab).length);
+  // The one tab that a command for a single tab is for.
+  const target = targetIds.size === 1 ? targets[0] : undefined;
+  const inSidebar = typeof sidebar?.toggleSelectionMode === "function";
   const tabCommands = paletteTabCommands(
     {
       byTarget,
@@ -697,9 +721,14 @@ function commandEntries() {
       multiple: selection.length > 1,
       pinned: targetsShare("pinned"),
       muted: targetsShare("muted"),
-      activeNote: !!activeTab?.note,
-      noteTab:
-        targetIds.size === 1 ? tabs.find(tab => tab.windowId === windowId && targetIds.has(tab.tabId)) : undefined,
+      target,
+      childCount: target ? childrenOf(target).length : 0,
+      unloadable: targets.some(tab => !tab.active && !tab.discarded),
+      inSidebar,
+      selected: selection.length > 0,
+      rowVisible: inSidebar && !!target && sidebar.rowVisible(target.tabId),
+      noteShown: inSidebar && !!target && sidebar.noteShown(target.tabId),
+      alwaysShowNotes,
       fullNote: targetIds.size === 1 ? sidebar?.fullNote?.([...targetIds][0]) : undefined,
       containers: Containers.any(),
       grouped: tabs.some(
@@ -746,7 +775,9 @@ function commandEntries() {
       reloadSelection: () => finish(() => tabAction("tab.reload")),
       muteSelection: muted => finish(() => tabAction("tab.mute", {muted})),
       reopenClosedTab: () => finish(() => call("tab.closed.restore", {latest: true})),
+      unloadSelection: () => finish(() => tabAction("tab.unload")),
       moveSelection: async () => startMove(await actionTabs(), windowId),
+      moveBranch: async () => startMove(await actionTabs(), windowId, true),
       groupSelection: async () => startGroupPick(await actionTabs(), windowId),
       ungroupSelection: () => finish(() => tabAction("group.remove")),
       copySelection: markdown =>
@@ -757,28 +788,31 @@ function commandEntries() {
         finish(async () => {
           await call("tab.close", {tabIds: (await actionTabs()).map(tab => tab.id), includeFoldedBranches: true});
         }),
-      renameSelection: async () => {
-        const target = selection[0]?.id;
-        const tab = (await call("palette.tabs")).find(item => (target ? item.tabId === target : item.active));
-        if (!tab) throw new Error(t("paletteNoActiveTab"));
-        startTabName({...tab, windowId});
-      },
+      closeBranchSelection: () => finish(() => tabAction("tab.close", {includeDescendants: true})),
+      renameSelection: async () => startTabName(await targetTab()),
+      noteSelection: async () => startNote(await targetTab()),
+      toggleNote: ({tabId}) => finish(async () => sidebar.toggleNote({id: tabId})),
+      toggleSelected: ({tabId}) => finish(async () => sidebar.toggleSelected({id: tabId})),
       openNoteLinks: (tab, urls) =>
         pickNoteLink(t("noteChooseLink"), urls, url => finish(() => call("tab.open", {url, parentId: tab.tabId}))),
-      noteActive: async () => {
-        const tab = (await call("palette.tabs")).find(item => item.active);
-        if (!tab) throw new Error(t("paletteNoActiveTab"));
-        startNote({...tab, windowId});
-      },
       toggleFullNote: () => finish(async () => sidebar.toggleNote({id: [...targetIds][0]})),
     },
-  ).map(command => [command.id, command.label, command.detail, command.icon, command.run, command.usesTabs]);
+  ).map(({id, label, detail, icon: iconName, run, usesTabs, keywords}) => [
+    id,
+    label,
+    detail,
+    iconName,
+    run,
+    usesTabs,
+    keywords,
+  ]);
   const group = targetGroup();
   const groupCommands = group
     ? groupActionSections(group, windowTabsOf(group).length, groupOperations)
         .flat()
         .map(({id, label, detail, icon: iconName, run}) => [id, label, detail, iconName, run])
     : [];
+  const groupRow = group?.note && inSidebar && !alwaysShowNotes ? {id: sidebar.groupRowId(group)} : null;
   const groupUrls = noteUrls(group?.note);
   if (groupUrls.length) {
     groupCommands.push([
@@ -808,7 +842,7 @@ function commandEntries() {
       "plus",
       () => finish(() => call("tab.open", {url: "about:newtab"})),
     ],
-    ...tabCommands,
+    ...tabCommands.filter(([id]) => !SIDEBAR_TAB_COMMANDS.has(id)),
     ...groupCommands,
     ["new-context", t("commandNewContext"), t("commandNewContextDetail"), "plus", () => startCreate()],
     [
@@ -886,7 +920,7 @@ function commandEntries() {
       "sidebar",
       () => finish(() => browser.sidebarAction.toggle()),
     ],
-    ...(typeof sidebar?.toggleSelectionMode === "function"
+    ...(inSidebar
       ? [
           [
             "select-tabs",
@@ -895,6 +929,18 @@ function commandEntries() {
             "select",
             () => finish(async () => sidebar.toggleSelectionMode()),
           ],
+          ...tabCommands.filter(([id]) => id === "select-tab"),
+          ...(sidebar.hasVisibleTabs()
+            ? [
+                [
+                  "select-visible",
+                  sidebar.allVisibleSelected() ? t("commandDeselectVisible") : t("commandSelectVisible"),
+                  t("commandSelectVisibleDetail"),
+                  "select",
+                  () => finish(async () => sidebar.toggleVisibleTabs()),
+                ],
+              ]
+            : []),
         ]
       : []),
     [
@@ -911,6 +957,18 @@ function commandEntries() {
       "note",
       () => finish(() => AlwaysShowNotesPreference.set(!alwaysShowNotes)),
     ],
+    ...tabCommands.filter(([id]) => id === "toggle-note"),
+    ...(groupRow && sidebar.rowVisible(groupRow.id)
+      ? [
+          [
+            "toggle-group-note",
+            sidebar.noteShown(groupRow.id) ? t("commandHideGroupNote") : t("commandShowGroupNote"),
+            t("commandToggleGroupNoteDetail"),
+            "note",
+            () => finish(async () => sidebar.toggleNote(groupRow)),
+          ],
+        ]
+      : []),
     [
       "toggle-fold-button",
       foldButton === "icon" ? t("commandFoldButtonCount") : t("commandFoldButtonIcon"),
@@ -944,6 +1002,17 @@ function commandEntries() {
       ? [["undo", t("commandUndo"), t("commandUndoDetail"), "undo", () => finish(() => call("branch.undo"))]]
       : []),
     ["approve-action", t("commandApproveAction"), t("commandApproveActionDetail"), "check", () => openApprovals()],
+    ...(dataBlocked
+      ? [
+          [
+            "allow-tool-data",
+            t("commandAllowToolData"),
+            t("commandAllowToolDataDetail"),
+            "plug",
+            () => finish(() => DataConsent.show()),
+          ],
+        ]
+      : []),
     [
       "local-clients",
       t("commandLocalClients"),
@@ -978,6 +1047,50 @@ function commandEntries() {
       t("commandActionAnalyticsDetail"),
       "chart",
       () => finish(() => browser.tabs.create({url: browser.runtime.getURL("analytics.html")})),
+    ],
+    [
+      "toggle-tab-dividers",
+      tabDividers ? t("commandHideTabDividers") : t("commandShowTabDividers"),
+      t("commandTabDividersDetail"),
+      "sidebar",
+      () => finish(() => TabDividersPreference.set(!tabDividers)),
+    ],
+    [
+      "sidebar-density",
+      t("commandDensity"),
+      t("commandDensityDetail"),
+      "sidebar",
+      () =>
+        chooseSetting(t("commandDensity"), t("commandDensityDetail"), SidebarDensityPreference, density, {
+          compact: t("optionsDensityCompact"),
+          default: t("optionsDensityDefault"),
+          comfortable: t("optionsDensityComfortable"),
+        }),
+    ],
+    [
+      "new-tab-position",
+      t("commandNewTabPosition"),
+      t("commandNewTabPositionDetail"),
+      "plus",
+      () =>
+        chooseSetting(
+          t("commandNewTabPosition"),
+          t("commandNewTabPositionDetail"),
+          NewTabPositionPreference,
+          newTabPosition,
+          {
+            root: t("optionsNewTabPositionRoot"),
+            child: t("optionsNewTabPositionChild"),
+            below: t("optionsNewTabPositionBelow"),
+          },
+        ),
+    ],
+    [
+      "toggle-follow-moves",
+      followMoves ? t("commandFollowMovesOff") : t("commandFollowMovesOn"),
+      t("commandFollowMovesDetail"),
+      "move",
+      () => finish(() => FollowMovesPreference.set(!followMoves)),
     ],
     [
       "settings",
@@ -1027,33 +1140,35 @@ function commandEntries() {
         }),
     ],
   ];
-  return commands
-    .sort(([a], [b]) => {
-      const first = commandUsage[a];
-      const second = commandUsage[b];
-      return (second?.count ?? 0) - (first?.count ?? 0) || (second?.lastUsedAt ?? 0) - (first?.lastUsedAt ?? 0);
-    })
-    .map(([id, label, detail, iconName, runCommand, usesTabs]) => ({
-      kind: "command",
-      group: "commands",
-      id,
-      label,
-      detail,
-      icon: iconName,
-      keys: commandKeys[BUILT_IN_SHORTCUTS[id] ?? id],
-      usesTabs: usesTabs === true,
-      haystack: `${label} ${detail}`.toLowerCase(),
-      primaryLabel: t("paletteRun"),
-      run: async () => {
-        commandUsage[id] = {count: (commandUsage[id]?.count ?? 0) + 1, lastUsedAt: Date.now()};
-        void call("palette.command-used", {commandId: id}).catch(() => {});
-        try {
-          await runCommand();
-        } catch (error) {
-          status.textContent = error.message;
-        }
-      },
-    }));
+  commands.sort(([a], [b]) => {
+    const first = commandUsage[a];
+    const second = commandUsage[b];
+    return (second?.count ?? 0) - (first?.count ?? 0) || (second?.lastUsedAt ?? 0) - (first?.lastUsedAt ?? 0);
+  });
+  // Second while tools get nothing: in view, but Enter in the empty palette still runs the most used command.
+  const allow = commands.findIndex(([id]) => id === "allow-tool-data");
+  if (allow !== -1) commands.splice(1, 0, ...commands.splice(allow, 1));
+  return commands.map(([id, label, detail, iconName, runCommand, usesTabs = false, keywords = ""]) => ({
+    kind: "command",
+    group: "commands",
+    id,
+    label,
+    detail,
+    icon: iconName,
+    keys: commandKeys[BUILT_IN_SHORTCUTS[id] ?? id],
+    usesTabs,
+    haystack: `${label} ${CLOSING_COMMANDS.has(id) ? "" : detail} ${keywords}`.toLowerCase(),
+    primaryLabel: t("paletteRun"),
+    run: async () => {
+      commandUsage[id] = {count: (commandUsage[id]?.count ?? 0) + 1, lastUsedAt: Date.now()};
+      void call("palette.command-used", {commandId: id}).catch(() => {});
+      try {
+        await runCommand();
+      } catch (error) {
+        status.textContent = error.message;
+      }
+    },
+  }));
 }
 
 // ---------- Tab groups ----------
@@ -1097,6 +1212,19 @@ const groupOperations = {
   ungroup: group => finish(() => call("group.ungroup", {groupId: group.id})),
   close: group => finish(() => call("group.close", {groupId: group.id})),
 };
+
+// Lists the values of a setting, with the current one checked.
+function chooseSetting(label, detail, preference, current, names) {
+  enter({
+    type: "actions",
+    item: {kind: "command", label, detail},
+    list: preference.values.map(value => ({
+      ...action(names[value], value === current ? "check" : "none", "", () => finish(() => preference.set(value))),
+      meta: value === current ? t("paletteCurrentSetting") : "",
+    })),
+  });
+  highlight(preference.values.indexOf(current));
+}
 
 // Tabs that still wait for their site stay as they are, and the palette stays open to say so.
 async function reopenInContainer(params) {
@@ -1231,8 +1359,8 @@ function startActions(item) {
   if (item?.actions) enter({type: "actions", item, list: item.actions()});
 }
 
-function startMove(targets, sourceWindowId) {
-  enter({type: "move", tabs: targets, sourceWindowId, descendants: false});
+function startMove(targets, sourceWindowId, descendants = false) {
+  enter({type: "move", tabs: targets, sourceWindowId, descendants});
 }
 
 function startRename(context, name = context?.name ?? "") {
@@ -1844,6 +1972,8 @@ function resultOption(item, index, now) {
   markTerms(label, item.label);
   const containerMark = item.tab && Containers.mark(item.tab);
   if (containerMark) label.prepend(containerMark);
+  const failed = item.tab && failedMark(item.tab);
+  if (failed) label.prepend(failed);
   row.append(lead(item), label);
   if (hasUrl) {
     const url = element("span", "row-url");
@@ -2060,6 +2190,8 @@ function treeItem(tab, {current = false, hidden = 0, noteAbove = false} = {}) {
   const title = element("span", "tree-title", tab.title);
   title.title = [tab.title, otherPageTitle(tab)].filter(Boolean).join(" · ");
   row.append(siteIcon(tab), title);
+  const failed = failedMark(tab);
+  if (failed) row.append(failed);
   const container = Containers.mark(tab);
   if (container) row.append(container);
   if (hidden) row.append(element("span", "tree-count", `+${hidden}`));
@@ -2183,6 +2315,7 @@ function tabPreview(item, out, buttons) {
       "p",
       "sub",
       [
+        tab.failed && t("tabFailed"),
         tab.contextName,
         parent && t("paletteUnder", parent.title),
         kids.length && tp("paletteChildCount", kids.length),
@@ -2401,7 +2534,7 @@ function renderPreview() {
   else if (item.kind === "command" || item.kind === "new-destination") {
     out.push(previewHead([heading(item.label), element("p", "sub", item.detail)], buttons));
     if (item.usesTabs) {
-      const targets = previewTargets();
+      const targets = item.usesTabs === "last" ? previewTargets().slice(-1) : previewTargets();
       out.push(
         element("p", "sub", selection.length ? t("paletteAppliesToSelection") : t("paletteAppliesToActive")),
         targetList(targets),
@@ -2710,12 +2843,17 @@ async function initialize() {
     foldButtonPlace,
     foldsOnClick,
     parkQuestion,
+    dividersShown,
+    rowDensity,
+    followsMoves,
+    newTabPlace,
     stored,
     shortcuts,
     keys,
     notice,
     open,
     lost,
+    consent,
   ] = await Promise.all([
     call("context.list"),
     call("palette.usage").catch(() => ({})),
@@ -2725,12 +2863,17 @@ async function initialize() {
     FoldButtonPreference.load(),
     ClickFoldsPreference.load(),
     ParkConfirmPreference.load(),
+    TabDividersPreference.load(),
+    SidebarDensityPreference.load(),
+    FollowMovesPreference.load(),
+    NewTabPositionPreference.load(),
     browser.storage.local.get([...Object.values(tabSourceKeys), PREVIEW_HEIGHT_KEY, BRANCH_UNDO_KEY, FIRST_RUN_KEY]),
     SearchShortcuts.load(IS_MAC),
     browser.commands.getAll().catch(() => []),
     call("palette.notice").catch(() => null),
     call("group.list").catch(() => []),
     call("container.lost").catch(() => null),
+    DataConsent.status().catch(() => ({blocked: false})),
     Containers.load(),
   ]);
   groups = open;
@@ -2743,6 +2886,11 @@ async function initialize() {
   foldButton = foldButtonPlace;
   clickFolds = foldsOnClick;
   askBeforeParking = parkQuestion;
+  tabDividers = dividersShown;
+  density = rowDensity;
+  followMoves = followsMoves;
+  newTabPosition = newTabPlace;
+  dataBlocked = consent.blocked;
   searchShortcuts = shortcuts;
   // The palette has no room to explain a key that opens a Firefox menu, as Settings does.
   const working = keys.filter(({shortcut}) => !opensFirefoxMenu(shortcut, IS_MAC));

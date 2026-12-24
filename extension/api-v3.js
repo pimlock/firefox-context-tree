@@ -33,6 +33,7 @@ const API_ERROR_CODES = new Map([
   ["actionSameDestination", "invalid_params"],
   ["actionTooLarge", "invalid_params"],
   ["ownBranch", "invalid_params"],
+  ["pinnedParent", "invalid_params"],
   ["apiUnauthorized", "unauthorized"],
   ["apiPairingPending", "unauthorized"],
   ["apiNoWrite", "forbidden"],
@@ -40,6 +41,7 @@ const API_ERROR_CODES = new Map([
   ["apiNoParked", "forbidden"],
   ["apiAccessChanged", "forbidden"],
   ["apiAccessLost", "forbidden"],
+  ["dataNotAllowed", "forbidden"],
   ["apiContextNotFound", "not_found"],
   ["apiTabNotFound", "not_found"],
   ["apiActionNotFound", "not_found"],
@@ -107,8 +109,17 @@ function apiSchemaErrors(definition, value) {
 
 // ---------- Clients ----------
 
+// Older versions stored names as the tools sent them. A name with nothing to show gives way to the start of the
+// client's id.
+function shownName(name, clientId) {
+  return toolName(name) || clientId.slice(0, 8);
+}
+
 async function apiClients() {
-  return (await browser.storage.local.get(API_CLIENTS_KEY))[API_CLIENTS_KEY] ?? {};
+  const clients = (await browser.storage.local.get(API_CLIENTS_KEY))[API_CLIENTS_KEY] ?? {};
+  return Object.fromEntries(
+    Object.entries(clients).map(([id, client]) => [id, {...client, name: shownName(client.name, id)}]),
+  );
 }
 
 function liveClient(client) {
@@ -218,7 +229,11 @@ async function migrateActionPolicy() {
 
 // A request sent with a paired client's token asks for different access for that client: Settings starts from its
 // current access, and approving it updates that client, whose old token keeps working until then.
-async function pairClient({name, digest, write}, auth) {
+async function pairClient({name: given, digest, write}, auth) {
+  const name = toolName(given);
+  if (!name) {
+    throw apiErrorWith(contextTreeError("apiInvalidParams"), schemaDetails([{path: "/name", keyword: "minLength"}]));
+  }
   const replaces = auth === undefined ? null : await apiClient(auth);
   invariant(replaces === null || replaces.state === "paired", "apiUnauthorized");
   const clients = await apiClients();
@@ -257,7 +272,13 @@ async function clientStatus(client) {
   if (client.state === "pending") {
     return {state: "pending", name: client.name, code: pairingCode(client.digest), expiresAt: client.expiresAt};
   }
-  return {state: "paired", name: client.name, scopes: client.scopes, approval: await approvalMode(client)};
+  return {
+    state: "paired",
+    name: client.name,
+    scopes: client.scopes,
+    approval: await approvalMode(client),
+    ...(!(await DataConsent.allowed()) && {dataAllowed: false}),
+  };
 }
 
 // ---------- Reads ----------
@@ -391,7 +412,13 @@ async function focusTab(client, {context, tabId}) {
 // ---------- Batches ----------
 
 async function apiActions() {
-  return (await browser.storage.local.get(API_ACTIONS_KEY))[API_ACTIONS_KEY] ?? {};
+  const actions = (await browser.storage.local.get(API_ACTIONS_KEY))[API_ACTIONS_KEY] ?? {};
+  return Object.fromEntries(
+    Object.entries(actions).map(([id, record]) => [
+      id,
+      {...record, clientName: shownName(record.clientName, record.clientId)},
+    ]),
+  );
 }
 
 async function apiAction(id) {
@@ -933,9 +960,15 @@ async function answer(request, ticket, progress) {
   const errors = apiSchemaErrors(paramsDefinition(request.method), request.params);
   if (errors.length) throw apiErrorWith(contextTreeError("apiInvalidParams"), schemaDetails(errors));
   if (method.public) return method.run(request.auth, request.params, ticket, progress);
-  const access = () => clientNow(request.auth, method.pending);
-  await access(); // A client without access is refused at once, instead of after the work it would wait for.
-  return method.run(access, request.params, ticket, progress);
+  // A client that may be pending gets only its own pairing's status, which has no tab data.
+  if (method.pending) return method.run(() => clientNow(request.auth, true), request.params, ticket, progress);
+  const access = async () => {
+    const client = await clientNow(request.auth);
+    await requireDataConsent(client.name);
+    return client;
+  };
+  const {name} = await access(); // A client without access is refused at once, instead of after the work it would wait for.
+  return withDataConsent(() => method.run(access, request.params, ticket, progress), name);
 }
 
 // Answers one protocol 3 request with its final Response, or null when the host cancelled its ticket first.
@@ -1135,6 +1168,7 @@ async function apiSettings(message) {
   const approve = message.apiSettings === "approve-pairing";
   invariant(approve || message.apiSettings === "update-client", "unknownReviewAction");
   invariant(client && liveClient(client) && client.state === (approve ? "pending" : "paired"), "clientChanged");
+  if (approve) invariant(await DataConsent.allowed(), "dataNotAllowed");
   const {expiresAt, replaces, ...rest} = client;
   // Approving a request for different access updates the client it came from, which keeps its id and batches.
   const id = approve && clients[replaces]?.state === "paired" ? replaces : client.id;

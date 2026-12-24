@@ -111,6 +111,8 @@ function createFirefox({
   reopenedPagesLoad = false,
   sortsStoredKeys = false,
   enforceContainers = false,
+  // The data permissions the user granted, or null for a browser that has none: Chrome, and Firefox before 140.
+  dataPermissions = ["browsingActivity", "websiteContent"],
 } = {}) {
   const storage = {"contexts.v1": contexts, ...seed};
   const windows = new Map();
@@ -118,6 +120,7 @@ function createFirefox({
   const recentlyClosed = [];
   // sessionId -> the closed tab's session value, which Firefox gives back when it reopens the tab.
   const closedValues = new Map();
+  const closedPinned = new Set();
   // sessionId of a closed window -> its context and its tabs with their session values, which Firefox's Reopen
   // Closed Window gives back.
   const closedWindows = new Map();
@@ -125,6 +128,7 @@ function createFirefox({
   let containerSequence = 0;
   // Group ID -> its details. Tabs carry `groupId`, and a group without tabs is gone, as in Firefox.
   const groups = new Map();
+  const granted = {data: dataPermissions};
   const fault = {setTabValue: null, setWindowValue: null, tabsMove: null, storageSet: null};
   let sequence = 0;
   let closedSequence = 0;
@@ -169,6 +173,19 @@ function createFirefox({
       item.index = position;
     });
     for (const id of from) reindex(id);
+  }
+
+  // As Firefox does, a pinned tab goes after the other pinned tabs and leaves its group, and an unpinned one before the
+  // other unpinned tabs.
+  function setPinned(item, pinned) {
+    item.pinned = pinned;
+    if (pinned) setGroup(item, undefined);
+    const others = windowTabs(item.windowId).filter(other => other !== item);
+    others.splice(others.filter(other => other.pinned).length, 0, item);
+    others.forEach((other, index) => {
+      other.index = index;
+    });
+    events.tabs.onUpdated.fire(item.id, {pinned}, clone(item));
   }
 
   function groupInfo(id) {
@@ -324,7 +341,10 @@ function createFirefox({
         const [{tab: closed}] = recentlyClosed.splice(index, 1);
         const windowId = closed.windowId ?? [...windows.keys()][0];
         for (const item of windowTabs(windowId)) item.active = false;
-        const restored = insert(windowId, {url: closed.url, title: closed.title, index: closed.index, active: true});
+        const pinned = closedPinned.has(sessionId);
+        const count = windowTabs(windowId).filter(item => item.pinned).length;
+        const at = pinned ? Math.min(closed.index, count) : Math.max(closed.index, count);
+        const restored = insert(windowId, {url: closed.url, title: closed.title, index: at, active: true, pinned});
         if (closedValues.has(sessionId)) tabs.get(restored.id).metadata = clone(closedValues.get(sessionId));
         events.sessions.onChanged.fire();
         return {tab: restored};
@@ -435,6 +455,7 @@ function createFirefox({
             const older = recentlyClosed.findIndex(({lastModified}) => lastModified < entry.lastModified);
             recentlyClosed.splice(older < 0 ? recentlyClosed.length : older, 0, entry);
             if (item.metadata) closedValues.set(sessionId, clone(item.metadata));
+            if (item.pinned) closedPinned.add(sessionId);
           }
           tabs.delete(id);
           if (win && !windowTabs(win).length) windows.delete(win);
@@ -448,8 +469,9 @@ function createFirefox({
           for (const other of windowTabs(item.windowId)) other.active = false;
           item.discarded = false;
         }
-        const {muted, ...rest} = options;
+        const {muted, pinned = item.pinned, ...rest} = options;
         Object.assign(item, rest, muted === undefined ? {} : {mutedInfo: {muted}});
+        if (pinned !== item.pinned) setPinned(item, pinned);
         return clone(item);
       },
       reload: async id => {
@@ -462,7 +484,17 @@ function createFirefox({
         failIf("tabsMove", id, windowId, index);
         const item = tabs.get(id);
         const from = item.windowId;
+        const fromIndex = item.index;
         const list = windowTabs(windowId);
+        // Firefox keeps the pinned tabs first.
+        const pinned = list.filter(other => other.pinned && other !== item).length;
+        index = item.pinned
+          ? index < 0
+            ? pinned
+            : Math.min(index, pinned)
+          : index < 0
+            ? index
+            : Math.max(index, pinned);
         const target = index < 0 ? list.length - 1 : Math.min(index, list.length - 1);
         // Within a window, the moved tab takes the group of the tab whose place it takes.
         const taken = from === windowId ? list[target] : undefined;
@@ -477,11 +509,13 @@ function createFirefox({
         if (from !== windowId && !windowTabs(from).length) windows.delete(from);
         if (from !== windowId)
           events.tabs.onAttached.fire(id, {newWindowId: windowId, newPosition: tabs.get(id).index});
+        const toIndex = tabs.get(id).index;
+        if (from === windowId && fromIndex !== toIndex) events.tabs.onMoved.fire(id, {windowId, fromIndex, toIndex});
         return clone(tabs.get(id));
       },
       group: async ({tabIds, groupId, createProperties}) => {
         const ids = [tabIds].flat();
-        for (const id of ids) tabs.get(id).pinned = false;
+        for (const id of ids) if (tabs.get(id).pinned) setPinned(tabs.get(id), false);
         if (groupId === undefined) {
           const windowId = createProperties?.windowId ?? tabs.get(ids[0]).windowId;
           const first = tabs.get(ids.find(id => tabs.get(id).windowId === windowId));
@@ -579,6 +613,9 @@ function createFirefox({
       sendMessage: async () => undefined,
       ...events.runtime,
     },
+    permissions: {
+      getAll: async () => ({permissions: [], origins: [], ...(granted.data && {data_collection: [...granted.data]})}),
+    },
     commands: {getAll: async () => [], ...events.commands},
     browserAction: {
       openPopup: async () => {},
@@ -627,6 +664,7 @@ function createFirefox({
     browser,
     button,
     storage,
+    granted,
     finishLoading,
     windows,
     tabs,

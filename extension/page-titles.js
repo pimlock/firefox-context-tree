@@ -2,10 +2,11 @@
 
 // Remembers each web tab's page title for when the page fails to load. Firefox then shows its own error page at the
 // page's address and titles the tab in its UI language ("Problem loading page"), so saving that title would lose the
-// real one.
+// real one. A crashed tab has no such icon, so it can only be guessed (see `crash`).
 
-// The icons of Firefox's error pages: failed loads and HTTPS-Only, certificate errors, and blocked sites. A web page
-// cannot use a chrome:// icon, and Firefox's PDF viewer has its own.
+// The icons of Firefox's error pages: failed loads and HTTPS-Only, certificate errors, and blocked sites.
+// Firefox's PDF viewer has an icon of its own. Firefox 163 refuses a chrome:// icon in a web page. Firefox 140 allows it,
+// so there a page that names one of these on purpose is taken for a failed one.
 const ERROR_PAGE_ICONS = new Set(["info", "warning", "blocked"].map(name => `chrome://global/skin/icons/${name}.svg`));
 // Firefox cuts tab titles at this length.
 const MAX_TAB_TITLE = 256;
@@ -63,7 +64,29 @@ function learnPageTitle(tab) {
 // The title of a page opened from a saved tab. The page can already be failing when its tab's ID is known.
 function seedPageTitle(id, url, title) {
   const known = pageTitles.get(id);
-  pageTitles.set(id, {url, title, before: title, failed: known?.url === url && known.failed});
+  const {failed = false, crash = null} = known?.url === url ? known : {};
+  pageTitles.set(id, {url, title, before: title, failed, crash});
+}
+
+// Whether the tab surely shows Firefox's error page instead of the page at its URL. What may be a crashed tab can also be
+// a working page with a new title, so the sidebar and the palette show that title. Only what is saved keeps the old one.
+function pageFailed({tabId, url}) {
+  const known = pageTitles.get(tabId);
+  return known?.url === url && known.failed && !known.crash;
+}
+
+// The tabs as the sidebar and the palette show them: a failed one with its page's own title, or its URL when that is
+// unknown, and marked as `failed`.
+async function withEarlierTitles(windowId, tree) {
+  if (!tree.some(pageFailed)) return tree;
+  let savedTabs = [];
+  if (tree.some(node => pageFailed(node) && !pageTitles.get(node.tabId).title)) {
+    const [contextId, items] = await Promise.all([browser.sessions.getWindowValue(windowId, WINDOW_KEY), contexts()]);
+    savedTabs = items[contextId]?.tabs ?? [];
+  }
+  return tree.map(node =>
+    pageFailed(node) ? {...savedTreeNode(node, savedTabs), tabId: node.tabId, failed: true} : node,
+  );
 }
 
 function forgetPageTitle(tabId) {

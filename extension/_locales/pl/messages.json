@@ -530,6 +530,20 @@
       }
     }
   },
+  "tabFailed": {
+    "message": "Nie udało się wczytać"
+  },
+  "tabFailedTitle": {
+    "message": "Nie udało się wczytać. Odśwież kartę, aby spróbować ponownie."
+  },
+  "tabFailedName": {
+    "message": "$NAME$ (nie udało się wczytać)",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
   "sidebarHasNote": {
     "message": "Ma notatkę"
   },
@@ -949,6 +963,81 @@
   },
   "commandNoteDetail": {
     "message": "Napisz lub edytuj notatkę aktywnej karty."
+  },
+  "commandNoteSelectedOneDetail": {
+    "message": "Napisz lub edytuj notatkę zaznaczonej karty."
+  },
+  "commandToggleNoteDetail": {
+    "message": "Pokaż lub ukryj notatkę pod kartą w panelu bocznym."
+  },
+  "commandShowGroupNote": {
+    "message": "Pokaż notatkę grupy"
+  },
+  "commandHideGroupNote": {
+    "message": "Ukryj notatkę grupy"
+  },
+  "commandToggleGroupNoteDetail": {
+    "message": "Pokaż lub ukryj notatkę pod nazwą grupy w panelu bocznym."
+  },
+  "commandSelectTabDetail": {
+    "message": "Zacznij zaznaczanie w panelu bocznym od tej karty."
+  },
+  "commandDeselectTabDetail": {
+    "message": "Usuń tę kartę z zaznaczenia w panelu bocznym."
+  },
+  "commandSelectVisible": {
+    "message": "Zaznacz widoczne karty"
+  },
+  "commandDeselectVisible": {
+    "message": "Odznacz widoczne karty"
+  },
+  "commandSelectVisibleDetail": {
+    "message": "Wszystkie karty, które panel boczny teraz pokazuje, na przykład znalezione przez jego wyszukiwanie."
+  },
+  "commandUnloadSelectedDetail": {
+    "message": "Zwolnij ich pamięć i zostaw je w drzewie."
+  },
+  "commandCloseKeywords": {
+    "message": "karty"
+  },
+  "commandUnloadKeywords": {
+    "message": "uśpij wstrzymaj wyładuj"
+  },
+  "commandCollapseKeywords": {
+    "message": "zwinąć gałąź schowaj"
+  },
+  "commandExpandKeywords": {
+    "message": "rozwinąć gałąź"
+  },
+  "commandShowTabDividers": {
+    "message": "Pokaż linie między kartami"
+  },
+  "commandHideTabDividers": {
+    "message": "Ukryj linie między kartami"
+  },
+  "commandTabDividersDetail": {
+    "message": "Cienka linia nad każdą kartą w panelu bocznym. Dostępne też w ustawieniach."
+  },
+  "commandDensity": {
+    "message": "Wybierz gęstość panelu bocznego…"
+  },
+  "commandDensityDetail": {
+    "message": "Wysokość wierszy i rozmiar tekstu: kompaktowa, domyślna lub przestronna. Dostępne też w ustawieniach."
+  },
+  "commandNewTabPosition": {
+    "message": "Wybierz, gdzie otwierać nowe karty…"
+  },
+  "commandNewTabPositionDetail": {
+    "message": "Dla przycisku nowej karty i skrótu Firefoksa. Dostępne też w ustawieniach."
+  },
+  "commandFollowMovesOn": {
+    "message": "Przejdź do kontekstu docelowego po przeniesieniu kart"
+  },
+  "commandFollowMovesOff": {
+    "message": "Nie przechodź do kontekstu docelowego po przeniesieniu kart"
+  },
+  "commandFollowMovesDetail": {
+    "message": "Czy okno docelowe pojawia się na wierzchu. Dostępne też w ustawieniach."
   },
   "commandSearchTabs": {
     "message": "Szukaj kart"
@@ -1919,6 +2008,33 @@
       }
     }
   },
+  "optionsSharedKey": {
+    "message": "$COMMANDS$ mają ten sam skrót, $KEY$, więc działa tylko jedno z tych poleceń.",
+    "placeholders": {
+      "commands": {
+        "content": "$1"
+      },
+      "key": {
+        "content": "$2"
+      }
+    }
+  },
+  "optionsSharedKeyCommand": {
+    "message": "„$NAME$”",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "optionsSharedKeyChange": {
+    "message": "Wybierz „$BUTTON$”, aby zmienić jeden z nich.",
+    "placeholders": {
+      "button": {
+        "content": "$1"
+      }
+    }
+  },
   "optionsEditInFirefox": {
     "message": "Edytuj w Firefoksie"
   },
@@ -2587,6 +2703,9 @@
   "error_parentNotFound": {
     "message": "Nie znaleziono karty nadrzędnej w tym oknie."
   },
+  "error_pinnedParent": {
+    "message": "Przypięta karta może być tylko na najwyższym poziomie albo pod inną przypiętą kartą."
+  },
   "error_ownBranch": {
     "message": "Karty nie można umieścić we własnej gałęzi."
   },
@@ -3105,6 +3224,9 @@
   },
   "paletteBack": {
     "message": "Wstecz"
+  },
+  "paletteCurrentSetting": {
+    "message": "Bieżące ustawienie"
   },
   "paletteBadgeCurrent": {
     "message": "Bieżący"
@@ -4076,9 +4198,6 @@
   "bridgeStateOff": {
     "message": "Brak połączenia."
   },
-  "bridgeStateNotInstalled": {
-    "message": "Host Context Tree nie jest zainstalowany albo Firefox nie może go znaleźć."
-  },
   "bridgeInstall": {
     "message": "Zainstaluj host"
   },
@@ -4163,6 +4282,9 @@
   },
   "error_apiUnauthorized": {
     "message": "Ten klient nie jest sparowany. Sparuj go i zatwierdź kod w ustawieniach Context Tree."
+  },
+  "error_dataNotAllowed": {
+    "message": "Firefox nie pozwala Context Tree udostępniać kart sparowanym narzędziom. Otwórz w Firefoksie ustawienia Context Tree → Narzędzia i agenci i wybierz „Zezwól w Firefoksie”."
   },
   "error_apiPairingPending": {
     "message": "Parowanie tego klienta czeka na zatwierdzenie w ustawieniach Context Tree."
@@ -4498,6 +4620,55 @@
         "content": "$1"
       }
     }
+  },
+  "dataConsentTitle": {
+    "message": "Narzędzia nie mogą czytać Twoich kart"
+  },
+  "dataConsentPageTitle": {
+    "message": "Narzędzia czekają na Twoją zgodę — Context Tree"
+  },
+  "dataConsentAsked": {
+    "message": "Narzędzie „$NAME$” poprosiło o Twoje karty, więc Context Tree raz otworzył tę stronę. Jeśli nie używasz narzędzi z Context Tree, możesz ją zamknąć.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "dataConsentAskedUnnamed": {
+    "message": "Sparowane narzędzie poprosiło o Twoje karty, więc Context Tree raz otworzył tę stronę. Jeśli nie używasz narzędzi z Context Tree, możesz ją zamknąć."
+  },
+  "dataConsentText": {
+    "message": "Firefox pyta o Twoją zgodę, zanim Context Tree wyśle adresy, tytuły i notatki kart do innych programów na tym komputerze. Nazywa je „działaniami użytkownika w Internecie” i „treściami witryn”. Trafiają one tylko do sparowanych narzędzi, a nie do autora Context Tree. Dopóki się nie zgodzisz, sparowane narzędzia dostają zamiast nich błąd i nie można sparować żadnego nowego. To, co może każde narzędzie, pozostaje bez zmian."
+  },
+  "dataConsentAllow": {
+    "message": "Zezwól w Firefoksie…"
+  },
+  "dataConsentAllowed": {
+    "message": "Zezwolono. Sparowane narzędzia mogą czytać wybrane dla nich karty."
+  },
+  "dataConsentRefused": {
+    "message": "Firefox nie otrzymał Twojej zgody, więc narzędzia nadal nie mogą czytać kart. Aby zobaczyć pytanie ponownie, wybierz jeszcze raz „Zezwól w Firefoksie”."
+  },
+  "clientNotPaired": {
+    "message": "Nie sparowano: $NAME$. Firefox nie otrzymał Twojej zgody na udostępnianie kart narzędziom. Aby spróbować ponownie, wybierz „Zatwierdź”, a potem zezwól w pytaniu Firefoksa.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "clientFirefoxAsks": {
+    "message": "Firefox też zapyta o Twoją zgodę. Adresy, tytuły i notatki kart, które mogą czytać narzędzia, nazywa „działaniami użytkownika w Internecie” i „treściami witryn”. Trafiają one tylko do sparowanych narzędzi, a nie do autora Context Tree."
+  },
+  "commandAllowToolData": {
+    "message": "Pozwól sparowanym narzędziom czytać karty"
+  },
+  "commandAllowToolDataDetail": {
+    "message": "Teraz nie mogą: Firefox potrzebuje najpierw Twojej zgody. Otwiera ustawienia, w których możesz jej udzielić."
+  },
+  "toolsPrivacyPermission": {
+    "message": "Firefox pyta o Twoją zgodę przed sparowaniem pierwszego narzędzia. Możesz ją cofnąć w menedżerze dodatków Firefoksa: Context Tree → Uprawnienia i dane. Wtedy żadne narzędzie nie może niczego odczytać."
   },
   "yourTabsPageTitle": {
     "message": "Twoje karty – Context Tree"

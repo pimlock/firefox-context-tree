@@ -114,6 +114,7 @@ export default async function settingsPages(ctx) {
   await settings.click("#client-pairings .client-scopes > label:first-child input");
   await settings.focus("#client-pairings .actions button.primary");
   await settings.keyboard.press("Enter");
+  await ctx.answerFirefox(true);
   await settings.waitForFunction(() => !document.querySelector("#client-pairings .client-card"));
   await settings.waitForFunction(() => document.activeElement.id === "home-title");
   await ctx.shot(settings, "home-connected");

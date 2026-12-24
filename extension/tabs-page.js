@@ -109,7 +109,7 @@ function updateDuplicateRow(item, page) {
     item.shownPage = shown;
     title.replaceChildren(...[failedMark(page), element("bdi", "", page.title)].filter(Boolean));
   }
-  setText(where, copies.filter(Boolean).join(" · "));
+  setText(where, joinTexts(copies));
 }
 
 function showOverview(stats) {

@@ -155,14 +155,14 @@ test("a pairing request shows its code and access choices, and approving sends e
       autoApprove: [],
     },
   );
-  assert.equal(get("clients-status").textContent, "Claude Code is connected.");
+  assert.equal(fullText(get("clients-status")), "Claude Code is connected.");
 
   const [paired] = get("client-list").children;
   assert.match(text(paired), /1 context · open contexts only · notes/);
   assert.equal(button(paired, "Read only").attributes["aria-pressed"], "true");
   await button(paired, "Remove access").onclick();
   assert.deepEqual(messages.at(-2), {apiSettings: "revoke-client", clientId: "c2"});
-  assert.equal(get("clients-status").textContent, "Access for Alfred removed.");
+  assert.equal(fullText(get("clients-status")), "Access for Alfred removed.");
 });
 
 test("unsaved access choices survive updates, and a request for more access starts from the current access", async () => {
@@ -1120,7 +1120,7 @@ test("Approve asks Firefox first, and a refusal makes no pairing, says why, and 
   await approve.onclick();
   assert.equal(approvals(), 1);
   assert.equal(get("data-consent").hidden, true);
-  assert.match(get("clients-status").textContent, /Alfred is connected/);
+  assert.match(fullText(get("clients-status")), /Alfred is connected/);
 });
 
 test("a second press while Firefox's question is open does nothing", async () => {

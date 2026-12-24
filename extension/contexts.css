@@ -213,3 +213,6 @@ dialog form { display: flex; justify-content: flex-end; gap: 8px; }
   .close-row:hover:not(:disabled) { border-color: Highlight; }
   .tree-row.current { outline: 2px solid Highlight; outline-offset: -2px; }
 }
+/* A name in a question that deletes, parks or archives something, so that no part of it reads as ours. */
+dialog h2 { overflow-y: clip; overflow-clip-margin: .3em; }
+.named { background: color-mix(in srgb, currentColor 13%, transparent); border-radius: 3px; }

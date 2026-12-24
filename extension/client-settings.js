@@ -108,7 +108,8 @@ function clientButton(label, className, run) {
 }
 
 // A change is sent at once, also while a batch runs, so that taking access away can stop that batch. The background
-// saves changes in the order they were sent. The same button pressed twice counts once.
+// saves changes in the order they were sent. The same button pressed twice counts once. `message` is a text, or a message
+// for showNamed and the tool's name.
 async function changeClients(action, params, message, status = clientStatus) {
   const key = action === "update-client" ? Symbol(action) : `${action} ${params.clientId ?? params.actionId}`;
   if (clientChanges.has(key)) return;
@@ -118,7 +119,8 @@ async function changeClients(action, params, message, status = clientStatus) {
   try {
     const result = await clientCall(action, params);
     await renderClients();
-    status.textContent = typeof message === "function" ? message(result) : message;
+    if (Array.isArray(message)) showNamed(status, ...message);
+    else status.textContent = typeof message === "function" ? message(result) : message;
   } catch (error) {
     await renderClients().catch(() => {});
     status.textContent = error.message;
@@ -225,13 +227,17 @@ function pairingCard(client, contexts, current, approvesEverything) {
       // Before anything is awaited: Firefox shows its question only while it handles the click.
       const granted = await askFirefox();
       if (granted === null) return;
-      refused.textContent = granted ? "" : t("clientNotPaired", client.name);
+      if (granted) refused.textContent = "";
+      else showNamed(refused, t("clientNotPaired", "{0}"), client.name);
       if (!granted) return;
       showAccess(client.replaces, approved);
-      return changeClients("approve-pairing", {clientId: client.id, ...approved}, t("clientPaired", client.name));
+      return changeClients("approve-pairing", {clientId: client.id, ...approved}, [
+        t("clientPaired", "{0}"),
+        client.name,
+      ]);
     }),
     clientButton(t("clientReject"), "", () =>
-      changeClients("reject-pairing", {clientId: client.id}, t("clientRejected", client.name)),
+      changeClients("reject-pairing", {clientId: client.id}, [t("clientRejected", "{0}"), client.name]),
     ),
   );
   card.append(actions);
@@ -256,7 +262,7 @@ function clientHeading(client) {
 
 function removeButton(client) {
   const button = clientButton(t("clientRevoke"), "danger quiet", () =>
-    changeClients("revoke-client", {clientId: client.id}, t("clientRevoked", client.name)),
+    changeClients("revoke-client", {clientId: client.id}, [t("clientRevoked", "{0}"), client.name]),
   );
   button.setAttribute("aria-label", t("clientRevokeName", client.name));
   button.focusKey = "remove";

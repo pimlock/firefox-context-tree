@@ -329,6 +329,12 @@
           "isAddressTitle",
           "withWindow",
           "withoutLoops",
+          "pageTitles",
+          "forgetReplacedAddress",
+          "saveOpenContexts",
+          "reopenContext",
+          "captureChange",
+          "withNewerFields",
           "withSettledTrees"
         ]
       }
@@ -369,6 +375,7 @@
         "globals": [
           "actionStepGroups",
           "appendNamed",
+          "joinTexts",
           "lostTabsWarning",
           "ageExamples",
           "AlwaysShowNotesPreference",
@@ -434,6 +441,7 @@
           "SearchShortcuts",
           "shortcutFromEvent",
           "shortcutKeys",
+          "showNamed",
           "showSettings",
           "shortcutText",
           "showsUrlUnnamed",

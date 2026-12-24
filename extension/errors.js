@@ -150,7 +150,6 @@ const ERROR_MESSAGES = Object.freeze({
   requestExpired: "This request expired. Submit a new request.",
   tabsChangedDuringExecution: "Tabs changed during execution. Remaining steps stopped.",
   tabsChangedWhileOpening: "Tabs changed while opening a context. Submit a new request.",
-  unexpectedSourceTabs: "Unexpected tabs appeared in the source window.",
   resultDiffers:
     'The result in "$1" differs from the approved plan. Inspect the affected contexts before submitting another request.',
   actionNotFound: "Action request or credential not found.",

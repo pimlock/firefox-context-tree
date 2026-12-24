@@ -8,6 +8,9 @@ const HOST = "context_tree";
 const CLOSED_TAB_LIMIT = 50;
 const CLOSED_PARENTS_KEY = "closedTabParents.v1";
 const CLOSED_PARENT_LIMIT = 200;
+// Window session value of a window that parking Firefox's last one made, so that Firefox stays open: the stable ID of its
+// blank tab.
+const SPARE_WINDOW_KEY = "spareWindow";
 const NEW_TAB_POSITION_KEY = "newTabPosition.v1";
 const NEW_TAB_URLS = new Set(["about:newtab", "about:blank"]);
 const WINDOW_CLOSE_WAIT_MS = 5000;
@@ -702,6 +705,32 @@ async function openContext(context, windows, focus = true, keepFocus = false) {
   }
 }
 
+// Opens a context that the user goes on with. The spare window that parking the last one left behind is not needed then.
+async function reopenContext(context, windows, focus) {
+  const windowId = await openContext(context, windows, focus);
+  for (const win of await openWindows()) {
+    if (win.id !== windowId && !win.contextId) await closeUnusedSpare(win.id).catch(() => {});
+  }
+  return windowId;
+}
+
+async function markSpareWindow(windowId) {
+  const [tab] = await windowTree(windowId);
+  await browser.sessions.setWindowValue(windowId, SPARE_WINDOW_KEY, tab.id);
+}
+
+// Closes the window if parking made it and nothing was opened in it since. Tabs that were closed in a window can't be
+// reopened once it is gone.
+async function closeUnusedSpare(windowId) {
+  const blankId = await browser.sessions.getWindowValue(windowId, SPARE_WINDOW_KEY);
+  if (!blankId) return;
+  const [tab, ...others] = await browser.tabs.query({windowId});
+  if (others.length || tab.pinned || tab.status === "loading" || awaitsSite(tab)) return;
+  const [node] = await windowTree(windowId);
+  if (node.id !== blankId || !isBlankTab(node) || (await closedTabSessions(windowId)).length) return;
+  await browser.windows.remove(windowId);
+}
+
 function namedContext(items, window, input) {
   const name = typeof input === "string" ? input.trim() : "";
   invariant(name && name.length <= 80, "nameLength");
@@ -712,14 +741,27 @@ function namedContext(items, window, input) {
   return {...items[window.contextId], id: window.contextId ?? crypto.randomUUID(), name};
 }
 
-async function park(context, window, items) {
-  await waitForAddresses(window.id);
+// Waits for the window's addresses before it is parked or switched away from. The user can close it meanwhile, so an
+// auto-save comes first. Returns the contexts, read again after that.
+async function contextsAfterWait(windowId, items) {
+  let waited = false;
+  await waitForAddresses(windowId, undefined, async () => {
+    waited = true;
+    await saveOpenContexts([windowId]).catch(() => {});
+  });
+  return waited ? contexts() : items;
+}
+
+async function park(named, window, before) {
+  const items = await contextsAfterWait(window.id, before);
+  const context = {...named, ...items[named.id], name: named.name};
   const {snapshot, browserTabs, summary} = await capture(context, window.id);
   await save(items, snapshot);
   if (window.contextId !== context.id) {
     await browser.sessions.setWindowValue(window.id, WINDOW_KEY, context.id);
   }
   const blank = (await openWindows()).length === 1 ? await browser.windows.create({url: "about:blank"}) : null;
+  if (blank) await markSpareWindow(blank.id).catch(() => {});
   try {
     await closeCapturedWindow(window.id, browserTabs, context);
   } catch (error) {
@@ -1124,7 +1166,7 @@ async function revealTab({windowId, contextId, tabId}) {
       "tabMissing",
     );
   }
-  const id = existing?.id ?? (await openContext(context, windows, false));
+  const id = existing?.id ?? (await reopenContext(context, windows, false));
   const tab = (await windowTree(id)).find(item => item.id === tabId);
   invariant(tab, "tabMissing");
   await browser.tabs.update(tab.tabId, {active: true});
@@ -1367,7 +1409,7 @@ async function dispatch({v, method, params = {}} = {}) {
     }
     case "context.save":
     case "context.switch": {
-      const items = await contexts();
+      let items = await contexts();
       const windows = await openWindows();
       const windowId =
         params.windowId ??
@@ -1375,8 +1417,10 @@ async function dispatch({v, method, params = {}} = {}) {
           ? (await browser.windows.getLastFocused({windowTypes: ["normal"]})).id
           : undefined);
       const win = boundWindow(windows, windowId);
+      if (method === "context.switch" && params.contextId !== win.contextId) {
+        items = await contextsAfterWait(win.id, items);
+      }
       const context = contextById(items, win.contextId);
-      if (method === "context.switch" && params.contextId !== context.id) await waitForAddresses(win.id);
       const {snapshot, browserTabs, summary} = await capture(context, win.id);
       if (method === "context.save") {
         await save(items, snapshot);
@@ -1408,7 +1452,7 @@ async function dispatch({v, method, params = {}} = {}) {
     }
     case "context.open": {
       const context = contextById(await contexts(), params.contextId);
-      return {windowId: await openContext(context, await openWindows())};
+      return {windowId: await reopenContext(context, await openWindows())};
     }
     case "tab.open": {
       const tree = await windowTree(params.windowId);
@@ -1938,10 +1982,11 @@ browser.tabs.onAttached.addListener(tabId => {
   browser.tabs.get(tabId).then(noteTabGroup, () => {});
 });
 browser.tabs.onUpdated.addListener(
-  (tabId, changes) => {
+  (tabId, changes, tab) => {
     if (changes.url && !BLANK_URL.test(changes.url)) forgetAddress(tabId);
+    else if (changes.title) forgetReplacedAddress(tab);
   },
-  {properties: ["url"]},
+  {properties: ["title", "url"]},
 );
 browser.tabs.onUpdated.addListener(
   (tabId, changes, tab) => {

@@ -498,3 +498,37 @@ test("the event log translates stored failures while socket receipts stay Englis
   sandbox.entry = {state: "failed", error: "Firefox said no"};
   assert.equal(vm.runInContext("eventError(entry)", sandbox), "Firefox said no");
 });
+
+// A title from a website or a name from the user cannot reorder the words around it, in any message and wherever the
+// message is shown (#390).
+test("every message keeps the marks of a title inside it, and reads right-to-left ones in their own direction", () => {
+  const sandbox = pageContext({});
+  const t = (key, ...subs) => {
+    sandbox.args = [key, subs];
+    return vm.runInContext("t(...args)", sandbox);
+  };
+  assert.equal(
+    t("paletteDeleteTitle", "Budget 2 (draft)"),
+    "Permanently delete “Budget 2 (draft)”?",
+    "plain text stays",
+  );
+  assert.equal(t("paletteDeleteTitle", "Budget\u202e\u200f?eteled\u2066\u0007"), "Permanently delete “Budget?eteled”?");
+  assert.equal(t("paletteDeleteTitle", "Two\nlines\u2028here"), "Permanently delete “Two lines here”?");
+  assert.equal(t("paletteDeleteTitle", "תקציב 2027 (טיוטה)"), "Permanently delete “\u2068תקציב 2027 (טיוטה)\u2069”?");
+  assert.equal(t("paletteRenameTitle", "می‌خواهم 👩‍💻"), "Rename “\u2068می‌خواهم 👩‍💻\u2069”", "joiners stay");
+  // A message inside another one keeps what it isolated, and a stray end cannot close it early.
+  const inner = t("paletteUnder", "תקציב 3");
+  assert.equal(t("sidebarRowWithHidden", inner, "2 hidden"), "\u2068under “\u2068תקציב 3\u2069”\u2069, 2 hidden");
+  assert.equal(t("paletteRenameTitle", "\u2069ב\u2068"), "Rename “\u2068ב\u2069”");
+  // Numbers and the marks that pages fill in themselves are left alone.
+  assert.equal(t("paletteRenameTitle", "{0}"), "Rename “{0}”");
+  assert.equal(t("paletteRenameTitle", "\ue000"), "Rename “\ue000”");
+  assert.equal(
+    vm.runInContext('tp("paletteRemovedSavedTabs", 2, "עבודה")', sandbox),
+    "Removed 2 tabs from “\u2068עבודה\u2069”.",
+  );
+  assert.equal(
+    vm.runInContext('joinTexts(["תקציב 2027", "", undefined, "5 min", "Work\u202e"])', sandbox),
+    "\u2068תקציב 2027\u2069 · 5 min · Work",
+  );
+});

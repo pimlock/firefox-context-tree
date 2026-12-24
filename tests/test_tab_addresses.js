@@ -153,6 +153,26 @@ test("an address is forgotten once the tab shows another page", async () => {
   assert.equal(h.saved().tabs.at(-1).url, "about:blank");
 });
 
+test("a page keeps its saved title when its context is parked before the site answers (#289)", async () => {
+  const report = tab("x", null, {active: true, title: "Weekly report", pageTitle: "Weekly report"});
+  const named = tab("n", null, {label: "Mine", title: "Mine", pageTitle: "Budget"});
+  const trip = {id: "trip", name: "Trip", tabs: [report, named]};
+  const titles = h => h.saved("trip").tabs.map(({title, pageTitle, url}) => [title, pageTitle, url]);
+  const h = setup([tab("a", null, {active: true})], {trip});
+  const before = titles(h);
+  for (let round = 0; round < 3; round++) {
+    const {windowId} = (await h.request("context.open", {contextId: "trip"})).result;
+    for (const id of ["x", "n"]) {
+      Object.assign(h.native(id), {...SLOW, title: `example.com/${id}`});
+      const item = structuredClone(h.native(id));
+      h.firefox.events.tabs.onUpdated.fire(item.id, {title: item.title, status: "loading"}, item);
+    }
+    const params = round === 1 ? ["context.switch", {windowId, contextId: "home"}] : ["context.park", {windowId}];
+    assert.equal((await h.request(...params)).ok, true);
+    assert.deepEqual(titles(h), before, params[0]);
+  }
+});
+
 test("an address typed over one that Context Tree opened is not lost to the first (#281)", async () => {
   const trip = {id: "trip", name: "Trip", tabs: [tab("x", null, {active: true, title: "example.com/news"}), tab("y")]};
   const open = async () => {

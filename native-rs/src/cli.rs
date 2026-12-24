@@ -313,6 +313,9 @@ fn tab_line(tab: &Value) -> String {
     if tab["active"].as_bool() == Some(true) {
         line.push_str(" (active)");
     }
+    if tab["failed"].as_bool() == Some(true) {
+        line.push_str(" (couldn't load)");
+    }
     if let Some(note) = tab["note"].as_str().filter(|note| !note.is_empty()) {
         line.push_str(&format!("  note: {}", clean(note, 80)));
     }

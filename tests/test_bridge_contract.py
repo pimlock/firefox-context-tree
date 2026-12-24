@@ -653,6 +653,19 @@ class ReadCommandTests(BridgeTestCase):
         self.assertEqual(missing.returncode, 1)
         self.assertIn("No such context", missing.stderr)
 
+    def test_a_tab_whose_page_failed_to_load_says_so(self):
+        firefox = self.firefox()
+        self.paired(firefox)
+        login, diff = firefox.contexts[0]["tabs"]
+        login["failed"] = True
+        diff["failed"] = False
+        lines = self.cli("context", "PR reviews").stdout.splitlines()
+        self.assertEqual(lines[1], "  Fix login — example.com  [t1] (active) (couldn't load)")
+        self.assertNotIn("load)", lines[2])
+        self.assertIn("(couldn't load)", self.cli("search", "fix").stdout)
+        tabs = json.loads(self.cli("context", "PR reviews", "--json").stdout)["tabs"]
+        self.assertEqual([tab.get("failed") for tab in tabs], [True, False])
+
     def test_focus_and_open(self):
         firefox = self.firefox()
         self.paired(firefox)

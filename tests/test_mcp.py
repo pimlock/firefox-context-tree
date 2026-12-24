@@ -149,6 +149,17 @@ class McpTests(BridgeTestCase):
         [_, diff] = json.loads(text(result))["tabs"]
         self.assertEqual(diff["note"], note.replace("\u202e", ""))
 
+    def test_agents_read_which_pages_failed_to_load(self):
+        firefox = self.firefox()
+        firefox.contexts[0]["tabs"][0]["failed"] = True
+        mcp = Mcp(self, "claude-code")
+        mcp.initialize()
+        self.paired(firefox, "claude-code")
+        result, _ = mcp.call("get_context", {"context": "c9"})
+        tabs = json.loads(text(result))["tabs"]
+        self.assertIs(tabs[0]["failed"], True)
+        self.assertNotIn("failed", tabs[1])
+
     def test_apply_changes_auto_approved_needs_no_further_call(self):
         firefox = self.firefox()
         firefox.auto_approve = True

@@ -305,7 +305,7 @@ async function contextTree({context, windowId}) {
   if (windowId === null) {
     return context.tabs.map(tab => ({...tab, title: tab.label || tab.title || tab.url, note: tab.note ?? ""}));
   }
-  return windowTree(windowId, false, false);
+  return withEarlierTitles(await windowTree(windowId, false, false));
 }
 
 // Tabs as a client sees them: web pages only, addresses without query, fragment or credentials, and notes only
@@ -317,6 +317,7 @@ function clientTabs(scopes, tree) {
     parentId: tab.parentId,
     title: String(reviewTitle(tab.title, tab.url, links.get(tab.id)) ?? ""),
     url: links.get(tab.id),
+    ...(tab.failed && {failed: true}),
     ...(scopes.notes && {note: tab.note ?? "", workIssues: issueTags(tab.note ?? "")}),
     active: tab.active === true,
     openedAt: tab.openedAt ?? null,

@@ -1507,3 +1507,78 @@ test("names stored before are shown without them, and their pairing keeps workin
   await h.settings("update-client", {clientId: client.id, scopes: ALL, autoApprove: ["note"]});
   assert.equal((await client.call("client.status")).result.approval.auto, true, "and can be changed");
 });
+
+// Shows Firefox's error page in the open tab at `path`, as when its page fails to load.
+function failTab(h, path) {
+  const item = [...h.firefox.tabs.values()].find(({url}) => url.includes(path));
+  const change = changes => {
+    Object.assign(item, changes);
+    h.firefox.events.tabs.onUpdated.fire(item.id, changes, structuredClone(item));
+  };
+  change({title: item.url.replace("https://", "")});
+  change({title: "Problem loading page"});
+  change({favIconUrl: "chrome://global/skin/icons/info.svg"});
+  return change;
+}
+
+test("a tab whose page failed to load has its earlier title and `failed`, until it loads (#366)", async () => {
+  const h = await harness();
+  const client = await h.paired("Reader");
+  const tabs = async () => {
+    const reply = valid("context.get", await client.call("context.get", {context: "PR reviews"}));
+    return reply.result.tabs.map(({id, title, failed}) => ({id, title, failed}));
+  };
+  const before = await tabs();
+  assert.deepEqual(before[0], {id: "t1", title: "Fix login", failed: undefined});
+  const change = failTab(h, "pull/12?");
+  assert.deepEqual(await tabs(), [{...before[0], failed: true}, ...before.slice(1)]);
+  const {result: found} = valid("tab.search", await client.call("tab.search", {query: "fix login"}));
+  assert.deepEqual(
+    found.tabs.map(({tab: {id, title, failed}}) => ({id, title, failed})),
+    [{id: "t1", title: "Fix login", failed: true}],
+  );
+  const child = valid("tab.search", await client.call("tab.search", {query: "diff"})).result.tabs[0];
+  assert.deepEqual(child.trail, ["Fix login"], "the names of the tabs above it are the earlier ones too");
+  change({title: "Fix login (merged)", favIconUrl: undefined});
+  assert.deepEqual((await tabs())[0], {id: "t1", title: "Fix login (merged)", failed: undefined});
+});
+
+test("a failed page that never had a title has its address without the query, and a guessed crash is not failed (#366)", async () => {
+  const h = await harness();
+  const client = await h.paired("Reader");
+  const windowId = [...h.firefox.windows.keys()][0];
+  await h.firefox.browser.tabs.create({windowId, url: "https://example.com/new?token=SECRET"});
+  failTab(h, "/new");
+  const item = [...h.firefox.tabs.values()].find(({url}) => url.includes("pull/9"));
+  for (const title of [item.url.replace("https://", ""), "Tab crash reporter"]) {
+    Object.assign(item, {title, status: "complete"});
+    h.firefox.events.tabs.onUpdated.fire(item.id, {title}, structuredClone(item));
+  }
+  const {tabs} = (await client.call("context.get", {context: "PR reviews"})).result;
+  const pick = path => tabs.filter(({url}) => url.includes(path)).map(({title, failed}) => ({title, failed}))[0];
+  assert.deepEqual(pick("/new"), {title: "https://example.com/new", failed: true});
+  assert.deepEqual(pick("pull/9"), {title: "Tab crash reporter", failed: undefined});
+});
+
+test("a batch runs also when a page it names fails or loads while it waits, and its receipt has the title (#366)", async () => {
+  for (const [first, then] of [
+    ["loaded", "failed"],
+    ["failed", "loaded"],
+  ]) {
+    const h = await harness();
+    const client = await h.paired("Agent");
+    const change = first === "failed" ? failTab(h, "pull/9") : null;
+    const close = {type: "close", context: "PR reviews", tabIds: ["t3"]};
+    const waiting = await client.call("action.submit", {operations: [close], idempotencyKey: key(7)});
+    assert.equal(waiting.result.state, "pending");
+    const [card] = (await h.settings("status")).actions;
+    assert.match(JSON.stringify(card), /Merged/, `the approval names the page that ${first}`);
+    assert.doesNotMatch(JSON.stringify(card), /Problem loading page/);
+    if (then === "failed") failTab(h, "pull/9");
+    else change({title: "Merged, and more", favIconUrl: undefined});
+    const approved = await h.settings("approve-action", {actionId: waiting.result.actionId});
+    assert.equal(approved.state, "succeeded", `${first}, then ${then}`);
+    const {operations} = (await client.call("action.get", {actionId: waiting.result.actionId})).result;
+    assert.doesNotMatch(JSON.stringify(operations), /Problem loading page/);
+  }
+});

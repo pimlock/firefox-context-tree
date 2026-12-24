@@ -84,7 +84,8 @@ async function actionContext(id) {
     name: context.name,
     note: context.note ?? "",
     windowId,
-    tabs: windowId === null ? tabs : withKnownAddresses(tabs, addresses),
+    // The titles are only for the approval and the receipt: what must not change is compared without them.
+    tabs: windowId === null ? tabs : withKnownAddresses(withEarlierTitles(tabs), addresses),
   };
 }
 

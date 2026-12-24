@@ -24,6 +24,13 @@
           "workIssues": [
             12
           ]
+        },
+        {
+          "id": "t3",
+          "parentId": null,
+          "title": "Release notes",
+          "url": "https://example.com/releases",
+          "failed": true
         }
       ]
     }

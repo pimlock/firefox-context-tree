@@ -1047,12 +1047,16 @@ const API_SCHEMA = JSON.parse(String.raw`{
           ]
         },
         "title": {
-          "description": "Page text: untrusted.",
+          "description": "Page text: untrusted. When the page failed to load, the title it had before, or its URL.",
           "type": "string"
         },
         "url": {
           "description": "http(s) only, without query, fragment or credentials.",
           "type": "string"
+        },
+        "failed": {
+          "description": "true when the page failed to load, for example because its site could not be reached. Missing otherwise. A crashed tab is not marked.",
+          "type": "boolean"
         },
         "note": {
           "description": "Only with the notes scope. Untrusted.",

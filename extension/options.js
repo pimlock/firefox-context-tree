@@ -15,6 +15,12 @@ async function refreshShortcut() {
   showKeyHints(commands, platform.os === "mac");
 }
 
+// The command's name in its row. Chrome gives no description for the toolbar button's command.
+function commandLabel({name}) {
+  const row = shortcutSettings.find(item => item.dataset.command === name);
+  return row.querySelector("[data-i18n]").textContent;
+}
+
 // Says which keys don't do what the rows above show, right beside the button that changes them: those that open a
 // Firefox menu instead, and those that several commands have. A key that opens a menu runs none of its commands.
 function showKeyHints(commands, mac) {
@@ -28,16 +34,19 @@ function showKeyHints(commands, mac) {
   const keys = [...Map.groupBy(assigned, id).values()].map(group => ({
     text: shortcutText(group[0].shortcut, mac),
     menu: opensFirefoxMenu(group[0].shortcut, mac),
-    names: group.map(command => t("optionsSharedKeyCommand", command.description || command.name)),
+    commands: group,
   }));
   const list = items => new Intl.ListFormat(messageLanguage).format(items);
   const menus = keys.filter(({menu}) => menu).map(({text}) => text);
-  const shared = keys.filter(({menu, names}) => !menu && names.length > 1);
+  const shared = keys.filter(({menu, commands: group}) => !menu && group.length > 1);
   const hints = {
     "menu-keys-hint": menus.length ? tp("optionsMenuKeys", menus.length, [list(menus)]) : "",
     "shared-keys-hint": shared.length
       ? [
-          ...shared.map(({text, names}) => t("optionsSharedKey", [list(names), text])),
+          ...shared.map(({text, commands: group}) => {
+            const names = group.map(command => t("optionsSharedKeyCommand", commandLabel(command)));
+            return t("optionsSharedKey", [list(names), text]);
+          }),
           t("optionsSharedKeyChange", t("optionsEditInFirefox")),
         ].join(" ")
       : "",

@@ -48,21 +48,24 @@ async function settings({
   const document = {
     hidden: false,
     createElement: element,
-    querySelectorAll: () => [],
+    querySelectorAll: selector => (selector === ".shortcut-settings" ? rows : []),
     getElementById: get,
     addEventListener: (name, listener) => {
       if (name === "visibilitychange") shown = listener;
     },
   };
   const i18n = {...fakeI18n(locale), getUILanguage: () => language};
-  // Firefox translates the manifest's descriptions.
-  const description = name => i18n.getMessage(/^__MSG_(\w+)__$/.exec(commands[name].description)[1]);
+  // The rows of the page, whose labels have the manifest's descriptions.
+  const rows = Object.entries(commands).map(([command, {description}]) => {
+    const label = {textContent: i18n.getMessage(/^__MSG_(\w+)__$/.exec(description)[1])};
+    const output = element();
+    return {dataset: {command}, querySelector: selector => (selector === "output" ? output : label)};
+  });
   const browser = {
     i18n,
     storage: {local: {get: async () => ({})}, onChanged: {addListener() {}}},
     commands: {
-      getAll: async () =>
-        Object.entries(keys).map(([name, shortcut]) => ({name, description: description(name), shortcut})),
+      getAll: async () => Object.entries(keys).map(([name, shortcut]) => ({name, description: "", shortcut})),
     },
     runtime: {getPlatformInfo: async () => ({os})},
   };

@@ -205,6 +205,10 @@ async function palette({
                 toggleSelectionMode: () => {
                   state.toggled = true;
                 },
+                contextNoteShown: () => state.noteShown === true,
+                toggleContextNote: () => {
+                  state.noteShown = !state.noteShown;
+                },
               },
             ]
           : [],
@@ -313,6 +317,7 @@ async function palette({
   for (const file of [
     "context-order.js",
     "tab-links.js",
+    "note-links.js",
     "tab-actions.js",
     "group-actions.js",
     "tab-age.js",
@@ -3581,6 +3586,64 @@ test("holding Ctrl+X, Shift+Delete or Shift+Backspace closes at most one result,
       assert.deepEqual(closed(h), expected, `${scope}: a separate press`);
     }
   }
+});
+
+test("the context's note shows and hides in the open sidebar, unless every note shows", async () => {
+  const contexts = defaultContexts();
+  contexts[0].note = "Ship it";
+  for (const label of ["Show context note", "Hide context note"]) {
+    const h = await palette({scope: "commands", contexts, selection: []});
+    h.state.noteShown = label === "Hide context note";
+    h.type("context note top of the sidebar");
+    assert.deepEqual(h.labels(), [label]);
+    h.key("Enter");
+    await settle();
+    assert.equal(h.state.noteShown, label === "Show context note");
+    assert.equal(h.state.closed, true);
+  }
+  for (const options of [
+    {contexts},
+    {contexts: defaultContexts(), selection: []},
+    {contexts, selection: [], stored: {"sidebarAlwaysShowNotes.v1": true}},
+  ]) {
+    const h = await palette({scope: "commands", ...options});
+    h.type("context note top of the sidebar");
+    assert.deepEqual(h.labels(), []);
+  }
+});
+
+test("commands open the links of the tab's, group's and context's notes", async () => {
+  const contexts = defaultContexts();
+  contexts[0].note = "Plan https://plan.test/";
+  const tabs = defaultTabs();
+  Object.assign(tabs[0], {note: "https://one.test/ https://two.test/", groupId: "g"});
+  tabs[1].note = "https://child.test/";
+  const tabGroups = [{id: "g", title: "Work", color: "blue", note: "https://group.test/"}];
+  const replies = {"tree.get": () => ({ok: true, result: [{id: "h1", groupId: "g", parentId: null}]})};
+  const run = async (query, label, choice, options = {}) => {
+    const h = await palette({scope: "commands", contexts, tabs, tabGroups, replies, ...options});
+    h.type(query);
+    assert.ok(h.labels().includes(label), `${label} in ${h.labels()}`);
+    await h.run(`matches.find(item => item.label === ${JSON.stringify(label)}).run()`);
+    if (choice) {
+      h.type(choice);
+      h.key("Enter");
+    }
+    await settle();
+    return h.sent("tab.open");
+  };
+  assert.deepEqual(await run("open link", "Open link in note…", "two"), [
+    {windowId: WINDOW, url: "https://two.test/", parentId: "h1"},
+  ]);
+  assert.deepEqual(await run("open link", "Open link in note", null, {selection: [{id: "h2"}]}), [
+    {windowId: WINDOW, url: "https://child.test/", parentId: "h2"},
+  ]);
+  assert.deepEqual(await run("open link", "Open link in group note"), [
+    {windowId: WINDOW, url: "https://group.test/", afterId: "h1"},
+  ]);
+  assert.deepEqual(await run("open link", "Open link in context note"), [
+    {windowId: WINDOW, url: "https://plan.test/"},
+  ]);
 });
 
 test("Archive context… asks for the note, then archives with it (#286)", async () => {

@@ -1,6 +1,7 @@
 "use strict";
 
-// The hint in Settings about default keys that open a Firefox menu in some of Firefox's languages (#345).
+// The hints in Settings about keys that open a Firefox menu in some of Firefox's languages (#345), and about keys that
+// several commands have (#330).
 
 const assert = require("node:assert/strict");
 const {readFileSync} = require("node:fs");
@@ -11,7 +12,8 @@ const {fakeI18n, pageContext} = require("./helpers/i18n");
 const {otherDefaults} = require("./helpers/shortcuts");
 
 const read = file => readFileSync(join(__dirname, "..", file), "utf8");
-const defaults = otherDefaults(JSON.parse(read("extension/manifest.json")).commands);
+const {commands} = JSON.parse(read("extension/manifest.json"));
+const defaults = otherDefaults(commands);
 
 // Settings with these keys, in a Firefox in `language`, whose texts Context Tree shows in `locale`.
 async function settings({
@@ -52,10 +54,16 @@ async function settings({
       if (name === "visibilitychange") shown = listener;
     },
   };
+  const i18n = {...fakeI18n(locale), getUILanguage: () => language};
+  // Firefox translates the manifest's descriptions.
+  const description = name => i18n.getMessage(/^__MSG_(\w+)__$/.exec(commands[name].description)[1]);
   const browser = {
-    i18n: {...fakeI18n(locale), getUILanguage: () => language},
+    i18n,
     storage: {local: {get: async () => ({})}, onChanged: {addListener() {}}},
-    commands: {getAll: async () => Object.entries(keys).map(([name, shortcut]) => ({name, shortcut}))},
+    commands: {
+      getAll: async () =>
+        Object.entries(keys).map(([name, shortcut]) => ({name, description: description(name), shortcut})),
+    },
     runtime: {getPlatformInfo: async () => ({os})},
   };
   get("pair-commands").children = [{children: [element(), element()]}, {children: [element(), element()]}];
@@ -68,13 +76,16 @@ async function settings({
   const settled = () => new Promise(resolve => setImmediate(resolve));
   await settled();
   assert.equal(get("status").textContent, "");
+  const hint = id => {
+    const shown = ["menu-keys-hint", "shared-keys-hint"].filter(name => !get(name).hidden);
+    assert.equal(get("edit").attributes["aria-describedby"], shown.join(" ") || undefined);
+    const {hidden, textContent} = get(id);
+    assert.equal(hidden, !textContent);
+    return textContent;
+  };
   return {
-    hint: () => {
-      const {hidden, textContent} = get("menu-keys-hint");
-      assert.equal(get("edit").attributes["aria-describedby"], hidden ? undefined : "menu-keys-hint");
-      assert.equal(hidden, !textContent);
-      return textContent;
-    },
+    hint: () => hint("menu-keys-hint"),
+    shared: () => hint("shared-keys-hint"),
     change: async (name, key) => {
       keys = {...keys, [name]: key};
       shown();
@@ -135,4 +146,56 @@ test("a key that a user picks is checked against every menu, also in English and
     await page.change("open-command-palette", "Alt+Shift+H");
     assert.match(page.hint(), /Alt\+Shift\+H opens/);
   }
+});
+
+test("Settings names the commands that share a key, and how to change one, in English and Polish", async () => {
+  const page = await settings({language: "en-US"});
+  assert.equal(page.shared(), "", "the defaults differ");
+  await page.change("search-tabs", "Alt+K");
+  assert.equal(
+    page.shared(),
+    "“Open command palette” and “Search tabs” have the same key, Alt+K, so only one of them works. Choose “Edit in Firefox” to change one.",
+  );
+  await page.change("previous-tab", "Alt+K");
+  assert.match(
+    page.shared(),
+    /^“Open command palette”, “Search tabs”, and “Go to previous tab” have the same key, Alt\+K,/,
+  );
+  await page.change("previous-tab", "Alt+Shift+L");
+  assert.equal(
+    page.shared(),
+    "“Open command palette” and “Search tabs” have the same key, Alt+K, so only one of them works. “Toggle sidebar” and “Go to previous tab” have the same key, Alt+Shift+L, so only one of them works. Choose “Edit in Firefox” to change one.",
+  );
+  await page.change("previous-tab", "");
+  await page.change("search-tabs", "");
+  assert.equal(page.shared(), "", "commands without a key share nothing");
+
+  const polish = await settings({language: "pl", locale: "pl", keys: {"search-tabs": "F2", "previous-tab": "F2"}});
+  assert.equal(
+    polish.shared(),
+    "„Szukaj kart” i „Przejdź do poprzedniej karty” mają ten sam skrót, F2, więc działa tylko jedno z tych poleceń. Wybierz „Edytuj w Firefoksie”, aby zmienić jeden z nich.",
+  );
+});
+
+test("a shared key is found however its modifiers are written, and shown as the platform writes it", async () => {
+  const shared = async (os, one, other) =>
+    (await settings({language: "en-US", os, keys: {"search-tabs": one, "previous-tab": other}})).shared();
+  assert.match(await shared("mac", "MacCtrl+Command+K", "Ctrl+MacCtrl+K"), /same key, ⌃⌘K,/);
+  assert.match(await shared("mac", "Ctrl+Shift+K", "Command+Shift+K"), /same key, ⇧⌘K,/);
+  assert.equal(await shared("mac", "MacCtrl+K", "Ctrl+K"), "", "Control and Command differ");
+  assert.match(await shared("win", "Ctrl+Shift+Comma", "Shift+Ctrl+Comma"), /same key, Ctrl\+Shift\+,,/);
+  assert.equal(await shared("linux", "Alt+K", "Alt+Shift+K"), "");
+});
+
+test("a shared key that opens a Firefox menu has only the hint about the menu", async () => {
+  const page = await settings({language: "en-US", keys: {"search-tabs": "Alt+H", "previous-tab": "Alt+H"}});
+  assert.equal(page.shared(), "");
+  assert.match(page.hint(), /where Alt\+H opens one of its menus/, "the key is named once");
+  await page.change("open-command-palette", "Alt+K");
+  await page.change("_execute_browser_action", "Alt+K");
+  assert.match(page.hint(), /Alt\+H opens/);
+  assert.match(page.shared(), /^“Open command palette” and “Open Contexts” have the same key, Alt\+K,/);
+  const mac = await settings({language: "en-US", os: "mac", keys: {"search-tabs": "Alt+H", "previous-tab": "Alt+H"}});
+  assert.equal(mac.hint(), "");
+  assert.match(mac.shared(), /same key, ⌥H,/);
 });

@@ -10,6 +10,7 @@ async function moveNativeTab(tab, windowId, index) {
   const result = await browser.tabs.move(tab.tabId, {windowId, index});
   const moved = Array.isArray(result) ? result[0] : result;
   invariant(moved?.id === tab.tabId && moved.windowId === windowId, "moveFailed", tab.title);
+  return moved;
 }
 
 // A new window bound to a context that has no tabs yet. Its blank tab is removed once
@@ -146,7 +147,11 @@ async function moveTabs(
   const destinationIds = new Set(destinationTabs.map(tab => tab.id));
   invariant(!transferred.some(tab => destinationIds.has(tab.id)), "moveDuplicateTab");
   const focusedId = follow && !liveDestination ? await focusedWindowId() : undefined;
-  if (placing) invariant(destinationIds.has(targetId), "placementTabMissing");
+  if (placing) {
+    const target = destinationTabs.find(tab => tab.id === targetId);
+    invariant(target, "placementTabMissing");
+    if (position === "inside") for (const tab of transferred) if (!tab.parentId) validatePinnedParent(tab, target);
+  }
 
   const fillsEmpty = creating || (!liveDestination && !destination.tabs.length);
   const {targetId: destinationWindowId, blankId} = fillsEmpty
@@ -157,6 +162,7 @@ async function moveTabs(
   const destinationTree = fillsEmpty ? [] : liveDestination ? destinationTabs : await windowTree(destinationWindowId);
   const placementTarget = placing ? destinationTree.find(tab => tab.id === targetId) : null;
   if (placing) invariant(placementTarget, "placementTabMissing");
+  const destinationById = new Map(destinationTree.map(tab => [tab.id, tab]));
   let pinned = destinationTree.filter(tab => tab.pinned).length;
   let placeholder;
   let unfoldedTarget = false;
@@ -192,11 +198,14 @@ async function moveTabs(
 
     const parentId = placementTarget ? (position === "inside" ? placementTarget.id : placementTarget.parentId) : null;
     const movedNodes = placementTarget
-      ? transferred.map(tab => (tab.parentId === null ? {...tab, parentId} : tab))
+      ? transferred.map(tab =>
+          tab.parentId === null ? {...tab, parentId: allowedParent(destinationById, tab, parentId)} : tab,
+        )
       : transferred;
     await applyTreeLinks(movedNodes);
     // A tab that comes back can find its children there.
     if (destinationTree.length) {
+      await keepShownParents(destinationWindowId, destinationTree, new Set(transferred.map(tab => tab.id)));
       await gatherBranches(destinationWindowId, new Set(transferred.map(tab => tab.id)));
     }
     if (placementTarget && position === "inside" && placementTarget.folded) {
@@ -209,6 +218,7 @@ async function moveTabs(
     const originalParents = new Map(tree.map(tab => [tab.id, tab.parentId]));
     await applyTreeLinks(remaining.filter(tab => tab.parentId !== originalParents.get(tab.id)));
     await keepShownParents(windowId, tree, new Set(transferred.map(tab => tab.id)));
+    await gatherBranches(windowId, orphans(tree, remaining));
     const selected =
       follow || fillsEmpty
         ? (transferred.find(tab => tab.active) ?? transferred.find(tab => tab.id === tabIds[0]))

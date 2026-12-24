@@ -134,14 +134,16 @@ const TreeNav = (() => {
     return -1;
   }
 
-  // Whether `source` may be placed relative to `target`. Mirrors the pinned/unpinned boundary
+  // Whether `source` may be placed relative to `target`. Mirrors the pinned/unpinned boundary, keeps pinned tabs out of
+  // unpinned ones,
   // and prevents dropping a branch into itself. `parentOf(id)` returns the parent ID or null.
   function canPlace(source, target, position, {parentOf, firstUnpinnedId, lastPinnedId}) {
     if (!source || !target) return false;
     for (let id = target.id; id; id = parentOf(id)) {
       if (id === source.id) return false;
     }
-    if (position === "inside" || !!source.pinned === !!target.pinned) return true;
+    if (position === "inside") return !source.pinned || !!target.pinned;
+    if (!!source.pinned === !!target.pinned) return true;
     if (position === "before" && target.id === firstUnpinnedId) return true;
     if (position === "after" && target.id === lastPinnedId) return true;
     return false;

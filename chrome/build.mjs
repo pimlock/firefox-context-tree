@@ -5,6 +5,7 @@ import {cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeF
 import {dirname, join, resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 import {parseArgs} from "node:util";
+import {runInNewContext} from "node:vm";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const SOURCE = join(ROOT, "extension");
@@ -81,6 +82,22 @@ export function chromeMessages(messages, locale) {
   return changed;
 }
 
+// errors.js with Chrome's English texts. Tools and the command line get these, not the locale's messages.
+export function chromeErrors(source, messages) {
+  const table = /(const ERROR_MESSAGES = Object\.freeze\()(\{.*?\n\})(\);\n)/s;
+  if (!table.test(source)) throw new Error("extension/errors.js has no ERROR_MESSAGES to change");
+  const own = JSON.parse(readFileSync(join(ROOT, "chrome", "messages.json"), "utf8")).en;
+  return source.replace(table, (_, start, object, end) => {
+    const errors = runInNewContext(`(${object})`);
+    for (const code of Object.keys(errors)) {
+      const {placeholders} = messages[`error_${code}`] ?? {};
+      const text = own[`error_${code}`];
+      if (text) errors[code] = text.replace(/\$(\w+)\$/g, (_, name) => placeholders[name.toLowerCase()].content);
+    }
+    return `${start}${JSON.stringify(errors, null, 2)}${end}`;
+  });
+}
+
 function renderIcon(svg, size, png) {
   execFileSync("rsvg-convert", ["-w", String(size), "-h", String(size), "-o", png, svg]);
 }
@@ -110,6 +127,8 @@ export function build(out) {
     const messages = chromeMessages(JSON.parse(readFileSync(file, "utf8")), locale);
     writeFileSync(file, `${JSON.stringify(messages, null, 2)}\n`);
   }
+  const english = JSON.parse(readFileSync(join(SOURCE, "_locales/en/messages.json"), "utf8"));
+  writeFileSync(join(out, "errors.js"), chromeErrors(readFileSync(join(SOURCE, "errors.js"), "utf8"), english));
   const firefox = JSON.parse(readFileSync(join(SOURCE, "manifest.json"), "utf8"));
   writeFileSync(join(out, "manifest.json"), `${JSON.stringify(chromeManifest(firefox), null, 2)}\n`);
   writeFileSync(join(out, "background-sw.js"), serviceWorker(firefox.background.scripts));

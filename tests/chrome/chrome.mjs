@@ -2,7 +2,7 @@
 // of tests/e2e/firefox.mjs where Chrome allows, and adds what Firefox's harness cannot reach: the real side panel,
 // real presses of manifest shortcuts, and screenshots of the whole screen.
 import assert from "node:assert/strict";
-import {execFile, execFileSync} from "node:child_process";
+import {execFile, execFileSync, spawnSync} from "node:child_process";
 import {mkdirSync, mkdtempSync, rmSync, writeFileSync} from "node:fs";
 import {createServer} from "node:http";
 import {tmpdir} from "node:os";
@@ -203,7 +203,11 @@ export async function launch({extensionDir, outDir, viewport = null, attachWorke
 
     /** Presses keys on the focused Chromium window, as a person would (X11 key names, e.g. ctrl+shift+comma). */
     xkey(keys) {
-      execFileSync("xdotool", ["search", "--onlyvisible", "--class", "chromium", "windowactivate", "--sync"]);
+      // Searching finds any of the browser's windows, so it is only for when none of them has focus.
+      const focused = spawnSync("xdotool", ["getactivewindow", "getwindowname"], {encoding: "utf8"}).stdout;
+      if (!/ Chromium$/.test(focused.trim())) {
+        execFileSync("xdotool", ["search", "--onlyvisible", "--class", "chromium", "windowactivate", "--sync"]);
+      }
       execFileSync("xdotool", ["key", "--clearmodifiers", keys]);
     },
 

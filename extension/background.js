@@ -1006,11 +1006,17 @@ async function recentlyClosedTabs() {
 
 // Closed windows are skipped: they hold whole contexts, not a tab of this one. Of tabs closed in the same millisecond,
 // the one that closed last has the highest session ID: Firefox lists it last, while Chrome, which knows only the
-// second, lists it first. Chrome gives every closed tab window 0.
+// second, lists it first. In Chrome, any window can reopen a tab whose window is gone, which has window 0. The window's own
+// tabs come before those.
 async function latestClosedTab(windowId) {
   const closed = (await browser.sessions.getRecentlyClosed({}))
     .filter(({tab}) => tab?.sessionId && !tab.incognito && [windowId, 0].includes(tab.windowId))
-    .sort((a, b) => b.lastModified - a.lastModified || b.tab.sessionId - a.tab.sessionId);
+    .sort(
+      (a, b) =>
+        (b.tab.windowId === windowId) - (a.tab.windowId === windowId) ||
+        b.lastModified - a.lastModified ||
+        b.tab.sessionId - a.tab.sessionId,
+    );
   invariant(closed.length, "noClosedTab");
   return {lastModified: closed[0].lastModified, ...closed[0].tab};
 }
@@ -1021,29 +1027,15 @@ async function restoreClosedTab(sessionId, windowId) {
   const matches = sessions.filter(({tab, window}) => tab?.sessionId === sessionId || window?.sessionId === sessionId);
   invariant(matches.length === 1 && matches[0].tab && !matches[0].tab.incognito, "closedTabUnavailable");
   const closed = matches[0].tab;
-  const strays = closed.windowIsGone && windowId !== undefined;
-  const shown = strays ? await browser.tabs.query({active: true}) : [];
-  const {tab} = await browser.sessions.restore(sessionId);
-  if (strays && tab.windowId !== windowId) await bringReopenedTab(tab, windowId, shown);
-  const target = strays ? windowId : tab.windowId;
-  // Chrome gives every closed tab window 0, and forgets the tab's node.
-  if (closed.windowId === 0) await rejoinSavedTab(tab.id, target, closed).catch(() => {});
-  await browser.windows.update(target, {focused: true});
-  return {windowId: target, tabId: tab.id};
-}
-
-// Chrome reopens a tab whose window is gone in any window, which can be another context's. It goes to the window that
-// asked, before an auto-save, which waits for this request, can store it in that context.
-async function bringReopenedTab({id, windowId: strayedTo}, windowId, shown) {
-  try {
-    await browser.tabs.move(id, {windowId, index: -1});
-  } catch (error) {
-    await browser.tabs.remove(id).catch(() => {});
-    throw error;
-  }
-  await browser.tabs.update(id, {active: true});
-  const viewed = shown.find(tab => tab.windowId === strayedTo);
-  if (viewed) await browser.tabs.update(viewed.id, {active: true}).catch(() => {});
+  // Chrome reopens a tab whose window is gone in any window, which can be another context's, so the Chrome build
+  // brings it to the one that asked. An auto-save waits for this request, so it never stores the tab in that other context.
+  const {tab} = await (closed.windowIsGone && windowId !== undefined
+    ? browser.sessions.restore(sessionId, windowId)
+    : browser.sessions.restore(sessionId));
+  // Firefox gives the tab its node back, Chrome forgets it.
+  if (closed.nodeIsLost) await rejoinSavedTab(tab.id, tab.windowId, closed).catch(() => {});
+  await browser.windows.update(tab.windowId, {focused: true});
+  return {windowId: tab.windowId, tabId: tab.id};
 }
 
 // A reopened tab without a node is the saved tab of the window's context with its address and title, if exactly one such

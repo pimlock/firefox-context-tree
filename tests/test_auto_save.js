@@ -1993,20 +1993,23 @@ test("random open and saved trees: every tab once, no cycles, and a second save 
   }
 });
 
-// Chrome gives a closed tab window 0 and no node. When its window is gone, it reopens the tab in any window.
-function reopensLikeChrome(h, strayTo, closed) {
+// Chrome reopens a tab without its node, and one whose window is gone in the window it is told (chrome/compat.js).
+function reopensLikeChrome(h, windowId, closed) {
   h.firefox.recentlyClosed.unshift({
     lastModified: h.firefox.clock.now(),
-    tab: {sessionId: "9", windowId: 0, ...closed},
+    tab: {sessionId: "9", windowId, nodeIsLost: true, ...closed},
   });
-  h.firefox.browser.sessions.restore = async () => {
+  const asked = [];
+  h.firefox.browser.sessions.restore = async (...args) => {
+    asked.push(args);
     h.firefox.recentlyClosed.shift();
-    for (const item of h.firefox.windowTabs(strayTo)) h.firefox.tabs.get(item.id).active = false;
     const {url, title} = closed;
-    const reopened = await h.firefox.browser.tabs.create({windowId: strayTo, url, title, active: true, index: 0});
+    const options = {windowId: args[1] ?? windowId, url, title, active: true, index: 0};
+    const reopened = await h.firefox.browser.tabs.create(options);
     h.firefox.events.tabs.onCreated.fire(structuredClone(reopened));
     return {tab: reopened};
   };
+  return asked;
 }
 
 function workAndHome() {
@@ -2018,33 +2021,39 @@ function workAndHome() {
   return setup({contexts, live: ["work", "home"]});
 }
 
-test("a tab that Chrome reopens in another context's window goes to the window that asked, and is saved there", async () => {
+test("a tab whose window is gone is reopened in the window that asked, and saved there", async () => {
+  const h = workAndHome();
+  await pass(h, 20000);
+  const work = windowOf(h);
+  const asked = reopensLikeChrome(h, 0, {url: page("lost"), title: "Lost", windowIsGone: true});
+  const reply = await h.request("tab.closed.restore", {windowId: work, latest: true});
+  assert.deepEqual(reply.result, {windowId: work});
+  assert.deepEqual(asked, [["9", work]]);
+  await pass(h, 20000);
+  assert.deepEqual(urls(h, "home"), ["h1", "h2"]);
+  assert.ok(urls(h).includes("lost"));
+});
+
+test("Reopen closed tab leaves a tab of another open window to that one", async () => {
   const h = workAndHome();
   await pass(h, 20000);
   const [work, home] = [windowOf(h), windowOf(h, "home")];
-  const [shown] = await h.firefox.browser.tabs.query({windowId: home, active: true});
-  reopensLikeChrome(h, home, {url: page("lost"), title: "Lost", windowIsGone: true});
-  const reply = await h.request("tab.closed.restore", {windowId: work, latest: true});
-  assert.deepEqual(reply.result, {windowId: work});
-  await pass(h, 20000);
-  assert.deepEqual(urls(h, "home"), ["h1", "h2"]);
-  assert.deepEqual(urls(h), ["root", "a", "a1", "b", "other", "lost"]);
-  const active = await h.firefox.browser.tabs.query({active: true});
-  assert.deepEqual(
-    active.filter(tab => [work, home].includes(tab.windowId)).map(tab => tab.url),
-    [page("lost"), shown.url],
-    "the other window shows the tab it showed before",
-  );
+  const asked = reopensLikeChrome(h, home, {url: page("theirs"), title: "Theirs"});
+  assert.equal((await h.request("tab.closed.restore", {windowId: work, latest: true})).code, "noClosedTab");
+  assert.deepEqual(asked, []);
+  assert.deepEqual((await h.request("tab.closed.restore", {windowId: home, latest: true})).result, {windowId: home});
+  assert.deepEqual(asked, [["9"]], "its own window is there, so the browser finds it");
 });
 
-test("a tab that can't be brought from another context's window is closed again", async () => {
+test("Reopen closed tab brings back the window's own tabs before those of a closed window", async () => {
   const h = workAndHome();
   await pass(h, 20000);
-  reopensLikeChrome(h, windowOf(h, "home"), {url: page("lost"), title: "Lost", windowIsGone: true});
-  h.firefox.fault.tabsMove = () => true;
-  assert.equal((await h.request("tab.closed.restore", {windowId: windowOf(h), latest: true})).ok, false);
-  await pass(h, 20000);
-  assert.deepEqual(urls(h, "home"), ["h1", "h2"]);
+  const work = windowOf(h);
+  reopensLikeChrome(h, work, {url: page("own"), title: "Own"});
+  await pass(h, 5000);
+  const asked = reopensLikeChrome(h, 0, {sessionId: "10", url: page("lost"), title: "Lost", windowIsGone: true});
+  await h.request("tab.closed.restore", {windowId: work, latest: true});
+  assert.deepEqual(asked, [["9"]]);
 });
 
 test("a tab that Chrome reopens takes the place of its saved tab, found by address and title", async () => {

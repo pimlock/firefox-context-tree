@@ -8,6 +8,8 @@ const browser = (() => {
   const MAX_RECENTLY_CLOSED = 25;
   const SESSION_PREFIX = "ct.session.";
   const ERROR_MARKER = "__contextTreeError";
+  const NEW_TAB_PAGE = "chrome://newtab/";
+  const showsNewTabPage = tab => [tab.url, tab.pendingUrl].includes(NEW_TAB_PAGE);
 
   const extend = (target, overrides) =>
     new Proxy(target ?? {}, {
@@ -104,48 +106,103 @@ const browser = (() => {
     chrome.tabs.onRemoved.addListener(id => void forgetValues("tab", id));
   }
 
-  // Chrome does not say in which window a tab closed. When that window is gone, it reopens the tab in any other one, so
-  // the extension has to know. As tabs close, the worker notes the windows of each new entry of Chrome's list by session
-  // ID: {[sessionId]: [windowId, …]}. There are several when tabs of different windows closed at once. Entries from before
-  // the browser started have none, as their windows are gone. The IDs, like this record, last until Chrome quits.
+  // Chrome does not say in which window a tab closed, so the worker notes it as tabs close, for each new entry of Chrome's
+  // list by session ID: {[sessionId]: [windowId, …]}. Chrome numbers the entries in the order the tabs closed. When it
+  // lists fewer of them than closed, as for the tabs of a closing window, the entry gets every window it may be from.
+  // Entries from before the browser started have none, as their windows are gone. The IDs, like this record, last until
+  // Chrome quits.
   const CLOSED_TABS_KEY = "ct.closedTabWindows";
+  // {id, windowId} of each closed tab that is not noted yet.
   const closedIn = [];
+  // IDs of tabs that never left the new-tab page. Chrome does not list them when they close.
+  const NEW_TABS_KEY = "ct.newTabs";
+  // Tabs that were reopened in a window that is not theirs and close there. Their own window is still gone.
+  const strayTabs = new Set();
   let noted = Promise.resolve();
-  const closedTabWindows = async () => (await chrome.storage.session.get(CLOSED_TABS_KEY))[CLOSED_TABS_KEY];
+  const sessionRecord = async key => (await chrome.storage.session.get(key))[key];
+  const closedTabWindows = () => sessionRecord(CLOSED_TABS_KEY);
 
   async function noteClosedTabs() {
     const before = await closedTabWindows();
     const listed = (await chrome.sessions.getRecentlyClosed()).flatMap(({tab}) => (tab ? [tab.sessionId] : []));
-    const added = listed.filter(id => !Object.hasOwn(before ?? {}, id));
+    const newTabs = (await sessionRecord(NEW_TABS_KEY)) ?? [];
+    const closedNewTabs = closedIn.filter(({id}) => newTabs.includes(id)).map(({id}) => id);
+    if (closedNewTabs.length) {
+      closedIn.splice(0, Infinity, ...closedIn.filter(({id}) => !newTabs.includes(id)));
+      await chrome.storage.session.set({[NEW_TABS_KEY]: newTabs.filter(id => !closedNewTabs.includes(id))});
+    }
+    const added = listed.filter(id => !Object.hasOwn(before ?? {}, id)).sort((a, b) => a - b);
     // The event of a tab that is already listed can still be on its way, and is then what notes these entries.
     if (before && added.length > closedIn.length) return;
-    const windows = [...new Set(closedIn.splice(0))];
+    const windows = closedIn.splice(0).map(({windowId}) => windowId);
     if (before && !added.length) return;
-    const entries = listed.map(id => [id, before?.[id] ?? (before ? windows : [])]);
+    const windowsOf = id => {
+      if (!before) return [];
+      return added.length === windows.length ? [windows[added.indexOf(id)]] : [...new Set(windows)];
+    };
+    const entries = listed.map(id => [id, before?.[id] ?? windowsOf(id)]);
     await chrome.storage.session.set({[CLOSED_TABS_KEY]: Object.fromEntries(entries)});
   }
-  function queueNote() {
-    noted = noted.then(noteClosedTabs).catch(() => {});
+  async function noteNewTab(id, isNew) {
+    const newTabs = (await sessionRecord(NEW_TABS_KEY)) ?? [];
+    if (newTabs.includes(id) === isNew) return;
+    await chrome.storage.session.set({
+      [NEW_TABS_KEY]: isNew ? [...newTabs, id] : newTabs.filter(other => other !== id),
+    });
+  }
+  function queueNote(note = noteClosedTabs) {
+    noted = noted.then(note).catch(() => {});
   }
   if (inWorker) {
     queueNote();
-    chrome.tabs.onRemoved.addListener((_id, {windowId}) => {
-      closedIn.push(windowId);
+    chrome.tabs.onCreated.addListener(tab => {
+      if (showsNewTabPage(tab)) queueNote(() => noteNewTab(tab.id, true));
+    });
+    chrome.tabs.onUpdated.addListener((id, {url}) => {
+      if (url && url !== NEW_TAB_PAGE) queueNote(() => noteNewTab(id, false));
+    });
+    chrome.tabs.onRemoved.addListener((id, {windowId}) => {
+      closedIn.push({id, windowId: strayTabs.delete(id) ? null : windowId});
       queueNote();
     });
   }
 
-  // A closed tab as Firefox reports it, with `windowIsGone` when Chrome would reopen it in any window. When only some of
-  // the windows it may have closed in are gone, nobody can tell: it gets window -1, which no window's list includes.
+  // A closed tab as Firefox reports it, in its window. A tab whose window is gone has window 0 and `windowIsGone`. When
+  // the tab may be from several windows and one of them is open, nobody can tell: it gets window -1, which is no window's.
   // Chrome says 0 for when a closed tab was last viewed, which would mean long ago, so the time is left out.
   function closedTab(tab, windows, open) {
-    const live = windows?.filter(id => open.has(id));
+    const isGone = windows && !windows.some(id => open.has(id));
+    const windowId = !windows || isGone ? 0 : windows.length === 1 ? windows[0] : -1;
     return {
       ...tab,
+      windowId,
       lastAccessed: tab.lastAccessed || undefined,
-      ...(live && !live.length && {windowIsGone: true}),
-      ...(live?.length && live.length < windows.length && {windowId: -1}),
+      nodeIsLost: true,
+      ...(isGone && {windowIsGone: true}),
     };
+  }
+
+  // Chrome reopens a tab in its window. When that one is gone, it takes any other, so for such a tab the caller names the
+  // window it has to come back in. The window it came up in shows the tab it showed before.
+  async function restoreSession(sessionId, windowId) {
+    if (windowId === undefined) return chrome.sessions.restore(sessionId);
+    // Only a normal window takes tabs of others.
+    const {type} = await chrome.windows.get(windowId);
+    if (type !== "normal") throw new Error("A closed tab can be reopened only in a normal window.");
+    const shown = await chrome.tabs.query({active: true});
+    const {tab} = await chrome.sessions.restore(sessionId);
+    if (tab.windowId === windowId) return {tab};
+    try {
+      await chrome.tabs.move(tab.id, {windowId, index: -1});
+    } catch (error) {
+      strayTabs.add(tab.id);
+      await chrome.tabs.remove(tab.id).catch(() => strayTabs.delete(tab.id));
+      throw error;
+    }
+    const moved = await chrome.tabs.update(tab.id, {active: true});
+    const viewed = shown.find(other => other.windowId === tab.windowId);
+    if (viewed) await chrome.tabs.update(viewed.id, {active: true}).catch(() => {});
+    return {tab: moved};
   }
 
   // Chrome gives lastModified in seconds, Firefox in milliseconds. A blank tab is left out: Chrome also lists those that
@@ -177,6 +234,7 @@ const browser = (() => {
     getTabValue: tabValues.get,
     removeTabValue: tabValues.remove,
     getRecentlyClosed: recentlyClosed,
+    restore: restoreSession,
     // Chrome cannot remove entries from its recently closed list.
     forgetClosedTab: async () => {},
     forgetClosedWindow: async () => {},
@@ -247,8 +305,6 @@ const browser = (() => {
   // Chrome gives a tab opened with Ctrl+T the tab before it as its opener, as if a link there had opened it, and keeps
   // that opener when the user then goes to a page. Firefox gives it none. The extension opens its own child tabs with a
   // stored parent, so none of them needs the opener of a new-tab page.
-  const NEW_TAB_PAGE = "chrome://newtab/";
-  const showsNewTabPage = tab => [tab.url, tab.pendingUrl].includes(NEW_TAB_PAGE);
   const newTabIds = new Set();
   if (inWorker) chrome.tabs.onRemoved.addListener(id => newTabIds.delete(id));
 

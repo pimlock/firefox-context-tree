@@ -44,7 +44,7 @@ Everything Context Tree includes out of the box, organized by how you use it.
 
 ## Privacy & appearance
 
-- **100% local** — Everything stays in your Firefox profile. Zero telemetry, zero accounts, zero network requests.
+- **100% local** — Everything stays in your Firefox profile. Zero telemetry, zero accounts, zero network requests. Only tools you pair can read your tabs, and only after you [allow it in Firefox](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-358/integrations/cli-and-read-only.md#firefoxs-permission).
 - **Themes & locales** — Built-in light and dark themes plus English and Polish translations.
 
 ## Explore further

@@ -6,7 +6,9 @@
 
 ### Does Context Tree send my data anywhere?
 
-No. Context Tree makes no network requests and collects no data. Contexts, notes, and action logs stay in your Firefox profile. The optional `context-tree` command talks only to local programs on your machine.
+No. Context Tree makes no network requests. Contexts, notes, and action logs stay in your Firefox profile.
+
+The only way out is one you open yourself: programs on this computer that you pair, such as the `context-tree` command, an AI agent, or Alfred. They can read the addresses, titles, and notes of the tabs you allow. Firefox asks for your permission before the first one is paired, as *browsing activity* and *website content*. What such a program does with your tabs is up to it. For example, an AI agent usually sends them to its provider. See [what a client sees](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-358/integrations/cli-and-read-only.md#what-a-client-sees) and [how to take the permission back](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-358/integrations/cli-and-read-only.md#firefoxs-permission).
 
 ### Which Firefox versions are supported?
 
@@ -46,11 +48,15 @@ Run `context-tree doctor` first to diagnose registration, host, and pairing issu
 
 1. Run `context-tree doctor` (if you used the install script and `~/.local/bin` is not on your `PATH`, run `~/.local/bin/context-tree doctor`). Follow any fix it prints.
 2. Re-run `context-tree setup` (the same way) to refresh the Firefox native-messaging registration and replace any entry left by an older version or the old Python bridge.
-3. Reload Context Tree in Firefox, or turn on **Let tools on this computer use Context Tree** in **Context Tree Settings → Tools and agents** (the command palette has **Connect local clients**).
+3. In Firefox, turn on **Let tools on this computer use Context Tree** in **Context Tree Settings → Tools and agents** (the command palette has **Connect local clients**). If it is already on, reload the extension.
 
 ### The CLI says it is not paired or not allowed (exit code 5)
 
 The client has no token, its pairing is still pending, or it was revoked. Run `context-tree pair` (or `context-tree pair NAME`) and approve the code in **Settings → Tools and agents**. If the client can read but not modify tabs, pair again with `--write` or set **Changes to tabs** to **Ask first** in Settings.
+
+### A tool says Firefox does not allow Context Tree to share tabs
+
+Firefox does not have your permission, because you have not given it yet or have taken it back. Open **Context Tree Settings → Tools and agents**, click **Allow in Firefox…**, and choose **Allow**. Your tools are still paired. See [Firefox's permission](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-358/integrations/cli-and-read-only.md#firefoxs-permission).
 
 ### My agent's batch was rejected
 

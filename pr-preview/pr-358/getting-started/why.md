@@ -33,7 +33,7 @@ Handing a program the keys to my browser didn't sit right, though. So Context Tr
 
 ## What it isn't
 
-- **Not a sync service.** Everything stays in your Firefox profile. Context Tree makes no network requests and collects no data.
+- **Not a sync service.** Everything stays in your Firefox profile. Context Tree makes no network requests. Only tools that you pair on this computer can read your tabs, and only after you [allow it in Firefox](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-358/integrations/cli-and-read-only.md#firefoxs-permission).
 - **Not a session manager for history.** A parked context keeps URLs, the tree, notes and pins. Back/forward history, scroll position and unsaved form drafts are not kept.
 - **Not on Windows for agents (yet).** The sidebar and palette work wherever Firefox 140+ runs. The `context-tree` command, for the CLI and agents, runs on macOS and Linux.
 

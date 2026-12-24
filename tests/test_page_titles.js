@@ -327,6 +327,18 @@ for (const [how, duplicate] of [
       await h.firefox.browser.sessions.setTabValue(id, "node", value);
     },
   ],
+  // Usually its creation is reported first, and then the copy has an ID of its own before the window is read.
+  [
+    "Firefox, reported as created",
+    async h => {
+      const {id} = await h.firefox.browser.tabs.duplicate(h.item.id);
+      const value = await h.firefox.browser.sessions.getTabValue(h.item.id, "node");
+      await h.firefox.browser.sessions.setTabValue(id, "node", value);
+      const created = {...h.firefox.tabs.get(id), url: "about:blank", title: "", status: "loading"};
+      h.firefox.events.tabs.onCreated.fire(structuredClone(created));
+      await h.idle();
+    },
+  ],
 ]) {
   test(`a copy of a failed tab made by ${how} has its title, also in its saved context (#370)`, async () => {
     const h = await failedAfterRestart();

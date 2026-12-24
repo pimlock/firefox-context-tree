@@ -12,6 +12,7 @@ import {join} from "node:path";
 import {isDeepStrictEqual} from "node:util";
 
 const MOVES = 200;
+const COPIES = 50;
 const EXTENSION_ID = "context-tree@pimlock.github.io";
 const TABS =
   'ChromeUtils.importESModule("resource://gre/modules/ExtensionParent.sys.mjs").ExtensionParent.apiManager.global';
@@ -114,6 +115,41 @@ export default async function keepTabIdentity(ctx) {
   await move(copyId, true);
   const ids = [(await inWindow(windowId, copyId)).id, (await inWindow(windowId, parent.tabId)).id];
   failures.push(() => assert.deepEqual(ids, [copy.id, parent.id]));
+  await sidebar.evaluate(id => browser.tabs.remove(id), copyId);
+
+  // Copies that move to another window at once, also in the other order of Firefox's answers (#280), and the times of a
+  // copy (#318).
+  const options = await ctx.openExtensionPage("options.html");
+  const target = await options.evaluate(async url => (await browser.windows.create({url})).id, ctx.pageUrl("Target"));
+  await ctx.call(options, "tab.note.set", {windowId, tabId: parent.id, note: "Bring it back"});
+  await ctx.call(options, "tab.name.set", {windowId, tabId: parent.id, name: "Garden tools"});
+  const source = await inFirefox(parent.tabId);
+  const copies = await options.evaluate(
+    async (id, to, count) => {
+      const made = [];
+      for (let i = 0; i < count; i++) {
+        const {id: copyId} = await browser.tabs.duplicate(id, {active: false});
+        await browser.tabs.move(copyId, {windowId: to, index: -1});
+        made.push(copyId);
+      }
+      return made;
+    },
+    parent.tabId,
+    target,
+    COPIES,
+  );
+  await ctx.settle(3000);
+  const own = [];
+  for (const id of copies) own.push(await inFirefox(id));
+  const wrong = own.filter(
+    ({id, label, note, openedAt}) =>
+      !id || id === source.id || label !== "Garden tools" || note !== "Bring it back" || openedAt <= source.openedAt,
+  );
+  ctx.log("copies moved at once", {copies: own.length, ids: new Set(own.map(({id}) => id)).size, wrong});
+  failures.push(() => assert.deepEqual(wrong, []));
+  failures.push(() => assert.equal(new Set(own.map(({id}) => id)).size, COPIES));
+  await options.evaluate(id => browser.windows.remove(id), target);
+  await options.close();
 
   await sidebar.evaluate((id, home) => browser.tabs.move(id, {windowId: home, index: -1}), mover.tabId, windowId);
   await ctx.refocus(sidebar);

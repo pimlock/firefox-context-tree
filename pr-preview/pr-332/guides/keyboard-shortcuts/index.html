@@ -91,8 +91,15 @@
 </tbody>
 </table>
 <p><strong>Go to previous tab</strong> returns to the tab you viewed last in the same window. Press it again to come back. Every tab that was shown counts as viewed, also one you only passed through. Closed tabs are skipped, and an unloaded tab loads. This still works after Firefox restarts and in a context you parked and reopened. If there is no tab to go back to, nothing happens. To find a tab in another window, use <strong>Search tabs</strong>, which lists the most recently viewed first.</p>
-<p>On Windows and Linux, its default key opens a Firefox menu instead in some languages, such as Spanish (Spain), Portuguese, and Danish: set another one under <strong>Settings → Shortcuts → Edit in Firefox</strong>.</p>
 <p><strong>Toggle sidebar</strong> affects only the current window. If another sidebar (such as Firefox’s bookmarks) is open, Context Tree replaces it.</p>
+<p>On Windows and Linux, some default keys open a Firefox menu instead when Firefox runs in certain languages. <strong>Settings → Shortcuts</strong> then names the keys; choose <strong>Edit in Firefox</strong> there to set others. For example:</p>
+<ul>
+<li><strong>Contexts</strong>: Estonian and Malay</li>
+<li><strong>Command palette</strong>: Finnish and Hungarian</li>
+<li><strong>Search tabs</strong> and <strong>Toggle sidebar</strong>: German and Dutch</li>
+<li><strong>Go to previous tab</strong>: Spanish (Spain), Portuguese, and Danish</li>
+</ul>
+<p>With a Cyrillic or Arabic keyboard layout, a menu can take other keys too, and Settings can’t tell.</p>
 <details><summary>The keys changed: what happens to mine</summary><p>Earlier versions opened <strong>Contexts</strong> with <span class="ct-shortcut"><kbd class="ct-kbd ct-shortcut-mac" data-tooltip="Command + Shift + ." aria-label="Command + Shift + .">⌘⇧.</kbd><kbd class="ct-kbd ct-shortcut-other">Ctrl+Shift+.</kbd></span> and the command palette with <span class="ct-shortcut"><kbd class="ct-kbd ct-shortcut-mac" data-tooltip="Control + Shift + P" aria-label="Control + Shift + P">⌃⇧P</kbd><kbd class="ct-kbd ct-shortcut-other">Ctrl+Shift+,</kbd></span>, which websites such as Google Docs and GitHub also use. <strong>Search tabs</strong> and <strong>Toggle sidebar</strong> had no key.</p><p>When Context Tree updates, Firefox switches every key you never changed to the new one. A key you set yourself stays. To get an old key back, set it under <strong>Edit in Firefox</strong>.</p></details>
 <div class="sl-heading-wrapper level-h2"><h2 id="sidebar-tab-tree">Sidebar tab tree</h2><a class="sl-anchor-link" href="#sidebar-tab-tree"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Sidebar tab tree”</span></a></div>
 <p>The tab tree is a single stop in the Tab order. The keys below work while a tab or group has focus.</p>
@@ -130,7 +137,7 @@
 </tr>
 <tr>
 <td><span class="ct-shortcut"><kbd class="ct-kbd ct-shortcut-mac" data-tooltip="Command + Z" aria-label="Command + Z">⌘Z</kbd><kbd class="ct-kbd ct-shortcut-other">Ctrl+Z</kbd></span></td>
-<td>Undo the close, if it was the last thing you did in the sidebar. You stay on the tab you are viewing, unless the one you closed was the current one. Tabs that come back in the background have no back and forward history. After you close the tab you are viewing, Firefox moves the focus to the next page; press <span class="ct-shortcut"><kbd class="ct-kbd ct-shortcut-mac" data-tooltip="Command + Shift + T" aria-label="Command + Shift + T">⌘⇧T</kbd><kbd class="ct-kbd ct-shortcut-other">Ctrl+Shift+T</kbd></span> there</td>
+<td>Undo the close, if it was the last thing you did in the sidebar. You stay on the tab you are viewing, unless the one you closed was the current one. A single tab keeps its back and forward history, and several tabs or a branch come back without it. Undoing a single tab, or closing the tab you are viewing, moves the focus to the page, so <span class="ct-shortcut"><kbd class="ct-kbd ct-shortcut-mac" data-tooltip="Command + Z" aria-label="Command + Z">⌘Z</kbd><kbd class="ct-kbd ct-shortcut-other">Ctrl+Z</kbd></span> then goes there. To bring back more tabs, press <span class="ct-shortcut"><kbd class="ct-kbd ct-shortcut-mac" data-tooltip="Command + Shift + T" aria-label="Command + Shift + T">⌘⇧T</kbd><kbd class="ct-kbd ct-shortcut-other">Ctrl+Shift+T</kbd></span> there</td>
 </tr>
 <tr>
 <td><span class="ct-shortcut"><kbd class="ct-kbd ct-shortcut-mac" data-tooltip="Command + D" aria-label="Command + D">⌘D</kbd><kbd class="ct-kbd ct-shortcut-other">Ctrl+D</kbd></span></td>
@@ -166,7 +173,7 @@
 </tr>
 <tr>
 <td>Letters</td>
-<td>Jump to the next tab whose title starts with them. <span class="ct-shortcut"><kbd class="ct-kbd ct-shortcut-mac" data-tooltip="Delete" aria-label="Delete">⌫</kbd><kbd class="ct-kbd ct-shortcut-other">Backspace</kbd></span> removes the last one, and closes no tab until 2 seconds later</td>
+<td>Jump to the next tab whose title starts with them. Polish letters are optional: <code dir="auto">lodz</code> finds “Łódź”. <span class="ct-shortcut"><kbd class="ct-kbd ct-shortcut-mac" data-tooltip="Delete" aria-label="Delete">⌫</kbd><kbd class="ct-kbd ct-shortcut-other">Backspace</kbd></span> removes the last one, and closes no tab until 2 seconds later</td>
 </tr>
 </tbody>
 </table>

@@ -163,8 +163,8 @@ function restoredTree(undo, current) {
     while (parentId && !known.has(parentId)) parentId = parents.get(parentId);
     return parentId === tab.parentId ? tab : {...tab, parentId: parentId ?? null};
   });
-  // The recorded parents and those of now can be the other way round.
-  return withoutLoops(restored);
+  // The recorded parents and pins, and those of now, can be the other way round.
+  return settlePinned(restored);
 }
 
 // Closes a blank tab unless it has started loading a page.
@@ -271,6 +271,8 @@ async function undoClosedBranch(record) {
       }
       if ([...merged, ...undo.tabs].some(tab => tab.groupId)) await applyGroups(windowId, members, undo.groups);
       await forgetClosedGroupTabs(new Set(undo.tabs.map(tab => tab.id)));
+      // Tabs that stayed can have moved since.
+      await gatherBranches(windowId, new Set(added.map(tab => tab.id)));
     } else {
       const tabs = merged.map(node => ({...node, active: node.id === selection.id}));
       const groups = groupsOf(tabs, [...(context?.groups ?? []), ...(undo.groups ?? [])]);
@@ -370,6 +372,8 @@ async function placeBack(windowId, {order, tabs, placed: earlier}, open) {
     // A tab that Firefox does not move is tried again at the next check, and does not stop the others.
     await place(index).catch(() => placed.delete(id));
   }
+  // The tree can have changed since they closed, and then they go where it shows them.
+  await gatherBranches(windowId, new Set(back.map(index => order[index].id))).catch(() => {});
   return [...placed];
 }
 

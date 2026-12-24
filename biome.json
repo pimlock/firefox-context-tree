@@ -161,6 +161,11 @@
           "forgetTabNode",
           "forgetWindowTabNodes",
           "gatherBranches",
+          "allowedParent",
+          "gatherOrder",
+          "orphans",
+          "settlePinned",
+          "validatePinnedParent",
           "keepShownParents",
           "groupPageUrl",
           "groupNote",
@@ -189,7 +194,7 @@
           "lostContainers",
           "markAutoSaved",
           "migrateActionPolicy",
-          "modifyTab",
+          "reparentTab",
           "moveGroup",
           "moveNativeTab",
           "moveTabs",
@@ -212,6 +217,7 @@
           "park",
           "partitionTree",
           "placeGroup",
+          "placeBack",
           "placeReopenedTabs",
           "placeTabAtGroup",
           "placeTabsClosedTogether",
@@ -307,7 +313,7 @@
           "isAddressTitle",
           "withWindow",
           "withoutLoops",
-          "withoutTreeLoops"
+          "withSettledTrees"
         ]
       }
     },
@@ -345,6 +351,7 @@
       "javascript": {
         "globals": [
           "actionStepGroups",
+          "appendNamed",
           "lostTabsWarning",
           "ageExamples",
           "AlwaysShowNotesPreference",
@@ -401,6 +408,9 @@
           "FollowMovesPreference",
           "NewTabPositionPreference",
           "ParkConfirmPreference",
+          "plainLines",
+          "plainParams",
+          "plainText",
           "readAnalytics",
           "replyError",
           "SearchMatch",

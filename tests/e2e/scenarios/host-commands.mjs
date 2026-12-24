@@ -231,6 +231,20 @@ export default async function hostCommands(ctx) {
   await ctx.shot(settings, "hostOutdated-light");
   await ctx.colorScheme(settings, "dark");
 
+  // A host that is too new: updating the extension is the only help, and nothing empty is above Try again.
+  writeFileSync(host, OLD_HOST.replace("[2]", "[4]"));
+  await reconnect();
+  await waitForState(settings, "extensionOutdated");
+  const help = await settings.$eval("#bridge-help", block => ({
+    shown: [...block.children].filter(item => item.checkVisibility()).map(item => item.id),
+    space: block.querySelector("#bridge-connect").getBoundingClientRect().top - block.getBoundingClientRect().top,
+    padding: Number.parseFloat(getComputedStyle(block).paddingTop),
+  }));
+  log("extensionOutdated", help);
+  assert.deepEqual(help.shown, ["bridge-connect"]);
+  assert.ok(help.space <= help.padding + 1, JSON.stringify(help));
+  await ctx.shot(settings, "extensionOutdated");
+
   writeFileSync(host, SILENT_HOST);
   await reconnect();
   await settings.waitForFunction(() => document.querySelector("#settings-main").dataset.bridge === "failed", {

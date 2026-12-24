@@ -5,7 +5,7 @@ const {readFileSync} = require("node:fs");
 const {join} = require("node:path");
 const {test} = require("node:test");
 const vm = require("node:vm");
-const {pageContext} = require("./helpers/i18n");
+const {fullText, pageContext} = require("./helpers/i18n");
 
 class Element {
   constructor(tag = "div") {
@@ -493,7 +493,8 @@ test("event log renders results and errors, updates on execution, and handles ol
     if (!elements.has(id)) elements.set(id, new Element());
     return elements.get(id);
   };
-  const text = element => [element.textContent ?? "", ...element.children.map(text)].join(" ");
+  const text = item =>
+    typeof item === "string" ? item : [item.textContent ?? "", ...item.children.map(text)].join(" ");
   let entries = [];
   let onChange;
   const messages = [];
@@ -584,6 +585,23 @@ test("event log renders results and errors, updates on execution, and handles ol
   assert.match(text(rows[2]), /2 tabs opened without a container/);
   assert.match(text(rows[2]), /prompts disabled/);
   assert.equal(get("events-count").textContent, "3");
+  entries.push({
+    id: "marks",
+    state: "interrupted",
+    completed: 0,
+    total: 1,
+    client: "Agent",
+    error: "Tabs changed in Work\u202e.",
+    errorCode: "tabsChangedIn",
+    errorParams: ["Work\u202e\n2"],
+    operations: [{type: "close", context: "Work\u202e\u2028(1) tab", tabs: 1}],
+  });
+  onChange({"apiActions.v1": {}});
+  await new Promise(resolve => setImmediate(resolve));
+  const [summary, body] = get("events-list").children[3].children;
+  assert.match(fullText(summary), /Close 1 tab in "Work \(1\) tab"/, "names cannot change our words (#379)");
+  assert.match(fullText(body), /in "Work 2"/);
+  assert.doesNotMatch(fullText(summary) + fullText(body), /\p{Bidi_Control}/u);
   assert.equal(
     messages.every(message => message.actionSettings === "history"),
     true,

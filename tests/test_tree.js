@@ -96,7 +96,7 @@ test("stored tree links take precedence over Firefox opener IDs", async () => {
   ]);
 });
 
-test("tab.pin changes Firefox's pin state and preserves the tab's parent", async () => {
+test("a pinned child moves out of its branch and goes back when it is unpinned", async () => {
   const h = setup();
   const {windowId} = h.firefox.openWindow([
     {...page("parent"), metadata: node("parent")},
@@ -107,7 +107,8 @@ test("tab.pin changes Firefox's pin state and preserves the tab's parent", async
     assert.equal((await pin(pinned)).ok, true);
     const child = (await tree(h, windowId)).find(tab => tab.id === "child");
     assert.equal(child.pinned, pinned);
-    assert.equal(child.parentId, "parent");
+    assert.equal(child.parentId, pinned ? null : "parent");
+    assert.deepEqual(stripTitles(h, windowId), pinned ? ["child", "parent"] : ["parent", "child"]);
   }
 });
 
@@ -268,8 +269,8 @@ test("tab.reparent rejects cycles and unknown parents and can make a root", asyn
   assert.equal((await reparent("b", "c")).ok, true);
   assert.deepEqual(links(await tree(h, windowId)), [
     ["a", null],
-    ["b", "c"],
     ["c", null],
+    ["b", "c"],
   ]);
 });
 
@@ -632,8 +633,8 @@ test("tab.duplicate places the copies of folded, pinned and container tabs after
   assert.deepEqual(stripTitles(h, windowId), [
     "pin",
     "pin2",
-    "pin2",
     "under pin",
+    "pin2",
     "pin",
     "work",
     "hidden",
@@ -1433,6 +1434,23 @@ test("reopening the latest closed tab stays in its window and skips closed windo
   assert.equal(h.firefox.recentlyClosed.length, 2, "the other window's tab and the closed window stay closed");
 });
 
+test("reopening the latest closed tab accepts one whose window Chrome does not tell", async () => {
+  const h = setup();
+  const {windowId} = h.firefox.openWindow([page("a")]);
+  const closed = (sessionId, id) => ({
+    lastModified: 1000,
+    tab: {sessionId, url: `https://example.com/${sessionId}`, windowId: id},
+  });
+  h.firefox.recentlyClosed.push(closed("8", 0), closed("9", windowId + 1), closed("7", 0));
+  const restored = [];
+  h.firefox.browser.sessions.restore = async sessionId => {
+    restored.push(sessionId);
+    return {tab: {id: h.firefox.windowTabs(windowId)[0].id, windowId}};
+  };
+  assert.deepEqual((await h.request("tab.closed.restore", {windowId, latest: true})).result, {windowId});
+  assert.deepEqual(restored, ["8"], "the last one closed in the same second, and none of another known window");
+});
+
 test("naming a window validates the name and saves every tab, including pages Firefox cannot reopen", async () => {
   const h = setup({contexts: {other: {id: "other", name: "Research", tabs: [tab("r")]}}});
   const {windowId} = h.firefox.openWindow(
@@ -1480,21 +1498,21 @@ test("pages Firefox cannot reopen come back as placeholders that keep their plac
   const {windowId} = opened.result;
   const native = h.firefox.windowTabs(windowId);
   assert.ok(
-    native.slice(1).every(item => item.url.startsWith("moz-extension://test/placeholder.html#")),
+    [native[0], native[2]].every(item => item.url.startsWith("moz-extension://test/placeholder.html#")),
     "Firefox gets an extension page instead of the refused URL",
   );
-  assert.equal(native[2].pinned, true);
+  assert.equal(native[0].pinned, true);
   const rows = await tree(h, windowId);
   assert.deepEqual(
     rows.map(row => [row.id, row.parentId, row.url]),
     [
+      ["file", null, local],
       ["a", null, "https://example.com/a"],
       ["settings", "a", "about:preferences"],
-      ["file", "settings", local],
     ],
   );
   assert.deepEqual(
-    rows.slice(1).map(row => row.title),
+    [rows[2], rows[0]].map(row => row.title),
     ["Settings", "notes & plans #1.pdf"],
   );
 
@@ -1504,9 +1522,9 @@ test("pages Firefox cannot reopen come back as placeholders that keep their plac
   assert.deepEqual(
     h.firefox.storage["contexts.v1"].work.tabs.map(row => [row.id, row.url]),
     [
+      ["file", local],
       ["a", "https://example.com/a"],
       ["settings", "about:preferences"],
-      ["file", local],
     ],
   );
 });

@@ -303,6 +303,7 @@
           "waitForWindow",
           "watchTabNodes",
           "wholeGroupsOnly",
+          "withoutUnusedBlank",
           "windowGroups",
           "WINDOW_KEY",
           "withDataConsent",

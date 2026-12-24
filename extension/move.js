@@ -83,6 +83,21 @@ async function anyClosed(tabs) {
   return (await Promise.all(tabs.map(tabClosed))).some(Boolean);
 }
 
+// After a move that the user made into the window of an empty context, its blank tab is not needed any more. It closes
+// last, when everything is saved, and only if nobody has used it. A tool's move leaves it, as nothing told the user.
+async function withoutUnusedBlank(result) {
+  const tree = await windowTree(result.windowId);
+  const blank = await unusedBlankTab(result.windowId, tree);
+  // Another tab beside it means that the user has begun to work in the window.
+  if (!blank || tree.length !== result.moved + 1) return result;
+  const tab = await browser.tabs.get(blank.tabId);
+  if (tab.pinned || tab.status === "loading" || awaitsSite(tab)) return result;
+  const moved = tree.find(node => node !== blank);
+  if (tab.active) await browser.tabs.update(moved.tabId, {active: true});
+  await browser.tabs.remove(blank.tabId);
+  return result;
+}
+
 async function moveTabs(
   {
     windowId,

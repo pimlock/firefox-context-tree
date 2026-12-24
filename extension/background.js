@@ -1456,7 +1456,7 @@ async function dispatch({v, method, params = {}} = {}) {
     case "tab.mute":
       return await muteTabs(params);
     case "tab.move":
-      return await moveTabs(params, await followsMovedTabs(params));
+      return await withoutUnusedBlank(await moveTabs(params, await followsMovedTabs(params)));
     case "tab.focus": {
       const node = (await windowTree(params.windowId)).find(tab => tab.id === params.tabId);
       invariant(node, "tabMissing");
@@ -1495,7 +1495,7 @@ async function dispatch({v, method, params = {}} = {}) {
     case "group.close":
       return await closeGroup(params);
     case "group.move":
-      return await moveGroup(params, await followsMovedTabs(params));
+      return await withoutUnusedBlank(await moveGroup(params, await followsMovedTabs(params)));
     case "group.place":
       return await placeGroup(params);
     case "group.note.get":

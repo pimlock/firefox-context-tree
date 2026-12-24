@@ -58,7 +58,7 @@ Once your tabs live in the Context Tree sidebar, Firefox's top tab bar duplicate
 2. Collapse Firefox's built-in tab strip to a narrow icon rail by clicking the **Sidebars** button in the toolbar, or click the gear icon at the bottom of the sidebar (**Customize sidebar**) and choose **Hide tabs and sidebar** if you want the toolbar button to toggle it completely out of view.
 3. Open **Context Tree** from the sidebar launcher. Your tree takes over the sidebar with the horizontal tab bar gone.
 
-[Image: The same window with vertical tabs: Firefox’s own tabs are a narrow row of icons at the left edge, next to the Context Tree sidebar]
+[Image: The same window with vertical tabs: Firefox’s own tabs are a narrow column of icons at the left edge, next to the Context Tree sidebar]
 
 ## What a saved window contains
 

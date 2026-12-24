@@ -8,7 +8,7 @@ Not sure where something is? Type a word into **Find a setting**, which searches
 
 [Image: The Appearance page of Settings, with density, the collapse button, tab ages, notes and lines between tabs]
 
-Many settings also have a command in the palette. Where the tables list two, the palette shows the one that changes the setting as it is now.
+Many settings also have a command in the palette. Where the tables list two, the palette shows the one that changes the setting as it is now. Only **Connect local clients** and **Disconnect local clients** are always both there.
 
 ## Appearance
 
@@ -90,6 +90,8 @@ Each connected tool has its own settings. You choose them when you approve the t
 | **Skip asking for** | With **Ask first**, kinds of changes the tool can make without asking: **Move tabs & branches**, **Close tabs & archive contexts**, **Edit notes**, **Change parents**. | None |
 
 **Remove access** disconnects a tool for good. It has to ask again to come back.
+
+A tool that you paired with the old Python bridge shows under **Read-only access** instead. See [Manage clients](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-395/integrations/cli-and-read-only.md#manage-clients) for how to pair it again.
 
 ## Getting started
 

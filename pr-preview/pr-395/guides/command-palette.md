@@ -4,7 +4,7 @@
 
 The command palette searches contexts, tabs, and commands in one place.
 
-[Image: The command palette with results for the word “park”: a context, tabs and commands, with a preview below]
+[Image: The command palette with results for the word “park”: a context, a tab and commands, with a preview below]
 
 - **Open Contexts**: <kbd>Control+Command+J</kbd> (macOS) / <kbd>Alt+J</kbd> (Windows/Linux)
 - **Open Command palette**: <kbd>Control+Command+K</kbd> (macOS) / <kbd>Alt+K</kbd> (Windows/Linux), or click the palette icon beside the sidebar search field (opens on **All**)

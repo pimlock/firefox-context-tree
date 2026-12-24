@@ -122,7 +122,7 @@ DevTools attached to the worker stops Chrome from restarting it.
 | `firefox-undo-keeps-history` | Ctrl+Z after closing one tab: history, name, note, place and group come back |
 | `firefox-reopen-keeps-page` | Ctrl+Z brings a tab back with its typed text and scroll position, and it does not count as viewed |
 | `firefox-bridge-v3` | native messaging: pair, read, apply with approval, auto-approval, open parked, Alfred |
-| `host-not-found` | Settings' help when Chrome finds no host, or one that does not allow the extension, and when the host fails; `setup --browser chromium` connects it, and `doctor` names Chromium |
+| `host-not-found` | Settings' help when Chrome finds no host, or one that does not allow the extension, and when the host fails; when the extension is too old for the host, it names Chrome's extensions page; `setup --browser chromium` connects it, and `doctor` names Chromium |
 | `sidebar-tree` | opener nesting, row click, close, real side panel from the palette |
 | `new-tab` | Ctrl+T opens a top-level tab, a link a child; Settings' place for new tabs, also after a worker stop |
 | `duplicate-tab` | Duplicate tab from the sidebar and the palette: after the branch, unpinned, in the group, and a selection |

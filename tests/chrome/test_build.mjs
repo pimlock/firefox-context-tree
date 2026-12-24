@@ -52,6 +52,16 @@ test("Chrome's four suggested keys leave Go to previous tab without one, and Set
   }
 });
 
+test("an outdated extension is updated on Chrome's extensions page, not in Firefox's add-ons manager", async () => {
+  const {chromeMessages} = await load();
+  for (const locale of ["en", "pl"]) {
+    const messages = JSON.parse(readFileSync(join(ROOT, `extension/_locales/${locale}/messages.json`), "utf8"));
+    const {message} = chromeMessages(messages, locale).error_extensionOutdated;
+    assert.match(message, /Chrome.*chrome:\/\/extensions/);
+    assert.doesNotMatch(message, /Firefox|Firefoks/);
+  }
+});
+
 test("the service worker loads the compatibility layer, then the Firefox background scripts in order", async () => {
   const {serviceWorker} = await load();
   const imported = JSON.parse(`[${serviceWorker(firefox.background.scripts).match(/importScripts\((.*)\);/)[1]}]`);

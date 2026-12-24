@@ -35,6 +35,8 @@ Create a JSON array of operations—for example, moving every tab and branch fro
 
 3. **Verify and approve.** Compare the verification code, read the reason, inspect the exact tab list and any warning about saved tabs that will be lost, and click **Approve and run now** (or **Reject request** to discard it). Firefox runs the batch immediately even if the client stopped waiting.
 
+   [Image: A request from “Travel helper” with its reason, a code to compare, and the two tabs it wants to close]
+
 4. **Read the result:**
    ```sh
    context-tree wait ACTION_ID
@@ -92,7 +94,7 @@ Any change to an open context, even a tab's note, saves the context with the tab
 
 ## Automatic approvals
 
-**Context Tree Settings → Tools and agents** offers three ways to skip the approval card. Run `context-tree status` anytime to see the active approval mode.
+[**Context Tree Settings → Tools and agents**](https://pimlock.github.io/firefox-context-tree/reference/settings.md#tools-and-agents) offers three ways to skip the approval card. Run `context-tree status` anytime to see the active approval mode.
 
 ### Five-minute approval window
 

@@ -6,7 +6,7 @@ Shortcuts below automatically match your operating system. On macOS, hover any s
 
 ## Global shortcuts
 
-View or customize these under **Settings → Shortcuts → Edit in Firefox**.
+View or customize these under [**Settings → Shortcuts → Edit in Firefox**](https://pimlock.github.io/firefox-context-tree/reference/settings.md#shortcuts).
 
 | Action | Default shortcut |
 | --- | --- |
@@ -121,7 +121,7 @@ The keys for one result also work in its list of actions, which shows them. Dele
 
 <kbd>Shift+Backspace</kbd> with an empty search field and <kbd>Shift+Delete</kbd> still close and park. For a few more releases, <kbd>Option+D</kbd> (macOS) / <kbd>Alt+D</kbd> (Windows/Linux) toggles **Include descendants**, and <kbd>Control+Shift+1</kbd> (macOS) / <kbd>Ctrl+Shift+1</kbd> (Windows/Linux) and <kbd>Control+Shift+2</kbd> (macOS) / <kbd>Ctrl+Shift+2</kbd> (Windows/Linux) toggle **Parked contexts** and **Recently closed tabs** unless you gave them other keys.
 
-Search keys you chose in **Settings → Search** stay. If the palette now uses one for an action, that search gets its default key instead, and Settings says so. If you had already given a new default key to another search, the search it belongs to keeps its old key.
+Search keys you chose in [**Settings → Search**](https://pimlock.github.io/firefox-context-tree/reference/settings.md#search) stay. If the palette now uses one for an action, that search gets its default key instead, and Settings says so. If you had already given a new default key to another search, the search it belongs to keeps its old key.
 
 **How search toggle keys behave in other palette modes**
 

@@ -31,6 +31,7 @@
 
 ## Reference
 
+- [Settings](https://pimlock.github.io/firefox-context-tree/reference/settings.md): Every Context Tree setting, what it does, its default, and its command in the command palette.
 - [Keyboard Shortcuts](https://pimlock.github.io/firefox-context-tree/guides/keyboard-shortcuts.md): Complete keyboard reference for the sidebar tree, command palette, and global shortcuts.
 - [Local & Internal API](https://pimlock.github.io/firefox-context-tree/reference/api.md): Protocol 3 of the local socket API used by the context-tree command, MCP server and Alfred, and the internal Firefox extension API.
 

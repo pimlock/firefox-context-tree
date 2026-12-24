@@ -71,6 +71,65 @@ test("a tab update leaves out Firefox's loadReplace, which Chrome refuses", asyn
   assert.deepEqual(structuredClone(updates), [[7, {url: "group.html#Trip"}]]);
 });
 
+// A window of tabs in which Chrome duplicates, as Chromium does: right after the source, pinned like it, and shown.
+function fakeTabs(...list) {
+  const strip = list.map((tab, index) => ({id: index + 1, windowId: 1, pinned: false, active: false, ...tab}));
+  const read = tab => ({...tab, index: strip.indexOf(tab)});
+  const find = id => strip.find(tab => tab.id === id);
+  const show = shown => {
+    for (const tab of strip) tab.active = tab === shown;
+  };
+  return {
+    strip,
+    api: {
+      ...fakeChrome().tabs,
+      get: async id => read(find(id)),
+      query: async ({active}) => strip.filter(tab => tab.active === active).map(read),
+      duplicate: async (id, ...options) => {
+        if (options.length) throw new Error("No matching signature.");
+        const copy = {...find(id), id: strip.length + 1, copy: true};
+        strip.splice(strip.indexOf(find(id)) + 1, 0, copy);
+        show(copy);
+        return read(copy);
+      },
+      update: async (id, {active, ...rest}) => {
+        if (active) show(find(id));
+        return read(Object.assign(find(id), rest));
+      },
+      move: async (id, {index}) => {
+        const tab = find(id);
+        strip.splice(strip.indexOf(tab), 1);
+        strip.splice(index, 0, tab);
+        return read(tab);
+      },
+      remove: async id => void strip.splice(strip.indexOf(find(id)), 1),
+    },
+  };
+}
+
+test("a duplicated tab goes where asked, unpinned, and is shown only when asked", async () => {
+  const tabs = fakeTabs({name: "a", pinned: true}, {name: "b"}, {name: "c", active: true});
+  const browser = loadCompat(fakeChrome({tabs: tabs.api}));
+  const names = () => tabs.strip.map(tab => `${tab.name}${tab.copy ? "'" : ""}${tab.active ? "*" : ""}`).join(" ");
+
+  const hidden = await browser.tabs.duplicate(1, {active: false, index: 2});
+  assert.equal(names(), "a b a' c*");
+  assert.deepEqual([hidden.index, hidden.pinned, hidden.active], [2, false, false]);
+  const shown = await browser.tabs.duplicate(2, {active: true, index: 4});
+  assert.equal(names(), "a b a' c b'*");
+  assert.deepEqual([shown.index, shown.active], [4, true]);
+});
+
+test("a copy that Chrome does not move is closed again", async () => {
+  const tabs = fakeTabs({name: "a", active: true}, {name: "b"});
+  tabs.api.move = async () => {
+    throw new Error("Tabs cannot be edited right now (user may be dragging a tab).");
+  };
+  const browser = loadCompat(fakeChrome({tabs: tabs.api}));
+  await assert.rejects(browser.tabs.duplicate(1, {active: true, index: 2}), /cannot be edited/);
+  assert.equal(tabs.strip.length, 2);
+});
+
 test("commands keep the Firefox names the pages look up", async () => {
   const browser = loadCompat(
     fakeChrome({

@@ -151,6 +151,23 @@ const browser = (() => {
     return chrome.tabs.update(id, rest);
   }
 
+  // Chrome's own duplicate takes no options: it always shows the copy, right after its source, and pins the copy of a
+  // pinned tab, which Firefox does not.
+  async function duplicateTab(id, {active = true, index} = {}) {
+    const {windowId} = await chrome.tabs.get(id);
+    const [viewed] = active ? [] : await chrome.tabs.query({windowId, active: true});
+    let copy = await chrome.tabs.duplicate(id);
+    try {
+      if (copy.pinned) copy = await chrome.tabs.update(copy.id, {pinned: false});
+      if (index !== undefined && index !== copy.index) copy = await chrome.tabs.move(copy.id, {index});
+      if (viewed) await chrome.tabs.update(viewed.id, {active: true});
+    } catch (error) {
+      await chrome.tabs.remove(copy.id).catch(() => {});
+      throw error;
+    }
+    return viewed ? {...copy, active: false} : copy;
+  }
+
   // Firefox's onUpdated takes a filter on the changed properties; Chrome's takes none.
   function filteredUpdates(event) {
     const wrapped = new WeakMap();
@@ -171,6 +188,7 @@ const browser = (() => {
   const tabs = extend(chrome.tabs, {
     create: createTab,
     update: updateTab,
+    duplicate: duplicateTab,
     discard: ids => Promise.all([ids].flat().map(id => chrome.tabs.discard(id).catch(() => undefined))),
     onUpdated: filteredUpdates(chrome.tabs.onUpdated),
   });

@@ -92,10 +92,11 @@ Both commands are also in the command palette (for the active tab, the selection
 ## Multi-select and moving tabs
 
 - Click the selection icon beside the sidebar search field, or run **Select tabs in the sidebar** in the command palette, to select multiple tabs to group, move, close, reload, mute, unload, or copy.
+- Click **Select visible** to select every tab the sidebar shows, for example the ones its search found. In the command palette, run **Select visible tabs**.
 - Click a tab, then **Shift+click** another to select both and every visible tab between them; **Shift+click** again to adjust the range. Outside selection mode, **Shift+click** starts a range from the active tab.
 - Right-click any row or selection to move the tab or branch to another named context.
 
-By default, Context Tree moves tabs in the background. When the destination needs a new window, Firefox briefly shows it and then returns focus to the window you were in. To follow moved tabs instead, enable **Settings → Tabs and contexts → Switch to the destination after moving tabs** (focusing the active tab if it moved, or the first selected tab otherwise).
+By default, Context Tree moves tabs in the background. When the destination needs a new window, Firefox briefly shows it and then returns focus to the window you were in. To follow moved tabs instead, enable **Settings → Tabs and contexts → Switch to the destination after moving tabs**, or run the command of the same name (focusing the active tab if it moved, or the first selected tab otherwise).
 
 ## Narrow sidebar
 
@@ -103,14 +104,14 @@ Drag the sidebar's edge to make it narrower. Below about 270 pixels, tab titles 
 
 ## Tab menu
 
-Right-click a tab, or focus it and press <kbd>Shift+F10</kbd>, to open its menu. The order follows Firefox's own tab menu, with **Close tab** in the last section, and it shows the [keys](https://pimlock.github.io/firefox-context-tree/guides/keyboard-shortcuts.md#sidebar-tab-tree) that run an action straight from the tab list. Most actions are also available in the command palette:
+Right-click a tab, or focus it and press <kbd>Shift+F10</kbd>, to open its menu. The order follows Firefox's own tab menu, with **Close tab** in the last section, and it shows the [keys](https://pimlock.github.io/firefox-context-tree/guides/keyboard-shortcuts.md#sidebar-tab-tree) that run an action straight from the tab list. The command palette has the same actions, for the active tab or for the tabs you selected in the sidebar. **Show note** and **Select tab** are in the palette while the sidebar is open:
 
 - **New tab below**: Opens a new tab after the clicked tab and its branch at the same level (below a pinned tab, after the last pinned tab). In the palette, it opens after the last selected tab or the active tab.
 - **Reload tab**: Reloads the page (an unloaded tab loads in the background).
 - **Mute tab / Unmute tab**: Toggles a tab's sound, even while unloaded. When selected tabs have mixed states, the tab you right-click decides; the palette lists whichever command applies (or both when states differ). Playing tabs show a speaker icon and muted tabs show a crossed-out speaker—click the icon to toggle sound, including on pinned shortcuts.
 - **Pin tab / Unpin tab**: Keeps pinned shortcuts fixed below the sidebar controls while you scroll.
 - **Duplicate tab**: Creates a sibling copy right after the tab's whole branch, in the sidebar and in Firefox's tab bar. The copy keeps the tab's navigation history, name, note, container, and tab group, but not its pin.
-- **Unload tab**: Frees page memory while keeping the tab in its branch. Select multiple rows to unload them together. Unloaded tabs show a crescent marker and reload when selected (Firefox keeps the active tab loaded).
+- **Unload tab**: Frees page memory while keeping the tab in its branch. Select multiple rows to unload them together. In the palette, select the tab in the sidebar first, or search for it and press <kbd>Right</kbd>. Unloaded tabs show a crescent marker and reload when selected (Firefox keeps the active tab loaded).
 - **Reopen closed tab**: Restores the last tab closed in this window with its navigation history. You stay on the tab you are viewing, unless the one you closed was the current one. Choose it again for earlier tabs. Tabs closed together return in their original order.
 - **New tab**: Click **+ New tab** after the last row, or run **New tab** from the command palette.
 
@@ -131,7 +132,7 @@ Right-click the empty space below the tabs, or the **+ New tab** button, for the
 ## Tab names, notes, and age
 
 - **Names**: Right-click a tab and choose **Rename tab…** (or run **Rename tab…** in the command palette) to display your own label instead of the page title—handy for shortening pinned tabs. Custom names persist across title changes, navigation, moves, duplicates, and parking. Hover over a row to see the underlying page title; search works on both. Click **Use page title** (or save an empty name) to clear it. Renaming a [group page imported from Sidebery](https://pimlock.github.io/firefox-context-tree/integrations/sidebery-import.md) renames the page itself, so it always requires a name.
-- **Notes**: Choose **Add note** / **Edit note** from the tab menu or command palette. Click a tab's note icon to toggle showing the note beneath its title. To show all notes automatically, enable **Settings → Appearance → Always show notes** or run **Show all notes** in the command palette (**Hide all notes** turns it back off). Save an empty note to clear it. Notes persist across moves and parking.
+- **Notes**: Choose **Add note** / **Edit note** from the tab menu or command palette, which uses the tab selected in the sidebar, or the active tab. Click a tab's note icon to toggle showing the note beneath its title. To show all notes automatically, enable **Settings → Appearance → Always show notes** or run **Show all notes** in the command palette (**Hide all notes** turns it back off). Save an empty note to clear it. Notes persist across moves and parking.
 - **Context note**: Click the note button at the top of the sidebar to write a note for the whole context. Once there is one, the button shows and hides it under the toolbar, and the pencil beside the note edits it. **Always show notes** keeps it open too.
 - **Links in notes**: Click an `http://` or `https://` address in a note to open it in a new tab, or middle-click it to open it in the background. From the keyboard, choose **Open link in note** in the tab's menu or the command palette. A link from a tab's note opens as that tab's child, and one from a group's note opens in the group.
 - **Age**: The sidebar and command palette show how long ago a tab was opened when Context Tree recorded its opening time. Hover over a row for the exact opened and last-viewed timestamps. Both timestamps survive moving, unloading, parking, and reopening. Older tabs without a recorded opening time show no badge. To hide badges, turn off **Settings → Appearance → Show tab ages** or run **Hide tab ages** in the command palette (hovering still shows the timestamps).
@@ -142,8 +143,8 @@ Under **Settings → Appearance**, adjust tree density, how branches fold, and r
 
 - **Collapse button**: **Box on the site icon** is the default. **Count at the end of the row** shows how many tabs are inside each parent or group instead (leaving slightly less room for titles). In the command palette, run **Show collapse buttons as counts** or **Show collapse buttons on site icons**.
 - **Click the current tab to collapse its child tabs**: Clicking the active parent tab's row folds or expands its branch, while clicking any other tab only switches to it (on by default; the command palette has **Don't collapse child tabs when you click the current tab**).
-- **Show lines between tabs**: Draws a thin divider above each tab in the tree (off by default).
-- **Density**: **Compact** fits more tabs with shorter rows and smaller text; **Comfortable** uses taller rows and larger text; **Default** is the standard size.
+- **Show lines between tabs**: Draws a thin divider above each tab in the tree (off by default; the command palette has **Show lines between tabs** and **Hide lines between tabs**).
+- **Density**: **Compact** fits more tabs with shorter rows and smaller text; **Comfortable** uses taller rows and larger text; **Default** is the standard size. In the command palette, run **Choose sidebar density…**.
 
 ## Your tabs
 

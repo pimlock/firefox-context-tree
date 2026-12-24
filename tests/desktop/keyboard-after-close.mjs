@@ -120,11 +120,17 @@ try {
   await step("Ctrl+X in the palette, then typing", async () => {
     await open("Epsilon", "Zeta");
     await desktop.key("alt+l");
-    await desktop.waitFor({on: "Zeta", role: "heading"});
+    await desktop.waitFor({on: "Resize preview panel"});
+    await desktop.type("zeta");
+    // The page has a heading with this name too.
+    const highlighted = async () => (await focused()).find(item => item.role === "list item")?.name ?? "";
+    for (let left = 25; left && !(await highlighted()).startsWith("Zeta "); left--) await sleep(200);
+    assert.match(await highlighted(), /^Zeta /);
     await desktop.key("ctrl+x");
     await closed("Zeta");
     await shown("Epsilon");
     await desktop.screenshot(join(outDir, "02-palette-after-close.png"));
+    await desktop.key("ctrl+a");
     await desktop.type("Alpha");
     await desktop.key("Return");
     await shown("Alpha");

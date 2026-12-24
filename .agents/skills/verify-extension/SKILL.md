@@ -195,8 +195,8 @@ git ignores. Commit a scenario under
   `page.bringToFront()` fails; call `ctx.refocus(page)`.
 - `windows.create` always focuses the new window, also with `focused: false`, and the new window can take focus once
   more while it starts. Record `windows.onFocusChanged` and wait about 500 ms before asserting which window has focus.
-- Tabs closed together often close in the same millisecond, more so when they are unloaded. A scenario about their
-  order repeats the close until `lastModified` ties; see `reopen-together.mjs`.
+- Tabs closed together often close in the same millisecond, but not on a slow machine. A scenario about their order
+  stops Firefox's clock while they close; see `inOneMillisecond` in `reopen-together.mjs`.
 - Type-to-find in the sidebar tree joins keystrokes typed within ~1 s into one search; wait 1.2 s
   between separate searches.
 - `page.waitForFunction` can miss a change in a page whose tab is in the background. Poll with `page.evaluate` and

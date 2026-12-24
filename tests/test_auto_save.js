@@ -1470,6 +1470,8 @@ const WRITES =
 // Starts the background again, as after an extension update or a crash. With `stopAfter`, it stops for good right after
 // that many writes: no later call of it does anything or returns. `stopped` resolves then.
 async function restart(h, stopAfter = Infinity) {
+  // What the background before this one was still doing ends here.
+  if (h.control) h.control.isStopped = true;
   h.timers.length = 0;
   for (const group of Object.values(h.firefox.events)) for (const event of Object.values(group)) event.listeners = [];
   const control = {left: stopAfter, isStopped: false};
@@ -1653,7 +1655,8 @@ async function randomWork(seed, steps = 25) {
         problem(`${field} of ${id} went from ${node[field]} to ${now[field]}`);
       }
     }
-    if (!isOpen()) {
+    // After a crash, one of the open windows can be the current one without the test knowing which.
+    if (!isOpen() && (isSure || !maybe.some(id => h.firefox.windows.has(id)))) {
       const order = list =>
         list.map(node => node.id).filter(id => before.has(id) && after.has(id) && !sourcesOf(id).length);
       if (order(last).join() !== order(next).join()) problem("the order changed");

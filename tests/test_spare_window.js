@@ -49,6 +49,16 @@ test("a blank window that is in use, or that the user opened, stays", async () =
     "an address that waits for its site": async ({firefox, blank}) =>
       Object.assign(firefox.tabs.get(blank), {title: "example.com/slow"}),
     "a second tab": async ({firefox, spare}) => firefox.browser.tabs.create({windowId: spare, url: "about:newtab"}),
+    "pages that were opened and closed there": async ({firefox, spare}) => {
+      const page = await firefox.browser.tabs.create({windowId: spare, url: "https://example.com/p", active: false});
+      await firefox.browser.tabs.remove(page.id);
+    },
+    "a new tab in place of the blank one": async ({firefox, spare, blank}) => {
+      await firefox.browser.tabs.create({windowId: spare, url: "about:newtab", active: true});
+      await firefox.browser.tabs.remove(blank);
+      firefox.recentlyClosed.length = 0;
+    },
+    "a pin": async ({firefox, blank}) => Object.assign(firefox.tabs.get(blank), {pinned: true}),
     "a note": async ({h, spare}) => {
       const {result} = await h.request("tree.get", {windowId: spare});
       await h.request("tab.note.set", {windowId: spare, tabId: result[0].id, note: "Later"});

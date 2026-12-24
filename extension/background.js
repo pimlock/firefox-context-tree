@@ -8,7 +8,8 @@ const HOST = "context_tree";
 const CLOSED_TAB_LIMIT = 50;
 const CLOSED_PARENTS_KEY = "closedTabParents.v1";
 const CLOSED_PARENT_LIMIT = 200;
-// Window session value: parking Firefox's last window made this one, so that Firefox stays open.
+// Window session value of a window that parking Firefox's last one made, so that Firefox stays open: the stable ID of its
+// blank tab.
 const SPARE_WINDOW_KEY = "spareWindow";
 const NEW_TAB_POSITION_KEY = "newTabPosition.v1";
 const NEW_TAB_URLS = new Set(["about:newtab", "about:blank"]);
@@ -666,13 +667,21 @@ async function reopenContext(context, windows, focus) {
   return windowId;
 }
 
-// Closes the window if parking made it and nothing was opened in it since.
+async function markSpareWindow(windowId) {
+  const [tab] = await windowTree(windowId);
+  await browser.sessions.setWindowValue(windowId, SPARE_WINDOW_KEY, tab.id);
+}
+
+// Closes the window if parking made it and nothing was opened in it since. Tabs that were closed in a window can't be
+// reopened once it is gone.
 async function closeUnusedSpare(windowId) {
-  if (!(await browser.sessions.getWindowValue(windowId, SPARE_WINDOW_KEY))) return;
+  const blankId = await browser.sessions.getWindowValue(windowId, SPARE_WINDOW_KEY);
+  if (!blankId) return;
   const [tab, ...others] = await browser.tabs.query({windowId});
-  if (others.length || tab.status === "loading" || awaitsSite(tab)) return;
+  if (others.length || tab.pinned || tab.status === "loading" || awaitsSite(tab)) return;
   const [node] = await windowTree(windowId);
-  if (isBlankTab(node)) await browser.windows.remove(windowId);
+  if (node.id !== blankId || !isBlankTab(node) || (await closedTabSessions(windowId)).length) return;
+  await browser.windows.remove(windowId);
 }
 
 function namedContext(items, window, input) {
@@ -705,7 +714,7 @@ async function park(named, window, before) {
     await browser.sessions.setWindowValue(window.id, WINDOW_KEY, context.id);
   }
   const blank = (await openWindows()).length === 1 ? await browser.windows.create({url: "about:blank"}) : null;
-  if (blank) await browser.sessions.setWindowValue(blank.id, SPARE_WINDOW_KEY, true).catch(() => {});
+  if (blank) await markSpareWindow(blank.id).catch(() => {});
   try {
     await closeCapturedWindow(window.id, browserTabs, context);
   } catch (error) {

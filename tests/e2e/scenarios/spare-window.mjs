@@ -1,5 +1,5 @@
 // Parking Firefox's last window leaves a blank one, so that Firefox stays open. Opening a context from the palette closes
-// it again, unless it is in use (#117).
+// it again, unless it is in use, or tabs were closed in it that the user may want back (#117).
 export default async function spareWindow(ctx) {
   const {assert} = ctx;
   const until = async (what, check) => {
@@ -71,5 +71,34 @@ export default async function spareWindow(ctx) {
     (await windows()).map(win => win.contextId),
     [null, id],
   );
+
+  // Pages that were opened and closed in the spare window can still be reopened. Its blank tab is still the first one.
+  await control.evaluate(id => browser.windows.remove(id), spare.id);
+  await until("only the context's window", async () => (await windows()).length === 1);
+  await ctx.call(control, "context.park", {windowId: (await windows())[0].id});
+  await until("the spare window", async () => (await windows()).length === 1 && !(await windows())[0].contextId);
+  const [browsed] = await windows();
+  await control.evaluate(
+    async (windowId, url) => {
+      const tab = await browser.tabs.create({windowId, url, active: false});
+      window.read = tab.id;
+    },
+    browsed.id,
+    ctx.pageUrl("Read and closed"),
+  );
+  await until("the page", async () => (await windows())[0].tabs.some(url => url.includes("read-and-closed")));
+  await ctx.settle(1000);
+  await control.evaluate(() => browser.tabs.remove(window.read));
+  await ctx.settle(500);
+  assert.deepEqual((await windows())[0].tabs, ["about:blank"]);
+  await openFromPalette("contexts.html#third", "Only");
+  await until("the context's window", async () => (await windows()).some(win => win.contextId === id));
+  await ctx.settle(1000);
+  assert.ok((await windows()).some(win => win.id === browsed.id));
+  await ctx.call(control, "tab.closed.restore", {windowId: browsed.id, latest: true});
+  await until("the page is back", async () => {
+    const win = (await windows()).find(item => item.id === browsed.id);
+    return win.tabs.some(url => url.includes("read-and-closed"));
+  });
   assert.deepEqual(ctx.consoleErrors, []);
 }

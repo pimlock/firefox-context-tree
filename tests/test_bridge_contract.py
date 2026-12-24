@@ -14,6 +14,7 @@ The whole flow, as a user and the extension see it:
 import hashlib
 import json
 import os
+import re
 import shlex
 import shutil
 import signal
@@ -33,6 +34,7 @@ from bridge_fixture import (
     CONNECT_SWITCH,
     EXTENSION,
     FRAME,
+    REPO,
     WAIT,
     BridgeTestCase,
     FakeFirefox,
@@ -445,7 +447,14 @@ class PairingTests(BridgeTestCase):
         empty = self.cli("pair", "three", "--no-wait", "--name", "\u202e\u200f")
         self.assertEqual(empty.returncode, 2, empty.stdout)
         self.assertIn("--name", empty.stderr)
+        for name in ("\u200b", "\u200c\u200d", "\u3164", "\u2800\u00ad"):
+            with self.subTest(ascii(name)):
+                self.assertEqual(self.cli("pair", "three", "--no-wait", "--name", name).returncode, 2)
         self.assertEqual(len(firefox.requests), count, "nothing was asked")
+        # Each extension refuses an empty name, and one up to 0.30.0 would take an invisible one.
+        params["name"] = "\u200b\u200d"
+        self.cli("call", "client.pair", json.dumps(params))
+        self.assertEqual(sent(), "")
 
     def test_status_json_is_one_document_in_every_state(self):
         firefox = self.firefox()
@@ -653,6 +662,29 @@ class ReadCommandTests(BridgeTestCase):
         self.assertEqual(missing.returncode, 1)
         self.assertIn("No such context", missing.stderr)
 
+    def test_a_tab_whose_page_failed_to_load_says_so(self):
+        firefox = self.firefox()
+        self.paired(firefox)
+        login, diff = firefox.contexts[0]["tabs"]
+        login["failed"] = True
+        diff["failed"] = False
+        lines = self.cli("context", "PR reviews").stdout.splitlines()
+        self.assertEqual(lines[1], "  Fix login — example.com  [t1] (active) (couldn't load)")
+        self.assertNotIn("load)", lines[2])
+        self.assertIn("(couldn't load)", self.cli("search", "fix").stdout)
+        tabs = json.loads(self.cli("context", "PR reviews", "--json").stdout)["tabs"]
+        self.assertEqual([tab.get("failed") for tab in tabs], [True, False])
+
+    def test_a_pinned_tab_says_so(self):
+        firefox = self.firefox()
+        self.paired(firefox)
+        login, diff = firefox.contexts[0]["tabs"]
+        login["pinned"] = True
+        diff["pinned"] = False
+        lines = self.cli("context", "PR reviews").stdout.splitlines()
+        self.assertEqual(lines[1], "  Fix login — example.com  [t1] (active) (pinned)")
+        self.assertNotIn("pinned", lines[2])
+
     def test_focus_and_open(self):
         firefox = self.firefox()
         self.paired(firefox)
@@ -680,11 +712,6 @@ class ReadCommandTests(BridgeTestCase):
 
 
 class ActionCommandTests(BridgeTestCase):
-    def write_plan(self, operations: object) -> str:
-        path = self.root / "plan.json"
-        path.write_text(json.dumps(operations))
-        return str(path)
-
     def test_auto_approved_changes_run_at_once(self):
         firefox = self.firefox()
         firefox.auto_approve = True
@@ -1146,6 +1173,37 @@ class ChromeSetupTests(BridgeTestCase):
                 self.assertNotIn("in Firefox", pending)
                 host.close()
 
+    def test_commands_name_the_browser_whose_host_runs(self):
+        for browser, name in self.NAMES.items():
+            with self.subTest(browser):
+                host = self.running(browser)
+                token = self.paired(host)
+                client = host.clients[hashlib.sha256(token.encode()).hexdigest()]
+                client.update(state="pending", code="1234-abcd")
+                shown = [self.cli("status"), self.cli("contexts")]
+                self.assertIn(f"Client cli is waiting for approval in {name}: code 1234-abcd", shown[0].stderr)
+                self.assertIn(f"waits for approval in {name}: code 1234-abcd", shown[1].stderr)
+                client.update(state="paired")
+
+                plan = self.write_plan([{"type": "close", "context": "c9", "tabIds": ["t2"]}])
+                shown.append(self.cli("apply", plan))
+                self.assertIn(f"in {name}.", shown[-1].stdout)
+                waiting = self.cli_async("apply", plan, "--wait", "5", "--reason", "Again")
+                host.wait_for_progress()
+                host.approve_action([*host.actions][-1])
+                shown.append(waiting.result())
+                self.assertIn(f"Waiting for approval in {name}: compare code", shown[-1].stderr)
+
+                client["scopes"]["write"] = False
+                shown.append(self.cli("apply", plan))
+                self.assertIn(f"approve it in {name} with changes set to", shown[-1].stderr)
+                host.store_token("cli", "b" * 64)
+                shown.append(self.cli("status"))
+                self.assertIn(f"{name} does not know client cli's token", shown[-1].stderr)
+                for result in shown:
+                    self.assertNotIn("Firefox", result.stdout + result.stderr)
+                host.close()
+
     def test_doctor_for_chrome_does_not_take_firefoxs_host_for_chromes(self):
         self.cli("setup", "--browser", "chrome", "--no-pair")
         self.firefox()
@@ -1218,6 +1276,42 @@ class ChromeSetupTests(BridgeTestCase):
         self.assertIn("speaks protocol 2; this host needs protocol 3. Update the extension", doctor)
         self.assertNotIn("Firefox", doctor)
         self.assertNotIn("about:addons", doctor)
+
+
+class WordingTests(BridgeTestCase):
+    """The binary serves every browser, so its texts name Firefox only where they are about Firefox."""
+
+    # The browsers' own names, the apps Alfred looks for, and the name of a button that only Firefox has.
+    ABOUT_FIREFOX: ClassVar = {
+        '["Firefox.app", "Firefox Developer Edition.app", "Firefox Nightly.app"]',
+        'Browser::Firefox => "Firefox",',
+        'In {browser}, open Context Tree Settings → Tools and agents and choose “Allow in Firefox”.",',
+    }
+
+    def test_no_help_names_firefox(self):
+        top = self.cli("--help").stdout
+        self.assertIn("Register with the browser, then pair", top)
+        commands = re.findall(r"^  ([a-z]+)  ", top, re.MULTILINE)
+        self.assertIn("setup", commands)
+        for command in commands:
+            for flag in ("-h", "--help"):
+                result = self.cli(command, flag)
+                shown = result.stdout + result.stderr
+                self.assertRegex(shown, "(?i)usage:", command)
+                # `setup --browser` lists its values, in lower case.
+                self.assertNotIn("Firefox", shown, command)
+        self.assertNotIn("Firefox", top)
+
+    def test_no_message_in_the_source_names_firefox(self):
+        naming = set()
+        for file in sorted((REPO / "native-rs/src").glob("*.rs")):
+            source = file.read_text().split("#[cfg(test)]\nmod tests")[0]
+            for line in source.splitlines():
+                text = re.sub(r"(^|\s)//.*", "", line)
+                # The variants of the two enums, unless the line has the name in a text too.
+                if re.search(r"\bFirefox\b", re.sub(r"\b(Browser|Launch)::Firefox\b|^\s*Firefox,$", "", text)):
+                    naming.add(text.strip())
+        self.assertEqual(naming, self.ABOUT_FIREFOX)
 
 
 class SchemaHonestyTests(unittest.TestCase):

@@ -24,9 +24,25 @@ pub fn clean(text: &str, max: usize) -> String {
 }
 
 /// The name a tool gives itself, without direction marks and control characters, which would scramble the text around
-/// it. Right-to-left letters need no marks. The extension does the same (`toolName` in data-consent.js).
+/// it. Right-to-left letters need no marks. Empty if nothing visible is left; joiners stay in other names. The
+/// extension does the same (`toolName` in data-consent.js).
 pub fn tool_name(name: &str) -> String {
-    clean(name, usize::MAX).trim().to_owned()
+    let name = clean(name, usize::MAX);
+    if name.chars().all(shows_nothing) {
+        return String::new();
+    }
+    name.trim().to_owned()
+}
+
+/// Whether a character is invisible: white space, Unicode's Default_Ignorable_Code_Point, and three more that are not in
+/// that list: Braille's blank and the marks of annotations.
+fn shows_nothing(c: char) -> bool {
+    c.is_whitespace()
+        || matches!(c,
+            '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{115f}'..='\u{1160}' | '\u{17b4}'..='\u{17b5}'
+            | '\u{180b}'..='\u{180f}' | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{206f}'
+            | '\u{2800}' | '\u{3164}' | '\u{fe00}'..='\u{fe0f}' | '\u{feff}' | '\u{ffa0}' | '\u{fff0}'..='\u{fffb}'
+            | '\u{1bca0}'..='\u{1bca3}' | '\u{1d173}'..='\u{1d17a}' | '\u{e0000}'..='\u{e0fff}')
 }
 
 fn scrub(text: &str, max: usize, keep_lines: bool) -> String {
@@ -151,7 +167,7 @@ fn receipt_line(receipt: &Value) -> String {
 }
 
 /// One-paragraph summary of an `ActionResult`, plus where it stands.
-pub fn action_summary(result: &Value) -> (String, Outcome) {
+pub fn action_summary(result: &Value, browser: &str) -> (String, Outcome) {
     let id = s(result, "actionId");
     let state = s(result, "state");
     let receipts: Vec<String> = result
@@ -179,7 +195,7 @@ pub fn action_summary(result: &Value) -> (String, Outcome) {
             (format!("Done. {what}{how}."), Outcome::Done)
         }
         "running" => (
-            format!("Running in Firefox: {progress} done. Action {id}."),
+            format!("Running in {browser}: {progress} done. Action {id}."),
             Outcome::Running,
         ),
         "failed" | "interrupted" => {
@@ -206,12 +222,12 @@ pub fn action_summary(result: &Value) -> (String, Outcome) {
                 format!(" {how_to}")
             };
             (
-                format!("Not applied yet. Approve code {code} in Firefox.{how_to} Action {id}."),
+                format!("Not applied yet. Approve code {code} in {browser}.{how_to} Action {id}."),
                 Outcome::Pending { code },
             )
         }
         "rejected" => (
-            format!("The user rejected action {id} in Firefox. Nothing changed."),
+            format!("The user rejected action {id} in {browser}. Nothing changed."),
             Outcome::Ended,
         ),
         "expired" => (
@@ -289,13 +305,33 @@ mod tests {
     }
 
     #[test]
+    fn a_name_with_nothing_visible_is_empty_and_joiners_stay_in_others() {
+        for name in [
+            "",
+            " \n",
+            "\u{202e}",
+            "\u{200b}",
+            "\u{200c}\u{200d}",
+            "\u{feff}",
+            "\u{3164}",
+            "\u{2800}",
+            "\u{e0041}",
+        ] {
+            assert_eq!(tool_name(name), "", "{name:?}");
+        }
+        for name in ["a", "می\u{200c}خواهم", "👩\u{200d}💻", "❤\u{fe0f}", "é", "2"] {
+            assert_eq!(tool_name(name), name);
+        }
+    }
+
+    #[test]
     fn summaries_say_what_happened() {
         let done = json!({"actionId": "a1", "state": "succeeded", "executed": true,
             "approval": {"mode": "window", "auto": true}, "completed": 1, "total": 1,
             "operations": [{"type": "close", "context": {"id": "c9", "name": "PR reviews"},
                 "tabs": [{"id": "t1"}, {"id": "t2"}]}]});
         assert_eq!(
-            action_summary(&done),
+            action_summary(&done, "Firefox"),
             (
                 "Done. Closed 2 tabs in “PR reviews” (auto-approved).".into(),
                 Outcome::Done
@@ -305,7 +341,7 @@ mod tests {
             "approval": {"mode": "policy", "auto": true}, "completed": 1, "total": 1,
             "operations": [{"type": "note", "context": {"id": "c9", "name": "PR reviews"}, "tabs": []}]});
         assert_eq!(
-            action_summary(&ctx_note),
+            action_summary(&ctx_note, "Firefox"),
             (
                 "Done. Set the note on “PR reviews” (auto-approved).".into(),
                 Outcome::Done
@@ -313,7 +349,7 @@ mod tests {
         );
         let pending = json!({"actionId": "a1", "state": "pending", "executed": false, "code": "4f2a-91c0",
             "approval": {"mode": "manual", "auto": false}});
-        let (text, outcome) = action_summary(&pending);
+        let (text, outcome) = action_summary(&pending, "Chromium");
         assert_eq!(
             outcome,
             Outcome::Pending {
@@ -321,11 +357,11 @@ mod tests {
             }
         );
         assert!(
-            text.starts_with("Not applied yet. Approve code 4f2a-91c0 in Firefox"),
+            text.starts_with("Not applied yet. Approve code 4f2a-91c0 in Chromium"),
             "{text}"
         );
         assert_eq!(
-            action_summary(&json!({"actionId": "a", "state": "rejected"})).1,
+            action_summary(&json!({"actionId": "a", "state": "rejected"}), "Firefox").1,
             Outcome::Ended
         );
     }

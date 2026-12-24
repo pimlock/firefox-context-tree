@@ -4,6 +4,7 @@ description: Propose exact batches of tab moves, closures, note edits, reparenti
 ---
 
 import { Steps, Aside } from '@astrojs/starlight/components';
+import Screenshot from '../../../components/Screenshot.astro';
 import Shortcut from '../../../components/Shortcut.astro';
 
 A paired client can propose an exact batch of tab operations. Firefox shows every tab the batch will touch and runs it only when you approve—or immediately if you allow that tool to skip asking.
@@ -40,6 +41,8 @@ Create a JSON array of operations—for example, moving every tab and branch fro
 
 3. **Verify and approve.** Compare the verification code, read the reason, inspect the exact tab list and any warning about saved tabs that will be lost, and click **Approve and run now** (or **Reject request** to discard it). Firefox runs the batch immediately even if the client stopped waiting.
 
+   <Screenshot name="approval" width="600" alt="A request from “Travel helper” with its reason, a code to compare, and the two tabs it wants to close" />
+
 4. **Read the result:**
    ```sh
    context-tree wait ACTION_ID
@@ -75,7 +78,7 @@ Each object in the array requires a `type` (up to **100 operations** per batch):
 - `archive` puts away a whole context: Firefox saves it, closes its window if it is open, and moves it to the [archive](../../guides/sidebar-and-contexts/#archive). `note` replaces the context's note. Tools cannot see or restore archived contexts, so it must be the last operation on that context in the batch.
 - **Contexts** are referenced by exact name or stable context ID.
 - **Tabs** are referenced by stable Context Tree tab IDs (from `context-tree context` or `context-tree search`, not Firefox's internal tab IDs).
-- `parentId: null` moves a tab to the top level. In an open context, `reparent` also moves the tab in the tab strip, to follow the tree. A pinned tab can only have a pinned parent; anything else fails with `invalid_params`.
+- `parentId: null` moves a tab to the top level. In an open context, `reparent` also moves the tab in the tab strip, to follow the tree. A pinned tab can only have a pinned parent; anything else fails with `invalid_params`. The `pinned` field of a tab tells which ones are.
 - `note` replaces the entire note (up to 10,000 characters); `""` clears it.
 - `includeDescendants` defaults to `false`. Moving `all: true` preserves parent links; closing a parent attaches unselected children to the nearest surviving ancestor.
 
@@ -107,7 +110,7 @@ A change to an open context is saved right away, and changes nothing else in the
 
 ## Automatic approvals
 
-**Context Tree Settings → Tools and agents** offers three ways to skip the approval card. Run `context-tree status` anytime to see the active approval mode.
+[**Context Tree Settings → Tools and agents**](../../reference/settings/#tools-and-agents) offers three ways to skip the approval card. Run `context-tree status` anytime to see the active approval mode.
 
 ### Five-minute approval window
 

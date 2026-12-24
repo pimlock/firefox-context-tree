@@ -71,4 +71,18 @@ function pageContext(globals = {}, locale = DEFAULT_LOCALE) {
   return loadI18n(vm.createContext(globals), locale);
 }
 
-module.exports = {fakeI18n, loadI18n, pageContext, localeNames, readMessages, resolvePlaceholders, DEFAULT_LOCALE};
+// The text of a fake element with everything in it, as textContent gives it in a browser.
+function fullText(item) {
+  return typeof item === "string" ? item : (item.textContent ?? "") + (item.children ?? []).map(fullText).join("");
+}
+
+module.exports = {
+  fakeI18n,
+  fullText,
+  loadI18n,
+  pageContext,
+  localeNames,
+  readMessages,
+  resolvePlaceholders,
+  DEFAULT_LOCALE,
+};

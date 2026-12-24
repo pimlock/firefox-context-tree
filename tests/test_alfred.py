@@ -9,7 +9,7 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
-from bridge_fixture import BIN, REPO, BridgeTestCase, FakeFirefox, bridge_env
+from bridge_fixture import BIN, CHROME_ORIGIN, REPO, BridgeTestCase, FakeFirefox, bridge_env
 
 WORKFLOW = REPO / "alfred"
 CMD, ALT = 1048576, 524288
@@ -99,7 +99,7 @@ class WrapperTests(BridgeTestCase):
 
     def test_the_wrapper_passes_queries_to_the_binary(self):
         [row] = self.wrapper("tabs", "", binary=str(BIN))["items"]
-        self.assertEqual(row["title"], "Search Firefox tabs")
+        self.assertEqual(row["title"], "Search tabs")
 
 
 class ScriptFilterTests(BridgeTestCase):
@@ -120,6 +120,11 @@ class ScriptFilterTests(BridgeTestCase):
     def test_host_down_and_unpaired_rows(self):
         [row] = self.rows("tabs", "fix")
         self.assertEqual(row["title"], "Context Tree is not connected")
+        notification = self.alfred("run", "open\tc9")["alfredworkflow"]["arg"]
+        self.assertEqual(notification, f"{row['title']}. {row['subtitle']}")
+        command = row["subtitle"].split("run: ")[1]
+        self.assertTrue(command.endswith("context-tree doctor"), command)
+        self.assertEqual((row["text"], row["valid"]), ({"copy": command, "largetype": command}, False))
         firefox = self.firefox()
         [row] = self.rows("tabs", "fix")
         self.assertEqual((row["title"], row["arg"], row["valid"]), ("Pair Alfred with Context Tree", "pair", True))
@@ -136,6 +141,25 @@ class ScriptFilterTests(BridgeTestCase):
         self.assertEqual(row["title"], f"Waiting for approval in Firefox: code {code}")
         firefox.approve_client("Alfred")
         self.assertEqual(self.rows("tabs", "fix")[0]["title"], "Fix login")
+
+    def test_rows_and_notifications_name_the_browser_that_runs(self):
+        chrome = self.firefox(CHROME_ORIGIN)
+        name = "a Chromium-based browser"
+        shown = [self.alfred("tabs", "fix"), self.alfred("run", "pair")]
+        waiting = self.alfred("tabs", "fix")
+        self.assertIn(f"Waiting for approval in {name}: code", waiting["items"][0]["title"])
+        chrome.approve_client("Alfred")
+        shown += [waiting, self.alfred("tabs", "fix"), self.alfred("tabs", "@c9/t2 ")]
+        self.paired(chrome, "alfred", write=True)
+        shown += [self.alfred("tabs", "@c9/t2 "), self.alfred("tabs", "@c9/t2 note read")]
+        chrome.clients.clear()
+        shown.append(self.alfred("tabs", "fix"))
+        self.assertIn("A Chromium-based browser no longer accepts", shown[-1]["items"][0]["subtitle"])
+        for output in shown:
+            for row in output.get("items", []):
+                # The icon of a browser installed here, as this host's own is unknown.
+                row.pop("icon", None)
+        self.assertNotIn("Firefox", json.dumps(shown))
 
     def test_tab_rows_show_context_trail_times_and_actions(self):
         self.connected()
@@ -154,6 +178,11 @@ class ScriptFilterTests(BridgeTestCase):
         self.assertTrue(child["subtitle"].startswith("PR reviews › Fix login · ✎ check the login tests · example.com"))
         self.assertEqual(self.rows("tabs", "nothing matches")[0]["title"], "No matching tabs")
         self.assertEqual(self.rows("tabs", "flights")[0]["uid"], "c2:t5", "parked contexts are searched too")
+
+    def test_a_tab_whose_page_failed_to_load_says_so(self):
+        self.connected().contexts[0]["tabs"][0]["failed"] = True
+        subtitle = self.rows("tabs", "login")[0]["subtitle"]
+        self.assertTrue(subtitle.startswith("PR reviews · example.com · couldn't load · opened "), subtitle)
 
     def test_command_return_only_ever_copies_text_because_alfred_sends_it_to_the_clipboard(self):
         self.connected()
@@ -289,7 +318,7 @@ class PairingCommandTests(BridgeTestCase):
                     self.assertEqual(output["variables"], {"ct_output": "notify"})
                     self.assertLessEqual(len(output["arg"]), self.NOTIFICATION, output["arg"])
                     said, command = output["arg"].split("run: ")
-                    self.assertEqual(said, "Context Tree is not connected. Start Firefox, or in a terminal, ")
+                    self.assertEqual(said, "Context Tree is not connected. Start your browser, or in a terminal, ")
                     self.assertEqual(command.count("context-tree"), 1, command)
                     pasted = subprocess.run(
                         ["sh", "-c", command],

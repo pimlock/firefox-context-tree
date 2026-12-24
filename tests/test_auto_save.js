@@ -2154,3 +2154,89 @@ test("random open and saved trees: every tab once, no cycles, and a second save 
     assert.equal(h.writes.length, writes, `seed ${seed}`);
   }
 });
+
+// Chrome reopens a tab without its node, and one whose window is gone in the window it is told (chrome/compat.js).
+function reopensLikeChrome(h, windowId, closed) {
+  h.firefox.recentlyClosed.unshift({
+    lastModified: h.firefox.clock.now(),
+    tab: {sessionId: "9", windowId, nodeIsLost: true, ...closed},
+  });
+  const asked = [];
+  h.firefox.browser.sessions.restore = async (...args) => {
+    asked.push(args);
+    h.firefox.recentlyClosed.shift();
+    const {url, title} = closed;
+    const options = {windowId: args[1] ?? windowId, url, title, active: true, index: 0};
+    const reopened = await h.firefox.browser.tabs.create(options);
+    h.firefox.events.tabs.onCreated.fire(structuredClone(reopened));
+    return {tab: reopened};
+  };
+  return asked;
+}
+
+function workAndHome() {
+  const home = [tab("h1", null, {active: true}), tab("h2")];
+  const contexts = {
+    work: {id: "work", name: "Work", tabs: tree()},
+    home: {id: "home", name: "Home", tabs: home},
+  };
+  return setup({contexts, live: ["work", "home"]});
+}
+
+test("a tab whose window is gone is reopened in the window that asked, and saved there", async () => {
+  const h = workAndHome();
+  await pass(h, 20000);
+  const work = windowOf(h);
+  const asked = reopensLikeChrome(h, 0, {url: page("lost"), title: "Lost", windowIsGone: true});
+  const reply = await h.request("tab.closed.restore", {windowId: work, latest: true});
+  assert.deepEqual(reply.result, {windowId: work});
+  assert.deepEqual(asked, [["9", work]]);
+  await pass(h, 20000);
+  assert.deepEqual(urls(h, "home"), ["h1", "h2"]);
+  assert.ok(urls(h).includes("lost"));
+});
+
+test("Reopen closed tab leaves a tab of another open window to that one", async () => {
+  const h = workAndHome();
+  await pass(h, 20000);
+  const [work, home] = [windowOf(h), windowOf(h, "home")];
+  const asked = reopensLikeChrome(h, home, {url: page("theirs"), title: "Theirs"});
+  assert.equal((await h.request("tab.closed.restore", {windowId: work, latest: true})).code, "noClosedTab");
+  assert.deepEqual(asked, []);
+  assert.deepEqual((await h.request("tab.closed.restore", {windowId: home, latest: true})).result, {windowId: home});
+  assert.deepEqual(asked, [["9"]], "its own window is there, so the browser finds it");
+});
+
+test("Reopen closed tab brings back the window's own tabs before those of a closed window", async () => {
+  const h = workAndHome();
+  await pass(h, 20000);
+  const work = windowOf(h);
+  reopensLikeChrome(h, work, {url: page("own"), title: "Own"});
+  await pass(h, 5000);
+  const asked = reopensLikeChrome(h, 0, {sessionId: "10", url: page("lost"), title: "Lost", windowIsGone: true});
+  await h.request("tab.closed.restore", {windowId: work, latest: true});
+  assert.deepEqual(asked, [["9"]]);
+});
+
+test("a tab that Chrome reopens takes the place of its saved tab, found by address and title", async () => {
+  const h = workAndHome();
+  await pass(h, 20000);
+  const work = windowOf(h);
+  const before = shape(stored(h));
+  const [a] = h.firefox.windowTabs(work).filter(item => item.url === page("a"));
+  await h.request("tab.close", {windowId: work, tabIds: ["a"]});
+  await pass(h, 20000);
+  reopensLikeChrome(h, work, {url: page("a"), title: a.title});
+  assert.equal((await h.request("tab.closed.restore", {windowId: work, latest: true})).ok, true);
+  await pass(h, 20000);
+  const inactive = tabs => tabs.map(node => ({...node, active: false}));
+  assert.deepEqual(inactive(shape(stored(h))), inactive(before));
+
+  // Another title at the same address can be another page, so that one is saved on its own.
+  await h.request("tab.close", {windowId: work, tabIds: ["a"]});
+  await pass(h, 20000);
+  reopensLikeChrome(h, work, {url: page("a"), title: "Another page"});
+  await h.request("tab.closed.restore", {windowId: work, latest: true});
+  await pass(h, 20000);
+  assert.equal(urls(h).filter(url => url === "a").length, 2);
+});

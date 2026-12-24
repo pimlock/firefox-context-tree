@@ -73,9 +73,7 @@ pub fn pair(out: &mut impl Write, err: &mut impl Write, args: &Args) -> Result<i
     };
     let name = tool_name(&args.name.clone().unwrap_or_else(|| display_name(&client)));
     if name.is_empty() {
-        return Err(Error::Usage(
-            "--name needs more than spaces, direction marks and control characters.".into(),
-        ));
+        return Err(Error::Usage("--name needs at least one visible character.".into()));
     }
     let mut waiting = None;
     if !args.force
@@ -224,11 +222,13 @@ pub fn status(out: &mut impl Write, args: &Args) -> Result<i32> {
         Some(Ok(status)) => {
             let code = status["code"].as_str().unwrap_or_default();
             Err(Error::NotAuthorized(format!(
-                "Client {client} is waiting for approval in Firefox: code {code}."
+                "Client {client} is waiting for approval in {}: code {code}.",
+                browser_in_messages()
             )))
         }
         Some(Err(error)) if error.code == "unauthorized" => Err(Error::NotAuthorized(format!(
-            "Firefox does not know client {client}'s token (revoked or never approved). Run `{}`.",
+            "{} does not know client {client}'s token (revoked or never approved). Run `{}`.",
+            capitalized(&browser_in_messages()),
             pair_command(&client)
         ))),
         Some(Err(error)) => Err(error.clone().into_error()),
@@ -312,6 +312,12 @@ fn tab_line(tab: &Value) -> String {
     );
     if tab["active"].as_bool() == Some(true) {
         line.push_str(" (active)");
+    }
+    if tab["pinned"].as_bool() == Some(true) {
+        line.push_str(" (pinned)");
+    }
+    if tab["failed"].as_bool() == Some(true) {
+        line.push_str(" (couldn't load)");
     }
     if let Some(note) = tab["note"].as_str().filter(|note| !note.is_empty()) {
         line.push_str(&format!("  note: {}", clean(note, 80)));
@@ -471,14 +477,15 @@ fn print_progress(err: &mut impl Write, shown: &mut bool, progress: &Value) {
         *shown = true;
         let _ = writeln!(
             err,
-            "Waiting for approval in Firefox: compare code {code} and approve it."
+            "Waiting for approval in {}: compare code {code} and approve it.",
+            browser_in_messages()
         );
     }
 }
 
 fn report_action(out: &mut impl Write, args: &Args, reply: crate::client::Reply) -> Result<i32> {
     let result = reply.map_err(ApiError::into_error)?;
-    let (summary, outcome) = action_summary(&result);
+    let (summary, outcome) = action_summary(&result, &browser_in_messages());
     if args.json {
         print_json(out, &result)?;
     } else {
@@ -560,7 +567,7 @@ pub fn cancel(out: &mut impl Write, args: &Args) -> Result<i32> {
     if args.json {
         print_json(out, &result)?;
     } else {
-        writeln!(out, "{}", action_summary(&result).0)?;
+        writeln!(out, "{}", action_summary(&result, &browser_in_messages()).0)?;
     }
     Ok(0)
 }

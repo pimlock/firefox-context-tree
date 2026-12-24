@@ -260,14 +260,16 @@ pub fn explain_refusal(client: &str, message: &str, wants_write: bool) -> String
     if status["state"] == "pending" {
         let code = status["code"].as_str().unwrap_or_default();
         return format!(
-            "This client's pairing waits for approval in Firefox: code {code} \
-             (Context Tree Settings → Tools and agents). Run `{pair} --write` to wait for it."
+            "This client's pairing waits for approval in {}: code {code} \
+             (Context Tree Settings → Tools and agents). Run `{pair} --write` to wait for it.",
+            browser_in_messages()
         );
     }
     if wants_write && status["scopes"]["write"] != true {
         return format!(
-            "{message} To propose changes, run `{pair} --write --no-wait` for a code, approve it in Firefox \
-             with changes set to “Ask first”, then run `{pair} --write` to finish."
+            "{message} To propose changes, run `{pair} --write --no-wait` for a code, approve it in {} \
+             with changes set to “Ask first”, then run `{pair} --write` to finish.",
+            browser_in_messages()
         );
     }
     message.to_owned()

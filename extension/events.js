@@ -10,14 +10,18 @@ function eventText(tag, text, className) {
   return element;
 }
 
-function eventOperation(operation) {
-  if (operation.type === "move") return tp("eventsMove", operation.tabs, [operation.context, operation.destination]);
-  if (operation.type === "close") return tp("eventsClose", operation.tabs, operation.context);
-  if (operation.type === "note")
-    return operation.tabs === 0 ? t("eventsContextNote", operation.context) : t("eventsNote", operation.context);
-  if (operation.type === "reparent") return t("eventsReparent", operation.context);
-  if (operation.type === "archive") return t("eventsArchive", operation.context);
+// An operation as a message for appendNamed: {0} stands for its context, {1} for its destination.
+function eventOperation({type, tabs}) {
+  if (type === "move") return tp("eventsMove", tabs, ["{0}", "{1}"]);
+  if (type === "close") return tp("eventsClose", tabs, "{0}");
+  if (type === "note") return tabs === 0 ? t("eventsContextNote", "{0}") : t("eventsNote", "{0}");
+  if (type === "reparent") return t("eventsReparent", "{0}");
+  if (type === "archive") return t("eventsArchive", "{0}");
   return t("eventsUnavailable");
+}
+
+function operationText(tag, message, operation, className) {
+  return appendNamed(eventText(tag, "", className), message, [operation?.context, operation?.destination]);
 }
 
 function eventDescription(entry) {
@@ -39,9 +43,8 @@ function eventApproval(entry) {
 
 // Translates a stored failure when the background recorded its code (see errors.js).
 function eventError(entry) {
-  if (!entry.errorCode) return entry.error;
-  const message = codedMessage(entry.errorCode, entry.errorParams, "");
-  if (!message) return entry.error;
+  const message = codedMessage(entry.errorCode, plainParams(entry.errorParams));
+  if (!message) return plainText(entry.error);
   return entry.state === "failed" ? `${message} ${codedMessage("stepMayBePartial")}` : message;
 }
 
@@ -90,7 +93,7 @@ async function renderEvents() {
       }
       summary.append(
         topline,
-        eventText("span", eventDescription(entry), "event-title"),
+        operationText("span", eventDescription(entry), entry.operations?.[0], "event-title"),
         eventText("span", tp("eventsProgress", entry.total, formatNumber(entry.completed)), "event-progress"),
       );
       row.append(summary);
@@ -108,7 +111,9 @@ async function renderEvents() {
       }
       body.append(eventText("h3", t("eventsRequestedChanges")));
       const operations = eventText("ol", "", "event-operations");
-      for (const operation of entry.operations ?? []) operations.append(eventText("li", eventOperation(operation)));
+      for (const operation of entry.operations ?? []) {
+        operations.append(operationText("li", eventOperation(operation), operation));
+      }
       if (operations.children.length) body.append(operations);
       else body.append(eventText("p", t("eventsNoDetails")));
       const metadata = eventText("dl", "", "event-metadata");
@@ -118,7 +123,7 @@ async function renderEvents() {
         metadata.append(group);
       };
       const fullDate = value => formatDate(new Date(value), {dateStyle: "medium", timeStyle: "medium"});
-      if (entry.client) field(t("eventsClient"), entry.client);
+      if (entry.client) field(t("eventsClient"), plainText(entry.client));
       field(t("eventsApprovalMethod"), eventApproval(entry));
       if (entry.approvedAt) field(t("eventsApproved"), fullDate(entry.approvedAt));
       if (entry.startedAt) field(t("eventsStarted"), fullDate(entry.startedAt));

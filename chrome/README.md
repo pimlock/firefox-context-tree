@@ -9,7 +9,8 @@ a fork. `chrome/build.mjs` writes `dist/chrome` with these changes:
   extension ID to `dlnnjcldaipfcbliieliajbkgbbkhfpb`, which the native host allows.
 - **`host-commands.js` and `messages.json`** replace the extension's install help for the native host: the install
   script, `setup` and `doctor` with the running browser's `--browser`, its manifest folder, and texts that do not name
-  Firefox (see [Native host](#native-host)). `messages.json` also has the texts of Settings' Shortcuts page.
+  Firefox (see [Native host](#native-host)). `messages.json` also replaces the other texts that name
+  Firefox. The build puts its English errors into `errors.js` too, for the command and tools.
 - **`menu-keys.js`** replaces the table of keys that Firefox's menus take, so Settings shows no hint about them, and the palette shows every key.
 - **`compat.js`** runs before every other script, in each page and in the worker. It defines `browser` on top of
   `chrome` and fills these gaps:
@@ -26,8 +27,11 @@ a fork. `chrome/build.mjs` writes `dist/chrome` with these changes:
   | `commands.getAll` | Chrome's `_execute_action` and `toggle-sidebar` reported under their Firefox names |
   | `extension.getViews({type: "sidebar"})` | the `sidebar.html` view whose window matches |
   | `tabs.create({discarded, title, cookieStoreId})` | those properties are dropped |
+  | a new tab (Ctrl+T) has no opener | its opener is left out, so it is not a child tab; Settings' place for new tabs works |
+  | `tabs.duplicate` with `index` and `active` | duplicated, then unpinned, moved, and the viewed tab shown again |
   | `tabs.onUpdated` filter, `tabs.discard([ids])` | filtered and looped in the shim |
-  | `sessions.getRecentlyClosed` | capped at Chrome's 25 entries; `lastModified` converted from seconds to milliseconds |
+  | `sessions.getRecentlyClosed` | capped at Chrome's 25 entries; `lastModified` converted from seconds to milliseconds, `lastAccessed` and blank tabs left out; the worker notes in which window each tab closed |
+  | `sessions.restore` of a tab whose window is gone | Chrome picks any window; the shim moves the tab to the one that asked |
   | tab group IDs that survive a restart | none: a group's note is lost when Chrome restarts, unless its context was parked |
   | `contextualIdentities`, `forgetClosedTab/Window` | no-ops |
   | `runtime.getBrowserInfo` | none, so Getting started leaves out the step about Firefox's own tab bar |
@@ -108,8 +112,8 @@ build. The first run builds it, which takes about a minute and 1.6 GB of the VM'
 also removes its old versions. Screenshots and `report.json` files go to `tests/chrome/artifacts/`.
 
 `tests/chrome/chrome.mjs` provides the same `ctx` as the Firefox harness, so Firefox scenarios run unchanged. It also
-adds `screen()` (a capture of the whole X screen), `xkey()` (real key presses), `findPage()` and
-`stopServiceWorker()`. A scenario can export `launchOptions = {attachWorker: false}` to keep DevTools off the worker.
+adds `screen()` (a capture of the whole X screen), `xkey()` (real key presses), `findPage()`,
+`stopServiceWorker()` and `restart()`. A scenario can export `launchOptions = {attachWorker: false}` to keep DevTools off the worker.
 DevTools attached to the worker stops Chrome from restarting it.
 
 | Scenario | Covers |
@@ -120,8 +124,14 @@ DevTools attached to the worker stops Chrome from restarting it.
 | `firefox-undo-keeps-history` | Ctrl+Z after closing one tab: history, name, note, place and group come back |
 | `firefox-reopen-keeps-page` | Ctrl+Z brings a tab back with its typed text and scroll position, and it does not count as viewed |
 | `firefox-bridge-v3` | native messaging: pair, read, apply with approval, auto-approval, open parked, Alfred |
-| `host-not-found` | Settings' help when Chrome finds no host, or one that does not allow the extension, and when the host fails; `setup --browser chromium` connects it, and `doctor` names Chromium |
+| `host-not-found` | Settings' help when Chrome finds no host, or one that does not allow the extension, and when the host fails; when the extension is too old for the host, it names Chrome's extensions page; `setup --browser chromium` connects it, and `doctor` names Chromium |
 | `sidebar-tree` | opener nesting, row click, close, real side panel from the palette |
+| `new-tab` | Ctrl+T opens a top-level tab, a link a child; Settings' place for new tabs, also after a worker stop |
+| `duplicate-tab` | Duplicate tab from the sidebar and the palette: after the branch, unpinned, in the group, and a selection |
+| `reopen-closed-tab` | Reopen closed tab from the sidebar and the palette brings back the last closed tab, at its place |
+| `reopen-own-window` | Reopen closed tab leaves tabs of another open window alone, also when tabs of both closed at once |
+| `reopen-after-opening` | after a saved context was opened, Reopen closed tab skips the blank tab that its window started with |
+| `reopen-after-restart` | a closed tab whose window is gone comes back in the window that asked, also as its saved tab with its note |
 | `sidebar-shortcut` | real Alt+Shift+S opens the side panel; Settings and the palette show the keys |
 | `lifecycle` | binding survives a worker restart, real Alt+K opens the popup, park and reopen |
 
@@ -138,13 +148,28 @@ DevTools attached to the worker stops Chrome from restarting it.
 - **No containers.** `cookieStoreId` is absent, the container icons and commands do not show, and Sidebery imports drop container assignments.
 - **Recently closed holds at most 25 entries,** Chrome's limit, so undo and closed branches reach less far back than
   in Firefox.
+- **Reopen closed tab can skip a tab.** Chrome does not say in which window a tab closed, so the worker notes it. When a
+  tab closes in the same moment as another window, or as a tab of another window that Chrome does not list as closed,
+  nobody can tell whose it was. A new-tab page is such a tab, but the worker leaves out those that it saw open. While any
+  of the windows the tab may be from is open, the command skips it and brings back an older one; the palette's search
+  still finds it. A tab whose window is gone, for example after a restart, can be reopened in every window, after that
+  window's own tabs. It goes to the window that asked, and is saved in that window's context. The reopened tab is always shown, also when it was not the current one as it closed.
+- **A reopened tab is a new tab.** It gets a new ID, so its name, note and place in the tree are lost. Only a tab that is
+  still saved in the window's context gets them back: the extension finds it by its address and title, if exactly one such
+  saved tab isn't open. When the title has changed since, the context has the tab twice. Chrome's own Ctrl+Shift+T looks
+  for no saved tab.
 - **Closed items cannot be forgotten.** `forgetClosedTab/Window` do nothing, so the approval popup and branches that
   were undone stay in Chrome's recently closed list and its History menu.
+- **Pages that failed to load are not marked.** Context Tree knows them by the icon of Firefox's error pages, and Chrome's have
+  none. The tab shows Chrome's title, and tools don't get `failed`.
 
 ### Windows, panel and palette
 
 - **Tabs reopen loaded.** Chrome cannot create a discarded tab, so reopening a large context loads every tab. One
   option is to discard each tab after it is created, which may change its ID.
+- **An address opened with Alt+Enter makes a child tab.** Chrome reports it like a link opened from the page.
+- **Copies show for a moment.** Chrome shows every copy that Duplicate tab makes, so of several, the earlier ones flash
+  by and count as just viewed.
 - **The side panel cannot be closed or retitled from the extension.** Toggle sidebar and its shortcut only open it,
   and `setTitle` is a no-op, so the panel's title never shows the context's name.
 - **Toggle sidebar may do nothing right after a page opens.** A page learns its window ID asynchronously, and
@@ -154,10 +179,11 @@ DevTools attached to the worker stops Chrome from restarting it.
 
 ### Wording and setup
 
-- **Firefox wording:** Settings says "Preferences for using Context Tree in Firefox". The placeholder for extension
-  pages says Firefox cannot reopen them, but Chrome can, so a reopened context shows this placeholder for its
-  `sidebar.html` tab. `setup`, `doctor` and `pair` name the browser whose host runs, but other messages of the command,
-  such as those of `apply` and the MCP server, still say Firefox.
+- **Every browser is called Chrome** in the pages, also Chromium. The command and the MCP server name the browser that
+  runs the host. Texts about what only Firefox has stay in `extension/_locales` and never show here;
+  `tests/chrome/test_wording.mjs` lists them, and fails when any other text names Firefox.
+- **Extension pages are not reopened.** Chrome could open them, but a reopened context shows the placeholder for its
+  `sidebar.html` tab, as in Firefox.
 - **`--browser` knows only the stable Google Chrome and Chromium.** Other Chrome channels, Chrome for Testing and other
   browsers built on Chromium read other folders. Settings shows Google Chrome's command there; copy the file it writes to
   the browser's own `NativeMessagingHosts` folder.
@@ -182,6 +208,5 @@ DevTools attached to the worker stops Chrome from restarting it.
   hit worker restarts. Without the host, Chrome stops the worker after 30 s idle, and the in-memory caches are
   rebuilt on the next event. `lifecycle` covers this case. Timers that wait for approvals or deadlines do not survive
   a worker stop; long idle periods mid-operation are not tested.
-- **Closed windows in `sessions`.** Code that reads `windowId` from recently closed tabs assumes Firefox's meaning.
 - **macOS shortcut labels.** The palette and Settings show shortcuts as Chrome reports them; this was checked only on
   Linux.

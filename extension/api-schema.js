@@ -8,7 +8,7 @@ const API_SCHEMA = JSON.parse(String.raw`{
   "description": "Requests and replies on the local socket, one JSON object per line. The host checks the envelope and passes params and results through; the extension checks params against the definition its method names, and owns pairing, scopes and approval.",
   "methods": {
     "client.pair": {
-      "description": "Ask to pair a client. The user approves the code in Firefox settings and picks what it may read. Needs no auth. With a paired client's auth, it asks for different access for that client: approving updates it, and its old token works until then.",
+      "description": "Ask to pair a client. The user approves the code in Context Tree's settings and picks what it may read. Needs no auth. With a paired client's auth, it asks for different access for that client: approving updates it, and its old token works until then.",
       "params": {
         "$ref": "#/$defs/PairParams"
       },
@@ -485,7 +485,7 @@ const API_SCHEMA = JSON.parse(String.raw`{
       }
     },
     "ReparentOperation": {
-      "description": "Give a tab a new parent in the same context. null makes it a top-level tab. In an open context the tab also moves in the tab strip, to follow the tree. A pinned tab can only have a pinned parent; anything else fails with invalid_params.",
+      "description": "Give a tab a new parent in the same context. null makes it a top-level tab. In an open context the tab also moves in the tab strip, to follow the tree. A pinned tab can only have a pinned parent; anything else fails with invalid_params. A tab's pinned field tells which are.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -514,7 +514,7 @@ const API_SCHEMA = JSON.parse(String.raw`{
       }
     },
     "ArchiveOperation": {
-      "description": "Archive a whole context: its window closes, and clients no longer see it. Only the user can restore it, in Firefox. note replaces the context's note.",
+      "description": "Archive a whole context: its window closes, and clients no longer see it. Only the user can restore it, in the browser. note replaces the context's note.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -832,7 +832,7 @@ const API_SCHEMA = JSON.parse(String.raw`{
       ],
       "properties": {
         "name": {
-          "description": "Shown on the pairing and approval cards, without its direction marks and control characters. A name with nothing else is refused.",
+          "description": "Shown on the pairing and approval cards, without its direction marks and control characters. A name with nothing visible is refused.",
           "type": "string",
           "minLength": 1,
           "maxLength": 60
@@ -1047,12 +1047,16 @@ const API_SCHEMA = JSON.parse(String.raw`{
           ]
         },
         "title": {
-          "description": "Page text: untrusted.",
+          "description": "Page text: untrusted. When the page failed to load, the title it had before, or its URL.",
           "type": "string"
         },
         "url": {
           "description": "http(s) only, without query, fragment or credentials.",
           "type": "string"
+        },
+        "failed": {
+          "description": "true when the page failed to load, for example because its site could not be reached. Missing otherwise. A crashed tab is not marked.",
+          "type": "boolean"
         },
         "note": {
           "description": "Only with the notes scope. Untrusted.",
@@ -1065,6 +1069,10 @@ const API_SCHEMA = JSON.parse(String.raw`{
           }
         },
         "active": {
+          "type": "boolean"
+        },
+        "pinned": {
+          "description": "Whether the browser shows the tab as a pinned one, before the others. Extensions up to 0.30.0 do not send it.",
           "type": "boolean"
         },
         "openedAt": {

@@ -59,6 +59,34 @@ function replyError(reply) {
   return codedMessage(reply?.code, reply?.params, reply?.error ?? "");
 }
 
+// What a website or a tool wrote, without the marks that reorder text and without control characters.
+function plainLines(text) {
+  return (text ?? "").replace(/\p{Bidi_Control}|(?![\n\t])\p{Cc}/gu, "");
+}
+
+// The same on one line, for a title, a name or a reason.
+function plainText(text) {
+  return plainLines((text ?? "").replace(/\s+/gu, " ")).trim();
+}
+
+// The params of an error that a batch stopped with, for codedMessage. They can be titles and names.
+function plainParams(params = []) {
+  return params.map(value => (typeof value === "string" ? plainText(value) : value));
+}
+
+// Adds a message to an element, with an element for each of `names` in place of its {0}, {1} …. There a right-to-left
+// name reads right, and no name changes how our own words around it read.
+function appendNamed(element, message, names) {
+  const pieces = message.split(/\{(\d)\}/).map((piece, index) => {
+    if (index % 2 === 0) return piece;
+    const name = document.createElement("bdi");
+    name.textContent = plainText(names[piece]);
+    return name;
+  });
+  element.append(...pieces.filter(piece => piece !== ""));
+  return element;
+}
+
 function formatNumber(value) {
   return i18nNumberFormat.format(value);
 }

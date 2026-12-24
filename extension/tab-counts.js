@@ -11,10 +11,20 @@ async function readOpenTabs() {
 }
 
 // Calls show(tabs) now and after the open tabs change, and failed() when they cannot be read.
-// With `titles`, a tab's new title counts as a change too.
+// With `titles`, a tab's new title counts as a change too, and so does an error page's icon that comes or goes: it tells
+// that the page failed to load. Other icons don't, as a page can change its own all the time.
 function watchOpenTabs(show, failed = () => {}, {titles = false} = {}) {
   let revision = 0;
   let timer;
+  const errorIcons = new Set();
+  const errorIconChanged = (id, {favIconUrl}) => {
+    if (favIconUrl === undefined) return false;
+    const shown = String(favIconUrl).startsWith("chrome://global/skin/icons/");
+    if (shown === errorIcons.has(id)) return false;
+    if (shown) errorIcons.add(id);
+    else errorIcons.delete(id);
+    return true;
+  };
   async function refresh() {
     const current = ++revision;
     let tabs;
@@ -31,8 +41,9 @@ function watchOpenTabs(show, failed = () => {}, {titles = false} = {}) {
     timer = setTimeout(refresh, TAB_COUNTS_REFRESH_MS);
   };
   for (const event of ["onCreated", "onRemoved", "onAttached", "onDetached"]) browser.tabs[event].addListener(later);
-  browser.tabs.onUpdated.addListener((_id, change) => {
-    if ("url" in change || "discarded" in change || (titles && "title" in change)) later();
+  browser.tabs.onUpdated.addListener((id, change) => {
+    const icon = titles && errorIconChanged(id, change);
+    if (icon || "url" in change || "discarded" in change || (titles && "title" in change)) later();
   });
   // A new tab's opening time is stored a moment after the tab appears.
   browser.runtime.onMessage.addListener(message => {

@@ -107,7 +107,7 @@ context-tree open CONTEXT           # switch to a context's window, opening it i
 
 ## Manage clients
 
-In **Context Tree Settings → Tools and agents**, every paired client is listed with its level and access summary. Changes take effect immediately:
+In [**Context Tree Settings → Tools and agents**](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-391/reference/settings.md#what-each-tool-can-do), every paired client is listed with its level and access summary. Changes take effect immediately:
 
 - Click **Read only**, **Ask first**, or **Don’t ask** to change the approval level.
 - Expand the summary to adjust readable contexts or per-operation automatic approvals.

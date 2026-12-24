@@ -4,6 +4,8 @@
 
 The command palette searches contexts, tabs, and commands in one place.
 
+[Image: The command palette with results for the word “park”: a context, a tab and commands, with a preview below]
+
 - **Open Contexts**: <kbd>Control+Command+J</kbd> (macOS) / <kbd>Alt+J</kbd> (Windows/Linux)
 - **Open Command palette**: <kbd>Control+Command+K</kbd> (macOS) / <kbd>Alt+K</kbd> (Windows/Linux), or click the palette icon beside the sidebar search field (opens on **All**)
 - **Search tabs** (opens the palette on **Tabs**): <kbd>Control+Command+L</kbd> (macOS) / <kbd>Alt+L</kbd> (Windows/Linux)
@@ -16,7 +18,7 @@ New to Context Tree? Run **Getting started** for the [first steps](https://pimlo
 
 > **Tip**
 >
-> To change any global shortcut, open **Settings → Shortcuts → Edit in Firefox**.
+> To change any global shortcut, open [**Settings → Shortcuts → Edit in Firefox**](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-391/reference/settings.md#shortcuts).
 
 ## Modes and prefixes
 
@@ -68,4 +70,4 @@ Use the toggles at the bottom of the palette (in **All** and **Tabs**) to includ
 | **Parked contexts** | <kbd>Command+P</kbd> (macOS) / <kbd>Ctrl+P</kbd> (Windows/Linux) | Searches tabs inside parked contexts; selecting one reopens its context and focuses the tab. |
 | **Recently closed tabs** | <kbd>Command+R</kbd> (macOS) / <kbd>Ctrl+R</kbd> (Windows/Linux) | Searches up to 50 recently closed Firefox tabs; selecting one restores the tab and its navigation history. |
 
-Change or clear these shortcuts in **Settings → Search**: click a shortcut and press the new keys, or press <kbd>Backspace</kbd> to clear it. Keys that the palette uses for its own actions can't be chosen.
+Change or clear these shortcuts in [**Settings → Search**](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-391/reference/settings.md#search): click a shortcut and press the new keys, or press <kbd>Backspace</kbd> to clear it. Keys that the palette uses for its own actions can't be chosen.

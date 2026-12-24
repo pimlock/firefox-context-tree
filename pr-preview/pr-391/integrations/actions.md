@@ -35,6 +35,8 @@ Create a JSON array of operations—for example, moving every tab and branch fro
 
 3. **Verify and approve.** Compare the verification code, read the reason, inspect the exact tab list and any warning about saved tabs that will be lost, and click **Approve and run now** (or **Reject request** to discard it). Firefox runs the batch immediately even if the client stopped waiting.
 
+   [Image: A request from “Travel helper” with its reason, a code to compare, and the two tabs it wants to close]
+
 4. **Read the result:**
    ```sh
    context-tree wait ACTION_ID
@@ -74,7 +76,7 @@ Each object in the array requires a `type` (up to **100 operations** per batch):
 
 Changes within or between parked contexts update their saved trees while keeping them parked. Moves involving an open context may briefly open a parked context and park it again. A source context left empty stays saved with no tabs, and its window closes.
 
-Any change to an open context, even a tab's note, saves the context with the tabs that are open then. Saved tabs that aren't open, such as tabs you closed by hand since the context was last saved, are removed from it, and this can't be undone. The approval card warns only when the batch leaves a context with no tabs: it says how many saved tabs will be lost, and how many of them aren't open. If the number that aren't open changes before you approve, the batch is refused with `stale_snapshot`.
+A change to an open context is saved right away, and changes nothing else in the saved context: saved tabs that aren't open, such as tabs you closed by hand since you last saved it, stay. A tab that the tool closes leaves the context, also when you had saved it. When a batch leaves a context with no tabs, its saved tabs that aren't open are removed too, and this can't be undone. The approval card then says how many saved tabs will be lost, and how many of them aren't open; the event log says how many that weren't open were removed. If the number that aren't open changes before you approve, the batch is refused with `stale_snapshot`.
 
 ## Safety guarantees
 
@@ -94,7 +96,7 @@ Any change to an open context, even a tab's note, saves the context with the tab
 
 ## Automatic approvals
 
-**Context Tree Settings → Tools and agents** offers three ways to skip the approval card. Run `context-tree status` anytime to see the active approval mode.
+[**Context Tree Settings → Tools and agents**](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-391/reference/settings.md#tools-and-agents) offers three ways to skip the approval card. Run `context-tree status` anytime to see the active approval mode.
 
 ### Five-minute approval window
 
@@ -124,5 +126,5 @@ Except for **Approve everything automatically**, automatic approval never expand
 
 ## Event log and analytics
 
-- **Action event log** (command palette or Settings menu) lists approved batches newest first with client name, operation summaries, timestamps, approval method, completed steps, and errors.
+- **Action event log** (command palette or Settings menu) lists approved batches newest first with client name, operation summaries, timestamps, approval method, completed steps, errors, and how many saved tabs that weren't open a batch removed.
 - **Action analytics** (Settings, command palette, or the event log) shows daily counts and top actions over the last 7 or 30 days, stored locally in your Firefox profile.

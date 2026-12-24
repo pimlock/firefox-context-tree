@@ -9,8 +9,6 @@ export default async function connectionRetryKeepsFocus(ctx) {
   const settings = await ctx.openExtensionPage("options.html#tools", {width: 1200, height: 900});
   const waitForState = state =>
     settings.waitForFunction(value => document.querySelector("#settings-main").dataset.bridge === value, {}, state);
-  await waitForState("connected");
-  await settings.click("#bridge-enabled");
   await waitForState("off");
   rmSync(manifest);
 

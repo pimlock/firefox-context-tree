@@ -1912,6 +1912,33 @@
       }
     }
   },
+  "optionsSharedKey": {
+    "message": "$COMMANDS$ mają ten sam skrót, $KEY$, więc działa tylko jedno z tych poleceń.",
+    "placeholders": {
+      "commands": {
+        "content": "$1"
+      },
+      "key": {
+        "content": "$2"
+      }
+    }
+  },
+  "optionsSharedKeyCommand": {
+    "message": "„$NAME$”",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "optionsSharedKeyChange": {
+    "message": "Wybierz „$BUTTON$”, aby zmienić jeden z nich.",
+    "placeholders": {
+      "button": {
+        "content": "$1"
+      }
+    }
+  },
   "optionsEditInFirefox": {
     "message": "Edytuj w Firefoksie"
   },
@@ -4069,9 +4096,6 @@
   "bridgeStateOff": {
     "message": "Brak połączenia."
   },
-  "bridgeStateNotInstalled": {
-    "message": "Host Context Tree nie jest zainstalowany albo Firefox nie może go znaleźć."
-  },
   "bridgeInstall": {
     "message": "Zainstaluj host"
   },
@@ -4156,6 +4180,9 @@
   },
   "error_apiUnauthorized": {
     "message": "Ten klient nie jest sparowany. Sparuj go i zatwierdź kod w ustawieniach Context Tree."
+  },
+  "error_dataNotAllowed": {
+    "message": "Firefox nie pozwala Context Tree udostępniać kart sparowanym narzędziom. Otwórz w Firefoksie ustawienia Context Tree → Narzędzia i agenci i wybierz „Zezwól w Firefoksie”."
   },
   "error_apiPairingPending": {
     "message": "Parowanie tego klienta czeka na zatwierdzenie w ustawieniach Context Tree."
@@ -4491,6 +4518,55 @@
         "content": "$1"
       }
     }
+  },
+  "dataConsentTitle": {
+    "message": "Narzędzia nie mogą czytać Twoich kart"
+  },
+  "dataConsentPageTitle": {
+    "message": "Narzędzia czekają na Twoją zgodę — Context Tree"
+  },
+  "dataConsentAsked": {
+    "message": "Narzędzie „$NAME$” poprosiło o Twoje karty, więc Context Tree raz otworzył tę stronę. Jeśli nie używasz narzędzi z Context Tree, możesz ją zamknąć.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "dataConsentAskedUnnamed": {
+    "message": "Sparowane narzędzie poprosiło o Twoje karty, więc Context Tree raz otworzył tę stronę. Jeśli nie używasz narzędzi z Context Tree, możesz ją zamknąć."
+  },
+  "dataConsentText": {
+    "message": "Firefox pyta o Twoją zgodę, zanim Context Tree wyśle adresy, tytuły i notatki kart do innych programów na tym komputerze. Nazywa je „działaniami użytkownika w Internecie” i „treściami witryn”. Trafiają one tylko do sparowanych narzędzi, a nie do autora Context Tree. Dopóki się nie zgodzisz, sparowane narzędzia dostają zamiast nich błąd i nie można sparować żadnego nowego. To, co może każde narzędzie, pozostaje bez zmian."
+  },
+  "dataConsentAllow": {
+    "message": "Zezwól w Firefoksie…"
+  },
+  "dataConsentAllowed": {
+    "message": "Zezwolono. Sparowane narzędzia mogą czytać wybrane dla nich karty."
+  },
+  "dataConsentRefused": {
+    "message": "Firefox nie otrzymał Twojej zgody, więc narzędzia nadal nie mogą czytać kart. Aby zobaczyć pytanie ponownie, wybierz jeszcze raz „Zezwól w Firefoksie”."
+  },
+  "clientNotPaired": {
+    "message": "Nie sparowano: $NAME$. Firefox nie otrzymał Twojej zgody na udostępnianie kart narzędziom. Aby spróbować ponownie, wybierz „Zatwierdź”, a potem zezwól w pytaniu Firefoksa.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "clientFirefoxAsks": {
+    "message": "Firefox też zapyta o Twoją zgodę. Adresy, tytuły i notatki kart, które mogą czytać narzędzia, nazywa „działaniami użytkownika w Internecie” i „treściami witryn”. Trafiają one tylko do sparowanych narzędzi, a nie do autora Context Tree."
+  },
+  "commandAllowToolData": {
+    "message": "Pozwól sparowanym narzędziom czytać karty"
+  },
+  "commandAllowToolDataDetail": {
+    "message": "Teraz nie mogą: Firefox potrzebuje najpierw Twojej zgody. Otwiera ustawienia, w których możesz jej udzielić."
+  },
+  "toolsPrivacyPermission": {
+    "message": "Firefox pyta o Twoją zgodę przed sparowaniem pierwszego narzędzia. Możesz ją cofnąć w menedżerze dodatków Firefoksa: Context Tree → Uprawnienia i dane. Wtedy żadne narzędzie nie może niczego odczytać."
   },
   "yourTabsPageTitle": {
     "message": "Twoje karty – Context Tree"

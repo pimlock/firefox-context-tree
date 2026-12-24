@@ -51,7 +51,8 @@ const API_SCHEMA = JSON.parse(String.raw`{
         "$ref": "#/$defs/ContextList"
       },
       "errors": [
-        "unauthorized"
+        "unauthorized",
+        "forbidden"
       ]
     },
     "context.get": {
@@ -94,7 +95,8 @@ const API_SCHEMA = JSON.parse(String.raw`{
       },
       "errors": [
         "invalid_params",
-        "unauthorized"
+        "unauthorized",
+        "forbidden"
       ]
     },
     "tab.focus": {
@@ -140,6 +142,7 @@ const API_SCHEMA = JSON.parse(String.raw`{
       "errors": [
         "invalid_params",
         "unauthorized",
+        "forbidden",
         "not_found"
       ]
     },
@@ -154,6 +157,7 @@ const API_SCHEMA = JSON.parse(String.raw`{
       "errors": [
         "invalid_params",
         "unauthorized",
+        "forbidden",
         "not_found"
       ]
     },
@@ -168,6 +172,7 @@ const API_SCHEMA = JSON.parse(String.raw`{
       "errors": [
         "invalid_params",
         "unauthorized",
+        "forbidden",
         "not_found",
         "conflict"
       ]
@@ -827,7 +832,7 @@ const API_SCHEMA = JSON.parse(String.raw`{
       ],
       "properties": {
         "name": {
-          "description": "Shown on the pairing and approval cards.",
+          "description": "Shown on the pairing and approval cards, without its direction marks and control characters. A name with nothing else is refused.",
           "type": "string",
           "minLength": 1,
           "maxLength": 60
@@ -932,6 +937,10 @@ const API_SCHEMA = JSON.parse(String.raw`{
             },
             "approval": {
               "$ref": "#/$defs/Approval"
+            },
+            "dataAllowed": {
+              "const": false,
+              "description": "Present only while the browser does not have the user's permission to share tabs with tools. Until the user gives it in Settings, every method that needs a paired client fails with forbidden."
             }
           }
         }

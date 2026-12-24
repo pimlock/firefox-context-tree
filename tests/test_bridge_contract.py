@@ -24,7 +24,7 @@ import sys
 import time
 import unittest
 from pathlib import Path
-from typing import ClassVar
+from typing import Any, ClassVar
 
 from bridge_fixture import (
     BIN,
@@ -394,6 +394,97 @@ class PairingTests(BridgeTestCase):
         status = [r["request"] for r in firefox.requests if r["request"]["method"] == "client.status"]
         self.assertTrue(status and all(r["auth"] == token for r in status))
 
+    def test_status_doctor_and_pair_say_when_firefox_does_not_allow_sharing_tabs(self):
+        firefox = self.firefox()
+        self.paired(firefox)
+        self.assertEqual(self.cli("setup", "--no-pair").returncode, 0)
+        problem = "In Firefox, open Context Tree Settings → Tools and agents and choose “Allow in Firefox”."
+        for args in (["status"], ["doctor"], ["pair"]):
+            result = self.cli(*args)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertNotIn(problem, result.stdout + result.stderr)
+        firefox.data_allowed = False
+        status = self.cli("status")
+        self.assertEqual(status.returncode, 5)
+        self.assertIn("is paired as", status.stdout)
+        self.assertIn(problem, status.stderr)
+        reply = self.cli("status", "--json")
+        self.assertEqual(reply.returncode, 5)
+        self.assertIs(json.loads(reply.stdout)["status"]["dataAllowed"], False)
+        doctor = self.cli("doctor")
+        self.assertEqual(doctor.returncode, 1)
+        self.assertIn("FAIL Firefox does not allow Context Tree to share tabs with tools", doctor.stdout)
+        self.assertIn(problem, doctor.stdout)
+        self.assertIn(problem, self.cli("pair").stdout)
+
+    def test_a_name_loses_direction_marks_and_control_characters(self):
+        firefox = self.firefox()
+
+        def sent() -> str:
+            return str(firefox.requests[-1]["request"]["params"]["name"])
+
+        scrambled = "\u202eA\u2066ge\u200fnt\u061c\u0007\n\tone\u2028\u2069 "
+        result = self.cli("pair", "one", "--no-wait", "--name", scrambled)
+        self.assertEqual((result.returncode, sent()), (0, "Agent  one"))
+        self.assertIn("what “Agent  one” may read", result.stdout)
+        # A tool with its own client for the socket. The extension may be one that shows the name as it gets it.
+        params = {"name": scrambled, "digest": "c" * 64}
+        self.assertEqual(self.cli("call", "client.pair", json.dumps(params)).returncode, 0)
+        self.assertEqual(sent(), "Agent  one")
+        for name in (
+            "עוזר הדפדפן",
+            "مساعد المتصفح ۲",
+            "\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645",
+            "浏览器助手",
+            "Przeglądarka 👩\u200d💻",
+        ):
+            with self.subTest(name):
+                self.assertEqual(self.cli("pair", "two", "--force", "--no-wait", "--name", name).returncode, 0)
+                self.assertEqual(sent(), name)
+        count = len(firefox.requests)
+        empty = self.cli("pair", "three", "--no-wait", "--name", "\u202e\u200f")
+        self.assertEqual(empty.returncode, 2, empty.stdout)
+        self.assertIn("--name", empty.stderr)
+        self.assertEqual(len(firefox.requests), count, "nothing was asked")
+
+    def test_status_json_is_one_document_in_every_state(self):
+        firefox = self.firefox()
+
+        def status(client: str) -> tuple[int, dict[str, Any], str | None]:
+            text = self.cli("status", "--client", client)
+            reply = self.cli("status", "--json", "--client", client)
+            self.assertEqual(reply.stderr, "")
+            self.assertEqual(reply.returncode, text.returncode, "the same exit code as without --json")
+            document = json.loads(reply.stdout)
+            self.assertEqual((document["client"], document["extension"]["protocol"]), (client, 3))
+            error = document.get("error")
+            if error:
+                self.assertEqual(text.stderr, f"error: {error['message']}\n")
+                self.assertEqual(error["kind"], "not_authorized")
+            return reply.returncode, document["status"], error and error["message"]
+
+        code, state, message = status("fresh")
+        self.assertEqual((code, state), (5, {"state": "unpaired"}))
+        self.assertIn("pair fresh", message or "")
+
+        self.assertEqual(self.cli("pair", "waiting", "--no-wait").returncode, 0)
+        code, state, message = status("waiting")
+        self.assertEqual((code, state["state"]), (5, "pending"))
+        self.assertIn(state["code"], message or "")
+
+        firefox.store_token("unknown", "b" * 64)
+        code, state, message = status("unknown")
+        self.assertEqual((code, state["state"], state["error"]["code"]), (5, "unpaired", "unauthorized"))
+        self.assertIn("revoked or never approved", message or "")
+
+        self.paired(firefox, "known")
+        code, state, message = status("known")
+        self.assertEqual((code, state["state"], message), (0, "paired", None))
+        firefox.data_allowed = False
+        code, state, message = status("known")
+        self.assertEqual((code, state["dataAllowed"]), (5, False))
+        self.assertIn("Allow in Firefox", message or "")
+
     def test_pair_no_wait_then_status_reports_pending_then_paired(self):
         firefox = self.firefox()
         result = self.cli("pair", "claude-code", "--write", "--no-wait")
@@ -761,10 +852,10 @@ class SetupTests(BridgeTestCase):
         self.assertIn("then run `context-tree setup` again", result.stderr)
 
     def test_setup_and_doctor_name_the_switch_in_settings(self):
-        turn_on = f"or turn on {CONNECT_SWITCH}"
+        turn_on = f"turn on {CONNECT_SWITCH}"
         doctor = self.cli("doctor").stdout
-        self.assertIn(f"No host is running. Start Firefox with Context Tree, {turn_on}.", doctor)
-        reconnect = f"reload Context Tree in Firefox, {turn_on}"
+        self.assertIn(f"No host is running. Start Firefox with Context Tree, or {turn_on}.", doctor)
+        reconnect = f"{turn_on} in Firefox, or reload the extension if it is on"
         self.assertIn(f"Next, {reconnect}. Then run", self.cli("setup", "--no-pair").stdout)
         self.assertIn(f"To finish, {reconnect}, then run", self.cli("setup", "--no-wait").stderr)
         waited = self.cli("setup", "--wait", "0")
@@ -955,7 +1046,7 @@ class ChromeSetupTests(BridgeTestCase):
                     },
                 )
                 self.assertIn(f"{name} will start {BIN.resolve()}", result.stdout)
-                self.assertIn(f"reload Context Tree in {name}, or turn on {CONNECT_SWITCH}", result.stdout)
+                self.assertIn(f"Next, turn on {CONNECT_SWITCH} in {name}, or reload the extension", result.stdout)
                 self.assertIn(f"Then run `context-tree setup --browser {browser}` to pair", result.stdout)
                 self.assertNotIn("Firefox", result.stdout)
                 self.assertEqual(self.manifest(browser).parent.stat().st_mode & 0o077, 0, "as Chrome creates it")

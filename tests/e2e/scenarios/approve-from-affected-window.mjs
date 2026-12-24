@@ -21,6 +21,7 @@ export default async function approveFromAffectedWindow(ctx) {
   );
   await settings.click("#client-pairings .client-card .client-scopes > label:first-child input");
   await settings.click("#client-pairings .client-card .actions button.primary");
+  await ctx.answerFirefox(true);
   await settings.waitForFunction(() => !document.querySelector("#client-pairings .client-card"));
   const pairedFrom = await settings.evaluate(async () => (await browser.tabs.getCurrent()).windowId);
   await settings.close();

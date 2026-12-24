@@ -18,12 +18,23 @@ export default async function paletteEarlyTyping(ctx) {
   };
   const settings = await ctx.openExtensionPage("options.html");
   const names = async () => (await ctx.call(settings, "context.list")).map(({name}) => name);
-  // Keeps the background busy, so the next palette stays on Loading… for a while.
-  const keepBusy = () =>
-    settings.evaluate(() => {
-      for (let i = 0; i < 8000; i++)
-        browser.runtime.sendMessage({v: 1, method: "context.list", params: {}}).catch(() => {});
-    });
+  // The background holds back its reply from this function until `release`. The palette asks for "takeLostContainers"
+  // while it is on Loading…, and for "paletteTabs" once the rest is there.
+  const hold = name =>
+    settings.evaluate(name => {
+      const background = browser.extension.getBackgroundPage();
+      const read = background[name];
+      const released = new Promise(resolve => {
+        window.release = resolve;
+      });
+      background[name] = async (...args) => {
+        await released;
+        background[name] = read;
+        return read(...args);
+      };
+    }, name);
+  const holdLoading = () => hold("takeLostContainers");
+  const release = () => settings.evaluate(() => window.release());
   const state = page =>
     page.evaluate(() => ({
       scope: document.querySelector("#scopes [aria-selected=true]")?.dataset.scope ?? null,
@@ -40,12 +51,13 @@ export default async function paletteEarlyTyping(ctx) {
   };
 
   // ---- First run
-  await keepBusy();
+  await holdLoading();
   let page = await ctx.openExtensionPage("contexts.html", SIZE);
   await page.type("#search", "work");
   await page.keyboard.press("Enter");
   check("first run: typed while it was loading", await isLoading(page), true);
   await ctx.shot(page, "first-run-still-loading");
+  await release();
   await loaded(page);
   await ctx.settle(300);
   check("first run: an early Enter opens nothing", (await state(page)).step, null);
@@ -99,12 +111,13 @@ export default async function paletteEarlyTyping(ctx) {
     ["#contexts", "trip", "contexts", "Trip"],
   ];
   for (const [hash, text, scope, first] of views) {
-    await keepBusy();
+    await holdLoading();
     page = await ctx.openExtensionPage(`contexts.html${hash}`, SIZE);
     await page.type("#search", text);
     await page.keyboard.press("Enter");
     check(`typed ${text} while it was loading`, await isLoading(page), true);
     const early = await state(page);
+    await release();
     await loaded(page);
     await page
       .waitForFunction(() => document.querySelector("#results [role=option]"), {timeout: 10000})
@@ -125,22 +138,9 @@ export default async function paletteEarlyTyping(ctx) {
     await page.close();
   }
 
-  // ---- Tabs that arrive after the rest: the background holds back its reply until `release`.
-  const hold = () =>
-    settings.evaluate(() => {
-      const background = browser.extension.getBackgroundPage();
-      const read = background.paletteTabs;
-      const released = new Promise(resolve => {
-        window.release = resolve;
-      });
-      background.paletteTabs = async (...args) => {
-        await released;
-        background.paletteTabs = read;
-        return read(...args);
-      };
-    });
-  const release = async () => {
-    await settings.evaluate(() => window.release());
+  // ---- Tabs that arrive after the rest
+  const releaseTabs = async () => {
+    await release();
     await page.waitForFunction(() => document.querySelector("#results [data-kind=tab]"));
     await ctx.settle();
   };
@@ -152,7 +152,7 @@ export default async function paletteEarlyTyping(ctx) {
       return row.top >= list.top && row.bottom <= list.bottom;
     });
   for (const keys of [["ArrowDown", "ArrowDown"], []]) {
-    await hold();
+    await hold("paletteTabs");
     page = await ctx.openExtensionPage("contexts.html#all", SIZE);
     await page.waitForSelector("#results [role=option]");
     if (!keys.length) await page.type("#search", "plans");
@@ -160,7 +160,7 @@ export default async function paletteEarlyTyping(ctx) {
     await ctx.settle();
     const before = keys.length ? await highlighted() : "Trip plans";
     if (keys.length) await ctx.shot(page, "highlight-before-tabs");
-    await release();
+    await releaseTabs();
     check(
       keys.length ? "a moved highlight stays on its result" : "otherwise the best match is highlighted",
       [await highlighted(), await inView()],
@@ -196,7 +196,7 @@ export default async function paletteEarlyTyping(ctx) {
     ["Shift", "Backspace"],
   ]) {
     const name = `${modifier}+${key}`;
-    await keepBusy();
+    await holdLoading();
     page = await ctx.openExtensionPage("contexts.html#tabs", SIZE);
     await page.type("#search", "web");
     await page.evaluate(() => {
@@ -206,6 +206,7 @@ export default async function paletteEarlyTyping(ctx) {
     await page.keyboard.down(modifier);
     await page.keyboard.down(key);
     check(`${name} held while it was loading`, await isLoading(page), true);
+    await release();
     for (let i = 0; i < 400 && !(await page.$("#results [role=option]")); i++) await repeat(key, 1);
     await repeat(key, 20);
     assert.ok((await page.evaluate(() => window.repeats)) >= 20, "the key repeats");
@@ -268,11 +269,10 @@ export default async function paletteEarlyTyping(ctx) {
   }
 
   // ---- The real toolbar popup, driven from an extension page
+  await holdLoading();
   const popup = await settings.evaluate(async () => {
     const wait = ms => new Promise(done => setTimeout(done, ms));
     const {id} = await browser.windows.getCurrent();
-    for (let i = 0; i < 8000; i++)
-      browser.runtime.sendMessage({v: 1, method: "context.list", params: {}}).catch(() => {});
     try {
       await browser.browserAction.openPopup({windowId: id});
     } catch (error) {
@@ -292,6 +292,7 @@ export default async function paletteEarlyTyping(ctx) {
     field.dispatchEvent(new view.Event("input"));
     field.dispatchEvent(new view.KeyboardEvent("keydown", {key: "Enter", bubbles: true, cancelable: true}));
     const early = status.textContent === loading;
+    window.release();
     for (let i = 0; i < 1000 && !view.document.querySelector("#results [role=option]"); i++) await wait(10);
     await wait(300);
     const open = browser.extension.getViews({type: "popup"}).length === 1;

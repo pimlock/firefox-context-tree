@@ -58,7 +58,7 @@ class InstallScriptTests(BridgeTestCase):
         self.assertIn(f"to {installed}", result.stdout)
         self.assertIn("Registered", result.stdout)
         self.assertIn(f"Firefox will start {installed}", result.stdout)
-        self.assertIn(f"or turn on {CONNECT_SWITCH}.", result.stdout)
+        self.assertIn(f"Next, turn on {CONNECT_SWITCH} in Firefox, or reload", result.stdout)
         self.assertIn(CONNECT_PLACE, result.stdout)
 
     def test_the_setup_command_settings_shows_works_without_the_folder_on_path(self):
@@ -110,7 +110,7 @@ class InstallScriptTests(BridgeTestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(self.registrations(), [browser])
                 self.assertIn(f"{name} will start {self.root}/home/.local/bin/context-tree", stdout)
-                self.assertIn(f"reload Context Tree in {name}, ", stdout)
+                self.assertIn(f"turn on {CONNECT_SWITCH} in {name}, ", stdout)
                 self.assertIn(f"context-tree setup{option}` to pair", stdout)
                 if browser != "firefox":
                     self.assertNotIn("Firefox", stdout)

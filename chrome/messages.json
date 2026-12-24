@@ -2,7 +2,6 @@
   "en": {
     "bridgeCheckHelp": "This command explains what is wrong and how to fix it. If it rejects --browser, update context-tree: the option needs a version newer than 0.27.0.",
     "bridgeInstallHelp": "Run these commands in a terminal, then try again.",
-    "bridgeStateNotInstalled": "The Context Tree host is not installed, or Chrome cannot find it.",
     "error_hostAlreadyRunning": "Another Context Tree host is running$PROCESS$, probably for another browser or profile. Close that browser or profile, or stop the process, then try again. `$DOCTOR$` (needs context-tree newer than 0.27.0) shows details.",
     "error_hostDidNotStart": "The local host did not start. Run `$DOCTOR$` (needs context-tree newer than 0.27.0) to check the installation.",
     "error_hostNotFound": "Chrome could not find a Context Tree host for this extension. Install it with `$COMMAND$`, then run `$SETUP$` (needs context-tree newer than 0.27.0). If it is installed, $MANIFEST$ must list \"chrome-extension://$EXTENSION$/\" in allowed_origins; `$DOCTOR$` checks this.",
@@ -11,12 +10,12 @@
     "optionsKeyboardShortcutsDescription": "Chrome manages these. “Go to previous tab” has no key until you set one.",
     "welcomeSidebarNoKey": "Don’t see the sidebar? Open Chrome’s side panel and choose Context Tree.",
     "welcomeParkBack": "This page closes with its window. To bring everything back, press $KEY$, or click Extensions in the toolbar and choose Context Tree $ICON$. Then pick the context.",
-    "welcomeParkBackNoKey": "This page closes with its window. To bring everything back, click Extensions in the toolbar and choose Context Tree $ICON$. Then pick the context."
+    "welcomeParkBackNoKey": "This page closes with its window. To bring everything back, click Extensions in the toolbar and choose Context Tree $ICON$. Then pick the context.",
+    "toolsPrivacyPermission": "No tool can read anything until you approve its code. To stop one, remove its access here."
   },
   "pl": {
     "bridgeCheckHelp": "To polecenie wyjaśnia, co jest nie tak i jak to naprawić. Jeśli odrzuci opcję --browser, zaktualizuj context-tree: opcja wymaga wersji nowszej niż 0.27.0.",
     "bridgeInstallHelp": "Uruchom te polecenia w terminalu, a następnie spróbuj ponownie.",
-    "bridgeStateNotInstalled": "Host Context Tree nie jest zainstalowany albo Chrome nie może go znaleźć.",
     "error_hostAlreadyRunning": "Działa już inny host Context Tree$PROCESS$, prawdopodobnie dla innej przeglądarki lub innego profilu. Zamknij tę przeglądarkę lub ten profil albo zatrzymaj proces, a następnie spróbuj ponownie. Szczegóły pokaże `$DOCTOR$` (wymaga context-tree nowszego niż 0.27.0).",
     "error_hostDidNotStart": "Lokalny host się nie uruchomił. Uruchom `$DOCTOR$` (wymaga context-tree nowszego niż 0.27.0), aby sprawdzić instalację.",
     "error_hostNotFound": "Chrome nie znalazł hosta Context Tree dla tego rozszerzenia. Zainstaluj go poleceniem `$COMMAND$`, a następnie uruchom `$SETUP$` (wymaga context-tree nowszego niż 0.27.0). Jeśli host jest zainstalowany, $MANIFEST$ musi zawierać „chrome-extension://$EXTENSION$/” w allowed_origins; sprawdza to `$DOCTOR$`.",
@@ -25,6 +24,7 @@
     "optionsKeyboardShortcutsDescription": "Tymi skrótami zarządza Chrome. „Przejdź do poprzedniej karty” nie ma skrótu, dopóki go nie ustawisz.",
     "welcomeSidebarNoKey": "Nie widzisz panelu bocznego? Otwórz panel boczny Chrome i wybierz „Context Tree”.",
     "welcomeParkBack": "Ta strona zamknie się razem z oknem. Aby wszystko przywrócić, naciśnij $KEY$ albo kliknij „Rozszerzenia” na pasku narzędzi i wybierz Context Tree $ICON$. Potem wybierz kontekst.",
-    "welcomeParkBackNoKey": "Ta strona zamknie się razem z oknem. Aby wszystko przywrócić, kliknij „Rozszerzenia” na pasku narzędzi i wybierz Context Tree $ICON$. Potem wybierz kontekst."
+    "welcomeParkBackNoKey": "Ta strona zamknie się razem z oknem. Aby wszystko przywrócić, kliknij „Rozszerzenia” na pasku narzędzi i wybierz Context Tree $ICON$. Potem wybierz kontekst.",
+    "toolsPrivacyPermission": "Żadne narzędzie nie może niczego odczytać, dopóki nie zatwierdzisz jego kodu. Aby to zakończyć, odbierz mu tutaj dostęp."
   }
 }

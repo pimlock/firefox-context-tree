@@ -6,6 +6,8 @@ export default async function settingsSearch(ctx) {
   const polish = (await settings.evaluate(() => document.documentElement.lang)) === "pl";
   const bridge = state =>
     settings.waitForFunction(value => document.querySelector("#settings-main").dataset.bridge === value, {}, state);
+  await bridge("off");
+  await settings.click("#bridge-enabled");
   await bridge("connected");
 
   const panes = () =>

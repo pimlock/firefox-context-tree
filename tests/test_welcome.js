@@ -4,7 +4,7 @@
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {loadScript, settle} = require("./helpers/firefox");
+const {loadScript, settle, source} = require("./helpers/firefox");
 const {fakeI18n, localeNames} = require("./helpers/i18n");
 
 class Element {
@@ -78,7 +78,10 @@ async function welcome({state, keys = DEFAULT_KEYS, platform = "Linux x86_64", l
           },
         },
         commands: {getAll: async () => Object.entries(shortcuts).map(([name, shortcut]) => ({name, shortcut}))},
-        runtime: {...(firefox && {getBrowserInfo: async () => ({name: "Firefox"})})},
+        runtime: {
+          getManifest: () => JSON.parse(source("manifest.json")),
+          ...(firefox && {getBrowserInfo: async () => ({name: "Firefox"})}),
+        },
       },
     },
   );

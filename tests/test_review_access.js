@@ -16,7 +16,10 @@ function setup({tabs, grant} = {}) {
     clock: createClock(Date.UTC(2026, 4, 1)),
     contexts: {work: {id: "work", name: "Work", tabs: tabs ?? [tab("w", null, {active: true})]}},
     live: ["work"],
-    storage: grant ? {"reviewAccess.v1": {grant: {digest, contextIds: ["work"], ...grant}}} : {},
+    storage: {
+      "bridge.v1": {enabled: false},
+      ...(grant && {"reviewAccess.v1": {grant: {digest, contextIds: ["work"], ...grant}}}),
+    },
   });
   const h = {firefox, ...loadBackground(firefox)};
   h.settings = async message => {
@@ -171,7 +174,7 @@ function setupSaved(grant, prTabs) {
       secret: {id: "secret", name: "Secret", tabs: [tab("s", null, {url: "https://secret.example/"})]},
     },
     live: ["open"],
-    storage: {"reviewAccess.v1": {grant: {digest, ...grant}}},
+    storage: {"bridge.v1": {enabled: false}, "reviewAccess.v1": {grant: {digest, ...grant}}},
   });
   const h = {firefox, ...loadBackground(firefox)};
   h.settings = async message => {

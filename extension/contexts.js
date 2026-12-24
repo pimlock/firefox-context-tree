@@ -59,6 +59,8 @@ let foldButton = "icon";
 let clickFolds = true;
 let askBeforeParking = true;
 let gettingStartedShown = false;
+// Whether paired tools get nothing because Firefox's data permission is missing.
+let dataBlocked = false;
 let branchUndoAvailable = false;
 let bookmarkEntries = [];
 let bookmarkLoad;
@@ -932,6 +934,17 @@ function commandEntries() {
       ? [["undo", t("commandUndo"), t("commandUndoDetail"), "undo", () => finish(() => call("branch.undo"))]]
       : []),
     ["approve-action", t("commandApproveAction"), t("commandApproveActionDetail"), "check", () => openApprovals()],
+    ...(dataBlocked
+      ? [
+          [
+            "allow-tool-data",
+            t("commandAllowToolData"),
+            t("commandAllowToolDataDetail"),
+            "plug",
+            () => finish(() => DataConsent.show()),
+          ],
+        ]
+      : []),
     [
       "local-clients",
       t("commandLocalClients"),
@@ -1015,33 +1028,35 @@ function commandEntries() {
         }),
     ],
   ];
-  return commands
-    .sort(([a], [b]) => {
-      const first = commandUsage[a];
-      const second = commandUsage[b];
-      return (second?.count ?? 0) - (first?.count ?? 0) || (second?.lastUsedAt ?? 0) - (first?.lastUsedAt ?? 0);
-    })
-    .map(([id, label, detail, iconName, runCommand, usesTabs]) => ({
-      kind: "command",
-      group: "commands",
-      id,
-      label,
-      detail,
-      icon: iconName,
-      keys: commandKeys[BUILT_IN_SHORTCUTS[id] ?? id],
-      usesTabs: usesTabs === true,
-      haystack: `${label} ${detail}`.toLowerCase(),
-      primaryLabel: t("paletteRun"),
-      run: async () => {
-        commandUsage[id] = {count: (commandUsage[id]?.count ?? 0) + 1, lastUsedAt: Date.now()};
-        void call("palette.command-used", {commandId: id}).catch(() => {});
-        try {
-          await runCommand();
-        } catch (error) {
-          status.textContent = error.message;
-        }
-      },
-    }));
+  commands.sort(([a], [b]) => {
+    const first = commandUsage[a];
+    const second = commandUsage[b];
+    return (second?.count ?? 0) - (first?.count ?? 0) || (second?.lastUsedAt ?? 0) - (first?.lastUsedAt ?? 0);
+  });
+  // Second while tools get nothing: in view, but Enter in the empty palette still runs the most used command.
+  const allow = commands.findIndex(([id]) => id === "allow-tool-data");
+  if (allow !== -1) commands.splice(1, 0, ...commands.splice(allow, 1));
+  return commands.map(([id, label, detail, iconName, runCommand, usesTabs]) => ({
+    kind: "command",
+    group: "commands",
+    id,
+    label,
+    detail,
+    icon: iconName,
+    keys: commandKeys[BUILT_IN_SHORTCUTS[id] ?? id],
+    usesTabs: usesTabs === true,
+    haystack: `${label} ${detail}`.toLowerCase(),
+    primaryLabel: t("paletteRun"),
+    run: async () => {
+      commandUsage[id] = {count: (commandUsage[id]?.count ?? 0) + 1, lastUsedAt: Date.now()};
+      void call("palette.command-used", {commandId: id}).catch(() => {});
+      try {
+        await runCommand();
+      } catch (error) {
+        status.textContent = error.message;
+      }
+    },
+  }));
 }
 
 // ---------- Tab groups ----------
@@ -2690,6 +2705,7 @@ async function initialize() {
     notice,
     open,
     lost,
+    consent,
   ] = await Promise.all([
     call("context.list"),
     call("palette.usage").catch(() => ({})),
@@ -2705,6 +2721,7 @@ async function initialize() {
     call("palette.notice").catch(() => null),
     call("group.list").catch(() => []),
     call("container.lost").catch(() => null),
+    DataConsent.status().catch(() => ({blocked: false})),
     Containers.load(),
   ]);
   groups = open;
@@ -2717,6 +2734,7 @@ async function initialize() {
   foldButton = foldButtonPlace;
   clickFolds = foldsOnClick;
   askBeforeParking = parkQuestion;
+  dataBlocked = consent.blocked;
   searchShortcuts = shortcuts;
   // The palette has no room to explain a key that opens a Firefox menu, as Settings does.
   const working = keys.filter(({shortcut}) => !opensFirefoxMenu(shortcut, IS_MAC));

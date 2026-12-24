@@ -3,7 +3,7 @@ import {createServer} from "node:http";
 // A window bound to a context with no saved tabs is saved as soon as it has tabs, and again as pages load and titles
 // arrive, so closing it at any moment keeps what was there: a reopened window (#163), also with a page that never
 // finishes loading or sends its title late (#208), and an opened empty context (#162). The blank tab that an empty
-// context opens with is never saved, and saving stops after a bounded wait. No save drops a tab from its Firefox tab
+// context opens with is never saved, and tabs opened after that wait are saved too (#161). No save drops a tab from its Firefox tab
 // group because the group is not back yet. A page in a context's blank window does not replace the tabs saved from its
 // other window, a page the user closed does not stay saved, and tabs closed long ago do not come back. Every save, and
 // each way back, keeps the tabs' containers, and a deleted container does not take its tab along. A reopened window can
@@ -334,17 +334,19 @@ export default async function returnedWindowsSaveEarly(ctx) {
       await closeWindow(id);
       assert.deepEqual(await stored(id), [late]);
     });
-    await soft("after the wait, later tabs are not saved until the context is parked", async () => {
+    await soft("after the wait, later tabs are saved in one write (#161)", async () => {
       const {id, windowId, blank} = await openEmpty("Settled");
       const first = page("page", "Settled page");
       await load(blank.id, first.url);
       await until("the page is saved", async () => (await stored(id))[0]?.title === first.title);
-      await ctx.settle(10500);
+      // Auto-save takes over half a second after the wait. A tab that opens just then is saved before its page is there,
+      // and once more with it.
+      await ctx.settle(12500);
       const before = await writes();
       await create(windowId, url("page", "Settled later"));
       await ctx.settle(1500);
-      assert.equal(await writes(), before);
-      assert.deepEqual(await stored(id), [first]);
+      assert.equal(await writes(), before + 1);
+      assert.deepEqual(await stored(id), [first, page("page", "Settled later")]);
       await closeWindow(id);
     });
 
@@ -393,7 +395,8 @@ export default async function returnedWindowsSaveEarly(ctx) {
           await control.evaluate(win => browser.windows.remove(win), id);
           await ctx.settle(500);
         }
-        assert.deepEqual(await stored(context.id), context.pages);
+        // The page joins them (#161).
+        assert.deepEqual(await stored(context.id), [...context.pages, page("page", `${name} other`)]);
       });
     }
     for (const [name, wait, pageFirst] of [

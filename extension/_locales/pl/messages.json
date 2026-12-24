@@ -989,7 +989,7 @@
     "message": "Ukryj wszystkie notatki"
   },
   "commandAllNotesDetail": {
-    "message": "Zawsze pokazuj notatkę każdej karty w jej wierszu w panelu bocznym albo tylko po kliknięciu ikony notatki. Dostępne też w ustawieniach."
+    "message": "Zawsze pokazuj wszystkie notatki w panelu bocznym albo każdą dopiero po kliknięciu jej ikony. Dostępne też w ustawieniach."
   },
   "commandParkWithoutAsking": {
     "message": "Nie pytaj przed zaparkowaniem"
@@ -1807,7 +1807,7 @@
     "message": "Zawsze pokazuj notatki"
   },
   "optionsAlwaysShowNotesDescription": {
-    "message": "Pokazuj notatkę każdej karty w jej wierszu. Gdy wyłączone, kliknij ikonę notatki karty, aby ją przeczytać."
+    "message": "Pokazuj w panelu bocznym notatkę kontekstu oraz każdej grupy kart i karty. Gdy wyłączone, kliknij ikonę notatki, aby ją przeczytać."
   },
   "optionsDensity": {
     "message": "Gęstość"
@@ -4825,6 +4825,33 @@
   },
   "sidebarAddContextNote": {
     "message": "Dodaj notatkę kontekstu"
+  },
+  "sidebarShowContextNote": {
+    "message": "Pokaż notatkę kontekstu"
+  },
+  "sidebarHideContextNote": {
+    "message": "Ukryj notatkę kontekstu"
+  },
+  "commandToggleContextNoteDetail": {
+    "message": "Pokaż lub ukryj notatkę tego kontekstu u góry panelu bocznego."
+  },
+  "noteOpenLink": {
+    "message": "Otwórz link z notatki"
+  },
+  "noteChooseLink": {
+    "message": "Otwórz link z notatki…"
+  },
+  "groupNoteOpenLink": {
+    "message": "Otwórz link z notatki grupy"
+  },
+  "groupNoteChooseLink": {
+    "message": "Otwórz link z notatki grupy…"
+  },
+  "contextNoteOpenLink": {
+    "message": "Otwórz link z notatki kontekstu"
+  },
+  "contextNoteChooseLink": {
+    "message": "Otwórz link z notatki kontekstu…"
   },
   "sidebarEditContextNote": {
     "message": "Edytuj notatkę kontekstu"

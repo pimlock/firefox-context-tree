@@ -407,5 +407,6 @@ async function groupNote({windowId, groupId, note}, writing) {
   if (!writing) return {note: group.note};
   invariant(typeof note === "string" && note.length <= 10000, "noteLength");
   await saveGroupNote(groupId, note);
+  noteWindowChange(windowId);
   return {note};
 }

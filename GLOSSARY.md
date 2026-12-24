@@ -16,6 +16,10 @@ _Avoid_: Live context, active context
 A **Context** whose latest **Tab tree** has been stored in the profile, whether or not it is also open.
 _Avoid_: Snapshot (when meaning the context itself), bookmark
 
+**Auto-save**:
+Storing an **Open context**'s tabs by itself soon after they change. A tab that only an auto-save had saved leaves the **Context** when the user closes it. Tabs that the user saved (by naming, saving or parking the **Context**) stay.
+_Avoid_: Sync, backup
+
 **Parked context**:
 A **Saved context** with no open window; its stored **Tab tree** is the only copy.
 _Avoid_: Closed context, archived context, hibernated
@@ -72,6 +76,10 @@ _Avoid_: Collapsed tab
 **Tab note**:
 Free text attached to a **Tab node** that travels with it across moves and parking.
 _Avoid_: Comment, annotation
+
+**Context note**:
+Free text attached to a **Context**, shown under the sidebar's toolbar. It stays with the context while it is parked.
+_Avoid_: Description, window note
 
 **Tab name**:
 A name the user gives a **Tab node**, shown instead of its page title until removed. It travels with the tab across moves and parking. Stored as the node's `label`. A **Group page** keeps its name in its own URL instead.

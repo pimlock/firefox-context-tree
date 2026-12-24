@@ -6,7 +6,7 @@
 const ARCHIVE_KEY = "archivedContexts.v1";
 
 async function archivedContexts() {
-  return (await browser.storage.local.get(ARCHIVE_KEY))[ARCHIVE_KEY] ?? {};
+  return withoutTreeLoops((await browser.storage.local.get(ARCHIVE_KEY))[ARCHIVE_KEY] ?? {});
 }
 
 function archivedById(items, id) {

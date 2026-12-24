@@ -49,6 +49,7 @@
       "undo.js",
       "archive.js",
       "returned-windows.js",
+      "auto-save.js",
       "analytics.js",
       "first-run.js",
       "review-access.js",

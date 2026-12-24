@@ -89,6 +89,7 @@ async function replaceTab(target, index, windowId, containerId) {
   const keepOldTab = async () => {
     await writeTabNode(tab.id, ownNode()).catch(() => {});
     await writeTabNode(target.tabId, node);
+    replaceSource(node.id, tab.id, target.tabId);
     if (target.active) await browser.tabs.update(target.tabId, {active: true});
     await browser.tabs.remove(tab.id);
   };
@@ -102,6 +103,7 @@ async function replaceTab(target, index, windowId, containerId) {
     }
     await writeTabNode(target.tabId, ownNode());
     await writeTabNode(tab.id, node);
+    replaceSource(node.id, target.tabId, tab.id);
     await browser.tabs.remove(target.tabId);
   } catch (error) {
     await keepOldTab().catch(() => {});

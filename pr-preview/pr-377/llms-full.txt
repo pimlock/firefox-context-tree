@@ -61,7 +61,7 @@ Handing a program the keys to my browser didn't sit right, though. So Context Tr
 
 ## What it isn't
 
-- **Not a sync service.** Everything stays in your Firefox profile. Context Tree makes no network requests and collects no data.
+- **Not a sync service.** Everything stays in your Firefox profile. Context Tree makes no network requests. Only tools that you pair on this computer can read your tabs, and only after you [allow it in Firefox](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-377/integrations/cli-and-read-only.md#firefoxs-permission).
 - **Not a session manager for history.** A parked context keeps URLs, the tree, notes and pins. Back/forward history, scroll position and unsaved form drafts are not kept.
 - **Not on Windows for agents (yet).** The sidebar and palette work wherever Firefox 140+ runs. The `context-tree` command, for the CLI and agents, runs on macOS and Linux.
 
@@ -248,7 +248,7 @@ Everything Context Tree includes out of the box, organized by how you use it.
 
 ## Privacy & appearance
 
-- **100% local** — Everything stays in your Firefox profile. Zero telemetry, zero accounts, zero network requests.
+- **100% local** — Everything stays in your Firefox profile. Zero telemetry, zero accounts, zero network requests. Only tools you pair can read your tabs, and only after you [allow it in Firefox](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-377/integrations/cli-and-read-only.md#firefoxs-permission).
 - **Themes & locales** — Built-in light and dark themes plus English and Polish translations.
 
 ## Explore further
@@ -300,6 +300,7 @@ Archive a context that you are done with for now but may want again. It is saved
 - **Automatic nesting**: Links opened in new tabs appear as children under their opener when Firefox exposes that relationship.
 - **Aligned levels**: Tabs on the same level line up their site icons in one column (pinned tabs show their pin before the icon). A parent tab shows a small box on its icon: **−** while expanded, **+** while folded.
 - **Fold and expand**: Click the box on the parent's icon—or click the active parent's row again—to fold or expand its branch. The command palette also has **Collapse child tabs** and **Expand child tabs**.
+- **Pages that fail to load**: A tab whose page can't be reached keeps the title it had before, or shows its address if it never had one, with a warning triangle beside it. The triangle goes away when the page loads. You can still find the tab by its title, here and in the command palette. A tab that crashed shows Firefox's own title instead.
 - **Drag and drop**: Drag a tab to the top or bottom edge of another row to place it before or after that branch, or drop it in the middle to make it the last child. You can also drag a tab from one open window's sidebar into another window's sidebar—onto a row to place it there, or into the empty space below the tree to append it at root level. Its children move with it, and Firefox's tab bar keeps the same order as the tree.
 - **Closing branches**: Closing a folded tab closes the parent and all of its descendants. Right-click any parent and choose **Close branch** to close the entire branch even while expanded.
 - **Empty contexts**: When closing a branch closes every tab of a context's window, the context stays saved with no tabs until you undo it. Any other way of closing its last tabs keeps the tabs the context had saved: one by one in the sidebar or the palette's tab results, as a selection without a folded branch, or as a whole [tab group](#tab-groups). Removing the last tab of a saved context in the palette also leaves it empty. Opening an empty context gives you a new window with a blank tab, and the first pages you load there are saved in the context. The blank tab itself is not.
@@ -351,10 +352,11 @@ Both commands are also in the command palette (for the active tab, the selection
 ## Multi-select and moving tabs
 
 - Click the selection icon beside the sidebar search field, or run **Select tabs in the sidebar** in the command palette, to select multiple tabs to group, move, close, reload, mute, unload, or copy.
+- Click **Select visible** to select every tab the sidebar shows, for example the ones its search found. In the command palette, run **Select visible tabs**.
 - Click a tab, then **Shift+click** another to select both and every visible tab between them; **Shift+click** again to adjust the range. Outside selection mode, **Shift+click** starts a range from the active tab.
 - Right-click any row or selection to move the tab or branch to another named context.
 
-By default, Context Tree moves tabs in the background. When the destination needs a new window, Firefox briefly shows it and then returns focus to the window you were in. To follow moved tabs instead, enable **Settings → Tabs and contexts → Switch to the destination after moving tabs** (focusing the active tab if it moved, or the first selected tab otherwise).
+By default, Context Tree moves tabs in the background. When the destination needs a new window, Firefox briefly shows it and then returns focus to the window you were in. To follow moved tabs instead, enable **Settings → Tabs and contexts → Switch to the destination after moving tabs**, or run the command of the same name (focusing the active tab if it moved, or the first selected tab otherwise).
 
 ## Narrow sidebar
 
@@ -362,14 +364,14 @@ Drag the sidebar's edge to make it narrower. Below about 270 pixels, tab titles 
 
 ## Tab menu
 
-Right-click a tab, or focus it and press <kbd>Shift+F10</kbd>, to open its menu. The order follows Firefox's own tab menu, with **Close tab** in the last section, and it shows the [keys](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-377/guides/keyboard-shortcuts.md#sidebar-tab-tree) that run an action straight from the tab list. Most actions are also available in the command palette:
+Right-click a tab, or focus it and press <kbd>Shift+F10</kbd>, to open its menu. The order follows Firefox's own tab menu, with **Close tab** in the last section, and it shows the [keys](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-377/guides/keyboard-shortcuts.md#sidebar-tab-tree) that run an action straight from the tab list. The command palette has the same actions, for the active tab or for the tabs you selected in the sidebar. **Show note** and **Select tab** are in the palette while the sidebar is open:
 
 - **New tab below**: Opens a new tab after the clicked tab and its branch at the same level (below a pinned tab, after the last pinned tab). In the palette, it opens after the last selected tab or the active tab.
 - **Reload tab**: Reloads the page (an unloaded tab loads in the background).
 - **Mute tab / Unmute tab**: Toggles a tab's sound, even while unloaded. When selected tabs have mixed states, the tab you right-click decides; the palette lists whichever command applies (or both when states differ). Playing tabs show a speaker icon and muted tabs show a crossed-out speaker—click the icon to toggle sound, including on pinned shortcuts.
-- **Pin tab / Unpin tab**: Keeps pinned shortcuts fixed below the sidebar controls while you scroll.
+- **Pin tab / Unpin tab**: Keeps pinned shortcuts fixed below the sidebar controls while you scroll. Because Firefox keeps pinned tabs first, a pinned tab can only be at the top level or under another pinned tab. Pinning a child moves it out of its branch, and its own children stay under it. Unpinning puts it back in its branch, unless you moved it or parked the context in between.
 - **Duplicate tab**: Creates a sibling copy right after the tab's whole branch, in the sidebar and in Firefox's tab bar. The copy keeps the tab's navigation history, name, note, container, and tab group, but not its pin.
-- **Unload tab**: Frees page memory while keeping the tab in its branch. Select multiple rows to unload them together. Unloaded tabs show a crescent marker and reload when selected (Firefox keeps the active tab loaded).
+- **Unload tab**: Frees page memory while keeping the tab in its branch. Select multiple rows to unload them together. In the palette, select the tab in the sidebar first, or search for it and press <kbd>Right</kbd>. Unloaded tabs show a crescent marker and reload when selected (Firefox keeps the active tab loaded).
 - **Reopen closed tab**: Restores the last tab closed in this window with its navigation history. You stay on the tab you are viewing, unless the one you closed was the current one. Choose it again for earlier tabs. Tabs closed together return in their original order.
 - **New tab**: Click **+ New tab** after the last row, or run **New tab** from the command palette.
 
@@ -390,7 +392,7 @@ Right-click the empty space below the tabs, or the **+ New tab** button, for the
 ## Tab names, notes, and age
 
 - **Names**: Right-click a tab and choose **Rename tab…** (or run **Rename tab…** in the command palette) to display your own label instead of the page title—handy for shortening pinned tabs. Custom names persist across title changes, navigation, moves, duplicates, and parking. Hover over a row to see the underlying page title; search works on both. Click **Use page title** (or save an empty name) to clear it. Renaming a [group page imported from Sidebery](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-377/integrations/sidebery-import.md) renames the page itself, so it always requires a name.
-- **Notes**: Choose **Add note** / **Edit note** from the tab menu or command palette. Click a tab's note icon to toggle showing the note beneath its title. To show all notes automatically, enable **Settings → Appearance → Always show notes** or run **Show all notes** in the command palette (**Hide all notes** turns it back off). A long note then shows three lines: click **more** under it to read the rest, and **less** to shorten it again. **Show full note** in the tab menu and the command palette does the same, for the tab selected in the sidebar or the active tab. Save an empty note to clear it. Notes persist across moves and parking.
+- **Notes**: Choose **Add note** / **Edit note** from the tab menu or command palette, which uses the tab selected in the sidebar, or the active tab. Click a tab's note icon to toggle showing the note beneath its title. To show all notes automatically, enable **Settings → Appearance → Always show notes** or run **Show all notes** in the command palette (**Hide all notes** turns it back off). A long note then shows three lines: click **more** under it to read the rest, and **less** to shorten it again. **Show full note** in the tab menu and the command palette does the same. Save an empty note to clear it. Notes persist across moves and parking.
 - **Context note**: Click the note button at the top of the sidebar to write a note for the whole context. Once there is one, the button shows and hides it under the toolbar, and the pencil beside the note edits it. **Always show notes** keeps it open too.
 - **Links in notes**: Click an `http://` or `https://` address in a note to open it in a new tab, or middle-click it to open it in the background. From the keyboard, choose **Open link in note** in the tab's menu or the command palette. A link from a tab's note opens as that tab's child, and one from a group's note opens in the group.
 - **Age**: The sidebar and command palette show how long ago a tab was opened when Context Tree recorded its opening time. Hover over a row for the exact opened and last-viewed timestamps. Both timestamps survive moving, unloading, parking, and reopening. Older tabs without a recorded opening time show no badge. To hide badges, turn off **Settings → Appearance → Show tab ages** or run **Hide tab ages** in the command palette (hovering still shows the timestamps).
@@ -401,8 +403,8 @@ Under **Settings → Appearance**, adjust tree density, how branches fold, and r
 
 - **Collapse button**: **Box on the site icon** is the default. **Count at the end of the row** shows how many tabs are inside each parent or group instead (leaving slightly less room for titles). In the command palette, run **Show collapse buttons as counts** or **Show collapse buttons on site icons**.
 - **Click the current tab to collapse its child tabs**: Clicking the active parent tab's row folds or expands its branch, while clicking any other tab only switches to it (on by default; the command palette has **Don't collapse child tabs when you click the current tab**).
-- **Show lines between tabs**: Draws a thin divider above each tab in the tree (off by default).
-- **Density**: **Compact** fits more tabs with shorter rows and smaller text; **Comfortable** uses taller rows and larger text; **Default** is the standard size.
+- **Show lines between tabs**: Draws a thin divider above each tab in the tree (off by default; the command palette has **Show lines between tabs** and **Hide lines between tabs**).
+- **Density**: **Compact** fits more tabs with shorter rows and smaller text; **Comfortable** uses taller rows and larger text; **Default** is the standard size. In the command palette, run **Choose sidebar density…**.
 
 ## Your tabs
 
@@ -429,7 +431,7 @@ The command palette searches contexts, tabs, and commands in one place.
 
 Run **Go to previous tab**, or press <kbd>Control+Command+U</kbd> (macOS) / <kbd>Alt+U</kbd> (Windows/Linux), to return to the tab you viewed before this one in the current window. Do it again to come back.
 
-You can also toggle common UI state directly from the palette: run **Toggle sidebar** to show or hide the Context Tree sidebar in the current window (or [use its shortcut](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-377/guides/keyboard-shortcuts.md#global-shortcuts)), **Hide tab ages** / **Show tab ages** for age badges, and **Show all notes** / **Hide all notes** for inline tab notes.
+You can also toggle common UI state directly from the palette: run **Toggle sidebar** to show or hide the Context Tree sidebar in the current window (or [use its shortcut](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-377/guides/keyboard-shortcuts.md#global-shortcuts)), **Hide tab ages** / **Show tab ages** for age badges, and **Show all notes** / **Hide all notes** for inline tab notes. The other settings of the sidebar are here too: **Show lines between tabs**, **Choose sidebar density…**, **Choose where new tabs open…**, and **Switch to the destination after moving tabs**.
 
 New to Context Tree? Run **Getting started** for the [first steps](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-377/getting-started/installation.md#quick-start). While they show, **Hide getting started** puts them away.
 
@@ -454,12 +456,12 @@ Running **Rename tab…** edits the name right in the search field—press <kbd>
 ## Result ordering
 
 - **Tabs**: Searches open tabs across windows by custom name, page title, URL, context name, or note, most recently viewed first. A tab counts as viewed while it is the active tab of the focused window. Speaker icons mark playing and muted tabs, and the preview shows when each tab was opened and last viewed.
-- **Commands**: Frequently used commands rise to the top. Tab commands act on the current sidebar selection, or on the active tab when nothing is selected. Only applicable commands appear: **Pin tab** / **Unpin tab** and **Mute tab** / **Unmute tab** (both when selected tabs differ), **Add note…** / **Edit note…**, **Collapse child tabs** / **Expand child tabs** (while a target tab has child tabs), **Undo close branch** (only while a closed branch or group can be restored), [tab group](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-377/guides/sidebar-and-contexts.md#tab-groups) commands (while the active tab or selection is in one group), and [container](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-377/guides/sidebar-and-contexts.md#container-tabs) commands (while Firefox has containers). **Reopen closed tab** restores the last tab closed in the current window.
+- **Commands**: Frequently used commands rise to the top. While searching, a command with the words in its name comes before one that only has them in its description, and commands that close tabs are found by name only. Tab commands act on the current sidebar selection, or on the active tab when nothing is selected. Only applicable commands appear: **Pin tab** / **Unpin tab** and **Mute tab** / **Unmute tab** (both when selected tabs differ), **Add note…** / **Edit note…** and **Rename tab…** (for one tab), **Collapse child tabs** / **Expand child tabs** (while a target tab has child tabs), **Close branch** / **Move branch to…** (for one tab with child tabs), **Unload tab** (while a selected tab is loaded and not active), **Show note** / **Hide note**, **Select tab** / **Deselect tab** and **Select visible tabs** (while the sidebar is open), **Undo close branch** (only while a closed branch or group can be restored), [tab group](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-377/guides/sidebar-and-contexts.md#tab-groups) commands (while the active tab or selection is in one group), and [container](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-377/guides/sidebar-and-contexts.md#container-tabs) commands (while Firefox has containers). **Reopen closed tab** restores the last tab closed in the current window.
 - **Contexts**: Lists the current window first, then other open contexts, then parked contexts—each group ordered by recent use. **Move to…** uses the same order and omits the context the tabs are already in. While searching, prefix matches come first. If you have no contexts yet, the palette offers **Name this window**: type a name and press <kbd>Enter</kbd> to fill the name field, then <kbd>Enter</kbd> again to save.
 
 **Diacritics and Polish letter matching**
 
-Polish letters are optional when searching: `lodz` also matches "Łódź", with exact matches ranked first. Sidebar search, the **Move to…** dialog, and **Settings** search match the same way.
+Polish letters are optional when searching: `lodz` also matches "Łódź", with the exact spelling first among equally good matches. Sidebar search, the **Move to…** dialog, and **Settings** search match the same way.
 
 ## Action drill-down
 
@@ -557,7 +559,7 @@ The agent never touches Firefox directly. It calls `context-tree`, and Firefox c
    brew install pimlock/tap/context-tree
    context-tree setup --write
    ```
-   In **Context Tree Settings → Tools and agents**, compare the code, choose which contexts may be read, and click **Approve**.
+   In **Context Tree Settings → Tools and agents**, compare the code, choose which contexts may be read, and click **Approve**. The first time, Firefox also asks for your permission: choose **Allow**.
 
 2. **Point your agent at `context-tree`.** Ask your agent to use `context-tree`—it discovers the rest through `context-tree --help` and `context-tree agents`, which prints the full guide on reading tabs, proposing changes, and asking for approval.
 
@@ -657,7 +659,7 @@ Your terminal, AI agents, and the MCP server share one pairing (`cli`); Alfred p
    ```
    Add `--write` (`context-tree setup --write`) if you want your terminal and AI agents to also propose tab changes.
 
-3. **Connect Firefox when prompted.** When `setup` waits for Firefox, reload Context Tree in Firefox, or turn on **Let tools on this computer use Context Tree** in **Context Tree Settings → Tools and agents** (the command palette has **Connect local clients**).
+3. **Connect Firefox when prompted.** When `setup` waits for Firefox, turn on **Let tools on this computer use Context Tree** in **Context Tree Settings → Tools and agents** (the command palette has **Connect local clients**). Context Tree starts the program only after you turn this on. From then on, it connects by itself whenever Firefox starts.
 
 4. **Approve the pairing code** in Firefox as shown in [Pair a client](#pair-a-client).
 
@@ -705,7 +707,7 @@ Re-run `context-tree setup` anytime to repair a broken registration—an existin
 
    When **Approve everything automatically** is enabled, these choices are skipped and the client gets full access.
 
-4. **Click Approve.** The command prints the granted access and exits.
+4. **Click Approve.** The first time, Firefox asks whether Context Tree may collect *browsing activity* and *website content*. That is Firefox's name for the tab addresses, titles and notes your tools read. They go only to the tools you pair, not to Context Tree's developer. Choose **Allow**. The command then prints the granted access and exits. If you choose **Deny**, the tool is not paired; click **Approve** again to be asked again.
 
 > **Caution**
 >
@@ -744,6 +746,14 @@ In **Context Tree Settings → Tools and agents**, every paired client is listed
 **Migrating a grant from the old Python bridge**
 
 Read-only clients paired with the old Python bridge keep working and appear under **Read-only access** on the same Settings page, where **Revoke access** removes them. Pair the tool again with `context-tree pair` and revoke the old grant.
+
+## Firefox's permission
+
+No client gets anything from Context Tree without Firefox's permission to share browsing activity and website content. It covers all your tools; what each one may read is still your choice in Settings.
+
+- **Tools paired before Context Tree asked for this** stay paired, but get an error until you allow it. The first time one of them asks for data, Context Tree opens a tab named **Tools need your OK** once, in the background. Click **Allow in Firefox…** there. If you closed it, use one of the ways below. `context-tree status` and `context-tree doctor` also say when the permission is missing.
+- **To take it back**, open Firefox's Add-ons Manager and choose **Context Tree → Permissions and data**. Firefox labels the switches “Share browsing activity with extension developer” and “Share website content with extension developer” for every extension, but Context Tree sends this data only to the tools you pair, never to its developer. From then on, every tool gets an error that says so.
+- **To give it again**, click **Allow in Firefox…** in **Context Tree Settings → Tools and agents**, or run **Let paired tools read your tabs** in the command palette.
 
 ## What a client sees
 
@@ -791,7 +801,9 @@ If you installed with the script and `~/.local/bin` is not on your `PATH`:
 | `2` | Invalid command-line usage |
 | `3` | Firefox or the Context Tree host is not connected |
 | `4` | Action is still waiting for approval or still running |
-| `5` | Client is not paired or lacks permission |
+| `5` | Client is not paired or lacks permission, or Firefox does not allow sharing tabs with tools |
+
+When the client isn't paired or is waiting for approval, `status --json` exits with `5` and prints one document, with the client's state in `status` and the reason in `error`.
 
 # Approved Actions & Automation
 
@@ -861,7 +873,7 @@ Each object in the array requires a `type` (up to **100 operations** per batch):
 - `archive` puts away a whole context: Firefox saves it, closes its window if it is open, and moves it to the [archive](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-377/guides/sidebar-and-contexts.md#archive). `note` replaces the context's note. Tools cannot see or restore archived contexts, so it must be the last operation on that context in the batch.
 - **Contexts** are referenced by exact name or stable context ID.
 - **Tabs** are referenced by stable Context Tree tab IDs (from `context-tree context` or `context-tree search`, not Firefox's internal tab IDs).
-- `parentId: null` moves a tab to the top level.
+- `parentId: null` moves a tab to the top level. In an open context, `reparent` also moves the tab in the tab strip, to follow the tree. A pinned tab can only have a pinned parent; anything else fails with `invalid_params`.
 - `note` replaces the entire note (up to 10,000 characters); `""` clears it.
 - `includeDescendants` defaults to `false`. Moving `all: true` preserves parent links; closing a parent attaches unselected children to the nearest surviving ancestor.
 
@@ -935,7 +947,7 @@ The Alfred workflow lets you browse contexts, search tabs, and propose tab chang
    ```
 2. Download `Firefox-Contexts.alfredworkflow` from the [latest release](https://github.com/pimlock/firefox-context-tree/releases/latest) and open it to import it into Alfred.
 3. Type `bw` in Alfred. On first run it shows **Pair Alfred with Context Tree** — press <kbd>Return</kbd> to get a pairing code.
-4. Open **Context Tree Settings → Tools and agents**, compare the code, choose which contexts Alfred may read, and click **Approve**.
+4. Open **Context Tree Settings → Tools and agents**, compare the code, choose which contexts Alfred may read, and click **Approve**. The first time, Firefox also asks for your permission: choose **Allow**.
 
 **Build from source, pair from a terminal, or use a custom binary path**
 
@@ -1007,6 +1019,8 @@ On Windows and Linux, some default keys open a Firefox menu instead when Firefox
 - **Search tabs** and **Toggle sidebar**: German and Dutch
 - **Go to previous tab**: Spanish (Spain), Portuguese, and Danish
 
+If two commands have the same key, for example after an update, only one of them works. **Settings → Shortcuts** then names both commands and the key; choose **Edit in Firefox** there to change one.
+
 With a Cyrillic or Arabic keyboard layout, a menu can take other keys too, and Settings can't tell.
 
 **The keys changed: what happens to mine**
@@ -1038,7 +1052,7 @@ The tab tree is a single stop in the Tab order. The keys below work while a tab 
 | <kbd>Escape</kbd> (macOS) / <kbd>Esc</kbd> (Windows/Linux) | Leave selection mode |
 | Letters | Jump to the next tab whose title starts with them. Polish letters are optional: `lodz` finds “Łódź”. <kbd>Backspace</kbd> removes the last one, and closes no tab until 2 seconds later |
 
-Keyboard reordering (<kbd>Option+Shift</kbd> (macOS) / <kbd>Alt+Shift</kbd> (Windows/Linux) + arrows) follows the same rules as dragging: pinned tabs stay before unpinned tabs.
+Keyboard reordering (<kbd>Option+Shift</kbd> (macOS) / <kbd>Alt+Shift</kbd> (Windows/Linux) + arrows) follows the same rules as dragging: pinned tabs stay before unpinned tabs, and never go under one.
 
 In the tab menu, <kbd>Up</kbd> and <kbd>Down</kbd> move between items and wrap around, <kbd>Home</kbd> and <kbd>End</kbd> jump to the first and last item, <kbd>Enter</kbd> chooses, and <kbd>Escape</kbd> (macOS) / <kbd>Esc</kbd> (Windows/Linux) closes the menu.
 
@@ -1175,8 +1189,8 @@ Generate a random 32-byte token, keep it secret, and send only its SHA-256 diges
 
 | Method | Params | Result |
 | --- | --- | --- |
-| `client.pair` | `name` (1–60 characters), `digest`, optional `write` | `code`, `expiresAt` |
-| `client.status` | none | `state: "pending"` with `name`, `code`, `expiresAt`; or `state: "paired"` with `name`, `scopes`, `approval` |
+| `client.pair` | `name` (1–60 characters; direction marks and control characters are removed, and something visible must be left), `digest`, optional `write` | `code`, `expiresAt` |
+| `client.status` | none | `state: "pending"` with `name`, `code`, `expiresAt`; or `state: "paired"` with `name`, `scopes`, `approval`, and `dataAllowed: false` while Firefox's permission to share tabs with tools is missing |
 | `system.describe` | none | `protocol` (3), `extensionVersion`, `methods` |
 | `context.list` | none | `contexts`: `id`, `name`, `state` (`open` or `parked`), `tabCount` |
 | `context.get` | `context` (ID or exact name) | `id`, `name`, `state`, `tabs` |
@@ -1251,7 +1265,7 @@ An error has `code`, `message`, `retryable`, and sometimes `details`. `retryable
 | `unknown_method` | The extension does not serve this method |
 | `invalid_params` | The params do not match the method's definition, or ask for something impossible. `details.errors` lists up to 20 failing paths, and `details.more` counts the rest. Also returned when the reply would be too large for the connection: ask for less, for example with `tab.search`. |
 | `unauthorized` | The token is missing, unknown, revoked, or its pairing is still pending |
-| `forbidden` | The client is paired but its scopes do not allow this (for example notes, parked contexts, or writes) |
+| `forbidden` | The client is paired but its scopes do not allow this (for example notes, parked contexts, or writes), or Firefox's permission to share tabs with tools is missing |
 | `not_found` | No such context, tab, or action for this client |
 | `conflict` | Another request is in the way, such as this client's pending batch or too many pairing requests |
 | `stale_snapshot` | Tabs a batch touches changed since it was submitted. `details.contexts` lists the changed contexts and their new revisions. |
@@ -1294,10 +1308,10 @@ These methods are available only to Context Tree's own Firefox pages (sidebar, p
 | `tab.close` | `windowId` or `contextId`, `tabIds`, optional `includeFoldedBranches` or `includeDescendants` |
 | `tab.focus` | `windowId`, `tabId` |
 | `tab.previous` | `windowId`; shows the tab viewed before the current one there |
-| `tab.pin` | `windowId`, `tabId` or `tabIds`, `pinned` |
+| `tab.pin` | `windowId`, `tabId` or `tabIds`, `pinned`. A pinned child leaves its unpinned branch with its own children |
 | `tab.fold` | `windowId`, `tabId`, `folded` |
-| `tab.place` | `windowId`, `tabId`, `targetId`, `position` (`before`, `after`, or `inside`) |
-| `tab.reparent` | `windowId`, `tabId`, `parentId` or `null` |
+| `tab.place` | `windowId`, `tabId`, `targetId`, `position` (`before`, `after`, or `inside`). A pinned tab cannot go inside an unpinned one |
+| `tab.reparent` | `windowId`, `tabId`, `parentId` or `null`. A pinned tab can only have a pinned parent |
 
 **Design references**
 
@@ -1315,7 +1329,9 @@ Sidebery's session-backed tree metadata and snapshots and Session Flow's open/pa
 
 ### Does Context Tree send my data anywhere?
 
-No. Context Tree makes no network requests and collects no data. Contexts, notes, and action logs stay in your Firefox profile. The optional `context-tree` command talks only to local programs on your machine.
+No. Context Tree makes no network requests. Contexts, notes, and action logs stay in your Firefox profile.
+
+The only way out is one you open yourself: programs on this computer that you pair, such as the `context-tree` command, an AI agent, or Alfred. They can read the addresses, titles, and notes of the tabs you allow. Firefox asks for your permission before the first one is paired, as *browsing activity* and *website content*. What such a program does with your tabs is up to it. For example, an AI agent usually sends them to its provider. See [what a client sees](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-377/integrations/cli-and-read-only.md#what-a-client-sees) and [how to take the permission back](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-377/integrations/cli-and-read-only.md#firefoxs-permission).
 
 ### Which Firefox versions are supported?
 
@@ -1355,11 +1371,15 @@ Run `context-tree doctor` first to diagnose registration, host, and pairing issu
 
 1. Run `context-tree doctor` (if you used the install script and `~/.local/bin` is not on your `PATH`, run `~/.local/bin/context-tree doctor`). Follow any fix it prints.
 2. Re-run `context-tree setup` (the same way) to refresh the Firefox native-messaging registration and replace any entry left by an older version or the old Python bridge.
-3. Reload Context Tree in Firefox, or turn on **Let tools on this computer use Context Tree** in **Context Tree Settings → Tools and agents** (the command palette has **Connect local clients**).
+3. In Firefox, turn on **Let tools on this computer use Context Tree** in **Context Tree Settings → Tools and agents** (the command palette has **Connect local clients**). If it is already on, reload the extension.
 
 ### The CLI says it is not paired or not allowed (exit code 5)
 
 The client has no token, its pairing is still pending, or it was revoked. Run `context-tree pair` (or `context-tree pair NAME`) and approve the code in **Settings → Tools and agents**. If the client can read but not modify tabs, pair again with `--write` or set **Changes to tabs** to **Ask first** in Settings.
+
+### A tool says Firefox does not allow Context Tree to share tabs
+
+Firefox does not have your permission, because you have not given it yet or have taken it back. Open **Context Tree Settings → Tools and agents**, click **Allow in Firefox…**, and choose **Allow**. Your tools are still paired. See [Firefox's permission](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-377/integrations/cli-and-read-only.md#firefoxs-permission).
 
 ### My agent's batch was rejected
 

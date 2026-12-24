@@ -120,13 +120,13 @@
 <tbody>
 <tr>
 <td><code dir="auto">client.pair</code></td>
-<td><code dir="auto">name</code> (1–60 characters), <code dir="auto">digest</code>, optional <code dir="auto">write</code></td>
+<td><code dir="auto">name</code> (1–60 characters; direction marks and control characters are removed, and something visible must be left), <code dir="auto">digest</code>, optional <code dir="auto">write</code></td>
 <td><code dir="auto">code</code>, <code dir="auto">expiresAt</code></td>
 </tr>
 <tr>
 <td><code dir="auto">client.status</code></td>
 <td>none</td>
-<td><code dir="auto">state: "pending"</code> with <code dir="auto">name</code>, <code dir="auto">code</code>, <code dir="auto">expiresAt</code>; or <code dir="auto">state: "paired"</code> with <code dir="auto">name</code>, <code dir="auto">scopes</code>, <code dir="auto">approval</code></td>
+<td><code dir="auto">state: "pending"</code> with <code dir="auto">name</code>, <code dir="auto">code</code>, <code dir="auto">expiresAt</code>; or <code dir="auto">state: "paired"</code> with <code dir="auto">name</code>, <code dir="auto">scopes</code>, <code dir="auto">approval</code>, and <code dir="auto">dataAllowed: false</code> while Firefox’s permission to share tabs with tools is missing</td>
 </tr>
 <tr>
 <td><code dir="auto">system.describe</code></td>
@@ -231,7 +231,7 @@
 </tr>
 <tr>
 <td><code dir="auto">forbidden</code></td>
-<td>The client is paired but its scopes do not allow this (for example notes, parked contexts, or writes)</td>
+<td>The client is paired but its scopes do not allow this (for example notes, parked contexts, or writes), or Firefox’s permission to share tabs with tools is missing</td>
 </tr>
 <tr>
 <td><code dir="auto">not_found</code></td>
@@ -372,7 +372,7 @@
 </tr>
 <tr>
 <td><code dir="auto">tab.pin</code></td>
-<td><code dir="auto">windowId</code>, <code dir="auto">tabId</code> or <code dir="auto">tabIds</code>, <code dir="auto">pinned</code></td>
+<td><code dir="auto">windowId</code>, <code dir="auto">tabId</code> or <code dir="auto">tabIds</code>, <code dir="auto">pinned</code>. A pinned child leaves its unpinned branch with its own children</td>
 </tr>
 <tr>
 <td><code dir="auto">tab.fold</code></td>
@@ -380,11 +380,11 @@
 </tr>
 <tr>
 <td><code dir="auto">tab.place</code></td>
-<td><code dir="auto">windowId</code>, <code dir="auto">tabId</code>, <code dir="auto">targetId</code>, <code dir="auto">position</code> (<code dir="auto">before</code>, <code dir="auto">after</code>, or <code dir="auto">inside</code>)</td>
+<td><code dir="auto">windowId</code>, <code dir="auto">tabId</code>, <code dir="auto">targetId</code>, <code dir="auto">position</code> (<code dir="auto">before</code>, <code dir="auto">after</code>, or <code dir="auto">inside</code>). A pinned tab cannot go inside an unpinned one</td>
 </tr>
 <tr>
 <td><code dir="auto">tab.reparent</code></td>
-<td><code dir="auto">windowId</code>, <code dir="auto">tabId</code>, <code dir="auto">parentId</code> or <code dir="auto">null</code></td>
+<td><code dir="auto">windowId</code>, <code dir="auto">tabId</code>, <code dir="auto">parentId</code> or <code dir="auto">null</code>. A pinned tab can only have a pinned parent</td>
 </tr>
 </tbody>
 </table>

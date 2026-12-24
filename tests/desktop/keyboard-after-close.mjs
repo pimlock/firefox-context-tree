@@ -122,10 +122,11 @@ try {
     await desktop.key("alt+l");
     await desktop.waitFor({on: "Resize preview panel"});
     await desktop.type("zeta");
-    // The page has a heading with this name too.
-    const highlighted = async () => (await focused()).find(item => item.role === "list item")?.name ?? "";
-    for (let left = 25; left && !(await highlighted()).startsWith("Zeta "); left--) await sleep(200);
-    assert.match(await highlighted(), /^Zeta /);
+    // The page has a heading with this name too, and the first result is the highlighted one.
+    const first = async () =>
+      (await desktop.ui()).find(item => item.role === "list item" && item.width > 500)?.name ?? "";
+    for (let left = 25; left && !(await first()).startsWith("Zeta "); left--) await sleep(200);
+    assert.match(await first(), /^Zeta /);
     await desktop.key("ctrl+x");
     await closed("Zeta");
     await shown("Epsilon");

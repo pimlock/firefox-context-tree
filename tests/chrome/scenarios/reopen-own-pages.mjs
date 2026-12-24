@@ -1,5 +1,9 @@
 // A context reopens Context Tree's own pages in Chrome, such as Settings, instead of a placeholder that names their
-// address. A page of the browser, which the extension leaves closed in Firefox too, still gets the placeholder.
+// address. A page of the browser still gets the placeholder, as in Firefox. So does a page of another extension, whose
+// address anyone can know in Chrome: from an imported context, it must not run.
+import {mkdirSync, writeFileSync} from "node:fs";
+import {join} from "node:path";
+
 export default async function reopenOwnPages(ctx) {
   const {assert} = ctx;
   const page = await ctx.openExtensionPage("analytics.html");
@@ -52,5 +56,21 @@ export default async function reopenOwnPages(ctx) {
   assert.ok(reopened[3].url.startsWith(ctx.url("placeholder.html#")), reopened[3].url);
   const saved = (await ctx.call(page, "tree.get", {windowId})).map(tab => tab.url);
   assert.deepEqual(saved, urls, "the tree keeps the address behind the placeholder");
+
+  const folder = join(ctx.outDir, "other-extension");
+  mkdirSync(folder);
+  writeFileSync(join(folder, "manifest.json"), '{"manifest_version": 3, "name": "Other", "version": "1.0"}');
+  writeFileSync(join(folder, "page.html"), '<title>Other page</title><script src="page.js"></script>');
+  writeFileSync(join(folder, "page.js"), 'document.title = "It ran";');
+  const other = await ctx.browser.installExtension(folder);
+  const url = `chrome-extension://${other.id}/page.html#delete`;
+  const row = {title: "Other page", parentId: null, pinned: false, folded: false, containerId: null};
+  const shared = await ctx.call(page, "context.import", {name: "Shared", tabs: [{...row, id: "a", url, active: true}]});
+  const opened = await ctx.call(page, "context.open", {contextId: shared.id});
+  await until("the shared context loaded", async () => (await tabs(opened.windowId))[0]?.status === "complete");
+  const [tab] = await tabs(opened.windowId);
+  ctx.log("a page of another extension", {title: tab.title, url: tab.url});
+  assert.ok(tab.url.startsWith(ctx.url("placeholder.html#")), tab.url);
+  assert.equal(tab.title, "Other page");
   assert.deepEqual(ctx.consoleErrors, []);
 }

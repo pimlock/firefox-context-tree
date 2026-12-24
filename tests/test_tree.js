@@ -1451,23 +1451,30 @@ test("reopening the latest closed tab accepts one whose window Chrome does not t
   assert.deepEqual(restored, ["8"], "the last one closed in the same second, and none of another known window");
 });
 
-test("a context reopens extension pages at their own address, in Firefox and in the Chrome build", async () => {
-  for (const [scheme, foreign] of [
-    ["moz-extension", "chrome-extension"],
-    ["chrome-extension", "moz-extension"],
+test("a context reopens extension pages: any in Firefox, only Context Tree's own in the Chrome build", async () => {
+  // [the build's own scheme, the pages that open, the pages that become a placeholder]
+  for (const [scheme, opens, stays] of [
+    [
+      "moz-extension",
+      ["moz-extension://test/options.html#tabs", "moz-extension://other/page.html"],
+      "chrome-extension",
+    ],
+    ["chrome-extension", ["chrome-extension://test/options.html#tabs"], "moz-extension"],
   ]) {
-    const urls = [
-      `${scheme}://test/options.html#tabs`,
-      `${scheme}://other/page.html`,
-      `${foreign}://test/options.html`,
+    const refused = [
+      `${stays}://test/options.html`,
+      "chrome-extension://other/page.html",
+      "chrome-extension://test.other/",
     ];
+    const urls = [...opens, ...refused];
     const tabs = urls.map((url, index) => tab(`t${index}`, null, {url, active: index === 0}));
     const h = setup({contexts: {work: {id: "work", name: "Work", tabs}}});
     h.firefox.browser.runtime.getURL = path => `${scheme}://test/${path}`;
     const {windowId} = (await h.request("context.open", {contextId: "work"})).result;
     const opened = h.firefox.windowTabs(windowId).map(item => item.url);
-    assert.deepEqual(opened.slice(0, 2), urls.slice(0, 2));
-    assert.match(opened[2], /placeholder\.html#/, "the other browser's pages do not open here");
+    assert.deepEqual(opened.slice(0, opens.length), opens);
+    for (const url of opened.slice(opens.length)) assert.match(url, /\/\/test\/placeholder\.html#/);
+    assert.equal((await h.request("tab.open", {windowId, url: refused[1]})).code, "unsupportedUrl");
   }
 });
 

@@ -183,6 +183,9 @@ DevTools attached to the worker stops Chrome from restarting it.
 - **Every browser is called Chrome** in the pages, also Chromium. The command and the MCP server name the browser that
   runs the host. Texts about what only Firefox has stay in `extension/_locales` and never show here;
   `tests/chrome/test_wording.mjs` lists them, and fails when any other text names Firefox.
+- **Only Context Tree's own extension pages are reopened,** such as Settings. Those of other extensions show the
+  placeholder. Chrome would open and run them, and their addresses are the same for everyone, so an imported context could
+  start something in another extension. In Firefox each installation has a random address.
 - **`--browser` knows only the stable Google Chrome and Chromium.** Other Chrome channels, Chrome for Testing and other
   browsers built on Chromium read other folders. Settings shows Google Chrome's command there; copy the file it writes to
   the browser's own `NativeMessagingHosts` folder.

@@ -450,8 +450,12 @@ function canReopen(url) {
   if (url === "about:blank" || url === "about:newtab") return true;
   try {
     const {protocol, hostname} = new URL(url);
-    // moz-extension: in Firefox, chrome-extension: in the Chrome build.
-    return !!hostname && ["http:", "https:", new URL(placeholderPage()).protocol].includes(protocol);
+    if (!hostname) return false;
+    if (["http:", "https:"].includes(protocol)) return true;
+    // Opened from here, a page of any extension runs, also one that websites cannot open. Firefox gives each extension a
+    // random address, which an imported context cannot know. In Chrome the address is public, so only own pages open.
+    const own = new URL(placeholderPage());
+    return protocol === own.protocol && (protocol === "moz-extension:" || hostname === own.hostname);
   } catch {
     return false;
   }

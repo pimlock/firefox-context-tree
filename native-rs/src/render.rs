@@ -23,6 +23,12 @@ pub fn clean(text: &str, max: usize) -> String {
     scrub(text, max, false)
 }
 
+/// The name a tool gives itself, without direction marks and control characters, which would scramble the text around
+/// it. Right-to-left letters need no marks. The extension does the same (`toolName` in data-consent.js).
+pub fn tool_name(name: &str) -> String {
+    clean(name, usize::MAX).trim().to_owned()
+}
+
 fn scrub(text: &str, max: usize, keep_lines: bool) -> String {
     let mut out = String::new();
     for (count, c) in text
@@ -36,7 +42,7 @@ fn scrub(text: &str, max: usize, keep_lines: bool) -> String {
         .filter(|&c| {
             (keep_lines && matches!(c, '\n' | '\t'))
                 || !c.is_control()
-                    && !matches!(c, '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+                    && !matches!(c, '\u{61c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
         })
         .enumerate()
     {
@@ -278,7 +284,7 @@ mod tests {
 
     #[test]
     fn clean_strips_controls_and_bidi_and_caps_length() {
-        assert_eq!(clean("a\u{202e}b\nc\u{2066}d\u{7}", 10), "ab cd");
+        assert_eq!(clean("a\u{202e}b\nc\u{2066}d\u{7}\u{61c}", 10), "ab cd");
         assert_eq!(clean("abcdef", 3), "abc…");
     }
 

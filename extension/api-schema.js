@@ -832,7 +832,7 @@ const API_SCHEMA = JSON.parse(String.raw`{
       ],
       "properties": {
         "name": {
-          "description": "Shown on the pairing and approval cards.",
+          "description": "Shown on the pairing and approval cards, without its direction marks and control characters. A name with nothing else is refused.",
           "type": "string",
           "minLength": 1,
           "maxLength": 60

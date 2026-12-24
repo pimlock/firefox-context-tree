@@ -108,8 +108,17 @@ function apiSchemaErrors(definition, value) {
 
 // ---------- Clients ----------
 
+// Older versions stored names as the tools sent them. A name with nothing to show gives way to the start of the
+// client's id.
+function shownName(name, clientId) {
+  return toolName(name) || clientId.slice(0, 8);
+}
+
 async function apiClients() {
-  return (await browser.storage.local.get(API_CLIENTS_KEY))[API_CLIENTS_KEY] ?? {};
+  const clients = (await browser.storage.local.get(API_CLIENTS_KEY))[API_CLIENTS_KEY] ?? {};
+  return Object.fromEntries(
+    Object.entries(clients).map(([id, client]) => [id, {...client, name: shownName(client.name, id)}]),
+  );
 }
 
 function liveClient(client) {
@@ -219,7 +228,11 @@ async function migrateActionPolicy() {
 
 // A request sent with a paired client's token asks for different access for that client: Settings starts from its
 // current access, and approving it updates that client, whose old token keeps working until then.
-async function pairClient({name, digest, write}, auth) {
+async function pairClient({name: given, digest, write}, auth) {
+  const name = toolName(given);
+  if (!name) {
+    throw apiErrorWith(contextTreeError("apiInvalidParams"), schemaDetails([{path: "/name", keyword: "minLength"}]));
+  }
   const replaces = auth === undefined ? null : await apiClient(auth);
   invariant(replaces === null || replaces.state === "paired", "apiUnauthorized");
   const clients = await apiClients();
@@ -398,7 +411,13 @@ async function focusTab(client, {context, tabId}) {
 // ---------- Batches ----------
 
 async function apiActions() {
-  return (await browser.storage.local.get(API_ACTIONS_KEY))[API_ACTIONS_KEY] ?? {};
+  const actions = (await browser.storage.local.get(API_ACTIONS_KEY))[API_ACTIONS_KEY] ?? {};
+  return Object.fromEntries(
+    Object.entries(actions).map(([id, record]) => [
+      id,
+      {...record, clientName: shownName(record.clientName, record.clientId)},
+    ]),
+  );
 }
 
 async function apiAction(id) {

@@ -215,6 +215,17 @@ test("someone with tools paired before the update is asked once, when a tool fir
   assert.equal(asked(), 0, "closing the page is an answer");
 });
 
+test("the name of the tool that asked is shown without direction marks, also one stored before (#373)", async () => {
+  const name = "Agent\u202e one\u0007";
+  const {firefox, h, call} = await harness();
+  Object.values(firefox.storage["apiClients.v1"])[0].name = name;
+  await call("context.list");
+  await settle();
+  assert.equal(firefox.storage["dataConsent.v1"].askedBy, "Agent one");
+  firefox.storage["dataConsent.v1"].askedBy = name;
+  assert.equal(await h.run("DataConsent.status().then(({askedBy}) => askedBy)"), "Agent one");
+});
+
 test("a page that could not open is tried again with the next request", async () => {
   const {firefox, call, asked} = await harness();
   const {create} = firefox.browser.tabs;

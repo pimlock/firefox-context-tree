@@ -268,16 +268,12 @@ async function lostSavedTabs(steps) {
   });
 }
 
-// The first context whose number of lost tabs is not the one the approval card shows, or undefined.
+// The first context where the number of unlisted tabs, which the approval card shows only as a number, has changed. A
+// listed tab can be saved while the request waits. The card shows it either way, so that changes nothing for the user.
 async function changedLoss(shown = [], steps) {
   const lost = await lostSavedTabs(steps);
-  const same = (a, b) => a?.tabs === b?.tabs && a?.unlisted === b?.unlisted;
-  const other = (item, list) =>
-    !same(
-      item,
-      list.find(({id}) => id === item.id),
-    );
-  return lost.find(item => other(item, shown)) ?? shown.find(item => other(item, lost));
+  const unlisted = (list, id) => list.find(item => item.id === id)?.unlisted ?? 0;
+  return [...lost, ...shown].find(({id}) => unlisted(lost, id) !== unlisted(shown, id));
 }
 
 async function prepareAction(operations, digest, windowToken) {

@@ -175,6 +175,20 @@ test("approving is refused when more saved tabs than the card says would be lost
   assert.deepEqual(h.saved("work"), ["w1", "w2", "w3", "w4"]);
 });
 
+test("saving a context while a batch waits does not refuse it for tabs that the card lists (#312)", async () => {
+  const h = await harness();
+  const windowId = h.windowOf("work");
+  const url = "https://example.com/new";
+  await h.firefox.browser.tabs.create({windowId, url, active: false});
+  const batch = await h.submit(closeAll("Work"));
+  assert.deepEqual(await h.lost(), [["Work", 3, 0]]);
+  assert.equal((await h.background.request("context.save", {windowId})).ok, true);
+  assert.equal(h.saved("work").length, 4);
+  const reply = await h.approve(batch);
+  assert.equal(reply.result?.state, "succeeded", JSON.stringify(reply));
+  assert.deepEqual(h.saved("work"), []);
+});
+
 test("a pending reply tells the client nothing about saved tabs it cannot read (#312)", async () => {
   const h = await harness();
   await h.closeByHand("w3");

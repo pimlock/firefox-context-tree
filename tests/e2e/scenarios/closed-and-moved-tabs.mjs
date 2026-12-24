@@ -1,0 +1,247 @@
+// Closed and moved tabs in real Firefox. Tabs that Firefox closed go back to their order whichever command reopens each
+// (#260), a tab that was in no group stays out of the group beside it (#262), a closed tab finds its group after the
+// group's window was closed (#272), a tab gets its children back when the one that replaced it is closed (#292), a tab
+// dragged out of a returned context and closed is no longer saved (#255), and a tab moved into an open empty context
+// closes its blank tab (#231).
+export default async function closedAndMovedTabs(ctx) {
+  const {assert, log} = ctx;
+  const page = await ctx.openExtensionPage("sidebar.html", {width: 360, height: 700});
+  const home = await page.evaluate(async () => (await browser.windows.getCurrent()).id);
+  const call = (method, params = {}) => ctx.call(page, method, {windowId: home, ...params});
+  const failures = [];
+  const soft = async (label, check) => {
+    try {
+      await check();
+      log(`ok: ${label}`);
+    } catch (error) {
+      failures.push(`${label}: ${error.message}`);
+      log(`FAILED: ${label}`, error.message);
+    }
+  };
+  const until = async (what, expected, read) => {
+    let last;
+    for (let i = 0; i < 60; i++) {
+      last = await read().catch(error => error.message);
+      if (JSON.stringify(last) === JSON.stringify(expected)) return;
+      await ctx.settle(100);
+    }
+    assert.deepEqual(last, expected, what);
+  };
+  // Runs code in Firefox's own window with this ID.
+  const inWindow = (code, windowId = home) =>
+    ctx.inFirefox(`(async () => {
+      const {ExtensionParent} = ChromeUtils.importESModule("resource://gre/modules/ExtensionParent.sys.mjs");
+      const {tabTracker, windowTracker} = ExtensionParent.apiManager.global;
+      const win = windowTracker.getWindow(${windowId});
+      ${code}
+    })()`);
+  const native = windowId => page.evaluate(id => browser.tabs.query({windowId: id}), windowId);
+  const titleOf = tab => (/^http/.test(tab.url) ? new URL(tab.url).searchParams.get("title") : null);
+  const strip = async (windowId = home) => (await native(windowId)).flatMap(tab => titleOf(tab) ?? []).join(" ");
+  const grouped = async (windowId = home) =>
+    (await native(windowId))
+      .flatMap(tab => (titleOf(tab) ? [titleOf(tab) + (tab.groupId > 0 ? ":G" : "")] : []))
+      .join(" ");
+  const open = async (names, windowId = home) => {
+    const tabs = {};
+    for (const name of names) {
+      tabs[name] = await call("tab.open", {windowId, url: ctx.pageUrl(name), active: false});
+    }
+    await until("pages loaded", [], async () => {
+      const loaded = (await native(windowId)).filter(tab => tab.status === "complete").map(titleOf);
+      return names.filter(name => !loaded.includes(name));
+    });
+    return Object.fromEntries((await call("tree.get", {windowId})).map(tab => [titleOf(tab), tab]));
+  };
+  // Closes tabs as Firefox's own commands do.
+  const closeNative = (tabs, together, windowId = home) =>
+    inWindow(
+      `const tabs = [${tabs.map(tab => tab.tabId)}].map(id => tabTracker.getTab(id));
+       if (${together}) win.gBrowser.removeTabs(tabs);
+       else for (const tab of tabs) { win.gBrowser.removeTab(tab); await new Promise(done => win.setTimeout(done, 60)); }`,
+      windowId,
+    );
+  const reopen = {
+    tree: () => call("tab.closed.restore", {latest: true}),
+    oldest: count => inWindow(`win.SessionStore.undoCloseTab(win, ${count - 1});`),
+  };
+  const clear = async () => {
+    const tabs = (await call("tree.get")).filter(titleOf).map(tab => tab.id);
+    if (tabs.length) await call("tab.close", {tabIds: tabs});
+    await until("all closed", "", strip);
+  };
+
+  for (const together of [true, false]) {
+    for (const commands of [
+      ["oldest", "tree", "tree"],
+      ["tree", "oldest", "tree"],
+      ["oldest", "oldest", "oldest"],
+    ]) {
+      await soft(`#260: closed ${together ? "together" : "one by one"}, reopened with ${commands}`, async () => {
+        const tabs = await open(["a", "b", "c", "d", "e", "z"]);
+        await closeNative([tabs.b, tabs.c, tabs.e], together);
+        await until("closed", "a d z", strip);
+        let left = 3;
+        for (const command of commands) {
+          await reopen[command](left--);
+          await until("one is back", 6 - left, async () => (await strip()).split(" ").length);
+          await ctx.settle(200);
+        }
+        await until("order", "a b c d e z", strip);
+      });
+      await clear();
+    }
+  }
+
+  await soft("#262: a tab that was in no group", async () => {
+    const tabs = await open(["a", "b", "c", "d", "z"]);
+    await call("group.create", {tabIds: [tabs.b.id, tabs.d.id], title: "G"});
+    await until("grouped", "a b:G d:G c z", grouped);
+    // c closes first, then d; Firefox puts d back at the index that is now behind c's.
+    await closeNative([tabs.d, tabs.c], false);
+    await until("closed", "a b:G z", grouped);
+    await reopen.oldest(2);
+    await until("d is back", "a b:G d:G z", grouped);
+    await reopen.tree();
+    await ctx.settle(500);
+    await until("c is in no group", "a b:G d:G c z", grouped);
+  });
+  await clear();
+
+  await soft("#272: the group's window was closed", async () => {
+    const own = await page.evaluate(async url => (await browser.windows.create({url})).id, ctx.pageUrl("a"));
+    const tabs = await open(["b", "c", "z"], own);
+    await call("group.create", {windowId: own, tabIds: [tabs.b.id, tabs.c.id], title: "Trip"});
+    await closeNative([tabs.b], true, own);
+    await until("b closed", "a c:G z", () => grouped(own));
+    await ctx.settle(300);
+    await inWindow("win.close();", own);
+    await until("window closed", false, async () =>
+      (await page.evaluate(async () => (await browser.windows.getAll()).map(win => win.id))).includes(own),
+    );
+    await ctx.settle(500);
+    await inWindow("win.SessionStore.undoCloseWindow(0);");
+    let back;
+    await until("window back", true, async () => {
+      back = await page.evaluate(
+        async id => (await browser.windows.getAll()).map(win => win.id).find(win => win !== id),
+        home,
+      );
+      return (await grouped(back)) === "a c:G z";
+    });
+    await ctx.settle(500);
+    const [group] = await call("group.list", {windowId: back});
+    await call("group.close", {windowId: back, groupId: group.id});
+    await until("group closed", "a z", () => grouped(back));
+    for (let i = 0; i < 2; i++) {
+      await call("tab.closed.restore", {windowId: back, latest: true});
+      await ctx.settle(400);
+    }
+    await until("both in the group", "a b:G c:G z", async () => (await grouped(back)).split(" ").sort().join(" "));
+    assert.deepEqual(
+      (await call("group.list", {windowId: back})).map(item => item.title),
+      ["Trip"],
+    );
+    await page.evaluate(id => browser.windows.remove(id), back);
+  });
+
+  await soft("#292: the tab that replaced it is closed", async () => {
+    const tabs = await open(["p", "old", "k", "z"]);
+    await call("tab.reparent", {tabId: tabs.k.id, parentId: tabs.old.id});
+    const links = async () => {
+      const tree = await call("tree.get");
+      const byId = new Map(tree.map(tab => [tab.id, titleOf(tab)]));
+      return tree
+        .filter(titleOf)
+        .map(tab => `${titleOf(tab)}<${byId.get(tab.parentId) ?? ""}`)
+        .join(" ");
+    };
+    const containerId = await page.evaluate(
+      async () => (await browser.contextualIdentities.query({name: "Work"}))[0].cookieStoreId,
+    );
+    await call("tab.reopen-in-container", {tabIds: [tabs.old.id], containerId});
+    await until("replaced", "p< old< k<old z<", links);
+    await until("its page loaded", true, async () => (await native(home)).every(tab => tab.status === "complete"));
+    await ctx.settle(1000);
+    const [replacement] = (await call("tree.get")).filter(tab => tab.id === tabs.old.id);
+    await closeNative([replacement], true);
+    await until("closed", "p< k< z<", links);
+    // The older entry in Firefox's list is the replaced tab.
+    const closedIds = () =>
+      page.evaluate(async url => {
+        const sessions = await browser.sessions.getRecentlyClosed();
+        return sessions.filter(({tab}) => tab?.url === url).map(({tab}) => tab.sessionId);
+      }, ctx.pageUrl("old"));
+    await until("Firefox lists both", 2, async () => (await closedIds()).length);
+    const closed = await closedIds();
+    await page.evaluate(id => browser.sessions.restore(id), closed.sort((a, b) => a - b)[0]);
+    await until("the child is back under it", "p< old< k<old z<", links);
+    await reopen.tree();
+    await ctx.settle(500);
+    const ids = (await call("tree.get")).map(tab => tab.id);
+    assert.equal(new Set(ids).size, ids.length, "no ID twice");
+    assert.equal((await links()).match(/k<old/g)?.length, 1);
+    const child = (await call("tree.get")).find(tab => tab.id === tabs.k.id);
+    const parent = (await call("tree.get")).find(tab => tab.id === child.parentId);
+    assert.equal(parent.cookieStoreId, "firefox-default", "the child is under the tab outside the container");
+  });
+  await clear();
+
+  const contextOf = async name => (await call("context.list")).find(context => context.name === name);
+  const savedTitles = async id => (await call("context.get", {contextId: id})).tabs.map(titleOf).join(" ");
+  await soft("#255: dragged out of a returned context and closed", async () => {
+    const own = await page.evaluate(async url => (await browser.windows.create({url})).id, ctx.pageUrl("one"));
+    await open([], own);
+    const {id} = await call("context.bind", {windowId: own, name: "Work"});
+    await open(["two", "three"], own);
+    await until("auto-saved", "one two three", () => savedTitles(id));
+    await inWindow("win.close();", own);
+    await until("window closed", null, async () => (await contextOf("Work")).windowId ?? null);
+    await ctx.settle(500);
+    await inWindow("win.SessionStore.undoCloseWindow(0);");
+    await until("window back", true, async () => {
+      const {windowId} = await contextOf("Work");
+      return Boolean(windowId) && (await strip(windowId)) === "one two three";
+    });
+    const {windowId} = await contextOf("Work");
+    // The wait after which a returned window counts as settled.
+    await ctx.settle(12000);
+    for (const name of ["one", "two"]) {
+      const tab = (await native(windowId)).find(item => titleOf(item) === name);
+      await page.evaluate((tabId, target) => browser.tabs.move(tabId, {windowId: target, index: -1}), tab.id, home);
+      await ctx.settle(1500);
+      await page.evaluate(tabId => browser.tabs.remove(tabId), tab.id);
+    }
+    await until("the auto-saved tab left the context, and the tab that the user saved stays", "one three", async () =>
+      (await savedTitles(id)).split(" ").sort().join(" "),
+    );
+    await page.evaluate(win => browser.windows.remove(win), windowId);
+  });
+  await ctx.refocus(page);
+
+  await soft("#231: a tab moved into an open empty context", async () => {
+    for (const [name, isDragged] of [
+      ["Empty A", false],
+      ["Empty B", true],
+    ]) {
+      const {id, windowId: first} = await call("context.create", {name});
+      await call("context.park", {windowId: first});
+      const {tabs} = await call("context.get", {contextId: id});
+      await call("tab.close", {contextId: id, tabIds: tabs.map(tab => tab.id)});
+      await ctx.refocus(page);
+      const {windowId} = await call("context.open", {contextId: id});
+      await ctx.settle(800);
+      assert.equal((await native(windowId)).length, 1);
+      const {m} = await open(["m"]);
+      await call("tab.move", {tabIds: [m.id], ...(isDragged ? {targetWindowId: windowId} : {contextId: id})});
+      await until("only the moved tab", [ctx.pageUrl("m")], async () => (await native(windowId)).map(tab => tab.url));
+      await until("saved", "m", () => savedTitles(id));
+      await page.evaluate(win => browser.windows.remove(win), windowId);
+    }
+  });
+
+  await ctx.refocus(page);
+  await ctx.shot(page, "end");
+  assert.deepEqual(failures, []);
+  assert.deepEqual(ctx.consoleErrors, []);
+}

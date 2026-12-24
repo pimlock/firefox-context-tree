@@ -52,7 +52,7 @@ claude mcp add --scope user context-tree -- /opt/homebrew/bin/context-tree mcp
 | --- | --- |
 | `get_status` | Whether Firefox is connected, what the agent may read and change, and the approval mode |
 | `list_contexts` | Contexts the agent may read, open and parked, with tab counts |
-| `get_context` | One context's tab tree |
+| `get_context` | One context's tab tree, with the pinned tabs and the pages that failed to load |
 | `search_tabs` | Tabs whose title, URL or note has every word of a query |
 | `apply_changes` | Proposes a batch (`operations`, `reason`, optional `wait_seconds`, default 60) |
 | `wait_for_action` | Waits for a pending batch to be approved and run (`action_id`, optional `wait_seconds`, default 120) |

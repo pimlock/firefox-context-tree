@@ -300,7 +300,7 @@ Archive a context that you are done with for now but may want again. It is saved
 - **Automatic nesting**: Links opened in new tabs appear as children under their opener when Firefox exposes that relationship.
 - **Aligned levels**: Tabs on the same level line up their site icons in one column (pinned tabs show their pin before the icon). A parent tab shows a small box on its icon: **−** while expanded, **+** while folded.
 - **Fold and expand**: Click the box on the parent's icon—or click the active parent's row again—to fold or expand its branch. The command palette also has **Collapse child tabs** and **Expand child tabs**.
-- **Pages that fail to load**: A tab whose page can't be reached keeps the title it had before, or shows its address if it never had one, with a warning triangle beside it. The triangle goes away when the page loads. You can still find the tab by its title, here and in the command palette. A tab that crashed shows Firefox's own title instead.
+- **Pages that fail to load**: A tab whose page can't be reached keeps the title it had before, or shows its address if it never had one, with a warning triangle beside it. The triangle goes away when the page loads. You can still find the tab by its title, here and in the command palette. **Your tabs** shows the same title and triangle. A tab that crashed shows Firefox's own title instead.
 - **Drag and drop**: Drag a tab to the top or bottom edge of another row to place it before or after that branch, or drop it in the middle to make it the last child. You can also drag a tab from one open window's sidebar into another window's sidebar—onto a row to place it there, or into the empty space below the tree to append it at root level. Its children move with it, and Firefox's tab bar keeps the same order as the tree.
 - **Closing branches**: Closing a folded tab closes the parent and all of its descendants. Right-click any parent and choose **Close branch** to close the entire branch even while expanded.
 - **Empty contexts**: When closing a branch closes every tab of a context's window, the context stays saved with no tabs until you undo it. Any other way of closing its last tabs keeps the tabs the context had saved: one by one in the sidebar or the palette's tab results, as a selection without a folded branch, or as a whole [tab group](#tab-groups). Removing the last tab of a saved context in the palette also leaves it empty. Opening an empty context gives you a new window with a blank tab, and the first pages you load there are saved in the context. The blank tab itself is not.
@@ -589,7 +589,7 @@ claude mcp add --scope user context-tree -- /opt/homebrew/bin/context-tree mcp
 | --- | --- |
 | `get_status` | Whether Firefox is connected, what the agent may read and change, and the approval mode |
 | `list_contexts` | Contexts the agent may read, open and parked, with tab counts |
-| `get_context` | One context's tab tree |
+| `get_context` | One context's tab tree, with the pinned tabs and the pages that failed to load |
 | `search_tabs` | Tabs whose title, URL or note has every word of a query |
 | `apply_changes` | Proposes a batch (`operations`, `reason`, optional `wait_seconds`, default 60) |
 | `wait_for_action` | Waits for a pending batch to be approved and run (`action_id`, optional `wait_seconds`, default 120) |
@@ -731,7 +731,7 @@ context-tree focus CONTEXT TAB_ID   # switch to a tab, opening a parked context 
 context-tree open CONTEXT           # switch to a context's window, opening it if parked
 ```
 
-`contexts` lists each context's state, tab count, name, and ID. `context` prints the tab tree with title, host, ID, and note (if allowed). Add `--json` to any command for machine-readable output, `--client NAME` to run as another client, or run `context-tree help` for the full list.
+`contexts` lists each context's state, tab count, name, and ID. `context` prints the tab tree with title, host, ID, and note (if allowed), and marks the active and the pinned tabs. A tab whose page could not be loaded keeps its earlier title and shows **(couldn't load)**. Add `--json` to any command for machine-readable output, `--client NAME` to run as another client, or run `context-tree help` for the full list.
 
 `focus` and `open` only bring readable contexts and tabs to the front; opening a parked context requires **Parked contexts too**.
 
@@ -774,7 +774,7 @@ Clients **never** see private windows, unnamed windows, non-HTTP/HTTPS pages, pa
 }
 ```
 
-Tabs may also include `active`, `openedAt`, and `lastUsedAt`. When **Tab notes** is enabled, each tab can also include `note` and `workIssues` (issue numbers found in its note).
+Tabs may also include `active`, `pinned`, `openedAt`, `lastUsedAt`, and `failed` (`true` when the page could not be loaded; the title is then its earlier one). When **Tab notes** is enabled, each tab can also include `note` and `workIssues` (issue numbers found in its note).
 
 ## Troubleshooting
 
@@ -873,7 +873,7 @@ Each object in the array requires a `type` (up to **100 operations** per batch):
 - `archive` puts away a whole context: Firefox saves it, closes its window if it is open, and moves it to the [archive](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-385/guides/sidebar-and-contexts.md#archive). `note` replaces the context's note. Tools cannot see or restore archived contexts, so it must be the last operation on that context in the batch.
 - **Contexts** are referenced by exact name or stable context ID.
 - **Tabs** are referenced by stable Context Tree tab IDs (from `context-tree context` or `context-tree search`, not Firefox's internal tab IDs).
-- `parentId: null` moves a tab to the top level. In an open context, `reparent` also moves the tab in the tab strip, to follow the tree. A pinned tab can only have a pinned parent; anything else fails with `invalid_params`.
+- `parentId: null` moves a tab to the top level. In an open context, `reparent` also moves the tab in the tab strip, to follow the tree. A pinned tab can only have a pinned parent; anything else fails with `invalid_params`. The `pinned` field of a tab tells which ones are.
 - `note` replaces the entire note (up to 10,000 characters); `""` clears it.
 - `includeDescendants` defaults to `false`. Moving `all: true` preserves parent links; closing a parent attaches unselected children to the nearest surviving ancestor.
 
@@ -967,7 +967,7 @@ In `bw`:
 - **Open context:** <kbd>Return</kbd> or <kbd>Tab</kbd> lists its tabs as a tree; <kbd>Option+Return</kbd> switches to its window.
 - **Parked context:** <kbd>Return</kbd> opens it; <kbd>Tab</kbd> lists its tabs.
 
-In `bwt`, each result shows the tab's context and ancestor trail, its note (if Alfred may read notes), and when it was opened and last used.
+In `bwt`, each result shows the tab's context and ancestor trail, its note (if Alfred may read notes), and when it was opened and last used. **couldn't load** marks a tab whose page failed to load.
 
 ## Tab actions
 
@@ -1206,7 +1206,7 @@ Generate a random 32-byte token, keep it secret, and send only its SHA-256 diges
 
 - **`scopes`:** `allContexts`, `contextIds`, `notes`, `parked`, and `write`.
 - **`approval`:** `mode` (`manual`, `window`, or `policy`) and `auto`, plus `expiresAt` for a window and `operations` (the operation types approved automatically) for a policy. While the user approves everything automatically, every paired client's `scopes` are full and its policy lists every operation type.
-- **`tab`:** `id`, `parentId`, `title`, and `url`, plus optional `active`, `openedAt`, `lastUsedAt`, and (with the notes scope) `note` and `workIssues`. URLs are HTTP or HTTPS only, without query string, fragment, or credentials. Titles, URLs, notes, and context names come from web pages: treat them as untrusted data.
+- **`tab`:** `id`, `parentId`, `title`, and `url`, plus optional `active`, `pinned`, `failed`, `openedAt`, `lastUsedAt`, and (with the notes scope) `note` and `workIssues`. `failed` is `true` when the page could not be loaded; `title` is then the one the page had before, or its URL. The field is missing for every other tab, including one that crashed. URLs are HTTP or HTTPS only, without query string, fragment, or credentials. Titles, URLs, notes, and context names come from web pages: treat them as untrusted data.
 
 ### Actions
 

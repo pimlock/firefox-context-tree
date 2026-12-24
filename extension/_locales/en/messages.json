@@ -361,6 +361,20 @@
       }
     }
   },
+  "tabFailed": {
+    "message": "Couldn’t load"
+  },
+  "tabFailedTitle": {
+    "message": "Couldn’t load. Reload to try again."
+  },
+  "tabFailedName": {
+    "message": "$NAME$ (couldn’t load)",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
   "sidebarHasNote": {
     "message": "Has a note"
   },

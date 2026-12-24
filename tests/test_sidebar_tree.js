@@ -391,6 +391,32 @@ test("the sidebar tree uses the default density and no dividers when nothing is 
   assert.doesNotMatch(tree.className, /\btab-dividers\b/);
 });
 
+test("a tab whose page failed to load is marked, also for screen readers, until it loads (#264)", () => {
+  const {run, document, tree} = sidebar();
+  const tabs = makeTabs(2);
+  Object.assign(tabs[1], {title: "Weekly report", pageTitle: "Weekly report", pinned: true, failed: true});
+  run(`renderTree(${JSON.stringify(tabs)})`);
+  const row = () => treeItems(tree).find(item => item.dataset.tabId === tabs[1].id);
+  const pinned = document.getElementById("pinned-shortcuts").firstChild;
+  assert.equal(row().querySelector(".tab-title").textContent, "Weekly report");
+  assert.equal(row().querySelector(".failed-mark").title, "Couldn’t load. Reload to try again.");
+  assert.equal(row().getAttribute("aria-label"), "Pinned: Weekly report (couldn’t load)");
+  assert.match(row().querySelector(".tab").title, /^Pinned: Weekly report \(couldn’t load\)/);
+  assert.equal(pinned.querySelector(".failed-mark").getAttribute("aria-label"), "Couldn’t load");
+  assert.equal(pinned.title, "Weekly report (couldn’t load)");
+
+  tabs[1].discarded = true;
+  run(`refreshTree(${JSON.stringify(tabs)})`);
+  assert.equal(row().getAttribute("aria-label"), "Pinned: Weekly report (couldn’t load) (unloaded)");
+
+  Object.assign(tabs[1], {failed: undefined, discarded: false});
+  run(`refreshTree(${JSON.stringify(tabs)})`);
+  assert.equal(row().querySelector(".failed-mark"), null);
+  assert.equal(row().getAttribute("aria-label"), "Pinned: Weekly report");
+  assert.equal(pinned.querySelector(".failed-mark"), null);
+  assert.equal(pinned.title, "Weekly report");
+});
+
 test("pinned shortcuts include collapsed descendants and track the active tab", () => {
   const {run, document, tree} = sidebar();
   const tabs = makeTabs(5);

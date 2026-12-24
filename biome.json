@@ -297,6 +297,7 @@
           "WINDOW_KEY",
           "withDataConsent",
           "windowTree",
+          "withEarlierTitles",
           "withEmptiedTabs",
           "withKnownAddresses",
           "closingTabs",
@@ -361,6 +362,7 @@
           "createStatusLine",
           "askFirefox",
           "DataConsent",
+          "failedMark",
           "FoldButtonPreference",
           "formatDate",
           "formatNumber",
@@ -425,6 +427,7 @@
           "uiLanguage",
           "updateAge",
           "watchOpenTabs",
+          "withFailure",
           "writeTabLinks"
         ]
       }
@@ -482,6 +485,7 @@
         "extension/tab-actions.js",
         "extension/tab-age.js",
         "extension/tab-audio.js",
+        "extension/tab-failed.js",
         "extension/tab-addresses.js",
         "extension/tab-containers.js",
         "extension/tab-counts.js",

@@ -530,6 +530,20 @@
       }
     }
   },
+  "tabFailed": {
+    "message": "Nie udało się wczytać"
+  },
+  "tabFailedTitle": {
+    "message": "Nie udało się wczytać. Odśwież kartę, aby spróbować ponownie."
+  },
+  "tabFailedName": {
+    "message": "$NAME$ (nie udało się wczytać)",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
   "sidebarHasNote": {
     "message": "Ma notatkę"
   },

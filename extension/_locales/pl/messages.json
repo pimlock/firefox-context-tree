@@ -4055,9 +4055,6 @@
   "bridgeStateOff": {
     "message": "Brak połączenia."
   },
-  "bridgeStateNotInstalled": {
-    "message": "Host Context Tree nie jest zainstalowany albo Firefox nie może go znaleźć."
-  },
   "bridgeInstall": {
     "message": "Zainstaluj host"
   },

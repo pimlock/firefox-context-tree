@@ -58,7 +58,7 @@ function bridgeTexts(state) {
     off: [t("bridgeStateOff"), "", ""],
     starting: [t("optionsConnecting"), "", ""],
     connected: [t("optionsConnected"), "", ""],
-    notInstalled: [t("bridgeStateNotInstalled"), t("bridgeInstall"), t("bridgeInstallHelp")],
+    notInstalled: ["", t("bridgeInstall"), t("bridgeInstallHelp")],
     hostOutdated: [t("bridgeStateHostOutdated"), t("bridgeUpdateHost"), t("bridgeUpdateHostHelp")],
     extensionOutdated: ["", "", ""],
     anotherHost: ["", t("bridgeCheck"), t("bridgeCheckHelp")],

@@ -7,7 +7,7 @@ const assert = require("node:assert/strict");
 const {test} = require("node:test");
 const vm = require("node:vm");
 const {source} = require("./helpers/firefox");
-const {fakeI18n, pageContext} = require("./helpers/i18n");
+const {fakeI18n, localeNames, pageContext} = require("./helpers/i18n");
 
 class Element {
   constructor(tag = "div") {
@@ -596,8 +596,7 @@ test("the local connection shows its state with the commands that fix it, and ca
   const enabled = get("bridge-enabled");
   assert.equal(enabled.checked, true, "Firefox keeps trying while it is on");
   assert.equal(get("settings-main").dataset.bridge, "notInstalled");
-  assert.match(get("bridge-state").textContent, /not installed/);
-  assert.match(get("bridge-state").textContent, /Trying again at/);
+  assert.match(get("bridge-state").textContent, /^Firefox could not find a Context Tree host\. Trying again at/);
   assert.equal(get("bridge-help").hidden, false);
   const commands = get("bridge-commands").children.map(row => row.children[0].textContent);
   assert.deepEqual(commands, ["brew install pimlock/tap/context-tree", "context-tree setup"]);
@@ -628,6 +627,37 @@ test("the local connection shows its state with the commands that fix it, and ca
   assert.equal(enabled.checked, false);
   assert.equal(get("bridge-state").hidden, true);
   assert.equal(get("settings-main").dataset.bridge, "off");
+});
+
+test("Settings says once that the host is not installed, in every language, also in the Chrome build", async () => {
+  const {chromeMessages} = await import("../chrome/build.mjs");
+  for (const locale of localeNames()) {
+    for (const [build, edit] of [
+      ["Firefox", undefined],
+      ["Chrome", chromeMessages],
+    ]) {
+      const i18n = fakeI18n(locale, edit);
+      const params = ["manifest.json", "extension-id", "install", "setup", "doctor"];
+      const bridge = {state: "notInstalled", code: "hostNotFound", params, error: "An English sentence."};
+      const browser = {
+        i18n,
+        runtime: {sendMessage: async () => ({ok: true, bridge}), getPlatformInfo: async () => ({os: "linux"})},
+        commands: {getAll: async () => []},
+        storage: {local: {get: async () => ({})}, onChanged: {addListener: () => {}}},
+        navigator: {platform: "Linux x86_64"},
+      };
+      const {get} = page(["shortcuts.js", "host-commands.js", "host-messages.js", "options.js"], browser, {
+        querySelectorAll: () => [],
+        addEventListener: () => {},
+      });
+      await settle();
+      const shown = get("bridge-state").textContent;
+      assert.equal(shown, i18n.getMessage("error_hostNotFound", params), `${build} ${locale}`);
+      assert.ok(shown.startsWith(`${build} `), shown);
+      assert.equal(get("bridge-help").hidden, false);
+      assert.equal(get("bridge-help-title").textContent, i18n.getMessage("bridgeInstall"));
+    }
+  }
 });
 
 test("on Linux, Settings installs and updates the host with the install script, and gives its path in every command", async () => {

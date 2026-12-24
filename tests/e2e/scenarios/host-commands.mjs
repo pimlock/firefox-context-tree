@@ -249,6 +249,9 @@ export default async function hostCommands(ctx) {
   await check("notInstalled");
   const error = await ctx.text(settings, "#bridge-state");
   assert.ok(error.includes(`\`${expected.doctor}\``), error);
+  // It says once that there is no host.
+  const notFound = await settings.evaluate(() => browser.i18n.getMessage("error_hostNotFound").split(".")[0]);
+  assert.ok(error.startsWith(notFound), error);
 
   assert.deepEqual(ctx.consoleErrors, []);
 }

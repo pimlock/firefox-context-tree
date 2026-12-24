@@ -172,3 +172,5 @@ If you installed with the script and `~/.local/bin` is not on your `PATH`:
 | `3` | Firefox or the Context Tree host is not connected |
 | `4` | Action is still waiting for approval or still running |
 | `5` | Client is not paired or lacks permission, or Firefox does not allow sharing tabs with tools |
+
+When the client isn't paired or is waiting for approval, `status --json` exits with `5` and prints one document, with the client's state in `status` and the reason in `error`.

@@ -801,6 +801,8 @@ If you installed with the script and `~/.local/bin` is not on your `PATH`:
 | `4` | Action is still waiting for approval or still running |
 | `5` | Client is not paired or lacks permission, or Firefox does not allow sharing tabs with tools |
 
+When the client isn't paired or is waiting for approval, `status --json` exits with `5` and prints one document, with the client's state in `status` and the reason in `error`.
+
 # Approved Actions & Automation
 
 > Propose exact batches of tab moves, closures, note edits, reparenting, or archiving, and approve them in Firefox.
@@ -1185,7 +1187,7 @@ Generate a random 32-byte token, keep it secret, and send only its SHA-256 diges
 
 | Method | Params | Result |
 | --- | --- | --- |
-| `client.pair` | `name` (1–60 characters), `digest`, optional `write` | `code`, `expiresAt` |
+| `client.pair` | `name` (1–60 characters; direction marks and control characters are removed), `digest`, optional `write` | `code`, `expiresAt` |
 | `client.status` | none | `state: "pending"` with `name`, `code`, `expiresAt`; or `state: "paired"` with `name`, `scopes`, `approval`, and `dataAllowed: false` while Firefox's permission to share tabs with tools is missing |
 | `system.describe` | none | `protocol` (3), `extensionVersion`, `methods` |
 | `context.list` | none | `contexts`: `id`, `name`, `state` (`open` or `parked`), `tabCount` |

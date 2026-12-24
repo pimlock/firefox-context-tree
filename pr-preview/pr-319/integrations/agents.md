@@ -65,14 +65,14 @@ claude mcp add --scope user context-tree -- /opt/homebrew/bin/context-tree mcp
 
 ## Things to ask
 
-Every request maps to the [supported operations](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-319/integrations/actions.md#operation-schema): `move`, `close`, `note`, and `reparent`.
+Every request maps to the [supported operations](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-319/integrations/actions.md#operation-schema): `move`, `close`, `note`, `reparent`, and `archive`.
 
 - "Close all tabs with PRs that are already merged."
 - "Move my software factory research tabs into the *Software factory research* context."
 - "Add a note to each open issue tab saying what's blocking it."
 - "Group the docs tabs under the design doc they came from."
 
-For the first prompt, the agent reads your tabs, checks each PR (for example with `gh pr view`), and proposes a single `close` batch. Open the command palette (<kbd>Control+Shift+P</kbd> (macOS) / <kbd>Ctrl+Shift+,</kbd> (Windows/Linux)), run **Approve action**, compare the code, review the tab list, and click **Approve and run now**.
+For the first prompt, the agent reads your tabs, checks each PR (for example with `gh pr view`), and proposes a single `close` batch. Open the command palette (<kbd>Control+Command+K</kbd> (macOS) / <kbd>Alt+K</kbd> (Windows/Linux)), run **Approve action**, compare the code, review the tab list, and click **Approve and run now**.
 
 Agents only see open contexts unless you enable **Parked contexts too**; reading a parked context or closing some of its tabs leaves it parked. To change permissions later, adjust **Command line** in **Context Tree Settings → Tools and agents** (**Read only**, **Ask first**, or **Don’t ask**).
 

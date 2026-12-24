@@ -40,8 +40,9 @@ The install script downloads the latest release to `~/.local/bin`, verifies its 
 - **Pin a specific version:** `curl -fsSL https://pimlock.github.io/firefox-context-tree/install.sh | sh -s v1.4.0`
 - **Change install directory:** set `CONTEXT_TREE_BIN_DIR` (and use that folder's full path if it isn't on your `PATH`)
 - **Skip Firefox registration:** set `CONTEXT_TREE_SKIP_REGISTER=1`
+- **Register with another browser instead**, for the experimental Chrome build: `curl -fsSL https://pimlock.github.io/firefox-context-tree/install.sh | sh -s -- --browser chrome` (or `chromium`)
 
-The remaining examples on this page use the short name `context-tree`, which requires its folder on your `PATH`; otherwise use the full path. `setup` and other commands print the full path in their next steps whenever the short name won't work, and Settings always shows it on Linux.
+The remaining examples on this page use the short name `context-tree`, which requires its folder on your `PATH`; otherwise use the full path. `setup` and other commands print the full path in their next steps whenever the short name won't work, and Settings shows the path of the installed host once it has connected.
 
 **What setup writes, and how to repair or remove it**
 

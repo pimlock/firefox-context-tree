@@ -14,7 +14,7 @@ Context Tree never asks to read or change the pages you visit. Even when an agen
 
 ### Driven from the keyboard
 
-One shortcut (<kbd>Control+Shift+P</kbd> (macOS) / <kbd>Ctrl+Shift+,</kbd> (Windows/Linux)) opens the command palette. Search tabs, switch contexts, park a window, or run any command without reaching for the mouse.
+One shortcut (<kbd>Control+Command+K</kbd> (macOS) / <kbd>Alt+K</kbd> (Windows/Linux)) opens the command palette. Search tabs, switch contexts, park a window, or run any command without reaching for the mouse.
 
 Name your first window in two minutes. [Install for Firefox](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-319/getting-started/installation.md)
 
@@ -90,22 +90,30 @@ Automatic updates are enabled in Firefox by default. You can check or change thi
 
 ## Quick start
 
+After a fresh install, Context Tree opens **Getting started**: a few short steps, checked off as you do them. **Hide these steps** puts them away. To see them again, open **Settings → Getting started** or run **Getting started** in the command palette.
+
+The same steps, in more detail:
+
 1. **Open the sidebar.** Click the **Sidebars** button in Firefox's toolbar and choose **Context Tree**.
 
 2. **Name your current window.** Click the pencil icon beside **Unnamed window** at the top of the sidebar, type a task name (for example, `Ancient trees`), and press <kbd>Enter</kbd>.
 
-   As you open links in new tabs, Context Tree nests them under the page you came from so you can fold or close an entire research branch at once.
+3. **Open a child tab.** Hold <kbd>Command</kbd> (macOS) / <kbd>Ctrl</kbd> (Windows/Linux) and click a link. The new tab appears under the page you came from, so you can fold or close an entire research branch at once.
 
    [Image: Context Tree sidebar showing a named window "Ancient trees" with nested Wikipedia tabs and a Bonsai tab group]
 
-3. **Switch or park contexts from the keyboard.** Click the Context Tree icon in Firefox's toolbar or press <kbd>Command+Shift+.</kbd> (macOS) / <kbd>Ctrl+Shift+.</kbd> (Windows/Linux) to open **Contexts**. Type a few letters to filter your open and saved contexts:
+4. **Move a tab.** In the sidebar, drag a tab up or down, or drop it onto another tab to put it under that one.
+
+5. **Put Firefox's own tabs away.** The sidebar already lists your tabs. See [Hide Firefox's built-in tab bar](#hide-firefoxs-built-in-tab-bar) below.
+
+6. **Park the context, and bring it back.** Click **Park context** at the top of the sidebar and confirm. Context Tree saves the tabs and closes the window. To bring them back, click the Context Tree icon in Firefox's toolbar or press <kbd>Control+Command+J</kbd> (macOS) / <kbd>Alt+J</kbd> (Windows/Linux) to open **Contexts**. Type a few letters to filter your open and saved contexts:
 
    - Press <kbd>Enter</kbd> on an open context to focus its window, or on a saved context to reopen it in a new window.
    - Press <kbd>Command+Enter</kbd> (macOS) / <kbd>Ctrl+Enter</kbd> (Windows/Linux) on a saved context to **Switch** — saving your current window's tabs, closing it, and opening the one you picked.
 
    [Image: Context Tree Contexts switcher open from the toolbar, showing the current window and two saved contexts]
 
-4. **Run any action from the command palette.** Press <kbd>Control+Shift+P</kbd> (macOS) / <kbd>Ctrl+Shift+,</kbd> (Windows/Linux) (or click the terminal icon in the sidebar toolbar) to search open tabs, parked contexts, bookmarks, recently closed tabs, and every command.
+7. **Run any action from the command palette.** Press <kbd>Control+Command+K</kbd> (macOS) / <kbd>Alt+K</kbd> (Windows/Linux) (or click the terminal icon in the sidebar toolbar) to search open tabs, parked contexts, bookmarks, recently closed tabs, and every command.
 
 > **Tip**
 >
@@ -115,7 +123,7 @@ Automatic updates are enabled in Firefox by default. You can check or change thi
 
 Once your tabs live in the Context Tree sidebar, Firefox's top tab bar duplicates every tab and takes up vertical space. The cleanest way to get it out of the way uses Firefox's built-in vertical tabs — no custom CSS required:
 
-1. Open `about:preferences` in Firefox, scroll to **Tabs and browsing** (or search for **Vertical tabs**), and turn on **Vertical tabs**. This removes the top horizontal tab bar.
+1. Right-click an empty spot in Firefox's tab bar and choose **Turn on Vertical Tabs**. This moves the tabs from the top into Firefox's sidebar. You can also search for **Vertical tabs** in Firefox's settings.
 2. Collapse Firefox's built-in tab strip to a narrow icon rail by clicking the **Sidebars** button in the toolbar, or click the gear icon at the bottom of the sidebar (**Customize sidebar**) and choose **Hide tabs and sidebar** if you want the toolbar button to toggle it completely out of view.
 3. Open **Context Tree** from the sidebar launcher. Your tree takes over the sidebar with the horizontal tab bar gone.
 
@@ -190,7 +198,7 @@ Tabs also carry **notes**, **pins**, **names** (shown instead of the page title)
 The optional `context-tree` command lets programs on your Mac or Linux machine, such as a terminal, Alfred or an AI agent, talk to Context Tree. Each pairing is a **client**: your terminal and AI agents share one, and Alfred has its own.
 
 - **Read access** shows the open tabs of the contexts you choose for that client, and their saved tabs and notes if you allow it.
-- **Approved actions** let a client propose an exact batch of moves, closes, notes or reparents. Nothing changes until you approve the batch in Firefox, or you let that client make changes without asking.
+- **Approved actions** let a client propose an exact batch of moves, closes, notes, reparents or archives. Nothing changes until you approve the batch in Firefox, or you let that client make changes without asking.
 
 [Working with AI agents](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-319/integrations/agents.md) explains how they fit together.
 
@@ -205,6 +213,7 @@ Everything Context Tree includes out of the box, organized by how you use it.
 - **Named contexts** — Name any Firefox window for the task or topic it holds, and turn it into a reusable context.
 - **Park & reopen** — Save a window's full tab tree and close it to reclaim memory and screen space, then reopen it whenever you return.
 - **Switch** — Jump from your current context to a parked one in a single keystroke; Context Tree opens the destination first so nothing is lost if reopening fails.
+- **Archive** — Put contexts away for later, out of every list. Search them and their tabs on the Archive page, and restore them when you need them.
 - **Context notes** — Attach a short note to any open or parked context to leave yourself a breadcrumb for next time.
 - **Contexts switcher** — Open the toolbar popup from any window to filter open and parked contexts, preview their tab trees, rename, or park them.
 
@@ -276,6 +285,15 @@ Before Firefox 161, the new sidebar's header doesn't reliably show the context n
 
 Firefox doesn't let extensions open some pages, such as `about:` pages (Settings, Add-ons) and `file://` files. Context Tree still saves these tabs. When the context reopens, each one appears in its place in the tree as a placeholder page showing the original title and URL. Click **Copy URL** on the page (or choose **Copy URL** from the tab's menu or the command palette), then paste it into the address bar.
 
+## Archive
+
+Archive a context that you are done with for now but may want again. It is saved with all its tabs, and no longer shows up in the command palette, in **Move to…**, or to connected tools.
+
+- **Archive**: Run **Archive context…** from the command palette, from a context's actions (<kbd>Right</kbd>), or from the [menu below the tabs](#menu-below-the-tabs). You can add or edit the context's note first, to remember what it was about. An open context's window closes, as when you park it.
+- **Find**: Run **Search archive** from the command palette, or open **Archive** in the sidebar of Settings. The search covers context names and notes, and the titles, addresses and notes of their tabs. Click a tab to open its page in a new tab; the archive keeps it.
+- **Restore**: **Restore** makes it a parked context again, and **Restore and open** also opens it. If another context took its name, a number is added, as in **Trip (2)**.
+- **Delete…** removes it from the archive for good.
+
 ## Tree tabs and drag-and-drop
 
 - **Automatic nesting**: Links opened in new tabs appear as children under their opener when Firefox exposes that relationship.
@@ -283,7 +301,7 @@ Firefox doesn't let extensions open some pages, such as `about:` pages (Settings
 - **Fold and expand**: Click the box on the parent's icon—or click the active parent's row again—to fold or expand its branch. The command palette also has **Collapse child tabs** and **Expand child tabs**.
 - **Drag and drop**: Drag a tab to the top or bottom edge of another row to place it before or after that branch, or drop it in the middle to make it the last child. You can also drag a tab from one open window's sidebar into another window's sidebar—onto a row to place it there, or into the empty space below the tree to append it at root level. Its children move with it, and Firefox's tab bar keeps the same order as the tree.
 - **Closing branches**: Closing a folded tab closes the parent and all of its descendants. Right-click any parent and choose **Close branch** to close the entire branch even while expanded.
-- **Empty contexts**: When closing a branch closes every tab of a context's window, the context stays saved with no tabs until you undo it. Closing a whole [tab group](#tab-groups), or the last tabs one by one in the sidebar or as a selection without a folded branch, keeps the tabs the context had saved. Closing the last tab from the palette's tab results empties the context. Opening an empty context gives you a new window with a blank tab, and the first pages you load there are saved in the context. The blank tab itself is not.
+- **Empty contexts**: When closing a branch closes every tab of a context's window, the context stays saved with no tabs until you undo it. Any other way of closing its last tabs keeps the tabs the context had saved: one by one in the sidebar or the palette's tab results, as a selection without a folded branch, or as a whole [tab group](#tab-groups). Removing the last tab of a saved context in the palette also leaves it empty. Opening an empty context gives you a new window with a blank tab, and the first pages you load there are saved in the context. The blank tab itself is not.
 
 ### Undo close branch
 
@@ -294,6 +312,7 @@ Run **Undo close branch** from the command palette to restore the latest branch 
 - Tabs of the branch that you already reopened with **Reopen closed tab** stay as they are, and the rest of the branch is restored around them.
 - After an undo, **Reopen closed tab** and Firefox's **Reopen Closed Tab** no longer bring the branch back a second time.
 - When the branch was every tab of its window, Firefox closed the window. The undo then restores the whole window, including tabs outside the branch that were selected and closed with it, and Firefox's **Reopen Closed Window** no longer opens a second copy; if you use **Reopen Closed Window** first, the branch is back and there is nothing left to undo. If you opened the empty context again in the meantime, the undo adds the tabs to that window and closes its blank tab if you haven't used it.
+- If the context had saved tabs that weren't open when you closed the branch, they are saved again too, in their places, but not opened. Tabs you closed or removed since then stay gone.
 - Either way, when a named context's window comes back, the restored tabs are saved in the context again, so closing the window later keeps them. They are saved right away, and again for about 10 seconds while their pages load. Tabs you open after that are not saved when you close the window—park the context instead to keep them.
 
 ## Tab groups
@@ -301,7 +320,9 @@ Run **Undo close branch** from the command palette to restore the latest branch 
 Context Tree shows Firefox's native tab groups. A group in the sidebar and in Firefox's tab bar is the same group, so its tabs, name, color, and collapsed state always match. Each group appears as a colored card in the sidebar, and the tabs inside it keep their tree.
 
 - **Create a group**: Right-click a tab or selection and choose **Add to new group…** (child tabs come along), or click **Group…** in selection mode. A group created from inside a branch sits below that branch, and its tabs return when ungrouped.
-- **Add or remove tabs**: Drag a tab onto a group's name or beside a tab in the group; drag it out to remove it. You can also use **Add to group…** and **Remove from group** in the tab menu.
+- **Add tabs**: Drag a tab onto a group's name to make it the first tab in the group (or the last one if the group is collapsed), or to the group's bottom edge to put it at the end. The whole group lights up when the tab would join it at the top level. If only a tab in the group is highlighted, your tab would become its child.
+- **Remove tabs**: Drag a tab out of the group. A line just above or below the group, with the group not lit up, marks a place outside it. A tab dragged into another window's sidebar leaves its group too, even as the only tab in it; drag the group's name to move the whole group.
+- **Without dragging**: Use **Add to group…** and **Remove from group** in the tab menu or the command palette. <kbd>Option+Shift+Right</kbd> (macOS) / <kbd>Alt+Shift+Right</kbd> (Windows/Linux) also moves a tab into the group right above it.
 - **Move a group**: Drag its name up or down, or into another window's sidebar. Choose **Move group to…** in its menu to move it to another context.
 - **Collapse a group**: Click its name or its collapse button.
 - **Group note**: Right-click the group's name and choose **Add group note…**. Click the note icon to toggle showing it under the name (**Always show notes** applies to group notes too; Firefox itself does not display the note).
@@ -313,7 +334,7 @@ Groups survive parking and reopening with their tabs, names, colors, and notes. 
 
 ## Container tabs
 
-A tab in one of Firefox's containers shows the container's icon in its color; hover over it for the container name. Manage containers in Firefox by opening `about:preferences` and searching for **Containers**.
+A tab in one of Firefox's containers shows the container's icon in its color; hover over it for the container name. With a high-contrast theme, which removes the colors, containers that share an icon also show the first letter of their name. Manage containers in Firefox by opening `about:preferences` and searching for **Containers**.
 
 - **Open a tab in a container**: Right-click a tab, choose **New tab in container…**, and pick a container. New child tabs and duplicates stay in the original tab's container.
 - **Change a tab's container**: Choose **Reopen in container…** in its menu, or **No container** to remove it. Because Firefox can't change the container of an open page in place, the page reloads without its navigation history while keeping its tree position, children, name, note, and group. **Reopen closed tab** brings the old tab back beside it (with its history, without the children).
@@ -340,7 +361,7 @@ Drag the sidebar's edge to make it narrower. Below about 270 pixels, tab titles 
 
 ## Tab menu
 
-Right-click a tab, or focus it and press <kbd>Shift+F10</kbd>, to open its menu. The order follows Firefox's own tab menu, with **Close tab** in the last section. Most actions are also available in the command palette:
+Right-click a tab, or focus it and press <kbd>Shift+F10</kbd>, to open its menu. The order follows Firefox's own tab menu, with **Close tab** in the last section, and it shows the [keys](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-319/guides/keyboard-shortcuts.md#sidebar-tab-tree) that run an action straight from the tab list. Most actions are also available in the command palette:
 
 - **New tab below**: Opens a new tab after the clicked tab and its branch at the same level (below a pinned tab, after the last pinned tab). In the palette, it opens after the last selected tab or the active tab.
 - **Reload tab**: Reloads the page (an unloaded tab loads in the background).
@@ -348,7 +369,7 @@ Right-click a tab, or focus it and press <kbd>Shift+F10</kbd>, to open its menu.
 - **Pin tab / Unpin tab**: Keeps pinned shortcuts fixed below the sidebar controls while you scroll.
 - **Duplicate tab**: Creates a sibling copy right after the tab's whole branch, in the sidebar and in Firefox's tab bar. The copy keeps the tab's navigation history, name, note, container, and tab group, but not its pin.
 - **Unload tab**: Frees page memory while keeping the tab in its branch. Select multiple rows to unload them together. Unloaded tabs show a crescent marker and reload when selected (Firefox keeps the active tab loaded).
-- **Reopen closed tab**: Restores the last tab closed in this window with its navigation history. Choose it again for earlier tabs. Tabs closed together return in their original order.
+- **Reopen closed tab**: Restores the last tab closed in this window with its navigation history. You stay on the tab you are viewing, unless the one you closed was the current one. Choose it again for earlier tabs. Tabs closed together return in their original order.
 - **New tab**: Click **+ New tab** after the last row, or run **New tab** from the command palette.
 
 **Reload tab**, **Mute tab**, **Unload tab**, and **Duplicate tab** apply to every selected tab when you right-click one of them; they do not include hidden descendants of a folded tab.
@@ -363,7 +384,7 @@ Right-click a tab, or focus it and press <kbd>Shift+F10</kbd>, to open its menu.
 
 ### Menu below the tabs
 
-Right-click the empty space below the tabs, or the **+ New tab** button, for the actions of the whole window: **New tab**, **New tab in container…**, **Reopen closed tab**, **Select tabs**, **Name this window** or **Rename context**, the context note, and **Park context**. From the keyboard, focus **+ New tab** and press <kbd>Shift+F10</kbd>. The command palette has the same actions.
+Right-click the empty space below the tabs, or the **+ New tab** button, for the actions of the whole window: **New tab**, **New tab in container…**, **Reopen closed tab**, **Select tabs**, **Name this window** or **Rename context**, the context note, **Park context**, and **Archive context…**. From the keyboard, focus **+ New tab** and press <kbd>Shift+F10</kbd>. The command palette has the same actions.
 
 ## Tab names, notes, and age
 
@@ -401,11 +422,15 @@ Counts reflect currently open tabs across all non-private windows (parked tabs a
 
 The command palette searches contexts, tabs, and commands in one place.
 
-- **Open Contexts**: <kbd>Command+Shift+.</kbd> (macOS) / <kbd>Ctrl+Shift+.</kbd> (Windows/Linux)
-- **Open Command palette**: <kbd>Control+Shift+P</kbd> (macOS) / <kbd>Ctrl+Shift+,</kbd> (Windows/Linux), or click the palette icon beside the sidebar search field (opens on **All**)
-- **Search tabs**: opens the palette on **Tabs** (unassigned until you set a key in **Settings → Shortcuts → Edit in Firefox**)
+- **Open Contexts**: <kbd>Control+Command+J</kbd> (macOS) / <kbd>Alt+J</kbd> (Windows/Linux)
+- **Open Command palette**: <kbd>Control+Command+K</kbd> (macOS) / <kbd>Alt+K</kbd> (Windows/Linux), or click the palette icon beside the sidebar search field (opens on **All**)
+- **Search tabs** (opens the palette on **Tabs**): <kbd>Control+Command+L</kbd> (macOS) / <kbd>Alt+L</kbd> (Windows/Linux)
 
-You can also toggle common UI state directly from the palette: run **Toggle sidebar** to show or hide the Context Tree sidebar in the current window (or [give it a shortcut](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-319/guides/keyboard-shortcuts.md#global-shortcuts)), **Hide tab ages** / **Show tab ages** for age badges, and **Show all notes** / **Hide all notes** for inline tab notes.
+Run **Go to previous tab**, or press <kbd>Control+Command+U</kbd> (macOS) / <kbd>Alt+U</kbd> (Windows/Linux), to return to the tab you viewed before this one in the current window. Do it again to come back.
+
+You can also toggle common UI state directly from the palette: run **Toggle sidebar** to show or hide the Context Tree sidebar in the current window (or [use its shortcut](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-319/guides/keyboard-shortcuts.md#global-shortcuts)), **Hide tab ages** / **Show tab ages** for age badges, and **Show all notes** / **Hide all notes** for inline tab notes.
+
+New to Context Tree? Run **Getting started** for the [first steps](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-319/getting-started/installation.md#quick-start). While they show, **Hide getting started** puts them away.
 
 > **Tip**
 >
@@ -439,16 +464,17 @@ Polish letters are optional when searching: `lodz` also matches "Łódź", with 
 
 Press <kbd>Right</kbd> on a context or tab (with the cursor at the end of your query) to see every action available for it. Press <kbd>Left</kbd> or <kbd>Escape</kbd> (macOS) / <kbd>Esc</kbd> (Windows/Linux) to step back with your query intact.
 
-- **Tabs**: **Go to tab**, **Move to…** (press <kbd>Option+D</kbd> (macOS) / <kbd>Alt+D</kbd> (Windows/Linux) or check **Include descendants** to move whole branches; type an unused name and choose **New context “…”** to move tabs into a new context), **Add to group…** (pick an existing group or type a new name), **Remove from group**, **Copy as Markdown**, notes, **Rename tab…**, pinning, **Mute tab**, **Reload tab**, **Duplicate tab**, **New tab below**, **Collapse child tabs** / **Expand child tabs**, **Unload tab**, **Close branch**, and **Close tab**.
-- **Contexts**: **Open** (brings an open context's window to the front, or opens a saved one in a new window), **Switch** to a saved context (parks the current one first), move the current tab or sidebar selection into the context, **Rename**, **Copy all tabs as Markdown**, **Park context**, or **Delete…**.
+- **Tabs**: **Go to tab**, **Move to…** (press <kbd>Command+D</kbd> (macOS) / <kbd>Ctrl+D</kbd> (Windows/Linux) or check **Include descendants** to move whole branches; type an unused name and choose **New context “…”** to move tabs into a new context), **Add to group…** (pick an existing group or type a new name), **Remove from group**, **Copy as Markdown**, notes, **Rename tab…**, pinning, **Mute tab**, **Reload tab**, **Duplicate tab**, **New tab below**, **Collapse child tabs** / **Expand child tabs**, **Unload tab**, **Close branch**, and **Close tab**.
+- **Contexts**: **Open** (brings an open context's window to the front, or opens a saved one in a new window), **Switch** to a saved context (parks the current one first), move the current tab or sidebar selection into the context, **Rename**, **Copy all tabs as Markdown**, **Archive context…**, **Park context**, or **Delete…**.
 
-As in the sidebar, **Close tab** (or <kbd>Shift+Backspace</kbd> (macOS) / <kbd>Shift+Delete</kbd> (Windows/Linux)) on a folded parent closes its entire branch. **Close branch** and **Close tab** keep the palette open and report how many tabs closed (pointing to **Undo close branch** after closing a branch). On a saved context's tab, **Remove from saved context** reports which context it was removed from.
+As in the sidebar, **Close tab** (or <kbd>Command+X</kbd> (macOS) / <kbd>Ctrl+X</kbd> (Windows/Linux)) on a folded parent closes its entire branch. **Close branch** and **Close tab** keep the palette open and report how many tabs closed (pointing to **Undo close branch** after closing a branch). On a saved context's tab, **Remove from saved context** reports which context it was removed from.
 
 ### Closing from search
 
-- **Close a tab**: Click **×** beside a tab result or press <kbd>Shift+Backspace</kbd> (macOS) / <kbd>Shift+Delete</kbd> (Windows/Linux) without leaving the palette. Holding the key closes only one tab. Closing an open parent reattaches its children to the nearest surviving ancestor. On a saved context's tab, this removes the tab without opening the context (there is no undo for removing a saved tab). Removing the last tab keeps the context, and the palette says that it is empty.
-- **Park an open context**: Click **×** beside an open context or press <kbd>Shift+Backspace</kbd> (macOS) / <kbd>Shift+Delete</kbd> (Windows/Linux), then confirm **Park context** (or park immediately when **Ask before parking** is off). Repeating the shortcut right after parking does nothing, so it won't accidentally trigger **Delete…**. You can also run **Park context** to park the current window.
-- **Delete a saved context**: Press <kbd>Shift+Backspace</kbd> (macOS) / <kbd>Shift+Delete</kbd> (Windows/Linux) or choose **Delete…**, then confirm the saved tab count.
+- **Close a tab**: Click **×** beside a tab result or press <kbd>Command+X</kbd> (macOS) / <kbd>Ctrl+X</kbd> (Windows/Linux) without leaving the palette. Holding the key closes only one tab. Closing an open parent reattaches its children to the nearest surviving ancestor.
+- **Remove a tab from a saved context**: Click its **×** or choose **Remove from saved context** from its actions. The context stays parked, and there is no undo. Removing the last tab keeps the context, and the palette says that it is empty.
+- **Park an open context**: Click **×** beside an open context or press <kbd>Command+X</kbd> (macOS) / <kbd>Ctrl+X</kbd> (Windows/Linux), then confirm **Park context** (or park immediately when **Ask before parking** is off). You can also run **Park context** to park the current window.
+- **Delete a saved context**: Choose **Delete…** from its actions, then confirm the saved tab count. It has no key, so you can't do it by accident.
 
 ## Search toggles
 
@@ -456,11 +482,11 @@ Use the toggles at the bottom of the palette (in **All** and **Tabs**) to includ
 
 | Source | Default shortcut | Behavior |
 | --- | --- | --- |
-| **Bookmarks** | <kbd>Control+B</kbd> (macOS) / <kbd>Ctrl+B</kbd> (Windows/Linux) | Matches titles, URLs, and folders; opens in a new tab in the current window. Firefox prompts for bookmarks permission on first use. |
-| **Parked contexts** | <kbd>Control+Shift+1</kbd> (macOS) / <kbd>Ctrl+Shift+1</kbd> (Windows/Linux) | Searches tabs inside parked contexts; selecting one reopens its context and focuses the tab. |
-| **Recently closed tabs** | <kbd>Control+Shift+2</kbd> (macOS) / <kbd>Ctrl+Shift+2</kbd> (Windows/Linux) | Searches up to 50 recently closed Firefox tabs; selecting one restores the tab and its navigation history. |
+| **Bookmarks** | <kbd>Command+B</kbd> (macOS) / <kbd>Ctrl+B</kbd> (Windows/Linux) | Matches titles, URLs, and folders; opens in a new tab in the current window. Firefox prompts for bookmarks permission on first use. |
+| **Parked contexts** | <kbd>Command+P</kbd> (macOS) / <kbd>Ctrl+P</kbd> (Windows/Linux) | Searches tabs inside parked contexts; selecting one reopens its context and focuses the tab. |
+| **Recently closed tabs** | <kbd>Command+R</kbd> (macOS) / <kbd>Ctrl+R</kbd> (Windows/Linux) | Searches up to 50 recently closed Firefox tabs; selecting one restores the tab and its navigation history. |
 
-Change or clear these shortcuts in **Settings → Search**: click a shortcut and press the new keys, or press <kbd>Backspace</kbd> to clear it.
+Change or clear these shortcuts in **Settings → Search**: click a shortcut and press the new keys, or press <kbd>Backspace</kbd> to clear it. Keys that the palette uses for its own actions can't be chosen.
 
 # Import from Sidebery
 
@@ -573,14 +599,14 @@ claude mcp add --scope user context-tree -- /opt/homebrew/bin/context-tree mcp
 
 ## Things to ask
 
-Every request maps to the [supported operations](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-319/integrations/actions.md#operation-schema): `move`, `close`, `note`, and `reparent`.
+Every request maps to the [supported operations](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-319/integrations/actions.md#operation-schema): `move`, `close`, `note`, `reparent`, and `archive`.
 
 - "Close all tabs with PRs that are already merged."
 - "Move my software factory research tabs into the *Software factory research* context."
 - "Add a note to each open issue tab saying what's blocking it."
 - "Group the docs tabs under the design doc they came from."
 
-For the first prompt, the agent reads your tabs, checks each PR (for example with `gh pr view`), and proposes a single `close` batch. Open the command palette (<kbd>Control+Shift+P</kbd> (macOS) / <kbd>Ctrl+Shift+,</kbd> (Windows/Linux)), run **Approve action**, compare the code, review the tab list, and click **Approve and run now**.
+For the first prompt, the agent reads your tabs, checks each PR (for example with `gh pr view`), and proposes a single `close` batch. Open the command palette (<kbd>Control+Command+K</kbd> (macOS) / <kbd>Alt+K</kbd> (Windows/Linux)), run **Approve action**, compare the code, review the tab list, and click **Approve and run now**.
 
 Agents only see open contexts unless you enable **Parked contexts too**; reading a parked context or closing some of its tabs leaves it parked. To change permissions later, adjust **Command line** in **Context Tree Settings → Tools and agents** (**Read only**, **Ask first**, or **Don’t ask**).
 
@@ -641,8 +667,9 @@ The install script downloads the latest release to `~/.local/bin`, verifies its 
 - **Pin a specific version:** `curl -fsSL https://pimlock.github.io/firefox-context-tree/install.sh | sh -s v1.4.0`
 - **Change install directory:** set `CONTEXT_TREE_BIN_DIR` (and use that folder's full path if it isn't on your `PATH`)
 - **Skip Firefox registration:** set `CONTEXT_TREE_SKIP_REGISTER=1`
+- **Register with another browser instead**, for the experimental Chrome build: `curl -fsSL https://pimlock.github.io/firefox-context-tree/install.sh | sh -s -- --browser chrome` (or `chromium`)
 
-The remaining examples on this page use the short name `context-tree`, which requires its folder on your `PATH`; otherwise use the full path. `setup` and other commands print the full path in their next steps whenever the short name won't work, and Settings always shows it on Linux.
+The remaining examples on this page use the short name `context-tree`, which requires its folder on your `PATH`; otherwise use the full path. `setup` and other commands print the full path in their next steps whenever the short name won't work, and Settings shows the path of the installed host once it has connected.
 
 **What setup writes, and how to repair or remove it**
 
@@ -767,7 +794,7 @@ If you installed with the script and `~/.local/bin` is not on your `PATH`:
 
 # Approved Actions & Automation
 
-> Propose exact batches of tab moves, closures, note edits, or reparenting, and approve them in Firefox.
+> Propose exact batches of tab moves, closures, note edits, reparenting, or archiving, and approve them in Firefox.
 
 A paired client can propose an exact batch of tab operations. Firefox shows every tab the batch will touch and runs it only when you approve—or immediately if you allow that tool to skip asking.
 
@@ -798,9 +825,9 @@ Create a JSON array of operations—for example, moving every tab and branch fro
    Then run: context-tree wait 4f2a91c0…
    ```
 
-2. **Open the approval card in Firefox.** Open the command palette (<kbd>Control+Shift+P</kbd> (macOS) / <kbd>Ctrl+Shift+,</kbd> (Windows/Linux)) and run **Approve action** (opens in its own window so it won't disturb the target tabs), or check **Waiting for your approval** at the top of Context Tree Settings (**Home** or **Tools and agents**).
+2. **Open the approval card in Firefox.** The toolbar button shows how many requests are waiting. Click it, then click the same message next to the scopes at the top of the palette. Or open the command palette (<kbd>Control+Command+K</kbd> (macOS) / <kbd>Alt+K</kbd> (Windows/Linux)) and run **Approve action** (opens in its own window so it won't disturb the target tabs), or check **Waiting for your approval** at the top of Context Tree Settings (**Home** or **Tools and agents**).
 
-3. **Verify and approve.** Compare the verification code, read the reason, inspect the exact tab list, and click **Approve and run now** (or **Reject request** to discard it). Firefox runs the batch immediately even if the client stopped waiting.
+3. **Verify and approve.** Compare the verification code, read the reason, inspect the exact tab list and any warning about saved tabs that will be lost, and click **Approve and run now** (or **Reject request** to discard it). Firefox runs the batch immediately even if the client stopped waiting.
 
 4. **Read the result:**
    ```sh
@@ -828,7 +855,9 @@ Each object in the array requires a `type` (up to **100 operations** per batch):
 | `close` | `context` and either `all: true` or `tabIds` | `includeDescendants` |
 | `note` | `context`, `tabId`, `note` | — |
 | `reparent` | `context`, `tabId`, `parentId` | — |
+| `archive` | `context` | `note` |
 
+- `archive` puts away a whole context: Firefox saves it, closes its window if it is open, and moves it to the [archive](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-319/guides/sidebar-and-contexts.md#archive). `note` replaces the context's note. Tools cannot see or restore archived contexts, so it must be the last operation on that context in the batch.
 - **Contexts** are referenced by exact name or stable context ID.
 - **Tabs** are referenced by stable Context Tree tab IDs (from `context-tree context` or `context-tree search`, not Firefox's internal tab IDs).
 - `parentId: null` moves a tab to the top level.
@@ -838,6 +867,8 @@ Each object in the array requires a `type` (up to **100 operations** per batch):
 **Behavior with parked and empty contexts**
 
 Changes within or between parked contexts update their saved trees while keeping them parked. Moves involving an open context may briefly open a parked context and park it again. A source context left empty stays saved with no tabs, and its window closes.
+
+Any change to an open context, even a tab's note, saves the context with the tabs that are open then. Saved tabs that aren't open, such as tabs you closed by hand since the context was last saved, are removed from it, and this can't be undone. The approval card warns only when the batch leaves a context with no tabs: it says how many saved tabs will be lost, and how many of them aren't open. If the number that aren't open changes before you approve, the batch is refused with `stale_snapshot`.
 
 ## Safety guarantees
 
@@ -850,7 +881,7 @@ Changes within or between parked contexts update their saved trees while keeping
 
 - **Queueing & conflicts:** Submitting a second batch while one is pending or running returns a `conflict` error. **Waiting for your approval** shows one card per client side by side; since AI agents and your terminal share the `cli` client, they take turns.
 - **Idempotency:** `apply` attaches a random idempotency key so retried calls return the existing batch instead of creating a duplicate.
-- **What snapshots check:** On submission, Firefox records the URL, parent, note, pin, and container for every tab named in the batch, their branches, and target parents (or every tab when `all: true`). Unrelated tabs in the same context can still change freely. If any recorded tab changes before or during execution, the batch stops with `stale_snapshot` and you should re-read and propose a fresh batch.
+- **What snapshots check:** On submission, Firefox records the URL, parent, note, pin, and container for every tab named in the batch, their branches, and target parents (or every tab when `all: true`). Unrelated tabs in the same context can still change freely, unless that changes how many of the lost tabs on the approval card aren't open. If any recorded tab changes before or during execution, the batch stops with `stale_snapshot` and you should re-read and propose a fresh batch.
 - **Partial runs & results:** If a step fails or Firefox restarts mid-batch, the result lists completed steps and warns that the current step may have partially run—inspect the contexts before proposing a follow-up. Finished results list each completed operation with its tabs, plus the new revision and tab count for each changed context.
 
 ## Automatic approvals
@@ -871,7 +902,7 @@ Each connected client has one of three levels:
 | **Ask first** | Proposes changes; each batch waits for approval |
 | **Don’t ask** | Applies any change in allowed contexts without asking |
 
-Even on **Ask first**, you can skip approval for specific operation types: expand the client's details (or run **Choose automatic approvals** from the command palette) and tick **Move tabs & branches**, **Close tabs**, **Edit notes**, or **Change parents** under **Skip asking for**. Batches containing only ticked types run immediately; anything else still asks.
+Even on **Ask first**, you can skip approval for specific operation types: expand the client's details (or run **Choose automatic approvals** from the command palette) and tick **Move tabs & branches**, **Close tabs & archive contexts**, **Edit notes**, or **Change parents** under **Skip asking for**. Archiving with a note needs both **Close tabs & archive contexts** and **Edit notes**. Batches containing only ticked types run immediately; anything else still asks.
 
 ### Approve everything automatically
 
@@ -879,7 +910,7 @@ Turn on **Approve everything automatically** to let every paired client read all
 
 > **Caution**
 >
-> With automatic approval on, a paired client can move or close tabs, replace notes, or reparent trees without asking. Closing tabs can lose unsaved work, removing parked tabs may have no restore path, and nothing is rolled back.
+> With automatic approval on, a paired client can move or close tabs, replace notes, reparent trees, or archive contexts without asking. Closing tabs can lose unsaved work, removing parked tabs may have no restore path, and nothing is rolled back.
 
 Except for **Approve everything automatically**, automatic approval never expands what a client can read—and it never grants access to page contents, cookies, passwords, or JavaScript/shell execution. Only Context Tree Settings can enable it, and revoking access or automatic approval stops a running batch after its current operation.
 
@@ -958,22 +989,34 @@ View or customize these under **Settings → Shortcuts → Edit in Firefox**.
 
 | Action | Default shortcut |
 | --- | --- |
-| Open **Contexts** | <kbd>Command+Shift+.</kbd> (macOS) / <kbd>Ctrl+Shift+.</kbd> (Windows/Linux) |
-| Open **Command palette** | <kbd>Control+Shift+P</kbd> (macOS) / <kbd>Ctrl+Shift+,</kbd> (Windows/Linux) |
-| **Search tabs** (opens the palette on **Tabs**) | Not assigned |
-| **Toggle sidebar** (shows or hides the Context Tree sidebar) | Not assigned |
+| Open **Contexts** | <kbd>Control+Command+J</kbd> (macOS) / <kbd>Alt+J</kbd> (Windows/Linux) |
+| Open **Command palette** | <kbd>Control+Command+K</kbd> (macOS) / <kbd>Alt+K</kbd> (Windows/Linux) |
+| **Search tabs** (opens the palette on **Tabs**) | <kbd>Control+Command+L</kbd> (macOS) / <kbd>Alt+L</kbd> (Windows/Linux) |
+| **Toggle sidebar** | <kbd>Control+Command+S</kbd> (macOS) / <kbd>Alt+Shift+L</kbd> (Windows/Linux) |
+| **Go to previous tab** (the tab you viewed before this one) | <kbd>Control+Command+U</kbd> (macOS) / <kbd>Alt+U</kbd> (Windows/Linux) |
 
-To assign a key to **Search tabs** or **Toggle sidebar**, click **Edit in Firefox** and press the keys in its field. Once set, the shortcut also appears beside the command in the palette.
+**Go to previous tab** returns to the tab you viewed last in the same window. Press it again to come back. Every tab that was shown counts as viewed, also one you only passed through. Closed tabs are skipped, and an unloaded tab loads. This still works after Firefox restarts and in a context you parked and reopened. If there is no tab to go back to, nothing happens. To find a tab in another window, use **Search tabs**, which lists the most recently viewed first.
 
 **Toggle sidebar** affects only the current window. If another sidebar (such as Firefox's bookmarks) is open, Context Tree replaces it.
 
-**Why the macOS palette shortcut uses Control instead of Command**
+On Windows and Linux, some default keys open a Firefox menu instead when Firefox runs in certain languages. **Settings → Shortcuts** then names the keys; choose **Edit in Firefox** there to set others. For example:
 
-On macOS the palette key uses **Control**, not **Command**. Earlier versions used **Command+Shift+P**, which Firefox reserves for **New Private Window**, and then **Command+Shift+K**, which GitHub uses for its own command palette. If you never changed the shortcut, Firefox switches it to <kbd>Control+Shift+P</kbd> (macOS) / <kbd>Ctrl+Shift+,</kbd> (Windows/Linux) when Context Tree updates; any shortcut you set yourself stays as it is.
+- **Contexts**: Estonian and Malay
+- **Command palette**: Finnish and Hungarian
+- **Search tabs** and **Toggle sidebar**: German and Dutch
+- **Go to previous tab**: Spanish (Spain), Portuguese, and Danish
+
+With a Cyrillic or Arabic keyboard layout, a menu can take other keys too, and Settings can't tell.
+
+**The keys changed: what happens to mine**
+
+Earlier versions opened **Contexts** with <kbd>Command+Shift+.</kbd> (macOS) / <kbd>Ctrl+Shift+.</kbd> (Windows/Linux) and the command palette with <kbd>Control+Shift+P</kbd> (macOS) / <kbd>Ctrl+Shift+,</kbd> (Windows/Linux), which websites such as Google Docs and GitHub also use. **Search tabs** and **Toggle sidebar** had no key.
+
+When Context Tree updates, Firefox switches every key you never changed to the new one. A key you set yourself stays. To get an old key back, set it under **Edit in Firefox**.
 
 ## Sidebar tab tree
 
-The tab tree is a single stop in the Tab order. Press <kbd>/</kbd> while the sidebar has focus to jump to the search field, and press <kbd>Down</kbd> in the search field to move into the tree.
+The tab tree is a single stop in the Tab order. The keys below work while a tab or group has focus.
 
 | Key | Action |
 | --- | --- |
@@ -982,16 +1025,32 @@ The tab tree is a single stop in the Tab order. Press <kbd>/</kbd> while the sid
 | <kbd>Left</kbd> | Fold a branch, or move to the parent |
 | <kbd>Enter</kbd> or <kbd>Space</kbd> | Show the tab (in selection mode, select or deselect it) |
 | <kbd>Shift</kbd> + <kbd>Up</kbd>, <kbd>Down</kbd>, <kbd>Home</kbd>, <kbd>End</kbd>, <kbd>Page Up</kbd>, <kbd>Page Down</kbd>, or <kbd>Space</kbd> | Select a range of tabs |
-| <kbd>Delete</kbd> | Close the tab, or the whole branch when folded |
+| <kbd>Backspace</kbd> (macOS) / <kbd>Delete</kbd> (Windows/Linux) | Close the tab, or the whole branch when folded |
+| <kbd>Command+Z</kbd> (macOS) / <kbd>Ctrl+Z</kbd> (Windows/Linux) | Undo the close, if it was the last thing you did in the sidebar. You stay on the tab you are viewing, unless the one you closed was the current one. A single tab keeps its back and forward history, and several tabs or a branch come back without it. Undoing a single tab, or closing the tab you are viewing, moves the focus to the page, so <kbd>Command+Z</kbd> (macOS) / <kbd>Ctrl+Z</kbd> (Windows/Linux) then goes there. To bring back more tabs, press <kbd>Command+Shift+T</kbd> (macOS) / <kbd>Ctrl+Shift+T</kbd> (Windows/Linux) there |
+| <kbd>Command+D</kbd> (macOS) / <kbd>Ctrl+D</kbd> (Windows/Linux) | Duplicate the tab |
+| <kbd>Command+E</kbd> (macOS) / <kbd>Ctrl+E</kbd> (Windows/Linux) or <kbd>F2</kbd> | Rename the tab or group |
+| <kbd>Command+I</kbd> (macOS) / <kbd>Ctrl+I</kbd> (Windows/Linux) | Add or edit the note |
+| <kbd>Command+Shift+M</kbd> (macOS) / <kbd>Ctrl+Shift+M</kbd> (Windows/Linux) | Open **Move to…** |
 | <kbd>Option+Shift+Up</kbd> (macOS) / <kbd>Alt+Shift+Up</kbd> (Windows/Linux) / <kbd>Option+Shift+Down</kbd> (macOS) / <kbd>Alt+Shift+Down</kbd> (Windows/Linux) | Move the tab and its branch before or after its sibling |
 | <kbd>Option+Shift+Right</kbd> (macOS) / <kbd>Alt+Shift+Right</kbd> (Windows/Linux) / <kbd>Option+Shift+Left</kbd> (macOS) / <kbd>Alt+Shift+Left</kbd> (Windows/Linux) | Make the tab a child of the sibling above, or move it out of its parent |
 | <kbd>Menu</kbd> or <kbd>Shift+F10</kbd> | Open the tab context menu (includes **Show note** / **Hide note** unless **Always show notes** is on) |
 | <kbd>Escape</kbd> (macOS) / <kbd>Esc</kbd> (Windows/Linux) | Leave selection mode |
-| Letters | Jump to the next tab whose title starts with them |
+| Letters | Jump to the next tab whose title starts with them. Polish letters are optional: `lodz` finds “Łódź”. <kbd>Backspace</kbd> removes the last one, and closes no tab until 2 seconds later |
 
 Keyboard reordering (<kbd>Option+Shift</kbd> (macOS) / <kbd>Alt+Shift</kbd> (Windows/Linux) + arrows) follows the same rules as dragging: pinned tabs stay before unpinned tabs.
 
 In the tab menu, <kbd>Up</kbd> and <kbd>Down</kbd> move between items and wrap around, <kbd>Home</kbd> and <kbd>End</kbd> jump to the first and last item, <kbd>Enter</kbd> chooses, and <kbd>Escape</kbd> (macOS) / <kbd>Esc</kbd> (Windows/Linux) closes the menu.
+
+**Duplicate** and **Move to…** apply to all selected tabs when you press them on one of these, as in the tab menu.
+
+### Sidebar search
+
+| Key | Action |
+| --- | --- |
+| <kbd>/</kbd> or <kbd>Command+F</kbd> (macOS) / <kbd>Ctrl+F</kbd> (Windows/Linux) | Jump to the search field from anywhere in the sidebar |
+| <kbd>Enter</kbd> | Open the first match |
+| <kbd>Down</kbd> | Move into the tree |
+| <kbd>Escape</kbd> (macOS) / <kbd>Esc</kbd> (Windows/Linux) | Clear the search |
 
 ### Move to… dialog
 
@@ -1001,7 +1060,7 @@ The sidebar's **Move to…** dialog opens with its search field focused. Type to
 | --- | --- |
 | <kbd>Up</kbd>, <kbd>Down</kbd> | Move through destinations |
 | <kbd>Enter</kbd> | Move to the highlighted destination |
-| <kbd>Option+D</kbd> (macOS) / <kbd>Alt+D</kbd> (Windows/Linux) | Toggle **Include descendants** |
+| <kbd>Command+D</kbd> (macOS) / <kbd>Ctrl+D</kbd> (Windows/Linux) | Toggle **Include descendants** |
 | <kbd>Escape</kbd> (macOS) / <kbd>Esc</kbd> (Windows/Linux) | Close without moving |
 
 ### Tab note dialog
@@ -1024,15 +1083,26 @@ The sidebar's **Move to…** dialog opens with its search field focused. Type to
 | `@`, `>`, `#` (empty query) | Jump to **Contexts**, **Commands**, or **Tabs** (the current mode's prefix keeps the mode) |
 | <kbd>Tab</kbd> / <kbd>Shift+Tab</kbd> | Switch modes (or expand a section in **All**) |
 | <kbd>Backspace</kbd> (empty query) | Return to **All** |
-| <kbd>Shift+Backspace</kbd> (macOS) / <kbd>Shift+Delete</kbd> (Windows/Linux) | Close the highlighted tab, park an open context, or delete a saved context |
-| <kbd>Option+D</kbd> (macOS) / <kbd>Alt+D</kbd> (Windows/Linux) (while moving) | Toggle **Include descendants** |
-| <kbd>Control+B</kbd> (macOS) / <kbd>Ctrl+B</kbd> (Windows/Linux) | Toggle **Bookmarks** search |
-| <kbd>Control+Shift+1</kbd> (macOS) / <kbd>Ctrl+Shift+1</kbd> (Windows/Linux) | Toggle **Parked contexts** search |
-| <kbd>Control+Shift+2</kbd> (macOS) / <kbd>Ctrl+Shift+2</kbd> (Windows/Linux) | Toggle **Recently closed tabs** search |
+| <kbd>Command+X</kbd> (macOS) / <kbd>Ctrl+X</kbd> (Windows/Linux) | Close the highlighted tab or park the highlighted open context (cuts when text is selected) |
+| <kbd>Command+D</kbd> (macOS) / <kbd>Ctrl+D</kbd> (Windows/Linux) | Duplicate the highlighted tab, or toggle **Include descendants** while moving |
+| <kbd>Command+E</kbd> (macOS) / <kbd>Ctrl+E</kbd> (Windows/Linux) or <kbd>F2</kbd> | Rename the highlighted tab or context |
+| <kbd>Command+I</kbd> (macOS) / <kbd>Ctrl+I</kbd> (Windows/Linux) | Add or edit its note |
+| <kbd>Command+Shift+M</kbd> (macOS) / <kbd>Ctrl+Shift+M</kbd> (Windows/Linux) | Open **Move to…** for the highlighted tab |
+| <kbd>Command+B</kbd> (macOS) / <kbd>Ctrl+B</kbd> (Windows/Linux) | Toggle **Bookmarks** search |
+| <kbd>Command+P</kbd> (macOS) / <kbd>Ctrl+P</kbd> (Windows/Linux) | Toggle **Parked contexts** search |
+| <kbd>Command+R</kbd> (macOS) / <kbd>Ctrl+R</kbd> (Windows/Linux) | Toggle **Recently closed tabs** search |
+
+The keys for one result also work in its list of actions, which shows them. Deleting a parked context, or removing a tab from one, has no key: choose it from that list. On macOS, <kbd>Control+N</kbd> and <kbd>Control+P</kbd> also move through results.
+
+**Older keys, and search keys you changed**
+
+<kbd>Shift+Backspace</kbd> with an empty search field and <kbd>Shift+Delete</kbd> still close and park. For a few more releases, <kbd>Option+D</kbd> (macOS) / <kbd>Alt+D</kbd> (Windows/Linux) toggles **Include descendants**, and <kbd>Control+Shift+1</kbd> (macOS) / <kbd>Ctrl+Shift+1</kbd> (Windows/Linux) and <kbd>Control+Shift+2</kbd> (macOS) / <kbd>Ctrl+Shift+2</kbd> (Windows/Linux) toggle **Parked contexts** and **Recently closed tabs** unless you gave them other keys.
+
+Search keys you chose in **Settings → Search** stay. If the palette now uses one for an action, that search gets its default key instead, and Settings says so. If you had already given a new default key to another search, the search it belongs to keeps its old key.
 
 **How search toggle keys behave in other palette modes**
 
-The search source keys toggle sources in **All** and **Tabs**. In other modes they do nothing, so on Windows and Linux <kbd>Control+B</kbd> (macOS) / <kbd>Ctrl+B</kbd> (Windows/Linux) doesn't open Firefox's bookmarks sidebar while the palette is open. Keys a text field uses still work in the field there, such as <kbd>Control+B</kbd> (macOS) / <kbd>Ctrl+B</kbd> (Windows/Linux) on macOS or a source key you set to select all.
+The search source keys toggle sources in **All** and **Tabs**. In other modes they do nothing, and Firefox doesn't act on them either: <kbd>Command+B</kbd> (macOS) / <kbd>Ctrl+B</kbd> (Windows/Linux) doesn't open its bookmarks sidebar while the palette is open. A source key that a text field also uses, such as one you set to select all, works in the field there.
 
 # Local & Internal API
 
@@ -1222,6 +1292,7 @@ These methods are available only to Context Tree's own Firefox pages (sidebar, p
 | `tab.mute` | `windowId`, `tabIds`, `muted` |
 | `tab.close` | `windowId` or `contextId`, `tabIds`, optional `includeFoldedBranches` or `includeDescendants` |
 | `tab.focus` | `windowId`, `tabId` |
+| `tab.previous` | `windowId`; shows the tab viewed before the current one there |
 | `tab.pin` | `windowId`, `tabId` or `tabIds`, `pinned` |
 | `tab.fold` | `windowId`, `tabId`, `folded` |
 | `tab.place` | `windowId`, `tabId`, `targetId`, `position` (`before`, `after`, or `inside`) |
@@ -1265,11 +1336,11 @@ Parking saves a context's tabs and closes its window. It preserves URLs, order, 
 
 ### The palette shortcut opens a private window or GitHub's palette
 
-The command palette now opens with <kbd>Control+Shift+P</kbd> (macOS) / <kbd>Ctrl+Shift+,</kbd> (Windows/Linux).
+The command palette now opens with <kbd>Control+Command+K</kbd> (macOS) / <kbd>Alt+K</kbd> (Windows/Linux).
 
-**Why the old macOS shortcuts changed, and how to rebind**
+**Why the old shortcuts changed, and how to rebind**
 
-Earlier versions used <kbd>Command+Shift+P</kbd> (which Firefox reserves for **New Private Window**) and <kbd>Command+Shift+K</kbd> (which conflicts with GitHub's command palette). If you bound either shortcut yourself, Firefox keeps your override: open **Settings → Shortcuts → Edit in Firefox** to assign another key.
+Earlier versions used <kbd>Command+Shift+P</kbd> (which Firefox reserves for **New Private Window**) and <kbd>Command+Shift+K</kbd> (which conflicts with GitHub's command palette), then <kbd>Control+Shift+P</kbd> (macOS) / <kbd>Ctrl+Shift+,</kbd> (Windows/Linux). If you bound a shortcut yourself, Firefox keeps your override: open **Settings → Shortcuts → Edit in Firefox** to assign another key.
 
 ### Some tabs reopened as "Saved page" placeholders
 

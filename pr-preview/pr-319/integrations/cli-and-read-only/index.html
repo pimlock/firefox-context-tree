@@ -88,7 +88,8 @@
 <li><strong>Pin a specific version:</strong> <code dir="auto">curl -fsSL https://pimlock.github.io/firefox-context-tree/install.sh | sh -s v1.4.0</code></li>
 <li><strong>Change install directory:</strong> set <code dir="auto">CONTEXT_TREE_BIN_DIR</code> (and use that folder’s full path if it isn’t on your <code dir="auto">PATH</code>)</li>
 <li><strong>Skip Firefox registration:</strong> set <code dir="auto">CONTEXT_TREE_SKIP_REGISTER=1</code></li>
-</ul><p>The remaining examples on this page use the short name <code dir="auto">context-tree</code>, which requires its folder on your <code dir="auto">PATH</code>; otherwise use the full path. <code dir="auto">setup</code> and other commands print the full path in their next steps whenever the short name won’t work, and Settings always shows it on Linux.</p></details>
+<li><strong>Register with another browser instead</strong>, for the experimental Chrome build: <code dir="auto">curl -fsSL https://pimlock.github.io/firefox-context-tree/install.sh | sh -s -- --browser chrome</code> (or <code dir="auto">chromium</code>)</li>
+</ul><p>The remaining examples on this page use the short name <code dir="auto">context-tree</code>, which requires its folder on your <code dir="auto">PATH</code>; otherwise use the full path. <code dir="auto">setup</code> and other commands print the full path in their next steps whenever the short name won’t work, and Settings shows the path of the installed host once it has connected.</p></details>
 <details><summary>What setup writes, and how to repair or remove it</summary><p><code dir="auto">setup</code> writes Firefox’s native messaging manifest to:</p><ul>
 <li><strong>macOS:</strong> <code dir="auto">~/Library/Application Support/Mozilla/NativeMessagingHosts/context_tree.json</code></li>
 <li><strong>Linux:</strong> <code dir="auto">~/.mozilla/native-messaging-hosts/context_tree.json</code></li>

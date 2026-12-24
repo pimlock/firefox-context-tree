@@ -1,5 +1,6 @@
 // Move to… in a window that is older than its context, because the context was changed after that window closed, saves only
-// the moved tab: everything else in the context stays as it was (#354).
+// the moved tab: everything else in the context stays as it was. The moved tab takes along the name and note that the
+// context has for it (#354).
 export default async function moveFromOlderWindow(ctx) {
   const {assert} = ctx;
   const until = async (what, check) => {
@@ -36,6 +37,8 @@ export default async function moveFromOlderWindow(ctx) {
   await change("tab.note.set", {tabId: hotels.id, note: "Two nights"});
   await change("tab.name.set", {tabId: trains.id, name: "Night train"});
   await change("tab.reparent", {tabId: hotels.id, parentId: map.id});
+  await change("tab.name.set", {tabId: weather.id, name: "Forecast"});
+  await change("tab.note.set", {tabId: weather.id, note: "Rain on Friday"});
   await change("tab.pin", {tabIds: [map.id], pinned: true});
   await ctx.settle(1000);
   await ctx.call(control, "context.park", {windowId: newer});
@@ -77,8 +80,11 @@ export default async function moveFromOlderWindow(ctx) {
     latest.filter(tab => tab.id !== weather.id),
   );
   assert.deepEqual(
-    (await record(other.id)).map(tab => tab.title),
-    ["Book", "Weather"],
+    (await record(other.id)).map(tab => [tab.title, tab.pageTitle, tab.note]),
+    [
+      ["Book", "Book", ""],
+      ["Forecast", "Weather", "Rain on Friday"],
+    ],
   );
   assert.deepEqual(ctx.consoleErrors, []);
 }

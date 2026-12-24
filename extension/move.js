@@ -124,7 +124,8 @@ async function moveTabs(
     liveDestination = !creating && windows.find(win => win.contextId === destination.id);
   }
   const source = sourceWindow.contextId ? contextById(items, sourceWindow.contextId) : null;
-  const tree = await windowTree(windowId);
+  const shown = await windowTree(windowId);
+  const tree = source ? await withNewerFields(shown, source, windowId) : shown;
   invariant(
     tabIds.every(id => tree.some(tab => tab.id === id)),
     "moveTabMissing",

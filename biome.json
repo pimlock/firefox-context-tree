@@ -317,6 +317,7 @@
           "saveOpenContexts",
           "reopenContext",
           "captureChange",
+          "withNewerFields",
           "withSettledTrees"
         ]
       }

@@ -49,7 +49,7 @@ const droppableTabs = new Map();
 const movedTabIds = new Map();
 // Context ID -> stable ID of a saved tab -> native ID of the open tab that its data come from.
 const sourceTabs = new Map();
-// Window ID -> {contextId, isCurrent, name}. `name` is the window's last name, see NAMES_KEY.
+// Window ID -> {contextId, isCurrent, name, names}. `names` are those of NAMES_KEY, and `name` is the last of them.
 const savedWindows = new Map();
 // Window session value: the names of the window, at most two. A context stores the name of its current window with the
 // `savedAt` it had then, as `window: {name, savedAt}`, in the same write as its tabs. So a window is current if the context
@@ -222,7 +222,7 @@ async function compareWindow(windowId, context, isFirst) {
   // A context that was saved before windows had names has none. Its window is one that is open when the background starts.
   const isSame = window ? window.savedAt === context.savedAt && names.includes(window.name) : isFirst;
   const isCurrent = isSame && !currentWindow(context.id);
-  savedWindows.set(windowId, {contextId: context.id, isCurrent, name: names.at(-1)});
+  savedWindows.set(windowId, {contextId: context.id, isCurrent, name: names.at(-1), names});
   if (isCurrent && !names.length) await nameWindow(windowId, []);
   // Firefox can bring back a window twice, for example with Restore Previous Session. Only one of them keeps the name.
   if (isSame && !isCurrent) await browser.sessions.setWindowValue(windowId, NAMES_KEY, []).catch(() => {});
@@ -234,7 +234,7 @@ function currentWindow(contextId) {
 
 async function nameWindow(windowId, names) {
   const name = crypto.randomUUID();
-  savedWindows.get(windowId).name = name;
+  Object.assign(savedWindows.get(windowId), {name, names: [...names, name]});
   await browser.sessions.setWindowValue(windowId, NAMES_KEY, [...names, name]).catch(() => {});
 }
 
@@ -254,12 +254,14 @@ async function followWindow(windowId, context, tabs, {isOpened = false, isAuto =
   const before = savedWindows.get(windowId);
   const wasCurrent = before?.contextId === context.id && before.isCurrent;
   for (const window of savedWindows.values()) if (window.contextId === context.id) window.isCurrent = false;
-  savedWindows.set(windowId, {contextId: context.id, isCurrent: true, name: before?.name});
+  savedWindows.set(windowId, {contextId: context.id, isCurrent: true, name: before?.name, names: before?.names ?? []});
   for (const {id, tabId} of tabs) sourcesOf(context.id).set(id, tabId);
   if (!wasCurrent || !isAuto || !before.name) {
     // The name that still counts is the one the context has. After a save that failed, the window's last one is newer.
     const isSaved = context.window && context.window.savedAt === context.savedAt;
-    const counting = isSaved ? context.window.name : before?.name;
+    // It is another window's when this one became the current one only in such a save.
+    const isOwn = isOpened || before?.names.includes(context.window?.name);
+    const counting = isSaved ? isOwn && context.window.name : before?.name;
     await nameWindow(windowId, (isOpened || wasCurrent) && counting ? [counting] : []);
   }
   if (!returningWindows.has(windowId)) noteWindowChange(windowId);
@@ -376,6 +378,20 @@ async function captureChange(context, windowId, {removed = [], added = [], chang
   }
   if (savedWindows.get(windowId).isCurrent) await followWindow(windowId, context, tree);
   return snapshot;
+}
+
+// The tabs of a window that some are about to leave. In an older window, they get the name, note and folding that the
+// context has for them. A tab that is also open where the context's data come from keeps its own.
+async function withNewerFields(tabs, context, windowId) {
+  if (savedWindows.get(windowId)?.contextId !== context.id) await compareWindow(windowId, context, isFirstSave);
+  const sources = sourcesOf(context.id);
+  if (savedWindows.get(windowId).isCurrent) return tabs;
+  const saved = new Map(context.tabs.map(node => [node.id, node]));
+  return tabs.map(node => {
+    if (!saved.has(node.id) || sources.has(node.id)) return node;
+    const {label, note, folded} = withUserEdits(saved.get(node.id), node, Date.parse(context.savedAt) || 0);
+    return {...node, label: label ?? null, note: note ?? "", folded: folded === true};
+  });
 }
 
 // The saved tab with what the user changed in this other tab of the same ID since the context was saved.

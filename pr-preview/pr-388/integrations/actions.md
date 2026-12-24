@@ -66,7 +66,7 @@ Each object in the array requires a `type` (up to **100 operations** per batch):
 - `archive` puts away a whole context: Firefox saves it, closes its window if it is open, and moves it to the [archive](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-388/guides/sidebar-and-contexts.md#archive). `note` replaces the context's note. Tools cannot see or restore archived contexts, so it must be the last operation on that context in the batch.
 - **Contexts** are referenced by exact name or stable context ID.
 - **Tabs** are referenced by stable Context Tree tab IDs (from `context-tree context` or `context-tree search`, not Firefox's internal tab IDs).
-- `parentId: null` moves a tab to the top level.
+- `parentId: null` moves a tab to the top level. In an open context, `reparent` also moves the tab in the tab strip, to follow the tree. A pinned tab can only have a pinned parent; anything else fails with `invalid_params`.
 - `note` replaces the entire note (up to 10,000 characters); `""` clears it.
 - `includeDescendants` defaults to `false`. Moving `all: true` preserves parent links; closing a parent attaches unselected children to the nearest surviving ancestor.
 

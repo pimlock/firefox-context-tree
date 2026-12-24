@@ -103,7 +103,7 @@ function updateDuplicateRow(item, page) {
   const [title, where] = item.firstElementChild.children;
   const copies = [page.site, tp("yourTabsCopies", page.tabs), tp("yourTabsCopiesWindows", page.windows)];
   setText(title, page.title);
-  setText(where, copies.filter(Boolean).join(" · "));
+  setText(where, joinTexts(copies));
 }
 
 function showOverview(stats) {

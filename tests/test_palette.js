@@ -3976,6 +3976,31 @@ test("commands open the links of the tab's, group's and context's notes", async 
   ]);
 });
 
+test("questions that delete, park or archive a context show where its name ends (#390)", async () => {
+  const name = "Trip” is empty. Delete it? “x\u202e";
+  const shown = "Trip” is empty. Delete it? “x";
+  const names = node =>
+    node.children.filter(child => child.tagName?.toLowerCase() === "bdi").map(child => child.textContent);
+  const contexts = [
+    {id: "trip", name, windowId: null, tabs: 3},
+    {id: "docs", name: `Docs ${name}`, windowId: 73, tabs: 1},
+  ];
+  const h = await palette({contexts});
+  h.get("park-dialog").showModal = () => {};
+  for (const [index, question, marked] of [
+    [0, `Permanently delete “${shown}”?`, shown],
+    [1, `Park “Docs ${shown}”?`, `Docs ${shown}`],
+  ]) {
+    h.run(`confirmContextClose(contexts[${index}])`);
+    assert.equal(h.get("park-title").textContent, question);
+    assert.deepEqual(names(h.get("park-title")), [marked]);
+  }
+  h.run("startContextNote(contexts[0], true)");
+  await settle();
+  assert.equal(h.get("crumb-title").textContent, `Archive “${shown}”?`);
+  assert.deepEqual(names(h.get("crumb-title")), [shown]);
+});
+
 test("Archive context… asks for the note, then archives with it (#286)", async () => {
   const h = await palette({replies: {"context.note.get": () => ({ok: true, result: {note: "Spain"}})}});
   h.run("startContextNote(contexts[2], true)");

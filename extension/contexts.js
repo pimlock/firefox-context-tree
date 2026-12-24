@@ -435,7 +435,7 @@ function confirmContextClose(context) {
   const deleting = context.windowId === null;
   if (!deleting && !askBeforeParking) return closeContext(context, false);
   const dialog = $("park-dialog");
-  $("park-title").textContent = deleting ? t("paletteDeleteTitle", context.name) : t("paletteParkTitle", context.name);
+  showNamed($("park-title"), deleting ? t("paletteDeleteTitle", "{0}") : t("paletteParkTitle", "{0}"), context.name);
   $("park-description").textContent = deleting
     ? tp("paletteDeleteDescription", context.tabs)
     : t("paletteParkDescription");
@@ -1850,9 +1850,8 @@ function renderChrome() {
               ? renameTitle()
               : step.type === "tab-name"
                 ? t("paletteRenameTabTitle", stepTitle())
-                : step.archive
-                  ? t("archiveTitle", stepTitle())
-                  : t("paletteNoteForTitle", stepTitle());
+                : t("paletteNoteForTitle", stepTitle());
+    if (step.archive) showNamed($("crumb-title"), t("archiveTitle", "{0}"), stepTitle());
   }
   $("scopes").hidden = !!step;
   for (const id of SCOPE_ORDER) $(`scope-${id}`).setAttribute("aria-selected", String(!step && scope === id));
@@ -2107,9 +2106,10 @@ function badge(text, kind = "") {
   return element("span", `badge ${kind}`, text);
 }
 
+// `text` can also be the title's element.
 function heading(text, badgeText, badgeKind) {
   const node = element("h2");
-  node.append(element("span", "title", text));
+  node.append(typeof text === "string" ? element("span", "title", text) : text);
   if (badgeText) node.append(badge(badgeText, badgeKind));
   return node;
 }
@@ -2154,7 +2154,7 @@ function treeItem(tab, {current = false, hidden = 0} = {}) {
   const row = element("div", current ? "tree-row current" : "tree-row");
   if (current) row.setAttribute("aria-current", "true");
   const title = element("span", "tree-title", tab.title);
-  title.title = [tab.title, otherPageTitle(tab)].filter(Boolean).join(" · ");
+  title.title = joinTexts([tab.title, otherPageTitle(tab)]);
   row.append(siteIcon(tab), title);
   const failed = failedMark(tab);
   if (failed) row.append(failed);
@@ -2284,7 +2284,7 @@ function tabPreview(item, out, buttons) {
     element(
       "p",
       "sub",
-      [
+      joinTexts([
         tab.failed && t("tabFailed"),
         tab.contextName,
         parent && t("paletteUnder", parent.title),
@@ -2292,9 +2292,7 @@ function tabPreview(item, out, buttons) {
         opened && t("paletteOpenedAgo", opened),
         viewed && t("paletteViewedAgo", viewed),
         tab.muted ? t("sidebarMutedAudio") : tab.audible && t("sidebarPlayingAudio"),
-      ]
-        .filter(Boolean)
-        .join(" · "),
+      ]),
     ),
   );
   out.push(previewHead(info, buttons));
@@ -2404,7 +2402,7 @@ function renderPreview() {
   }
   if (step?.type === "note") {
     const title = stepTitle();
-    out.push(heading(step.archive ? t("archiveTitle", title) : title));
+    out.push(heading(step.archive ? showNamed(element("span", "title"), t("archiveTitle", "{0}"), title) : title));
     if (step.tab) out.push(element("p", "url", step.tab.url ?? ""));
     if (step.archive)
       out.push(element("p", "sub", step.context.windowId === null ? t("archiveHint") : t("archiveHintOpen")));

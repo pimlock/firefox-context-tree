@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// After the current tab is closed from the sidebar, the next real key press goes there, not to the page that Firefox
-// shows next (#328). tests/e2e cannot press keys in the real sidebar panel.
+// After the current tab is closed from the sidebar or the palette, the next real key press goes there, not to the page
+// that Firefox shows next (#328, #331). tests/e2e cannot press keys in the real sidebar panel or toolbar popup.
 import assert from "node:assert/strict";
 import {join} from "node:path";
 import {REPO_ROOT, start} from "./desktop.mjs";
@@ -110,6 +110,19 @@ try {
     await desktop.key("Escape");
     await desktop.waitFor({on: "Stay on page", count: 0});
     await desktop.waitFor(row("Draft page"));
+  });
+
+  await step("Ctrl+X in the palette, then typing", async () => {
+    await open("Epsilon", "Zeta");
+    await desktop.key("alt+l");
+    await desktop.waitFor({on: "Zeta", role: "heading"});
+    await desktop.key("ctrl+x");
+    await closed("Zeta");
+    await shown("Epsilon");
+    await desktop.screenshot(join(outDir, "02-palette-after-close.png"));
+    await desktop.type("Alpha");
+    await desktop.key("Return");
+    await shown("Alpha");
   });
 
   await step("Ctrl+W in a page leaves the keyboard in the page", async () => {

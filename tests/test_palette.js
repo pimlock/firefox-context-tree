@@ -17,7 +17,7 @@ const settle = async () => {
 
 function fakeDocument() {
   const registry = new Map();
-  const document = {activeElement: null, querySelectorAll: () => []};
+  const document = {activeElement: null, hasFocus: () => false, querySelectorAll: () => []};
   class Node {
     constructor(tag = "div") {
       this.tagName = tag.toUpperCase();
@@ -354,6 +354,7 @@ async function palette({
     "data-consent.js",
     "search-match.js",
     "shortcuts.js",
+    "keep-keyboard.js",
     "key-caps.js",
     "menu-keys.js",
     "host-commands.js",
@@ -2739,6 +2740,16 @@ test("Shift+Delete closes a highlighted tab and keeps the palette open", async (
   assert.deepEqual(h.rows(), []);
   const close = (await palette({scope: "tabs"})).rows()[0].children.find(node => node.className === "close-row");
   assert.equal(close.tabIndex, -1);
+});
+
+test("closing a tab keeps the keyboard in the palette (#331)", async () => {
+  const h = await palette({scope: "tabs"});
+  h.run("var kept = []; keepKeyboard = (id, close) => { kept.push(id); return close(); }");
+  h.type("docs child");
+  h.key("Delete", {shiftKey: true});
+  await settle();
+  assert.equal(h.sent("tab.close").length, 1);
+  assert.deepEqual(structuredClone(h.run("kept")), [WINDOW]);
 });
 
 test("Contexts results show the counts the background reports after a tab is closed or removed (#141)", async () => {

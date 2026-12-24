@@ -181,6 +181,7 @@ export default async function moveKeepsFocus(ctx) {
   await settings.waitForSelector(card);
   for (const box of await settings.$$(`${card} .client-scopes > label input`)) await box.click();
   await settings.click(`${card} .actions button.primary`);
+  await ctx.answerFirefox(true);
   await settings.waitForFunction(() => !document.querySelector("#client-pairings .client-card"));
   const plan = JSON.stringify([{type: "move", source: "Later", destination: "Agent target", all: true}]);
   const pending = await ctx.bridgeWithInput(plan, "apply", "-", "--reason", "Merge the lists", "--json");

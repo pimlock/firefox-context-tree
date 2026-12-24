@@ -62,6 +62,7 @@ async function reviewSettings(message) {
   const approve = message.reviewSettings === "approve";
   invariant(approve || message.reviewSettings === "update", "unknownReviewAction");
   invariant(approve ? pending && pending.digest === message.digest : access.grant && !pending, "reviewChanged");
+  if (approve) invariant(await DataConsent.allowed(), "dataNotAllowed");
   const items = await contexts();
   const contextIds = message.contextIds ?? [];
   invariant(message.allContexts === undefined || typeof message.allContexts === "boolean", "invalidContextScope");
@@ -219,10 +220,12 @@ async function reviewRequest(request) {
   const {code, params, ...reply} = await reviewResult(() => {
     invariant(request?.v === REVIEW_BRIDGE_PROTOCOL, "reviewProtocol");
     if (request.method === "review.pair") return requestReviewPairing(request.digest);
-    if (request.method === "review.tabs") return reviewTabs(request.token);
-    if (request.method === "review.focus") return reviewFocus(request.token, request.contextId, request.tabId);
-    if (["action.prepare", "action.status", "action.execute"].includes(request.method)) return actionRequest(request);
-    throw contextTreeError("socketMethod");
+    return withDataConsent(() => {
+      if (request.method === "review.tabs") return reviewTabs(request.token);
+      if (request.method === "review.focus") return reviewFocus(request.token, request.contextId, request.tabId);
+      if (["action.prepare", "action.status", "action.execute"].includes(request.method)) return actionRequest(request);
+      throw contextTreeError("socketMethod");
+    });
   });
   return reply;
 }

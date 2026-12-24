@@ -48,7 +48,8 @@
         "$ref": "#/$defs/ContextList"
       },
       "errors": [
-        "unauthorized"
+        "unauthorized",
+        "forbidden"
       ]
     },
     "context.get": {
@@ -91,7 +92,8 @@
       },
       "errors": [
         "invalid_params",
-        "unauthorized"
+        "unauthorized",
+        "forbidden"
       ]
     },
     "tab.focus": {
@@ -137,6 +139,7 @@
       "errors": [
         "invalid_params",
         "unauthorized",
+        "forbidden",
         "not_found"
       ]
     },
@@ -151,6 +154,7 @@
       "errors": [
         "invalid_params",
         "unauthorized",
+        "forbidden",
         "not_found"
       ]
     },
@@ -165,6 +169,7 @@
       "errors": [
         "invalid_params",
         "unauthorized",
+        "forbidden",
         "not_found",
         "conflict"
       ]
@@ -929,6 +934,10 @@
             },
             "approval": {
               "$ref": "#/$defs/Approval"
+            },
+            "dataAllowed": {
+              "const": false,
+              "description": "Present only while the browser does not have the user's permission to share tabs with tools. Until the user gives it in Settings, every method that needs a paired client fails with forbidden."
             }
           }
         }

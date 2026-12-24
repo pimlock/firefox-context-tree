@@ -186,6 +186,7 @@ export default async function polishSearch(ctx) {
   await ctx.shot(sidebar, "sidebar-move");
 
   if ((await settings.evaluate(() => document.documentElement.lang)) === "pl") {
+    await settings.evaluate(() => browser.runtime.sendMessage({bridge: "connect"}));
     await settings.waitForFunction(() => document.querySelector("#settings-main").dataset.bridge === "connected");
     for (const text of ["pozwol narzedziom", "pozwól narzędziom"]) {
       await settings.$eval("#settings-search", field => field.select());

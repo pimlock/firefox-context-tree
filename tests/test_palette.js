@@ -173,6 +173,7 @@ async function palette({
   stored = {},
   granted = false,
   allow = true,
+  toolData = undefined,
   tabGroups = [],
   containers = [],
   closedTabs = [],
@@ -215,6 +216,7 @@ async function palette({
     },
     permissions: {
       contains: async () => state.granted,
+      getAll: async () => ({data_collection: toolData}),
       request: async () => {
         state.requests++;
         if (allow) state.granted = true;
@@ -326,6 +328,7 @@ async function palette({
     "appearance-preferences.js",
     "park-preference.js",
     "search-preferences.js",
+    "data-consent.js",
     "search-match.js",
     "shortcuts.js",
     "key-caps.js",

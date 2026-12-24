@@ -135,7 +135,7 @@ export default async function hostCommands(ctx) {
     return copied;
   };
   // Pairing shows once the host is connected. This one is in a folder with a space in the user's home folder.
-  await waitForState(settings, "connected");
+  await waitForState(settings, "off");
   const home = join(ctx.bridgeDir, "home");
   const installed = join(home, "my tools/context-tree");
   mkdirSync(join(home, "my tools"), {recursive: true});

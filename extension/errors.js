@@ -180,6 +180,8 @@ const ERROR_MESSAGES = Object.freeze({
   apiTooLarge:
     "The reply is too large for the local connection. Ask for less, for example with a search instead of the whole context.",
   invalidScopes: "Invalid client access.",
+  dataNotAllowed:
+    "Firefox does not allow Context Tree to share tabs with paired tools. Open Context Tree Settings → Tools and agents in Firefox and choose Allow in Firefox.",
   clientChanged: "The client changed. Refresh the settings.",
   // Imports
   importEmpty: "An imported context needs at least one tab.",

@@ -94,7 +94,7 @@ The JavaScript suite grows from 83 to 147 tests and runs in about 0.2 s. Spot mu
 
 **Decision.** `.github/workflows/ci.yml` runs three parallel jobs on `ubuntu-latest`: `js` (Node 22, tests and Biome), `python` (uv with Python 3.13), and `lint` (Node 22 and web-ext). The workflow uses `actions/checkout@v7`, `actions/setup-node@v7` and `astral-sh/setup-uv@v10.4.0`. setup-uv publishes no floating major tag. It triggers on pushes to `main`, on pull requests, and manually. Permissions are read-only, superseded runs are cancelled, and each job has a 10-minute timeout.
 
-**Rationale.** Separate jobs show which area failed and run in parallel. The default `web-ext lint` exits non-zero only on errors. Today it reports zero errors and one warning: `data_collection_permissions` is newer than the minimum Firefox for Android version. Context Tree is desktop-only, so the warning does not block CI.
+**Rationale.** Separate jobs show which area failed and run in parallel. The default `web-ext lint` exits non-zero only on errors. Today it reports zero errors and one warning: `data_collection_permissions` is newer than the minimum Firefox for Android version. Context Tree is desktop-only, so the warning does not block CI. `scripts/test.sh lint` also lints as AMO does for a listed add-on, and fails on anything but this warning and `update_url`.
 
 **Alternatives.**
 - Run the Python job on `macos-latest`. The native host supports only macOS, but the unit tests avoid the macOS-only installer. Linux runners are faster and cheaper. Switch if a platform-specific test is added.

@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 use crate::browser::{Browser, capitalized};
 use crate::cli::{self, Args};
-use crate::client::{call, load_token, not_paired_message, pairing_steps};
+use crate::client::{call, data_problem, load_token, not_paired_message, pairing_steps};
 use crate::host::{browser_in_messages, read_status, reload_advice, running_browser, running_host};
 use crate::paths::{private_directory, root_dir, socket_path, uid};
 use crate::program::program;
@@ -150,8 +150,9 @@ const TURN_ON: &str =
 /// Where the switch is, for a browser whose Settings are not in English.
 const PLACE: &str = "If Settings is in another language, the switch is the first one on its sixth page.";
 
+/// The extension connects by itself only once the user has turned the switch on.
 fn reconnect(browser: Browser) -> String {
-    format!("reload Context Tree in {}, or {TURN_ON}", browser.name())
+    format!("{TURN_ON} in {}, or reload the extension if it is on", browser.name())
 }
 
 fn setup_command(browser: Browser) -> String {
@@ -477,6 +478,9 @@ pub fn doctor(out: &mut impl Write, browser: Browser, client: &str, json_output:
                     approval_summary(&status["approval"], &browser_in_messages())
                 );
                 report.add(out, json_output, "ok", "pairing", message)?;
+                if let Some(problem) = data_problem(&status) {
+                    report.add(out, json_output, "fail", "permission", problem)?;
+                }
             }
             Ok(Ok(status)) => {
                 let code = status["code"].as_str().unwrap_or_default();

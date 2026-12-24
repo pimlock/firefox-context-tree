@@ -7,12 +7,12 @@ use serde_json::{Value, json};
 
 use crate::browser::{Browser, capitalized};
 use crate::client::{
-    ApiError, Pairing, call, call_ok, call_with_progress, display_name, idempotency_key, load_token, pair_command,
-    pending_pairing, request_pairing, token_path,
+    ApiError, Pairing, call, call_ok, call_with_progress, data_problem, display_name, idempotency_key, load_token,
+    pair_command, pending_pairing, request_pairing, token_path,
 };
 use crate::host::browser_in_messages;
 use crate::program::program;
-use crate::protocol::{EXIT_FAILURE, EXIT_PENDING, Error, PROTOCOL, Result, is_action_id};
+use crate::protocol::{EXIT_FAILURE, EXIT_NOT_AUTHORIZED, EXIT_PENDING, Error, PROTOCOL, Result, is_action_id};
 use crate::render::{Outcome, action_summary, approval_summary, clean, host_of, scopes_summary};
 
 /// Parsed command line: positional arguments and `--flags`.
@@ -89,6 +89,9 @@ pub fn pair(out: &mut impl Write, err: &mut impl Write, args: &Args) -> Result<i
                     scopes_summary(&status["scopes"])
                 )?;
                 writeln!(out, "Use --force to pair again with a new token.")?;
+                if let Some(problem) = data_problem(&status) {
+                    writeln!(out, "{problem}")?;
+                }
             }
             return Ok(0);
         }
@@ -239,7 +242,12 @@ pub fn status(out: &mut impl Write, args: &Args) -> Result<i32> {
                     approval_summary(&status["approval"], &browser_in_messages())
                 )?;
             }
-            Ok(0)
+            match data_problem(&status) {
+                // The status that was printed says so with dataAllowed.
+                Some(_) if args.json => Ok(EXIT_NOT_AUTHORIZED),
+                Some(problem) => Err(Error::NotAuthorized(problem)),
+                None => Ok(0),
+            }
         }
         Some(Ok(status)) => {
             let code = status["code"].as_str().unwrap_or_default();

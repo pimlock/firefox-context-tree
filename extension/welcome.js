@@ -5,8 +5,7 @@
 // Needs shortcuts.js, menu-keys.js and key-caps.js.
 
 const WELCOME_STATE = "firstRun.v1";
-const TAB_BAR_GUIDE =
-  "https://pimlock.github.io/firefox-context-tree/getting-started/installation/#hide-firefoxs-built-in-tab-bar";
+const TAB_BAR_GUIDE = `${browser.runtime.getManifest().homepage_url}getting-started/installation/#hide-firefoxs-built-in-tab-bar`;
 const WELCOME_ON_MAC = typeof navigator !== "undefined" && /^Mac/.test(navigator.platform ?? "");
 // Only Firefox has this API, and the step about its tab bar names its menus.
 const WELCOME_IN_FIREFOX = typeof browser.runtime.getBrowserInfo === "function";

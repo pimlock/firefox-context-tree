@@ -155,7 +155,8 @@ export default async function uiPolish(ctx) {
 
   // ---- #288
   const settings = await ctx.openExtensionPage("options.html#tools", {width: 1000, height: 800});
-  await settings.waitForSelector("#client-list");
+  await settings.click("#bridge-enabled");
+  await settings.waitForSelector('#settings-main[data-bridge="connected"]');
   for (const width of [740, 320]) {
     const cards = await settings.evaluate(cardWidth => {
       const list = document.querySelector("#client-list");

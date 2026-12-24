@@ -16,6 +16,7 @@ function harness({live = [], sourceTabs, destinationTabs, initialTime = Date.now
     sortsStoredKeys,
     clock,
     live,
+    storage: {"bridge.v1": {enabled: false}},
     contexts: {
       source: {
         id: "source",

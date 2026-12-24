@@ -112,6 +112,13 @@ button.shortcut-field:not(:has(.keys)) { padding-inline: 10px; }
 main[data-bridge="connected"] .connection-state::before { background: var(--accent); }
 main[data-bridge="starting"] .connection-state::before { background: var(--control); }
 .connection-help { display: grid; gap: 8px; justify-items: start; padding: 16px 18px; }
+main:not([data-consent="needed"]) .firefox-asks { display: none; }
+/* The page that opens for its notice shows it above a batch that waits for approval. */
+main[data-opened-for="data-consent"] #requests { order: 1; }
+#data-consent { overflow-wrap: anywhere; }
+#data-consent:focus { outline: none; }
+#data-consent-status:empty { margin-top: -8px; }
+.pairing > .warning:empty { margin-top: -12px; }
 .commands { display: grid; gap: 6px; width: 100%; }
 .command { display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 12px; background: var(--surface); border-radius: 7px; }
 .command code { flex: 1; }
@@ -231,7 +238,7 @@ body:has(#approval-screen:target) .settings-layout { display: block; padding: 24
   .tab-counts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 560px) {
-  #client-list details > *, .client-card > .warning:not(.lost-tabs) { padding-inline-start: 18px; }
+  #client-list details > *, .client-card:not(.pairing) > .warning:not(.lost-tabs) { padding-inline-start: 18px; }
   #client-list details > button { margin-inline-start: 7px; padding-inline: 11px; }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -3487,6 +3487,9 @@
   "error_apiUnauthorized": {
     "message": "This client is not paired. Pair it and approve the code in Context Tree settings."
   },
+  "error_dataNotAllowed": {
+    "message": "Firefox does not allow Context Tree to share tabs with paired tools. Open Context Tree Settings → Tools and agents in Firefox and choose Allow in Firefox."
+  },
   "error_apiPairingPending": {
     "message": "This client's pairing is waiting for approval in Context Tree settings."
   },
@@ -3773,6 +3776,55 @@
         "content": "$1"
       }
     }
+  },
+  "dataConsentTitle": {
+    "message": "Tools can’t read your tabs"
+  },
+  "dataConsentPageTitle": {
+    "message": "Tools need your OK — Context Tree"
+  },
+  "dataConsentAsked": {
+    "message": "“$NAME$” asked for your tabs, so Context Tree opened this page once. If you don’t use tools with Context Tree, you can close it.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "dataConsentAskedUnnamed": {
+    "message": "A tool you paired asked for your tabs, so Context Tree opened this page once. If you don’t use tools with Context Tree, you can close it."
+  },
+  "dataConsentText": {
+    "message": "Firefox asks for your permission before Context Tree sends tab addresses, titles and notes to other programs on this computer. It calls them “browsing activity” and “website content”. They go only to the tools you pair, not to Context Tree’s developer. Until you allow it, paired tools get an error instead, and no tool can be paired. What each tool may do stays as you set it."
+  },
+  "dataConsentAllow": {
+    "message": "Allow in Firefox…"
+  },
+  "dataConsentAllowed": {
+    "message": "Allowed. Paired tools can read the tabs you chose for them."
+  },
+  "dataConsentRefused": {
+    "message": "Firefox did not get your permission, so tools still can’t read your tabs. To be asked again, choose “Allow in Firefox” again."
+  },
+  "clientNotPaired": {
+    "message": "Not paired: $NAME$. Firefox did not get your permission to share tabs with tools. To try again, choose Approve, then Allow in Firefox’s question.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "clientFirefoxAsks": {
+    "message": "Firefox asks for your permission too. It calls the tab addresses, titles and notes that tools can read “browsing activity” and “website content”. They go only to the tools you pair, not to Context Tree’s developer."
+  },
+  "commandAllowToolData": {
+    "message": "Let paired tools read your tabs"
+  },
+  "commandAllowToolDataDetail": {
+    "message": "They can’t now: Firefox needs your permission first. Opens Settings, where you can give it."
+  },
+  "toolsPrivacyPermission": {
+    "message": "Firefox asks for your permission before the first tool is paired. You can take it back in Firefox’s Add-ons Manager, under Context Tree → Permissions and data. Then no tool can read anything."
   },
   "yourTabsPageTitle": {
     "message": "Your tabs - Context Tree"

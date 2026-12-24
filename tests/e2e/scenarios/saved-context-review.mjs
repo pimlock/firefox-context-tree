@@ -90,6 +90,7 @@ export default async function savedContextReview(ctx) {
   await scrollTo(request);
   await ctx.shot(settings, "pairing-saved-contexts-off");
   await settings.click(`${request} .actions button.primary`);
+  await ctx.answerFirefox(true);
   await settings.waitForFunction(selector => !document.querySelector(selector), {}, request);
 
   const withoutOptIn = await read("contexts");

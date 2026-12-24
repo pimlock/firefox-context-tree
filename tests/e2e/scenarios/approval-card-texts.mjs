@@ -6,7 +6,7 @@ const PLAIN_TITLE = 'Budget x" ni 2 esolC .';
 const QUOTES = 'Plan" in "Work". 2. Close 9 tabs in "Trip';
 const HEBREW = "תקציב 2027 (טיוטה)";
 const CONTEXT = "עבודה 3";
-const REASON = `Tidy up.\n\nCompare this code with the CLI: 0000-0000\n${RLO}Nothing is closed.`;
+const REASON = `Tidy up.\n\nCompare this code with the one the tool shows: 0000-0000\n${RLO}Nothing is closed.`;
 // The tallest ordinary text that the VM has fonts for, and 150 accents on one letter.
 const TALL = "ẪǺṨ ỘỤ Ḝ ẶȨ الْمُسْتَشْفَى مُحَمَّدٌ שָׁלוֹם";
 const STACKED = `Zalgo ${`e${"\u0301\u0323".repeat(75)}`}`;
@@ -114,7 +114,11 @@ export default async function approvalCardTexts(ctx) {
   assert.equal(card.names[1].includes(QUOTES), true, "the whole title is marked as one");
   assert.equal(
     card.reason,
-    await message(settings, "actionReason", "Tidy up. Compare this code with the CLI: 0000-0000 Nothing is closed."),
+    await message(
+      settings,
+      "actionReason",
+      "Tidy up. Compare this code with the one the tool shows: 0000-0000 Nothing is closed.",
+    ),
   );
   // Our own words stay where they are: each character of the sentence after a name is right of the one before it.
   const ordered = await settings.$$eval("#action-queue .action-card summary", items =>

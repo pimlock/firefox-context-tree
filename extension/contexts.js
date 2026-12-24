@@ -1019,6 +1019,8 @@ function commandEntries() {
       t("commandLocalClientsDetail"),
       "gear",
       () => finish(() => browser.tabs.create({url: browser.runtime.getURL("options.html#clients-heading")})),
+      false,
+      t("commandToolsKeywords"),
     ],
     [
       "auto-approve",
@@ -1127,6 +1129,8 @@ function commandEntries() {
           const result = await browser.runtime.sendMessage({bridge: "connect"});
           if (!result.ok) throw new Error(replyError(result));
         }),
+      false,
+      t("commandToolsKeywords"),
     ],
     [
       "disconnect-local-clients",
@@ -1138,6 +1142,8 @@ function commandEntries() {
           const result = await browser.runtime.sendMessage({bridge: "disconnect"});
           if (!result.ok) throw new Error(replyError(result));
         }),
+      false,
+      t("commandToolsKeywords"),
     ],
   ];
   commands.sort(([a], [b]) => {

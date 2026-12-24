@@ -3370,7 +3370,7 @@ test("context notes appear in palette rows, search, move destinations, preview, 
   assert.equal(move.rows()[0].children.find(node => node.className === "row-note").title, "Book train to Krakow");
 });
 
-test("Connect local clients mentions Alfred only on macOS, and a search for it finds the command only there", async () => {
+test("Connect tools mentions Alfred only on macOS, and a search for it finds the command only there", async () => {
   for (const [platform, locale, detail] of [
     ["MacIntel", "en", "Let the CLI, agents, and Alfred reach Context Tree."],
     ["MacIntel", "pl", "Pozwól CLI, agentom i Alfredowi łączyć się z Context Tree."],
@@ -3383,6 +3383,19 @@ test("Connect local clients mentions Alfred only on macOS, and a search for it f
     assert.equal(entry.detail, detail, platform);
     page.type("alfred");
     assert.deepEqual(page.labels(), platform === "MacIntel" ? [entry.label] : [], `${platform} ${locale}`);
+  }
+});
+
+test("the commands about tools are called that, and the words of their old names still find them (#398)", async () => {
+  for (const [locale, query, labels] of [
+    ["en", "tools", ["Connect tools", "Disconnect tools", "Manage tools"]],
+    ["en", "local clients", ["Connect tools", "Disconnect tools", "Manage tools"]],
+    ["pl", "lokalnych klientów", ["Połącz narzędzia", "Rozłącz narzędzia", "Zarządzaj narzędziami"]],
+  ]) {
+    const page = await palette({locale, scope: "commands"});
+    page.type(query);
+    const shown = page.labels();
+    for (const label of labels) assert.ok(shown.includes(label), `${query}: ${label} in ${shown}`);
   }
 });
 

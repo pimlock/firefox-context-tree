@@ -250,6 +250,18 @@ async function finish(callback) {
   }
 }
 
+function openApprovals() {
+  return finish(async () => {
+    const result = await browser.runtime.sendMessage({approvalScreen: "open"});
+    if (!result.ok) throw new Error(replyError(result));
+  });
+}
+
+function showApprovals(count) {
+  $("approvals").hidden = !count;
+  $("approvals-text").textContent = count ? tp("approvalsWaiting", count) : "";
+}
+
 function action(label, iconName, detail, run, extra = {}) {
   return {
     kind: "action",
@@ -871,17 +883,7 @@ function commandEntries() {
     ...(branchUndoAvailable
       ? [["undo", t("commandUndo"), t("commandUndoDetail"), "undo", () => finish(() => call("branch.undo"))]]
       : []),
-    [
-      "approve-action",
-      t("commandApproveAction"),
-      t("commandApproveActionDetail"),
-      "check",
-      () =>
-        finish(async () => {
-          const result = await browser.runtime.sendMessage({approvalScreen: "open"});
-          if (!result.ok) throw new Error(replyError(result));
-        }),
-    ],
+    ["approve-action", t("commandApproveAction"), t("commandApproveActionDetail"), "check", () => openApprovals()],
     [
       "local-clients",
       t("commandLocalClients"),
@@ -2685,7 +2687,13 @@ async function initialize() {
 browser.runtime.onMessage.addListener(message => {
   if (windowId !== undefined && message?.windowClosing === windowId) window.close();
   if (busy && message?.waitingForTabs !== undefined) status.textContent = t("waitingForTabs");
+  if (message?.approvalsWaiting !== undefined) showApprovals(message.approvalsWaiting);
 });
+$("approvals").onclick = openApprovals;
+browser.runtime
+  .sendMessage({approvalScreen: "waiting"})
+  .then(reply => showApprovals(reply?.ok ? reply.result : 0))
+  .catch(() => {});
 
 // openPalette puts the scope in the URL. The toolbar button and Open Contexts have none.
 const requestedScope = location.hash.slice(1);

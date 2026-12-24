@@ -70,11 +70,17 @@
         "extension/host-commands.js",
         "extension/host-messages.js",
         "extension/approval-screen.js",
+        "extension/approval-badge.js",
         "extension/background.js"
       ],
       "javascript": {
         "globals": [
           "browser",
+          "ACTION_ACCESS_KEY",
+          "actionRecord",
+          "API_ACTIONS_KEY",
+          "apiActions",
+          "pendingApprovals",
           "ACTION_TTL_MS",
           "ACTION_TYPES",
           "actionContext",
@@ -302,6 +308,7 @@
         "!extension/host-commands.js",
         "!extension/host-messages.js",
         "!extension/approval-screen.js",
+        "!extension/approval-badge.js",
         "!extension/background.js"
       ],
       "javascript": {

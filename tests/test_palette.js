@@ -177,6 +177,7 @@ async function palette({
   containers = [],
   closedTabs = [],
   replies = {},
+  approvals = 0,
   platform = "Linux",
   locale = "en",
   intl = Intl,
@@ -259,6 +260,7 @@ async function palette({
       },
       sendMessage: async message => {
         messages.push(structuredClone(message));
+        if (message.approvalScreen) return {ok: true, result: approvals};
         const params = message.params;
         if (message.method in replies) return replies[message.method](params);
         const result = {
@@ -3785,4 +3787,19 @@ test("a second click on the row of a step's action chooses nothing in the step's
   await settle();
   assert.equal(h.state.closed, false);
   assert.equal(h.messages.filter(({method}) => /move/.test(method)).length, 0);
+});
+
+test("the palette says how many batches wait for approval, and its button opens the approval screen (#27)", async () => {
+  const none = await palette();
+  assert.equal(none.get("approvals").hidden, true);
+  const h = await palette({approvals: 1});
+  assert.equal(h.get("approvals").hidden, false);
+  assert.equal(h.get("approvals-text").textContent, "1 request is waiting for your approval");
+  h.broadcast({approvalsWaiting: 2});
+  assert.equal(h.get("approvals-text").textContent, "2 requests are waiting for your approval");
+  await h.get("approvals").onclick();
+  assert.deepEqual(h.messages.at(-1), {approvalScreen: "open"});
+  assert.equal(h.state.closed, true);
+  h.broadcast({approvalsWaiting: 0});
+  assert.equal(h.get("approvals").hidden, true);
 });

@@ -1733,6 +1733,22 @@
   "actionRiskRestore": {
     "message": "Restoring approvals stops remaining steps after the current operation finishes. Snapshot checks, execution receipts, and replay protection remain active."
   },
+  "approvalsWaiting_one": {
+    "message": "$COUNT$ request is waiting for your approval",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "approvalsWaiting_other": {
+    "message": "$COUNT$ requests are waiting for your approval",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
   "actionPending": {
     "message": "Waiting for your approval"
   },

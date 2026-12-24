@@ -2088,6 +2088,38 @@
   "actionRiskRestore": {
     "message": "Przywrócenie zatwierdzania zatrzymuje pozostałe kroki po zakończeniu bieżącej operacji. Sprawdzanie migawek, potwierdzenia wykonania i ochrona przed powtórzeniem pozostają aktywne."
   },
+  "approvalsWaiting_one": {
+    "message": "$COUNT$ żądanie czeka na Twoje zatwierdzenie",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "approvalsWaiting_few": {
+    "message": "$COUNT$ żądania czekają na Twoje zatwierdzenie",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "approvalsWaiting_many": {
+    "message": "$COUNT$ żądań czeka na Twoje zatwierdzenie",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "approvalsWaiting_other": {
+    "message": "$COUNT$ żądania czeka na Twoje zatwierdzenie",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
   "actionPending": {
     "message": "Czeka na Twoje zatwierdzenie"
   },

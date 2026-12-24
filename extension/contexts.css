@@ -55,6 +55,11 @@ svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width:
 #crumb:not([hidden]) ~ .search-field { border-bottom: 1px solid var(--line); padding-top: 8px; }
 body[data-step="note"] #crumb { padding-bottom: 10px; border-bottom: 1px solid var(--line); }
 
+/* Requests from tools that wait for approval, as the toolbar badge counts them. */
+#approvals { display: flex; align-items: center; justify-content: space-between; gap: 4px 12px; flex-wrap: wrap; margin: 8px 12px 4px; padding: 7px 12px; border-color: var(--accent-line); background: var(--surface); text-align: start; }
+#approvals-open { color: var(--accent); font-weight: 600; }
+body[data-step] #approvals { display: none; }
+
 .panes { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 /* Room for a two-line result and its scroll padding, also with large text and a long message. The preview gives way. */
 #results { flex: 1 0 0; min-height: calc(2.5em + 46px); overflow-y: auto; margin: 0; padding: 4px 6px 8px; list-style: none; scroll-padding-block: 26px 6px; }

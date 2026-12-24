@@ -29,7 +29,7 @@ a fork. `chrome/build.mjs` writes `dist/chrome` with these changes:
   | a new tab (Ctrl+T) has no opener | its opener is left out, so it is not a child tab; Settings' place for new tabs works |
   | `tabs.duplicate` with `index` and `active` | duplicated, then unpinned, moved, and the viewed tab shown again |
   | `tabs.onUpdated` filter, `tabs.discard([ids])` | filtered and looped in the shim |
-  | `sessions.getRecentlyClosed` | capped at Chrome's 25 entries; `lastModified` converted from seconds to milliseconds, `lastAccessed` left out |
+  | `sessions.getRecentlyClosed` | capped at Chrome's 25 entries; `lastModified` converted from seconds to milliseconds, `lastAccessed` and blank tabs left out; the worker notes in which window each tab closed, to tell when that window is gone |
   | tab group IDs that survive a restart | none: a group's note is lost when Chrome restarts, unless its context was parked |
   | `contextualIdentities`, `forgetClosedTab/Window` | no-ops |
   | `runtime.getBrowserInfo` | none, so Getting started leaves out the step about Firefox's own tab bar |
@@ -110,8 +110,8 @@ build. The first run builds it, which takes about a minute and 1.6 GB of the VM'
 also removes its old versions. Screenshots and `report.json` files go to `tests/chrome/artifacts/`.
 
 `tests/chrome/chrome.mjs` provides the same `ctx` as the Firefox harness, so Firefox scenarios run unchanged. It also
-adds `screen()` (a capture of the whole X screen), `xkey()` (real key presses), `findPage()` and
-`stopServiceWorker()`. A scenario can export `launchOptions = {attachWorker: false}` to keep DevTools off the worker.
+adds `screen()` (a capture of the whole X screen), `xkey()` (real key presses), `findPage()`,
+`stopServiceWorker()` and `restart()`. A scenario can export `launchOptions = {attachWorker: false}` to keep DevTools off the worker.
 DevTools attached to the worker stops Chrome from restarting it.
 
 | Scenario | Covers |
@@ -127,6 +127,8 @@ DevTools attached to the worker stops Chrome from restarting it.
 | `new-tab` | Ctrl+T opens a top-level tab, a link a child; Settings' place for new tabs, also after a worker stop |
 | `duplicate-tab` | Duplicate tab from the sidebar and the palette: after the branch, unpinned, in the group, and a selection |
 | `reopen-closed-tab` | Reopen closed tab from the sidebar and the palette brings back the last closed tab, at its place |
+| `reopen-after-opening` | after a saved context was opened, Reopen closed tab skips the blank tab that its window started with |
+| `reopen-after-restart` | a closed tab whose window is gone comes back in the window that asked, also as its saved tab with its note |
 | `sidebar-shortcut` | real Alt+Shift+S opens the side panel; Settings and the palette show the keys |
 | `lifecycle` | binding survives a worker restart, real Alt+K opens the popup, park and reopen |
 
@@ -143,8 +145,13 @@ DevTools attached to the worker stops Chrome from restarting it.
 - **No containers.** `cookieStoreId` is absent, the container icons and commands do not show, and Sidebery imports drop container assignments.
 - **Recently closed holds at most 25 entries,** Chrome's limit, so undo and closed branches reach less far back than
   in Firefox.
-- **Reopen closed tab knows no windows.** Chrome does not say in which window a tab closed, so the last closed tab of any
-  window comes back. It is always shown, also when it was not the current one as it closed.
+- **Reopen closed tab covers all windows.** Chrome does not say in which window a tab closed, so the last closed tab of
+  any window comes back, in its own window. It is always shown, also when it was not the current one as it closed. When
+  its window is gone, for example after a restart, it goes to the window that asked, and is saved in that window's context.
+- **A reopened tab is a new tab.** It gets a new ID, so its name, note and place in the tree are lost. Only a tab that is
+  still saved in the window's context gets them back: the extension finds it by its address and title, if exactly one such
+  saved tab isn't open. When the title has changed since, the context has the tab twice. Chrome's own Ctrl+Shift+T looks
+  for no saved tab.
 - **Closed items cannot be forgotten.** `forgetClosedTab/Window` do nothing, so the approval popup and branches that
   were undone stay in Chrome's recently closed list and its History menu.
 

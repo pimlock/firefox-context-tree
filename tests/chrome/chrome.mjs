@@ -80,24 +80,26 @@ export async function launch({extensionDir, outDir, viewport = null, attachWorke
   const userDataDir = join(root, "home", ".config", "chromium");
   mkdirSync(userDataDir, {recursive: true});
   const host = nativeHost(userDataDir, root);
-  const browser = await puppeteer.launch({
-    executablePath: process.env.CHROME_BIN ?? "/usr/bin/chromium",
-    headless: false,
-    pipe: true,
-    enableExtensions: [extensionDir],
-    userDataDir,
-    defaultViewport: viewport,
-    ...(!attachWorker && {targetFilter: target => target.type() !== "service_worker"}),
-    env: {...process.env, ...host.env},
-    args: [
-      "--no-sandbox",
-      "--no-first-run",
-      "--no-default-browser-check",
-      "--disable-dev-shm-usage",
-      "--window-position=0,0",
-      "--window-size=1280,860",
-    ],
-  });
+  const start = () =>
+    puppeteer.launch({
+      executablePath: process.env.CHROME_BIN ?? "/usr/bin/chromium",
+      headless: false,
+      pipe: true,
+      enableExtensions: [extensionDir],
+      userDataDir,
+      defaultViewport: viewport,
+      ...(!attachWorker && {targetFilter: target => target.type() !== "service_worker"}),
+      env: {...process.env, ...host.env},
+      args: [
+        "--no-sandbox",
+        "--no-first-run",
+        "--no-default-browser-check",
+        "--disable-dev-shm-usage",
+        "--window-position=0,0",
+        "--window-size=1280,860",
+      ],
+    });
+  let browser = await start();
   const pages = await startPageServer();
   const base = `chrome-extension://${EXTENSION_ID}/`;
   const consoleErrors = [];
@@ -251,6 +253,13 @@ export async function launch({extensionDir, outDir, viewport = null, attachWorke
       await cdp.send("ServiceWorker.enable");
       await cdp.send("ServiceWorker.stopAllWorkers");
       await cdp.detach();
+    },
+
+    /** Quits Chromium and starts it again with the same profile. Only for a scenario with attachWorker: false. */
+    async restart() {
+      await browser.close();
+      browser = await start();
+      session.browser = browser;
     },
 
     async refocus(page) {

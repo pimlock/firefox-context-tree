@@ -17,9 +17,9 @@ function loadCompat(chrome) {
 function fakeChrome(overrides = {}) {
   return {
     runtime: {onMessage: event(), getManifest: () => ({action: {default_popup: "contexts.html"}})},
-    windows: {getCurrent: async () => ({id: 1}), onRemoved: event()},
+    windows: {getCurrent: async () => ({id: 1}), getAll: async () => [], onRemoved: event()},
     tabs: {onUpdated: event(), onRemoved: event()},
-    storage: {onChanged: event(), session: {}},
+    storage: {onChanged: event(), session: {get: async () => ({}), set: async () => {}}},
     sessions: {},
     commands: {getAll: async () => []},
     ...overrides,
@@ -47,6 +47,76 @@ test("recently closed tabs and windows report when they closed in milliseconds, 
   assert.equal(closed[0].tab.lastAccessed, undefined, "Chrome's 0 means that it does not know");
   assert.equal(closed[1].window.sessionId, "w1");
   assert.ok(!("tab" in closed[1]));
+});
+
+test("a blank tab is not a closed tab, as the extension closes those it opened a context with", async () => {
+  const entry = (sessionId, url) => ({lastModified: 1, tab: {sessionId, url, windowId: 0}});
+  const listed = [entry("2", "about:blank"), entry("1", "https://example.com/"), {lastModified: 1, window: {tabs: []}}];
+  const browser = loadCompat(fakeChrome({sessions: {getRecentlyClosed: async () => listed}}));
+  const closed = await browser.sessions.getRecentlyClosed();
+  assert.deepEqual(
+    closed.map(({tab}) => tab?.sessionId),
+    ["1", undefined],
+  );
+});
+
+test("the worker knows whether the window of a closed tab is gone, also after Chrome stopped it", async () => {
+  const stored = {};
+  const list = [];
+  let open = [1, 2, 3];
+  let removed;
+  const start = () => {
+    removed = [];
+    const on = {addListener: listener => removed.push(listener)};
+    const chrome = fakeChrome({
+      commands: {getAll: async () => [], onCommand: event()},
+      sessions: {getRecentlyClosed: async () => list.map(id => ({lastModified: 1, tab: {sessionId: id, windowId: 0}}))},
+      windows: {onRemoved: event(), getAll: async () => open.map(id => ({id}))},
+      storage: {
+        onChanged: event(),
+        session: {
+          get: async key => ({[key]: structuredClone(stored[key])}),
+          set: async values => void Object.assign(stored, plain(values)),
+        },
+      },
+    });
+    chrome.tabs.onRemoved = on;
+    class ServiceWorkerGlobalScope {}
+    const context = vm.createContext({chrome, ServiceWorkerGlobalScope});
+    context.self = Object.create(ServiceWorkerGlobalScope.prototype);
+    vm.runInContext(COMPAT, context);
+    return vm.runInContext("browser", context);
+  };
+  const remove = windowId => {
+    for (const listener of removed) listener(1, {windowId});
+  };
+  const seen = async browser =>
+    Object.fromEntries(
+      (await browser.sessions.getRecentlyClosed()).map(({tab}) => [
+        tab.sessionId,
+        tab.windowIsGone ? "gone" : tab.windowId,
+      ]),
+    );
+
+  list.push("old");
+  let browser = start();
+  assert.deepEqual(await seen(browser), {old: "gone"}, "closed before Chrome started");
+
+  // Two tabs of one window at once: the first event finds both listed.
+  list.unshift("a", "b");
+  remove(1);
+  await settled();
+  remove(1);
+  assert.deepEqual(await seen(browser), {a: 0, b: 0, old: "gone"});
+
+  // Tabs of two windows at once, of which one closes afterwards.
+  list.unshift("c", "d");
+  remove(2);
+  remove(3);
+  assert.deepEqual(await seen(browser), {c: 0, d: 0, a: 0, b: 0, old: "gone"});
+  browser = start();
+  open = [2];
+  assert.deepEqual(await seen(browser), {c: -1, d: -1, a: "gone", b: "gone", old: "gone"});
 });
 
 test("recently closed asks Chrome for at most its own limit of entries", async () => {

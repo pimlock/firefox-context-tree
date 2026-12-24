@@ -928,14 +928,48 @@ async function latestClosedTab(windowId) {
   return {lastModified: closed[0].lastModified, ...closed[0].tab};
 }
 
-async function restoreClosedTab(sessionId) {
+async function restoreClosedTab(sessionId, windowId) {
   invariant(typeof sessionId === "string" && sessionId, "closedSessionId");
   const sessions = await browser.sessions.getRecentlyClosed({});
   const matches = sessions.filter(({tab, window}) => tab?.sessionId === sessionId || window?.sessionId === sessionId);
   invariant(matches.length === 1 && matches[0].tab && !matches[0].tab.incognito, "closedTabUnavailable");
+  const closed = matches[0].tab;
+  const strays = closed.windowIsGone && windowId !== undefined;
+  const shown = strays ? await browser.tabs.query({active: true}) : [];
   const {tab} = await browser.sessions.restore(sessionId);
-  await browser.windows.update(tab.windowId, {focused: true});
-  return {windowId: tab.windowId, tabId: tab.id};
+  if (strays && tab.windowId !== windowId) await bringReopenedTab(tab, windowId, shown);
+  const target = strays ? windowId : tab.windowId;
+  // Chrome gives every closed tab window 0, and forgets the tab's node.
+  if (closed.windowId === 0) await rejoinSavedTab(tab.id, target, closed).catch(() => {});
+  await browser.windows.update(target, {focused: true});
+  return {windowId: target, tabId: tab.id};
+}
+
+// Chrome reopens a tab whose window is gone in any window, which can be another context's. It goes to the window that
+// asked, before an auto-save, which waits for this request, can store it in that context.
+async function bringReopenedTab({id, windowId: strayedTo}, windowId, shown) {
+  try {
+    await browser.tabs.move(id, {windowId, index: -1});
+  } catch (error) {
+    await browser.tabs.remove(id).catch(() => {});
+    throw error;
+  }
+  await browser.tabs.update(id, {active: true});
+  const viewed = shown.find(tab => tab.windowId === strayedTo);
+  if (viewed) await browser.tabs.update(viewed.id, {active: true}).catch(() => {});
+}
+
+// A reopened tab without a node is the saved tab of the window's context with its address and title, if exactly one such
+// tab isn't open. It gets its place, name and note back, and is not saved a second time.
+async function rejoinSavedTab(tabId, windowId, {url, title}) {
+  if ((await readTabNode({id: tabId, windowId}))?.id) return;
+  const contextId = await browser.sessions.getWindowValue(windowId, WINDOW_KEY);
+  const order = (contextId && (await contexts())[contextId]?.tabs) || [];
+  const open = await openTabNodeIds();
+  const same = order.filter(node => node.url === url && savedPageTitle(node) === title && !open.has(node.id));
+  if (same.length !== 1) return;
+  await writeTabNode(tabId, same[0]);
+  await placeBack(windowId, {order, tabs: same}, new Set([same[0].id]));
 }
 
 // A tab counts as viewed until it closes when it was the current one.
@@ -946,7 +980,7 @@ const CURRENT_WHEN_CLOSED_MS = 500;
 async function reopenLatestTab(windowId) {
   const {sessionId, lastModified, lastAccessed} = await latestClosedTab(windowId);
   const [viewed] = await browser.tabs.query({windowId, active: true});
-  const {tabId, ...result} = await restoreClosedTab(sessionId);
+  const {tabId, ...result} = await restoreClosedTab(sessionId, windowId);
   if (viewed && lastModified - lastAccessed > CURRENT_WHEN_CLOSED_MS) await showViewedAgain(viewed, tabId);
   return result;
 }
@@ -1102,7 +1136,9 @@ async function dispatch({v, method, params = {}} = {}) {
     case "tab.closed.list":
       return await recentlyClosedTabs();
     case "tab.closed.restore":
-      return params.latest === true ? await reopenLatestTab(params.windowId) : await restoreClosedTab(params.sessionId);
+      return params.latest === true
+        ? await reopenLatestTab(params.windowId)
+        : await restoreClosedTab(params.sessionId, params.windowId);
     case "branch.undo":
       return await undoClosedBranch(params.record);
     case "tab.reveal":

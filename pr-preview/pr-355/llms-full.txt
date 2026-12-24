@@ -366,7 +366,7 @@ Right-click a tab, or focus it and press <kbd>Shift+F10</kbd>, to open its menu.
 - **New tab below**: Opens a new tab after the clicked tab and its branch at the same level (below a pinned tab, after the last pinned tab). In the palette, it opens after the last selected tab or the active tab.
 - **Reload tab**: Reloads the page (an unloaded tab loads in the background).
 - **Mute tab / Unmute tab**: Toggles a tab's sound, even while unloaded. When selected tabs have mixed states, the tab you right-click decides; the palette lists whichever command applies (or both when states differ). Playing tabs show a speaker icon and muted tabs show a crossed-out speaker—click the icon to toggle sound, including on pinned shortcuts.
-- **Pin tab / Unpin tab**: Keeps pinned shortcuts fixed below the sidebar controls while you scroll. Because Firefox keeps pinned tabs first, a pinned tab can only be at the top level or under another pinned tab. Pinning a child moves it out of its branch, and its own children stay under it. Unpinning puts it back in its branch, unless you moved it or saved the context in between.
+- **Pin tab / Unpin tab**: Keeps pinned shortcuts fixed below the sidebar controls while you scroll. Because Firefox keeps pinned tabs first, a pinned tab can only be at the top level or under another pinned tab. Pinning a child moves it out of its branch, and its own children stay under it. Unpinning puts it back in its branch, unless you moved it or parked the context in between.
 - **Duplicate tab**: Creates a sibling copy right after the tab's whole branch, in the sidebar and in Firefox's tab bar. The copy keeps the tab's navigation history, name, note, container, and tab group, but not its pin.
 - **Unload tab**: Frees page memory while keeping the tab in its branch. Select multiple rows to unload them together. Unloaded tabs show a crescent marker and reload when selected (Firefox keeps the active tab loaded).
 - **Reopen closed tab**: Restores the last tab closed in this window with its navigation history. You stay on the tab you are viewing, unless the one you closed was the current one. Choose it again for earlier tabs. Tabs closed together return in their original order.
@@ -858,7 +858,7 @@ Each object in the array requires a `type` (up to **100 operations** per batch):
 - `archive` puts away a whole context: Firefox saves it, closes its window if it is open, and moves it to the [archive](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-355/guides/sidebar-and-contexts.md#archive). `note` replaces the context's note. Tools cannot see or restore archived contexts, so it must be the last operation on that context in the batch.
 - **Contexts** are referenced by exact name or stable context ID.
 - **Tabs** are referenced by stable Context Tree tab IDs (from `context-tree context` or `context-tree search`, not Firefox's internal tab IDs).
-- `parentId: null` moves a tab to the top level.
+- `parentId: null` moves a tab to the top level. In an open context, `reparent` also moves the tab in the tab strip, to follow the tree. A pinned tab can only have a pinned parent; anything else fails with `invalid_params`.
 - `note` replaces the entire note (up to 10,000 characters); `""` clears it.
 - `includeDescendants` defaults to `false`. Moving `all: true` preserves parent links; closing a parent attaches unselected children to the nearest surviving ancestor.
 

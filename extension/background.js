@@ -168,13 +168,14 @@ async function placeReopenedParents() {
     const isBack = new Set(back.map(tab => tab.id));
     const reopened = (await windowTree(windowId)).filter(node => isBack.has(node.tabId));
     for (const node of reopened) {
-      if (needed.has(node.id)) {
-        placedTabs.add(node.tabId);
-        continue;
-      }
-      closedParents.delete(node.id);
-      const parentId = movedClosedTabs.get(node.id);
-      if (movedClosedTabs.delete(node.id)) await writeTabNode(node.tabId, {...node, parentId});
+      const isNeeded = needed.has(node.id);
+      if (isNeeded) placedTabs.add(node.tabId);
+      else closedParents.delete(node.id);
+      // Another window's copy of the tab says nothing about the parent that it got in this one.
+      const change = movedClosedTabs.get(node.id);
+      if (!change || (isNeeded && change.windowId !== windowId)) continue;
+      movedClosedTabs.delete(node.id);
+      await writeTabNode(node.tabId, {...node, parentId: change.parentId});
     }
     // A window that Firefox does not change must not stop the others.
     if (reopened.length) await gatherBranches(windowId, new Set(reopened.map(node => node.id))).catch(() => {});
@@ -230,15 +231,17 @@ function gatherStrays(windowId, {tabId, leftId}) {
       const ids = tree.filter(
         tab => waiting.tabIds.has(tab.tabId) || !waiting.leftIds.isDisjointFrom(storedAbove(tab.id, parents)),
       );
-      // A tab that gets another parent always has to move, which saves the window again.
-      if (ids.length) await gatherBranches(windowId, new Set(ids.map(tab => tab.id)));
+      if (!ids.length) return;
+      await gatherBranches(windowId, new Set(ids.map(tab => tab.id)));
+      // They can have another parent now, also when none of them had to move.
+      noteWindowChange(windowId);
     }).catch(() => {});
   }
   if (tabId !== undefined) waiting.tabIds.add(tabId);
   if (leftId !== undefined) waiting.leftIds.add(leftId);
 }
 
-// Closed tabs whose stored parent changed after they closed. Closed ID -> its parent.
+// Closed tabs whose stored parent changed after they closed. Closed ID -> its parent, and the window where it changed.
 const movedClosedTabs = new Map();
 
 // Every tab that the stored parents lead to from `id` up, open or closed.
@@ -300,7 +303,7 @@ async function restoreParents(windowId, parents, moved) {
     const below = tree.filter(other => closedAbove.get(other.id).has(top));
     if (moved.has(closedParents.get(top)) && below.every(other => parents.get(other.id) === parentId)) {
       rememberClosedParent(top, parentId);
-      movedClosedTabs.set(top, parentId);
+      movedClosedTabs.set(top, {windowId, parentId});
     } else if (closedParents.get(top) !== parentId) {
       await writeTabNode(tab.tabId, {...tab, parentId});
     }
@@ -1797,7 +1800,9 @@ async function newTabNode(tab, windowId, openedBefore) {
   const stored = await readTabNode(tab);
   if (!stored?.id || !isStoredElsewhere(tab.id, stored.id)) return stored;
   const others = (await browser.tabs.query({windowId})).filter(({id}) => openedBefore(id) && !removedTabIds.has(id));
-  if (!(await readTabNodes(others)).some(node => node?.id === stored.id)) return stored;
+  const source = others[(await readTabNodes(others)).findIndex(node => node?.id === stored.id)];
+  if (!source) return stored;
+  copyPageTitle(source.id, tab.id);
   const own = copiedNode(stored, openingTimes.get(tab.id));
   await writeTabNode(tab.id, own);
   return own;
@@ -2055,7 +2060,20 @@ void serialize(recoverActions)
   .then(() => serialize(migrateActionPolicy))
   .then(startBridge)
   .catch(() => {});
-void serialize(loadTabNodes)
+// The tabs that are open when the background starts were placed before it stopped.
+async function rememberPlacedTabs() {
+  await closedParentsLoaded;
+  const tabs = (await browser.tabs.query({})).filter(tab => !tab.incognito);
+  const nodes = await readTabNodes(tabs);
+  tabs.forEach((tab, index) => {
+    if (closedParents.has(nodes[index]?.id)) placedTabs.add(tab.id);
+  });
+}
+
+void serialize(async () => {
+  await loadTabNodes();
+  await rememberPlacedTabs();
+})
   .then(gatherPinnedChildren)
   .catch(() => {});
 

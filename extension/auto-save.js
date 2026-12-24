@@ -314,7 +314,7 @@ function markAutoSaved(tabs, known, savedByUser = new Set()) {
 
 // The context with the tabs of its window, and with the saved tabs that aren't open there, except those that are saved
 // in another context (`isElsewhere`) and droppable ones that the user closed (`isClosed`).
-async function withLiveTabs(context, window, {isElsewhere, isClosed, savedByUser, savedTime}) {
+async function withLiveTabs(context, window, {isElsewhere, isClosed, savedByUser, savedTime, changed = {}}) {
   const {windowId, tabs: tree, groups} = window;
   const {isCurrent} = savedWindows.get(windowId);
   const sources = sourcesOf(context.id);
@@ -333,6 +333,7 @@ async function withLiveTabs(context, window, {isElsewhere, isClosed, savedByUser
     const source = sources.get(node.id);
     if (source === node.tabId) return node;
     const known = {...saved.get(node.id), tabId: node.tabId};
+    for (const field of changed[node.id] ?? []) known[field] = node[field];
     // While the tab is also open where its data come from, that one counts.
     return source === undefined ? withUserEdits(known, node, savedTime) : known;
   });
@@ -342,6 +343,40 @@ async function withLiveTabs(context, window, {isElsewhere, isClosed, savedByUser
   const kept = groupsOf(tabs, known);
   const {groups: _, ...rest} = context;
   return {...rest, ...(kept.length && {groups: kept}), savedAt: new Date().toISOString(), tabs};
+}
+
+// The context after a move, or a change by a tool, in its window, as it should be saved: only that change, next to what an
+// auto-save would do. So saved tabs that aren't open stay, and an older window changes nothing else. `removed` holds the
+// stable IDs of tabs that left the window, `added` those that came to it, and `changed` the changed fields by stable ID.
+async function captureChange(context, windowId, {removed = [], added = [], changed} = {}) {
+  if (!context.tabs.length || returningWindows.has(windowId)) return (await capture(context, windowId)).snapshot;
+  if (savedWindows.get(windowId)?.contextId !== context.id) await compareWindow(windowId, context, isFirstSave);
+  const {tree, live} = await liveContext(windowId);
+  const gone = new Set(removed);
+  const came = new Set(added);
+  for (const {id, tabId} of tree) if (came.has(id)) sourcesOf(context.id).set(id, tabId);
+  let snapshot;
+  if (live.tabs.length) {
+    snapshot = await withLiveTabs(
+      context,
+      {windowId, ...live},
+      {
+        isElsewhere: async id => gone.has(id),
+        isClosed: async () => false,
+        savedByUser: came,
+        savedTime: Date.parse(context.savedAt) || 0,
+        changed,
+      },
+    );
+    snapshot.tabs = snapshot.tabs.map(({autoSaved, ...node}) =>
+      autoSaved && !came.has(node.id) ? {...node, autoSaved} : node,
+    );
+  } else {
+    const tabs = pruneTree(context.tabs, id => !gone.has(id));
+    snapshot = {...context, tabs, savedAt: new Date().toISOString()};
+  }
+  if (savedWindows.get(windowId).isCurrent) await followWindow(windowId, context, tree);
+  return snapshot;
 }
 
 // The saved tab with what the user changed in this other tab of the same ID since the context was saved.

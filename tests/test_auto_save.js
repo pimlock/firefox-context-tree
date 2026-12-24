@@ -951,6 +951,78 @@ for (const [how, saveIt] of Object.entries({
   });
 }
 
+test("Move to… out of an older window, or into one, changes nothing else in the saved context (#354)", async () => {
+  const contexts = {
+    work: {id: "work", name: "Work", tabs: tree()},
+    home: {id: "home", name: "Home", tabs: [tab("h", null, {active: true})]},
+  };
+  for (const [from, to, id] of [
+    ["work", "home", "other"],
+    ["home", "work", "h"],
+  ]) {
+    const h = await settled(setup({contexts, live: ["work", "home"]}));
+    parkedWindowsReopen(h);
+    const older = windowOf(h);
+    await open(h, page("spare"), {windowId: windowOf(h, "home")});
+    await ask(h, "context.park", {windowId: older});
+    // The context goes on in another window.
+    await ask(h, "context.open", {contextId: "work"});
+    const newer = windowOf(h);
+    const change = (method, params) => ask(h, method, {windowId: newer, ...params});
+    await change("tab.note.set", {tabId: "b", note: "Honey"});
+    await change("tab.name.set", {tabId: "a", name: "Bee"});
+    await change("tab.reparent", {tabId: "a1", parentId: "b"});
+    await change("tab.place", {tabId: "a", targetId: "b", position: "after"});
+    await change("tab.pin", {tabIds: ["root"], pinned: true});
+    await ask(h, "context.park", {windowId: newer});
+    const before = structuredClone(stored(h));
+    const windowId = await reopenWindow(h, older);
+    await pass(h, 700);
+    const {url} = native(h, id);
+    await ask(h, "tab.move", {windowId: windowOf(h, from), contextId: to, tabIds: [id]});
+    for (const wait of [0, 20000]) {
+      await pass(h, wait);
+      const kept = stored(h).tabs.filter(node => node.id !== id);
+      assert.deepEqual(
+        kept,
+        before.tabs.filter(node => node.id !== id),
+        `from ${from}`,
+      );
+      assert.deepEqual([ids(h, from).includes(id), ids(h, to).includes(id)], [false, true]);
+      assert.equal(marked(h, to).includes(url.replace("https://example.com/", "")), false, "the user put it there");
+    }
+    assert.ok(windowId);
+  }
+});
+
+test("Move to… keeps the saved tabs that aren't open, and what auto-save had saved can still leave (#354)", async () => {
+  const {h, opened, remove} = await withAutoSaved(["one", "two"], {
+    contexts: {
+      work: {id: "work", name: "Work", tabs: tree()},
+      home: {id: "home", name: "Home", tabs: [tab("h", null, {active: true}), tab("h2")]},
+    },
+    live: ["work", "home"],
+  });
+  const windowId = windowOf(h);
+  await close(h, "b", "h2");
+  await ask(h, "tab.move", {windowId, contextId: "home", tabIds: ["other"]});
+  assert.deepEqual(urls(h), ["root", "a", "a1", "b", "one", "two"]);
+  assert.deepEqual(urls(h, "home").sort(), ["h", "h2", "other"]);
+  assert.deepEqual([marked(h), marked(h, "home")], [["one", "two"], []]);
+  await remove(opened[0]);
+  await pass(h, 700);
+  assert.deepEqual(urls(h), ["root", "a", "a1", "b", "two"]);
+  // With every open tab gone, those that weren't open stay too.
+  const left = (await ask(h, "tree.get", {windowId})).map(node => node.id);
+  await ask(h, "tab.move", {windowId, contextId: "home", tabIds: left});
+  assert.deepEqual(
+    stored(h)
+      .tabs.filter(node => node.url !== "about:blank")
+      .map(node => node.id),
+    ["b"],
+  );
+});
+
 test("a tab that the user moved from under a closed parent stays where it is, also in a new window", async () => {
   const tabs = [tab("root", null, {active: true}), tab("a", "root"), tab("x", "a"), tab("other")];
   const h = await settled(setup({tabs}));

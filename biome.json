@@ -309,7 +309,8 @@
           "pageTitles",
           "forgetReplacedAddress",
           "saveOpenContexts",
-          "reopenContext"
+          "reopenContext",
+          "captureChange"
         ]
       }
     },

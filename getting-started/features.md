@@ -34,7 +34,6 @@ Everything Context Tree includes out of the box, organized by how you use it.
 - **Memory-friendly unloading** — Discard background tabs or whole branches to free memory while keeping them in your tree.
 - **Bulk tab actions** — Reload, duplicate, mute/unmute, move between contexts, or copy links for a tab, branch, or selection.
 - **Your tabs overview** — See how many tabs are open, loaded, duplicated, or stale, with breakdowns by site, GitHub repositories/PRs, and Google Docs.
-- **Import from Sidebery** — Bring an existing Sidebery window snapshot in as a parked context.
 
 ## CLI, Alfred & AI agents
 

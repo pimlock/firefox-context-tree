@@ -268,6 +268,7 @@ Firefox's sidebar header shows the current window's context name. In an unnamed 
 
 - **Name or rename**: Click the pencil icon, double-click **Unnamed window**, or run **Name this window** / **Rename this context** from the command palette. Type a name (for example, `Ancient trees` or `Q3 roadmap`) and press <kbd>Enter</kbd> to save or <kbd>Escape</kbd> (macOS) / <kbd>Esc</kbd> (Windows/Linux) to cancel.
 - **New context**: Run **New context** from the command palette and type a name to open a new window saved under that name.
+- **Saved while open**: An open context saves its tabs by itself, usually about half a second after a change, and within 5 seconds while changes continue or after a slow save. So closing its window with Firefox's own button keeps the latest tabs. (Changed page titles alone, and which tab is selected, can take up to 15 seconds.) A tab you close while the window stays open leaves the context, unless you had saved it yourself: tabs that were open when you named or last parked the context stay saved, and come back when you close the window that way and reopen the context. So does the last tab, whose closing closes the window. Parking saves only the tabs that are open.
 - **Park context**: Parking saves the context's tabs and closes its window. Click the box icon or run **Park context** from the command palette, then confirm. In an unnamed window, Context Tree asks for a name first. Reopen the context anytime from the **Contexts** panel.
   - To park without confirming, turn off **Settings → Tabs and contexts → Ask before parking a context**, or run **Don't ask before parking** in the command palette (**Ask before parking** turns it back on). Pages that warn before closing, such as an editor with unsaved changes, still ask; unsaved text in pages that don't warn is lost without this reminder.
 
@@ -313,7 +314,7 @@ Run **Undo close branch** from the command palette to restore the latest branch 
 - After an undo, **Reopen closed tab** and Firefox's **Reopen Closed Tab** no longer bring the branch back a second time.
 - When the branch was every tab of its window, Firefox closed the window. The undo then restores the whole window, including tabs outside the branch that were selected and closed with it, and Firefox's **Reopen Closed Window** no longer opens a second copy; if you use **Reopen Closed Window** first, the branch is back and there is nothing left to undo. If you opened the empty context again in the meantime, the undo adds the tabs to that window and closes its blank tab if you haven't used it.
 - If the context had saved tabs that weren't open when you closed the branch, they are saved again too, in their places, but not opened. Tabs you closed or removed since then stay gone.
-- Either way, when a named context's window comes back, the restored tabs are saved in the context again, so closing the window later keeps them. They are saved right away, and again for about 10 seconds while their pages load. Tabs you open after that are not saved when you close the window—park the context instead to keep them.
+- Either way, when a named context's window comes back, the restored tabs are saved in the context again, so closing the window later keeps them. They are saved right away, and again as their pages load and as you open more tabs. If the context changed after that window closed, for example because you opened it again, everything it has saved stays as it is: tabs, order, names, notes, and addresses. Only new tabs, and names, notes, and folding that you change in the window, are added. Pages you go to in its other tabs, and a new arrangement, are saved when you park the context.
 
 ## Tab groups
 
@@ -390,6 +391,8 @@ Right-click the empty space below the tabs, or the **+ New tab** button, for the
 
 - **Names**: Right-click a tab and choose **Rename tab…** (or run **Rename tab…** in the command palette) to display your own label instead of the page title—handy for shortening pinned tabs. Custom names persist across title changes, navigation, moves, duplicates, and parking. Hover over a row to see the underlying page title; search works on both. Click **Use page title** (or save an empty name) to clear it. Renaming a [group page imported from Sidebery](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-355/integrations/sidebery-import.md) renames the page itself, so it always requires a name.
 - **Notes**: Choose **Add note** / **Edit note** from the tab menu or command palette. Click a tab's note icon to toggle showing the note beneath its title. To show all notes automatically, enable **Settings → Appearance → Always show notes** or run **Show all notes** in the command palette (**Hide all notes** turns it back off). Save an empty note to clear it. Notes persist across moves and parking.
+- **Context note**: Click the note button at the top of the sidebar to write a note for the whole context. Once there is one, the button shows and hides it under the toolbar, and the pencil beside the note edits it. **Always show notes** keeps it open too.
+- **Links in notes**: Click an `http://` or `https://` address in a note to open it in a new tab, or middle-click it to open it in the background. From the keyboard, choose **Open link in note** in the tab's menu or the command palette. A link from a tab's note opens as that tab's child, and one from a group's note opens in the group.
 - **Age**: The sidebar and command palette show how long ago a tab was opened when Context Tree recorded its opening time. Hover over a row for the exact opened and last-viewed timestamps. Both timestamps survive moving, unloading, parking, and reopening. Older tabs without a recorded opening time show no badge. To hide badges, turn off **Settings → Appearance → Show tab ages** or run **Hide tab ages** in the command palette (hovering still shows the timestamps).
 
 ## Appearance
@@ -823,9 +826,9 @@ Create a JSON array of operations—for example, moving every tab and branch fro
    Then run: context-tree wait 4f2a91c0…
    ```
 
-2. **Open the approval card in Firefox.** Open the command palette (<kbd>Control+Command+K</kbd> (macOS) / <kbd>Alt+K</kbd> (Windows/Linux)) and run **Approve action** (opens in its own window so it won't disturb the target tabs), or check **Waiting for your approval** at the top of Context Tree Settings (**Home** or **Tools and agents**).
+2. **Open the approval card in Firefox.** The toolbar button shows how many requests are waiting. Click it, then click the same message next to the scopes at the top of the palette. Or open the command palette (<kbd>Control+Command+K</kbd> (macOS) / <kbd>Alt+K</kbd> (Windows/Linux)) and run **Approve action** (opens in its own window so it won't disturb the target tabs), or check **Waiting for your approval** at the top of Context Tree Settings (**Home** or **Tools and agents**).
 
-3. **Verify and approve.** Compare the verification code, read the reason, inspect the exact tab list, and click **Approve and run now** (or **Reject request** to discard it). Firefox runs the batch immediately even if the client stopped waiting.
+3. **Verify and approve.** Compare the verification code, read the reason, inspect the exact tab list and any warning about saved tabs that will be lost, and click **Approve and run now** (or **Reject request** to discard it). Firefox runs the batch immediately even if the client stopped waiting.
 
 4. **Read the result:**
    ```sh
@@ -866,6 +869,8 @@ Each object in the array requires a `type` (up to **100 operations** per batch):
 
 Changes within or between parked contexts update their saved trees while keeping them parked. Moves involving an open context may briefly open a parked context and park it again. A source context left empty stays saved with no tabs, and its window closes.
 
+Any change to an open context, even a tab's note, saves the context with the tabs that are open then. Saved tabs that aren't open, such as tabs you closed by hand since the context was last saved, are removed from it, and this can't be undone. The approval card warns only when the batch leaves a context with no tabs: it says how many saved tabs will be lost, and how many of them aren't open. If the number that aren't open changes before you approve, the batch is refused with `stale_snapshot`.
+
 ## Safety guarantees
 
 - **One batch per client:** Each client can have at most one pending or running batch at a time.
@@ -877,7 +882,7 @@ Changes within or between parked contexts update their saved trees while keeping
 
 - **Queueing & conflicts:** Submitting a second batch while one is pending or running returns a `conflict` error. **Waiting for your approval** shows one card per client side by side; since AI agents and your terminal share the `cli` client, they take turns.
 - **Idempotency:** `apply` attaches a random idempotency key so retried calls return the existing batch instead of creating a duplicate.
-- **What snapshots check:** On submission, Firefox records the URL, parent, note, pin, and container for every tab named in the batch, their branches, and target parents (or every tab when `all: true`). Unrelated tabs in the same context can still change freely. If any recorded tab changes before or during execution, the batch stops with `stale_snapshot` and you should re-read and propose a fresh batch.
+- **What snapshots check:** On submission, Firefox records the URL, parent, note, pin, and container for every tab named in the batch, their branches, and target parents (or every tab when `all: true`). Unrelated tabs in the same context can still change freely, unless that changes how many of the lost tabs on the approval card aren't open. If any recorded tab changes before or during execution, the batch stops with `stale_snapshot` and you should re-read and propose a fresh batch.
 - **Partial runs & results:** If a step fails or Firefox restarts mid-batch, the result lists completed steps and warns that the current step may have partially run—inspect the contexts before proposing a follow-up. Finished results list each completed operation with its tabs, plus the new revision and tab count for each changed context.
 
 ## Automatic approvals

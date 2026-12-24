@@ -107,16 +107,67 @@ test("closing the current tab takes the keyboard back once Firefox gave it to th
   }
 });
 
-test("a close that takes long still gives the keyboard back when the user stayed", async () => {
+test("after a close that takes long, the keyboard stays with the next page, also when the user stayed (#328)", async () => {
+  for (const [ms, times] of [
+    [240, 1],
+    [260, 0],
+    [900, 0],
+  ]) {
+    const h = page();
+    await slowClose(h, async () => {}, ms);
+    assert.equal(h.state.opened.length, times, `the switch comes after ${ms} ms`);
+  }
+  // The timer that ends the wait can be late.
+  const late = page();
+  const kept = late.keep(async () => {});
+  await late.pass(200);
+  late.state.now += 60;
+  late.blur();
+  late.activate();
+  await kept;
+  await late.pass(1000);
+  assert.deepEqual(late.state.opened, []);
+});
+
+test("a user who leaves just before the switch keeps the keyboard there (#328)", async () => {
+  for (const [gap, times] of [
+    [28, 1],
+    [32, 0],
+    [60, 0],
+    [90, 0],
+  ]) {
+    for (const [first, second] of [
+      ["blur", "activate"],
+      ["activate", "blur"],
+    ]) {
+      const h = page();
+      await h.keep(async () => {});
+      await h.pass(50);
+      h[first]();
+      // Without its timers, so that only the times count.
+      h.state.now += gap;
+      h[second]();
+      await h.pass(1000);
+      assert.equal(h.state.opened.length, times, `${first}, ${second} ${gap} ms later`);
+    }
+  }
+});
+
+test("an answer that takes less than 100 ms does not count as busy", async () => {
   const h = page();
-  await slowClose(h, () => h.pass(200));
+  h.state.latency = 80;
+  await h.keep(async () => {});
+  await h.pass(170);
+  h.blur();
+  h.activate();
+  await h.pass(1000);
   assert.equal(h.state.opened.length, 1);
 });
 
 test("the next page can also get the keyboard shortly after the close, but not later", async () => {
   const h = page();
   await h.keep(async () => {});
-  await h.pass(300);
+  await h.pass(200);
   h.activate();
   h.blur();
   await h.pass(50);
@@ -144,7 +195,7 @@ test("a user who went elsewhere before the switch keeps the keyboard there (#328
   // Delete on another tab, then a click in the page and Ctrl+W there.
   const closing = page();
   await closing.keep(async () => {});
-  await closing.pass(300);
+  await closing.pass(100);
   closing.blur();
   await closing.pass(110);
   closing.activate();
@@ -165,7 +216,7 @@ test("two events that are far apart are not the switch of a close, also when the
   const h = page();
   await h.keep(async () => {});
   h.blur();
-  h.state.now += 150;
+  h.state.now += 90;
   h.activate();
   await h.pass(1000);
   assert.deepEqual(h.state.opened, []);
@@ -174,7 +225,7 @@ test("two events that are far apart are not the switch of a close, also when the
   const silent = page();
   silent.state.latency = 5000;
   await silent.keep(async () => {});
-  await silent.pass(500);
+  await silent.pass(150);
   silent.state.latency = 2;
   silent.blur();
   silent.activate();
@@ -187,7 +238,7 @@ test("a busy page or a busy Firefox leaves the keyboard where it is (#328)", asy
   const stuck = page();
   await stuck.keep(async () => {});
   await stuck.pass(100);
-  stuck.state.now += 700;
+  stuck.state.now += 130;
   stuck.blur();
   stuck.activate();
   await stuck.pass(1000);
@@ -196,7 +247,7 @@ test("a busy page or a busy Firefox leaves the keyboard where it is (#328)", asy
   const recovered = page();
   await recovered.keep(async () => {});
   await recovered.pass(100);
-  recovered.state.now += 700;
+  recovered.state.now += 130;
   await recovered.pass(1);
   recovered.blur();
   recovered.activate();
@@ -204,9 +255,9 @@ test("a busy page or a busy Firefox leaves the keyboard where it is (#328)", asy
   assert.deepEqual(recovered.state.opened, [], "it has just become free again");
 
   const slow = page();
-  slow.state.latency = 400;
+  slow.state.latency = 150;
   await slow.keep(async () => {});
-  await slow.pass(410);
+  await slow.pass(160);
   slow.state.latency = 2;
   slow.blur();
   slow.activate();

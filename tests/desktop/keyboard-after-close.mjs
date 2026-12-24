@@ -138,7 +138,7 @@ try {
     assert.ok(!(await focused()).some(item => item.role === "tree item"), "no row has the focus");
   });
 
-  // A page that needs 0.9 s to close.
+  // A page that needs 0.9 s to close. The user can have gone elsewhere by then, so the next page gets the keyboard.
   const slow =
     "<title>Slow</title><h1>Slow to close</h1><script>addEventListener('beforeunload', () => {" +
     "const start = Date.now(); while (Date.now() - start < 900); });</script>";
@@ -152,31 +152,22 @@ try {
     slow,
   );
   await inContainer("-d", desktop.container, "python3", "-m", "http.server", "8001", "--directory", "/tmp/slow");
-  for (const stays of [true, false]) {
-    await step(
-      `a page that closes slowly, and the user ${stays ? "stays in the tree" : "types an address"}`,
-      async () => {
-        await open("Iota");
-        await desktop.open("http://localhost:8001/slow.html");
-        await shown("Slow");
-        await sleep(1200);
-        await focusLastRow("Slow");
-        if (stays) await xdotool("key", "Delete", "sleep", "2.5");
-        else {
-          const keys = ["key", "ctrl+l", "type", "--delay", "100", "weather in krakow"];
-          await xdotool("key", "Delete", "sleep", "0.2", ...keys);
-          await xdotool("key", "Delete");
-        }
-        await closed("Slow");
-        await sleep(1000);
-        await shown("Iota");
-        assert.equal(
-          (await focused()).some(item => item.role === "tree item"),
-          stays,
-          "only a user who stayed has the keyboard in the tree",
-        );
-      },
-    );
+  for (const leave of [null, "0.2", "0.82", "0.86", "0.88"]) {
+    const user = leave ? `types an address after ${leave} s` : "stays";
+    await step(`a page that closes slowly, and the user ${user}`, async () => {
+      await open("Iota");
+      await desktop.open("http://localhost:8001/slow.html");
+      await shown("Slow");
+      await sleep(1200);
+      await focusLastRow("Slow");
+      const typing = ["key", "--delay", "0", "ctrl+l", "type", "--delay", "100", "weather in krakow"];
+      if (leave) await xdotool("key", "Delete", "sleep", leave, ...typing, "key", "Delete");
+      else await xdotool("key", "Delete", "sleep", "2.5");
+      await closed("Slow");
+      await sleep(1000);
+      await shown("Iota");
+      assert.ok(!(await focused()).some(item => item.role === "tree item"), "no row has the focus");
+    });
   }
 
   await step("Delete on another tab, then a click in the page and Ctrl+W there", async () => {

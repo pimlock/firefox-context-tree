@@ -1,10 +1,13 @@
 "use strict";
 
-// How long after a close Firefox can still take the keyboard, for example while the next tab's page loads.
-const KEYBOARD_WAIT_MS = 1000;
 // When Firefox shows another tab, it takes the keyboard within this time of the switch. A longer gap means that the user
 // went elsewhere.
-const KEYBOARD_GAP_MS = 100;
+const KEYBOARD_GAP_MS = 30;
+// A switch that comes later after the start of the close can find the user elsewhere already. A page that closes slowly
+// needs longer, so the keyboard then goes to the next page.
+const KEYBOARD_WAIT_MS = 250;
+// An answer that takes longer means that Firefox or this page is too busy to tell when things happened.
+const KEYBOARD_BUSY_MS = 100;
 
 // Runs `close`, and keeps the keyboard in this page (the sidebar or the palette) when it closes the current tab. Firefox
 // then shows another tab and gives its page the keyboard, also when an extension shows that tab first and closes the
@@ -20,7 +23,8 @@ async function keepKeyboard(windowId, close) {
   let waiting = true;
   let leftAt;
   let switchedAt;
-  let answeredAt = now();
+  const began = now();
+  let answeredAt = began;
   let busyAt = -Infinity;
 
   // Asks Firefox for its window and returns whether it is in front. A late answer means that events can be late too.
@@ -28,7 +32,7 @@ async function keepKeyboard(windowId, close) {
     const asked = now();
     const win = await browser.windows.get(windowId).catch(() => null);
     answeredAt = now();
-    if (answeredAt - asked > KEYBOARD_GAP_MS) busyAt = answeredAt;
+    if (answeredAt - asked > KEYBOARD_BUSY_MS) busyAt = answeredAt;
     return win?.focused === true;
   };
   const watch = async () => {
@@ -36,7 +40,7 @@ async function keepKeyboard(windowId, close) {
       await ask();
       const slept = now();
       await new Promise(resolve => setTimeout(resolve, 20));
-      if (now() - slept > KEYBOARD_GAP_MS) busyAt = now();
+      if (now() - slept > KEYBOARD_BUSY_MS) busyAt = now();
     }
   };
   const stop = () => {
@@ -52,10 +56,11 @@ async function keepKeyboard(windowId, close) {
     stop();
     const first = Math.min(leftAt, switchedAt);
     const last = Math.max(leftAt, switchedAt);
-    if (last - first > KEYBOARD_GAP_MS || first - answeredAt > KEYBOARD_GAP_MS) return;
+    if (last - first > KEYBOARD_GAP_MS || switchedAt - began > KEYBOARD_WAIT_MS) return;
+    if (first - answeredAt > KEYBOARD_BUSY_MS) return;
     // The user can have gone to another window meanwhile.
     const inFront = await ask();
-    if (!inFront || first - busyAt <= KEYBOARD_GAP_MS || document.hasFocus()) return;
+    if (!inFront || first - busyAt <= KEYBOARD_BUSY_MS || document.hasFocus()) return;
     window.open("", "_self").focus();
   };
   const onBlur = () => {
@@ -72,9 +77,6 @@ async function keepKeyboard(windowId, close) {
   window.addEventListener("blur", onBlur);
   browser.tabs.onActivated.addListener(onActivated);
   void watch();
-  try {
-    return await close();
-  } finally {
-    setTimeout(stop, KEYBOARD_WAIT_MS);
-  }
+  setTimeout(stop, KEYBOARD_WAIT_MS + KEYBOARD_GAP_MS);
+  return close();
 }

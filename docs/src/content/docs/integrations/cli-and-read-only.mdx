@@ -117,7 +117,7 @@ context-tree focus CONTEXT TAB_ID   # switch to a tab, opening a parked context 
 context-tree open CONTEXT           # switch to a context's window, opening it if parked
 ```
 
-`contexts` lists each context's state, tab count, name, and ID. `context` prints the tab tree with title, host, ID, and note (if allowed). Add `--json` to any command for machine-readable output, `--client NAME` to run as another client, or run `context-tree help` for the full list.
+`contexts` lists each context's state, tab count, name, and ID. `context` prints the tab tree with title, host, ID, and note (if allowed), and marks the active and the pinned tabs. A tab whose page could not be loaded keeps its earlier title and shows **(couldn't load)**. Add `--json` to any command for machine-readable output, `--client NAME` to run as another client, or run `context-tree help` for the full list.
 
 `focus` and `open` only bring readable contexts and tabs to the front; opening a parked context requires **Parked contexts too**.
 
@@ -164,7 +164,7 @@ Clients **never** see private windows, unnamed windows, non-HTTP/HTTPS pages, pa
 }
 ```
 
-Tabs may also include `active`, `openedAt`, and `lastUsedAt`. When **Tab notes** is enabled, each tab can also include `note` and `workIssues` (issue numbers found in its note).
+Tabs may also include `active`, `pinned`, `openedAt`, `lastUsedAt`, and `failed` (`true` when the page could not be loaded; the title is then its earlier one). When **Tab notes** is enabled, each tab can also include `note` and `workIssues` (issue numbers found in its note).
 
 </details>
 

@@ -29,7 +29,7 @@ a fork. `chrome/build.mjs` writes `dist/chrome` with these changes:
   | a new tab (Ctrl+T) has no opener | its opener is left out, so it is not a child tab; Settings' place for new tabs works |
   | `tabs.duplicate` with `index` and `active` | duplicated, then unpinned, moved, and the viewed tab shown again |
   | `tabs.onUpdated` filter, `tabs.discard([ids])` | filtered and looped in the shim |
-  | `sessions.getRecentlyClosed` | capped at Chrome's 25 entries; `lastModified` converted from seconds to milliseconds |
+  | `sessions.getRecentlyClosed` | capped at Chrome's 25 entries; `lastModified` converted from seconds to milliseconds, `lastAccessed` left out |
   | tab group IDs that survive a restart | none: a group's note is lost when Chrome restarts, unless its context was parked |
   | `contextualIdentities`, `forgetClosedTab/Window` | no-ops |
   | `runtime.getBrowserInfo` | none, so Getting started leaves out the step about Firefox's own tab bar |
@@ -126,6 +126,7 @@ DevTools attached to the worker stops Chrome from restarting it.
 | `sidebar-tree` | opener nesting, row click, close, real side panel from the palette |
 | `new-tab` | Ctrl+T opens a top-level tab, a link a child; Settings' place for new tabs, also after a worker stop |
 | `duplicate-tab` | Duplicate tab from the sidebar and the palette: after the branch, unpinned, in the group, and a selection |
+| `reopen-closed-tab` | Reopen closed tab from the sidebar and the palette brings back the last closed tab, at its place |
 | `sidebar-shortcut` | real Alt+Shift+S opens the side panel; Settings and the palette show the keys |
 | `lifecycle` | binding survives a worker restart, real Alt+K opens the popup, park and reopen |
 
@@ -142,6 +143,8 @@ DevTools attached to the worker stops Chrome from restarting it.
 - **No containers.** `cookieStoreId` is absent, the container icons and commands do not show, and Sidebery imports drop container assignments.
 - **Recently closed holds at most 25 entries,** Chrome's limit, so undo and closed branches reach less far back than
   in Firefox.
+- **Reopen closed tab knows no windows.** Chrome does not say in which window a tab closed, so the last closed tab of any
+  window comes back. It is always shown, also when it was not the current one as it closed.
 - **Closed items cannot be forgotten.** `forgetClosedTab/Window` do nothing, so the approval popup and branches that
   were undone stay in Chrome's recently closed list and its History menu.
 
@@ -189,6 +192,5 @@ DevTools attached to the worker stops Chrome from restarting it.
   hit worker restarts. Without the host, Chrome stops the worker after 30 s idle, and the in-memory caches are
   rebuilt on the next event. `lifecycle` covers this case. Timers that wait for approvals or deadlines do not survive
   a worker stop; long idle periods mid-operation are not tested.
-- **Closed windows in `sessions`.** Code that reads `windowId` from recently closed tabs assumes Firefox's meaning.
 - **macOS shortcut labels.** The palette and Settings show shortcuts as Chrome reports them; this was checked only on
   Linux.

@@ -893,10 +893,10 @@ async function recentlyClosedTabs() {
 
 // Closed windows are skipped: they hold whole contexts, not a tab of this one. Of tabs closed in the same millisecond,
 // the one that closed last has the highest session ID: Firefox lists it last, while Chrome, which knows only the
-// second, lists it first.
+// second, lists it first. Chrome gives every closed tab window 0.
 async function latestClosedTab(windowId) {
   const closed = (await browser.sessions.getRecentlyClosed({}))
-    .filter(({tab}) => tab?.sessionId && !tab.incognito && tab.windowId === windowId)
+    .filter(({tab}) => tab?.sessionId && !tab.incognito && [windowId, 0].includes(tab.windowId))
     .sort((a, b) => b.lastModified - a.lastModified || b.tab.sessionId - a.tab.sessionId);
   invariant(closed.length, "noClosedTab");
   return {lastModified: closed[0].lastModified, ...closed[0].tab};

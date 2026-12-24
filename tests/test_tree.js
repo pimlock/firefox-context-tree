@@ -1433,6 +1433,23 @@ test("reopening the latest closed tab stays in its window and skips closed windo
   assert.equal(h.firefox.recentlyClosed.length, 2, "the other window's tab and the closed window stay closed");
 });
 
+test("reopening the latest closed tab accepts one whose window Chrome does not tell", async () => {
+  const h = setup();
+  const {windowId} = h.firefox.openWindow([page("a")]);
+  const closed = (sessionId, id) => ({
+    lastModified: 1000,
+    tab: {sessionId, url: `https://example.com/${sessionId}`, windowId: id},
+  });
+  h.firefox.recentlyClosed.push(closed("8", 0), closed("9", windowId + 1), closed("7", 0));
+  const restored = [];
+  h.firefox.browser.sessions.restore = async sessionId => {
+    restored.push(sessionId);
+    return {tab: {id: h.firefox.windowTabs(windowId)[0].id, windowId}};
+  };
+  assert.deepEqual((await h.request("tab.closed.restore", {windowId, latest: true})).result, {windowId});
+  assert.deepEqual(restored, ["8"], "the last one closed in the same second, and none of another known window");
+});
+
 test("naming a window validates the name and saves every tab, including pages Firefox cannot reopen", async () => {
   const h = setup({contexts: {other: {id: "other", name: "Research", tabs: [tab("r")]}}});
   const {windowId} = h.firefox.openWindow(

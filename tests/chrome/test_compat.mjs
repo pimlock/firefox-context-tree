@@ -32,7 +32,7 @@ test("recently closed tabs and windows report when they closed in milliseconds, 
     fakeChrome({
       sessions: {
         getRecentlyClosed: async () => [
-          {lastModified: closedAt, tab: {sessionId: "t1", title: "Tab"}},
+          {lastModified: closedAt, tab: {sessionId: "t1", title: "Tab", lastAccessed: 0}},
           {lastModified: closedAt - 5, window: {sessionId: "w1", tabs: []}},
         ],
       },
@@ -44,7 +44,9 @@ test("recently closed tabs and windows report when they closed in milliseconds, 
     [closedAt * 1000, (closedAt - 5) * 1000],
   );
   assert.equal(closed[0].tab.sessionId, "t1");
+  assert.equal(closed[0].tab.lastAccessed, undefined, "Chrome's 0 means that it does not know");
   assert.equal(closed[1].window.sessionId, "w1");
+  assert.ok(!("tab" in closed[1]));
 });
 
 test("recently closed asks Chrome for at most its own limit of entries", async () => {

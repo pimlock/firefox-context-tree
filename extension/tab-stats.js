@@ -1,7 +1,7 @@
 "use strict";
 
 // Counts for the "Your tabs" page and Settings' Home, from the open tabs the background lists with "tab.overview":
-// {windowId, url, title, discarded, openedAt}. Everything is read from tab addresses; no site is contacted.
+// {windowId, url, title, failed, discarded, openedAt}. Everything is read from tab addresses; no site is contacted.
 
 const NEW_TAB_DAYS = 7;
 const BLANK_PAGES = new Set(["", "about:blank", "about:newtab", "about:home"]);
@@ -85,13 +85,19 @@ function tabStats(tabs, now) {
   }
   const duplicatePages = [...pages.values()]
     .filter(copies => copies.length > 1)
-    .map(copies => ({
-      url: copies[0].url,
-      title: copies[0].title || copies[0].url,
-      site: tabSite(copies[0].url),
-      tabs: copies.length,
-      windows: new Set(copies.map(tab => tab.windowId)).size,
-    }))
+    .map(copies => {
+      const {url} = copies[0];
+      // A copy that loaded has the page's latest title. A failed one without a known title has the address.
+      const named = copies.find(tab => !tab.failed) ?? copies.find(tab => tab.title !== url) ?? copies[0];
+      return {
+        url,
+        title: named.title || url,
+        ...(named.failed && {failed: true}),
+        site: tabSite(url),
+        tabs: copies.length,
+        windows: new Set(copies.map(tab => tab.windowId)).size,
+      };
+    })
     .sort((a, b) => b.tabs - a.tabs || a.title.localeCompare(b.title));
   const sites = rankedCounts(tabs.map(tab => tabSite(tab.url)).filter(Boolean)).map(({name, count}) => ({
     site: name,

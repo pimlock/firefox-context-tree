@@ -16,6 +16,7 @@ a.tab-bar:focus-visible { outline-offset: -3px; }
 .tab-bar-count { text-align: end; font-variant-numeric: tabular-nums; }
 .tab-duplicates { margin: 0; padding: 0; list-style: none; }
 .tab-duplicates:empty { display: none; }
+.tab-duplicates .failed-mark { display: inline-block; margin-inline-end: 6px; vertical-align: -2px; }
 .tab-duplicates li + li { border-top: 1px solid var(--line); }
 .tabs-back { justify-self: start; font-size: 13px; text-decoration: none; }
 .tabs-back:hover { text-decoration: underline; }

@@ -79,12 +79,15 @@ function actionTree(tree) {
 async function actionContext(id) {
   const addresses = new Map(openedAddresses);
   const {context, windowId, tabs} = await contextTabTree({contextId: id}, false);
+  // A batch is stored with these tabs, and a parked context gets them, so they don't say that an open page failed.
+  const titled = () => withEarlierTitles(tabs).map(({failed, ...tab}) => tab);
   return {
     id,
     name: context.name,
     note: context.note ?? "",
     windowId,
-    tabs: windowId === null ? tabs : withKnownAddresses(tabs, addresses),
+    // The titles are only for the approval and the receipt: what must not change is compared without them.
+    tabs: windowId === null ? tabs : withKnownAddresses(titled(), addresses),
   };
 }
 

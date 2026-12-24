@@ -4,6 +4,9 @@ description: Manage named windows, tab trees, multi-select, tab names, notes, so
 ---
 
 import Shortcut from '../../../components/Shortcut.astro';
+import Screenshot from '../../../components/Screenshot.astro';
+
+<Screenshot name="sidebar" width="350" alt="The sidebar of the context “Lisbon in May”: a context note at the top, tabs nested under a city guide, a note under a holiday flat, and the tab groups Flights and Food" />
 
 ## Naming and parking contexts
 
@@ -13,7 +16,7 @@ Firefox's sidebar header shows the current window's context name. In an unnamed 
 - **New context**: Run **New context** from the command palette and type a name to open a new window saved under that name.
 - **Saved while open**: An open context saves its tabs by itself, usually about half a second after a change, and within 5 seconds while changes continue or after a slow save. So closing its window with Firefox's own button keeps the latest tabs. (Changed page titles alone, and which tab is selected, can take up to 15 seconds.) A tab you close while the window stays open leaves the context, unless you had saved it yourself: tabs that were open when you named or last parked the context stay saved, and come back when you close the window that way and reopen the context. So does the last tab, whose closing closes the window. Parking saves only the tabs that are open.
 - **Park context**: Parking saves the context's tabs and closes its window. Click the box icon or run **Park context** from the command palette, then confirm. In an unnamed window, Context Tree asks for a name first. Reopen the context anytime from the **Contexts** panel.
-  - To park without confirming, turn off **Settings → Tabs and contexts → Ask before parking a context**, or run **Don't ask before parking** in the command palette (**Ask before parking** turns it back on). Pages that warn before closing, such as an editor with unsaved changes, still ask; unsaved text in pages that don't warn is lost without this reminder.
+  - To park without confirming, turn off [**Settings → Tabs and contexts → Ask before parking a context**](../../reference/settings/#tabs-and-contexts), or run **Don't ask before parking** in the command palette (**Ask before parking** turns it back on). Pages that warn before closing, such as an editor with unsaved changes, still ask; unsaved text in pages that don't warn is lost without this reminder.
 
 <details>
 <summary>Sidebar header before Firefox 161</summary>
@@ -53,7 +56,7 @@ Archive a context that you are done with for now but may want again. It is saved
 - **Aligned levels**: Tabs on the same level line up their site icons in one column (pinned tabs show their pin before the icon). A parent tab shows a small box on its icon: **−** while expanded, **+** while folded.
 - **Fold and expand**: Click the box on the parent's icon—or click the active parent's row again—to fold or expand its branch. The command palette also has **Collapse child tabs** and **Expand child tabs**.
 - **The current tab stays in view**: When you switch tabs outside the sidebar, for example with Firefox's shortcuts, the list scrolls just enough to show the tab, or the collapsed branch or group it is in. The sidebar also opens at the current tab. The list stays where it is while you search, drag, edit something, or select several tabs in the sidebar.
-- **Pages that fail to load**: A tab whose page can't be reached keeps the title it had before, or shows its address if it never had one, with a warning triangle beside it. The triangle goes away when the page loads. You can still find the tab by its title, here and in the command palette. A tab that crashed shows Firefox's own title instead.
+- **Pages that fail to load**: A tab whose page can't be reached keeps the title it had before, or shows its address if it never had one, with a warning triangle beside it. The triangle goes away when the page loads. You can still find the tab by its title, here and in the command palette. **Your tabs** shows the same title and triangle. A tab that crashed shows Firefox's own title instead.
 - **Drag and drop**: Drag a tab to the top or bottom edge of another row to place it before or after that branch, or drop it in the middle to make it the last child. You can also drag a tab from one open window's sidebar into another window's sidebar—onto a row to place it there, or into the empty space below the tree to append it at root level. Its children move with it, and Firefox's tab bar keeps the same order as the tree.
 - **Closing branches**: Closing a folded tab closes the parent and all of its descendants. Right-click any parent and choose **Close branch** to close the entire branch even while expanded.
 - **Empty contexts**: When closing a branch closes every tab of a context's window, the context stays saved with no tabs until you undo it. Any other way of closing its last tabs keeps the tabs the context had saved: one by one in the sidebar or the palette's tab results, as a selection without a folded branch, or as a whole [tab group](#tab-groups). Removing the last tab of a saved context in the palette also leaves it empty. Opening an empty context gives you a new window with a blank tab, and the first pages you load there are saved in the context. The blank tab itself is not.
@@ -115,7 +118,7 @@ Both commands are also in the command palette (for the active tab, the selection
 - Click a tab, then **Shift+click** another to select both and every visible tab between them; **Shift+click** again to adjust the range. Outside selection mode, **Shift+click** starts a range from the active tab.
 - Right-click any row or selection to move the tab or branch to another named context.
 
-By default, Context Tree moves tabs in the background. When the destination needs a new window, Firefox briefly shows it and then returns focus to the window you were in. To follow moved tabs instead, enable **Settings → Tabs and contexts → Switch to the destination after moving tabs**, or run the command of the same name (focusing the active tab if it moved, or the first selected tab otherwise).
+By default, Context Tree moves tabs in the background. When the destination needs a new window, Firefox briefly shows it and then returns focus to the window you were in. To follow moved tabs instead, enable [**Settings → Tabs and contexts → Switch to the destination after moving tabs**](../../reference/settings/#tabs-and-contexts), or run the command of the same name (focusing the active tab if it moved, or the first selected tab otherwise).
 
 ## Narrow sidebar
 
@@ -154,19 +157,14 @@ Right-click the empty space below the tabs, or the **+ New tab** button, for the
 ## Tab names, notes, and age
 
 - **Names**: Right-click a tab and choose **Rename tab…** (or run **Rename tab…** in the command palette) to display your own label instead of the page title—handy for shortening pinned tabs. Custom names persist across title changes, navigation, moves, duplicates, and parking. Hover over a row to see the underlying page title; search works on both. Click **Use page title** (or save an empty name) to clear it. Renaming a [group page imported from Sidebery](../../integrations/sidebery-import/) renames the page itself, so it always requires a name.
-- **Notes**: Choose **Add note** / **Edit note** from the tab menu or command palette, which uses the tab selected in the sidebar, or the active tab. Click a tab's note icon to toggle showing the note beneath its title. To show all notes automatically, enable **Settings → Appearance → Always show notes** or run **Show all notes** in the command palette (**Hide all notes** turns it back off). A long note then shows three lines: click **more** under it to read the rest, and **less** to shorten it again. **Show full note** in the tab menu and the command palette does the same. Save an empty note to clear it. Notes persist across moves and parking.
+- **Notes**: Choose **Add note** / **Edit note** from the tab menu or command palette, which uses the tab selected in the sidebar, or the active tab. Click a tab's note icon to toggle showing the note beneath its title. To show all notes automatically, enable [**Settings → Appearance → Always show notes**](../../reference/settings/#appearance) or run **Show all notes** in the command palette (**Hide all notes** turns it back off). A long note then shows three lines: click **more** under it to read the rest, and **less** to shorten it again. **Show full note** in the tab menu and the command palette does the same. Save an empty note to clear it. Notes persist across moves and parking.
 - **Context note**: Click the note button at the top of the sidebar to write a note for the whole context. Once there is one, the button shows and hides it under the toolbar, and the pencil beside the note edits it. **Always show notes** keeps it open too.
 - **Links in notes**: Click an `http://` or `https://` address in a note to open it in a new tab, or middle-click it to open it in the background. From the keyboard, choose **Open link in note** in the tab's menu or the command palette. A link from a tab's note opens as that tab's child, and one from a group's note opens in the group.
-- **Age**: The sidebar and command palette show how long ago a tab was opened when Context Tree recorded its opening time. Hover over a row for the exact opened and last-viewed timestamps. Both timestamps survive moving, unloading, parking, and reopening. Older tabs without a recorded opening time show no badge. To hide badges, turn off **Settings → Appearance → Show tab ages** or run **Hide tab ages** in the command palette (hovering still shows the timestamps).
+- **Age**: The sidebar and command palette show how long ago a tab was opened when Context Tree recorded its opening time. Hover over a row for the exact opened and last-viewed timestamps. Both timestamps survive moving, unloading, parking, and reopening. Older tabs without a recorded opening time show no badge. To hide badges, turn off [**Settings → Appearance → Show tab ages**](../../reference/settings/#appearance) or run **Hide tab ages** in the command palette (hovering still shows the timestamps).
 
 ## Appearance
 
-Under **Settings → Appearance**, adjust tree density, how branches fold, and row dividers. Open sidebars update immediately:
-
-- **Collapse button**: **Box on the site icon** is the default. **Count at the end of the row** shows how many tabs are inside each parent or group instead (leaving slightly less room for titles). In the command palette, run **Show collapse buttons as counts** or **Show collapse buttons on site icons**.
-- **Click the current tab to collapse its child tabs**: Clicking the active parent tab's row folds or expands its branch, while clicking any other tab only switches to it (on by default; the command palette has **Don't collapse child tabs when you click the current tab**).
-- **Show lines between tabs**: Draws a thin divider above each tab in the tree (off by default; the command palette has **Show lines between tabs** and **Hide lines between tabs**).
-- **Density**: **Compact** fits more tabs with shorter rows and smaller text; **Comfortable** uses taller rows and larger text; **Default** is the standard size. In the command palette, run **Choose sidebar density…**.
+Choose the row height, how branches fold, and whether lines, notes and tab ages show under [**Settings → Appearance**](../../reference/settings/#appearance). Open sidebars change at once.
 
 ## Your tabs
 

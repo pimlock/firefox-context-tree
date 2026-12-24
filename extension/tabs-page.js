@@ -1,7 +1,8 @@
 "use strict";
 
 // The "Your tabs" page: counts, sites with the most tabs, pages open more than once, and the breakdown of a known
-// site, whose name is the address hash (tabs.html#github.com). Needs i18n.js, tab-stats.js and tab-counts.js.
+// site, whose name is the address hash (tabs.html#github.com). Needs i18n.js, tab-failed.js, tab-stats.js and
+// tab-counts.js.
 
 const $ = id => document.getElementById(id);
 const SITES_SHOWN = 10;
@@ -102,7 +103,12 @@ function buildDuplicateRow() {
 function updateDuplicateRow(item, page) {
   const [title, where] = item.firstElementChild.children;
   const copies = [page.site, tp("yourTabsCopies", page.tabs), tp("yourTabsCopiesWindows", page.windows)];
-  setText(title, page.title);
+  // The mark goes with the text, so that a change of either draws both.
+  const shown = JSON.stringify([page.title, page.failed]);
+  if (item.shownPage !== shown) {
+    item.shownPage = shown;
+    title.replaceChildren(...[failedMark(page), element("bdi", "", page.title)].filter(Boolean));
+  }
   setText(where, copies.filter(Boolean).join(" · "));
 }
 

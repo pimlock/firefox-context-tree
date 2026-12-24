@@ -33,6 +33,17 @@ export default async function toolNames(ctx) {
   check("a scrambled name", first, await text(settings, "clientWantsAccess", CLEAN));
   check("a right-to-left name", second, await text(settings, "clientWantsAccess", HEBREW));
 
+  // Joiners show nothing by themselves.
+  const invisible = await ctx.bridge(
+    "call",
+    "client.pair",
+    JSON.stringify({name: "\u200b\u200d", digest: "d".repeat(64)}),
+  );
+  log("an invisible name", invisible);
+  assert.notEqual(invisible.status, 0);
+  assert.match(invisible.stdout + invisible.stderr, /invalid_params|Invalid parameters/);
+  assert.equal(await settings.$$eval("#client-pairings .client-card", cards => cards.length), 2);
+
   await settings.click("#client-pairings .client-card:nth-child(2) .client-scopes > label:first-child input");
   await settings.click("#client-pairings .client-card:nth-child(2) .actions button.primary");
   await ctx.answerFirefox(true);

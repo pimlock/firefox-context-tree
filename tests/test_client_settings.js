@@ -824,7 +824,12 @@ test("palette commands lead to client management and automatic approvals, and di
   vm.runInContext("dataBlocked = true", sandbox);
   assert.match(vm.runInContext(`${allow}.detail`, sandbox), /Firefox needs your permission/);
   await run("allow-tool-data");
-  assert.equal(vm.runInContext("commandEntries()[0].id", sandbox), "allow-tool-data");
+  for (const id of ["your-tabs", "allow-tool-data"]) {
+    vm.runInContext(`commandUsage = {${JSON.stringify(id)}: {count: 3, lastUsedAt: 1}}`, sandbox);
+    const [first, second] = vm.runInContext("commandEntries().map(entry => entry.id)", sandbox);
+    if (id === "your-tabs") assert.equal(first, id, "Enter in the empty palette runs the most used command");
+    assert.equal(second, "allow-tool-data");
+  }
   assert.deepEqual(opened, [
     "moz-extension://test/options.html#clients-heading",
     "moz-extension://test/options.html#approve-everything",
@@ -984,13 +989,19 @@ test("Settings says when paired tools have no permission, and lets the user give
 test("the page that opened by itself names the tool, says it can be closed, and becomes a normal page once allowed", async () => {
   const name = "<b>$1 Tool</b>";
   const stored = {"dataConsent.v1": {refused: false, askedBy: name}};
-  const {get, location} = await consentPage([PAIRED], {stored, hash: "#data-consent"});
+  const {get, firefox, location} = await consentPage([PAIRED], {stored, hash: "#data-consent"});
   const asked = get("data-consent-asked");
   assert.equal(asked.hidden, false);
   assert.ok(asked.textContent.startsWith(`“${name}” asked for your tabs`), "as text, whatever the name is");
   assert.match(asked.textContent, /you can close it\.$/);
   assert.equal(Element.focused, get("data-consent"), "Tab goes on to the button");
   assert.equal(get("settings-main").dataset.openedFor, "data-consent");
+  const told = asked.textContent;
+  firefox.answer = false;
+  await get("data-consent-allow").onclick();
+  assert.deepEqual(firefox.stored["dataConsent.v1"], {refused: true, askedBy: name});
+  assert.equal(asked.textContent, told, "it still names the tool after Deny");
+  firefox.answer = true;
   await get("data-consent-allow").onclick();
   assert.equal(location.hash, "#tools");
   assert.equal(get("data-consent").hidden, true);

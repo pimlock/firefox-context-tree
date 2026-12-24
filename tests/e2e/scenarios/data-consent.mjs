@@ -159,13 +159,13 @@ export default async function dataConsent(ctx) {
     assert.match(said.stdout + said.stderr, /choose “Allow in Firefox”/);
   }
 
-  // The palette's command goes to that tab.
+  // The palette's command goes to that tab. It is second, so Enter still runs the most used command.
   const way = await ctx.openExtensionPage("contexts.html#commands", {width: 780, height: 580});
   await ctx.paletteLoaded(way);
-  assert.match(
-    await way.$eval("#results [role=option]", row => row.innerText),
-    new RegExp(await text("commandAllowToolData")),
-  );
+  const second = await way.$$eval("#results [role=option]", rows => rows[1].innerText);
+  assert.ok(second.includes(await text("commandAllowToolData")), second);
+  await ctx.shot(way, "palette-second");
+  await way.keyboard.press("ArrowDown");
   await way.keyboard.press("Enter");
   const asked = await ctx.openedPage(ctx.url("options.html#data-consent"), {
     ready: () => document.querySelector("#data-consent").checkVisibility() && document.visibilityState === "visible",
@@ -181,6 +181,10 @@ export default async function dataConsent(ctx) {
   assert.equal(seen, true, "the reason is in view, also with a batch that waits");
   assert.match(await ctx.focused(asked), /^div#data-consent/);
   assert.match((await ctx.tab(asked))[0], /^button#data-consent-allow/);
+  await asked.keyboard.press("Enter");
+  await ctx.answerFirefox(false);
+  await asked.waitForFunction(() => document.querySelector("#data-consent-status").textContent, {polling: 100});
+  assert.equal(await ctx.text(asked, "#data-consent-asked"), await text("dataConsentAsked", "Demo CLI"));
   await asked.keyboard.press("Enter");
   assert.match(await ctx.answerFirefox(true), QUESTION);
   await asked.waitForFunction(() => !document.querySelector("#data-consent").checkVisibility(), {polling: 100});

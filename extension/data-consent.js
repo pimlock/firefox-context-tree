@@ -48,7 +48,8 @@ const DataConsent = {
     } catch {
       return true;
     }
-    await browser.storage.local.set({[this.key]: {refused: !granted}});
+    const {askedBy} = (await browser.storage.local.get(this.key))[this.key] ?? {};
+    await browser.storage.local.set({[this.key]: {refused: !granted, ...(askedBy && {askedBy})}});
     return granted;
   },
   // For tools paired before the permission existed: opens Settings once, when one of them first asks for data. It opens

@@ -986,12 +986,13 @@ function commandEntries() {
     ],
   ];
   commands.sort(([a], [b]) => {
-    // It is there only while tools get nothing, so it comes first.
-    if (a === "allow-tool-data" || b === "allow-tool-data") return a === "allow-tool-data" ? -1 : 1;
     const first = commandUsage[a];
     const second = commandUsage[b];
     return (second?.count ?? 0) - (first?.count ?? 0) || (second?.lastUsedAt ?? 0) - (first?.lastUsedAt ?? 0);
   });
+  // Second while tools get nothing: in view, but Enter in the empty palette still runs the most used command.
+  const allow = commands.findIndex(([id]) => id === "allow-tool-data");
+  if (allow !== -1) commands.splice(1, 0, ...commands.splice(allow, 1));
   return commands.map(([id, label, detail, iconName, runCommand, usesTabs]) => ({
     kind: "command",
     group: "commands",

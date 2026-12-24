@@ -98,7 +98,8 @@ test("a protocol 3 host is accepted, and a protocol 2 bridge still gets review-r
   const {firefox, h, status} = await background();
   const port = fakePort();
   firefox.browser.runtime.connectNative = () => port;
-  const connection = h.call("connectBridge");
+  const connection = h.message("options.html", {bridge: "connect"});
+  await settle();
   assert.deepEqual(await status(), {state: "starting"});
   port.onMessage.fire({type: "hello", protocols: [2, 3], hostVersion: "1.0.0"});
   assert.deepEqual(port.sent, [{type: "accept", protocol: 3, extensionVersion: "0.0.0"}]);
@@ -422,4 +423,211 @@ test("without a host, the connection is off until someone asks to connect", asyn
   await h.message("options.html", {bridge: "connect"});
   await settle();
   assert.equal((await status()).state, "notInstalled");
+});
+
+// A connection whose storage waits when the test says so, to stop the background between reading and acting (#378).
+async function racing() {
+  const timers = manualTimers();
+  const {firefox, h, status} = await background(timers.globals);
+  const {local} = firefox.browser.storage;
+  const ports = [];
+  let connect = () => fakePort();
+  firefox.browser.runtime.connectNative = () => {
+    const port = connect();
+    ports.push(port);
+    return port;
+  };
+  // Holds back every answer about the connection's key from `method` until the returned function is called.
+  const hold = method => {
+    const original = local[method];
+    let release;
+    const released = new Promise(resolve => {
+      release = resolve;
+    });
+    local[method] = async (...args) => {
+      const bridge = method === "get" ? args[0] === "bridge.v1" : Object.hasOwn(args[0], "bridge.v1");
+      const answer = structuredClone(await original.apply(local, args));
+      if (bridge) await released;
+      return answer;
+    };
+    return async () => {
+      local[method] = original;
+      release();
+      await settle();
+    };
+  };
+  const send = bridge => h.message("options.html", {bridge});
+  const start = async () => {
+    const reply = send("connect");
+    await settle();
+    return reply;
+  };
+  const ready = async port => {
+    port.onMessage.fire({type: "hello", protocols: [3]});
+    port.onMessage.fire({type: "ready", protocol: 3});
+    await settle();
+  };
+  const stopped = async () => {
+    await settle();
+    assert.equal((await status()).state, "off");
+    assert.deepEqual(firefox.storage["bridge.v1"], {enabled: false});
+    assert.deepEqual(timers.pending(), [], "nothing is tried again");
+    assert.ok(ports.every(port => port.disconnected || port.gone));
+  };
+  // The user turns it on again right after, and it connects and stays on.
+  const onAgain = async () => {
+    connect = () => fakePort();
+    const reply = start();
+    await settle();
+    assert.equal((await status()).state, "starting");
+    await ready(ports.at(-1));
+    assert.equal((await reply).ok, true);
+    assert.equal((await status()).state, "connected");
+    assert.deepEqual(firefox.storage["bridge.v1"], {enabled: true});
+  };
+  const lose = port => {
+    port.gone = true;
+    port.onDisconnect.fire(port);
+  };
+  const fails = () => {
+    connect = () => {
+      throw new Error("No such native application context_tree");
+    };
+  };
+  return {firefox, h, status, timers, ports, hold, send, start, ready, stopped, onAgain, lose, fails};
+}
+
+test("turning the connection off while a failed attempt ends keeps it off", async () => {
+  for (const how of ["the host goes away", "the host is not found", "the host reports an error"]) {
+    const r = await racing();
+    if (how === "the host is not found") r.fails();
+    // Nothing but a failure reads whether the connection is on.
+    const read = r.hold("get");
+    const reply = r.start();
+    await settle();
+    if (how === "the host goes away") r.lose(r.ports[0]);
+    if (how === "the host reports an error") r.ports[0].onMessage.fire({type: "error", error: "No."});
+    await settle();
+    assert.equal((await r.send("disconnect")).ok, true);
+    await read();
+    await reply;
+    await r.stopped();
+    await r.onAgain();
+  }
+});
+
+test("turning the connection off during a start, or between a hello and ready, keeps it off", async () => {
+  for (const said of [[], [{type: "hello", protocols: [3], program: "~/late/context-tree"}]]) {
+    const r = await racing();
+    const reply = r.start();
+    await settle();
+    const [port] = r.ports;
+    for (const message of said) port.onMessage.fire(message);
+    const saved = r.hold("set");
+    const off = r.send("disconnect");
+    // The host's next words arrive while "off" is being saved.
+    await r.ready(port);
+    await saved();
+    assert.equal((await off).ok, true);
+    assert.equal((await reply).ok, true, "a start that the user stopped is no error");
+    await r.ready(port);
+    r.lose(port);
+    await r.stopped();
+    await r.onAgain();
+  }
+});
+
+test("turning the connection off as the host gets ready, or before it was even asked to start, keeps it off", async () => {
+  const r = await racing();
+  const reply = r.start();
+  await settle();
+  const read = r.hold("get");
+  await r.ready(r.ports[0]);
+  assert.equal((await r.send("disconnect")).ok, true);
+  await read();
+  assert.equal((await reply).ok, true);
+  await r.stopped();
+  await r.onAgain();
+
+  const early = await racing();
+  const saved = early.hold("set");
+  const on = early.start();
+  await settle();
+  const off = early.send("disconnect");
+  await saved();
+  assert.equal((await on).ok, true);
+  assert.equal((await off).ok, true);
+  assert.equal(early.ports.length, 0, "the host never starts");
+  await early.stopped();
+  await early.onAgain();
+});
+
+test("turning the connection off before a retry keeps it off, and an old failure does not replace a new start", async () => {
+  const r = await racing();
+  void r.start();
+  await settle();
+  r.lose(r.ports[0]);
+  await settle();
+  const [retry] = r.timers.pending();
+  assert.equal(retry.ms, 1000);
+  assert.equal((await r.send("disconnect")).ok, true);
+  await r.stopped();
+  await r.onAgain();
+
+  const again = await racing();
+  void again.start();
+  await settle();
+  const read = again.hold("get");
+  again.lose(again.ports[0]);
+  await settle();
+  void again.send("connect");
+  await settle();
+  assert.equal(again.ports.length, 2);
+  await read();
+  assert.equal((await again.status()).state, "starting", "not failed, as the attempt before it");
+  await again.ready(again.ports[1]);
+  assert.equal((await again.status()).state, "connected");
+  assert.deepEqual(again.timers.pending(), []);
+});
+
+test("turning the connection off while the extension starts keeps it off", async () => {
+  for (const [stored, paired] of [
+    [{enabled: true}, false],
+    [undefined, true],
+  ]) {
+    const client = {id: "a".repeat(32), name: "Agent", digest: "b".repeat(64), state: "paired", createdAt: 1};
+    const firefox = createFirefox({
+      storage: {
+        ...(stored && {"bridge.v1": stored}),
+        ...(paired && {"apiClients.v1": {[client.id]: client}}),
+      },
+    });
+    const {local} = firefox.browser.storage;
+    const {get} = local;
+    let release;
+    const released = new Promise(resolve => {
+      release = resolve;
+    });
+    local.get = async (...args) => {
+      const answer = structuredClone(await get.apply(local, args));
+      // The second one is asked only when the first has no answer.
+      if (args[0] === "bridge.v1" ? stored : Array.isArray(args[0]) && args[0].includes("dataConsent.v1"))
+        await released;
+      return answer;
+    };
+    let started = 0;
+    firefox.browser.runtime.connectNative = () => {
+      started++;
+      return fakePort();
+    };
+    const h = loadBackground(firefox, {globals: manualTimers().globals});
+    await settle();
+    await settle();
+    assert.equal((await h.message("options.html", {bridge: "disconnect"})).ok, true);
+    release();
+    await h.idle();
+    await settle();
+    assert.equal(started, 0);
+    assert.deepEqual(firefox.storage["bridge.v1"], {enabled: false});
+  }
 });

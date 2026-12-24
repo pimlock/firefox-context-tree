@@ -171,21 +171,20 @@ async function refreshBridge() {
 }
 
 // Disabling the switch meanwhile would move keyboard focus to the page.
-let bridgeChanging = false;
+// Turning it on can take seconds, and turning it off meanwhile must not wait for that.
+let bridgeActions = 0;
 async function bridgeAction(message) {
-  if (bridgeChanging) return refreshBridge();
-  bridgeChanging = true;
+  const action = ++bridgeActions;
   $("bridge-status").textContent = "";
   try {
     const result = await browser.runtime.sendMessage({bridge: message});
     await refreshBridge();
+    if (action !== bridgeActions) return;
     // Every other state explains itself next to the switch.
     if (!result.ok && $("bridge-state").hidden) $("bridge-status").textContent = replyError(result);
   } catch (error) {
-    $("bridge-status").textContent = error.message;
+    if (action === bridgeActions) $("bridge-status").textContent = error.message;
     await refreshBridge().catch(() => {});
-  } finally {
-    bridgeChanging = false;
   }
 }
 

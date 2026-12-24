@@ -664,6 +664,48 @@ test("Settings says once that the host is not installed, in every language, also
   }
 });
 
+test("the switch turns the connection off while it is still being turned on", async () => {
+  const sent = [];
+  let answer;
+  let bridge = {state: "off"};
+  const browser = {
+    runtime: {
+      sendMessage: async ({bridge: message}) => {
+        if (message === "status") return {ok: true, bridge};
+        sent.push(message);
+        bridge = {state: message === "connect" ? "starting" : "off"};
+        // As a host that says nothing: the answer to "connect" comes seconds later.
+        return message === "connect" ? new Promise(resolve => (answer = resolve)) : {ok: true};
+      },
+      getPlatformInfo: async () => ({os: "linux"}),
+    },
+    commands: {getAll: async () => []},
+    storage: {local: {get: async () => ({})}, onChanged: {addListener: () => {}}},
+    navigator: {platform: "Linux x86_64"},
+  };
+  const {get} = page(["shortcuts.js", "host-commands.js", "host-messages.js", "options.js"], browser, {
+    querySelectorAll: () => [],
+    addEventListener: () => {},
+  });
+  await settle();
+  const enabled = get("bridge-enabled");
+  const press = async checked => {
+    enabled.checked = checked;
+    void enabled.onchange();
+    await settle();
+  };
+  await press(true);
+  await press(false);
+  assert.deepEqual(sent, ["connect", "disconnect"]);
+  assert.equal(enabled.checked, false);
+  answer({ok: false, error: "The local host did not start."});
+  await settle();
+  assert.equal(get("bridge-status").textContent, "", "an old answer says nothing");
+  await press(true);
+  assert.deepEqual(sent, ["connect", "disconnect", "connect"]);
+  assert.equal(enabled.checked, true);
+});
+
 test("on Linux, Settings installs and updates the host with the install script, and gives its path in every command", async () => {
   const script = "curl -fsSL https://pimlock.github.io/firefox-context-tree/install.sh | sh";
   const copied = [];

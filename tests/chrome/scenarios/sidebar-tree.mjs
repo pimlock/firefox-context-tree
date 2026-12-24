@@ -79,16 +79,22 @@ export default async function sidebarTree(ctx) {
   assert.equal(await ctx.text(sidebar, "#status"), "");
   await ctx.shot(sidebar, "closed-tab-back");
 
+  await sidebar.evaluate(async () => {
+    const params = {windowId: (await browser.windows.getCurrent()).id, name: "Research"};
+    await browser.runtime.sendMessage({v: 1, method: "context.bind", params});
+  });
+  // The palette's preview of the context has the icons of its tabs.
+  const preview = await ctx.openExtensionPage("contexts.html", {width: 900, height: 600});
+  await ctx.paletteLoaded(preview);
+  await preview.keyboard.type("@Research");
+  await preview.waitForFunction(() => document.querySelector(".tree-icon img"), {timeout: 5000}).catch(() => {});
+  await ctx.shot(preview, "own-icon-in-palette");
+  assert.ok((await ownIcon(preview)).some(isOwn), `the icon in the palette: ${await ownIcon(preview)}`);
+  await preview.close();
+
   // Chrome's side panel needs a user action to open: the palette command, chosen with real key presses.
   const palette = await ctx.openExtensionPage("contexts.html", {width: 900, height: 600});
   await ctx.paletteLoaded(palette);
-  await palette.keyboard.type("#Tabs and contexts");
-  await ctx.settle(800);
-  await ctx.shot(palette, "own-icon-in-palette");
-  assert.ok((await ownIcon(palette)).some(isOwn), `the icon in the palette: ${await ownIcon(palette)}`);
-  await palette.keyboard.down("Control");
-  await palette.keyboard.press("a");
-  await palette.keyboard.up("Control");
   await palette.keyboard.type(">Toggle sidebar");
   await ctx.settle();
   assert.equal(await palette.$eval("#results [aria-selected=true] .label", node => node.textContent), "Toggle sidebar");

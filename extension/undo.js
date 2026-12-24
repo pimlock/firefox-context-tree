@@ -7,7 +7,7 @@ const CLOSED_TOGETHER_LIMIT = 10;
 // closeRecord returns. They last until the background restarts.
 const closedTogether = [];
 
-// The recently closed tabs of a window, as Firefox lists them, newest first. Chrome gives every closed tab window 0.
+// The recently closed tabs of a window, as Firefox lists them, newest first. In Chrome, window 0 is one that is gone.
 async function closedTabSessions(windowId) {
   return (await browser.sessions.getRecentlyClosed({})).flatMap(({tab}) =>
     tab?.sessionId && [windowId, 0].includes(tab.windowId) ? [tab] : [],

@@ -69,17 +69,78 @@ export default async function failedTabs(ctx) {
       ids.map(({id}) => id),
     );
   const failed = async () => (await rows()).map(row => row?.failed);
-  // Reload tab in the row's menu, with the keyboard.
+  // Waits until the sidebar shows every tab as the background has it (order, titles, pins, marks), and the row neither
+  // moves nor is drawn again from one frame to the next. A right-click before that can miss the row.
+  const settled = async index => {
+    const place = id => {
+      const row = document.querySelector(`#tree [data-tab-id="${id}"] > .row`);
+      const {x, y, width, height} = row?.getBoundingClientRect() ?? {};
+      return {row, at: [x, y, width, height].join()};
+    };
+    await until(`row ${index} to settle`, async () => {
+      const tree = await call("tree.get", {appearance: true});
+      return sidebar.evaluate(
+        async (tabs, id, source) => {
+          const frame = () => new Promise(done => requestAnimationFrame(done));
+          const find = new Function(`return (${source})`)();
+          const shown = [...document.querySelectorAll("#tree [data-tab-id]")].map(item => {
+            const row = item.querySelector(":scope > .row");
+            const has = name => !!row.querySelector(name);
+            return [
+              item.dataset.tabId,
+              row.querySelector(".tab-title").textContent,
+              has(".pin-icon"),
+              has(".failed-mark"),
+            ];
+          });
+          const expected = tabs.map(tab => [tab.id, tab.title, tab.pinned, !!tab.failed]);
+          const pins = document.querySelectorAll("#pinned-shortcuts button").length;
+          if (JSON.stringify(shown) !== JSON.stringify(expected)) return false;
+          if (pins !== tabs.filter(tab => tab.pinned).length) return false;
+          const before = find(id);
+          await frame();
+          await frame();
+          const after = find(id);
+          return !!before.row && before.row === after.row && before.at === after.at;
+        },
+        tree,
+        ids[index].id,
+        place.toString(),
+      );
+    });
+  };
+  // Every title a tab gets, and each start of a load.
+  await sidebar.evaluate(() => {
+    window.loads = [];
+    browser.tabs.onUpdated.addListener((id, {status, title}) => {
+      if (status === "loading") window.loads.push({id, titles: []});
+      if (title !== undefined) window.loads.findLast(load => load.id === id)?.titles.push(title);
+    });
+  });
+  // Reload tab in the row's menu, with the keyboard. Ends when the page has failed or loaded, and the sidebar shows it.
   const reloadLabel = await label("menuReloadTab");
-  const reload = async index => {
+  const reload = async (index, {fails}) => {
+    await settled(index);
+    await sidebar.evaluate(() => {
+      window.loads = [];
+    });
     await ctx.contextMenu(sidebar, `#tree [data-tab-id="${ids[index].id}"] > .row`);
     await sidebar.waitForSelector("#tab-menu:not([hidden])");
     for (let i = 0; i < 20 && (await ctx.focused(sidebar)) !== `button[role=menuitem] "${reloadLabel}"`; i++) {
       await sidebar.keyboard.press("ArrowDown");
     }
     await sidebar.keyboard.press("Enter");
+    // Firefox titles a failing tab with its address first, and then with its error title.
+    await until(`reload of tab ${index}`, () =>
+      sidebar.evaluate(
+        (id, count) => window.loads.some(load => load.id === id && load.titles.length >= count),
+        native(index),
+        fails ? 2 : 1,
+      ),
+    );
+    await until(`tab ${index} ${fails ? "marked" : "loaded"}`, async () => (await rows())[index]?.failed === fails);
   };
-  for (const index of TITLES.keys()) await reload(index);
+  for (const index of TITLES.keys()) await reload(index, {fails: true});
   await open(address("4"));
   // Firefox blocks this port.
   await open("http://127.0.0.1:1/blocked");
@@ -107,8 +168,7 @@ export default async function failedTabs(ctx) {
   await ctx.colorScheme(sidebar, "dark");
 
   // Another try keeps the title and the mark.
-  await reload(0);
-  await ctx.settle(1000);
+  await reload(0, {fails: true});
   assert.deepEqual((await rows())[0], marked[0]);
 
   // Unloaded, it has both marks.
@@ -168,7 +228,7 @@ export default async function failedTabs(ctx) {
 
   // The site is back: the mark goes away as each page loads, also in the tab without a title.
   server = await site(port);
-  for (const index of [0, 1, 2, 3, 4]) await reload(index);
+  for (const index of [0, 1, 2, 3, 4]) await reload(index, {fails: false});
   await until("marks gone", async () => (await failed()).join() === "false,false,false,false,false,true");
   assert.equal((await rows())[0].name, TITLES[0]);
   assert.equal(await sidebar.$("#pinned-shortcuts .failed-mark"), null);

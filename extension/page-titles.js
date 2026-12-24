@@ -4,8 +4,9 @@
 // page's address and titles the tab in its UI language ("Problem loading page"), so saving that title would lose the
 // real one. A crashed tab has no such icon, so it cannot be told apart from a page that changed its title.
 
-// The icons of Firefox's error pages: failed loads and HTTPS-Only, certificate errors, and blocked sites. A web page
-// cannot use a chrome:// icon, and Firefox's PDF viewer has its own.
+// The icons of Firefox's error pages: failed loads and HTTPS-Only, certificate errors, and blocked sites.
+// Firefox's PDF viewer has an icon of its own. Firefox 163 refuses a chrome:// icon in a web page. Firefox 140 allows it,
+// so there a page that names one of these on purpose is taken for a failed one.
 const ERROR_PAGE_ICONS = new Set(["info", "warning", "blocked"].map(name => `chrome://global/skin/icons/${name}.svg`));
 // Firefox cuts tab titles at this length.
 const MAX_TAB_TITLE = 256;

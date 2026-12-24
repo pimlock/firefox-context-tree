@@ -1890,6 +1890,66 @@
   "actionClearNote": {
     "message": "(clear note)"
   },
+  "actionLosesSavedTabs_one": {
+    "message": "$COUNT$ saved tab in \"$CONTEXT$\" will be lost.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "context": {
+        "content": "$2"
+      }
+    }
+  },
+  "actionLosesSavedTabs_other": {
+    "message": "$COUNT$ saved tabs in \"$CONTEXT$\" will be lost.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "context": {
+        "content": "$2"
+      }
+    }
+  },
+  "actionLosesAlsoUnopened_one": {
+    "message": "$COUNT$ of them is not open, so it is not listed above.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "actionLosesAlsoUnopened_other": {
+    "message": "$COUNT$ of them are not open, so they are not listed above.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "actionLosesUnopenedTabs_one": {
+    "message": "$COUNT$ saved tab in \"$CONTEXT$\" will be lost. It is not open, so it is not listed above.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "context": {
+        "content": "$2"
+      }
+    }
+  },
+  "actionLosesUnopenedTabs_other": {
+    "message": "$COUNT$ saved tabs in \"$CONTEXT$\" will be lost. They are not open, so they are not listed above.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "context": {
+        "content": "$2"
+      }
+    }
+  },
   "actionExpiry": {
     "message": "Expires at: $TIME$",
     "placeholders": {
@@ -2063,6 +2123,9 @@
   },
   "error_moveDuplicateTab": {
     "message": "The destination already has one of these tabs. Save both windows before trying again."
+  },
+  "error_moveTabClosed": {
+    "message": "A tab was closed during the move, so no tabs were moved."
   },
   "error_moveRollbackFailed": {
     "message": "Firefox could not finish or undo the move. Check both windows before closing them."

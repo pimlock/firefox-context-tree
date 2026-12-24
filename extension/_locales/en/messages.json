@@ -392,6 +392,27 @@
   "hideNote": {
     "message": "Hide note"
   },
+  "noteMore": {
+    "message": "more"
+  },
+  "noteLess": {
+    "message": "less"
+  },
+  "showFullNote": {
+    "message": "Show full note"
+  },
+  "showLessOfNote": {
+    "message": "Show less of note"
+  },
+  "commandShowFullGroupNote": {
+    "message": "Show full group note"
+  },
+  "commandShowLessOfGroupNote": {
+    "message": "Show less of group note"
+  },
+  "commandFullNoteDetail": {
+    "message": "While every note shows, the sidebar cuts long ones to three lines."
+  },
   "menuNewTabBelow": {
     "message": "New tab below"
   },
@@ -662,7 +683,7 @@
     "message": "Open a new tab inside the last selected tab."
   },
   "commandReloadDetail": {
-    "message": "Load again. Unloaded tabs load too."
+    "message": "Load the page again, also in a tab that is not loaded."
   },
   "commandMuteDetail": {
     "message": "Turn sound off."

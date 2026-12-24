@@ -159,6 +159,8 @@ DevTools attached to the worker stops Chrome from restarting it.
   for no saved tab.
 - **Closed items cannot be forgotten.** `forgetClosedTab/Window` do nothing, so the approval popup and branches that
   were undone stay in Chrome's recently closed list and its History menu.
+- **Pages that failed to load are not marked.** Context Tree knows them by the icon of Firefox's error pages, and Chrome's have
+  none. The tab shows Chrome's title, and tools don't get `failed`.
 
 ### Windows, panel and palette
 

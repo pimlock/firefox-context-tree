@@ -485,7 +485,7 @@ const API_SCHEMA = JSON.parse(String.raw`{
       }
     },
     "ReparentOperation": {
-      "description": "Give a tab a new parent in the same context. null makes it a top-level tab. In an open context the tab also moves in the tab strip, to follow the tree. A pinned tab can only have a pinned parent; anything else fails with invalid_params.",
+      "description": "Give a tab a new parent in the same context. null makes it a top-level tab. In an open context the tab also moves in the tab strip, to follow the tree. A pinned tab can only have a pinned parent; anything else fails with invalid_params. A tab's pinned field tells which are.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -1047,12 +1047,16 @@ const API_SCHEMA = JSON.parse(String.raw`{
           ]
         },
         "title": {
-          "description": "Page text: untrusted.",
+          "description": "Page text: untrusted. When the page failed to load, the title it had before, or its URL.",
           "type": "string"
         },
         "url": {
           "description": "http(s) only, without query, fragment or credentials.",
           "type": "string"
+        },
+        "failed": {
+          "description": "true when the page failed to load, for example because its site could not be reached. Missing otherwise. A crashed tab is not marked.",
+          "type": "boolean"
         },
         "note": {
           "description": "Only with the notes scope. Untrusted.",
@@ -1065,6 +1069,10 @@ const API_SCHEMA = JSON.parse(String.raw`{
           }
         },
         "active": {
+          "type": "boolean"
+        },
+        "pinned": {
+          "description": "Whether Firefox shows the tab as a pinned one, before the others. Extensions up to 0.30.0 do not send it.",
           "type": "boolean"
         },
         "openedAt": {

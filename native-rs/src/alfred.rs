@@ -239,6 +239,9 @@ impl Alfred {
             details.push(format!("✎ {}", note_excerpt(note, query)));
         }
         details.push(host_of(url).to_owned());
+        if tab["failed"].as_bool() == Some(true) {
+            details.push("couldn't load".to_owned());
+        }
         if let Some(opened) = tab["openedAt"].as_u64() {
             details.push(format!("opened {}", ago(opened, now)));
         }

@@ -191,6 +191,7 @@ test("reads follow the client's scopes and never show queries, fragments, local 
     "lastUsedAt",
     "openedAt",
     "parentId",
+    "pinned",
     "title",
     "url",
   ]);
@@ -1510,4 +1511,136 @@ test("names stored before are shown without them, and their pairing keeps workin
   assert.ok(JSON.stringify(history).includes('"client":"Agent  one"'), JSON.stringify(history));
   await h.settings("update-client", {clientId: client.id, scopes: ALL, autoApprove: ["note"]});
   assert.equal((await client.call("client.status")).result.approval.auto, true, "and can be changed");
+});
+
+// Shows Firefox's error page in the open tab at `path`, as when its page fails to load.
+function failTab(h, path) {
+  const item = [...h.firefox.tabs.values()].find(({url}) => url.includes(path));
+  const change = changes => {
+    Object.assign(item, changes);
+    h.firefox.events.tabs.onUpdated.fire(item.id, changes, structuredClone(item));
+  };
+  change({title: item.url.replace("https://", "")});
+  change({title: "Problem loading page"});
+  change({favIconUrl: "chrome://global/skin/icons/info.svg"});
+  return change;
+}
+
+test("a tab whose page failed to load has its earlier title and `failed`, until it loads (#366)", async () => {
+  const h = await harness();
+  const client = await h.paired("Reader");
+  const tabs = async () => {
+    const reply = valid("context.get", await client.call("context.get", {context: "PR reviews"}));
+    return reply.result.tabs.map(({id, title, failed}) => ({id, title, failed}));
+  };
+  const before = await tabs();
+  assert.deepEqual(before[0], {id: "t1", title: "Fix login", failed: undefined});
+  const change = failTab(h, "pull/12?");
+  assert.deepEqual(await tabs(), [{...before[0], failed: true}, ...before.slice(1)]);
+  const {result: found} = valid("tab.search", await client.call("tab.search", {query: "fix login"}));
+  assert.deepEqual(
+    found.tabs.map(({tab: {id, title, failed}}) => ({id, title, failed})),
+    [{id: "t1", title: "Fix login", failed: true}],
+  );
+  const child = valid("tab.search", await client.call("tab.search", {query: "diff"})).result.tabs[0];
+  assert.deepEqual(child.trail, ["Fix login"], "the names of the tabs above it are the earlier ones too");
+  change({title: "Fix login (merged)", favIconUrl: undefined});
+  assert.deepEqual((await tabs())[0], {id: "t1", title: "Fix login (merged)", failed: undefined});
+});
+
+test("a failed page that never had a title has its address without the query, and a guessed crash is not failed (#366)", async () => {
+  const h = await harness();
+  const client = await h.paired("Reader");
+  const windowId = [...h.firefox.windows.keys()][0];
+  await h.firefox.browser.tabs.create({windowId, url: "https://example.com/new?token=SECRET"});
+  failTab(h, "/new");
+  const item = [...h.firefox.tabs.values()].find(({url}) => url.includes("pull/9"));
+  for (const title of [item.url.replace("https://", ""), "Tab crash reporter"]) {
+    Object.assign(item, {title, status: "complete"});
+    h.firefox.events.tabs.onUpdated.fire(item.id, {title}, structuredClone(item));
+  }
+  const {tabs} = (await client.call("context.get", {context: "PR reviews"})).result;
+  const pick = path => tabs.filter(({url}) => url.includes(path)).map(({title, failed}) => ({title, failed}))[0];
+  assert.deepEqual(pick("/new"), {title: "https://example.com/new", failed: true});
+  assert.deepEqual(pick("pull/9"), {title: "Tab crash reporter", failed: undefined});
+});
+
+test("a batch runs also when a page it names fails or loads while it waits, and its receipt has the title (#366)", async () => {
+  for (const [first, then] of [
+    ["loaded", "failed"],
+    ["failed", "loaded"],
+  ]) {
+    const h = await harness();
+    const client = await h.paired("Agent");
+    const change = first === "failed" ? failTab(h, "pull/9") : null;
+    const close = {type: "close", context: "PR reviews", tabIds: ["t3"]};
+    const waiting = await client.call("action.submit", {operations: [close], idempotencyKey: key(7)});
+    assert.equal(waiting.result.state, "pending");
+    const [card] = (await h.settings("status")).actions;
+    assert.match(JSON.stringify(card), /Merged/, `the approval names the page that ${first}`);
+    assert.doesNotMatch(JSON.stringify(card), /Problem loading page/);
+    if (then === "failed") failTab(h, "pull/9");
+    else change({title: "Merged, and more", favIconUrl: undefined});
+    const approved = await h.settings("approve-action", {actionId: waiting.result.actionId});
+    assert.equal(approved.state, "succeeded", `${first}, then ${then}`);
+    const {operations} = (await client.call("action.get", {actionId: waiting.result.actionId})).result;
+    assert.doesNotMatch(JSON.stringify(operations), /Problem loading page/);
+  }
+});
+
+test("clients read which tabs are pinned, open and parked (#364)", async () => {
+  const pinned = tab("p", null, {title: "Mail", url: "https://example.com/mail", pinned: true});
+  const plain = tab("q", null, {title: "Plans", url: "https://example.com/plans"});
+  // Tabs imported by an older version have no `pinned`.
+  const {pinned: _, ...imported} = {...plain, id: "r"};
+  const contexts = {
+    open: {id: "open", name: "Open", tabs: [pinned, plain]},
+    parked: {
+      id: "parked",
+      name: "Parked",
+      tabs: [{...pinned, id: "p2"}, imported],
+    },
+  };
+  const h = await harness({contexts, live: ["open"]});
+  const client = await h.paired("Reader");
+  for (const context of ["Open", "Parked"]) {
+    const {tabs} = valid("context.get", await client.call("context.get", {context})).result;
+    assert.deepEqual(
+      tabs.map(tab => tab.pinned),
+      [true, false],
+      context,
+    );
+  }
+  const found = valid("tab.search", await client.call("tab.search", {query: "mail"})).result.tabs;
+  assert.deepEqual(
+    found.map(({tab}) => tab.pinned),
+    [true, true],
+  );
+});
+
+test("a tab that a batch parks and then notes is not stored or read as failed (#366)", async () => {
+  const h = await harness();
+  const client = await h.paired("Agent", ALL, ["move", "note"]);
+  failTab(h, "pull/9");
+  const reply = await client.call("action.submit", {
+    operations: [
+      {type: "move", source: "PR reviews", destination: "Trip", tabIds: ["t3"]},
+      {type: "note", context: "Trip", tabId: "t3", note: "read it"},
+    ],
+    idempotencyKey: key(9),
+  });
+  assert.equal(reply.result.state, "succeeded", JSON.stringify(reply));
+  assert.doesNotMatch(JSON.stringify(h.storage), /"failed":/);
+  const {tabs} = (await client.call("context.get", {context: "Trip"})).result;
+  const {title, note, failed} = tabs.find(({id}) => id === "t3");
+  assert.deepEqual({title, note, failed}, {title: "Merged", note: "read it", failed: undefined});
+});
+
+test("a waiting batch does not store which pages failed (#366)", async () => {
+  const h = await harness();
+  const client = await h.paired("Agent");
+  failTab(h, "pull/9");
+  const operations = [{type: "close", context: "PR reviews", tabIds: ["t3"]}];
+  assert.equal((await client.call("action.submit", {operations, idempotencyKey: key(9)})).result.state, "pending");
+  assert.doesNotMatch(JSON.stringify(h.storage), /"failed":/);
 });

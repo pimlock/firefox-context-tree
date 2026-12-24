@@ -1709,15 +1709,30 @@ function isReopenedUnloaded(tab) {
   return tab.discarded && Date.now() - tab.lastAccessed > NEW_UNLOADED_TAB_MS;
 }
 
+// The new tab's metadata. A copy that Firefox made of another tab in the window has the other one's, so it gets its own
+// before anything can move it to another window. Tabs of a returned window can have the IDs of tabs in other windows.
+async function newTabNode(tab, windowId, openedBefore) {
+  const stored = await readTabNode(tab);
+  if (!stored?.id || !isStoredElsewhere(tab.id, stored.id)) return stored;
+  const others = (await browser.tabs.query({windowId})).filter(({id}) => openedBefore(id) && !removedTabIds.has(id));
+  if (!(await readTabNodes(others)).some(node => node?.id === stored.id)) return stored;
+  const own = copiedNode(stored);
+  await writeTabNode(tab.id, own);
+  return own;
+}
+
 browser.tabs.onCreated.addListener(tab => {
   if (tab.incognito || isReopenedUnloaded(tab)) return;
+  // Tabs that open together, such as those of a returned window, are no copies of each other.
+  const opening = new Set(openingTimes.keys());
   const previousTabId = activeTabs.get(tab.windowId);
   if (tab.active) activeTabs.set(tab.windowId, tab.id);
   openingTimes.set(tab.id, Date.now());
+  readNewTabNode(tab);
   void serialize(async () => {
     try {
       const current = await browser.tabs.get(tab.id);
-      const stored = await readTabNode(current);
+      const stored = await newTabNode(current, tab.windowId, id => id < tab.id && !opening.has(id));
       await closedParentsLoaded;
       if (closedParents.has(stored?.id)) placeReopened({parents: true});
       const tree = !Object.hasOwn(stored ?? {}, "openedAt") ? await windowTree(current.windowId) : null;

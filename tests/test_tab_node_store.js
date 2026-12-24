@@ -5,7 +5,7 @@
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {createFirefox, loadBackground, settle} = require("./helpers/firefox");
+const {createClock, createFirefox, loadBackground, settle} = require("./helpers/firefox");
 
 const node = (id, extra = {}) => ({
   id,
@@ -384,6 +384,109 @@ test("a new tab and a duplicate still get their own IDs, also after moving to a 
     finish();
     assert.equal((await h.request("tree.get", {windowId})).result[0].id, ids.get(tab.id));
   }
+});
+
+const COPY_LOOKS = {url: "about:blank", status: "loading"};
+
+// Duplicates the tab as Firefox does, which copies the stored value, and reports the copy.
+async function duplicated(firefox, id, options = {active: false}) {
+  const copy = await firefox.browser.tabs.duplicate(id, options);
+  firefox.events.tabs.onCreated.fire({...structuredClone(copy), ...COPY_LOOKS});
+  return copy.id;
+}
+
+function sourceTab(clock) {
+  const firefox = createFirefox({clock});
+  const {
+    windowId,
+    tabIds: [id],
+  } = firefox.openWindow([
+    {
+      url: "https://example.com/a",
+      metadata: node("a", {label: "Name", note: "Note", folded: true, openedAt: 1000, lastUsedAt: 2000}),
+    },
+    {url: "https://example.com/b", active: true, metadata: node("b", {parentId: "a", openedAt: 1000})},
+  ]);
+  return {firefox, windowId, id, h: loadBackground(firefox)};
+}
+
+test("a copy that moves to another window at once has its own ID, name and note (#280)", async () => {
+  for (let i = 0; i < 50; i++) {
+    const {firefox, id, h} = sourceTab(createClock(5000));
+    await h.idle();
+    const copyId = await duplicated(firefox, id);
+    const {windowId, finish} = moveToWindow(firefox, copyId);
+    await h.idle();
+    finish();
+    await movesStored(h);
+    const [source, copy] = [id, copyId].map(tabId => plain(firefox.tabs.get(tabId).metadata));
+    assert.equal(source.id, "a");
+    assert.notEqual(copy.id, "a");
+    assert.deepEqual([copy.label, copy.note], ["Name", "Note"]);
+    const [shown] = (await h.request("tree.get", {windowId})).result;
+    assert.equal(shown.id, copy.id);
+  }
+});
+
+test("a copy that Firefox reports only while it moves keeps the name and note it was made with (#280)", async () => {
+  const {firefox, id, h} = sourceTab(createClock(5000));
+  await h.idle();
+  const copy = await firefox.browser.tabs.duplicate(id, {active: false});
+  const {finish} = moveToWindow(firefox, copy.id);
+  firefox.events.tabs.onCreated.fire({...structuredClone(copy), ...COPY_LOOKS});
+  await wait(120);
+  finish();
+  await movesStored(h);
+  const stored = plain(firefox.tabs.get(copy.id).metadata);
+  assert.notEqual(stored.id, "a");
+  assert.deepEqual([stored.label, stored.note], ["Name", "Note"]);
+});
+
+test("a copy that has no value yet when Firefox reports it keeps the name and note it was made with", async () => {
+  const {firefox, windowId, id, h} = sourceTab(createClock(5000));
+  await h.idle();
+  const {getTabValue} = firefox.browser.sessions;
+  let asked = 0;
+  const copy = await firefox.browser.tabs.duplicate(id, {active: false});
+  firefox.browser.sessions.getTabValue = async (tabId, key) => {
+    return tabId === copy.id && asked++ < 3 ? undefined : getTabValue(tabId, key);
+  };
+  firefox.events.tabs.onCreated.fire({...structuredClone(copy), ...COPY_LOOKS});
+  const {result} = await h.request("tree.get", {windowId});
+  await h.idle();
+  const {label, note, id: ownId} = result.find(tab => tab.tabId === copy.id);
+  assert.deepEqual([label, note], ["Name", "Note"]);
+  assert.notEqual(ownId, "a");
+  assert.equal(firefox.tabs.get(copy.id).metadata.id, ownId);
+});
+
+test("tabs that Firefox restores keep their IDs and times, also when the same tabs are open in another window", async () => {
+  const {firefox, h} = sourceTab(createClock(5000));
+  await h.idle();
+  const values = [node("a", {openedAt: 1000, lastUsedAt: 2000}), node("b", {openedAt: 1000, lastUsedAt: 1500})];
+  // Also two that already had one ID when their window closed: the second gets its own, and both keep their times.
+  const twins = [node("c", {openedAt: 1000, lastUsedAt: 2000}), node("c", {openedAt: 1100, lastUsedAt: 2100})];
+  const {tabIds} = firefox.openWindow(
+    [...values, ...twins].map(metadata => ({url: `https://example.com/${metadata.id}`, metadata})),
+  );
+  for (const id of tabIds) firefox.events.tabs.onCreated.fire(structuredClone(firefox.tabs.get(id)));
+  await h.idle();
+  await h.request("tree.get", {windowId: firefox.tabs.get(tabIds[0]).windowId});
+  const stored = tabIds.map(id => plain(firefox.tabs.get(id).metadata));
+  assert.deepEqual(
+    stored.map(({openedAt, lastUsedAt}) => [openedAt, lastUsedAt]),
+    [
+      [1000, 2000],
+      [1000, 1500],
+      [1000, 2000],
+      [1100, 2100],
+    ],
+  );
+  assert.deepEqual(
+    stored.slice(0, 3).map(({id}) => id),
+    ["a", "b", "c"],
+  );
+  assert.notEqual(stored[3].id, "c");
 });
 
 test("regression: once the cache is warm, a sidebar refresh does not call getTabValue per tab", async () => {

@@ -94,8 +94,9 @@ run_e2e() {
 }
 
 run_desktop() {
-  echo "==> Agent desktop smoke in a Linux container (tests/desktop)"
+  echo "==> Agent desktop smoke, and the keyboard after closing a tab, in a Linux container (tests/desktop)"
   node tests/desktop/smoke.mjs
+  node tests/desktop/keyboard-after-close.mjs
 }
 
 run_chrome() {

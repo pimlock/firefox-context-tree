@@ -39,6 +39,7 @@ function fakeDocument() {
   const stats = {created: 0, inserted: 0, removed: 0, attributes: 0};
   const document = {
     activeElement: null,
+    hasFocus: () => false,
     documentElement: {clientWidth: 240},
     listeners: [],
     addEventListener: (type, listener) => document.listeners.push({type, listener}),
@@ -3073,6 +3074,24 @@ test("Mod+Z undoes what the last sidebar action closed, with the record of that 
     assert.equal(h.pressMod(row, "z"), false, "showing a tab was the last action");
     assert.equal(h.sent("branch.undo").length, 1);
   }
+});
+
+test("closing a tab, a branch, a selection or a group keeps the keyboard in the sidebar (#328)", async () => {
+  const h = keyboard({
+    replies: {
+      "tab.close": () => ({closed: 1, record: {id: "r"}}),
+      "group.close": () => ({closed: 1, record: {id: "r"}}),
+    },
+  });
+  h.run("var kept = []; keepKeyboard = (id, close) => { kept.push(id); return close(); }");
+  h.press(h.item("t2"), "Delete");
+  await settle();
+  h.run(`closeTabs([{id: "t3"}], true); groupOperations.close({id: 5})`);
+  h.run(`selection.add("t4")`);
+  h.document.getElementById("close-selected").onclick();
+  await settle();
+  assert.equal(h.sent("tab.close").length + h.sent("group.close").length, 4);
+  assert.deepEqual(structuredClone(h.run("kept")), [7, 7, 7, 7]);
 });
 
 test("after an undo that failed, Mod+Z tries again, and it says when the tabs are open already (#92)", async () => {

@@ -231,12 +231,9 @@ async function copyTabs(tabs, markdown) {
 async function closeTabs(tabs, includeDescendants = false) {
   const tabIds = tabs.map(tab => tab.id);
   const current = lastAction;
-  const {closed, record} = await call("tab.close", {
-    tabIds,
-    includeFoldedBranches: true,
-    includeDescendants,
-    record: true,
-  });
+  const {closed, record} = await keepKeyboard(windowId, () =>
+    call("tab.close", {tabIds, includeFoldedBranches: true, includeDescendants, record: true}),
+  );
   current.closed = record;
   showStatus(tp("sidebarClosedTabs", closed));
 }
@@ -322,7 +319,7 @@ const groupOperations = {
   },
   close: async group => {
     const current = lastAction;
-    const {closed, record} = await call("group.close", {groupId: group.id, record: true});
+    const {closed, record} = await keepKeyboard(windowId, () => call("group.close", {groupId: group.id, record: true}));
     current.closed = record;
     showStatus(tp("sidebarClosedTabs", closed));
   },

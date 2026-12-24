@@ -22,8 +22,8 @@ function forgetAddress(tabId) {
   openedAddresses.delete(tabId);
 }
 
-function knownAddress({id, url}) {
-  return BLANK_URL.test(url) ? openedAddresses.get(id) : undefined;
+function knownAddress({id, url}, addresses = openedAddresses) {
+  return BLANK_URL.test(url) ? addresses.get(id) : undefined;
 }
 
 // Whether the tab has an address that Firefox does not report. Just after a tab opens, Firefox 140 still calls it
@@ -34,9 +34,9 @@ function awaitsSite({url, status, title}) {
 }
 
 // Saved tabs of a window: a waiting tab whose address is known gets it. Its title until then is not the page's.
-function withKnownAddresses(nodes) {
+function withKnownAddresses(nodes, addresses) {
   return nodes.map(node => {
-    const address = knownAddress({id: node.tabId, url: node.url});
+    const address = knownAddress({id: node.tabId, url: node.url}, addresses);
     if (!address) return node;
     const url = treeUrl(address);
     return {...node, url, pageTitle: null, title: node.label || url};

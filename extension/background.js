@@ -1787,6 +1787,9 @@ browser.runtime.onMessage.addListener((message, sender) => {
   if (message?.approvalScreen === "open" && sender.id === browser.runtime.id) {
     return openApprovalScreen().then(() => ({ok: true}), errorReply);
   }
+  if (message?.approvalScreen === "waiting" && sender.id === browser.runtime.id) {
+    return pendingApprovals().then(({length}) => ({ok: true, result: length}), errorReply);
+  }
   if (sender.url?.split("#")[0] === browser.runtime.getURL("events.html")) {
     if (sender.id !== browser.runtime.id || message?.actionSettings !== "history") {
       return Promise.resolve(errorReply(contextTreeError("eventLogReadOnly")));

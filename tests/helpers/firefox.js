@@ -228,6 +228,8 @@ function createFirefox({
     commands: {onCommand: new FakeEvent()},
   };
 
+  // What the toolbar button shows in every window.
+  const button = {};
   const browser = {
     storage: {
       local: {
@@ -242,6 +244,8 @@ function createFirefox({
         set: async values => {
           failIf("storageSet", values);
           Object.assign(storage, sortsStoredKeys ? sortedKeys(clone(values)) : clone(values));
+          const changes = Object.entries(values).map(([key, newValue]) => [key, {newValue: clone(newValue)}]);
+          events.storage.onChanged.fire(Object.fromEntries(changes), "local");
         },
         remove: async key => {
           for (const name of Array.isArray(key) ? key : [key]) delete storage[name];
@@ -576,7 +580,13 @@ function createFirefox({
       ...events.runtime,
     },
     commands: {getAll: async () => [], ...events.commands},
-    browserAction: {openPopup: async () => {}},
+    browserAction: {
+      openPopup: async () => {},
+      setBadgeText: async ({text}) => void Object.assign(button, {text: text}),
+      setBadgeBackgroundColor: async ({color}) => void Object.assign(button, {background: color}),
+      setBadgeTextColor: async ({color}) => void Object.assign(button, {color: color}),
+      setTitle: async ({title}) => void Object.assign(button, {title: title}),
+    },
     i18n: fakeI18n(),
   };
 
@@ -615,6 +625,7 @@ function createFirefox({
 
   return {
     browser,
+    button,
     storage,
     finishLoading,
     windows,
@@ -644,12 +655,8 @@ function loadBackground(firefox, {files = backgroundScripts(), globals = {}} = {
     console,
     Date: firefox.clock.Date,
     Intl,
-    // The background's long waits must not keep a finished test file running.
-    setTimeout: (run, ms, ...args) => {
-      const timer = setTimeout(run, ms, ...args);
-      if (ms >= 10000) timer.unref();
-      return timer;
-    },
+    // A long wait, such as for a request to expire, does not keep the test process running.
+    setTimeout: (run, ms) => (ms >= 10000 ? setTimeout(run, ms).unref() : setTimeout(run, ms)),
     clearTimeout,
     ...globals,
   });

@@ -255,6 +255,48 @@ test("a context used after the clock was set back is the latest one (#344)", asy
   assert.ok(usage.one > usage.two, JSON.stringify(usage));
 });
 
+test("tabs parked while the clock was ahead come after tabs used since, in their order (#404)", async () => {
+  const clock = createClock(Date.UTC(2026, 0, 15, 12));
+  const ahead = clock.now() + 10 * 365 * 86400000;
+  const saved = (id, lastUsedAt) => tab(id, null, {lastUsedAt});
+  const contexts = {
+    far: {id: "far", name: "far", tabs: [saved("first", ahead), saved("last", ahead + 5000), saved("never", null)]},
+    old: {id: "old", name: "old", tabs: [saved("before", clock.now() - 5000)]},
+    here: {id: "here", name: "here", tabs: [tab("open", null, {active: true})]},
+  };
+  for (const when of ["at the first use after a start", "while the extension runs"]) {
+    const firefox = createFirefox({clock, contexts: structuredClone(contexts), live: ["here"]});
+    const items = () => firefox.storage["contexts.v1"];
+    if (when === "while the extension runs") items().far.tabs = [];
+    const h = loadBackground(firefox);
+    await h.idle();
+    const here = [...firefox.windows.values()].find(win => win.contextId === "here").id;
+    await firefox.browser.windows.update(here, {focused: true});
+    await h.idle();
+    const use = async () => {
+      clock.advance(1000);
+      firefox.events.windows.onFocusChanged.fire(here);
+      await h.idle();
+    };
+    if (when === "while the extension runs") {
+      clock.advance(ahead - clock.now());
+      await use();
+      items().far.tabs = structuredClone(contexts.far.tabs);
+      clock.advance(-10 * 365 * 86400000);
+    }
+    await use();
+    const now = clock.now();
+    const times = Object.fromEntries(items().far.tabs.map(({id, lastUsedAt}) => [id, lastUsedAt]));
+    assert.ok(times.last < now && times.first < times.last, `${when}: ${JSON.stringify(times)}`);
+    assert.equal(times.never, null);
+    assert.equal(items().old.tabs[0].lastUsedAt, contexts.old.tabs[0].lastUsedAt, "right times stay");
+    // The next uses read no saved tabs.
+    items().far.tabs[0].lastUsedAt = ahead;
+    await use();
+    assert.equal(items().far.tabs[0].lastUsedAt, ahead);
+  }
+});
+
 test("going back by key counts as the same local activity as from the palette", async () => {
   const h = setup();
   const windowId = threeTabs(h);

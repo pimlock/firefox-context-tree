@@ -4019,6 +4019,25 @@ test("questions that delete, park or archive a context show where its name ends 
   assert.deepEqual(names(h.get("crumb-title")), [shown]);
 });
 
+test("the current tab is above the tab that was left for it, wherever they are, so closing goes on to older tabs (#400)", async () => {
+  // Both have the time of the switch.
+  const at = Date.now() - 60000;
+  const row = (tabId, lastUsedAt, active = false) => ({...defaultTabs()[0], tabId, title: tabId, active, lastUsedAt});
+  for (const order of [
+    ["left", "current", "older", "oldest"],
+    ["oldest", "current", "older", "left"],
+  ]) {
+    const rows = {left: row("left", at), current: row("current", at, true)};
+    Object.assign(rows, {older: row("older", at - 1000), oldest: row("oldest", at - 2000)});
+    const h = await palette({scope: "tabs", tabs: order.map(name => rows[name])});
+    assert.deepEqual(h.labels(), ["current", "left", "older", "oldest"], order.join());
+    h.key("ArrowDown");
+    h.key("Backspace", {shiftKey: true});
+    await settle();
+    assert.equal(h.labels()[h.run("active")], "older", "a second press does not close the current tab");
+  }
+});
+
 test("Archive context… asks for the note, then archives with it (#286)", async () => {
   const h = await palette({replies: {"context.note.get": () => ({ok: true, result: {note: "Spain"}})}});
   h.run("startContextNote(contexts[2], true)");

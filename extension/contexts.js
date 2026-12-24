@@ -2837,7 +2837,11 @@ async function loadTabs() {
   tabs = list
     .map(tab => ({...tab, contextName: windowName(tab)}))
     .sort(
-      (a, b) => Number(a.windowId === null) - Number(b.windowId === null) || (b.lastUsedAt ?? 0) - (a.lastUsedAt ?? 0),
+      (a, b) =>
+        Number(a.windowId === null) - Number(b.windowId === null) ||
+        (b.lastUsedAt ?? 0) - (a.lastUsedAt ?? 0) ||
+        // The current tab has the time at which the one before it was left.
+        Number(b.active === true) - Number(a.active === true),
     );
 }
 

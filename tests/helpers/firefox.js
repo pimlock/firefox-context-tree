@@ -669,6 +669,11 @@ function createFirefox({
     windows,
     tabs,
     events,
+    // Firefox gives a group back with its window, under the ID it had.
+    restoreGroup: (id, tabIds) => {
+      const {windowId, index} = tabs.get(tabIds[0]);
+      regroup(tabIds, windowId, index, id);
+    },
     fault,
     clock,
     recentlyClosed,

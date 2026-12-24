@@ -1909,7 +1909,7 @@ browser.tabs.onRemoved.addListener((tabId, {windowId, isWindowClosing}) => {
     noteReturnedTabClosed(windowId, node.id);
     gatherStrays(windowId, {leftId: node.id});
   }
-  rememberClosedTab(tabId, isWindowClosing ? null : node?.id);
+  rememberClosedTab(tabId, node?.id, isWindowClosing);
   forgetAddress(tabId);
   forgetTabNode(tabId);
   placedTabs.delete(tabId);

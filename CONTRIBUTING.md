@@ -209,6 +209,10 @@ npm --prefix docs run build   # production static build -> docs/dist/, then chec
 
 The build also publishes every page as Markdown, at the page's URL with `.md` in place of the trailing slash (`/guides/command-palette.md`, and `/index.md` for the landing page). `/llms.txt` lists them in sidebar order, and `/llms-full.txt` contains them all. New pages are included automatically; drafts are not.
 
+The pictures of the product come from a scenario. After a change to how something looks, take them all again with `node scripts/docs-screenshots.mjs` (it runs in the Linux VM) and look at each one. The same command makes the pictures of the store listing. See `.agents/skills/update-docs-screenshots/SKILL.md`.
+
+A new or renamed setting also goes on `docs/src/content/docs/reference/settings.mdx`; `tests/test_docs_settings.js` fails until it is there.
+
 A page that uses a component or JSX expression without a Markdown conversion fails the build. Add the component to `COMPONENTS` in `docs/src/markdown/convert.js`, with a case in `docs/tests/convert.test.js`.
 
 ## Releases

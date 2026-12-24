@@ -1801,6 +1801,22 @@ test("Show group note toggles the note of the active tab's group in the sidebar 
   }
 });
 
+test('"unload" never finds Reload tab, also where Unload tab isn\'t offered (#365)', async () => {
+  for (const [locale, queries, unload] of [
+    ["en", ["unl", "unload", "unloaded"], "Unload tab"],
+    ["pl", ["zwoln", "zwolnij", "zwolnione"], "Zwolnij kartę"],
+  ]) {
+    for (const query of queries) {
+      const idle = await palette({scope: "commands", locale});
+      idle.type(query);
+      assert.deepEqual(idle.labels(), [], `${locale} ${query}`);
+    }
+    const h = await palette({scope: "commands", locale, selection: [selected("h2")]});
+    h.type(queries[1]);
+    assert.deepEqual(h.labels(), [unload]);
+  }
+});
+
 test("the new tab commands show the one tab they use (#114)", async () => {
   const selection = [selected("h1"), selected("h2")];
   for (const label of ["New tab below", "New child tab"]) {

@@ -860,7 +860,7 @@
     "message": "Otwórz nową kartę wewnątrz ostatniej zaznaczonej karty."
   },
   "commandReloadDetail": {
-    "message": "Wczytaj ponownie. Zwolnione karty też się wczytają."
+    "message": "Wczytaj stronę ponownie, także w karcie, która nie jest wczytana."
   },
   "commandMuteDetail": {
     "message": "Wyłącz dźwięk."

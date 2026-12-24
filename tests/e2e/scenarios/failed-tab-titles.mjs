@@ -102,6 +102,50 @@ export default async function failedTabTitles(ctx) {
   await until("the mark is gone", async () => (await rows())[0]?.mark === null);
   assert.deepEqual(await rows(), [{title: REPORT, mark: null}]);
   await stop(server);
+
+  // A page that changes its icon all the time does not keep the page from counting a new tab.
+  const flickering = createServer((_request, response) => {
+    response.setHeader("content-type", "text/html");
+    response.end(`<!doctype html><title>Flickering</title><link rel="icon" id="icon"><script>
+      const canvas = Object.assign(document.createElement("canvas"), {width: 16, height: 16});
+      const paint = canvas.getContext("2d");
+      let step = 0;
+      setInterval(() => {
+        step += 40;
+        paint.fillStyle = "hsl(" + step + ", 90%, 50%)";
+        paint.fillRect(0, 0, 16, 16);
+        icon.href = canvas.toDataURL();
+      }, 100);
+    </script>`);
+  });
+  flickering.unref();
+  await new Promise(resolve => flickering.listen(0, "127.0.0.1", resolve));
+  // In a window of its own, so that Firefox does not slow it down as a background tab.
+  const flicker = await setup.evaluate(
+    async url => (await browser.windows.create({url})).tabs[0].id,
+    `http://127.0.0.1:${flickering.address().port}/`,
+  );
+  await page.evaluate(id => {
+    window.icons = 0;
+    browser.tabs.onUpdated.addListener((tab, change) => {
+      if (tab === id && change.favIconUrl) window.icons++;
+    });
+  }, flicker);
+  await until("changing icons", () => page.evaluate(() => window.icons > 10));
+  const openTabs = () => page.$eval("#tab-counts .tab-count", count => Number(count.textContent));
+  const count = await openTabs();
+  const started = Date.now();
+  await setup.evaluate(
+    id => browser.tabs.create({windowId: id, url: "about:blank", active: false}).then(() => {}),
+    windowId,
+  );
+  await until("the new tab to be counted", async () => (await openTabs()) === count + 1);
+  const icons = await page.evaluate(() => window.icons);
+  log("counting a new tab", {ms: Date.now() - started, icons});
+  assert.ok(Date.now() - started < 4000, "counted soon");
+  await setup.evaluate(id => browser.tabs.remove(id), flicker);
+  flickering.closeAllConnections();
+  flickering.close();
   await page.close();
 
   // Firefox reopens the closed window: the unloaded tab most often has its address for a title.

@@ -10,9 +10,10 @@
 const ERROR_PAGE_ICONS = new Set(["info", "warning", "blocked"].map(name => `chrome://global/skin/icons/${name}.svg`));
 // Firefox cuts tab titles at this length.
 const MAX_TAB_TITLE = 256;
-// tabId -> {url, title, before, failed, crash}: the last title of the page at that URL, the title it had when the current
-// load began, and whether the tab shows an error page instead. `crash` is true once the tab shows its address without
-// loading, and then the title that followed, which can be that of Firefox's page for a crashed tab.
+// tabId -> {url, title, before, failed, crash, unloaded}: the last title of the page at that URL, the title it had when the
+// current load began, and whether the tab shows an error page instead. `crash` is true once the tab shows its address
+// without loading, and then the title that followed, which can be that of Firefox's page for a crashed tab. `unloaded`
+// tells whether the tab was not loaded then.
 const pageTitles = new Map();
 
 // An address without its scheme and "www.", as Firefox titles a tab whose page has no title.
@@ -32,7 +33,7 @@ function isAddressTitle(title, url) {
 // two error titles, and only then the error page's icon, so the titles since the address were not the page's. A tab that
 // crashes shows the address and then Firefox's title, without an icon and without loading. A page can do the same with
 // its own titles, so only one title is ignored: a crashed tab has no other.
-function rememberPageTitle({id, url, title: shown, favIconUrl: icon, status}) {
+function rememberPageTitle({id, url, title: shown, favIconUrl: icon, status, discarded}) {
   if (!/^https?:/.test(url)) return;
   const known = pageTitles.get(id);
   let {title, before, failed, crash} = known?.url === url ? known : {title: null, before: null, failed: false};
@@ -53,7 +54,7 @@ function rememberPageTitle({id, url, title: shown, favIconUrl: icon, status}) {
     if (isAddress) before = title;
     else title = shown;
   }
-  pageTitles.set(id, {url, title, before, failed, crash});
+  pageTitles.set(id, {url, title, before, failed, crash, unloaded: discarded === true});
 }
 
 // A tab read from Firefox only adds what no event has told: the read can be older than the latest event.
@@ -79,7 +80,9 @@ function pageFailed({tabId, url}) {
 function copyPageTitle(fromId, toId) {
   const source = pageTitles.get(fromId);
   const known = pageTitles.get(toId);
-  if (source?.title && !(known?.title && known.url === source.url)) seedPageTitle(toId, source.url, source.title);
+  // The copy can have gone to another address, or have learned its title itself.
+  if (!source?.title || (known && (known.title || known.url !== source.url))) return;
+  seedPageTitle(toId, source.url, source.title);
 }
 
 // Learns the titles of failed pages that only a saved context has, as after a restart: from any context, because the tab
@@ -95,10 +98,11 @@ async function learnSavedTitles(nodes) {
     for (const saved of tabs) {
       const node = wanted.get(saved.id);
       const title = node?.url === saved.url ? savedPageTitle(saved) : null;
-      // Earlier versions could save the error page's title. The page can have changed while the contexts were read.
-      if (title && title !== node.pageTitle && lacksTitle(node)) {
-        pageTitles.set(node.tabId, {...pageTitles.get(node.tabId), title});
-      }
+      // The page can have changed while the contexts were read.
+      if (!title || !lacksTitle(node)) continue;
+      const known = pageTitles.get(node.tabId);
+      // Earlier versions could save the error page's title. An unloaded tab that Firefox reopened has no such title.
+      if (title !== node.pageTitle || known.unloaded) pageTitles.set(node.tabId, {...known, title});
     }
   }
 }

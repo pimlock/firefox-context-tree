@@ -329,6 +329,7 @@ async function yourTabsPage(tabs, hash = "") {
   const location = {hash, pathname: "/tabs.html"};
   const listeners = {};
   const timers = [];
+  let started = 0;
   const event = name => ({addListener: listener => (listeners[name] = listener)});
   let reply = {ok: true, result: tabs};
   const sandbox = pageContext({
@@ -336,7 +337,10 @@ async function yourTabsPage(tabs, hash = "") {
     location,
     URL,
     history: {replaceState: () => (location.hash = "")},
-    setTimeout: callback => timers.push(callback),
+    setTimeout: callback => {
+      started++;
+      return timers.push(callback);
+    },
     clearTimeout: () => timers.splice(0),
     browser: {
       runtime: {sendMessage: async () => reply, onMessage: event("message")},
@@ -362,6 +366,8 @@ async function yourTabsPage(tabs, hash = "") {
     heard: () => listeners.hashchange(),
     changed: change => listeners.onUpdated(1, change),
     waiting: () => timers.length,
+    // How many times a refresh was put off to wait for the next change.
+    started: () => started,
     async refresh(next) {
       reply = next ? {ok: true, result: next} : {ok: false, error: "no answer"};
       listeners.onRemoved();
@@ -465,4 +471,26 @@ test("a page that failed to load has the mark, and the page is read again when o
   await page.refresh([copy, copy]);
   assert.equal(mark(), null);
   assert.equal(row.querySelector("strong").textContent, "Weekly report");
+});
+
+test("only an error icon that comes or goes reads the open tabs again, not a page that keeps changing its icon", async () => {
+  const page = await yourTabsPage([open("https://example.com/")]);
+  const error = "chrome://global/skin/icons/info.svg";
+  const waits = change => {
+    const before = page.started();
+    page.changed(change);
+    return page.started() > before;
+  };
+  for (const favIconUrl of [
+    "data:image/png;base64,AA",
+    "https://example.com/1.png",
+    null,
+    "data:image/png;base64,BB",
+  ]) {
+    assert.equal(waits({favIconUrl}), false, favIconUrl);
+  }
+  assert.equal(waits({favIconUrl: error}), true, "it comes");
+  assert.equal(waits({favIconUrl: error}), false, "it is still there");
+  assert.equal(waits({favIconUrl: null}), true, "it goes");
+  assert.equal(waits({title: "Another"}), true);
 });

@@ -346,6 +346,37 @@ for (const [how, duplicate] of [
   });
 }
 
+test("an unloaded tab that Firefox reopened with its page's title and the error icon keeps that title (#370)", async () => {
+  const h = setup([saved("home", "Home", {active: true}), saved("report", "Weekly report")]);
+  const windowId = await h.open();
+  Object.assign(h.find("report"), {discarded: true, title: "Weekly report", favIconUrl: ERROR_ICON});
+  const restarted = loadBackground(h.firefox);
+  const expected = {title: "Weekly report", pageTitle: "Weekly report", failed: true};
+  assert.deepEqual((await shown(restarted, windowId))[1], expected);
+  await restarted.request("context.save", {windowId});
+  assert.equal(h.saved()[1].pageTitle, "Weekly report");
+});
+
+test("a copy that has gone to another address keeps that page's title (#370)", async () => {
+  const h = setup([saved("report", "Weekly report", {active: true})]);
+  const windowId = await h.open();
+  const {browser} = h.firefox;
+  const {id} = await browser.tabs.duplicate(h.find("report").id);
+  await browser.sessions.setTabValue(id, "node", await browser.sessions.getTabValue(h.find("report").id, "node"));
+  const copy = h.firefox.tabs.get(id);
+  h.change(copy, {url: "https://example.com/elsewhere"});
+  h.load(copy, "Elsewhere");
+  // Without reading the window, as when no sidebar shows it.
+  h.change(copy, {title: "example.com/elsewhere"});
+  h.change(copy, {title: ERROR_TITLE});
+  h.change(copy, {favIconUrl: ERROR_ICON});
+  const tree = await shown(h, windowId);
+  assert.deepEqual(
+    tree.filter(tab => tab.failed),
+    [{title: "Elsewhere", pageTitle: "Elsewhere", failed: true}],
+  );
+});
+
 test("the titles of failed tabs are looked up in the saved contexts once, not on every refresh (#370)", async () => {
   const h = await failedAfterRestart();
   const {local} = h.firefox.browser.storage;
@@ -360,4 +391,30 @@ test("the titles of failed tabs are looked up in the saved contexts once, not on
   assert.equal(reads, 1);
   await refresh();
   assert.equal(reads, 1);
+});
+
+test("what is stored of a tab never says that its page failed", async () => {
+  const h = setup([saved("home", "Home", {active: true}), saved("report", "Weekly report"), saved("plans", "Plans")]);
+  const windowId = await h.open();
+  await h.fail(h.find("report"));
+  await h.fail(h.find("plans"));
+  assert.equal((await shown(h, windowId)).filter(tab => tab.failed).length, 2);
+  const run = async (method, params) => {
+    const reply = await h.request(method, params);
+    assert.equal(reply.ok, true, `${method}: ${reply.error}`);
+    assert.doesNotMatch(JSON.stringify(h.firefox.storage), /"failed":/, method);
+    for (const {id} of h.firefox.tabs.values()) {
+      assert.equal("failed" in ((await h.firefox.browser.sessions.getTabValue(id, "node")) ?? {}), false, method);
+    }
+    return reply.result;
+  };
+  await run("tab.name.set", {windowId, tabId: "plans", name: "Trip"});
+  await run("context.save", {windowId});
+  await run("tab.duplicate", {windowId, tabIds: ["report"]});
+  await run("tab.close", {windowId, tabIds: ["plans"], undoable: true});
+  await run("branch.undo", {});
+  await run("tab.move", {windowId, tabIds: ["report"], newContextName: "Later"});
+  const later = (await run("context.list")).find(context => context.name === "Later");
+  await run("context.park", {windowId: later.windowId});
+  await run("context.archive", {contextId: "work"});
 });

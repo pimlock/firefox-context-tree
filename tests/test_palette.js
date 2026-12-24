@@ -2964,9 +2964,9 @@ test("context notes appear in palette rows, search, move destinations, preview, 
   assert.equal(workNote.title, "Sprint 42\nAuth migration");
   assert.equal(h.rows()[1].className, "option");
 
-  // Preview shows .note-box with full multiline note.
-  const noteBox = h.get("preview").children.find(node => node.className === "note-box");
-  assert.equal(noteBox.textContent, "Sprint 42\nAuth migration");
+  // Preview shows the full multiline note, as the sidebar does.
+  const note = h.get("preview").children.find(node => node.className === "note-preview");
+  assert.equal(note.textContent, "Sprint 42\nAuth migration");
 
   // Searching matches text inside context notes and highlights the term.
   h.type("krakow");
@@ -3911,6 +3911,32 @@ test("a click on the line about requests that just came up under the mouse does 
   h.state.now += 300;
   await click("mouse");
   assert.equal(opened(), 1, "once the user has had time to see it");
+});
+
+test("preview trees show each tab's note under its title, clamped, and the details show the tab's own note in full", async () => {
+  const tabs = defaultTabs();
+  const long = "word ".repeat(1999).trim();
+  tabs[1].note = long;
+  const h = await palette({scope: "tabs", tabs});
+  const find = (className, node = h.get("preview")) =>
+    node.children.flatMap(child =>
+      typeof child === "string" ? [] : [...(child.className === className ? [child] : []), ...find(className, child)],
+    );
+  h.type("home");
+  const [note] = find("note-preview clamped");
+  assert.equal(find("note-preview clamped").length, 1);
+  assert.equal(note.title, long, "the tooltip has the rest");
+  assert.ok(
+    long.startsWith(note.textContent) && note.textContent.length === 1000,
+    "only text that can show is laid out",
+  );
+  assert.deepEqual(find("note-preview"), []);
+  h.type("child page");
+  assert.deepEqual(
+    find("note-preview").map(node => node.textContent),
+    [long],
+  );
+  assert.equal(find("note-preview clamped").length, 1);
 });
 
 // `fullNotes` is what the sidebar says about each row: true when all of a long note shows, false when it is cut.

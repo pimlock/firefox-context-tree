@@ -2039,6 +2039,18 @@ function siteIcon(tab) {
   return box;
 }
 
+// Three lines hold far fewer characters than this, and a note can have 10,000: laying out all of them would slow down
+// every step through the results.
+const CLAMPED_NOTE_LENGTH = 1000;
+
+// A note as the sidebar shows it. Clamped, it has three lines, and its tooltip has the rest.
+function notePreview(note, clamped = false) {
+  const box = element("div", clamped ? "note-preview clamped" : "note-preview");
+  box.append(element("span", "note-text", clamped ? note.slice(0, CLAMPED_NOTE_LENGTH) : note));
+  if (clamped) box.title = note;
+  return box;
+}
+
 // One row of a preview tree, styled like the sidebar. `current` marks the tab being previewed.
 function treeItem(tab, {current = false, hidden = 0} = {}) {
   const item = element("li");
@@ -2049,12 +2061,8 @@ function treeItem(tab, {current = false, hidden = 0} = {}) {
   row.append(siteIcon(tab), title);
   const container = Containers.mark(tab);
   if (container) row.append(container);
-  if (tab.note) {
-    const note = element("span", "tree-note", "📝");
-    note.title = tab.note;
-    row.append(note);
-  }
   if (hidden) row.append(element("span", "tree-count", `+${hidden}`));
+  if (tab.note) row.append(notePreview(tab.note, true));
   item.append(row);
   return item;
 }
@@ -2138,7 +2146,7 @@ function contextPreview(context, out, buttons) {
       buttons,
     ),
   );
-  if (context.note) out.push(element("p", "note-box", context.note));
+  if (context.note) out.push(notePreview(context.note));
   if (!tabs.length && tabsLoad) {
     out.push(element("p", "sub", t("paletteLoadingTabs")));
     return;
@@ -2186,7 +2194,7 @@ function tabPreview(item, out, buttons) {
     ),
   );
   out.push(previewHead(info, buttons));
-  if (tab.note) out.push(element("p", "note-box", tab.note));
+  if (tab.note) out.push(notePreview(tab.note));
   const branch = parent ? [parent, ...childrenOf(parent, siblings)] : [tab, ...kids];
   if (branch.length > 1) {
     const tree = element("ul", "tree");

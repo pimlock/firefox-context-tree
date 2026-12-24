@@ -214,10 +214,19 @@ function pairingCard(client, contexts, current, approvesEverything) {
         ]
       : [form]),
   );
+  card.append(clientElement("p", t("clientFirefoxAsks"), "description firefox-asks"));
+  const refused = clientElement("p", "", "warning");
+  refused.setAttribute("role", "status");
+  card.append(refused);
   const actions = clientElement("div", undefined, "actions");
   actions.append(
-    clientButton(t("clientApprove"), "primary", () => {
+    clientButton(t("clientApprove"), "primary", async () => {
       const approved = access();
+      // Before anything is awaited: Firefox shows its question only while it handles the click.
+      const granted = await askFirefox();
+      if (granted === null) return;
+      refused.textContent = granted ? "" : t("clientNotPaired", client.name);
+      if (!granted) return;
       showAccess(client.replaces, approved);
       return changeClients("approve-pairing", {clientId: client.id, ...approved}, t("clientPaired", client.name));
     }),

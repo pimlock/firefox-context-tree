@@ -5,6 +5,7 @@
   "description": "__MSG_extensionDescription__",
   "default_locale": "en",
   "author": "Piotr Mlocek",
+  "homepage_url": "https://pimlock.github.io/firefox-context-tree/",
   "icons": {
     "48": "icon.svg",
     "96": "icon.svg"
@@ -17,6 +18,10 @@
       "data_collection_permissions": {
         "required": [
           "none"
+        ],
+        "optional": [
+          "browsingActivity",
+          "websiteContent"
         ]
       }
     }
@@ -38,6 +43,7 @@
   "background": {
     "scripts": [
       "errors.js",
+      "data-consent.js",
       "import.js",
       "tab-tree.js",
       "tab-node-store.js",
@@ -49,6 +55,7 @@
       "undo.js",
       "archive.js",
       "returned-windows.js",
+      "auto-save.js",
       "analytics.js",
       "first-run.js",
       "review-access.js",

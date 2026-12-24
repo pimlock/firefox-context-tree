@@ -370,6 +370,40 @@ const TAB_ACTIONS = [
     }),
   },
   {
+    id: "note-link",
+    icon: "open",
+    menu: ({tab, multiple}, ops) => {
+      const urls = multiple ? [] : noteUrls(tab.note);
+      if (!urls.length) return null;
+      return urls.length === 1
+        ? {label: t("noteOpenLink"), enabled: true, run: () => ops.openNoteLink(tab, urls[0])}
+        : {label: t("noteChooseLink"), enabled: true, submenu: () => ops.chooseNoteLink(tab, urls)};
+    },
+    item: ({tab}, ops) => {
+      const urls = noteUrls(tab?.note);
+      return urls.length
+        ? {
+            label: urls.length === 1 ? t("noteOpenLink") : t("noteChooseLink"),
+            detail: urls.join(" "),
+            run: () => ops.openNoteLinks(tab, urls),
+          }
+        : null;
+    },
+    // The links of one tab's note, so there is no command for several selected tabs.
+    command: ({noteTab}, ops) => {
+      const urls = noteUrls(noteTab?.note);
+      return urls.length
+        ? {
+            id: "note-link",
+            label: urls.length === 1 ? t("noteOpenLink") : t("noteChooseLink"),
+            detail: urls.join(" "),
+            usesTabs: false,
+            run: () => ops.openNoteLinks(noteTab, urls),
+          }
+        : null;
+    },
+  },
+  {
     id: "rename",
     icon: "pen",
     menu: ({tab, multiple}, ops) =>
@@ -621,7 +655,7 @@ const TAB_ACTIONS = [
 const SIDEBAR_MENU_SECTIONS = [
   ["new-tab-below", "new-child-tab", "new-tab-in-container"],
   ["reload", "mute", "pin", "unload", "duplicate", "reopen-in-container"],
-  ["rename", "note", "toggle-note"],
+  ["rename", "note", "toggle-note", "note-link"],
   ["add-to-new-group", "add-to-group", "remove-from-group"],
   ["move", "move-branch", "copy-url", "copy-markdown", "select"],
   ["close", "close-branch", "reopen-closed-tab"],
@@ -633,6 +667,7 @@ const PALETTE_ITEM_ORDER = [
   "copy-url",
   "copy-markdown",
   "note",
+  "note-link",
   "rename",
   "pin",
   "mute",
@@ -657,6 +692,7 @@ const PALETTE_COMMAND_ORDER = [
   "copy-markdown",
   "close",
   "note",
+  "note-link",
   "rename",
   "new-tab-below",
   "new-child-tab",

@@ -56,6 +56,7 @@ function harness({live = ["source", "destination"], focus = "source", globals} =
           },
         },
       });
+      vm.runInContext(source("note-links.js"), sandbox);
       vm.runInContext(source("tab-actions.js"), sandbox);
       vm.runInContext(source("group-actions.js"), sandbox);
       vm.runInContext(source("tab-age.js"), sandbox);
@@ -166,7 +167,9 @@ function stalled() {
   const timers = new Set();
   const h = harness({
     globals: {
-      setTimeout: callback => {
+      setTimeout: (callback, ms) => {
+        // The background's auto-save has a timer of its own.
+        if (ms === 500) return setTimeout(callback, ms);
         timers.add(callback);
         return callback;
       },

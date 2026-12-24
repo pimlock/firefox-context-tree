@@ -1,7 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const {readFileSync} = require("node:fs");
+const {readFileSync, readdirSync} = require("node:fs");
 const {join} = require("node:path");
 const {test} = require("node:test");
 
@@ -85,6 +85,17 @@ test("the manifest keeps its update_url so signed builds keep updating", () => {
     manifest.browser_specific_settings.gecko.update_url,
     "https://pimlock.github.io/firefox-context-tree/updates.json",
   );
+});
+
+test("the add-on takes the docs address from the manifest's homepage_url alone", () => {
+  const read = file => readFileSync(join(ROOT, file), "utf8");
+  const {homepage_url: home} = JSON.parse(read("extension/manifest.json"));
+  assert.equal(home, /^homepage = "(.+)"$/m.exec(read("native-rs/Cargo.toml"))[1]);
+  // The API schema has its own ID, and Settings shows the install script's address (tests/test_host_commands.js).
+  const others = readdirSync(join(ROOT, "extension"))
+    .filter(file => /\.(js|html)$/.test(file) && !["api-schema.js", "host-commands.js"].includes(file))
+    .filter(file => read(`extension/${file}`).includes(home));
+  assert.deepEqual(others, []);
 });
 
 test("the release workflow keeps AMO secrets and write access in separate jobs", () => {

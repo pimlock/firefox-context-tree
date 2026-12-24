@@ -33,7 +33,7 @@ Your terminal, AI agents, and the MCP server share one pairing (`cli`); Alfred p
    ```
    Add `--write` (`context-tree setup --write`) if you want your terminal and AI agents to also propose tab changes.
 
-3. **Connect Firefox when prompted.** When `setup` waits for Firefox, reload Context Tree in Firefox, or turn on **Let tools on this computer use Context Tree** in **Context Tree Settings → Tools and agents** (the command palette has **Connect local clients**).
+3. **Connect Firefox when prompted.** When `setup` waits for Firefox, turn on **Let tools on this computer use Context Tree** in **Context Tree Settings → Tools and agents** (the command palette has **Connect local clients**). Context Tree starts the program only after you turn this on. From then on, it connects by itself whenever Firefox starts.
 
 4. **Approve the pairing code** in Firefox as shown in [Pair a client](#pair-a-client).
 </Steps>
@@ -89,7 +89,7 @@ Re-run `context-tree setup` anytime to repair a broken registration—an existin
 
    When **Approve everything automatically** is enabled, these choices are skipped and the client gets full access.
 
-4. **Click Approve.** The command prints the granted access and exits.
+4. **Click Approve.** The first time, Firefox asks whether Context Tree may collect *browsing activity* and *website content*. That is Firefox's name for the tab addresses, titles and notes your tools read. They go only to the tools you pair, not to Context Tree's developer. Choose **Allow**. The command then prints the granted access and exits. If you choose **Deny**, the tool is not paired; click **Approve** again to be asked again.
 </Steps>
 
 <Aside type="caution">
@@ -135,6 +135,14 @@ In **Context Tree Settings → Tools and agents**, every paired client is listed
 Read-only clients paired with the old Python bridge keep working and appear under **Read-only access** on the same Settings page, where **Revoke access** removes them. Pair the tool again with `context-tree pair` and revoke the old grant.
 
 </details>
+
+## Firefox's permission
+
+No client gets anything from Context Tree without Firefox's permission to share browsing activity and website content. It covers all your tools; what each one may read is still your choice in Settings.
+
+- **Tools paired before Context Tree asked for this** stay paired, but get an error until you allow it. The first time one of them asks for data, Context Tree opens a tab named **Tools need your OK** once, in the background. Click **Allow in Firefox…** there. If you closed it, use one of the ways below. `context-tree status` and `context-tree doctor` also say when the permission is missing.
+- **To take it back**, open Firefox's Add-ons Manager and choose **Context Tree → Permissions and data**. Firefox labels the switches “Share browsing activity with extension developer” and “Share website content with extension developer” for every extension, but Context Tree sends this data only to the tools you pair, never to its developer. From then on, every tool gets an error that says so.
+- **To give it again**, click **Allow in Firefox…** in **Context Tree Settings → Tools and agents**, or run **Let paired tools read your tabs** in the command palette.
 
 ## What a client sees
 
@@ -186,6 +194,6 @@ If you installed with the script and `~/.local/bin` is not on your `PATH`:
 | `2` | Invalid command-line usage |
 | `3` | Firefox or the Context Tree host is not connected |
 | `4` | Action is still waiting for approval or still running |
-| `5` | Client is not paired or lacks permission |
+| `5` | Client is not paired or lacks permission, or Firefox does not allow sharing tabs with tools |
 
 </details>

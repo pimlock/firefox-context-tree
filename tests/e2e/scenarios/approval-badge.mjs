@@ -69,6 +69,8 @@ export default async function approvalBadge(ctx) {
     await settings.waitForSelector(card);
     await settings.click(`${card} .client-scopes > label:first-child input`);
     await settings.click(`${card} .actions button.primary`);
+    // Firefox asks once, for all tools.
+    if (name === "one") await ctx.answerFirefox(true);
     await settings.waitForFunction(selector => !document.querySelector(selector), {}, card);
   };
   await pair("one");

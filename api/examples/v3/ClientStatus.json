@@ -41,6 +41,22 @@
           "reparent"
         ]
       }
+    },
+    {
+      "state": "paired",
+      "name": "Alfred",
+      "scopes": {
+        "allContexts": true,
+        "contextIds": [],
+        "notes": false,
+        "parked": false,
+        "write": false
+      },
+      "approval": {
+        "mode": "manual",
+        "auto": false
+      },
+      "dataAllowed": false
     }
   ],
   "invalid": [

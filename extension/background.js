@@ -1327,16 +1327,21 @@ async function dispatch({v, method, params = {}} = {}) {
       ]);
       // An open context counts the tabs in its window, as its preview lists them; a parked one its saved tabs.
       const liveCount = id => openTabs.filter(tab => tab.windowId === id && !removedTabIds.has(tab.id)).length;
-      return Object.values(items).map(({tabs, ...context}) => {
-        const windowId = windows.find(win => win.contextId === context.id)?.id ?? null;
-        return {
-          ...context,
-          note: context.note ?? "",
-          tabs: windowId === null ? tabs.length : liveCount(windowId),
-          windowId,
-          lastUsedAt: usage[context.id] ?? tabs.reduce((latest, tab) => Math.max(latest, tab.lastUsedAt ?? 0), 0),
-        };
-      });
+      // Of several windows with the same context, the one that asks counts.
+      const asking = windows.filter(win => win.id === params.windowId);
+      return await Promise.all(
+        Object.values(items).map(async ({tabs, ...context}) => {
+          const windowId = [...asking, ...windows].find(win => win.contextId === context.id)?.id ?? null;
+          return {
+            ...context,
+            note: context.note ?? "",
+            tabs: windowId === null ? tabs.length : liveCount(windowId),
+            windowId,
+            older: windowId !== null && (await isOlderWindow(windowId, {...context, tabs})),
+            lastUsedAt: usage[context.id] ?? tabs.reduce((latest, tab) => Math.max(latest, tab.lastUsedAt ?? 0), 0),
+          };
+        }),
+      );
     }
     case "context.note.get":
     case "context.note.set":

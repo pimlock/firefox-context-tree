@@ -914,6 +914,7 @@ ul { margin: 0; padding: 0; list-style: none; }
   user-select: none;
 }
 .note-link { color: var(--brand); text-underline-offset: 2px; cursor: pointer; }
+#older-window { margin: 8px 0 0; padding-inline-start: 4px; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 /* The context's note, under the toolbar. A long one scrolls instead of taking the room of the tabs. */
 #context-note-view {
   grid-template-columns: 16px minmax(0, 1fr) auto;

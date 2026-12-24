@@ -101,6 +101,12 @@
   "parkContext": {
     "message": "Park context"
   },
+  "olderWindow": {
+    "message": "Older than the saved context"
+  },
+  "olderWindowDetail": {
+    "message": "This context was saved after this window, for example in another one. New tabs here are saved, but not pages you open in the other tabs, or their order. Parking saves this window as it is and replaces the saved tabs."
+  },
   "parkContextTooltip": {
     "message": "Park context: save the tabs and close the window"
   },

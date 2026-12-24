@@ -95,6 +95,12 @@
   "parkContext": {
     "message": "Zaparkuj kontekst"
   },
+  "olderWindow": {
+    "message": "Starsze niż zapisany kontekst"
+  },
+  "olderWindowDetail": {
+    "message": "Ten kontekst zapisano później niż to okno, na przykład w innym oknie. Nowe karty z tego okna są zapisywane, ale strony otwierane w pozostałych kartach i kolejność kart już nie. Zaparkowanie zapisuje to okno w obecnym stanie i zastępuje zapisane karty."
+  },
   "parkContextTooltip": {
     "message": "Zaparkuj kontekst: zapisz karty i zamknij okno"
   },

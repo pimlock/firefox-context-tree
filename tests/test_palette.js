@@ -1022,6 +1022,17 @@ test("the preview outlines a context and a tab's branch", async () => {
   assert.match(tabs.get("preview").textContent, /Read later/);
 });
 
+test("the preview says that a window is older than its context, and what to do (#356)", async () => {
+  const contexts = older => [{id: "c1", name: "Docs", tabs: 2, windowId: 1, lastUsedAt: 0, older}];
+  const preview = async older => {
+    const h = await palette({contexts: contexts(older)});
+    h.type("@Docs");
+    return h.get("preview").textContent;
+  };
+  assert.match(await preview(true), /Older than the saved context.*Parking saves this window/);
+  assert.doesNotMatch(await preview(false), /Older than/);
+});
+
 test("tab search lists matches by last viewed, open tabs first, and the preview tells when a tab was viewed", async () => {
   const minute = 60000;
   const now = Date.now();

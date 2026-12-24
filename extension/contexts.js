@@ -2280,6 +2280,7 @@ function contextPreview(context, out, buttons) {
       buttons,
     ),
   );
+  if (context.older) out.push(element("p", "sub", `${t("olderWindow")}. ${t("olderWindowDetail")}`));
   if (context.note) out.push(notePreview(context.note));
   if (!tabs.length && tabsLoad) {
     out.push(element("p", "sub", t("paletteLoadingTabs")));

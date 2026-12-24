@@ -1218,6 +1218,36 @@ for (const [name, act] of Object.entries(CLOSINGS)) {
   });
 }
 
+test("a window that is older than its context says so until it is saved (#356)", async () => {
+  const h = await settled(setup());
+  parkedWindowsReopen(h);
+  const first = windowOf(h);
+  const listed = async windowId => {
+    const {older, windowId: id} = (await ask(h, "context.list", {windowId})).find(context => context.id === "work");
+    return {older, windowId: id};
+  };
+  assert.deepEqual(await listed(first), {older: false, windowId: first});
+  await ask(h, "context.park", {windowId: first});
+  assert.deepEqual(await listed(first), {older: false, windowId: null}, "no window");
+  const {windowId: current} = await ask(h, "context.open", {contextId: "work"});
+  await pass(h, 700);
+  await ask(h, "tab.note.set", {windowId: current, tabId: "b", note: "Honey"});
+  await pass(h, 700);
+  const older = await reopenWindow(h, first);
+  // At once, before an auto-save has looked at the window, and later.
+  for (const time of [0, 700, 20000]) {
+    await pass(h, time);
+    assert.deepEqual(await listed(older), {older: true, windowId: older}, `${time} ms`);
+    assert.deepEqual(await listed(current), {older: false, windowId: current}, `${time} ms`);
+  }
+  // The window that is parked is the latest one from then on, and the other one is older.
+  await ask(h, "context.park", {windowId: older});
+  assert.deepEqual(await listed(current), {older: true, windowId: current});
+  const again = await reopenWindow(h, older);
+  await pass(h, 700);
+  assert.deepEqual(await listed(again), {older: false, windowId: again});
+});
+
 test("a tab stays saved when its copy moves out of an older window (#403)", async () => {
   const contexts = {
     work: {id: "work", name: "Work", tabs: tree()},

@@ -3,11 +3,16 @@
 // that Firefox shows next (#328, #331). tests/e2e cannot press keys in the real sidebar panel or toolbar popup.
 import assert from "node:assert/strict";
 import {join} from "node:path";
+import {docker} from "../vm/docker.mjs";
 import {REPO_ROOT, start} from "./desktop.mjs";
 
 const outDir = join(REPO_ROOT, "tests/desktop/artifacts/keyboard-after-close");
 const desktop = await start({name: `keyboard-${process.pid}`, extension: process.env.CT_EXTENSION_DIR});
 const failures = [];
+// Several xdotool commands in one call, so that the time between them is known.
+const xdotool = (...args) => docker(["exec", desktop.container, "xdotool", ...args]);
+const sleep = ms => new Promise(done => setTimeout(done, ms));
+const focused = async () => (await desktop.ui()).filter(item => item.states.includes("focused"));
 
 async function step(name, run) {
   try {
@@ -130,8 +135,67 @@ try {
     await desktop.click({on: "Draft", role: "entry"});
     await desktop.key("ctrl+w");
     await closed("Theta");
-    const focused = (await desktop.ui()).filter(item => item.states.includes("focused"));
-    assert.ok(!focused.some(item => item.role === "tree item"), "no row has the focus");
+    assert.ok(!(await focused()).some(item => item.role === "tree item"), "no row has the focus");
+  });
+
+  // A page that needs 0.9 s to close.
+  const slow =
+    "<title>Slow</title><h1>Slow to close</h1><script>addEventListener('beforeunload', () => {" +
+    "const start = Date.now(); while (Date.now() - start < 900); });</script>";
+  const inContainer = (...args) => docker(["exec", ...args]);
+  await inContainer(
+    desktop.container,
+    "sh",
+    "-c",
+    'mkdir /tmp/slow && printf %s "$1" > /tmp/slow/slow.html',
+    "sh",
+    slow,
+  );
+  await inContainer("-d", desktop.container, "python3", "-m", "http.server", "8001", "--directory", "/tmp/slow");
+  for (const stays of [true, false]) {
+    await step(
+      `a page that closes slowly, and the user ${stays ? "stays in the tree" : "types an address"}`,
+      async () => {
+        await open("Iota");
+        await desktop.open("http://localhost:8001/slow.html");
+        await shown("Slow");
+        await sleep(1200);
+        await focusLastRow("Slow");
+        if (stays) await xdotool("key", "Delete", "sleep", "2.5");
+        else {
+          const keys = ["key", "ctrl+l", "type", "--delay", "100", "weather in krakow"];
+          await xdotool("key", "Delete", "sleep", "0.2", ...keys);
+          await xdotool("key", "Delete");
+        }
+        await closed("Slow");
+        await sleep(1000);
+        await shown("Iota");
+        assert.equal(
+          (await focused()).some(item => item.role === "tree item"),
+          stays,
+          "only a user who stayed has the keyboard in the tree",
+        );
+      },
+    );
+  }
+
+  await step("Delete on another tab, then a click in the page and Ctrl+W there", async () => {
+    for (const pause of ["0.15", "0.3", "0.6"]) {
+      await open("Kappa", "Lambda", "Mu");
+      await focusLastRow("Mu");
+      await desktop.key("Up", "Up");
+      await desktop.waitFor({...row("Kappa"), state: "focused"});
+      const {x, y} = (await desktop.ui()).find(item => item.name === "Draft" && item.role === "entry");
+      const click = ["mousemove", String(x), String(y), "click", "1"];
+      await xdotool("key", "Delete", "sleep", pause, ...click, "sleep", "0.1", "key", "ctrl+w");
+      await closed("Mu");
+      await sleep(1000);
+      await shown("Lambda");
+      assert.ok(!(await focused()).some(item => item.role === "tree item"), `after ${pause} s, no row has the focus`);
+      await desktop.click({x: 800, y: 700});
+      await desktop.key("ctrl+w");
+      await closed("Lambda");
+    }
   });
 } finally {
   await desktop.stop();

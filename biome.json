@@ -467,6 +467,7 @@
       "includes": [
         "extension/archive.js",
         "chrome/host-commands.js",
+        "chrome/keep-keyboard.js",
         "chrome/menu-keys.js",
         "extension/action-access.js",
         "extension/analytics.js",

@@ -9,14 +9,16 @@ const {settle} = require("./helpers/firefox");
 
 const WINDOW = 7;
 
-// A page of the extension with the keyboard, in a focused window. The desktop check (tests/desktop) shows what a real
-// Firefox does with the calls.
-function page({hasFocus = true, windowFocused = true} = {}) {
-  const state = {hasFocus, windowFocused, opened: [], timers: []};
+// A page of the extension with the keyboard, in a focused window, and a clock that the test moves. The desktop check
+// (tests/desktop) shows what a real Firefox does with the calls.
+function page({hasFocus = true, windowFocused = true, file = "../extension/keep-keyboard.js"} = {}) {
+  const state = {hasFocus, windowFocused, opened: [], now: 1000, latency: 2, timers: []};
   const blur = new Set();
   const activated = new Set();
+  const wait = (callback, ms) => state.timers.push({at: state.now + ms, callback});
   const context = vm.createContext({
     document: {hasFocus: () => state.hasFocus},
+    performance: {now: () => state.now},
     window: {
       addEventListener: (_type, listener) => blur.add(listener),
       removeEventListener: (_type, listener) => blur.delete(listener),
@@ -34,12 +36,14 @@ function page({hasFocus = true, windowFocused = true} = {}) {
           removeListener: listener => activated.delete(listener),
         },
       },
-      windows: {get: async () => ({focused: state.windowFocused})},
+      windows: {
+        get: () => new Promise(resolve => wait(() => resolve({focused: state.windowFocused}), state.latency)),
+      },
     },
-    setTimeout: callback => state.timers.push(callback),
+    setTimeout: wait,
   });
-  vm.runInContext(readFileSync(join(__dirname, "../extension/keep-keyboard.js"), "utf8"), context);
-  return {
+  vm.runInContext(readFileSync(join(__dirname, file), "utf8"), context);
+  const h = {
     state,
     keep: close => context.keepKeyboard(WINDOW, close),
     blur() {
@@ -49,8 +53,39 @@ function page({hasFocus = true, windowFocused = true} = {}) {
     activate(info) {
       for (const listener of [...activated]) listener({windowId: WINDOW, tabId: 2, ...info});
     },
+    async pass(ms) {
+      const end = state.now + ms;
+      for (;;) {
+        await settle();
+        state.timers.sort((a, b) => a.at - b.at);
+        if (!(state.timers[0]?.at <= end)) break;
+        const timer = state.timers.shift();
+        state.now = Math.max(state.now, timer.at);
+        timer.callback();
+      }
+      state.now = end;
+    },
     listeners: () => blur.size + activated.size,
   };
+  return h;
+}
+
+// Starts a close that takes `ms`, with `during` run meanwhile, and then the switch it makes.
+async function slowClose(h, during, ms = 900) {
+  let finish;
+  const kept = h.keep(
+    () =>
+      new Promise(resolve => {
+        finish = resolve;
+      }),
+  );
+  await during();
+  await h.pass(ms);
+  h.blur();
+  h.activate();
+  finish();
+  await kept;
+  await h.pass(2000);
 }
 
 test("closing the current tab takes the keyboard back once Firefox gave it to the next page (#328, #331)", async () => {
@@ -60,32 +95,132 @@ test("closing the current tab takes the keyboard back once Firefox gave it to th
   ]) {
     const h = page();
     const result = await h.keep(async () => {
-      for (const event of order) h[event]();
-      await settle();
+      h[order[0]]();
+      h.state.now += 30;
+      h[order[1]]();
       return "closed";
     });
+    await h.pass(50);
     assert.equal(result, "closed");
     assert.deepEqual(h.state.opened, [["", "_self"]]);
     assert.equal(h.listeners(), 0);
   }
 });
 
+test("a close that takes long still gives the keyboard back when the user stayed", async () => {
+  const h = page();
+  await slowClose(h, () => h.pass(200));
+  assert.equal(h.state.opened.length, 1);
+});
+
 test("the next page can also get the keyboard shortly after the close, but not later", async () => {
   const h = page();
   await h.keep(async () => {});
+  await h.pass(300);
   h.activate();
   h.blur();
-  await settle();
+  await h.pass(50);
   assert.equal(h.state.opened.length, 1);
 
   const late = page();
   await late.keep(async () => {});
-  for (const callback of late.state.timers) callback();
+  await late.pass(1100);
   assert.equal(late.listeners(), 0);
   late.activate();
   late.blur();
-  await settle();
+  await late.pass(50);
   assert.deepEqual(late.state.opened, []);
+});
+
+test("a user who went elsewhere before the switch keeps the keyboard there (#328)", async () => {
+  // Delete on a tab that closes slowly, then Ctrl+L and typing.
+  const typing = page();
+  await slowClose(typing, async () => {
+    await typing.pass(200);
+    typing.blur();
+  });
+  assert.deepEqual(typing.state.opened, []);
+
+  // Delete on another tab, then a click in the page and Ctrl+W there.
+  const closing = page();
+  await closing.keep(async () => {});
+  await closing.pass(300);
+  closing.blur();
+  await closing.pass(110);
+  closing.activate();
+  await closing.pass(1000);
+  assert.deepEqual(closing.state.opened, []);
+
+  // The switch is there, and the keyboard left only later.
+  const after = page();
+  await after.keep(async () => {});
+  after.activate();
+  await after.pass(150);
+  after.blur();
+  await after.pass(1000);
+  assert.deepEqual(after.state.opened, []);
+});
+
+test("two events that are far apart are not the switch of a close, also when the timers are late (#328)", async () => {
+  const h = page();
+  await h.keep(async () => {});
+  h.blur();
+  h.state.now += 150;
+  h.activate();
+  await h.pass(1000);
+  assert.deepEqual(h.state.opened, []);
+
+  // Firefox has not answered for a while.
+  const silent = page();
+  silent.state.latency = 5000;
+  await silent.keep(async () => {});
+  await silent.pass(500);
+  silent.state.latency = 2;
+  silent.blur();
+  silent.activate();
+  await silent.pass(1000);
+  assert.deepEqual(silent.state.opened, []);
+});
+
+test("a busy page or a busy Firefox leaves the keyboard where it is (#328)", async () => {
+  // Both events were waiting while nothing ran, so they say nothing about the time between them.
+  const stuck = page();
+  await stuck.keep(async () => {});
+  await stuck.pass(100);
+  stuck.state.now += 700;
+  stuck.blur();
+  stuck.activate();
+  await stuck.pass(1000);
+  assert.deepEqual(stuck.state.opened, [], "this page was busy");
+
+  const recovered = page();
+  await recovered.keep(async () => {});
+  await recovered.pass(100);
+  recovered.state.now += 700;
+  await recovered.pass(1);
+  recovered.blur();
+  recovered.activate();
+  await recovered.pass(1000);
+  assert.deepEqual(recovered.state.opened, [], "it has just become free again");
+
+  const slow = page();
+  slow.state.latency = 400;
+  await slow.keep(async () => {});
+  await slow.pass(410);
+  slow.state.latency = 2;
+  slow.blur();
+  slow.activate();
+  await slow.pass(1000);
+  assert.deepEqual(slow.state.opened, [], "Firefox was busy before");
+
+  const answering = page();
+  await answering.keep(async () => {});
+  await answering.pass(100);
+  answering.state.latency = 400;
+  answering.blur();
+  answering.activate();
+  await answering.pass(1000);
+  assert.deepEqual(answering.state.opened, [], "Firefox is busy now");
 });
 
 test("the keyboard stays where it is when the close did not take it from here", async () => {
@@ -100,8 +235,9 @@ test("the keyboard stays where it is when the close did not take it from here", 
   for (const [name, [options, during]] of Object.entries(cases)) {
     const h = page(options);
     await h.keep(async () => during(h));
-    await settle();
+    await h.pass(1100);
     assert.deepEqual(h.state.opened, [], name);
+    assert.equal(h.listeners(), 0, name);
   }
 });
 
@@ -113,6 +249,20 @@ test("a close that fails still ends the wait for the keyboard", async () => {
     }),
     /Tab is gone/,
   );
-  for (const callback of h.state.timers) callback();
+  await h.pass(1100);
   assert.equal(h.listeners(), 0);
+  assert.equal(h.state.timers.length, 0, "it asks Firefox nothing more");
+});
+
+test("the Chrome build leaves the keyboard alone, as Chrome never names the previous tab", async () => {
+  const h = page({file: "../chrome/keep-keyboard.js"});
+  const result = await h.keep(async () => {
+    h.blur();
+    h.activate();
+    return "closed";
+  });
+  await h.pass(1100);
+  assert.equal(result, "closed");
+  assert.deepEqual(h.state.opened, []);
+  assert.match(readFileSync(join(__dirname, "../chrome/build.mjs"), "utf8"), /"keep-keyboard\.js"/);
 });

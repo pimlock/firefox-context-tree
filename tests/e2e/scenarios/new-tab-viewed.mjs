@@ -1,7 +1,7 @@
-// A tab that opens as the current one was viewed after every other, however it opens (#414): from another program, by a
-// link, Ctrl+T, Context Tree's own commands, a copy, a reopen, an undo, another container, another window and a tool. So
-// the palette lists it first, and Go to previous tab goes to the one before. A tab that opens in the background was
-// never viewed (#318).
+// A tab that opens as the current one was viewed after every other, however it opens (#414): from another program or
+// extension, by a link, Ctrl+T, Context Tree's own commands, a copy, a reopen, an undo, another container, and in another
+// window, also one that comes back. So the palette lists it first, and Go to previous tab goes to the one before. A tab
+// that opens in the background was never viewed (#318).
 const FIREFOX = code => `(async () => {
   const win = Services.wm.getMostRecentBrowserWindow();
   const principal = Services.scriptSecurityManager.createNullPrincipal({});
@@ -63,7 +63,7 @@ export default async function newTabViewed(ctx) {
   await opens("a link", () =>
     ctx.inFirefox(
       FIREFOX(`win.openLinkIn(${JSON.stringify(url("Linked"))}, "tab", {triggeringPrincipal: principal,
-        relatedToCurrent: true, openerBrowser: win.gBrowser.selectedBrowser});`),
+        inBackground: false, relatedToCurrent: true, openerBrowser: win.gBrowser.selectedBrowser});`),
     ),
   );
   const linked = await current();
@@ -113,10 +113,21 @@ export default async function newTabViewed(ctx) {
   await opens("a new window", () =>
     inExtension(address => browser.windows.create({url: address}), url("Second window")),
   );
-  const other = await current();
   await opens("a tab in it", () => inExtension(address => browser.tabs.create({url: address}), url("Second tab")));
-  await inExtension(id => browser.windows.remove(id), other.windowId);
+  // The same window again, by Firefox and as a context.
+  const closeOther = async () => {
+    await inExtension(id => browser.windows.remove(id), (await current()).windowId);
+    await ctx.settle(800);
+  };
+  await closeOther();
+  await opens("Firefox's Reopen Closed Window", () =>
+    ctx.inFirefox(FIREFOX('win.document.getElementById("History:UndoCloseWindow").doCommand();')),
+  );
+  const again = await current();
+  const {id: contextId} = await api("context.park", {windowId: again.windowId, name: "Second"});
   await ctx.settle(800);
+  await opens("a parked context", () => api("context.open", {contextId}));
+  await closeOther();
 
   // The background: never viewed, and it does not come before the current one.
   const viewed = await current();
@@ -130,7 +141,7 @@ export default async function newTabViewed(ctx) {
       "a link in the background",
       () =>
         ctx.inFirefox(
-          FIREFOX(`win.openLinkIn(${JSON.stringify(url("Behind three"))}, "tabshifted", {triggeringPrincipal: principal,
+          FIREFOX(`win.openLinkIn(${JSON.stringify(url("Behind three"))}, "tab", {triggeringPrincipal: principal,
             inBackground: true, relatedToCurrent: true, openerBrowser: win.gBrowser.selectedBrowser});`),
         ),
     ],

@@ -315,6 +315,12 @@
           "isAddressTitle",
           "withWindow",
           "withoutLoops",
+          "pageTitles",
+          "forgetReplacedAddress",
+          "saveOpenContexts",
+          "reopenContext",
+          "captureChange",
+          "withNewerFields",
           "withSettledTrees"
         ]
       }

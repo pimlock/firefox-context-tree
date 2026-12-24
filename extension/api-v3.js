@@ -320,6 +320,7 @@ function clientTabs(scopes, tree) {
     ...(tab.failed && {failed: true}),
     ...(scopes.notes && {note: tab.note ?? "", workIssues: issueTags(tab.note ?? "")}),
     active: tab.active === true,
+    pinned: tab.pinned === true,
     openedAt: tab.openedAt ?? null,
     lastUsedAt: tab.lastUsedAt ?? null,
   }));

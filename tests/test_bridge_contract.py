@@ -666,6 +666,16 @@ class ReadCommandTests(BridgeTestCase):
         tabs = json.loads(self.cli("context", "PR reviews", "--json").stdout)["tabs"]
         self.assertEqual([tab.get("failed") for tab in tabs], [True, False])
 
+    def test_a_pinned_tab_says_so(self):
+        firefox = self.firefox()
+        self.paired(firefox)
+        login, diff = firefox.contexts[0]["tabs"]
+        login["pinned"] = True
+        diff["pinned"] = False
+        lines = self.cli("context", "PR reviews").stdout.splitlines()
+        self.assertEqual(lines[1], "  Fix login — example.com  [t1] (active) (pinned)")
+        self.assertNotIn("pinned", lines[2])
+
     def test_focus_and_open(self):
         firefox = self.firefox()
         self.paired(firefox)

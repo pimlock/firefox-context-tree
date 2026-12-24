@@ -313,6 +313,9 @@ fn tab_line(tab: &Value) -> String {
     if tab["active"].as_bool() == Some(true) {
         line.push_str(" (active)");
     }
+    if tab["pinned"].as_bool() == Some(true) {
+        line.push_str(" (pinned)");
+    }
     if tab["failed"].as_bool() == Some(true) {
         line.push_str(" (couldn't load)");
     }

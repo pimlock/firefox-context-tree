@@ -118,6 +118,14 @@ export default async function bridgeV3(ctx) {
   assert.equal(automatic.json.executed, true);
   assert.equal(automatic.json.approval.auto, true);
 
+  // Tools see which tabs are pinned.
+  const pinnedTabs = async () =>
+    (await cli(["context", "PR reviews", "--json"])).json.tabs.filter(tab => tab.pinned).map(tab => tab.id);
+  assert.deepEqual(await pinnedTabs(), []);
+  await ctx.call(settings, "tab.pin", {windowId: prs.windowId, tabIds: [kept.id], pinned: true});
+  assert.deepEqual(await pinnedTabs(), [kept.id]);
+  assert.match((await cli(["context", "PR reviews"])).stdout, /Fix login .*\(pinned\)/);
+
   // A page whose site went away: its earlier title and `failed`. Closing it can be approved after it loads again.
   const server = createServer((_request, response) => {
     response.setHeader("content-type", "text/html");

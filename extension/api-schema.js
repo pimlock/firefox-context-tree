@@ -1071,6 +1071,10 @@ const API_SCHEMA = JSON.parse(String.raw`{
         "active": {
           "type": "boolean"
         },
+        "pinned": {
+          "description": "Whether Firefox shows the tab as a pinned one, before the others. Extensions up to 0.30.0 do not send it.",
+          "type": "boolean"
+        },
         "openedAt": {
           "type": [
             "integer",

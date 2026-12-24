@@ -191,6 +191,7 @@ test("reads follow the client's scopes and never show queries, fragments, local 
     "lastUsedAt",
     "openedAt",
     "parentId",
+    "pinned",
     "title",
     "url",
   ]);
@@ -1581,4 +1582,34 @@ test("a batch runs also when a page it names fails or loads while it waits, and 
     const {operations} = (await client.call("action.get", {actionId: waiting.result.actionId})).result;
     assert.doesNotMatch(JSON.stringify(operations), /Problem loading page/);
   }
+});
+
+test("clients read which tabs are pinned, open and parked (#364)", async () => {
+  const pinned = tab("p", null, {title: "Mail", url: "https://example.com/mail", pinned: true});
+  const plain = tab("q", null, {title: "Plans", url: "https://example.com/plans"});
+  // Tabs imported by an older version have no `pinned`.
+  const {pinned: _, ...imported} = {...plain, id: "r"};
+  const contexts = {
+    open: {id: "open", name: "Open", tabs: [pinned, plain]},
+    parked: {
+      id: "parked",
+      name: "Parked",
+      tabs: [{...pinned, id: "p2"}, imported],
+    },
+  };
+  const h = await harness({contexts, live: ["open"]});
+  const client = await h.paired("Reader");
+  for (const context of ["Open", "Parked"]) {
+    const {tabs} = valid("context.get", await client.call("context.get", {context})).result;
+    assert.deepEqual(
+      tabs.map(tab => tab.pinned),
+      [true, false],
+      context,
+    );
+  }
+  const found = valid("tab.search", await client.call("tab.search", {query: "mail"})).result.tabs;
+  assert.deepEqual(
+    found.map(({tab}) => tab.pinned),
+    [true, true],
+  );
 });

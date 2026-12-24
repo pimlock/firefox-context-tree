@@ -12,6 +12,7 @@
           "title": "Fix login",
           "url": "https://example.com/pull/12",
           "active": true,
+          "pinned": true,
           "openedAt": 1765700000000,
           "lastUsedAt": null
         },

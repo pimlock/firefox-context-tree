@@ -297,6 +297,7 @@
           "WINDOW_KEY",
           "withDataConsent",
           "windowTree",
+          "withEarlierTitles",
           "withEmptiedTabs",
           "withKnownAddresses",
           "closingTabs",
@@ -362,6 +363,7 @@
           "createStatusLine",
           "askFirefox",
           "DataConsent",
+          "failedMark",
           "FoldButtonPreference",
           "formatDate",
           "formatNumber",
@@ -396,6 +398,8 @@
           "paletteKeys",
           "paletteTabCommands",
           "paletteTabItemActions",
+          "FollowMovesPreference",
+          "NewTabPositionPreference",
           "ParkConfirmPreference",
           "plainLines",
           "plainParams",
@@ -429,6 +433,7 @@
           "uiLanguage",
           "updateAge",
           "watchOpenTabs",
+          "withFailure",
           "writeTabLinks"
         ]
       }
@@ -476,6 +481,7 @@
         "extension/move.js",
         "extension/page-titles.js",
         "extension/park-preference.js",
+        "extension/tab-preferences.js",
         "extension/returned-windows.js",
         "extension/auto-save.js",
         "extension/review-access.js",
@@ -486,6 +492,7 @@
         "extension/tab-actions.js",
         "extension/tab-age.js",
         "extension/tab-audio.js",
+        "extension/tab-failed.js",
         "extension/tab-addresses.js",
         "extension/tab-containers.js",
         "extension/tab-counts.js",

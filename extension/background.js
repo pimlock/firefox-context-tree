@@ -299,7 +299,7 @@ async function readWindowTree(windowId, appearance, persist) {
       await writeTabNode(tab.id, node);
     }
   }
-  return tabs.map((tab, index) => {
+  const tree = tabs.map((tab, index) => {
     learnPageTitle(tab);
     const url = treeUrl(tab.url);
     const placeholder = placeholderTarget(tab.url);
@@ -329,6 +329,7 @@ async function readWindowTree(windowId, appearance, persist) {
       ...(tab.groupId > 0 && {groupId: tab.groupId}),
     };
   });
+  return appearance ? withEarlierTitles(windowId, tree) : tree;
 }
 
 // Whether a title is only the tab's URL, in any spelling that leads to the same address.
@@ -871,6 +872,7 @@ async function paletteTabs(windowId, all, recent, includeNotes, includeUnnamed =
           folded,
           groupId,
           cookieStoreId,
+          failed,
         }) => ({
           tabId,
           parentId: parentId ?? null,
@@ -888,6 +890,7 @@ async function paletteTabs(windowId, all, recent, includeNotes, includeUnnamed =
           discarded: id !== null && discarded,
           muted: id !== null && muted,
           audible: id !== null && audible,
+          ...(failed && {failed}),
           windowId: id,
           contextId,
           ...(groupId && {groupId}),
@@ -990,7 +993,7 @@ async function editTabNode({windowId, contextId, tabId}, changes) {
   invariant(tab, "tabMissing");
   if (!changes) return tab;
   const parked = liveId === null;
-  const changed = await changes(tab, parked);
+  const changed = await changes(parked ? tab : (await withEarlierTitles(liveId, [tab]))[0], parked);
   if (parked) {
     const edited = tabs.map(node => (node === tab ? {...node, ...changed} : node));
     await save(items, {...context, tabs: edited, savedAt: new Date().toISOString()});

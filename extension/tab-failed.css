@@ -1,0 +1,12 @@
+/* A warning triangle, so that its shape tells the failure without its color. */
+.failed-mark {
+  flex: 0 0 14px;
+  width: 14px;
+  height: 14px;
+  background: light-dark(#a65232, #e08460);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3.500 22 20.500H2ZM12 10v4.500M12 17.500v.1'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+@media (forced-colors: active) {
+  .failed-mark { forced-color-adjust: none; background: CanvasText; }
+  .row[data-selected="true"] .failed-mark { background: HighlightText; }
+}

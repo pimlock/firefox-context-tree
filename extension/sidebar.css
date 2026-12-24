@@ -1098,3 +1098,6 @@ ul { margin: 0; padding: 0; list-style: none; }
   #selection-actions .controls button::before { forced-color-adjust: none; background: ButtonText; }
   #selection-actions .controls button:disabled::before { background: GrayText; }
 }
+/* A name in a question that deletes, parks or archives something, so that no part of it reads as ours. */
+dialog h2 { overflow-y: clip; overflow-clip-margin: .3em; }
+.named { background: color-mix(in srgb, currentColor 13%, transparent); border-radius: 3px; }

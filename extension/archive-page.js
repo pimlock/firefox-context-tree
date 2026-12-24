@@ -167,7 +167,7 @@ function restore(context, open) {
 
 function confirmDelete(context) {
   const dialog = $("archive-delete");
-  $("archive-delete-title").textContent = t("paletteDeleteTitle", context.name);
+  showNamed($("archive-delete-title"), t("paletteDeleteTitle", "{0}"), context.name);
   $("archive-delete-description").textContent = tp("paletteDeleteDescription", context.tabs.length);
   dialog.returnValue = "";
   dialog.onclose = () => {

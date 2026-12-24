@@ -30,7 +30,7 @@
 .event-body h3 { margin: 0 0 10px; font-size: 12px; letter-spacing: 0; }
 .event-operations { margin: 0; padding-inline-start: 22px; font-size: 13px; }
 :has(> bdi) { overflow-y: clip; overflow-clip-margin: .3em; }
-bdi { background: color-mix(in srgb, currentColor 13%, transparent); border-radius: 3px; }
+.named { background: color-mix(in srgb, currentColor 13%, transparent); border-radius: 3px; }
 .event-operations li { padding-inline-start: 3px; margin: 6px 0; }
 .event-metadata { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 24px; margin: 22px 0 0; padding-top: 18px; border-top: 1px solid var(--line); }
 .event-metadata dt { font-size: 10px; color: var(--muted); margin-bottom: 4px; }

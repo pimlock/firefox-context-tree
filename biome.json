@@ -360,6 +360,7 @@
         "globals": [
           "actionStepGroups",
           "appendNamed",
+          "joinTexts",
           "lostTabsWarning",
           "ageExamples",
           "AlwaysShowNotesPreference",
@@ -425,6 +426,7 @@
           "SearchShortcuts",
           "shortcutFromEvent",
           "shortcutKeys",
+          "showNamed",
           "showSettings",
           "shortcutText",
           "showsUrlUnnamed",

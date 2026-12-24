@@ -3058,9 +3058,6 @@
   "error_tabsChangedWhileOpening": {
     "message": "Karty zmieniły się podczas otwierania kontekstu. Wyślij nowe żądanie."
   },
-  "error_unexpectedSourceTabs": {
-    "message": "W oknie źródłowym pojawiły się nieoczekiwane karty."
-  },
   "error_resultDiffers": {
     "message": "Wynik w „$CONTEXT$” różni się od zatwierdzonego planu. Sprawdź zmienione konteksty przed wysłaniem kolejnego żądania.",
     "placeholders": {

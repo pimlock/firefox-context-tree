@@ -1,0 +1,35 @@
+/* How a note looks in the sidebar's rows and in the palette's preview. Each page's own CSS places it. */
+:root {
+  --note-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 4h14v12l-4 4H5zM15 20v-4h4M9 9h6M9 13h4'/%3E%3C/svg%3E");
+}
+.note-preview {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  column-gap: 7px;
+  color: var(--muted);
+  font-size: 0.92em;
+  font-style: italic;
+  font-weight: 400;
+  line-height: 1.35;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.note-preview[hidden] { display: none; }
+.note-preview::before {
+  content: "";
+  width: 14px;
+  height: 14px;
+  margin-block-start: 1px;
+  justify-self: center;
+  background: currentColor;
+  mask: var(--note-icon) center / contain no-repeat;
+}
+.note-preview.clamped > .note-text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+@media (forced-colors: active) {
+  .note-preview::before { forced-color-adjust: none; background: CanvasText; }
+}

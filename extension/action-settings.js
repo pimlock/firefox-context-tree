@@ -20,33 +20,41 @@ function actionText(tag, text) {
   return element;
 }
 
-// The steps of a pending batch, as the approval card lists them: what each does and the exact tabs.
+// The steps of a pending batch, as the approval card lists them: what each does and the exact tabs. Websites write the
+// titles, and tools the notes.
 function actionStepGroups(record) {
   const contexts = new Map(record.snapshots.map(c => [c.id, c.name]));
   const names = new Map(
-    record.steps.flatMap(step => step.before.flatMap(c => c.tabs.map(t => [t.id, t.title ?? t.url]))),
+    record.steps.flatMap(step => step.before.flatMap(c => c.tabs.map(t => [t.id, plainText(t.title) || t.url]))),
   );
   return record.steps.map((step, index) => {
     const op = step.operation;
-    const context = contexts.get(op.contextId);
+    const shown = [
+      contexts.get(op.contextId),
+      contexts.get(op.destinationId),
+      names.get(op.tabId),
+      names.get(op.parentId),
+    ];
+    const [context, destination, tab, parent] = ["{0}", "{1}", "{2}", "{3}"];
     const summaries = {
       archive: () => t("actionStepArchive", context),
-      move: () => tp("actionStepMove", step.tabs.length, [context, contexts.get(op.destinationId)]),
+      move: () => tp("actionStepMove", step.tabs.length, [context, destination]),
       close: () => tp("actionStepClose", step.tabs.length, context),
-      note: () =>
-        op.tabId ? t("actionStepNote", [names.get(op.tabId), context]) : t("actionStepContextNote", context),
+      note: () => (op.tabId ? t("actionStepNote", [tab, context]) : t("actionStepContextNote", context)),
       reparent: () =>
         op.parentId === null
-          ? t("actionStepReparentRoot", [names.get(op.tabId), context])
-          : t("actionStepReparent", [names.get(op.tabId), names.get(op.parentId), context]),
+          ? t("actionStepReparentRoot", [tab, context])
+          : t("actionStepReparent", [tab, parent, context]),
     };
     const group = document.createElement("details");
     group.open = true;
-    group.append(actionText("summary", t("actionStepNumber", [formatNumber(index + 1), summaries[op.type]()])));
+    const summary = t("actionStepNumber", [formatNumber(index + 1), summaries[op.type]()]);
+    group.append(appendNamed(document.createElement("summary"), summary, shown));
     if (step.tabs.length) {
       const tabs = document.createElement("ul");
       for (const tab of step.tabs) {
-        const row = actionText("li", `${tab.title || tab.url}\n${tab.url}`);
+        const row = appendNamed(document.createElement("li"), "{0}", [plainText(tab.title) || tab.url]);
+        row.append(`\n${tab.url}`);
         row.className = "action-tab";
         tabs.append(row);
       }
@@ -56,8 +64,14 @@ function actionStepGroups(record) {
       const original = op.tabId
         ? (step.before[0].tabs.find(t => t.id === op.tabId)?.note ?? "")
         : (step.before[0].note ?? "");
-      group.append(actionText("p", t("actionCurrentNote")), actionText("pre", original || t("actionEmptyNote")));
-      group.append(actionText("p", t("actionReplacementNote")), actionText("pre", op.note || t("actionClearNote")));
+      group.append(
+        actionText("p", t("actionCurrentNote")),
+        actionText("pre", plainLines(original) || t("actionEmptyNote")),
+      );
+      group.append(
+        actionText("p", t("actionReplacementNote")),
+        actionText("pre", plainLines(op.note) || t("actionClearNote")),
+      );
     }
     return group;
   });
@@ -72,11 +86,12 @@ function lostTabsWarning({lost, id}) {
   for (const {name, tabs, unlisted} of lost) {
     const text =
       unlisted === tabs
-        ? tp("actionLosesUnopenedTabs", tabs, name)
-        : [tp("actionLosesSavedTabs", tabs, name), ...(unlisted ? [tp("actionLosesAlsoUnopened", unlisted)] : [])].join(
-            " ",
-          );
-    warning.append(actionText("p", text));
+        ? tp("actionLosesUnopenedTabs", tabs, "{0}")
+        : [
+            tp("actionLosesSavedTabs", tabs, "{0}"),
+            ...(unlisted ? [tp("actionLosesAlsoUnopened", unlisted)] : []),
+          ].join(" ");
+    warning.append(appendNamed(document.createElement("p"), text, [name]));
   }
   return warning;
 }

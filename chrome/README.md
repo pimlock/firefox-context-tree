@@ -26,8 +26,10 @@ a fork. `chrome/build.mjs` writes `dist/chrome` with these changes:
   | `commands.getAll` | Chrome's `_execute_action` and `toggle-sidebar` reported under their Firefox names |
   | `extension.getViews({type: "sidebar"})` | the `sidebar.html` view whose window matches |
   | `tabs.create({discarded, title, cookieStoreId})` | those properties are dropped |
+  | a new tab (Ctrl+T) has no opener | its opener is left out, so it is not a child tab; Settings' place for new tabs works |
+  | `tabs.duplicate` with `index` and `active` | duplicated, then unpinned, moved, and the viewed tab shown again |
   | `tabs.onUpdated` filter, `tabs.discard([ids])` | filtered and looped in the shim |
-  | `sessions.getRecentlyClosed` | capped at Chrome's 25 entries; `lastModified` converted from seconds to milliseconds |
+  | `sessions.getRecentlyClosed` | capped at Chrome's 25 entries; `lastModified` converted from seconds to milliseconds, `lastAccessed` and blank tabs left out; the worker notes in which window each tab closed, to tell when that window is gone |
   | tab group IDs that survive a restart | none: a group's note is lost when Chrome restarts, unless its context was parked |
   | `contextualIdentities`, `forgetClosedTab/Window` | no-ops |
   | `runtime.getBrowserInfo` | none, so Getting started leaves out the step about Firefox's own tab bar |
@@ -108,8 +110,8 @@ build. The first run builds it, which takes about a minute and 1.6 GB of the VM'
 also removes its old versions. Screenshots and `report.json` files go to `tests/chrome/artifacts/`.
 
 `tests/chrome/chrome.mjs` provides the same `ctx` as the Firefox harness, so Firefox scenarios run unchanged. It also
-adds `screen()` (a capture of the whole X screen), `xkey()` (real key presses), `findPage()` and
-`stopServiceWorker()`. A scenario can export `launchOptions = {attachWorker: false}` to keep DevTools off the worker.
+adds `screen()` (a capture of the whole X screen), `xkey()` (real key presses), `findPage()`,
+`stopServiceWorker()` and `restart()`. A scenario can export `launchOptions = {attachWorker: false}` to keep DevTools off the worker.
 DevTools attached to the worker stops Chrome from restarting it.
 
 | Scenario | Covers |
@@ -120,8 +122,13 @@ DevTools attached to the worker stops Chrome from restarting it.
 | `firefox-undo-keeps-history` | Ctrl+Z after closing one tab: history, name, note, place and group come back |
 | `firefox-reopen-keeps-page` | Ctrl+Z brings a tab back with its typed text and scroll position, and it does not count as viewed |
 | `firefox-bridge-v3` | native messaging: pair, read, apply with approval, auto-approval, open parked, Alfred |
-| `host-not-found` | Settings' help when Chrome finds no host, or one that does not allow the extension, and when the host fails; `setup --browser chromium` connects it, and `doctor` names Chromium |
+| `host-not-found` | Settings' help when Chrome finds no host, or one that does not allow the extension, and when the host fails; when the extension is too old for the host, it names Chrome's extensions page; `setup --browser chromium` connects it, and `doctor` names Chromium |
 | `sidebar-tree` | opener nesting, row click, close, real side panel from the palette |
+| `new-tab` | Ctrl+T opens a top-level tab, a link a child; Settings' place for new tabs, also after a worker stop |
+| `duplicate-tab` | Duplicate tab from the sidebar and the palette: after the branch, unpinned, in the group, and a selection |
+| `reopen-closed-tab` | Reopen closed tab from the sidebar and the palette brings back the last closed tab, at its place |
+| `reopen-after-opening` | after a saved context was opened, Reopen closed tab skips the blank tab that its window started with |
+| `reopen-after-restart` | a closed tab whose window is gone comes back in the window that asked, also as its saved tab with its note |
 | `sidebar-shortcut` | real Alt+Shift+S opens the side panel; Settings and the palette show the keys |
 | `lifecycle` | binding survives a worker restart, real Alt+K opens the popup, park and reopen |
 
@@ -138,6 +145,13 @@ DevTools attached to the worker stops Chrome from restarting it.
 - **No containers.** `cookieStoreId` is absent, the container icons and commands do not show, and Sidebery imports drop container assignments.
 - **Recently closed holds at most 25 entries,** Chrome's limit, so undo and closed branches reach less far back than
   in Firefox.
+- **Reopen closed tab covers all windows.** Chrome does not say in which window a tab closed, so the last closed tab of
+  any window comes back, in its own window. It is always shown, also when it was not the current one as it closed. When
+  its window is gone, for example after a restart, it goes to the window that asked, and is saved in that window's context.
+- **A reopened tab is a new tab.** It gets a new ID, so its name, note and place in the tree are lost. Only a tab that is
+  still saved in the window's context gets them back: the extension finds it by its address and title, if exactly one such
+  saved tab isn't open. When the title has changed since, the context has the tab twice. Chrome's own Ctrl+Shift+T looks
+  for no saved tab.
 - **Closed items cannot be forgotten.** `forgetClosedTab/Window` do nothing, so the approval popup and branches that
   were undone stay in Chrome's recently closed list and its History menu.
 - **Pages that failed to load are not marked.** Context Tree knows them by the icon of Firefox's error pages, and Chrome's have
@@ -147,6 +161,9 @@ DevTools attached to the worker stops Chrome from restarting it.
 
 - **Tabs reopen loaded.** Chrome cannot create a discarded tab, so reopening a large context loads every tab. One
   option is to discard each tab after it is created, which may change its ID.
+- **An address opened with Alt+Enter makes a child tab.** Chrome reports it like a link opened from the page.
+- **Copies show for a moment.** Chrome shows every copy that Duplicate tab makes, so of several, the earlier ones flash
+  by and count as just viewed.
 - **The side panel cannot be closed or retitled from the extension.** Toggle sidebar and its shortcut only open it,
   and `setTitle` is a no-op, so the panel's title never shows the context's name.
 - **Toggle sidebar may do nothing right after a page opens.** A page learns its window ID asynchronously, and
@@ -184,6 +201,5 @@ DevTools attached to the worker stops Chrome from restarting it.
   hit worker restarts. Without the host, Chrome stops the worker after 30 s idle, and the in-memory caches are
   rebuilt on the next event. `lifecycle` covers this case. Timers that wait for approvals or deadlines do not survive
   a worker stop; long idle periods mid-operation are not tested.
-- **Closed windows in `sessions`.** Code that reads `windowId` from recently closed tabs assumes Firefox's meaning.
 - **macOS shortcut labels.** The palette and Settings show shortcuts as Chrome reports them; this was checked only on
   Linux.

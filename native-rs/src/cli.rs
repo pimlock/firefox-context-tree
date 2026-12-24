@@ -73,9 +73,7 @@ pub fn pair(out: &mut impl Write, err: &mut impl Write, args: &Args) -> Result<i
     };
     let name = tool_name(&args.name.clone().unwrap_or_else(|| display_name(&client)));
     if name.is_empty() {
-        return Err(Error::Usage(
-            "--name needs more than spaces, direction marks and control characters.".into(),
-        ));
+        return Err(Error::Usage("--name needs at least one visible character.".into()));
     }
     let mut waiting = None;
     if !args.force

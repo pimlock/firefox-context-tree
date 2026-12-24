@@ -104,6 +104,71 @@ const browser = (() => {
     chrome.tabs.onRemoved.addListener(id => void forgetValues("tab", id));
   }
 
+  // Chrome does not say in which window a tab closed. When that window is gone, it reopens the tab in any other one, so
+  // the extension has to know. As tabs close, the worker notes the windows of each new entry of Chrome's list by session
+  // ID: {[sessionId]: [windowId, …]}. There are several when tabs of different windows closed at once. Entries from before
+  // the browser started have none, as their windows are gone. The IDs, like this record, last until Chrome quits.
+  const CLOSED_TABS_KEY = "ct.closedTabWindows";
+  const closedIn = [];
+  let noted = Promise.resolve();
+  const closedTabWindows = async () => (await chrome.storage.session.get(CLOSED_TABS_KEY))[CLOSED_TABS_KEY];
+
+  async function noteClosedTabs() {
+    const before = await closedTabWindows();
+    const listed = (await chrome.sessions.getRecentlyClosed()).flatMap(({tab}) => (tab ? [tab.sessionId] : []));
+    const added = listed.filter(id => !Object.hasOwn(before ?? {}, id));
+    // The event of a tab that is already listed can still be on its way, and is then what notes these entries.
+    if (before && added.length > closedIn.length) return;
+    const windows = [...new Set(closedIn.splice(0))];
+    if (before && !added.length) return;
+    const entries = listed.map(id => [id, before?.[id] ?? (before ? windows : [])]);
+    await chrome.storage.session.set({[CLOSED_TABS_KEY]: Object.fromEntries(entries)});
+  }
+  function queueNote() {
+    noted = noted.then(noteClosedTabs).catch(() => {});
+  }
+  if (inWorker) {
+    queueNote();
+    chrome.tabs.onRemoved.addListener((_id, {windowId}) => {
+      closedIn.push(windowId);
+      queueNote();
+    });
+  }
+
+  // A closed tab as Firefox reports it, with `windowIsGone` when Chrome would reopen it in any window. When only some of
+  // the windows it may have closed in are gone, nobody can tell: it gets window -1, which no window's list includes.
+  // Chrome says 0 for when a closed tab was last viewed, which would mean long ago, so the time is left out.
+  function closedTab(tab, windows, open) {
+    const live = windows?.filter(id => open.has(id));
+    return {
+      ...tab,
+      lastAccessed: tab.lastAccessed || undefined,
+      ...(live && !live.length && {windowIsGone: true}),
+      ...(live?.length && live.length < windows.length && {windowId: -1}),
+    };
+  }
+
+  // Chrome gives lastModified in seconds, Firefox in milliseconds. A blank tab is left out: Chrome also lists those that
+  // the extension closes itself, such as the first tab of a window it opens a context in, and there is nothing to reopen.
+  async function recentlyClosed(filter = {}) {
+    await noted;
+    const [sessions, windows, open] = await Promise.all([
+      chrome.sessions.getRecentlyClosed({
+        maxResults: Math.min(filter.maxResults ?? MAX_RECENTLY_CLOSED, MAX_RECENTLY_CLOSED),
+      }),
+      closedTabWindows(),
+      chrome.windows.getAll(),
+    ]);
+    const openIds = new Set(open.map(({id}) => id));
+    return sessions
+      .filter(({tab}) => tab?.url !== "about:blank")
+      .map(({tab, ...session}) => ({
+        ...session,
+        ...(tab && {tab: closedTab(tab, windows?.[tab.sessionId], openIds)}),
+        lastModified: session.lastModified * 1000,
+      }));
+  }
+
   const sessions = extend(chrome.sessions, {
     setWindowValue: windowValues.set,
     getWindowValue: windowValues.get,
@@ -111,13 +176,7 @@ const browser = (() => {
     setTabValue: tabValues.set,
     getTabValue: tabValues.get,
     removeTabValue: tabValues.remove,
-    // Chrome gives lastModified in seconds, Firefox in milliseconds.
-    getRecentlyClosed: async (filter = {}) =>
-      (
-        await chrome.sessions.getRecentlyClosed({
-          maxResults: Math.min(filter.maxResults ?? MAX_RECENTLY_CLOSED, MAX_RECENTLY_CLOSED),
-        })
-      ).map(session => ({...session, lastModified: session.lastModified * 1000})),
+    getRecentlyClosed: recentlyClosed,
     // Chrome cannot remove entries from its recently closed list.
     forgetClosedTab: async () => {},
     forgetClosedWindow: async () => {},
@@ -151,6 +210,23 @@ const browser = (() => {
     return chrome.tabs.update(id, rest);
   }
 
+  // Chrome's own duplicate takes no options: it always shows the copy, right after its source, and pins the copy of a
+  // pinned tab, which Firefox does not.
+  async function duplicateTab(id, {active = true, index} = {}) {
+    const {windowId} = await chrome.tabs.get(id);
+    const [viewed] = active ? [] : await chrome.tabs.query({windowId, active: true});
+    let copy = await chrome.tabs.duplicate(id);
+    try {
+      if (copy.pinned) copy = await chrome.tabs.update(copy.id, {pinned: false});
+      if (index !== undefined && index !== copy.index) copy = await chrome.tabs.move(copy.id, {index});
+      if (viewed) await chrome.tabs.update(viewed.id, {active: true});
+    } catch (error) {
+      await chrome.tabs.remove(copy.id).catch(() => {});
+      throw error;
+    }
+    return viewed ? {...copy, active: false} : copy;
+  }
+
   // Firefox's onUpdated takes a filter on the changed properties; Chrome's takes none.
   function filteredUpdates(event) {
     const wrapped = new WeakMap();
@@ -168,9 +244,50 @@ const browser = (() => {
     };
   }
 
+  // Chrome gives a tab opened with Ctrl+T the tab before it as its opener, as if a link there had opened it, and keeps
+  // that opener when the user then goes to a page. Firefox gives it none. The extension opens its own child tabs with a
+  // stored parent, so none of them needs the opener of a new-tab page.
+  const NEW_TAB_PAGE = "chrome://newtab/";
+  const showsNewTabPage = tab => [tab.url, tab.pendingUrl].includes(NEW_TAB_PAGE);
+  const newTabIds = new Set();
+  if (inWorker) chrome.tabs.onRemoved.addListener(id => newTabIds.delete(id));
+
+  function withoutNewTabOpener(tab) {
+    if (tab.openerTabId === undefined || !(newTabIds.has(tab.id) || showsNewTabPage(tab))) return tab;
+    const {openerTabId: _opener, ...rest} = tab;
+    return rest;
+  }
+
+  // Under Firefox's address, the extension puts a new tab where Settings says. The opener is the tab viewed before it,
+  // which the extension itself does not know when Chrome has just started its worker again.
+  const asFirefoxNewTab = tab =>
+    showsNewTabPage(tab)
+      ? {...withoutNewTabOpener(tab), url: "about:newtab", previousTabId: tab.openerTabId}
+      : withoutNewTabOpener(tab);
+
+  function createdTabs(event) {
+    const wrapped = new WeakMap();
+    return {
+      addListener(listener) {
+        const callback = tab => {
+          if (showsNewTabPage(tab)) newTabIds.add(tab.id);
+          listener(asFirefoxNewTab(tab));
+        };
+        wrapped.set(listener, callback);
+        event.addListener(callback);
+      },
+      removeListener: listener => event.removeListener(wrapped.get(listener)),
+      hasListener: listener => wrapped.has(listener) && event.hasListener(wrapped.get(listener)),
+    };
+  }
+
   const tabs = extend(chrome.tabs, {
+    get: async id => asFirefoxNewTab(await chrome.tabs.get(id)),
+    query: async filter => (await chrome.tabs.query(filter)).map(withoutNewTabOpener),
+    onCreated: createdTabs(chrome.tabs.onCreated),
     create: createTab,
     update: updateTab,
+    duplicate: duplicateTab,
     discard: ids => Promise.all([ids].flat().map(id => chrome.tabs.discard(id).catch(() => undefined))),
     onUpdated: filteredUpdates(chrome.tabs.onUpdated),
   });

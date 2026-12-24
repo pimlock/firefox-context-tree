@@ -19,13 +19,19 @@ export default async function gettingStarted(ctx) {
   await ctx.shot(page, "fresh-install");
 
   await ctx.stopServiceWorker(page);
-  // Not openExtensionPage: Chrome would give the tab the current one as its opener, which makes it a child tab.
+  // Not openExtensionPage: Puppeteer's tabs start as about:blank, and with the current
+  // tab as opener, which makes it a child tab.
   await page.evaluate(() => browser.tabs.create({url: browser.runtime.getURL("sidebar.html")}));
   const sidebar = await ctx.findPage(url => url === ctx.url("sidebar.html"));
   await sidebar.waitForSelector("#rename:not(:disabled)");
   await sidebar.click("#rename");
   await sidebar.type("#name", "Morning");
   await sidebar.keyboard.press("Enter");
+  await waitForSteps(["done", "", "", ""]);
+
+  // A new tab is no child tab, although Chrome gives it an opener.
+  ctx.xkey("ctrl+t");
+  await ctx.settle(1000);
   await waitForSteps(["done", "", "", ""]);
 
   await ctx.stopServiceWorker(sidebar);

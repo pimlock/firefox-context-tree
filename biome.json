@@ -219,6 +219,7 @@
           "park",
           "partitionTree",
           "placeGroup",
+          "placeBack",
           "placeReopenedTabs",
           "placeTabAtGroup",
           "placeTabsClosedTogether",
@@ -352,6 +353,7 @@
       "javascript": {
         "globals": [
           "actionStepGroups",
+          "appendNamed",
           "lostTabsWarning",
           "ageExamples",
           "AlwaysShowNotesPreference",
@@ -407,6 +409,9 @@
           "FollowMovesPreference",
           "NewTabPositionPreference",
           "ParkConfirmPreference",
+          "plainLines",
+          "plainParams",
+          "plainText",
           "readAnalytics",
           "replyError",
           "SearchMatch",

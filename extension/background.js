@@ -1006,23 +1006,57 @@ async function recentlyClosedTabs() {
 
 // Closed windows are skipped: they hold whole contexts, not a tab of this one. Of tabs closed in the same millisecond,
 // the one that closed last has the highest session ID: Firefox lists it last, while Chrome, which knows only the
-// second, lists it first.
+// second, lists it first. Chrome gives every closed tab window 0.
 async function latestClosedTab(windowId) {
   const closed = (await browser.sessions.getRecentlyClosed({}))
-    .filter(({tab}) => tab?.sessionId && !tab.incognito && tab.windowId === windowId)
+    .filter(({tab}) => tab?.sessionId && !tab.incognito && [windowId, 0].includes(tab.windowId))
     .sort((a, b) => b.lastModified - a.lastModified || b.tab.sessionId - a.tab.sessionId);
   invariant(closed.length, "noClosedTab");
   return {lastModified: closed[0].lastModified, ...closed[0].tab};
 }
 
-async function restoreClosedTab(sessionId) {
+async function restoreClosedTab(sessionId, windowId) {
   invariant(typeof sessionId === "string" && sessionId, "closedSessionId");
   const sessions = await browser.sessions.getRecentlyClosed({});
   const matches = sessions.filter(({tab, window}) => tab?.sessionId === sessionId || window?.sessionId === sessionId);
   invariant(matches.length === 1 && matches[0].tab && !matches[0].tab.incognito, "closedTabUnavailable");
+  const closed = matches[0].tab;
+  const strays = closed.windowIsGone && windowId !== undefined;
+  const shown = strays ? await browser.tabs.query({active: true}) : [];
   const {tab} = await browser.sessions.restore(sessionId);
-  await browser.windows.update(tab.windowId, {focused: true});
-  return {windowId: tab.windowId, tabId: tab.id};
+  if (strays && tab.windowId !== windowId) await bringReopenedTab(tab, windowId, shown);
+  const target = strays ? windowId : tab.windowId;
+  // Chrome gives every closed tab window 0, and forgets the tab's node.
+  if (closed.windowId === 0) await rejoinSavedTab(tab.id, target, closed).catch(() => {});
+  await browser.windows.update(target, {focused: true});
+  return {windowId: target, tabId: tab.id};
+}
+
+// Chrome reopens a tab whose window is gone in any window, which can be another context's. It goes to the window that
+// asked, before an auto-save, which waits for this request, can store it in that context.
+async function bringReopenedTab({id, windowId: strayedTo}, windowId, shown) {
+  try {
+    await browser.tabs.move(id, {windowId, index: -1});
+  } catch (error) {
+    await browser.tabs.remove(id).catch(() => {});
+    throw error;
+  }
+  await browser.tabs.update(id, {active: true});
+  const viewed = shown.find(tab => tab.windowId === strayedTo);
+  if (viewed) await browser.tabs.update(viewed.id, {active: true}).catch(() => {});
+}
+
+// A reopened tab without a node is the saved tab of the window's context with its address and title, if exactly one such
+// tab isn't open. It gets its place, name and note back, and is not saved a second time.
+async function rejoinSavedTab(tabId, windowId, {url, title}) {
+  if ((await readTabNode({id: tabId, windowId}))?.id) return;
+  const contextId = await browser.sessions.getWindowValue(windowId, WINDOW_KEY);
+  const order = (contextId && (await contexts())[contextId]?.tabs) || [];
+  const open = await openTabNodeIds();
+  const same = order.filter(node => node.url === url && savedPageTitle(node) === title && !open.has(node.id));
+  if (same.length !== 1) return;
+  await writeTabNode(tabId, same[0]);
+  await placeBack(windowId, {order, tabs: same}, new Set([same[0].id]));
 }
 
 // A tab counts as viewed until it closes when it was the current one.
@@ -1033,7 +1067,7 @@ const CURRENT_WHEN_CLOSED_MS = 500;
 async function reopenLatestTab(windowId) {
   const {sessionId, lastModified, lastAccessed} = await latestClosedTab(windowId);
   const [viewed] = await browser.tabs.query({windowId, active: true});
-  const {tabId, ...result} = await restoreClosedTab(sessionId);
+  const {tabId, ...result} = await restoreClosedTab(sessionId, windowId);
   if (viewed && lastModified - lastAccessed > CURRENT_WHEN_CLOSED_MS) await showViewedAgain(viewed, tabId);
   return result;
 }
@@ -1194,7 +1228,9 @@ async function dispatch({v, method, params = {}} = {}) {
     case "tab.closed.list":
       return await recentlyClosedTabs();
     case "tab.closed.restore":
-      return params.latest === true ? await reopenLatestTab(params.windowId) : await restoreClosedTab(params.sessionId);
+      return params.latest === true
+        ? await reopenLatestTab(params.windowId)
+        : await restoreClosedTab(params.sessionId, params.windowId);
     case "branch.undo":
       return await undoClosedBranch(params.record);
     case "tab.reveal":
@@ -1477,6 +1513,11 @@ let bridgeRetry;
 let bridgeFailures = 0;
 // The command that starts the host that last said hello, if it told.
 let bridgeProgram;
+// How often the connection was turned off. Whatever waits for something meanwhile compares it before it goes on.
+let bridgeOffs = 0;
+let bridgeSaved = Promise.resolve();
+// Ends the attempt to connect that is in progress, for the one who waits for its result.
+let stopConnecting;
 
 function setBridgeState(state) {
   bridgeState = bridgeProgram ? {...state, program: bridgeProgram} : state;
@@ -1504,14 +1545,27 @@ function bridgeError(message) {
 }
 
 async function bridgeEnabled() {
+  // What is stored may be about to be replaced.
+  await bridgeSaved.catch(() => {});
   return (await browser.storage.local.get(BRIDGE_KEY))[BRIDGE_KEY]?.enabled;
+}
+
+// Saves one after the other, so that the user's last choice is the one that stays.
+function saveBridgeEnabled(enabled) {
+  const save = () => browser.storage.local.set({[BRIDGE_KEY]: {enabled}});
+  bridgeSaved = bridgeSaved.then(save, save);
+  return bridgeSaved;
 }
 
 // After a failed start or a lost host, tries again with a growing delay while the connection is on.
 async function scheduleBridgeRetry(state) {
   clearTimeout(bridgeRetry);
   bridgeRetry = undefined;
+  const offs = bridgeOffs;
   const enabled = await bridgeEnabled();
+  if (offs !== bridgeOffs || nativePort) return;
+  // Another failed attempt may have set one meanwhile.
+  clearTimeout(bridgeRetry);
   if (BRIDGE_FINAL_STATES.has(state.state) || enabled !== true) return setBridgeState(state);
   const seconds = BRIDGE_RETRY_SECONDS[Math.min(bridgeFailures, BRIDGE_RETRY_SECONDS.length - 1)];
   bridgeFailures++;
@@ -1541,6 +1595,10 @@ function connectBridge() {
   nativeConnection = new Promise(resolve => {
     let ready = false;
     let protocol;
+    stopConnecting = () => {
+      clearTimeout(timeout);
+      resolve({ok: true});
+    };
     const timeout = setTimeout(() => {
       fail(
         bridgeFailure(
@@ -1580,6 +1638,7 @@ function connectBridge() {
     }
 
     port.onDisconnect.addListener(() => {
+      if (nativePort !== port) return;
       fail(
         port.error?.message
           ? bridgeError(port.error.message)
@@ -1587,6 +1646,7 @@ function connectBridge() {
       );
     });
     port.onMessage.addListener(async message => {
+      if (nativePort !== port) return;
       if (message?.type === "hello" && !ready) {
         bridgeProgram = hostProgram(message.program);
         if (Array.isArray(message.protocols)) {
@@ -1623,7 +1683,6 @@ function connectBridge() {
         bridgeFailures = 0;
         setBridgeState({state: "connected", protocol});
         resolve({ok: true});
-        if ((await bridgeEnabled()) !== true) await browser.storage.local.set({[BRIDGE_KEY]: {enabled: true}});
         return;
       }
       if (!ready) return;
@@ -1650,33 +1709,38 @@ function connectBridge() {
 
 // The user's Connect: the connection stays on, and reconnects by itself, until the user disconnects.
 async function enableBridge() {
-  await browser.storage.local.set({[BRIDGE_KEY]: {enabled: true}});
+  const offs = bridgeOffs;
+  await saveBridgeEnabled(true);
+  if (offs !== bridgeOffs) return {ok: true};
   bridgeFailures = 0;
   return connectBridge();
 }
 
+// Turns everything off before it waits for anything, so nothing in progress can go on.
 async function disableBridge() {
-  await browser.storage.local.set({[BRIDGE_KEY]: {enabled: false}});
+  bridgeOffs++;
   clearTimeout(bridgeRetry);
   bridgeRetry = undefined;
   const port = nativePort;
   nativePort = undefined;
   nativeConnection = undefined;
-  if (port) {
-    port.disconnect();
-    await apiDisconnected();
-  }
   setBridgeState({state: "off"});
+  if (port) {
+    stopConnecting();
+    port.disconnect();
+  }
+  await Promise.all([saveBridgeEnabled(false), port && apiDisconnected()]);
   return {ok: true};
 }
 
 // Starts the host only for someone who turned the connection on. Whoever paired a tool did, but older versions that
 // connected by themselves did not always store it.
 async function startBridge() {
+  const offs = bridgeOffs;
   const enabled = await bridgeEnabled();
-  if (enabled) return connectBridge();
-  if (enabled === undefined && (await DataConsent.status()).paired) return enableBridge();
-  setBridgeState({state: "off"});
+  const wanted = enabled ?? (await DataConsent.status()).paired;
+  if (!wanted || offs !== bridgeOffs) return;
+  return enabled ? connectBridge() : enableBridge();
 }
 
 async function newTabPosition() {
@@ -1692,7 +1756,7 @@ function isReopenedUnloaded(tab) {
 
 browser.tabs.onCreated.addListener(tab => {
   if (tab.incognito || isReopenedUnloaded(tab)) return;
-  const previousTabId = activeTabs.get(tab.windowId);
+  const previousTabId = tab.previousTabId ?? activeTabs.get(tab.windowId);
   if (tab.active) activeTabs.set(tab.windowId, tab.id);
   openingTimes.set(tab.id, Date.now());
   void serialize(async () => {

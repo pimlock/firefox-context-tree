@@ -306,9 +306,9 @@ function createFirefox({
           // Like Firefox, the closed list changes, and its listeners can run, before the window and its tabs are back.
           events.sessions.onChanged.fire();
           await new Promise(resolve => setTimeout(resolve));
-          const {contextId, tabs: closedTabs} = closedWindows.get(sessionId);
+          const {contextId, values, tabs: closedTabs} = closedWindows.get(sessionId);
           closedWindows.delete(sessionId);
-          const win = {id: ++sequence, incognito: false, type: "normal", focused: true, contextId, values: {}};
+          const win = {id: ++sequence, incognito: false, type: "normal", focused: true, contextId, values};
           for (const other of windows.values()) other.focused = false;
           windows.set(win.id, win);
           const restoredTabs = closedTabs.map(({metadata, ...spec}) => {
@@ -420,6 +420,7 @@ function createFirefox({
           recentlyClosed.unshift({lastModified: clock.now(), window: {sessionId, tabs: closedTabs}});
           closedWindows.set(sessionId, {
             contextId: windows.get(win).contextId,
+            values: clone(windows.get(win).values),
             tabs: windowTabs(win).map(({url, title, pinned, active, cookieStoreId, lastAccessed, metadata}) =>
               clone({url, title, pinned, active, cookieStoreId, lastAccessed, metadata}),
             ),

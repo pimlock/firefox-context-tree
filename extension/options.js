@@ -12,18 +12,52 @@ async function refreshShortcut() {
     if (command?.shortcut) output.replaceChildren(keyCaps(shortcutKeys(command.shortcut, platform.os === "mac")));
     else output.replaceChildren(command ? t("optionsNotAssigned") : t("optionsUnavailable"));
   }
-  const shortcuts = commands.map(command => command.shortcut);
-  showMenuKeysHint(shortcuts.filter(shortcut => opensFirefoxMenu(shortcut, platform.os === "mac")));
+  showKeyHints(commands, platform.os === "mac");
 }
 
-// Names the keys that open a Firefox menu instead, right beside the button that changes them.
-function showMenuKeysHint(shortcuts) {
-  const hint = $("menu-keys-hint");
-  const keys = new Intl.ListFormat(messageLanguage).format(shortcuts.map(shortcut => shortcutText(shortcut, false)));
-  hint.textContent = shortcuts.length ? tp("optionsMenuKeys", shortcuts.length, [keys]) : "";
-  hint.hidden = !shortcuts.length;
+// The command's name in its row. Chrome gives no description for the toolbar button's command.
+function commandLabel({name}) {
+  const row = shortcutSettings.find(item => item.dataset.command === name);
+  return row.querySelector("[data-i18n]").textContent;
+}
+
+// Says which keys don't do what the rows above show, right beside the button that changes them: those that open a
+// Firefox menu instead, and those that several commands have. A key that opens a menu runs none of its commands.
+function showKeyHints(commands, mac) {
+  const assigned = commands.filter(({shortcut}) => shortcut);
+  // The modifiers of the same key can come in any order.
+  const id = ({shortcut}) =>
+    shortcutKeys(shortcut, mac)
+      .map(({name}) => name)
+      .sort()
+      .join("+");
+  const keys = [...Map.groupBy(assigned, id).values()].map(group => ({
+    text: shortcutText(group[0].shortcut, mac),
+    menu: opensFirefoxMenu(group[0].shortcut, mac),
+    commands: group,
+  }));
+  const list = items => new Intl.ListFormat(messageLanguage).format(items);
+  const menus = keys.filter(({menu}) => menu).map(({text}) => text);
+  const shared = keys.filter(({menu, commands: group}) => !menu && group.length > 1);
+  const hints = {
+    "menu-keys-hint": menus.length ? tp("optionsMenuKeys", menus.length, [list(menus)]) : "",
+    "shared-keys-hint": shared.length
+      ? [
+          ...shared.map(({text, commands: group}) => {
+            const names = group.map(command => t("optionsSharedKeyCommand", commandLabel(command)));
+            return t("optionsSharedKey", [list(names), text]);
+          }),
+          t("optionsSharedKeyChange", t("optionsEditInFirefox")),
+        ].join(" ")
+      : "",
+  };
+  for (const [name, text] of Object.entries(hints)) {
+    $(name).textContent = text;
+    $(name).hidden = !text;
+  }
   // A hidden element would still be read out as the button's description.
-  if (shortcuts.length) $("edit").setAttribute("aria-describedby", hint.id);
+  const shown = Object.keys(hints).filter(name => hints[name]);
+  if (shown.length) $("edit").setAttribute("aria-describedby", shown.join(" "));
   else $("edit").removeAttribute("aria-describedby");
 }
 
@@ -58,7 +92,7 @@ function bridgeTexts(state) {
     off: [t("bridgeStateOff"), "", ""],
     starting: [t("optionsConnecting"), "", ""],
     connected: [t("optionsConnected"), "", ""],
-    notInstalled: [t("bridgeStateNotInstalled"), t("bridgeInstall"), t("bridgeInstallHelp")],
+    notInstalled: ["", t("bridgeInstall"), t("bridgeInstallHelp")],
     hostOutdated: [t("bridgeStateHostOutdated"), t("bridgeUpdateHost"), t("bridgeUpdateHostHelp")],
     extensionOutdated: ["", "", ""],
     anotherHost: ["", t("bridgeCheck"), t("bridgeCheckHelp")],

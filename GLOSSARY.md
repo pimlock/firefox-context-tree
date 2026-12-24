@@ -16,6 +16,10 @@ _Avoid_: Live context, active context
 A **Context** whose latest **Tab tree** has been stored in the profile, whether or not it is also open.
 _Avoid_: Snapshot (when meaning the context itself), bookmark
 
+**Auto-save**:
+Storing an **Open context**'s tabs by itself soon after they change. A tab that only an auto-save had saved leaves the **Context** when the user closes it. Tabs that the user saved (by naming, saving or parking the **Context**) stay.
+_Avoid_: Sync, backup
+
 **Parked context**:
 A **Saved context** with no open window; its stored **Tab tree** is the only copy.
 _Avoid_: Closed context, archived context, hibernated

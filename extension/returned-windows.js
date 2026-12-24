@@ -73,7 +73,10 @@ async function emptyContext(contextId, live, liveGroups, gone) {
   const liveById = new Map(live.map(node => [node.id, node]));
   const saved = context.tabs.map(node => (liveById.has(node.id) ? node : {...node, active: false}));
   const unopened = new Set(saved.flatMap(({id}) => (liveById.has(id) ? [] : [id])));
-  const tabs = withoutTabIds(withMissingTabs(live, followGroups(saved, liveById), gone, unopened));
+  const tabs = markAutoSaved(
+    withoutTabIds(withMissingTabs(live, followGroups(saved, liveById), gone, unopened)),
+    context.tabs,
+  );
   const windows = (await openWindows()).filter(win => win.contextId === contextId);
   const open = await openTabNodeIds(new Set(windows.map(win => win.id)));
   const emptied = {
@@ -297,12 +300,15 @@ async function saveReturnedWindow(windowId, contextId) {
   }
   const watch = returningWindows.get(windowId);
   const {ended} = watch;
-  const {snapshot, browserTabs} = await capture(context, windowId);
+  const {snapshot, browserTabs} = await capture(context, windowId, {isAuto: true});
+  snapshot.tabs = markAutoSaved(snapshot.tabs, [...context.tabs, ...(watch.emptied?.tabs ?? [])], userSavedIds(items));
   const here = new Set(browserTabs.map(node => node.id));
   watch.owner ||= context.tabs.some(node => here.has(node.id));
   if (!watch.owner && context.tabs.length) {
-    // The saved tabs came from another window of the context, or from a save without this window. They stay.
+    // The saved tabs came from another window of the context, or from a save without this window. They stay, and an
+    // auto-save adds this window's.
     returningWindows.delete(windowId);
+    noteWindowChange(windowId);
     return;
   }
   // With only the unused blank tab left, tabs that the user closed are no longer saved.
@@ -335,6 +341,7 @@ async function saveReturnedWindow(windowId, contextId) {
   }
   if (!ended) return;
   returningWindows.delete(windowId);
+  noteWindowChange(windowId);
   // An empty context waits for its next page.
   if (browserTabs.length && !snapshot.tabs.length) await saveReturnedWindow(windowId, contextId);
 }

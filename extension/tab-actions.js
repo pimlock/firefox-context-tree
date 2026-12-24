@@ -29,7 +29,7 @@ const TAB_ACTIONS = [
         t("commandNewTabBelowSelectedOneDetail"),
         t("commandNewTabBelowSelectedDetail"),
       ),
-      usesTabs: false,
+      usesTabs: "last",
       run: () => ops.newTabBelowSelection(),
     }),
   },
@@ -57,7 +57,7 @@ const TAB_ACTIONS = [
         t("commandNewChildTabSelectedOneDetail"),
         t("commandNewChildTabSelectedDetail"),
       ),
-      usesTabs: false,
+      usesTabs: "last",
       run: () => ops.newChildTabSelection(),
     }),
   },
@@ -91,7 +91,7 @@ const TAB_ACTIONS = [
               t("commandNewTabBelowSelectedOneDetail"),
               t("commandNewTabBelowSelectedDetail"),
             ),
-            usesTabs: false,
+            usesTabs: "last",
             run: () => ops.newTabInContainerSelection(),
           }
         : null,
@@ -224,6 +224,17 @@ const TAB_ACTIONS = [
             label: t("menuMoveBranch"),
             enabled: true,
             run: () => ops.move([tab], true),
+          }
+        : null,
+    // A branch command is for one tab, as it is in the menu.
+    command: ({target, childCount}, ops) =>
+      target && childCount
+        ? {
+            id: "move-branch",
+            label: t("menuMoveBranch"),
+            detail: t("commandMoveDetail"),
+            usesTabs: true,
+            run: () => ops.moveBranch(),
           }
         : null,
   },
@@ -361,13 +372,17 @@ const TAB_ACTIONS = [
             run: () => ops.note(tab),
           }
         : null,
-    command: ({activeNote}, ops) => ({
-      id: "note",
-      label: activeNote ? t("menuEditNote") : t("menuAddNote"),
-      detail: t("commandNoteDetail"),
-      usesTabs: false,
-      run: () => ops.noteActive(),
-    }),
+    // A note belongs to one tab, so there is no command for several selected tabs.
+    command: ({byTarget, target, multiple}, ops) =>
+      multiple
+        ? null
+        : {
+            id: "note",
+            label: target?.note ? t("menuEditNote") : t("menuAddNote"),
+            detail: byTarget(t("commandNoteDetail"), t("commandNoteSelectedOneDetail")),
+            usesTabs: true,
+            run: () => ops.noteSelection(),
+          },
   },
   {
     id: "rename",
@@ -411,6 +426,17 @@ const TAB_ACTIONS = [
             run: () => ops.toggleNote(tab),
           }
         : null,
+    // `inSidebar` tells whether this window's sidebar is open: it holds which notes are shown and what is selected.
+    command: ({target, inSidebar, noteShown, alwaysShowNotes}, ops) =>
+      inSidebar && target?.note && !alwaysShowNotes
+        ? {
+            id: "toggle-note",
+            label: noteShown ? t("hideNote") : t("showNote"),
+            detail: t("commandToggleNoteDetail"),
+            usesTabs: true,
+            run: () => ops.toggleNote(target),
+          }
+        : null,
   },
   {
     id: "select",
@@ -420,6 +446,16 @@ const TAB_ACTIONS = [
       enabled: true,
       run: () => ops.toggleSelected(tab),
     }),
+    command: ({target, inSidebar, selected}, ops) =>
+      inSidebar && target
+        ? {
+            id: "select-tab",
+            label: selected ? t("menuDeselectTab") : t("menuSelectTab"),
+            detail: selected ? t("commandDeselectTabDetail") : t("commandSelectTabDetail"),
+            usesTabs: true,
+            run: () => ops.toggleSelected(target),
+          }
+        : null,
   },
   {
     id: "pin",
@@ -504,6 +540,7 @@ const TAB_ACTIONS = [
         id: "collapse-tab",
         label: t("tabCollapse"),
         detail: t("tabCollapseDetail"),
+        keywords: t("commandCollapseKeywords"),
         usesTabs: true,
         run: () => ops.foldSelection(true),
       },
@@ -511,6 +548,7 @@ const TAB_ACTIONS = [
         id: "expand-tab",
         label: t("tabExpand"),
         detail: t("tabExpandDetail"),
+        keywords: t("commandExpandKeywords"),
         usesTabs: true,
         run: () => ops.foldSelection(false),
       },
@@ -532,6 +570,18 @@ const TAB_ACTIONS = [
             run: () => ops.unload([tab]),
           }
         : null,
+    // `unloadable` tells whether any target tab can be unloaded. Firefox keeps the active tab loaded.
+    command: ({byTarget, multiple, unloadable}, ops) =>
+      unloadable
+        ? {
+            id: "unload-tab",
+            label: multiple ? t("menuUnloadSelected") : t("menuUnloadTab"),
+            detail: byTarget("", t("paletteUnloadDetail"), t("commandUnloadSelectedDetail")),
+            keywords: t("commandUnloadKeywords"),
+            usesTabs: true,
+            run: () => ops.unloadSelection(),
+          }
+        : null,
   },
   {
     id: "close-branch",
@@ -551,6 +601,16 @@ const TAB_ACTIONS = [
             detail: tp("paletteCloseBranchDetail", childCount),
             danger: true,
             run: () => ops.closeBranch(tab),
+          }
+        : null,
+    command: ({target, childCount}, ops) =>
+      target && childCount
+        ? {
+            id: "close-branch",
+            label: t("menuCloseBranch"),
+            detail: tp("paletteCloseBranchDetail", childCount),
+            usesTabs: true,
+            run: () => ops.closeBranchSelection(),
           }
         : null,
   },
@@ -651,12 +711,15 @@ const PALETTE_COMMAND_ORDER = [
   "duplicate",
   "pin",
   "move",
+  "move-branch",
   "add-to-group",
   "remove-from-group",
   "copy-url",
   "copy-markdown",
   "close",
+  "close-branch",
   "note",
+  "toggle-note",
   "rename",
   "new-tab-below",
   "new-child-tab",
@@ -664,8 +727,10 @@ const PALETTE_COMMAND_ORDER = [
   "fold",
   "reload",
   "mute",
+  "unload",
   "reopen-in-container",
   "reopen-closed-tab",
+  "select",
 ];
 
 function orderedTabActions(order) {

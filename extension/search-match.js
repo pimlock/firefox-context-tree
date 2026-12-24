@@ -20,7 +20,8 @@ const SearchMatch = (() => {
     return lower(query.trim()).split(/\s+/).filter(Boolean);
   }
 
-  // Matches as typed come first, in the order they would have without folding.
+  // Matches as typed come first, in the order they would have without folding. With `sortByStart`, a label that is the
+  // whole query goes before one that starts with it, and that one before a label that starts with the first word.
   function filter(list, query, sortByStart = false) {
     const words = terms(query);
     if (!words.length) return list;
@@ -36,12 +37,16 @@ const SearchMatch = (() => {
       }
     }
     if (sortByStart) {
-      const byStart = (word, convert) => {
-        const starts = item => Number(convert(item.label).startsWith(word));
-        return (a, b) => starts(b) - starts(a);
+      const byStart = convert => {
+        const [whole, first] = [words.join(" "), words[0]].map(convert);
+        const rank = ({label}) => {
+          const text = convert(label);
+          return text === whole ? 3 : text.startsWith(whole) ? 2 : Number(text.startsWith(first));
+        };
+        return (a, b) => rank(b) - rank(a);
       };
-      typed.sort(byStart(words[0], lower));
-      similar.sort(byStart(folded[0], fold));
+      typed.sort(byStart(lower));
+      similar.sort(byStart(fold));
     }
     return [...typed, ...similar];
   }

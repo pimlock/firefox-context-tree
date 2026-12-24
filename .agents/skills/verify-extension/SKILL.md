@@ -174,8 +174,9 @@ git ignores. Commit a scenario under
   real toolbar popup.
 - `page.setViewport` fails once an extension page has loaded ("privileged scope"). Pass the size to
   `openExtensionPage`, and open a new page for each width.
-- In a tab, `browser.extension.getViews({type: "sidebar"})` is empty, so the palette sees no sidebar
-  selection. Arrange selection-dependent flows from the sidebar page instead.
+- `browser.extension.getViews({type: "sidebar"})` has only the real sidebar panel, not `sidebar.html` in a tab. So the
+  palette in a tab sees a selection only while the panel is open: open it with `browser.sidebarAction.open()` in a click,
+  and click its rows through that view. See `palette-commands.mjs`, which also takes a picture of the whole Firefox window.
 - Native `confirm()`/`alert()` dialogs block the page. On extension pages `page.on("dialog")` fires, but
   `accept()` and `dismiss()` fail ("privileged scope"), so replace `window.confirm` in the page, record the
   question, and say so in the report. See `tests/e2e/scenarios/park-context.mjs`. The desktop can answer the real one.

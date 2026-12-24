@@ -159,9 +159,30 @@ function selectionChanged() {
   $("close-selected").disabled = count === 0;
   $("move-selected").disabled = count === 0;
   $("group-selected").disabled = !count || orderedTabs.some(tab => selection.has(tab.id) && tab.pinned);
-  const allVisible = visibleTabs.length && visibleTabs.every(id => selection.has(id));
-  $("select-visible").textContent = allVisible ? t("sidebarDeselectVisible") : t("sidebarSelectVisible");
+  $("select-visible").textContent = allVisibleSelected() ? t("sidebarDeselectVisible") : t("sidebarSelectVisible");
   $("select-visible").disabled = !visibleTabs.length;
+}
+
+// Select tab and Deselect tab. The command palette calls this and the functions below through getViews() too.
+function toggleSelected(tab) {
+  setSelectionMode(true);
+  toggleTab(tab.id);
+}
+
+function allVisibleSelected() {
+  return visibleTabs.length > 0 && visibleTabs.every(id => selection.has(id));
+}
+
+function toggleVisibleTabs() {
+  setSelectionMode(true);
+  rangeAdditions.clear();
+  const deselect = allVisibleSelected();
+  for (const id of visibleTabs) {
+    if (deselect) selection.delete(id);
+    else selection.add(id);
+  }
+  selectionAnchor = [...selection].at(-1);
+  renderTree(lastTree);
 }
 
 function toggleTab(id) {
@@ -700,10 +721,13 @@ function closeTabMenu(restoreFocus = false) {
   restoreMenuFocus = undefined;
 }
 
+// `id` is a tab's, or a group's row ID.
+function noteShown(id) {
+  return rowCache.get(id)?.preview?.hidden === false;
+}
+
 function toggleNote(tab) {
-  const entry = rowCache.get(tab.id);
-  const open = entry?.preview ? !entry.preview.hidden : false;
-  if (open) {
+  if (noteShown(tab.id)) {
     expandedNotes.delete(tab.id);
     if (renderedFilter) collapsedSearchNotes.add(tab.id);
   } else {
@@ -734,7 +758,7 @@ function tabMenuSections(tab) {
       tabs,
       multiple,
       isBranch,
-      noteShown: rowCache.get(tab.id)?.preview?.hidden === false,
+      noteShown: noteShown(tab.id),
       alwaysShowNotes,
       selected: selection.has(tab.id),
       groups: tabGroups.filter(group => tabs.some(item => item.groupId !== group.id)),
@@ -770,10 +794,7 @@ function tabMenuSections(tab) {
       ],
       removeFromGroup: target => removeFromGroup(target),
       copy: (target, markdown) => copyTabs(target, markdown),
-      toggleSelected: target => {
-        setSelectionMode(true);
-        toggleTab(target.id);
-      },
+      toggleSelected: target => toggleSelected(target),
       close: target => closeTabs(target),
       closeBranch: target => closeTabs([target], true),
       reopenClosedTab: () => call("tab.closed.restore", {latest: true}),
@@ -841,11 +862,10 @@ function groupMenuSections(group) {
     items.map(item => (item.id === "group-color" ? {...item, colors: group} : item)),
   );
   if (group.note && !alwaysShowNotes) {
-    const shown = rowCache.get(id)?.preview?.hidden === false;
     sections[1].push({
       id: "toggle-note",
       icon: "note",
-      label: shown ? t("hideNote") : t("showNote"),
+      label: noteShown(id) ? t("hideNote") : t("showNote"),
       run: () => toggleNote({id}),
     });
   }
@@ -1007,16 +1027,7 @@ document.addEventListener(
 );
 
 $("select-mode").onclick = toggleSelectionMode;
-$("select-visible").onclick = () => {
-  rangeAdditions.clear();
-  const allVisible = visibleTabs.every(id => selection.has(id));
-  for (const id of visibleTabs) {
-    if (allVisible) selection.delete(id);
-    else selection.add(id);
-  }
-  selectionAnchor = [...selection].at(-1);
-  renderTree(lastTree);
-};
+$("select-visible").onclick = toggleVisibleTabs;
 $("copy-url-selected").onclick = () => action(() => copyTabs(selectedTabs(), false));
 $("copy-selected").onclick = () => action(() => copyTabs(selectedTabs(), true));
 $("close-selected").onclick = () => action(() => closeTabs(selectedTabs()));

@@ -924,10 +924,82 @@
     "message": "Zamknij zaznaczone karty"
   },
   "commandCloseDetail": {
-    "message": "Zamknij też karty potomne zwiniętych kart."
+    "message": "Zamknij też ukryte karty podrzędne."
   },
   "commandNoteDetail": {
     "message": "Napisz lub edytuj notatkę aktywnej karty."
+  },
+  "commandNoteSelectedOneDetail": {
+    "message": "Napisz lub edytuj notatkę zaznaczonej karty."
+  },
+  "commandToggleNoteDetail": {
+    "message": "Pokaż lub ukryj notatkę pod kartą w panelu bocznym."
+  },
+  "commandShowGroupNote": {
+    "message": "Pokaż notatkę grupy"
+  },
+  "commandHideGroupNote": {
+    "message": "Ukryj notatkę grupy"
+  },
+  "commandToggleGroupNoteDetail": {
+    "message": "Pokaż lub ukryj notatkę pod nazwą grupy w panelu bocznym."
+  },
+  "commandSelectTabDetail": {
+    "message": "Zacznij zaznaczanie w panelu bocznym od tej karty."
+  },
+  "commandDeselectTabDetail": {
+    "message": "Usuń tę kartę z zaznaczenia w panelu bocznym."
+  },
+  "commandSelectVisible": {
+    "message": "Zaznacz widoczne karty"
+  },
+  "commandDeselectVisible": {
+    "message": "Odznacz widoczne karty"
+  },
+  "commandSelectVisibleDetail": {
+    "message": "Wszystkie karty, które panel boczny teraz pokazuje, na przykład znalezione przez jego wyszukiwanie."
+  },
+  "commandUnloadSelectedDetail": {
+    "message": "Zwolnij ich pamięć i zostaw je w drzewie."
+  },
+  "commandUnloadKeywords": {
+    "message": "uśpij wstrzymaj wyładuj"
+  },
+  "commandCollapseKeywords": {
+    "message": "zwinąć gałąź schowaj"
+  },
+  "commandExpandKeywords": {
+    "message": "rozwinąć gałąź"
+  },
+  "commandShowTabDividers": {
+    "message": "Pokaż linie między kartami"
+  },
+  "commandHideTabDividers": {
+    "message": "Ukryj linie między kartami"
+  },
+  "commandTabDividersDetail": {
+    "message": "Cienka linia nad każdą kartą w panelu bocznym. Dostępne też w ustawieniach."
+  },
+  "commandDensity": {
+    "message": "Wybierz gęstość panelu bocznego…"
+  },
+  "commandDensityDetail": {
+    "message": "Wysokość wierszy i rozmiar tekstu: kompaktowa, domyślna lub przestronna. Dostępne też w ustawieniach."
+  },
+  "commandNewTabPosition": {
+    "message": "Wybierz, gdzie otwierać nowe karty…"
+  },
+  "commandNewTabPositionDetail": {
+    "message": "Dla przycisku nowej karty i skrótu Firefoksa. Dostępne też w ustawieniach."
+  },
+  "commandFollowMovesOn": {
+    "message": "Przejdź do kontekstu docelowego po przeniesieniu kart"
+  },
+  "commandFollowMovesOff": {
+    "message": "Nie przechodź do kontekstu docelowego po przeniesieniu kart"
+  },
+  "commandFollowMovesDetail": {
+    "message": "Czy okno docelowe pojawia się na wierzchu. Dostępne też w ustawieniach."
   },
   "commandSearchTabs": {
     "message": "Szukaj kart"
@@ -2929,6 +3001,9 @@
   },
   "paletteBack": {
     "message": "Wstecz"
+  },
+  "paletteCurrentSetting": {
+    "message": "Bieżące ustawienie"
   },
   "paletteBadgeCurrent": {
     "message": "Bieżący"

@@ -108,6 +108,7 @@ test("shortcut settings show current bindings and delegate editing to Firefox", 
     "menu-keys.js",
     "host-commands.js",
     "host-messages.js",
+    "tab-preferences.js",
     "options.js",
   ]) {
     vm.runInContext(readFileSync(join(__dirname, "..", "extension", file), "utf8"), sandbox);
@@ -178,6 +179,7 @@ test("Settings loads, validates, saves, and syncs the default new-tab position u
     "menu-keys.js",
     "host-commands.js",
     "host-messages.js",
+    "tab-preferences.js",
     "options.js",
   ]) {
     vm.runInContext(read(file), sandbox);

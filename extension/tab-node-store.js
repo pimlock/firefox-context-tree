@@ -174,6 +174,11 @@ function cachedTabNode(tabId) {
   return entry && Object.hasOwn(entry, "value") ? {...entry.value} : undefined;
 }
 
+// The native ID of the open tab with this stable ID, as far as the cache knows.
+function cachedTabWithId(id) {
+  for (const [tabId, {value}] of tabNodeCache) if (value && value.id === id) return tabId;
+}
+
 function forgetTabNode(tabId) {
   tabNodeCache.delete(tabId);
   assignedTabIds.delete(tabId);

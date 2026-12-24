@@ -31,8 +31,9 @@ function setup(tabs, options = {}) {
   };
   const parents = async (id = windowId) =>
     Object.fromEntries((await request("tree.get", {windowId: id})).map(node => [node.id, node.parentId]));
+  const native = id => firefox.windowTabs(windowId).find(item => item.metadata?.id === id).id;
   const contextWindow = contextId => [...firefox.windows.values()].find(win => win.contextId === contextId)?.id;
-  return {firefox, background, windowId, request, nativeStrip, group, parents, contextWindow};
+  return {firefox, background, windowId, request, nativeStrip, group, parents, native, contextWindow};
 }
 
 const row = (...ids) => ids.map(id => tab(id));
@@ -887,6 +888,28 @@ test("a tab that left its group for another window does not go back into it", as
   await reopen(h, "b", "c");
   assert.deepEqual(await h.request("group.list", {windowId: away}), []);
   assert.deepEqual(await details(h.request), ["Mine/Kept"]);
+});
+
+test("a reopened tab that was in no group stays out of the group it comes back into (#262)", async () => {
+  for (const together of [true, false]) {
+    const page = setup(row("a", "b", "c", "d", "z"));
+    await page.group("G", ["b", "d"]);
+    // c was between b and d before they became a group, and closes when Firefox has it right behind the group.
+    assert.equal(page.nativeStrip(), "a b:G d:G c z");
+    const close = ids => page.firefox.browser.tabs.remove(ids.map(page.native));
+    if (together) await close(["d", "c"]);
+    else for (const id of ["c", "d"]) await close([id]);
+    await page.request("tree.get");
+    // Firefox puts a tab between two tabs of a group into the group.
+    const closed = page.firefox.recentlyClosed.find(entry => entry.tab.title === "c").tab;
+    closed.index = 2;
+    const other = page.firefox.recentlyClosed.find(entry => entry.tab.title === "d").tab;
+    await page.firefox.browser.sessions.restore(other.sessionId);
+    for (let i = 0; i < 3; i++) await page.request("tree.get");
+    await page.request("tab.closed.restore", {latest: true});
+    for (let i = 0; i < 3; i++) await page.request("tree.get");
+    assert.equal(page.nativeStrip(), "a b:G d:G c z");
+  }
 });
 
 test("a closed group survives when Firefox closes its only reopened tab", async () => {

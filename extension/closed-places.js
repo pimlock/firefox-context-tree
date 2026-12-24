@@ -6,8 +6,9 @@
 // closes or the background stops.
 
 const CLOSED_PLACE_LIMIT = 1000;
-// Window ID -> {order, closed}. `order` has {tabId, pinned} for each open tab and {id, pinned} for each closed one, and
-// `closed` has the closed ones by their stable IDs, oldest first.
+// Window ID -> {order, closed}. `order` has {tabId, pinned} for each open tab and
+// {id, pinned, isGrouped, parentGroupId} for each closed one, and `closed` has the closed ones by their stable IDs,
+// oldest first.
 const closedPlaces = new Map();
 // Window ID -> whether its tabs changed again since they were asked for.
 const askedOrders = new Map();
@@ -54,18 +55,23 @@ async function askTabOrder(windowId) {
 }
 
 // For a tab that closed while its window stays open.
-function rememberClosedPlace(windowId, tabId, id) {
+function rememberClosedPlace(windowId, tabId, node) {
+  if (node?.id) forgetClosedPlaces(new Set([node.id]));
   const place = closedPlaces.get(windowId);
   const index = place?.order.findIndex(item => item.tabId === tabId) ?? -1;
   if (index < 0) return;
-  if (!id) {
+  if (!node?.id) {
     place.order.splice(index, 1);
     return;
   }
-  forgetClosedPlaces(new Set([id]));
-  const item = {id, pinned: place.order.find(other => other.tabId === tabId).pinned};
-  place.order[place.order.findIndex(other => other.tabId === tabId)] = item;
-  place.closed.set(id, item);
+  const item = {
+    id: node.id,
+    pinned: place.order[index].pinned,
+    isGrouped: tabGroupIds.has(tabId),
+    parentGroupId: tabGroupIds.get(cachedTabWithId(node.parentId)),
+  };
+  place.order[index] = item;
+  place.closed.set(node.id, item);
   if (place.closed.size > CLOSED_PLACE_LIMIT) forgetClosedPlaces(new Set([place.closed.keys().next().value]));
 }
 
@@ -74,6 +80,23 @@ function forgetClosedPlaces(ids) {
     if (ids.isDisjointFrom(place.closed)) continue;
     for (const id of ids) place.closed.delete(id);
     place.order = place.order.filter(item => !ids.has(item.id));
+  }
+}
+
+// Firefox puts a tab that it reopens between two tabs of a group in that group, also when the tab was in none.
+// It stays there only if its parent has joined the group since, as the tab would have done with it.
+async function ungroupReopenedTabs() {
+  for (const [windowId, {closed}] of [...closedPlaces]) {
+    if (![...closed.values()].some(item => !item.isGrouped)) continue;
+    const grouped = (await browser.tabs.query({windowId})).filter(tab => tab.groupId > 0 && !removedTabIds.has(tab.id));
+    const nodes = await readTabNodes(grouped);
+    const groups = new Map(grouped.map((tab, index) => [nodes[index]?.id, tab.groupId]));
+    const leaving = grouped.filter(({groupId}, index) => {
+      const item = closed.get(nodes[index]?.id);
+      if (!item || item.isGrouped) return false;
+      return groups.get(nodes[index].parentId) !== groupId || item.parentGroupId === groupId;
+    });
+    if (leaving.length) await browser.tabs.ungroup(leaving.map(tab => tab.id));
   }
 }
 

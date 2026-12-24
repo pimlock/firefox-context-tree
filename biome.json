@@ -227,6 +227,8 @@
           "placeTabAtGroup",
           "placeBack",
           "placeClosedTabs",
+          "cachedTabWithId",
+          "ungroupReopenedTabs",
           "pruneTree",
           "readTabNode",
           "readTabNodes",

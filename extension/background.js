@@ -1903,7 +1903,7 @@ browser.tabs.onRemoved.addListener((tabId, {windowId, isWindowClosing}) => {
   if (activeTabs.get(windowId) === tabId) activeTabs.delete(windowId);
   removedTabIds.add(tabId);
   const node = cachedTabNode(tabId);
-  if (!isWindowClosing) rememberClosedPlace(windowId, tabId, node?.id);
+  if (!isWindowClosing) rememberClosedPlace(windowId, tabId, node);
   if (node?.id && !isWindowClosing) {
     rememberClosedParent(node.id, node.parentId);
     noteReturnedTabClosed(windowId, node.id);
@@ -1961,6 +1961,7 @@ function placeReopened({parents, created}) {
     void serialize(async () => {
       const check = reopenCheck;
       reopenCheck = null;
+      await ungroupReopenedTabs().catch(() => {});
       // Groups first: a tab that joins a group goes to its edge, and is then placed among the group's tabs.
       await regroupReopenedTabs().catch(() => {});
       await placeReopenedTabs().catch(() => {});

@@ -36,7 +36,7 @@ function matches(node, selector) {
 }
 
 function fakeDocument() {
-  const stats = {created: 0, inserted: 0, removed: 0, attributes: 0};
+  const stats = {now: 5000, created: 0, inserted: 0, removed: 0, attributes: 0};
   const document = {
     activeElement: null,
     hasFocus: () => false,
@@ -341,6 +341,7 @@ function sidebar({
     setTimeout,
     clearTimeout,
     window: {addEventListener: (type, listener) => windowListeners.push({type, listener}), innerHeight: 600},
+    performance: {now: () => stats.now},
     getComputedStyle: () => ({direction: "ltr"}),
     setInterval() {},
     requestAnimationFrame: callback => callback(),
@@ -3499,29 +3500,35 @@ function followed({tabs = makeTabs(10), groups = [], ...options} = {}) {
   const {run, tree, main, document} = page;
   const scrolled = [];
   const shownTabs = {tabs};
-  const watch = () => {
-    for (const entry of treeItems(tree)) {
-      const row = entry.querySelector(".row");
-      row.scrollIntoView = how => {
-        scrolled.push(entry.dataset.groupId ?? entry.dataset.tabId);
-        assert.deepEqual(structuredClone(how), {block: "nearest"}, "the least scrolling, without an animation");
-        main.scrollTop = 100 * scrolled.length;
-      };
-    }
+  Object.getPrototypeOf(main).scrollIntoView = function (how) {
+    const {groupId, tabId} = this.parentNode.dataset;
+    scrolled.push(groupId ?? tabId);
+    assert.deepEqual(structuredClone(how), {block: "nearest"}, "the least scrolling, without an animation");
+    main.scrollTop += 100;
   };
-  const refresh = () => {
-    run(`refreshTree(${JSON.stringify(shownTabs.tabs)}, ${JSON.stringify(groups)})`);
-    watch();
-  };
+  const refresh = () => run(`refreshTree(${JSON.stringify(shownTabs.tabs)}, ${JSON.stringify(groups)})`);
   main.scrollTop = 0;
   document.getElementById("tab-menu").hidden = true;
   const makeCurrent = id => {
     shownTabs.tabs = shownTabs.tabs.map(tab => ({...tab, active: tab.id === id}));
   };
+  const fire = (type, target, extra = {}) => {
+    let prevented = false;
+    const event = {type, target, detail: 1, timeStamp: page.stats.now, ...extra};
+    event.preventDefault = event.stopPropagation = () => {
+      prevented = true;
+    };
+    for (const item of page.windowListeners) if (item.type === type) item.listener(event);
+    return !prevented;
+  };
   refresh();
+  const opened = scrolled.splice(0);
   return {
     ...page,
+    opened,
     scrolled,
+    fire,
+    entry: id => treeItems(tree).find(item => id === (item.dataset.groupId ?? item.dataset.tabId)),
     makeCurrent,
     refresh,
     show(id) {
@@ -3536,7 +3543,6 @@ function followed({tabs = makeTabs(10), groups = [], ...options} = {}) {
 
 test("the list scrolls to the tab that became current outside the sidebar, once (#343)", () => {
   const h = followed();
-  assert.deepEqual(h.scrolled, [], "not when the sidebar opens");
   h.show("t9");
   assert.deepEqual(h.scrolled, ["t9"]);
   h.refresh();
@@ -3649,4 +3655,90 @@ test("the list's own scroll to the current tab does not count as the user's (#34
   h.main.onscroll();
   h.show("t3");
   assert.deepEqual(h.scrolled, ["t9", "t3"]);
+});
+
+test("the sidebar opens at the current tab, or at the row that holds it", () => {
+  const tabs = makeTabs(15).map((tab, index) => ({...tab, active: index === 12, folded: index === 10}));
+  const h = followed({tabs});
+  assert.deepEqual(h.opened, ["t10"]);
+  h.refresh();
+  assert.deepEqual(h.scrolled, []);
+});
+
+test("the list stays where it is while several tabs are selected (#343)", () => {
+  const h = followed();
+  h.run(`selection.add("t1"); selection.add("t2")`);
+  h.show("t9");
+  assert.deepEqual(h.scrolled, []);
+  h.run("selection.clear()");
+  h.show("t4");
+  assert.deepEqual(h.scrolled, ["t4"]);
+});
+
+test("moving the mouse in the list, or holding its button, counts as using it (#343)", async () => {
+  const moving = followed();
+  const still = followed();
+  const outside = followed();
+  const holding = followed();
+  const target = moving.entry("t2");
+  const move = (h, at, screenX) => h.fire("mousemove", at, {screenX, screenY: 5, clientX: 1, clientY: 1, buttons: 0});
+  move(moving, target, 1);
+  move(still, still.entry("t2"), 1);
+  move(outside, outside.document.body, 1);
+  holding.fire("mousedown", holding.entry("t2"));
+  for (const h of [moving, still, outside, holding]) h.show("t9");
+  move(moving, target, 2);
+  // Rows that move under a mouse at rest.
+  move(still, still.entry("t2"), 1);
+  assert.deepEqual(outside.scrolled, ["t9"], "elsewhere in the sidebar it does not");
+  await still.quiet();
+  assert.deepEqual([moving.scrolled, still.scrolled, holding.scrolled], [[], ["t9"], []]);
+  holding.fire("mouseup", holding.entry("t2"));
+  holding.show("t3");
+  assert.deepEqual(holding.scrolled, ["t3"]);
+});
+
+test("just after the list scrolled by itself, a press works only on what was under the mouse before (#343)", () => {
+  const during = ["click", "auxclick", "contextmenu", "dragstart", "dblclick"];
+  const pressed = (h, target) => [h.fire("mousedown", target), ...during.map(type => h.fire(type, target))];
+  const h = followed();
+  const aimed = h.entry("t2");
+  const close = id => h.entry(id).querySelector(".close-tab");
+  h.fire("mousemove", h.document.body, {screenX: 1, screenY: 1, clientX: 9, clientY: 9, buttons: 0});
+  h.document.elementFromPoint = (x, y) => (x === 9 && y === 9 ? close("t2") : null);
+  h.show("t9");
+  h.stats.now += 590;
+  const nothing = Array(6).fill(false);
+  const all = Array(6).fill(true);
+  assert.deepEqual(pressed(h, close("t7")), nothing, "another row's ×");
+  assert.deepEqual(pressed(h, h.entry("t7").querySelector(".tab")), nothing, "another row");
+  assert.deepEqual(pressed(h, h.main), nothing, "between the rows");
+  assert.deepEqual(pressed(h, aimed.querySelector(".tab")), nothing, "another part of the same row");
+  assert.deepEqual(pressed(h, close("t2")), all, "the button it pointed at");
+  assert.deepEqual(pressed(h, h.document.body), all, "outside the list");
+
+  // The press decides, also when its click comes later, and a key press starts afresh.
+  assert.equal(h.fire("mousedown", close("t7")), false);
+  h.stats.now += 20;
+  assert.equal(h.fire("click", close("t7")), false);
+  assert.equal(h.fire("click", close("t7"), {detail: 0}), true, "a click without the mouse");
+  h.fire("keydown", h.entry("t7"));
+  assert.equal(h.fire("contextmenu", h.entry("t7")), true, "the menu key");
+  assert.deepEqual(pressed(h, close("t7")), all, "a later click");
+
+  h.fire("mouseup", close("t7"));
+  h.run("touchedAt = 0");
+  h.main.scrollTop = 0;
+  Object.getPrototypeOf(h.main).scrollIntoView = () => {};
+  h.show("t3");
+  assert.deepEqual(pressed(h, close("t7")), all, "the list did not have to scroll");
+});
+
+test("when the focused group or tab goes and the current tab is hidden, the row that holds it gets the focus", () => {
+  const tabs = makeTabs(10).map(tab => ({...tab, active: tab.id === "t7", folded: tab.id === "t5"}));
+  tabs.push({...makeTabs(1)[0], id: "g", active: false, groupId: 4});
+  const h = followed({tabs, groups: [{id: 4, title: "Trip", color: "blue", collapsed: false, note: ""}]});
+  h.run(`focusRow(groupRowId({id: 4}))`);
+  h.run(`refreshTree(${JSON.stringify(tabs.slice(0, -1))}, [])`);
+  assert.equal(h.run("focusedId"), "t5");
 });

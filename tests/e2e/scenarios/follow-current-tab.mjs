@@ -1,6 +1,6 @@
 // The real sidebar panel scrolls to the tab that becomes current outside it (#343): the least needed, to the row that
-// holds a hidden tab, and not while the user searches, renames, edits a note, or has a menu open. A row clicked in the
-// sidebar leaves the list where it is.
+// holds a hidden tab, and not while the user searches, renames, edits a note, selects tabs, or has a menu open. A row
+// clicked in the sidebar leaves the list where it is. The sidebar opens at the current tab.
 export default async function followCurrentTab(ctx) {
   const {assert, log} = ctx;
   const control = await ctx.openExtensionPage("options.html", {width: 900, height: 700});
@@ -116,6 +116,13 @@ export default async function followCurrentTab(ctx) {
       },
       () => window.closeTabMenu(),
     ],
+    selection: [
+      () => {
+        window.toggleSelectionMode();
+        for (const row of [...document.querySelectorAll("#tree .tab")].slice(0, 2)) row.click();
+      },
+      () => window.toggleSelectionMode(),
+    ],
     note: [
       id => {
         const key = {key: "i", code: "KeyI", ctrlKey: true, bubbles: true, cancelable: true};
@@ -161,4 +168,30 @@ export default async function followCurrentTab(ctx) {
 
   await switchTo("Page 40");
   assert.equal((await place("Page 40")).visible, true, "the next switch outside is followed again");
+
+  // Notes make the rows above higher. The list still opens at the current tab, and stays there.
+  for (const title of titles.slice(4, 12)) {
+    await ctx.call(control, "tab.note.set", {windowId, tabId: node(title).id, note: "One\nTwo\nThree\nFour\nFive"});
+  }
+  await control.evaluate(() => browser.storage.local.set({"sidebarAlwaysShowNotes.v1": true}));
+  await ctx.settle(500);
+  await inSidebar(() => {
+    window.old = true;
+    location.reload();
+  });
+  const placeOpened = async () => {
+    try {
+      return (await inSidebar(() => !window.old)) && (await place("Page 40"));
+    } catch {
+      return null;
+    }
+  };
+  let opened;
+  await until("the reloaded sidebar shows its rows", async () => {
+    opened = await placeOpened();
+    return opened?.scrolls;
+  });
+  assert.equal(opened.visible, true, "the current tab shows as soon as there are rows");
+  await quiet();
+  assert.deepEqual(await place("Page 40"), opened, "and the list does not move after that");
 }

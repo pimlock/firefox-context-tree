@@ -1096,6 +1096,56 @@ test("saved trees that already have a loop stop nothing, lose no tab, and are st
   isSound(stored(undo).tabs);
 });
 
+// Every call that the background makes, one after the other: the window closes right before that one.
+const CLOSINGS = {
+  "an auto-save": async h => {
+    await update(h, native(h, "b").id, {url: page("latest"), title: "Latest"});
+    await pass(h, 700);
+  },
+  "the first look at a window that came back": async (h, windowId) => {
+    h.run(`savedWindows.delete(${windowId})`);
+    h.firefox.events.tabs.onMoved.fire(0, {windowId, fromIndex: 0, toIndex: 0});
+    await pass(h, 700);
+  },
+  "a save by the user": (h, windowId) => h.request("context.save", {windowId}),
+  parking: (h, windowId) => h.request("context.park", {windowId}),
+  "Move to…": (h, windowId) => h.request("tab.move", {windowId, contextId: "home", tabIds: ["other"]}),
+};
+for (const [name, act] of Object.entries(CLOSINGS)) {
+  test(`a window that closes at any moment of ${name} is current when it comes back`, async () => {
+    let moments = 0;
+    for (let count = 1; ; count++) {
+      const contexts = {
+        work: {id: "work", name: "Work", tabs: tree()},
+        home: {id: "home", name: "Home", tabs: [tab("h", null, {active: true})]},
+      };
+      let h = await settled(setup({contexts, live: ["work", "home"]}));
+      parkedWindowsReopen(h);
+      const windowId = windowOf(h);
+      let left = Infinity;
+      h.beforeCall = async () => {
+        if (--left) return;
+        await h.firefox.browser.windows.remove(windowId);
+      };
+      h = await restart(h);
+      await pass(h, 20000);
+      left = count;
+      await act(h, windowId);
+      const isClosed = left <= 0;
+      left = Infinity;
+      await pass(h, 1000);
+      if (!isClosed) break;
+      moments++;
+      const before = new Set(ids(h));
+      for (const id of ["root", "a", "a1", "b"]) assert.ok(before.has(id), `${id} at call ${count}`);
+      const reopened = await reopenWindow(h, windowId);
+      await pass(h, 700);
+      await isFollowed(h, reopened, `closed at call ${count}`);
+    }
+    assert.ok(moments >= 3, `${moments} moments`);
+  });
+}
+
 test("a window that closes while its change is being stored is current when it comes back", async () => {
   const h = await settled(setup());
   const windowId = windowOf(h);
@@ -1311,6 +1361,8 @@ const WRITES =
 // Starts the background again, as after an extension update or a crash. With `stopAfter`, it stops for good right after
 // that many writes: no later call of it does anything or returns. `stopped` resolves then.
 async function restart(h, stopAfter = Infinity) {
+  // What the background before this one was still doing ends here.
+  if (h.control) h.control.isStopped = true;
   h.timers.length = 0;
   for (const group of Object.values(h.firefox.events)) for (const event of Object.values(group)) event.listeners = [];
   const control = {left: stopAfter, isStopped: false};
@@ -1326,6 +1378,10 @@ async function restart(h, stopAfter = Infinity) {
         if (typeof value !== "function") return value;
         return (...args) => {
           if (control.isStopped) return new Promise(() => {});
+          const isCall = !/(^|\.)(addListener|removeListener|getURL|getManifest|sendMessage|getMessage)$/.test(name);
+          if (h.beforeCall && isCall) {
+            return h.beforeCall(name).then(() => value.apply(target, args));
+          }
           const result = value.apply(target, args);
           if (!WRITES.test(name)) return result;
           return Promise.resolve(result).then(done => {
@@ -1494,7 +1550,8 @@ async function randomWork(seed, steps = 25) {
         problem(`${field} of ${id} went from ${node[field]} to ${now[field]}`);
       }
     }
-    if (!isOpen()) {
+    // After a crash, one of the open windows can be the current one without the test knowing which.
+    if (!isOpen() && (isSure || !maybe.some(id => h.firefox.windows.has(id)))) {
       const order = list =>
         list.map(node => node.id).filter(id => before.has(id) && after.has(id) && !sourcesOf(id).length);
       if (order(last).join() !== order(next).join()) problem("the order changed");
@@ -1640,7 +1697,8 @@ async function randomWork(seed, steps = 25) {
         if (wasOpen && namesOf(current) !== names) isSure = false;
         file();
         h = await restart(h);
-        if (wasOpen && !isSure) [current, maybe] = [undefined, ownWindows()];
+        // One that closed before the crash can still be the current one, and come back.
+        if (wasOpen && !isSure) [current, maybe] = [undefined, [...new Set([...maybe, ...ownWindows()])]];
       } else {
         note("pages load");
         h.firefox.finishLoading();
@@ -1696,16 +1754,25 @@ async function randomWork(seed, steps = 25) {
     }
   }
   if (found) throw found;
-  // The saved tabs that are open have the tree of the window. Saved tabs that aren't open can be their parents, and move
-  // the children of pinned tabs among each other, so the order is compared as the sidebar would show it.
+  // The saved tabs that are open have the tree of the window.
   const shownTabs = (await h.request("tree.get", {windowId: current})).result.filter(node => saved.has(node.id));
   const shownIds = new Set(shownTabs.map(node => node.id));
   const pruned = [...h.sandbox.pruneTree(last, id => shownIds.has(id))];
   const message = `seed ${seed}: the saved tree after ${log.join(", ")}`;
-  const inTree = nodes => shownTree(structuredClone([...h.sandbox.stripOrder(nodes)]), message);
-  assert.equal(inTree(pruned), inTree(shownTabs), message);
-  const isMixed = last.some(node => node.pinned && !shownIds.has(node.id));
-  if (!isMixed) assert.equal(shownTree(pruned, message), shownTree(shownTabs, message), message);
+  const parentsOf = nodes => Object.fromEntries(nodes.map(node => [node.id, node.parentId ?? null]));
+  assert.deepEqual(parentsOf(pruned), parentsOf(shownTabs), message);
+  // A tab whose saved parent is a closed pinned tab is saved in that one's branch, where it shows again when the parent is
+  // back. Among the other pinned tabs, the window can have it elsewhere until then. The rest keeps the window's order.
+  const closedPins = new Set(last.filter(node => node.pinned && !shownIds.has(node.id)).map(node => node.id));
+  const apart = new Set(last.filter(node => closedPins.has(node.parentId)).map(node => node.id));
+  for (const id of h.sandbox.descendantIds(last, [...apart])) apart.add(id);
+  const inOrder = nodes =>
+    shownTree(
+      structuredClone([...h.sandbox.stripOrder(nodes)]).filter(node => !apart.has(node.id)),
+      message,
+    );
+  assert.equal(inOrder(pruned), inOrder(shownTabs), message);
+  if (!closedPins.size) assert.equal(shownTree(pruned, message), shownTree(shownTabs, message), message);
 }
 
 test("random work in several windows: only the current window, and the user's changes, replace saved data", async () => {

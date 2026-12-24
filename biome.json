@@ -89,6 +89,8 @@
           "ACTION_TTL_MS",
           "actionLogDetails",
           "ACTION_TYPES",
+          "learnSavedTitles",
+          "copyPageTitle",
           "actionContext",
           "actionPolicy",
           "actionRequest",

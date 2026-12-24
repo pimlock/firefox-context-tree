@@ -123,6 +123,22 @@ fn firefox_app() -> Option<String> {
         .map(|path| path.to_string_lossy().into_owned())
 }
 
+const NOT_CONNECTED: &str = "Context Tree is not connected";
+
+/// The browser is not running, or its host stopped. The reason can be long, and `doctor` has it.
+fn not_reachable(message: &str) -> bool {
+    running_host().is_none() || message.ends_with(&connect_hint())
+}
+
+fn doctor_command() -> String {
+    format!("{} doctor", program_path())
+}
+
+/// Ends with the command, which is easier to copy by hand there.
+fn start_or_run(command: &str) -> String {
+    format!("Start {}, or in a terminal, run: {command}", browser_in_messages())
+}
+
 /// The output a Run Script hands to the workflow's Conditional: Large Type, a notification, or nothing.
 fn workflow_output(kind: &str, text: &str) -> Value {
     json!({"alfredworkflow": {"arg": text, "variables": {"ct_output": kind}}})
@@ -159,9 +175,13 @@ impl Alfred {
     fn error_rows(&self, error: &Error) -> Vec<Value> {
         match error {
             Error::NotAuthorized(message) => self.pairing_rows(message),
-            Error::Unavailable(message) => {
-                vec![item("Context Tree is not connected", &clean(message, 300))]
+            Error::Unavailable(message) if not_reachable(message) => {
+                let command = doctor_command();
+                let mut row = item(NOT_CONNECTED, &start_or_run(&command));
+                row["text"] = json!({"copy": command, "largetype": command});
+                vec![row]
             }
+            Error::Unavailable(message) => vec![item(NOT_CONNECTED, &clean(message, 300))],
             other => vec![item("Context Tree error", &clean(other.message(), 300))],
         }
     }
@@ -698,12 +718,9 @@ impl Alfred {
                     _ => clean(message, 200),
                 }
             }
-            // The browser is not running, or its host stopped. The reason can be long, and `doctor` has it.
-            Error::Unavailable(message) if running_host().is_none() || message.ends_with(&connect_hint()) => format!(
-                "Context Tree is not connected. Start {}, or in a terminal, run: {} doctor",
-                browser_in_messages(),
-                program_path()
-            ),
+            Error::Unavailable(message) if not_reachable(message) => {
+                format!("{NOT_CONNECTED}. {}", start_or_run(&doctor_command()))
+            }
             other => clean(other.message(), 300),
         }
     }

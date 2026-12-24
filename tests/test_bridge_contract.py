@@ -445,7 +445,14 @@ class PairingTests(BridgeTestCase):
         empty = self.cli("pair", "three", "--no-wait", "--name", "\u202e\u200f")
         self.assertEqual(empty.returncode, 2, empty.stdout)
         self.assertIn("--name", empty.stderr)
+        for name in ("\u200b", "\u200c\u200d", "\u3164", "\u2800\u00ad"):
+            with self.subTest(ascii(name)):
+                self.assertEqual(self.cli("pair", "three", "--no-wait", "--name", name).returncode, 2)
         self.assertEqual(len(firefox.requests), count, "nothing was asked")
+        # Each extension refuses an empty name, and one up to 0.30.0 would take an invisible one.
+        params["name"] = "\u200b\u200d"
+        self.cli("call", "client.pair", json.dumps(params))
+        self.assertEqual(sent(), "")
 
     def test_status_json_is_one_document_in_every_state(self):
         firefox = self.firefox()

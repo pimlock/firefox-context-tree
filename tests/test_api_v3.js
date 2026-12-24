@@ -1482,6 +1482,10 @@ test("a tool's name loses direction marks and control characters when it pairs, 
   const empty = await h.host.client("\u202e\u200f").pair();
   assert.deepEqual([empty.ok, empty.error.code], [false, "invalid_params"], "a name with nothing else is refused");
   assert.equal(empty.error.details.errors[0].path, "/name");
+  for (const name of [" ", "\u200b", "\u200c\u200d", "\ufeff\u2060", "\u3164", "\u2800 \u00ad", "\u{e0041}\ufe0f"]) {
+    const {ok, error} = await h.host.client(name).pair();
+    assert.deepEqual([ok, error?.code], [false, "invalid_params"], `nothing to see in ${JSON.stringify(name)} (#380)`);
+  }
 });
 
 test("names stored before are shown without them, and their pairing keeps working", async () => {
@@ -1493,7 +1497,7 @@ test("names stored before are shown without them, and their pairing keeps workin
   assert.equal(submitted.ok, true, submitted.error?.message);
   // As an earlier version stored them.
   h.storage["apiClients.v1"][client.id].name = SCRAMBLED;
-  h.storage["apiClients.v1"][unnamed.id].name = "\u202e";
+  h.storage["apiClients.v1"][unnamed.id].name = "\u202e\u200b";
   h.storage["apiActions.v1"][submitted.result.actionId].clientName = SCRAMBLED;
 
   const status = await h.settings("status");

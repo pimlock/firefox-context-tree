@@ -5,12 +5,14 @@
 // https://extensionworkshop.com/documentation/develop/firefox-builtin-data-consent/
 
 // The name a tool gave itself, without what would reorder or break the text around it: direction marks and control
-// characters. Right-to-left letters need no marks. Empty if nothing else is in it.
+// characters. Right-to-left letters need no marks. Empty if nothing visible is left; joiners stay in other names.
 function toolName(name = "") {
-  return name
+  const plain = name
     .replace(/\s/gu, " ")
     .replace(/[\p{Cc}\p{Bidi_Control}]/gu, "")
     .trim();
+  // Braille's blank and the marks of annotations show nothing either, and are not in Unicode's own list.
+  return /[^\s\p{Default_Ignorable_Code_Point}\u2800\ufff9-\ufffb]/u.test(plain) ? plain : "";
 }
 
 const DataConsent = {

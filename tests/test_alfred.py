@@ -120,6 +120,11 @@ class ScriptFilterTests(BridgeTestCase):
     def test_host_down_and_unpaired_rows(self):
         [row] = self.rows("tabs", "fix")
         self.assertEqual(row["title"], "Context Tree is not connected")
+        notification = self.alfred("run", "open\tc9")["alfredworkflow"]["arg"]
+        self.assertEqual(notification, f"{row['title']}. {row['subtitle']}")
+        command = row["subtitle"].split("run: ")[1]
+        self.assertTrue(command.endswith("context-tree doctor"), command)
+        self.assertEqual((row["text"], row["valid"]), ({"copy": command, "largetype": command}, False))
         firefox = self.firefox()
         [row] = self.rows("tabs", "fix")
         self.assertEqual((row["title"], row["arg"], row["valid"]), ("Pair Alfred with Context Tree", "pair", True))

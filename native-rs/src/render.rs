@@ -24,9 +24,25 @@ pub fn clean(text: &str, max: usize) -> String {
 }
 
 /// The name a tool gives itself, without direction marks and control characters, which would scramble the text around
-/// it. Right-to-left letters need no marks. The extension does the same (`toolName` in data-consent.js).
+/// it. Right-to-left letters need no marks. Empty if nothing visible is left; joiners stay in other names. The
+/// extension does the same (`toolName` in data-consent.js).
 pub fn tool_name(name: &str) -> String {
-    clean(name, usize::MAX).trim().to_owned()
+    let name = clean(name, usize::MAX);
+    if name.chars().all(shows_nothing) {
+        return String::new();
+    }
+    name.trim().to_owned()
+}
+
+/// Whether a character is invisible: white space, Unicode's Default_Ignorable_Code_Point, and three more that are not in
+/// that list: Braille's blank and the marks of annotations.
+fn shows_nothing(c: char) -> bool {
+    c.is_whitespace()
+        || matches!(c,
+            '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{115f}'..='\u{1160}' | '\u{17b4}'..='\u{17b5}'
+            | '\u{180b}'..='\u{180f}' | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{206f}'
+            | '\u{2800}' | '\u{3164}' | '\u{fe00}'..='\u{fe0f}' | '\u{feff}' | '\u{ffa0}' | '\u{fff0}'..='\u{fffb}'
+            | '\u{1bca0}'..='\u{1bca3}' | '\u{1d173}'..='\u{1d17a}' | '\u{e0000}'..='\u{e0fff}')
 }
 
 fn scrub(text: &str, max: usize, keep_lines: bool) -> String {
@@ -286,6 +302,26 @@ mod tests {
     fn clean_strips_controls_and_bidi_and_caps_length() {
         assert_eq!(clean("a\u{202e}b\nc\u{2066}d\u{7}\u{61c}", 10), "ab cd");
         assert_eq!(clean("abcdef", 3), "abc…");
+    }
+
+    #[test]
+    fn a_name_with_nothing_visible_is_empty_and_joiners_stay_in_others() {
+        for name in [
+            "",
+            " \n",
+            "\u{202e}",
+            "\u{200b}",
+            "\u{200c}\u{200d}",
+            "\u{feff}",
+            "\u{3164}",
+            "\u{2800}",
+            "\u{e0041}",
+        ] {
+            assert_eq!(tool_name(name), "", "{name:?}");
+        }
+        for name in ["a", "می\u{200c}خواهم", "👩\u{200d}💻", "❤\u{fe0f}", "é", "2"] {
+            assert_eq!(tool_name(name), name);
+        }
     }
 
     #[test]

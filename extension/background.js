@@ -1487,6 +1487,11 @@ let bridgeRetry;
 let bridgeFailures = 0;
 // The command that starts the host that last said hello, if it told.
 let bridgeProgram;
+// How often the connection was turned off. Whatever waits for something meanwhile compares it before it goes on.
+let bridgeOffs = 0;
+let bridgeSaved = Promise.resolve();
+// Ends the attempt to connect that is in progress, for the one who waits for its result.
+let stopConnecting;
 
 function setBridgeState(state) {
   bridgeState = bridgeProgram ? {...state, program: bridgeProgram} : state;
@@ -1514,14 +1519,27 @@ function bridgeError(message) {
 }
 
 async function bridgeEnabled() {
+  // What is stored may be about to be replaced.
+  await bridgeSaved.catch(() => {});
   return (await browser.storage.local.get(BRIDGE_KEY))[BRIDGE_KEY]?.enabled;
+}
+
+// Saves one after the other, so that the user's last choice is the one that stays.
+function saveBridgeEnabled(enabled) {
+  const save = () => browser.storage.local.set({[BRIDGE_KEY]: {enabled}});
+  bridgeSaved = bridgeSaved.then(save, save);
+  return bridgeSaved;
 }
 
 // After a failed start or a lost host, tries again with a growing delay while the connection is on.
 async function scheduleBridgeRetry(state) {
   clearTimeout(bridgeRetry);
   bridgeRetry = undefined;
+  const offs = bridgeOffs;
   const enabled = await bridgeEnabled();
+  if (offs !== bridgeOffs || nativePort) return;
+  // Another failed attempt may have set one meanwhile.
+  clearTimeout(bridgeRetry);
   if (BRIDGE_FINAL_STATES.has(state.state) || enabled !== true) return setBridgeState(state);
   const seconds = BRIDGE_RETRY_SECONDS[Math.min(bridgeFailures, BRIDGE_RETRY_SECONDS.length - 1)];
   bridgeFailures++;
@@ -1551,6 +1569,10 @@ function connectBridge() {
   nativeConnection = new Promise(resolve => {
     let ready = false;
     let protocol;
+    stopConnecting = () => {
+      clearTimeout(timeout);
+      resolve({ok: true});
+    };
     const timeout = setTimeout(() => {
       fail(
         bridgeFailure(
@@ -1590,6 +1612,7 @@ function connectBridge() {
     }
 
     port.onDisconnect.addListener(() => {
+      if (nativePort !== port) return;
       fail(
         port.error?.message
           ? bridgeError(port.error.message)
@@ -1597,6 +1620,7 @@ function connectBridge() {
       );
     });
     port.onMessage.addListener(async message => {
+      if (nativePort !== port) return;
       if (message?.type === "hello" && !ready) {
         bridgeProgram = hostProgram(message.program);
         if (Array.isArray(message.protocols)) {
@@ -1633,7 +1657,6 @@ function connectBridge() {
         bridgeFailures = 0;
         setBridgeState({state: "connected", protocol});
         resolve({ok: true});
-        if ((await bridgeEnabled()) !== true) await browser.storage.local.set({[BRIDGE_KEY]: {enabled: true}});
         return;
       }
       if (!ready) return;
@@ -1660,33 +1683,38 @@ function connectBridge() {
 
 // The user's Connect: the connection stays on, and reconnects by itself, until the user disconnects.
 async function enableBridge() {
-  await browser.storage.local.set({[BRIDGE_KEY]: {enabled: true}});
+  const offs = bridgeOffs;
+  await saveBridgeEnabled(true);
+  if (offs !== bridgeOffs) return {ok: true};
   bridgeFailures = 0;
   return connectBridge();
 }
 
+// Turns everything off before it waits for anything, so nothing in progress can go on.
 async function disableBridge() {
-  await browser.storage.local.set({[BRIDGE_KEY]: {enabled: false}});
+  bridgeOffs++;
   clearTimeout(bridgeRetry);
   bridgeRetry = undefined;
   const port = nativePort;
   nativePort = undefined;
   nativeConnection = undefined;
-  if (port) {
-    port.disconnect();
-    await apiDisconnected();
-  }
   setBridgeState({state: "off"});
+  if (port) {
+    stopConnecting();
+    port.disconnect();
+  }
+  await Promise.all([saveBridgeEnabled(false), port && apiDisconnected()]);
   return {ok: true};
 }
 
 // Starts the host only for someone who turned the connection on. Whoever paired a tool did, but older versions that
 // connected by themselves did not always store it.
 async function startBridge() {
+  const offs = bridgeOffs;
   const enabled = await bridgeEnabled();
-  if (enabled) return connectBridge();
-  if (enabled === undefined && (await DataConsent.status()).paired) return enableBridge();
-  setBridgeState({state: "off"});
+  const wanted = enabled ?? (await DataConsent.status()).paired;
+  if (!wanted || offs !== bridgeOffs) return;
+  return enabled ? connectBridge() : enableBridge();
 }
 
 async function newTabPosition() {

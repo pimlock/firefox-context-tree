@@ -683,7 +683,7 @@
     "message": "Open a new tab inside the last selected tab."
   },
   "commandReloadDetail": {
-    "message": "Load again. Unloaded tabs load too."
+    "message": "Load the page again, also in a tab that is not loaded."
   },
   "commandMuteDetail": {
     "message": "Turn sound off."

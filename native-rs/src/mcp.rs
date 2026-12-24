@@ -122,7 +122,7 @@ fn tools() -> Vec<Tool> {
         ),
         tool(
             "get_context",
-            "One context's note (with the notes scope) and tab tree: id, parentId, title, URL, note (with the notes scope), opened and last-used times.",
+            "One context's note (with the notes scope) and tab tree: id, parentId, title, URL, note (with the notes scope), whether it is pinned, opened and last-used times. failed is true when the page failed to load; the title is then the one it had before.",
             json!({"context": context()}),
             &["context"],
             Kind::Read,

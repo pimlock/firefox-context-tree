@@ -1417,6 +1417,8 @@ function bridgeError(message) {
 }
 
 async function bridgeEnabled() {
+  // What is stored may be about to be replaced.
+  await bridgeSaved.catch(() => {});
   return (await browser.storage.local.get(BRIDGE_KEY))[BRIDGE_KEY]?.enabled;
 }
 
@@ -1434,6 +1436,8 @@ async function scheduleBridgeRetry(state) {
   const offs = bridgeOffs;
   const enabled = await bridgeEnabled();
   if (offs !== bridgeOffs || nativePort) return;
+  // Another failed attempt may have set one meanwhile.
+  clearTimeout(bridgeRetry);
   if (BRIDGE_FINAL_STATES.has(state.state) || enabled !== true) return setBridgeState(state);
   const seconds = BRIDGE_RETRY_SECONDS[Math.min(bridgeFailures, BRIDGE_RETRY_SECONDS.length - 1)];
   bridgeFailures++;

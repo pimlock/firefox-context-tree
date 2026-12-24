@@ -631,3 +631,147 @@ test("turning the connection off while the extension starts keeps it off", async
     assert.deepEqual(firefox.storage["bridge.v1"], {enabled: false});
   }
 });
+
+test("two failed attempts that end together leave one retry, which turning the connection off stops", async () => {
+  const r = await racing();
+  r.fails();
+  const read = r.hold("get");
+  const replies = [r.send("connect"), r.send("connect")];
+  await settle();
+  await read();
+  await Promise.all(replies);
+  assert.equal(r.timers.pending().length, 1);
+  assert.equal((await r.send("disconnect")).ok, true);
+  await r.stopped();
+  await r.onAgain();
+});
+
+test("on and off before the extension reads what is stored keeps the connection off", async () => {
+  const firefox = createFirefox();
+  const {local} = firefox.browser.storage;
+  const {set} = local;
+  let release;
+  const released = new Promise(resolve => {
+    release = resolve;
+  });
+  local.set = async values => {
+    if (values["bridge.v1"]?.enabled === false) await released;
+    return set.call(local, values);
+  };
+  let started = 0;
+  firefox.browser.runtime.connectNative = () => {
+    started++;
+    return fakePort();
+  };
+  const h = loadBackground(firefox, {globals: manualTimers().globals});
+  const presses = [h.message("options.html", {bridge: "connect"}), h.message("options.html", {bridge: "disconnect"})];
+  await settle();
+  await settle();
+  assert.deepEqual(firefox.storage["bridge.v1"], {enabled: true}, "off still waits to be saved");
+  release();
+  await Promise.all(presses);
+  await h.idle();
+  await settle();
+  assert.equal(started, 0);
+  assert.deepEqual(firefox.storage["bridge.v1"], {enabled: false});
+});
+
+// The same numbers for the same seed, between 0 and 1 (mulberry32).
+function seeded(seed) {
+  let state = seed;
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
+    mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
+    return ((mixed ^ (mixed >>> 14)) >>> 0) / 2 ** 32;
+  };
+}
+
+// Presses, storage, timers and the host in a random order, from the extension's start on. Whatever came before, the last
+// press decides.
+async function randomOrder(seed) {
+  const random = seeded(seed);
+  const pick = list => list[Math.floor(random() * list.length)];
+  const timers = manualTimers();
+  const firefox = createFirefox({storage: pick([{}, {"bridge.v1": {enabled: true}}, {"bridge.v1": {enabled: false}}])});
+  const {local} = firefox.browser.storage;
+  // Requests to storage about the connection that have no answer yet.
+  const waiting = [];
+  let direct = false;
+  for (const method of ["get", "set"]) {
+    const original = local[method];
+    local[method] = async (...args) => {
+      const keys = JSON.stringify(method === "get" ? args[0] : Object.keys(args[0]));
+      if (!direct && keys.includes("bridge.v1")) await new Promise(resolve => waiting.push(resolve));
+      return original.apply(local, args);
+    };
+  }
+  const ports = [];
+  const open = () => ports.filter(port => !port.disconnected && !port.gone);
+  firefox.browser.runtime.connectNative = () => {
+    if (random() < 0.4) throw new Error("No such native application context_tree");
+    const port = fakePort();
+    ports.push(port);
+    return port;
+  };
+  const h = loadBackground(firefox, {globals: timers.globals});
+  let last = firefox.storage["bridge.v1"]?.enabled ? "connect" : "disconnect";
+  const press = message => {
+    last = message;
+    void h.message("options.html", {bridge: message});
+  };
+  const answer = () => waiting.splice(Math.floor(random() * waiting.length), 1)[0]?.();
+  const fire = () => {
+    const timer = pick(timers.pending());
+    if (timer) timers.fire(timer);
+  };
+  const speak = () => {
+    const port = pick(ports);
+    if (!port) return;
+    const how = random();
+    if (how < 0.6) {
+      port.onMessage.fire(port.greeted ? {type: "ready", protocol: 3} : {type: "hello", protocols: [3]});
+      port.greeted = true;
+    } else if (how < 0.8) port.onMessage.fire({type: "error", error: "No."});
+    else {
+      port.gone = true;
+      port.onDisconnect.fire(port);
+    }
+  };
+  const steps = [() => press("connect"), () => press("disconnect"), answer, answer, answer, fire, speak, speak];
+  // Some users are faster than the extension's start.
+  if (random() < 0.3) {
+    press("connect");
+    press("disconnect");
+  }
+  const count = random() * 40;
+  for (let step = 0; step < count; step++) {
+    pick(steps)();
+    if (random() < 0.7) await new Promise(setImmediate);
+  }
+  const finish = async () => {
+    for (let quiet = 0; quiet < 3; quiet++) {
+      while (waiting.length) {
+        answer();
+        await new Promise(setImmediate);
+        quiet = 0;
+      }
+      await new Promise(setImmediate);
+    }
+  };
+  await finish();
+  direct = true;
+  const {state} = (await h.message("options.html", {bridge: "status"})).bridge;
+  const stored = firefox.storage["bridge.v1"]?.enabled === true;
+  if (last === "disconnect") {
+    return state === "off" && !stored && !open().length && !timers.pending().length;
+  }
+  // Connected, trying, or about to try again.
+  return state !== "off" && stored && (open().length === 1 || timers.pending().length === 1);
+}
+
+test("in any order of presses, storage, timers and the host, the last press decides", async () => {
+  const failed = [];
+  for (let seed = 1; seed <= 400; seed++) if (!(await randomOrder(seed))) failed.push(seed);
+  assert.deepEqual(failed, [], "seeds");
+});

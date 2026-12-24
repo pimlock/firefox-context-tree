@@ -24,7 +24,7 @@ import sys
 import time
 import unittest
 from pathlib import Path
-from typing import ClassVar
+from typing import Any, ClassVar
 
 from bridge_fixture import (
     BIN,
@@ -416,6 +416,44 @@ class PairingTests(BridgeTestCase):
         self.assertIn("FAIL Firefox does not allow Context Tree to share tabs with tools", doctor.stdout)
         self.assertIn(problem, doctor.stdout)
         self.assertIn(problem, self.cli("pair").stdout)
+
+    def test_status_json_is_one_document_in_every_state(self):
+        firefox = self.firefox()
+
+        def status(client: str) -> tuple[int, dict[str, Any], str | None]:
+            text = self.cli("status", "--client", client)
+            reply = self.cli("status", "--json", "--client", client)
+            self.assertEqual(reply.stderr, "")
+            self.assertEqual(reply.returncode, text.returncode, "the same exit code as without --json")
+            document = json.loads(reply.stdout)
+            self.assertEqual((document["client"], document["extension"]["protocol"]), (client, 3))
+            error = document.get("error")
+            if error:
+                self.assertEqual(text.stderr, f"error: {error['message']}\n")
+                self.assertEqual(error["kind"], "not_authorized")
+            return reply.returncode, document["status"], error and error["message"]
+
+        code, state, message = status("fresh")
+        self.assertEqual((code, state), (5, {"state": "unpaired"}))
+        self.assertIn("pair fresh", message or "")
+
+        self.assertEqual(self.cli("pair", "waiting", "--no-wait").returncode, 0)
+        code, state, message = status("waiting")
+        self.assertEqual((code, state["state"]), (5, "pending"))
+        self.assertIn(state["code"], message or "")
+
+        firefox.store_token("unknown", "b" * 64)
+        code, state, message = status("unknown")
+        self.assertEqual((code, state["state"], state["error"]["code"]), (5, "unpaired", "unauthorized"))
+        self.assertIn("revoked or never approved", message or "")
+
+        self.paired(firefox, "known")
+        code, state, message = status("known")
+        self.assertEqual((code, state["state"], message), (0, "paired", None))
+        firefox.data_allowed = False
+        code, state, message = status("known")
+        self.assertEqual((code, state["dataAllowed"]), (5, False))
+        self.assertIn("Allow in Firefox", message or "")
 
     def test_pair_no_wait_then_status_reports_pending_then_paired(self):
         firefox = self.firefox()

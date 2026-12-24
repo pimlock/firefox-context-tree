@@ -12,7 +12,7 @@ use crate::client::{
 };
 use crate::host::browser_in_messages;
 use crate::program::program;
-use crate::protocol::{EXIT_FAILURE, EXIT_NOT_AUTHORIZED, EXIT_PENDING, Error, PROTOCOL, Result, is_action_id};
+use crate::protocol::{EXIT_FAILURE, EXIT_PENDING, Error, PROTOCOL, Result, is_action_id};
 use crate::render::{Outcome, action_summary, approval_summary, clean, host_of, scopes_summary};
 
 /// Parsed command line: positional arguments and `--flags`.
@@ -212,42 +212,9 @@ pub fn status(out: &mut impl Write, args: &Args) -> Result<i32> {
         Ok(token) => Some(call("client.status", json!({}), Some(token))?),
         Err(_) => None,
     };
-    if args.json {
-        let state = match &status {
-            Some(Ok(status)) => status.clone(),
-            Some(Err(error)) => json!({"state": "unpaired", "error": error.value}),
-            None => json!({"state": "unpaired"}),
-        };
-        print_json(
-            out,
-            &json!({"extension": describe, "hostVersion": crate::VERSION, "client": client, "status": state}),
-        )?;
-    } else {
-        writeln!(
-            out,
-            "Connected to Context Tree {} (protocol {}), host {}.",
-            describe["extensionVersion"].as_str().unwrap_or("?"),
-            describe["protocol"],
-            crate::VERSION
-        )?;
-    }
-    match status {
+    let outcome = match &status {
         Some(Ok(status)) if status["state"] == "paired" => {
-            if !args.json {
-                writeln!(
-                    out,
-                    "Client {client} is paired as “{}”: {}; {}.",
-                    clean(status["name"].as_str().unwrap_or_default(), 60),
-                    scopes_summary(&status["scopes"]),
-                    approval_summary(&status["approval"], &browser_in_messages())
-                )?;
-            }
-            match data_problem(&status) {
-                // The status that was printed says so with dataAllowed.
-                Some(_) if args.json => Ok(EXIT_NOT_AUTHORIZED),
-                Some(problem) => Err(Error::NotAuthorized(problem)),
-                None => Ok(0),
-            }
+            data_problem(status).map_or(Ok(()), |problem| Err(Error::NotAuthorized(problem)))
         }
         Some(Ok(status)) => {
             let code = status["code"].as_str().unwrap_or_default();
@@ -259,9 +226,47 @@ pub fn status(out: &mut impl Write, args: &Args) -> Result<i32> {
             "Firefox does not know client {client}'s token (revoked or never approved). Run `{}`.",
             pair_command(&client)
         ))),
-        Some(Err(error)) => Err(error.into_error()),
+        Some(Err(error)) => Err(error.clone().into_error()),
         None => Err(token.err().unwrap_or_else(|| Error::Failure("Not paired.".into()))),
+    };
+    if args.json {
+        let state = match &status {
+            Some(Ok(status)) => status.clone(),
+            Some(Err(error)) => json!({"state": "unpaired", "error": error.value}),
+            None => json!({"state": "unpaired"}),
+        };
+        let mut document =
+            json!({"extension": describe, "hostVersion": crate::VERSION, "client": client, "status": state});
+        // The error is part of the one document here, so `main` must not print it again.
+        let code = outcome.map_or_else(
+            |error| {
+                document["error"] = error.to_json();
+                error.exit_code()
+            },
+            |()| 0,
+        );
+        print_json(out, &document)?;
+        return Ok(code);
     }
+    writeln!(
+        out,
+        "Connected to Context Tree {} (protocol {}), host {}.",
+        describe["extensionVersion"].as_str().unwrap_or("?"),
+        describe["protocol"],
+        crate::VERSION
+    )?;
+    if let Some(Ok(status)) = &status
+        && status["state"] == "paired"
+    {
+        writeln!(
+            out,
+            "Client {client} is paired as “{}”: {}; {}.",
+            clean(status["name"].as_str().unwrap_or_default(), 60),
+            scopes_summary(&status["scopes"]),
+            approval_summary(&status["approval"], &browser_in_messages())
+        )?;
+    }
+    outcome.map(|()| 0)
 }
 
 pub fn contexts(out: &mut impl Write, args: &Args) -> Result<i32> {

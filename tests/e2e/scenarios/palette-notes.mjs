@@ -1,5 +1,5 @@
 // Notes in the palette look like those in the sidebar (#88): the details of a tab or context show the whole note, and
-// preview trees show up to three lines of each tab's note under its title. Notes in a tree don't change the size of the
+// preview trees show up to three lines of each tab's note under its title, except the note that the details show. Notes in a tree don't change the size of the
 // preview, so the results stay where they are. Works with --locale pl, and with
 // --pref browser.display.document_color_use=2 for forced colors.
 const LONG =
@@ -133,7 +133,7 @@ export default async function paletteNotes(ctx) {
   assert.deepEqual(quotes, {
     own: {text: notes.Quotes, cut: false},
     tree: {
-      Quotes: {lines: 1, cut: false, inRow: true, indent: 0},
+      Quotes: null,
       "Provider A": {lines: 3, cut: true, inRow: true, indent: 0},
       "Provider B": {lines: 3, cut: true, inRow: true, indent: 0},
     },
@@ -146,7 +146,10 @@ export default async function paletteNotes(ctx) {
   await ctx.colorScheme(page, "light");
   await ctx.shot(page, "tree-light");
   await highlight(page, "Provider A");
-  assert.deepEqual((await read()).own, {text: LONG, cut: false}, "the details show the whole note");
+  const provider = await read();
+  assert.deepEqual(provider.own, {text: LONG, cut: false}, "the details show the whole note");
+  assert.equal(provider.tree["Provider A"], null, "and the tree does not repeat it");
+  assert.equal(provider.tree.Quotes.lines, 1, "the other tabs keep theirs");
   await ctx.shot(page, "details-light");
   await ctx.colorScheme(page, "dark");
   await ctx.shot(page, "details-dark");
@@ -164,7 +167,7 @@ export default async function paletteNotes(ctx) {
   await ctx.settle(200);
   const large = await read();
   log("the tree of Quotes with 200% text", large.tree);
-  assert.ok(Object.values(large.tree).every(note => note.lines <= 3 && note.inRow));
+  assert.ok(Object.values(large.tree).every(note => !note || (note.lines <= 3 && note.inRow)));
   await ctx.shot(page, "large-text");
   await page.close();
 

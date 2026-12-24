@@ -3913,9 +3913,10 @@ test("a click on the line about requests that just came up under the mouse does 
   assert.equal(opened(), 1, "once the user has had time to see it");
 });
 
-test("preview trees show each tab's note under its title, clamped, and the details show the tab's own note in full", async () => {
+test("preview trees show each tab's note under its title, clamped, and the details show the tab's own note in full, once", async () => {
   const tabs = defaultTabs();
   const long = "word ".repeat(1999).trim();
+  tabs[0].note = "Start here";
   tabs[1].note = long;
   const h = await palette({scope: "tabs", tabs});
   const find = (className, node = h.get("preview")) =>
@@ -3930,13 +3931,18 @@ test("preview trees show each tab's note under its title, clamped, and the detai
     long.startsWith(note.textContent) && note.textContent.length === 1000,
     "only text that can show is laid out",
   );
-  assert.deepEqual(find("note-preview"), []);
+  const texts = className => find(className).map(node => node.textContent);
+  assert.deepEqual(texts("note-preview"), ["Start here"]);
   h.type("child page");
+  assert.deepEqual(texts("note-preview"), [long]);
+  assert.deepEqual(texts("note-preview clamped"), ["Start here"], "the parent keeps its note");
+
+  const context = await palette({scope: "contexts", tabs});
   assert.deepEqual(
-    find("note-preview").map(node => node.textContent),
-    [long],
+    find("note-preview clamped", context.get("preview")).map(node => node.title),
+    ["Start here", long],
+    "a context's details have no tab's note, so its tree has all of them",
   );
-  assert.equal(find("note-preview clamped").length, 1);
 });
 
 // `fullNotes` is what the sidebar says about each row: true when all of a long note shows, false when it is cut.

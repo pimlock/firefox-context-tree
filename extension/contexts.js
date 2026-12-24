@@ -2051,8 +2051,9 @@ function notePreview(note, clamped = false) {
   return box;
 }
 
-// One row of a preview tree, styled like the sidebar. `current` marks the tab being previewed.
-function treeItem(tab, {current = false, hidden = 0} = {}) {
+// One row of a preview tree, styled like the sidebar. `current` marks the tab being previewed, and
+// `noteAbove` one whose note the details above the tree show in full.
+function treeItem(tab, {current = false, hidden = 0, noteAbove = false} = {}) {
   const item = element("li");
   const row = element("div", current ? "tree-row current" : "tree-row");
   if (current) row.setAttribute("aria-current", "true");
@@ -2062,7 +2063,7 @@ function treeItem(tab, {current = false, hidden = 0} = {}) {
   const container = Containers.mark(tab);
   if (container) row.append(container);
   if (hidden) row.append(element("span", "tree-count", `+${hidden}`));
-  if (tab.note) row.append(notePreview(tab.note, true));
+  if (tab.note && !noteAbove) row.append(notePreview(tab.note, true));
   item.append(row);
   return item;
 }
@@ -2198,9 +2199,10 @@ function tabPreview(item, out, buttons) {
   const branch = parent ? [parent, ...childrenOf(parent, siblings)] : [tab, ...kids];
   if (branch.length > 1) {
     const tree = element("ul", "tree");
-    const top = treeItem(branch[0], {current: branch[0] === tab});
+    const branchItem = node => treeItem(node, {current: node === tab, noteAbove: node === tab});
+    const top = branchItem(branch[0]);
     const nested = element("ul");
-    for (const node of branch.slice(1, 7)) nested.append(treeItem(node, {current: node === tab}));
+    for (const node of branch.slice(1, 7)) nested.append(branchItem(node));
     if (branch.length > 7) nested.append(element("li", "tree-more", tp("paletteMore", branch.length - 7)));
     top.append(nested);
     tree.append(top);

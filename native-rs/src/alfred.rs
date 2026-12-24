@@ -7,8 +7,10 @@ use std::process::{Command, Stdio};
 use serde_json::{Value, json};
 
 use crate::cli::tree_order;
-use crate::client::{ApiError, call, call_ok, idempotency_key, load_token, pending_pairing, request_pairing};
-use crate::host::{browser_in_messages, read_status};
+use crate::client::{
+    ApiError, call, call_ok, connect_hint, idempotency_key, load_token, pending_pairing, request_pairing,
+};
+use crate::host::{browser_in_messages, read_status, running_host};
 use crate::program::program_path;
 use crate::protocol::{Error, Result, str_field};
 use crate::render::{Outcome, action_summary, ago, clean, date_time, host_of, now_ms};
@@ -689,6 +691,12 @@ impl Alfred {
                     _ => clean(message, 200),
                 }
             }
+            // The browser is not running, or its host stopped. The reason can be long, and `doctor` has it.
+            Error::Unavailable(message) if running_host().is_none() || message.ends_with(&connect_hint()) => format!(
+                "Context Tree is not connected. Start {}, or in a terminal, run: {} doctor",
+                browser_in_messages(),
+                program_path()
+            ),
             other => clean(other.message(), 300),
         }
     }
@@ -805,7 +813,11 @@ mod tests {
 
     #[test]
     fn context_row_shows_note_excerpt_in_subtitle() {
-        let alfred = Alfred::new("Alfred".into());
+        // Alfred::new would look for the browser in the user's own host status file.
+        let alfred = Alfred {
+            client: "Alfred".into(),
+            icon: None,
+        };
         let open = json!({"id": "c1", "name": "Work", "state": "open", "tabCount": 3, "note": "Sprint 42\nAuth PRs"});
         let row = alfred.context_row(1, &open, "auth");
         assert!(

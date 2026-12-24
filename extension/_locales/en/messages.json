@@ -1543,6 +1543,36 @@
       }
     }
   },
+  "optionsSharedKey": {
+    "message": "$COMMANDS$ have the same key, $KEY$, so only one of them works.",
+    "description": "Below the global shortcuts in Settings. $COMMANDS$ lists two or more names, such as “Search tabs” and “Toggle sidebar”. $KEY$ is a key, such as Alt+K.",
+    "placeholders": {
+      "commands": {
+        "content": "$1"
+      },
+      "key": {
+        "content": "$2"
+      }
+    }
+  },
+  "optionsSharedKeyCommand": {
+    "message": "“$NAME$”",
+    "description": "A command in $COMMANDS$ of optionsSharedKey.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "optionsSharedKeyChange": {
+    "message": "Choose “$BUTTON$” to change one.",
+    "description": "After one or more optionsSharedKey. $BUTTON$ is optionsEditInFirefox.",
+    "placeholders": {
+      "button": {
+        "content": "$1"
+      }
+    }
+  },
   "optionsEditInFirefox": {
     "message": "Edit in Firefox"
   },
@@ -3414,9 +3444,6 @@
   },
   "bridgeStateOff": {
     "message": "Not connected."
-  },
-  "bridgeStateNotInstalled": {
-    "message": "The Context Tree host is not installed, or Firefox cannot find it."
   },
   "bridgeInstall": {
     "message": "Install the host"

@@ -31,7 +31,8 @@ pub fn data_problem(status: &Value) -> Option<String> {
     })
 }
 
-fn connect_hint() -> String {
+/// The end of every message about a host that cannot be reached, unless it stopped with a reason of its own.
+pub fn connect_hint() -> String {
     format!(
         "Start {} with Context Tree; it connects by itself once tools are turned on in its Settings. \
          If it still fails, run `{} doctor`.",

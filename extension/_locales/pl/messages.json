@@ -1898,6 +1898,33 @@
       }
     }
   },
+  "optionsSharedKey": {
+    "message": "$COMMANDS$ mają ten sam skrót, $KEY$, więc działa tylko jedno z tych poleceń.",
+    "placeholders": {
+      "commands": {
+        "content": "$1"
+      },
+      "key": {
+        "content": "$2"
+      }
+    }
+  },
+  "optionsSharedKeyCommand": {
+    "message": "„$NAME$”",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "optionsSharedKeyChange": {
+    "message": "Wybierz „$BUTTON$”, aby zmienić jeden z nich.",
+    "placeholders": {
+      "button": {
+        "content": "$1"
+      }
+    }
+  },
   "optionsEditInFirefox": {
     "message": "Edytuj w Firefoksie"
   },
@@ -4054,9 +4081,6 @@
   },
   "bridgeStateOff": {
     "message": "Brak połączenia."
-  },
-  "bridgeStateNotInstalled": {
-    "message": "Host Context Tree nie jest zainstalowany albo Firefox nie może go znaleźć."
   },
   "bridgeInstall": {
     "message": "Zainstaluj host"

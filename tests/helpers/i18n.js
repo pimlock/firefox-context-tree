@@ -34,11 +34,15 @@ function substitute(text, substitutions) {
   );
 }
 
-function fakeI18n(locale = DEFAULT_LOCALE) {
+// `edit` changes a locale's messages first, as chrome/build.mjs does.
+function fakeI18n(locale = DEFAULT_LOCALE, edit = messages => messages) {
   const tables = [locale, DEFAULT_LOCALE].map(
     name =>
       new Map(
-        Object.entries(readMessages(name)).map(([key, entry]) => [key.toLowerCase(), resolvePlaceholders(entry)]),
+        Object.entries(edit(readMessages(name), name)).map(([key, entry]) => [
+          key.toLowerCase(),
+          resolvePlaceholders(entry),
+        ]),
       ),
   );
   return {

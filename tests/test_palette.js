@@ -1902,7 +1902,6 @@ test("common searches run the command they did before the new ones, and never cl
         "close branch": "Close branch",
         "close context": "Park context",
         "move tab": "Move tab to…",
-        "copy tabs": "Copy as Markdown",
         "park context": "Park context",
         "archive context": "Archive context…",
         "new context": "New context",

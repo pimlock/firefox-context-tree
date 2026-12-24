@@ -27,7 +27,8 @@ export default async function approvalCardTexts(ctx) {
     const element = await page.$(selector);
     await element.evaluate(item => item.scrollIntoView({block: "center"}));
     const {x, y, width, height} = await element.boundingBox();
-    const clip = {x, y: y - room, width, height: height + 2 * room};
+    // A clip counts from the top of the page, not of what is scrolled into view.
+    const clip = {x, y: y - room + (await page.evaluate(() => scrollY)), width, height: height + 2 * room};
     const cut = await page.screenshot({clip});
     await element.evaluate(item => (item.style.overflowY = "visible"));
     const whole = await page.screenshot({clip});

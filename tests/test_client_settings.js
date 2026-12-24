@@ -953,7 +953,9 @@ test("a connection retry keeps the help, the focused button and Copied; a differ
 test("palette commands lead to client management and automatic approvals, and disconnect local clients", async () => {
   const opened = [];
   const messages = [];
+  const notes = [];
   const browser = {
+    storage: {local: {set: async values => notes.push(values["settingsFocus.v1"].id)}},
     runtime: {
       getURL: path => `moz-extension://test/${path}`,
       sendMessage: async message => {
@@ -977,6 +979,7 @@ test("palette commands lead to client management and automatic approvals, and di
       "host-commands.js",
       "shortcuts.js",
       "search-preferences.js",
+      "settings-focus.js",
       "data-consent.js",
     ],
     browser,
@@ -1006,6 +1009,7 @@ test("palette commands lead to client management and automatic approvals, and di
     "moz-extension://test/options.html#approve-everything",
     "moz-extension://test/options.html#data-consent-allow",
   ]);
+  assert.deepEqual(notes, ["approve-everything", "data-consent-allow"], "Settings may focus these, once");
 });
 
 test("approval step rendering describes a context note without a tab list and shows current and replacement notes", async () => {

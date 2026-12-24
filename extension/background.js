@@ -504,6 +504,19 @@ function canReopen(url) {
   }
 }
 
+// Settings' pages. The rest of what an address of Settings can name, such as a control, is for the moment it was opened.
+const SETTINGS_PAGES = new Set(["#home", "#appearance", "#tabs", "#search", "#shortcuts", "#tools", "#welcome"]);
+
+// The address at which a saved or imported tab with a page of Context Tree opens again: that page, with a fragment only
+// for a page of Settings and for the name of a group page. Any other address stays as it is.
+function ownPageUrl(url) {
+  const {protocol, hostname, pathname, hash} = new URL(url);
+  const own = new URL(placeholderPage());
+  if (protocol !== own.protocol || hostname !== own.hostname) return url;
+  const keepsHash = pathname === "/group.html" || (pathname === "/options.html" && SETTINGS_PAGES.has(hash));
+  return `${browser.runtime.getURL("")}${pathname.replace(/^\/+/, "")}${keepsHash ? hash : ""}`;
+}
+
 function placeholderPage() {
   return browser.runtime.getURL("placeholder.html");
 }
@@ -511,7 +524,7 @@ function placeholderPage() {
 // Firefox refuses to open privileged pages such as about:preferences or file:// URLs from an
 // extension, so those tabs reopen as a placeholder page that carries the original URL and title.
 function openableUrl(node) {
-  if (canReopen(node.url)) return node.url;
+  if (canReopen(node.url)) return ownPageUrl(node.url);
   return `${placeholderPage()}#${new URLSearchParams({url: node.url ?? "", title: savedPageTitle(node) ?? ""})}`;
 }
 
@@ -1479,7 +1492,7 @@ async function dispatch({v, method, params = {}} = {}) {
       const anchor = previous ?? parent;
       const groupId = anchor?.groupId;
       if (anchor) options.index = indexAfterBranch(tree, anchor);
-      if (params.url !== "about:newtab") options.url = params.url;
+      if (params.url !== "about:newtab") options.url = openableUrl(params);
       if (parent) options.openerTabId = parent.tabId;
       const tab = await browser.tabs.create(options);
       rememberAddress(tab.id, options.url);

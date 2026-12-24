@@ -1009,7 +1009,7 @@ function commandEntries() {
             t("commandAllowToolData"),
             t("commandAllowToolDataDetail"),
             "plug",
-            () => finish(() => DataConsent.show()),
+            () => finish(() => DataConsent.show(() => SettingsFocus.open("data-consent-allow"))),
           ],
         ]
       : []),
@@ -1025,7 +1025,7 @@ function commandEntries() {
       t("commandAutoApprove"),
       t("commandAutoApproveDetail"),
       "gear",
-      () => finish(() => browser.tabs.create({url: browser.runtime.getURL("options.html#approve-everything")})),
+      () => finish(() => SettingsFocus.open("approve-everything")),
     ],
     [
       "action-event-log",

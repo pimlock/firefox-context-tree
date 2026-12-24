@@ -132,6 +132,7 @@ DevTools attached to the worker stops Chrome from restarting it.
 | `reopen-own-window` | Reopen closed tab leaves tabs of another open window alone, also when tabs of both closed at once |
 | `reopen-after-opening` | after a saved context was opened, Reopen closed tab skips the blank tab that its window started with |
 | `reopen-after-restart` | a closed tab whose window is gone comes back in the window that asked, also as its saved tab with its note |
+| `firefox-own-addresses` | an imported context opens any address of the extension's own pages; Space and Enter then use no control that it names |
 | `reopen-own-pages` | a reopened context opens Settings and a group page again, not the placeholder |
 | `sidebar-shortcut` | real Alt+Shift+S opens the side panel; Settings and the palette show the keys |
 | `lifecycle` | binding survives a worker restart, real Alt+K opens the popup, park and reopen |

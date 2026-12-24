@@ -154,8 +154,13 @@ export default async function settingsPages(ctx) {
   assert.equal(await pressed(), "Read only", "the tool's own level is kept");
   await ctx.shot(settings, "tools-light");
 
-  // The palette's "Choose automatic approvals" opens this address, and the switch takes the focus once it is ready.
-  const linked = await ctx.openExtensionPage("options.html#approve-everything", {width: 1000, height: 700});
+  // The palette's command leads to the switch, which takes the focus once it is ready.
+  const palette = await ctx.openExtensionPage("contexts.html#commands", {width: 780, height: 580});
+  await ctx.paletteLoaded(palette);
+  await palette.type("#search", await palette.evaluate(() => browser.i18n.getMessage("commandAutoApprove")));
+  await palette.waitForFunction(() => document.querySelectorAll("#results [role=option]").length === 1);
+  await palette.keyboard.press("Enter").catch(() => {});
+  const linked = await ctx.openedPage(ctx.url("options.html#approve-everything"));
   await linked.waitForFunction(() => document.activeElement.id === "approve-everything");
   await linked.close();
   await ctx.refocus(settings);

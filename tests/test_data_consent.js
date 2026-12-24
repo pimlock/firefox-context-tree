@@ -271,13 +271,16 @@ test("tools are blocked only while one is paired, or waits to be paired after a 
 test("the palette leads to the page that opened by itself, or opens the button", async () => {
   const {firefox, h, call} = await harness();
   for (const win of firefox.windows.values()) win.focused = true;
-  await h.run("DataConsent.show()");
-  assert.ok([...firefox.tabs.values()].some(item => item.url.endsWith("options.html#data-consent-allow")));
+  let buttons = 0;
+  h.sandbox.openButton = () => buttons++;
+  await h.run("DataConsent.show(openButton)");
+  assert.equal(buttons, 1);
   await call("context.list");
   await settle();
   const page = [...firefox.tabs.values()].find(item => item.url === CONSENT_PAGE);
   const count = firefox.tabs.size;
-  await h.run("DataConsent.show()");
+  await h.run("DataConsent.show(openButton)");
+  assert.equal(buttons, 1);
   assert.equal(firefox.tabs.get(page.id).active, true);
   assert.equal(firefox.tabs.size, count);
 });

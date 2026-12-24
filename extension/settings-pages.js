@@ -1,6 +1,7 @@
 "use strict";
 
-// Settings' pages, one per address hash, and the search across them. Needs search-match.js.
+// Settings' pages, one per address hash, and the search across them. Needs search-match.js
+// and settings-focus.js.
 // Home shows rows that belong to other pages. Each control exists once and moves between the two, so both places
 // always show the same state.
 
@@ -158,7 +159,27 @@ function openSettingsLink() {
   const {element, pane} = showSettings();
   if (!element || element === pane) return window.scrollTo(0, 0);
   element.scrollIntoView({block: "center"});
-  if (element.matches("input, select, button")) focusLinkedControl(element);
+  if (element.matches(CONTROLS)) void linkToControl(element);
+}
+
+const CONTROLS = "input, select, textarea, button, a, summary";
+// The control the palette led to.
+let askedControl;
+
+// An address shows a control, but does not give it the focus: only the palette's commands do (settings-focus.js).
+async function linkToControl(element) {
+  askedControl = undefined;
+  dropAddressFocus();
+  if (!(await SettingsFocus.take(element.id).catch(() => false))) return;
+  askedControl = element;
+  focusLinkedControl(element);
+}
+
+// The browser itself focuses the control that an address names, at the latest when the page has loaded.
+function dropAddressFocus() {
+  const active = document.activeElement;
+  if (active?.id && active !== askedControl && `#${active.id}` === location.hash && active.matches(CONTROLS))
+    active.blur();
 }
 
 // Messages lie over the end of the page, so they go away by themselves. The approval screen keeps its result.
@@ -177,6 +198,7 @@ settingsSearch.onkeydown = event => {
   showSettings();
 };
 window.addEventListener("hashchange", openSettingsLink);
+window.addEventListener("load", () => setTimeout(dropAddressFocus));
 // A link to the page that is already in the address fires no hashchange, but it still ends a search.
 document.addEventListener("click", event => {
   const link = event.target.closest?.('a[href^="#"]');

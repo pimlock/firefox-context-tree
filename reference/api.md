@@ -68,7 +68,7 @@ Generate a random 32-byte token, keep it secret, and send only its SHA-256 diges
 
 | Method | Params | Result |
 | --- | --- | --- |
-| `client.pair` | `name` (1–60 characters; direction marks and control characters are removed), `digest`, optional `write` | `code`, `expiresAt` |
+| `client.pair` | `name` (1–60 characters; direction marks and control characters are removed, and something visible must be left), `digest`, optional `write` | `code`, `expiresAt` |
 | `client.status` | none | `state: "pending"` with `name`, `code`, `expiresAt`; or `state: "paired"` with `name`, `scopes`, `approval`, and `dataAllowed: false` while Firefox's permission to share tabs with tools is missing |
 | `system.describe` | none | `protocol` (3), `extensionVersion`, `methods` |
 | `context.list` | none | `contexts`: `id`, `name`, `state` (`open` or `parked`), `tabCount` |

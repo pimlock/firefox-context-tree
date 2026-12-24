@@ -249,8 +249,9 @@ function redirects(h, moment) {
   const {tabs} = h.firefox.browser;
   const {create} = tabs;
   const landed = url => `${url}/landed`;
-  const go = item => {
-    if (!h.firefox.tabs.has(item.id) || item.url.endsWith("/landed")) return;
+  const go = ({id}) => {
+    const item = h.firefox.tabs.get(id);
+    if (!item || item.url.endsWith("/landed")) return;
     item.url = landed(item.url);
     h.firefox.events.tabs.onUpdated.fire(item.id, {url: item.url}, item);
   };
@@ -345,6 +346,114 @@ test("a batch stops before a tab whose address changed by itself, and before oth
   assert.equal(refused.result.state, "failed");
   assert.match(refused.result.error.message, /Tabs changed while opening/);
   assert.deepEqual(other.openIds("work"), ["w1", "w2", "w3"]);
+});
+
+// Runs `act` once, right after the first tab was moved.
+function afterFirstMove(h, act) {
+  const {tabs} = h.firefox.browser;
+  const {move: moveTab} = tabs;
+  let done = false;
+  tabs.move = async (...args) => {
+    const result = await moveTab(...args);
+    if (!done) {
+      done = true;
+      await act();
+    }
+    return result;
+  };
+}
+
+test("a tab is closed only at the address on the card, also one that the batch moved before (#369)", async () => {
+  for (const moment of ["at once", "once the tab was moved"]) {
+    const h = await harness();
+    redirects(h, moment);
+    const {result} = await h.approve(await h.submit(move("Trip", "Work", "t1"), close("Work", "t1")));
+    assert.deepEqual([result.state, result.completed], ["failed", 1], moment);
+    assert.match(result.error.message, /Tabs changed during execution/);
+    assert.ok(h.openIds("work").includes("t1"), "nobody approved closing that page");
+  }
+  // The same for a tab that is parked again, at its new address.
+  const parked = await harness();
+  redirects(parked, "at once");
+  const reply = await parked.approve(await parked.submit(move("Work", "Trip", "w2"), close("Trip", "t1")));
+  assert.deepEqual([reply.result.state, reply.result.completed], ["failed", 1]);
+  assert.deepEqual(parked.saved("trip"), ["t1", "t2", "w2"]);
+
+  const same = await harness();
+  const kept = await same.approve(await same.submit(move("Trip", "Work", "t1"), close("Work", "t1")));
+  assert.equal(kept.result.state, "succeeded", "it is closed when its address is the same");
+  assert.deepEqual(same.openIds("work"), ["w1", "w2", "w3"]);
+});
+
+test("tabs that a step does not name can go to other addresses, and nothing else about them can change (#369)", async () => {
+  const batch = [move("Work", "Home", "w1"), {type: "note", context: "Work", tabId: "w3", note: "read"}];
+  const run = async change => {
+    const h = await harness();
+    afterFirstMove(h, () => change(h.native("w2"), h));
+    return {h, ...(await h.approve(await h.submit(...batch))).result};
+  };
+  // As when Firefox selects the neighbour of a moved tab, which then loads and redirects.
+  const redirected = await run(tab => (tab.url = "https://example.com/elsewhere"));
+  assert.deepEqual([redirected.state, redirected.completed], ["succeeded", 2], JSON.stringify(redirected.error));
+  assert.equal(redirected.h.native("w2").url, "https://example.com/elsewhere");
+  for (const change of [
+    tab => (tab.pinned = true),
+    (tab, h) => h.background.call("writeTabNode", tab.id, {...tab.metadata, note: "mine"}),
+    (tab, h) => h.background.call("writeTabNode", tab.id, {...tab.metadata, label: "Mine"}),
+    (_tab, h) => (h.native("w3").url = "https://example.com/elsewhere"),
+  ]) {
+    const {state, completed} = await run(change);
+    assert.deepEqual([state, completed], ["failed", 1], String(change));
+  }
+});
+
+test("the check before a step reads each address once, however many tabs the batch opened (#369)", async () => {
+  const h = await harness();
+  const count = h.background.run(`{
+    let reads = 0;
+    const tabs = Array.from({length: 1000}, (_, index) => ({id: String(index), url: "https://example.com/" + index}));
+    const expected = tabs.map(tab => ({id: tab.id, get url() { reads++; return tab.url; }}));
+    const landed = new Map(tabs.map(tab => [tab.id, tab.url]));
+    withAddressesOf(expected, tabs, addressMatters({type: "note", tabId: "1"}, landed));
+    reads;
+  }`);
+  assert.equal(count, 1000);
+});
+
+test("a step between parked contexts keeps the addresses that they have by then (#369)", async () => {
+  const h = await harness();
+  redirects(h, "at once");
+  const {result} = await h.approve(await h.submit(move("Work", "Trip", "w2"), move("Trip", "Home", "t2")));
+  assert.equal(result.state, "succeeded", JSON.stringify(result.error));
+  const [first] = h.firefox.storage["contexts.v1"].trip.tabs;
+  assert.deepEqual([first.id, first.url], ["t1", "https://example.com/t1/landed"]);
+});
+
+test("a close that was made is not called failed when the user opens a tab meanwhile (#369)", async () => {
+  for (const [ids, left] of [
+    [["w2"], 3],
+    [["w1", "w2", "w3"], 1],
+  ]) {
+    const h = await harness();
+    const windowId = h.windowOf("work");
+    const {tabs} = h.firefox.browser;
+    const {remove} = tabs;
+    tabs.remove = async (...args) => {
+      await tabs.create({windowId, url: "https://example.com/new", active: false});
+      return remove(...args);
+    };
+    const {result} = await h.approve(await h.submit(close("Work", ...ids)));
+    assert.equal(result.state, "succeeded", JSON.stringify(result.error));
+    const urls = h.firefox.windowTabs(windowId).map(item => item.url);
+    assert.equal(urls.length, left);
+    assert.ok(urls.includes("https://example.com/new"));
+    const saved = h.firefox.storage["contexts.v1"].work.tabs;
+    assert.ok(
+      saved.some(({url}) => url === "https://example.com/new"),
+      "the user's tab is saved",
+    );
+    assert.ok(!saved.some(({id}) => ids.includes(id)));
+  }
 });
 
 test("a move that was made is never called failed, whatever its windows do afterwards (#369)", async () => {
@@ -527,3 +636,107 @@ test("Firefox keeps a window when the only tab closes while it moves to a new co
   assert.equal(h.firefox.windows.size, 1);
   assert.deepEqual(h.saved("work"), ["w1"]);
 });
+
+// The same numbers for the same seed, between 0 and 1 (mulberry32).
+function seeded(seed) {
+  let state = seed;
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
+    mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
+    return ((mixed ^ (mixed >>> 14)) >>> 0) / 2 ** 32;
+  };
+}
+
+// A random batch in which pages go to other addresses while tabs move, open and close, and with `user`, someone opens
+// tabs and goes to other pages too. Returns what is wrong afterwards.
+async function randomBatch(seed, user) {
+  const random = seeded(seed);
+  const pick = list => list[Math.floor(random() * list.length)];
+  const h = await harness({live: pick([["work"], ["work", "home"]]), trip: ["t1", "t2", "t3"]});
+  const names = {work: "Work", trip: "Trip", home: "Home"};
+  const where = {work: ["w1", "w2", "w3"], trip: ["t1", "t2", "t3"], home: ["h1"]};
+  const card = id => `https://example.com/${id}`;
+  const operations = [];
+  for (let count = 1 + Math.floor(random() * 4); count; count--) {
+    const from = pick(Object.keys(where).filter(id => where[id].length));
+    // Often the tab that was moved last, whose address the batch has just changed.
+    const id = random() < 0.5 ? where[from].at(-1) : pick(where[from]);
+    const type = pick(["move", "move", "close", "note"]);
+    if (type === "note") operations.push({type, context: names[from], tabId: id, note: `n${count}`});
+    else {
+      where[from] = where[from].filter(other => other !== id);
+      const to = pick(Object.keys(where).filter(other => other !== from));
+      if (type === "move") where[to].push(id);
+      operations.push(type === "move" ? move(names[from], names[to], id) : close(names[from], id));
+    }
+  }
+  const batch = await h.submit(...operations);
+
+  const problems = [];
+  const {tabs} = h.firefox.browser;
+  const {create, move: moveTab, remove} = tabs;
+  const closes = new Set(operations.filter(({type}) => type === "close").flatMap(({tabIds}) => tabIds));
+  let added = 0;
+  const happen = async () => {
+    for (const item of h.firefox.tabs.values()) {
+      if (!item.discarded && item.metadata && random() < 0.15)
+        item.url = `${item.url.split("?")[0]}?${Math.floor(random() * 9)}`;
+    }
+    const win = pick([...h.firefox.windows.values()]);
+    if (user && win && random() < 0.1)
+      await create({windowId: win.id, url: `https://example.com/new${++added}`, active: false});
+  };
+  tabs.create = async options => {
+    const result = await create(options);
+    await happen();
+    return structuredClone(h.firefox.tabs.get(result.id) ?? result);
+  };
+  tabs.move = async (...args) => {
+    const result = await moveTab(...args);
+    await happen();
+    return result;
+  };
+  tabs.remove = async ids => {
+    for (const nativeId of [ids].flat()) {
+      const {metadata, url} = h.firefox.tabs.get(nativeId) ?? {};
+      if (closes.has(metadata?.id) && url !== card(metadata.id)) problems.push(`closed ${metadata.id} at ${url}`);
+    }
+    return remove(ids);
+  };
+  const {result} = await h.approve(batch);
+  Object.assign(tabs, {create, move: moveTab, remove});
+  await settle();
+
+  const places = Object.keys(names).flatMap(id =>
+    (h.windowOf(id) ? h.openIds(id) : h.saved(id)).map(tabId => [tabId, id]),
+  );
+  const place = id => places.filter(([tabId]) => tabId === id).map(([, at]) => at);
+  const all = ["w1", "w2", "w3", "t1", "t2", "t3", "h1"];
+  const done = operations.slice(0, result.completed);
+  for (const id of all) {
+    const closed = done.some(({type, tabIds}) => type === "close" && tabIds.includes(id));
+    if (place(id).length !== (closed ? 0 : 1)) problems.push(`${id} is ${place(id).length} times there`);
+  }
+  if (result.state === "failed") {
+    const {type, tabIds: [id] = [], source, context} = operations[result.completed];
+    const from = Object.keys(names).find(key => names[key] === (source ?? context));
+    if (type !== "note" && place(id)[0] !== from) problems.push(`failed, but ${type} ${id} was made`);
+  } else if (result.state !== "succeeded") problems.push(result.state);
+  return {problems, completed: result.completed, state: result.state};
+}
+
+for (const user of [false, true]) {
+  test(`random batches ${user ? "with a user who acts meanwhile " : ""}lose, double and wrongly close nothing, and report what was done (#369)`, async () => {
+    const wrong = [];
+    const states = {succeeded: 0, failed: 0};
+    // Seeds 209 and 243 closed a tab at an address that nobody approved.
+    for (let seed = 200; seed < 260; seed++) {
+      const {problems, state} = await randomBatch(seed, user);
+      states[state]++;
+      if (problems.length) wrong.push([seed, ...problems]);
+    }
+    assert.deepEqual(wrong, []);
+    assert.ok(states.succeeded > 10 && states.failed > 3, JSON.stringify(states));
+  });
+}

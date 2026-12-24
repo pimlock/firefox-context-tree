@@ -111,6 +111,7 @@ function appendNamed(element, message, names) {
   const pieces = message.split(/\{(\d)\}/).map((piece, index) => {
     if (index % 2 === 0) return piece;
     const name = document.createElement("bdi");
+    name.className = "named";
     name.textContent = plainText(names[piece]);
     return name;
   });

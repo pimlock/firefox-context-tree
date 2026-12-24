@@ -215,4 +215,4 @@ dialog form { display: flex; justify-content: flex-end; gap: 8px; }
 }
 /* A name in a question that deletes, parks or archives something, so that no part of it reads as ours. */
 dialog h2 { overflow-y: clip; overflow-clip-margin: .3em; }
-bdi { background: color-mix(in srgb, currentColor 13%, transparent); border-radius: 3px; }
+.named { background: color-mix(in srgb, currentColor 13%, transparent); border-radius: 3px; }

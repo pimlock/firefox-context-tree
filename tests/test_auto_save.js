@@ -159,6 +159,31 @@ test("after a slow save the next one waits longer", async () => {
   assert.equal(ids(h).length, 7);
 });
 
+// The time that the background's work takes, as on a busy computer.
+function slowDown(h, ms) {
+  const {windows} = h.firefox.browser;
+  const {getAll} = windows;
+  windows.getAll = (...args) => {
+    h.firefox.clock.advance(ms());
+    return getAll(...args);
+  };
+}
+
+test("a slow look at the windows that saves nothing does not delay the next save", async () => {
+  const h = await settled(setup());
+  let ms = 300;
+  slowDown(h, () => ms);
+  // A tab that opens and closes at once leaves nothing to save.
+  const {id} = await open(h, "about:blank");
+  await h.firefox.browser.tabs.remove(id);
+  await pass(h, 1000);
+  assert.equal(h.writes.length, 0);
+  ms = 0;
+  await update(h, native(h, "b").id, {url: page("latest"), title: "Latest"});
+  await pass(h, 600);
+  assert.equal(nodeOf(h, "b").url, page("latest"));
+});
+
 test("a page's title is saved soon after its address", async () => {
   const h = await settled(setup());
   const created = await open(h, page("slow"));
@@ -2305,6 +2330,83 @@ async function randomWork(seed, steps = 25) {
   assert.equal(inOrder(pruned), inOrder(shownTabs), message);
   if (!closedPins.size) assert.equal(shownTree(pruned, message), shownTree(shownTabs, message), message);
 }
+
+// Pages load in two windows of a context, one that came back and one that had opened blank, while the background's work
+// takes a random time. Half a second after the last one, all are saved, or ten times as long after a write as it took.
+async function randomTiming(seed) {
+  const pick = random(seed);
+  const tabs = [tab("t1", null, {active: true}), tab("t2", "t1"), tab("t3", "t1")];
+  const h = await settled(setup({contexts: {work: {id: "work", name: "Work", tabs}}}));
+  parkedWindowsReopen(h);
+  const {clock, events, fault} = h.firefox;
+  const first = windowOf(h);
+  await ask(h, "tab.close", {windowId: first, tabIds: ["t1"], includeDescendants: true});
+  await pass(h, 500);
+  const {windowId: blankWindow} = await ask(h, "context.open", {contextId: "work"});
+  const [blank] = h.firefox.windowTabs(blankWindow);
+  events.tabs.onCreated.fire(structuredClone(blank));
+  await pass(h, 100);
+  await reopenWindow(h, first);
+  await pass(h, pick(2) ? 500 : 12000);
+  let busy = 0;
+  let isWritten = false;
+  let restsUntil = 0;
+  slowDown(h, () => {
+    const ms = pick(3) ? pick(300) : 0;
+    busy += ms;
+    return ms;
+  });
+  const {storageSet} = fault;
+  fault.storageSet = values => {
+    isWritten ||= Boolean(values["contexts.v1"]);
+    return storageSet(values);
+  };
+  const passTo = async end => {
+    for (;;) {
+      const next = h.timers.filter(timer => timer.at <= end).sort((a, b) => a.at - b.at)[0];
+      if (!next) break;
+      h.timers.splice(h.timers.indexOf(next), 1);
+      clock.set(Math.max(next.at, clock.now()));
+      busy = 0;
+      isWritten = false;
+      next.run();
+      await h.idle();
+      if (isWritten) restsUntil = Math.max(restsUntil, clock.now() + 10 * busy);
+    }
+    clock.set(Math.max(end, clock.now()));
+  };
+  const items = [blank.id, native(h, "t2").id, native(h, "t3").id];
+  const wanted = new Map();
+  for (let i = 1; i <= 12; i++) {
+    if (!pick(3)) {
+      // Opened and closed at once, which leaves nothing to save.
+      const {id} = await open(h, "about:blank", {windowId: h.firefox.tabs.get(items[pick(items.length)]).windowId});
+      await h.firefox.browser.tabs.remove(id);
+      await passTo(clock.now() + 500 + pick(500));
+    }
+    const tabId = items[pick(items.length)];
+    const url = page(`v${i}`);
+    await update(h, tabId, {url});
+    await update(h, tabId, {title: `Page ${i}`});
+    wanted.set(tabId, url);
+    const now = clock.now();
+    if (pick(2)) {
+      await passTo(now + pick(900));
+      continue;
+    }
+    // One save can be under way, and another one can follow it.
+    await passTo(Math.max(now + 500, Math.min(restsUntil, now + 5000)) + 1500);
+    for (const [id, address] of wanted) {
+      const {metadata} = h.firefox.tabs.get(id);
+      const waited = clock.now() - now;
+      assert.equal(nodeOf(h, metadata.id)?.url, address, `seed ${seed}: page ${i}, ${waited} ms later`);
+    }
+  }
+}
+
+test("random timing: a page is saved soon after it loads, however slow the background is", async () => {
+  for (let seed = 0; seed < 150; seed++) await randomTiming(seed);
+});
 
 test("random work in several windows: only the current window, and the user's changes, replace saved data", async () => {
   // Four of the last numbers once ended with older data, one with a loop of parents, and two with a tab that jumped to the

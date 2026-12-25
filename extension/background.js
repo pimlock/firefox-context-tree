@@ -1431,7 +1431,9 @@ async function dispatch({v, method, params = {}} = {}) {
         items = await contextsAfterWait(win.id, items);
       }
       const context = contextById(items, win.contextId);
-      const {snapshot, browserTabs, summary} = await capture(context, win.id);
+      const {snapshot: captured, browserTabs, summary} = await capture(context, win.id);
+      // The window can close while the other context opens. The context is saved with its name all the same.
+      const snapshot = withWindow(captured);
       if (method === "context.save") {
         await save(items, snapshot);
         return {id: context.id, ...summary};

@@ -1182,6 +1182,7 @@ const CLOSINGS = {
   "a save by the user": (h, windowId) => h.request("context.save", {windowId}),
   parking: (h, windowId) => h.request("context.park", {windowId}),
   "Move to…": (h, windowId) => h.request("tab.move", {windowId, contextId: "home", tabIds: ["other"]}),
+  Switch: (h, windowId) => h.request("context.switch", {windowId, contextId: "parked"}),
 };
 for (const [name, act] of Object.entries(CLOSINGS)) {
   test(`a window that closes at any moment of ${name} is current when it comes back`, async () => {
@@ -1190,6 +1191,7 @@ for (const [name, act] of Object.entries(CLOSINGS)) {
       const contexts = {
         work: {id: "work", name: "Work", tabs: tree()},
         home: {id: "home", name: "Home", tabs: [tab("h", null, {active: true})]},
+        parked: {id: "parked", name: "Parked", tabs: [tab("p1", null, {active: true}), tab("p2")]},
       };
       let h = await settled(setup({contexts, live: ["work", "home"]}));
       parkedWindowsReopen(h);

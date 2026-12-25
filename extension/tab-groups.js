@@ -282,6 +282,7 @@ async function reorderTabs(windowId, tree, desired, moving) {
   const groups = [];
   const isOpen = tab => !removedTabIds.has(tab.tabId);
   for (let now = tree, wanted = desired; ; ) {
+    await closedTabsLeft(windowId);
     try {
       const moved = now.filter(tab => ids.has(tab.id));
       if (await moveInOrder(windowId, now, wanted, moved, groups)) {
@@ -384,6 +385,7 @@ async function createGroup({windowId, tabIds, includeDescendants = true, title, 
     while (root.parentId) root = byId.get(root.parentId);
     const grouped = new Set(targets.map(tab => tab.id));
     if (!grouped.has(root.id)) {
+      await closedTabsLeft(windowId);
       const rest = (await windowTree(windowId)).filter(tab => tab.groupId !== groupId);
       // The tab at the top can have closed meanwhile.
       if (rest.some(tab => tab.id === root.id)) {
@@ -482,6 +484,7 @@ async function moveGroup({groupId, tabIds: _, includeDescendants: __, ...params}
 async function placeGroup({windowId, groupId, targetId, targetGroupId, position}) {
   invariant(["before", "after"].includes(position), "invalidPlacement");
   await openGroup(windowId, groupId);
+  await closedTabsLeft(windowId);
   const tree = await windowTree(windowId);
   const rest = tree.filter(tab => tab.groupId !== groupId);
   const target = tree.find(tab => tab.id === targetId);

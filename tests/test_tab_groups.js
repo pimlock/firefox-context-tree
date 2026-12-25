@@ -1101,6 +1101,69 @@ test("group commands go on when one of their tabs has just closed (#429)", async
   }
 });
 
+// Firefox keeps a tab in the strip until its closing animation has ended, long after it has reported the close.
+test("a tab moves to the right place while another one is still closing (#431)", async () => {
+  const names = Array.from({length: 12}, (_, index) => `t${index}`);
+  const parentOf = id => (["t5", "t6"].includes(id) ? "t4" : null);
+  for (const closed of [["t1"], ["t1", "t3"], ["t8"], ["t11"], ["t1", "t10"]]) {
+    for (const [method, params, moving, behind] of [
+      ["tab.place", {tabId: "t2", targetId: "t9", position: "after"}, ["t2"], "t9"],
+      ["tab.place", {tabId: "t4", targetId: "t9", position: "after"}, ["t4", "t5", "t6"], "t9"],
+      ["tab.place", {tabId: "t9", targetId: "t2", position: "after"}, ["t9"], "t2"],
+      ["tab.place", {tabId: "t2", targetId: "t7", position: "after"}, ["t2"], "t7", ["t7"]],
+      ["group.place", {groupId: "G", targetId: "t2", position: "after"}, ["t7"], "t2", ["t7"]],
+      ["tab.move", {tabIds: ["u"], targetId: "t9", position: "after"}, ["u"], "t9"],
+    ]) {
+      const away = {id: "away", name: "Away", tabs: [tab("u"), tab("v")]};
+      const page = setup(
+        names.map(id => tab(id, parentOf(id))),
+        {contexts: {away}, firefox: {live: ["home", "away"]}},
+      );
+      const groupId = params.groupId || params.targetId === "t7" ? await page.group("G", ["t7"]) : undefined;
+      const natives = closed.map(id => page.firefox.windowTabs(page.windowId).find(item => item.metadata.id === id).id);
+      await page.firefox.closeAnimated(natives);
+      await page.request(method, {
+        ...params,
+        ...(params.groupId && {groupId}),
+        ...(method === "tab.move" && {windowId: page.contextWindow("away"), targetWindowId: page.windowId}),
+      });
+      page.firefox.finishClosing();
+      const wanted = names.filter(id => !closed.includes(id) && !moving.includes(id));
+      wanted.splice(wanted.indexOf(behind) + 1, 0, ...moving);
+      const shown = page.firefox.windowTabs(page.windowId).map(item => item.metadata.id);
+      assert.deepEqual(shown, wanted, `${method} ${JSON.stringify(params)}, ${closed} closing`);
+    }
+  }
+});
+
+test("a large branch keeps its order when tabs close with Firefox's animation while it moves (#431)", async () => {
+  for (const isOut of [false, true]) {
+    for (const victims of [["c5"], ["c5", "c120", "c240"], ["a", "c0", "c1"]]) {
+      for (const at of [0, 1, 3]) {
+        const page = await largeBranch();
+        const inside = {tabId: "p", targetGroupId: page.groupId, position: "inside"};
+        if (isOut) await page.request("tab.place", inside);
+        const natives = victims.map(
+          id => page.firefox.windowTabs(page.windowId).find(tab => tab.metadata.id === id).id,
+        );
+        const {move} = page.firefox.browser.tabs;
+        let calls = 0;
+        page.firefox.browser.tabs.move = async (...args) => {
+          const moved = await move(...args);
+          if (calls++ === at) await page.firefox.closeAnimated(natives);
+          return moved;
+        };
+        await page.request("tab.place", isOut ? {tabId: "p", targetId: "z", position: "after"} : inside);
+        page.firefox.finishClosing();
+        const branch = ["p", ...page.names];
+        const wanted = isOut ? ["a", "g:G", "z", ...branch] : ["a", "g:G", ...branch.map(id => `${id}:G`), "z"];
+        const open = wanted.filter(id => !victims.includes(id.replace(":G", "")));
+        assert.equal(page.nativeStrip(), open.join(" "), `${isOut ? "out" : "in"}: ${victims}, after call ${at}`);
+      }
+    }
+  }
+});
+
 test("a large branch keeps its order when several of its tabs close at once while it moves (#429)", async () => {
   for (const isOut of [false, true]) {
     for (const victims of [

@@ -113,6 +113,9 @@ function createFirefox({
   // What a new window shows when it gets no address: the user's homepages, by default Firefox's start page.
   startPages = ["about:home"],
   enforceContainers = false,
+  // Whether the tabs that a test closes, as the user does, close with the animation. It lasts until the test waits for
+  // real. Firefox does not animate what an extension closes.
+  animatesCloses = ANIMATES_CLOSES,
   // The data permissions the user granted, or null for a browser that has none: Chrome, and Firefox before 140.
   dataPermissions = ["browsingActivity", "websiteContent"],
 } = {}) {
@@ -137,7 +140,12 @@ function createFirefox({
   let closedSequence = 0;
   let writes = 0;
   let reads = 0;
-  const windowTabs = id => [...tabs.values()].filter(item => item.windowId === id).sort((a, b) => a.index - b.index);
+  // Tabs that close with Firefox's animation. Firefox reports the close at once and refuses every call for such a tab, but
+  // keeps it in the strip, and so in tabs.query and in every index, until the animation ends.
+  const leaving = new Map();
+  const openTabs = id => [...tabs.values()].filter(item => item.windowId === id).sort((a, b) => a.index - b.index);
+  const windowTabs = id =>
+    [...tabs.values(), ...leaving.values()].filter(item => item.windowId === id).sort((a, b) => a.index - b.index);
   const reindex = id =>
     windowTabs(id).forEach((item, index) => {
       item.index = index;
@@ -238,8 +246,8 @@ function createFirefox({
       groupId,
     );
     if (from !== windowId) {
-      const left = windowTabs(from);
-      if (!left.length) windows.delete(from);
+      const left = openTabs(from);
+      if (!left.length) deleteWindow(from);
       for (const item of unit) item.active = false;
       // Firefox shows the successor, or else a tab beside the one that left, which loads it.
       const next = shown && (left.find(item => item.id === shown.successorTabId) ?? left[start] ?? left.at(-1));
@@ -355,11 +363,75 @@ function createFirefox({
     tabs.delete(native.id);
     tabs.set(id, {...native, id});
     if (from === windowId) setGroup(tabs.get(id), joined);
-    if (from !== windowId && !windowTabs(from).length) windows.delete(from);
+    if (from !== windowId && !openTabs(from).length) deleteWindow(from);
     if (from !== windowId) events.tabs.onAttached.fire(id, {newWindowId: windowId, newPosition: tabs.get(id).index});
     const toIndex = tabs.get(id).index;
     if (from === windowId && fromIndex !== toIndex) events.tabs.onMoved.fire(id, {windowId, fromIndex, toIndex});
     return clone(tabs.get(id));
+  }
+
+  function deleteWindow(id) {
+    windows.delete(id);
+    for (const item of [...leaving.values()]) if (item.windowId === id) leaving.delete(item.id);
+  }
+
+  function leave(item) {
+    leaving.set(item.id, Object.assign(item, {active: false}));
+    setTimeout(() => finishClosing(item.id), 5).unref();
+  }
+
+  function finishClosing(...ids) {
+    for (const id of ids.length ? ids : [...leaving.keys()]) {
+      const item = leaving.get(id);
+      leaving.delete(id);
+      if (item) reindex(item.windowId);
+    }
+  }
+
+  async function removeTabs(ids, animated) {
+    const removing = new Set(Array.isArray(ids) ? ids : [ids]);
+    const closingWindows = new Set(
+      [...removing]
+        .map(id => tabs.get(id)?.windowId)
+        .filter(win => win !== undefined && openTabs(win).every(item => removing.has(item.id))),
+    );
+    for (const win of closingWindows) {
+      const sessionId = `closed-window-${win}`;
+      const closedTabs = openTabs(win).map(({url, title, index}) => ({url, title, index}));
+      recentlyClosed.unshift({lastModified: clock.now(), window: {sessionId, tabs: closedTabs}});
+      closedWindows.set(sessionId, {
+        contextId: windows.get(win).contextId,
+        values: clone(windows.get(win).values),
+        tabs: openTabs(win).map(({url, title, pinned, active, cookieStoreId, lastAccessed, metadata}) =>
+          clone({url, title, pinned, active, cookieStoreId, lastAccessed, metadata}),
+        ),
+      });
+    }
+    for (const id of removing) {
+      const item = tabs.get(id);
+      const win = item?.windowId;
+      if (item && !closingWindows.has(win)) {
+        const sessionId = String(++closedSequence);
+        const {url, title, index} = item;
+        // Firefox counts the current tab as viewed until it closes.
+        const lastAccessed = item.active ? clock.now() : item.lastAccessed;
+        const entry = {lastModified: clock.now(), tab: {sessionId, url, title, windowId: win, index, lastAccessed}};
+        const older = recentlyClosed.findIndex(({lastModified}) => lastModified < entry.lastModified);
+        recentlyClosed.splice(older < 0 ? recentlyClosed.length : older, 0, entry);
+        const {metadata, values} = item;
+        closedValues.set(sessionId, clone({...(metadata && {metadata}), ...(values && {values})}));
+        if (item.pinned) closedPinned.add(sessionId);
+      }
+      if (item?.splitViewId) for (const other of unitOf(id)) delete other.splitViewId;
+      tabs.delete(id);
+      if (win && !openTabs(win).length) deleteWindow(win);
+      else if (win) {
+        // Firefox does not animate a pinned tab.
+        if (animated && !item.pinned) leave(item);
+        reindex(win);
+      }
+      if (item) events.tabs.onRemoved.fire(id, {windowId: win, isWindowClosing: closingWindows.has(win)});
+    }
   }
 
   // What the toolbar button shows in every window.
@@ -494,8 +566,8 @@ function createFirefox({
         return clone({...win, values: undefined});
       },
       remove: async id => {
-        for (const item of windowTabs(id)) tabs.delete(item.id);
-        windows.delete(id);
+        for (const item of openTabs(id)) tabs.delete(item.id);
+        deleteWindow(id);
       },
       update: async (id, {focused, state} = {}) => {
         if (!windows.has(id)) throw new Error(`Invalid window ID: ${id}`);
@@ -507,7 +579,7 @@ function createFirefox({
     },
     tabs: {
       query: async ({windowId, active, discarded} = {}) =>
-        [...tabs.values()]
+        [...tabs.values(), ...leaving.values()]
           .filter(item => windowId === undefined || item.windowId === windowId)
           .filter(item => active === undefined || item.active === active)
           .filter(item => discarded === undefined || item.discarded === discarded)
@@ -547,47 +619,8 @@ function createFirefox({
       // Like Firefox, removing every tab of a window closes the window, which is recorded as one closed
       // window instead of closed tabs, and each removed tab fires tabs.onRemoved. Closed tabs are listed newest first,
       // but those closed in the same millisecond in the order they closed. Their session IDs count up.
-      remove: async ids => {
-        const removing = new Set(Array.isArray(ids) ? ids : [ids]);
-        const closingWindows = new Set(
-          [...removing]
-            .map(id => tabs.get(id)?.windowId)
-            .filter(win => win !== undefined && windowTabs(win).every(item => removing.has(item.id))),
-        );
-        for (const win of closingWindows) {
-          const sessionId = `closed-window-${win}`;
-          const closedTabs = windowTabs(win).map(({url, title, index}) => ({url, title, index}));
-          recentlyClosed.unshift({lastModified: clock.now(), window: {sessionId, tabs: closedTabs}});
-          closedWindows.set(sessionId, {
-            contextId: windows.get(win).contextId,
-            values: clone(windows.get(win).values),
-            tabs: windowTabs(win).map(({url, title, pinned, active, cookieStoreId, lastAccessed, metadata}) =>
-              clone({url, title, pinned, active, cookieStoreId, lastAccessed, metadata}),
-            ),
-          });
-        }
-        for (const id of removing) {
-          const item = tabs.get(id);
-          const win = item?.windowId;
-          if (item && !closingWindows.has(win)) {
-            const sessionId = String(++closedSequence);
-            const {url, title, index} = item;
-            // Firefox counts the current tab as viewed until it closes.
-            const lastAccessed = item.active ? clock.now() : item.lastAccessed;
-            const entry = {lastModified: clock.now(), tab: {sessionId, url, title, windowId: win, index, lastAccessed}};
-            const older = recentlyClosed.findIndex(({lastModified}) => lastModified < entry.lastModified);
-            recentlyClosed.splice(older < 0 ? recentlyClosed.length : older, 0, entry);
-            const {metadata, values} = item;
-            closedValues.set(sessionId, clone({...(metadata && {metadata}), ...(values && {values})}));
-            if (item.pinned) closedPinned.add(sessionId);
-          }
-          if (item?.splitViewId) for (const other of unitOf(id)) delete other.splitViewId;
-          tabs.delete(id);
-          if (win && !windowTabs(win).length) windows.delete(win);
-          else if (win) reindex(win);
-          if (item) events.tabs.onRemoved.fire(id, {windowId: win, isWindowClosing: closingWindows.has(win)});
-        }
-      },
+      // The scripts of the background have no path in a stack.
+      remove: ids => removeTabs(ids, animatesCloses && !/[( ][a-z0-9-]+\.js:\d+:\d+\)?$/m.test(new Error().stack)),
       update: async (id, options) => {
         const item = tabs.get(id);
         if (options.active) {
@@ -796,11 +829,20 @@ function createFirefox({
     identities,
     openWindow,
     split,
-    windowTabs: id => windowTabs(id).map(clone),
+    // The open tabs only, with the indexes that they have once every animation has ended.
+    windowTabs: id => openTabs(id).map((item, index) => ({...clone(item), index})),
+    // Closes tabs as Firefox's own buttons do. The animation lasts until finishClosing or until the test waits for real.
+    closeAnimated: ids => removeTabs(ids, true),
+    finishClosing,
     writes: () => writes,
     reads: () => reads,
   };
 }
+
+const ANIMATES_CLOSES = process.env.CT_ANIMATED_CLOSES === "1";
+
+// A test's own timers, but the wait for a closing animation (LEAVING_POLL_MS), which createFirefox ends by itself, is real.
+const withRealPolls = setOwn => (run, ms) => (ms === 25 ? setTimeout(run, ms) : setOwn(run, ms));
 
 // Loads the background scripts listed in manifest.json into a fresh VM context.
 function loadBackground(firefox, {files = backgroundScripts(), globals = {}} = {}) {
@@ -819,6 +861,7 @@ function loadBackground(firefox, {files = backgroundScripts(), globals = {}} = {
     setTimeout: (run, ms) => (ms >= 10000 ? setTimeout(run, ms).unref() : setTimeout(run, ms)),
     clearTimeout,
     ...globals,
+    ...(globals.setTimeout && ANIMATES_CLOSES && {setTimeout: withRealPolls(globals.setTimeout)}),
   });
   for (const file of files) vm.runInContext(source(file), sandbox, {filename: file});
   const run = code => vm.runInContext(code, sandbox);

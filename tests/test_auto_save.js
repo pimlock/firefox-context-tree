@@ -1965,6 +1965,8 @@ async function restart(h, stopAfter = Infinity) {
 function sessionFile({firefox}) {
   const {windows, tabs} = structuredClone({windows: firefox.windows, tabs: firefox.tabs});
   return () => {
+    // After a crash, no tab is still closing.
+    firefox.finishClosing();
     for (const [id, win] of windows) if (firefox.windows.has(id)) firefox.windows.set(id, structuredClone(win));
     const isOld = item => windows.has(item.windowId) && firefox.windows.has(item.windowId);
     for (const [id, item] of [...firefox.tabs]) if (isOld(item)) firefox.tabs.delete(id);

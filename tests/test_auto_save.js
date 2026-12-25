@@ -1250,6 +1250,30 @@ test("a window that is older than its context says so until it is saved (#356)",
   assert.deepEqual(await listed(again), {older: false, windowId: again});
 });
 
+test("a window that comes back after an update from a version without window names does not say it is older (#356)", async () => {
+  const before = await settled(setup());
+  parkedWindowsReopen(before);
+  const windowId = windowOf(before);
+  await ask(before, "context.park", {windowId});
+  // As 0.30.0 leaves it: neither the context nor its window has a name.
+  delete stored(before).window;
+  const {sessions} = before.firefox.browser;
+  const {restore} = sessions;
+  sessions.restore = async id => {
+    const result = await restore(id);
+    delete before.firefox.windows.get(result.window.id).values.contextWindow;
+    return result;
+  };
+  const h = await restart(before);
+  await pass(h, 20000);
+  const reopened = await reopenWindow(h, windowId);
+  const older = async () => (await ask(h, "context.list", {windowId: reopened}))[0].older;
+  for (const time of [0, 700, 20000]) {
+    await pass(h, time);
+    assert.equal(await older(), false, `${time} ms`);
+  }
+});
+
 test("a tab stays saved when its copy moves out of an older window (#403)", async () => {
   const contexts = {
     work: {id: "work", name: "Work", tabs: tree()},

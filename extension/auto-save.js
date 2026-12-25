@@ -231,11 +231,11 @@ async function compareWindow(windowId, context, isFirst) {
 // Whether only the new tabs of the window are saved, because its context was saved after it. Reads and changes nothing, so
 // it also tells this before a save has looked at the window.
 async function isOlderWindow(windowId, context) {
-  if (!context.tabs.length) return false;
+  // Without a name, as when an earlier version saved the context, nothing tells which of the two is older.
+  const {window} = context;
+  if (!context.tabs.length || !window) return false;
   const known = savedWindows.get(windowId);
   if (known?.contextId === context.id) return !known.isCurrent;
-  const {window} = context;
-  if (!window) return false;
   const names = (await browser.sessions.getWindowValue(windowId, NAMES_KEY).catch(() => null)) ?? [];
   return window.savedAt !== context.savedAt || !names.includes(window.name) || Boolean(currentWindow(context.id));
 }

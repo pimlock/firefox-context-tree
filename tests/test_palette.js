@@ -1031,8 +1031,8 @@ test("the preview says that a window is older than its context, and what to do (
     h.type("@Docs");
     return h.get("preview").textContent;
   };
-  assert.match(await preview(true), /Older than the saved context.*Parking saves this window/);
-  assert.doesNotMatch(await preview(false), /Older than/);
+  assert.match(await preview(true), /This window is older than the saved context.*Parking saves this window/);
+  assert.doesNotMatch(await preview(false), /older than/);
 });
 
 test("tab search lists matches by last viewed, open tabs first, and the preview tells when a tab was viewed", async () => {

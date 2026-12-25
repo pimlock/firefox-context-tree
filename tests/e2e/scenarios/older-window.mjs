@@ -13,7 +13,8 @@ export default async function olderWindow(ctx) {
   const control = await ctx.openExtensionPage("sidebar.html", {width: 360, height: 600});
   const message = key => control.evaluate(name => window.t(name), key);
   const native = windowId => control.evaluate(id => browser.tabs.query({windowId: id}), windowId);
-  const line = page => page.$eval("#older-window", node => (node.checkVisibility() ? node.textContent : null));
+  const line = page =>
+    page.$eval("#older-window", node => (node.checkVisibility() ? node.firstElementChild.textContent : null));
   const focus = async windowId => {
     await control.evaluate(id => browser.windows.update(id, {focused: true}), windowId);
     await ctx.settle(500);
@@ -55,11 +56,29 @@ export default async function olderWindow(ctx) {
   const olderSidebar = await sidebarIn(older);
   await until("the older window says so", async () => (await line(olderSidebar)) === text);
   assert.equal(await olderSidebar.$eval("#older-window", node => node.title), detail);
-  const cut = await olderSidebar.evaluate(() => {
-    const node = document.querySelector("#older-window");
-    return node.scrollWidth > node.clientWidth || document.documentElement.scrollWidth > innerWidth;
-  });
-  assert.equal(cut, false, "nothing is cut off at 200 px");
+  const cut = () =>
+    olderSidebar.evaluate(() => {
+      const node = document.querySelector("#older-window");
+      return node.scrollWidth > node.clientWidth || document.documentElement.scrollWidth > innerWidth;
+    });
+  assert.equal(await cut(), false, "nothing is cut off at 200 px");
+  // Screen readers get the explanation as text.
+  const spoken = await olderSidebar.evaluate(async () => document.querySelector("#older-window").innerText);
+  assert.ok(spoken.includes(text) && spoken.includes(detail), spoken);
+  // Text size only, as Firefox's Zoom Text Only does.
+  const textZoom = async value => {
+    const tabId = await olderSidebar.evaluate(async () => (await browser.tabs.getCurrent()).id);
+    await ctx.inFirefox(`{
+      const {ExtensionParent} = ChromeUtils.importESModule("resource://gre/modules/ExtensionParent.sys.mjs");
+      const tab = ExtensionParent.apiManager.global.tabTracker.getTab(${tabId});
+      tab.linkedBrowser.browsingContext.textZoom = ${value};
+    }`);
+    await ctx.settle();
+  };
+  await textZoom(2);
+  assert.equal(await cut(), false, "nothing is cut off at 200 px with 200% text");
+  await ctx.shot(olderSidebar, "sidebar-200-large-text");
+  await textZoom(1);
   for (const scheme of ["light", "dark"]) {
     await ctx.colorScheme(olderSidebar, scheme);
     await ctx.shot(olderSidebar, `sidebar-200-${scheme}`);
@@ -83,4 +102,30 @@ export default async function olderWindow(ctx) {
   await focus(current);
   await ctx.call(control, "context.save", {windowId: current});
   await until("a saved window says nothing", async () => (await line(currentSidebar)) === null);
+
+  // Data as 0.30.0 leaves them, without names for the context and its window: nothing tells which one is older.
+  const updated = await control.evaluate(async url => (await browser.windows.create({url})).id, ctx.pageUrl("Atlas"));
+  await until("the page loads", async () => (await native(updated))[0].title === "Atlas");
+  const {id: atlas} = await ctx.call(control, "context.bind", {windowId: updated, name: "Atlas"});
+  await ctx.settle(1000);
+  await control.evaluate(
+    async (windowId, id) => {
+      await browser.sessions.removeWindowValue(windowId, "contextWindow");
+      await browser.windows.remove(windowId);
+      await new Promise(resolve => setTimeout(resolve, 500));
+      const {"contexts.v1": contexts} = await browser.storage.local.get("contexts.v1");
+      delete contexts[id].window;
+      await browser.storage.local.set({"contexts.v1": contexts});
+      const {window} = (await browser.sessions.getRecentlyClosed()).find(item => item.window);
+      await browser.sessions.restore(window.sessionId);
+    },
+    updated,
+    atlas,
+  );
+  const context = async () => (await ctx.call(control, "context.list")).find(({id}) => id === atlas);
+  await until("it is back", async () => (await context()).windowId !== null);
+  for (const time of [0, 3000]) {
+    await ctx.settle(time);
+    assert.equal((await context()).older, false, `${time} ms after an update`);
+  }
 }

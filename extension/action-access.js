@@ -160,6 +160,13 @@ function actionSelection(operation, tree, selectable) {
       if (selectable(tree.find(tab => tab.id === id))) chosen.add(id);
     }
   }
+  // Firefox moves both tabs of a split view, so the user approves both.
+  if (operation.type === "move") {
+    for (const id of withSplits(tree, chosen, false)) {
+      invariant(selectable(tree.find(tab => tab.id === id)), "actionSplitTab");
+      chosen.add(id);
+    }
+  }
   return partitionTree(tree, [...chosen], false);
 }
 
@@ -173,7 +180,7 @@ function simulateAction(operation, state, selectable) {
   }
   if (operation.type === "move" || operation.type === "close") {
     const {transferred: chosen, remaining} = actionSelection(operation, tree, selectable);
-    const transferred = wholeGroupsOnly(chosen, tree);
+    const transferred = wholeGroupsOnly(joinSplits(chosen), tree);
     const sourceActive = remaining.find(tab => tab.active)?.id ?? remaining[0]?.id;
     for (const tab of remaining) tab.active = tab.id === sourceActive;
     source.tabs = remaining;
@@ -672,7 +679,7 @@ async function applyActionStep(step, lost = () => {}, dropped = () => {}, landed
     };
     for (const expected of step.after) {
       const {groups: _, ...rest} = items[expected.id];
-      const tabs = expected.tabs.map(({tabId, groupId, ...tab}) => ({
+      const tabs = expected.tabs.map(({tabId, splitId, groupId, ...tab}) => ({
         ...tab,
         ...movedOn(tab),
         ...(groupId && groupIds.get(tab.id) && {groupId: groupIds.get(tab.id)}),
@@ -687,6 +694,9 @@ async function applyActionStep(step, lost = () => {}, dropped = () => {}, landed
     }
     await browser.storage.local.set({[DATA_KEY]: items});
   } else if (operation.type === "move") {
+    // Firefox would move a tab along that the user has put in a split view since, and did not approve.
+    const approved = new Set(operation.tabIds);
+    invariant(withSplits(source.tabs, approved, false).size === approved.size, "tabsChangedDuringExecution");
     // A parked destination is parked again after the move, which a tab without a known address would stop half way.
     if (source.windowId !== null && destination.windowId === null) {
       const moving = new Set(operation.tabIds);
@@ -736,6 +746,7 @@ async function applyActionStep(step, lost = () => {}, dropped = () => {}, landed
         contextId: destination.id,
         tabIds: operation.tabIds,
         includeDescendants: false,
+        onlyListed: true,
       });
       moved = true;
       const expectedSource = step.after.find(c => c.id === source.id);

@@ -116,6 +116,7 @@ const ERROR_MESSAGES = Object.freeze({
   actionSameDestination: "Choose a different destination context.",
   actionDuplicateTab: "The destination already contains a selected tab ID.",
   actionTabMissing: "The selected tab is missing.",
+  actionSplitTab: "A selected tab is in a split view with a tab that cannot be selected, and the two move together.",
   invalidActionCredential: "Invalid action credential.",
   actionCount: "Submit between one and 100 operations.",
   actionExists: "An action request already exists. Finish or reject it in Context Tree settings.",

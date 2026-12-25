@@ -170,10 +170,12 @@ function isStoredElsewhere(tabId, id) {
 }
 
 // After the computer's clock was set back, tabs can have been viewed later than now. They get times right before `time`,
-// in the same order, so that every view from now on is later.
+// in the same order, so that every view from now on is later. `time` is when a view happened, and it can have waited its
+// turn since: a tab that opened as the current one has a later time by then, and a right one.
 async function pullBackLaterUses(time) {
+  const now = Date.now();
   const later = [...tabNodeCache]
-    .filter(([, {value}]) => value?.lastUsedAt > time)
+    .filter(([, {value}]) => value?.lastUsedAt > now)
     .sort(([, a], [, b]) => b.value.lastUsedAt - a.value.lastUsedAt);
   for (const [index, [tabId, {value}]] of later.entries()) {
     await writeTabNode(tabId, {...value, lastUsedAt: time - index - 1}).catch(() => {});

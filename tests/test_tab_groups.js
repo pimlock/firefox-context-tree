@@ -970,6 +970,28 @@ test("a large branch moves into and out of a group, and behind its pinned parent
   assert.ok(Math.max(...page.calls) <= 50, "Firefox's window waits for each call");
 });
 
+test("a large branch follows its pinned parent in few calls in a window without groups (#363)", async () => {
+  for (const isBefore of [true, false]) {
+    const page = await largeBranch();
+    await page.request("group.ungroup", {groupId: page.groupId});
+    const singles = Array.from({length: 60}, (_, index) => `s${index}`);
+    for (const id of singles) {
+      const {id: tabId} = await page.firefox.browser.tabs.create({windowId: page.windowId, index: isBefore ? 0 : 999});
+      await page.firefox.browser.sessions.setTabValue(tabId, "node", {id, parentId: null});
+    }
+    const others = page
+      .nativeStrip()
+      .split(" ")
+      .filter(id => id !== "p" && !page.names.includes(id));
+    page.calls.length = 0;
+    await page.request("tab.pin", {tabId: "p", pinned: true});
+    assert.equal(page.nativeStrip(), ["p", ...page.names, ...others].join(" "));
+    assert.ok(page.calls.length <= 6, `${page.calls.length} calls`);
+    const parents = await page.parents();
+    assert.ok(page.names.every(id => parents[id] === "p"));
+  }
+});
+
 test("a large move that fails half way loses no tab, group or parent", async () => {
   const page = await largeBranch();
   const before = await page.parents();

@@ -265,7 +265,7 @@ async function reorderTabs(windowId, tree, desired, moving) {
     tree.filter(tab => tab.groupId && !parted.has(tab.groupId)).map(tab => [tab.tabId, tab.groupId]),
   );
   const wholeIds = new Set(whole.values());
-  const moves = grouped ? blockMoves(from, to, ids, whole) : nativeMoves(from, to);
+  const moves = blockMoves(from, to, grouped ? ids : new Set(nativeMoves(from, to).map(({id}) => id)), whole);
   // Firefox can add a tab to the group it lands beside. If that group moves later, the tab must not go with it, so it
   // leaves the group before the next one moves.
   const isAlone = wholeIds.size || moves.length < 2 ? () => true : await splitTabs(windowId);

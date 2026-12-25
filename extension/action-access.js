@@ -138,6 +138,23 @@ async function parkAgain(contextId, tries = 3) {
   }
 }
 
+// Closes the window if it is still there and has only an untouched blank tab, which Firefox puts there instead of closing
+// it when browser.tabs.closeWindowWithLastTab is false. Returns whether the window is gone.
+async function closeBlankWindow(windowId, waitMs = 1000) {
+  if (!(await openWindows()).some(win => win.id === windowId)) return true;
+  const [tab, ...others] = await browser.tabs.query({windowId});
+  if (others.length) return false;
+  // A new tab loads for a moment, and so does an address that the user has just typed there.
+  if (tab.status === "loading" || awaitsSite(tab)) {
+    if (waitMs <= 0) return false;
+    await new Promise(resolve => setTimeout(resolve, ADDRESS_POLL_MS));
+    return closeBlankWindow(windowId, waitMs - ADDRESS_POLL_MS);
+  }
+  if (!isBlankTab((await windowTree(windowId))[0])) return false;
+  await browser.windows.remove(windowId);
+  return true;
+}
+
 // The tabs a move or close takes. Only selectable tabs can be named or taken by `all` or with their descendants.
 function actionSelection(operation, tree, selectable) {
   invariant(
@@ -747,9 +764,7 @@ async function applyActionStep(step, lost = () => {}, dropped = () => {}, landed
         await save(await contexts(), {...saved, tabs: [], savedAt: new Date().toISOString()});
         // Closing the blank tab closes the window, unless the user has just opened another tab there.
         await browser.tabs.remove(leftover[0].tabId);
-        const live = (await openWindows()).find(win => win.id === source.windowId);
-        const others = live ? (await windowTree(live.id)).filter(tab => !isBlankTab(tab)) : [];
-        if (others.length) {
+        if (!(await closeBlankWindow(source.windowId))) {
           await save(await contexts(), saved);
           await saveActionChange(source.id, {removed: [...operation.tabIds, leftover[0].id]});
         } else dropped(unlisted);
@@ -827,7 +842,7 @@ async function applyActionStep(step, lost = () => {}, dropped = () => {}, landed
       !tab ||
       (type === "note"
         ? (tab.note ?? "") === note
-        : (tab.parentId ?? null) === parentId || !actual.tabs.some(({id}) => id === parentId));
+        : (tab.parentId ?? null) === parentId || (parentId !== null && !actual.tabs.some(({id}) => id === parentId)));
     invariant(made, "resultDiffers", actual.name);
   }
 }

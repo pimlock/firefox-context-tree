@@ -4,6 +4,7 @@ import json
 import plistlib
 import shutil
 import subprocess
+import time
 import unittest
 import zipfile
 from pathlib import Path
@@ -160,6 +161,15 @@ class ScriptFilterTests(BridgeTestCase):
                 # The icon of a browser installed here, as this host's own is unknown.
                 row.pop("icon", None)
         self.assertNotIn("Firefox", json.dumps(shown))
+
+    def test_a_tab_used_in_the_future_shows_no_age(self):
+        # The clock was ahead then, or is behind now.
+        firefox = self.connected()
+        for context in firefox.contexts:
+            for tab in context["tabs"]:
+                tab["lastUsedAt"] = int(time.time() * 1000) + 86_400_000
+        for row in self.rows("tabs", "login"):
+            self.assertNotIn("used", row["subtitle"])
 
     def test_tab_rows_show_context_trail_times_and_actions(self):
         self.connected()

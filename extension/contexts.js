@@ -148,7 +148,7 @@ async function call(method, params = {}) {
 
 const relativeTime = new Intl.RelativeTimeFormat(uiLanguage, {numeric: "auto"});
 function ago(time) {
-  if (!(time > 0)) return "";
+  if (!(time > 0) || isAhead(time)) return "";
   const minutes = (Date.now() - time) / 60000;
   if (minutes < 1) return t("paletteJustNow");
   const [value, unit] =
@@ -564,7 +564,7 @@ function closedItem({sessionId, title, url, closedAt}) {
     group: "tabs",
     source: "closed",
     label: title,
-    meta: t("paletteClosedAgo", ago(closedAt)),
+    meta: ago(closedAt) && t("paletteClosedAgo", ago(closedAt)),
     url,
     closedAt,
     haystack: `${title} ${url ?? ""}`.toLowerCase(),
@@ -2842,11 +2842,16 @@ function windowName(tab) {
 
 async function loadTabs() {
   const list = await call("palette.tabs", {all: true, includeNotes: true, includeUnnamed: true});
+  // A view in the future goes between the other ones and the tabs that were never viewed.
+  const ahead = tab => Number(isAhead(tab.lastUsedAt));
+  const viewed = tab => Number(tab.lastUsedAt > 0);
   tabs = list
     .map(tab => ({...tab, contextName: windowName(tab)}))
     .sort(
       (a, b) =>
         Number(a.windowId === null) - Number(b.windowId === null) ||
+        viewed(b) - viewed(a) ||
+        ahead(a) - ahead(b) ||
         (b.lastUsedAt ?? 0) - (a.lastUsedAt ?? 0) ||
         // The current tab has the time at which the one before it was left.
         Number(b.active === true) - Number(a.active === true),

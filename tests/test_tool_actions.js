@@ -745,6 +745,51 @@ test("a note or a new parent that was set is not called failed when the user ope
   }
 });
 
+test("an emptied window closes also when Firefox puts a new tab in it instead (#407)", async () => {
+  // Firefox does so with browser.tabs.closeWindowWithLastTab set to false. The new tab loads for a moment.
+  for (const typed of [false, true]) {
+    const h = await harness();
+    const windowId = h.windowOf("work");
+    const batch = await h.submit(move("Work", "Trip", "w1", "w2", "w3"));
+    const {tabs} = h.firefox.browser;
+    const {remove} = tabs;
+    tabs.remove = async ids => {
+      const {url} = h.firefox.tabs.get([ids].flat()[0]);
+      if (url === "about:blank" && h.firefox.windowTabs(windowId).length === 1) {
+        const made = await tabs.create({windowId, url: "about:blank", active: true});
+        Object.assign(h.firefox.tabs.get(made.id), {status: "loading"});
+        setTimeout(() => {
+          // Or the user has already gone somewhere in it.
+          const now = typed ? {url: "https://example.com/typed", title: "Typed"} : {url: "about:newtab"};
+          Object.assign(h.firefox.tabs.get(made.id), {status: "complete", ...now});
+        }, 20);
+      }
+      return remove(ids);
+    };
+    const {result} = await h.approve(batch);
+    assert.equal(result.state, "succeeded", JSON.stringify(result.error));
+    assert.deepEqual(h.saved("trip"), ["t1", "t2", "w1", "w2", "w3"]);
+    assert.equal(h.firefox.windows.has(windowId), typed);
+    const urls = h.firefox.storage["contexts.v1"].work.tabs.map(({url}) => url);
+    assert.deepEqual(urls, typed ? ["https://example.com/typed"] : []);
+  }
+});
+
+test("a new parent that was not set is reported as failed, also the top level (#407)", async () => {
+  for (const [first, parentId] of [
+    [[], "w1"],
+    [[{type: "reparent", context: "Work", tabId: "w3", parentId: "w2"}], null],
+  ]) {
+    const h = await harness();
+    if (first.length) await h.approve(await h.submit(...first));
+    const batch = await h.submit({type: "reparent", context: "Work", tabId: "w3", parentId});
+    h.background.run("reparentTab = async () => {}");
+    const {result} = await h.approve(batch);
+    assert.deepEqual([result.state, result.completed], ["failed", 0], String(parentId));
+    assert.match(result.error.message, /differs from the approved plan/);
+  }
+});
+
 test("a tab opened just before a move closes the emptied window stays, with the context's saved tabs (#407)", async () => {
   const h = await harness();
   await h.closeByHand("w3");

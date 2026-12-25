@@ -77,6 +77,7 @@
       ],
       "javascript": {
         "globals": [
+          "ADDRESS_POLL_MS",
           "browser",
           "ACTION_ACCESS_KEY",
           "actionRecord",
@@ -364,6 +365,7 @@
         "globals": [
           "actionStepGroups",
           "appendNamed",
+          "isAhead",
           "joinTexts",
           "lostTabsWarning",
           "ageExamples",

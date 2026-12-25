@@ -3402,6 +3402,11 @@ test("the commands about tools are called that, and the words of their old names
     ["en", "tools", ["Connect tools", "Disconnect tools", "Manage tools"]],
     ["en", "local clients", ["Connect tools", "Disconnect tools", "Manage tools"]],
     ["pl", "lokalnych klientów", ["Połącz narzędzia", "Rozłącz narzędzia", "Zarządzaj narzędziami"]],
+    ["en", "Manage local clients", ["Manage tools"]],
+    ["pl", "Połącz lokalnych klientów", ["Połącz narzędzia"]],
+    ["pl", "Rozłącz lokalnych klientów", ["Rozłącz narzędzia"]],
+    ["pl", "Zarządzaj lokalnymi klientami", ["Zarządzaj narzędziami"]],
+    ["pl", "klientami", ["Zarządzaj narzędziami"]],
   ]) {
     const page = await palette({locale, scope: "commands"});
     page.type(query);
@@ -4041,6 +4046,39 @@ test("questions that delete, park or archive a context show where its name ends 
   await settle();
   assert.equal(h.get("crumb-title").textContent, `Archive “${shown}”?`);
   assert.deepEqual(names(h.get("crumb-title")), [shown]);
+});
+
+test("parked tabs with a time in the future come after those used since, in their order, and show no age (#404)", async () => {
+  const day = 86400000;
+  const row = (tabId, lastUsedAt) => ({
+    ...defaultTabs()[0],
+    tabId,
+    title: tabId,
+    windowId: null,
+    contextId: "trip",
+    contextName: "Trip",
+    active: false,
+    openedAt: Date.now() - day,
+    lastUsedAt,
+  });
+  const now = Date.now();
+  const rows = {
+    "far ahead": row("far ahead", now + 3650 * day),
+    "less ahead": row("less ahead", now + 3000 * day),
+    yesterday: row("yesterday", now - day),
+    "long ago": row("long ago", now - 400 * day),
+    never: row("never", null),
+    "just now": row("just now", now + 5000),
+  };
+  const h = await palette({scope: "tabs", stored: {"searchIncludeSavedContexts.v1": true}, tabs: Object.values(rows)});
+  assert.deepEqual(h.labels(), ["just now", "yesterday", "long ago", "far ahead", "less ahead", "never"]);
+  const preview = title => {
+    h.type(title);
+    return h.get("preview").textContent;
+  };
+  assert.match(preview("yesterday"), /viewed yesterday/);
+  assert.match(preview("just now"), /viewed just now/, "a clock that was a few seconds off changes nothing");
+  assert.doesNotMatch(preview("far ahead"), /viewed/);
 });
 
 test("the current tab is above the tab that was left for it, wherever they are, so closing goes on to older tabs (#400)", async () => {

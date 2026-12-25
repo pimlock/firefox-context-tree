@@ -1901,25 +1901,6 @@ browser.tabs.onCreated.addListener(tab => {
   }).catch(() => {});
 });
 
-// The time of the last use, or Infinity before the first one: a later time than now means that the clock was set back.
-let latestUse = Infinity;
-
-// The same as pullBackLaterUses for the tabs of parked contexts, whose times nothing else writes. Reading them all takes
-// long with many contexts, so only when the clock was set back, and once after a start.
-async function pullBackSavedUses(time) {
-  const wasSetBack = time < latestUse;
-  latestUse = time;
-  if (!wasSetBack) return;
-  const items = await contexts();
-  const later = Object.values(items)
-    .flatMap(({tabs}) => tabs)
-    .filter(tab => tab.lastUsedAt > time)
-    .sort((a, b) => b.lastUsedAt - a.lastUsedAt);
-  if (!later.length) return;
-  for (const [index, tab] of later.entries()) tab.lastUsedAt = time - index - 1;
-  await browser.storage.local.set({[DATA_KEY]: items});
-}
-
 function recordTabUse(windowId, tabId) {
   if (windowId === browser.windows.WINDOW_ID_NONE) return;
   const lastUsedAt = Date.now();
@@ -1934,7 +1915,6 @@ function recordTabUse(windowId, tabId) {
       tabId === undefined ? (await browser.tabs.query({windowId, active: true}))[0] : await browser.tabs.get(tabId);
     if (!tab || tab.windowId !== windowId || reopenedUnseen.has(tab.id)) return;
     await pullBackLaterUses(lastUsedAt);
-    await pullBackSavedUses(lastUsedAt).catch(() => {});
     let node = await readTabNode(tab);
     if (!node?.id) node = (await windowTree(windowId)).find(item => item.tabId === tab.id);
     if (node && lastUsedAt > (node.lastUsedAt ?? 0)) {

@@ -65,6 +65,7 @@ samples, median, MAD (median absolute deviation), min and max.
 | `sidebar.render` | `sidebar.html` loaded in an iframe of that window, until it shows every row. |
 | `palette.open` / `palette.search` | `contexts.html#tabs` until it lists tabs; then typing `page 0` key by key, with layout after each key. |
 | `branch.close` / `branch.undo` | Close branch on a 20-tab branch (`tab.close` with `includeDescendants`), then Undo close branch until `tree.get` shows the whole tree again. |
+| `branch.group` / `branch.ungroup` | A branch of up to 300 tabs, in a window of N tabs, moved into a tab group at the window's end, and back to the front. Pinning such a parent moves its branch in the same way, but the reference is from before pinning moved it, so there is no metric for it. |
 | `reopen.closedTabs` | Ten leaf tabs closed, then Firefox's Reopen Closed Tab (`History:UndoCloseTab`) ten times, until each is back under its parent. |
 | `memory.background` / `memory.sidebar` | Explicit memory of the background page / the sidebar showing the N-tab tree, from Firefox's memory reporters (`nsIMemoryReporterManager`, the data behind about:memory) after a full GC. |
 | `memory.background.startup` | The background page right after startup (one sample per size). |

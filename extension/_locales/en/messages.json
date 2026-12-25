@@ -1102,10 +1102,10 @@
     }
   },
   "eventsApprovalWindowAll": {
-    "message": "Five-minute automatic approval for all local clients"
+    "message": "Five-minute automatic approval for all tools"
   },
   "eventsApprovalWindowClient": {
-    "message": "Five-minute automatic approval for an authorized client"
+    "message": "Five-minute automatic approval for one approved tool"
   },
   "eventsApprovalUnrestricted": {
     "message": "Automatic approval, prompts disabled"
@@ -1724,7 +1724,7 @@
     }
   },
   "reviewDescription": {
-    "message": "Let a connected CLI tool inspect the web tabs in contexts you choose."
+    "message": "Let a connected tool inspect the web tabs in contexts you choose."
   },
   "reviewSharedDescription": {
     "message": "Context names, tab titles, sanitized web addresses, and tree relationships."
@@ -1781,13 +1781,13 @@
     "message": "Revoke access"
   },
   "reviewStatePairing": {
-    "message": "A client is requesting access. Compare its code and choose permissions below."
+    "message": "A tool is requesting access. Compare its code and choose permissions below."
   },
   "reviewStateAll": {
-    "message": "The connected client can read all named contexts, including contexts created later."
+    "message": "The connected tool can read all named contexts, including contexts created later."
   },
   "reviewStateSelected": {
-    "message": "The connected client can read the selected contexts."
+    "message": "The connected tool can read the selected contexts."
   },
   "reviewStateSaved": {
     "message": "This includes saved contexts that are closed."
@@ -1796,10 +1796,10 @@
     "message": "Only open contexts can be read."
   },
   "reviewStateNone": {
-    "message": "No client has access. Start pairing with the CLI to grant access."
+    "message": "No tool has access. Start pairing in the tool to grant access."
   },
   "reviewFingerprint": {
-    "message": "Check that this code matches the CLI before approving: $CODE$",
+    "message": "Approve only if the tool shows the same code: $CODE$",
     "placeholders": {
       "code": {
         "content": "$1"
@@ -1845,7 +1845,7 @@
     }
   },
   "actionWindowStateClient": {
-    "message": "Automatic approval for the previously authorized CLI client is enabled until $TIME$.",
+    "message": "Automatic approval for the previously approved tool is enabled until $TIME$.",
     "placeholders": {
       "time": {
         "content": "$1"
@@ -1905,7 +1905,7 @@
     "message": "No actions awaiting approval."
   },
   "actionPromptsDisabled": {
-    "message": "Approval prompts are disabled. Supported CLI actions require no confirmation."
+    "message": "Approval prompts are disabled. Tools can make supported changes without confirmation."
   },
   "actionApprove": {
     "message": "Approve this batch once"
@@ -1936,7 +1936,7 @@
     }
   },
   "actionCompareCode": {
-    "message": "Compare this code with the CLI: $CODE$",
+    "message": "Compare this code with the one the tool shows: $CODE$",
     "placeholders": {
       "code": {
         "content": "$1"
@@ -2428,7 +2428,7 @@
     "message": "Choose at least one context."
   },
   "error_reviewNotApproved": {
-    "message": "Read-only access is not approved. Pair and approve a client in Context Tree settings."
+    "message": "Read-only access is not approved. Pair and approve a tool in Context Tree settings."
   },
   "error_reviewTooLarge": {
     "message": "The read-only result is too large. Select fewer contexts, or turn off access to saved contexts or notes."
@@ -2538,7 +2538,7 @@
     "message": "Invalid approval window scope."
   },
   "error_clientWindowRequest": {
-    "message": "Submit a request before approving a client-specific window."
+    "message": "Submit a request before approving a window for one tool."
   },
   "error_invalidPolicy": {
     "message": "Invalid approval policy."
@@ -2652,7 +2652,7 @@
     }
   },
   "commandConnectLocalClients": {
-    "message": "Connect local clients"
+    "message": "Connect tools"
   },
   "commandConnectLocalClientsDetail": {
     "message": "Let the CLI, agents, and Alfred reach Context Tree."
@@ -3546,8 +3546,12 @@
       }
     }
   },
+  "commandToolsKeywords": {
+    "message": "local clients",
+    "description": "Words that find the commands about tools in the palette, besides their names: what the names said before."
+  },
   "commandLocalClients": {
-    "message": "Manage local clients"
+    "message": "Manage tools"
   },
   "commandLocalClientsDetail": {
     "message": "Approve or reject tools that ask to connect, change what each one may do, or remove its access."
@@ -3559,7 +3563,7 @@
     "message": "Approve everything automatically, or choose what each tool may do without asking."
   },
   "commandDisconnectLocalClients": {
-    "message": "Disconnect local clients"
+    "message": "Disconnect tools"
   },
   "commandDisconnectLocalClientsDetail": {
     "message": "Stop the local host and stop reconnecting until you connect again."
@@ -3658,10 +3662,10 @@
     "message": "This client may not use parked contexts."
   },
   "error_apiAccessLost": {
-    "message": "This client lost the access these changes need, so the rest of the batch was stopped."
+    "message": "This tool lost the access these changes need, so the rest of the batch was stopped."
   },
   "error_apiAccessChanged": {
-    "message": "This client no longer has the access these changes need, so they were rejected."
+    "message": "This tool no longer has the access these changes need, so they were rejected."
   },
   "error_apiContextNotFound": {
     "message": "Context not found. Use the exact name or ID of a context this client may read."
@@ -3688,10 +3692,10 @@
     "message": "The reply is too large for the local connection. Ask for less, for example with a search instead of the whole context."
   },
   "error_invalidScopes": {
-    "message": "Invalid client access."
+    "message": "Invalid tool access."
   },
   "error_clientChanged": {
-    "message": "The client changed. Refresh the settings."
+    "message": "The tool changed. Refresh the settings."
   },
   "clientApprove": {
     "message": "Approve"
@@ -3700,7 +3704,7 @@
     "message": "Approve and run now"
   },
   "eventsClient": {
-    "message": "Client"
+    "message": "Tool"
   },
   "eventsApprovalPolicy": {
     "message": "Automatic for these kinds of changes"

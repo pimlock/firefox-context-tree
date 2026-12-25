@@ -21,6 +21,9 @@
 // stores an ID or the tab is forgotten, so reads that don't write still agree with each other.
 
 const TAB_KEY = "node";
+// Second session value, of a tab that closes because a tab in another container takes its place: the ID that it gives to
+// that tab.
+const REPLACED_KEY = "replacedId";
 const MOVE_POLL_MS = 50;
 const MOVE_WAIT_MS = 10000;
 // Requests wait for a new tab that moves at once, so not for long.
@@ -146,6 +149,15 @@ async function writeTabNode(tabId, fields) {
   for (const watcher of tabNodeWatchers) watcher(tabId, entry.windowId, changed);
 }
 
+function readReplacedId(tabId) {
+  return browser.sessions.getTabValue(tabId, REPLACED_KEY);
+}
+
+async function writeReplacedId(tabId, id) {
+  if (id) await browser.sessions.setTabValue(tabId, REPLACED_KEY, id);
+  else await browser.sessions.removeTabValue(tabId, REPLACED_KEY);
+}
+
 // The metadata of a copy that Firefox made of a tab, which starts with the tab's own. It opened now, and nobody has seen
 // it or folded its branch.
 function copiedNode(node, openedAt) {
@@ -157,23 +169,15 @@ function isStoredElsewhere(tabId, id) {
   return false;
 }
 
-// After the computer's clock was set back, tabs can have been viewed later than now. They get times right before `time`,
-// in the same order, so that every view from now on is later. `time` is when a view happened, and it can have waited its
-// turn since: a tab that opened as the current one has a later time by then, and a right one.
-async function pullBackLaterUses(time) {
-  const now = Date.now();
-  const later = [...tabNodeCache]
-    .filter(([, {value}]) => value?.lastUsedAt > now)
-    .sort(([, a], [, b]) => b.value.lastUsedAt - a.value.lastUsedAt);
-  for (const [index, [tabId, {value}]] of later.entries()) {
-    await writeTabNode(tabId, {...value, lastUsedAt: time - index - 1}).catch(() => {});
-  }
-}
-
 // The cached metadata of a tab, without asking Firefox: a tab that is closing can no longer be read.
 function cachedTabNode(tabId) {
   const entry = tabNodeCache.get(tabId);
   return entry && Object.hasOwn(entry, "value") ? {...entry.value} : undefined;
+}
+
+// The native ID of the open tab with this stable ID, as far as the cache knows.
+function cachedTabWithId(id) {
+  for (const [tabId, {value}] of tabNodeCache) if (value && value.id === id) return tabId;
 }
 
 function forgetTabNode(tabId) {

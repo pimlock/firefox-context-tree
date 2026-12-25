@@ -138,6 +138,23 @@ async function parkAgain(contextId, tries = 3) {
   }
 }
 
+// Closes the window if it is still there and has only an untouched blank tab, which Firefox puts there instead of closing
+// it when browser.tabs.closeWindowWithLastTab is false. Returns whether the window is gone.
+async function closeBlankWindow(windowId, waitMs = 1000) {
+  if (!(await openWindows()).some(win => win.id === windowId)) return true;
+  const [tab, ...others] = await browser.tabs.query({windowId});
+  if (others.length) return false;
+  // A new tab loads for a moment, and so does an address that the user has just typed there.
+  if (tab.status === "loading" || awaitsSite(tab)) {
+    if (waitMs <= 0) return false;
+    await new Promise(resolve => setTimeout(resolve, ADDRESS_POLL_MS));
+    return closeBlankWindow(windowId, waitMs - ADDRESS_POLL_MS);
+  }
+  if (!isBlankTab((await windowTree(windowId))[0])) return false;
+  await browser.windows.remove(windowId);
+  return true;
+}
+
 // The tabs a move or close takes. Only selectable tabs can be named or taken by `all` or with their descendants.
 function actionSelection(operation, tree, selectable) {
   invariant(
@@ -694,6 +711,8 @@ async function applyActionStep(step, lost = () => {}, dropped = () => {}, landed
     }
     await browser.storage.local.set({[DATA_KEY]: items});
   } else if (operation.type === "move") {
+    // Another window of the context still has its tabs. They stay saved, also when that window closes from now on.
+    const isElsewhere = (await openWindows()).some(win => win.contextId === source.id && win.id !== source.windowId);
     // Firefox would move a tab along that the user has put in a split view since, and did not approve.
     const approved = new Set(operation.tabIds);
     invariant(withSplits(source.tabs, approved, false).size === approved.size, "tabsChangedDuringExecution");
@@ -747,19 +766,29 @@ async function applyActionStep(step, lost = () => {}, dropped = () => {}, landed
         tabIds: operation.tabIds,
         includeDescendants: false,
         onlyListed: true,
+        savesPlaceholder: !isElsewhere,
       });
       moved = true;
       const expectedSource = step.after.find(c => c.id === source.id);
       const leftover = expectedSource.tabs.length ? [] : await windowTree(source.windowId);
       // Tabs that the user opened there meanwhile stay.
       if (leftover.length === 1 && leftover[0].url === "about:blank") {
-        dropped(await unlistedSavedTabs(source.id, step.before.find(c => c.id === source.id).tabs));
-        await save(await contexts(), {
-          ...contextById(await contexts(), source.id),
-          tabs: [],
-          savedAt: new Date().toISOString(),
-        });
-        await browser.windows.remove(source.windowId);
+        const unlisted = await unlistedSavedTabs(source.id, step.before.find(c => c.id === source.id).tabs);
+        const saved = contextById(await contexts(), source.id);
+        if (!isElsewhere) await save(await contexts(), {...saved, tabs: [], savedAt: new Date().toISOString()});
+        // Closing the blank tab closes the window, unless the user has just opened another tab there.
+        await browser.tabs.remove(leftover[0].tabId);
+        const isClosed = await closeBlankWindow(source.windowId);
+        if (!isClosed || isElsewhere) {
+          if (!isElsewhere) await save(await contexts(), saved);
+          const removed = [...source.tabs.filter(tab => operation.tabIds.includes(tab.id)), leftover[0]];
+          if ((await actionContext(source.id)).windowId !== null) await saveActionChange(source.id, {removed});
+          else {
+            const items = await contexts();
+            const tabs = pruneTree(items[source.id].tabs, id => !removed.some(tab => tab.id === id));
+            await save(items, {...items[source.id], tabs, savedAt: new Date().toISOString()});
+          }
+        } else dropped(unlisted);
       }
     } finally {
       if (destinationPlaceholder !== undefined) {
@@ -828,11 +857,15 @@ async function applyActionStep(step, lost = () => {}, dropped = () => {}, landed
       );
       continue;
     }
-    const known = withAddressesOf(expected.tabs, actual.tabs);
-    invariant(await sameOpenedTree(known, expected.tabs), "resultDiffers", actual.name);
-    if (expected.note !== undefined) {
-      invariant((actual.note ?? "") === expected.note, "resultDiffers", actual.name);
-    }
+    // Only what the step set. The user can have closed the tab or its new parent since.
+    const {type, tabId, note, parentId} = operation;
+    const tab = tabId ? actual.tabs.find(({id}) => id === tabId) : actual;
+    const made =
+      !tab ||
+      (type === "note"
+        ? (tab.note ?? "") === note
+        : (tab.parentId ?? null) === parentId || (parentId !== null && !actual.tabs.some(({id}) => id === parentId)));
+    invariant(made, "resultDiffers", actual.name);
   }
 }
 

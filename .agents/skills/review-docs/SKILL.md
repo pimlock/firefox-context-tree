@@ -59,7 +59,7 @@ Use this skill when writing, editing, or reviewing user-facing documentation und
 - Preserve existing heading anchors (`#tab-groups`, `#container-tabs`, `#undo-close-branch`, `#search-toggles`, `#install`, `#pair-a-client`, `#operation-schema`, etc.) when editing headings, as other docs pages and the extension link to them.
 - Preserve test-verified strings:
   - `install.sh` URLs pointing at the docs site copy (`docs/tests/install-script.test.js`).
-  - Exact CLI commands, manifest paths, and UI switch/command wording checked by `tests/test_host_commands.js` (e.g., `turn on **Let tools on this computer use Context Tree** in **Context Tree Settings → Tools and agents**` and `palette has **Connect local clients**`).
+  - Exact CLI commands, manifest paths, and UI switch/command wording checked by `tests/test_host_commands.js` (e.g., `turn on **Let tools on this computer use Context Tree** in **Context Tree Settings → Tools and agents**` and `palette has **Connect tools**`).
 
 ### 6. Markdown & `llms.txt` export parity
 - Every docs page is also built to plain `.md`, `llms.txt`, and `llms-full.txt` via `docs/src/markdown/convert.js`.

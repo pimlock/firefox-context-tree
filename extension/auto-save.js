@@ -38,8 +38,9 @@ const closingWindows = new Set();
 // new window's tabs and groups back, and after the background starts that can be so for every window. It is new for
 // RETURNED_WINDOW_WAIT_MS after it is first saved.
 const newWindows = new Map();
-// Window ID -> stable IDs of tabs that closed while it stayed open. They wait here for the next auto-save: if the window
-// closes first, or the background stops, nobody knows whether the user meant to close these tabs, and they stay saved.
+// Window ID -> stable IDs of its tabs that closed while it stayed open, also those that the user had dragged to another
+// window. They wait here for the next auto-save: if the window closes first, or the background stops, nobody knows
+// whether the user meant to close these tabs, and they stay saved.
 const closedInWindows = new Map();
 // Window ID -> stable IDs of the saved tabs that an auto-save drops when the user closes them. Closing any other tab
 // changes nothing to save.
@@ -143,8 +144,9 @@ async function saveOpenContexts(windowIds) {
   const live = [];
   let empty = false;
   for (const {windowId, contextId} of bound) {
-    if (!Object.hasOwn(items, contextId) || returningWindows.has(windowId)) continue;
-    if (!items[contextId].tabs.length) {
+    if (!Object.hasOwn(items, contextId)) continue;
+    // A window that returns, or one of an empty context, whose blank tab the user can have pinned or folded since.
+    if (returningWindows.has(windowId) || !items[contextId].tabs.length) {
       empty = true;
       continue;
     }
@@ -594,7 +596,10 @@ browser.tabs.onRemoved.addListener((tabId, {windowId, isWindowClosing}) => {
   userEdits.delete(tabId);
   addressTimes.delete(tabId);
   const id = cachedTabNode(tabId)?.id;
-  const wasSource = isSource(windowId, id, tabId);
+  // The window whose context has the tab's data: its own, or the one that the user dragged it out of.
+  const from = isSource(windowId, id, tabId)
+    ? windowId
+    : [...movedTabIds.keys()].find(other => movedTabIds.get(other).has(id) && isSource(other, id, tabId));
   for (const sources of sourceTabs.values()) if (sources.get(id) === tabId) sources.delete(id);
   if (isWindowClosing) {
     closingWindows.add(windowId);
@@ -603,10 +608,10 @@ browser.tabs.onRemoved.addListener((tabId, {windowId, isWindowClosing}) => {
     closedInWindows.delete(windowId);
     return;
   }
-  if (!wasSource) return;
-  if (!closedInWindows.has(windowId)) closedInWindows.set(windowId, new Set());
-  closedInWindows.get(windowId).add(id);
-  if (droppableTabs.get(windowId)?.has(id)) noteWindowChange(windowId);
+  if (from === undefined) return;
+  if (!closedInWindows.has(from)) closedInWindows.set(from, new Set());
+  closedInWindows.get(from).add(id);
+  if (droppableTabs.get(from)?.has(id)) noteWindowChange(from);
 });
 browser.windows.onRemoved.addListener(windowId => {
   closingWindows.delete(windowId);

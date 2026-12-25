@@ -77,6 +77,23 @@ export default async function longNotes(ctx) {
 
   // With the setting off, a note opened by hand shows in full.
   await until("note icon", () => sidebar.$(`${row("Hosting")} .note-marker`));
+  // The rows are built again while the pages load, and a click needs one that stays.
+  await until(
+    "every page's title",
+    async () => (await call("tree.get")).filter(tab => ids[tab.title]).length === Object.keys(ids).length,
+  );
+  await sidebar.evaluate(
+    () =>
+      new Promise(done => {
+        const rest = () => setTimeout(() => (observer.disconnect(), done()), 500);
+        let timer = rest();
+        const observer = new MutationObserver(() => {
+          clearTimeout(timer);
+          timer = rest();
+        });
+        observer.observe(document.querySelector("#tree"), {childList: true, subtree: true});
+      }),
+  );
   await sidebar.click(`${row("Hosting")} .note-marker`);
   await until("one note", async () => Object.keys(await notes()).length === 1);
   const byHand = (await notes()).Hosting;

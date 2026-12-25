@@ -11,6 +11,7 @@ a fork. `chrome/build.mjs` writes `dist/chrome` with these changes:
   script, `setup` and `doctor` with the running browser's `--browser`, its manifest folder, and texts that do not name
   Firefox (see [Native host](#native-host)). `messages.json` also replaces the other texts that name
   Firefox. The build puts its English errors into `errors.js` too, for the command and tools.
+- **`keep-keyboard.js`** does nothing after a close. Chrome never says which tab was current before, so a close can't be told from any other switch.
 - **`menu-keys.js`** replaces the table of keys that Firefox's menus take, so Settings shows no hint about them, and the palette shows every key.
 - **`compat.js`** runs before every other script, in each page and in the worker. It defines `browser` on top of
   `chrome` and fills these gaps:

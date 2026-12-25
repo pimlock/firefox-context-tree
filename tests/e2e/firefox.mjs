@@ -42,6 +42,27 @@ export function firefoxVersion(path = findFirefox()) {
 
 const sleep = ms => new Promise(done => setTimeout(done, ms));
 
+/**
+ * Runs in the sidebar page once its tab is current, after `refocus` began to record when the list scrolls. Waits until the
+ * list shows that tab as current and is at rest: it can scroll to the tab up to 0.5 s later, and for 0.6 s after that it
+ * ignores a press, which a user can have meant for what was there before.
+ */
+async function listAtRest() {
+  const pause = ms => new Promise(done => setTimeout(done, ms));
+  const list = document.querySelector("main");
+  const {id: windowId} = await browser.windows.getCurrent();
+  const {result} = await browser.runtime.sendMessage({v: 1, method: "tree.get", params: {windowId}});
+  const current = result?.find(tab => tab.active)?.id;
+  // A folded branch or a search can leave out its row.
+  for (let left = 30; left; left--) {
+    if (document.querySelector(`#tree [data-tab-id="${current}"]`)?.ariaCurrent === "true") break;
+    await pause(50);
+  }
+  if (list.scrollHeight <= list.clientHeight) return;
+  await pause(600);
+  while (performance.now() - window.listScrolledAt < 700) await pause(50);
+}
+
 // Firefox's BiDi never reports the load of a moz-extension:// navigation to Puppeteer, so goto() would
 // hang until timeout. Start the navigation and wait for the document ourselves.
 async function gotoExtensionPage(page, url) {
@@ -438,12 +459,25 @@ export async function launch({
      * (moves, reopening contexts): without it, synthetic Enter stops activating buttons.
      */
     async refocus(page) {
+      const sidebar = await page.evaluate(() => {
+        if (!location.pathname.endsWith("/sidebar.html")) return false;
+        const list = document.querySelector("main");
+        window.listScroll?.abort();
+        window.listScroll = new AbortController();
+        window.listScrolledAt = -Infinity;
+        const scrolled = () => {
+          window.listScrolledAt = performance.now();
+        };
+        list.addEventListener("scroll", scrolled, {signal: window.listScroll.signal});
+        return true;
+      });
       await page.evaluate(async () => {
         const tab = await browser.tabs.getCurrent();
         await browser.windows.update(tab.windowId, {focused: true});
         await browser.tabs.update(tab.id, {active: true});
       });
       await sleep(200);
+      if (sidebar) await page.evaluate(listAtRest);
     },
 
     /**

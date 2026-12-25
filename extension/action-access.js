@@ -772,11 +772,16 @@ async function applyActionStep(step, lost = () => {}, dropped = () => {}, landed
       if (leftover.length === 1 && leftover[0].url === "about:blank") {
         const unlisted = await unlistedSavedTabs(source.id, step.before.find(c => c.id === source.id).tabs);
         const saved = contextById(await contexts(), source.id);
-        await save(await contexts(), {...saved, tabs: [], savedAt: new Date().toISOString()});
+        // Another window of the context still has its tabs, and they stay saved all the time.
+        const isElsewhere = (await openWindows()).some(
+          win => win.contextId === source.id && win.id !== source.windowId,
+        );
+        if (!isElsewhere) await save(await contexts(), {...saved, tabs: [], savedAt: new Date().toISOString()});
         // Closing the blank tab closes the window, unless the user has just opened another tab there.
         await browser.tabs.remove(leftover[0].tabId);
-        if (!(await closeBlankWindow(source.windowId))) {
-          await save(await contexts(), saved);
+        const isClosed = await closeBlankWindow(source.windowId);
+        if (!isClosed || isElsewhere) {
+          if (!isElsewhere) await save(await contexts(), saved);
           await saveActionChange(source.id, {removed: [...operation.tabIds, leftover[0].id]});
         } else dropped(unlisted);
       }

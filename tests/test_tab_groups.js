@@ -1165,6 +1165,53 @@ test("a group comes back when its tabs were closed one by one with the close but
   }
 });
 
+test("a group comes back when its last tabs close while a long command runs, unless the user ungroups it (#436)", async () => {
+  for (const [grouped, closed, isUngrouped] of [
+    [["b"], ["b"], false],
+    [["b", "c"], ["b", "c"], false],
+    [["b", "c"], ["b"], true],
+    [["b", "c", "d"], ["b", "c"], true],
+  ]) {
+    const page = setup(row("a", "b", "c", "d", "z"));
+    const groupId = await page.group("Trip", grouped, {color: "green"});
+    await page.request("group.note.set", {groupId, note: "Kept"});
+    page.background.run("var release; void serialize(() => new Promise(resolve => { release = resolve; }))");
+    await page.firefox.closeAnimated(closed.map(page.native));
+    await new Promise(resolve => setImmediate(resolve));
+    if (isUngrouped) {
+      await page.firefox.browser.tabs.ungroup(grouped.filter(id => !closed.includes(id)).map(page.native));
+    }
+    page.firefox.finishClosing();
+    page.background.run("release()");
+    await page.request("tree.get");
+    for (const id of closed.toReversed()) {
+      const {tab: entry} = page.firefox.recentlyClosed.find(({tab: item}) => item?.title === id);
+      await page.firefox.browser.sessions.restore(entry.sessionId);
+      for (let i = 0; i < 3; i++) await page.request("tree.get");
+    }
+    const groups = (await page.request("group.list")).map(({title, color, note}) => [title, color, note]);
+    const what = `${closed} of ${grouped} closed${isUngrouped ? ", the rest ungrouped" : ""}`;
+    assert.deepEqual(groups, isUngrouped ? [] : [["Trip", "green", "Kept"]], what);
+  }
+});
+
+test("closing many tabs of a group does not ask for the window's tabs for each of them (#436)", async () => {
+  for (const isWhole of [false, true]) {
+    const page = await largeBranch();
+    await page.request("tab.place", {tabId: "p", targetGroupId: page.groupId, position: "inside"});
+    const {query} = page.firefox.browser.tabs;
+    let asked = 0;
+    page.firefox.browser.tabs.query = (...args) => {
+      asked++;
+      return query(...args);
+    };
+    const closed = isWhole ? [...page.names, "p", "g"] : page.names.slice(0, 200);
+    await page.firefox.closeAnimated(closed.map(page.native));
+    await page.background.idle();
+    assert.ok(asked < 20, `asked ${asked} times`);
+  }
+});
+
 test("a group comes back when its last tab closes while another one is still closing (#433)", async () => {
   for (const [method, params] of [
     ["tab.close", {tabIds: ["c"]}],

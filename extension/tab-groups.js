@@ -144,6 +144,7 @@ async function dissolveGroups(windowId, closing) {
   const leaving = tabs.filter(tab => ids.has(tab.id) && dissolved.has(tab.groupId)).map(tab => tab.id);
   if (leaving.length) await browser.tabs.ungroup(leaving);
   for (const id of leaving) tabGroupIds.delete(id);
+  for (const id of dissolved) closedGroupIds.add(id);
   return groups;
 }
 
@@ -215,10 +216,14 @@ async function regroupReopenedTabs() {
 // Native tab ID -> its group, for tabs.onRemoved, which does not tell. A tab that changes windows leaves its group
 // without a tabs.onUpdated event, while the tabs of a group that moves stay in it.
 const tabGroupIds = new Map();
+// IDs of the groups that are gone because their last tab closed. The user ungrouped the others.
+const closedGroupIds = new Set();
 
 function noteTabGroup({id, groupId}) {
-  if (groupId > 0) tabGroupIds.set(id, groupId);
-  else tabGroupIds.delete(id);
+  if (groupId > 0) {
+    tabGroupIds.set(id, groupId);
+    closedGroupIds.delete(groupId);
+  } else tabGroupIds.delete(id);
 }
 
 // IDs of the groups that closed with their windows, until their records say so.
@@ -245,19 +250,17 @@ function rememberClosedTab(tabId, id, isWindowClosing) {
   tabGroupIds.delete(tabId);
   if (groupId && isWindowClosing) return noteGroupWindowClosed(groupId);
   if (!groupId || !id) return;
+  // Both are asked now: a long command can hold the queue up until the group is gone, or has been ungrouped.
+  if (![...tabGroupIds.values()].includes(groupId)) closedGroupIds.add(groupId);
+  const asked = browser.tabGroups.get(groupId).catch(() => null);
   void serialize(async () => {
     const note = (await groupNotes()).get(groupId);
-    const group = await browser.tabGroups.get(groupId).catch(() => null);
-    // While its last tab is still closing, Firefox says that the group is open. It closes with that tab.
-    const isOpen = tab => tab.groupId === groupId && !removedTabIds.has(tab.id);
-    if (group && (await browser.tabs.query({windowId: group.windowId})).some(isOpen)) {
-      return rememberClosedGroups([groupRecord(group, note)], [{id, groupId}], true);
-    }
-    // The last open tab of a group: the group closes with it, and nobody ungrouped it. Once Firefox no longer has the group,
-    // only the record of its other closed tabs tells what it was.
+    const group = await asked;
+    // Without the closing animation, Firefox has no group any more after its last tab, and only the record of its other
+    // closed tabs tells what it was.
     const earlier = (await closedGroups()).find(item => item.group.id === groupId)?.group;
     const details = group ? groupRecord(group, note) : earlier && {...earlier, note: note ?? ""};
-    if (details) await rememberClosedGroups([details], [{id, groupId}]);
+    if (details) await rememberClosedGroups([details], [{id, groupId}], !closedGroupIds.has(groupId));
   }).catch(() => {});
 }
 

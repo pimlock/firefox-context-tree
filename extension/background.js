@@ -877,7 +877,7 @@ async function placeTab({windowId, tabId, targetId, targetGroupId, position}) {
   const reparented = !reordered && storedParent !== parentId;
   if (reparented) await writeTabNode(node.tabId, {...node, parentId});
   const placed = isApart
-    ? await placeSplitPartner(windowId, tree, node, reordered ? undefined : parentId)
+    ? await placeSplitPartner(windowId, tree, node, reordered ? storedParent : parentId)
     : new Set([node.id, ...descendantIds(tree, [node.id])]);
   if (reparented || node.groupId !== groupId) await keepShownParents(windowId, tree, placed);
   if (position === "inside" && target.folded) {
@@ -889,15 +889,14 @@ async function placeTab({windowId, tabId, targetId, targetGroupId, position}) {
   return {};
 }
 
-// After a tab moved to another parent, puts the other tab of its split view there too if both showed the same parent.
-// Otherwise that one keeps its own: it only comes along in the strip. Without `parentId`, the tab kept its stored parent,
-// which can be closed, and so does the other one. Returns the IDs of the tabs that changed their place in the tree, with
-// their branches.
+// After a tab moved, gives the other tab of its split view the same stored parent, which can be closed, if both showed
+// the same one before. Otherwise that one keeps its own: it only comes along in the strip. Returns the IDs of the tabs
+// that changed their place in the tree, with their branches.
 async function placeSplitPartner(windowId, tree, node, parentId) {
   const partner = splitPartner(tree, node);
   const isSibling = partner && partner.parentId === node.parentId;
   // A group's edge can hide the stored parent, which would come back when the tab leaves the group.
-  if (isSibling && parentId !== undefined && (await withStoredParent(partner, windowId)).parentId !== parentId) {
+  if (isSibling && (await withStoredParent(partner, windowId)).parentId !== parentId) {
     await writeTabNode(partner.tabId, {...partner, parentId});
   }
   const placed = isSibling ? [node.id, partner.id] : [node.id];

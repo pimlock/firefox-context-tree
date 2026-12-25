@@ -143,6 +143,14 @@ test("two tabs that leave their group do not go back under the parent outside it
   assert.deepEqual(await parents(), {a: null, b: null, c: null, d: null, e: null});
 });
 
+test("a split view of tabs that only looked like siblings in their group stays together when it leaves", async () => {
+  const {request, strip, parents} = setup([tab("a"), tab("b", "a"), tab("c"), tab("d")], {splits: [["b", "c"]]});
+  await request("group.create", {tabIds: ["b"], title: "G"});
+  await request("tab.place", {tabId: "c", targetId: "d", position: "after"});
+  assert.equal(strip(), "a d [b c]");
+  assert.deepEqual(await parents(), {a: null, b: null, c: null, d: null});
+});
+
 test("tabs of a split view that are reordered below a closed parent both go back under it", async () => {
   const {firefox, background, place, strip, parents, native, request} = setup(
     [tab("p"), tab("b", "p"), tab("c", "p"), tab("d", "p"), tab("e")],

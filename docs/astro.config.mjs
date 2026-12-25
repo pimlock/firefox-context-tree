@@ -2,9 +2,15 @@ import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
 import { sidebar } from './src/sidebar.js';
 
+const base = process.env.DOCS_BASE || '/firefox-context-tree';
+
 export default defineConfig({
   site: 'https://pimlock.github.io',
-  base: process.env.DOCS_BASE || '/firefox-context-tree',
+  base,
+  redirects: {
+    // The page is a draft for now (#399).
+    '/integrations/sidebery-import': `${base}/getting-started/installation/`,
+  },
   integrations: [
     starlight({
       title: 'Context Tree',

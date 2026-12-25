@@ -72,7 +72,7 @@ A scenario is an ES module whose default export receives `ctx` (see `tests/e2e/f
 | `focused(page)` | One-line description of `document.activeElement` (`button#save "Save"`, or `body`). |
 | `tab(page, {shift, times})` | Presses Tab / Shift+Tab and returns where focus went after each press. |
 | `contextMenu(page, selector)` | Opens the page's context menu on an element (right-click). |
-| `refocus(page)` | Re-focuses this tab and window after an action focused another window. |
+| `refocus(page)` | Re-focuses this tab and window after an action focused another window. For the sidebar page, also waits until its list has scrolled to that tab and is at rest. |
 | `colorScheme(page, "light")` | Switches one extension page to `"light"` or `"dark"`; throws if it did not switch. Other pages keep their theme. |
 | `bridge(...args)` | Runs this checkout's `context-tree` binary against this Firefox over real native messaging; returns `{status, stdout, stderr}`. Plan files can go in `ctx.bridgeDir`. |
 | `bridgeWithInput(input, ...args)` | Same, with `input` on stdin (for `apply -`). |
@@ -197,6 +197,9 @@ git ignores. Commit a scenario under
   more while it starts. Record `windows.onFocusChanged` and wait about 500 ms before asserting which window has focus.
 - Tabs closed together often close in the same millisecond, but not on a slow machine. A scenario about their order
   stops Firefox's clock while they close; see `inOneMillisecond` in `reopen-together.mjs`.
+- After another tab becomes current, the sidebar's list can scroll to it, and for 0.6 s after that it ignores a mouse press
+  on anything that was not under the mouse before. `ctx.refocus(page)` waits for it. After any other switch, wait before
+  you click in a list that scrolls.
 - Type-to-find in the sidebar tree joins keystrokes typed within ~1 s into one search; wait 1.2 s
   between separate searches.
 - `page.waitForFunction` can miss a change in a page whose tab is in the background. Poll with `page.evaluate` and

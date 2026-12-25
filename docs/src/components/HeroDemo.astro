@@ -91,7 +91,7 @@ const scenes = [
   const COMMANDS = [
     ['Name this window', 'Give the current window a name so it becomes a context.'],
     ['Park context', 'Save the tabs and close the window. Reopen it later from Contexts.'],
-    ['Approve action', 'Review a batch proposed by a local client.'],
+    ['Approve action', 'Review a batch proposed by a tool.'],
   ];
   const PROMPTS = [
     'Close all tabs with PRs that are already merged',
@@ -295,7 +295,7 @@ const scenes = [
   function approvalHtml(a: Approval) {
     return `<p class="hd-crumb">Context Tree Settings</p><h4>Waiting for your approval</h4>`
       + `<p><b>Proposed by ${a.client}</b></p><p>Reason given: ${a.reason}</p>`
-      + `<p>Compare this code with the CLI: <b class="hd-code">${a.code}</b></p>`
+      + `<p>Compare this code with the one the tool shows: <b class="hd-code">${a.code}</b></p>`
       + `<div class="hd-step"><p>1. ${a.summary}</p><ul>${a.tabs.map(id => `<li>${byId[id].title}<span class="hd-mono">${byId[id].url}</span></li>`).join('')}</ul></div>`
       + `<div class="hd-actions"><span class="hd-btn hd-primary">Approve and run now</span><span class="hd-btn">Reject request</span></div>${icon('pointer')}`;
   }

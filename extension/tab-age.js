@@ -40,9 +40,17 @@ function openedLabel(openedAt) {
   return t("tabOpenedAt", openedDate.format(openedAt));
 }
 
-// "Last viewed Jan 1, 2026, 9:30 AM", or null for the tab being viewed now.
+// Whether a time is in the future: the computer's clock was ahead then, or is behind now. Nobody can tell which, so what
+// is stored stays, and is right again with the clock. A few seconds are no reason to doubt it.
+function isAhead(time, now = Date.now()) {
+  return time > now + 60000;
+}
+
+// "Last viewed Jan 1, 2026, 9:30 AM", or null for the tab being viewed now and for a time in the future.
 function lastViewedLabel(tab) {
-  return !tab.active && tab.lastUsedAt > 0 ? t("tabLastViewedAt", openedDate.format(tab.lastUsedAt)) : null;
+  return !tab.active && tab.lastUsedAt > 0 && !isAhead(tab.lastUsedAt)
+    ? t("tabLastViewedAt", openedDate.format(tab.lastUsedAt))
+    : null;
 }
 
 function tabAge(tab, now) {

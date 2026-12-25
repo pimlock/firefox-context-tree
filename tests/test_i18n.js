@@ -532,3 +532,19 @@ test("every message keeps the marks of a title inside it, and reads right-to-lef
     "\u2068תקציב 2027\u2069 · 5 min · Work",
   );
 });
+
+test("texts about tools say tool, not client or CLI (#398)", () => {
+  // Tools read the first ones, whose word is the API's. The others name the command itself, or are words to search for.
+  const kept =
+    /^(error_api\w+|extensionDescription|commandConnectLocalClientsDetail(NoAlfred)?|commandToolsKeywords|optionsToolsKeywords)$/;
+  for (const [locale, word] of [
+    ["en", /\bclients?\b|\bCLI\b/i],
+    ["pl", /klien[tc]|\bCLI\b/i],
+  ]) {
+    const found = Object.entries(readMessages(locale)).filter(([key, {message}]) => {
+      const text = message.replace(/\$\w+\$/g, "");
+      return word.test(text) && !kept.test(key);
+    });
+    assert.deepEqual(found, [], locale);
+  }
+});

@@ -350,6 +350,7 @@
           "forgetReplacedAddress",
           "saveOpenContexts",
           "reopenContext",
+          "earlierUses",
           "captureChange",
           "withNewerFields",
           "withSettledTrees"

@@ -1984,6 +1984,7 @@ function recordTabUse(windowId, tabId, lastUsedAt = Date.now()) {
     if (node) noteView(node.id);
     // A time in the future is from before the clock was changed.
     if (node && (lastUsedAt > (node.lastUsedAt ?? 0) || node.lastUsedAt > Date.now())) {
+      if (!earlierUses.has(tab.id)) earlierUses.set(tab.id, node.lastUsedAt);
       await writeTabNode(tab.id, {...node, lastUsedAt});
     }
   }).catch(() => {});

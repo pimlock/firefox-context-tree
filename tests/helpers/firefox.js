@@ -271,10 +271,14 @@ function createFirefox({
       onChanged: events.storage.onChanged,
     },
     sessions: {
-      getWindowValue: async (id, key) =>
-        key === "context" ? windows.get(id)?.contextId : windows.get(id)?.values[key],
+      // Like Firefox, a window that has closed is an error, while tabs.query lists no tabs for it.
+      getWindowValue: async (id, key) => {
+        if (!windows.has(id)) throw new Error(`Invalid window ID: ${id}`);
+        return key === "context" ? windows.get(id).contextId : windows.get(id).values[key];
+      },
       setWindowValue: async (id, key, value) => {
         failIf("setWindowValue", id, key, value);
+        if (!windows.has(id)) throw new Error(`Invalid window ID: ${id}`);
         if (key === "context") windows.get(id).contextId = value;
         else windows.get(id).values[key] = clone(value);
       },

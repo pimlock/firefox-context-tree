@@ -818,6 +818,7 @@ function indexAfterBranch(tree, node, position = "after") {
 async function duplicateTabs({windowId, tabIds}) {
   const targets = await liveTabTargets(windowId, tabIds);
   for (const [position, source] of targets.entries()) {
+    await closedTabsLeft(windowId);
     // Firefox keeps the copy in the source's group, and does not pin it.
     const tree = await windowTree(windowId);
     const copy = await browser.tabs.duplicate(source.tabId, {
@@ -1511,6 +1512,7 @@ async function dispatch({v, method, params = {}} = {}) {
       return {windowId: await reopenContext(context, await openWindows())};
     }
     case "tab.open": {
+      await closedTabsLeft(params.windowId);
       const tree = await windowTree(params.windowId);
       invariant(canReopen(params.url), "unsupportedUrl");
       const previous = tree.find(node => node.id === params.afterId);

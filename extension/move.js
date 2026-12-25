@@ -19,8 +19,9 @@ browser.windows.onRemoved.addListener(windowId => {
   for (const [tabId, id] of leavingTabs) if (id === windowId) leavingTabs.delete(tabId);
 });
 
-// Waits until the closed tabs of the window have left the strip. The tree doesn't have them, so before that, its indexes
-// are too low for Firefox. Costs nothing if no tab has closed since the last call.
+// Waits until the closed tabs of the window have left the strip, before tabs move or open there at an index. The tree
+// doesn't have them, so until then its indexes are too low for Firefox. Costs nothing if no tab has closed since the last
+// call.
 async function closedTabsLeft(windowId) {
   for (let waited = 0; waited <= LEAVING_WAIT_MS; waited += LEAVING_POLL_MS) {
     const leaving = [...leavingTabs].flatMap(([tabId, id]) => (id === windowId ? [tabId] : []));

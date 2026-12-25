@@ -251,6 +251,7 @@ async function undoClosedBranch(record) {
   const members = [];
   try {
     if (live) {
+      await closedTabsLeft(windowId);
       for (const [index, node] of merged.entries()) {
         const original = originals.get(node.id);
         if (!original) {

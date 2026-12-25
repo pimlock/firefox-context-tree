@@ -881,6 +881,7 @@ test("a tab closed before the rest of its group comes back into it, whoever clos
     else await h.request("tab.close", {tabIds: ["b"]});
     await h.request("tree.get");
     await h.request("group.close", {groupId});
+    h.firefox.finishClosing();
     await reopen(h, "d", "c", "b");
     assert.equal(h.nativeStrip(), "a b:new c:new d:new", String(byFirefox));
     assert.equal((await h.request("group.list")).length, 1);
@@ -1189,6 +1190,35 @@ test("a group comes back when its last tab closes while another one is still clo
       const what = `${method} ${JSON.stringify(params)}, ${isWaiting ? "after" : "during"} the animation`;
       assert.deepEqual(groups, [["Trip", "green", "Kept"]], what);
       assert.match(page.nativeStrip(), /^a b:new c:new/, what);
+    }
+  }
+});
+
+test("a new tab, a copy and a branch that comes back get the right place while another tab is still closing (#435)", async () => {
+  const names = Array.from({length: 8}, (_, index) => `t${index}`);
+  const parentOf = id => (["t3", "t5"].includes(id) ? names[names.indexOf(id) - 1] : null);
+  for (const closed of [["t1"], ["t1", "t7"], ["t0", "t1"], ["t6"]]) {
+    for (const [what, act, behind] of [
+      ["below", page => page.request("tab.open", {url: "https://example.com/new", afterId: "t2"}), "t3"],
+      ["child", page => page.request("tab.open", {url: "https://example.com/new", parentId: "t2"}), "t3"],
+      ["copy", page => page.request("tab.duplicate", {tabIds: ["t2"]}), "t3"],
+      ["two copies", page => page.request("tab.duplicate", {tabIds: ["t2", "t4"]}), "t3"],
+      ["undo", page => page.request("branch.undo"), null],
+    ]) {
+      const page = setup(names.map(id => tab(id, parentOf(id))));
+      if (what === "undo") await page.request("tab.close", {tabIds: ["t4"], includeDescendants: true});
+      await page.firefox.closeAnimated(closed.map(page.native));
+      await act(page);
+      page.firefox.finishClosing();
+      const shown = page.firefox.windowTabs(page.windowId).map(({metadata}) => metadata.id);
+      const wanted = names.filter(id => !closed.includes(id));
+      if (behind) wanted.splice(wanted.indexOf("t3") + 1, 0, "new");
+      if (what === "two copies") wanted.splice(wanted.indexOf("t5") + 1, 0, "new");
+      assert.deepEqual(
+        shown.map(id => (names.includes(id) ? id : "new")),
+        wanted,
+        `${what}, ${closed} closing`,
+      );
     }
   }
 });

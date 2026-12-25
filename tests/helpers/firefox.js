@@ -309,7 +309,12 @@ function createFirefox({
       onUpdated: new FakeEvent(),
     },
     windows: {onFocusChanged: new FakeEvent(), onRemoved: new FakeEvent(), onCreated: new FakeEvent()},
-    runtime: {onMessage: new FakeEvent(), onInstalled: new FakeEvent(), onStartup: new FakeEvent()},
+    runtime: {
+      onMessage: new FakeEvent(),
+      onInstalled: new FakeEvent(),
+      onStartup: new FakeEvent(),
+      onUpdateAvailable: new FakeEvent(),
+    },
     storage: {onChanged: new FakeEvent()},
     sessions: {onChanged: new FakeEvent()},
     commands: {onCommand: new FakeEvent()},
@@ -695,6 +700,7 @@ function createFirefox({
         throw new Error("Native messaging is unavailable in tests.");
       },
       getManifest: () => JSON.parse(source("manifest.json")),
+      getBrowserInfo: async () => ({name: "Firefox", version: "163.0"}),
       sendMessage: async () => undefined,
       ...events.runtime,
     },

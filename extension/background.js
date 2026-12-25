@@ -323,11 +323,17 @@ async function readWindowTree(windowId, appearance, persist) {
   const stored = await readTabNodes(tabs);
   // Stable ID -> native ID of the tab that has it.
   const allIds = new Map();
+  // Stable ID -> native ID of the tab that had it first. A copy, or a reopened tab, can be anywhere in the strip.
+  const owners = new Map();
+  tabs.forEach(({id}, index) => {
+    const own = stored[index]?.id;
+    if (own) owners.set(own, Math.min(id, owners.get(own) ?? id));
+  });
   const nodes = tabs.map((tab, index) => {
     let value = stored[index];
-    const isOwn = value?.id && !allIds.has(value.id);
+    const isOwn = value?.id && owners.get(value.id) === tab.id;
     // A copy that Firefox made just now. Two tabs with one ID can also come back together with their window.
-    if (value?.id && !isOwn && openingTimes.has(tab.id) && !openingTimes.has(allIds.get(value.id))) {
+    if (value?.id && !isOwn && openingTimes.has(tab.id) && !openingTimes.has(owners.get(value.id))) {
       value = copiedNode(value, openingTimes.get(tab.id));
     }
     const id = isOwn ? value.id : assignedTabId(tab.id, allIds);

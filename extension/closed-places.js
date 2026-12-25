@@ -6,14 +6,15 @@
 // closes or the background stops.
 
 const CLOSED_PLACE_LIMIT = 1000;
-// Window ID -> {open, order, closed}. `open` has {tabId, pinned} for each open tab, in order. `order` has the same, as of
+// Window ID -> {open, order, closed, moved}. `open` has {tabId, pinned} for each open tab, in order. `order` has the same, as of
 // the last settleOrder, and between them {id, pinned, isGrouped, parentGroupId, node} for each closed tab. `closed` has
-// the closed ones by their stable IDs, oldest first.
+// the closed ones by their stable IDs, oldest first. `moved` has the native IDs of tabs that moved since settleOrder.
 const closedPlaces = new Map();
 
 // Takes over the order of the window's open tabs.
 function noteTabOrder(windowId, tabs) {
-  if (!closedPlaces.has(windowId)) closedPlaces.set(windowId, {open: [], order: [], closed: new Map()});
+  if (!closedPlaces.has(windowId))
+    closedPlaces.set(windowId, {open: [], order: [], closed: new Map(), moved: new Set()});
   const open = tabs.filter(tab => !removedTabIds.has(tab.id)).map(({id, pinned}) => ({tabId: id, pinned}));
   closedPlaces.get(windowId).open = open;
 }
@@ -21,6 +22,8 @@ function noteTabOrder(windowId, tabs) {
 // Brings `order` up to date with the open tabs. A closed tab stays behind the tab before it that kept its place among
 // the others, as one that moved does not take the closed tabs around it along.
 function settleOrder(place) {
+  const {moved} = place;
+  place.moved = new Set();
   if (!place.closed.size) {
     place.order = [...place.open];
     return;
@@ -29,8 +32,10 @@ function settleOrder(place) {
   if (before.length === place.open.length && before.every(({tabId}, index) => tabId === place.open[index].tabId))
     return;
   const indexes = new Map(place.open.map((item, index) => [item.tabId, index]));
-  const kept = new Set(
-    risingItems(before.filter(({tabId}) => indexes.has(tabId)).map(({tabId}) => indexes.get(tabId))),
+  const stayed = before.filter(({tabId}) => indexes.has(tabId));
+  const kept = keptInOrder(
+    stayed.map(({tabId}) => ({index: indexes.get(tabId), hasMoved: moved.has(tabId)})),
+    place.open.length,
   );
   // Index of an open tab that kept its place, or -1 for the window's start -> the closed tabs that follow it.
   const following = new Map([[-1, []]]);
@@ -46,25 +51,22 @@ function settleOrder(place) {
   place.order = [...following.get(-1), ...merged];
 }
 
-// The longest list of the given numbers, in their order, in which each is larger than the one before it.
-function risingItems(numbers) {
-  // Index of the last number of the best list of each length, and the index before each number in its list.
-  const ends = [];
-  const earlier = [];
-  numbers.forEach((number, index) => {
-    let low = 0;
-    let high = ends.length;
-    while (low < high) {
-      const middle = (low + high) >> 1;
-      if (numbers[ends[middle]] < number) low = middle + 1;
-      else high = middle;
-    }
-    earlier[index] = ends[low - 1];
-    ends[low] = index;
-  });
-  const items = [];
-  for (let index = ends.at(-1); index !== undefined; index = earlier[index]) items.push(numbers[index]);
-  return items.reverse();
+// The indexes, all below `size`, of the most tabs that are still in the given order. When two neighbours changed places,
+// either one can have moved, so of equally many tabs it takes those with the fewest that moved.
+function keptInOrder(tabs, size) {
+  // As a binary indexed tree: the best list so far that ends below an index.
+  const best = Array(size + 1).fill(null);
+  let longest = null;
+  for (const {index, hasMoved} of tabs) {
+    let previous = null;
+    for (let at = index; at; at -= at & -at) if (best[at] && !(previous?.score >= best[at].score)) previous = best[at];
+    const list = {index, previous, score: (previous?.score ?? 0) + size + 1 - hasMoved};
+    for (let at = index + 1; at <= size; at += at & -at) if (!(best[at]?.score >= list.score)) best[at] = list;
+    if (!(longest?.score >= list.score)) longest = list;
+  }
+  const kept = new Set();
+  for (let list = longest; list; list = list.previous) kept.add(list.index);
+  return kept;
 }
 
 async function askTabOrder(windowId) {
@@ -173,7 +175,6 @@ async function placeClosedTabs() {
     // Each one takes its place in the order as an open tab, and the closed tabs around it stay around it.
     const place = closedPlaces.get(windowId);
     if (!place) continue;
-    settleOrder(place);
     const back = new Map(tree.filter(node => closed.has(node.id)).map(node => [node.id, node.tabId]));
     const done = new Set(placed);
     const native = new Set([...done].map(id => back.get(id)));
@@ -184,6 +185,8 @@ async function placeClosedTabs() {
     });
     for (const id of done) closed.delete(id);
     await askTabOrder(windowId);
+    // Context Tree moved these ones, not the user.
+    for (const tabId of native) place.moved.delete(tabId);
   }
 }
 
@@ -191,7 +194,10 @@ browser.tabs.onCreated.addListener(({id, windowId, index, pinned}) => {
   if (closedPlaces.has(windowId)) noteTabPlace(windowId, id, index, pinned);
   else void askTabOrder(windowId);
 });
-browser.tabs.onMoved.addListener((tabId, {windowId, toIndex}) => noteTabPlace(windowId, tabId, toIndex));
+browser.tabs.onMoved.addListener((tabId, {windowId, toIndex}) => {
+  noteTabPlace(windowId, tabId, toIndex);
+  closedPlaces.get(windowId)?.moved.add(tabId);
+});
 browser.tabs.onAttached.addListener((tabId, {newWindowId, newPosition}) => {
   if (closedPlaces.has(newWindowId)) noteTabPlace(newWindowId, tabId, newPosition);
   else void askTabOrder(newWindowId);

@@ -298,6 +298,36 @@ export default async function closedAndMovedTabs(ctx) {
   });
   await ctx.refocus(page);
 
+  // The first auto-save has found the untouched page by then, and the next one has to see the change.
+  await soft("#412: the blank tab pinned or folded later", async () => {
+    const lost = [];
+    for (const isNew of [true, false]) {
+      for (const use of ["pin", "fold"]) {
+        for (const wait of [1500, 4000]) {
+          const name = `Late ${isNew} ${use} ${wait}`;
+          const {id, windowId: first} = await call("context.create", {name});
+          let windowId = first;
+          if (!isNew) {
+            await page.evaluate(win => browser.windows.remove(win), first);
+            await until("closed", null, async () => (await contextOf(name)).windowId ?? null);
+            ({windowId} = await call("context.open", {contextId: id}));
+          }
+          await ctx.settle(wait);
+          const [blank] = await call("tree.get", {windowId});
+          if (use === "pin") await call("tab.pin", {windowId, tabId: blank.id, pinned: true});
+          else await call("tab.fold", {windowId, tabId: blank.id, folded: true});
+          await ctx.settle(8000);
+          await page.evaluate(win => browser.windows.remove(win), windowId);
+          await ctx.settle(300);
+          const {tabs} = await call("context.get", {contextId: id});
+          if (tabs.length !== 1 || !(use === "pin" ? tabs[0].pinned : tabs[0].folded)) lost.push(name);
+        }
+      }
+    }
+    assert.deepEqual(lost, []);
+  });
+  await ctx.refocus(page);
+
   await soft("#429: a tab closes while its branch moves", async () => {
     const own = await page.evaluate(async url => (await browser.windows.create({url})).id, ctx.pageUrl("first"));
     const count = 200;

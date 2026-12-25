@@ -268,6 +268,13 @@ function moveClosed(windowId, tabs, desired, groups) {
   }).catch(() => {});
 }
 
+// Those of the `tabs`, which were grouped together, that closed right before join the group when they reopen.
+async function groupClosed(windowId, tabs, groupId) {
+  const grouped = tabs.map(tab => ({...tab, groupId}));
+  const closed = grouped.filter(tab => removedTabIds.has(tab.tabId));
+  if (closed.length) moveClosed(windowId, closed, grouped, await windowGroups(windowId));
+}
+
 // Moves the tabs of a window from the `tree` order to the `desired` one, as moveInOrder does. When a tab closes meanwhile,
 // the others go on to their places.
 async function reorderTabs(windowId, tree, desired, moving) {
@@ -370,6 +377,7 @@ async function createGroup({windowId, tabIds, includeDescendants = true, title, 
   const [first] = targets;
   const groupId = await forOpenTabs(targets, ids => browser.tabs.group({createProperties: {windowId}, tabIds: ids}));
   await browser.tabGroups.update(groupId, details);
+  await groupClosed(windowId, targets, groupId);
   if (!first.groupId && first.parentId) {
     const byId = new Map(tree.map(tab => [tab.id, tab]));
     let root = first;
@@ -422,6 +430,7 @@ async function addToGroup({windowId, groupId, tabIds, includeDescendants = true}
   if (!joining.length) return {added: 0};
   const before = await windowTree(windowId);
   await forOpenTabs(joining, ids => browser.tabs.group({groupId, tabIds: ids}));
+  await groupClosed(windowId, joining, groupId);
   const added = new Set(joining.map(tab => tab.id));
   const tree = await windowTree(windowId);
   for (const tab of tree.filter(item => added.has(item.id) && item.parentId && !added.has(item.parentId))) {

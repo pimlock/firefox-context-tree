@@ -144,8 +144,9 @@ async function saveOpenContexts(windowIds) {
   const live = [];
   let empty = false;
   for (const {windowId, contextId} of bound) {
-    if (!Object.hasOwn(items, contextId) || returningWindows.has(windowId)) continue;
-    if (!items[contextId].tabs.length) {
+    if (!Object.hasOwn(items, contextId)) continue;
+    // A window that returns, or one of an empty context, whose blank tab the user can have pinned or folded since.
+    if (returningWindows.has(windowId) || !items[contextId].tabs.length) {
       empty = true;
       continue;
     }

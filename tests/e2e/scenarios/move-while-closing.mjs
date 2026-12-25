@@ -1,5 +1,7 @@
 // Firefox reports a closed tab at once, but keeps it in the strip, and counts it in every index, until its closing
 // animation has ended. A move right after such a close, and a large move in which tabs close, still arrive in order (#431).
+// So do a new tab and a copy (#435). A group comes back whose last tabs closed that way (#433, #436), and a context can be
+// parked at once (#434).
 export default async function moveWhileClosing(ctx) {
   const {assert, log} = ctx;
   const page = await ctx.openExtensionPage("options.html", {width: 900, height: 600});
@@ -15,6 +17,7 @@ export default async function moveWhileClosing(ctx) {
       tab.ownerDocument.defaultView.gBrowser.removeTab(tab, {animate: true});
     }`;
   const failures = [];
+  const own = await page.evaluate(async () => (await browser.windows.getCurrent()).id);
   const inWindow = async (count, use) => {
     const windowId = await page.evaluate(async size => {
       const {id} = await browser.windows.create({url: "about:blank"});
@@ -31,9 +34,10 @@ export default async function moveWhileClosing(ctx) {
     const names = new Map(tabs.map((tab, index) => [tab.id, `t${index}`]));
     const strip = async () => (await call("tree.get")).map(tab => names.get(tab.id));
     await use({windowId, call, tabs, strip});
-    await page.evaluate(id => browser.windows.remove(id), windowId);
+    await page.evaluate(id => browser.windows.remove(id).catch(() => {}), windowId);
     await ctx.settle(300);
   };
+  const names = (tabs, tab) => `t${tabs.findIndex(({id}) => id === tab.id)}`;
   const check = (what, shown, wanted) => {
     const isRight = shown.join(" ") === wanted.join(" ");
     log(`${isRight ? "ok" : "WRONG"}: ${what}`, isRight && shown.length > 20 ? shown.length : shown.join(" "));
@@ -60,6 +64,72 @@ export default async function moveWhileClosing(ctx) {
         check(`a ${kind}, ${wait} ms after two tabs closed`, await strip(), wanted);
       });
     }
+  }
+
+  // A new tab below another one, a child, and a copy.
+  for (const wait of [0, 50, 400]) {
+    for (const [what, method, params] of [
+      ["below", "tab.open", tab => ({afterId: tab.id, url: ctx.pageUrl("New"), active: false})],
+      ["inside", "tab.open", tab => ({parentId: tab.id, url: ctx.pageUrl("New"), active: false})],
+      ["a copy of", "tab.duplicate", tab => ({tabIds: [tab.id]})],
+    ]) {
+      await inWindow(8, async ({call, tabs, strip}) => {
+        await inFirefox(closeAnimated([tabs[1].tabId, tabs[2].tabId]));
+        await ctx.settle(wait);
+        await call(method, params(tabs[4]));
+        await ctx.settle(500);
+        const shown = (await strip()).map(name => name ?? "new");
+        check(`${what} t4, ${wait} ms after two tabs closed`, shown, ["t0", "t3", "t4", "new", "t5", "t6", "t7"]);
+      });
+    }
+  }
+
+  // A group of t2 and t3 whose tabs close one after the other, the last one by the user or by Context Tree.
+  for (const [who, wait] of [
+    ["Context Tree", 0],
+    ["Context Tree", 50],
+    ["the user", 0],
+    ["the user", 1000],
+  ]) {
+    await inWindow(6, async ({call, tabs, strip}) => {
+      const {id: groupId} = await call("group.create", {tabIds: [tabs[2].id, tabs[3].id], title: "Trip"});
+      await call("group.note.set", {groupId, note: "Kept"});
+      await ctx.settle(300);
+      await inFirefox(closeAnimated([tabs[2].tabId]));
+      await ctx.settle(wait);
+      if (who === "the user") await inFirefox(closeAnimated([tabs[3].tabId]));
+      else await call("tab.close", {tabIds: [tabs[3].id]});
+      await ctx.settle(700);
+      for (let i = 0; i < 2; i++) {
+        await call("tab.closed.restore", {latest: true});
+        await ctx.settle(500);
+      }
+      const groups = await call("group.list");
+      const inGroup = (await call("tree.get")).filter(tab => tab.groupId).map(tab => names(tabs, tab));
+      const shown = [...(await strip()), "|", ...inGroup, ...groups.map(({title, note}) => `${title}/${note}`)];
+      const wanted = ["t0", "t1", "t2", "t3", "t4", "t5", "|", "t2", "t3", "Trip/Kept"];
+      check(`a group whose last tab ${who} closed ${wait} ms after the other`, shown, wanted);
+    });
+  }
+
+  for (const wait of [0, 50, 400]) {
+    await inWindow(6, async ({windowId, call, tabs}) => {
+      const name = `Parked ${wait}`;
+      const {id} = await call("context.bind", {name});
+      await ctx.settle(700);
+      await inFirefox(closeAnimated([tabs[2].tabId]));
+      await ctx.settle(wait);
+      const error = await call("context.park").then(
+        () => "parked",
+        problem => problem.message,
+      );
+      const isOpen = await page.evaluate(
+        async open => (await browser.windows.getAll()).some(win => win.id === open),
+        windowId,
+      );
+      const saved = (await ctx.call(page, "context.get", {windowId: own, contextId: id})).tabs.length;
+      check(`parking ${wait} ms after a tab closed`, [error, String(isOpen), String(saved)], ["parked", "false", "5"]);
+    });
   }
 
   // t2 is the parent of t3 to t301. Three of these close when Firefox has moved 80 tabs.

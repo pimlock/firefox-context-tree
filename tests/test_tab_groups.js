@@ -1136,6 +1136,34 @@ test("a tab moves to the right place while another one is still closing (#431)",
   }
 });
 
+test("a group comes back when its tabs were closed one by one with the close button (#436)", async () => {
+  for (const [isUngrouped, isAtOnce] of [
+    [false, false],
+    [false, true],
+    [true, false],
+  ]) {
+    const page = setup(row("a", "b", "c", "z"));
+    const groupId = await page.group("Trip", ["b", "c"], {color: "green"});
+    await page.request("group.note.set", {groupId, note: "Kept"});
+    for (const id of ["b", "c"]) {
+      if (isUngrouped && id === "c") await page.firefox.browser.tabs.ungroup([page.native("c")]);
+      await page.firefox.closeAnimated(isAtOnce ? ["b", "c"].map(page.native) : [page.native(id)]);
+      await page.background.idle();
+      page.firefox.finishClosing();
+      await page.request("tree.get");
+      if (isAtOnce) break;
+    }
+    for (const id of ["c", "b"]) {
+      const {tab: closed} = page.firefox.recentlyClosed.find(entry => entry.tab?.title === id);
+      await page.firefox.browser.sessions.restore(closed.sessionId);
+      for (let i = 0; i < 3; i++) await page.request("tree.get");
+    }
+    const groups = (await page.request("group.list")).map(({title, color, note}) => [title, color, note]);
+    assert.deepEqual(groups, isUngrouped ? [] : [["Trip", "green", "Kept"]]);
+    assert.equal(page.nativeStrip(), isUngrouped ? "a b c z" : "a b:new c:new z");
+  }
+});
+
 test("a group comes back when its last tab closes while another one is still closing (#433)", async () => {
   for (const [method, params] of [
     ["tab.close", {tabIds: ["c"]}],

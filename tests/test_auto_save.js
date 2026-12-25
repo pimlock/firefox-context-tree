@@ -1723,7 +1723,11 @@ test("a window that 0.30.0 opened, after going back to it, is saved like any oth
   await update(old, native(old, "b").id, {url: page("visited"), title: "Visited"});
   const again = await updated(old);
   stored(again).window = window;
-  await pass(again, 20000);
+  for (const time of [0, 20000]) {
+    await pass(again, time);
+    const [{older}] = await ask(again, "context.list", {windowId});
+    assert.equal(older, false, `it is not called older, ${time} ms after the start`);
+  }
   assert.equal(nodeOf(again, "b").url, page("visited"));
   await isFollowed(again, windowId);
 });
@@ -2441,11 +2445,10 @@ async function randomWork(seed, steps = 25) {
       message,
     );
   assert.equal(inOrder(pruned), inOrder(shownTabs), message);
-  // A parent that the user moved behind its child in the tab bar can be saved in front of it again when closed tabs are put
-  // back into the list. The sidebar shows the same tree for both.
-  const places = new Map(shownTabs.map((node, index) => [node.id, index]));
-  const isBehindChild = shownTabs.some((node, index) => places.get(node.parentId) > index);
-  if (!closedPins.size && !(isBehindChild && last.some(node => !shownIds.has(node.id)))) {
+  // While the user has the tabs in another order than the tree, for example a child away from its parent, putting closed
+  // tabs back into the list can also put these in the tree's order. The sidebar shows the same tree for both.
+  const isInTreeOrder = shownTree(h.sandbox.stripOrder(shownTabs), message) === shownTree(shownTabs, message);
+  if (!closedPins.size && (isInTreeOrder || last.every(node => shownIds.has(node.id)))) {
     assert.equal(shownTree(pruned, message), shownTree(shownTabs, message), message);
   }
 }
@@ -2530,10 +2533,10 @@ test("random timing: a page is saved soon after it loads, however slow the backg
 test("random work in several windows: only the current window, and the user's changes, replace saved data", async () => {
   // Four of the last numbers once ended with older data, one with a loop of parents, and two with a tab that jumped to the
   // top level when an older window brought back its closed parent. One kept a closed tab as a parent. In the last one, the
-  // test took the current window for an older one, after it closed between two crashes (#405). One is saved in another
-  // order that shows the same tree.
-  for (const seed of [...Array(120).keys(), 3780, 4112, 8234, 12068, 221413, 43862, 901481, 8004657, 11009389, 2894695])
-    await randomWork(seed);
+  // test took the current window for an older one, after it closed between two crashes (#405). The last three
+  // are saved in another order that shows the same tree.
+  const known = [3780, 4112, 8234, 12068, 221413, 43862, 901481, 8004657, 11009389, 2894695, 3383358, 27006595];
+  for (const seed of [...Array(120).keys(), ...known]) await randomWork(seed);
 });
 
 test("a tab dragged to another context's window moves there in one write; one dragged to an unnamed window stays saved", async () => {

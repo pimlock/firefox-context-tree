@@ -2156,3 +2156,22 @@ void browser.tabs
     }
   })
   .catch(() => {});
+
+// When Firefox replaces the running extension, it closes the tabs that show the extension's pages, such as group pages
+// and Settings. So an update waits for the next start of Firefox, which brings them back, while one is open. Any other
+// one is installed at once, but not in the middle of a request or a save, which wait in the same queue.
+const UPDATE_INSTALL_MS = 2000;
+
+async function installUpdate() {
+  const own = browser.runtime.getURL("");
+  if ((await browser.tabs.query({})).some(({url}) => url?.startsWith(own))) return;
+  browser.runtime.reload();
+  // Nothing else starts until Firefox stops this version.
+  await new Promise(resolve => setTimeout(resolve, UPDATE_INSTALL_MS));
+}
+
+// Firefox lets the running version decide only when it listens for this. Chrome, which has no getBrowserInfo, updates the
+// extension as before.
+if (browser.runtime.getBrowserInfo) {
+  browser.runtime.onUpdateAvailable.addListener(() => void serialize(installUpdate).catch(() => {}));
+}

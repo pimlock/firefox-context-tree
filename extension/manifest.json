@@ -55,7 +55,6 @@
       "undo.js",
       "archive.js",
       "returned-windows.js",
-      "own-pages.js",
       "auto-save.js",
       "analytics.js",
       "first-run.js",

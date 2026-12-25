@@ -121,8 +121,6 @@ function createFirefox({
   // sessionId -> the closed tab's session value, which Firefox gives back when it reopens the tab.
   const closedValues = new Map();
   const closedPinned = new Set();
-  // sessionId of a closed tab -> {cookieStoreId, groupId}. Firefox puts the tab back in its group if that is still open.
-  const closedPlaces = new Map();
   // sessionId of a closed window -> its context and its tabs with their session values, which Firefox's Reopen
   // Closed Window gives back.
   const closedWindows = new Map();
@@ -311,7 +309,12 @@ function createFirefox({
       onUpdated: new FakeEvent(),
     },
     windows: {onFocusChanged: new FakeEvent(), onRemoved: new FakeEvent(), onCreated: new FakeEvent()},
-    runtime: {onMessage: new FakeEvent(), onInstalled: new FakeEvent(), onStartup: new FakeEvent()},
+    runtime: {
+      onMessage: new FakeEvent(),
+      onInstalled: new FakeEvent(),
+      onStartup: new FakeEvent(),
+      onUpdateAvailable: new FakeEvent(),
+    },
     storage: {onChanged: new FakeEvent()},
     sessions: {onChanged: new FakeEvent()},
     commands: {onCommand: new FakeEvent()},
@@ -420,13 +423,7 @@ function createFirefox({
         const pinned = closedPinned.has(sessionId);
         const count = windowTabs(windowId).filter(item => item.pinned).length;
         const at = pinned ? Math.min(closed.index, count) : Math.max(closed.index, count);
-        const {cookieStoreId, groupId} = closedPlaces.get(sessionId) ?? {};
-        const isOpen = groupId !== undefined && windowTabs(windowId).some(item => item.groupId === groupId);
-        const place = {...(cookieStoreId && {cookieStoreId}), ...(isOpen && {groupId})};
-        const {url, title} = closed;
-        const restored = insert(windowId, {url, title, index: at, active: true, pinned, ...place});
-        // Firefox opens the group of a tab that it shows.
-        if (isOpen) groups.get(groupId).collapsed = false;
+        const restored = insert(windowId, {url: closed.url, title: closed.title, index: at, active: true, pinned});
         if (closedValues.has(sessionId)) tabs.get(restored.id).metadata = clone(closedValues.get(sessionId));
         events.sessions.onChanged.fire();
         return {tab: restored};
@@ -539,7 +536,6 @@ function createFirefox({
             recentlyClosed.splice(older < 0 ? recentlyClosed.length : older, 0, entry);
             if (item.metadata) closedValues.set(sessionId, clone(item.metadata));
             if (item.pinned) closedPinned.add(sessionId);
-            closedPlaces.set(sessionId, {cookieStoreId: item.cookieStoreId, groupId: item.groupId});
           }
           if (item?.splitViewId) for (const other of unitOf(id)) delete other.splitViewId;
           tabs.delete(id);

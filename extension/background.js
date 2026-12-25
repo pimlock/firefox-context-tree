@@ -80,7 +80,8 @@ async function rememberContextUse(contextId, time) {
   if (!contextId) return;
   const usage = await usageFor(CONTEXT_USAGE_KEY);
   // The clock was set back since: as pullBackLaterUses does for tabs.
-  const later = Object.keys(usage).filter(id => usage[id] > time);
+  const now = Date.now();
+  const later = Object.keys(usage).filter(id => usage[id] > now);
   later
     .sort((a, b) => usage[b] - usage[a])
     .forEach((id, index) => {
@@ -1906,9 +1907,8 @@ browser.tabs.onCreated.addListener(tab => {
   }).catch(() => {});
 });
 
-function recordTabUse(windowId, tabId) {
+function recordTabUse(windowId, tabId, lastUsedAt = Date.now()) {
   if (windowId === browser.windows.WINDOW_ID_NONE) return;
-  const lastUsedAt = Date.now();
   void serialize(async () => {
     const window = await browser.windows.get(windowId);
     if (window.incognito) return;
@@ -1928,11 +1928,12 @@ function recordTabUse(windowId, tabId) {
   }).catch(() => {});
 }
 
-// The tab being left was viewed until now, so it is recorded too.
+// The tab being left was viewed until now, so it is recorded too, right before the one that is shown.
 browser.tabs.onActivated.addListener(({windowId, tabId, previousTabId}) => {
   activeTabs.set(windowId, tabId);
-  if (previousTabId !== undefined) recordTabUse(windowId, previousTabId);
-  recordTabUse(windowId, tabId);
+  const now = Date.now();
+  if (previousTabId !== undefined) recordTabUse(windowId, previousTabId, now - 1);
+  recordTabUse(windowId, tabId, now);
 });
 browser.windows.onFocusChanged.addListener(windowId => recordTabUse(windowId));
 

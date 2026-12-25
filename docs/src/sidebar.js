@@ -13,7 +13,6 @@ export const sidebar = [
     items: [
       { label: 'Sidebar & contexts', slug: 'guides/sidebar-and-contexts' },
       { label: 'Command palette', slug: 'guides/command-palette' },
-      { label: 'Import from Sidebery', slug: 'integrations/sidebery-import' },
     ],
   },
   {

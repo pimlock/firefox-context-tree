@@ -55,7 +55,7 @@ See [Command line & client pairing](https://pimlock.github.io/firefox-context-tr
 
 ## Documentation & Contributing
 
-- **[User docs](https://pimlock.github.io/firefox-context-tree/)** (source in [`docs/`](docs/src/content/docs/)): why Context Tree, quick start, core concepts, sidebar & palette guides, working with AI agents, Alfred, Sidebery import, reference, and FAQ.
+- **[User docs](https://pimlock.github.io/firefox-context-tree/)** (source in [`docs/`](docs/src/content/docs/)): why Context Tree, quick start, core concepts, sidebar & palette guides, working with AI agents, Alfred, reference, and FAQ.
 - **Contributing** ([`CONTRIBUTING.md`](CONTRIBUTING.md)): local Firefox testing, automated checks, docs site setup, and releases. Internal engineering docs live in [`contribute/`](contribute/).
 
 ## Acknowledgments

@@ -11,7 +11,7 @@ Firefox's sidebar header shows the current window's context name. In an unnamed 
 - **Name or rename**: Click the pencil icon, double-click **Unnamed window**, or run **Name this window** / **Rename this context** from the command palette. Type a name (for example, `Ancient trees` or `Q3 roadmap`) and press <kbd>Enter</kbd> to save or <kbd>Escape</kbd> (macOS) / <kbd>Esc</kbd> (Windows/Linux) to cancel.
 - **New context**: Run **New context** from the command palette and type a name to open a new window saved under that name.
 - **Saved while open**: An open context saves its tabs by itself, usually about half a second after a change, and within 5 seconds while changes continue or after a slow save. So closing its window with Firefox's own button keeps the latest tabs. (Changed page titles alone, and which tab is selected, can take up to 15 seconds.) A tab you close while the window stays open leaves the context, unless you had saved it yourself: tabs that were open when you named or last parked the context stay saved, and come back when you close the window that way and reopen the context. So does the last tab, whose closing closes the window. Parking saves only the tabs that are open.
-- **Older window**: A window can be older than its context, for example when Firefox's **Reopen Closed Window** brings back a window after you saved the context in another one. The sidebar then says **Older than the saved context**. New tabs in that window are saved, but pages you open in its other tabs and their order aren't, so that the newer saved tabs stay as they are. To keep that window instead, park it: this replaces the context's saved tabs with the tabs in the window.
+- **Older window**: A window can be older than its context, for example when Firefox's **Reopen Closed Window** brings back a window after you saved the context in another one. The sidebar then says **This window is older than the saved context**. New tabs in that window are saved, but pages you open in its other tabs and their order aren't, so that the newer saved tabs stay as they are. To keep that window instead, park it: this replaces the context's saved tabs with the tabs in the window.
 - **Park context**: Parking saves the context's tabs and closes its window. Click the box icon or run **Park context** from the command palette, then confirm. In an unnamed window, Context Tree asks for a name first. Reopen the context anytime from the **Contexts** panel. Firefox opens its window without the sidebar, and doesn't let extensions change that; run **Toggle sidebar** in the command palette to show it.
   - To park without confirming, turn off [**Settings → Tabs and contexts → Ask before parking a context**](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-411/reference/settings.md#tabs-and-contexts), or run **Don't ask before parking** in the command palette (**Ask before parking** turns it back on). Pages that warn before closing, such as an editor with unsaved changes, still ask; unsaved text in pages that don't warn is lost without this reminder.
 
@@ -77,6 +77,14 @@ Context Tree shows Firefox's native tab groups. A group in the sidebar and in Fi
 Right-click a group's name, or focus it and press <kbd>Shift+F10</kbd>, to rename it, change its color, or access group actions. The command palette offers the same commands for the group of the active tab or selection, plus **Add current tab to group…**.
 
 Groups survive parking and reopening with their tabs, names, colors, and notes. Moving only some of a group's tabs to another context removes those tabs from the group. As in Firefox, pinned tabs can't be grouped and groups can't contain other groups.
+
+## Split views
+
+A tab in one of Firefox's split views has a small icon of two panes, with its own side filled. Hover over it to see which tab is on the other side. Search results in the command palette show the same icon.
+
+Firefox keeps the two tabs next to each other, so Context Tree moves them together too: dragging, grouping, or moving one tab to another context takes the other one along. If the two tabs have different parents in the tree, only the one you drag gets a new parent. A tab that you drop between them goes after both. To swap the sides, drag one of the tabs to the other side of its neighbor.
+
+To make or separate a split view, use Firefox's own tab menu. Split views need Firefox 149 or later and aren't kept when a context is parked.
 
 ## Container tabs
 

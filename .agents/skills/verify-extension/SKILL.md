@@ -219,6 +219,9 @@ git ignores. Commit a scenario under
 - `accessibility.tabfocus` does not emulate macOS Full Keyboard Access (Tab still reaches buttons).
   Don't claim macOS-specific keyboard behavior from harness runs.
 - Some background errors come back in English even under `--locale pl`.
+- The harness installs a temporary add-on, which Firefox never updates. `update-keeps-own-pages.mjs` installs a package
+  instead and updates it from a local server. Run it with `--extension` and the last release's folder to check the real
+  update to this checkout.
 - `--pref general.platform.override=MacIntel` makes `navigator.platform` report macOS, in extension pages and the
   background, but not `runtime.getPlatformInfo()`. A scenario can replace the native host by rewriting
   `ctx.hostManifest`. See `host-commands.mjs`.

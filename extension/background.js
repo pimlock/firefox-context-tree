@@ -2049,6 +2049,7 @@ async function reopensClosedParent(tabs) {
 }
 
 browser.sessions.onChanged.addListener(() => {
+  void serialize(forgetLateWindows).catch(() => {});
   forgetClosedApprovalScreen().catch(() => {});
   placeReopened({parents: true});
 });

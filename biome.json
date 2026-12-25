@@ -323,6 +323,7 @@
           "forgetReplacedAddress",
           "saveOpenContexts",
           "reopenContext",
+          "forgetLateWindows",
           "isOlderWindow",
           "captureChange",
           "withNewerFields",

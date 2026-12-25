@@ -395,6 +395,7 @@ test("only containers that share an icon get a letter, and no two get the same o
     t: (_key, name) => name,
   });
   vm.runInContext(readFileSync(join(__dirname, "../extension/container-marks.js"), "utf8"), sandbox);
+  vm.runInContext(readFileSync(join(__dirname, "../extension/split-view.js"), "utf8"), sandbox);
   const letters = async () => {
     await vm.runInContext("Containers.load()", sandbox);
     return list.map(

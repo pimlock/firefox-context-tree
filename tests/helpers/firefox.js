@@ -131,6 +131,7 @@ function createFirefox({
   const granted = {data: dataPermissions};
   const fault = {setTabValue: null, setWindowValue: null, tabsMove: null, storageSet: null};
   let sequence = 0;
+  let splitSequence = 0;
   let closedSequence = 0;
   let writes = 0;
   let reads = 0;
@@ -186,6 +187,75 @@ function createFirefox({
       other.index = index;
     });
     events.tabs.onUpdated.fire(item.id, {pinned}, clone(item));
+  }
+
+  // The tab, or both tabs of its split view, in their order. Firefox moves and groups them as one.
+  function unitOf(id) {
+    const {splitViewId, windowId} = tabs.get(id);
+    if (!splitViewId) return [tabs.get(id)];
+    return windowTabs(windowId).filter(item => item.splitViewId === splitViewId);
+  }
+  const withSplitTabs = ids => [...new Set(ids.flatMap(id => unitOf(id).map(item => item.id)))];
+
+  // As Firefox 163 does in tabs.move for a tab of a split view.
+  function moveSplit(ids, windowId, index) {
+    const unit = unitOf(ids[0]);
+    if (ids.length > 1 && ids[0] === unit[1].id) unit.reverse();
+    const [{windowId: from}] = unit;
+    const list = windowTabs(windowId);
+    const rest = list.filter(item => !unit.includes(item));
+    const pairOf = item => (item ? unitOf(item.id) : []);
+    let at = rest.length;
+    let groupId;
+    const start = Math.min(...unit.map(item => item.index));
+    const shown = from !== windowId && unit.find(item => item.active);
+    if (from === windowId && index >= 0) {
+      const neighbor = index > start ? list[Math.min(index + 1, list.length - 1)] : list[index];
+      if (unit.includes(neighbor)) {
+        at = start;
+        groupId = unit[0].groupId;
+      } else {
+        const pair = pairOf(neighbor);
+        at = index > start ? rest.indexOf(pair.at(-1)) + 1 : rest.indexOf(pair[0]);
+        groupId = neighbor.groupId;
+      }
+    } else if (index >= 0) {
+      at = Math.min(index, rest.length);
+      groupId = groupBetween(windowId, at);
+    }
+    regroup(
+      unit.map(item => item.id),
+      windowId,
+      at,
+      groupId,
+    );
+    if (from !== windowId) {
+      const left = windowTabs(from);
+      if (!left.length) windows.delete(from);
+      for (const item of unit) item.active = false;
+      // Firefox shows the successor, or else a tab beside the one that left, which loads it.
+      const next = shown && (left.find(item => item.id === shown.successorTabId) ?? left[start] ?? left.at(-1));
+      if (next) {
+        Object.assign(next, {active: true, discarded: false});
+        events.tabs.onActivated.fire({tabId: next.id, windowId: from});
+      }
+      for (const item of unit) delete item.successorTabId;
+      for (const item of unit) {
+        events.tabs.onAttached.fire(item.id, {newWindowId: windowId, newPosition: item.index});
+      }
+    }
+    return unit.filter(item => ids.includes(item.id)).map(clone);
+  }
+
+  // What Firefox does when the user puts two tabs in a split view: the second joins the first.
+  function split(first, second) {
+    const {windowId, groupId} = tabs.get(first);
+    const rest = windowTabs(windowId).filter(item => item.id !== first && item.id !== second);
+    const at = rest.filter(item => item.index < tabs.get(first).index).length;
+    regroup([first, second], windowId, at, groupId);
+    const splitViewId = ++splitSequence;
+    for (const id of [first, second]) tabs.get(id).splitViewId = splitViewId;
+    return splitViewId;
   }
 
   function groupInfo(id) {
@@ -245,8 +315,14 @@ function createFirefox({
     commands: {onCommand: new FakeEvent()},
   };
 
-  async function moveOne(id, {windowId, index}) {
-    failIf("tabsMove", id, windowId, index);
+  async function moveOne(id, {windowId, index: wanted}) {
+    failIf("tabsMove", id, windowId, wanted);
+    if (tabs.get(id).splitViewId) return moveSplit([id], windowId, wanted);
+    // A tab that would land between the two tabs of a split view goes past it.
+    const others = windowTabs(windowId).filter(tab => tab.id !== id);
+    const isBetween = others[wanted]?.splitViewId && others[wanted - 1]?.splitViewId === others[wanted].splitViewId;
+    const forwards = tabs.get(id).windowId === windowId && wanted > tabs.get(id).index;
+    let index = isBetween ? wanted + (forwards ? 1 : -1) : wanted;
     const item = tabs.get(id);
     const from = item.windowId;
     const fromIndex = item.index;
@@ -451,6 +527,7 @@ function createFirefox({
           pinned: false,
           active,
           lastAccessed: clock.now(),
+          splitViewId: undefined,
         });
       },
       // Like Firefox, removing every tab of a window closes the window, which is recorded as one closed
@@ -490,6 +567,7 @@ function createFirefox({
             closedValues.set(sessionId, clone({...(metadata && {metadata}), ...(values && {values})}));
             if (item.pinned) closedPinned.add(sessionId);
           }
+          if (item?.splitViewId) for (const other of unitOf(id)) delete other.splitViewId;
           tabs.delete(id);
           if (win && !windowTabs(win).length) windows.delete(win);
           else if (win) reindex(win);
@@ -513,14 +591,20 @@ function createFirefox({
         item.discarded = false;
         item.reloads = (item.reloads ?? 0) + 1;
       },
-      move: async (ids, options) => {
-        if (!Array.isArray(ids)) return moveOne(ids, options);
-        const missing = ids.find(id => !tabs.has(id));
+      move: async (moving, options) => {
+        if (!Array.isArray(moving)) return moveOne(moving, options);
+        const missing = moving.find(id => !tabs.has(id));
         if (missing !== undefined) throw new Error(`Invalid tab ID: ${missing}`);
+        const splitIds = new Set(moving.map(id => tabs.get(id).splitViewId));
+        if (splitIds.size > 1) throw new Error("The simulated tabs.move takes a split view only by itself.");
+        if (!splitIds.has(undefined)) {
+          for (const id of moving) failIf("tabsMove", id, options.windowId, options.index);
+          return moveSplit(moving, options.windowId, options.index);
+        }
         // Firefox puts each tab right behind the one before it.
         const moved = [];
         let last;
-        for (const id of ids) {
+        for (const id of moving) {
           const {windowId = tabs.get(id).windowId, index} = options;
           const isBefore = tabs.get(id).windowId === windowId && tabs.get(id).index <= last;
           const at = last === undefined ? index : isBefore ? last : last + 1;
@@ -530,7 +614,7 @@ function createFirefox({
         return moved.map(({id}) => clone(tabs.get(id)));
       },
       group: async ({tabIds, groupId, createProperties}) => {
-        const ids = [tabIds].flat();
+        const ids = withSplitTabs([tabIds].flat());
         for (const id of ids) if (tabs.get(id).pinned) setPinned(tabs.get(id), false);
         if (groupId === undefined) {
           const windowId = createProperties?.windowId ?? tabs.get(ids[0]).windowId;
@@ -563,7 +647,7 @@ function createFirefox({
       },
       ungroup: async tabIds => {
         const leaving = Map.groupBy(
-          [tabIds].flat().filter(id => tabs.get(id).groupId !== undefined),
+          withSplitTabs([tabIds].flat()).filter(id => tabs.get(id).groupId !== undefined),
           id => tabs.get(id).groupId,
         );
         for (const [groupId, ids] of leaving) {
@@ -695,6 +779,7 @@ function createFirefox({
     recentlyClosed,
     identities,
     openWindow,
+    split,
     windowTabs: id => windowTabs(id).map(clone),
     writes: () => writes,
     reads: () => reads,

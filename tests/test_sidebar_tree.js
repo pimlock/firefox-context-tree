@@ -448,6 +448,47 @@ test("a tab whose page failed to load is marked, also for screen readers, until 
   assert.equal(pinned.title, "Weekly report");
 });
 
+test("the tabs of a split view are marked with their side, also for screen readers, until they are separated (#410)", () => {
+  const {run, tree} = sidebar();
+  const tabs = makeTabs(3);
+  tabs.forEach((tab, index) => {
+    Object.assign(tab, {title: ["Notes", "Draft", "Other"][index], parentId: null, tabId: index + 1});
+  });
+  Object.assign(tabs[0], {splitId: 7});
+  Object.assign(tabs[1], {splitId: 7});
+  run(`renderTree(${JSON.stringify(tabs)})`);
+  const row = index => treeItems(tree).find(item => item.dataset.tabId === tabs[index].id);
+  const mark = index => row(index).querySelector(".split-mark");
+  assert.deepEqual([mark(0).dataset.side, mark(1).dataset.side, mark(2)], ["start", "end", null]);
+  assert.equal(mark(0).title, "In split view with “Draft”");
+  assert.match(row(1).getAttribute("aria-description"), /In split view with “Notes”/);
+  assert.match(row(1).querySelector(".tab").title, /In split view with “Notes”/);
+
+  tabs[1].title = "Final";
+  run(`refreshTree(${JSON.stringify(tabs)})`);
+  assert.equal(mark(0).title, "In split view with “Final”");
+
+  for (const tab of tabs) delete tab.splitId;
+  run(`refreshTree(${JSON.stringify(tabs)})`);
+  assert.deepEqual([mark(0), mark(1)], [null, null]);
+  assert.doesNotMatch(row(1).getAttribute("aria-description") ?? "", /split view/);
+});
+
+test("moving a row up with the keyboard goes past both tabs of a split view (#410)", async () => {
+  const {run, messages} = sidebar();
+  const tabs = makeTabs(3);
+  tabs.forEach((tab, index) => {
+    Object.assign(tab, {parentId: null, tabId: index + 1, ...(index < 2 && {splitId: 7})});
+  });
+  run(`renderTree(${JSON.stringify(tabs)})`);
+  const placed = () => messages.filter(message => message.method === "tab.place").map(({params}) => params.targetId);
+  run(`runTreeCommand({type: "place", index: 2, target: 1, position: "before"}, 2)`);
+  await settle();
+  run(`runTreeCommand({type: "place", index: 1, target: 0, position: "before"}, 1)`);
+  await settle();
+  assert.deepEqual(placed(), [tabs[0].id, tabs[0].id]);
+});
+
 test("pinned shortcuts include collapsed descendants and track the active tab", () => {
   const {run, document, tree} = sidebar();
   const tabs = makeTabs(5);

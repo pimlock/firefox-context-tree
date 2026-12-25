@@ -71,6 +71,53 @@ test("a close that empties a context tells how many saved tabs are lost, also th
   assert.deepEqual(h.saved("work"), []);
 });
 
+test("moving one tab of a split view asks to move both (#410)", async () => {
+  const h = await harness();
+  h.firefox.split(h.native("w1").id, h.native("w2").id);
+  const batch = await h.submit(move("Work", "Trip", "w2"));
+  const [action] = (await h.settings("status")).result.actions;
+  assert.deepEqual(
+    action.steps[0].tabs.map(({id}) => id),
+    ["w1", "w2"],
+  );
+  assert.equal((await h.approve(batch)).result.state, "succeeded");
+  assert.deepEqual(h.saved("work"), ["w3"]);
+  assert.deepEqual(h.saved("trip"), ["t1", "t2", "w1", "w2"]);
+});
+
+test("a tab that joins a split view while a parked context opens does not take the other one along (#410)", async () => {
+  const h = await harness();
+  const batch = await h.submit(move("Work", "Trip", "w2"));
+  const {create} = h.firefox.browser.windows;
+  h.firefox.browser.windows.create = async options => {
+    const win = await create(options);
+    if (!h.native("w2").splitViewId) h.firefox.split(h.native("w2").id, h.native("w3").id);
+    return win;
+  };
+  assert.notEqual((await h.approve(batch)).result?.state, "succeeded");
+  assert.deepEqual(h.openIds("work"), ["w1", "w2", "w3"]);
+  assert.deepEqual(h.saved("trip"), ["t1", "t2"]);
+});
+
+test("a move cannot take along a tab of a split view that the tool cannot read (#410)", async () => {
+  const h = await harness();
+  h.firefox.split(h.native("w1").id, h.native("w2").id);
+  h.native("w1").url = "file:///private.txt";
+  const operations = [move("Work", "Trip", "w2")];
+  const reply = await h.client.call("action.submit", {operations, idempotencyKey: "f".repeat(32)});
+  assert.equal(reply.error?.code, "conflict");
+  assert.deepEqual(h.openIds("work"), ["w1", "w2", "w3"]);
+});
+
+test("a move stops when its tab came into a split view after the approval was asked for (#410)", async () => {
+  const h = await harness();
+  const batch = await h.submit(move("Work", "Trip", "w2"));
+  h.firefox.split(h.native("w2").id, h.native("w3").id);
+  assert.notEqual((await h.approve(batch)).result?.state, "succeeded");
+  assert.deepEqual(h.openIds("work"), ["w1", "w2", "w3"]);
+  assert.deepEqual(h.saved("trip"), ["t1", "t2"]);
+});
+
 const plans = {
   "a parked context lists every tab": {
     operations: [closeAll("Trip")],

@@ -130,6 +130,7 @@ function sidebar({platform = "Linux"} = {}) {
   run(readFileSync(join(__dirname, "../extension/keep-keyboard.js"), "utf8"));
   run(readFileSync(join(__dirname, "../extension/status-line.js"), "utf8"));
   run(readFileSync(join(__dirname, "../extension/container-marks.js"), "utf8"));
+  run(readFileSync(join(__dirname, "../extension/split-view.js"), "utf8"));
   run(readFileSync(join(__dirname, "../extension/sidebar.js"), "utf8"));
   const calls = [];
   context.recordCall = (method, params) => {

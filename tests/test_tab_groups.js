@@ -1010,14 +1010,16 @@ test("a large move that fails half way loses no tab, group or parent", async () 
   assert.deepEqual(await page.parents(), before);
 });
 
-test("tabs in a split view move by themselves", async () => {
+test("a split view in a large branch moves by itself and stays together", async () => {
   const page = await largeBranch();
-  for (const id of ["c10", "c11"]) {
-    const {id: tabId} = page.firefox.windowTabs(page.windowId).find(item => item.metadata.id === id);
-    page.firefox.tabs.get(tabId).splitViewId = 7;
-  }
+  const [c10, c11] = ["c10", "c11"].map(
+    id => page.firefox.windowTabs(page.windowId).find(item => item.metadata.id === id).id,
+  );
+  page.firefox.split(c10, c11);
   await page.request("tab.place", {tabId: "p", targetId: "z", position: "after"});
-  assert.deepEqual(page.calls, [11, 1, 1, 50, 50, 50, 50, 38]);
+  assert.deepEqual(page.calls, [11, 2, 50, 50, 50, 50, 38]);
+  assert.equal(page.nativeStrip(), ["a", "g:G", "z", "p", ...page.names].join(" "));
+  assert.ok(page.firefox.tabs.get(c10).splitViewId);
 });
 
 test("an undone close in Chrome keeps the tab in its group", async () => {

@@ -70,7 +70,7 @@ async function closeRecord(
     contextId: contextId ?? null,
     savedAt: context?.savedAt ?? null,
     order,
-    tabs: tabs.map(({tabId, ...node}) => node),
+    tabs: withoutTabIds(tabs),
     links,
     groups: groupsOf(tabs, groups),
     sessions,
@@ -275,7 +275,7 @@ async function undoClosedBranch(record) {
     if (refills) {
       const activeId = refilled.some(tab => tab.id === selection.id) ? selection.id : refilled[0].id;
       const tabs = markAutoSaved(
-        refilled.map(({tabId, ...node}) => ({...node, active: node.id === activeId})),
+        withoutTabIds(refilled).map(node => ({...node, active: node.id === activeId})),
         [...context.tabs, ...(emptied?.tabs ?? []), ...stored.tabs],
       );
       const known = [...(emptied?.groups ?? []), ...liveGroups, ...(context.groups ?? []), ...(undo.groups ?? [])];

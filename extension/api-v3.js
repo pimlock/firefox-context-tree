@@ -54,6 +54,7 @@ const API_ERROR_CODES = new Map([
   ["apiActionPending", "conflict"],
   ["apiCannotCancel", "conflict"],
   ["actionDuplicateTab", "conflict"],
+  ["actionSplitTab", "conflict"],
   ["policyRestored", "conflict"],
   ["windowExpired", "conflict"],
   ["tabsChangedIn", "stale_snapshot"],
@@ -714,7 +715,11 @@ async function approveApiAction(id) {
       {},
       clientCanSee,
     ));
-    const changed = await changedLoss(record.lost, steps);
+    // A tab put in a split view since then would take along the other one, which the card does not list.
+    const joined = steps.find((step, index) => step.tabs.length > record.steps[index].tabs.length);
+    const changed =
+      record.snapshots.find(({id: contextId}) => contextId === joined?.operation.contextId) ??
+      (await changedLoss(record.lost, steps));
     if (changed) {
       const {tabs, note} = await actionContext(changed.id);
       throw apiErrorWith(contextTreeError("tabsChangedIn", changed.name), {

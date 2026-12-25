@@ -245,6 +245,33 @@ function createFirefox({
     commands: {onCommand: new FakeEvent()},
   };
 
+  async function moveOne(id, {windowId, index}) {
+    failIf("tabsMove", id, windowId, index);
+    const item = tabs.get(id);
+    const from = item.windowId;
+    const fromIndex = item.index;
+    const list = windowTabs(windowId);
+    // Firefox keeps the pinned tabs first.
+    const pinned = list.filter(other => other.pinned && other !== item).length;
+    index = item.pinned ? (index < 0 ? pinned : Math.min(index, pinned)) : index < 0 ? index : Math.max(index, pinned);
+    const target = index < 0 ? list.length - 1 : Math.min(index, list.length - 1);
+    // Within a window, the moved tab takes the group of the tab whose place it takes.
+    const taken = from === windowId ? list[target] : undefined;
+    const joined = taken?.id === id ? item.groupId : taken?.groupId;
+    tabs.delete(id);
+    reindex(from);
+    const {groupId: _, ...ungrouped} = item;
+    const native = insert(windowId, {...ungrouped, windowId, index});
+    tabs.delete(native.id);
+    tabs.set(id, {...native, id});
+    if (from === windowId) setGroup(tabs.get(id), joined);
+    if (from !== windowId && !windowTabs(from).length) windows.delete(from);
+    if (from !== windowId) events.tabs.onAttached.fire(id, {newWindowId: windowId, newPosition: tabs.get(id).index});
+    const toIndex = tabs.get(id).index;
+    if (from === windowId && fromIndex !== toIndex) events.tabs.onMoved.fire(id, {windowId, fromIndex, toIndex});
+    return clone(tabs.get(id));
+  }
+
   // What the toolbar button shows in every window.
   const button = {};
   const browser = {
@@ -486,38 +513,21 @@ function createFirefox({
         item.discarded = false;
         item.reloads = (item.reloads ?? 0) + 1;
       },
-      move: async (id, {windowId, index}) => {
-        failIf("tabsMove", id, windowId, index);
-        const item = tabs.get(id);
-        const from = item.windowId;
-        const fromIndex = item.index;
-        const list = windowTabs(windowId);
-        // Firefox keeps the pinned tabs first.
-        const pinned = list.filter(other => other.pinned && other !== item).length;
-        index = item.pinned
-          ? index < 0
-            ? pinned
-            : Math.min(index, pinned)
-          : index < 0
-            ? index
-            : Math.max(index, pinned);
-        const target = index < 0 ? list.length - 1 : Math.min(index, list.length - 1);
-        // Within a window, the moved tab takes the group of the tab whose place it takes.
-        const taken = from === windowId ? list[target] : undefined;
-        const joined = taken?.id === id ? item.groupId : taken?.groupId;
-        tabs.delete(id);
-        reindex(from);
-        const {groupId: _, ...ungrouped} = item;
-        const native = insert(windowId, {...ungrouped, windowId, index});
-        tabs.delete(native.id);
-        tabs.set(id, {...native, id});
-        if (from === windowId) setGroup(tabs.get(id), joined);
-        if (from !== windowId && !windowTabs(from).length) windows.delete(from);
-        if (from !== windowId)
-          events.tabs.onAttached.fire(id, {newWindowId: windowId, newPosition: tabs.get(id).index});
-        const toIndex = tabs.get(id).index;
-        if (from === windowId && fromIndex !== toIndex) events.tabs.onMoved.fire(id, {windowId, fromIndex, toIndex});
-        return clone(tabs.get(id));
+      move: async (ids, options) => {
+        if (!Array.isArray(ids)) return moveOne(ids, options);
+        const missing = ids.find(id => !tabs.has(id));
+        if (missing !== undefined) throw new Error(`Invalid tab ID: ${missing}`);
+        // Firefox puts each tab right behind the one before it.
+        const moved = [];
+        let last;
+        for (const id of ids) {
+          const {windowId = tabs.get(id).windowId, index} = options;
+          const isBefore = tabs.get(id).windowId === windowId && tabs.get(id).index <= last;
+          const at = last === undefined ? index : isBefore ? last : last + 1;
+          moved.push(await moveOne(id, {windowId, index: at}));
+          last = tabs.get(id).index;
+        }
+        return moved.map(({id}) => clone(tabs.get(id)));
       },
       group: async ({tabIds, groupId, createProperties}) => {
         const ids = [tabIds].flat();

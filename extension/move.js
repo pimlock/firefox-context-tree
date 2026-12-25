@@ -13,6 +13,20 @@ async function moveNativeTab(tab, windowId, index) {
   return moved;
 }
 
+// Moves tabs of the window next to each other in one call. Firefox moves them one after the other, each to right behind
+// the one before it, as if every tab had a call of its own.
+async function moveNativeTabs(tabs, windowId, index) {
+  if (tabs.length === 1) return [await moveNativeTab(tabs[0], windowId, index)];
+  const result = await browser.tabs.move(
+    tabs.map(tab => tab.tabId),
+    {windowId, index},
+  );
+  const moved = new Map(result.map(tab => [tab.id, tab]));
+  const missing = tabs.find(tab => moved.get(tab.tabId)?.windowId !== windowId);
+  invariant(!missing, "moveFailed", missing?.title);
+  return result;
+}
+
 // A new window bound to a context that has no tabs yet. Its blank tab is removed once
 // the moved tabs arrive. Without `follow`, it does not stay in front.
 async function openNewContextWindow(context, follow) {

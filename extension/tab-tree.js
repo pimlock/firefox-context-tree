@@ -169,10 +169,10 @@ function branchEnd(tree, id) {
   return end + 1;
 }
 
-// Single-tab moves ({id, index}, where index is the tab's index after the move) that turn the `current` order of IDs
-// into `desired`, which holds the same IDs, by moving only the IDs in `moving`. The others must keep their order.
-// `groups` has the group of each ID whose group moves whole. Such a group moves first as one ({groupId, index}, where
-// index is counted without its tabs), so that it never becomes empty.
+// Single-tab moves ({id, index, after}, where index is the tab's index after the move, and `after` the ID of the tab
+// before it then) that turn the `current` order of IDs into `desired`, which holds the same IDs, by moving only the IDs
+// in `moving`. The others must keep their order. `groups` has the group of each ID whose group moves whole. Such a group
+// moves first as one ({groupId, index}, where index is counted without its tabs), so that it never becomes empty.
 function blockMoves(current, desired, moving, groups = new Map()) {
   let order = [...current];
   const moves = [];
@@ -192,9 +192,23 @@ function blockMoves(current, desired, moving, groups = new Map()) {
     order.splice(from, 1);
     const to = index ? order.indexOf(desired[index - 1]) + 1 : 0;
     order.splice(to, 0, id);
-    if (to !== from) moves.push({id, index: to});
+    if (to !== from) moves.push({id, index: to, after: desired[index - 1]});
   });
   return moves;
+}
+
+// The moves of blockMoves, with those of tabs that go right behind each other joined to {ids, index}, up to `limit` tabs.
+// `isAlone` tells of a tab that has to move by itself.
+function joinedMoves(moves, limit, isAlone) {
+  const joined = [];
+  for (const {id, index, after, groupId} of moves) {
+    const last = joined.at(-1);
+    const follows = last?.ids && last.ids.at(-1) === after && last.ids.length < limit;
+    if (groupId) joined.push({groupId, index});
+    else if (follows && !isAlone(id) && !isAlone(after)) last.ids.push(id);
+    else joined.push({ids: [id], index});
+  }
+  return joined;
 }
 
 // Single-tab moves ({id, index}, where index is the tab's index after the move) that turn the

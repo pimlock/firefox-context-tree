@@ -25,37 +25,66 @@ async function reopen(urls, scheme = "moz-extension") {
   return firefox.windowTabs(windowId).map(({url}) => url);
 }
 
-test("a saved page of Settings opens again at the same page, and a group page with its name", async () => {
+test("a saved page of Settings opens again at the same page, a group page with its name, and Your tabs at its site", async () => {
   const panes = html()
     .querySelectorAll(".pane")
     .map(({id}) => `options.html#${id}`);
-  const kept = [...panes, "options.html", "group.html#Reading%20list", "group.html", "events.html"];
+  const kept = [
+    ...panes,
+    "options.html",
+    "group.html#Reading%20list",
+    "group.html",
+    "tabs.html#github.com",
+    "events.html",
+  ];
   for (const scheme of ["moz-extension", "chrome-extension"]) {
     const urls = kept.map(path => `${scheme}://test/${path}`);
     assert.deepEqual(await reopen(urls, scheme), urls, "a new page of Settings has to be added to SETTINGS_PAGES");
   }
 });
 
+// The parts of Settings that Context Tree's own pages link to, by the page of Settings they are on.
+const linked = () => {
+  const page = html();
+  const paneOf = element => element.closest(".pane")?.id ?? "tools";
+  const links = readdirSync(EXTENSION)
+    .filter(file => /\.(js|html)$/.test(file))
+    .flatMap(file => [...source(file).matchAll(/options\.html#([\w-]+)/g)].map(([, id]) => id));
+  const focused = loadScript("settings-focus.js").run("SettingsFocus.controls");
+  const elements = page.querySelectorAll("[id]");
+  return new Map([...links, ...focused].map(id => [id, paneOf(elements.find(element => element.id === id))]));
+};
+
+test("a saved tab that one of the pages opened at a part of Settings opens again at its page", async () => {
+  const links = linked();
+  assert.ok(links.has("clients-heading") && links.has("approve-everything") && links.has("action-heading"));
+  const opened = await reopen([...links.keys()].map(id => `moz-extension://test/options.html#${id}`));
+  const expected = [...links.values()].map(pane => `moz-extension://test/options.html#${pane}`);
+  assert.deepEqual(opened, expected, "a new link has to be added to TOOLS_LINKS");
+});
+
 test("everything else in the address of a saved page is left out", async () => {
   const ids = html()
     .querySelectorAll("[id]")
-    .filter(element => !element.classList.contains("pane"))
+    .filter(element => !element.classList.contains("pane") && !linked().has(element.id))
     .map(({id}) => id);
-  assert.ok(ids.includes("approve-everything") && ids.includes("action-approve-window"));
-  const pages = readdirSync(EXTENSION).filter(file => file.endsWith(".html") && file !== "group.html");
+  assert.ok(ids.includes("bridge-enabled") && ids.includes("action-approve-window"));
+  const pages = readdirSync(EXTENSION).filter(
+    file => file.endsWith(".html") && !["group.html", "tabs.html"].includes(file),
+  );
   const dropped = [
     ...ids.map(id => [`options.html#${id}`, "options.html"]),
-    ...["#Tools", "#tools%20", "#too%6cs", "#tools?x", "?x#approve-everything", "?x"].map(rest => [
+    ...["#Tools", "#tools%20", "#too%6cs", "#tools?x", "#%61pprove-everything", "?x#bridge-enabled", "?x"].map(rest => [
       `options.html${rest}`,
       "options.html",
     ]),
     ...pages.flatMap(page => [
-      [`${page}#approve-everything`, page],
+      [`${page}#bridge-enabled`, page],
       [`${page}?approve=1#commands`, page],
     ]),
     ["group.html?x#Trips", "group.html#Trips"],
     ["%6Fptions.html#tools", "%6Fptions.html"],
-    ["//options.html#approve-everything", "options.html"],
+    ["//options.html#bridge-enabled", "options.html"],
   ];
   for (const scheme of ["moz-extension", "chrome-extension"]) {
     const opened = await reopen(
@@ -86,7 +115,7 @@ test("only the pages checked for it read their own address", () => {
 });
 
 // Settings at an address, where the browser focuses the element that the address names, as Firefox and Chrome do.
-async function settingsAt(id, note) {
+async function settingsAt(id, note, hash = id) {
   const page = html();
   const all = page.querySelectorAll("[id]");
   const body = new HtmlElement("body", {});
@@ -127,7 +156,7 @@ async function settingsAt(id, note) {
       observe() {}
       disconnect() {}
     },
-    location: {hash: `#${id}`},
+    location: {hash: `#${hash}`},
     window: {addEventListener: (name, listener) => (listeners[name] = listener), scrollTo() {}},
     setTimeout: run => run(),
     clearTimeout() {},
@@ -149,6 +178,9 @@ test("the address of Settings gives no control the focus, whichever it names", a
   for (const id of controls) {
     const {focused, afterLoad} = await settingsAt(id);
     assert.deepEqual([focused, afterLoad], ["", ""], `#${id}`);
+    const encoded = `%${id.charCodeAt(0).toString(16)}${id.slice(1).replaceAll("-", "%2D")}`;
+    const second = await settingsAt(id, undefined, encoded);
+    assert.deepEqual([second.focused, second.afterLoad], ["", ""], `#${encoded}`);
   }
 });
 

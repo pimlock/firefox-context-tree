@@ -100,9 +100,19 @@ function linkedPane(element) {
   return element.closest(".pane") ?? document.getElementById("tools");
 }
 
+// The ID that the address names. The browser finds an element also by an encoded one, such as #%74ools.
+function addressId() {
+  const id = location.hash.slice(1);
+  try {
+    return decodeURIComponent(id);
+  } catch {
+    return id;
+  }
+}
+
 function showSettings() {
   const words = SearchMatch.terms(SearchMatch.fold(settingsSearch.value));
-  const id = location.hash.slice(1);
+  const id = addressId();
   const active = document.activeElement;
   placeSharedRows("");
   const element = document.getElementById(id);
@@ -178,8 +188,7 @@ async function linkToControl(element) {
 // The browser itself focuses the control that an address names, at the latest when the page has loaded.
 function dropAddressFocus() {
   const active = document.activeElement;
-  if (active?.id && active !== askedControl && `#${active.id}` === location.hash && active.matches(CONTROLS))
-    active.blur();
+  if (active?.id && active !== askedControl && active.id === addressId() && active.matches(CONTROLS)) active.blur();
 }
 
 // Messages lie over the end of the page, so they go away by themselves. The approval screen keeps its result.

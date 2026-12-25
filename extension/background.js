@@ -505,17 +505,29 @@ function canReopen(url) {
   }
 }
 
-// Settings' pages. The rest of what an address of Settings can name, such as a control, is for the moment it was opened.
+// What a saved address of Settings can name: its pages. The palette and other pages also link to parts of the Tools page.
+// Such a tab opens again at that page, and not at the control.
 const SETTINGS_PAGES = new Set(["#home", "#appearance", "#tabs", "#search", "#shortcuts", "#tools", "#welcome"]);
+const TOOLS_LINKS = new Set([
+  "#action-heading",
+  "#approval-screen",
+  "#approve-everything",
+  "#clients-heading",
+  "#data-consent",
+  "#data-consent-allow",
+]);
 
 // The address at which a saved or imported tab with a page of Context Tree opens again: that page, with a fragment only
-// for a page of Settings and for the name of a group page. Any other address stays as it is.
+// for a page of Settings, the name of a group page and the site in Your tabs, which these pages only show. Any other
+// address stays as it is.
 function ownPageUrl(url) {
   const {protocol, hostname, pathname, hash} = new URL(url);
   const own = new URL(placeholderPage());
   if (protocol !== own.protocol || hostname !== own.hostname) return url;
-  const keepsHash = pathname === "/group.html" || (pathname === "/options.html" && SETTINGS_PAGES.has(hash));
-  return `${browser.runtime.getURL("")}${pathname.replace(/^\/+/, "")}${keepsHash ? hash : ""}`;
+  let kept = "";
+  if (pathname === "/group.html" || pathname === "/tabs.html") kept = hash;
+  else if (pathname === "/options.html") kept = SETTINGS_PAGES.has(hash) ? hash : TOOLS_LINKS.has(hash) ? "#tools" : "";
+  return `${browser.runtime.getURL("")}${pathname.replace(/^\/+/, "")}${kept}`;
 }
 
 function placeholderPage() {

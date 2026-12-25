@@ -45,21 +45,23 @@ export default async function ownAddresses(ctx) {
   // As in an imported context.
   const own = path => ctx.url(path);
   const imported = [
-    ["approve everything", "options.html#approve-everything", "options.html"],
+    ["approve everything", "options.html#approve-everything", "options.html#tools"],
     ["allow for 5 minutes", "options.html#action-approve-window", "options.html"],
     ["turn tools on", "options.html#bridge-enabled", "options.html"],
-    ["allow data", "options.html#data-consent-allow", "options.html"],
+    ["an encoded one", "options.html#%61pprove-everything", "options.html"],
+    ["connected tools", "options.html#clients-heading", "options.html#tools"],
+    ["allow data", "options.html#data-consent-allow", "options.html#tools"],
     ["approve a batch", "options.html#action-approve", "options.html"],
     ["approve reading", "options.html#review-approve", "options.html"],
     ["hide the steps", "options.html#welcome-hide", "options.html"],
-    ["a query", "options.html?approve#approve-everything", "options.html"],
+    ["a query", "options.html?approve#approve-everything", "options.html#tools"],
     ["tools", "options.html#tools", "options.html#tools"],
     ["a group", "group.html#Reading%20list", "group.html#Reading%20list"],
     ["the palette", "contexts.html#commands", "contexts.html"],
     ["the sidebar", "sidebar.html#park", "sidebar.html"],
     ["the event log", "events.html#x", "events.html"],
     ["analytics", "analytics.html#x", "analytics.html"],
-    ["your tabs", "tabs.html#127.0.0.1", "tabs.html"],
+    ["your tabs", "tabs.html#127.0.0.1", "tabs.html#127.0.0.1"],
     ["the archive", "archive.html#x", "archive.html"],
   ];
   const used = [];
@@ -99,19 +101,24 @@ export default async function ownAddresses(ctx) {
   const linked = await ctx.openExtensionPage("options.html", {width: 1000, height: 700});
   await linked.waitForSelector("#approve-everything:not(:disabled)");
   const isControl = id => linked.$eval(`#${id}`, element => element.matches("input, select, button, a"));
-  for (const id of ids) {
+  const encode = id => `%${id.charCodeAt(0).toString(16)}${id.slice(1).replaceAll("-", "%2D")}`;
+  for (const [id, address] of ids.flatMap(id => [
+    [id, id],
+    [id, encode(id)],
+  ])) {
     // An address in the page that is open already, where every control is ready, and then a page of its own.
     await linked.evaluate(hash => {
       document.activeElement.blur();
       location.hash = hash;
-    }, id);
+    }, address);
     await ctx.settle(80);
     const focus = await linked.evaluate(() => document.activeElement.id);
-    if (focus === id && (await isControl(id))) used.push(`#${id} has the focus`);
+    if (focus === id && (await isControl(id))) used.push(`#${address}: #${id} has the focus`);
   }
   await linked.close();
   for (const id of [
     "approve-everything",
+    "%61pprove%2Deverything",
     "action-approve-window",
     "bridge-enabled",
     "edit",

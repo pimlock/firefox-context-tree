@@ -141,7 +141,7 @@ function createFirefox({
   let writes = 0;
   let reads = 0;
   // Tabs that close with Firefox's animation. Firefox reports the close at once and refuses every call for such a tab, but
-  // keeps it in the strip, and so in tabs.query and in every index, until the animation ends.
+  // keeps it in the strip, and so in tabs.query, in its group and in every index, until the animation ends.
   const leaving = new Map();
   const openTabs = id => [...tabs.values()].filter(item => item.windowId === id).sort((a, b) => a.index - b.index);
   const windowTabs = id =>
@@ -173,7 +173,7 @@ function createFirefox({
 
   // Puts tabs next to each other at `index`, counted without them.
   function regroup(ids, windowId, index, groupId) {
-    const moving = ids.map(id => tabs.get(id));
+    const moving = ids.map(id => tabs.get(id) ?? leaving.get(id));
     const from = new Set(moving.map(item => item.windowId));
     const rest = windowTabs(windowId).filter(item => !ids.includes(item.id));
     for (const item of moving) {
@@ -275,7 +275,7 @@ function createFirefox({
   }
 
   function groupInfo(id) {
-    const windowId = [...tabs.values()].find(item => item.groupId === id)?.windowId;
+    const windowId = [...tabs.values(), ...leaving.values()].find(item => item.groupId === id)?.windowId;
     if (!groups.has(id) || windowId === undefined) throw new Error(`No group with id: ${id}`);
     return {id, windowId, ...groups.get(id)};
   }
@@ -718,7 +718,7 @@ function createFirefox({
     tabGroups: {
       query: async ({windowId} = {}) =>
         [...groups.keys()]
-          .filter(id => [...tabs.values()].some(item => item.groupId === id))
+          .filter(id => [...tabs.values(), ...leaving.values()].some(item => item.groupId === id))
           .map(groupInfo)
           .filter(group => windowId === undefined || group.windowId === windowId),
       get: async id => groupInfo(id),

@@ -136,10 +136,12 @@ async function dissolveGroups(windowId, closing) {
   const ids = new Set(closing.map(tab => tab.tabId));
   const tabs = (await browser.tabs.query({windowId})).filter(tab => tab.groupId > 0);
   if (!tabs.length) return [];
-  const staying = new Set(tabs.filter(tab => !ids.has(tab.id)).map(tab => tab.groupId));
+  // Firefox still lists a tab that is closing already.
+  const isStaying = ({id}) => !ids.has(id) && !removedTabIds.has(id);
+  const staying = new Set(tabs.filter(isStaying).map(tab => tab.groupId));
   const groups = (await windowGroups(windowId)).filter(group => !staying.has(group.id));
   const dissolved = new Set(groups.map(group => group.id));
-  const leaving = tabs.filter(tab => dissolved.has(tab.groupId)).map(tab => tab.id);
+  const leaving = tabs.filter(tab => ids.has(tab.id) && dissolved.has(tab.groupId)).map(tab => tab.id);
   if (leaving.length) await browser.tabs.ungroup(leaving);
   for (const id of leaving) tabGroupIds.delete(id);
   return groups;

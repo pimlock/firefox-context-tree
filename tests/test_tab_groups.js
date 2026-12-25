@@ -1136,6 +1136,35 @@ test("a tab moves to the right place while another one is still closing (#431)",
   }
 });
 
+test("a group comes back when its last tab closes while another one is still closing (#433)", async () => {
+  for (const [method, params] of [
+    ["tab.close", {tabIds: ["c"]}],
+    ["tab.close", {tabIds: ["c", "z"], includeDescendants: true}],
+    ["group.close", {}],
+  ]) {
+    for (const isWaiting of [false, true]) {
+      const page = setup(row("a", "b", "c", "z", "y"));
+      const groupId = await page.group("Trip", ["b", "c"], {color: "green"});
+      await page.request("group.note.set", {groupId, note: "Kept"});
+      await page.firefox.closeAnimated([page.native("b")]);
+      if (isWaiting) page.firefox.finishClosing();
+      await page.request(method, {...params, ...(method === "group.close" && {groupId})});
+      await page.background.idle();
+      page.firefox.finishClosing();
+      await page.request("tree.get");
+      for (const id of ["c", "b"]) {
+        const {tab: closed} = page.firefox.recentlyClosed.find(entry => entry.tab?.title === id);
+        await page.firefox.browser.sessions.restore(closed.sessionId);
+        for (let i = 0; i < 3; i++) await page.request("tree.get");
+      }
+      const groups = (await page.request("group.list")).map(({title, color, note}) => [title, color, note]);
+      const what = `${method} ${JSON.stringify(params)}, ${isWaiting ? "after" : "during"} the animation`;
+      assert.deepEqual(groups, [["Trip", "green", "Kept"]], what);
+      assert.match(page.nativeStrip(), /^a b:new c:new/, what);
+    }
+  }
+});
+
 test("a large branch keeps its order when tabs close with Firefox's animation while it moves (#431)", async () => {
   for (const isOut of [false, true]) {
     for (const victims of [["c5"], ["c5", "c120", "c240"], ["a", "c0", "c1"]]) {

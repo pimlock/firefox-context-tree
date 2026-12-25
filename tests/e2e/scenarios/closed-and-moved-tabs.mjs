@@ -271,8 +271,8 @@ export default async function closedAndMovedTabs(ctx) {
   });
 
   await soft("#412: the start page of a new context", async () => {
-    for (const isUsed of [false, true]) {
-      const {id, windowId} = await call("context.create", {name: `Fresh ${isUsed}`});
+    for (const use of [null, "note", "pin", "group"]) {
+      const {id, windowId} = await call("context.create", {name: `Fresh ${use}`});
       await until("the start page is there", true, async () => {
         const tabs = await native(windowId);
         return tabs.length === 1 && tabs[0].status === "complete";
@@ -281,12 +281,18 @@ export default async function closedAndMovedTabs(ctx) {
       await ctx.settle(1000);
       assert.deepEqual((await call("context.get", {contextId: id})).tabs, [], "the start page is not saved");
       const [start] = await call("tree.get", {windowId});
-      if (isUsed) await call("tab.note.set", {windowId, tabId: start.id, note: "Mine"});
+      if (use === "note") await call("tab.note.set", {windowId, tabId: start.id, note: "Mine"});
+      if (use === "pin") await call("tab.pin", {windowId, tabId: start.id, pinned: true});
+      if (use === "group") await call("group.create", {windowId, tabIds: [start.id], title: "Plans"});
+      // Without a save by hand: an auto-save has to do it.
+      const isSaved = async () => (await call("context.get", {contextId: id})).tabs.some(tab => tab.id === start.id);
+      if (use) await until(`the start page with a ${use} is saved`, true, isSaved);
       await ctx.refocus(page);
       const {n} = await open(["n"]);
       await call("tab.move", {tabIds: [n.id], contextId: id});
       const count = async () => (await native(windowId)).length;
-      await until(isUsed ? "a used one stays" : "only the moved tab", isUsed ? 2 : 1, count);
+      await until(use ? "a used one stays" : "only the moved tab", use ? 2 : 1, count);
+      assert.equal(await isSaved(), Boolean(use), `saved after a tab moved in: ${use}`);
       await page.evaluate(win => browser.windows.remove(win), windowId);
     }
   });
@@ -345,6 +351,16 @@ export default async function closedAndMovedTabs(ctx) {
         order,
       );
       log(`closed while moving: ${index}`, {left, inGroup: wanted});
+      if (index > 1) continue;
+      await call("tab.closed.restore", {windowId: own, latest: true});
+      left++;
+      await ctx.settle(700);
+      const again = await call("tree.get", {windowId: own});
+      const back = again.find(tab => tab.id === closing[index].id);
+      assert.equal(back?.parentId, parent.id, "it comes back into its branch");
+      assert.equal(isIn(back), wanted, "with the branch's group");
+      const place = rest.findIndex(tab => tab.id === back.id);
+      assert.equal(again[again.indexOf(back) - 1].id, rest[place - 1].id, "and at its place");
     }
     await page.evaluate(id => browser.windows.remove(id), own);
   });

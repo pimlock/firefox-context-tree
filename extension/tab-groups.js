@@ -253,6 +253,21 @@ function rememberClosedTab(tabId, id, isWindowClosing) {
   }).catch(() => {});
 }
 
+// Tabs that closed while their branch moved go to their place in the `desired` order when they reopen, in its group or in
+// none. This waits for the records that their closing makes.
+function moveClosed(windowId, tabs, desired, groups) {
+  void serialize(async () => {
+    for (const tab of tabs) {
+      moveClosedPlace(windowId, tab.id, desired[desired.indexOf(tab) - 1], Boolean(tab.groupId));
+    }
+    await forgetClosedGroupTabs(new Set(tabs.map(tab => tab.id)));
+    for (const {id: groupId} of groupsOf(tabs, groups)) {
+      const [group] = (await windowGroups(windowId)).filter(item => item.id === groupId);
+      if (group) await rememberClosedGroups([group], tabs, true);
+    }
+  }).catch(() => {});
+}
+
 // Moves the tabs of a window from the `tree` order to the `desired` one, as moveInOrder does. When a tab closes meanwhile,
 // the others go on to their places.
 async function reorderTabs(windowId, tree, desired, moving) {
@@ -262,7 +277,11 @@ async function reorderTabs(windowId, tree, desired, moving) {
   for (let now = tree, wanted = desired; ; ) {
     try {
       const moved = now.filter(tab => ids.has(tab.id));
-      if (await moveInOrder(windowId, now, wanted, moved, groups)) return;
+      if (await moveInOrder(windowId, now, wanted, moved, groups)) {
+        const closed = desired.filter(tab => ids.has(tab.id) && !isOpen(tab));
+        if (closed.length) moveClosed(windowId, closed, desired, groups);
+        return;
+      }
     } catch (error) {
       // Firefox can refuse a closed tab before it reports the close.
       const closed = Number(/^Invalid tab ID: (\d+)/.exec(error?.message ?? "")?.[1]);

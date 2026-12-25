@@ -117,6 +117,20 @@ function rememberClosedPlace(windowId, tabId, node) {
   if (place.closed.size > CLOSED_PLACE_LIMIT) forgetClosedPlaces(new Set([place.closed.keys().next().value]));
 }
 
+// For a tab that closed while its branch moved: it would now be behind the tab `before` it, if there is one, and in a group
+// or in none.
+function moveClosedPlace(windowId, id, before, isGrouped) {
+  const place = closedPlaces.get(windowId);
+  const item = place?.closed.get(id);
+  if (!item) return;
+  Object.assign(item, {isGrouped, parentGroupId: undefined});
+  settleOrder(place);
+  place.order = place.order.filter(other => other !== item);
+  const index = place.order.findIndex(other => before && (other.tabId === before.tabId || other.id === before.id));
+  if (index >= 0 || !before) place.order.splice(index + 1, 0, item);
+  else place.order.push(item);
+}
+
 // The node that a closed tab had, in any open window.
 function closedNode(id) {
   for (const {closed} of closedPlaces.values()) if (closed.has(id)) return closed.get(id).node;

@@ -1038,6 +1038,34 @@ for (const [how, method, params, start] of [
   });
 }
 
+test("a tab that closed while its branch moved comes back into the branch (#429)", async () => {
+  for (const isOut of [false, true]) {
+    for (const victim of ["c0", "c60", "c120", "c249"]) {
+      for (const at of [0, 1, 3]) {
+        const page = await largeBranch();
+        const inside = {tabId: "p", targetGroupId: page.groupId, position: "inside"};
+        if (isOut) await page.request("tab.place", inside);
+        const {id: native} = page.firefox.windowTabs(page.windowId).find(item => item.metadata.id === victim);
+        const {move} = page.firefox.browser.tabs;
+        let calls = 0;
+        page.firefox.browser.tabs.move = async (...args) => {
+          if (calls++ === at) await page.firefox.browser.tabs.remove(native);
+          return move(...args);
+        };
+        await page.request("tab.place", isOut ? {tabId: "p", targetId: "a", position: "before"} : inside);
+        await shownTree(page);
+        page.firefox.browser.tabs.move = move;
+        await page.request("tab.closed.restore", {latest: true});
+        const branch = ["p<", ...page.names.map(id => `${id}<p`)];
+        const wanted = isOut
+          ? [...branch, "a<", "g<:G", "z<"]
+          : ["a<", "g<:G", ...branch.map(text => `${text}:G`), "z<"];
+        assert.equal(await shownTree(page), wanted.join(" "), `${isOut ? "out" : "in"}: ${victim}, call ${at}`);
+      }
+    }
+  }
+});
+
 test("group commands go on when one of their tabs has just closed (#429)", async () => {
   for (const [method, params, call, start] of [
     ["group.create", {tabIds: ["p"], title: "New"}, "group"],

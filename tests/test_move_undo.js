@@ -2019,6 +2019,45 @@ for (const startPage of ["about:home", "chrome://browser/content/blanktab.html"]
   });
 }
 
+test("a blank tab that the user has done something with is saved in its empty context (#412)", async () => {
+  for (const how of ["context.create", "context.open"]) {
+    for (const [use, change] of [
+      ["pinned", (h, params) => h.request("tab.pin", {...params, pinned: true})],
+      [
+        "grouped",
+        ({request}, {windowId, tabId}) => request("group.create", {windowId, tabIds: [tabId], title: "Plans"}),
+      ],
+      ["folded", (h, params) => h.request("tab.fold", {...params, folded: true})],
+      ["noted", (h, params) => h.request("tab.note.set", {...params, note: "Later"})],
+      ["named", (h, params) => h.request("tab.name.set", {...params, name: "Mine"})],
+      [
+        "a parent",
+        (h, {windowId, tabId}) => h.request("tab.open", {windowId, parentId: tabId, url: "https://example.com/child"}),
+      ],
+    ]) {
+      const h = setup({
+        contexts: {
+          now: {id: "now", name: "Now", tabs: [tab("m", null, {active: true}), tab("stay")]},
+          empty: {id: "empty", name: "Empty", tabs: []},
+        },
+        live: ["now"],
+      });
+      const params = how === "context.create" ? {name: "Fresh"} : {contextId: "empty"};
+      const {windowId, id = "empty"} = (await h.request(how, params)).result;
+      const [blank] = await liveTree(h, windowId);
+      const changed = await change(h, {windowId, tabId: blank.id});
+      assert.equal(changed.ok, true, changed.error);
+      const isSaved = () => h.firefox.storage["contexts.v1"][id].tabs.some(node => node.id === blank.id);
+      await h.request("context.save", {windowId});
+      assert.ok(isSaved(), `${how}: ${use}`);
+      if (use === "grouped") assert.equal(h.firefox.storage["contexts.v1"][id].groups[0].title, "Plans");
+      await h.request("tab.move", {windowId: windowOf(h, "now"), tabIds: ["m"], contextId: id});
+      assert.ok(isSaved(), `${how}: ${use}, after a tab moved in`);
+      assert.ok(h.firefox.tabs.has(blank.tabId), `${how}: ${use} stays open`);
+    }
+  }
+});
+
 test("a homepage of the user's own is saved and stays in a new context (#412)", async () => {
   for (const startPages of [["https://example.com/home"], ["about:home", "https://example.com/home"]]) {
     const h = setup({

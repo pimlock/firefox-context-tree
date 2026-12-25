@@ -711,6 +711,8 @@ async function applyActionStep(step, lost = () => {}, dropped = () => {}, landed
     }
     await browser.storage.local.set({[DATA_KEY]: items});
   } else if (operation.type === "move") {
+    // Another window of the context still has its tabs. They stay saved, also when that window closes from now on.
+    const isElsewhere = (await openWindows()).some(win => win.contextId === source.id && win.id !== source.windowId);
     // Firefox would move a tab along that the user has put in a split view since, and did not approve.
     const approved = new Set(operation.tabIds);
     invariant(withSplits(source.tabs, approved, false).size === approved.size, "tabsChangedDuringExecution");
@@ -764,6 +766,7 @@ async function applyActionStep(step, lost = () => {}, dropped = () => {}, landed
         tabIds: operation.tabIds,
         includeDescendants: false,
         onlyListed: true,
+        savesPlaceholder: !isElsewhere,
       });
       moved = true;
       const expectedSource = step.after.find(c => c.id === source.id);
@@ -772,17 +775,19 @@ async function applyActionStep(step, lost = () => {}, dropped = () => {}, landed
       if (leftover.length === 1 && leftover[0].url === "about:blank") {
         const unlisted = await unlistedSavedTabs(source.id, step.before.find(c => c.id === source.id).tabs);
         const saved = contextById(await contexts(), source.id);
-        // Another window of the context still has its tabs, and they stay saved all the time.
-        const isElsewhere = (await openWindows()).some(
-          win => win.contextId === source.id && win.id !== source.windowId,
-        );
         if (!isElsewhere) await save(await contexts(), {...saved, tabs: [], savedAt: new Date().toISOString()});
         // Closing the blank tab closes the window, unless the user has just opened another tab there.
         await browser.tabs.remove(leftover[0].tabId);
         const isClosed = await closeBlankWindow(source.windowId);
         if (!isClosed || isElsewhere) {
           if (!isElsewhere) await save(await contexts(), saved);
-          await saveActionChange(source.id, {removed: [...operation.tabIds, leftover[0].id]});
+          const removed = [...operation.tabIds, leftover[0].id];
+          if ((await actionContext(source.id)).windowId !== null) await saveActionChange(source.id, {removed});
+          else {
+            const items = await contexts();
+            const tabs = pruneTree(items[source.id].tabs, id => !removed.includes(id));
+            await save(items, {...items[source.id], tabs, savedAt: new Date().toISOString()});
+          }
         } else dropped(unlisted);
       }
     } finally {

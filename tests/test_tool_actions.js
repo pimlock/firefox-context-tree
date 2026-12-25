@@ -71,9 +71,15 @@ test("a close that empties a context tells how many saved tabs are lost, also th
   assert.deepEqual(h.saved("work"), []);
 });
 
-for (const isCurrent of [true, false]) {
+for (const [isCurrent, closesOther] of [
+  [true, false],
+  [false, false],
+  [true, true],
+  [false, true],
+]) {
   const which = isCurrent ? "current" : "older";
-  test(`moving all tabs out of the ${which} one of a context's two windows keeps the other window's tabs saved (#424)`, async () => {
+  const how = closesOther ? ", also when that one closes right after the first save" : "";
+  test(`moving all tabs out of the ${which} one of a context's two windows keeps the other window's tabs saved${how} (#424)`, async () => {
     const h = await harness();
     const {firefox} = h;
     const others = ["x1", "x2"].map(id => tab(id, null, {note: `Note ${id}`, active: id === "x1"}));
@@ -90,7 +96,10 @@ for (const isCurrent of [true, false]) {
     const {set} = firefox.browser.storage.local;
     firefox.browser.storage.local.set = async values => {
       if (values["contexts.v1"]) saves.push(structuredClone(values["contexts.v1"].work.tabs));
-      return set(values);
+      await set(values);
+      if (closesOther && saves.length === 1) {
+        await firefox.browser.tabs.remove(firefox.windowTabs(other).map(item => item.id));
+      }
     };
     const batch = await h.submit(move("Work", "Home", "w1", "w2", "w3"));
     const reply = await h.approve(batch);
@@ -98,10 +107,11 @@ for (const isCurrent of [true, false]) {
     await h.background.idle();
     for (const tabs of saves) {
       for (const {id, note} of others) assert.equal(tabs.find(node => node.id === id)?.note, note, `${id} is saved`);
+      assert.ok(!tabs.some(({url}) => url === "about:blank"), "no blank tab is saved");
     }
     assert.deepEqual(h.saved("work").sort(), ["x1", "x2"], "nothing else is saved, also no blank tab");
     assert.deepEqual(h.saved("home"), ["h1", "w1", "w2", "w3"]);
-    assert.equal(h.windowOf("work"), other, "the emptied window is closed");
+    assert.equal(h.windowOf("work"), closesOther ? undefined : other, "the emptied window is closed");
   });
 }
 

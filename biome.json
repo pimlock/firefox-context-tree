@@ -239,6 +239,7 @@
           "placeTabAtGroup",
           "placeBack",
           "placeClosedTabs",
+          "moveClosedPlace",
           "compareUses",
           "tabClosed",
           "writeMovedParent",

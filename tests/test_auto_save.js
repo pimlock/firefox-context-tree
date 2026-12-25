@@ -1669,6 +1669,13 @@ async function randomUpdate(seed, count = {}) {
     } else if (choice === 7 && items.length > 1 && !isNew) {
       log.push(`${windowId}: ${id} closes`);
       await firefox.browser.tabs.remove(item.id);
+      // Firefox shows another tab then, which counts as a use of that one.
+      if (item.active)
+        await view(
+          h,
+          windowId,
+          items.find(other => other !== item),
+        );
     } else if (choice === 8 && windowId) {
       log.push(`${windowId} closes`);
       await close(windowId);

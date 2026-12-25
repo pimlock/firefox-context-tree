@@ -71,11 +71,21 @@ window.addEventListener("resize", fitNamedStatus);
 // What the latest action did. `closed` is set when it closed tabs, which the undo key brings back.
 let lastAction = {};
 
+// Actions that still run, and whether one ended after the latest render. Such a render shows what the sidebar did.
+let runningActions = 0;
+let actionToRender = false;
+
 async function action(callback) {
   lastAction = {};
   statusLine.clear();
+  runningActions++;
   try {
-    await callback();
+    try {
+      await callback();
+      actionToRender = true;
+    } finally {
+      runningActions--;
+    }
     await render();
   } catch (error) {
     showStatus(error.message, "notice");
@@ -231,12 +241,9 @@ async function copyTabs(tabs, markdown) {
 async function closeTabs(tabs, includeDescendants = false) {
   const tabIds = tabs.map(tab => tab.id);
   const current = lastAction;
-  const {closed, record} = await call("tab.close", {
-    tabIds,
-    includeFoldedBranches: true,
-    includeDescendants,
-    record: true,
-  });
+  const {closed, record} = await keepKeyboard(windowId, () =>
+    call("tab.close", {tabIds, includeFoldedBranches: true, includeDescendants, record: true}),
+  );
   current.closed = record;
   showStatus(tp("sidebarClosedTabs", closed));
 }
@@ -322,7 +329,7 @@ const groupOperations = {
   },
   close: async group => {
     const current = lastAction;
-    const {closed, record} = await call("group.close", {groupId: group.id, record: true});
+    const {closed, record} = await keepKeyboard(windowId, () => call("group.close", {groupId: group.id, record: true}));
     current.closed = record;
     showStatus(tp("sidebarClosedTabs", closed));
   },
@@ -1145,6 +1152,7 @@ $("tab-menu").onkeydown = event => {
   event.preventDefault();
 };
 document.addEventListener("pointerdown", event => {
+  touchList();
   if (!$("tab-menu").contains(event.target)) closeTabMenu();
 });
 window.addEventListener("resize", () => closeTabMenu());
@@ -1431,6 +1439,160 @@ function focusRow(id) {
   cached.row.scrollIntoView({block: "nearest"});
 }
 
+// The current tab in the latest render.
+let currentId;
+// When the user last pressed or scrolled something in the list, or moved the mouse in it.
+let touchedAt = 0;
+// Where the list was after it last scrolled to the current tab.
+let revealedTop;
+let revealTimer;
+const TOUCH_PAUSE = 500;
+
+function touchList() {
+  touchedAt = Date.now();
+  clearTimeout(revealTimer);
+}
+
+function listInUse() {
+  return !!(
+    pressed ||
+    isDragging() ||
+    dragPoint ||
+    renderedFilter ||
+    renaming ||
+    selection.size > 1 ||
+    !$("tab-menu").hidden ||
+    document.querySelector("dialog[open]")
+  );
+}
+
+// The ID of the tab's row, or of the one that hides it: its closest shown parent or its collapsed group. Undefined when
+// the search leaves out all of them.
+function rowHolding(id) {
+  const shown = rowId => rowCache.get(rowId)?.entry.isConnected;
+  const group = groupRowId({id: tabsById.get(id)?.groupId});
+  let tab = tabsById.get(id);
+  while (tab && !shown(tab.id)) tab = tabsById.get(tab.parentId);
+  return tab?.id ?? (shown(group) ? group : undefined);
+}
+
+// After the list scrolls by itself, a click can be meant for what was under the mouse before. So for a moment a press
+// works only on that, with everything that follows from it: a click, a menu, a drag.
+const SEEN_AFTER = 600;
+let mousePlace;
+// Whether a mouse button is down in the list.
+let pressed = false;
+// {aim, until}: what the mouse pointed at, and when a press counts again.
+let heldAim;
+let pressIgnored = false;
+
+// Names what a press on this element is for: the row, and its button or link.
+function aimOf(element) {
+  const entry = rowEntry(element);
+  const control = element?.closest?.("button, a");
+  const row = entry?.dataset.groupId ?? entry?.dataset.tabId ?? "";
+  return `${row} ${control ? control.id || control.className + (control.href ?? "") : ""}`;
+}
+
+function scrollToRow(id) {
+  const row = rowCache.get(id)?.row;
+  const top = mainElement.scrollTop;
+  const aim = mousePlace && aimOf(document.elementFromPoint(mousePlace.x, mousePlace.y));
+  row?.scrollIntoView({block: "nearest"});
+  revealedTop = mainElement.scrollTop;
+  if (revealedTop === top) return;
+  // A second scroll soon after the first still protects what was there before both.
+  const held = {aim: heldAim && performance.now() < heldAim.until ? heldAim.aim : aim, until: Infinity};
+  heldAim = held;
+  requestAnimationFrame(() => {
+    held.until = performance.now() + SEEN_AFTER;
+  });
+}
+
+function onMousePress(event) {
+  pressIgnored =
+    !!heldAim &&
+    mainElement.contains(event.target) &&
+    event.timeStamp < heldAim.until &&
+    aimOf(event.target) !== heldAim.aim;
+  pressed = !pressIgnored && mainElement.contains(event.target);
+  stopIgnored(event);
+}
+
+function stopIgnored(event) {
+  // A click by script or keyboard, such as Enter on a button, comes without a press.
+  if (!pressIgnored || !mainElement.contains(event.target) || (event.type === "click" && !event.detail)) return;
+  event.preventDefault();
+  event.stopPropagation();
+}
+
+window.addEventListener("mousedown", onMousePress, true);
+for (const type of ["click", "dblclick", "auxclick", "contextmenu", "dragstart"]) {
+  window.addEventListener(type, stopIgnored, true);
+}
+for (const type of ["mouseup", "dragend", "blur"]) {
+  window.addEventListener(
+    type,
+    () => {
+      pressed = false;
+    },
+    true,
+  );
+}
+window.addEventListener(
+  "keydown",
+  () => {
+    pressIgnored = false;
+  },
+  true,
+);
+window.addEventListener(
+  "mousemove",
+  event => {
+    const {screenX, screenY} = mousePlace ?? {};
+    mousePlace = {x: event.clientX, y: event.clientY, screenX: event.screenX, screenY: event.screenY};
+    if (!event.buttons) pressed = false;
+    // Rows that move under a still mouse can send this too.
+    const moved = event.screenX !== screenX || event.screenY !== screenY;
+    if (moved && mainElement.contains(event.target)) touchList();
+  },
+  true,
+);
+
+// Scrolls to the current tab when another one became current outside the sidebar, and leaves the list alone while the
+// user does something in it. Just after a key press, click, scroll or mouse move it waits, and a further one keeps the list
+// there. When the sidebar opens, the list starts at the current tab.
+function revealCurrentTab(tabs) {
+  const id = tabs.find(tab => tab.active)?.id;
+  const opening = currentId === undefined;
+  const changed = id !== currentId;
+  const ownChange = runningActions > 0 || actionToRender;
+  if (!runningActions) actionToRender = false;
+  currentId = id;
+  if (!changed) return;
+  clearTimeout(revealTimer);
+  if (opening) {
+    rowCache.get(rowHolding(id))?.row.scrollIntoView({block: "nearest"});
+    revealedTop = mainElement.scrollTop;
+    return;
+  }
+  if (ownChange || listInUse()) return;
+  const wait = touchedAt + TOUCH_PAUSE - Date.now();
+  if (wait <= 0) {
+    scrollToRow(rowHolding(id));
+    return;
+  }
+  revealTimer = setTimeout(() => {
+    if (!listInUse()) scrollToRow(rowHolding(id));
+  }, wait);
+}
+
+function onListScroll() {
+  refreshDropTarget();
+  if (mainElement.scrollTop !== revealedTop) touchList();
+  revealedTop = undefined;
+}
+
 // Moves the roving focus off a row that is about to disappear.
 function focusNeighbor(id) {
   if (focusedId !== id) return;
@@ -1578,7 +1740,7 @@ if (mainElement && mainElement !== treeElement) {
   mainElement.ondragover = onDragOver;
   mainElement.ondragleave = onDragLeave;
   mainElement.ondrop = onDrop;
-  mainElement.onscroll = refreshDropTarget;
+  mainElement.onscroll = onListScroll;
   // Right-clicks that no row took: the space below the tabs, and the New tab button.
   mainElement.oncontextmenu = event => {
     if (!event.defaultPrevented) openWindowMenu(event);
@@ -1673,6 +1835,7 @@ treeElement.onkeydown = event => {
   if (!entry || event.target !== entry) return;
   const index = treeItems.findIndex(item => item.id === (entry.dataset.groupId ?? entry.dataset.tabId));
   if (index < 0) return;
+  touchList();
   setFocusedRow(treeItems[index].id);
   const pressed = pageKeyFromEvent(event, isMac);
   if (ROW_KEYS.has(pressed)) {
@@ -1924,6 +2087,7 @@ function refreshTree(tabs, groups = []) {
     tabs.every((tab, index) => rowFields.every(field => tab[field] === lastTree[index][field]));
   if (!sameRows) {
     renderTree(tabs);
+    revealCurrentTab(tabs);
     return;
   }
   if (tabs.some((tab, index) => tab.active !== lastTree[index].active)) updateActiveRows(tabs);
@@ -1932,6 +2096,7 @@ function refreshTree(tabs, groups = []) {
   tabsById = new Map(tabs.map(tab => [tab.id, tab]));
   orderedTabs = orderedTabs.map(tab => tabsById.get(tab.id));
   selectionChanged();
+  revealCurrentTab(tabs);
 }
 
 // Sets or removes an attribute only when it changes, so unchanged rows cause no DOM mutations.
@@ -2455,7 +2620,7 @@ function renderTree(tabs) {
     const lost = byId.get(focusedId) ?? previousById.get(focusedId);
     if (!fallback && visible.has(groupRowId({id: lost?.groupId}))) fallback = groupRowId({id: lost.groupId});
     const active = tabs.find(tab => tab.active)?.id;
-    setFocusedRow(fallback ?? (visible.has(active) ? active : treeItems[0]?.id));
+    setFocusedRow(fallback ?? rowHolding(active) ?? treeItems[0]?.id);
   }
   renderPinnedTabs(tabs);
   updateActiveRows(tabs);
@@ -2828,7 +2993,7 @@ async function applyNotesPreference() {
   renderTree(lastTree);
 }
 const showNotesError = error => console.error("Context Tree: could not read the notes setting", error);
-applyNotesPreference().catch(showNotesError);
+const notesReady = applyNotesPreference().catch(showNotesError);
 browser.storage.onChanged.addListener((changes, area) => {
   if (area === "local" && changes[AlwaysShowNotesPreference.key]) applyNotesPreference().catch(showNotesError);
 });
@@ -2843,7 +3008,7 @@ async function applyAppearancePreferences() {
   treeElement.dataset.foldButton = foldButton;
 }
 const showAppearanceError = error => console.error("Context Tree: could not read the sidebar appearance", error);
-applyAppearancePreferences().catch(showAppearanceError);
+const appearanceReady = applyAppearancePreferences().catch(showAppearanceError);
 browser.storage.onChanged.addListener((changes, area) => {
   if (area !== "local") return;
   if ([SidebarDensityPreference, TabDividersPreference, FoldButtonPreference].some(({key}) => changes[key])) {
@@ -2898,7 +3063,9 @@ firefoxShowsSidebarTitle().then(showsName => {
 });
 Containers.watch(showContainers);
 Containers.load().then(showContainers).catch(showContainerError);
-browser.windows.getCurrent().then(win => {
+browser.windows.getCurrent().then(async win => {
+  // They change the height of the rows, and the list opens at the current tab.
+  await Promise.all([notesReady, appearanceReady]);
   windowId = win.id;
   $("new-tab").disabled = false;
   scheduleRender();

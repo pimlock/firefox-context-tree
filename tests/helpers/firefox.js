@@ -208,6 +208,7 @@ function createFirefox({
     let at = rest.length;
     let groupId;
     const start = Math.min(...unit.map(item => item.index));
+    const shown = from !== windowId && unit.find(item => item.active);
     if (from === windowId && index >= 0) {
       const neighbor = index > start ? list[Math.min(index + 1, list.length - 1)] : list[index];
       if (unit.includes(neighbor)) {
@@ -229,7 +230,16 @@ function createFirefox({
       groupId,
     );
     if (from !== windowId) {
-      if (!windowTabs(from).length) windows.delete(from);
+      const left = windowTabs(from);
+      if (!left.length) windows.delete(from);
+      for (const item of unit) item.active = false;
+      // Firefox shows the successor, or else a tab beside the one that left, which loads it.
+      const next = shown && (left.find(item => item.id === shown.successorTabId) ?? left[start] ?? left.at(-1));
+      if (next) {
+        Object.assign(next, {active: true, discarded: false});
+        events.tabs.onActivated.fire({tabId: next.id, windowId: from});
+      }
+      for (const item of unit) delete item.successorTabId;
       for (const item of unit) {
         events.tabs.onAttached.fire(item.id, {newWindowId: windowId, newPosition: item.index});
       }

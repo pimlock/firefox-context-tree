@@ -147,6 +147,14 @@ function joinSplits(tabs) {
   return tabs.some(tab => tab.splitId) ? splitUnits(tabs).flat() : tabs;
 }
 
+// The tabs of `tabs`, in which split views are together, with the two of each in the order they have in `tree`: only the
+// user changes the sides of a split view.
+function keepSides(tabs, tree) {
+  if (!tabs.some(tab => tab.splitId)) return tabs;
+  const places = new Map(tree.map((tab, index) => [tab.id, index]));
+  return splitUnits(tabs).flatMap(unit => unit.toSorted((a, b) => places.get(a.id) - places.get(b.id)));
+}
+
 // The other tab of the tab's split view.
 function splitPartner(tree, {id, splitId}) {
   return splitId ? tree.find(tab => tab.splitId === splitId && tab.id !== id) : undefined;
@@ -191,7 +199,7 @@ function gatherOrder(tree, ids) {
     const at = tab.pinned ? Math.min(after, pinned) : Math.max(after, pinned);
     desired.splice(groupSlot(desired, at, tab.groupId), 0, tab);
   });
-  return desired;
+  return keepSides(desired, tree);
 }
 
 // Moves an insertion index in `tabs` out of the middle of a split view, and out of the middle of a group, or into

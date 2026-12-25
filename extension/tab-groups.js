@@ -412,8 +412,8 @@ async function placeTabAtGroup({windowId, tabId, targetGroupId, position}) {
   await reorderTabs(windowId, tree, desired, block);
   const reparented = (await withStoredParent(node, windowId)).parentId;
   if (reparented) await writeTabNode(node.tabId, {...node, parentId: null});
-  const partnerMoved = await placeSplitPartner(tree, node, null);
-  if (reparented || partnerMoved || node.groupId !== groupId) await keepShownParents(windowId, tree, ids);
+  const placed = await placeSplitPartner(tree, node, null);
+  if (reparented || node.groupId !== groupId) await keepShownParents(windowId, tree, placed);
   if (node.groupId !== groupId || tree.some(tab => tab.pinned)) await gatherBranches(windowId, new Set([node.id]));
   return {};
 }

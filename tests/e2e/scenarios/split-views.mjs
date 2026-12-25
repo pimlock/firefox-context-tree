@@ -135,8 +135,31 @@ export default async function (ctx) {
     assert.match(page, new RegExp(`title=${name}$`), `${name} keeps its page`);
   }
 
+  // Only the split view is shown for the move: the tab beside it stays unloaded.
   await ctx.refocus(page);
   await split("D", "F");
+  await inFirefox(["D", "F"], "a.documentGlobal.gBrowser.selectedTab = a;");
+  await ctx.settle(500);
+  await page.evaluate(async () => browser.tabs.update((await browser.tabs.getCurrent()).id, {active: true}));
+  const beside = await nativeIds(["H", "G"]);
+  await page.evaluate(async list => {
+    await browser.tabs.discard(list);
+    globalThis.shownTabs = [];
+    browser.tabs.onActivated.addListener(({tabId}) => globalThis.shownTabs.push(tabId));
+  }, beside);
+  const [first] = await nativeIds(["D"]);
+  await call("tab.move", {tabIds: [ids.F], targetWindowId: otherId});
+  await until("a third split view changes windows", "Z [A E] [B C] [D F]", () => strip(otherId));
+  const front = await page.evaluate(async () => (await browser.tabs.getCurrent()).id);
+  await until("only the split view and the tab before it were shown", JSON.stringify([first, front]), () =>
+    page.evaluate(() => JSON.stringify(globalThis.shownTabs)),
+  );
+  for (const id of beside) {
+    assert.equal(await page.evaluate(async tabId => (await browser.tabs.get(tabId)).discarded, id), true);
+  }
+  await ctx.call(page, "tab.move", {windowId: otherId, tabIds: [ids.D], targetWindowId: windowId});
+
+  await ctx.refocus(page);
   await until("marked again", "D:start F:end", marks);
   const narrow = await ctx.openExtensionPage("sidebar.html", {width: 200, height: 700});
   await narrow.waitForSelector("#tree .split-mark");

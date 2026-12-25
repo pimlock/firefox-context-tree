@@ -85,6 +85,20 @@ test("moving one tab of a split view asks to move both (#410)", async () => {
   assert.deepEqual(h.saved("trip"), ["t1", "t2", "w1", "w2"]);
 });
 
+test("a tab that joins a split view while a parked context opens does not take the other one along (#410)", async () => {
+  const h = await harness();
+  const batch = await h.submit(move("Work", "Trip", "w2"));
+  const {create} = h.firefox.browser.windows;
+  h.firefox.browser.windows.create = async options => {
+    const win = await create(options);
+    if (!h.native("w2").splitViewId) h.firefox.split(h.native("w2").id, h.native("w3").id);
+    return win;
+  };
+  assert.notEqual((await h.approve(batch)).result?.state, "succeeded");
+  assert.deepEqual(h.openIds("work"), ["w1", "w2", "w3"]);
+  assert.deepEqual(h.saved("trip"), ["t1", "t2"]);
+});
+
 test("a move cannot take along a tab of a split view that the tool cannot read (#410)", async () => {
   const h = await harness();
   h.firefox.split(h.native("w1").id, h.native("w2").id);

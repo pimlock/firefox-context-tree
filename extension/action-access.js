@@ -746,6 +746,7 @@ async function applyActionStep(step, lost = () => {}, dropped = () => {}, landed
         contextId: destination.id,
         tabIds: operation.tabIds,
         includeDescendants: false,
+        onlyListed: true,
       });
       moved = true;
       const expectedSource = step.after.find(c => c.id === source.id);

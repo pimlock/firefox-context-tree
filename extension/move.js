@@ -11,13 +11,16 @@ async function applyTreeLinks(tree) {
 async function moveNativeTabs(unit, windowId, index) {
   const ids = unit.map(tab => tab.tabId);
   const left = ids.length > 1 ? await showHiddenSplit(ids, windowId) : null;
-  const result = [await browser.tabs.move(ids.length > 1 ? ids : ids[0], {windowId, index})].flat();
+  let result;
+  try {
+    result = [await browser.tabs.move(ids.length > 1 ? ids : ids[0], {windowId, index})].flat();
+  } finally {
+    if (left) await browser.tabs.update(left.id, {active: true}).catch(() => {});
+  }
   for (const tab of unit) {
     const moved = result.find(item => item?.id === tab.tabId);
     invariant(moved && moved.windowId === windowId, "moveFailed", tab.title);
   }
-  // Firefox can have chosen another tab when the shown one left.
-  if (left) await browser.tabs.update(left.id, {active: true}).catch(() => {});
   return result[0];
 }
 
@@ -29,8 +32,11 @@ async function showHiddenSplit(ids, windowId) {
   const [{windowId: sourceId}] = tabs;
   if (sourceId === windowId || tabs.some(tab => tab.active) || tabs.every(tab => tab.discarded)) return null;
   const [front] = await browser.tabs.query({windowId: sourceId, active: true});
+  if (!front) return null;
+  // Without a successor, Firefox would show the tab beside the split view next, which loads it and counts as a view.
+  for (const id of ids) await browser.tabs.update(id, {successorTabId: front.id});
   await browser.tabs.update(ids[0], {active: true});
-  return front ?? null;
+  return front;
 }
 
 // A new window bound to a context that has no tabs yet. Its blank tab is removed once
@@ -112,6 +118,7 @@ async function moveTabs(
     tabIds,
     includeDescendants = false,
     wholeGroup = false,
+    onlyListed = false,
     targetId,
     position,
   },
@@ -152,6 +159,8 @@ async function moveTabs(
   );
   // Firefox moves both tabs of a split view.
   const chosenIds = withSplits(tree, tabIds, includeDescendants === true);
+  // Without this, a tab that the user put in a split view since a tool's move was approved would go too.
+  invariant(!onlyListed || chosenIds.size === new Set(tabIds).size, "tabsChangedDuringExecution");
   const {transferred: parted, remaining} = partitionTree(tree, [...chosenIds], false);
   const chosen = joinSplits(parted);
   // A group that moves with all of its tabs stays a group; other tabs leave theirs. A tab dragged to a window goes where

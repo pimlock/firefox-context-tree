@@ -876,8 +876,10 @@ async function placeTab({windowId, tabId, targetId, targetGroupId, position}) {
     (await withStoredParent(target, windowId)).parentId === storedParent;
   const reparented = !reordered && storedParent !== parentId;
   if (reparented) await writeTabNode(node.tabId, {...node, parentId});
-  const partnerMoved = isApart && (await placeSplitPartner(tree, node, parentId));
-  if (reparented || partnerMoved || node.groupId !== groupId) await keepShownParents(windowId, tree, ids);
+  const placed = isApart
+    ? await placeSplitPartner(tree, node, parentId)
+    : new Set([node.id, ...descendantIds(tree, [node.id])]);
+  if (reparented || node.groupId !== groupId) await keepShownParents(windowId, tree, placed);
   if (position === "inside" && target.folded) {
     await writeTabNode(target.tabId, {...(await withStoredParent(target, windowId)), folded: false});
   }
@@ -887,13 +889,15 @@ async function placeTab({windowId, tabId, targetId, targetGroupId, position}) {
   return {};
 }
 
-// After a tab of a split view moved, puts the other one beside it in the tree, unless it is in the tab's own branch.
-// Returns whether that gave it another parent.
+// After a tab moved to another parent, puts the other tab of its split view there too if both had the same parent.
+// Otherwise that one keeps its own: it only comes along in the strip. Returns the IDs of the tabs that changed their
+// place in the tree, with their branches.
 async function placeSplitPartner(tree, node, parentId) {
   const partner = splitPartner(tree, node);
-  if (!partner || partner.parentId === parentId || descendantIds(tree, [node.id]).has(partner.id)) return false;
-  await writeTabNode(partner.tabId, {...partner, parentId});
-  return true;
+  const isSibling = partner && partner.parentId === node.parentId;
+  if (isSibling && partner.parentId !== parentId) await writeTabNode(partner.tabId, {...partner, parentId});
+  const placed = isSibling ? [node.id, partner.id] : [node.id];
+  return new Set([...placed, ...descendantIds(tree, placed)]);
 }
 
 async function closeTabs(params) {

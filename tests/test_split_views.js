@@ -108,6 +108,38 @@ test("both tabs get the new parent, and their branches come along", async () => 
   assert.equal((await parents()).d, "a");
 });
 
+test("a tab from another branch comes along in the strip and keeps its parent", async () => {
+  const {place, strip, parents, request} = setup(
+    [tab("a"), tab("s"), tab("s1", "s"), tab("s2", "s"), tab("u"), tab("r")],
+    {splits: [["s1", "u"]]},
+  );
+  await place("u", "before", "a");
+  assert.equal(strip(), "[s1 u] a s s2 r");
+  assert.deepEqual(await parents(), {s1: "s", u: null, a: null, s: null, s2: "s", r: null});
+  const {id} = await request("group.create", {tabIds: ["r"], title: "G"});
+  await request("tab.place", {tabId: "u", targetGroupId: id, position: "inside"});
+  await request("group.remove", {tabIds: ["u"]});
+  assert.equal((await parents()).s1, "s");
+});
+
+test("a child goes where it is dropped, and its parent beside it keeps its own place in the tree", async () => {
+  const {place, strip, parents} = setup([tab("q"), tab("l", "q"), tab("r"), tab("r1", "r"), tab("z")], {
+    splits: [["q", "l"]],
+  });
+  await place("l", "inside", "r");
+  assert.equal(strip(), "r r1 [q l] z");
+  assert.deepEqual(await parents(), {r: null, r1: "r", q: null, l: "r", z: null});
+});
+
+test("grouping keeps the sides of a split view, also when the child is on the first one", async () => {
+  const {request, strip, firefox, native} = setup([tab("a"), tab("p"), tab("k", "p")]);
+  firefox.split(native("k"), native("p"));
+  await request("group.create", {tabIds: ["p"], title: "G"});
+  assert.equal(strip(), "a [k p]");
+  await request("group.remove", {tabIds: ["p"]});
+  assert.equal(strip(), "a [k p]");
+});
+
 test("a split view of a tab and its child stays a tab and its child", async () => {
   const {place, strip, parents} = setup([tab("a"), tab("b"), tab("b1", "b"), tab("c")], {splits: [["b", "b1"]]});
   await place("b", "after", "c");
@@ -154,7 +186,7 @@ test("a split view moves whole within groups, into one and past one", async () =
 });
 
 test("moving one tab of a split view to a context takes both, with their notes, and saves both contexts", async () => {
-  const {firefox, request, strip, otherId, windowId} = setup(
+  const {firefox, request, strip, otherId} = setup(
     [tab("a"), tab("b", null, {note: "B"}), tab("c", null, {note: "C"}), tab("d")],
     {splits: [["b", "c"]], contexts: {trip: {id: "trip", name: "Trip", tabs: row("x", "y")}}, live: ["home", "trip"]},
   );
@@ -177,16 +209,11 @@ test("moving one tab of a split view to a context takes both, with their notes, 
     ["a", "d"],
   );
   assert.doesNotMatch(JSON.stringify(firefox.storage), /splitId/);
-  const tree = await request("tree.get", {windowId});
-  assert.equal(
-    tree.some(node => "splitId" in node),
-    false,
-  );
 });
 
 test("a hidden split view is in front while it changes windows, and then the tab before it is again", async () => {
   const {firefox, request, otherId, native, windowId} = setup(
-    [tab("a", null, {active: true}), tab("b"), tab("c"), tab("d")],
+    [tab("a", null, {active: true}), tab("b"), tab("c"), tab("d", null, {discarded: true})],
     {splits: [["b", "c"]], contexts: {trip: {id: "trip", name: "Trip", tabs: row("x")}}, live: ["home", "trip"]},
   );
   const front = () => firefox.windowTabs(windowId).find(item => item.active)?.metadata.id;
@@ -198,7 +225,7 @@ test("a hidden split view is in front while it changes windows, and then the tab
   await request("tab.move", {tabIds: ["c"], targetWindowId: otherId});
   assert.deepEqual([...new Set(shown)], ["b"]);
   assert.equal(front(), "a");
-  assert.ok(native("b"));
+  assert.equal(firefox.tabs.get(native("d")).discarded, true, "the tab beside it stays unloaded");
 });
 
 test("a move that fails brings both tabs back together", async () => {

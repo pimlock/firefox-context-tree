@@ -363,6 +363,13 @@ test("a new-tab page has no opener, also after the user goes to a page there; a 
   assert.deepEqual([typed.openerTabId, typed.url], [undefined, "https://example.org/"]);
 });
 
+test("split tabs are ordinary tabs, because Chrome does not move them as one", async () => {
+  const chrome = fakeChrome({tabs: {query: async () => [{id: 1, url: "https://example.com/", splitViewId: 5}]}});
+  const [tab] = await loadCompat(chrome).tabs.query({});
+  assert.equal(tab.id, 1);
+  assert.equal("splitViewId" in tab, false);
+});
+
 test("commands keep the Firefox names the pages look up", async () => {
   const browser = loadCompat(
     fakeChrome({

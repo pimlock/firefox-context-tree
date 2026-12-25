@@ -589,12 +589,14 @@ async function closeTab(tab, {includeDescendants = false} = {}) {
   status.textContent = "";
   try {
     const live = tab.windowId !== null;
-    const {closed} = await call("tab.close", {
-      tabIds: [tab.tabId],
-      contextId: tab.contextId,
-      windowId: tab.windowId,
-      ...(live && (includeDescendants ? {includeDescendants} : {includeFoldedBranches: true})),
-    });
+    const {closed} = await keepKeyboard(windowId, () =>
+      call("tab.close", {
+        tabIds: [tab.tabId],
+        contextId: tab.contextId,
+        windowId: tab.windowId,
+        ...(live && (includeDescendants ? {includeDescendants} : {includeFoldedBranches: true})),
+      }),
+    );
     const branch = live && (includeDescendants || tab.folded) ? descendantsOf(tab) : new Set();
     tabs = tabs.filter(item => item !== tab && !branch.has(item));
     for (const child of tabs)

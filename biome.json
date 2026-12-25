@@ -401,6 +401,7 @@
           "HOST_SETUP",
           "HOST_UPDATE",
           "hostCommand",
+          "keepKeyboard",
           "keyCaps",
           "lastViewedLabel",
           "MAC_ARROWS",
@@ -481,6 +482,7 @@
       "includes": [
         "extension/archive.js",
         "chrome/host-commands.js",
+        "chrome/keep-keyboard.js",
         "chrome/menu-keys.js",
         "extension/action-access.js",
         "extension/analytics.js",
@@ -497,6 +499,7 @@
         "extension/host-messages.js",
         "extension/i18n.js",
         "extension/import.js",
+        "extension/keep-keyboard.js",
         "extension/key-caps.js",
         "extension/menu-keys.js",
         "extension/move.js",

@@ -1224,7 +1224,7 @@ test("switching tabs also records when the previous tab was last viewed", async 
   h.firefox.events.tabs.onActivated.fire({windowId, tabId: tabIds[1], previousTabId: tabIds[0]});
   await h.idle();
   const now = h.firefox.clock.now();
-  assert.equal(h.firefox.tabs.get(tabIds[0]).metadata.lastUsedAt, now);
+  assert.equal(h.firefox.tabs.get(tabIds[0]).metadata.lastUsedAt, now - 1, "right before the other one");
   assert.equal(h.firefox.tabs.get(tabIds[1]).metadata.lastUsedAt, now);
 });
 

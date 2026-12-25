@@ -36,9 +36,11 @@ function matches(node, selector) {
 }
 
 function fakeDocument() {
-  const stats = {created: 0, inserted: 0, removed: 0, attributes: 0};
+  const stats = {now: 5000, created: 0, inserted: 0, removed: 0, attributes: 0};
   const document = {
     activeElement: null,
+    hasFocus: () => false,
+    querySelector: () => null,
     documentElement: {clientWidth: 240},
     listeners: [],
     addEventListener: (type, listener) => document.listeners.push({type, listener}),
@@ -343,6 +345,7 @@ function sidebar({
     setTimeout,
     clearTimeout,
     window: {addEventListener: (type, listener) => windowListeners.push({type, listener}), innerHeight: 600},
+    performance: {now: () => stats.now},
     getComputedStyle: () => ({direction: "ltr"}),
     setInterval() {},
     requestAnimationFrame: callback => callback(),
@@ -3318,6 +3321,24 @@ test("Mod+Z undoes what the last sidebar action closed, with the record of that 
   }
 });
 
+test("closing a tab, a branch, a selection or a group keeps the keyboard in the sidebar (#328)", async () => {
+  const h = keyboard({
+    replies: {
+      "tab.close": () => ({closed: 1, record: {id: "r"}}),
+      "group.close": () => ({closed: 1, record: {id: "r"}}),
+    },
+  });
+  h.run("var kept = []; keepKeyboard = (id, close) => { kept.push(id); return close(); }");
+  h.press(h.item("t2"), "Delete");
+  await settle();
+  h.run(`closeTabs([{id: "t3"}], true); groupOperations.close({id: 5})`);
+  h.run(`selection.add("t4")`);
+  h.document.getElementById("close-selected").onclick();
+  await settle();
+  assert.equal(h.sent("tab.close").length + h.sent("group.close").length, 4);
+  assert.deepEqual(structuredClone(h.run("kept")), [7, 7, 7, 7]);
+});
+
 test("after an undo that failed, Mod+Z tries again, and it says when the tabs are open already (#92)", async () => {
   const outcomes = [
     {__error: {ok: false, error: "Could not open the tab.", code: "", params: []}},
@@ -3474,4 +3495,254 @@ test("the palette learns which rows can be seen, and whether there are any (#114
   document.getElementById("filter").value = "no such tab";
   run(`refreshTree(${JSON.stringify(tabs)})`);
   assert.equal(seen(), "false,false,false");
+});
+
+// A sidebar that records the rows the list scrolls to. `show` renders another current tab, as after a switch that
+// Firefox reports.
+function followed({tabs = makeTabs(10), groups = [], ...options} = {}) {
+  const page = sidebar(options);
+  const {run, tree, main, document} = page;
+  const scrolled = [];
+  const shownTabs = {tabs};
+  Object.getPrototypeOf(main).scrollIntoView = function (how) {
+    const {groupId, tabId} = this.parentNode.dataset;
+    scrolled.push(groupId ?? tabId);
+    assert.deepEqual(structuredClone(how), {block: "nearest"}, "the least scrolling, without an animation");
+    main.scrollTop += 100;
+  };
+  const refresh = () => run(`refreshTree(${JSON.stringify(shownTabs.tabs)}, ${JSON.stringify(groups)})`);
+  main.scrollTop = 0;
+  document.getElementById("tab-menu").hidden = true;
+  const makeCurrent = id => {
+    shownTabs.tabs = shownTabs.tabs.map(tab => ({...tab, active: tab.id === id}));
+  };
+  const fire = (type, target, extra = {}) => {
+    let prevented = false;
+    const event = {type, target, detail: 1, timeStamp: page.stats.now, ...extra};
+    event.preventDefault = event.stopPropagation = () => {
+      prevented = true;
+    };
+    for (const item of page.windowListeners) if (item.type === type) item.listener(event);
+    return !prevented;
+  };
+  refresh();
+  const opened = scrolled.splice(0);
+  return {
+    ...page,
+    opened,
+    scrolled,
+    fire,
+    entry: id => treeItems(tree).find(item => id === (item.dataset.groupId ?? item.dataset.tabId)),
+    makeCurrent,
+    refresh,
+    show(id) {
+      makeCurrent(id);
+      refresh();
+    },
+    async quiet() {
+      await new Promise(resolve => setTimeout(resolve, 600));
+    },
+  };
+}
+
+test("the list scrolls to the tab that became current outside the sidebar, once (#343)", () => {
+  const h = followed();
+  h.show("t9");
+  assert.deepEqual(h.scrolled, ["t9"]);
+  h.refresh();
+  h.refresh();
+  assert.deepEqual(h.scrolled, ["t9"], "a later change of the tabs leaves the list where it is");
+  h.show("t3");
+  assert.deepEqual(h.scrolled, ["t9", "t3"]);
+});
+
+test("a current tab that is hidden scrolls to the row that holds it, and nothing unfolds (#343)", () => {
+  const tabs = makeTabs(15);
+  tabs[5].folded = true;
+  const groups = [{id: 4, title: "Reading", color: "blue", collapsed: true, note: ""}];
+  for (const index of [10, 11, 12, 13, 14]) tabs[index].groupId = 4;
+  const h = followed({tabs, groups});
+  h.show("t7");
+  h.show("t12");
+  assert.deepEqual(h.scrolled, ["t5", h.run(`groupRowId({id: 4})`)]);
+  assert.equal(h.run(`rowVisible("t7") || rowVisible("t12")`), false);
+  assert.equal(h.messages.filter(({method}) => /fold|group.update/.test(method)).length, 0);
+});
+
+test("a tab shown from the sidebar itself does not move the list (#343)", async () => {
+  const h = followed({replies: {"tree.get": () => h.current()}});
+  h.current = () => makeTabs(10).map(tab => ({...tab, active: tab.id === "t8"}));
+  await settle();
+  h.run("windowId = 7");
+  // Firefox reports the switch while the click's action still runs.
+  const running = h.run(`var release; action(() => new Promise(resolve => { release = resolve; }))`);
+  h.show("t8");
+  h.run("release()");
+  await running;
+  assert.deepEqual(h.scrolled, []);
+
+  // A render that started for another change takes the place of the one after the action.
+  h.current = () => makeTabs(10).map(tab => ({...tab, active: tab.id === "t2"}));
+  await h.run(`Promise.all([action(async () => {}), Promise.resolve().then(() => Promise.resolve()).then(render)])`);
+  assert.equal(h.run("currentId"), "t2");
+  assert.deepEqual(h.scrolled, []);
+
+  h.refresh();
+  h.show("t9");
+  assert.equal(h.scrolled.at(-1), "t9", "the next switch outside is followed again");
+});
+
+test("the list stays where it is while the user does something in it (#343)", () => {
+  const states = {
+    "a drag from this list": ["draggedTabId = 't1'", "draggedTabId = undefined"],
+    "a drag from another window": ["dragPoint = {}", "dragPoint = undefined"],
+    "a rename of the window": ["renaming = true", "renaming = false"],
+    "an open menu": [`$("tab-menu").hidden = false`, `$("tab-menu").hidden = true`],
+    "a dialog, as for a note or a name": [
+      "document.querySelector = selector => selector === 'dialog[open]'",
+      "document.querySelector = () => null",
+    ],
+  };
+  for (const [name, [start, end]] of Object.entries(states)) {
+    const h = followed();
+    h.run(start);
+    h.show("t9");
+    assert.deepEqual(h.scrolled, [], name);
+    h.run(end);
+    h.show("t4");
+    assert.deepEqual(h.scrolled, ["t4"], `after ${name}`);
+  }
+  const h = followed();
+  h.document.getElementById("filter").value = "tab";
+  h.run("renderTree(lastTree)");
+  h.show("t9");
+  assert.deepEqual(h.scrolled, [], "a search");
+});
+
+test("just after a key press, a click or a scroll the list waits, and another one keeps it there (#343)", async () => {
+  const touches = {
+    scroll(h) {
+      h.main.scrollTop += 40;
+      h.main.onscroll();
+    },
+    click(h) {
+      const target = h.document.getElementById("tree");
+      for (const {type, listener} of h.document.listeners) if (type === "pointerdown") listener({target});
+    },
+    "key press"(h) {
+      const target = treeItems(h.tree)[0];
+      h.tree.onkeydown({key: "ArrowDown", target, preventDefault() {}});
+    },
+  };
+  await Promise.all(
+    Object.entries(touches).map(async ([name, touch]) => {
+      const once = followed();
+      const again = followed();
+      for (const h of [once, again]) {
+        touch(h);
+        h.scrolled.length = 0;
+        h.show("t9");
+        assert.deepEqual(h.scrolled, [], name);
+      }
+      touch(again);
+      again.scrolled.length = 0;
+      await once.quiet();
+      assert.deepEqual(once.scrolled, ["t9"], `${name}, then quiet`);
+      assert.deepEqual(again.scrolled, [], `${name}, then another`);
+    }),
+  );
+});
+
+test("the list's own scroll to the current tab does not count as the user's (#343)", () => {
+  const h = followed();
+  h.show("t9");
+  h.main.onscroll();
+  h.show("t3");
+  assert.deepEqual(h.scrolled, ["t9", "t3"]);
+});
+
+test("the sidebar opens at the current tab, or at the row that holds it", () => {
+  const tabs = makeTabs(15).map((tab, index) => ({...tab, active: index === 12, folded: index === 10}));
+  const h = followed({tabs});
+  assert.deepEqual(h.opened, ["t10"]);
+  h.refresh();
+  assert.deepEqual(h.scrolled, []);
+});
+
+test("the list stays where it is while several tabs are selected (#343)", () => {
+  const h = followed();
+  h.run(`selection.add("t1"); selection.add("t2")`);
+  h.show("t9");
+  assert.deepEqual(h.scrolled, []);
+  h.run("selection.clear()");
+  h.show("t4");
+  assert.deepEqual(h.scrolled, ["t4"]);
+});
+
+test("moving the mouse in the list, or holding its button, counts as using it (#343)", async () => {
+  const moving = followed();
+  const still = followed();
+  const outside = followed();
+  const holding = followed();
+  const target = moving.entry("t2");
+  const move = (h, at, screenX) => h.fire("mousemove", at, {screenX, screenY: 5, clientX: 1, clientY: 1, buttons: 0});
+  move(moving, target, 1);
+  move(still, still.entry("t2"), 1);
+  move(outside, outside.document.body, 1);
+  holding.fire("mousedown", holding.entry("t2"));
+  for (const h of [moving, still, outside, holding]) h.show("t9");
+  move(moving, target, 2);
+  // Rows that move under a mouse at rest.
+  move(still, still.entry("t2"), 1);
+  assert.deepEqual(outside.scrolled, ["t9"], "elsewhere in the sidebar it does not");
+  await still.quiet();
+  assert.deepEqual([moving.scrolled, still.scrolled, holding.scrolled], [[], ["t9"], []]);
+  holding.fire("mouseup", holding.entry("t2"));
+  holding.show("t3");
+  assert.deepEqual(holding.scrolled, ["t3"]);
+});
+
+test("just after the list scrolled by itself, a press works only on what was under the mouse before (#343)", () => {
+  const during = ["click", "auxclick", "contextmenu", "dragstart", "dblclick"];
+  const pressed = (h, target) => [h.fire("mousedown", target), ...during.map(type => h.fire(type, target))];
+  const h = followed();
+  const aimed = h.entry("t2");
+  const close = id => h.entry(id).querySelector(".close-tab");
+  h.fire("mousemove", h.document.body, {screenX: 1, screenY: 1, clientX: 9, clientY: 9, buttons: 0});
+  h.document.elementFromPoint = (x, y) => (x === 9 && y === 9 ? close("t2") : null);
+  h.show("t9");
+  h.stats.now += 590;
+  const nothing = Array(6).fill(false);
+  const all = Array(6).fill(true);
+  assert.deepEqual(pressed(h, close("t7")), nothing, "another row's ×");
+  assert.deepEqual(pressed(h, h.entry("t7").querySelector(".tab")), nothing, "another row");
+  assert.deepEqual(pressed(h, h.main), nothing, "between the rows");
+  assert.deepEqual(pressed(h, aimed.querySelector(".tab")), nothing, "another part of the same row");
+  assert.deepEqual(pressed(h, close("t2")), all, "the button it pointed at");
+  assert.deepEqual(pressed(h, h.document.body), all, "outside the list");
+
+  // The press decides, also when its click comes later, and a key press starts afresh.
+  assert.equal(h.fire("mousedown", close("t7")), false);
+  h.stats.now += 20;
+  assert.equal(h.fire("click", close("t7")), false);
+  assert.equal(h.fire("click", close("t7"), {detail: 0}), true, "a click without the mouse");
+  h.fire("keydown", h.entry("t7"));
+  assert.equal(h.fire("contextmenu", h.entry("t7")), true, "the menu key");
+  assert.deepEqual(pressed(h, close("t7")), all, "a later click");
+
+  h.fire("mouseup", close("t7"));
+  h.run("touchedAt = 0");
+  h.main.scrollTop = 0;
+  Object.getPrototypeOf(h.main).scrollIntoView = () => {};
+  h.show("t3");
+  assert.deepEqual(pressed(h, close("t7")), all, "the list did not have to scroll");
+});
+
+test("when the focused group or tab goes and the current tab is hidden, the row that holds it gets the focus", () => {
+  const tabs = makeTabs(10).map(tab => ({...tab, active: tab.id === "t7", folded: tab.id === "t5"}));
+  tabs.push({...makeTabs(1)[0], id: "g", active: false, groupId: 4});
+  const h = followed({tabs, groups: [{id: 4, title: "Trip", color: "blue", collapsed: false, note: ""}]});
+  h.run(`focusRow(groupRowId({id: 4}))`);
+  h.run(`refreshTree(${JSON.stringify(tabs.slice(0, -1))}, [])`);
+  assert.equal(h.run("focusedId"), "t5");
 });

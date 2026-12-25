@@ -77,6 +77,14 @@ Right-click a group's name, or focus it and press <kbd>Shift+F10</kbd>, to renam
 
 Groups survive parking and reopening with their tabs, names, colors, and notes. Moving only some of a group's tabs to another context removes those tabs from the group. As in Firefox, pinned tabs can't be grouped and groups can't contain other groups.
 
+## Split views
+
+A tab in one of Firefox's split views has a small icon of two panes, with its own side filled. Hover over it to see which tab is on the other side. Search results in the command palette show the same icon.
+
+Firefox keeps the two tabs next to each other, so Context Tree moves them together too: dragging, grouping, or moving one tab to another context takes the other one along. If the two tabs have different parents in the tree, only the one you drag gets a new parent. A tab that you drop between them goes after both. To swap the sides, drag one of the tabs to the other side of its neighbor.
+
+To make or separate a split view, use Firefox's own tab menu. Split views need Firefox 149 or later and aren't kept when a context is parked.
+
 ## Container tabs
 
 A tab in one of Firefox's containers shows the container's icon in its color; hover over it for the container name. With a high-contrast theme, which removes the colors, containers that share an icon also show the first letter of their name. Manage containers in Firefox by opening `about:preferences` and searching for **Containers**.

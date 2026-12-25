@@ -83,4 +83,4 @@ Supported pages include HTTP/HTTPS pages, blank pages, the standard new-tab page
 - [Learn the core concepts](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-411/getting-started/concepts.md): Contexts, parking, tab trees, and branches.
 - [Master the command palette](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-411/guides/command-palette.md): Search everything and act without leaving the keyboard.
 - [Bring in an AI agent](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-411/integrations/agents.md): Let an agent tidy your tabs, with your approval.
-- [Coming from Sidebery?](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-411/integrations/sidebery-import.md): Import a window as a parked context.
+- [Get to know the sidebar](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-411/guides/sidebar-and-contexts.md): Trees, groups, notes, and parking in detail.

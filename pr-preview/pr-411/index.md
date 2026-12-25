@@ -20,7 +20,6 @@ Name your first window in two minutes. [Install for Firefox](https://pimlock.git
 
 - [Why I built it](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-411/getting-started/why.md)
 - [Work with AI agents](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-411/integrations/agents.md)
-- [Coming from Sidebery?](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-411/integrations/sidebery-import.md)
 - [FAQ](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-411/help/faq.md)
 - [GitHub](https://github.com/pimlock/firefox-context-tree)
 

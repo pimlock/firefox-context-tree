@@ -281,6 +281,138 @@ test("the times of parked tabs stay as they are, also when the clock is behind a
   );
 });
 
+// Firefox tells about a tab that opens as the current one with two events. The background gets to them some
+// milliseconds later, and until then the tab counts as viewed at every moment that someone asks.
+function setupSlowly() {
+  const h = setup();
+  const {firefox} = h;
+  const {tabs} = firefox.browser;
+  const {query, get} = tabs;
+  const seenNow = tab => {
+    if (!tab.active) return tab;
+    // Firefox's own object has the time too, for copies and closed tabs.
+    firefox.tabs.get(tab.id).lastAccessed = firefox.clock.now();
+    return {...tab, lastAccessed: firefox.clock.now()};
+  };
+  tabs.query = async info => {
+    firefox.clock.advance(3);
+    return (await query(info)).map(seenNow);
+  };
+  tabs.get = async id => {
+    firefox.clock.advance(3);
+    return seenNow(await get(id));
+  };
+  const windowId = threeTabs(h);
+  // Right after onCreated comes onActivated, before the background has done anything about either.
+  for (const method of ["create", "duplicate"]) {
+    const make = tabs[method];
+    tabs[method] = async (...args) => {
+      const previous = firefox.windowTabs(windowId).find(item => item.active);
+      const made = await make(...args);
+      if (made.active) for (const item of firefox.tabs.values()) item.active = item.id === made.id;
+      firefox.events.tabs.onCreated.fire({status: "loading", ...made});
+      if (made.active) {
+        firefox.events.tabs.onActivated.fire({windowId, tabId: made.id, previousTabId: previous.id});
+      }
+      return made;
+    };
+  }
+  const current = () => firefox.windowTabs(windowId).find(item => item.active);
+  return {
+    ...h,
+    windowId,
+    current,
+    // `open` makes a tab that is the current one. Returns the tabs' titles, viewed last first, and whether times tie.
+    opened: async open => {
+      firefox.clock.advance(1000);
+      const previous = current();
+      await open();
+      await h.idle();
+      const made = current();
+      assert.notEqual(made.id, previous.id);
+      const {result} = await h.request("tree.get", {windowId});
+      const viewed = result.filter(tab => tab.lastUsedAt).sort((x, y) => y.lastUsedAt - x.lastUsedAt);
+      assert.equal(new Set(viewed.map(tab => tab.lastUsedAt)).size, viewed.length, "no two at the same time");
+      assert.ok(viewed[0].lastUsedAt <= firefox.clock.now());
+      return {first: viewed[0].tabId === made.id, second: viewed[1].tabId === previous.id};
+    },
+  };
+}
+
+const newPage = {url: "https://example.com/new", title: "new"};
+const waysToOpen = {
+  "another program or extension": h => h.firefox.browser.tabs.create({windowId: h.windowId, active: true, ...newPage}),
+  "a link": h =>
+    h.firefox.browser.tabs.create({windowId: h.windowId, active: true, openerTabId: h.current().id, ...newPage}),
+  "a new tab": h => h.firefox.browser.tabs.create({windowId: h.windowId, active: true, url: "about:newtab"}),
+  "a copy by Firefox": h => h.firefox.browser.tabs.duplicate(h.current().id),
+  "a copy by Context Tree": h => h.request("tab.duplicate", {windowId: h.windowId, tabIds: [h.current().metadata.id]}),
+  "Context Tree's new tab": h => h.request("tab.open", {windowId: h.windowId, url: newPage.url}),
+  "a tab that Firefox reopens": h =>
+    h.firefox.browser.tabs.create({
+      windowId: h.windowId,
+      active: true,
+      ...newPage,
+      metadata: {id: "closed", parentId: null, openedAt: 5, lastUsedAt: 6},
+    }),
+};
+for (const [way, open] of Object.entries(waysToOpen)) {
+  test(`a tab that opens as the current one was viewed last: ${way} (#414)`, async () => {
+    const h = setupSlowly();
+    for (const title of ["b", "a"]) await h.view(title);
+    for (let time = 0; time < 2; time++) {
+      assert.deepEqual(await h.opened(() => open(h)), {first: true, second: true});
+    }
+    const before = h.current().id;
+    await h.press(h.windowId);
+    assert.notEqual(h.current().id, before);
+    await h.press(h.windowId);
+    assert.equal(h.current().id, before, "Go to previous tab goes back and forth");
+  });
+}
+
+test("a tab that opens behind the current one was never viewed, and the one that is left was viewed before the next (#414)", async () => {
+  const h = setupSlowly();
+  for (const title of ["b", "a"]) await h.view(title);
+  await h.firefox.browser.tabs.create({windowId: h.windowId, active: false, ...newPage});
+  await h.firefox.browser.tabs.duplicate(h.idOf("b"), {active: false});
+  await h.idle();
+  const {result} = await h.request("tree.get", {windowId: h.windowId});
+  assert.deepEqual(
+    result.filter(tab => !tab.lastUsedAt).map(tab => tab.title),
+    ["c", "new", "b"],
+  );
+  const time = title => h.firefox.tabs.get(h.idOf(title)).metadata.lastUsedAt;
+  assert.ok(time("a") > time("b"));
+  await h.view("c");
+  assert.ok(time("c") > time("a"), "a switch gives them different times");
+});
+
+test("a view that waited its turn does not change the time of a later one (#414)", async () => {
+  const h = setup();
+  const windowId = threeTabs(h);
+  for (const title of ["b", "a"]) await h.view(title);
+  const later = h.firefox.clock.now();
+  h.firefox.clock.advance(50);
+  h.call("recordTabUse", windowId, h.idOf("c"), later - 5);
+  await h.idle();
+  const time = title => h.firefox.tabs.get(h.idOf(title)).metadata.lastUsedAt;
+  assert.deepEqual([time("a"), time("c")], [later, later - 5]);
+});
+
+test("a context used while an earlier use waits its turn stays the latest (#414)", async () => {
+  const clock = createClock(Date.UTC(2026, 0, 15, 12));
+  const contexts = Object.fromEntries(["one", "two"].map(id => [id, {id, name: id, tabs: [tab(id)]}]));
+  const firefox = createFirefox({clock, contexts, live: ["one", "two"]});
+  const h = loadBackground(firefox);
+  await h.idle();
+  const first = clock.now();
+  clock.advance(5);
+  await h.call("rememberContextUse", "two", clock.now());
+  await h.call("rememberContextUse", "one", first);
+  assert.deepEqual({...firefox.storage["contextUsage.v1"]}, {two: first + 5, one: first});
+});
+
 test("going back by key counts as the same local activity as from the palette", async () => {
   const h = setup();
   const windowId = threeTabs(h);

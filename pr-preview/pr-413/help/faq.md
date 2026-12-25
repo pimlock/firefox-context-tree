@@ -16,11 +16,11 @@ Firefox 140 or newer on desktop. The `context-tree` command (used by the CLI and
 
 ### Why does Firefox say "Context Tree requires Container Tabs"?
 
-Context Tree displays, opens, and imports tabs in Firefox containers. While an extension with that permission is installed, Firefox keeps **Use Container Tabs** enabled and shows that notice (Firefox does not allow requesting it lazily). If you don't use containers, nothing else changes.
+Context Tree displays and opens tabs in Firefox containers. While an extension with that permission is installed, Firefox keeps **Use Container Tabs** enabled and shows that notice (Firefox does not allow requesting it lazily). If you don't use containers, nothing else changes.
 
 ### Can I use it alongside Sidebery or Tree Style Tab?
 
-Yes, though two tree-tab sidebars will compete for your attention. To migrate, [import a Sidebery window](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-413/integrations/sidebery-import.md) as a parked context.
+Yes. Both can be installed at the same time, but Firefox shows one sidebar at a time, so pick the one you want from the **Sidebars** button.
 
 ### What does parking a context keep?
 

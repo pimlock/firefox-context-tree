@@ -2394,8 +2394,8 @@ async function randomTiming(seed) {
       await passTo(now + pick(900));
       continue;
     }
-    // One save can be under way, and another one can follow it.
-    await passTo(Math.max(now + 500, Math.min(restsUntil, now + 5000)) + 1500);
+    // One save can be under way, another one can follow it, and the end of a window's return counts as a change.
+    await passTo(Math.max(now + 500, restsUntil) + 2000);
     for (const [id, address] of wanted) {
       const {metadata} = h.firefox.tabs.get(id);
       const waited = clock.now() - now;

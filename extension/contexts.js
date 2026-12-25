@@ -1975,6 +1975,8 @@ function resultOption(item, index, now) {
   if (containerMark) label.prepend(containerMark);
   const failed = item.tab && failedMark(item.tab);
   if (failed) label.prepend(failed);
+  const partner = item.tab && splitPartnerIn(tabs, item.tab);
+  if (partner) label.prepend(splitMark(partner));
   row.append(lead(item), label);
   if (hasUrl) {
     const url = element("span", "row-url");
@@ -1991,7 +1993,9 @@ function resultOption(item, index, now) {
   if (item.tab) {
     const speaker = audioIcon(item.tab);
     if (speaker) row.append(speaker);
-    const description = [Containers.describe(item.tab), audioDescription(item.tab)].filter(Boolean).join(". ");
+    const description = [splitDescription(partner), Containers.describe(item.tab), audioDescription(item.tab)]
+      .filter(Boolean)
+      .join(". ");
     if (description) row.setAttribute("aria-description", description);
   }
   const keys = item.keys ?? item.shortcut;
@@ -2322,6 +2326,7 @@ function tabPreview(item, out, buttons) {
         tab.contextName,
         parent && t("paletteUnder", parent.title),
         kids.length && tp("paletteChildCount", kids.length),
+        splitDescription(splitPartnerIn(siblings, tab)),
         opened && t("paletteOpenedAgo", opened),
         viewed && t("paletteViewedAgo", viewed),
         tab.muted ? t("sidebarMutedAudio") : tab.audible && t("sidebarPlayingAudio"),

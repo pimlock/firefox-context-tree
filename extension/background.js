@@ -206,7 +206,7 @@ function closedParentsNeeded(tabs, nodes) {
 // Moves the tabs with their branches in Firefox's tab strip to where the tree shows them.
 async function gatherBranches(windowId, ids) {
   const tree = await windowTree(windowId);
-  const moving = new Set([...ids, ...descendantIds(tree, ids)]);
+  const moving = withSplits(tree, ids);
   const desired = gatherOrder(tree, new Set(tree.filter(tab => ids.has(tab.id)).map(tab => tab.id)));
   if (!desired.some((tab, index) => tab !== tree[index])) return;
   await reorderTabs(
@@ -429,6 +429,8 @@ async function readWindowTree(windowId, appearance, persist) {
       active: tab.active,
       cookieStoreId: tab.cookieStoreId,
       ...(tab.groupId > 0 && {groupId: tab.groupId}),
+      // Firefox before 149 has no split views.
+      ...(tab.splitViewId > 0 && {splitId: tab.splitViewId}),
     };
   });
   await learnSavedTitles(tree);
@@ -802,9 +804,10 @@ async function liveTabTargets(windowId, tabIds, appearance = false) {
   return targets;
 }
 
-// Where a sibling right after the tab goes in Firefox's tab strip: past the tab's whole branch, in its group.
-function indexAfterBranch(tree, node) {
-  const end = Math.max(branchEnd(tree, node.id), tree.filter(tab => tab.pinned).length);
+// Where a sibling right after the tab, or with "inside" its last child, goes in Firefox's tab strip: past the tab's whole
+// branch, in its group.
+function indexAfterBranch(tree, node, position = "after") {
+  const end = Math.max(placementIndex(tree, node.id, position), tree.filter(tab => tab.pinned).length);
   return groupSlot(tree, end, node.groupId);
 }
 
@@ -851,11 +854,14 @@ async function placeTab({windowId, tabId, targetId, targetGroupId, position}) {
 
   // Firefox's tab strip follows the tree: the tab moves with its branch to just before the target,
   // or after the target's branch ("after" as its next sibling, "inside" as its last child).
-  const below = descendantIds(tree, [node.id]);
-  const block = tree.filter(tab => tab === node || (below.has(tab.id) && tab.pinned === node.pinned));
+  // The other tab of a split view comes along with its branch, unless the tab goes to that tab or into its branch.
+  const both = withSplits(tree, [node.id]);
+  const isApart = !both.has(targetId);
+  const ids = isApart ? both : new Set([node.id, ...descendantIds(tree, [node.id])]);
+  const block = tree.filter(tab => ids.has(tab.id) && tab.pinned === node.pinned);
   const rest = tree.filter(tab => !block.includes(tab));
   const pinned = rest.filter(tab => tab.pinned).length;
-  const at = position === "before" ? rest.indexOf(target) : branchEnd(rest, target.id);
+  const at = placementIndex(rest, target.id, position);
   // The branch joins the target's Firefox tab group, or leaves its own when the target has none.
   const groupId = node.pinned ? undefined : target.groupId;
   const index = groupSlot(rest, node.pinned ? Math.min(at, pinned) : Math.max(at, pinned), groupId);
@@ -870,9 +876,10 @@ async function placeTab({windowId, tabId, targetId, targetGroupId, position}) {
     (await withStoredParent(target, windowId)).parentId === storedParent;
   const reparented = !reordered && storedParent !== parentId;
   if (reparented) await writeTabNode(node.tabId, {...node, parentId});
-  if (reparented || node.groupId !== groupId) {
-    await keepShownParents(windowId, tree, new Set([node.id, ...below]));
-  }
+  const placed = isApart
+    ? await placeSplitPartner(windowId, tree, node, reordered ? storedParent : parentId)
+    : new Set([node.id, ...descendantIds(tree, [node.id])]);
+  if (reparented || node.groupId !== groupId) await keepShownParents(windowId, tree, placed);
   if (position === "inside" && target.folded) {
     await writeTabNode(target.tabId, {...(await withStoredParent(target, windowId)), folded: false});
   }
@@ -880,6 +887,20 @@ async function placeTab({windowId, tabId, targetId, targetGroupId, position}) {
   // pinned tabs come after every pinned tab, in the order of their parents.
   if (node.groupId !== groupId || tree.some(tab => tab.pinned)) await gatherBranches(windowId, new Set([node.id]));
   return {};
+}
+
+// After a tab moved, gives the other tab of its split view the same stored parent, which can be closed, if both showed
+// the same one before. Otherwise that one keeps its own: it only comes along in the strip. Returns the IDs of the tabs
+// that changed their place in the tree, with their branches.
+async function placeSplitPartner(windowId, tree, node, parentId) {
+  const partner = splitPartner(tree, node);
+  const isSibling = partner && partner.parentId === node.parentId;
+  // A group's edge can hide the stored parent, which would come back when the tab leaves the group.
+  if (isSibling && (await withStoredParent(partner, windowId)).parentId !== parentId) {
+    await writeTabNode(partner.tabId, {...partner, parentId});
+  }
+  const placed = isSibling ? [node.id, partner.id] : [node.id];
+  return new Set([...placed, ...descendantIds(tree, placed)]);
 }
 
 async function closeTabs(params) {
@@ -1038,6 +1059,7 @@ async function paletteTabs(windowId, all, recent, includeNotes, includeUnnamed =
           pageTitle,
           folded,
           groupId,
+          splitId,
           cookieStoreId,
           failed,
         }) => ({
@@ -1061,6 +1083,7 @@ async function paletteTabs(windowId, all, recent, includeNotes, includeUnnamed =
           windowId: id,
           contextId,
           ...(groupId && {groupId}),
+          ...(splitId && {splitId}),
           ...(cookieStoreId && {cookieStoreId}),
           contextName: context?.name ?? null,
           ...(includeNotes ? {note: note ?? ""} : {}),
@@ -1474,7 +1497,7 @@ async function dispatch({v, method, params = {}} = {}) {
       }
       const anchor = previous ?? parent;
       const groupId = anchor?.groupId;
-      if (anchor) options.index = indexAfterBranch(tree, anchor);
+      if (anchor) options.index = indexAfterBranch(tree, anchor, previous ? "after" : "inside");
       if (params.url !== "about:newtab") options.url = params.url;
       if (parent) options.openerTabId = parent.tabId;
       const tab = await browser.tabs.create(options);

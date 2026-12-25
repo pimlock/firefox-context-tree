@@ -337,9 +337,16 @@ const browser = (() => {
     };
   }
 
+  // The extension moves a split view as Firefox does, as one unit. Chrome separates its tabs when they move and counts the
+  // index in another way, so here they are ordinary tabs.
+  function withoutSplit(tab) {
+    const {splitViewId: _split, ...rest} = tab;
+    return rest;
+  }
+
   const tabs = extend(chrome.tabs, {
     get: async id => asFirefoxNewTab(await chrome.tabs.get(id)),
-    query: async filter => (await chrome.tabs.query(filter)).map(withoutNewTabOpener),
+    query: async filter => (await chrome.tabs.query(filter)).map(tab => withoutSplit(withoutNewTabOpener(tab))),
     onCreated: createdTabs(chrome.tabs.onCreated),
     create: createTab,
     update: updateTab,

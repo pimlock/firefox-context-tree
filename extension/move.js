@@ -14,6 +14,10 @@ async function moveNativeTabs(unit, windowId, index) {
   let result;
   try {
     result = [await browser.tabs.move(ids.length > 1 ? ids : ids[0], {windowId, index})].flat();
+  } catch (error) {
+    // The tabs stay, so closing one later must not go to the tab that was in front now.
+    if (left) for (const id of ids) await browser.tabs.update(id, {successorTabId: -1}).catch(() => {});
+    throw error;
   } finally {
     if (left) await browser.tabs.update(left.id, {active: true}).catch(() => {});
   }

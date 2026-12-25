@@ -122,6 +122,44 @@ test("a tab from another branch comes along in the strip and keeps its parent", 
   assert.equal((await parents()).s1, "s");
 });
 
+test("two tabs that leave their group do not go back under the parent outside it", async () => {
+  const opened = () => setup([tab("a"), tab("b", "a"), tab("c", "a"), tab("d"), tab("e")], {splits: [["b", "c"]]});
+  for (const [drop, expected] of [
+    [{targetId: "d", position: "after"}, "a d [b c] e"],
+    [{targetId: "e", position: "before"}, "a d [b c] e"],
+  ]) {
+    for (const tabId of ["b", "c"]) {
+      const {request, strip, parents} = opened();
+      await request("group.create", {tabIds: ["b", "c"], title: "G"});
+      await request("tab.place", {tabId, ...drop});
+      assert.equal(strip(), expected, `${tabId} ${drop.position} ${drop.targetId}`);
+      assert.deepEqual(await parents(), {a: null, b: null, c: null, d: null, e: null});
+    }
+  }
+  const {request, strip, parents} = opened();
+  const {id} = await request("group.create", {tabIds: ["b", "c", "d"], title: "G"});
+  await request("tab.place", {tabId: "c", targetGroupId: id, position: "after"});
+  assert.equal(strip(), "a d [b c] e");
+  assert.deepEqual(await parents(), {a: null, b: null, c: null, d: null, e: null});
+});
+
+test("tabs of a split view that are reordered below a closed parent both go back under it", async () => {
+  const {firefox, background, place, strip, parents, native, request} = setup(
+    [tab("p"), tab("b", "p"), tab("c", "p"), tab("d", "p"), tab("e")],
+    {splits: [["b", "c"]]},
+  );
+  await request("tab.close", {tabIds: ["p"]});
+  await background.idle();
+  await place("c", "after", "d");
+  assert.equal(strip(), "d [b c] e");
+  const [{tab: closed}] = firefox.recentlyClosed;
+  await firefox.browser.sessions.restore(closed.sessionId);
+  await background.idle();
+  assert.ok(native("p"));
+  const {b, c, d} = await parents();
+  assert.deepEqual([b, c, d], ["p", "p", "p"]);
+});
+
 test("a child goes where it is dropped, and its parent beside it keeps its own place in the tree", async () => {
   const {place, strip, parents} = setup([tab("q"), tab("l", "q"), tab("r"), tab("r1", "r"), tab("z")], {
     splits: [["q", "l"]],

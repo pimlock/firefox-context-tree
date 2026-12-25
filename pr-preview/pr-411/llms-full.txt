@@ -622,7 +622,7 @@ Your terminal, AI agents, and the MCP server share one pairing (`cli`); Alfred p
    ```
    Add `--write` (`context-tree setup --write`) if you want your terminal and AI agents to also propose tab changes.
 
-3. **Connect Firefox when prompted.** When `setup` waits for Firefox, turn on **Let tools on this computer use Context Tree** in **Context Tree Settings → Tools and agents** (the command palette has **Connect local clients**). Context Tree starts the program only after you turn this on. From then on, it connects by itself whenever Firefox starts.
+3. **Connect Firefox when prompted.** When `setup` waits for Firefox, turn on **Let tools on this computer use Context Tree** in **Context Tree Settings → Tools and agents** (the command palette has **Connect tools**). Context Tree starts the program only after you turn this on. From then on, it connects by itself whenever Firefox starts.
 
 4. **Approve the pairing code** in Firefox as shown in [Pair a client](#pair-a-client).
 
@@ -660,7 +660,7 @@ Re-run `context-tree setup` anytime to repair a broken registration—an existin
    ```
    The command prints a pairing code and waits.
 
-2. **Open Firefox.** Go to **Context Tree Settings → Tools and agents** (or run **Manage local clients** from the command palette) and verify that the client name and code match.
+2. **Open Firefox.** Go to **Context Tree Settings → Tools and agents** (or run **Manage tools** from the command palette) and verify that the client name and code match.
 
 3. **Choose what the client may access:**
    - **All contexts, now and later** — every named context, including future ones (leave unchecked to pick contexts individually).
@@ -861,7 +861,7 @@ A change to an open context is saved right away, and changes nothing else in the
 - **Idempotency:** `apply` attaches a random idempotency key so retried calls return the existing batch instead of creating a duplicate.
 - **What snapshots check:** On submission, Firefox records the URL, parent, note, pin, and container for every tab named in the batch, their branches, and target parents (or every tab when `all: true`). Unrelated tabs in the same context can still change freely, unless that changes how many of the lost tabs on the approval card aren't open. If any recorded tab changed when the batch starts, it stops with `stale_snapshot` and you should re-read and propose a fresh batch.
 - **What each step checks:** Before every step, Firefox compares all tabs of the contexts that the step works on with the approved plan: which tabs there are, their order, parent, note, name, pin, container, and whether they are folded. Any difference stops the batch before that step, also when you open or close a tab there. URLs count only for the tabs that the step names, and for a new parent, because other pages can redirect at any time. (`archive` takes every tab of its context, so there every URL counts.) A tab that `close` names must still be at the URL on the approval card. For the other types, a tab that the batch itself opened from a parked context may also be where its page redirected to.
-- **What counts as done:** A move or close is done when its tabs have moved or closed, whatever else happened in the window meanwhile.
+- **What counts as done:** A step is done when its own tabs have moved or closed, or have the note or the parent, whatever else happened in the window meanwhile. A tab that you open there stays open.
 - **Partial runs & results:** If a step fails or Firefox restarts mid-batch, the result lists completed steps and warns that the current step may have partially run—inspect the contexts before proposing a follow-up. Finished results list each completed operation with its tabs, plus the new revision and tab count for each changed context.
 
 ## Automatic approvals
@@ -967,7 +967,7 @@ Not sure where something is? Type a word into **Find a setting**, which searches
 
 [Image: The Appearance page of Settings, with density, the collapse button, tab ages, notes and lines between tabs]
 
-Many settings also have a command in the palette. Where the tables list two, the palette shows the one that changes the setting as it is now. Only **Connect local clients** and **Disconnect local clients** are always both there.
+Many settings also have a command in the palette. Where the tables list two, the palette shows the one that changes the setting as it is now. Only **Connect tools** and **Disconnect tools** are always both there.
 
 ## Appearance
 
@@ -1030,7 +1030,7 @@ Most of these settings show only while the first one is on.
 
 | Setting | What it does | Default | Palette command |
 | --- | --- | --- | --- |
-| **Let tools on this computer use Context Tree** | Lets the `context-tree` command and other tools connect. Each one still needs your approval first. | Off | **Connect local clients** / **Disconnect local clients** |
+| **Let tools on this computer use Context Tree** | Lets the `context-tree` command and other tools connect. Each one still needs your approval first. | Off | **Connect tools** / **Disconnect tools** |
 | **Approve everything automatically** | Every connected tool can read and change all your tabs without asking. [Read the risks](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-411/integrations/actions.md#approve-everything-automatically) before you turn this on. | Off | **Choose automatic approvals** |
 | **Approve everything for a short while** | **Allow for 5 minutes** lets tools that may propose changes make them without asking. Then they ask again. **Stop now** ends it early. | Off | None |
 
@@ -1038,7 +1038,7 @@ If Firefox doesn't allow sharing tabs with tools yet, this page also shows **All
 
 ### What each tool can do
 
-Each connected tool has its own settings. You choose them when you approve the tool, and can change them here at any time. The palette command **Manage local clients** opens this list.
+Each connected tool has its own settings. You choose them when you approve the tool, and can change them here at any time. The palette command **Manage tools** opens this list.
 
 | Setting | What it does | Default |
 | --- | --- | --- |
@@ -1438,7 +1438,7 @@ Run `context-tree doctor` first to diagnose registration, host, and pairing issu
 
 1. Run `context-tree doctor` (if you used the install script and `~/.local/bin` is not on your `PATH`, run `~/.local/bin/context-tree doctor`). Follow any fix it prints.
 2. Re-run `context-tree setup` (the same way) to refresh the Firefox native-messaging registration and replace any entry left by an older version or the old Python bridge.
-3. In Firefox, turn on **Let tools on this computer use Context Tree** in **Context Tree Settings → Tools and agents** (the command palette has **Connect local clients**). If it is already on, reload the extension.
+3. In Firefox, turn on **Let tools on this computer use Context Tree** in **Context Tree Settings → Tools and agents** (the command palette has **Connect tools**). If it is already on, reload the extension.
 
 ### The CLI says it is not paired or not allowed (exit code 5)
 

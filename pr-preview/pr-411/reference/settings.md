@@ -8,7 +8,7 @@ Not sure where something is? Type a word into **Find a setting**, which searches
 
 [Image: The Appearance page of Settings, with density, the collapse button, tab ages, notes and lines between tabs]
 
-Many settings also have a command in the palette. Where the tables list two, the palette shows the one that changes the setting as it is now. Only **Connect local clients** and **Disconnect local clients** are always both there.
+Many settings also have a command in the palette. Where the tables list two, the palette shows the one that changes the setting as it is now. Only **Connect tools** and **Disconnect tools** are always both there.
 
 ## Appearance
 
@@ -71,7 +71,7 @@ Most of these settings show only while the first one is on.
 
 | Setting | What it does | Default | Palette command |
 | --- | --- | --- | --- |
-| **Let tools on this computer use Context Tree** | Lets the `context-tree` command and other tools connect. Each one still needs your approval first. | Off | **Connect local clients** / **Disconnect local clients** |
+| **Let tools on this computer use Context Tree** | Lets the `context-tree` command and other tools connect. Each one still needs your approval first. | Off | **Connect tools** / **Disconnect tools** |
 | **Approve everything automatically** | Every connected tool can read and change all your tabs without asking. [Read the risks](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-411/integrations/actions.md#approve-everything-automatically) before you turn this on. | Off | **Choose automatic approvals** |
 | **Approve everything for a short while** | **Allow for 5 minutes** lets tools that may propose changes make them without asking. Then they ask again. **Stop now** ends it early. | Off | None |
 
@@ -79,7 +79,7 @@ If Firefox doesn't allow sharing tabs with tools yet, this page also shows **All
 
 ### What each tool can do
 
-Each connected tool has its own settings. You choose them when you approve the tool, and can change them here at any time. The palette command **Manage local clients** opens this list.
+Each connected tool has its own settings. You choose them when you approve the tool, and can change them here at any time. The palette command **Manage tools** opens this list.
 
 | Setting | What it does | Default |
 | --- | --- | --- |

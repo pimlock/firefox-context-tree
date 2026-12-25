@@ -582,7 +582,8 @@ async function capture(context, windowId, {isAuto = false} = {}) {
 }
 
 async function closeCapturedWindow(windowId, original, {name}) {
-  const current = await browser.tabs.query({windowId});
+  // Firefox still lists a tab that was already closing when the tabs were saved.
+  const current = (await browser.tabs.query({windowId})).filter(tab => !removedTabIds.has(tab.id));
   const same =
     current.length === original.length &&
     current.every(

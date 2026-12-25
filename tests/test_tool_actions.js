@@ -115,6 +115,40 @@ for (const [isCurrent, closesOther] of [
   });
 }
 
+for (const closesAt of [0, 1, 2, 3]) {
+  const how = closesAt ? `, also when that one closes after save ${closesAt}` : "";
+  test(`moving all tabs out of an older window keeps their copies in the current one saved${how} (#403, #424)`, async () => {
+    const h = await harness();
+    const {firefox} = h;
+    const older = h.windowOf("work");
+    const copies = ["w1", "w2", "w3"].map(id => tab(id, null, {note: `Note ${id}`, active: id === "w1"}));
+    const {windowId: current} = firefox.openWindow(
+      copies.map(node => ({url: node.url, title: node.title, active: node.active, metadata: node})),
+      {contextId: "work"},
+    );
+    await h.background.request("context.save", {windowId: current});
+    let saves = 0;
+    const {set} = firefox.browser.storage.local;
+    firefox.browser.storage.local.set = async values => {
+      await set(values);
+      if (values["contexts.v1"] && ++saves === closesAt) {
+        await firefox.browser.tabs.remove(firefox.windowTabs(current).map(item => item.id));
+      }
+    };
+    const batch = await h.submit(move("Work", "Home", "w1", "w2", "w3"));
+    const reply = await h.approve(batch);
+    await h.background.idle();
+    assert.equal(firefox.windows.has(older), false, JSON.stringify(reply));
+    // Closed before the tabs move, the other window has no copies any more. The tabs then leave, with their notes.
+    const {tabs} = firefox.storage["contexts.v1"][closesAt === 1 ? "home" : "work"];
+    assert.deepEqual(
+      tabs.filter(({id}) => id !== "h1").map(({id, note}) => [id, note]),
+      copies.map(({id, note}) => [id, note]),
+    );
+    assert.deepEqual(h.saved("home"), ["h1", "w1", "w2", "w3"]);
+  });
+}
+
 test("moving one tab of a split view asks to move both (#410)", async () => {
   const h = await harness();
   h.firefox.split(h.native("w1").id, h.native("w2").id);

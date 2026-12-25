@@ -781,11 +781,12 @@ async function applyActionStep(step, lost = () => {}, dropped = () => {}, landed
         const isClosed = await closeBlankWindow(source.windowId);
         if (!isClosed || isElsewhere) {
           if (!isElsewhere) await save(await contexts(), saved);
-          const removed = [...source.tabs.filter(tab => operation.tabIds.includes(tab.id)), leftover[0]];
-          if ((await actionContext(source.id)).windowId !== null) await saveActionChange(source.id, {removed});
+          // `moveTabs` has taken out the moved tabs, except those that another window of the context has too.
+          if ((await actionContext(source.id)).windowId !== null)
+            await saveActionChange(source.id, {removed: leftover});
           else {
             const items = await contexts();
-            const tabs = pruneTree(items[source.id].tabs, id => !removed.some(tab => tab.id === id));
+            const tabs = pruneTree(items[source.id].tabs, id => id !== leftover[0].id);
             await save(items, {...items[source.id], tabs, savedAt: new Date().toISOString()});
           }
         } else dropped(unlisted);

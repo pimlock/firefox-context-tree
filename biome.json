@@ -332,6 +332,7 @@
           "reopenContext",
           "forgetLateWindows",
           "isOlderWindow",
+          "earlierUses",
           "captureChange",
           "withNewerFields",
           "withSettledTrees"

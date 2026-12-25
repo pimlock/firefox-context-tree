@@ -46,6 +46,7 @@
       "data-consent.js",
       "import.js",
       "tab-tree.js",
+      "context-order.js",
       "tab-node-store.js",
       "page-titles.js",
       "tab-groups.js",

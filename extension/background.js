@@ -81,15 +81,8 @@ async function usageFor(key) {
 async function rememberContextUse(contextId, time) {
   if (!contextId) return;
   const usage = await usageFor(CONTEXT_USAGE_KEY);
-  // The clock was set back since: as pullBackLaterUses does for tabs.
-  const now = Date.now();
-  const later = Object.keys(usage).filter(id => usage[id] > now);
-  later
-    .sort((a, b) => usage[b] - usage[a])
-    .forEach((id, index) => {
-      usage[id] = time - index - 1;
-    });
-  if (time > (usage[contextId] ?? 0)) {
+  // A time in the future is from before the clock was changed.
+  if (time > (usage[contextId] ?? 0) || usage[contextId] > Date.now()) {
     await browser.storage.local.set({[CONTEXT_USAGE_KEY]: {...usage, [contextId]: time}});
   }
 }
@@ -1121,7 +1114,7 @@ async function paletteTabs(windowId, all, recent, includeNotes, includeUnnamed =
   );
   const tabs = groups.flat();
   if (!recent) return tabs;
-  return tabs.filter(tab => tab.lastUsedAt > 0).sort((a, b) => b.lastUsedAt - a.lastUsedAt);
+  return tabs.filter(tab => tab.lastUsedAt > 0).sort((a, b) => compareUses(a.lastUsedAt, b.lastUsedAt));
 }
 
 async function recentlyClosedTabs() {
@@ -1204,9 +1197,11 @@ async function showPreviousTab(windowId) {
   const tree = await windowTree(windowId);
   const native = new Map((await browser.tabs.query({windowId})).map(tab => [tab.id, tab]));
   const accessed = tab => native.get(tab.tabId).lastAccessed ?? 0;
+  const order = new Map([...views].map((id, index) => [id, index]));
+  const place = tab => order.get(tab.id) ?? -1;
   const [previous] = tree
     .filter(tab => !tab.active && tab.lastUsedAt > 0 && native.has(tab.tabId) && !native.get(tab.tabId).hidden)
-    .sort((a, b) => b.lastUsedAt - a.lastUsedAt || accessed(b) - accessed(a));
+    .sort((a, b) => place(b) - place(a) || compareUses(a.lastUsedAt, b.lastUsedAt) || accessed(b) - accessed(a));
   invariant(previous, "noPreviousTab");
   await browser.tabs.update(previous.tabId, {active: true});
   return {};
@@ -1961,6 +1956,17 @@ browser.tabs.onCreated.addListener(tab => {
   }).catch(() => {});
 });
 
+// Stable IDs of the tabs viewed since the background started, latest last. Unlike the times, their order stays right when
+// the computer's clock changes.
+const views = new Set();
+const VIEW_LIMIT = 5000;
+
+function noteView(id) {
+  views.delete(id);
+  views.add(id);
+  if (views.size > VIEW_LIMIT) views.delete(views.values().next().value);
+}
+
 function recordTabUse(windowId, tabId, lastUsedAt = Date.now()) {
   if (windowId === browser.windows.WINDOW_ID_NONE) return;
   void serialize(async () => {
@@ -1973,10 +1979,11 @@ function recordTabUse(windowId, tabId, lastUsedAt = Date.now()) {
     const tab =
       tabId === undefined ? (await browser.tabs.query({windowId, active: true}))[0] : await browser.tabs.get(tabId);
     if (!tab || tab.windowId !== windowId || reopenedUnseen.has(tab.id)) return;
-    await pullBackLaterUses(lastUsedAt);
     let node = await readTabNode(tab);
     if (!node?.id) node = (await windowTree(windowId)).find(item => item.tabId === tab.id);
-    if (node && lastUsedAt > (node.lastUsedAt ?? 0)) {
+    if (node) noteView(node.id);
+    // A time in the future is from before the clock was changed.
+    if (node && (lastUsedAt > (node.lastUsedAt ?? 0) || node.lastUsedAt > Date.now())) {
       await writeTabNode(tab.id, {...node, lastUsedAt});
     }
   }).catch(() => {});

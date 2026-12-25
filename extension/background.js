@@ -309,7 +309,7 @@ async function restoreParents(windowId, parents, moved) {
       rememberClosedParent(top, parentId);
       movedClosedTabs.set(top, {windowId, parentId});
     } else if (closedParents.get(top) !== parentId) {
-      await writeTabNode(tab.tabId, {...tab, parentId});
+      await writeOpenTabNode({...tab, parentId});
     }
   }
   return true;
@@ -784,6 +784,7 @@ async function park(named, window, before) {
 // The node with its stored parent, which can be a closed tab that is not in the tree (see
 // readWindowTree), so that writing other fields does not detach the node from it.
 async function withStoredParent(node, windowId) {
+  if (removedTabIds.has(node.tabId)) return {...node, parentId: closedParents.get(node.id) ?? node.parentId};
   const stored = await readTabNode({id: node.tabId, windowId});
   return {...node, parentId: stored?.parentId ?? node.parentId};
 }
@@ -882,18 +883,41 @@ async function placeTab({windowId, tabId, targetId, targetGroupId, position}) {
     parentId === node.parentId &&
     (await withStoredParent(target, windowId)).parentId === storedParent;
   const reparented = !reordered && storedParent !== parentId;
-  if (reparented) await writeTabNode(node.tabId, {...node, parentId});
+  if (reparented) await writeMovedParent(windowId, node, parentId);
   const placed = isApart
     ? await placeSplitPartner(windowId, tree, node, reordered ? storedParent : parentId)
     : new Set([node.id, ...descendantIds(tree, [node.id])]);
   if (reparented || node.groupId !== groupId) await keepShownParents(windowId, tree, placed);
   if (position === "inside" && target.folded) {
-    await writeTabNode(target.tabId, {...(await withStoredParent(target, windowId)), folded: false});
+    await writeOpenTabNode({...(await withStoredParent(target, windowId)), folded: false});
   }
   // In another group, or in none, the tab can find children that a group's edge kept apart from it. The children of
   // pinned tabs come after every pinned tab, in the order of their parents.
-  if (node.groupId !== groupId || tree.some(tab => tab.pinned)) await gatherBranches(windowId, new Set([node.id]));
+  if (node.groupId !== groupId || tree.some(tab => tab.pinned)) await gatherMoved(windowId, node, placed);
   return {};
+}
+
+// Stores a tab's node, unless the tab has closed. Returns whether it is open.
+async function writeOpenTabNode(node) {
+  try {
+    await writeTabNode(node.tabId, node);
+    return true;
+  } catch (error) {
+    if (await tabClosed(node)) return false;
+    throw error;
+  }
+}
+
+// Gives a tab that moved its new parent. If it closed meanwhile, it gets the parent when it reopens.
+async function writeMovedParent(windowId, node, parentId) {
+  if (await writeOpenTabNode({...node, parentId})) return;
+  rememberClosedParent(node.id, parentId);
+  movedClosedTabs.set(node.id, {windowId, parentId});
+}
+
+// Gathers the branch of a tab that moved, or, if that one closed meanwhile, the tabs that moved with it.
+async function gatherMoved(windowId, node, placed) {
+  await gatherBranches(windowId, (await tabClosed(node)) ? placed : new Set([node.id]));
 }
 
 // After a tab moved, gives the other tab of its split view the same stored parent, which can be closed, if both showed
@@ -904,7 +928,7 @@ async function placeSplitPartner(windowId, tree, node, parentId) {
   const isSibling = partner && partner.parentId === node.parentId;
   // A group's edge can hide the stored parent, which would come back when the tab leaves the group.
   if (isSibling && (await withStoredParent(partner, windowId)).parentId !== parentId) {
-    await writeTabNode(partner.tabId, {...partner, parentId});
+    await writeMovedParent(windowId, partner, parentId);
   }
   const placed = isSibling ? [node.id, partner.id] : [node.id];
   return new Set([...placed, ...descendantIds(tree, placed)]);
@@ -1546,7 +1570,10 @@ async function dispatch({v, method, params = {}} = {}) {
       invariant(typeof params.pinned === "boolean", "pinnedBoolean");
       const targets = await liveTabTargets(params.windowId, params.tabIds ?? [params.tabId]);
       for (const tab of targets) {
-        if (tab.pinned !== params.pinned) await browser.tabs.update(tab.tabId, {pinned: params.pinned});
+        if (tab.pinned === params.pinned) continue;
+        await browser.tabs.update(tab.tabId, {pinned: params.pinned}).catch(async error => {
+          if (!(await tabClosed(tab))) throw error;
+        });
       }
       await gatherBranches(params.windowId, new Set(targets.map(tab => tab.id)));
       return {};

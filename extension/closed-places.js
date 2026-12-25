@@ -6,32 +6,65 @@
 // closes or the background stops.
 
 const CLOSED_PLACE_LIMIT = 1000;
-// Window ID -> {order, closed}. `order` has {tabId, pinned} for each open tab and
-// {id, pinned, isGrouped, parentGroupId} for each closed one, and `closed` has the closed ones by their stable IDs,
-// oldest first.
+// Window ID -> {open, order, closed}. `open` has {tabId, pinned} for each open tab, in order. `order` has the same, as of
+// the last settleOrder, and between them {id, pinned, isGrouped, parentGroupId, node} for each closed tab. `closed` has
+// the closed ones by their stable IDs, oldest first.
 const closedPlaces = new Map();
 
-// Takes over the order of the window's open tabs. A closed tab stays behind the tab that was before it.
+// Takes over the order of the window's open tabs.
 function noteTabOrder(windowId, tabs) {
-  const {order, closed} = closedPlaces.get(windowId) ?? {order: [], closed: new Map()};
+  if (!closedPlaces.has(windowId)) closedPlaces.set(windowId, {open: [], order: [], closed: new Map()});
   const open = tabs.filter(tab => !removedTabIds.has(tab.id)).map(({id, pinned}) => ({tabId: id, pinned}));
-  if (!closed.size) {
-    closedPlaces.set(windowId, {order: open, closed});
+  closedPlaces.get(windowId).open = open;
+}
+
+// Brings `order` up to date with the open tabs. A closed tab stays behind the tab before it that kept its place among
+// the others, as one that moved does not take the closed tabs around it along.
+function settleOrder(place) {
+  if (!place.closed.size) {
+    place.order = [...place.open];
     return;
   }
-  const present = new Set(open.map(item => item.tabId));
-  // Native ID of an open tab, or undefined for the window's start -> the closed tabs that follow it.
-  const following = new Map([[undefined, []]]);
-  let previous;
-  for (const item of order) {
+  const before = place.order.filter(item => item.tabId);
+  if (before.length === place.open.length && before.every(({tabId}, index) => tabId === place.open[index].tabId))
+    return;
+  const indexes = new Map(place.open.map((item, index) => [item.tabId, index]));
+  const kept = new Set(
+    risingItems(before.filter(({tabId}) => indexes.has(tabId)).map(({tabId}) => indexes.get(tabId))),
+  );
+  // Index of an open tab that kept its place, or -1 for the window's start -> the closed tabs that follow it.
+  const following = new Map([[-1, []]]);
+  let previous = -1;
+  for (const item of place.order) {
     if (item.id) following.get(previous).push(item);
-    else if (present.has(item.tabId)) {
-      previous = item.tabId;
+    else if (kept.has(indexes.get(item.tabId))) {
+      previous = indexes.get(item.tabId);
       following.set(previous, []);
     }
   }
-  const merged = open.flatMap(item => [item, ...(following.get(item.tabId) ?? [])]);
-  closedPlaces.set(windowId, {order: [...following.get(undefined), ...merged], closed});
+  const merged = place.open.flatMap((item, index) => [item, ...(following.get(index) ?? [])]);
+  place.order = [...following.get(-1), ...merged];
+}
+
+// The longest list of the given numbers, in their order, in which each is larger than the one before it.
+function risingItems(numbers) {
+  // Index of the last number of the best list of each length, and the index before each number in its list.
+  const ends = [];
+  const earlier = [];
+  numbers.forEach((number, index) => {
+    let low = 0;
+    let high = ends.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (numbers[ends[middle]] < number) low = middle + 1;
+      else high = middle;
+    }
+    earlier[index] = ends[low - 1];
+    ends[low] = index;
+  });
+  const items = [];
+  for (let index = ends.at(-1); index !== undefined; index = earlier[index]) items.push(numbers[index]);
+  return items.reverse();
 }
 
 async function askTabOrder(windowId) {
@@ -45,39 +78,46 @@ async function askTabOrder(windowId) {
 
 // Takes over the place of one open tab from Firefox's event. Asking for all tabs after each of many moves is slow.
 function noteTabPlace(windowId, tabId, index, isPinned) {
-  const place = closedPlaces.get(windowId);
-  if (!place) return;
-  const from = place.order.findIndex(item => item.tabId === tabId);
-  const [item] = from < 0 ? [{tabId, pinned: isPinned === true}] : place.order.splice(from, 1);
-  let left = index;
-  const at = place.order.findIndex(other => other.tabId && left-- === 0);
-  place.order.splice(at < 0 ? place.order.length : at, 0, item);
+  const open = closedPlaces.get(windowId)?.open;
+  if (!open) return;
+  const from = open.findIndex(item => item.tabId === tabId);
+  const [item] = from < 0 ? [{tabId, pinned: isPinned === true}] : open.splice(from, 1);
+  open.splice(index, 0, item);
 }
 
 function forgetTabPlace(windowId, tabId) {
   const place = closedPlaces.get(windowId);
-  if (place) place.order = place.order.filter(item => item.tabId !== tabId);
+  if (place) place.open = place.open.filter(item => item.tabId !== tabId);
 }
 
 // For a tab that closed while its window stays open.
 function rememberClosedPlace(windowId, tabId, node) {
   if (node?.id) forgetClosedPlaces(new Set([node.id]));
   const place = closedPlaces.get(windowId);
-  const index = place?.order.findIndex(item => item.tabId === tabId) ?? -1;
+  const index = place?.open.findIndex(item => item.tabId === tabId) ?? -1;
   if (index < 0) return;
+  settleOrder(place);
+  const [{pinned}] = place.open.splice(index, 1);
+  const at = place.order.findIndex(item => item.tabId === tabId);
   if (!node?.id) {
-    place.order.splice(index, 1);
+    place.order.splice(at, 1);
     return;
   }
   const item = {
     id: node.id,
-    pinned: place.order[index].pinned,
+    pinned,
     isGrouped: tabGroupIds.has(tabId),
     parentGroupId: tabGroupIds.get(cachedTabWithId(node.parentId)),
+    node,
   };
-  place.order[index] = item;
+  place.order[at] = item;
   place.closed.set(node.id, item);
   if (place.closed.size > CLOSED_PLACE_LIMIT) forgetClosedPlaces(new Set([place.closed.keys().next().value]));
+}
+
+// The node that a closed tab had, in any open window.
+function closedNode(id) {
+  for (const {closed} of closedPlaces.values()) if (closed.has(id)) return closed.get(id).node;
 }
 
 function forgetClosedPlaces(ids) {
@@ -122,6 +162,8 @@ async function placeClosedTabs() {
     const tree = await windowTree(windowId).catch(() => null);
     if (!tree) continue;
     const ids = new Map(tree.map(node => [node.tabId, node.id]));
+    if (!closedPlaces.has(windowId)) continue;
+    settleOrder(closedPlaces.get(windowId));
     const order = closedPlaces
       .get(windowId)
       .order.flatMap(({tabId, id = ids.get(tabId), pinned}) =>
@@ -131,6 +173,7 @@ async function placeClosedTabs() {
     // Each one takes its place in the order as an open tab, and the closed tabs around it stay around it.
     const place = closedPlaces.get(windowId);
     if (!place) continue;
+    settleOrder(place);
     const back = new Map(tree.filter(node => closed.has(node.id)).map(node => [node.id, node.tabId]));
     const done = new Set(placed);
     const native = new Set([...done].map(id => back.get(id)));

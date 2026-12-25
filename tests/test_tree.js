@@ -1076,6 +1076,49 @@ test("of tabs that closed in the same millisecond, the one that closed last reop
   assert.deepEqual(stripOrder(h, windowId), ["a", "b", "c", "d", "z"]);
 });
 
+for (const [how, move] of [
+  [
+    "is dragged to the top in Firefox",
+    (h, windowId, tabIds) => h.firefox.browser.tabs.move(tabIds[3], {windowId, index: 0}),
+  ],
+  ["is pinned in Firefox", (h, _windowId, tabIds) => h.firefox.browser.tabs.update(tabIds[3], {pinned: true})],
+  [
+    "is dropped at the top in the sidebar",
+    (h, windowId) => h.request("tab.place", {windowId, tabId: "d", targetId: "a", position: "before"}),
+  ],
+]) {
+  test(`a reopened tab keeps its place when the tab before it ${how} (#260)`, async () => {
+    for (const isRead of [true, false]) {
+      const h = setup();
+      const {windowId, tabIds} = h.firefox.openWindow(
+        ["a", "b", "c", "d", "x", "e", "f"].map(id => ({...page(id), active: id === "f", metadata: node(id)})),
+      );
+      await tree(h, windowId);
+      await h.firefox.browser.tabs.remove(tabIds[4]);
+      await h.idle();
+      await move(h, windowId, tabIds);
+      if (isRead) await tree(h, windowId);
+      await h.idle();
+      await reopenWith(h, windowId, ["firefox"]);
+      assert.deepEqual(stripOrder(h, windowId), ["d", "a", "b", "c", "x", "e", "f"]);
+    }
+  });
+}
+
+test("a reopened tab goes back among the tabs that moved around it together (#260)", async () => {
+  const h = setup();
+  const {windowId, tabIds} = h.firefox.openWindow(
+    ["a", "b", "c", "x", "d", "e", "z"].map(id => ({...page(id), active: id === "z", metadata: node(id)})),
+  );
+  await tree(h, windowId);
+  await h.firefox.browser.tabs.remove(tabIds[3]);
+  await h.idle();
+  for (const index of [0, 1, 2, 4, 5]) await h.firefox.browser.tabs.move(tabIds[index], {windowId, index: -1});
+  await h.idle();
+  await reopenWith(h, windowId, ["firefox"]);
+  assert.deepEqual(stripOrder(h, windowId), ["z", "a", "b", "c", "x", "d", "e"]);
+});
+
 test("many moves do not make Context Tree ask for the window's tabs each time (#260)", async () => {
   const h = setup();
   const names = [...Array(40).keys()].map(index => `t${index}`);

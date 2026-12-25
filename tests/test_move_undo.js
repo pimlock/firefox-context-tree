@@ -1780,6 +1780,7 @@ for (const isDragged of [false, true]) {
       [null, false],
       [{status: "loading"}, true],
       [{pinned: true}, true],
+      ["group", true],
       [{note: "Later"}, true],
       [{url: "https://example.com/first", title: "First"}, true],
       ["other", true],
@@ -1792,6 +1793,7 @@ for (const isDragged of [false, true]) {
       const {windowId} = (await h.request("context.open", {contextId: "work"})).result;
       const [blank] = await liveTree(h, windowId);
       if (use?.note) await h.request("tab.note.set", {windowId, tabId: blank.id, note: use.note});
+      else if (use === "group") await h.request("group.create", {windowId, tabIds: [blank.id], title: "Plans"});
       else if (use === "other") await fakeOpen(h, windowId, "https://example.com/other");
       else if (use) Object.assign(h.firefox.tabs.get(blank.tabId), use);
       const destination = isDragged ? {targetWindowId: windowId} : {contextId: "work"};

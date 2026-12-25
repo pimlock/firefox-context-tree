@@ -65,17 +65,20 @@ async function reopenInContainer({windowId, tabIds, containerId}) {
   return {reopened, loading};
 }
 
-// A reopened tab that a tab in another container had replaced gets its ID back, and with it its children, unless that ID
-// is in use: by an open tab, or by one saved in another context. Returns the tab's node.
+// A reopened tab that a tab in another container had replaced gets its ID back, and with it its children, and the name,
+// note and folding that the other tab had last. It does not if that ID is in use: by an open tab, or by one saved in
+// another context. Returns the tab's node.
 async function takeBackId(tab, node) {
   const id = await readReplacedId(tab.id);
   if (!id) return node;
   await writeReplacedId(tab.id, null);
   const contextId = await browser.sessions.getWindowValue(tab.windowId, WINDOW_KEY);
-  const others = Object.values(await contexts()).filter(context => context.id !== contextId);
+  const items = await contexts();
+  const others = Object.values(items).filter(context => context.id !== contextId);
   const isUsed = others.some(context => context.tabs.some(saved => saved.id === id));
   if (isUsed || (await openTabNodeIds()).has(id)) return node;
-  const own = {...node, id};
+  const last = closedNode(id) ?? items[contextId]?.tabs.find(saved => saved.id === id) ?? node;
+  const own = {...node, id, label: last.label, note: last.note, folded: last.folded};
   await writeTabNode(tab.id, own);
   return own;
 }

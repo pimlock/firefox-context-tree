@@ -93,6 +93,24 @@ export default async function closedAndMovedTabs(ctx) {
     }
   }
 
+  for (const how of ["dragged", "pinned", "dropped in the sidebar"]) {
+    await soft(`#260: the tab before the closed one is ${how}`, async () => {
+      const tabs = await open(["a", "b", "c", "d", "x", "e", "f"]);
+      await closeNative([tabs.x], true);
+      await until("closed", "a b c d e f", strip);
+      const first = (await native(home)).findIndex(tab => titleOf(tab) === "a");
+      if (how === "dragged")
+        await inWindow(`win.gBrowser.moveTabTo(tabTracker.getTab(${tabs.d.tabId}), {tabIndex: ${first}});`);
+      else if (how === "pinned") await inWindow(`win.gBrowser.pinTab(tabTracker.getTab(${tabs.d.tabId}));`);
+      else await call("tab.place", {tabId: tabs.d.id, targetId: tabs.a.id, position: "before"});
+      await until("d is first", "d a b c e f", strip);
+      await ctx.settle(500);
+      await reopen.oldest(1);
+      await until("x is back at its place", "d a b c x e f", strip);
+    });
+    await clear();
+  }
+
   await soft("#262: a tab that was in no group", async () => {
     const tabs = await open(["a", "b", "c", "d", "z"]);
     await call("group.create", {tabIds: [tabs.b.id, tabs.d.id], title: "G"});
@@ -163,6 +181,7 @@ export default async function closedAndMovedTabs(ctx) {
     await until("replaced", "p< old< k<old z<", links);
     await until("its page loaded", true, async () => (await native(home)).every(tab => tab.status === "complete"));
     await ctx.settle(1000);
+    await call("tab.note.set", {tabId: tabs.old.id, note: "Newer"});
     const [replacement] = (await call("tree.get")).filter(tab => tab.id === tabs.old.id);
     await closeNative([replacement], true);
     await until("closed", "p< k< z<", links);
@@ -176,6 +195,7 @@ export default async function closedAndMovedTabs(ctx) {
     const closed = await closedIds();
     await page.evaluate(id => browser.sessions.restore(id), closed.sort((a, b) => a - b)[0]);
     await until("the child is back under it", "p< old< k<old z<", links);
+    assert.equal((await call("tree.get")).find(tab => tab.id === tabs.old.id).note, "Newer");
     await reopen.tree();
     await ctx.settle(500);
     const ids = (await call("tree.get")).map(tab => tab.id);
@@ -220,9 +240,10 @@ export default async function closedAndMovedTabs(ctx) {
   await ctx.refocus(page);
 
   await soft("#231: a tab moved into an open empty context", async () => {
-    for (const [name, isDragged] of [
+    for (const [name, isDragged, isGrouped] of [
       ["Empty A", false],
       ["Empty B", true],
+      ["Empty C", false, true],
     ]) {
       const {id, windowId: first} = await call("context.create", {name});
       await call("context.park", {windowId: first});
@@ -231,9 +252,18 @@ export default async function closedAndMovedTabs(ctx) {
       await ctx.refocus(page);
       const {windowId} = await call("context.open", {contextId: id});
       await ctx.settle(800);
-      assert.equal((await native(windowId)).length, 1);
+      const blanks = await call("tree.get", {windowId});
+      assert.equal(blanks.length, 1);
+      if (isGrouped) await call("group.create", {windowId, tabIds: [blanks[0].id], title: "Plans"});
       const {m} = await open(["m"]);
       await call("tab.move", {tabIds: [m.id], ...(isDragged ? {targetWindowId: windowId} : {contextId: id})});
+      if (isGrouped) {
+        await ctx.settle(500);
+        assert.equal((await native(windowId)).length, 2, "a blank tab in a group stays");
+        assert.equal((await call("group.list", {windowId})).length, 1);
+        await page.evaluate(win => browser.windows.remove(win), windowId);
+        continue;
+      }
       await until("only the moved tab", [ctx.pageUrl("m")], async () => (await native(windowId)).map(tab => tab.url));
       await until("saved", "m", () => savedTitles(id));
       await page.evaluate(win => browser.windows.remove(win), windowId);

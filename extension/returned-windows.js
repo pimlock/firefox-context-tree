@@ -99,7 +99,7 @@ function isBlankTab({url, label, note}) {
 
 // Whether nobody has done anything with a blank tab, given as Firefox's tab and its tree node.
 function isUntouchedBlank(tab, node) {
-  return isBlankTab(node) && !tab.pinned && tab.status !== "loading" && !awaitsSite(tab);
+  return isBlankTab(node) && !tab.pinned && !(tab.groupId > 0) && tab.status !== "loading" && !awaitsSite(tab);
 }
 
 // The blank tab that an empty context opened with, or null once it has been used.

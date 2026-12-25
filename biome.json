@@ -230,6 +230,7 @@
           "placeTabAtGroup",
           "placeBack",
           "placeClosedTabs",
+          "closedNode",
           "writeLostNode",
           "readReplacedId",
           "writeReplacedId",

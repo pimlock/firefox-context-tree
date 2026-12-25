@@ -110,6 +110,8 @@ function createFirefox({
   restoreTabsLazily = true,
   reopenedPagesLoad = false,
   sortsStoredKeys = false,
+  // What a new window shows when it gets no address: the user's homepages, by default Firefox's start page.
+  startPages = ["about:home"],
   enforceContainers = false,
   // The data permissions the user granted, or null for a browser that has none: Chrome, and Firefox before 140.
   dataPermissions = ["browsingActivity", "websiteContent"],
@@ -488,7 +490,7 @@ function createFirefox({
         for (const other of windows.values()) other.focused = false;
         const win = {id: ++sequence, incognito: false, type, focused: true, state: "normal", values: {}};
         windows.set(win.id, win);
-        insert(win.id, {url: options.url ?? "about:blank", active: true});
+        for (const [index, url] of [options.url ?? startPages].flat().entries()) insert(win.id, {url, active: !index});
         return clone({...win, values: undefined});
       },
       remove: async id => {

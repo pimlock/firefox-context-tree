@@ -12,7 +12,9 @@ const CLOSED_PARENT_LIMIT = 200;
 // blank tab.
 const SPARE_WINDOW_KEY = "spareWindow";
 const NEW_TAB_POSITION_KEY = "newTabPosition.v1";
-const NEW_TAB_URLS = new Set(["about:newtab", "about:blank"]);
+const OPENED_TAB_URLS = new Set(["about:newtab", "about:blank"]);
+// Pages that hold nothing of the user's: those of a new tab, and Firefox's start page, also when the homepage is blank.
+const NEW_TAB_URLS = new Set([...OPENED_TAB_URLS, "about:home", "chrome://browser/content/blanktab.html"]);
 const WINDOW_CLOSE_WAIT_MS = 5000;
 const GROUP_RENAME_WAIT_MS = 2000;
 const GROUP_RENAME_POLL_MS = 20;
@@ -1439,6 +1441,10 @@ async function dispatch({v, method, params = {}} = {}) {
       const created = await browser.windows.create({focused: true});
       try {
         await browser.sessions.setWindowValue(created.id, WINDOW_KEY, context.id);
+        const [start, ...others] = await windowTree(created.id);
+        if (!others.length && isBlankTab(start)) {
+          await browser.sessions.setWindowValue(created.id, BLANK_TAB_KEY, start.id);
+        }
         const {snapshot} = await capture(context, created.id);
         await save(items, snapshot);
       } catch (error) {
@@ -1921,8 +1927,8 @@ browser.tabs.onCreated.addListener(tab => {
         current.openerTabId === undefined &&
         tab.active === true &&
         !tab.discarded &&
-        NEW_TAB_URLS.has(tab.url) &&
-        NEW_TAB_URLS.has(current.url) &&
+        OPENED_TAB_URLS.has(tab.url) &&
+        OPENED_TAB_URLS.has(current.url) &&
         previousTabId !== undefined &&
         previousTabId !== current.id
       ) {
@@ -2033,6 +2039,15 @@ browser.tabs.onUpdated.addListener(
   },
   {properties: ["title", "favIconUrl", "status"]},
 );
+// The blank tab of an empty context that went to a page is used, also when it is back on the blank page before anything
+// reads the window.
+async function noteBlankTabUsed({id, windowId}) {
+  const blankId = await browser.sessions.getWindowValue(windowId, BLANK_TAB_KEY);
+  if (blankId && (await readTabNode({id, windowId}))?.id === blankId) {
+    await browser.sessions.removeWindowValue(windowId, BLANK_TAB_KEY);
+  }
+}
+
 browser.tabs.onAttached.addListener((tabId, {newWindowId}) => void finishTabNodeMove(tabId, newWindowId));
 browser.tabs.onAttached.addListener(tabId => {
   tabGroupIds.delete(tabId);
@@ -2040,6 +2055,7 @@ browser.tabs.onAttached.addListener(tabId => {
 });
 browser.tabs.onUpdated.addListener(
   (tabId, changes, tab) => {
+    if (changes.url && !tab.incognito && !NEW_TAB_URLS.has(changes.url)) void noteBlankTabUsed(tab).catch(() => {});
     if (changes.url && !BLANK_URL.test(changes.url)) forgetAddress(tabId);
     else if (changes.title) forgetReplacedAddress(tab);
   },

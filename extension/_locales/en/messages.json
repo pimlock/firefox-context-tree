@@ -2454,6 +2454,9 @@
   "error_actionTabMissing": {
     "message": "The selected tab is missing."
   },
+  "error_actionSplitTab": {
+    "message": "A selected tab is in a split view with a tab that cannot be selected, and the two move together."
+  },
   "error_invalidActionCredential": {
     "message": "Invalid action credential."
   },
@@ -4568,6 +4571,14 @@
   },
   "error_containerPages": {
     "message": "Firefox cannot open these pages in a container."
+  },
+  "splitViewWith": {
+    "message": "In split view with “$NAME$”",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
   },
   "containerOfTab": {
     "message": "Container: $NAME$",

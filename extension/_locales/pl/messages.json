@@ -2954,6 +2954,9 @@
   "error_actionTabMissing": {
     "message": "Brakuje zaznaczonej karty."
   },
+  "error_actionSplitTab": {
+    "message": "Zaznaczona karta jest w widoku podzielonym z kartą, której nie można zaznaczyć, a obie przenoszą się razem."
+  },
   "error_invalidActionCredential": {
     "message": "Nieprawidłowe poświadczenie działania."
   },
@@ -5471,6 +5474,14 @@
   },
   "error_containerPages": {
     "message": "Firefox nie może otworzyć tych stron w kontenerze."
+  },
+  "splitViewWith": {
+    "message": "W widoku podzielonym z „$NAME$”",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
   },
   "containerOfTab": {
     "message": "Kontener: $NAME$",

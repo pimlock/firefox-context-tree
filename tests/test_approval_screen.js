@@ -64,6 +64,7 @@ function harness({live = ["source", "destination"], focus = "source", globals} =
       vm.runInContext(source("tab-audio.js"), sandbox);
       vm.runInContext(source("tab-failed.js"), sandbox);
       vm.runInContext(source("container-marks.js"), sandbox);
+      vm.runInContext(source("split-view.js"), sandbox);
       vm.runInContext(source("shortcuts.js"), sandbox);
       vm.runInContext(source("search-preferences.js"), sandbox);
       const script = source("contexts.js");

@@ -217,35 +217,50 @@ function rememberClosedTab(tabId, id) {
 
 // Moves the tabs of a window from the `tree` order to the `desired` one, where some tabs may have a new group. Without
 // groups it makes the fewest moves; with groups it moves only the `moving` tabs, because a tab that moves alone leaves
-// its group. Firefox removes a group when its last tab leaves, so a group that keeps its tabs moves as one.
+// its group. Firefox removes a group when its last tab leaves, so a group that keeps its tabs moves as one. The two tabs
+// of a split view move as one, and stay next to each other whatever `desired` says.
 async function reorderTabs(windowId, tree, desired, moving) {
-  const byTabId = new Map(tree.map(tab => [tab.tabId, tab]));
-  const from = tree.map(tab => tab.tabId);
-  const to = desired.map(tab => tab.tabId);
-  const grouped = desired.some(tab => tab.groupId) || tree.some(tab => tab.groupId);
+  const wanted = joinSplits(desired);
+  const units = new Map(splitUnits(wanted).map(unit => [unit[0].tabId, unit]));
+  // Each unit goes by the native ID of its first tab.
+  const unitOf = new Map([...units].flatMap(([key, unit]) => unit.map(tab => [tab.tabId, key])));
+  const sizes = new Map([...units].map(([key, unit]) => [key, unit.length]));
+  const from = splitUnits(tree).map(unit => unitOf.get(unit[0].tabId));
+  const to = [...units.keys()];
+  const grouped = wanted.some(tab => tab.groupId) || tree.some(tab => tab.groupId);
   const groups = grouped ? await windowGroups(windowId) : [];
-  const ids = new Set(moving.map(tab => tab.tabId));
-  const groupAfter = new Map(desired.map(tab => [tab.tabId, tab.groupId]));
+  const ids = new Set(moving.map(tab => unitOf.get(tab.tabId)));
+  const groupAfter = new Map(wanted.map(tab => [tab.tabId, tab.groupId]));
   const parted = new Set(
-    tree.filter(tab => !ids.has(tab.tabId) || groupAfter.get(tab.tabId) !== tab.groupId).map(tab => tab.groupId),
+    tree
+      .filter(tab => !ids.has(unitOf.get(tab.tabId)) || groupAfter.get(tab.tabId) !== tab.groupId)
+      .map(tab => tab.groupId),
   );
   const whole = new Map(
-    tree.filter(tab => tab.groupId && !parted.has(tab.groupId)).map(tab => [tab.tabId, tab.groupId]),
+    tree.filter(tab => tab.groupId && !parted.has(tab.groupId)).map(tab => [unitOf.get(tab.tabId), tab.groupId]),
   );
   const wholeIds = new Set(whole.values());
+  // A split view whose two tabs change places.
+  for (const [index, {tabId}] of tree.entries()) {
+    const unit = units.get(unitOf.get(tabId));
+    if (unit.length > 1 && unit[1].tabId === tabId && tree[index + 1]?.tabId === unit[0].tabId) {
+      await moveNativeTabs(unit, windowId, index);
+    }
+  }
   const moves = grouped ? blockMoves(from, to, ids, whole) : nativeMoves(from, to);
-  for (const {id, groupId, index} of moves) {
+  for (const {id, groupId, index} of tabMoves(moves, from, sizes, whole)) {
     if (groupId) {
       await browser.tabGroups.move(groupId, {index});
       continue;
     }
-    const moved = await moveNativeTab(byTabId.get(id), windowId, index);
+    const unit = units.get(id);
+    const moved = await moveNativeTabs(unit, windowId, index);
     // Firefox can add a tab to the group it lands beside. If that group moves later, the tab must not go with it.
     if (moved.groupId > 0 && moved.groupId !== groupAfter.get(id) && wholeIds.has(moved.groupId)) {
-      await browser.tabs.ungroup([id]);
+      await browser.tabs.ungroup(unit.map(tab => tab.tabId));
     }
   }
-  if (grouped) await applyGroups(windowId, desired, groups);
+  if (grouped) await applyGroups(windowId, wanted, groups);
 }
 
 // Groups tabs with their branches, at the place of the first one. A tab inside a branch that stays behind moves after
@@ -269,7 +284,7 @@ async function createGroup({windowId, tabIds, includeDescendants = true, title, 
     const grouped = new Set(targets.map(tab => tab.id));
     if (!grouped.has(root.id)) {
       const rest = (await windowTree(windowId)).filter(tab => tab.groupId !== groupId);
-      const end = groupSlot(rest, branchEnd(rest, root.id));
+      const end = groupSlot(rest, placementIndex(rest, root.id, "after"));
       await browser.tabGroups.move(groupId, {index: Math.max(end, rest.filter(tab => tab.pinned).length)});
     }
   }
@@ -277,14 +292,18 @@ async function createGroup({windowId, tabIds, includeDescendants = true, title, 
   return {...(await openGroup(windowId, groupId)), added: targets.length};
 }
 
-// The tabs, and with includeDescendants their branches, in the order the sidebar shows them. Firefox unpins a pinned
-// tab to group it, so choosing one is an error, and pinned tabs below the chosen ones are left out.
+// The tabs, and with includeDescendants their branches, in the order the sidebar shows them. The other tab of a split
+// view comes along, as Firefox groups both. Firefox unpins a pinned tab to group it, so choosing one is an error, and
+// pinned tabs below the chosen ones are left out.
 async function groupTargets(windowId, tabIds, includeDescendants) {
   const chosen = await liveTabTargets(windowId, tabIds);
   invariant(!chosen.some(tab => tab.pinned), "groupPinned");
   const tree = await windowTree(windowId);
-  const ids = new Set(chosen.map(tab => tab.id));
-  if (includeDescendants) for (const id of descendantIds(tree, ids)) ids.add(id);
+  const ids = withSplits(
+    tree,
+    chosen.map(tab => tab.id),
+    includeDescendants,
+  );
   return treeOrder(tree).filter(tab => ids.has(tab.id) && !tab.pinned);
 }
 
@@ -363,13 +382,13 @@ async function placeGroup({windowId, groupId, targetId, targetGroupId, position}
   const target = tree.find(tab => tab.id === targetId);
   const beside = targetGroupId ?? target?.groupId;
   if (beside === groupId) return {};
-  const first = rest.findIndex(tab => (beside ? tab.groupId === beside : tab.id === targetId));
-  invariant(first >= 0, "placementTabMissing");
-  const after = beside
-    ? rest.findLastIndex(tab => tab.groupId === beside) + 1
-    : groupSlot(rest, branchEnd(rest, targetId));
+  const isBeside = tab => (beside ? tab.groupId === beside : tab.id === targetId);
+  invariant(rest.some(isBeside), "placementTabMissing");
+  let index;
+  if (!beside) index = groupSlot(rest, placementIndex(rest, targetId, position));
+  else index = position === "before" ? rest.findIndex(isBeside) : rest.findLastIndex(isBeside) + 1;
   const pinned = rest.filter(tab => tab.pinned).length;
-  await browser.tabGroups.move(groupId, {index: Math.max(position === "before" ? first : after, pinned)});
+  await browser.tabGroups.move(groupId, {index: Math.max(index, pinned)});
   return {};
 }
 
@@ -380,8 +399,8 @@ async function placeTabAtGroup({windowId, tabId, targetGroupId, position}) {
   const node = tree.find(tab => tab.id === tabId);
   invariant(node, "placementTabMissing");
   invariant(!node.pinned, "groupPinned");
-  const below = descendantIds(tree, [node.id]);
-  const block = tree.filter(tab => tab === node || (below.has(tab.id) && !tab.pinned));
+  const ids = withSplits(tree, [node.id]);
+  const block = tree.filter(tab => ids.has(tab.id) && !tab.pinned);
   const rest = tree.filter(tab => !block.includes(tab));
   const edge =
     position === "before"
@@ -393,9 +412,8 @@ async function placeTabAtGroup({windowId, tabId, targetGroupId, position}) {
   await reorderTabs(windowId, tree, desired, block);
   const reparented = (await withStoredParent(node, windowId)).parentId;
   if (reparented) await writeTabNode(node.tabId, {...node, parentId: null});
-  if (reparented || node.groupId !== groupId) {
-    await keepShownParents(windowId, tree, new Set([node.id, ...below]));
-  }
+  const placed = await placeSplitPartner(windowId, tree, node, null);
+  if (reparented || node.groupId !== groupId) await keepShownParents(windowId, tree, placed);
   if (node.groupId !== groupId || tree.some(tab => tab.pinned)) await gatherBranches(windowId, new Set([node.id]));
   return {};
 }

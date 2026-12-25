@@ -138,6 +138,7 @@ Each client may have one pending or running batch at a time (a second submission
 - With `wait: "approval"`, a pending batch emits a `progress` line with its verification `code`, then waits up to `waitMs` (at most `300000`) for user approval.
 - `onDisconnect` is `"keep"` (default) or `"cancel"`.
 - Operations reach only tabs the client can read. `all: true` and `includeDescendants` skip unreadable tabs (such as local files), and naming one directly returns `not_found`.
+- Firefox moves both tabs of a split view together, so a `move` of one tab includes the other in the batch. If the client can't read the other tab, the move returns `conflict`.
 - A pending batch is rejected if the client loses required access (write access, a context, notes, or parked contexts) before approval.
 
 </details>

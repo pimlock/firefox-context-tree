@@ -125,16 +125,70 @@ function treeOrder(tree) {
   return walk(null);
 }
 
-// The tree in the order that Firefox's tab strip can have: like treeOrder, with the pinned tabs first.
+// The tree in the order that Firefox's tab strip can have: like treeOrder, with the pinned tabs first and the tabs of a
+// split view next to each other.
 function stripOrder(tree) {
   const shown = treeOrder(tree);
-  return [...shown.filter(tab => tab.pinned), ...shown.filter(tab => !tab.pinned)];
+  return joinSplits([...shown.filter(tab => tab.pinned), ...shown.filter(tab => !tab.pinned)]);
+}
+
+// Split views. Firefox shows two tabs side by side, and they have the same `splitId`. In the tab strip they are always
+// next to each other, in one group or none, and Firefox moves and groups them as one.
+
+// The tabs in units that Firefox moves as one: a split view, or a single tab.
+function splitUnits(tabs) {
+  const units = Map.groupBy(tabs, tab => tab.splitId ?? tab);
+  return [...units.values()];
+}
+
+// The tabs in an order that the strip can have: a tab that is apart from the other one of its split view joins it, at the
+// place of the first of the two. So a tab between them goes after both.
+function joinSplits(tabs) {
+  return tabs.some(tab => tab.splitId) ? splitUnits(tabs).flat() : tabs;
+}
+
+// The tabs of `tabs`, in which split views are together, with the two of each in the order they have in `tree`: only the
+// user changes the sides of a split view.
+function keepSides(tabs, tree) {
+  if (!tabs.some(tab => tab.splitId)) return tabs;
+  const places = new Map(tree.map((tab, index) => [tab.id, index]));
+  return splitUnits(tabs).flatMap(unit => unit.toSorted((a, b) => places.get(a.id) - places.get(b.id)));
+}
+
+// The other tab of the tab's split view.
+function splitPartner(tree, {id, splitId}) {
+  return splitId ? tree.find(tab => tab.splitId === splitId && tab.id !== id) : undefined;
+}
+
+// The IDs with those of the tabs that Firefox moves along, and with `includeBranches` the branches of them all.
+function withSplits(tree, ids, includeBranches = true) {
+  const all = new Set(ids);
+  for (let size = -1; size !== all.size; ) {
+    size = all.size;
+    if (includeBranches) for (const id of descendantIds(tree, all)) all.add(id);
+    const splits = new Set(tree.filter(tab => tab.splitId && all.has(tab.id)).map(tab => tab.splitId));
+    for (const tab of tree) if (splits.has(tab.splitId)) all.add(tab.id);
+  }
+  return all;
+}
+
+// The index in `tabs`, which does not hold the placed tab, for a tab placed at the target: just before it, after its
+// branch, or as its last child. Nothing fits between the two tabs of a split view, so a place there is after both.
+function placementIndex(tabs, targetId, position) {
+  const index = tabs.findIndex(tab => tab.id === targetId);
+  if (position === "inside") return branchEnd(tabs, targetId);
+  const partner = splitPartner(tabs, tabs[index]);
+  if (position === "before" && !(partner && tabs.indexOf(partner) < index)) return index;
+  const end = branchEnd(tabs, targetId);
+  // The branch of a partner above the target goes on after this place.
+  if (!partner || descendantIds(tabs, [partner.id]).has(targetId)) return end;
+  return Math.max(end, branchEnd(tabs, partner.id));
 }
 
 // The tree with the tabs in `ids` and their branches where stripOrder has them. The other tabs keep their order.
 function gatherOrder(tree, ids) {
   if (!ids.size) return tree;
-  const moving = new Set([...ids, ...descendantIds(tree, ids)]);
+  const moving = withSplits(tree, ids);
   const desired = tree.filter(tab => !moving.has(tab.id));
   const order = stripOrder(tree);
   order.forEach((tab, position) => {
@@ -145,11 +199,14 @@ function gatherOrder(tree, ids) {
     const at = tab.pinned ? Math.min(after, pinned) : Math.max(after, pinned);
     desired.splice(groupSlot(desired, at, tab.groupId), 0, tab);
   });
-  return desired;
+  return keepSides(desired, tree);
 }
 
-// Moves an insertion index in `tabs` out of the middle of a group, or into `groupId`'s tabs when it is given.
-function groupSlot(tabs, index, groupId) {
+// Moves an insertion index in `tabs` out of the middle of a split view, and out of the middle of a group, or into
+// `groupId`'s tabs when it is given.
+function groupSlot(tabs, wanted, groupId) {
+  const splitId = tabs[wanted]?.splitId;
+  const index = splitId && tabs[wanted - 1]?.splitId === splitId ? wanted + 1 : wanted;
   const first = groupId ? tabs.findIndex(tab => tab.groupId === groupId) : -1;
   if (first >= 0) {
     return Math.max(first, Math.min(index, tabs.findLastIndex(tab => tab.groupId === groupId) + 1));
@@ -195,6 +252,20 @@ function blockMoves(current, desired, moving, groups = new Map()) {
     if (to !== from) moves.push({id, index: to});
   });
   return moves;
+}
+
+// The moves of blockMoves or nativeMoves for an `order` of units, with indexes that count tabs instead of units. `sizes`
+// has the number of tabs of each unit, and `groups` is the one given to blockMoves.
+function tabMoves(moves, order, sizes, groups = new Map()) {
+  let units = [...order];
+  return moves.map(move => {
+    const isMoved = id => (move.groupId ? groups.get(id) === move.groupId : id === move.id);
+    const members = units.filter(isMoved);
+    const rest = units.filter(id => !isMoved(id));
+    const before = rest.slice(0, move.index);
+    units = [...before, ...members, ...rest.slice(move.index)];
+    return {...move, index: before.reduce((sum, id) => sum + sizes.get(id), 0)};
+  });
 }
 
 // Single-tab moves ({id, index}, where index is the tab's index after the move) that turn the

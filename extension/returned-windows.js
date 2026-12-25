@@ -201,7 +201,7 @@ function returnedTree(live, recorded, {gone, unopened, settled, groupSettled}) {
   return activeId ? tabs.map(node => ({...node, active: node.id === activeId})) : tabs;
 }
 
-const withoutTabIds = tabs => tabs.map(({tabId, ...node}) => node);
+const withoutTabIds = tabs => tabs.map(({tabId, splitId, ...node}) => node);
 
 // What a window's context should hold: its tabs and groups ({tabs, groups}), completed with what is already known about
 // them while the window waits.

@@ -1,0 +1,313 @@
+<!DOCTYPE html><html lang="en" dir="ltr" data-theme="dark" data-has-toc data-has-sidebar data-astro-cid-g5ptsecz><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>Settings | Context Tree</title><link rel="canonical" href="https://pimlock.github.io/firefox-context-tree/pr-preview/pr-432/reference/settings/"/><link rel="sitemap" href="/firefox-context-tree/pr-preview/pr-432/sitemap-index.xml"/><script>(() => { const p = navigator.userAgentData?.platform || navigator.platform || navigator.userAgent || ''; document.documentElement.dataset.os = /mac|iphone|ipad|ipod/i.test(p) ? 'mac' : 'other'; })();</script><link rel="shortcut icon" href="/firefox-context-tree/pr-preview/pr-432/favicon.svg" type="image/svg+xml"/><meta name="generator" content="Astro v7.4.14"/><meta name="generator" content="Starlight v0.43.2"/><meta property="og:title" content="Settings"/><meta property="og:type" content="article"/><meta property="og:url" content="https://pimlock.github.io/firefox-context-tree/pr-preview/pr-432/reference/settings/"/><meta property="og:locale" content="en"/><meta property="og:description" content="Every Context Tree setting, what it does, its default, and its command in the command palette."/><meta property="og:site_name" content="Context Tree"/><meta name="twitter:card" content="summary_large_image"/><meta name="description" content="Every Context Tree setting, what it does, its default, and its command in the command palette."/><link rel="alternate" type="text/markdown" href="https://pimlock.github.io/firefox-context-tree/pr-preview/pr-432/reference/settings.md"/><script>
+	(() => {
+		const storedTheme =
+			typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme');
+		const theme =
+			storedTheme ||
+			(window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+		document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark';
+	})();
+</script><link rel="stylesheet" href="/firefox-context-tree/pr-preview/pr-432/_astro/print.C9eyqPGL.css" media="print"><link rel="stylesheet" href="/firefox-context-tree/pr-preview/pr-432/_astro/common.CjctQhQy.css"><style>@layer starlight.components.icon{svg[data-astro-cid-hkc32dio]{color:var(--sl-icon-color);font-size:var(--sl-icon-size,1em);width:1em;height:1em;overflow:visible}}
+</style><script type="module" src="/firefox-context-tree/pr-preview/pr-432/_astro/page.cNngjUgL.js"></script></head><body data-astro-cid-g5ptsecz><a class="sl-skip-link" href="#_top" data-astro-cid-qb7clj6f>Skip to content</a><div class="page sl-flex" data-astro-cid-yntsjkba><header class="header" data-astro-cid-yntsjkba><div class="header" data-astro-cid-by6fddyj><div class="title-wrapper sl-flex" data-astro-cid-by6fddyj><a href="/firefox-context-tree/pr-preview/pr-432/" class="site-title sl-flex" data-astro-cid-6rvad3va><img alt src="/firefox-context-tree/pr-preview/pr-432/_astro/logo.qPHgGoj9.svg" width="96" height="96" data-astro-cid-6rvad3va><span translate="no" data-astro-cid-6rvad3va>Context Tree</span></a></div><div class="sl-flex print:hidden" data-astro-cid-by6fddyj><site-search data-translations="{&quot;placeholder&quot;:&quot;Search&quot;}" data-astro-cid-b5kgnn7o="true"><button data-open-modal disabled aria-label="Search" aria-keyshortcuts="Control+K" data-astro-cid-b5kgnn7o><svg data-astro-cid-b5kgnn7o="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M21.71 20.29 18 16.61A9 9 0 1 0 16.61 18l3.68 3.68a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.39ZM11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14Z"/></svg><span class="sl-hidden md:sl-block" aria-hidden="true" data-astro-cid-b5kgnn7o>Search</span><kbd class="sl-hidden md:sl-flex" style="display: none" data-astro-cid-b5kgnn7o><kbd data-astro-cid-b5kgnn7o>Ctrl</kbd><kbd data-astro-cid-b5kgnn7o>K</kbd></kbd></button><dialog style="padding: 0" aria-label="Search" data-astro-cid-b5kgnn7o><div class="dialog-frame sl-flex" data-astro-cid-b5kgnn7o><button data-close-modal class="sl-flex md:sl-hidden" data-astro-cid-b5kgnn7o>Cancel</button><div class="search-container" data-astro-cid-b5kgnn7o><div id="starlight__search" data-astro-cid-b5kgnn7o></div></div></div></dialog></site-search><script>
+	(() => {
+		const openBtn = document.querySelector('button[data-open-modal]');
+		const shortcut = openBtn?.querySelector('kbd');
+		if (!openBtn || !(shortcut instanceof HTMLElement)) return;
+		const platformKey = shortcut.querySelector('kbd');
+		if (platformKey && /(Mac|iPhone|iPod|iPad)/i.test(navigator.platform)) {
+			platformKey.textContent = '⌘';
+			openBtn.setAttribute('aria-keyshortcuts', 'Meta+K');
+		}
+		shortcut.style.display = '';
+	})();
+</script><script type="module" src="/firefox-context-tree/pr-preview/pr-432/_astro/Search.astro_astro_type_script_index_0_lang.C6Qfq-C8.js"></script></div><div class="sl-hidden md:sl-flex print:hidden right-group" data-astro-cid-by6fddyj><div class="sl-flex social-icons" data-astro-cid-by6fddyj><a href="https://github.com/pimlock/firefox-context-tree" rel="me" class="sl-flex" data-astro-cid-n2mnl6yq><span class="sr-only" data-astro-cid-n2mnl6yq>GitHub</span><svg data-astro-cid-n2mnl6yq="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M12 .3a12 12 0 0 0-3.8 23.38c.6.12.83-.26.83-.57L9 21.07c-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.08-.74.09-.73.09-.73 1.2.09 1.83 1.24 1.83 1.24 1.08 1.83 2.81 1.3 3.5 1 .1-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.14-.3-.54-1.52.1-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.28-1.55 3.29-1.23 3.29-1.23.64 1.66.24 2.88.12 3.18a4.65 4.65 0 0 1 1.23 3.22c0 4.61-2.8 5.63-5.48 5.92.42.36.81 1.1.81 2.22l-.01 3.29c0 .31.2.69.82.57A12 12 0 0 0 12 .3Z"/></svg></a></div><starlight-theme-select data-astro-cid-smhvfpqh="true"><label style="--sl-select-width: 6.25em" data-astro-cid-2z5xp7gb><span class="sr-only" data-astro-cid-2z5xp7gb>Select theme</span><span class="icon label-icon" data-astro-cid-2z5xp7gb><svg class="sl-theme-icon-dark" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M21.64 13a1 1 0 0 0-1.05-.14 8.049 8.049 0 0 1-3.37.73 8.15 8.15 0 0 1-8.14-8.1 8.59 8.59 0 0 1 .25-2A1 1 0 0 0 8 2.36a10.14 10.14 0 1 0 14 11.69 1 1 0 0 0-.36-1.05Zm-9.5 6.69A8.14 8.14 0 0 1 7.08 5.22v.27a10.15 10.15 0 0 0 10.14 10.14 9.784 9.784 0 0 0 2.1-.22 8.11 8.11 0 0 1-7.18 4.32v-.04Z"/></svg><svg class="sl-theme-icon-light" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M5 12a1 1 0 0 0-1-1H3a1 1 0 0 0 0 2h1a1 1 0 0 0 1-1Zm.64 5-.71.71a1 1 0 0 0 0 1.41 1 1 0 0 0 1.41 0l.71-.71A1 1 0 0 0 5.64 17ZM12 5a1 1 0 0 0 1-1V3a1 1 0 0 0-2 0v1a1 1 0 0 0 1 1Zm5.66 2.34a1 1 0 0 0 .7-.29l.71-.71a1 1 0 1 0-1.41-1.41l-.66.71a1 1 0 0 0 0 1.41 1 1 0 0 0 .66.29Zm-12-.29a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.71-.71a1.004 1.004 0 1 0-1.43 1.41l.73.71ZM21 11h-1a1 1 0 0 0 0 2h1a1 1 0 0 0 0-2Zm-2.64 6A1 1 0 0 0 17 18.36l.71.71a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.76-.66ZM12 6.5a5.5 5.5 0 1 0 5.5 5.5A5.51 5.51 0 0 0 12 6.5Zm0 9a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Zm0 3.5a1 1 0 0 0-1 1v1a1 1 0 0 0 2 0v-1a1 1 0 0 0-1-1Z"/></svg><svg class="sl-theme-icon-auto" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg></span><select autocomplete="off" data-astro-cid-2z5xp7gb><option value="dark" data-astro-cid-2z5xp7gb>Dark</option><option value="light" data-astro-cid-2z5xp7gb>Light</option><option value="auto" selected data-astro-cid-2z5xp7gb>Auto</option></select><svg class="icon caret" data-astro-cid-2z5xp7gb="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>(() => {
+		const theme = (typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme'));
+		if (theme) document.querySelectorAll('starlight-theme-select select').forEach((s) => { s.value = theme; });
+	})();</script><script type="module">var e=`starlight-theme`,t=e=>e===`auto`||e===`dark`||e===`light`?e:`auto`,n=()=>t(typeof localStorage<`u`&&localStorage.getItem(e));function r(t){typeof localStorage<`u`&&localStorage.setItem(e,t===`light`||t===`dark`?t:``)}var i=()=>matchMedia(`(prefers-color-scheme: light)`).matches?`light`:`dark`;function a(e){document.querySelectorAll(`starlight-theme-select select`).forEach(t=>{t.value=e}),document.documentElement.dataset.theme=e===`auto`?i():e,r(e)}matchMedia(`(prefers-color-scheme: light)`).addEventListener(`change`,()=>{n()===`auto`&&a(`auto`)});var o=class extends HTMLElement{constructor(){super(),a(n()),this.querySelector(`select`)?.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&a(t(e.currentTarget.value))})}};customElements.define(`starlight-theme-select`,o);</script><script type="module">var e=class extends HTMLElement{constructor(){super();let e=this.querySelector(`select`);e&&(e.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&(window.location.pathname=e.currentTarget.value)}),window.addEventListener(`pageshow`,t=>{if(!t.persisted)return;let n=e.querySelector(`option[selected]`)?.index;n!==e.selectedIndex&&(e.selectedIndex=n??0)}))}};customElements.define(`starlight-lang-select`,e);</script></div></div></header><nav class="sidebar print:hidden" aria-label="Main" data-astro-cid-yntsjkba><button popovertarget="starlight__sidebar" class="sl-menu-button sl-flex md:sl-hidden print:hidden" data-astro-cid-r2osgdlg><svg class="open-menu" data-astro-cid-r2osgdlg="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M3 8h18a1 1 0 1 0 0-2H3a1 1 0 0 0 0 2Zm18 8H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Zm0-5H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Z"/></svg><svg class="close-menu" data-astro-cid-r2osgdlg="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="m13.41 12 6.3-6.29a1.004 1.004 0 1 0-1.42-1.42L12 10.59l-6.29-6.3a1.004 1.004 0 0 0-1.42 1.42l6.3 6.29-6.3 6.29a1 1 0 0 0 0 1.42.998.998 0 0 0 1.42 0l6.29-6.3 6.29 6.3a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.42L13.41 12Z"/></svg><span class="sr-only" data-astro-cid-r2osgdlg>Menu</span></button><script type="module">var e=class extends HTMLElement{constructor(){super();let e=matchMedia(`(min-width: 50em)`),t=()=>{this.popover=e.matches?null:`auto`};t(),e.addEventListener(`change`,()=>t()),this.addEventListener(`toggle`,({newState:e})=>this.trapFocus(e===`open`))}trapFocus(e){document.querySelectorAll(`.main-frame, .sl-skip-link`).forEach(t=>{t.toggleAttribute(`inert`,e)})}};customElements.define(`sl-sidebar-pane`,e);</script><sl-sidebar-pane popover id="starlight__sidebar" class="sidebar-pane" data-astro-cid-yntsjkba="true"><div class="sidebar-content sl-flex" data-astro-cid-yntsjkba><sl-sidebar-state-persist data-hash="1wgfqv0" data-astro-cid-ipdry5cl="true"><script aria-hidden="true">
+		(() => {
+			try {
+				if (!matchMedia('(min-width: 50em)').matches) return;
+				/** @type {HTMLElement | null} */
+				const target = document.querySelector('sl-sidebar-state-persist');
+				const state = JSON.parse(sessionStorage.getItem('sl-sidebar-state') || '0');
+				if (!target || !state || target.dataset.hash !== state.hash) return;
+				window._starlightScrollRestore = state.scroll;
+				customElements.define(
+					'sl-sidebar-restore',
+					class SidebarRestore extends HTMLElement {
+						connectedCallback() {
+							try {
+								const idx = parseInt(this.dataset.index || '');
+								const details = this.closest('details');
+								if (details && typeof state.open[idx] === 'boolean') details.open = state.open[idx];
+							} catch {}
+						}
+					}
+				);
+			} catch {}
+		})();
+	</script><ul class="top-level" data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Start here</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="0"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/firefox-context-tree/pr-preview/pr-432/getting-started/why/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Why Context Tree?</span></a></li><li data-astro-cid-rmhv4bp6><a href="/firefox-context-tree/pr-preview/pr-432/getting-started/installation/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Install &amp; quick start</span></a></li><li data-astro-cid-rmhv4bp6><a href="/firefox-context-tree/pr-preview/pr-432/getting-started/concepts/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Core concepts</span></a></li><li data-astro-cid-rmhv4bp6><a href="/firefox-context-tree/pr-preview/pr-432/getting-started/features/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Features</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Using Context Tree</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="1"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/firefox-context-tree/pr-preview/pr-432/guides/sidebar-and-contexts/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Sidebar &amp; contexts</span></a></li><li data-astro-cid-rmhv4bp6><a href="/firefox-context-tree/pr-preview/pr-432/guides/command-palette/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Command palette</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Work with AI agents</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="2"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/firefox-context-tree/pr-preview/pr-432/integrations/agents/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Overview &amp; setup</span></a></li><li data-astro-cid-rmhv4bp6><a href="/firefox-context-tree/pr-preview/pr-432/integrations/cli-and-read-only/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Command line &amp; pairing</span></a></li><li data-astro-cid-rmhv4bp6><a href="/firefox-context-tree/pr-preview/pr-432/integrations/actions/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Approved actions</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Integrations</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="3"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/firefox-context-tree/pr-preview/pr-432/integrations/alfred/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Alfred workflow</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Reference</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="4"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/firefox-context-tree/pr-preview/pr-432/reference/settings/" aria-current="page" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Settings</span></a></li><li data-astro-cid-rmhv4bp6><a href="/firefox-context-tree/pr-preview/pr-432/guides/keyboard-shortcuts/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Keyboard shortcuts</span></a></li><li data-astro-cid-rmhv4bp6><a href="/firefox-context-tree/pr-preview/pr-432/reference/api/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>Local &amp; internal API</span></a></li></ul></details></li><li data-astro-cid-rmhv4bp6><details open data-astro-cid-rmhv4bp6><summary data-astro-cid-rmhv4bp6><span class="group-label" data-astro-cid-rmhv4bp6><span class="large" data-astro-cid-rmhv4bp6>Help</span></span><svg class="caret" data-astro-cid-rmhv4bp6="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="5"></sl-sidebar-restore><ul data-astro-cid-rmhv4bp6><li data-astro-cid-rmhv4bp6><a href="/firefox-context-tree/pr-preview/pr-432/help/faq/" data-astro-cid-rmhv4bp6><span data-astro-cid-rmhv4bp6>FAQ &amp; troubleshooting</span></a></li></ul></details></li></ul><script aria-hidden="true">
+		(() => {
+			const scroller = document.getElementById('starlight__sidebar');
+			if (!window._starlightScrollRestore || !scroller) return;
+			scroller.scrollTop = window._starlightScrollRestore;
+			delete window._starlightScrollRestore;
+		})();
+	</script></sl-sidebar-state-persist><div class="md:sl-hidden"><div class="mobile-preferences sl-flex" data-astro-cid-p4azlveh><div class="social-icons" data-astro-cid-p4azlveh><a href="https://github.com/pimlock/firefox-context-tree" rel="me" class="sl-flex" data-astro-cid-n2mnl6yq><span class="sr-only" data-astro-cid-n2mnl6yq>GitHub</span><svg data-astro-cid-n2mnl6yq="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M12 .3a12 12 0 0 0-3.8 23.38c.6.12.83-.26.83-.57L9 21.07c-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.08-.74.09-.73.09-.73 1.2.09 1.83 1.24 1.83 1.24 1.08 1.83 2.81 1.3 3.5 1 .1-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.14-.3-.54-1.52.1-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.28-1.55 3.29-1.23 3.29-1.23.64 1.66.24 2.88.12 3.18a4.65 4.65 0 0 1 1.23 3.22c0 4.61-2.8 5.63-5.48 5.92.42.36.81 1.1.81 2.22l-.01 3.29c0 .31.2.69.82.57A12 12 0 0 0 12 .3Z"/></svg></a></div><starlight-theme-select data-astro-cid-smhvfpqh="true"><label style="--sl-select-width: 6.25em" data-astro-cid-2z5xp7gb><span class="sr-only" data-astro-cid-2z5xp7gb>Select theme</span><span class="icon label-icon" data-astro-cid-2z5xp7gb><svg class="sl-theme-icon-dark" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M21.64 13a1 1 0 0 0-1.05-.14 8.049 8.049 0 0 1-3.37.73 8.15 8.15 0 0 1-8.14-8.1 8.59 8.59 0 0 1 .25-2A1 1 0 0 0 8 2.36a10.14 10.14 0 1 0 14 11.69 1 1 0 0 0-.36-1.05Zm-9.5 6.69A8.14 8.14 0 0 1 7.08 5.22v.27a10.15 10.15 0 0 0 10.14 10.14 9.784 9.784 0 0 0 2.1-.22 8.11 8.11 0 0 1-7.18 4.32v-.04Z"/></svg><svg class="sl-theme-icon-light" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M5 12a1 1 0 0 0-1-1H3a1 1 0 0 0 0 2h1a1 1 0 0 0 1-1Zm.64 5-.71.71a1 1 0 0 0 0 1.41 1 1 0 0 0 1.41 0l.71-.71A1 1 0 0 0 5.64 17ZM12 5a1 1 0 0 0 1-1V3a1 1 0 0 0-2 0v1a1 1 0 0 0 1 1Zm5.66 2.34a1 1 0 0 0 .7-.29l.71-.71a1 1 0 1 0-1.41-1.41l-.66.71a1 1 0 0 0 0 1.41 1 1 0 0 0 .66.29Zm-12-.29a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.71-.71a1.004 1.004 0 1 0-1.43 1.41l.73.71ZM21 11h-1a1 1 0 0 0 0 2h1a1 1 0 0 0 0-2Zm-2.64 6A1 1 0 0 0 17 18.36l.71.71a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.76-.66ZM12 6.5a5.5 5.5 0 1 0 5.5 5.5A5.51 5.51 0 0 0 12 6.5Zm0 9a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Zm0 3.5a1 1 0 0 0-1 1v1a1 1 0 0 0 2 0v-1a1 1 0 0 0-1-1Z"/></svg><svg class="sl-theme-icon-auto" data-astro-cid-smhvfpqh="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg></span><select autocomplete="off" data-astro-cid-2z5xp7gb><option value="dark" data-astro-cid-2z5xp7gb>Dark</option><option value="light" data-astro-cid-2z5xp7gb>Light</option><option value="auto" selected data-astro-cid-2z5xp7gb>Auto</option></select><svg class="icon caret" data-astro-cid-2z5xp7gb="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;" data-astro-cid-hkc32dio><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>(() => {
+		const theme = (typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme'));
+		if (theme) document.querySelectorAll('starlight-theme-select select').forEach((s) => { s.value = theme; });
+	})();</script></div></div></div></sl-sidebar-pane></nav><div class="main-frame" data-astro-cid-yntsjkba><script type="module">var e=document.getElementById(`starlight__sidebar`),t=e?.querySelector(`sl-sidebar-state-persist`),n=`sl-sidebar-state`,r=()=>{let r=[],i=t?.dataset.hash||``;try{let e=sessionStorage.getItem(n),t=JSON.parse(e||`{}`);Array.isArray(t.open)&&t.hash===i&&(r=t.open)}catch{}return{hash:i,open:r,scroll:e?.scrollTop||0}},i=e=>{try{sessionStorage.setItem(n,JSON.stringify(e))}catch{}},a=()=>i(r()),o=(e,t)=>{let n=r();n.open[t]=e,i(n)};t?.addEventListener(`click`,e=>{if(!(e.target instanceof Element))return;let t=e.target.closest(`summary`)?.closest(`details`);if(!t)return;let n=t.querySelector(`sl-sidebar-restore`),r=parseInt(n?.dataset.index||``);isNaN(r)||o(!t.open,r)}),addEventListener(`visibilitychange`,()=>{document.visibilityState===`hidden`&&a()});</script><div class="lg:sl-flex" data-astro-cid-lrzkfocr><aside class="right-sidebar-container print:hidden" data-astro-cid-lrzkfocr><div class="right-sidebar" data-astro-cid-lrzkfocr><div class="lg:sl-hidden" data-astro-cid-qok35upx><mobile-starlight-toc data-min-h="2" data-max-h="3" data-astro-cid-66cqc7ze="true"><nav aria-labelledby="starlight__on-this-page--mobile" data-astro-cid-66cqc7ze><details id="starlight__mobile-toc" data-astro-cid-66cqc7ze><summary id="starlight__on-this-page--mobile" class="sl-flex" data-astro-cid-66cqc7ze><span class="toggle sl-flex" data-astro-cid-66cqc7ze>On this page<svg class="caret" data-astro-cid-66cqc7ze="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1rem;" data-astro-cid-hkc32dio><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></span><span class="display-current" data-astro-cid-66cqc7ze></span></summary><div class="dropdown" data-astro-cid-66cqc7ze><ul class="isMobile" style="--depth: 0;" data-astro-cid-jugkfwgx><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#_top" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Overview</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#appearance" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Appearance</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#tabs-and-contexts" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Tabs and contexts</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#search" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Search</span></a><ul class="isMobile" style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#keys-for-the-search-buttons" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>Keys for the search buttons</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#shortcuts" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Shortcuts</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#tools-and-agents" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Tools and agents</span></a><ul class="isMobile" style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#what-each-tool-can-do" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>What each tool can do</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#getting-started" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Getting started</span></a></li></ul></div></details></nav></mobile-starlight-toc><script type="module" src="/firefox-context-tree/pr-preview/pr-432/_astro/MobileTableOfContents.astro_astro_type_script_index_0_lang.C3fM4Kra.js"></script></div><div class="right-sidebar-panel sl-hidden lg:sl-block" data-astro-cid-qok35upx><div class="sl-container" data-astro-cid-qok35upx><starlight-toc data-min-h="2" data-max-h="3"><nav aria-labelledby="starlight__on-this-page"><h2 id="starlight__on-this-page">On this page</h2><ul style="--depth: 0;" data-astro-cid-jugkfwgx><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#_top" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Overview</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#appearance" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Appearance</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#tabs-and-contexts" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Tabs and contexts</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#search" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Search</span></a><ul style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#keys-for-the-search-buttons" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>Keys for the search buttons</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#shortcuts" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Shortcuts</span></a></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#tools-and-agents" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Tools and agents</span></a><ul style="--depth: 1;" data-astro-cid-jugkfwgx><li style="--depth: 1;" data-astro-cid-jugkfwgx><a href="#what-each-tool-can-do" style="--depth: 1;" data-astro-cid-jugkfwgx><span style="--depth: 1;" data-astro-cid-jugkfwgx>What each tool can do</span></a></li></ul></li><li style="--depth: 0;" data-astro-cid-jugkfwgx><a href="#getting-started" style="--depth: 0;" data-astro-cid-jugkfwgx><span style="--depth: 0;" data-astro-cid-jugkfwgx>Getting started</span></a></li></ul></nav></starlight-toc><script type="module" src="/firefox-context-tree/pr-preview/pr-432/_astro/TableOfContents.astro_astro_type_script_index_0_lang.BpJaGz7G.js"></script></div></div></div></aside><div class="main-pane" data-astro-cid-lrzkfocr><main data-pagefind-body lang="en" dir="ltr" data-astro-cid-g5ptsecz><div class="content-panel" data-astro-cid-a7po4psb><div class="sl-container" data-astro-cid-a7po4psb><h1 id="_top" data-astro-cid-bebwqqxs>Settings</h1></div></div><div class="content-panel" data-astro-cid-a7po4psb><div class="sl-container" data-astro-cid-a7po4psb><div class="sl-markdown-content">
+<p>To open Settings, run <strong>Settings</strong> in the <a href="../../guides/command-palette/">command palette</a>, or click the gear at the bottom of the palette. A change applies at once, also in sidebars that are already open.</p>
+<p>Not sure where something is? Type a word into <strong>Find a setting</strong>, which searches every page. <strong>Home</strong> has the settings people change most often, and shows how many tabs you have open.</p>
+<div class="ct-screenshot" style="max-width: 720px"><img src="/firefox-context-tree/pr-preview/pr-432/_astro/settings-light.BzWGyewR_27xOgj.webp" srcset="/firefox-context-tree/pr-preview/pr-432/_astro/settings-light.BzWGyewR_LwYmj.webp 720w, /firefox-context-tree/pr-preview/pr-432/_astro/settings-light.BzWGyewR_27xOgj.webp 1800w" alt="The Appearance page of Settings, with density, the collapse button, tab ages, notes and lines between tabs" sizes="(max-width: 720px) 100vw, 720px" loading="lazy" decoding="async" width="1800" height="1280" class="dark:sl-hidden"><img src="/firefox-context-tree/pr-preview/pr-432/_astro/settings-dark.CQF-28F7_2g8gm0.webp" srcset="/firefox-context-tree/pr-preview/pr-432/_astro/settings-dark.CQF-28F7_Z5uUr1.webp 720w, /firefox-context-tree/pr-preview/pr-432/_astro/settings-dark.CQF-28F7_2g8gm0.webp 1800w" alt="The Appearance page of Settings, with density, the collapse button, tab ages, notes and lines between tabs" sizes="(max-width: 720px) 100vw, 720px" loading="lazy" decoding="async" width="1800" height="1280" class="light:sl-hidden"></div>
+<p>Many settings also have a command in the palette. Where the tables list two, the palette shows the one that changes the setting as it is now. Only <strong>Connect tools</strong> and <strong>Disconnect tools</strong> are always both there.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="appearance">Appearance</h2><a class="sl-anchor-link" href="#appearance"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Appearance”</span></a></div>
+<p>How the sidebar looks. See also <a href="../../guides/sidebar-and-contexts/#tab-names-notes-and-age">Tab names, notes, and age</a>.</p>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>What it does</th>
+<th>Default</th>
+<th>Palette command</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Density</strong></td>
+<td>Row height and text size. <strong>Compact</strong> fits more tabs. <strong>Comfortable</strong> has taller rows and larger text.</td>
+<td>Default</td>
+<td><strong>Choose sidebar density…</strong></td>
+</tr>
+<tr>
+<td><strong>Collapse button</strong></td>
+<td>Where a tab with child tabs has the button that hides or shows them. <strong>Box on the site icon</strong> is a small − or +. <strong>Count at the end of the row</strong> shows how many tabs are inside, and leaves a little less room for titles.</td>
+<td>Box on the site icon</td>
+<td><strong>Show collapse buttons as counts</strong> / <strong>Show collapse buttons on site icons</strong></td>
+</tr>
+<tr>
+<td><strong>Click the current tab to collapse its child tabs</strong></td>
+<td>Click the tab you are viewing to hide its child tabs, and again to show them. A click on any other tab only opens it.</td>
+<td>On</td>
+<td><strong>Don’t collapse child tabs when you click the current tab</strong> / <strong>Click the current tab to collapse its child tabs</strong></td>
+</tr>
+<tr>
+<td><strong>Show tab ages</strong></td>
+<td>Shows how long ago each tab was opened, such as 5m or 2d, in the sidebar and the palette. When off, hover over a tab to see it.</td>
+<td>On</td>
+<td><strong>Hide tab ages</strong> / <strong>Show tab ages</strong></td>
+</tr>
+<tr>
+<td><strong>Always show notes</strong></td>
+<td>Shows the notes of the context, tab groups and tabs in the sidebar. A long note shows three lines. When off, click a note icon to read one.</td>
+<td>Off</td>
+<td><strong>Show all notes</strong> / <strong>Hide all notes</strong></td>
+</tr>
+<tr>
+<td><strong>Show lines between tabs</strong></td>
+<td>Draws a thin line above each tab in the sidebar.</td>
+<td>Off</td>
+<td><strong>Show lines between tabs</strong> / <strong>Hide lines between tabs</strong></td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h2"><h2 id="tabs-and-contexts">Tabs and contexts</h2><a class="sl-anchor-link" href="#tabs-and-contexts"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Tabs and contexts”</span></a></div>
+<p>What happens when you open, move and <a href="../../getting-started/concepts/#moving-between-contexts">park</a> tabs.</p>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>What it does</th>
+<th>Default</th>
+<th>Palette command</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Open new tabs</strong></td>
+<td>Where Firefox’s new tab button and shortcut place a tab: <strong>At the end of the window</strong>, <strong>As a child of the current tab</strong>, or <strong>Below the current tab</strong>.</td>
+<td>At the end of the window</td>
+<td><strong>Choose where new tabs open…</strong></td>
+</tr>
+<tr>
+<td><strong>Ask before parking a context</strong></td>
+<td>Asks you to confirm before parking closes the window. When off, unsaved text is lost without a reminder, except in pages that warn you themselves.</td>
+<td>On</td>
+<td><strong>Don’t ask before parking</strong> / <strong>Ask before parking</strong></td>
+</tr>
+<tr>
+<td><strong>Switch to the destination after moving tabs</strong></td>
+<td>Brings the other window to the front when you move tabs there. When off, you stay where you are.</td>
+<td>Off</td>
+<td><strong>Switch to the destination after moving tabs</strong> / <strong>Don’t switch to the destination after moving tabs</strong></td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h2"><h2 id="search">Search</h2><a class="sl-anchor-link" href="#search"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Search”</span></a></div>
+<p>What the palette searches besides your open tabs. See <a href="../../guides/command-palette/#search-toggles">Search toggles</a>.</p>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>What it does</th>
+<th>Default</th>
+<th>In the palette</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Include bookmarks in tab search</strong></td>
+<td>Also finds your bookmarks. Firefox asks for permission to read them the first time.</td>
+<td>Off</td>
+<td>The <strong>Bookmarks</strong> button below the results</td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h3"><h3 id="keys-for-the-search-buttons">Keys for the search buttons</h3><a class="sl-anchor-link" href="#keys-for-the-search-buttons"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Keys for the search buttons”</span></a></div>
+<p>Under <strong>Turn sources on and off while searching</strong>, you choose the keys of the three buttons below the palette’s results. Click a shortcut and press the new keys. <span class="ct-shortcut"><kbd class="ct-kbd ct-shortcut-mac" data-tooltip="Delete" aria-label="Delete">⌫</kbd><kbd class="ct-kbd ct-shortcut-other">Backspace</kbd></span> clears it and <span class="ct-shortcut"><kbd class="ct-kbd ct-shortcut-mac" data-tooltip="Escape" aria-label="Escape">⎋</kbd><kbd class="ct-kbd ct-shortcut-other">Esc</kbd></span> cancels. <strong>Restore defaults</strong> brings all three back.</p>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>What the key turns on or off</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Bookmarks</strong></td>
+<td>Your bookmarks</td>
+<td><span class="ct-shortcut"><kbd class="ct-kbd ct-shortcut-mac" data-tooltip="Command + B" aria-label="Command + B">⌘B</kbd><kbd class="ct-kbd ct-shortcut-other">Ctrl+B</kbd></span></td>
+</tr>
+<tr>
+<td><strong>Parked contexts</strong></td>
+<td>Tabs in parked contexts</td>
+<td><span class="ct-shortcut"><kbd class="ct-kbd ct-shortcut-mac" data-tooltip="Command + P" aria-label="Command + P">⌘P</kbd><kbd class="ct-kbd ct-shortcut-other">Ctrl+P</kbd></span></td>
+</tr>
+<tr>
+<td><strong>Recently closed tabs</strong></td>
+<td>Tabs you closed not long ago</td>
+<td><span class="ct-shortcut"><kbd class="ct-kbd ct-shortcut-mac" data-tooltip="Command + R" aria-label="Command + R">⌘R</kbd><kbd class="ct-kbd ct-shortcut-other">Ctrl+R</kbd></span></td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h2"><h2 id="shortcuts">Shortcuts</h2><a class="sl-anchor-link" href="#shortcuts"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Shortcuts”</span></a></div>
+<p>Keys that work anywhere in Firefox. Firefox manages them: click <strong>Edit in Firefox</strong> to change one. If one of them can’t work, for example because it opens a Firefox menu in your language, this page says so. See <a href="../../guides/keyboard-shortcuts/">Keyboard shortcuts</a> for all other keys.</p>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>What it does</th>
+<th>Default</th>
+<th>Palette command</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Open Contexts</strong></td>
+<td>Opens the palette on your contexts.</td>
+<td><span class="ct-shortcut"><kbd class="ct-kbd ct-shortcut-mac" data-tooltip="Control + Command + J" aria-label="Control + Command + J">⌃⌘J</kbd><kbd class="ct-kbd ct-shortcut-other">Alt+J</kbd></span></td>
+<td>Type <code dir="auto">@</code></td>
+</tr>
+<tr>
+<td><strong>Open command palette</strong></td>
+<td>Opens the palette on the commands.</td>
+<td><span class="ct-shortcut"><kbd class="ct-kbd ct-shortcut-mac" data-tooltip="Control + Command + K" aria-label="Control + Command + K">⌃⌘K</kbd><kbd class="ct-kbd ct-shortcut-other">Alt+K</kbd></span></td>
+<td>None</td>
+</tr>
+<tr>
+<td><strong>Search tabs</strong></td>
+<td>Opens the palette on your tabs.</td>
+<td><span class="ct-shortcut"><kbd class="ct-kbd ct-shortcut-mac" data-tooltip="Control + Command + L" aria-label="Control + Command + L">⌃⌘L</kbd><kbd class="ct-kbd ct-shortcut-other">Alt+L</kbd></span></td>
+<td><strong>Search tabs</strong></td>
+</tr>
+<tr>
+<td><strong>Toggle sidebar</strong></td>
+<td>Shows or hides the Context Tree sidebar in this window.</td>
+<td><span class="ct-shortcut"><kbd class="ct-kbd ct-shortcut-mac" data-tooltip="Control + Command + S" aria-label="Control + Command + S">⌃⌘S</kbd><kbd class="ct-kbd ct-shortcut-other">Alt+Shift+L</kbd></span></td>
+<td><strong>Toggle sidebar</strong></td>
+</tr>
+<tr>
+<td><strong>Go to previous tab</strong></td>
+<td>Returns to the tab you viewed before this one.</td>
+<td><span class="ct-shortcut"><kbd class="ct-kbd ct-shortcut-mac" data-tooltip="Control + Command + U" aria-label="Control + Command + U">⌃⌘U</kbd><kbd class="ct-kbd ct-shortcut-other">Alt+U</kbd></span></td>
+<td><strong>Go to previous tab</strong></td>
+</tr>
+</tbody>
+</table>
+<div class="sl-heading-wrapper level-h2"><h2 id="tools-and-agents">Tools and agents</h2><a class="sl-anchor-link" href="#tools-and-agents"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Tools and agents”</span></a></div>
+<p>Whether other programs on your computer, such as an AI agent or Alfred, can use Context Tree. If you don’t use any, leave this off. <a href="../../integrations/agents/">Working with AI agents</a> explains how to set one up.</p>
+<p>Most of these settings show only while the first one is on.</p>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>What it does</th>
+<th>Default</th>
+<th>Palette command</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Let tools on this computer use Context Tree</strong></td>
+<td>Lets the <code dir="auto">context-tree</code> command and other tools connect. Each one still needs your approval first.</td>
+<td>Off</td>
+<td><strong>Connect tools</strong> / <strong>Disconnect tools</strong></td>
+</tr>
+<tr>
+<td><strong>Approve everything automatically</strong></td>
+<td>Every connected tool can read and change all your tabs without asking. <a href="../../integrations/actions/#approve-everything-automatically">Read the risks</a> before you turn this on.</td>
+<td>Off</td>
+<td><strong>Choose automatic approvals</strong></td>
+</tr>
+<tr>
+<td><strong>Approve everything for a short while</strong></td>
+<td><strong>Allow for 5 minutes</strong> lets tools that may propose changes make them without asking. Then they ask again. <strong>Stop now</strong> ends it early.</td>
+<td>Off</td>
+<td>None</td>
+</tr>
+</tbody>
+</table>
+<p>If Firefox doesn’t allow sharing tabs with tools yet, this page also shows <strong>Allow in Firefox…</strong> (palette command <strong>Let paired tools read your tabs</strong>). See <a href="../../integrations/cli-and-read-only/#firefoxs-permission">Firefox’s permission</a>.</p>
+<div class="sl-heading-wrapper level-h3"><h3 id="what-each-tool-can-do">What each tool can do</h3><a class="sl-anchor-link" href="#what-each-tool-can-do"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “What each tool can do”</span></a></div>
+<p>Each connected tool has its own settings. You choose them when you approve the tool, and can change them here at any time. The palette command <strong>Manage tools</strong> opens this list.</p>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>What it does</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Changes to tabs</strong></td>
+<td><strong>Read only</strong>: the tool changes nothing. <strong>Ask first</strong>: you approve each change. <strong>Don’t ask</strong>: the tool makes changes on its own.</td>
+<td>Ask first if the tool asked to make changes, otherwise Read only</td>
+</tr>
+<tr>
+<td><strong>All contexts, now and later</strong></td>
+<td>The tool can read every context, also ones you create later. When off, you pick the contexts.</td>
+<td>Off</td>
+</tr>
+<tr>
+<td><strong>Parked contexts too</strong></td>
+<td>The tool can also read the chosen contexts while they are parked.</td>
+<td>Off</td>
+</tr>
+<tr>
+<td><strong>Tab notes</strong></td>
+<td>The tool can read your notes.</td>
+<td>Off</td>
+</tr>
+<tr>
+<td><strong>Skip asking for</strong></td>
+<td>With <strong>Ask first</strong>, kinds of changes the tool can make without asking: <strong>Move tabs &amp; branches</strong>, <strong>Close tabs &amp; archive contexts</strong>, <strong>Edit notes</strong>, <strong>Change parents</strong>.</td>
+<td>None</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Remove access</strong> disconnects a tool for good. It has to ask again to come back.</p>
+<p>A tool that you paired with the old Python bridge shows under <strong>Read-only access</strong> instead. See <a href="../../integrations/cli-and-read-only/#manage-clients">Manage clients</a> for how to pair it again.</p>
+<div class="sl-heading-wrapper level-h2"><h2 id="getting-started">Getting started</h2><a class="sl-anchor-link" href="#getting-started"><span aria-hidden="true" class="sl-anchor-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="m12.11 15.39-3.88 3.88a2.52 2.52 0 0 1-3.5 0 2.47 2.47 0 0 1 0-3.5l3.88-3.88a1 1 0 1 0-1.42-1.42l-3.88 3.89a4.48 4.48 0 0 0 6.33 6.33l3.89-3.88a1 1 0 0 0-1.42-1.42m8.58-12.08a4.49 4.49 0 0 0-6.33 0l-3.89 3.88a1 1 0 1 0 1.42 1.42l3.88-3.88a2.52 2.52 0 0 1 3.5 0 2.47 2.47 0 0 1 0 3.5l-3.88 3.88a1 1 0 0 0 0 1.42 1 1 0 0 0 1.42 0l3.88-3.89a4.49 4.49 0 0 0 0-6.33M8.83 15.17a1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.92-4.92a1 1 0 1 0-1.42-1.42l-4.92 4.92a1 1 0 0 0 0 1.42"></path></svg></span><span class="sr-only" data-pagefind-ignore>Section titled “Getting started”</span></a></div>
+<p><strong>Show the steps</strong> opens a short list of things to try, and <strong>Hide these steps</strong> puts it away. The palette has <strong>Getting started</strong>, and <strong>Hide getting started</strong> while the steps show.</p></div><footer class="sl-flex" data-astro-cid-ddtxxk7k><div class="meta sl-flex" data-astro-cid-ddtxxk7k></div><div class="pagination-links print:hidden" dir="ltr" data-astro-cid-b5raizh3><a href="/firefox-context-tree/pr-preview/pr-432/integrations/alfred/" rel="prev" data-astro-cid-b5raizh3><svg data-astro-cid-b5raizh3="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;" data-astro-cid-hkc32dio><path d="M17 11H9.41l3.3-3.29a1.004 1.004 0 1 0-1.42-1.42l-5 5a1 1 0 0 0-.21.33 1 1 0 0 0 0 .76 1 1 0 0 0 .21.33l5 5a1.002 1.002 0 0 0 1.639-.325 1 1 0 0 0-.219-1.095L9.41 13H17a1 1 0 0 0 0-2Z"/></svg><span data-astro-cid-b5raizh3>Previous<br data-astro-cid-b5raizh3><span class="link-title" data-astro-cid-b5raizh3>Alfred workflow</span></span></a><a href="/firefox-context-tree/pr-preview/pr-432/guides/keyboard-shortcuts/" rel="next" data-astro-cid-b5raizh3><svg data-astro-cid-b5raizh3="true" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;" data-astro-cid-hkc32dio><path d="M17.92 11.62a1.001 1.001 0 0 0-.21-.33l-5-5a1.003 1.003 0 1 0-1.42 1.42l3.3 3.29H7a1 1 0 0 0 0 2h7.59l-3.3 3.29a1.002 1.002 0 0 0 .325 1.639 1 1 0 0 0 1.095-.219l5-5a1 1 0 0 0 .21-.33 1 1 0 0 0 0-.76Z"/></svg><span data-astro-cid-b5raizh3>Next<br data-astro-cid-b5raizh3><span class="link-title" data-astro-cid-b5raizh3>Keyboard shortcuts</span></span></a></div></footer></div></div></main></div></div></div></div></body></html>

@@ -370,7 +370,11 @@ async function withTabsElsewhere(windowId, context, snapshot) {
   const kept = new Set(context.tabs.flatMap(({id}) => (elsewhere.has(id) && !here.has(id) ? [id] : [])));
   if (!kept.size) return snapshot;
   const gone = new Set(context.tabs.flatMap(({id}) => (kept.has(id) ? [] : [id])));
-  const tabs = withoutTabIds(withMissingTabs(snapshot.tabs, context.tabs, gone, kept));
+  // The window can have the context's groups under other IDs, and its own selected tab counts.
+  const known = followGroups(context.tabs, new Map(snapshot.tabs.map(node => [node.id, node])));
+  const merged = withoutTabIds(withMissingTabs(snapshot.tabs, known, gone, kept));
+  const activeId = (merged.find(node => node.active && here.has(node.id)) ?? merged.find(node => node.active))?.id;
+  const tabs = merged.map(node => ({...node, active: node.id === activeId}));
   const groups = groupsOf(tabs, [...(snapshot.groups ?? []), ...(context.groups ?? [])]);
   const {groups: _, ...rest} = snapshot;
   return {...rest, ...(groups.length && {groups}), tabs};

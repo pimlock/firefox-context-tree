@@ -1608,6 +1608,65 @@ test("parking one of two windows of a context keeps the saved tabs that the othe
   }
 });
 
+// Two windows of a context, both open: the newer one has the tab `later`, the older one `own`.
+async function twoWindows({tabs = tree(), groups = [], later = {}} = {}) {
+  const contexts = {
+    work: {id: "work", name: "Work", tabs, ...(groups.length && {groups})},
+    home: {id: "home", name: "Home", tabs: [tab("h", null, {active: true})]},
+  };
+  const h = await settled(setup({contexts, live: ["home"]}));
+  parkedWindowsReopen(h);
+  const {windowId: first} = await ask(h, "context.open", {contextId: "work"});
+  await pass(h, 700);
+  await closeWindow(h, first);
+  h.firefox.events.windows.onRemoved.fire(first);
+  await pass(h, 700);
+  const {windowId: newer} = await ask(h, "context.open", {contextId: "work"});
+  await pass(h, 700);
+  await open(h, page("later"), {windowId: newer, title: "Later", ...later});
+  await pass(h, 700);
+  const older = await reopenWindow(h, first);
+  await pass(h, 12000);
+  await open(h, page("own"), {windowId: older, title: "Own"});
+  await pass(h, 700);
+  return {h, older, newer};
+}
+const TRIP = {id: 5, title: "Trip", color: "red", collapsed: false, note: "Plan"};
+test("parking one of two windows of a context saves one group and one selected tab (#465)", async () => {
+  for (const which of ["older", "newer"]) {
+    const tabs = tree().map(node => (["b", "other"].includes(node.id) ? {...node, parentId: null, groupId: 5} : node));
+    const {h, ...windows} = await twoWindows({tabs, groups: [TRIP]});
+    const {firefox} = h;
+    const grouped = firefox.windowTabs(windows.newer).find(({metadata}) => metadata.id === "b").groupId;
+    assert.ok(grouped > 0);
+    // Firefox brings the group back with the older window, under an ID of its own.
+    const inOlder = firefox.windowTabs(windows.older).filter(({metadata}) => ["b", "other"].includes(metadata.id));
+    const older = await firefox.browser.tabs.group({
+      tabIds: inOlder.map(({id}) => id),
+      createProperties: {windowId: windows.older},
+    });
+    await firefox.browser.tabGroups.update(older, {title: "Trip", color: "red"});
+    assert.notEqual(older, grouped);
+    const later = firefox.windowTabs(windows.newer).find(({url}) => url === page("later"));
+    await firefox.browser.tabs.group({groupId: grouped, tabIds: [later.id]});
+    // The newer window shows the new tab.
+    for (const {id} of firefox.windowTabs(windows.newer)) firefox.tabs.get(id).active = id === later.id;
+    firefox.events.tabs.onActivated.fire({windowId: windows.newer, tabId: later.id});
+    await pass(h, 20000);
+    assert.equal(stored(h).tabs.find(({url}) => url === page("later")).active, true);
+    await ask(h, "context.park", {windowId: windows[which]});
+    const {groups, tabs: saved} = stored(h);
+    assert.deepEqual(
+      groups.map(({title}) => title),
+      ["Trip"],
+      which,
+    );
+    const inTrip = saved.filter(node => node.groupId === groups[0].id).map(({url}) => url);
+    assert.deepEqual(inTrip.sort(), [page("b"), page("later"), page("other")]);
+    assert.equal(saved.filter(node => node.active).length, 1, `${which}: one selected tab`);
+  }
+});
+
 const CLOSES = {
   "closes a tab": async (h, {tabId}) => {
     await h.firefox.browser.tabs.remove(tabId);

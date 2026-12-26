@@ -373,6 +373,7 @@
           "withTabsElsewhere",
           "isCurrentWindow",
           "earlierUses",
+          "followGroups",
           "captureChange",
           "withNewerFields",
           "withSettledTrees"

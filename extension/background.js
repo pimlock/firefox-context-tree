@@ -2304,6 +2304,13 @@ browser.runtime.onMessage.addListener((message, sender) => {
   if (message?.approvalScreen === "open" && sender.id === browser.runtime.id) {
     return openApprovalScreen().then(() => ({ok: true}), errorReply);
   }
+  // Outside the queue, as it is asked while the tab reopens (keep-keyboard.js).
+  if (Number.isInteger(message?.stableIdOf) && sender.id === browser.runtime.id) {
+    return readTabNode({id: message.stableIdOf}).then(
+      node => node?.id ?? null,
+      () => null,
+    );
+  }
   if (message?.approvalScreen === "waiting" && sender.id === browser.runtime.id) {
     return pendingApprovals().then(({length}) => ({ok: true, result: length}), errorReply);
   }

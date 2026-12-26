@@ -117,6 +117,18 @@ export const PARKED = [
   ]),
 ];
 
+export const ARCHIVED = [
+  plain("lamp", "A lamp for the hallway", 40, "We bought the round one. Keep the shop for the kitchen.", [
+    ["Ten lamps for narrow rooms", "homefinder"],
+    ["Round paper lamp", "movingday", 0],
+  ]),
+  plain("rome", "Rome with my parents", 200, "The hotel was lovely, go there again.", [
+    ["Rome city guide", "citywalks"],
+    ["Hotel with a roof garden", "goodstays", 0],
+    ["Trains from the airport", "transit", 0],
+  ]),
+];
+
 /** The context as the extension saves it (contexts.v1 in background.js), with times that end at `now`. */
 export function savedContext(context, now, urlOf) {
   const lastUsed = now - (context.lastUsed ?? 0) * DAY;

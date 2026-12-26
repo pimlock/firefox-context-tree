@@ -2738,6 +2738,9 @@
   "hintBack": {
     "message": "back"
   },
+  "hintClose": {
+    "message": "close"
+  },
   "hintSave": {
     "message": "save"
   },
@@ -2773,6 +2776,9 @@
   },
   "paletteBack": {
     "message": "Back"
+  },
+  "paletteCloseUnsaved": {
+    "message": "Close without saving"
   },
   "paletteCurrentSetting": {
     "message": "Current setting"

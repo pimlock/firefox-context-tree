@@ -59,6 +59,29 @@ try {
     await desktop.key("ctrl+z");
     await desktop.waitFor(row("Gamma"));
     await shown("Gamma");
+    // The keyboard is back in the tree too, on the row of the tab, so the same keys do it again.
+    await desktop.waitFor({...row("Gamma"), state: "focused", timeout: 3});
+    await desktop.screenshot(join(outDir, "03-tree-after-undo.png"));
+    await desktop.key("Delete");
+    await closed("Gamma");
+    await desktop.waitFor({...row("Beta"), state: "focused", timeout: 3});
+    await desktop.key("ctrl+z");
+    await shown("Gamma");
+  });
+
+  await step("Ctrl+Z, then an address right after it", async () => {
+    for (const leave of ["0.15", "0.25", "0.4"]) {
+      await focusLastRow("Gamma");
+      await desktop.key("Delete");
+      await closed("Gamma");
+      await sleep(500);
+      const typing = ["key", "--delay", "0", "ctrl+l", "type", "--delay", "60", "weather in krakow"];
+      await xdotool("key", "--delay", "0", "ctrl+z", "sleep", leave, ...typing);
+      await sleep(800);
+      await shown("Gamma");
+      assert.ok(!(await focused()).some(item => item.role === "tree item"), `after ${leave} s, no row has the focus`);
+      await desktop.key("Escape", "Escape");
+    }
   });
 
   await step("Close tab in the row's menu, then Home", async () => {

@@ -3270,6 +3270,9 @@
   "hintBack": {
     "message": "wstecz"
   },
+  "hintClose": {
+    "message": "zamknij"
+  },
   "hintSave": {
     "message": "zapisz"
   },
@@ -3305,6 +3308,9 @@
   },
   "paletteBack": {
     "message": "Wstecz"
+  },
+  "paletteCloseUnsaved": {
+    "message": "Zamknij bez zapisywania"
   },
   "paletteCurrentSetting": {
     "message": "Bieżące ustawienie"

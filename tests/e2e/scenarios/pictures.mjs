@@ -7,7 +7,7 @@
 // shows the sidebars of three windows next to each other.
 import {mkdirSync, writeFileSync} from "node:fs";
 import {join} from "node:path";
-import {FLAT, PARKED, REPORT, TRIP, savedContext} from "../pictures/data.mjs";
+import {ARCHIVED, FLAT, PARKED, REPORT, TRIP, savedContext} from "../pictures/data.mjs";
 import {startSites, urlOf} from "../pictures/pages.mjs";
 
 // Window pixels. The store's size is 1280×800, so its pictures are this window, a bit enlarged.
@@ -75,6 +75,16 @@ async function takePictures(ctx, all, sites) {
   await control.evaluate(
     saved => browser.storage.local.set({"contexts.v1": saved}),
     Object.fromEntries(all.map(context => [context.id, savedContext(context, now, urlOf)])),
+  );
+  await control.evaluate(
+    (archived, steps) => browser.storage.local.set({"archivedContexts.v1": archived, "firstRun.v1": steps}),
+    Object.fromEntries(
+      ARCHIVED.map((context, index) => [
+        context.id,
+        {...savedContext(context, now, urlOf), archivedAt: now - context.lastUsed * 86400000 - index},
+      ]),
+    ),
+    {done: ["name", "child"]},
   );
   const windows = {};
   for (const context of [REPORT, FLAT, TRIP]) {
@@ -220,6 +230,41 @@ async function takePictures(ctx, all, sites) {
     await resize(windowId, WINDOW.height);
     save(name, image);
   };
+  // The menu of a tab in the sidebar, with the rows above it.
+  const menuPicture = async (name, windowId, title, scale) => {
+    await resize(windowId, 1000);
+    const bottom = await control.evaluate(
+      async (id, text) => {
+        for (const view of browser.extension.getViews({type: "sidebar"})) {
+          if ((await view.browser.windows.getCurrent()).id !== id) continue;
+          const row = [...view.document.querySelectorAll("#tree .row")].find(item => item.innerText.includes(text));
+          const {left, bottom: y} = row.getBoundingClientRect();
+          const at = {clientX: left + 60, clientY: y - 6, button: 2, bubbles: true, cancelable: true};
+          row.querySelector(".tab").dispatchEvent(new view.MouseEvent("contextmenu", at));
+          await new Promise(resolve => setTimeout(resolve, 300));
+          return view.innerHeight - view.document.querySelector("#tab-menu").getBoundingClientRect().bottom;
+        }
+      },
+      windowId,
+      title,
+    );
+    const image = await inFirefox(`${SIDEBAR}
+      const win = windowTracker.getWindow(${windowId});
+      const image = await sidebarOf(win, ${scale});
+      const canvas = canvasOf(win, image.width, image.height - ${Math.max(0, bottom - 16)} * ${scale});
+      canvas.getContext("2d").drawImage(image, 0, 0);
+      return png(canvas);
+    `);
+    await control.evaluate(async id => {
+      for (const view of browser.extension.getViews({type: "sidebar"})) {
+        if ((await view.browser.windows.getCurrent()).id !== id) continue;
+        const key = {key: "Escape", bubbles: true, cancelable: true};
+        view.document.activeElement.dispatchEvent(new view.KeyboardEvent("keydown", key));
+      }
+    }, windowId);
+    await resize(windowId, WINDOW.height);
+    save(name, image);
+  };
   const pagePicture = async (name, page, scale, selector) => {
     const tabId = await page.evaluate(async () => (await browser.tabs.getCurrent()).id);
     const rect = await page.evaluate(target => {
@@ -297,6 +342,18 @@ async function takePictures(ctx, all, sites) {
   // In the first window, so that no context gets these pages as tabs.
   await ctx.refocus(control);
   const settings = await ctx.openExtensionPage("options.html#appearance", {width: 900, height: 640});
+  const welcome = await ctx.openExtensionPage("options.html#welcome", {width: 900, height: 730});
+  const archive = await ctx.openExtensionPage("archive.html", {width: 900, height: 660});
+  await archive.waitForSelector("#archive-list summary");
+  await archive.click("#archive-list summary");
+  await archive.waitForSelector("#archive-list details[open] li");
+  // The day of the run would change the picture.
+  await archive.evaluate(() => {
+    const days = [...document.querySelectorAll("#archive-list *")].filter(
+      ({children, textContent}) => !children.length && /^Archived /.test(textContent),
+    );
+    for (const [index, day] of days.entries()) day.textContent = ["Archived Mar 2", "Archived Sep 23"][index];
+  });
   for (const theme of ["light", "dark"]) {
     await setTheme(theme);
     const docs = name => `docs/${name}-${theme}`;
@@ -310,8 +367,26 @@ async function takePictures(ctx, all, sites) {
     await showNotes(true);
     await sidebarPicture(docs("sidebar"), windows.trip, DOCS_SCALE);
     await showNotes(false);
+    await menuPicture(docs("tab-menu"), windows.trip, "Alfama apartment", DOCS_SCALE);
     await pagePicture(docs("settings"), settings, DOCS_SCALE);
+    await pagePicture(docs("getting-started"), welcome, DOCS_SCALE);
+    await pagePicture(docs("archive"), archive, DOCS_SCALE);
   }
+
+  // Two pages that are open twice, in the window that the other pictures don't show.
+  await ctx.refocus(control);
+  for (const url of [TRIP.tabs.find(({id}) => id === "packing"), TRIP.tabs.find(({id}) => id === "flights")].map(
+    urlOf,
+  )) {
+    await ctx.openTab(url);
+  }
+  const yourTabs = await ctx.openExtensionPage("tabs.html", {width: 900, height: 960});
+  await yourTabs.waitForSelector("#tabs-duplicates li");
+  for (const theme of ["light", "dark"]) {
+    await setTheme(theme);
+    await pagePicture(`docs/your-tabs-${theme}`, yourTabs, DOCS_SCALE);
+  }
+  await yourTabs.close();
 
   // The store's pictures, in the order they tell the story.
   await setTheme("light");

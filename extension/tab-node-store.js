@@ -37,6 +37,10 @@ const firstReads = new Map();
 // Firefox reports a copy of a tab a few milliseconds before it gives it the other tab's value. In measurements, the
 // second question found the value nearly always, and the eleventh at the latest.
 const COPY_READS = 20;
+// IDs of new tabs that can be copies whose value Firefox has not given them yet. It does so once the copied tab's page has
+// answered, which can take seconds, and replaces what is stored by then. So what is written for such a tab stays in the
+// cache only, until settleNewTab knows.
+const undecidedTabs = new Set();
 // tabId -> {oldWindowId, since} of its latest move to another window, until its value is stored again.
 const movedTabs = new Map();
 let storingMovedTabs = false;
@@ -64,9 +68,12 @@ function tabMetadata({id, parentId, folded, label, openedAt, lastUsedAt, note}) 
 async function readTabNode(tab) {
   const entry = tabNodeCache.get(tab.id);
   if (entry && Object.hasOwn(entry, "value")) return {...entry.value};
-  if (!firstReads.has(tab.id)) return askTabNode(tab);
-  await firstReads.get(tab.id);
-  return cachedTabNode(tab.id) ?? askTabNode(tab);
+  if (firstReads.has(tab.id)) {
+    await firstReads.get(tab.id);
+    const value = cachedTabNode(tab.id);
+    if (value) return value;
+  }
+  return undecidedTabs.has(tab.id) ? undefined : askTabNode(tab);
 }
 
 async function askTabNode(tab) {
@@ -87,8 +94,9 @@ async function askTabNode(tab) {
 // Starts to read a tab that just opened, so that a copy is known as one before anything stores a value of its own for it,
 // and before it moves: Firefox answers as if a moving tab had no value.
 function readNewTabNode(tab) {
+  const isMaybeCopy = tab.url === "about:blank" && tab.openerTabId === undefined && tab.status === "loading";
+  if (isMaybeCopy) undecidedTabs.add(tab.id);
   const read = (async () => {
-    const isMaybeCopy = tab.url === "about:blank" && tab.openerTabId === undefined && tab.status === "loading";
     for (let asked = 0; asked < (isMaybeCopy ? COPY_READS : 1); asked++) if (await askTabNode(tab)) return;
     if (!isMaybeCopy) return;
     // Firefox reports the start of a move before it answers this.
@@ -100,8 +108,18 @@ function readNewTabNode(tab) {
     await askTabNode(tab);
   })()
     .catch(() => {})
-    .finally(() => firstReads.delete(tab.id));
+    .finally(() => {
+      firstReads.delete(tab.id);
+      // A write has been before it otherwise, and settleNewTab brings the two together.
+      if (isFirefoxValue(tab.id)) undecidedTabs.delete(tab.id);
+    });
   firstReads.set(tab.id, read);
+}
+
+// Whether the cached value is the one that Firefox gave, with no write since the tab opened.
+function isFirefoxValue(tabId) {
+  const entry = tabNodeCache.get(tabId);
+  return entry?.version === 0 && Object.hasOwn(entry, "value");
 }
 
 function readTabNodes(tabs) {
@@ -131,7 +149,7 @@ async function writeTabNode(tabId, fields) {
   const version = ++entry.version;
   let failure;
   try {
-    await browser.sessions.setTabValue(tabId, TAB_KEY, value);
+    if (!undecidedTabs.has(tabId)) await browser.sessions.setTabValue(tabId, TAB_KEY, value);
   } catch (error) {
     failure = error;
   }
@@ -158,6 +176,11 @@ async function writeReplacedId(tabId, id) {
   else await browser.sessions.removeTabValue(tabId, REPLACED_KEY);
 }
 
+// What Firefox has for the tab now, past the cache.
+function askStoredNode(tabId) {
+  return browser.sessions.getTabValue(tabId, TAB_KEY);
+}
+
 // The metadata of a copy that Firefox made of a tab, which starts with the tab's own. It opened now, and nobody has seen
 // it or folded its branch.
 function copiedNode(node, openedAt) {
@@ -181,6 +204,7 @@ function cachedTabWithId(id) {
 }
 
 function forgetTabNode(tabId) {
+  undecidedTabs.delete(tabId);
   tabNodeCache.delete(tabId);
   assignedTabIds.delete(tabId);
   movedTabs.delete(tabId);
@@ -236,6 +260,7 @@ async function finishedMoves() {
 
 // The tab can be closed already, or be moving again, which stores the value later.
 async function storeCachedTabNode(tabId) {
+  if (undecidedTabs.has(tabId)) return settleNewTab(tabId);
   const value = cachedTabNode(tabId);
   if (value) await browser.sessions.setTabValue(tabId, TAB_KEY, value).catch(() => {});
 }

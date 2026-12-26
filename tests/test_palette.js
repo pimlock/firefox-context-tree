@@ -3393,7 +3393,7 @@ test("context notes appear in palette rows, search, move destinations, preview, 
   assert.equal(move.rows()[0].children.find(node => node.className === "row-note").title, "Book train to Krakow");
 });
 
-test("Connect local clients mentions Alfred only on macOS, and a search for it finds the command only there", async () => {
+test("Connect tools mentions Alfred only on macOS, and a search for it finds the command only there", async () => {
   for (const [platform, locale, detail] of [
     ["MacIntel", "en", "Let the CLI, agents, and Alfred reach Context Tree."],
     ["MacIntel", "pl", "Pozwól CLI, agentom i Alfredowi łączyć się z Context Tree."],
@@ -3406,6 +3406,24 @@ test("Connect local clients mentions Alfred only on macOS, and a search for it f
     assert.equal(entry.detail, detail, platform);
     page.type("alfred");
     assert.deepEqual(page.labels(), platform === "MacIntel" ? [entry.label] : [], `${platform} ${locale}`);
+  }
+});
+
+test("the commands about tools are called that, and the words of their old names still find them (#398)", async () => {
+  for (const [locale, query, labels] of [
+    ["en", "tools", ["Connect tools", "Disconnect tools", "Manage tools"]],
+    ["en", "local clients", ["Connect tools", "Disconnect tools", "Manage tools"]],
+    ["pl", "lokalnych klientów", ["Połącz narzędzia", "Rozłącz narzędzia", "Zarządzaj narzędziami"]],
+    ["en", "Manage local clients", ["Manage tools"]],
+    ["pl", "Połącz lokalnych klientów", ["Połącz narzędzia"]],
+    ["pl", "Rozłącz lokalnych klientów", ["Rozłącz narzędzia"]],
+    ["pl", "Zarządzaj lokalnymi klientami", ["Zarządzaj narzędziami"]],
+    ["pl", "klientami", ["Zarządzaj narzędziami"]],
+  ]) {
+    const page = await palette({locale, scope: "commands"});
+    page.type(query);
+    const shown = page.labels();
+    for (const label of labels) assert.ok(shown.includes(label), `${query}: ${label} in ${shown}`);
   }
 });
 
@@ -4040,6 +4058,58 @@ test("questions that delete, park or archive a context show where its name ends 
   await settle();
   assert.equal(h.get("crumb-title").textContent, `Archive “${shown}”?`);
   assert.deepEqual(names(h.get("crumb-title")), [shown]);
+});
+
+test("parked tabs with a time in the future come after those used since, in their order, and show no age (#404)", async () => {
+  const day = 86400000;
+  const row = (tabId, lastUsedAt) => ({
+    ...defaultTabs()[0],
+    tabId,
+    title: tabId,
+    windowId: null,
+    contextId: "trip",
+    contextName: "Trip",
+    active: false,
+    openedAt: Date.now() - day,
+    lastUsedAt,
+  });
+  const now = Date.now();
+  const rows = {
+    "far ahead": row("far ahead", now + 3650 * day),
+    "less ahead": row("less ahead", now + 3000 * day),
+    yesterday: row("yesterday", now - day),
+    "long ago": row("long ago", now - 400 * day),
+    never: row("never", null),
+    "just now": row("just now", now + 5000),
+  };
+  const h = await palette({scope: "tabs", stored: {"searchIncludeSavedContexts.v1": true}, tabs: Object.values(rows)});
+  assert.deepEqual(h.labels(), ["just now", "yesterday", "long ago", "far ahead", "less ahead", "never"]);
+  const preview = title => {
+    h.type(title);
+    return h.get("preview").textContent;
+  };
+  assert.match(preview("yesterday"), /viewed yesterday/);
+  assert.match(preview("just now"), /viewed just now/, "a clock that was a few seconds off changes nothing");
+  assert.doesNotMatch(preview("far ahead"), /viewed/);
+});
+
+test("the current tab is above the tab that was left for it, wherever they are, so closing goes on to older tabs (#400)", async () => {
+  // Both have the time of the switch.
+  const at = Date.now() - 60000;
+  const row = (tabId, lastUsedAt, active = false) => ({...defaultTabs()[0], tabId, title: tabId, active, lastUsedAt});
+  for (const order of [
+    ["left", "current", "older", "oldest"],
+    ["oldest", "current", "older", "left"],
+  ]) {
+    const rows = {left: row("left", at), current: row("current", at, true)};
+    Object.assign(rows, {older: row("older", at - 1000), oldest: row("oldest", at - 2000)});
+    const h = await palette({scope: "tabs", tabs: order.map(name => rows[name])});
+    assert.deepEqual(h.labels(), ["current", "left", "older", "oldest"], order.join());
+    h.key("ArrowDown");
+    h.key("Backspace", {shiftKey: true});
+    await settle();
+    assert.equal(h.labels()[h.run("active")], "older", "a second press does not close the current tab");
+  }
 });
 
 test("Archive context… asks for the note, then archives with it (#286)", async () => {

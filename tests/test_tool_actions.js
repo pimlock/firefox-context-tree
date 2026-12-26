@@ -758,6 +758,116 @@ test("Firefox keeps a window when the only tab closes while it moves to a new co
   assert.deepEqual(h.saved("work"), ["w1"]);
 });
 
+test("a note or a new parent that was set is not called failed when the user opens a tab meanwhile (#407)", async () => {
+  for (const [operation, made] of [
+    [{type: "note", context: "Work", tabId: "w2", note: "read"}, h => h.native("w2").metadata.note === "read"],
+    [{type: "reparent", context: "Work", tabId: "w3", parentId: "w2"}, h => h.native("w3").metadata.parentId === "w2"],
+    [{type: "note", context: "Work", note: "plan"}, h => h.firefox.storage["contexts.v1"].work.note === "plan"],
+  ]) {
+    const h = await harness();
+    const batch = await h.submit(operation);
+    // The change is written to the tab, or saved for the context, and then a tab opens.
+    const {local} = h.firefox.browser.storage;
+    const {sessions, tabs} = h.firefox.browser;
+    const {set} = local;
+    const {setTabValue} = sessions;
+    let opened = false;
+    const open = async () => {
+      if (opened || !made(h)) return;
+      opened = true;
+      await tabs.create({windowId: h.windowOf("work"), url: "https://example.com/new", active: false});
+    };
+    sessions.setTabValue = async (...args) => {
+      await setTabValue(...args);
+      await open();
+    };
+    local.set = async values => {
+      await set.call(local, values);
+      await open();
+    };
+    const {result} = await h.approve(batch);
+    assert.equal(opened, true);
+    assert.equal(result.state, "succeeded", `${operation.type}: ${JSON.stringify(result.error)}`);
+    assert.ok(made(h));
+  }
+});
+
+test("an emptied window closes also when Firefox puts a new tab in it instead (#407)", async () => {
+  // Firefox does so with browser.tabs.closeWindowWithLastTab set to false. The new tab loads for a moment.
+  for (const typed of [false, true]) {
+    const h = await harness();
+    const windowId = h.windowOf("work");
+    const batch = await h.submit(move("Work", "Trip", "w1", "w2", "w3"));
+    const {tabs} = h.firefox.browser;
+    const {remove} = tabs;
+    tabs.remove = async ids => {
+      const {url} = h.firefox.tabs.get([ids].flat()[0]);
+      if (url === "about:blank" && h.firefox.windowTabs(windowId).length === 1) {
+        const made = await tabs.create({windowId, url: "about:blank", active: true});
+        Object.assign(h.firefox.tabs.get(made.id), {status: "loading"});
+        setTimeout(() => {
+          // Or the user has already gone somewhere in it.
+          const now = typed ? {url: "https://example.com/typed", title: "Typed"} : {url: "about:newtab"};
+          Object.assign(h.firefox.tabs.get(made.id), {status: "complete", ...now});
+        }, 20);
+      }
+      return remove(ids);
+    };
+    const {result} = await h.approve(batch);
+    assert.equal(result.state, "succeeded", JSON.stringify(result.error));
+    assert.deepEqual(h.saved("trip"), ["t1", "t2", "w1", "w2", "w3"]);
+    assert.equal(h.firefox.windows.has(windowId), typed);
+    const urls = h.firefox.storage["contexts.v1"].work.tabs.map(({url}) => url);
+    assert.deepEqual(urls, typed ? ["https://example.com/typed"] : []);
+  }
+});
+
+test("a new parent that was not set is reported as failed, also the top level (#407)", async () => {
+  for (const [first, parentId] of [
+    [[], "w1"],
+    [[{type: "reparent", context: "Work", tabId: "w3", parentId: "w2"}], null],
+  ]) {
+    const h = await harness();
+    if (first.length) await h.approve(await h.submit(...first));
+    const batch = await h.submit({type: "reparent", context: "Work", tabId: "w3", parentId});
+    h.background.run("reparentTab = async () => {}");
+    const {result} = await h.approve(batch);
+    assert.deepEqual([result.state, result.completed], ["failed", 0], String(parentId));
+    assert.match(result.error.message, /differs from the approved plan/);
+  }
+});
+
+test("a tab opened just before a move closes the emptied window stays, with the context's saved tabs (#407)", async () => {
+  const h = await harness();
+  await h.closeByHand("w3");
+  const windowId = h.windowOf("work");
+  const batch = await h.submit(move("Work", "Trip", "w1", "w2"));
+  const {local} = h.firefox.browser.storage;
+  const {set} = local;
+  let opened = false;
+  local.set = async values => {
+    await set.call(local, values);
+    // The last thing before the window closes: its context is saved without tabs.
+    if (opened || values["contexts.v1"]?.work.tabs.length !== 0) return;
+    opened = true;
+    await h.firefox.browser.tabs.create({windowId, url: "https://example.com/new", active: false});
+  };
+  const {result} = await h.approve(batch);
+  assert.equal(opened, true);
+  assert.equal(result.state, "succeeded", JSON.stringify(result.error));
+  assert.deepEqual(
+    h.firefox.windowTabs(windowId).map(item => item.url),
+    ["https://example.com/new"],
+  );
+  assert.deepEqual(h.saved("trip"), ["t1", "t2", "w1", "w2"]);
+  const saved = h.firefox.storage["contexts.v1"].work.tabs.map(({url}) => url);
+  assert.deepEqual(
+    saved.sort(),
+    ["https://example.com/new", "https://example.com/w3"],
+    "the closed tab stays saved too",
+  );
+});
+
 // The same numbers for the same seed, between 0 and 1 (mulberry32).
 function seeded(seed) {
   let state = seed;
@@ -783,19 +893,27 @@ async function randomBatch(seed, user) {
     const from = pick(Object.keys(where).filter(id => where[id].length));
     // Often the tab that was moved last, whose address the batch has just changed.
     const id = random() < 0.5 ? where[from].at(-1) : pick(where[from]);
-    const type = pick(["move", "move", "close", "note"]);
+    const type = pick(["move", "move", "close", "note", "reparent"]);
+    const parentId = where[from].find(other => other !== id);
     if (type === "note") operations.push({type, context: names[from], tabId: id, note: `n${count}`});
-    else {
+    else if (type === "reparent") {
+      // One at most, as a second one could ask for a loop.
+      const first = !operations.some(({type: other}) => other === type);
+      if (parentId && first) operations.push({type, context: names[from], tabId: id, parentId});
+    } else {
       where[from] = where[from].filter(other => other !== id);
       const to = pick(Object.keys(where).filter(other => other !== from));
       if (type === "move") where[to].push(id);
       operations.push(type === "move" ? move(names[from], names[to], id) : close(names[from], id));
     }
   }
+  if (!operations.length) return {problems: [], completed: 0, state: "succeeded"};
   const batch = await h.submit(...operations);
 
   const problems = [];
-  const {tabs} = h.firefox.browser;
+  const {tabs, storage, sessions} = h.firefox.browser;
+  const {set} = storage.local;
+  const {setTabValue} = sessions;
   const {create, move: moveTab, remove} = tabs;
   const closes = new Set(operations.filter(({type}) => type === "close").flatMap(({tabIds}) => tabIds));
   let added = 0;
@@ -807,6 +925,15 @@ async function randomBatch(seed, user) {
     const win = pick([...h.firefox.windows.values()]);
     if (user && win && random() < 0.1)
       await create({windowId: win.id, url: `https://example.com/new${++added}`, active: false});
+  };
+  // Between any two things that the batch does.
+  storage.local.set = async values => {
+    await set.call(storage.local, values);
+    if (values["contexts.v1"]) await happen();
+  };
+  sessions.setTabValue = async (...args) => {
+    await setTabValue(...args);
+    await happen();
   };
   tabs.create = async options => {
     const result = await create(options);
@@ -827,6 +954,8 @@ async function randomBatch(seed, user) {
   };
   const {result} = await h.approve(batch);
   Object.assign(tabs, {create, move: moveTab, remove});
+  Object.assign(sessions, {setTabValue});
+  Object.assign(storage.local, {set});
   await settle();
 
   const places = Object.keys(names).flatMap(id =>
@@ -839,10 +968,23 @@ async function randomBatch(seed, user) {
     const closed = done.some(({type, tabIds}) => type === "close" && tabIds.includes(id));
     if (place(id).length !== (closed ? 0 : 1)) problems.push(`${id} is ${place(id).length} times there`);
   }
+  // A tab that the user opened is still open, or saved with the context whose window closed again.
+  const urls = [
+    ...[...h.firefox.tabs.values()].map(item => item.url),
+    ...Object.values(h.firefox.storage["contexts.v1"]).flatMap(({tabs: saved}) => saved.map(({url}) => url)),
+  ];
+  for (let index = 1; index <= added; index++) {
+    if (!urls.some(url => url.split("?")[0] === `https://example.com/new${index}`))
+      problems.push(`new${index} is gone`);
+  }
   if (result.state === "failed") {
-    const {type, tabIds: [id] = [], source, context} = operations[result.completed];
+    const {type, tabIds: [id] = [], source, context, tabId, note} = operations[result.completed];
     const from = Object.keys(names).find(key => names[key] === (source ?? context));
-    if (type !== "note" && place(id)[0] !== from) problems.push(`failed, but ${type} ${id} was made`);
+    if (type === "note") {
+      const saved = h.firefox.storage["contexts.v1"][from].tabs.find(item => item.id === tabId);
+      if ((h.native(tabId)?.metadata ?? saved)?.note === note)
+        problems.push(`failed, but the note on ${tabId} was set`);
+    } else if (type !== "reparent" && place(id)[0] !== from) problems.push(`failed, but ${type} ${id} was made`);
   } else if (result.state !== "succeeded") problems.push(result.state);
   return {problems, completed: result.completed, state: result.state};
 }
@@ -851,8 +993,8 @@ for (const user of [false, true]) {
   test(`random batches ${user ? "with a user who acts meanwhile " : ""}lose, double and wrongly close nothing, and report what was done (#369)`, async () => {
     const wrong = [];
     const states = {succeeded: 0, failed: 0};
-    // Seeds 209 and 243 closed a tab at an address that nobody approved.
-    for (let seed = 200; seed < 260; seed++) {
+    // With a user, 10036 reported a note that was set as failed, and 10074 closed a tab that had just opened (#407).
+    for (let seed = 10030; seed < 10090; seed++) {
       const {problems, state} = await randomBatch(seed, user);
       states[state]++;
       if (problems.length) wrong.push([seed, ...problems]);

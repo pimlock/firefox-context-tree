@@ -265,8 +265,8 @@ test("event log names how each batch was approved", async () => {
     sandbox.entry = entry;
     return run("eventApproval(entry)");
   };
-  assert.match(approval({approvalMode: "window", approvalScope: "all-clients"}), /all local clients/);
-  assert.match(approval({approvalMode: "window"}), /an authorized client/);
+  assert.match(approval({approvalMode: "window", approvalScope: "all-clients"}), /all tools/);
+  assert.match(approval({approvalMode: "window"}), /one approved tool/);
   assert.match(approval({approvalMode: "unrestricted"}), /prompts disabled/);
   assert.equal(approval({approvedAt: "2026-01-01T00:00:00Z"}), "Approved once in Firefox");
   assert.match(approval({}), /unavailable for this older request/);

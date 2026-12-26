@@ -87,5 +87,25 @@ export default async function lastViewed(ctx) {
   log("saved context after parking", saved);
   assert.deepEqual(saved, inWindow, "parking keeps each tab's last viewed time");
 
+  // With the clock five years behind, these times seem to be in the future. They stay as they are (#404).
+  await palette.evaluate(async () => {
+    const {Date: clock} = browser.extension.getBackgroundPage();
+    const {now} = clock;
+    clock.now = () => now.call(clock) - 5 * 365 * 86400000;
+    window.setRight = () => (clock.now = now);
+  });
+  for (const id of [alpha, beta]) {
+    await view(id);
+    await ctx.settle(400);
+  }
+  await palette.evaluate(() => window.setRight());
+  const after = Object.fromEntries(
+    (await ctx.call(palette, "palette.tabs", {all: true, windowId}))
+      .filter(tab => tab.contextName === "Viewed")
+      .map(tab => [tab.title, tab.lastUsedAt]),
+  );
+  log("saved context after a clock that was behind", after);
+  assert.deepEqual(after, inWindow);
+
   assert.deepEqual(ctx.consoleErrors, []);
 }

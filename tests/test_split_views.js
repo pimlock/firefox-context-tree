@@ -274,12 +274,18 @@ test("a hidden split view is in front while it changes windows, and then the tab
   assert.equal(firefox.tabs.get(native("d")).discarded, true, "the tab beside it stays unloaded");
 });
 
-// A large branch goes to another window in calls of several tabs. Pinned tabs and split views have calls of their own.
+// A large branch goes to another window in calls of several unloaded tabs. Loaded tabs and split views have calls of their
+// own, and so do the pinned tabs.
 function largeBranch(options) {
+  const isLoaded = index => [0, 5, 6, 29].includes(index);
   const branch = Array.from({length: 30}, (_, index) =>
-    tab(`b${index}`, index ? "b0" : null, index % 7 ? {} : {note: `Note ${index}`, label: `Name ${index}`}),
+    tab(`b${index}`, index ? "b0" : null, {
+      discarded: !isLoaded(index),
+      ...(index % 7 === 0 && {note: `Note ${index}`, label: `Name ${index}`}),
+    }),
   );
-  const page = setup([tab("p", null, {pinned: true}), tab("p1", "p", {pinned: true}), ...branch, tab("z")], {
+  const pinned = ["p", "p1"].map(id => tab(id, id === "p" ? null : "p", {pinned: true, discarded: true}));
+  const page = setup([...pinned, ...branch, tab("z")], {
     splits: [["b14", "b15"]],
     contexts: {trip: {id: "trip", name: "Trip", tabs: [tab("x0", null, {pinned: true}), ...row("x", "y")]}},
     live: ["home", "trip"],
@@ -307,7 +313,8 @@ test("a large branch goes to another window in a few calls, in order, with every
     await request("tab.move", {tabIds: ["p", "b0"], includeDescendants: true, targetWindowId: otherId, ...where});
     assert.equal(strip(otherId), expected(moved));
     assert.equal(strip(), "z");
-    assert.deepEqual(calls, [2, 10, 4, 2, 10, 4]);
+    // p p1, b0, b1 to b4, b5, b6, b7 to b13, the split view, b16 to b25, b26 to b28, b29.
+    assert.deepEqual(calls, [2, 1, 4, 1, 1, 7, 2, 10, 3, 1]);
     for (const node of stored(otherId).filter(({id}) => before.has(id))) {
       const {parentId, note, label} = before.get(node.id);
       assert.deepEqual([node.parentId, node.note, node.label], [parentId, note, label], node.id);

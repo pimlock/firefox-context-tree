@@ -37,7 +37,8 @@ function actionStepGroups(record) {
     ];
     const [context, destination, tab, parent] = ["{0}", "{1}", "{2}", "{3}"];
     const summaries = {
-      archive: () => t("actionStepArchive", context),
+      archive: () =>
+        step.windows > 1 ? tp("actionStepArchiveWindows", step.windows, context) : t("actionStepArchive", context),
       move: () => tp("actionStepMove", step.tabs.length, [context, destination]),
       close: () => tp("actionStepClose", step.tabs.length, context),
       note: () => (op.tabId ? t("actionStepNote", [tab, context]) : t("actionStepContextNote", context)),

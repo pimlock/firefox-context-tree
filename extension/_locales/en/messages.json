@@ -4849,6 +4849,63 @@
   "archiveHint": {
     "message": "You can find and restore it on the Archive page."
   },
+  "windowStillOpenArchive": {
+    "message": "“$NAME$” isn't archived, but everything is saved: a page keeps this window open.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "archiveHintBoth": {
+    "message": "Closes both windows of this context and saves their tabs together. You can find and restore it on the Archive page. Save in-page drafts first."
+  },
+  "archiveHintWindows_one": {
+    "message": "Closes all $COUNT$ windows of this context and saves their tabs together. You can find and restore it on the Archive page. Save in-page drafts first.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "actionStepArchiveWindows_one": {
+    "message": "Archive \"$CONTEXT$\": save all its tabs, close its $COUNT$ windows, and put it in the archive.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "context": {
+        "content": "$2"
+      }
+    }
+  },
+  "archiveHintWindows_other": {
+    "message": "Closes all $COUNT$ windows of this context and saves their tabs together. You can find and restore it on the Archive page. Save in-page drafts first.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "actionStepArchiveWindows_other": {
+    "message": "Archive \"$CONTEXT$\": save all its tabs, close its $COUNT$ windows, and put it in the archive.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "context": {
+        "content": "$2"
+      }
+    }
+  },
+  "error_windowNotArchived": {
+    "message": "Nothing was archived, but everything is saved: the window with “$TITLE$” is still open.",
+    "placeholders": {
+      "title": {
+        "content": "$1"
+      }
+    }
+  },
   "archiveHintOpen": {
     "message": "Saves its tabs and closes the window. You can find and restore it on the Archive page. Save in-page drafts first."
   },

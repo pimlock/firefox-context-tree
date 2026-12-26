@@ -612,7 +612,7 @@ async function capture(context, windowId, {isAuto = false} = {}) {
   return {snapshot, browserTabs: tree, summary: {saved: true, tabs: snapshot.tabs.length}};
 }
 
-async function closeCapturedWindow(windowId, original, {name}) {
+async function closeCapturedWindow(windowId, original, {name}, {isArchive = false} = {}) {
   // Firefox still lists a tab that was already closing when the tabs were saved.
   const current = (await browser.tabs.query({windowId})).filter(tab => !removedTabIds.has(tab.id));
   const same =
@@ -655,9 +655,11 @@ async function closeCapturedWindow(windowId, original, {name}) {
   clearTimeout(timer);
   if (!closed) {
     await regroup();
-    stillOpenNotices.set(windowId, name);
-    browser.runtime.sendMessage({windowStillOpen: windowId, name}).catch(() => {});
+    const notice = {name, ...(isArchive && {isArchive})};
+    stillOpenNotices.set(windowId, notice);
+    browser.runtime.sendMessage({windowStillOpen: windowId, ...notice}).catch(() => {});
   }
+  if (isArchive) invariant(closed, "windowNotArchived", tabNames(original.filter(tab => tab.active)));
   invariant(closed, "windowNotClosed");
 }
 
@@ -807,6 +809,14 @@ async function contextsAfterWait(windowId, items) {
   return waited ? contexts() : items;
 }
 
+// Firefox quits without any window, so a blank one opens when the last `count` are about to close.
+async function openSpareWindow(count) {
+  if ((await openWindows()).length > count) return null;
+  const blank = await browser.windows.create({url: "about:blank"});
+  await markSpareWindow(blank.id).catch(() => {});
+  return blank;
+}
+
 async function park(named, window, before, drops) {
   const items = await contextsAfterWait(window.id, before);
   const context = {...named, ...items[named.id], name: named.name};
@@ -816,8 +826,7 @@ async function park(named, window, before, drops) {
   if (window.contextId !== context.id) {
     await browser.sessions.setWindowValue(window.id, WINDOW_KEY, context.id);
   }
-  const blank = (await openWindows()).length === 1 ? await browser.windows.create({url: "about:blank"}) : null;
-  if (blank) await markSpareWindow(blank.id).catch(() => {});
+  const blank = await openSpareWindow(1);
   try {
     await closeCapturedWindow(window.id, browserTabs, context);
   } catch (error) {
@@ -1374,9 +1383,9 @@ async function dispatch({v, method, params = {}} = {}) {
     case "palette.usage":
       return await usageFor(COMMAND_USAGE_KEY);
     case "palette.notice": {
-      const name = stillOpenNotices.get(params.windowId);
+      const notice = stillOpenNotices.get(params.windowId);
       stillOpenNotices.delete(params.windowId);
-      return name === undefined ? null : {name};
+      return notice ?? null;
     }
     case "container.lost":
       return takeLostContainers(params.windowId);
@@ -1438,13 +1447,8 @@ async function dispatch({v, method, params = {}} = {}) {
             tabs: windowId === null ? tabs.length : liveCount(windowId),
             windowId,
             older: windowId !== null && (await isOlderWindow(windowId, {...context, tabs})),
-            drops:
-              windowId === null
-                ? []
-                : (await tabsParkingDrops(windowId, {...context, tabs})).map(({id, title, url}) => ({
-                    id,
-                    title: title || url,
-                  })),
+            drops: windowId === null ? [] : await parkingDropTitles(windowId, {...context, tabs}),
+            archive: await archivePlan(windows, {...context, tabs}, params.windowId),
             lastUsedAt: usage[context.id] ?? tabs.reduce((latest, tab) => Math.max(latest, tab.lastUsedAt ?? 0), 0),
           };
         }),

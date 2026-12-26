@@ -5875,6 +5875,101 @@
   "archiveHint": {
     "message": "Znajdziesz go i przywrócisz na stronie Archiwum."
   },
+  "windowStillOpenArchive": {
+    "message": "Kontekst „$NAME$” nie jest zarchiwizowany, ale wszystko jest zapisane: strona nie pozwala zamknąć tego okna.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "archiveHintBoth": {
+    "message": "Zamyka oba okna tego kontekstu i zapisuje razem ich karty. Znajdziesz go i przywrócisz na stronie Archiwum. Najpierw zapisz wersje robocze na stronach."
+  },
+  "archiveHintWindows_one": {
+    "message": "Zamyka $COUNT$ okno tego kontekstu i zapisuje razem ich karty. Znajdziesz go i przywrócisz na stronie Archiwum. Najpierw zapisz wersje robocze na stronach.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "actionStepArchiveWindows_one": {
+    "message": "Zarchiwizuj „$CONTEXT$”: zapisz wszystkie karty, zamknij $COUNT$ okno i przenieś kontekst do archiwum.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "context": {
+        "content": "$2"
+      }
+    }
+  },
+  "archiveHintWindows_few": {
+    "message": "Zamyka wszystkie $COUNT$ okna tego kontekstu i zapisuje razem ich karty. Znajdziesz go i przywrócisz na stronie Archiwum. Najpierw zapisz wersje robocze na stronach.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "actionStepArchiveWindows_few": {
+    "message": "Zarchiwizuj „$CONTEXT$”: zapisz wszystkie karty, zamknij $COUNT$ okna i przenieś kontekst do archiwum.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "context": {
+        "content": "$2"
+      }
+    }
+  },
+  "archiveHintWindows_many": {
+    "message": "Zamyka wszystkie $COUNT$ okien tego kontekstu i zapisuje razem ich karty. Znajdziesz go i przywrócisz na stronie Archiwum. Najpierw zapisz wersje robocze na stronach.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "actionStepArchiveWindows_many": {
+    "message": "Zarchiwizuj „$CONTEXT$”: zapisz wszystkie karty, zamknij $COUNT$ okien i przenieś kontekst do archiwum.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "context": {
+        "content": "$2"
+      }
+    }
+  },
+  "archiveHintWindows_other": {
+    "message": "Zamyka $COUNT$ okna tego kontekstu i zapisuje razem ich karty. Znajdziesz go i przywrócisz na stronie Archiwum. Najpierw zapisz wersje robocze na stronach.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "actionStepArchiveWindows_other": {
+    "message": "Zarchiwizuj „$CONTEXT$”: zapisz wszystkie karty, zamknij $COUNT$ okna i przenieś kontekst do archiwum.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "context": {
+        "content": "$2"
+      }
+    }
+  },
+  "error_windowNotArchived": {
+    "message": "Nic nie zarchiwizowano, ale wszystko jest zapisane: okno z „$TITLE$” jest nadal otwarte.",
+    "placeholders": {
+      "title": {
+        "content": "$1"
+      }
+    }
+  },
   "archiveHintOpen": {
     "message": "Zapisuje karty i zamyka okno. Znajdziesz go i przywrócisz na stronie Archiwum. Najpierw zapisz wersje robocze na stronach."
   },

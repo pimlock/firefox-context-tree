@@ -937,6 +937,34 @@ for (const [name, [method, params, act, label]] of Object.entries(lossWays)) {
   }
 }
 
+test("the archive step says that every window of the context closes, and asks about its lost tabs (#466)", async () => {
+  const lost = [{id: "x2", title: "Lost"}];
+  for (const drops of [[], lost]) {
+    const contexts = olderContexts();
+    contexts[0].archive = {windows: 2, windowId: 99, drops};
+    const h = await palette({contexts, replies: {"context.archive": () => ({ok: true, result: {}})}});
+    const dialog = h.get("park-dialog");
+    let opened = 0;
+    dialog.showModal = () => {
+      opened++;
+    };
+    chooseAction(h, "Archive context…");
+    await settle();
+    assert.match(h.get("preview").textContent, /Closes both windows of this context and saves their tabs together\./);
+    h.run('commitNote("Done")');
+    await settle();
+    assert.equal(opened, drops.length, "the tab that only this window lacks is no question");
+    if (drops.length) {
+      assert.match(h.get("park-loss").textContent, /undo this\.LostOpen this tab$/);
+      dialog.returnValue = "park";
+      await dialog.onclose();
+      await settle();
+    }
+    const expected = {windowId: WINDOW, contextId: "here", note: "Done", ...(drops.length && {drops: ["x2"]})};
+    assert.deepEqual(h.sent("context.archive"), [expected]);
+  }
+});
+
 test("Switch asks again when the background finds saved tabs to lose that the palette did not know (#423)", async () => {
   const contexts = olderContexts();
   contexts[0].drops = [];

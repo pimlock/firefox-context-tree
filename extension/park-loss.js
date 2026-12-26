@@ -27,5 +27,11 @@ function showParkLoss(box, tabs, isOlder, open) {
   box.append(make("p", isOlder ? `${text} ${t("parkReplacesPages")}` : text), list, button);
 }
 
+// What archiving an open context does. `windows`: how many it has.
+function archiveHint(windows = 1) {
+  if (windows < 2) return t("archiveHintOpen");
+  return windows === 2 ? t("archiveHintBoth") : tp("archiveHintWindows", windows);
+}
+
 // The answer for the background: the tabs that the user saw and agreed to lose.
 const parkLossParams = tabs => (tabs.length ? {drops: tabs.map(tab => tab.id)} : {});

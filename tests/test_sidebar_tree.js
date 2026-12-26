@@ -2223,6 +2223,42 @@ test("archiving an older window names the saved tabs that would go (#423)", asyn
   assert.deepEqual(structuredClone(sent), [{windowId: 7, contextId: "work", note: "Plan", drops: ["x1", "x2"]}]);
 });
 
+test("the archive question says that every window of the context closes, and asks about its lost tabs (#466)", async () => {
+  const page = sidebar({
+    contexts: [
+      {
+        id: "work",
+        windowId: 7,
+        name: "Work",
+        drops: lostTabs(3),
+        archive: {windows: 2, windowId: 9, drops: lostTabs(1)},
+      },
+    ],
+    replies: {"context.archive": () => ({id: "work"}), "context.open-missing": () => ({opened: 1})},
+  });
+  const get = id => page.document.getElementById(id);
+  const dialog = get("archive-dialog");
+  dialog.showModal = () => {};
+  dialog.close = () => {};
+  page.run("windowId = 7");
+  await page.run("render()");
+  page.run("showArchiveDialog()");
+  assert.match(get("archive-hint").textContent, /^Closes both windows of this context and saves their tabs together\./);
+  assert.match(get("archive-loss").textContent, /^1 saved tab isn't open/);
+  await get("archive-loss").querySelector("button").onclick();
+  const sent = method => page.messages.filter(message => message.method === method).map(({params}) => ({...params}));
+  assert.deepEqual(structuredClone(sent("context.open-missing")), [{windowId: 9}]);
+  await page.run("archiveThisContext()");
+  assert.deepEqual(structuredClone(sent("context.archive")), [
+    {windowId: 7, contextId: "work", note: "", drops: ["x1"]},
+  ]);
+
+  // With one window it is as before.
+  page.run("savedContextArchive = null; savedContextDrops = []; showArchiveDialog()");
+  assert.match(get("archive-hint").textContent, /^Saves its tabs and closes the window\./);
+  assert.equal(get("archive-loss").hidden, true);
+});
+
 test("renaming a context with the pencil changes only its name", async () => {
   const page = sidebar({
     contexts: [{id: "work", windowId: 7, name: "Work", drops: lostTabs(1)}],

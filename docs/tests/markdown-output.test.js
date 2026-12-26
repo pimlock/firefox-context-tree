@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { htmlToHast, markdownToMdast } from 'satteri';
+import { movedPages } from '../src/moved.js';
 
 const nodes = node => [node, ...(node.children ?? []).flatMap(nodes)];
 const textOf = node =>
@@ -91,9 +92,14 @@ test('redirects lead to a page', () => {
   }
 });
 
-test('only published pages have a Markdown version', () => {
+test('only published pages have a Markdown version, and moved ones say where they went', () => {
   const markdownFiles = files.filter(path => path.endsWith('.md'));
-  assert.deepEqual(markdownFiles.sort(), pages.map(page => page.file).sort());
+  const moved = Object.keys(movedPages).map(page => `${page}.md`);
+  assert.deepEqual(markdownFiles.sort(), [...pages.map(page => page.file), ...moved].sort());
+  for (const file of moved) {
+    assert.ok(linksIn(read(file)).length, `${file} leads nowhere`);
+    assertLinksWork(read(file), file);
+  }
 });
 
 test('llms-full.txt contains every page', () => {

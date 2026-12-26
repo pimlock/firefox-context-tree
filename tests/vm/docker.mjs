@@ -14,6 +14,33 @@ export const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..
 export const VM_PROFILE = "ct-test";
 /** The most scenario runs with a browser at once, and the most desktop sessions, over all checkouts. */
 export const MAX_FIREFOXES = 2;
+/**
+ * The most memory, in MB, of a container with one browser, and of a desktop session. A run needs up to 1.3 GB and a session
+ * about 1 GB, so what takes more has gone wrong. With these, two runs and a session fit into the VM's 12 GB, and what goes
+ * wrong in one container does not end a process in another.
+ */
+export const RUN_MEMORY = 3500;
+export const DESKTOP_MEMORY = 2500;
+/** What must be free before a browser starts. */
+export const FREE_MEMORY = 1500;
+/** The exit code for a result that says nothing, as the kernel ended processes for memory. */
+export const UNKNOWN = 3;
+
+/** The options that limit a container's memory. Without swap, as the VM has none. */
+export const memoryLimit = megabytes => ["--memory", `${megabytes}m`, "--memory-swap", `${megabytes}m`];
+
+/** How many processes the kernel ended in a container for memory, from its cgroup's memory.events. */
+export function endedForMemory(events) {
+  return Number(/^oom_kill (\d+)$/m.exec(events)?.[1] ?? 0);
+}
+
+/** The same for a running container, or 0 when it can't be read. */
+export async function readEndedForMemory(name) {
+  return endedForMemory(await docker(["exec", name, "cat", "/sys/fs/cgroup/memory.events"]).catch(() => ""));
+}
+
+export const outOfMemory = count =>
+  `out of memory: the kernel ended ${count === 1 ? "a process" : `${count} processes`} of this browser, so the result says nothing about the extension`;
 
 const ON_MAC = process.platform === "darwin";
 const run = promisify(execFile);

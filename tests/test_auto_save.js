@@ -1606,6 +1606,50 @@ async function updated(old) {
   return await restart({firefox: old.firefox, timers, globals: {setTimeout, clearTimeout}});
 }
 
+// 0.30.0 starts in place of this version, which `forward` then starts again. The windows that 0.30.0 opened have no name,
+// and the context keeps the one it had.
+async function goBack(h) {
+  const {firefox} = h;
+  if (h.control) h.control.isStopped = true;
+  h.timers.length = 0;
+  const {window} = stored(h);
+  const names = new Map([...firefox.windows].map(([id, win]) => [id, structuredClone(win.values?.contextWindow)]));
+  const closed = new Set(firefox.recentlyClosed.flatMap(entry => (entry.window ? [entry.window.sessionId] : [])));
+  for (const group of Object.values(firefox.events)) for (const event of Object.values(group)) event.listeners = [];
+  const {sessions} = firefox.browser;
+  const {restore} = sessions;
+  const setNames = (id, value) => {
+    const {values} = firefox.windows.get(id);
+    if (value) values.contextWindow = value;
+    else delete values?.contextWindow;
+  };
+  sessions.restore = async sessionId => {
+    const result = await restore(sessionId);
+    const {id} = result.window;
+    if (closed.has(sessionId)) names.set(id, structuredClone(firefox.windows.get(id).values?.contextWindow));
+    return result;
+  };
+  const old = {firefox, timers: [], globals: {setTimeout: () => 0, clearTimeout() {}}};
+  Object.assign(old, loadOld(firefox, {globals: old.globals}));
+  await old.idle();
+  const forward = async () => {
+    for (const id of firefox.windows.keys()) setNames(id, names.get(id));
+    const before = new Set(firefox.recentlyClosed.flatMap(entry => (entry.window ? [entry.window.sessionId] : [])));
+    sessions.restore = async sessionId => {
+      const result = await restore(sessionId);
+      const from = Number(sessionId.replace("closed-window-", ""));
+      if (before.has(sessionId) && !closed.has(sessionId)) setNames(result.window.id, names.get(from));
+      return result;
+    };
+    const context = stored(old);
+    if (window) context.window = window;
+    else delete context.window;
+    const {timers, globals} = h;
+    return await restart({firefox, timers, globals});
+  };
+  return {old, forward};
+}
+
 for (const [name, start] of Object.entries({
   "stays open during the update": async (old, windowId) => {
     const h = await updated(old);
@@ -1763,6 +1807,51 @@ test("a window that 0.30.0 opened, after going back to it, is saved like any oth
   await isFollowed(again, windowId);
 });
 
+test("a window that 0.30.0 opened and did not save, after going back to it, is saved like any other (#442)", async () => {
+  for (const isRestored of [false, true]) {
+    const h = await settled(setup());
+    parkedWindowsReopen(h);
+    await ask(h, "context.park", {windowId: windowOf(h)});
+    const {old, forward} = await goBack(h);
+    let windowId = await openOld(old);
+    await update(old, native(old, "b").id, {url: page("visited"), title: "Visited"});
+    await open(old, page("new"), {windowId});
+    if (isRestored) await closeWindow(old, windowId);
+    const again = await forward();
+    assert.equal(stored(again).window.savedAt, stored(again).savedAt, "0.30.0 did not save it");
+    await pass(again, 700);
+    if (isRestored) windowId = await reopenOld(again, windowId);
+    await pass(again, 20000);
+    assert.equal(nodeOf(again, "b").url, page("visited"), `restored later: ${isRestored}`);
+    assert.ok(urls(again).includes("new"));
+    await isFollowed(again, windowId);
+    const last = await restart(again);
+    await pass(last, 700);
+    await isFollowed(last, windowId, "after a restart");
+  }
+});
+
+test("a window from before the first update does not replace what a named window saved later (#442)", async () => {
+  // It closed in 0.30.0. This version then opened the context, saved it and parked it.
+  const old = oldVersion();
+  const first = windowOf(old);
+  await view(old, first);
+  await update(old, native(old, "b").id, {url: page("older"), title: "Older"});
+  await closeWindow(old, first);
+  old.firefox.events.windows.onRemoved.fire(first);
+  const h = await updated(old);
+  await pass(h, 700);
+  const current = await openOld(h);
+  await pass(h, 700);
+  await update(h, native(h, "b").id, {url: page("latest"), title: "Latest"});
+  await pass(h, 700);
+  await ask(h, "context.park", {windowId: current});
+  const before = stored(h).tabs.map(comparable);
+  await reopenOld(h, first);
+  await pass(h, 20000);
+  assert.deepEqual(stored(h).tabs.map(comparable), before);
+});
+
 test("a window that 0.30.0 opened and did not save, after going back to it, is not called older (#356)", async () => {
   for (const isRestored of [false, true]) {
     const h = await settled(setup());
@@ -1809,6 +1898,7 @@ async function randomUpdate(seed, count = {}) {
     log.push(`${back} comes back as ${windowId}`);
   };
   let isUpdated = false;
+  let isBack = false;
   const close = async windowId => {
     closed.push(windowId);
     savesAtClose.set(windowId, saves);
@@ -1824,6 +1914,9 @@ async function randomUpdate(seed, count = {}) {
   const savesAtClose = new Map();
   let saves = 0;
   const stale = new Set();
+  // Names and notes that 0.30.0 changed in a closed context after going back to it. It leaves no trace of that, so the
+  // context's own window has the last word when it comes back.
+  const untraced = new Set();
   let found;
   const check = (before, after) => {
     const now = new Map(after.map(node => [node.id, node]));
@@ -1832,6 +1925,7 @@ async function randomUpdate(seed, count = {}) {
       if (!saved) found ??= `${node.id} is gone`;
       for (const field of ["url", "note", "label"]) {
         if (!saved || numberOf(saved[field]) >= numberOf(node[field])) continue;
+        if (untraced.has(`${node.id} ${field}`)) continue;
         if (own().some(id => stale.has(id) || (field !== "url" && atStart.has(id)))) continue;
         found ??= `${field} of ${node.id} went from ${node[field]} to ${saved[field]}`;
       }
@@ -1860,6 +1954,7 @@ async function randomUpdate(seed, count = {}) {
         ["tab.name.set", "name"],
       ][pick(2)];
       log.push(`${windowId ?? "closed"}: ${field} of ${tabId}`);
+      if (!windowId && isBack) untraced.add(`${tabId} ${field === "name" ? "label" : field}`);
       await ask(h, method, {...(windowId ? {windowId} : {contextId: "work"}), tabId, [field]: next()});
     } else if (choice === 6 && items.length && items.length < 9) {
       log.push(`${windowId}: new tab`);
@@ -1929,16 +2024,41 @@ async function randomUpdate(seed, count = {}) {
     if (h.run(`savedWindows.get(${only})?.isCurrent`)) count.current = (count.current ?? 0) + 1;
     else count.not?.push(`${seed}: ${log.join(", ")}`);
   }
-  for (let i = 3 + pick(10); i; i--) {
-    await step(true);
-    await pass(h, pick.of([0, 700, 20000]));
-    if (!pick(8)) {
-      log.push("restart");
-      h = await restart(h);
-      await pass(h, 700);
+  const work = async () => {
+    for (let i = 3 + pick(10); i; i--) {
+      await step(true);
+      await pass(h, pick.of([0, 700, 20000]));
+      if (!pick(8)) {
+        log.push("restart");
+        h = await restart(h);
+        await pass(h, 700);
+      }
     }
+    await pass(h, 20000);
+  };
+  await work();
+  if (pick(2)) {
+    log.push("back to 0.30.0");
+    const {storageSet} = firefox.fault;
+    firefox.fault.storageSet = () => false;
+    isUpdated = false;
+    // This version saved too, and an older window that is open now can be used in 0.30.0.
+    saves++;
+    for (const id of own()) if (!h.run(`savedWindows.get(${id})?.isCurrent`)) stale.add(id);
+    const {old, forward} = await goBack(h);
+    h = old;
+    isBack = true;
+    for (let i = pick(10); i; i--) await step(false);
+    log.push("forward again");
+    h = await forward();
+    isBack = false;
+    isUpdated = true;
+    atStart = new Set(own());
+    last = structuredClone(stored(h).tabs);
+    firefox.fault.storageSet = storageSet;
+    await pass(h, 700);
+    await work();
   }
-  await pass(h, 20000);
   assert.equal(found, undefined, `seed ${seed}: ${found} after ${log.join(", ")}`);
   shownTree(stored(h).tabs, `seed ${seed}`);
 }

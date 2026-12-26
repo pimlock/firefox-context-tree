@@ -231,8 +231,8 @@ async function compareWindow(windowId, context, isFirst) {
   const {window} = context;
   const isNamed = Boolean(window) && window.savedAt === context.savedAt;
   let isSame = isNamed && names.includes(window.name);
-  // When 0.30.0 or an earlier version saved the context, also after going back to it, no name tells.
-  if (!isNamed && (!known || (!window && names.length))) {
+  // No name tells when 0.30.0 or an earlier version saved the context, or opened this window, also after going back to it.
+  if (!known || (!window && names.length)) {
     isSame = (await isOnlyWindow(windowId, context.id)) && (await isUpToDate(windowId, context, isFirst));
   }
   const isCurrent = isSame && !currentWindow(context.id);

@@ -506,9 +506,23 @@ async function closeGroup({windowId, groupId, record}) {
   return closeTabs({windowId, tabIds: await groupTabIds(windowId, groupId), undoable: true, record});
 }
 
-// Moves a whole group to another context or window, like tab.move, which takes the same destinations.
+// Moves a whole group to another context or window, like tab.move, which takes the same destinations. In a window it can go
+// to a place that groupPlace finds.
 async function moveGroup({groupId, tabIds: _, includeDescendants: __, ...params}, follow) {
   return moveTabs({...params, tabIds: await groupTabIds(params.windowId, groupId), wholeGroup: true}, follow);
+}
+
+// The index of a group's place among the `tabs` of a window: before or after a tab's branch or another group, behind the
+// pinned tabs.
+function groupPlace(tabs, {targetId, targetGroupId, position}) {
+  invariant(["before", "after"].includes(position), "invalidPlacement");
+  const beside = targetGroupId ?? tabs.find(tab => tab.id === targetId)?.groupId;
+  const isBeside = tab => (beside ? tab.groupId === beside : tab.id === targetId);
+  invariant(tabs.some(isBeside), "placementTabMissing");
+  let index;
+  if (!beside) index = groupSlot(tabs, placementIndex(tabs, targetId, position));
+  else index = position === "before" ? tabs.findIndex(isBeside) : tabs.findLastIndex(isBeside) + 1;
+  return Math.max(index, tabs.filter(tab => tab.pinned).length);
 }
 
 // Moves a whole group within its window, before or after a tab's branch or another group.
@@ -517,17 +531,9 @@ async function placeGroup({windowId, groupId, targetId, targetGroupId, position}
   await openGroup(windowId, groupId);
   await closedTabsLeft(windowId);
   const tree = await windowTree(windowId);
+  if ((targetGroupId ?? tree.find(tab => tab.id === targetId)?.groupId) === groupId) return {};
   const rest = tree.filter(tab => tab.groupId !== groupId);
-  const target = tree.find(tab => tab.id === targetId);
-  const beside = targetGroupId ?? target?.groupId;
-  if (beside === groupId) return {};
-  const isBeside = tab => (beside ? tab.groupId === beside : tab.id === targetId);
-  invariant(rest.some(isBeside), "placementTabMissing");
-  let index;
-  if (!beside) index = groupSlot(rest, placementIndex(rest, targetId, position));
-  else index = position === "before" ? rest.findIndex(isBeside) : rest.findLastIndex(isBeside) + 1;
-  const pinned = rest.filter(tab => tab.pinned).length;
-  await browser.tabGroups.move(groupId, {index: Math.max(index, pinned)});
+  await browser.tabGroups.move(groupId, {index: groupPlace(rest, {targetId, targetGroupId, position})});
   return {};
 }
 

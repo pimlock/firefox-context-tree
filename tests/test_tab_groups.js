@@ -1137,6 +1137,151 @@ test("a tab moves to the right place while another one is still closing (#431)",
   }
 });
 
+test("a group goes to the chosen place in another window, never inside a branch, a group or the pinned tabs (#273)", async () => {
+  const wanted = {
+    'targetId:"a" before': "p g1:G g2:G g3:G a a1 b:One c:One d:Two z",
+    'targetId:"a" after': "p a a1 g1:G g2:G g3:G b:One c:One d:Two z",
+    'targetId:"p" before': "p g1:G g2:G g3:G a a1 b:One c:One d:Two z",
+    'targetId:"z" after': "p a a1 b:One c:One d:Two z g1:G g2:G g3:G",
+    'targetId:"c" before': "p a a1 g1:G g2:G g3:G b:One c:One d:Two z",
+    'targetGroupId:"One" before': "p a a1 g1:G g2:G g3:G b:One c:One d:Two z",
+    'targetGroupId:"One" after': "p a a1 b:One c:One g1:G g2:G g3:G d:Two z",
+    'targetGroupId:"Two" before': "p a a1 b:One c:One g1:G g2:G g3:G d:Two z",
+    'targetGroupId:"Two" after': "p a a1 b:One c:One d:Two g1:G g2:G g3:G z",
+  };
+  for (const [place, expected] of Object.entries(wanted)) {
+    for (const discarded of [false, true]) {
+      const away = [tab("p", null, {pinned: true}), tab("a"), tab("a1", "a"), ...row("b", "c", "d", "z")];
+      const page = setup(
+        [tab("x"), tab("g1", null, {discarded}), tab("g2", "g1", {discarded}), tab("g3", null, {discarded})],
+        {
+          contexts: {away: {id: "away", name: "Away", tabs: away}},
+          firefox: {live: ["home", "away"]},
+        },
+      );
+      const target = page.contextWindow("away");
+      const groupId = await page.group("G", ["g1", "g3"], {color: "red"});
+      await page.request("group.note.set", {groupId, note: "Kept"});
+      const groups = {};
+      for (const [name, tabIds] of [
+        ["One", ["b", "c"]],
+        ["Two", ["d"]],
+      ]) {
+        groups[name] = (await page.request("group.create", {windowId: target, tabIds, title: name})).id;
+      }
+      const [, key, name, position] = /(\w+):"(\w+)" (\w+)/.exec(place);
+      const params = {groupId, targetWindowId: target, [key]: groups[name] ?? name, position};
+      assert.deepEqual((await page.request("group.move", params)).moved, 3);
+      const list = await page.request("group.list", {windowId: target});
+      const titles = new Map(list.map(({id, title}) => [id, title]));
+      const strip = page.firefox
+        .windowTabs(target)
+        .map(item => `${item.metadata.id}${item.groupId ? `:${titles.get(item.groupId)}` : ""}`);
+      assert.equal(strip.join(" "), expected, place);
+      const {note, color} = list.find(({title}) => title === "G");
+      assert.deepEqual([note, color], ["Kept", "red"]);
+      const parents = await page.parents(target);
+      assert.deepEqual([parents.g1, parents.g2, parents.g3, parents.a1], [null, "g1", null, "a"], place);
+      const saved = page.firefox.storage["contexts.v1"].away.tabs.map(({id}) => id);
+      assert.deepEqual(saved, expected.replace(/:\w+/g, "").split(" "));
+    }
+  }
+});
+
+test("a group is not moved when its place in the other window is gone or makes no sense (#273)", async () => {
+  const away = {id: "away", name: "Away", tabs: row("a", "z")};
+  const page = setup(row("x", "g"), {contexts: {away}, firefox: {live: ["home", "away"]}});
+  const target = page.contextWindow("away");
+  const groupId = await page.group("G", ["g"]);
+  for (const place of [
+    {targetId: "gone", position: "before"},
+    {targetGroupId: 12345, position: "after"},
+    {targetId: "a", position: "inside"},
+    {targetId: "a"},
+    {position: "before"},
+  ]) {
+    const reply = await page.background.request("group.move", {
+      windowId: page.windowId,
+      groupId,
+      targetWindowId: target,
+      ...place,
+    });
+    assert.equal(reply.ok, false, JSON.stringify(place));
+    assert.equal(page.nativeStrip(), "x g:G");
+    assert.equal(page.nativeStrip(target), "a z");
+  }
+});
+
+test("moved tabs land together where they belong when the target window changes meanwhile (#462)", async () => {
+  const branch = ["m0", "m1", "m2", "m3", "m4"];
+  const strip = ["p", "q", "u", "v", "w", "x", "y"];
+  for (const [change, gone] of [
+    ["closes", "q"],
+    ["closes", "u"],
+    ["closes", "x"],
+    ["closes slowly", "u"],
+    ["leaves", "u"],
+    ["opens", null],
+  ]) {
+    for (const [where, behind] of [
+      [{targetId: "v", position: "after"}, "v"],
+      [{targetId: "w", position: "before"}, "v"],
+      [{targetId: "v", position: "inside"}, "v"],
+      [{}, "y"],
+    ]) {
+      // The user views the tab that closes or leaves.
+      const away = strip.map(id => tab(id, null, {pinned: ["p", "q"].includes(id), active: id === (gone ?? "y")}));
+      const moving = [tab("mp", null, {pinned: true}), ...branch.map((id, index) => tab(id, index ? "m0" : null))];
+      const page = setup(
+        [tab("a", null, {active: true}), ...moving, tab("z")].toSorted((a, b) => b.pinned - a.pinned),
+        {
+          contexts: {away: {id: "away", name: "Away", tabs: away}},
+          firefox: {live: ["home", "away"]},
+        },
+      );
+      const target = page.contextWindow("away");
+      const {tabs} = page.firefox.browser;
+      const {move} = tabs;
+      const other = page.firefox.openWindow([{url: "https://example.com/other", active: true}]).windowId;
+      const native = id => page.firefox.windowTabs(target).find(item => item.metadata?.id === id).id;
+      let calls = 0;
+      tabs.move = async (ids, options) => {
+        // The first call has the pinned tab.
+        if (++calls === 1 && gone === "q") await tabs.remove(native("q"));
+        if (calls === 4 && gone !== "q") {
+          if (change === "closes") await tabs.remove(native(gone));
+          if (change === "closes slowly") await page.firefox.closeAnimated([native(gone)]);
+          if (change === "leaves") {
+            page.firefox.events.tabs.onDetached.fire(native(gone), {oldWindowId: target, oldPosition: 2});
+            await move(native(gone), {windowId: other, index: -1});
+          }
+          if (change === "opens") {
+            const {id} = await tabs.create({windowId: target, index: 2, url: "https://example.com/new", active: false});
+            page.firefox.events.tabs.onCreated.fire(structuredClone(page.firefox.tabs.get(id)));
+          }
+        }
+        return move(ids, options);
+      };
+      // A pinned tab can't go inside this one.
+      const pinned = where.position === "inside" ? [] : ["mp"];
+      if (gone === "q" && !pinned.length) continue;
+      if (!pinned.length) calls++;
+      const params = {tabIds: [...pinned, "m0"], includeDescendants: true, targetWindowId: target, ...where};
+      await page.request("tab.move", params);
+      page.firefox.finishClosing();
+      await page.background.idle();
+      const wanted = strip.filter(id => id !== gone);
+      wanted.splice(wanted.indexOf(behind) + 1, 0, ...branch);
+      wanted.splice(gone === "q" ? 1 : 2, 0, ...pinned);
+      const shown = page.firefox.windowTabs(target).map(item => item.metadata.id);
+      const known = shown.filter(id => wanted.includes(id));
+      assert.deepEqual(known, wanted, `${gone ?? "a tab"} ${change}, ${JSON.stringify(where)}`);
+      const [first] = branch.map(id => shown.indexOf(id));
+      assert.deepEqual(shown.slice(first, first + branch.length), branch, `together, ${change}`);
+    }
+  }
+});
+
 test("a reopened tab that the user moves to another window while one is closing stays there (#446)", async () => {
   for (const isMoved of [false, true]) {
     const away = {id: "away", name: "Away", tabs: [tab("u")]};

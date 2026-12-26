@@ -1,7 +1,7 @@
 // Firefox reports a closed tab at once, but keeps it in the strip, and counts it in every index, until its closing
 // animation has ended. A move right after such a close, and a large move in which tabs close, still arrive in order (#431).
 // So do a new tab and a copy (#435). A group comes back whose last tabs closed that way (#433, #436, #437), and a context can be
-// parked at once (#434).
+// parked at once (#434). Tabs that move to another window land together when tabs close, open or leave there meanwhile (#462).
 export default async function moveWhileClosing(ctx) {
   const {assert, log} = ctx;
   const page = await ctx.openExtensionPage("options.html", {width: 900, height: 600});
@@ -189,6 +189,61 @@ export default async function moveWhileClosing(ctx) {
       const wanted = isOut ? ["t0", ...branch, "t1", "t302", "t303"] : ["t0", "t1", "t302", ...branch, "t303"];
       const open = wanted.filter(id => !victims.includes(Number(id.slice(1))));
       check(`300 tabs ${isOut ? "out of" : "into"} a group, three close meanwhile`, await strip(), open);
+    });
+  }
+  // 60 tabs go after t5 of another window. When 15 have arrived, something changes there.
+  for (const [what, change, gone] of [
+    ["the current tab and t3 close", tabs => closeAnimated([tabs[0].tabId, tabs[3].tabId]), ["t0", "t3"]],
+    [
+      "t2 and t9 close at once",
+      tabs => closeAnimated([tabs[2].tabId, tabs[9].tabId]).replace("true", "false"),
+      ["t2", "t9"],
+    ],
+    ["a tab opens before the place", () => 'win.gBrowser.addTrustedTab("about:blank", {tabIndex: 2});', []],
+    [
+      "t4 goes to its own window",
+      tabs => `win.gBrowser.replaceTabWithWindow(tabTracker.getTab(${tabs[4].tabId}));`,
+      ["t4"],
+    ],
+  ]) {
+    await inWindow(12, async target => {
+      await inWindow(61, async source => {
+        await inFirefox(`
+          const win = windowTracker.getWindow(${target.windowId}, null);
+          let arrived = 0;
+          const count = () => {
+            if (++arrived !== 15) return;
+            win.gBrowser.tabContainer.removeEventListener("TabOpen", count);
+            win.setTimeout(() => { ${change(target.tabs)} }, 0);
+          };
+          win.gBrowser.tabContainer.addEventListener("TabOpen", count);`);
+        const moving = source.tabs.slice(1);
+        const place = {targetWindowId: target.windowId, targetId: target.tabs[5].id, position: "after"};
+        const result = await source.call("tab.move", {tabIds: moving.map(tab => tab.id), ...place}).then(
+          ({moved}) => moved,
+          error => error.message,
+        );
+        await ctx.settle(800);
+        const own = new Map(moving.map((tab, index) => [tab.id, `m${index}`]));
+        const known = new Map(target.tabs.map((tab, index) => [tab.id, `t${index}`]));
+        const shown = (await target.call("tree.get")).map(tab => own.get(tab.id) ?? known.get(tab.id) ?? "new");
+        const wanted = target.tabs.map((_, index) => `t${index}`).filter(id => !gone.includes(id));
+        wanted.splice(wanted.indexOf("t5") + 1, 0, ...own.values());
+        const old = shown.filter(name => name !== "new");
+        const together = shown.slice(shown.indexOf("m0"), shown.indexOf("m0") + 60);
+        check(
+          `60 tabs move, and ${what}`,
+          [String(result), ...old, "|", ...together],
+          ["60", ...wanted, "|", ...own.values()],
+        );
+      });
+      await page.evaluate(
+        async kept => {
+          for (const win of await browser.windows.getAll())
+            if (!kept.includes(win.id)) await browser.windows.remove(win.id);
+        },
+        [own, target.windowId],
+      );
     });
   }
   assert.deepEqual(failures, []);

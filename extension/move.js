@@ -43,6 +43,68 @@ async function closedTabsLeft(windowId) {
   }
 }
 
+// The window that tabs are moving to, while they do: {windowId, moving, hasChanged}. `moving` has their native IDs, and
+// `hasChanged` says that other tabs came there or moved, or that a tab has gone, since the last look at its strip.
+let arrival = null;
+function noteArrivalChange(windowId, tabId) {
+  if (arrival?.windowId === windowId && !arrival.moving.has(tabId)) arrival.hasChanged = true;
+}
+browser.tabs.onCreated.addListener(({id, windowId}) => noteArrivalChange(windowId, id));
+browser.tabs.onRemoved.addListener((_tabId, {windowId}) => noteArrivalChange(windowId));
+browser.tabs.onMoved.addListener((tabId, {windowId}) => noteArrivalChange(windowId, tabId));
+browser.tabs.onAttached.addListener((tabId, {newWindowId}) => noteArrivalChange(newWindowId, tabId));
+browser.tabs.onDetached.addListener((_tabId, {oldWindowId}) => noteArrivalChange(oldWindowId));
+
+// Moves the rows to the window, one behind the other. `before` has the native IDs of the tabs that are before their place
+// there, and `pinnedBefore` of those before the place of the pinned ones. Without `before`, they go to the end. Those that
+// are not pinned go in the group, if there is one.
+async function moveRows(rows, windowId, {pinnedBefore, before, groupId}) {
+  arrival = {windowId, moving: new Set(rows.flat().map(tab => tab.tabId)), hasChanged: false};
+  const [pinnedPlace, place] = [pinnedBefore, before];
+  let hasEverChanged = false;
+  try {
+    for (const row of rows) {
+      if (arrival.hasChanged) {
+        hasEverChanged = true;
+        await closedTabsLeft(windowId);
+        arrival.hasChanged = false;
+        const strip = (await browser.tabs.query({windowId})).map(tab => tab.id);
+        const upToDate = list => strip.slice(0, endOf(strip, list));
+        pinnedBefore = upToDate(pinnedBefore);
+        before &&= upToDate(before);
+      }
+      const ids = row.map(tab => tab.tabId);
+      const {pinned} = row[0];
+      await moveNativeTabs(row, windowId, pinned ? pinnedBefore.length : (before?.length ?? -1));
+      if (pinned) {
+        before &&= before.toSpliced(pinnedBefore.length, 0, ...ids);
+        pinnedBefore = [...pinnedBefore, ...ids];
+      } else before &&= [...before, ...ids];
+    }
+    // A tab can also have gone or come while Firefox had a call already.
+    if (!hasEverChanged && !arrival.hasChanged) return;
+    const tree = await windowTree(windowId);
+    const order = new Map(rows.flat().map((tab, index) => [tab.tabId, index]));
+    const moved = tree.filter(tab => order.has(tab.tabId)).sort((a, b) => order.get(a.tabId) - order.get(b.tabId));
+    const others = tree.filter(tab => !order.has(tab.tabId));
+    const natives = others.map(tab => tab.tabId);
+    const pinned = others.filter(tab => tab.pinned).length;
+    const at = place ? Math.max(groupSlot(others, endOf(natives, place), groupId), pinned) : others.length;
+    const desired = others.toSpliced(at, 0, ...moved.filter(tab => !tab.pinned).map(tab => ({...tab, groupId})));
+    desired.splice(endOf(natives, pinnedPlace), 0, ...moved.filter(tab => tab.pinned));
+    if (desired.some((tab, index) => tab.tabId !== tree[index].tabId)) {
+      await reorderTabs(windowId, tree, desired, moved);
+    }
+  } finally {
+    arrival = null;
+  }
+}
+
+// The index in the strip right behind the last tab of the list that is still there.
+function endOf(strip, list) {
+  return strip.indexOf(list.findLast(id => strip.includes(id))) + 1;
+}
+
 // Moves a tab, both tabs of a split view (see splitUnits), or a row of other tabs, so that the first one gets the index
 // and the others follow in the given order. Firefox moves a row one after the other, as if every tab had a call of its own.
 async function moveNativeTabs(unit, windowId, index) {
@@ -195,6 +257,7 @@ async function moveTabs(
     onlyListed = false,
     savesPlaceholder = true,
     targetId,
+    targetGroupId,
     position,
   },
   follow = false,
@@ -203,7 +266,9 @@ async function moveTabs(
   const creating = newContextName !== undefined;
   const toWindow = targetWindowId !== undefined;
   invariant([creating, contextId !== undefined, toWindow].filter(Boolean).length === 1, "moveDestination");
-  const placing = targetId !== undefined || position !== undefined;
+  const isPlaced = [targetId, targetGroupId, position].some(value => value !== undefined);
+  // Tabs go beside or under a tab, and then have its parent and group. A whole group stays by itself.
+  const placing = isPlaced && !wholeGroup;
   if (placing) {
     invariant(["before", "after", "inside"].includes(position), "invalidPlacement");
     invariant(typeof targetId === "string", "placementTabMissing");
@@ -256,6 +321,7 @@ async function moveTabs(
   const destinationIds = new Set(destinationTabs.map(tab => tab.id));
   invariant(!transferred.some(tab => destinationIds.has(tab.id)), "moveDuplicateTab");
   const focusedId = follow && !liveDestination ? await focusedWindowId() : undefined;
+  if (isPlaced && wholeGroup) groupPlace(destinationTabs, {targetId, targetGroupId, position});
   if (placing) {
     const target = destinationTabs.find(tab => tab.id === targetId);
     invariant(target, "placementTabMissing");
@@ -272,7 +338,7 @@ async function moveTabs(
   const placementTarget = placing ? destinationTree.find(tab => tab.id === targetId) : null;
   if (placing) invariant(placementTarget, "placementTabMissing");
   const destinationById = new Map(destinationTree.map(tab => [tab.id, tab]));
-  let pinned = destinationTree.filter(tab => tab.pinned).length;
+  const pinned = destinationTree.filter(tab => tab.pinned).length;
   let placeholder;
   let unfoldedTarget = false;
   try {
@@ -284,26 +350,16 @@ async function moveTabs(
       }
     }
     const unloaded = new Set((await browser.tabs.query({windowId, discarded: true})).map(tab => tab.id));
-    const rows = rowsAcross(transferred, unloaded);
-    if (placementTarget) {
-      const at = placementIndex(destinationTree, placementTarget.id, position);
-      let pinnedIndex = Math.min(at, pinned);
-      let unpinnedIndex = groupSlot(destinationTree, Math.max(at, pinned), placementTarget.groupId);
-      for (const row of rows) {
-        if (row[0].pinned) {
-          await moveNativeTabs(row, destinationWindowId, pinnedIndex);
-          pinnedIndex += row.length;
-        } else {
-          await moveNativeTabs(row, destinationWindowId, unpinnedIndex);
-        }
-        unpinnedIndex += row.length;
-      }
-    } else {
-      for (const row of rows) {
-        await moveNativeTabs(row, destinationWindowId, row[0].pinned ? pinned : -1);
-        if (row[0].pinned) pinned += row.length;
-      }
-    }
+    const at = placementTarget ? placementIndex(destinationTree, placementTarget.id, position) : pinned;
+    let slot;
+    if (placementTarget) slot = groupSlot(destinationTree, Math.max(at, pinned), placementTarget.groupId);
+    else if (isPlaced) slot = groupPlace(destinationTree, {targetId, targetGroupId, position});
+    const natives = destinationTree.map(tab => tab.tabId);
+    await moveRows(rowsAcross(transferred, unloaded), destinationWindowId, {
+      pinnedBefore: natives.slice(0, Math.min(at, pinned)),
+      before: slot === undefined ? undefined : natives.slice(0, slot),
+      groupId: placementTarget?.groupId,
+    });
 
     if ([...tree, ...destinationTree].some(tab => tab.groupId)) {
       // Tabs placed at a tab of a group join that group, as Firefox does not nest groups.
@@ -338,7 +394,7 @@ async function moveTabs(
     const selected =
       follow || fillsEmpty
         ? (transferred.find(tab => tab.active) ?? transferred.find(tab => tab.id === tabIds[0]))
-        : destinationTree.find(tab => tab.active);
+        : destinationTree.find(tab => tab.active && !hasLeftWindow(tab, destinationWindowId));
     if (selected) await browser.tabs.update(selected.tabId, {active: true});
     if (fillsEmpty) await browser.tabs.remove(blankId);
 

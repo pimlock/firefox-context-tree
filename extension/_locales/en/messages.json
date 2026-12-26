@@ -4692,6 +4692,22 @@
       }
     }
   },
+  "containersWillBeLost_one": {
+    "message": "$COUNT$ tab will open without a container, because its container was deleted in Firefox.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "containersWillBeLost_other": {
+    "message": "$COUNT$ tabs will open without a container, because their containers were deleted in Firefox.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
   "containersLost_one": {
     "message": "$COUNT$ tab opened without a container, because its container was deleted in Firefox.",
     "placeholders": {

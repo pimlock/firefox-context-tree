@@ -5654,6 +5654,38 @@
       }
     }
   },
+  "containersWillBeLost_one": {
+    "message": "$COUNT$ karta otworzy się bez kontenera, bo jej kontener usunięto w Firefoksie.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "containersWillBeLost_few": {
+    "message": "$COUNT$ karty otworzą się bez kontenera, bo ich kontenery usunięto w Firefoksie.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "containersWillBeLost_many": {
+    "message": "$COUNT$ kart otworzy się bez kontenera, bo ich kontenery usunięto w Firefoksie.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "containersWillBeLost_other": {
+    "message": "$COUNT$ karty otworzy się bez kontenera, bo ich kontenery usunięto w Firefoksie.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
   "containersLost_one": {
     "message": "$COUNT$ karta otworzyła się bez kontenera, bo jej kontener usunięto w Firefoksie.",
     "placeholders": {

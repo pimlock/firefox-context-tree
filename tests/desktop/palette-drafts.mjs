@@ -90,7 +90,7 @@ try {
     await desktop.key("Escape");
     await closed();
     await openPalette();
-    await desktop.type("rename tab");
+    await desktop.type(">rename tab");
     await sleep(700);
     await desktop.key("Return", "Return");
     await sleep(500);

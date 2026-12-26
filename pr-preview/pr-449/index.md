@@ -1,26 +1,26 @@
 # Context Tree
 
-> Tree-style tabs, named windows you can park and reopen, and a keyboard-first command palette for Firefox. Bring an AI agent, with your approval.
+> Your Firefox tabs as a tree, and a named window for each task that you can put away and open again.
 
 ## Keep what's current. The rest can wait.
 
 ### One window per task
 
-Group tabs into named contexts. Keep today's work open and park the rest. A parked context waits with its tree, notes and pins until you need it again.
+Give a window a name, such as a trip or a report. When you are done for today, park it: the tabs are saved and the window closes. Open it again, and your tabs are back, in the same tree.
 
 ### Hands off your websites
 
-Context Tree never asks to read or change the pages you visit. Even when an agent or script connects from outside, it sees only titles and cleaned-up URLs from the contexts you approve.
+Context Tree can't read or change the pages you visit, and sends nothing over the internet. Your tabs stay in Firefox on your computer. [Privacy](https://pimlock.github.io/context-tree/pr-preview/pr-449/help/privacy.md)
 
 ### Driven from the keyboard
 
-One shortcut (<kbd>Control+Command+K</kbd> (macOS) / <kbd>Alt+K</kbd> (Windows/Linux)) opens the command palette. Search tabs, switch contexts, park a window, or run any command without reaching for the mouse.
+One shortcut (<kbd>Control+Command+K</kbd> (macOS) / <kbd>Alt+K</kbd> (Windows/Linux)) opens the command palette. Find a tab, open a context or run any command without the mouse.
 
 Name your first window in two minutes. [Install for Firefox](https://pimlock.github.io/context-tree/pr-preview/pr-449/getting-started/installation.md)
 
 - [Why I built it](https://pimlock.github.io/context-tree/pr-preview/pr-449/getting-started/why.md)
-- [Work with AI agents](https://pimlock.github.io/context-tree/pr-preview/pr-449/integrations/agents.md)
-- [FAQ](https://pimlock.github.io/context-tree/pr-preview/pr-449/help/faq.md)
+- [Work with an AI agent](https://pimlock.github.io/context-tree/pr-preview/pr-449/integrations/agents.md)
+- [Questions and problems](https://pimlock.github.io/context-tree/pr-preview/pr-449/help/faq.md)
 - [GitHub](https://github.com/pimlock/context-tree)
 
-Free and open source (Apache 2.0). Firefox 140+. CLI and agent support on macOS and Linux, Alfred on macOS. Thanks to Sidebery and Tree Style Tab for years of inspiration.
+Free and open source (Apache 2.0). For Firefox 140 and newer. AI agents and the command line need macOS or Linux, and Alfred needs macOS. Thanks to Sidebery and Tree Style Tab for years of inspiration.

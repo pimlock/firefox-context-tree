@@ -97,10 +97,13 @@ export default async function olderWindow(ctx) {
   assert.equal(await line(currentSidebar), null, "the current window still says nothing");
 
   // Parking the older window makes the other one the older one. Its sidebar shows that by itself.
-  await ctx.call(control, "context.park", {windowId: older});
+  // Each window has the sidebar's own page as a saved tab, which the other one doesn't have.
+  const drops = async windowId =>
+    (await ctx.call(control, "context.list", {windowId})).find(({id}) => id === contextId).drops.map(tab => tab.id);
+  await ctx.call(control, "context.park", {windowId: older, drops: await drops(older)});
   await until("the other window says so", async () => (await line(currentSidebar)) === text);
   await focus(current);
-  await ctx.call(control, "context.save", {windowId: current});
+  await ctx.call(control, "context.save", {windowId: current, drops: await drops(current)});
   await until("a saved window says nothing", async () => (await line(currentSidebar)) === null);
 
   // Data as 0.30.0 leaves them, without names for the context and its window: nothing tells which one is older.

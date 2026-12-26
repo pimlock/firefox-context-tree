@@ -2117,6 +2117,158 @@ for (const [stored, asked] of [
   });
 }
 
+const lostTabs = count => Array.from({length: count}, (_, i) => ({id: `x${i + 1}`, title: `Later ${i + 1}`}));
+for (const asks of [true, false]) {
+  test(`parking an older window names the saved tabs that would go, with Ask before parking ${asks ? "on" : "off"} (#423)`, async () => {
+    const page = sidebar({
+      contexts: [{id: "work", windowId: 7, name: "Work", drops: lostTabs(7)}],
+      stored: {"askBeforeParking.v1": asks},
+      replies: {"context.park": () => ({saved: true})},
+    });
+    const {dialog, answer} = parkDialog(page);
+    const get = id => page.document.getElementById(id);
+    page.run("windowId = 7");
+    await page.run("render()");
+    const parking = page.run("saveContext(true)");
+    await settle();
+    assert.equal(dialog.open, true);
+    assert.equal(get("park-title").textContent, "Park “Work”?");
+    assert.equal(get("park-loss").hidden, false);
+    assert.match(get("park-loss").textContent, /^7 saved tabs aren't open in this window\./);
+    assert.match(get("park-loss").textContent, /Later 1Later 2Later 3Later 4Later 5\+ 2 moreOpen these tabs$/);
+    assert.equal(get("park-description").hidden, !asks, "what parking does is only for those who want to be asked");
+    // The sidebar can be drawn again meanwhile, which disables its buttons.
+    await page.run("render()");
+    assert.equal(get("park").disabled, true);
+    await answer("cancel");
+    await parking;
+    assert.deepEqual(parked(page), []);
+    assert.equal(get("park").disabled, false, "it can be used again");
+    assert.equal(page.document.activeElement, get("park"));
+    const again = page.run("saveContext(true)");
+    await settle();
+    await answer("park");
+    await again;
+    assert.deepEqual(parked(page), [{windowId: 7, name: "Work", drops: lostTabs(7).map(tab => tab.id)}]);
+  });
+}
+
+test("the park question about one tab, and about an older window", async () => {
+  for (const [older, expected] of [
+    [false, /you cannot undo this\.Later 1Open this tab$/],
+    [true, /you cannot undo this\. Pages opened later in its other tabs are replaced too\.Later 1Open this tab$/],
+  ]) {
+    const page = sidebar({contexts: [{id: "work", windowId: 7, name: "Work", older, drops: lostTabs(1)}]});
+    const {answer} = parkDialog(page);
+    page.run("windowId = 7");
+    await page.run("render()");
+    const parking = page.run("saveContext(true)");
+    await settle();
+    assert.match(page.document.getElementById("park-loss").textContent, expected);
+    await answer("cancel");
+    await parking;
+  }
+});
+
+test("the Park button asks again when the background finds saved tabs to lose that the sidebar did not know (#423)", async () => {
+  const contexts = [{id: "work", windowId: 7, name: "Work", drops: []}];
+  const page = sidebar({
+    contexts,
+    stored: {"askBeforeParking.v1": false},
+    replies: {
+      "context.park": ({drops = []}) => {
+        contexts[0].drops = lostTabs(1);
+        if (!drops.length) throw Object.assign(new Error("1"), {code: "savedTabsNotOpen", params: ["1"]});
+        return {saved: true};
+      },
+    },
+  });
+  const {dialog, answer} = parkDialog(page);
+  page.run("windowId = 7");
+  await page.run("render()");
+  const parking = page.run("saveContext(true)");
+  await settle();
+  await settle();
+  assert.equal(dialog.open, true);
+  assert.match(page.document.getElementById("park-loss").textContent, /^1 saved tab isn't open in this window\./);
+  await answer("park");
+  await parking;
+  assert.deepEqual(parked(page).at(-1), {windowId: 7, name: "Work", drops: ["x1"]});
+  assert.equal(page.document.getElementById("status").textContent, "Parked “Work”.");
+});
+
+test("archiving an older window names the saved tabs that would go (#423)", async () => {
+  const page = sidebar({
+    contexts: [{id: "work", windowId: 7, name: "Work", note: "Plan", drops: lostTabs(2)}],
+    replies: {"context.archive": () => ({id: "work"})},
+  });
+  const get = id => page.document.getElementById(id);
+  const dialog = get("archive-dialog");
+  dialog.showModal = () => {
+    dialog.open = true;
+  };
+  dialog.close = () => {
+    dialog.open = false;
+  };
+  page.run("windowId = 7");
+  await page.run("render()");
+  page.run("showArchiveDialog()");
+  assert.match(
+    get("archive-loss").textContent,
+    /^2 saved tabs aren't open in this window\..*Later 1Later 2Open these tabs$/,
+  );
+  assert.equal(get("archive-note").value, "Plan");
+  await page.run("archiveThisContext()");
+  const sent = page.messages.filter(({method}) => method === "context.archive").map(({params}) => ({...params}));
+  assert.deepEqual(structuredClone(sent), [{windowId: 7, contextId: "work", note: "Plan", drops: ["x1", "x2"]}]);
+});
+
+test("renaming a context with the pencil changes only its name", async () => {
+  const page = sidebar({
+    contexts: [{id: "work", windowId: 7, name: "Work", drops: lostTabs(1)}],
+    replies: {"context.rename": ({name}) => ({id: "work", name})},
+  });
+  const get = id => page.document.getElementById(id);
+  page.run("windowId = 7");
+  await page.run("render()");
+  get("rename").onclick();
+  get("name").value = "Trip";
+  get("name").oninput();
+  await page.run("saveContext(false)");
+  const sent = page.messages.filter(({method}) => /^context\.(bind|rename|save)$/.test(method));
+  assert.deepEqual(structuredClone(sent.map(({method, params}) => [method, params])), [
+    ["context.rename", {windowId: 7, contextId: "work", name: "Trip"}],
+  ]);
+  assert.equal(get("status").textContent, "Saved “Trip”.");
+  assert.equal(get("name-form").hidden, true);
+});
+
+test("the park question can open the saved tabs instead (#457)", async () => {
+  const page = sidebar({
+    contexts: [{id: "work", windowId: 7, name: "Work", drops: lostTabs(2)}],
+    replies: {"context.open-missing": () => ({opened: 2})},
+  });
+  const {dialog} = parkDialog(page);
+  dialog.close = value => {
+    dialog.open = false;
+    dialog.returnValue = value;
+    dialog.onclose();
+  };
+  page.run("windowId = 7");
+  await page.run("render()");
+  const parking = page.run("saveContext(true)");
+  await settle();
+  const button = page.document.getElementById("park-loss").querySelector("button");
+  assert.equal(button.textContent, "Open these tabs");
+  await button.onclick();
+  await parking;
+  await settle();
+  assert.deepEqual(parked(page), []);
+  const sent = page.messages.filter(({method}) => method === "context.open-missing");
+  assert.deepEqual(structuredClone(sent.map(({params}) => params)), [{windowId: 7}]);
+  assert.equal(page.document.getElementById("status").textContent, "Opened 2 saved tabs.");
+});
+
 test("in an unnamed window the Park button asks for a name, then confirms and parks under it (#112)", async () => {
   const page = sidebar({contexts: [], replies: {"context.park": () => ({saved: true})}});
   const {dialog, answer} = parkDialog(page);

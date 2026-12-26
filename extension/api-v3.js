@@ -56,6 +56,7 @@ const API_ERROR_CODES = new Map([
   ["apiCannotCancel", "conflict"],
   ["actionDuplicateTab", "conflict"],
   ["actionSplitTab", "conflict"],
+  ["savedTabsNotOpen", "conflict"],
   ["policyRestored", "conflict"],
   ["windowExpired", "conflict"],
   ["tabsChangedIn", "stale_snapshot"],
@@ -618,6 +619,11 @@ async function submitAction(client, params, handle = {}) {
   const normalized = [];
   for (const operation of params.operations) normalized.push(await normalizeOperation(client, operation));
   const {snapshots, steps, state} = await actionSteps(normalized, {}, clientCanSee);
+  // Only the user can agree to lose saved tabs that an older window doesn't have.
+  for (const {type, contextId} of normalized) {
+    const live = type === "archive" && (await openWindows()).find(win => win.contextId === contextId);
+    if (live) await checkParkingDrops(live.id, (await contexts())[contextId]);
+  }
   const id = apiId();
   const record = {
     id,

@@ -48,7 +48,7 @@ You don't have to save anything. While a context is open, Context Tree saves its
 There is one difference between the two ways to put a context away:
 
 - **Park context** saves the tabs that are open, and no others.
-- **Closing the window** also keeps some tabs you had closed: those that were there when you named the context, renamed it with the pencil, or last parked it, and those you moved there with Context Tree. They come back when you open it. This way a tab that you closed by mistake isn't lost.
+- **Closing the window** also keeps some tabs you had closed: those that were there when you named the context or last parked it, and those you moved there with Context Tree. They come back when you open it. This way a tab that you closed by mistake isn't lost.
 
 So if you cleaned up and want it to stay that way, park.
 
@@ -59,7 +59,7 @@ Context Tree doesn't save unnamed windows, and it doesn't work in private window
 
 Usually about half a second after it, and within 5 seconds while changes go on. A new page title alone, or which tab is selected, can take 15 seconds. If Firefox crashes, the last seconds can be missing.
 
-A tab that you opened and closed again since you last named, renamed or parked the context leaves it for good. The same goes for an empty tab.
+A tab that you opened and closed again since you named or last parked the context leaves it for good. The same goes for an empty tab.
 
 </details>
 
@@ -78,13 +78,17 @@ Firefox can bring back an old window of a context, for example with **Reopen Clo
 
 While you only use the old window, the saved tabs stay as they are. New tabs in it are added to the context, but not the pages you open in its other tabs, or their order.
 
-{/* #423: update the caution. After it, Park, Switch and Archive ask before they drop saved tabs, and the pencil only renames. */}
-
-:::caution
-Don't rename this window with the pencil, park it, archive it or switch away from it, unless you want to keep this window instead. Each of these replaces the saved tabs with the tabs in this window, and newer ones are lost.
-:::
-
 To go on with the saved tabs, close this window with its own × and open the context from the list.
+
+To keep this window instead, park it. This replaces the saved tabs with the tabs in this window, with the pages they show here.
+
+### “… saved tabs aren't open in this window”
+
+This question comes when **Park context**, **Switch** or **Archive context…** would remove saved tabs that you didn't close: in an older window, or when Firefox didn't bring back every tab after a crash. It names them, also with **Ask before parking a context** turned off.
+
+- **Open these tabs** brings them back into this window, and nothing is parked.
+- **Cancel** changes nothing.
+- **Park context** removes them from the context. You can't undo this.
 
 ## What a parked context keeps
 

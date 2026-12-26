@@ -357,6 +357,7 @@ async function palette({
     "tab-age.js",
     "tab-audio.js",
     "tab-failed.js",
+    "park-loss.js",
     "container-marks.js",
     "split-view.js",
     "site-icons.js",
@@ -884,6 +885,86 @@ test("contexts switch, open, replace, and confirm closing or deleting", async ()
   await deleting.get("park-dialog").onclose();
   assert.deepEqual(deleting.sent("context.delete"), [{windowId: WINDOW, contextId: "trip", expectedTabs: 1}]);
   assert.equal(deleting.rows().length, 0);
+});
+
+// The window's context is older than what is saved.
+const olderContexts = () => [
+  {id: "here", name: "Here", windowId: WINDOW, tabs: 2, lastUsedAt: 5, drops: [{id: "x1", title: "Later"}]},
+  {id: "trip", name: "Trip", windowId: null, tabs: 1, lastUsedAt: 1, drops: []},
+];
+const lossWays = {
+  "Park context": ["context.park", {contextId: "here"}, h => h.key("Delete", {shiftKey: true}), "Park context"],
+  Switch: ["context.switch", {contextId: "trip"}, h => (h.type("trip"), h.key("Enter", {ctrlKey: true})), "Switch"],
+  Archive: [
+    "context.archive",
+    {contextId: "here", note: "Done"},
+    h => (chooseAction(h, "Archive context…"), h.run('commitNote("Done")')),
+    "Archive",
+  ],
+};
+for (const [name, [method, params, act, label]] of Object.entries(lossWays)) {
+  for (const asks of [true, false]) {
+    test(`${name} asks before saved tabs of an older window are lost, with Ask before parking ${asks ? "on" : "off"} (#423)`, async () => {
+      const h = await palette({
+        contexts: olderContexts(),
+        stored: {"askBeforeParking.v1": asks},
+        replies: {
+          [method]: () => ({ok: true, result: {saved: true, tabs: 2}}),
+        },
+      });
+      const dialog = h.get("park-dialog");
+      let opened = 0;
+      dialog.showModal = () => {
+        opened++;
+      };
+      await act(h);
+      await settle();
+      assert.equal(opened, 1);
+      assert.equal(h.get("park-title").textContent, "Park “Here”?");
+      assert.match(h.get("park-loss").textContent, /^1 saved tab isn't open in this window\..*LaterOpen this tab$/);
+      assert.equal(h.get("park-confirm").textContent, label);
+      dialog.returnValue = "cancel";
+      await dialog.onclose();
+      assert.deepEqual(h.sent(method), []);
+      assert.equal(h.state.closed, false);
+      if (name === "Archive") h.run('commitNote("Done")');
+      else await act(h);
+      dialog.returnValue = "park";
+      await dialog.onclose();
+      await settle();
+      assert.deepEqual(h.sent(method), [{windowId: WINDOW, ...params, drops: ["x1"]}]);
+    });
+  }
+}
+
+test("Switch asks again when the background finds saved tabs to lose that the palette did not know (#423)", async () => {
+  const contexts = olderContexts();
+  contexts[0].drops = [];
+  const h = await palette({
+    contexts,
+    replies: {
+      "context.switch": ({drops}) => {
+        contexts[0].drops = [{id: "x1", title: "Later"}];
+        return drops ? {ok: true, result: {}} : {ok: false, error: "1", code: "savedTabsNotOpen", params: ["1"]};
+      },
+    },
+  });
+  const dialog = h.get("park-dialog");
+  let opened = 0;
+  dialog.showModal = () => {
+    opened++;
+  };
+  h.type("trip");
+  h.key("Enter", {ctrlKey: true});
+  await settle();
+  await settle();
+  assert.equal(opened, 1);
+  assert.equal(h.state.closed, false);
+  dialog.returnValue = "park";
+  await dialog.onclose();
+  await settle();
+  assert.deepEqual(h.sent("context.switch").at(-1), {windowId: WINDOW, contextId: "trip", drops: ["x1"]});
+  assert.equal(h.state.closed, true);
 });
 
 // Storage order, as context.list returns it.

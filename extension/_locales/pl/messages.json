@@ -2679,6 +2679,93 @@
   "sidebarParkNameTitle": {
     "message": "Zaparkuj kontekst (Enter)"
   },
+  "error_savedTabsNotOpen": {
+    "message": "Zapisane karty, które nie są otwarte w tym oknie, zostałyby usunięte z kontekstu: $COUNT$. Aby zdecydować, zaparkuj go w panelu bocznym lub palecie.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "openMissingTabs_one": {
+    "message": "Otwórz tę kartę"
+  },
+  "openMissingTabs_few": {
+    "message": "Otwórz te karty"
+  },
+  "openMissingTabs_many": {
+    "message": "Otwórz te karty"
+  },
+  "openMissingTabs_other": {
+    "message": "Otwórz te karty"
+  },
+  "parkReplacesPages": {
+    "message": "Strony otwarte później w pozostałych kartach też zostaną zastąpione."
+  },
+  "openedMissingTabs_one": {
+    "message": "Otwarto $COUNT$ zapisaną kartę.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "openedMissingTabs_few": {
+    "message": "Otwarto $COUNT$ zapisane karty.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "openedMissingTabs_many": {
+    "message": "Otwarto $COUNT$ zapisanych kart.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "openedMissingTabs_other": {
+    "message": "Otwarto $COUNT$ zapisanej karty.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "parkDropsTabs_one": {
+    "message": "$COUNT$ zapisana karta nie jest otwarta w tym oknie. Zostanie usunięta z kontekstu, a tej operacji nie można cofnąć.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "parkDropsTabs_few": {
+    "message": "$COUNT$ zapisane karty nie są otwarte w tym oknie. Zostaną usunięte z kontekstu, a tej operacji nie można cofnąć.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "parkDropsTabs_many": {
+    "message": "$COUNT$ zapisanych kart nie jest otwartych w tym oknie. Zostaną usunięte z kontekstu, a tej operacji nie można cofnąć.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "parkDropsTabs_other": {
+    "message": "$COUNT$ zapisanej karty nie jest otwarte w tym oknie. Zostanie usunięte z kontekstu, a tej operacji nie można cofnąć.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
   "error_windowNotClosed": {
     "message": "Karty zostały zapisane, ale okno jest nadal otwarte. Jeśli strona pyta, czy ją opuścić, wybierz „Opuść stronę”, aby zaparkować kontekst."
   },

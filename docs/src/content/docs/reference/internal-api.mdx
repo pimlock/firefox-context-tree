@@ -12,14 +12,16 @@ These methods are available only to Context Tree's own Firefox pages (sidebar, p
 | `window.list`, `context.list` | None |
 | `context.get` | `contextId` |
 | `context.import` | `name`, `tabs`, optional `containers` and `createContainers`. A tab with a `label` can carry its page's own title in `pageTitle` |
-| `context.bind` | `windowId`, `name` |
+| `context.bind` | `windowId`, `name`. In a window that is older than its context, it changes only the name |
 | `context.create` | `name` — opens a new focused window saved as a context with that name |
 | `context.rename` | `contextId`, `name` — renames an open or saved context without changing its tabs |
-| `context.save`, `tree.get` | `windowId` |
+| `tree.get` | `windowId` |
+| `context.save` | `windowId`, optional `drops` (see `context.park`) |
 | `context.delete` | `contextId`, `expectedTabs` (saved tab count; context must be closed) |
-| `context.park` | `windowId`, optional `name` |
+| `context.park` | `windowId`, optional `name`, optional `drops`: IDs of saved tabs that may go. If others that the user didn't close would go, nothing happens and it fails with `savedTabsNotOpen`. `context.list` lists them all as `drops` |
+| `context.open-missing` | `windowId`. Opens those tabs in the window |
 | `context.open` | `contextId` |
-| `context.switch` | Destination `contextId`, optional source `windowId` (defaults to last focused window) |
+| `context.switch` | Destination `contextId`, optional source `windowId` (defaults to last focused window), optional `drops` |
 | `palette.tabs` | `windowId`, optional `all`, `recent`, `includeNotes`, `includeUnnamed` |
 | `tab.closed.list` | None |
 | `tab.closed.restore` | `sessionId` from `tab.closed.list`, or `latest: true` and `windowId` for the last tab closed in that window |

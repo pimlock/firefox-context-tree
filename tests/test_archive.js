@@ -154,6 +154,41 @@ test("archiving with a note also needs the note permission, and waits for the us
   assert.equal((await blind.submit([{type: "archive", context: "Trip", note: "x"}])).error.code, "forbidden");
 });
 
+test("a client cannot archive a context whose older window lacks saved tabs, only the user can (#423)", async () => {
+  // The window is older than what is saved: another one saved the context since, with one more tab.
+  const age = ({firefox, h}) => {
+    const {work} = firefox.storage["contexts.v1"];
+    work.savedAt = "2030-01-01T00:00:00.000Z";
+    work.window = {name: "another window", savedAt: work.savedAt};
+    work.tabs.push(tab("w2", null, {title: "Later", url: "https://example.com/later"}));
+    [...firefox.windows.values()].find(win => win.contextId === "work").values.contextWindow = ["this window"];
+    h.run("savedWindows.clear()");
+  };
+  const asked = await withClient(["close"]);
+  age(asked);
+  const before = structuredClone(asked.firefox.storage["contexts.v1"]);
+  const refused = await asked.submit([
+    {type: "archive", context: "Trip"},
+    {type: "archive", context: "Work"},
+  ]);
+  assert.equal(refused.error.code, "conflict");
+  assert.match(refused.error.message, /would be removed from the context: 1\./);
+  assert.deepEqual(asked.firefox.storage["contexts.v1"], before, "nothing in the batch ran");
+
+  // The same when the window became an older one after the user was asked.
+  const waits = await withClient([]);
+  const {result} = await waits.submit([{type: "archive", context: "Work", note: "Done"}]);
+  assert.equal(result.state, "pending");
+  age(waits);
+  const reply = await waits.settings("approve-action", {actionId: result.actionId});
+  assert.notEqual(reply.result?.state, "succeeded");
+  assert.deepEqual(await waits.ok("archive.list"), []);
+  assert.deepEqual(
+    waits.firefox.storage["contexts.v1"].work.tabs.map(({id}) => id),
+    ["w1", "w2"],
+  );
+});
+
 test("a batch cannot go on with a context it archived", async () => {
   const {submit, names} = await withClient(["move", "close"]);
   const reply = await submit([

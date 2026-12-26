@@ -136,6 +136,7 @@ function sidebar({platform = "Linux", session = {}} = {}) {
   run(readFileSync(join(__dirname, "../extension/shortcuts.js"), "utf8"));
   run(readFileSync(join(__dirname, "../extension/drafts.js"), "utf8"));
   run(readFileSync(join(__dirname, "../extension/draft-line.js"), "utf8"));
+  run(readFileSync(join(__dirname, "../extension/park-loss.js"), "utf8"));
   run(readFileSync(join(__dirname, "../extension/keep-keyboard.js"), "utf8"));
   run(readFileSync(join(__dirname, "../extension/status-line.js"), "utf8"));
   run(readFileSync(join(__dirname, "../extension/container-marks.js"), "utf8"));

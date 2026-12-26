@@ -777,6 +777,12 @@ ul { margin: 0; padding: 0; list-style: none; }
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
 }
+/* The saved tabs that go when an older window is parked. */
+.park-loss { margin: 6px 0; font-size: 12px; overflow-wrap: anywhere; }
+.park-loss p { margin: 0; }
+.park-loss ul { margin: 6px 0; padding: 0; list-style: none; }
+.park-loss button { padding: 3px 10px; font-size: 12px; }
+.park-loss li { overflow: hidden; padding: 2px 8px; border-inline-start: 2px solid var(--line); text-overflow: ellipsis; white-space: nowrap; }
 #tab-name-dialog .controls, #group-dialog .controls { margin-top: 10px; }
 #park-dialog .controls { justify-content: flex-end; margin-top: 12px; }
 #clear-tab-name { display: block; margin-top: 8px; padding: 2px 8px; font-size: 12px; }

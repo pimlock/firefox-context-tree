@@ -4,7 +4,19 @@ import {existsSync, mkdirSync, readdirSync, realpathSync, writeFileSync} from "n
 import {basename, dirname, join, resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 import {parseArgs} from "node:util";
-import {MAX_FIREFOXES, REPO_ROOT, VM_PROFILE, docker, ensureImage} from "../vm/docker.mjs";
+import {
+  DESKTOP_MEMORY,
+  FREE_MEMORY,
+  MAX_FIREFOXES,
+  REPO_ROOT,
+  UNKNOWN,
+  VM_PROFILE,
+  docker,
+  ensureImage,
+  memoryLimit,
+  outOfMemory,
+  readEndedForMemory,
+} from "../vm/docker.mjs";
 
 export {REPO_ROOT};
 const IMAGE_DIR = join(REPO_ROOT, "tests/desktop/image");
@@ -86,8 +98,20 @@ export function connect(name) {
   const xdotool = (...args) => exec(["xdotool", ...args]);
   // Fails when the extension file in the profile, which an update replaces, is not the build copied in.
   // A temporary add-on loaded through about:debugging is not in the profile, so this does not notice it.
-  const observe = (command, options) =>
-    exec(["sh", "-c", `python3 /opt/desktop/check_build.py && exec ${command}`], options);
+  const observe = async (command, options) => {
+    try {
+      const result = await exec(["sh", "-c", `python3 /opt/desktop/check_build.py && exec ${command}`], options);
+      const ended = await readEndedForMemory(container);
+      if (ended) throw new Error(outOfMemory(ended));
+      return result;
+    } catch (error) {
+      // Without its Firefox the container ends.
+      if (await wasEnded()) throw new Error(outOfMemory(1));
+      throw error;
+    }
+  };
+  const wasEnded = async () =>
+    (await docker(["inspect", "--format", "{{.State.OOMKilled}}", container]).catch(() => "")).trim() === "true";
 
   const desktop = {
     container,
@@ -161,7 +185,17 @@ export function connect(name) {
       return path;
     },
 
-    stop: () => docker(["rm", "--force", "--volumes", container]),
+    /** Removes the session. If it ran out of memory, says so and has this process exit with UNKNOWN. */
+    async stop() {
+      const ended = (await readEndedForMemory(container)) || Number(await wasEnded());
+      if (ended) {
+        console.error(`???? ${outOfMemory(ended)}. Run it again.`);
+        process.once("exit", () => {
+          process.exitCode = UNKNOWN;
+        });
+      }
+      return docker(["rm", "--force", "--volumes", container]);
+    },
   };
   return desktop;
 }
@@ -184,6 +218,13 @@ export async function start({name, extension = join(REPO_ROOT, "extension"), siz
     );
   }
   const tag = await ensureImage(desktopImage());
+  const memory = await docker(["run", "--rm", "--entrypoint", "cat", tag, "/proc/meminfo"]);
+  const free = Math.floor(/^MemAvailable:\s+(\d+)/m.exec(memory)[1] / 1024);
+  if (free < FREE_MEMORY) {
+    throw new Error(
+      `A session needs ${FREE_MEMORY} MB of free memory, and there are ${free} MB. Wait for a run to end.`,
+    );
+  }
   // VNC uses only the first 8 characters of a password.
   const password = view ? randomBytes(4).toString("hex") : "";
   await docker([
@@ -195,6 +236,7 @@ export async function start({name, extension = join(REPO_ROOT, "extension"), siz
     "--init",
     "--shm-size",
     "1g",
+    ...memoryLimit(DESKTOP_MEMORY),
     "--cap-drop",
     "ALL",
     "--security-opt",

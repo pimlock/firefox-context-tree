@@ -1527,6 +1527,87 @@ test("parking also asks about a tab that the user had saved, when Firefox did no
   }
 });
 
+// 0.31.0 has auto-save, but its windows have no list of closed tabs, and a dragged tab that closes elsewhere stays saved.
+const asFrom031 = async h => {
+  for (const win of h.firefox.windows.values()) delete win.values?.closedTabs;
+  return await restart(h);
+};
+test("after an update from 0.31.0, parking asks nothing about a tab that the user dragged out and closed (#457)", async () => {
+  const h = await settled(setup());
+  const windowId = windowOf(h);
+  const {id: tabId} = await open(h, page("dragged"), {windowId});
+  await pass(h, 700);
+  const {id} = stored(h).tabs.find(node => node.url === page("dragged"));
+  assert.equal(nodeOf(h, id).autoSaved, true);
+  // It leaves without the note that this version makes.
+  h.firefox.tabs.delete(tabId);
+  const again = await asFrom031(h);
+  for (const wait of [0, 700, 20000]) {
+    await pass(again, wait);
+    assert.ok(ids(again).includes(id), "it is still saved");
+    assert.deepEqual(await dropsOf(again, windowId), [], `${wait} ms`);
+  }
+  const later = await restart(again);
+  await pass(later, 20000);
+  assert.deepEqual(await dropsOf(later, windowId), [], "also after a restart");
+
+  // From then on, a tab that a crash loses is asked about.
+  const {id: lostTab} = await open(later, page("lost"), {windowId});
+  await pass(later, 700);
+  const lost = stored(later).tabs.find(node => node.url === page("lost")).id;
+  later.firefox.tabs.delete(lostTab);
+  const crashed = await restart(later);
+  await pass(crashed, 700);
+  assert.deepEqual(await dropsOf(crashed, windowId), [lost]);
+  await ask(crashed, "context.park", {windowId, drops: [lost]});
+});
+
+test("parking one of two windows of a context keeps the saved tabs that the other one shows, and asks nothing about them", async () => {
+  for (const [method, params] of Object.entries(PARKINGS)) {
+    for (const parksOlder of [true, false]) {
+      if (method === "context.archive" && !parksOlder) continue;
+      const contexts = {
+        work: {id: "work", name: "Work", tabs: tree()},
+        home: {id: "home", name: "Home", tabs: [tab("h", null, {active: true})]},
+      };
+      const h = await settled(setup({contexts, live: ["work", "home"]}));
+      parkedWindowsReopen(h);
+      const first = windowOf(h);
+      await ask(h, "context.park", {windowId: first});
+      const {windowId: newer} = await ask(h, "context.open", {contextId: "work"});
+      await pass(h, 700);
+      await open(h, page("later"), {windowId: newer, title: "Later"});
+      await pass(h, 700);
+      const older = await reopenWindow(h, first);
+      await pass(h, 700);
+      await open(h, page("own"), {windowId: older, title: "Own"});
+      await pass(h, 700);
+      const windowId = parksOlder ? older : newer;
+      const other = parksOlder ? "later" : "own";
+      assert.deepEqual(await dropsOf(h, windowId), []);
+      const before = stored(h).tabs.find(node => node.url === page(other));
+      // The context's first window is the one that archiving takes.
+      if (method === "context.archive") {
+        await closeWindow(h, newer);
+        h.firefox.events.windows.onRemoved.fire(newer);
+        assert.deepEqual((await dropsOf(h, older)).length, 1, "nothing shows it any more");
+        continue;
+      }
+      await ask(h, method, params(windowId));
+      assert.deepEqual(
+        stored(h).tabs.find(node => node.url === page(other)),
+        before,
+        `${method}, ${parksOlder ? "older" : "newer"}: ${other} stays saved as it was`,
+      );
+      assert.equal(new Set(ids(h)).size, ids(h).length);
+      // The other window closes right after it.
+      await closeWindow(h, parksOlder ? newer : older);
+      await pass(h, 20000);
+      assert.ok(urls(h).includes(other));
+    }
+  }
+});
+
 const CLOSES = {
   "closes a tab": async (h, {tabId}) => {
     await h.firefox.browser.tabs.remove(tabId);
@@ -2741,11 +2822,19 @@ async function randomWork(seed, steps = 25) {
         isWritten = false;
         const wasSure = isSure;
         const previous = current;
+        const parked = new Set(h.firefox.windowTabs(windowId).map(({metadata}) => metadata?.id));
         [current, isSure] = [windowId, true];
         const parking = h.request("context.park", {windowId, drops: last.map(node => node.id)});
         await Promise.race([parking, control?.stopped ?? parking]);
         explicit = false;
         last = recordOf(h);
+        // A tab that stays saved because another window shows it belongs to that one from now on.
+        for (const {id} of last)
+          if (!parked.has(id))
+            added.set(
+              id,
+              ownWindows().filter(other => nativeIn(other, id)),
+            );
         // Stopped before the save, it is what it was. Stopped after it, it can still be open.
         if (!isWritten) [current, isSure] = [previous, wasSure];
         else revision++;

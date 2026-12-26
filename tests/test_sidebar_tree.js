@@ -9,6 +9,7 @@ const {test} = require("node:test");
 const vm = require("node:vm");
 const {settle} = require("./helpers/firefox");
 const {fakeI18n} = require("./helpers/i18n");
+const {sessionStorage} = require("./helpers/session-storage");
 
 function matches(node, selector) {
   if (selector.includes(",")) return selector.split(",").some(part => matches(node, part));
@@ -314,6 +315,7 @@ function sidebar({
         },
       },
       local: {get: async () => ({...stored})},
+      session: sessionStorage(),
     },
     windows: {
       onRemoved: events.onRemoved,
@@ -378,9 +380,9 @@ function sidebar({
   const run = code => vm.runInContext(code, context);
   const tree = document.getElementById("tree");
   const main = tree.parentElement;
-  const changeStorage = async changes => {
-    for (const [key, {newValue}] of Object.entries(changes)) stored[key] = newValue;
-    for (const listener of storageListeners) listener(changes, "local");
+  const changeStorage = async (changes, area = "local") => {
+    if (area === "local") for (const [key, {newValue}] of Object.entries(changes)) stored[key] = newValue;
+    for (const listener of storageListeners) listener(changes, area);
     await new Promise(resolve => setImmediate(resolve));
   };
   const announce = message =>
@@ -1445,6 +1447,19 @@ test("a sidebar message clears when the tab it describes changes elsewhere, and 
   assert.equal(status.textContent, "Could not reach the tab.");
 });
 
+test("typing a name or note elsewhere does not redraw the list (#460)", async () => {
+  let reads = 0;
+  const page = sidebar({replies: {"tree.get": () => makeTabs(++reads && 2)}});
+  page.run("windowId = 7");
+  const wait = () => new Promise(resolve => setTimeout(resolve, 150));
+  await page.changeStorage({"draft:note:tab:a": {newValue: {text: "x", saved: "", at: 1}}}, "session");
+  await wait();
+  assert.equal(reads, 0);
+  await page.changeStorage({other: {newValue: 1}});
+  await wait();
+  assert.equal(reads, 1);
+});
+
 test("a failed refresh says so until a later refresh works", async () => {
   let failing = true;
   const page = sidebar({
@@ -2137,6 +2152,23 @@ for (const asks of [true, false]) {
     assert.deepEqual(parked(page), [{windowId: 7, name: "Work", drops: lostTabs(7).map(tab => tab.id)}]);
   });
 }
+
+test("the park question about one tab, and about an older window", async () => {
+  for (const [older, expected] of [
+    [false, /you cannot undo this\.Later 1Open this tab$/],
+    [true, /you cannot undo this\. Pages opened later in its other tabs are replaced too\.Later 1Open this tab$/],
+  ]) {
+    const page = sidebar({contexts: [{id: "work", windowId: 7, name: "Work", older, drops: lostTabs(1)}]});
+    const {answer} = parkDialog(page);
+    page.run("windowId = 7");
+    await page.run("render()");
+    const parking = page.run("saveContext(true)");
+    await settle();
+    assert.match(page.document.getElementById("park-loss").textContent, expected);
+    await answer("cancel");
+    await parking;
+  }
+});
 
 test("the Park button asks again when the background finds saved tabs to lose that the sidebar did not know (#423)", async () => {
   const contexts = [{id: "work", windowId: 7, name: "Work", drops: []}];

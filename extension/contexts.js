@@ -321,7 +321,7 @@ function parkThrough(parked, label, method, params, saving = save => save()) {
   if (!lost.length) return run();
   const dialog = $("park-dialog");
   showNamed($("park-title"), t("paletteParkTitle", "{0}"), parked.name);
-  showParkLoss($("park-loss"), lost, () => openMissingTabs(parked));
+  showParkLoss($("park-loss"), lost, parked.older, () => openMissingTabs(parked));
   $("park-description").hidden = true;
   const confirm = $("park-confirm");
   confirm.value = "park";
@@ -487,7 +487,7 @@ function confirmContextClose(context) {
     ? tp("paletteDeleteDescription", context.tabs)
     : t("paletteParkDescription");
   $("park-description").hidden = !explains;
-  showParkLoss($("park-loss"), lost, () => openMissingTabs(context));
+  showParkLoss($("park-loss"), lost, context.older, () => openMissingTabs(context));
   const confirm = $("park-confirm");
   confirm.value = deleting ? "delete" : "park";
   confirm.textContent = deleting ? t("paletteDeletePermanently") : t("parkContext");

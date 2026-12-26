@@ -110,6 +110,7 @@ export default async function parkOlderWindow(ctx) {
     return ids.map(id => document.getElementById(id).innerText).join(" ");
   });
   assert.ok(spoken.includes(await lossText(LATER.length)), spoken);
+  assert.ok(spoken.includes(await message("parkReplacesPages")), spoken);
   for (const title of LATER.slice(0, 5)) assert.ok(spoken.includes(title), title);
   assert.ok(!spoken.includes(LATER[5]), "the sixth is only counted");
   assert.match(await ctx.focused(sidebar), /value=cancel|Cancel|Anuluj/);
@@ -273,7 +274,10 @@ export default async function parkOlderWindow(ctx) {
   await crashed.keyboard.down("Shift");
   await crashed.keyboard.press("Tab");
   await crashed.keyboard.up("Shift");
-  assert.ok((await ctx.focused(crashed)).includes(await message("openMissingTabs")), await ctx.focused(crashed));
+  assert.ok(
+    (await ctx.focused(crashed)).includes(await control.evaluate(() => window.tp("openMissingTabs", 1))),
+    await ctx.focused(crashed),
+  );
   await crashed.keyboard.press("Enter");
   await until("Boat is open", async () => (await native(beach)).some(tab => tab.title === "Boat"));
   await crashed.waitForSelector("#park-dialog:not([open])");

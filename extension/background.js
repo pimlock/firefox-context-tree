@@ -601,14 +601,15 @@ async function capture(context, windowId, {isAuto = false} = {}) {
   const {tabs: marked, groups} = await completeReturnedTree(windowId, context, live);
   const tabs = marked.map(({autoSaved: _, ...node}) => node);
   const {groups: _, ...rest} = context;
-  const snapshot = {
+  let snapshot = {
     ...rest,
     ...(groups.length && {groups}),
     savedAt: new Date().toISOString(),
     tabs,
   };
+  if (!isAuto) snapshot = await withTabsElsewhere(windowId, context, snapshot);
   await followWindow(windowId, context, tree, {isAuto});
-  return {snapshot, browserTabs: tree, summary: {saved: true, tabs: tabs.length}};
+  return {snapshot, browserTabs: tree, summary: {saved: true, tabs: snapshot.tabs.length}};
 }
 
 async function closeCapturedWindow(windowId, original, {name}) {

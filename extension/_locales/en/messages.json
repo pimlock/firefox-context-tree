@@ -2187,8 +2187,14 @@
       }
     }
   },
-  "openMissingTabs": {
+  "openMissingTabs_one": {
+    "message": "Open this tab"
+  },
+  "openMissingTabs_other": {
     "message": "Open these tabs"
+  },
+  "parkReplacesPages": {
+    "message": "Pages opened later in its other tabs are replaced too."
   },
   "openedMissingTabs_one": {
     "message": "Opened $COUNT$ saved tab.",

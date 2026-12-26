@@ -2687,8 +2687,20 @@
       }
     }
   },
-  "openMissingTabs": {
+  "openMissingTabs_one": {
+    "message": "Otwórz tę kartę"
+  },
+  "openMissingTabs_few": {
     "message": "Otwórz te karty"
+  },
+  "openMissingTabs_many": {
+    "message": "Otwórz te karty"
+  },
+  "openMissingTabs_other": {
+    "message": "Otwórz te karty"
+  },
+  "parkReplacesPages": {
+    "message": "Strony otwarte później w pozostałych kartach też zostaną zastąpione."
   },
   "openedMissingTabs_one": {
     "message": "Otwarto $COUNT$ zapisaną kartę.",

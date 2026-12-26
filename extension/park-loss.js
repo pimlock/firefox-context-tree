@@ -5,8 +5,9 @@
 const PARK_LOSS_TITLES = 5;
 
 // `tabs` ({title}) fill the box, which stays away without any. A dialog reads it aloud with aria-describedby, also while it
-// is hidden, so it is emptied then. `open` runs when the user would rather have the tabs back.
-function showParkLoss(box, tabs, open) {
+// is hidden, so it is emptied then. `open` runs when the user would rather have the tabs back. `isOlder`: the window is
+// surely older than what is saved, so the pages in its other tabs are too.
+function showParkLoss(box, tabs, isOlder, open) {
   box.hidden = !tabs.length;
   box.replaceChildren();
   if (!tabs.length) return;
@@ -19,10 +20,11 @@ function showParkLoss(box, tabs, open) {
   }
   const rest = tabs.length - PARK_LOSS_TITLES;
   if (rest > 0) list.append(make("li", tp("paletteMore", rest)));
-  const button = make("button", t("openMissingTabs"));
+  const button = make("button", tp("openMissingTabs", tabs.length));
   button.type = "button";
   button.onclick = open;
-  box.append(make("p", tp("parkDropsTabs", tabs.length)), list, button);
+  const text = tp("parkDropsTabs", tabs.length);
+  box.append(make("p", isOlder ? `${text} ${t("parkReplacesPages")}` : text), list, button);
 }
 
 // The answer for the background: the tabs that the user saw and agreed to lose.

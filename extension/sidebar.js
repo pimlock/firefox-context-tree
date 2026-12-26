@@ -7,6 +7,7 @@ let viewRevision = 0;
 let savedContextId;
 // The saved tabs that parking this window would remove from its context, as {id, title}.
 let savedContextDrops = [];
+let savedContextOlder = false;
 let savedContextName;
 let savedContextNote = "";
 let savingContext = false;
@@ -646,7 +647,7 @@ function showArchiveDialog() {
   showNamed($("archive-title"), t("archiveTitle", "{0}"), savedContextName);
   archiveDraft = openDraft(`archive:context:${savedContextId}`, savedContextNote);
   $("archive-note").oninput = editDraft($("archive-note"), $("archive-draft"), archiveDraft);
-  showParkLoss($("archive-loss"), savedContextDrops, () => openMissingTabs($("archive-dialog")));
+  showParkLoss($("archive-loss"), savedContextDrops, savedContextOlder, () => openMissingTabs($("archive-dialog")));
   $("archive-dialog").showModal();
   $("archive-note").focus();
 }
@@ -2702,6 +2703,7 @@ async function render() {
   savedContextId = current?.id ?? null;
   savedContextNote = current?.note ?? "";
   savedContextDrops = current?.drops ?? [];
+  savedContextOlder = current?.older === true;
   $("older-window").hidden = !current?.older;
   const contextName = current?.name ?? "";
   if (savedContextName !== contextName) {
@@ -2909,7 +2911,7 @@ function showContainers() {
 function confirmPark(name, explains) {
   const dialog = $("park-dialog");
   showNamed($("park-title"), t("paletteParkTitle", "{0}"), name);
-  showParkLoss($("park-loss"), savedContextDrops, () => openMissingTabs(dialog));
+  showParkLoss($("park-loss"), savedContextDrops, savedContextOlder, () => openMissingTabs(dialog));
   $("park-description").hidden = !explains;
   dialog.returnValue = "";
   return new Promise(resolve => {

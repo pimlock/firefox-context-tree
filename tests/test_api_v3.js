@@ -1063,6 +1063,29 @@ test("the old approval policy moves to the clients that may write, without givin
   }
 });
 
+test("a parent in another tab group is refused, with the reason (#456)", async () => {
+  const h = await harness();
+  const client = await h.paired("Agent", ALL, ["reparent"]);
+  const [, , merged] = await h.firefox.browser.tabs.query({});
+  await h.firefox.browser.tabs.group({tabIds: [merged.id]});
+  await settle();
+  const refused = valid(
+    "action.submit",
+    await client.call("action.submit", {
+      operations: [{type: "reparent", context: "reviews", tabId: "t1", parentId: "t3"}],
+      idempotencyKey: key(1),
+    }),
+  );
+  assert.deepEqual(
+    {code: refused.error.code, message: refused.error.message, retryable: refused.error.retryable},
+    {
+      code: "invalid_params",
+      message: "A tab and its parent must be in the same Firefox tab group.",
+      retryable: false,
+    },
+  );
+});
+
 test("a failed step reports how far the batch got, and a restart marks a running batch interrupted", async () => {
   const h = await harness();
   const client = await h.paired("Agent", ALL, ["note", "reparent"]);

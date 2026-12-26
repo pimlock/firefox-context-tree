@@ -1,6 +1,6 @@
 ---
 title: Settings
-description: Every Context Tree setting, what it does, its default, and its command in the command palette.
+description: Every setting of Context Tree, what it does, what it is at first, and its command in the palette.
 ---
 
 import Screenshot from '../../../components/Screenshot.astro';
@@ -16,7 +16,7 @@ Many settings also have a command in the palette. Where the tables list two, the
 
 ## Appearance
 
-How the sidebar looks. See also [Tab names, notes, and age](../../guides/sidebar-and-contexts/#tab-names-notes-and-age).
+How the sidebar looks.
 
 | Setting | What it does | Default | Palette command |
 | --- | --- | --- | --- |
@@ -29,7 +29,7 @@ How the sidebar looks. See also [Tab names, notes, and age](../../guides/sidebar
 
 ## Tabs and contexts
 
-What happens when you open, move and [park](../../getting-started/concepts/#moving-between-contexts) tabs.
+What happens when you open, move and [park](../../guides/contexts/#park-open-and-switch) tabs.
 
 | Setting | What it does | Default | Palette command |
 | --- | --- | --- | --- |
@@ -39,7 +39,7 @@ What happens when you open, move and [park](../../getting-started/concepts/#movi
 
 ## Search
 
-What the palette searches besides your open tabs. See [Search toggles](../../guides/command-palette/#search-toggles).
+What the palette searches besides your open tabs. See [Search in more places](../../guides/command-palette/#search-in-more-places).
 
 | Setting | What it does | Default | In the palette |
 | --- | --- | --- | --- |
@@ -69,14 +69,14 @@ Keys that work anywhere in Firefox. Firefox manages them: click **Edit in Firefo
 
 ## Tools and agents
 
-Whether other programs on your computer, such as an AI agent or Alfred, can use Context Tree. If you don't use any, leave this off. [Working with AI agents](../../integrations/agents/) explains how to set one up.
+Whether other programs on your computer, such as an AI agent or Alfred, can use Context Tree. If you don't use any, leave this off. [Work with an AI agent](../../integrations/agents/) explains how to set one up.
 
 Most of these settings show only while the first one is on.
 
 | Setting | What it does | Default | Palette command |
 | --- | --- | --- | --- |
 | **Let tools on this computer use Context Tree** | Lets the `context-tree` command and other tools connect. Each one still needs your approval first. | Off | **Connect tools** / **Disconnect tools** |
-| **Approve everything automatically** | Every connected tool can read and change all your tabs without asking. [Read the risks](../../integrations/actions/#approve-everything-automatically) before you turn this on. | Off | **Choose automatic approvals** |
+| **Approve everything automatically** | Every connected tool can read and change all your tabs without asking. [Read the risks](../../integrations/actions/#for-every-tool) before you turn this on. | Off | **Choose automatic approvals** |
 | **Approve everything for a short while** | **Allow for 5 minutes** lets tools that may propose changes make them without asking. Then they ask again. **Stop now** ends it early. | Off | None |
 
 If Firefox doesn't allow sharing tabs with tools yet, this page also shows **Allow in Firefox…** (palette command **Let paired tools read your tabs**). See [Firefox's permission](../../integrations/cli-and-read-only/#firefoxs-permission).
@@ -95,7 +95,7 @@ Each connected tool has its own settings. You choose them when you approve the t
 
 **Remove access** disconnects a tool for good. It has to ask again to come back.
 
-A tool that you paired with the old Python bridge shows under **Read-only access** instead. See [Manage clients](../../integrations/cli-and-read-only/#manage-clients) for how to pair it again.
+A tool that you paired with the old Python bridge shows under **Read-only access** instead. See [Change or remove access](../../integrations/cli-and-read-only/#change-or-remove-access) for how to connect it again.
 
 ## Getting started
 

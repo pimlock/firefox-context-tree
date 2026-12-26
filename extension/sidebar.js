@@ -252,7 +252,11 @@ async function closeTabs(tabs, includeDescendants = false) {
 async function undoClose(record) {
   const current = lastAction;
   try {
-    const {restored} = await call("branch.undo", {record});
+    // Without a current tab among them, Firefox shows a reopened tab only for a moment, or not at all.
+    const reopened = record.tabs?.find(tab => tab.active)?.id;
+    const undo = () => call("branch.undo", {record});
+    reopenedRow = reopened;
+    const {restored} = await (reopened ? keepKeyboard(windowId, undo, reopened) : undo());
     if (!restored) showStatus(t("sidebarAlreadyOpen"));
   } catch (error) {
     // Another press tries again.
@@ -1439,6 +1443,8 @@ function focusRow(id) {
   cached.row.scrollIntoView({block: "nearest"});
 }
 
+// The tab that an undo is reopening, until its row shows. It then gets the focus from the row that has it.
+let reopenedRow;
 // The current tab in the latest render.
 let currentId;
 // When the user last pressed or scrolled something in the list, or moved the mouse in it.
@@ -1449,6 +1455,7 @@ let revealTimer;
 const TOUCH_PAUSE = 500;
 
 function touchList() {
+  reopenedRow = undefined;
   touchedAt = Date.now();
   clearTimeout(revealTimer);
 }
@@ -2628,6 +2635,10 @@ function renderTree(tabs) {
   updateNoteButtons();
   if (hadFocus && !tree.contains(document.activeElement)) {
     rowCache.get(focusedId)?.entry.focus({preventScroll: true});
+  }
+  if (byId.has(reopenedRow)) {
+    if (tree.contains(document.activeElement)) focusRow(rowHolding(reopenedRow));
+    reopenedRow = undefined;
   }
   refreshDropTarget();
 }

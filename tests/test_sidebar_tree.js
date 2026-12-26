@@ -3401,6 +3401,29 @@ test("closing a tab, a branch, a selection or a group keeps the keyboard in the 
   assert.deepEqual(structuredClone(h.run("kept")), [7, 7, 7, 7]);
 });
 
+test("undoing the close of the current tab keeps the keyboard in the tree, on its row (#447)", async () => {
+  for (const active of [true, false]) {
+    const h = keyboard({
+      replies: {
+        "tab.close": () => ({closed: 1, record: {id: "r", tabs: [{id: "t2", active}]}}),
+        "branch.undo": () => ({windowId: 7, restored: 1}),
+      },
+    });
+    h.run("var kept = []; keepKeyboard = (id, run, reopened) => { kept.push(reopened ?? null); return run(); }");
+    h.press(h.item("t2"), "Delete");
+    await settle();
+    const show = tabs => h.run(`renderTree(${JSON.stringify(tabs)})`);
+    show(makeTabs(10).filter(tab => tab.id !== "t2"));
+    h.run(`focusRow("t3")`);
+    h.pressMod(h.item("t3"), "z");
+    await settle();
+    show(makeTabs(10));
+    assert.equal(h.sent("branch.undo").length, 1);
+    assert.deepEqual(structuredClone(h.run("kept")), active ? [null, "t2"] : [null]);
+    assert.equal(h.document.activeElement.dataset.tabId, active ? "t2" : "t3");
+  }
+});
+
 test("after an undo that failed, Mod+Z tries again, and it says when the tabs are open already (#92)", async () => {
   const outcomes = [
     {__error: {ok: false, error: "Could not open the tab.", code: "", params: []}},

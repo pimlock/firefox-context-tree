@@ -2671,3 +2671,15 @@ test("a move does not bring Firefox forward when none of its windows had focus (
   assert.equal((await h.move({contextId: "later"})).ok, true);
   assert.equal(h.focused(), undefined);
 });
+
+test("the background tells the stable ID of a tab to the extension's pages, also while a request waits (#447)", async () => {
+  const firefox = createFirefox();
+  const {tabIds} = firefox.openWindow([
+    {url: "https://example.com/a", active: true, metadata: {id: "a", parentId: null}},
+  ]);
+  const h = loadBackground(firefox);
+  await h.idle();
+  h.run("void serialize(() => new Promise(() => {}))");
+  assert.equal(await h.message("sidebar.html", {stableIdOf: tabIds[0]}), "a");
+  assert.equal(await h.message("sidebar.html", {stableIdOf: 9999}), null);
+});

@@ -2411,7 +2411,7 @@ function renderPreview() {
     out.push(
       hintRow([
         ["Enter", step.park ? t("parkContext") : t("sidebarSave")],
-        ["esc", t("paletteBack")],
+        ["esc", ESC_CLOSES ? t("paletteCloseUnsaved") : t("paletteBack")],
       ]),
     );
     preview.replaceChildren(...out);
@@ -2430,7 +2430,7 @@ function renderPreview() {
       ),
       hintRow([
         ["Enter", t("sidebarSave")],
-        ["esc", t("paletteBack")],
+        ["esc", ESC_CLOSES ? t("paletteCloseUnsaved") : t("paletteBack")],
       ]),
     );
     preview.replaceChildren(...out);
@@ -2449,7 +2449,7 @@ function renderPreview() {
       !tab.group && element("p", "sub", t("tabNameHint")),
       hintRow([
         ["Enter", t("sidebarSave")],
-        ["esc", t("paletteBack")],
+        ["esc", ESC_CLOSES ? t("paletteCloseUnsaved") : t("paletteBack")],
       ]),
     );
     preview.replaceChildren(...out.filter(Boolean));
@@ -2488,21 +2488,17 @@ function renderPreview() {
     };
     if (step.archive) editor.placeholder = t("archiveNotePlaceholder");
     out.push(editor);
+    const escHint = ["esc", ESC_CLOSES ? t("paletteCloseUnsaved") : t("paletteBack")];
     if (step.archive) {
       const confirm = element("button", "primary");
       confirm.append(shortcutCaps(MOD_ENTER), t("archiveConfirm"));
       confirm.type = "button";
       confirm.onclick = () => commitNote(editor.value);
       const buttons = element("div", "actions");
-      buttons.append(confirm);
+      buttons.append(confirm, hintRow([escHint]));
       out.push(buttons);
     } else {
-      out.push(
-        hintRow([
-          [MOD_ENTER, t("saveNote")],
-          ["esc", t("paletteBack")],
-        ]),
-      );
+      out.push(hintRow([[MOD_ENTER, t("saveNote")], escHint]));
     }
     preview.replaceChildren(...out);
     editor.focus();
@@ -2567,6 +2563,10 @@ function renderPreview() {
   showCurrentRow();
 }
 
+// Firefox closes its popup with Esc before the page gets the key. The Chrome build, which has no getBrowserInfo, keeps
+// the hint that Esc steps back.
+const ESC_CLOSES = !!browser.runtime.getBrowserInfo;
+
 function hintRow(pairs) {
   const box = element("p", "hint-row");
   for (const [key, label] of pairs) {
@@ -2586,12 +2586,12 @@ function renderHints() {
     step?.type === "rename" || step?.type === "tab-name"
       ? [
           ["Enter", step.park ? lower(t("parkContext")) : t("hintSave")],
-          ["esc", t("hintBack")],
+          ["esc", ESC_CLOSES ? t("hintClose") : t("hintBack")],
         ]
       : step?.type === "note"
         ? [
             [MOD_ENTER, step.archive ? t("archiveConfirm").toLocaleLowerCase(messageLanguage) : t("hintSave")],
-            ["esc", t("hintBack")],
+            ["esc", ESC_CLOSES ? t("hintClose") : t("hintBack")],
           ]
         : step
           ? [...enterHint, ["←", t("hintBack")]]
@@ -2720,7 +2720,7 @@ search.onkeydown = event => {
       search.value = lastValue = "";
       render();
     }
-    // Otherwise Firefox closes the popup.
+    // Otherwise the browser closes the popup.
   }
 };
 

@@ -1981,7 +1981,12 @@ function runTreeCommand(command, index) {
       void action(() => closeTabs([tab]));
       break;
     case "place": {
-      const target = tabsById.get(treeItems[command.target]?.id);
+      let target = tabsById.get(treeItems[command.target]?.id);
+      if (command.position === "before" && target?.splitId && target.splitId !== tab.splitId) {
+        // Nothing fits between the two tabs of a split view, so the row goes above both.
+        const first = lastTree.find(item => item.splitId === target.splitId);
+        if (first.parentId === target.parentId) target = first;
+      }
       if (!target || !placement(tab.id, target, command.position)) {
         showStatus(t("sidebarPinnedBoundary"));
         // No action renders after it, so the tree as shown is the state it describes.
@@ -2067,6 +2072,7 @@ const rowFields = [
   "audible",
   "muted",
   "groupId",
+  "splitId",
   "cookieStoreId",
 ];
 
@@ -2227,7 +2233,7 @@ function buildRow(tab, view, now) {
 
   const focus = document.createElement("div");
   focus.className = "tab";
-  focus.title = joinTexts([tabTooltip(tab, view.name), view.age, view.lastViewed]);
+  focus.title = joinTexts([tabTooltip(tab, view.name), splitDescription(view.split), view.age, view.lastViewed]);
   focus.draggable = !view.selectionMode;
   if (view.selectionMode) {
     const check = document.createElement("span");
@@ -2265,6 +2271,9 @@ function buildRow(tab, view, now) {
     badge.setAttribute("aria-hidden", "true");
     focus.append(badge);
   }
+
+  const split = splitMark(view.split);
+  if (split) focus.append(split);
 
   const container = Containers.mark(tab);
   if (container) focus.append(container);
@@ -2451,6 +2460,7 @@ function renderTree(tabs) {
       name: tab.discarded ? t("sidebarUnloadedName", name) : name,
       age: hasTabAge(tab) ? openedLabel(tab.openedAt) : t("tabOpeningUnknown"),
       lastViewed: lastViewedLabel(tab),
+      split: splitPartnerIn(tabs, tab),
     };
     const key = JSON.stringify([
       tab.title,
@@ -2479,6 +2489,7 @@ function renderTree(tabs) {
       view.noteFull,
       view.noteOpen,
       view.lastViewed,
+      view.split,
     ]);
     let cached = rowCache.get(tab.id);
     if (!cached) {
@@ -2496,6 +2507,7 @@ function renderTree(tabs) {
       setAttr(cached.entry, "aria-label", label);
       const description = [
         otherPageTitle(tab),
+        splitDescription(view.split),
         Containers.describe(tab),
         audioDescription(tab),
         hasTabAge(tab) && view.age,
@@ -2633,6 +2645,7 @@ async function render() {
   moveTargets = sortContexts(contexts, uiLanguage).filter(context => context.id !== current?.id);
   savedContextId = current?.id ?? null;
   savedContextNote = current?.note ?? "";
+  $("older-window").hidden = !current?.older;
   const contextName = current?.name ?? "";
   if (savedContextName !== contextName) {
     savedContextName = contextName;
@@ -3012,6 +3025,11 @@ applyClickFoldsPreference().catch(showClickFoldsError);
 browser.storage.onChanged.addListener((changes, area) => {
   if (area === "local" && changes[ClickFoldsPreference.key]) applyClickFoldsPreference().catch(showClickFoldsError);
 });
+// Saving the context in another window makes this one older, without a change in this window's tabs.
+browser.storage.onChanged.addListener((changes, area) => {
+  const {oldValue, newValue} = (area === "local" && changes["contexts.v1"]) || {};
+  if (oldValue?.[savedContextId]?.window?.name !== newValue?.[savedContextId]?.window?.name) scheduleRender();
+});
 // The background announces every write of a tab's metadata (name, note, parent, folding), whichever page made it.
 browser.runtime.onMessage.addListener(message => {
   if (lastTree.some(tab => tab.tabId === message?.tabNodeChanged)) scheduleRender();
@@ -3062,7 +3080,11 @@ browser.windows.getCurrent().then(async win => {
   // Firefox rejects unknown property names, so keep this list to tabs.UpdatePropertyName values.
   const filter = {
     windowId,
-    properties: ["title", "url", "favIconUrl", "pinned", "discarded", "hidden", "mutedInfo", "audible", "groupId"],
+    properties: [
+      ...["title", "url", "favIconUrl", "pinned", "discarded", "hidden", "mutedInfo", "audible", "groupId"],
+      // Since Firefox 149.
+      ...("SPLIT_VIEW_ID_NONE" in browser.tabs ? ["splitViewId"] : []),
+    ],
   };
   try {
     browser.tabs.onUpdated.addListener(scheduleRender, filter);

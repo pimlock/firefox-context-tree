@@ -95,6 +95,12 @@
   "parkContext": {
     "message": "Zaparkuj kontekst"
   },
+  "olderWindow": {
+    "message": "To okno jest starsze niż zapisany kontekst"
+  },
+  "olderWindowDetail": {
+    "message": "Kontekst zapisano później, na przykład w innym oknie. Nowe karty z tego okna są zapisywane, ale strony otwierane w pozostałych kartach i kolejność kart już nie. Zaparkowanie zapisuje to okno w obecnym stanie i zastępuje zapisane karty."
+  },
   "parkContextTooltip": {
     "message": "Zaparkuj kontekst: zapisz karty i zamknij okno"
   },
@@ -1398,10 +1404,10 @@
     }
   },
   "eventsApprovalWindowAll": {
-    "message": "Pięciominutowe automatyczne zatwierdzanie dla wszystkich lokalnych klientów"
+    "message": "Pięciominutowe automatyczne zatwierdzanie dla wszystkich narzędzi"
   },
   "eventsApprovalWindowClient": {
-    "message": "Pięciominutowe automatyczne zatwierdzanie dla uprawnionego klienta"
+    "message": "Pięciominutowe automatyczne zatwierdzanie dla jednego zatwierdzonego narzędzia"
   },
   "eventsApprovalUnrestricted": {
     "message": "Automatyczne zatwierdzanie, monity wyłączone"
@@ -2070,7 +2076,7 @@
     }
   },
   "reviewDescription": {
-    "message": "Pozwól połączonemu narzędziu CLI przeglądać karty internetowe w wybranych kontekstach."
+    "message": "Pozwól połączonemu narzędziu przeglądać karty internetowe w wybranych kontekstach."
   },
   "reviewSharedDescription": {
     "message": "Nazwy kontekstów, tytuły kart, oczyszczone adresy stron i relacje w drzewie."
@@ -2127,13 +2133,13 @@
     "message": "Cofnij dostęp"
   },
   "reviewStatePairing": {
-    "message": "Klient prosi o dostęp. Porównaj jego kod i wybierz uprawnienia poniżej."
+    "message": "Narzędzie prosi o dostęp. Porównaj jego kod i wybierz uprawnienia poniżej."
   },
   "reviewStateAll": {
-    "message": "Połączony klient może odczytywać wszystkie nazwane konteksty, także utworzone później."
+    "message": "Połączone narzędzie może odczytywać wszystkie nazwane konteksty, także utworzone później."
   },
   "reviewStateSelected": {
-    "message": "Połączony klient może odczytywać wybrane konteksty."
+    "message": "Połączone narzędzie może odczytywać wybrane konteksty."
   },
   "reviewStateSaved": {
     "message": "Obejmuje to zapisane konteksty, które są zamknięte."
@@ -2142,10 +2148,10 @@
     "message": "Odczytać można tylko otwarte konteksty."
   },
   "reviewStateNone": {
-    "message": "Żaden klient nie ma dostępu. Rozpocznij parowanie w CLI, aby przyznać dostęp."
+    "message": "Żadne narzędzie nie ma dostępu. Rozpocznij parowanie w narzędziu, aby przyznać dostęp."
   },
   "reviewFingerprint": {
-    "message": "Przed zatwierdzeniem sprawdź, czy ten kod zgadza się z CLI: $CODE$",
+    "message": "Zatwierdź tylko wtedy, gdy narzędzie pokazuje ten sam kod: $CODE$",
     "placeholders": {
       "code": {
         "content": "$1"
@@ -2191,7 +2197,7 @@
     }
   },
   "actionWindowStateClient": {
-    "message": "Automatyczne zatwierdzanie dla wcześniej uprawnionego klienta CLI jest włączone do $TIME$.",
+    "message": "Automatyczne zatwierdzanie dla wcześniej zatwierdzonego narzędzia jest włączone do $TIME$.",
     "placeholders": {
       "time": {
         "content": "$1"
@@ -2267,7 +2273,7 @@
     "message": "Brak działań oczekujących na zatwierdzenie."
   },
   "actionPromptsDisabled": {
-    "message": "Monity o zatwierdzenie są wyłączone. Obsługiwane działania CLI nie wymagają potwierdzenia."
+    "message": "Monity o zatwierdzenie są wyłączone. Narzędzia mogą wprowadzać obsługiwane zmiany bez potwierdzenia."
   },
   "actionApprove": {
     "message": "Zatwierdź tę partię jednorazowo"
@@ -2320,7 +2326,7 @@
     }
   },
   "actionCompareCode": {
-    "message": "Porównaj ten kod z CLI: $CODE$",
+    "message": "Porównaj ten kod z tym, który pokazuje narzędzie: $CODE$",
     "placeholders": {
       "code": {
         "content": "$1"
@@ -2922,7 +2928,7 @@
     "message": "Wybierz co najmniej jeden kontekst."
   },
   "error_reviewNotApproved": {
-    "message": "Dostęp tylko do odczytu nie jest zatwierdzony. Sparuj i zatwierdź klienta w ustawieniach Context Tree."
+    "message": "Dostęp tylko do odczytu nie jest zatwierdzony. Sparuj i zatwierdź narzędzie w ustawieniach Context Tree."
   },
   "error_reviewTooLarge": {
     "message": "Wynik odczytu jest za duży. Wybierz mniej kontekstów albo wyłącz dostęp do zapisanych kontekstów lub notatek."
@@ -2953,6 +2959,9 @@
   },
   "error_actionTabMissing": {
     "message": "Brakuje zaznaczonej karty."
+  },
+  "error_actionSplitTab": {
+    "message": "Zaznaczona karta jest w widoku podzielonym z kartą, której nie można zaznaczyć, a obie przenoszą się razem."
   },
   "error_invalidActionCredential": {
     "message": "Nieprawidłowe poświadczenie działania."
@@ -3029,7 +3038,7 @@
     "message": "Nieprawidłowy zakres okna zatwierdzania."
   },
   "error_clientWindowRequest": {
-    "message": "Wyślij żądanie przed zatwierdzeniem okna dla konkretnego klienta."
+    "message": "Wyślij żądanie przed zatwierdzeniem okna dla konkretnego narzędzia."
   },
   "error_invalidPolicy": {
     "message": "Nieprawidłowe zasady zatwierdzania."
@@ -3143,7 +3152,7 @@
     }
   },
   "commandConnectLocalClients": {
-    "message": "Połącz lokalnych klientów"
+    "message": "Połącz narzędzia"
   },
   "commandConnectLocalClientsDetail": {
     "message": "Pozwól CLI, agentom i Alfredowi łączyć się z Context Tree."
@@ -4174,8 +4183,11 @@
       }
     }
   },
+  "commandToolsKeywords": {
+    "message": "lokalni klienci lokalnych klientów lokalnymi klientami"
+  },
   "commandLocalClients": {
-    "message": "Zarządzaj lokalnymi klientami"
+    "message": "Zarządzaj narzędziami"
   },
   "commandLocalClientsDetail": {
     "message": "Zatwierdź lub odrzuć narzędzia, które proszą o połączenie, zmień, co każde z nich może robić, albo odbierz dostęp."
@@ -4187,7 +4199,7 @@
     "message": "Zatwierdzaj wszystko automatycznie albo wybierz, co każde narzędzie może robić bez pytania."
   },
   "commandDisconnectLocalClients": {
-    "message": "Rozłącz lokalnych klientów"
+    "message": "Rozłącz narzędzia"
   },
   "commandDisconnectLocalClientsDetail": {
     "message": "Zatrzymaj lokalny host i nie łącz ponownie, dopóki nie połączysz się sam."
@@ -4302,10 +4314,10 @@
     "message": "Ten klient nie może korzystać z zaparkowanych kontekstów."
   },
   "error_apiAccessLost": {
-    "message": "Ten klient stracił dostęp potrzebny do tych zmian, więc resztę zadania zatrzymano."
+    "message": "To narzędzie straciło dostęp potrzebny do tych zmian, więc resztę zadania zatrzymano."
   },
   "error_apiAccessChanged": {
-    "message": "Ten klient nie ma już dostępu potrzebnego do tych zmian, więc je odrzucono."
+    "message": "To narzędzie nie ma już dostępu potrzebnego do tych zmian, więc je odrzucono."
   },
   "error_apiContextNotFound": {
     "message": "Nie znaleziono kontekstu. Użyj dokładnej nazwy lub identyfikatora kontekstu, który ten klient może czytać."
@@ -4332,10 +4344,10 @@
     "message": "Odpowiedź jest za duża dla lokalnego połączenia. Poproś o mniej, na przykład wyszukaj karty zamiast pobierać cały kontekst."
   },
   "error_invalidScopes": {
-    "message": "Nieprawidłowy dostęp klienta."
+    "message": "Nieprawidłowy dostęp narzędzia."
   },
   "error_clientChanged": {
-    "message": "Klient się zmienił. Odśwież ustawienia."
+    "message": "Narzędzie się zmieniło. Odśwież ustawienia."
   },
   "clientApprove": {
     "message": "Zatwierdź"
@@ -4344,7 +4356,7 @@
     "message": "Zatwierdź i wykonaj teraz"
   },
   "eventsClient": {
-    "message": "Klient"
+    "message": "Narzędzie"
   },
   "eventsApprovalPolicy": {
     "message": "Automatycznie dla tych rodzajów zmian"
@@ -5471,6 +5483,14 @@
   },
   "error_containerPages": {
     "message": "Firefox nie może otworzyć tych stron w kontenerze."
+  },
+  "splitViewWith": {
+    "message": "W widoku podzielonym z „$NAME$”",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
   },
   "containerOfTab": {
     "message": "Kontener: $NAME$",

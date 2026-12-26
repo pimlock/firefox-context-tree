@@ -285,6 +285,20 @@ const browser = (() => {
     return viewed ? {...copy, active: false} : copy;
   }
 
+  // Firefox puts tabs that move together right behind each other. Chrome counts one index up per tab, which leaves gaps
+  // when they come from before their new place.
+  async function moveTabs(ids, {index, ...options}) {
+    if (!Array.isArray(ids)) return chrome.tabs.move(ids, {index, ...options});
+    const moved = [];
+    for (const id of ids) {
+      const last = moved.length ? await chrome.tabs.get(moved.at(-1).id) : null;
+      const tab = last && (await chrome.tabs.get(id));
+      const isBefore = last && tab.windowId === last.windowId && tab.index < last.index;
+      moved.push(await chrome.tabs.move(id, {index: last ? last.index + (isBefore ? 0 : 1) : index, ...options}));
+    }
+    return moved;
+  }
+
   // Firefox's onUpdated takes a filter on the changed properties; Chrome's takes none.
   function filteredUpdates(event) {
     const wrapped = new WeakMap();
@@ -337,13 +351,21 @@ const browser = (() => {
     };
   }
 
+  // The extension moves a split view as Firefox does, as one unit. Chrome separates its tabs when they move and counts the
+  // index in another way, so here they are ordinary tabs.
+  function withoutSplit(tab) {
+    const {splitViewId: _split, ...rest} = tab;
+    return rest;
+  }
+
   const tabs = extend(chrome.tabs, {
     get: async id => asFirefoxNewTab(await chrome.tabs.get(id)),
-    query: async filter => (await chrome.tabs.query(filter)).map(withoutNewTabOpener),
+    query: async filter => (await chrome.tabs.query(filter)).map(tab => withoutSplit(withoutNewTabOpener(tab))),
     onCreated: createdTabs(chrome.tabs.onCreated),
     create: createTab,
     update: updateTab,
     duplicate: duplicateTab,
+    move: moveTabs,
     discard: ids => Promise.all([ids].flat().map(id => chrome.tabs.discard(id).catch(() => undefined))),
     onUpdated: filteredUpdates(chrome.tabs.onUpdated),
   });

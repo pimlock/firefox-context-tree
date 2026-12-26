@@ -314,6 +314,21 @@ test("a duplicated tab goes where asked, unpinned, and is shown only when asked"
   assert.deepEqual([shown.index, shown.active], [4, true]);
 });
 
+test("tabs that move together end up right behind each other, wherever they come from", async () => {
+  const strip = () => fakeTabs(...["a", "b", "c", "d", "e", "f"].map(name => ({name})));
+  for (const [ids, index, expected] of [
+    [[1, 2, 3], 3, "d a b c e f"],
+    [[4, 5], 0, "d e a b c f"],
+    [[1, 6, 2], 3, "c d a f b e"],
+  ]) {
+    const tabs = strip();
+    const browser = loadCompat(fakeChrome({tabs: tabs.api}));
+    const moved = await browser.tabs.move(ids, {index});
+    assert.equal(tabs.strip.map(tab => tab.name).join(" "), expected);
+    assert.equal(moved.map(tab => tab.id).join(), ids.join());
+  }
+});
+
 test("a copy that Chrome does not move is closed again", async () => {
   const tabs = fakeTabs({name: "a", active: true}, {name: "b"});
   tabs.api.move = async () => {
@@ -361,6 +376,13 @@ test("a new-tab page has no opener, also after the user goes to a page there; a 
   assert.deepEqual(openers, {2: undefined, 3: 1, 4: 1});
   const typed = await browser.tabs.get(2);
   assert.deepEqual([typed.openerTabId, typed.url], [undefined, "https://example.org/"]);
+});
+
+test("split tabs are ordinary tabs, because Chrome does not move them as one", async () => {
+  const chrome = fakeChrome({tabs: {query: async () => [{id: 1, url: "https://example.com/", splitViewId: 5}]}});
+  const [tab] = await loadCompat(chrome).tabs.query({});
+  assert.equal(tab.id, 1);
+  assert.equal("splitViewId" in tab, false);
 });
 
 test("commands keep the Firefox names the pages look up", async () => {

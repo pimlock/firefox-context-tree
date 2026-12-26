@@ -914,6 +914,9 @@ ul { margin: 0; padding: 0; list-style: none; }
   user-select: none;
 }
 .note-link { color: var(--brand); text-underline-offset: 2px; cursor: pointer; }
+/* For screen readers, which can leave out a tooltip. */
+.spoken-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#older-window { position: relative; margin: 8px 0 0; padding-inline-start: 4px; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 /* The context's note, under the toolbar. A long one scrolls instead of taking the room of the tabs. */
 #context-note-view {
   grid-template-columns: 16px minmax(0, 1fr) auto;
@@ -1060,7 +1063,7 @@ ul { margin: 0; padding: 0; list-style: none; }
   .tab { gap: 5px; padding-inline-end: 2px; }
   /* Narrower than in a wide sidebar, but as tall as the row allows. */
   .close-tab, .note-marker, .audio-toggle { flex-basis: 18px; width: 18px; height: calc(var(--row-height) - 4px); margin-inline-end: 0; }
-  .tab :is(.container-mark, .failed-mark) { flex-basis: 12px; width: 12px; height: 12px; margin-inline-start: -2px; }
+  .tab :is(.container-mark, .failed-mark, .split-mark) { flex-basis: 12px; width: 12px; height: 12px; margin-inline-start: -2px; }
   .row:has(.pin-icon) { --note-pin: 16px; }
   .row:has(.selection-check) { --note-check: 18px; }
   .note-preview { column-gap: 5px; }

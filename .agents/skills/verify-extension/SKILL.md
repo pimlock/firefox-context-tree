@@ -195,8 +195,8 @@ git ignores. Commit a scenario under
   `page.bringToFront()` fails; call `ctx.refocus(page)`.
 - `windows.create` always focuses the new window, also with `focused: false`, and the new window can take focus once
   more while it starts. Record `windows.onFocusChanged` and wait about 500 ms before asserting which window has focus.
-- Tabs closed together often close in the same millisecond, more so when they are unloaded. A scenario about their
-  order repeats the close until `lastModified` ties; see `reopen-together.mjs`.
+- Tabs closed together often close in the same millisecond, but not on a slow machine. A scenario about their order
+  stops Firefox's clock while they close; see `inOneMillisecond` in `reopen-together.mjs`.
 - After another tab becomes current, the sidebar's list can scroll to it, and for 0.6 s after that it ignores a mouse press
   on anything that was not under the mouse before. `ctx.refocus(page)` waits for it. After any other switch, wait before
   you click in a list that scrolls.

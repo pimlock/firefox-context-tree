@@ -97,12 +97,20 @@ function isBlankTab({url, label, note}) {
   return NEW_TAB_URLS.has(url) && !label && !note;
 }
 
+// Whether nobody has done anything with a blank tab, given as Firefox's tab and its tree node.
+function isUntouchedBlank(tab, node) {
+  return isBlankTab(node) && !tab.pinned && !(tab.groupId > 0) && tab.status !== "loading" && !awaitsSite(tab);
+}
+
 // The blank tab that an empty context opened with, or null once it has been used.
 async function unusedBlankTab(windowId, tree) {
   const id = await browser.sessions.getWindowValue(windowId, BLANK_TAB_KEY);
   const tab = id && tree.find(node => node.id === id);
   if (!tab) return null;
-  if (isBlankTab(tab)) return tab;
+  // The check that closes the tab (isUntouchedBlank) asks no more than this, except whether a page is loading in it, which
+  // is saved once it is there. So what stays open is saved.
+  const isUsed = tab.pinned || tab.groupId || tab.folded || tab.splitId || tree.some(node => node.parentId === id);
+  if (isBlankTab(tab) && !isUsed) return tab;
   await browser.sessions.removeWindowValue(windowId, BLANK_TAB_KEY);
   return null;
 }
@@ -201,7 +209,7 @@ function returnedTree(live, recorded, {gone, unopened, settled, groupSettled}) {
   return activeId ? tabs.map(node => ({...node, active: node.id === activeId})) : tabs;
 }
 
-const withoutTabIds = tabs => tabs.map(({tabId, ...node}) => node);
+const withoutTabIds = tabs => tabs.map(({tabId, splitId, ...node}) => node);
 
 // What a window's context should hold: its tabs and groups ({tabs, groups}), completed with what is already known about
 // them while the window waits.

@@ -148,7 +148,7 @@ async function call(method, params = {}) {
 
 const relativeTime = new Intl.RelativeTimeFormat(uiLanguage, {numeric: "auto"});
 function ago(time) {
-  if (!(time > 0)) return "";
+  if (!(time > 0) || isAhead(time)) return "";
   const minutes = (Date.now() - time) / 60000;
   if (minutes < 1) return t("paletteJustNow");
   const [value, unit] =
@@ -564,7 +564,7 @@ function closedItem({sessionId, title, url, closedAt}) {
     group: "tabs",
     source: "closed",
     label: title,
-    meta: t("paletteClosedAgo", ago(closedAt)),
+    meta: ago(closedAt) && t("paletteClosedAgo", ago(closedAt)),
     url,
     closedAt,
     haystack: `${title} ${url ?? ""}`.toLowerCase(),
@@ -1021,6 +1021,8 @@ function commandEntries() {
       t("commandLocalClientsDetail"),
       "gear",
       () => finish(() => browser.tabs.create({url: browser.runtime.getURL("options.html#clients-heading")})),
+      false,
+      t("commandToolsKeywords"),
     ],
     [
       "auto-approve",
@@ -1129,6 +1131,8 @@ function commandEntries() {
           const result = await browser.runtime.sendMessage({bridge: "connect"});
           if (!result.ok) throw new Error(replyError(result));
         }),
+      false,
+      t("commandToolsKeywords"),
     ],
     [
       "disconnect-local-clients",
@@ -1140,6 +1144,8 @@ function commandEntries() {
           const result = await browser.runtime.sendMessage({bridge: "disconnect"});
           if (!result.ok) throw new Error(replyError(result));
         }),
+      false,
+      t("commandToolsKeywords"),
     ],
   ];
   commands.sort(([a], [b]) => {
@@ -1975,6 +1981,8 @@ function resultOption(item, index, now) {
   if (containerMark) label.prepend(containerMark);
   const failed = item.tab && failedMark(item.tab);
   if (failed) label.prepend(failed);
+  const partner = item.tab && splitPartnerIn(tabs, item.tab);
+  if (partner) label.prepend(splitMark(partner));
   row.append(lead(item), label);
   if (hasUrl) {
     const url = element("span", "row-url");
@@ -1991,7 +1999,9 @@ function resultOption(item, index, now) {
   if (item.tab) {
     const speaker = audioIcon(item.tab);
     if (speaker) row.append(speaker);
-    const description = [Containers.describe(item.tab), audioDescription(item.tab)].filter(Boolean).join(". ");
+    const description = [splitDescription(partner), Containers.describe(item.tab), audioDescription(item.tab)]
+      .filter(Boolean)
+      .join(". ");
     if (description) row.setAttribute("aria-description", description);
   }
   const keys = item.keys ?? item.shortcut;
@@ -2282,6 +2292,7 @@ function contextPreview(context, out, buttons) {
       buttons,
     ),
   );
+  if (context.older) out.push(element("p", "sub", `${t("olderWindow")}. ${t("olderWindowDetail")}`));
   if (context.note) out.push(notePreview(context.note));
   if (!tabs.length && tabsLoad) {
     out.push(element("p", "sub", t("paletteLoadingTabs")));
@@ -2322,6 +2333,7 @@ function tabPreview(item, out, buttons) {
         tab.contextName,
         parent && t("paletteUnder", parent.title),
         kids.length && tp("paletteChildCount", kids.length),
+        splitDescription(splitPartnerIn(siblings, tab)),
         opened && t("paletteOpenedAgo", opened),
         viewed && t("paletteViewedAgo", viewed),
         tab.muted ? t("sidebarMutedAudio") : tab.audible && t("sidebarPlayingAudio"),
@@ -2839,7 +2851,11 @@ async function loadTabs() {
   tabs = list
     .map(tab => ({...tab, contextName: windowName(tab)}))
     .sort(
-      (a, b) => Number(a.windowId === null) - Number(b.windowId === null) || (b.lastUsedAt ?? 0) - (a.lastUsedAt ?? 0),
+      (a, b) =>
+        Number(a.windowId === null) - Number(b.windowId === null) ||
+        compareUses(a.lastUsedAt, b.lastUsedAt) ||
+        // The current tab has the time at which the one before it was left.
+        Number(b.active === true) - Number(a.active === true),
     );
 }
 

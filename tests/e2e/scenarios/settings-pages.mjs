@@ -1,5 +1,6 @@
 // Settings: Home with the often changed rows, a page per topic, and one search across them. A tool connected over the
 // real context-tree binary gets its level on Tools and agents, or everything is approved with one switch.
+// Works with --locale pl too.
 
 export default async function settingsPages(ctx) {
   const {assert, log} = ctx;
@@ -12,6 +13,7 @@ export default async function settingsPages(ctx) {
     assert.deepEqual(await visible(".pane"), [id]);
   };
   const stored = key => settings.evaluate(async name => (await browser.storage.local.get(name))[name], key);
+  const message = (key, ...subs) => settings.evaluate((k, values) => browser.i18n.getMessage(k, values), key, subs);
   const search = async text => {
     await settings.click("#settings-search");
     await settings.keyboard.press("Escape");
@@ -46,17 +48,18 @@ export default async function settingsPages(ctx) {
   await ctx.shot(settings, "tabs");
 
   // The tab's title names the page, also after going back and forward.
+  const pageTitle = async key => message("optionsOpenPageTitle", await message(key));
   const titled = async (id, title) => {
     await settings.waitForFunction(pane => !document.getElementById(pane).hidden, {}, id);
     assert.equal(await settings.title(), title);
   };
-  await titled("tabs", "Tabs and contexts — Context Tree");
+  await titled("tabs", await pageTitle("optionsTabsAndContexts"));
   await settings.evaluate(() => history.back());
-  await titled("appearance", "Appearance — Context Tree");
+  await titled("appearance", await pageTitle("optionsAppearance"));
   await settings.evaluate(() => history.forward());
-  await titled("tabs", "Tabs and contexts — Context Tree");
+  await titled("tabs", await pageTitle("optionsTabsAndContexts"));
   await open("home");
-  await titled("home", "Context Tree Settings");
+  await titled("home", await message("optionsPageTitle"));
 
   // Shortcuts are recorded by pressing them, with the keyboard only.
   await open("search");
@@ -79,19 +82,20 @@ export default async function settingsPages(ctx) {
   await ctx.shot(settings, "shortcuts");
 
   // Search shows matching rows from every page, under the page's name.
-  await search("divider");
+  await search(await message("optionsTabDividersDescription"));
   assert.deepEqual(await visible(".pane"), ["appearance"]);
   assert.deepEqual(await visible(".pane [data-search]"), ["tab-dividers-row"]);
   await ctx.shot(settings, "search-results");
-  await search("agent");
+  await search((await message("optionsTools")).split(" ").at(-1));
   assert.deepEqual(await visible(".pane"), ["tools"]);
-  await search("keyboard");
+  await search((await message("optionsShortcutsKeywords")).split(" ")[0]);
   assert.ok((await visible(".pane")).includes("shortcuts"));
-  await search("event log");
-  assert.equal(await ctx.text(settings, "#activity-results"), "Action event log");
+  const eventLog = await message("commandActionEventLog");
+  await search(eventLog);
+  assert.equal(await ctx.text(settings, "#activity-results"), eventLog);
   await search("zzz");
   assert.deepEqual(await visible(".pane"), []);
-  assert.match(await ctx.text(settings, "#settings-empty"), /No settings match/);
+  assert.equal(await ctx.text(settings, "#settings-empty"), await message("optionsNoMatches"));
   await settings.keyboard.press("Escape");
   assert.deepEqual(await visible(".pane"), ["shortcuts"], "Esc goes back to the page");
 
@@ -127,19 +131,21 @@ export default async function settingsPages(ctx) {
     await settings.click(button);
     await settings.waitForSelector(`${button}[aria-pressed=true]`);
   };
-  assert.equal(await pressed(), "Ask first");
+  assert.equal(await pressed(), await message("accessAsk"));
   await settings.click("#client-list summary");
   await ctx.shot(settings, "tool-details");
   const [, , notes] = await settings.$$("#client-list .client-access > div:last-child input");
   await notes.click();
-  await settings.waitForFunction(() =>
-    document.querySelector("#client-list summary").textContent.includes("ask for: Edit notes"),
+  await settings.waitForFunction(
+    text => document.querySelector("#client-list summary").textContent.includes(text),
+    {},
+    await message("clientSkips", await message("actionCapabilityNotes")),
   );
   assert.equal(await settings.$eval("#client-list details", details => details.open), true);
   await choose(3);
   const focused = await ctx.focused(settings);
   log("focus after choosing a level", focused);
-  assert.match(focused, /Don’t ask/, "focus stays on the level");
+  assert.ok(focused.includes(await message("accessAuto")), "focus stays on the level");
   await ctx.shot(settings, "tool-does-not-ask");
   await choose(1);
 
@@ -151,7 +157,7 @@ export default async function settingsPages(ctx) {
   await ctx.shot(settings, "approve-everything-light");
   await settings.click("#approve-everything");
   await settings.waitForSelector("#client-list .segmented");
-  assert.equal(await pressed(), "Read only", "the tool's own level is kept");
+  assert.equal(await pressed(), await message("accessRead"), "the tool's own level is kept");
   await ctx.shot(settings, "tools-light");
 
   // The palette's command leads to the switch, which takes the focus once it is ready.

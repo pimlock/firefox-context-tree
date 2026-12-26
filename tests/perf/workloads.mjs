@@ -2,6 +2,7 @@ const GROUP = 20;
 const CLOSED_PARENTS = 20;
 const REOPENED = 10;
 const SEARCH = "page 0";
+const LARGE_BRANCH = 300;
 
 /** Throws unless every size is a positive multiple of 20 and repeats is a whole number of at least 1. */
 export function checkRunOptions(sizes, repeats) {
@@ -76,6 +77,17 @@ export function syntheticContext(size, pageUrl) {
     });
   }
   return tabs;
+}
+
+/** A saved context of `size` tabs: an active one, a parent with up to 300 children, single tabs, and one for a group. */
+export function largeBranchContext(size, pageUrl) {
+  const children = Math.min(LARGE_BRANCH, size - 4);
+  return syntheticContext(size, pageUrl).map((tab, index) => ({
+    ...tab,
+    title: `Large ${tab.title}`,
+    url: pageUrl(`Large ${tab.title}`, `large-${index}`),
+    parentId: index > 1 && index < children + 2 ? "t1" : null,
+  }));
 }
 
 /** Grandchildren outside `skipGroup`, one group after another, so each has a different parent where possible. */
@@ -431,6 +443,32 @@ export async function runWorkloads(session, {size, repeats, record, log}) {
     );
     const reopened = await waitForTree(sidebar, contextWindow, fullSize, start, expected);
     if (round > 0) sample("reopen.closedTabs", "ms", reopened);
+    await sleep(300);
+  }
+  await sidebar.evaluate(id => browser.windows.remove(id), contextWindow);
+  await sleep(1000);
+
+  const large = await session.call(sidebar, "context.import", {
+    name: `Large ${size}`,
+    tabs: largeBranchContext(size, session.pageUrl),
+  });
+  const {windowId: largeWindow} = await session.call(sidebar, "context.open", {contextId: large.id});
+  await waitForTree(sidebar, largeWindow, size);
+  const [first, parent, ...rest] = (await timed(sidebar, "tree.get", {windowId: largeWindow})).result;
+  const {id: groupId} = await session.call(sidebar, "group.create", {
+    windowId: largeWindow,
+    tabIds: [rest.at(-1).id],
+    title: "Large",
+  });
+  for (let round = 0; round <= repeats; round++) {
+    const params = {windowId: largeWindow, tabId: parent.id};
+    const grouped = await timed(sidebar, "tab.place", {...params, targetGroupId: groupId, position: "inside"});
+    await sleep(300);
+    const ungrouped = await timed(sidebar, "tab.place", {...params, targetId: first.id, position: "after"});
+    if (round > 0) {
+      sample("branch.group", "ms", grouped.ms);
+      sample("branch.ungroup", "ms", ungrouped.ms);
+    }
     await sleep(300);
   }
 }

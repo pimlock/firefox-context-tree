@@ -31,6 +31,7 @@ a fork. `chrome/build.mjs` writes `dist/chrome` with these changes:
   | a new tab (Ctrl+T) has no opener | its opener is left out, so it is not a child tab; Settings' place for new tabs works |
   | `tabs.duplicate` with `index` and `active` | duplicated, then unpinned, moved, and the viewed tab shown again |
   | `tabs.onUpdated` filter, `tabs.discard([ids])` | filtered and looped in the shim |
+  | `tabs.move` keeps a split view together | none: `splitViewId` is hidden, so split tabs move one by one, have no icon, and Chrome separates them |
   | `sessions.getRecentlyClosed` | capped at Chrome's 25 entries; `lastModified` converted from seconds to milliseconds, `lastAccessed` and blank tabs left out; the worker notes in which window each tab closed |
   | `sessions.restore` of a tab whose window is gone | Chrome picks any window; the shim moves the tab to the one that asked |
   | tab group IDs that survive a restart | none: a group's note is lost when Chrome restarts, unless its context was parked |

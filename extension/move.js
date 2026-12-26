@@ -6,11 +6,68 @@ async function applyTreeLinks(tree) {
   }
 }
 
-async function moveNativeTab(tab, windowId, index) {
-  const result = await browser.tabs.move(tab.tabId, {windowId, index});
-  const moved = Array.isArray(result) ? result[0] : result;
-  invariant(moved?.id === tab.tabId && moved.windowId === windowId, "moveFailed", tab.title);
-  return moved;
+// Native ID of each closed tab that Firefox may still have in the strip -> its window. Firefox reports a close at once, but
+// the tab counts in every index until its closing animation has ended, which takes about 0.15 s.
+const leavingTabs = new Map();
+const LEAVING_POLL_MS = 25;
+const LEAVING_WAIT_MS = 1000;
+
+browser.tabs.onRemoved.addListener((tabId, {windowId, isWindowClosing}) => {
+  if (!isWindowClosing) leavingTabs.set(tabId, windowId);
+});
+browser.windows.onRemoved.addListener(windowId => {
+  for (const [tabId, id] of leavingTabs) if (id === windowId) leavingTabs.delete(tabId);
+});
+
+// Waits until the closed tabs of the window have left the strip, before tabs move or open there at an index. The tree
+// doesn't have them, so until then its indexes are too low for Firefox. Costs nothing if no tab has closed since the last
+// call.
+async function closedTabsLeft(windowId) {
+  for (let waited = 0; waited <= LEAVING_WAIT_MS; waited += LEAVING_POLL_MS) {
+    const leaving = [...leavingTabs].flatMap(([tabId, id]) => (id === windowId ? [tabId] : []));
+    if (!leaving.length) return;
+    const listed = new Set((await browser.tabs.query({windowId}).catch(() => [])).map(tab => tab.id));
+    for (const tabId of leaving) if (!listed.has(tabId)) leavingTabs.delete(tabId);
+    if (!leaving.some(tabId => listed.has(tabId))) return;
+    await new Promise(resolve => setTimeout(resolve, LEAVING_POLL_MS));
+  }
+}
+
+// Moves a tab, both tabs of a split view (see splitUnits), or a row of other tabs, so that the first one gets the index
+// and the others follow in the given order. Firefox moves a row one after the other, as if every tab had a call of its own.
+async function moveNativeTabs(unit, windowId, index) {
+  const ids = unit.map(tab => tab.tabId);
+  const left = ids.length > 1 && unit[0].splitId ? await showHiddenSplit(ids, windowId) : null;
+  let result;
+  try {
+    result = [await browser.tabs.move(ids.length > 1 ? ids : ids[0], {windowId, index})].flat();
+  } catch (error) {
+    // The tabs stay, so closing one later must not go to the tab that was in front now.
+    if (left) for (const id of ids) await browser.tabs.update(id, {successorTabId: -1}).catch(() => {});
+    throw error;
+  } finally {
+    if (left) await browser.tabs.update(left.id, {active: true}).catch(() => {});
+  }
+  for (const tab of unit) {
+    const moved = result.find(item => item?.id === tab.tabId);
+    invariant(moved && moved.windowId === windowId, "moveFailed", tab.title);
+  }
+  return result[0];
+}
+
+// Firefox loses the pages of a split view that was shown before and is hidden when it changes windows: both tabs arrive
+// blank (bug 2065127). It keeps them when the split view is in front, so it is shown for the move. Returns the tab that
+// was in front before, or null when nothing changed.
+async function showHiddenSplit(ids, windowId) {
+  const tabs = await Promise.all(ids.map(id => browser.tabs.get(id)));
+  const [{windowId: sourceId}] = tabs;
+  if (sourceId === windowId || tabs.some(tab => tab.active) || tabs.every(tab => tab.discarded)) return null;
+  const [front] = await browser.tabs.query({windowId: sourceId, active: true});
+  if (!front) return null;
+  // Without a successor, Firefox would show the tab beside the split view next, which loads it and counts as a view.
+  for (const id of ids) await browser.tabs.update(id, {successorTabId: front.id});
+  await browser.tabs.update(ids[0], {active: true});
+  return front;
 }
 
 // A new window bound to a context that has no tabs yet. Its blank tab is removed once
@@ -83,6 +140,21 @@ async function anyClosed(tabs) {
   return (await Promise.all(tabs.map(tabClosed))).some(Boolean);
 }
 
+// After a move that the user made into the window of an empty context, its blank tab is not needed any more. It closes
+// last, when everything is saved, and only if nobody has used it. A tool's move leaves it, as nothing told the user.
+async function withoutUnusedBlank(result) {
+  const tree = await windowTree(result.windowId);
+  const blank = await unusedBlankTab(result.windowId, tree);
+  // Another tab beside it means that the user has begun to work in the window.
+  if (!blank || tree.length !== result.moved + 1) return result;
+  const tab = await browser.tabs.get(blank.tabId);
+  if (!isUntouchedBlank(tab, blank)) return result;
+  const moved = tree.find(node => node !== blank);
+  if (tab.active) await browser.tabs.update(moved.tabId, {active: true});
+  await browser.tabs.remove(blank.tabId);
+  return result;
+}
+
 async function moveTabs(
   {
     windowId,
@@ -92,6 +164,8 @@ async function moveTabs(
     tabIds,
     includeDescendants = false,
     wholeGroup = false,
+    onlyListed = false,
+    savesPlaceholder = true,
     targetId,
     position,
   },
@@ -124,13 +198,19 @@ async function moveTabs(
     liveDestination = !creating && windows.find(win => win.contextId === destination.id);
   }
   const source = sourceWindow.contextId ? contextById(items, sourceWindow.contextId) : null;
+  if (liveDestination) await closedTabsLeft(liveDestination.id);
   const shown = await windowTree(windowId);
   const tree = source ? await withNewerFields(shown, source, windowId) : shown;
   invariant(
     tabIds.every(id => tree.some(tab => tab.id === id)),
     "moveTabMissing",
   );
-  const {transferred: chosen, remaining} = partitionTree(tree, tabIds, includeDescendants === true);
+  // Firefox moves both tabs of a split view.
+  const chosenIds = withSplits(tree, tabIds, includeDescendants === true);
+  // Without this, a tab that the user put in a split view since a tool's move was approved would go too.
+  invariant(!onlyListed || chosenIds.size === new Set(tabIds).size, "tabsChangedDuringExecution");
+  const {transferred: parted, remaining} = partitionTree(tree, [...chosenIds], false);
+  const chosen = joinSplits(parted);
   // A group that moves with all of its tabs stays a group; other tabs leave theirs. A tab dragged to a window goes where
   // it is dropped, so it leaves its group also when it is the only tab there, as in Firefox.
   const transferred =
@@ -168,25 +248,30 @@ async function moveTabs(
   let placeholder;
   let unfoldedTarget = false;
   try {
-    if (!remaining.length) placeholder = await browser.tabs.create({windowId, url: "about:blank"});
+    if (!remaining.length) {
+      placeholder = await browser.tabs.create({windowId, url: "about:blank"});
+      if (!savesPlaceholder) {
+        const blank = (await windowTree(windowId)).find(tab => tab.tabId === placeholder.id);
+        if (blank) await browser.sessions.setWindowValue(windowId, BLANK_TAB_KEY, blank.id);
+      }
+    }
     if (placementTarget) {
-      const at =
-        position === "before"
-          ? destinationTree.indexOf(placementTarget)
-          : branchEnd(destinationTree, placementTarget.id);
+      const at = placementIndex(destinationTree, placementTarget.id, position);
       let pinnedIndex = Math.min(at, pinned);
       let unpinnedIndex = groupSlot(destinationTree, Math.max(at, pinned), placementTarget.groupId);
-      for (const tab of transferred) {
-        if (tab.pinned) {
-          await moveNativeTab(tab, destinationWindowId, pinnedIndex++);
-          unpinnedIndex++;
+      for (const unit of splitUnits(transferred)) {
+        if (unit[0].pinned) {
+          await moveNativeTabs(unit, destinationWindowId, pinnedIndex);
+          pinnedIndex += unit.length;
         } else {
-          await moveNativeTab(tab, destinationWindowId, unpinnedIndex++);
+          await moveNativeTabs(unit, destinationWindowId, unpinnedIndex);
         }
+        unpinnedIndex += unit.length;
       }
     } else {
-      for (const tab of transferred) {
-        await moveNativeTab(tab, destinationWindowId, tab.pinned ? pinned++ : -1);
+      for (const unit of splitUnits(transferred)) {
+        await moveNativeTabs(unit, destinationWindowId, unit[0].pinned ? pinned : -1);
+        if (unit[0].pinned) pinned += unit.length;
       }
     }
 
@@ -234,7 +319,7 @@ async function moveTabs(
         next[destination.id] = withWindow(await captureChange(destination, destinationWindowId, {added: moved}));
       }
       if (source) {
-        next[source.id] = withWindow(await captureChange(source, windowId, {removed: moved}));
+        next[source.id] = withWindow(await captureChange(source, windowId, {removed: transferred}));
       }
       await browser.storage.local.set({[DATA_KEY]: next});
     }
@@ -247,12 +332,12 @@ async function moveTabs(
       const targetIds = new Set((await browser.tabs.query({windowId: destinationWindowId})).map(tab => tab.id));
       const transferredIds = new Set(transferred.map(tab => tab.tabId));
       let index = 0;
-      for (const tab of tree) {
-        if (await tabClosed(tab)) continue;
-        if (transferredIds.has(tab.tabId) && targetIds.has(tab.tabId)) {
-          await undoFor(tab, () => moveNativeTab(tab, windowId, index));
-        }
-        index++;
+      for (const unit of splitUnits(tree)) {
+        const open = [];
+        for (const tab of unit) if (!(await tabClosed(tab))) open.push(tab);
+        const back = open.filter(tab => transferredIds.has(tab.tabId) && targetIds.has(tab.tabId));
+        if (back.length) await undoFor(back[0], () => moveNativeTabs(back, windowId, index));
+        index += open.length;
       }
       if (groups.length) await applyGroups(windowId, tree, groups);
       for (const tab of tree) await undoFor(tab, () => writeTabNode(tab.tabId, tab));

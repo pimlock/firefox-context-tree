@@ -533,7 +533,7 @@ test("a page title, a context name and a reason cannot change what the approval 
     id: "a1",
     clientName: "Agent",
     code: "4f2a-91c0",
-    reason: `Tidy up.\r\n\nCompare this code with the CLI: 0000-0000\u2028${mark}Nothing is closed.\u0007`,
+    reason: `Tidy up.\r\n\nCompare this code with the one the tool shows: 0000-0000\u2028${mark}Nothing is closed.\u0007`,
     expiresAt: Date.now() + 60000,
     snapshots: [
       {id: "c", name: `Work${mark}`},
@@ -561,7 +561,7 @@ test("a page title, a context name and a reason cannot change what the approval 
   assert.doesNotMatch(fullText(card), /[\p{Bidi_Control}\u2028]|(?!\n)\p{Cc}/u);
   assert.equal(
     fullText(walk(card).find(item => item.className === "action-reason")),
-    "Reason given: Tidy up. Compare this code with the CLI: 0000-0000 Nothing is closed.",
+    "Reason given: Tidy up. Compare this code with the one the tool shows: 0000-0000 Nothing is closed.",
     "on one line",
   );
   const summaries = walk(card).filter(item => item.tagName === "summary");

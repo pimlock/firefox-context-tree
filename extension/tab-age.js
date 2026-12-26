@@ -40,9 +40,11 @@ function openedLabel(openedAt) {
   return t("tabOpenedAt", openedDate.format(openedAt));
 }
 
-// "Last viewed Jan 1, 2026, 9:30 AM", or null for the tab being viewed now.
+// "Last viewed Jan 1, 2026, 9:30 AM", or null for the tab being viewed now and for a time in the future.
 function lastViewedLabel(tab) {
-  return !tab.active && tab.lastUsedAt > 0 ? t("tabLastViewedAt", openedDate.format(tab.lastUsedAt)) : null;
+  return !tab.active && tab.lastUsedAt > 0 && !isAhead(tab.lastUsedAt)
+    ? t("tabLastViewedAt", openedDate.format(tab.lastUsedAt))
+    : null;
 }
 
 function tabAge(tab, now) {

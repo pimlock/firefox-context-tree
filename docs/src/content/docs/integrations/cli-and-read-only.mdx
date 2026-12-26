@@ -33,7 +33,7 @@ Your terminal, AI agents, and the MCP server share one pairing (`cli`); Alfred p
    ```
    Add `--write` (`context-tree setup --write`) if you want your terminal and AI agents to also propose tab changes.
 
-3. **Connect Firefox when prompted.** When `setup` waits for Firefox, turn on **Let tools on this computer use Context Tree** in **Context Tree Settings → Tools and agents** (the command palette has **Connect local clients**). Context Tree starts the program only after you turn this on. From then on, it connects by itself whenever Firefox starts.
+3. **Connect Firefox when prompted.** When `setup` waits for Firefox, turn on **Let tools on this computer use Context Tree** in **Context Tree Settings → Tools and agents** (the command palette has **Connect tools**). Context Tree starts the program only after you turn this on. From then on, it connects by itself whenever Firefox starts.
 
 4. **Approve the pairing code** in Firefox as shown in [Pair a client](#pair-a-client).
 </Steps>
@@ -79,7 +79,7 @@ Re-run `context-tree setup` anytime to repair a broken registration—an existin
    ```
    The command prints a pairing code and waits.
 
-2. **Open Firefox.** Go to **Context Tree Settings → Tools and agents** (or run **Manage local clients** from the command palette) and verify that the client name and code match.
+2. **Open Firefox.** Go to **Context Tree Settings → Tools and agents** (or run **Manage tools** from the command palette) and verify that the client name and code match.
 
 3. **Choose what the client may access:**
    - **All contexts, now and later** — every named context, including future ones (leave unchecked to pick contexts individually).

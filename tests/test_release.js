@@ -1,6 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+const {execFileSync} = require("node:child_process");
 const {readFileSync, readdirSync} = require("node:fs");
 const {join} = require("node:path");
 const {test} = require("node:test");
@@ -96,6 +97,42 @@ test("the add-on takes the docs address from the manifest's homepage_url alone",
     .filter(file => /\.(js|html)$/.test(file) && !["api-schema.js", "host-commands.js"].includes(file))
     .filter(file => read(`extension/${file}`).includes(home));
   assert.deepEqual(others, []);
+});
+
+test("a listed build differs from the signed one only in update_url, which AMO refuses", () => {
+  const text = readFileSync(join(ROOT, "extension", "manifest.json"), "utf8");
+  const listed = release.listedManifest(text);
+  const removed = text.split("\n").filter(line => !listed.split("\n").includes(line));
+  assert.equal(removed.length, 1);
+  assert.match(removed[0], /^ {6}"update_url": /);
+  assert.equal(listed.split("\n").length, text.split("\n").length - 1);
+  const {gecko} = JSON.parse(listed).browser_specific_settings;
+  assert.equal(gecko.id, "context-tree@pimlock.github.io", "the same add-on, so storage and the native host carry over");
+  // Without one there is nothing to remove, which means the manifest changed shape.
+  assert.throws(() => release.listedManifest(listed), /Could not remove update_url/);
+});
+
+test("the listed manifest is printed with the tag's version, and the checkout stays as it is", () => {
+  const manifest = join(ROOT, "extension", "manifest.json");
+  const before = readFileSync(manifest, "utf8");
+  const run = (...args) =>
+    execFileSync(process.execPath, [join(ROOT, "scripts", "release.js"), "listed-manifest", ...args], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+  assert.equal(JSON.parse(run("v9.8.7")).version, "9.8.7");
+  assert.equal(run(), release.listedManifest(before));
+  assert.throws(() => run("9.8.7"));
+  assert.equal(readFileSync(manifest, "utf8"), before);
+});
+
+test("nothing in the release path makes or uploads a listed build", () => {
+  const sign = readFileSync(join(ROOT, "scripts", "sign.sh"), "utf8");
+  assert.match(sign, /--channel unlisted/);
+  const workflow = readFileSync(join(ROOT, ".github", "workflows", "release.yml"), "utf8");
+  for (const text of [sign, workflow]) assert.doesNotMatch(text, /build-listed|listed-manifest|--channel listed/);
+  const build = readFileSync(join(ROOT, "scripts", "build-listed.sh"), "utf8");
+  assert.doesNotMatch(build, /web-ext sign|WEB_EXT_API|lint .*--self-hosted/);
 });
 
 test("the release workflow keeps AMO secrets and write access in separate jobs", () => {

@@ -498,10 +498,40 @@ function canReopen(url) {
   if (url === "about:blank" || url === "about:newtab") return true;
   try {
     const {protocol, hostname} = new URL(url);
-    return !!hostname && ["http:", "https:", "moz-extension:"].includes(protocol);
+    if (!hostname) return false;
+    if (["http:", "https:"].includes(protocol)) return true;
+    // Opened from here, a page of any extension runs, also one that websites cannot open. Firefox gives each extension a
+    // random address, which an imported context cannot know. In Chrome the address is public, so only own pages open.
+    const own = new URL(placeholderPage());
+    return protocol === own.protocol && (protocol === "moz-extension:" || hostname === own.hostname);
   } catch {
     return false;
   }
+}
+
+// What a saved address of Settings can name: its pages. The palette and other pages also link to parts of the Tools page.
+// Such a tab opens again at that page, and not at the control.
+const SETTINGS_PAGES = new Set(["#home", "#appearance", "#tabs", "#search", "#shortcuts", "#tools", "#welcome"]);
+const TOOLS_LINKS = new Set([
+  "#action-heading",
+  "#approval-screen",
+  "#approve-everything",
+  "#clients-heading",
+  "#data-consent",
+  "#data-consent-allow",
+]);
+
+// The address at which a saved or imported tab with a page of Context Tree opens again: that page, with a fragment only
+// for a page of Settings, the name of a group page and the site in Your tabs, which these pages only show. Any other
+// address stays as it is.
+function ownPageUrl(url) {
+  const {protocol, hostname, pathname, hash} = new URL(url);
+  const own = new URL(placeholderPage());
+  if (protocol !== own.protocol || hostname !== own.hostname) return url;
+  let kept = "";
+  if (pathname === "/group.html" || pathname === "/tabs.html") kept = hash;
+  else if (pathname === "/options.html") kept = SETTINGS_PAGES.has(hash) ? hash : TOOLS_LINKS.has(hash) ? "#tools" : "";
+  return `${browser.runtime.getURL("")}${pathname.replace(/^\/+/, "")}${kept}`;
 }
 
 function placeholderPage() {
@@ -511,7 +541,7 @@ function placeholderPage() {
 // Firefox refuses to open privileged pages such as about:preferences or file:// URLs from an
 // extension, so those tabs reopen as a placeholder page that carries the original URL and title.
 function openableUrl(node) {
-  if (canReopen(node.url)) return node.url;
+  if (canReopen(node.url)) return ownPageUrl(node.url);
   return `${placeholderPage()}#${new URLSearchParams({url: node.url ?? "", title: savedPageTitle(node) ?? ""})}`;
 }
 
@@ -1535,7 +1565,7 @@ async function dispatch({v, method, params = {}} = {}) {
       const anchor = previous ?? parent;
       const groupId = anchor?.groupId;
       if (anchor) options.index = indexAfterBranch(tree, anchor, previous ? "after" : "inside");
-      if (params.url !== "about:newtab") options.url = params.url;
+      if (params.url !== "about:newtab") options.url = openableUrl(params);
       if (parent) options.openerTabId = parent.tabId;
       const tab = await browser.tabs.create(options);
       rememberAddress(tab.id, options.url);

@@ -585,6 +585,11 @@ class AgentTests(BridgeTestCase):
         self.assertEqual(guide.returncode, 0, guide.stderr)
         self.assertTrue(guide.stdout.startswith("# Manage Context Tree\n"), guide.stdout[:80])
         self.assertNotIn("--client", guide.stdout)
+        # Where the guide names the browsers, it names both. Everywhere else it serves the user of either.
+        for line in self.SKILL.read_text().splitlines():
+            if "Firefox" in line:
+                self.assertRegex(line, "Firefox,? or Chrome")
+                self.assertEqual(line.count("Firefox"), 1, line)
         installed = self.cli("agents", "--install")
         self.assertEqual(installed.returncode, 0, installed.stderr)
         for base in (".claude/skills", ".agents/skills"):
@@ -762,6 +767,10 @@ class ActionCommandTests(BridgeTestCase):
         firefox = self.firefox()
         self.paired(firefox)
         plan = self.write_plan([{"type": "close", "context": "c9", "all": True}])
+        # A shell starts background jobs with SIGINT ignored, and so would the command be. With a handler here, the
+        # command starts with the default action, as in a terminal.
+        previous = signal.signal(signal.SIGINT, signal.default_int_handler)
+        self.addCleanup(signal.signal, signal.SIGINT, previous)
         process = subprocess.Popen(
             [str(BIN), "apply", plan, "--wait", "30"],
             env=bridge_env(self.root),

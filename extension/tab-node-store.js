@@ -41,6 +41,10 @@ const COPY_READS = 20;
 // answered, which can take seconds, and replaces what is stored by then. So what is written for such a tab stays in the
 // cache only, until settleNewTab knows.
 const undecidedTabs = new Set();
+// Those that waited too long. What is written for them is stored too, and Firefox can still replace it with its value.
+const overdueTabs = new Set();
+// Native ID of a copy that has got its own ID -> native ID of the tab it is a copy of, until the copy's turn comes.
+const copySources = new Map();
 // tabId -> {oldWindowId, since} of its latest move to another window, until its value is stored again.
 const movedTabs = new Map();
 let storingMovedTabs = false;
@@ -93,10 +97,11 @@ async function askTabNode(tab) {
 
 // Starts to read a tab that just opened, so that a copy is known as one before anything stores a value of its own for it,
 // and before it moves: Firefox answers as if a moving tab had no value.
-function readNewTabNode(tab) {
+function readNewTabNode(tab, openedBefore = id => id < tab.id) {
   const isMaybeCopy = tab.url === "about:blank" && tab.openerTabId === undefined && tab.status === "loading";
   if (isMaybeCopy) undecidedTabs.add(tab.id);
-  const read = (async () => {
+  const openedAt = Date.now();
+  const ask = async () => {
     for (let asked = 0; asked < (isMaybeCopy ? COPY_READS : 1); asked++) if (await askTabNode(tab)) return;
     if (!isMaybeCopy) return;
     // Firefox reports the start of a move before it answers this.
@@ -106,14 +111,34 @@ function readNewTabNode(tab) {
       await new Promise(resolve => setTimeout(resolve, MOVE_POLL_MS));
     }
     await askTabNode(tab);
+  };
+  const read = (async () => {
+    await ask().catch(() => {});
+    // A write has been before it otherwise, and settleNewTab brings the two together.
+    if (!isFirefoxValue(tab.id)) return;
+    undecidedTabs.delete(tab.id);
+    // A copy gets its own ID at once. By the time its turn in the queue comes, the other tab can have moved, closed or
+    // come back, and the copy can have been copied.
+    const source = isMaybeCopy ? sameNodeBeside(tab.id, openedBefore) : undefined;
+    if (source === undefined) return;
+    copySources.set(tab.id, source);
+    await writeTabNode(tab.id, copiedNode(cachedTabNode(tab.id), openedAt));
   })()
     .catch(() => {})
-    .finally(() => {
-      firstReads.delete(tab.id);
-      // A write has been before it otherwise, and settleNewTab brings the two together.
-      if (isFirefoxValue(tab.id)) undecidedTabs.delete(tab.id);
-    });
+    .finally(() => firstReads.delete(tab.id));
   firstReads.set(tab.id, read);
+}
+
+// The older open tab in the tab's window that has the same stable ID. A tab of a window that came back can have the ID of
+// one in another window, and is no copy of it.
+function sameNodeBeside(tabId, openedBefore) {
+  const {value: own, windowId: ownWindowId} = tabNodeCache.get(tabId);
+  if (!own.id) return;
+  for (const [other, {value, windowId}] of tabNodeCache) {
+    if (other === tabId || value?.id !== own.id || windowId !== ownWindowId) continue;
+    // A copy whose turn has not come opened just now too, but its ID is its own.
+    if (openedBefore(other) || copySources.has(other)) return other;
+  }
 }
 
 // Whether the cached value is the one that Firefox gave, with no write since the tab opened.
@@ -181,6 +206,11 @@ function askStoredNode(tabId) {
   return browser.sessions.getTabValue(tabId, TAB_KEY);
 }
 
+// Replaces what Firefox has for an undecided tab, and leaves the cache alone, which a change in the queue may be reading.
+function replaceStoredNode(tabId, fields) {
+  return browser.sessions.setTabValue(tabId, TAB_KEY, tabMetadata(fields));
+}
+
 // The metadata of a copy that Firefox made of a tab, which starts with the tab's own. It opened now, and nobody has seen
 // it or folded its branch.
 function copiedNode(node, openedAt) {
@@ -205,6 +235,8 @@ function cachedTabWithId(id) {
 
 function forgetTabNode(tabId) {
   undecidedTabs.delete(tabId);
+  overdueTabs.delete(tabId);
+  copySources.delete(tabId);
   tabNodeCache.delete(tabId);
   assignedTabIds.delete(tabId);
   movedTabs.delete(tabId);
@@ -227,6 +259,7 @@ async function finishTabNodeMove(tabId, newWindowId) {
     while (movedTabs.size) {
       const over = await finishedMoves();
       for (const id of over) movedTabs.delete(id);
+      for (const id of over) if (undecidedTabs.has(id) || overdueTabs.has(id)) void askNewTabValue(id).catch(() => {});
       // In the queue no other write is under way, so the cache has the newest value.
       if (over.length) await serialize(() => Promise.all(over.map(storeCachedTabNode)));
       else await new Promise(resolve => setTimeout(resolve, MOVE_POLL_MS));
@@ -260,7 +293,8 @@ async function finishedMoves() {
 
 // The tab can be closed already, or be moving again, which stores the value later.
 async function storeCachedTabNode(tabId) {
-  if (undecidedTabs.has(tabId)) return settleNewTab(tabId);
+  if (isUndecided(tabId)) await settleNewTab(tabId);
+  if (undecidedTabs.has(tabId)) return;
   const value = cachedTabNode(tabId);
   if (value) await browser.sessions.setTabValue(tabId, TAB_KEY, value).catch(() => {});
 }

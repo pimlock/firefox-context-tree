@@ -203,10 +203,97 @@ export default async function keepTabIdentity(ctx) {
       await options.evaluate(ids => browser.tabs.remove(ids), [id, page.tabId]);
     }
   }
-  busyServer.closeAllConnections();
-  busyServer.close();
   ctx.log("copies of a busy page", {wrong: late});
   failures.push(() => assert.deepEqual(late, []));
+
+  // Meanwhile the original moves or closes. Each tab has its own ID, and the contexts have saved these tabs only (#440).
+  const mixed = [];
+  const newContext = async name => {
+    const id = await options.evaluate(async url => (await browser.windows.create({url})).id, ctx.pageUrl(name));
+    await until(`${name} opens`, () =>
+      options.evaluate(async win => (await browser.tabs.query({windowId: win}))[0].status === "complete", id),
+    );
+    return {windowId: id, contextId: (await ctx.call(options, "context.bind", {windowId: id, name})).id};
+  };
+  let round = 0;
+  for (const busy of [300, 1500]) {
+    for (const how of [
+      "moves",
+      "closes",
+      "closes and comes back",
+      "moves with the copy",
+      "moves, copied by Context Tree",
+    ]) {
+      const [from, to] = [await newContext(`From ${++round}`), await newContext(`To ${round}`)];
+      const at = {windowId: from.windowId};
+      const original = await ctx.call(options, "tab.open", {...at, url: busyUrl, active: false});
+      await until("the busy page loads", () =>
+        options.evaluate(async id => (await browser.tabs.get(id)).title === "Busy", original.tabId),
+      );
+      await ctx.call(options, "tab.note.set", {...at, tabId: original.id, note: "Bring it back"});
+      await ctx.call(options, "tab.name.set", {...at, tabId: original.id, name: "Garden tools"});
+      const copyId = await options.evaluate(
+        async (id, url, node, home, isOurs) => {
+          await browser.tabs.update(id, {url});
+          await new Promise(done => setTimeout(done, 10));
+          const created = new Promise(done => {
+            browser.tabs.onCreated.addListener(function listener(tab) {
+              browser.tabs.onCreated.removeListener(listener);
+              done(tab.id);
+            });
+          });
+          if (isOurs) {
+            const params = {windowId: home, tabIds: [node]};
+            void browser.runtime.sendMessage({v: 1, method: "tab.duplicate", params});
+          } else void browser.tabs.duplicate(id, {active: false});
+          return created;
+        },
+        original.tabId,
+        `${busyUrl}#${busy}`,
+        original.id,
+        from.windowId,
+        how.endsWith("Context Tree"),
+      );
+      await ctx.settle(100);
+      const move = id =>
+        options.evaluate((tabId, win) => browser.tabs.move(tabId, {windowId: win, index: -1}), id, to.windowId);
+      if (how.startsWith("moves")) await move(original.tabId);
+      else await options.evaluate(id => browser.tabs.remove(id), original.tabId);
+      if (how === "moves with the copy") await move(copyId);
+      await ctx.settle(busy + 1500);
+      if (how.endsWith("comes back")) await ctx.call(options, "tab.closed.restore", {...at, latest: true});
+      await ctx.settle(1500);
+      const isBusy = tab => tab.url.startsWith(busyUrl);
+      const all = [];
+      for (const {windowId: win} of [from, to]) all.push(...(await ctx.call(options, "tree.get", {windowId: win})));
+      const tabs = all.filter(isBusy);
+      const stored = [];
+      for (const {tabId} of tabs) stored.push((await inFirefox(tabId)).id);
+      const ids = tabs.map(tab => tab.id);
+      const saved = [];
+      for (const {contextId: id} of [from, to])
+        saved.push(...(await ctx.call(options, "context.get", {contextId: id})).tabs);
+      const extra = saved.filter(({id}) => !all.some(tab => tab.id === id));
+      const isRight =
+        // A copy that moves before it has its page stays an empty tab in Firefox.
+        tabs.length === (["closes", "moves with the copy"].includes(how) ? 1 : 2) &&
+        new Set(all.map(tab => tab.id)).size === all.length &&
+        new Set(ids).size === ids.length &&
+        ids.includes(original.id) === (how !== "closes") &&
+        isDeepStrictEqual(stored, ids) &&
+        tabs.every(tab => tab.label === "Garden tools" && tab.note === "Bring it back") &&
+        // The original that the user closed stays saved in its context, as the user saved it there.
+        extra.every(tab => tab.id === original.id);
+      if (!isRight)
+        mixed.push({busy, how, original: original.id, ids, stored, extra: extra.map(tab => [tab.id, tab.title])});
+      for (const {windowId: win} of [from, to]) await options.evaluate(id => browser.windows.remove(id), win);
+      await ctx.settle(200);
+    }
+  }
+  busyServer.closeAllConnections();
+  busyServer.close();
+  ctx.log("originals that leave while their page is busy", {wrong: mixed});
+  failures.push(() => assert.deepEqual(mixed, []));
 
   await options.evaluate(id => browser.windows.remove(id), target);
   await options.close();

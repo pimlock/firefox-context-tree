@@ -57,7 +57,12 @@ function setup() {
       reply = answer;
     });
     await quiet();
-    while (!reply && (await runNext(Infinity)));
+    for (let waited = 0; !reply && waited < 100; ) {
+      if (await runNext(Infinity)) continue;
+      // The wait for a closing animation is a real one.
+      await new Promise(resolve => setTimeout(resolve, 10));
+      waited++;
+    }
     assert.ok(reply, `${method} is never answered`);
     return reply;
   };

@@ -12,7 +12,7 @@ const WINDOW = 7;
 // A page of the extension with the keyboard, in a focused window, and a clock that the test moves. The desktop check
 // (tests/desktop) shows what a real Firefox does with the calls.
 function page({hasFocus = true, windowFocused = true, file = "../extension/keep-keyboard.js"} = {}) {
-  const state = {hasFocus, windowFocused, opened: [], now: 1000, latency: 2, timers: []};
+  const state = {hasFocus, windowFocused, ids: {}, opened: [], now: 1000, latency: 2, timers: []};
   const blur = new Set();
   const activated = new Set();
   const wait = (callback, ms) => state.timers.push({at: state.now + ms, callback});
@@ -30,6 +30,8 @@ function page({hasFocus = true, windowFocused = true, file = "../extension/keep-
       }),
     },
     browser: {
+      // The background knows the stable IDs of the tabs by their native ones.
+      runtime: {sendMessage: async ({stableIdOf}) => state.ids[stableIdOf] ?? null},
       tabs: {
         onActivated: {
           addListener: listener => activated.add(listener),
@@ -45,7 +47,7 @@ function page({hasFocus = true, windowFocused = true, file = "../extension/keep-
   vm.runInContext(readFileSync(join(__dirname, file), "utf8"), context);
   const h = {
     state,
-    keep: close => context.keepKeyboard(WINDOW, close),
+    keep: (close, reopenedId) => context.keepKeyboard(WINDOW, close, reopenedId),
     blur() {
       state.hasFocus = false;
       for (const listener of [...blur]) listener();
@@ -290,6 +292,33 @@ test("the keyboard stays where it is when the close did not take it from here", 
     assert.deepEqual(h.state.opened, [], name);
     assert.equal(h.listeners(), 0, name);
   }
+});
+
+test("reopening the current tab gives the keyboard back too, but not after another switch (#447)", async () => {
+  const reopen = async (events, {gap = 20, wait = 50, latency = 2, id = "gamma"} = {}) => {
+    const h = page();
+    h.state.ids = {5: "gamma", 6: "other"};
+    h.state.latency = latency;
+    await h.keep(async () => {}, id);
+    await h.pass(wait);
+    const [first, second] = events(h);
+    first();
+    h.state.now += gap;
+    second();
+    await h.pass(1000);
+    return h.state.opened.length;
+  };
+  const shows = info => h => [() => h.blur(), () => h.activate(info)];
+  const gamma = {tabId: 5, previousTabId: 1};
+  assert.equal(await reopen(shows(gamma)), 1);
+  assert.equal(await reopen(h => shows(gamma)(h).reverse()), 1, "in the other order");
+  assert.equal(await reopen(shows({tabId: 6, previousTabId: 1})), 0, "the user showed another tab");
+  assert.equal(await reopen(shows({tabId: 7, previousTabId: 1})), 0, "the user opened a tab");
+  assert.equal(await reopen(shows({tabId: 5})), 0, "a tab closed");
+  assert.equal(await reopen(shows(gamma), {gap: 32}), 0, "the user left before the switch");
+  assert.equal(await reopen(shows(gamma), {wait: 90}), 1, "within 120 ms of the key press");
+  assert.equal(await reopen(shows(gamma), {wait: 110}), 0, "the tab came late");
+  assert.equal(await reopen(shows(gamma), {wait: 70, latency: 60}), 0, "the answer came late");
 });
 
 test("a close that fails still ends the wait for the keyboard", async () => {

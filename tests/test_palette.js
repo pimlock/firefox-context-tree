@@ -192,6 +192,7 @@ async function palette({
   frames = null,
   sidebarView = {},
   isFirefox = false,
+  isChrome = false,
   toggleSidebar = async state => {
     state.sidebarToggles++;
   },
@@ -278,7 +279,13 @@ async function palette({
         removeListener: listener => windowListeners.delete(listener),
       },
     },
-    contextualIdentities: {query: async () => containers},
+    contextualIdentities: {
+      query: async () => {
+        if (!containers) throw new Error("Containers are turned off");
+        return containers;
+      },
+      ...(!isChrome && {onRemoved: {addListener() {}}}),
+    },
     commands: {getAll: async () => keys},
     sidebarAction: {toggle: () => toggleSidebar(state)},
     tabs: {
@@ -1124,6 +1131,55 @@ test("the preview says that a window is older than its context, and what to do (
   };
   assert.match(await preview(true), /This window is older than the saved context.*Parking saves this window/);
   assert.doesNotMatch(await preview(false), /older than/);
+});
+
+test("the preview of a saved context says how many tabs lost their deleted container (#271)", async () => {
+  const containers = [
+    {cookieStoreId: "firefox-container-1", name: "Work", colorCode: "#f4682c", iconUrl: "resource://c/briefcase.svg"},
+  ];
+  const preview = async (stores, {isOpen = false, ...options} = {}) => {
+    const windowId = isOpen ? 9 : null;
+    const h = await palette({
+      containers,
+      contexts: [{id: "c1", name: "Docs", tabs: stores.length, windowId, lastUsedAt: 0}],
+      tabs: stores.map((cookieStoreId, index) => ({
+        ...defaultTabs()[0],
+        tabId: `d${index}`,
+        windowId,
+        contextId: "c1",
+        parentId: null,
+        cookieStoreId,
+      })),
+      ...options,
+    });
+    h.type("@Docs");
+    await settle();
+    return h.get("preview").textContent;
+  };
+  const [gone, kept] = ["firefox-container-7", "firefox-container-1"];
+  assert.match(
+    await preview([gone, kept, null, "firefox-default"]),
+    /1 tab will open without a container, because its container was deleted in Firefox\./,
+  );
+  assert.match(
+    await preview([gone, "firefox-container-8", kept]),
+    /2 tabs will open without a container, because their containers were deleted in Firefox\./,
+  );
+  const polish = [
+    [1, /1 karta otworzy się bez kontenera, bo jej kontener usunięto/],
+    [2, /2 karty otworzą się bez kontenera, bo ich kontenery usunięto/],
+    [5, /5 kart otworzy się bez kontenera, bo ich kontenery usunięto/],
+  ];
+  for (const [count, text] of polish) assert.match(await preview(Array(count).fill(gone), {locale: "pl"}), text);
+  // Nothing is lost, or nobody can know: open tabs have the container they have, and Firefox can have containers off.
+  for (const [stores, options] of [
+    [[kept, null]],
+    [[gone], {isOpen: true}],
+    [[gone], {containers: null}],
+    [[gone], {isChrome: true}],
+  ]) {
+    assert.doesNotMatch(await preview(stores, options), /container/);
+  }
 });
 
 test("tab search lists matches by last viewed, open tabs first, and the preview tells when a tab was viewed", async () => {

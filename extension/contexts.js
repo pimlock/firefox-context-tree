@@ -2364,6 +2364,8 @@ function contextPreview(context, out, buttons) {
     return;
   }
   const list = contextTabs(context);
+  const lost = context.windowId === null ? list.filter(Containers.isLost).length : 0;
+  if (lost) out.push(element("p", "sub", tp("containersWillBeLost", lost)));
   if (list.length) out.push(...outline(list));
 }
 

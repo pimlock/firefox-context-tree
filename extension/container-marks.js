@@ -6,9 +6,13 @@
 const Containers = (() => {
   const NONE = "firefox-default";
   let byId = new Map();
+  // Whether `byId` has every container. Firefox can have containers off, and Chrome has none.
+  let isComplete = false;
 
   async function load() {
-    const list = await browser.contextualIdentities.query({}).catch(() => []);
+    const known = await browser.contextualIdentities.query({}).catch(() => null);
+    isComplete = Boolean(known && browser.contextualIdentities.onRemoved);
+    const list = known ?? [];
     const marks = letters(list);
     byId = new Map(
       list.map(({cookieStoreId, name, colorCode, iconUrl}, index) => [
@@ -40,6 +44,10 @@ const Containers = (() => {
 
   // The tab's container, or undefined for a tab without one.
   const of = tab => byId.get(tab.cookieStoreId);
+
+  // Whether the saved tab's container was deleted, so that the tab will open without one.
+  const isLost = ({cookieStoreId}) =>
+    isComplete && ![undefined, null, NONE].includes(cookieStoreId) && !byId.has(cookieStoreId);
 
   // The containers to offer, "No container" first, without the one that all of `tabs` are already in.
   function choices(tabs = []) {
@@ -77,7 +85,7 @@ const Containers = (() => {
     return container ? Object.values(container) : null;
   }
 
-  return {load, watch, choices, any: () => byId.size > 0, paint, mark, describe, key};
+  return {load, watch, choices, any: () => byId.size > 0, isLost, paint, mark, describe, key};
 })();
 
 // Whether Firefox can open the tab's page again in a container. The background checks the same.

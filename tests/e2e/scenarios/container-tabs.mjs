@@ -170,6 +170,14 @@ export default async function containerTabs(ctx) {
     const [gone] = await browser.contextualIdentities.query({name: "Gone"});
     await browser.contextualIdentities.remove(gone.cookieStoreId);
   });
+  const before = await ctx.openExtensionPage("contexts.html?window=1", {width: 720, height: 560});
+  await ctx.paletteLoaded(before);
+  await before.type("#search", "@Old project");
+  await until("the palette says so before", true, async () =>
+    (await ctx.text(before, "#preview")).includes(await message("containersWillBeLost_one", ["1"])),
+  );
+  await ctx.shot(before, "deleted-container-preview");
+  await before.close().catch(() => {});
   const opened = await call("context.open", {contextId: context.id});
   const stores = await page.evaluate(
     async id => (await browser.tabs.query({windowId: id})).map(tab => tab.cookieStoreId),

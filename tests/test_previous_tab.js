@@ -255,6 +255,32 @@ test("a context used after the clock was set back is the latest one (#344)", asy
   assert.ok(usage.one > usage.two, JSON.stringify(usage));
 });
 
+test("the times of parked tabs stay as they are, also when the clock is behind and they seem to be in the future (#404)", async () => {
+  const clock = createClock(Date.UTC(2026, 0, 15, 12));
+  const day = 86400000;
+  const viewed = [1, 30, 365].map(days => tab(`viewed${days}`, null, {lastUsedAt: clock.now() - days * day}));
+  const contexts = {
+    parked: {id: "parked", name: "parked", tabs: viewed},
+    here: {id: "here", name: "here", tabs: [tab("open", null, {active: true})]},
+  };
+  const firefox = createFirefox({clock, contexts: structuredClone(contexts), live: ["here"]});
+  clock.advance(-5 * 365 * day);
+  const h = loadBackground(firefox);
+  await h.idle();
+  const here = [...firefox.windows.values()].find(win => win.contextId === "here").id;
+  await firefox.browser.windows.update(here, {focused: true});
+  for (let time = 0; time < 2; time++) {
+    clock.advance(1000);
+    firefox.events.windows.onFocusChanged.fire(here);
+    await h.idle();
+  }
+  assert.ok([...firefox.tabs.values()][0].metadata.lastUsedAt <= clock.now(), "the tab was used");
+  assert.deepEqual(
+    firefox.storage["contexts.v1"].parked.tabs.map(({lastUsedAt}) => lastUsedAt),
+    viewed.map(({lastUsedAt}) => lastUsedAt),
+  );
+});
+
 // Firefox tells about a tab that opens as the current one with two events. The background gets to them some
 // milliseconds later, and until then the tab counts as viewed at every moment that someone asks.
 function setupSlowly() {

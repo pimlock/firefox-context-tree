@@ -310,6 +310,19 @@ export default async function toolActions(ctx) {
   assert.deepEqual([besides.state, besides.completed], ["succeeded", 3]);
   await until("the neighbour landed", async () => (await titles(desk.windowId)).join() === "Neighbour landed");
 
+  // Firefox can be set to keep a window when its last tab closes. A move that empties one closes it all the same (#407).
+  const lastTabPref = "browser.tabs.closeWindowWithLastTab";
+  await ctx.inFirefox(`Services.prefs.setBoolPref("${lastTabPref}", false); 1`);
+  const booth = await open("Booth", ["Banner", "Leaflets"]);
+  const emptied = await propose([{type: "move", source: "Booth", destination: "Home base", all: true}], "Tidy up");
+  await approve();
+  const cleared = await result(emptied);
+  log("a move that empties a window", cleared);
+  await ctx.inFirefox(`Services.prefs.clearUserPref("${lastTabPref}"); 1`);
+  assert.equal(cleared.state, "succeeded");
+  assert.equal(await windowOf(booth.id), null, "its window closed");
+  assert.deepEqual(await saved(booth.id), []);
+
   // A tab that closes while the window it moves to opens (#261).
   const closing = await open("Closing", ["One", "Two", "Three", "Four"]);
   const many = Array.from({length: 12}, (_, index) => parkedTab(`Shelf ${index + 1}`, index));

@@ -1944,6 +1944,7 @@ function recordTabUse(windowId, tabId, lastUsedAt = Date.now()) {
     let node = await readTabNode(tab);
     if (!node?.id) node = (await windowTree(windowId)).find(item => item.tabId === tab.id);
     if (node && lastUsedAt > (node.lastUsedAt ?? 0)) {
+      if (!earlierUses.has(tab.id)) earlierUses.set(tab.id, node.lastUsedAt);
       await writeTabNode(tab.id, {...node, lastUsedAt});
     }
   }).catch(() => {});

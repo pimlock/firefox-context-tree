@@ -61,6 +61,9 @@ const savedWindows = new Map();
 // has of it from before counts as older. The new name is stored first, next to the one that still counts, so that the window is
 // the current one whichever of the two the context has.
 const NAMES_KEY = "contextWindow";
+// Native tab ID -> when a tab was last used before the background first recorded a use of it. A window that comes back
+// shows its tabs, which says nothing about how old it is.
+const earlierUses = new Map();
 // The first save after the background starts looks at the windows that are open then.
 let isFirstSave = true;
 // Native tab ID -> field -> when the user last changed it. Context Tree itself writes these, and nothing else does.
@@ -114,8 +117,9 @@ async function saveChangedWindows(due) {
   autoSaveDue = Infinity;
   const started = Date.now();
   try {
-    await saveOpenContexts(windowIds);
-    autoSaveRestsUntil = Date.now() + (Date.now() - started) * AUTO_SAVE_REST;
+    const isWritten = await saveOpenContexts(windowIds);
+    // Without a write it was slow only because the computer is busy, and waiting would leave a new page unsaved for longer.
+    if (isWritten) autoSaveRestsUntil = Date.now() + (Date.now() - started) * AUTO_SAVE_REST;
   } catch {
     // For example a full disk. The windows are saved with a later change, or tried again after a while.
     for (const id of windowIds) noteWindowChange(id, true);
@@ -126,6 +130,7 @@ async function contextIdOf(windowId) {
   return browser.sessions.getWindowValue(windowId, WINDOW_KEY).catch(() => undefined);
 }
 
+// Returns whether it stored anything.
 async function saveOpenContexts(windowIds) {
   const isFirst = isFirstSave;
   isFirstSave = false;
@@ -135,7 +140,7 @@ async function saveOpenContexts(windowIds) {
     const contextId = await contextIdOf(id);
     if (contextId) bound.push({windowId: id, contextId});
   }
-  if (!bound.length) return;
+  if (!bound.length) return false;
   const items = await contexts();
   const savedTimes = new Map(Object.values(items).map(({id, savedAt}) => [id, Date.parse(savedAt) || 0]));
   const live = [];
@@ -197,7 +202,7 @@ async function saveOpenContexts(windowIds) {
       const isOpen = !closingWindows.has(windowId) && (await browser.windows.get(windowId).catch(() => null));
       if (!isOpen) {
         for (const other of live) if (other.windowId !== windowId) noteWindowChange(other.windowId);
-        return;
+        return false;
       }
     }
     await browser.storage.local.set({[DATA_KEY]: items});
@@ -214,19 +219,53 @@ async function saveOpenContexts(windowIds) {
     for (const id of movedTabIds.get(windowId) ?? []) if (!saved.has(id)) movedTabIds.get(windowId).delete(id);
   }
   if (empty) await saveReturnedContexts();
+  return changed;
 }
 
 // Decides whether a window that was not saved before, in this run of the background, is its context's current one.
 async function compareWindow(windowId, context, isFirst) {
-  const names = (await browser.sessions.getWindowValue(windowId, NAMES_KEY).catch(() => null)) ?? [];
+  const known = await browser.sessions.getWindowValue(windowId, NAMES_KEY).catch(() => null);
+  const names = known ?? [];
   const {window} = context;
-  // A context that was saved before windows had names has none. Its window is one that is open when the background starts.
-  const isSame = window ? window.savedAt === context.savedAt && names.includes(window.name) : isFirst;
+  const isNamed = Boolean(window) && window.savedAt === context.savedAt;
+  let isSame = isNamed && names.includes(window.name);
+  // When 0.30.0 or an earlier version saved the context, also after going back to it, no name tells.
+  if (!isNamed && (!known || (!window && names.length))) {
+    isSame = (await isOnlyWindow(windowId, context.id)) && (await isUpToDate(windowId, context, isFirst));
+  }
   const isCurrent = isSame && !currentWindow(context.id);
   savedWindows.set(windowId, {contextId: context.id, isCurrent, name: names.at(-1), names});
   if (isCurrent && !names.length) await nameWindow(windowId, []);
-  // Firefox can bring back a window twice, for example with Restore Previous Session. Only one of them keeps the name.
-  if (isSame && !isCurrent) await browser.sessions.setWindowValue(windowId, NAMES_KEY, []).catch(() => {});
+  // Firefox can bring back a window twice, for example with Restore Previous Session. Only one of them keeps the name. A
+  // window without any that is an older one stays that: an empty list says so.
+  if (!isCurrent && (isSame || !known)) await browser.sessions.setWindowValue(windowId, NAMES_KEY, []).catch(() => {});
+}
+
+async function isOnlyWindow(windowId, contextId) {
+  for (const {id, incognito} of await browser.windows.getAll({windowTypes: ["normal"]})) {
+    if (id !== windowId && !incognito && (await contextIdOf(id)) === contextId) return false;
+  }
+  return true;
+}
+
+// Whether a window is as late as its context, when neither has a name that tells. It is older if the context was opened
+// and saved in another window after it closed, which leaves a saved tab that was used later than in this window. While a
+// window is closed, the user can also name a saved tab or change its note. So in a window that was not open when the
+// background started, those must be as they are saved.
+async function isUpToDate(windowId, context, isFirst) {
+  if (!context.tabs?.length) return isFirst;
+  const open = new Map(
+    (await windowTree(windowId)).map(node => {
+      const lastUsedAt = (earlierUses.has(node.tabId) ? earlierUses.get(node.tabId) : node.lastUsedAt) ?? 0;
+      return [node.id, {...node, lastUsedAt}];
+    }),
+  );
+  const latest = Math.max(0, ...[...open.values()].map(node => node.lastUsedAt));
+  return context.tabs.every(saved => {
+    const node = open.get(saved.id);
+    if ((saved.lastUsedAt ?? 0) > (node?.lastUsedAt ?? latest)) return false;
+    return isFirst || !node || ["label", "note"].every(field => !saved[field] || saved[field] === node[field]);
+  });
 }
 
 function currentWindow(contextId) {
@@ -539,6 +578,7 @@ browser.tabGroups.onUpdated.addListener(({windowId}) => noteWindowChange(windowI
 browser.tabGroups.onMoved.addListener(({windowId}) => noteWindowChange(windowId));
 browser.tabs.onRemoved.addListener((tabId, {windowId, isWindowClosing}) => {
   untitledTabs.delete(tabId);
+  earlierUses.delete(tabId);
   userEdits.delete(tabId);
   addressTimes.delete(tabId);
   const id = cachedTabNode(tabId)?.id;

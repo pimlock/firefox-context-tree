@@ -245,7 +245,8 @@ impl Alfred {
         if let Some(opened) = tab["openedAt"].as_u64() {
             details.push(format!("opened {}", ago(opened, now)));
         }
-        if let Some(used) = tab["lastUsedAt"].as_u64() {
+        // Later than now, the clock was ahead then or is behind now, so the age would be wrong.
+        if let Some(used) = tab["lastUsedAt"].as_u64().filter(|&used| used <= now + 60_000) {
             details.push(format!("used {}", ago(used, now)));
         }
         self.with_icon(json!({

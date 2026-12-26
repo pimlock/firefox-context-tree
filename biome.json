@@ -78,6 +78,7 @@
       ],
       "javascript": {
         "globals": [
+          "ADDRESS_POLL_MS",
           "browser",
           "ACTION_ACCESS_KEY",
           "actionRecord",
@@ -344,6 +345,7 @@
           "forgetReplacedAddress",
           "saveOpenContexts",
           "reopenContext",
+          "earlierUses",
           "captureChange",
           "withNewerFields",
           "withSettledTrees"
@@ -386,6 +388,7 @@
         "globals": [
           "actionStepGroups",
           "appendNamed",
+          "isAhead",
           "joinTexts",
           "lostTabsWarning",
           "ageExamples",

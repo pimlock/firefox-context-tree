@@ -1,7 +1,8 @@
-// Tabs that close together often close in the same millisecond. Reopen closed tab brings them back to their original
-// places, in a Firefox tab group or not, also when Firefox's own commands reopen some of them (#238).
+// Tabs that close together often close in the same millisecond, which the scenario makes sure of. Reopen closed tab
+// brings them back to their original places, in a Firefox tab group or not, also when Firefox's own commands reopen some
+// of them (#238).
 const TOGETHER = ["B", "C", "D"];
-const ROUNDS = 12;
+const ROUNDS = 2;
 
 export default async function reopenTogether(ctx) {
   const {assert} = ctx;
@@ -41,8 +42,35 @@ export default async function reopenTogether(ctx) {
       return now === expected || now;
     });
 
-  // Closes B, C and D with the sidebar's selection. Returns whether some of them closed in the same millisecond, which
-  // is likelier for unloaded tabs.
+  // Stops Firefox's clock while tabs close, so that it gives them all the same time, as on a fast computer.
+  const inOneMillisecond = async (count, close) => {
+    const clock = "Cu.getGlobalForObject(Services.wm.getMostRecentBrowserWindow().SessionStore).Date";
+    await ctx.inFirefox(`{
+      const clock = ${clock};
+      const at = clock.now();
+      clock.ctNow = clock.now;
+      clock.now = () => at;
+      1;
+    }`);
+    try {
+      await close();
+    } finally {
+      await ctx.inFirefox(`{
+        const clock = ${clock};
+        clock.now = clock.ctNow;
+        delete clock.ctNow;
+        1;
+      }`);
+    }
+    const times = await sidebar.evaluate(
+      async count => (await browser.sessions.getRecentlyClosed()).slice(0, count).map(entry => entry.lastModified),
+      count,
+    );
+    assert.equal(times.length, count);
+    assert.equal(new Set(times).size, 1, `closed within one millisecond: ${times}`);
+  };
+
+  // Closes B, C and D with the sidebar's selection.
   const closeSelection = async () => {
     await ctx.refocus(sidebar);
     await call("tab.unload", {tabIds: TOGETHER.map(idOf)});
@@ -50,15 +78,13 @@ export default async function reopenTogether(ctx) {
     await sidebar.click("#select-mode");
     await ctx.settle(100);
     for (const name of TOGETHER) await sidebar.click(`#tree [data-tab-id="${idOf(name)}"] > .row`);
-    await sidebar.click("#close-selected");
-    await until("the selection closed", async () => !/[BCD]/.test(await strip()));
+    await inOneMillisecond(TOGETHER.length, async () => {
+      await sidebar.click("#close-selected");
+      await until("the selection closed", async () => !/[BCD]/.test(await strip()));
+    });
     if (await sidebar.$eval("#select-mode", button => button.getAttribute("aria-pressed") === "true")) {
       await sidebar.click("#select-mode");
     }
-    const times = await sidebar.evaluate(async () =>
-      (await browser.sessions.getRecentlyClosed()).slice(0, 3).map(entry => entry.lastModified),
-    );
-    return new Set(times).size < times.length;
   };
 
   const inFirefox = async code => {
@@ -108,12 +134,10 @@ export default async function reopenTogether(ctx) {
     await stripIs(original);
     for (const commands of cases) {
       const label = `${group ? "grouped" : "ungrouped"}: ${commands.join(", ")}`;
-      let tied = 0;
-      let rounds = 0;
+      let round = 0;
       try {
-        while (tied < 2 && rounds < ROUNDS) {
-          rounds++;
-          if (await closeSelection()) tied++;
+        for (; round < ROUNDS; round++) {
+          await closeSelection();
           let back = 0;
           for (const command of commands) {
             await ctx.refocus(sidebar);
@@ -126,11 +150,10 @@ export default async function reopenTogether(ctx) {
           }
           await stripIs(original);
         }
-        assert.ok(tied > 0, `no close within one millisecond in ${rounds} rounds`);
-        ctx.log(label, {rounds, tied});
+        ctx.log(label, {rounds: round});
       } catch (error) {
         failures.push(`${label}: ${error.message}`);
-        ctx.log(`FAILED ${label}`, {rounds, tied, error: error.message});
+        ctx.log(`FAILED ${label}`, {round, error: error.message});
         await call("tab.close", {tabIds: (await call("tree.get")).filter(tab => names.has(tab.id)).map(tab => tab.id)});
         names.clear();
         for (const name of ["A", ...TOGETHER, "E"]) {
@@ -147,8 +170,7 @@ export default async function reopenTogether(ctx) {
 
   // One of the tabs was the only one of its group, and its place is inside a group made since then. The others still
   // go back in order.
-  let tiedRounds = 0;
-  for (let round = 0; tiedRounds < 3 && round < ROUNDS; round++) {
+  for (let round = 0; round < ROUNDS; round++) {
     const own = {};
     for (const name of ["x", "s", "y", "z", "p", "q", "e"]) {
       own[name] = (await call("tab.open", {url: ctx.pageUrl(`${name}${round}`), active: false})).id;
@@ -165,11 +187,7 @@ export default async function reopenTogether(ctx) {
     await call("group.create", {tabIds: idsOf("s"), title: "Solo"});
     await call("tab.unload", {tabIds: idsOf("spq")});
     await ctx.settle(300);
-    await call("tab.close", {tabIds: idsOf("spq")});
-    const times = await sidebar.evaluate(async () =>
-      (await browser.sessions.getRecentlyClosed()).slice(0, 3).map(entry => entry.lastModified),
-    );
-    if (new Set(times).size < times.length) tiedRounds++;
+    await inOneMillisecond(3, () => call("tab.close", {tabIds: idsOf("spq")}));
     await call("group.create", {tabIds: idsOf("xy"), title: "New"});
     for (let press = 0; press < 3 && (await shown()).split(" ").length < 7; press++) {
       await ctx.refocus(sidebar);
@@ -181,10 +199,9 @@ export default async function reopenTogether(ctx) {
       const now = await shown();
       return now === expected || now;
     }).catch(error => failures.push(error.message));
-    ctx.log(`inside another group, round ${round}`, {tied: new Set(times).size < times.length, strip: await shown()});
+    ctx.log(`inside another group, round ${round}`, await shown());
     await call("tab.close", {tabIds: Object.values(own)});
   }
-  assert.ok(tiedRounds >= 3, `closed within one millisecond only ${tiedRounds} times`);
 
   // A tab that Firefox's History menu reopened in another window, and that the user then put at the end of this one,
   // stays there when another tab opens.

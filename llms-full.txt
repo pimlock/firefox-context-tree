@@ -747,7 +747,7 @@ After you type letters, <kbd>Backspace</kbd> removes the last one. It closes a t
 
 <kbd>Command+Z</kbd> (macOS) / <kbd>Ctrl+Z</kbd> (Windows/Linux) works if closing was the last thing you did in the sidebar, and the focus is still there. A single tab comes back with the history behind its Back button. Several tabs or a branch come back without it.
 
-You stay on the tab you are viewing, unless you had closed that one. If you clicked × with the mouse, the focus can still be in the page, and the key goes there. After a single tab is back, the focus is in the page too. To bring back more, press <kbd>Command+Shift+T</kbd> (macOS) / <kbd>Ctrl+Shift+T</kbd> (Windows/Linux) then.
+You stay on the tab you are viewing, unless you had closed that one. If you clicked × with the mouse, the focus can still be in the page, and the key goes there. When the tab you were viewing is back, the focus is on its row. After another single tab, it is in the page. To bring back more, press <kbd>Command+Shift+T</kbd> (macOS) / <kbd>Ctrl+Shift+T</kbd> (Windows/Linux) then.
 
 ## In the sidebar's search
 
@@ -783,7 +783,9 @@ You stay on the tab you are viewing, unless you had closed that one. If you clic
 | <kbd>Enter</kbd> | Choose the highlighted one |
 | <kbd>Command+Enter</kbd> (macOS) / <kbd>Ctrl+Enter</kbd> (Windows/Linux) | **Switch** to a parked context |
 | <kbd>Right</kbd>, at the end of the text | See all actions for a context or tab |
-| <kbd>Left</kbd> or <kbd>Escape</kbd> (macOS) / <kbd>Esc</kbd> (Windows/Linux) | Go back from the actions |
+| <kbd>Left</kbd>, at the start of the text | Go back from the actions |
+| <kbd>Escape</kbd> (macOS) / <kbd>Esc</kbd> (Windows/Linux) | Close the palette. A name or note that you are typing is not saved |
+| <kbd>Shift+Tab</kbd>, then <kbd>Enter</kbd> | Go back while you type a name or note |
 | `@`, `>`, `#`, in an empty field | Search contexts, commands or tabs |
 | <kbd>Tab</kbd>, <kbd>Shift+Tab</kbd> | Change what to search. In **All**, see all results of this kind |
 | <kbd>Backspace</kbd>, in an empty field | Search everything |

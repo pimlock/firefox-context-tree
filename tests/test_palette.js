@@ -8,6 +8,7 @@ const {join} = require("node:path");
 const {test} = require("node:test");
 const vm = require("node:vm");
 const {loadI18n} = require("./helpers/i18n");
+const {sessionStorage} = require("./helpers/session-storage");
 
 const root = join(__dirname, "..", "extension");
 const source = file => readFileSync(join(root, file), "utf8");
@@ -175,6 +176,7 @@ async function palette({
   nothingVisible = false,
   visibleSelected = false,
   stored = {},
+  session = {},
   granted = false,
   allow = true,
   toolData = undefined,
@@ -248,6 +250,8 @@ async function palette({
       },
     },
     storage: {
+      onChanged: {addListener() {}},
+      session: sessionStorage(session),
       local: {
         get: async () => ({...values}),
         set: async update => {
@@ -301,6 +305,7 @@ async function palette({
           "tab.closed.list": closedTabs,
           "group.list": tabGroups,
           "tab.note.get": {note: "Old note"},
+          "context.note.get": {note: ""},
           "context.park": {saved: true, tabs: 2, warning: ""},
         }[message.method];
         return {ok: true, result: result ?? {}};
@@ -343,6 +348,8 @@ async function palette({
   loadI18n(sandbox, locale);
   for (const file of [
     "context-order.js",
+    "drafts.js",
+    "draft-line.js",
     "tab-links.js",
     "note-links.js",
     "tab-actions.js",
@@ -4654,5 +4661,153 @@ test("a preview shows embedded site icons, and asks no site for one (#450)", asy
   }
   for (const icon of ["http://example.com/a.ico", "https://example.com/a.ico", "HTTPS://example.com/a.ico", null]) {
     assert.equal(shown(icon), undefined, icon);
+  }
+});
+
+// What the line about a draft says, with its buttons, or null.
+function draftLine(h) {
+  const find = node => (node.className === "draft" ? node : (node.children ?? []).map(find).find(Boolean));
+  const line = find(h.get("preview"));
+  return line && !line.hidden ? line.children.map(part => part.textContent) : null;
+}
+function pressDraft(h, label) {
+  const find = node =>
+    node.textContent === label && node.onclick ? node : (node.children ?? []).map(find).find(Boolean);
+  find(h.get("preview")).click();
+}
+const noteField = h => h.get("preview").children.find(child => child.id === "note");
+async function openNote(session, note, start = "startNote(tabs[0])") {
+  const replies = Object.fromEntries(
+    ["tab.note.get", "context.note.get"].map(method => [method, () => ({ok: true, result: {note}})]),
+  );
+  const h = await palette({session, replies, isFirefox: true});
+  h.run(start);
+  await settle();
+  return h;
+}
+function typeNote(h, text) {
+  noteField(h).value = text;
+  noteField(h).oninput();
+}
+
+test("a note that Esc closed is offered in the same step of the same tab, and only there (#460)", async () => {
+  const session = {};
+  typeNote(await openNote(session, "Old"), "Old and long");
+  // The popup is gone. Nothing was saved for good.
+  let h = await openNote(session, "Old");
+  assert.equal(noteField(h).value, "Old and long");
+  assert.deepEqual(draftLine(h), ["Not saved yet", "Discard"]);
+  assert.deepEqual(h.sent("tab.note.set"), []);
+  for (const other of ["startNote(tabs[1])", "startContextNote(contexts[0])", "startContextNote(contexts[0], true)"]) {
+    h = await openNote(session, "Old", other);
+    assert.deepEqual([noteField(h).value, draftLine(h)], ["Old", null], other);
+  }
+  h = await openNote(session, "Old");
+  noteField(h).onkeydown({key: "Enter", ctrlKey: true, preventDefault() {}});
+  await settle();
+  assert.equal(h.sent("tab.note.set")[0].note, "Old and long");
+  assert.deepEqual(session, {}, "saved, so there is nothing left to offer");
+});
+
+test("a note that was changed elsewhere is shown, and the draft beside it (#460)", async () => {
+  const session = {};
+  typeNote(await openNote(session, "Old"), "My long\nnote");
+  let h = await openNote(session, "From a tool");
+  assert.equal(noteField(h).value, "From a tool");
+  assert.deepEqual(draftLine(h), ["Not saved: “My long note”", "Use it", "Discard"]);
+  pressDraft(h, "Use it");
+  assert.equal(noteField(h).value, "My long\nnote");
+  assert.deepEqual(draftLine(h), ["Not saved yet", "Discard"]);
+  pressDraft(h, "Discard");
+  assert.deepEqual([noteField(h).value, draftLine(h), session], ["From a tool", null, {}]);
+  h = await openNote(session, "From a tool");
+  assert.equal(draftLine(h), null);
+});
+
+test("a name that Esc closed is offered for the same tab, context, group and window (#460)", async () => {
+  for (const [start, method, field] of [
+    ["startTabName(tabs[0])", "tab.name.set", "name"],
+    ["startRename(contexts[0])", "context.rename", "name"],
+    ["startRename(null)", "context.bind", "name"],
+    ["groupOperations.rename(groups[0])", "group.update", "title"],
+  ]) {
+    const session = {};
+    const open = async () => {
+      const group = {id: 7, title: "Work", color: "blue", note: ""};
+      const h = await palette({session, tabGroups: [group], isFirefox: true});
+      h.run(start);
+      return h;
+    };
+    const shown = (await open()).get("search").value;
+    (await open()).type("Better name");
+    let h = await open();
+    assert.equal(h.get("search").value, "Better name", start);
+    assert.deepEqual(draftLine(h), ["Not saved yet", "Discard"], start);
+    assert.equal(h.get("draft-status").textContent, "Not saved yet", "a screen reader hears it");
+    pressDraft(h, "Discard");
+    assert.deepEqual([h.get("search").value, draftLine(h), session], [shown, null, {}], start);
+    h.type("Better name");
+    h = await open();
+    h.key("Enter");
+    await settle();
+    assert.equal(h.sent(method)[0][field], "Better name", start);
+    assert.deepEqual(session, {}, start);
+  }
+});
+
+test("a name for parking is offered again, and goes away once the window is parked (#460)", async () => {
+  const session = {};
+  const open = async () => {
+    const h = await palette({session, isFirefox: true});
+    h.run("askBeforeParking = false; startParkUnnamed()");
+    return h;
+  };
+  (await open()).type("Trip to Rome");
+  const h = await open();
+  assert.equal(h.get("search").value, "Trip to Rome");
+  h.key("Enter");
+  await settle();
+  assert.equal(h.sent("context.park")[0].name, "Trip to Rome");
+  assert.deepEqual(session, {});
+});
+
+test("a second Enter does not save a draft that nobody has seen again (#460)", async () => {
+  for (const [start, method] of [
+    ["startTabName(tabs[0])", "tab.name.set"],
+    ["startRename(contexts[0])", "context.rename"],
+    ["startNote(tabs[0])", "tab.note.set"],
+  ]) {
+    const isNote = method === "tab.note.set";
+    const session = {};
+    const open = async () => {
+      const h = await palette({session, isFirefox: true});
+      h.run(start);
+      await settle();
+      return h;
+    };
+    const press = async (h, timeStamp) => {
+      const event = {key: "Enter", ctrlKey: isNote, timeStamp, preventDefault() {}, stopPropagation() {}};
+      event.preventDefault = () => {
+        event.defaultPrevented = true;
+      };
+      if (isNote) noteField(h).onkeydown(event);
+      else h.search.onkeydown(event);
+      await settle();
+      return h.sent(method).length;
+    };
+    const first = await open();
+    if (isNote) typeNote(first, "Given up");
+    else first.type("Given up");
+    const h = await open();
+    assert.equal(await press(h, 150), 0, start);
+    assert.equal(await press(h, 600), 1, `${start}: once it can have been seen`);
+    assert.deepEqual(session, {}, start);
+
+    const again = await open();
+    if (isNote) typeNote(again, "Given up");
+    else again.type("Given up");
+    const clicked = await open();
+    (isNote ? noteField(clicked) : clicked.search).onpointerdown();
+    assert.equal(await press(clicked, 150), 1, `${start}: after a click in the field`);
   }
 });

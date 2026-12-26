@@ -2777,6 +2777,23 @@
   "paletteBack": {
     "message": "Back"
   },
+  "draftOffered": {
+    "message": "Not saved: “$TEXT$”",
+    "placeholders": {
+      "text": {
+        "content": "$1"
+      }
+    }
+  },
+  "draftRestored": {
+    "message": "Not saved yet"
+  },
+  "draftUse": {
+    "message": "Use it"
+  },
+  "draftDiscard": {
+    "message": "Discard"
+  },
   "paletteCloseUnsaved": {
     "message": "Close without saving"
   },

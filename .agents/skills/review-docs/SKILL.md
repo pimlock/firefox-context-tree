@@ -7,6 +7,15 @@ description: Review or refresh user-facing documentation in docs/ for clarity, p
 
 Use this skill when writing, editing, or reviewing user-facing documentation under `docs/src/content/docs/`.
 
+## Readers and structure
+
+- The first three groups of the sidebar are for people who found Context Tree in the add-on store and never used a terminal. No commands, no JSON, no names of files there.
+- Everything for the command line, agents and programs is in the last group, complete and exact.
+- One word per thing: context, park, branch, child tab, collapse, note, tool, request, address. `GLOSSARY.md` has the words of the code; the interface decides what the docs say. Only labels that readers see in Context Tree or Firefox differ, in bold.
+- No title case, also in headings and titles.
+- `help/privacy.mdx` makes promises. Check each sentence against the code before you change it, and change it when the code changes.
+- A page or heading that moves gets a line in `docs/src/moved.js`.
+
 ## Core principles
 
 ### 1. Simplicity and task-oriented flow
@@ -56,7 +65,7 @@ Use this skill when writing, editing, or reviewing user-facing documentation und
 
 ### 5. Accuracy, anchors, and test-checked strings
 - Verify Firefox UI paths and labels against current Firefox rather than copying outdated instructions (for example, Firefox's built-in **Vertical tabs** in `about:preferences` rather than old `userChrome.css` workarounds).
-- Preserve existing heading anchors (`#tab-groups`, `#container-tabs`, `#undo-close-branch`, `#search-toggles`, `#install`, `#pair-a-client`, `#operation-schema`, etc.) when editing headings, as other docs pages and the extension link to them.
+- Preserve existing heading anchors when you edit a heading, or add it to `docs/src/moved.js`. The extension links to `getting-started/installation/#hide-firefoxs-built-in-tab-bar`.
 - Preserve test-verified strings:
   - `install.sh` URLs pointing at the docs site copy (`docs/tests/install-script.test.js`).
   - Exact CLI commands, manifest paths, and UI switch/command wording checked by `tests/test_host_commands.js` (e.g., `turn on **Let tools on this computer use Context Tree** in **Context Tree Settings → Tools and agents**` and `palette has **Connect tools**`).

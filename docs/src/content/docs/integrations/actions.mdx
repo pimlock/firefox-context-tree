@@ -7,7 +7,7 @@ import { Steps } from '@astrojs/starlight/components';
 import Screenshot from '../../../components/Screenshot.astro';
 import Shortcut from '../../../components/Shortcut.astro';
 
-A tool can propose changes to your tabs: move or close them, write notes, change the tree, or archive a context. It sends them as one **request**. Firefox shows you every tab in it, and nothing happens until you approve.
+A tool can propose changes to your tabs: move or close them, write notes, change the tree, or archive a context. It sends them as one **request**. Firefox shows you the tabs in it, and nothing changes until you approve, unless you [let the tool work without asking](#let-a-tool-change-tabs-without-asking).
 
 The tool needs **Ask first** or **Don’t ask** in [**Settings → Tools and agents**](../../reference/settings/#what-each-tool-can-do). It can change only what it may read.
 
@@ -27,7 +27,7 @@ A request that you don't answer ends after 10 minutes.
 
 ### A request was rejected
 
-If you didn't reject it yourself, a tab in it has changed since the tool looked. You may have closed or moved it. Firefox then stops instead of guessing. Ask the tool to look again and make a new request. Changes to other tabs don't matter.
+If you didn't reject it yourself, a tab in it has most likely changed since the tool looked. You may have closed or moved it. Firefox then stops instead of guessing. Ask the tool to look again and make a new request. Until you approve, changes to other tabs rarely matter. While the request runs, leave its contexts alone.
 
 ## Let a tool change tabs without asking
 
@@ -45,21 +45,23 @@ In **Settings → Tools and agents**, each tool has three levels:
 
 | Level | What the tool can do |
 | --- | --- |
-| **Read only** | Read the contexts you allowed |
+| **Read only** | Read the contexts you allowed, and go to them |
 | **Ask first** | Propose changes. Each request waits for you |
 | **Don’t ask** | Make any change in these contexts |
 
 With **Ask first**, you can still allow some kinds of changes. Click the line below the tool, and tick them under **Skip asking for**: **Move tabs & branches**, **Close tabs & archive contexts**, **Edit notes** or **Change parents**. A request runs without asking only if everything in it is ticked. Archiving with a note needs both kinds.
 
+Without asking, every tool can also go to a tab or context it may read, and open it if it is parked.
+
 ### For every tool
 
-**Approve everything automatically** lets every approved tool read all your contexts, parked ones and notes too, and change them without asking. A new tool still needs your approval. When you turn it off, each tool has its earlier access again.
+**Approve everything automatically** lets every approved tool read all your open and parked contexts, with their notes, and change them without asking. A new tool still needs your approval. When you turn it off, each tool has its earlier access again.
 
 No setting lets a tool see what is on a page, your cookies or passwords, or run code. Only you can change these settings, in Firefox. If you take access away while a request runs, it stops after the current step.
 
 ## See what tools did
 
-- **Action event log**, in the palette and in Settings, lists the requests that were approved: the tool, the changes, when, how it was approved, and any error.
+- **Action event log**, in the palette and in Settings, lists the requests that were approved, among the last 100: the tool, the changes, when, how it was approved, and any error.
 - **Action analytics** counts what you and your tools did on each of the last 30 days. The numbers stay in Firefox.
 
 ## Propose a change
@@ -106,7 +108,7 @@ To do all this in one command, add `--wait SECONDS` to `apply`. If you stop the 
 - **`context-tree wait`** waits up to 120 seconds, or as long as `--wait SECONDS` says, at most 300.
 - **`context-tree action [ACTION_ID]`** shows the state of a request, or of the tool's latest one.
 - **`context-tree cancel ACTION_ID`** takes back a request that waits.
-- **Exit codes** of `apply` and `wait`: `0` when it is done, `4` while it waits or runs, and `1` if it failed, was rejected or cancelled, or ended.
+- **Exit codes** of `apply`, `wait` and `action`: `0` when it is done, `4` while it waits or runs, and `1` if it failed, was rejected or cancelled, or ended.
 
 </details>
 
@@ -118,13 +120,13 @@ A request has up to **100 operations**. Each has a `type`:
 | --- | --- | --- |
 | `move` | `source`, `destination`, and `all: true` or `tabIds` | `includeDescendants` |
 | `close` | `context`, and `all: true` or `tabIds` | `includeDescendants` |
-| `note` | `context`, `tabId`, `note` | |
+| `note` | `context`, `note` | `tabId` |
 | `reparent` | `context`, `tabId`, `parentId` | |
 | `archive` | `context` | `note` |
 
 - **A context** is its exact name or its ID. **A tab** is its ID from `context-tree context` or `context-tree search`, not Firefox's own number for it.
-- **`note`** replaces the whole note, up to 10,000 characters. `""` removes it. With `archive`, it is the note of the context.
-- **`reparent`** puts a tab under another one, and Firefox's tab bar follows. `parentId: null` puts it at the top level. A pinned tab can only go under a pinned one. Anything else fails with `invalid_params`.
+- **`note`** replaces the whole note, up to 10,000 characters. `""` removes it. Without `tabId`, and with `archive`, it is the note of the context.
+- **`reparent`** puts a tab under another one, and Firefox's tab bar follows. `parentId: null` puts it at the top level. A pinned tab can only go under a pinned one, or it fails with `invalid_params`. A tab and its parent must be in the same tab group.
 - **`includeDescendants`** takes the child tabs along. It is `false` unless you set it. When a parent closes or leaves without them, they move up to the nearest tab above that stays.
 - **`archive`** saves a context, closes its window, and puts it in the [archive](../../guides/contexts/#archive). Tools can't see it or bring it back after that, so it must be the last operation on its context.
 - Changing a parked context needs **Parked contexts too**. Changing notes needs **Tab notes**.
@@ -143,7 +145,7 @@ If a request leaves a context without tabs, its saved tabs that aren't open are 
 ## What protects your tabs
 
 - **One at a time:** a tool has at most one request that waits or runs.
-- **Only what you saw:** Firefox compares the tabs before it starts and before each step, and stops if something is different.
+- **Only the tabs in the request:** Firefox compares them before it starts and before each step, and stops if something is different.
 - **No way back for a part:** if a step fails, or Firefox closes in the middle, the steps before it stay done.
 
 <details>
@@ -151,7 +153,7 @@ If a request leaves a context without tabs, its saved tabs that aren't open are 
 
 - **A second request** gets a `conflict` error while the first waits or runs. Requests of different tools show next to each other. Your agents and your terminal are one tool, `cli`, so they take turns.
 - **Sent twice, run once:** `apply` adds a random key, so a repeated call returns the same request.
-- **What is compared at the start:** the address, parent, note, pin and container of every tab in the request, of their branches, and of new parents. With `all: true`, of every tab. Other tabs in the context can change, unless that changes how many of the lost tabs in the request aren't open. If one of the compared tabs changed, the request ends with `stale_snapshot`.
+- **What is compared at the start:** the address, parent, note, pin and container of every tab in the request, of their branches, and of new parents. With `all: true`, and for `archive`, of every tab. Also the note of the context, for `archive` and for a `note` without `tabId`. Other tabs in the context can change, unless that changes how many of the lost tabs in the request aren't open. If one of the compared tabs changed, the request ends with `stale_snapshot`.
 - **What is compared before each step:** all tabs of the contexts in that step, with their order, parent, note, name, pin and container, and whether they are collapsed. Any difference stops the request there, also when you open or close a tab. Addresses count only for the tabs that the step names and for a new parent, because other pages can redirect at any time. For `archive`, every address counts. A tab that `close` names must still be at the address in the request. For the other kinds, a tab that the request itself opened from a parked context can also be where its page redirected to.
 - **When a step is done:** when its own tabs have moved or closed, or have the note or the parent, whatever else happened in the window. A tab that you open there stays open.
 - **When it stops in the middle:** the result lists the steps that are done, and says that the current one may be done in part. Look at the contexts before you try again. A finished result lists each operation with its tabs, and the new revision and number of tabs of each context.

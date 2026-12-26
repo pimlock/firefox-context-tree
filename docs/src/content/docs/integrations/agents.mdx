@@ -8,7 +8,7 @@ import Shortcut from '../../../components/Shortcut.astro';
 
 An AI agent that runs on your computer, such as Claude Code or Codex, can tidy your tabs for you. You stay in control:
 
-1. The agent reads the contexts you allow, and nothing else.
+1. The agent reads the contexts you allow. It can also bring them to the front, and open parked ones that it may read.
 2. It proposes changes, such as closing five tabs.
 3. You see the exact list in Firefox and approve it, or not.
 
@@ -51,14 +51,14 @@ All your agents and your terminal share this one access, with the name **Command
 
 When the agent proposes something, the Context Tree button in the toolbar shows a number. Click it, or run **Approve action** in the [command palette](../../guides/command-palette/) (<Shortcut mac="Control+Command+K" other="Alt+K" />). Compare the code, look at the list, and click **Approve and run now**. [More about approving](../actions/)
 
-An agent can move and close tabs, write notes, change the tree and archive contexts. It can open a parked context, but it can't make a new context or open new pages. To move tabs to a new context, make it first.
+An agent can move and close tabs, write notes, change the tree and archive contexts. Without asking, it can go to a tab or context it may read, and open it if it is parked. But it can't make a new context or open new pages. To move tabs to a new context, make it first.
 
 It sees parked contexts only if you tick **Parked contexts too**. You can change all this at any time in [**Settings → Tools and agents**](../../reference/settings/#what-each-tool-can-do).
 
 ## What protects your tabs
 
 - **It sees little:** titles and addresses, and notes if you allow them. Never what is on a page, your passwords, your history or private windows.
-- **It changes what you saw, and nothing else.** If a tab changed since the request, the request stops.
+- **It changes only the tabs in the request.** If one of them changed since, the request stops.
 - **Each request runs once**, and an agent can have only one at a time.
 - **Page titles can lie.** A website could put instructions for the agent in its title. The guide and the MCP server tell the agent not to follow them, but a model can still fall for it. This is why you approve the list.
 - **You can look back.** **Action event log** in the palette lists what was done, for whom, and how it was approved.

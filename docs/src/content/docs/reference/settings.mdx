@@ -76,7 +76,7 @@ Most of these settings show only while the first one is on.
 | Setting | What it does | Default | Palette command |
 | --- | --- | --- | --- |
 | **Let tools on this computer use Context Tree** | Lets the `context-tree` command and other tools connect. Each one still needs your approval first. | Off | **Connect tools** / **Disconnect tools** |
-| **Approve everything automatically** | Every connected tool can read and change all your tabs without asking. [Read the risks](../../integrations/actions/#for-every-tool) before you turn this on. | Off | **Choose automatic approvals** |
+| **Approve everything automatically** | Every approved tool can read and change all your open and parked contexts without asking. [Read the risks](../../integrations/actions/#for-every-tool) before you turn this on. | Off | **Choose automatic approvals** |
 | **Approve everything for a short while** | **Allow for 5 minutes** lets tools that may propose changes make them without asking. Then they ask again. **Stop now** ends it early. | Off | None |
 
 If Firefox doesn't allow sharing tabs with tools yet, this page also shows **Allow in Firefox…** (palette command **Let paired tools read your tabs**). See [Firefox's permission](../../integrations/cli-and-read-only/#firefoxs-permission).
@@ -87,7 +87,7 @@ Each connected tool has its own settings. You choose them when you approve the t
 
 | Setting | What it does | Default |
 | --- | --- | --- |
-| **Changes to tabs** | **Read only**: the tool changes nothing. **Ask first**: you approve each change. **Don’t ask**: the tool makes changes on its own. | Ask first if the tool asked to make changes, otherwise Read only |
+| **Changes to tabs** | **Read only**: the tool changes nothing, but can go to a tab or context it may read, and open it if it is parked. **Ask first**: you approve each change. **Don’t ask**: the tool makes changes on its own. | Ask first if the tool asked to make changes, otherwise Read only |
 | **All contexts, now and later** | The tool can read every context, also ones you create later. When off, you pick the contexts. | Off |
 | **Parked contexts too** | The tool can also read the chosen contexts while they are parked. | Off |
 | **Tab notes** | The tool can read your notes. | Off |

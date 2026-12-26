@@ -494,7 +494,7 @@ test("pinned shortcuts include collapsed descendants and track the active tab", 
   const tabs = makeTabs(5);
   tabs[0].folded = true;
   tabs[1].pinned = true;
-  tabs[1].favIconUrl = "https://example.com/favicon.ico";
+  tabs[1].favIconUrl = "data:image/png;base64,AA==";
   run(`renderTree(${JSON.stringify(tabs)})`);
   const section = document.getElementById("pinned-tabs");
   const shortcuts = document.getElementById("pinned-shortcuts");
@@ -510,7 +510,7 @@ test("pinned shortcuts include collapsed descendants and track the active tab", 
   assert.equal(shortcuts.firstChild, button);
   assert.equal(button.getAttribute("aria-current"), "true");
   tabs[0].folded = false;
-  tabs[1].favIconUrl = "https://example.com/updated.ico";
+  tabs[1].favIconUrl = "data:image/png;base64,BB==";
   run(`refreshTree(${JSON.stringify(tabs)})`);
   const pinnedRow = treeItems(tree)[1].querySelector(".tab");
   assert.equal(pinnedRow.firstChild.className, "pin-icon");
@@ -520,6 +520,27 @@ test("pinned shortcuts include collapsed descendants and track the active tab", 
   tabs[1].pinned = false;
   run(`refreshTree(${JSON.stringify(tabs)})`);
   assert.equal(section.hidden, true);
+});
+
+test("the sidebar shows embedded site icons, and asks no site for one (#450)", () => {
+  const {run, document, tree} = sidebar();
+  const tabs = makeTabs(3);
+  tabs[0].pinned = true;
+  for (const address of ["http://example.com/a.ico", "https://example.com/a.ico", "HTTPS://example.com/a.ico"]) {
+    for (const tab of tabs) tab.favIconUrl = address;
+    run(`renderTree(${JSON.stringify(tabs)})`);
+    for (const place of [tree, document.getElementById("pinned-shortcuts")]) {
+      assert.equal(place.querySelectorAll("img").length, 0, address);
+      assert.equal(place.querySelector(".site-initial").textContent, "E", "the letter stands in for it");
+    }
+  }
+  tabs[1].favIconUrl = "data:image/png;base64,AA==";
+  tabs[2].favIconUrl = "moz-extension://1/icon.svg";
+  run(`renderTree(${JSON.stringify(tabs)})`);
+  assert.deepEqual(
+    tree.querySelectorAll("img").map(image => image.src),
+    [tabs[1].favIconUrl, tabs[2].favIconUrl],
+  );
 });
 
 test("the row menu pins and duplicates, the pinned shortcut menu unpins, and New tab opens Firefox's new tab page", async () => {

@@ -351,6 +351,7 @@ async function palette({
     "park-loss.js",
     "container-marks.js",
     "split-view.js",
+    "site-icons.js",
     "appearance-preferences.js",
     "park-preference.js",
     "tab-preferences.js",
@@ -4600,4 +4601,27 @@ test("a search that finds another command never finds the commands for long note
   );
   used.type("show");
   assert.equal(used.labels()[0], "Show full note", "a command that is used rises, like any other");
+});
+
+test("a preview shows embedded site icons, and asks no site for one (#450)", async () => {
+  const {run, document} = await palette();
+  // An image starts to load once it has an address, before it is on the page.
+  const create = document.createElement;
+  let images = [];
+  document.createElement = tag => {
+    const node = create.call(document, tag);
+    if (tag === "img") images.push(node);
+    return node;
+  };
+  const shown = favIconUrl => {
+    images = [];
+    run(`siteIcon(${JSON.stringify({favIconUrl})})`);
+    return images[0]?.src;
+  };
+  for (const icon of ["data:image/png;base64,AA==", "data:image/svg+xml,x", "moz-extension://1/icon.svg"]) {
+    assert.equal(shown(icon), icon);
+  }
+  for (const icon of ["http://example.com/a.ico", "https://example.com/a.ico", "HTTPS://example.com/a.ico", null]) {
+    assert.equal(shown(icon), undefined, icon);
+  }
 });

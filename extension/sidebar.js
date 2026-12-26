@@ -1222,7 +1222,7 @@ function siteIcon(tab, cache = siteIcons) {
     icon.classList.add("page-icon");
   }
 
-  if (typeof tab.favIconUrl === "string" && /^(https?:|data:image\/|(moz|chrome)-extension:)/i.test(tab.favIconUrl)) {
+  if (typeof tab.favIconUrl === "string" && SHOWN_ICON.test(tab.favIconUrl)) {
     const image = document.createElement("img");
     image.alt = "";
     image.draggable = false;

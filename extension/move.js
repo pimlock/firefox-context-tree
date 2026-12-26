@@ -65,6 +65,23 @@ async function moveNativeTabs(unit, windowId, index) {
   return result[0];
 }
 
+// Between windows, a call for each tab takes most of the time, and Firefox's window is busy for as long as one call lasts,
+// with loaded tabs several times longer than with unloaded ones.
+const MOVED_ACROSS_AT_ONCE = 10;
+
+// Puts tabs that go to another window in rows that moveNativeTabs can move in one call. A split view moves by itself, and
+// so do the pinned tabs, which go to another place.
+function rowsAcross(tabs) {
+  const rows = [];
+  for (const unit of splitUnits(tabs)) {
+    const row = rows.at(-1);
+    const joins = row?.length < MOVED_ACROSS_AT_ONCE && row[0].pinned === unit[0].pinned;
+    if (joins && !row[0].splitId && !unit[0].splitId) row.push(...unit);
+    else rows.push([...unit]);
+  }
+  return rows;
+}
+
 // Firefox loses the pages of a split view that was shown before and is hidden when it changes windows: both tabs arrive
 // blank (bug 2065127). It keeps them when the split view is in front, so it is shown for the move. Returns the tab that
 // was in front before, or null when nothing changed.
@@ -269,19 +286,19 @@ async function moveTabs(
       const at = placementIndex(destinationTree, placementTarget.id, position);
       let pinnedIndex = Math.min(at, pinned);
       let unpinnedIndex = groupSlot(destinationTree, Math.max(at, pinned), placementTarget.groupId);
-      for (const unit of splitUnits(transferred)) {
-        if (unit[0].pinned) {
-          await moveNativeTabs(unit, destinationWindowId, pinnedIndex);
-          pinnedIndex += unit.length;
+      for (const row of rowsAcross(transferred)) {
+        if (row[0].pinned) {
+          await moveNativeTabs(row, destinationWindowId, pinnedIndex);
+          pinnedIndex += row.length;
         } else {
-          await moveNativeTabs(unit, destinationWindowId, unpinnedIndex);
+          await moveNativeTabs(row, destinationWindowId, unpinnedIndex);
         }
-        unpinnedIndex += unit.length;
+        unpinnedIndex += row.length;
       }
     } else {
-      for (const unit of splitUnits(transferred)) {
-        await moveNativeTabs(unit, destinationWindowId, unit[0].pinned ? pinned : -1);
-        if (unit[0].pinned) pinned += unit.length;
+      for (const row of rowsAcross(transferred)) {
+        await moveNativeTabs(row, destinationWindowId, row[0].pinned ? pinned : -1);
+        if (row[0].pinned) pinned += row.length;
       }
     }
 

@@ -2567,8 +2567,8 @@ function renderPreview() {
   showCurrentRow();
 }
 
-// Firefox closes its popup with Esc before the page gets the key, on every platform, so only Chrome steps back with it.
-// Only Firefox has getBrowserInfo.
+// Firefox closes its popup with Esc before the page gets the key. The Chrome build, which has no getBrowserInfo, keeps
+// the hint that Esc steps back.
 const ESC_CLOSES = !!browser.runtime.getBrowserInfo;
 
 function hintRow(pairs) {

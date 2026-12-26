@@ -265,7 +265,8 @@ export default async function renameTabs(ctx) {
   );
   assert.match(await ctx.focused(sidebar), /^input#tab-name/);
   await ctx.shot(sidebar, "new-name-too-long");
-  await sidebar.keyboard.press("Escape");
+  // Esc would keep the text as a draft (#460), and the palette would show it next.
+  await sidebar.click("#cancel-tab-name");
   await closed();
 
   let palette = await paletteRename("#quarterly planning");

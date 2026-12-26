@@ -1442,6 +1442,7 @@ async function dispatch({v, method, params = {}} = {}) {
       delete items[context.id];
       delete usage[context.id];
       await browser.storage.local.set({[DATA_KEY]: items, [CONTEXT_USAGE_KEY]: usage});
+      Drafts.forgetContext(context);
       await forgetEmptiedContexts(item => item.contextId === context.id);
       return {id: context.id};
     }

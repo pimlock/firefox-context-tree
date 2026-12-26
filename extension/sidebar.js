@@ -353,18 +353,27 @@ async function removeFromGroup(tabs) {
 
 // Names a new group of `tabs`, or renames `group`.
 let groupRequest;
+// Only a group that exists can be found again, so the name of a new one is no draft.
+let groupDraft;
 function showGroupDialog({tabs, group}) {
   groupRequest = {tabIds: tabs?.map(tab => tab.id), group};
   $("group-title").textContent = group ? t("groupRenameTitle") : t("groupNewTitle");
   $("save-group").textContent = group ? t("sidebarSave") : t("groupCreate");
-  $("group-name").value = group?.title ?? "";
+  groupDraft = group ? openDraft(`name:group:${group.id}`, group.title) : null;
+  $("group-draft").hidden = true;
+  $("group-name").value = "";
+  $("group-name").onkeydown = null;
+  $("group-name").oninput = groupDraft && editDraft($("group-name"), $("group-draft"), groupDraft);
   $("group-status").textContent = "";
   $("group-dialog").showModal();
   $("group-name").focus();
   $("group-name").select();
 }
 
-$("cancel-group").onclick = () => $("group-dialog").close();
+$("cancel-group").onclick = () => {
+  groupDraft?.cancel();
+  $("group-dialog").close();
+};
 $("group-form").onsubmit = async event => {
   event.preventDefault();
   const button = $("save-group");
@@ -375,7 +384,7 @@ $("group-form").onsubmit = async event => {
   const {tabIds, group} = groupRequest;
   try {
     const result = group
-      ? await call("group.update", {groupId: group.id, title})
+      ? await groupDraft.saving(() => call("group.update", {groupId: group.id, title}))
       : await call("group.create", {tabIds, title});
     $("group-dialog").close();
     await action(async () => {
@@ -560,40 +569,38 @@ $("move-form").onsubmit = event => {
 };
 
 let noteTarget;
+let noteDraft;
 
-function editNote(tab) {
-  noteTarget = {type: "tab", tabId: tab.id};
-  $("note-title").textContent = t("tabNote");
+function showNoteDialog(target, title, id, note) {
+  noteTarget = target;
+  noteDraft = openDraft(`note:${target.type}:${id}`, note);
+  $("note-title").textContent = title;
   const input = $("tab-note");
-  input.value = tab.note ?? "";
+  input.oninput = editDraft(input, $("note-draft"), noteDraft);
   $("note-status").textContent = "";
   $("note-dialog").showModal();
   input.focus();
+}
+
+function editNote(tab) {
+  showNoteDialog({type: "tab", tabId: tab.id}, t("tabNote"), tab.id, tab.note ?? "");
 }
 
 function editContextNote() {
   if (!savedContextId) return;
-  noteTarget = {type: "context", contextId: savedContextId};
-  $("note-title").textContent = t("contextNote");
-  const input = $("tab-note");
-  input.value = savedContextNote;
-  $("note-status").textContent = "";
-  $("note-dialog").showModal();
-  input.focus();
+  const target = {type: "context", contextId: savedContextId};
+  showNoteDialog(target, t("contextNote"), savedContextId, savedContextNote);
 }
 
 function editGroupNote(group) {
-  noteTarget = {type: "group", groupId: group.id};
-  $("note-title").textContent = t("groupNoteTitle");
-  const input = $("tab-note");
-  input.value = group.note;
-  $("note-status").textContent = "";
-  $("note-dialog").showModal();
-  input.focus();
+  showNoteDialog({type: "group", groupId: group.id}, t("groupNoteTitle"), group.id, group.note);
 }
 
 renderKeyCaps($("save-note-key"), keySymbols(isMac ? "Meta+Enter" : "Control+Enter"));
-$("cancel-note").onclick = () => $("note-dialog").close();
+$("cancel-note").onclick = () => {
+  noteDraft.cancel();
+  $("note-dialog").close();
+};
 $("note-dialog").oncancel = event => {
   if ($("save-note").disabled) event.preventDefault();
 };
@@ -616,13 +623,8 @@ async function saveNote() {
   try {
     const isContext = noteTarget?.type === "context";
     const isGroup = noteTarget?.type === "group";
-    if (isContext) {
-      await call("context.note.set", {contextId: noteTarget.contextId, note: $("tab-note").value});
-    } else if (isGroup) {
-      await call("group.note.set", {groupId: noteTarget.groupId, note: $("tab-note").value});
-    } else {
-      await call("tab.note.set", {tabId: noteTarget.tabId, note: $("tab-note").value});
-    }
+    const {type, ...target} = noteTarget;
+    await noteDraft.saving(() => call(`${type}.note.set`, {...target, note: $("tab-note").value}));
     dialog.close();
     await action(async () => {
       showStatus(
@@ -637,9 +639,11 @@ async function saveNote() {
 }
 
 // Asks for the note and archives this window's context, which closes the window.
+let archiveDraft;
 function showArchiveDialog() {
   showNamed($("archive-title"), t("archiveTitle", "{0}"), savedContextName);
-  $("archive-note").value = savedContextNote;
+  archiveDraft = openDraft(`archive:context:${savedContextId}`, savedContextNote);
+  $("archive-note").oninput = editDraft($("archive-note"), $("archive-draft"), archiveDraft);
   $("archive-dialog").showModal();
   $("archive-note").focus();
 }
@@ -653,7 +657,7 @@ async function archiveThisContext() {
   updateSaveButtons();
   await action(async () => {
     try {
-      await call("context.archive", params);
+      await archiveDraft.saving(() => call("context.archive", params));
     } catch (error) {
       if (error.code !== "windowNotClosed") throw error;
       showStillOpen(name);
@@ -664,7 +668,10 @@ async function archiveThisContext() {
 }
 
 renderKeyCaps($("archive-key"), keySymbols(isMac ? "Meta+Enter" : "Control+Enter"));
-$("cancel-archive").onclick = () => $("archive-dialog").close();
+$("cancel-archive").onclick = () => {
+  archiveDraft.cancel();
+  $("archive-dialog").close();
+};
 $("archive-form").onsubmit = event => {
   event.preventDefault();
   void archiveThisContext();
@@ -678,12 +685,14 @@ $("archive-form").onkeydown = event => {
 let nameTarget;
 // The field's value when the dialog opened.
 let nameTabValue = "";
+let tabNameDraft;
 
 function editTabName(tab) {
   nameTarget = tab;
   const input = $("tab-name");
-  input.value = tab.title;
-  nameTabValue = input.value;
+  nameTabValue = tab.title;
+  tabNameDraft = openDraft(`name:tab:${tab.id}`, tab.label ?? "", tab.title);
+  input.oninput = editDraft(input, $("tab-name-draft"), tabNameDraft, () => input.select());
   // A group page's name is its page title, so there is no other title to show or go back to.
   const pageTitle = tab.group ? null : tab.pageTitle;
   $("tab-name-page").textContent = pageTitle ? t("tabNamePageTitle", pageTitle) : "";
@@ -707,7 +716,9 @@ async function saveTabName(name) {
     const tab = nameTarget;
     const before = tab.label || (tab.group ? tab.pageTitle : null);
     const unchanged = name === nameTabValue && !groupPageOutdated(tab);
-    const named = unchanged ? before : (await call("tab.name.set", {tabId: tab.id, name}))?.name || null;
+    const named = unchanged
+      ? before
+      : (await tabNameDraft.saving(() => call("tab.name.set", {tabId: tab.id, name})))?.name || null;
     $("tab-name-dialog").close();
     await action(async () => {
       // A tab that keeps the name it had, or keeps having none, has nothing to report, unless its page caught up.
@@ -723,7 +734,10 @@ async function saveTabName(name) {
   }
 }
 
-$("cancel-tab-name").onclick = () => $("tab-name-dialog").close();
+$("cancel-tab-name").onclick = () => {
+  tabNameDraft.cancel();
+  $("tab-name-dialog").close();
+};
 $("clear-tab-name").onclick = () => saveTabName("");
 $("tab-name-dialog").oncancel = event => {
   if ($("save-tab-name").disabled) event.preventDefault();
@@ -2784,6 +2798,8 @@ function layoutHeader() {
   }
 }
 
+let contextNameDraft;
+let typedContextName;
 // Switches the header between the context name and its edit field.
 function setRenaming(on, park = false) {
   if (on && (windowId === undefined || savingContext)) return;
@@ -2804,7 +2820,21 @@ function setRenaming(on, park = false) {
   if (parkingUnnamed) showStatus(parkHint, "notice");
   $("context-view").hidden = on;
   $("name-form").hidden = !on;
-  $("name").value = savedContextName ?? "";
+  $("name-draft").hidden = true;
+  if (on) {
+    const key = park
+      ? `park:window:${windowId}`
+      : savedContextId
+        ? `name:context:${savedContextId}`
+        : `name:window:${windowId}`;
+    contextNameDraft = openDraft(key, savedContextName ?? "");
+    typedContextName = editDraft($("name"), $("name-draft"), contextNameDraft, () => {
+      $("name").select();
+      updateSaveButtons();
+    });
+  } else {
+    $("name").value = savedContextName ?? "";
+  }
   updateSaveButtons();
   layoutHeader();
   if (on) {
@@ -2877,7 +2907,8 @@ async function saveContext(closing) {
   let saved = false;
   await action(async () => {
     try {
-      const result = await call(closing ? "context.park" : "context.bind", {name});
+      const save = () => call(closing ? "context.park" : "context.bind", {name});
+      const result = await (renaming ? contextNameDraft.saving(save) : save());
       saved = result.saved;
       if (saved) showNamedStatus(name, mark => (closing ? t("contextParked", mark) : t("sidebarSaved", mark)));
     } catch (error) {
@@ -2895,6 +2926,7 @@ async function saveContext(closing) {
 
 $("name").oninput = () => {
   clearNameProblem();
+  typedContextName();
   updateSaveButtons();
 };
 $("name-form").onsubmit = event => {
@@ -2906,7 +2938,10 @@ $("name-form").onkeydown = event => {
   event.preventDefault();
   setRenaming(false);
 };
-$("cancel-rename").onclick = () => setRenaming(false);
+$("cancel-rename").onclick = () => {
+  contextNameDraft.cancel();
+  setRenaming(false);
+};
 $("rename").onclick = () => setRenaming(true);
 $("context-note").onclick = () => (savedContextNote ? toggleContextNote() : editContextNote());
 $("edit-context-note").onclick = () => editContextNote();
@@ -3053,10 +3088,13 @@ for (const event of [
   browser.tabs.onAttached,
   browser.tabs.onDetached,
   browser.windows.onRemoved,
-  browser.storage.onChanged,
 ]) {
   event.addListener(scheduleRender);
 }
+// storage.session has only drafts, which change with every typed letter.
+browser.storage.onChanged.addListener((_changes, area) => {
+  if (area !== "session") scheduleRender();
+});
 // Events from other windows cannot change this window's tree.
 browser.tabs.onCreated.addListener(tab => {
   if (tab.windowId === windowId) scheduleRender();

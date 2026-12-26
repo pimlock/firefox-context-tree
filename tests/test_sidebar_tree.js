@@ -9,6 +9,7 @@ const {test} = require("node:test");
 const vm = require("node:vm");
 const {settle} = require("./helpers/firefox");
 const {fakeI18n} = require("./helpers/i18n");
+const {sessionStorage} = require("./helpers/session-storage");
 
 function matches(node, selector) {
   if (selector.includes(",")) return selector.split(",").some(part => matches(node, part));
@@ -314,6 +315,7 @@ function sidebar({
         },
       },
       local: {get: async () => ({...stored})},
+      session: sessionStorage(),
     },
     windows: {
       onRemoved: events.onRemoved,
@@ -378,9 +380,9 @@ function sidebar({
   const run = code => vm.runInContext(code, context);
   const tree = document.getElementById("tree");
   const main = tree.parentElement;
-  const changeStorage = async changes => {
-    for (const [key, {newValue}] of Object.entries(changes)) stored[key] = newValue;
-    for (const listener of storageListeners) listener(changes, "local");
+  const changeStorage = async (changes, area = "local") => {
+    if (area === "local") for (const [key, {newValue}] of Object.entries(changes)) stored[key] = newValue;
+    for (const listener of storageListeners) listener(changes, area);
     await new Promise(resolve => setImmediate(resolve));
   };
   const announce = message =>
@@ -1443,6 +1445,19 @@ test("a sidebar message clears when the tab it describes changes elsewhere, and 
   tabs = tabs.slice(1);
   await page.run("render()");
   assert.equal(status.textContent, "Could not reach the tab.");
+});
+
+test("typing a name or note elsewhere does not redraw the list (#460)", async () => {
+  let reads = 0;
+  const page = sidebar({replies: {"tree.get": () => makeTabs(++reads && 2)}});
+  page.run("windowId = 7");
+  const wait = () => new Promise(resolve => setTimeout(resolve, 150));
+  await page.changeStorage({"draft:note:tab:a": {newValue: {text: "x", saved: "", at: 1}}}, "session");
+  await wait();
+  assert.equal(reads, 0);
+  await page.changeStorage({other: {newValue: 1}});
+  await wait();
+  assert.equal(reads, 1);
 });
 
 test("a failed refresh says so until a later refresh works", async () => {

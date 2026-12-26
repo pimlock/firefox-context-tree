@@ -482,7 +482,7 @@
       }
     },
     "ReparentOperation": {
-      "description": "Give a tab a new parent in the same context. null makes it a top-level tab. In an open context the tab also moves in the tab strip, to follow the tree. A pinned tab can only have a pinned parent; anything else fails with invalid_params. A tab's pinned field tells which are.",
+      "description": "Give a tab a new parent in the same context. null makes it a top-level tab. In an open context the tab also moves in the tab strip, to follow the tree. A pinned tab can only have a pinned parent; anything else fails with invalid_params, as does a parent in another tab group. A tab's pinned field tells which are.",
       "type": "object",
       "additionalProperties": false,
       "required": [

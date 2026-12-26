@@ -44,6 +44,7 @@
     "scripts": [
       "errors.js",
       "data-consent.js",
+      "drafts.js",
       "import.js",
       "tab-tree.js",
       "context-order.js",

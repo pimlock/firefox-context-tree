@@ -124,6 +124,15 @@ test("a save that fails keeps the draft", async () => {
   assert.equal(open("note:tab:a", "Old").text, "Mine");
 });
 
+test("saving other text keeps a draft that was offered and not used", async () => {
+  const {open} = await page();
+  open("note:tab:a", "Old").typed("Mine");
+  const draft = open("note:tab:a", "Theirs");
+  draft.typed("Theirs, edited");
+  await draft.saving(async () => {});
+  assert.equal(open("note:tab:a", "Theirs, edited").offered, "Mine");
+});
+
 test("a draft that was saved elsewhere meanwhile is not offered", async () => {
   const {open, state} = await page();
   open("note:tab:a", "Old").typed("Mine");

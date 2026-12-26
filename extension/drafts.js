@@ -104,10 +104,12 @@ function openDraft(key, saved, shown = saved) {
     cancel() {
       this.typed(shown);
     },
-    // Runs `save`, after which there is nothing left to offer. The page can close before that ends.
+    // Runs `save`. The text is no draft then, but one that was offered and not used still is. The page can close before
+    // `save` ends.
     async saving(save) {
       const kept = Drafts.get(key);
-      if (this.offered === null || !isSame(this.text)) Drafts.remove(key);
+      if (this.offered === null) Drafts.remove(key);
+      else Drafts.put(key, found);
       try {
         return await save();
       } catch (error) {

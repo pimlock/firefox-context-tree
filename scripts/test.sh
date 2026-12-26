@@ -101,8 +101,9 @@ run_e2e() {
 }
 
 run_desktop() {
-  echo "==> Agent desktop smoke, the keyboard after closing a tab, and a still mouse over the sidebar, in a Linux container (tests/desktop)"
+  echo "==> Agent desktop smoke, Esc in the palette, the keyboard after closing a tab, and a still mouse over the sidebar, in a Linux container (tests/desktop)"
   node tests/desktop/smoke.mjs
+  node tests/desktop/palette-esc.mjs
   node tests/desktop/keyboard-after-close.mjs
   node tests/desktop/still-mouse-sidebar.mjs
 }

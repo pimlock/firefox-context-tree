@@ -189,6 +189,7 @@ async function palette({
   typed = "",
   frames = null,
   sidebarView = {},
+  isFirefox = false,
   toggleSidebar = async state => {
     state.sidebarToggles++;
   },
@@ -283,6 +284,7 @@ async function palette({
     },
     runtime: {
       getURL: path => `moz-extension://test/${path}`,
+      ...(isFirefox && {getBrowserInfo: async () => ({name: "Firefox"})}),
       onMessage: {addListener: listener => messageListeners.add(listener)},
       openOptionsPage: async () => {
         opened.push("options");
@@ -1499,6 +1501,30 @@ test("Enter is read out by name, alone and with a modifier", async () => {
     h.run("startContextNote(contexts[2])");
     await settle();
     assert.deepEqual(keys(h.get("preview"))[0], [text, name]);
+  }
+});
+
+test("Firefox closes its popup with Esc, so the hints there don't promise a step back (#327)", async () => {
+  const caps = node => (node.className === "hint-row" ? [node.textContent] : (node.children ?? []).flatMap(caps));
+  const last = h => h.get("key-hints").children.at(-1).textContent;
+  for (const [locale, isFirefox, footer, preview] of [
+    ["en", true, "esc close", "esc Close without saving"],
+    ["pl", true, "esc zamknij", "esc Zamknij bez zapisywania"],
+    ["en", false, "esc back", "esc Back"],
+  ]) {
+    const h = await palette({scope: "tabs", isFirefox, locale});
+    const steps = {F2: "F2", note: "i"};
+    for (const [name, key] of Object.entries(steps)) {
+      h.type("docs index");
+      const code = name === "note" ? {code: "KeyI", ctrlKey: true} : {};
+      assert.equal(h.key(key, code), true, name);
+      await settle();
+      assert.equal(last(h), footer, name);
+      assert.ok(caps(h.get("preview")).at(-1).endsWith(preview), name);
+      h.get("back").onclick();
+    }
+    h.key("ArrowRight");
+    assert.equal(last(h).startsWith("←"), true, "a list steps back with ←");
   }
 });
 

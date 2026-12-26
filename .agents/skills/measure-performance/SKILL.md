@@ -67,10 +67,10 @@ samples, median, MAD (median absolute deviation), min and max.
 | `branch.close` / `branch.undo` | Close branch on a 20-tab branch (`tab.close` with `includeDescendants`), then Undo close branch until `tree.get` shows the whole tree again. |
 | `branch.group` / `branch.ungroup` | A branch of up to 300 tabs, in a window of N tabs, moved into a tab group at the window's end, and back to the front. Pinning such a parent moves its branch in the same way, but the reference is from before pinning moved it, so there is no metric for it. |
 | `reopen.closedTabs` | Ten leaf tabs closed, then Firefox's Reopen Closed Tab (`History:UndoCloseTab`) ten times, until each is back under its parent. |
-| `memory.background` / `memory.sidebar` | Explicit memory of the background page / the sidebar showing the N-tab tree, from Firefox's memory reporters (`nsIMemoryReporterManager`, the data behind about:memory) after a full GC. |
+| `memory.background` / `memory.sidebar` | Explicit memory of the background page / the sidebar showing the N-tab tree, from Firefox's memory reporters (`nsIMemoryReporterManager`, the data behind about:memory) after a full GC, once the open context is saved. |
 | `memory.background.startup` | The background page right after startup (one sample per size). |
 | `memory.extensionProcess` | Memory of the whole extension process (`ChromeUtils.requestProcInfo`), which also hosts Firefox's built-in add-ons. Coarse. |
-| `storage.local` | JSON size of everything in `storage.local` after the workloads (includes the saved N-tab context). |
+| `storage.local` | JSON size of everything in `storage.local` once an auto-save has stored the open N-tab context. |
 
 The env block records Firefox, commit (and whether `extension/` had uncommitted changes), OS, CPU, runner and
 `workload`, the `WORKLOAD_VERSION` from `tests/perf/analysis.mjs`.

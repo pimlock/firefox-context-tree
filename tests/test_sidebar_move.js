@@ -7,6 +7,7 @@ const {join} = require("node:path");
 const {test} = require("node:test");
 const vm = require("node:vm");
 const {pageContext} = require("./helpers/i18n");
+const {sessionStorage} = require("./helpers/session-storage");
 
 const settle = async () => {
   for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve));
@@ -60,6 +61,11 @@ function fakeDocument() {
       delete this.attributes[key];
     }
     addEventListener() {}
+    contains() {
+      return false;
+    }
+    insertBefore() {}
+    select() {}
     focus() {
       document.activeElement = this;
     }
@@ -99,14 +105,14 @@ const contexts = [
   {id: "research", name: "Alpha research", windowId: null, tabs: 2},
 ];
 
-function sidebar({platform = "Linux"} = {}) {
+function sidebar({platform = "Linux", session = {}} = {}) {
   const document = fakeDocument();
   const events = new Proxy({}, {get: () => ({addListener() {}})});
   const browser = {
     tabs: events,
     tabGroups: events,
     contextualIdentities: {query: async () => []},
-    storage: events,
+    storage: {onChanged: events.onChanged, session: sessionStorage(session)},
     runtime: events,
     windows: {
       onRemoved: events.onRemoved,
@@ -127,6 +133,8 @@ function sidebar({platform = "Linux"} = {}) {
   const run = code => vm.runInContext(code, context);
   run(readFileSync(join(__dirname, "../extension/search-match.js"), "utf8"));
   run(readFileSync(join(__dirname, "../extension/shortcuts.js"), "utf8"));
+  run(readFileSync(join(__dirname, "../extension/drafts.js"), "utf8"));
+  run(readFileSync(join(__dirname, "../extension/draft-line.js"), "utf8"));
   run(readFileSync(join(__dirname, "../extension/keep-keyboard.js"), "utf8"));
   run(readFileSync(join(__dirname, "../extension/status-line.js"), "utf8"));
   run(readFileSync(join(__dirname, "../extension/container-marks.js"), "utf8"));
@@ -505,4 +513,67 @@ test("Move to… finds a Polish name typed without Polish letters (#258)", () =>
     assert.deepEqual(options(), ["Wyjazd do Łodzi", `New context “${text}”`]);
     assert.equal(highlighted(), "Wyjazd do Łodzi");
   }
+});
+
+test("text that Esc or a closed sidebar leaves in a field is offered there again, and Cancel gives it up (#460)", async () => {
+  const session = {};
+  const tab = '{id: "t1", title: "Page", note: "Old"}';
+  const group = '{id: 7, title: "Work", note: ""}';
+  for (const [open, field, line, cancel] of [
+    [`editNote(${tab})`, "tab-note", "note-draft", "cancel-note"],
+    [`editGroupNote(${group})`, "tab-note", "note-draft", "cancel-note"],
+    ['savedContextId = "here"; savedContextNote = ""; editContextNote()', "tab-note", "note-draft", "cancel-note"],
+    [`editTabName(${tab})`, "tab-name", "tab-name-draft", "cancel-tab-name"],
+    [`showGroupDialog({group: ${group}})`, "group-name", "group-draft", "cancel-group"],
+    [
+      'savedContextId = "here"; savedContextNote = ""; showArchiveDialog()',
+      "archive-note",
+      "archive-draft",
+      "cancel-archive",
+    ],
+    [
+      'windowId = 1; savedContextId = "here"; savedContextName = "Here"; setRenaming(true)',
+      "name",
+      "name-draft",
+      "cancel-rename",
+    ],
+  ]) {
+    const page = () => {
+      const h = sidebar({session});
+      h.run(open);
+      return h;
+    };
+    const before = page();
+    const shown = before.get(field).value;
+    assert.equal(before.get(line).hidden, true, open);
+    before.get(field).value = "Unfinished";
+    before.get(field).oninput();
+    // The sidebar closed, and opens again.
+    await settle();
+    const opened = sidebar({session});
+    await opened.run("Drafts.ready");
+    opened.run(open);
+    assert.equal(opened.get(field).value, "Unfinished", open);
+    assert.equal(opened.get(line).hidden, false, open);
+    opened.get(cancel).onclick();
+    await settle();
+    assert.deepEqual(session, {}, open);
+    opened.run(open);
+    assert.deepEqual([opened.get(field).value, opened.get(line).hidden], [shown, true], open);
+  }
+});
+
+test("a note saved in the sidebar leaves no draft, and one that could not be saved does (#460)", async () => {
+  const session = {};
+  const {run, get} = sidebar({session});
+  run('editNote({id: "t1", note: "Old"})');
+  get("tab-note").value = "New";
+  get("tab-note").oninput();
+  run('call = async () => { throw new Error("no"); }');
+  await run("saveNote()");
+  assert.equal(session["draft:note:tab:t1"].text, "New");
+  run("call = async () => ({})");
+  await run("saveNote()");
+  await settle();
+  assert.deepEqual(session, {});
 });

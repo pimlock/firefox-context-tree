@@ -9,6 +9,7 @@ const {test} = require("node:test");
 const vm = require("node:vm");
 const {settle} = require("./helpers/firefox");
 const {fakeI18n} = require("./helpers/i18n");
+const {sessionStorage} = require("./helpers/session-storage");
 
 function matches(node, selector) {
   if (selector.includes(",")) return selector.split(",").some(part => matches(node, part));
@@ -314,6 +315,7 @@ function sidebar({
         },
       },
       local: {get: async () => ({...stored})},
+      session: sessionStorage(),
     },
     windows: {
       onRemoved: events.onRemoved,

@@ -763,6 +763,12 @@ ul { margin: 0; padding: 0; list-style: none; }
   font-size: 12px;
   overflow-wrap: anywhere;
 }
+/* A name or note that is not saved yet: one line, with its buttons at the end of the text. */
+.draft { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--muted); font-size: 12px; }
+.draft span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.draft button { flex: none; padding: 1px 7px; font-size: 11.5px; }
+.draft { margin: 6px 0 9px; }
+.draft[hidden] { display: none; }
 /* A page title can be thousands of characters long; the buttons under it stay in view. */
 #tab-name-page:not([hidden]) {
   display: -webkit-box;

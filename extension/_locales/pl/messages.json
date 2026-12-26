@@ -3234,6 +3234,23 @@
   "paletteBack": {
     "message": "Wstecz"
   },
+  "draftOffered": {
+    "message": "Nie zapisano: „$TEXT$”",
+    "placeholders": {
+      "text": {
+        "content": "$1"
+      }
+    }
+  },
+  "draftRestored": {
+    "message": "Niezapisane"
+  },
+  "draftUse": {
+    "message": "Użyj"
+  },
+  "draftDiscard": {
+    "message": "Odrzuć"
+  },
   "paletteCloseUnsaved": {
     "message": "Zamknij bez zapisywania"
   },

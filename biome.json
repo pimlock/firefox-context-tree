@@ -251,6 +251,7 @@
           "askStoredNode",
           "settleNewTab",
           "closedTabsLeft",
+          "groupPlace",
           "hasLeftWindow",
           "newWindowIds",
           "moveClosedPlace",

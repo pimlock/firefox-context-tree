@@ -34,8 +34,8 @@ export default async function (ctx) {
     for (let i = 0; i < 60; i++) {
       const [shown, native] = [await rows(), await strip()];
       last = shown.slice(shown.findIndex(name => /^-*Inbox$|^Lisbon$/.test(name)));
-      const tabs = native.slice(-last.filter(name => name !== "Lisbon").length);
-      const names = last.filter(name => name !== "Lisbon").map(name => name.replace(/^-+/, ""));
+      const tabs = native.slice(-last.filter(name => !["Lisbon", "Italy"].includes(name)).length);
+      const names = last.filter(name => !["Lisbon", "Italy"].includes(name)).map(name => name.replace(/^-+/, ""));
       const agree = JSON.stringify(names) === JSON.stringify(tabs.map(name => name.replace(/[[\]]/g, "")));
       if (agree && last.join(" ") === expected) {
         ctx.log(what, {rows: last, strip: tabs});
@@ -223,6 +223,46 @@ export default async function (ctx) {
   await sidebar.evaluate(() => window.endTabDrag());
   await call("tab.pin", {tabId: ids.Below, pinned: false});
   await sidebar.waitForFunction(() => document.querySelector("#pinned-tabs").hidden);
+
+  // A group of another window goes beside a group or a tab, and never into the group (#273).
+  await open("Last");
+  const away = await sidebar.evaluate(async url => {
+    const {id} = await browser.windows.create({url});
+    return id;
+  }, ctx.pageUrl("Away"));
+  const inAway = (method, params = {}) => ctx.call(sidebar, method, {windowId: away, ...params});
+  const rome = await inAway("tab.open", {url: ctx.pageUrl("Rome"), active: false});
+  await inAway("tab.open", {url: ctx.pageUrl("Trastevere"), active: false, parentId: rome.id});
+  const milan = await inAway("tab.open", {url: ctx.pageUrl("Milan"), active: false});
+  const italy = await inAway("group.create", {tabIds: [rome.id, milan.id], title: "Italy", color: "red"});
+  await inAway("group.note.set", {groupId: italy.id, note: "In May"});
+  await ctx.settle(1000);
+  await ctx.refocus(sidebar);
+  const lisbon = "Lisbon -Inbox -News -Flights -Recipes -Hotels --Alfama -Guest -Bank";
+  const italian = "Italy -Rome --Trastevere -Milan";
+  for (const [what, target, at, expected, after] of [
+    ["on the last tab of a group", "Bank", {part: 0.8}, "after Lisbon", `${lisbon} ${italian} Visitor Last`],
+    ["on a tab", "Visitor", {part: 0.8}, "after Visitor", `${lisbon} Visitor ${italian} Last`],
+    ["below the rows", "Last", {off: 40}, "after Last", `${lisbon} Visitor Last ${italian}`],
+  ]) {
+    const [{id}] = await inAway("group.list");
+    await sidebar.evaluate(
+      payload => {
+        window.testDrag = new DataTransfer();
+        window.testDrag.setData("application/x-context-tree-group", JSON.stringify(payload));
+      },
+      {windowId: away, groupId: id},
+    );
+    assert.equal(await send("dragover", target, at), expected);
+    if (what === "on a tab") await ctx.shot(sidebar, "group-from-another-window");
+    await send("drop", target, at);
+    await shows(`a group of another window, ${what}`, after);
+    const groups = await call("group.list");
+    const {id: moved, title, color, note} = groups.find(group => group.title === "Italy");
+    assert.deepEqual([groups.length, title, color, note], [2, "Italy", "red", "In May"]);
+    await call("group.move", {groupId: moved, targetWindowId: away});
+    await shows("back", `${lisbon} Visitor Last`);
+  }
 
   await ctx.colorScheme(sidebar, "light");
   await send("dragstart", "Below");

@@ -2832,17 +2832,20 @@ test("a group dragged from another window moves whole, and a tab dropped on a gr
   };
   const header = page.run('rowCache.get("group:7").row');
   drop("application/x-context-tree-group", {windowId: 9, groupId: 3}, header);
-  assert.deepEqual(page.sent("group.move"), [{windowId: 9, targetWindowId: 7, groupId: 3}]);
+  assert.deepEqual(page.sent("group.move"), [
+    {windowId: 9, targetWindowId: 7, groupId: 3, targetGroupId: 7, position: "before"},
+  ]);
   drop("application/x-context-tree-tab", {windowId: 9, tabId: "x", pinned: false}, header);
   const [{targetId, position, tabIds}] = page.sent("tab.move");
   assert.deepEqual([targetId, position, [...tabIds]], ["b", "before", ["x"]]);
 });
 
 // Drags a tab over `target` at `clientY`, where each row is 28px high, and returns where it shows that it would land:
-// [row, position], with "in group" for the group's top level. `drop` then drops it there.
-function dragTab(page, {tabId, windowId}) {
-  const type = "application/x-context-tree-tab";
-  const payload = {windowId: windowId ?? 7, tabId, pinned: false};
+// [row, position], with "in group" for the group's top level. `drop` then drops it there. With a `groupId`, it drags a group
+// of another window.
+function dragTab(page, {tabId, windowId, groupId}) {
+  const type = `application/x-context-tree-${groupId ? "group" : "tab"}`;
+  const payload = {windowId: windowId ?? 7, ...(groupId ? {groupId} : {tabId, pinned: false})};
   const dataTransfer = {
     types: [type],
     setData() {},
@@ -2869,12 +2872,40 @@ function dragTab(page, {tabId, windowId}) {
     drop(target, clientY) {
       page.messages.length = 0;
       page.tree.ondrop(event(target, clientY));
-      const {method, params} = page.messages.find(message => /^tab\.(place|move)$/.test(message.method)) ?? {};
+      const {method, params} = page.messages.find(message => /^(tab|group)\.(place|move)$/.test(message.method)) ?? {};
       const {targetId, targetGroupId, position} = params ?? {};
       return [method, targetId ?? targetGroupId, position];
     },
   };
 }
+
+test("a group dragged from another window shows where it goes, and goes there (#273)", () => {
+  const replies = {"group.move": () => ({moved: 3})};
+  const page = groupedTree(replies);
+  const row = id => page.run(`rowCache.get("${id}").row`);
+  const drag = dragTab(page, {windowId: 9, groupId: 3});
+  for (const [target, clientY, mark, place] of [
+    [row("a"), 2, ["a", "before"], ["a", "before"]],
+    [row("a"), 26, ["a", "after"], ["a", "after"]],
+    [row("c"), 2, ["group:7", "before"], [7, "before"]],
+    [row("d"), 26, ["group:7", "after"], [7, "after"]],
+    [page.tree, 140, ["group:8", "after"], [8, "after"]],
+  ]) {
+    assert.deepEqual(drag.over(target, clientY), mark);
+    assert.deepEqual(drag.drop(target, clientY), ["group.move", ...place]);
+    assert.equal(page.run("dropTargetRow"), undefined);
+  }
+
+  const pinned = sidebar({replies});
+  const tabs = makeTabs(2).map((tab, index) => ({...tab, id: `p${index}`, pinned: true, active: !index}));
+  pinned.run(`windowId = 7; tabGroups = []; renderTree(${JSON.stringify(tabs)})`);
+  const onPinned = dragTab(pinned, {windowId: 9, groupId: 3});
+  const first = pinned.run('rowCache.get("p0").row');
+  assert.equal(onPinned.over(first, 2), null, "not among the pinned tabs");
+  assert.deepEqual(onPinned.drop(first, 2), [undefined, undefined, undefined]);
+  assert.deepEqual(onPinned.over(pinned.tree, 140), ["tree", "append"], "below them it goes to the end");
+  assert.deepEqual(onPinned.drop(pinned.tree, 140), ["group.move", undefined, undefined]);
+});
 
 test("a dragged tab has places at a group's top level, and shows which one it would take (#276)", () => {
   const page = groupedTree();

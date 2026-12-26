@@ -257,6 +257,7 @@ async function moveTabs(
     onlyListed = false,
     savesPlaceholder = true,
     targetId,
+    targetGroupId,
     position,
   },
   follow = false,
@@ -265,7 +266,9 @@ async function moveTabs(
   const creating = newContextName !== undefined;
   const toWindow = targetWindowId !== undefined;
   invariant([creating, contextId !== undefined, toWindow].filter(Boolean).length === 1, "moveDestination");
-  const placing = targetId !== undefined || position !== undefined;
+  const isPlaced = [targetId, targetGroupId, position].some(value => value !== undefined);
+  // Tabs go beside or under a tab, and then have its parent and group. A whole group stays by itself.
+  const placing = isPlaced && !wholeGroup;
   if (placing) {
     invariant(["before", "after", "inside"].includes(position), "invalidPlacement");
     invariant(typeof targetId === "string", "placementTabMissing");
@@ -318,6 +321,7 @@ async function moveTabs(
   const destinationIds = new Set(destinationTabs.map(tab => tab.id));
   invariant(!transferred.some(tab => destinationIds.has(tab.id)), "moveDuplicateTab");
   const focusedId = follow && !liveDestination ? await focusedWindowId() : undefined;
+  if (isPlaced && wholeGroup) groupPlace(destinationTabs, {targetId, targetGroupId, position});
   if (placing) {
     const target = destinationTabs.find(tab => tab.id === targetId);
     invariant(target, "placementTabMissing");
@@ -347,11 +351,13 @@ async function moveTabs(
     }
     const unloaded = new Set((await browser.tabs.query({windowId, discarded: true})).map(tab => tab.id));
     const at = placementTarget ? placementIndex(destinationTree, placementTarget.id, position) : pinned;
-    const slot = placementTarget && groupSlot(destinationTree, Math.max(at, pinned), placementTarget.groupId);
+    let slot;
+    if (placementTarget) slot = groupSlot(destinationTree, Math.max(at, pinned), placementTarget.groupId);
+    else if (isPlaced) slot = groupPlace(destinationTree, {targetId, targetGroupId, position});
     const natives = destinationTree.map(tab => tab.tabId);
     await moveRows(rowsAcross(transferred, unloaded), destinationWindowId, {
       pinnedBefore: natives.slice(0, Math.min(at, pinned)),
-      before: placementTarget && natives.slice(0, slot),
+      before: slot === undefined ? undefined : natives.slice(0, slot),
       groupId: placementTarget?.groupId,
     });
 

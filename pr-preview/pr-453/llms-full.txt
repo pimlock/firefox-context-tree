@@ -420,6 +420,14 @@ While you write, <kbd>Enter</kbd> starts a new line and <kbd>Command+Enter</kbd>
 
 **Links in notes:** click a web address in a note to open it in a new tab. From the keyboard, choose **Open link in note** in the menu or the palette.
 
+## Text you didn't save
+
+If the palette or the sidebar closes while you type a name or note, open the same field again: your text is there, marked **Not saved yet**. Save it, or click **Discard** to go back to what was saved. This works after <kbd>Escape</kbd> (macOS) / <kbd>Esc</kbd> (Windows/Linux), after a click somewhere else, and when another window comes to the front.
+
+If the name or note was changed in the meantime, you see the new one, and your text is offered below it. Click **Use it** to put it in the field.
+
+Context Tree keeps such text for a day at most, and only until you quit Firefox. **Cancel** in the sidebar throws it away. The names of new contexts and new groups are not kept.
+
 ## Tab ages
 
 The small label on a tab, such as **5m** or **2d**, says how long ago you opened it. Hover over the tab for the exact time, and for when you last viewed it. Both are kept when you move, unload or park the tab. Tabs from before you installed Context Tree have no label.
@@ -779,7 +787,7 @@ You stay on the tab you are viewing, unless you had closed that one. If you clic
 | --- | --- |
 | <kbd>Command+Enter</kbd> (macOS) / <kbd>Ctrl+Enter</kbd> (Windows/Linux) | Save |
 | <kbd>Enter</kbd> | Start a new line |
-| <kbd>Escape</kbd> (macOS) / <kbd>Esc</kbd> (Windows/Linux) | Close without saving |
+| <kbd>Escape</kbd> (macOS) / <kbd>Esc</kbd> (Windows/Linux) | Close without saving. Your text is [offered again](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-453/guides/names-and-notes.md#text-you-didnt-save) |
 
 ## In the command palette
 
@@ -790,7 +798,7 @@ You stay on the tab you are viewing, unless you had closed that one. If you clic
 | <kbd>Command+Enter</kbd> (macOS) / <kbd>Ctrl+Enter</kbd> (Windows/Linux) | **Switch** to a parked context |
 | <kbd>Right</kbd>, at the end of the text | See all actions for a context or tab |
 | <kbd>Left</kbd>, at the start of the text | Go back from the actions |
-| <kbd>Escape</kbd> (macOS) / <kbd>Esc</kbd> (Windows/Linux) | Close the palette. A name or note that you are typing is not saved |
+| <kbd>Escape</kbd> (macOS) / <kbd>Esc</kbd> (Windows/Linux) | Close the palette. A name or note that you are typing is not saved, but [offered again](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-453/guides/names-and-notes.md#text-you-didnt-save) |
 | <kbd>Shift+Tab</kbd>, then <kbd>Enter</kbd> | Go back while you type a name or note |
 | `@`, `>`, `#`, in an empty field | Search contexts, commands or tabs |
 | <kbd>Tab</kbd>, <kbd>Shift+Tab</kbd> | Change what to search. In **All**, see all results of this kind |
@@ -905,6 +913,8 @@ Context Tree saves these things in your Firefox profile, the folder where Firefo
 - **Your settings**, and which commands you use often, so that they come first.
 - **How often you and your tools did what** on each of the last 30 days, for example how many times tabs were closed. This is what **Action analytics** shows.
 - **The tools you connected**: their names, what they may do, and the last 100 requests of all of them, with the titles and addresses of the tabs and the notes in them.
+
+A name or note that you typed but didn't save is not stored in your profile. Context Tree keeps it in memory for a day at most, until you quit Firefox, to offer it again.
 
 Firefox itself remembers the note, the name, the times and the place in the tree of a tab together with the tab, so that they are back after a restart. It does this for open tabs, and for tabs and windows you closed lately.
 
@@ -1387,7 +1397,7 @@ A request has up to **100 operations**. Each has a `type`:
 
 - **A context** is its exact name or its ID. **A tab** is its ID from `context-tree context` or `context-tree search`, not Firefox's own number for it.
 - **`note`** replaces the whole note, up to 10,000 characters. `""` removes it. Without `tabId`, and with `archive`, it is the note of the context.
-- **`reparent`** puts a tab under another one, and Firefox's tab bar follows. `parentId: null` puts it at the top level. A pinned tab can only go under a pinned one, or it fails with `invalid_params`. A tab and its parent must be in the same tab group.
+- **`reparent`** puts a tab under another one, and Firefox's tab bar follows. `parentId: null` puts it at the top level. A pinned tab can only go under a pinned one, and a tab and its parent must be in the same tab group. Otherwise it fails with `invalid_params`, and the message says why.
 - **`includeDescendants`** takes the child tabs along. It is `false` unless you set it. When a parent closes or leaves without them, they move up to the nearest tab above that stays.
 - **`archive`** saves a context, closes its window, and puts it in the [archive](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-453/guides/contexts.md#archive). Tools can't see it or bring it back after that, so it must be the last operation on its context. If the window lacks saved tabs that you didn't close, only you can decide to lose them: the request is refused with `conflict`, and nothing in it runs.
 - Changing a parked context needs **Parked contexts too**. Changing notes needs **Tab notes**.

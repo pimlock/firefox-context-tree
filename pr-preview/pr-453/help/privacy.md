@@ -15,6 +15,8 @@ Context Tree saves these things in your Firefox profile, the folder where Firefo
 - **How often you and your tools did what** on each of the last 30 days, for example how many times tabs were closed. This is what **Action analytics** shows.
 - **The tools you connected**: their names, what they may do, and the last 100 requests of all of them, with the titles and addresses of the tabs and the notes in them.
 
+A name or note that you typed but didn't save is not stored in your profile. Context Tree keeps it in memory for a day at most, until you quit Firefox, to offer it again.
+
 Firefox itself remembers the note, the name, the times and the place in the tree of a tab together with the tab, so that they are back after a restart. It does this for open tabs, and for tabs and windows you closed lately.
 
 Nothing of this is encrypted by Context Tree. Someone who can use your computer account can read it, as they can read your bookmarks. Firefox's sync doesn't copy it to your other devices.

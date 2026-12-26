@@ -92,7 +92,7 @@ You stay on the tab you are viewing, unless you had closed that one. If you clic
 | --- | --- |
 | <kbd>Command+Enter</kbd> (macOS) / <kbd>Ctrl+Enter</kbd> (Windows/Linux) | Save |
 | <kbd>Enter</kbd> | Start a new line |
-| <kbd>Escape</kbd> (macOS) / <kbd>Esc</kbd> (Windows/Linux) | Close without saving |
+| <kbd>Escape</kbd> (macOS) / <kbd>Esc</kbd> (Windows/Linux) | Close without saving. Your text is [offered again](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-453/guides/names-and-notes.md#text-you-didnt-save) |
 
 ## In the command palette
 
@@ -103,7 +103,7 @@ You stay on the tab you are viewing, unless you had closed that one. If you clic
 | <kbd>Command+Enter</kbd> (macOS) / <kbd>Ctrl+Enter</kbd> (Windows/Linux) | **Switch** to a parked context |
 | <kbd>Right</kbd>, at the end of the text | See all actions for a context or tab |
 | <kbd>Left</kbd>, at the start of the text | Go back from the actions |
-| <kbd>Escape</kbd> (macOS) / <kbd>Esc</kbd> (Windows/Linux) | Close the palette. A name or note that you are typing is not saved |
+| <kbd>Escape</kbd> (macOS) / <kbd>Esc</kbd> (Windows/Linux) | Close the palette. A name or note that you are typing is not saved, but [offered again](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-453/guides/names-and-notes.md#text-you-didnt-save) |
 | <kbd>Shift+Tab</kbd>, then <kbd>Enter</kbd> | Go back while you type a name or note |
 | `@`, `>`, `#`, in an empty field | Search contexts, commands or tabs |
 | <kbd>Tab</kbd>, <kbd>Shift+Tab</kbd> | Change what to search. In **All**, see all results of this kind |

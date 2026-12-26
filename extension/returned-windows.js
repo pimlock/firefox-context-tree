@@ -285,6 +285,7 @@ function sameSaved(a, b) {
         node.active === true,
         node.groupId ?? null,
         node.cookieStoreId ?? null,
+        node.reopenedAt ?? null,
       ]),
     ]);
   return shown(a) === shown(b);

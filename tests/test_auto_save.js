@@ -1667,6 +1667,33 @@ test("parking one of two windows of a context saves one group and one selected t
   }
 });
 
+test("parking asks about a closed tab that was reopened, and that a crash loses again (#464)", async () => {
+  const h = await settled(setup());
+  const windowId = windowOf(h);
+  await ask(h, "tab.close", {windowId, tabIds: ["a"], includeDescendants: true});
+  await pass(h, 20000);
+  assert.deepEqual(await dropsOf(h, windowId), [], "the user closed them");
+  // What Firefox has stored of the window.
+  const file = sessionFile(h);
+  await ask(h, "branch.undo");
+  await pass(h, 700);
+  assert.deepEqual(await dropsOf(h, windowId), []);
+  file();
+  const again = await restart(h);
+  await pass(again, 700);
+  assert.deepEqual((await dropsOf(again, windowId)).sort(), ["a", "a1"]);
+  assert.deepEqual(await ask(again, "context.open-missing", {windowId}), {opened: 2});
+  await pass(again, 700);
+  // Closed again by the user, also right before the window closes or the background stops: no question.
+  await ask(again, "tab.close", {windowId, tabIds: ["a"], includeDescendants: true});
+  await again.idle();
+  const last = await restart(again);
+  for (const wait of [0, 700, 20000]) {
+    await pass(last, wait);
+    assert.deepEqual(await dropsOf(last, windowId), [], `${wait} ms`);
+  }
+});
+
 const CLOSES = {
   "closes a tab": async (h, {tabId}) => {
     await h.firefox.browser.tabs.remove(tabId);

@@ -361,6 +361,8 @@
           "forgetReplacedAddress",
           "saveOpenContexts",
           "reopenContext",
+          "forgetLateWindows",
+          "isOlderWindow",
           "earlierUses",
           "captureChange",
           "withNewerFields",

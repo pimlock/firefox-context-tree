@@ -503,6 +503,61 @@ test("after undo close branch that closed the whole window, Firefox can't reopen
   assert.deepEqual(closedWindows(), [`closed-window-${other.windowId}`], "only the other closed window is left");
 });
 
+test("a closed window that Firefox lists only later, as with a busy page, can't reopen after its undo (#417)", async () => {
+  const pages = ["r", "c"].map(id => tab(id).url);
+  const start = async () => {
+    const h = setup({contexts: {}, live: []});
+    const {windowId, tabIds} = h.firefox.openWindow(pages.map(url => ({url})));
+    h.firefox.openWindow([{url: "https://example.com/elsewhere"}]);
+    // A window with the same pages that closed before stays.
+    const same = h.firefox.openWindow(pages.map(url => ({url})));
+    await h.firefox.browser.tabs.remove(same.tabIds);
+    const [root, child] = (await h.request("tree.get", {windowId})).result;
+    await h.request("tab.reparent", {windowId, tabId: child.id, parentId: root.id});
+    const {sessions} = h.firefox.browser;
+    const {getRecentlyClosed} = sessions;
+    const late = `closed-window-${windowId}`;
+    let listed = false;
+    sessions.getRecentlyClosed = async options =>
+      (await getRecentlyClosed(options)).filter(entry => listed || entry.window?.sessionId !== late);
+    const list = async () => {
+      listed = true;
+      h.firefox.events.sessions.onChanged.fire();
+      await h.request("window.list");
+    };
+    const closed = () => h.firefox.recentlyClosed.flatMap(({window}) => (window ? [window.sessionId] : []));
+    await h.request("tab.close", {windowId, tabIds: [root.id], includeDescendants: true});
+    assert.deepEqual(closed(), [late, `closed-window-${same.windowId}`]);
+    const undo = async () => {
+      const reply = await h.request("branch.undo");
+      assert.equal(reply.ok, true, reply.error);
+    };
+    return {h, late, same: `closed-window-${same.windowId}`, tabIds, list, closed, undo};
+  };
+  const after = await start();
+  await after.undo();
+  await after.list();
+  assert.deepEqual(after.closed(), [after.same], "listed after the undo");
+
+  const before = await start();
+  await before.list();
+  assert.deepEqual(before.closed(), [before.late, before.same], "it stays until the undo");
+  await before.undo();
+  assert.deepEqual(before.closed(), [before.same], "listed before the undo");
+
+  // The window that the undo opened closes too. That is the only copy, so it can be reopened.
+  const again = await start();
+  await again.undo();
+  const {tabs} = again.h.firefox.browser;
+  const reopened = (await tabs.query({})).filter(item => pages.includes(item.url));
+  assert.equal(reopened.length, 2);
+  await tabs.remove(reopened.map(item => item.id));
+  again.h.firefox.events.windows.onRemoved.fire(reopened[0].windowId);
+  again.h.firefox.events.sessions.onChanged.fire();
+  await again.h.request("window.list");
+  assert.ok(again.closed().includes(`closed-window-${reopened[0].windowId}`));
+});
+
 for (const named of [false, true]) {
   test(`once Firefox reopens the window a whole-window branch closed, there is nothing to undo (${named ? "named" : "unnamed"}, #134)`, async () => {
     const tabs = [tab("r", null, {active: true}), tab("c", "r")];

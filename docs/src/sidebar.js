@@ -2,45 +2,41 @@ export const sidebar = [
   {
     label: 'Start here',
     items: [
-      { label: 'Why Context Tree?', slug: 'getting-started/why' },
-      { label: 'Install & quick start', slug: 'getting-started/installation' },
+      { label: 'Install and first steps', slug: 'getting-started/installation' },
       { label: 'Core concepts', slug: 'getting-started/concepts' },
-      { label: 'Features', slug: 'getting-started/features' },
+      { label: 'Why Context Tree?', slug: 'getting-started/why' },
     ],
   },
   {
-    label: 'Using Context Tree',
+    label: 'Use Context Tree',
     items: [
-      { label: 'Sidebar & contexts', slug: 'guides/sidebar-and-contexts' },
+      { label: 'Contexts', slug: 'guides/contexts' },
+      { label: 'The tab tree', slug: 'guides/tab-tree' },
+      { label: 'Names and notes', slug: 'guides/names-and-notes' },
+      { label: 'Groups and containers', slug: 'guides/groups-and-containers' },
       { label: 'Command palette', slug: 'guides/command-palette' },
+      { label: 'Your tabs in numbers', slug: 'guides/your-tabs' },
     ],
   },
   {
-    label: 'Work with AI agents',
-    items: [
-      { label: 'Overview & setup', slug: 'integrations/agents' },
-      { label: 'Command line & pairing', slug: 'integrations/cli-and-read-only' },
-      { label: 'Approved actions', slug: 'integrations/actions' },
-    ],
-  },
-  {
-    label: 'Integrations',
-    items: [
-      { label: 'Alfred workflow', slug: 'integrations/alfred' },
-    ],
-  },
-  {
-    label: 'Reference',
+    label: 'Look it up',
     items: [
       { label: 'Settings', slug: 'reference/settings' },
       { label: 'Keyboard shortcuts', slug: 'guides/keyboard-shortcuts' },
-      { label: 'Local & internal API', slug: 'reference/api' },
+      { label: 'Questions and problems', slug: 'help/faq' },
+      { label: 'Privacy', slug: 'help/privacy' },
     ],
   },
   {
-    label: 'Help',
+    label: 'AI agents and the command line',
+    collapsed: true,
     items: [
-      { label: 'FAQ & troubleshooting', slug: 'help/faq' },
+      { label: 'Work with an AI agent', slug: 'integrations/agents' },
+      { label: 'The context-tree command', slug: 'integrations/cli-and-read-only' },
+      { label: 'Changes and approval', slug: 'integrations/actions' },
+      { label: 'Alfred', slug: 'integrations/alfred' },
+      { label: 'API for your own tools', slug: 'reference/api' },
+      { label: 'Internal API', slug: 'reference/internal-api' },
     ],
   },
 ];

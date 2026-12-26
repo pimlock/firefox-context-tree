@@ -223,7 +223,7 @@ You don't have to save anything. While a context is open, Context Tree saves its
 There is one difference between the two ways to put a context away:
 
 - **Park context** saves the tabs that are open, and no others.
-- **Closing the window** also keeps some tabs you had closed: those that were there when you named the context, renamed it with the pencil, or last parked it, and those you moved there from another context. They come back when you open it. This way a tab that you closed by mistake isn't lost.
+- **Closing the window** also keeps some tabs you had closed: those that were there when you named the context, renamed it with the pencil, or last parked it, and those you moved there with Context Tree. They come back when you open it. This way a tab that you closed by mistake isn't lost.
 
 So if you cleaned up and want it to stay that way, park.
 
@@ -237,7 +237,7 @@ A tab that you opened and closed again since you last named, renamed or parked t
 
 **A context without tabs**
 
-A context stays in the list when its last tab is gone. If you close its tabs one by one, or as a tab group, it keeps only those that were there when you named or last parked it, and the last ones to close with the window. The others leave it. If you close them all as one branch, or remove the last saved tab in the palette, it is empty.
+A context stays in the list when its last tab is gone. If you close its tabs one by one, or as a tab group, it keeps only the tabs that also come back after closing the window (see above), and the last ones to close with it. If you close them all as one branch, or remove the last saved tab in the palette, it is empty.
 
 An empty context opens with a blank tab. The first page you open there is saved.
 
@@ -840,11 +840,12 @@ Because it can open tabs in Firefox's [containers](https://pimlock.github.io/fir
 
 ### Firefox crashed or closed. Where are my tabs?
 
-Most likely they are all still there. Context Tree saves named windows while you work, so at most the last few seconds are missing. Text you had typed into a page can be lost.
+Most likely they are all still there. Context Tree saves named windows while you work, so at most the last few seconds are missing. In a window without a name, tabs from the last moments before a crash can be missing. Text you had typed into a page can be lost.
 
 1. **Look at what is open.** After a crash, Firefox often opens your windows again by itself, or shows a page that offers to restore them. Accept that.
-2. **Is a window without a name missing?** Only Firefox can bring it back. Open Firefox's menu, choose **History**, then **Restore Previous Session**. Do this before you close Firefox again, because it remembers only the last session. If you can't click it, look under **Recently closed windows** in the same menu.
+2. **Is a window without a name missing?** Only Firefox can bring it back. Open Firefox's menu, choose **History**, then **Restore previous session**. Do this before you open a context from the list, or its tabs can land in that window, and before you close Firefox again. Is the window still missing, or is there no such item? Look under **Recently Closed Windows** in the same menu.
 3. **Is a named window missing?** Click the Context Tree button in the toolbar, or press <kbd>Control+Command+J</kbd> (macOS) / <kbd>Alt+J</kbd> (Windows/Linux). Your contexts are in the list. Pick one, and its tabs open again.
+4. **Is a tab missing in a named window?** Don't park or rename the window. Close it with its own × and open the context from the list: Context Tree may have saved tabs that Firefox didn't. If it is your only window, open a new one first.
 
 If the sidebar then says that a window is older than the saved context, nothing is lost. Before you park or rename that window, read [what it means](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-452/guides/contexts.md#this-window-is-older-than-the-saved-context).
 
@@ -897,20 +898,20 @@ Context Tree saves these things in your Firefox profile, the folder where Firefo
 - **How often you and your tools did what** on each of the last 30 days, for example how many times tabs were closed. This is what **Action analytics** shows.
 - **The tools you connected**: their names, what they may do, and the last 100 requests of all of them, with the titles and addresses of the tabs and the notes in them.
 
-Firefox itself remembers the note, the name and the times of a tab together with the tab, so that they are back after a restart. It does this for open tabs, and for tabs and windows you closed lately.
+Firefox itself remembers the note, the name, the times and the place in the tree of a tab together with the tab, so that they are back after a restart. It does this for open tabs, and for tabs and windows you closed lately.
 
 Nothing of this is encrypted by Context Tree. Someone who can use your computer account can read it, as they can read your bookmarks. Firefox's sync doesn't copy it to your other devices.
 
 ## What it can't see
 
-- **What is on your pages.** It has no permission to read or change them. It can't see what you type there, or your passwords. But a title or an address can tell something about a page, such as the words of a web search.
+- **What is on your pages.** It has no permission to read or change them. It can't see what you type there, or your passwords, and it doesn't read cookies. But a title or an address can tell something about a page, such as the words of a web search.
 - **Private windows.** Context Tree doesn't run in them.
 - **Your browsing history.** It can't read the list of pages you visited. It knows the tabs that are open, in your contexts, or closed lately.
 - **Your bookmarks**, unless you turn on searching them. Firefox asks for your permission then. They are searched on your computer and not stored.
 
 ## What goes over the internet
 
-Context Tree itself makes no connections. Two things happen around it:
+Context Tree itself makes no connections, and neither does the `context-tree` command. Two things happen around it:
 
 - **Firefox looks for updates** of Context Tree, as of every add-on. This says nothing about your tabs.
 - **Pages load** when you open a tab or a context, as with any tab.
@@ -922,10 +923,11 @@ When you click a link in Context Tree to this website or to GitHub, you visit it
 A tool is another program on your computer, such as an AI agent or Alfred. There is none until you install one, turn on the connection in Settings, and approve that tool. Then it can read, in the contexts you chose:
 
 - the name of the context, and the titles, addresses and times of its tabs, and their order in the tree
+- which tabs are current, pinned, or failed to load
 - your notes, if you allow that too
 - parked contexts, if you allow that too
 
-Addresses are cut off at `?` and `#`, because that part can hold secrets. A tool never gets unnamed or private windows, archived contexts, or what is on a page. [The full list](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-452/integrations/cli-and-read-only.md#what-a-tool-can-read)
+Addresses are cut off at `?` and `#`, because that part can hold secrets. A tab whose address has a user name or password in it is left out. A tool never gets unnamed or private windows, archived contexts, or what is on a page. [The full list](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-452/integrations/cli-and-read-only.md#what-a-tool-can-read)
 
 > **Caution**
 >
@@ -948,13 +950,13 @@ In **Settings → Tools and agents**, click **Remove access** for one tool, or t
 ## Delete something
 
 - **A context:** find it in the [command palette](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-452/guides/command-palette.md#close-park-and-delete) or on the [Archive page](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-452/guides/contexts.md#archive) and choose **Delete…**. An open context has to be parked first.
-- **A note:** save it empty. If a tool wrote it, a copy stays in the list of the last 100 requests until newer ones replace it.
+- **A note:** save it empty. A copy can stay with a tab or window you closed before, until Firefox forgets it, and in a tool's request, until newer ones replace it.
 
 ## Remove everything
 
 In Firefox, open the **Add-ons Manager** (`about:addons`), click **⋯** next to Context Tree, and choose **Remove**. Firefox deletes what Context Tree stored: contexts, archive, notes and settings. **This can't be undone.** [Keep what you still need](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-452/help/faq.md#what-happens-to-my-contexts-if-i-remove-context-tree) first.
 
-Tabs that are open, and tabs and windows you closed lately, parked ones too, keep their names and notes in Firefox's own session data until Firefox forgets them.
+Tabs that are open, and tabs and windows you closed lately, parked ones too, keep their names, notes, times and places in the tree in Firefox's own session data until Firefox forgets them.
 
 If you installed the `context-tree` command, remove it too, in a terminal:
 

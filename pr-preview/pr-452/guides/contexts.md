@@ -41,7 +41,7 @@ You don't have to save anything. While a context is open, Context Tree saves its
 There is one difference between the two ways to put a context away:
 
 - **Park context** saves the tabs that are open, and no others.
-- **Closing the window** also keeps some tabs you had closed: those that were there when you named the context, renamed it with the pencil, or last parked it, and those you moved there from another context. They come back when you open it. This way a tab that you closed by mistake isn't lost.
+- **Closing the window** also keeps some tabs you had closed: those that were there when you named the context, renamed it with the pencil, or last parked it, and those you moved there with Context Tree. They come back when you open it. This way a tab that you closed by mistake isn't lost.
 
 So if you cleaned up and want it to stay that way, park.
 
@@ -55,7 +55,7 @@ A tab that you opened and closed again since you last named, renamed or parked t
 
 **A context without tabs**
 
-A context stays in the list when its last tab is gone. If you close its tabs one by one, or as a tab group, it keeps only those that were there when you named or last parked it, and the last ones to close with the window. The others leave it. If you close them all as one branch, or remove the last saved tab in the palette, it is empty.
+A context stays in the list when its last tab is gone. If you close its tabs one by one, or as a tab group, it keeps only the tabs that also come back after closing the window (see above), and the last ones to close with it. If you close them all as one branch, or remove the last saved tab in the palette, it is empty.
 
 An empty context opens with a blank tab. The first page you open there is saved.
 

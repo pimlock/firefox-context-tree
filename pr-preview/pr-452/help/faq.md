@@ -32,11 +32,12 @@ Because it can open tabs in Firefox's [containers](https://pimlock.github.io/fir
 
 ### Firefox crashed or closed. Where are my tabs?
 
-Most likely they are all still there. Context Tree saves named windows while you work, so at most the last few seconds are missing. Text you had typed into a page can be lost.
+Most likely they are all still there. Context Tree saves named windows while you work, so at most the last few seconds are missing. In a window without a name, tabs from the last moments before a crash can be missing. Text you had typed into a page can be lost.
 
 1. **Look at what is open.** After a crash, Firefox often opens your windows again by itself, or shows a page that offers to restore them. Accept that.
-2. **Is a window without a name missing?** Only Firefox can bring it back. Open Firefox's menu, choose **History**, then **Restore Previous Session**. Do this before you close Firefox again, because it remembers only the last session. If you can't click it, look under **Recently closed windows** in the same menu.
+2. **Is a window without a name missing?** Only Firefox can bring it back. Open Firefox's menu, choose **History**, then **Restore previous session**. Do this before you open a context from the list, or its tabs can land in that window, and before you close Firefox again. Is the window still missing, or is there no such item? Look under **Recently Closed Windows** in the same menu.
 3. **Is a named window missing?** Click the Context Tree button in the toolbar, or press <kbd>Control+Command+J</kbd> (macOS) / <kbd>Alt+J</kbd> (Windows/Linux). Your contexts are in the list. Pick one, and its tabs open again.
+4. **Is a tab missing in a named window?** Don't park or rename the window. Close it with its own × and open the context from the list: Context Tree may have saved tabs that Firefox didn't. If it is your only window, open a new one first.
 
 If the sidebar then says that a window is older than the saved context, nothing is lost. Before you park or rename that window, read [what it means](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-452/guides/contexts.md#this-window-is-older-than-the-saved-context).
 

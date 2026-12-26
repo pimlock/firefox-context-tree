@@ -1165,6 +1165,35 @@ test("a group comes back when its tabs were closed one by one with the close but
   }
 });
 
+test("a group comes back when its last tabs close without the animation (#437)", async () => {
+  for (const closed of [["b"], ["b", "c"]]) {
+    for (const isRestarted of [false, true]) {
+      const page = setup(row("a", "b", "c", "z"));
+      const groupId = await page.group("Old name", closed, {color: "green"});
+      // Renamed in Firefox.
+      await page.firefox.browser.tabGroups.update(groupId, {title: "Trip"});
+      await page.request("group.note.set", {groupId, note: "Kept"});
+      if (isRestarted) {
+        for (const events of Object.values(page.firefox.events)) {
+          for (const event of Object.values(events)) event.listeners = [];
+        }
+        page.background = loadBackground(page.firefox);
+        await page.background.idle();
+      }
+      const ask = method => page.background.request(method, {windowId: page.windowId});
+      await page.firefox.browser.tabs.remove(closed.map(page.native));
+      page.firefox.finishClosing();
+      for (const id of closed.toReversed()) {
+        const {tab: entry} = page.firefox.recentlyClosed.find(({tab: item}) => item?.title === id);
+        await page.firefox.browser.sessions.restore(entry.sessionId);
+        for (let i = 0; i < 3; i++) await ask("tree.get");
+      }
+      const groups = (await ask("group.list")).result.map(({title, color, note}) => [title, color, note]);
+      assert.deepEqual(groups, [["Trip", "green", "Kept"]], `${closed}, restarted: ${isRestarted}`);
+    }
+  }
+});
+
 test("a group comes back when its last tabs close while a long command runs, unless the user ungroups it (#436)", async () => {
   for (const [grouped, closed, isUngrouped] of [
     [["b"], ["b"], false],

@@ -675,6 +675,7 @@ function createFirefox({
           const id = 1797904000000000 + ++sequence;
           groups.set(id, {title: "", color: "blue", collapsed: false});
           regroup(ids, windowId, index, id);
+          events.tabGroups.onCreated.fire(groupInfo(id));
           return id;
         }
         const {windowId} = groupInfo(groupId);
@@ -725,6 +726,7 @@ function createFirefox({
       update: async (id, {title, color, collapsed}) => {
         groupInfo(id);
         Object.assign(groups.get(id), clone(JSON.parse(JSON.stringify({title, color, collapsed}))));
+        events.tabGroups.onUpdated.fire(groupInfo(id));
         return groupInfo(id);
       },
       move: async (id, {windowId = groupInfo(id).windowId, index}) => {

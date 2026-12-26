@@ -216,6 +216,25 @@ async function regroupReopenedTabs() {
 // Native tab ID -> its group, for tabs.onRemoved, which does not tell. A tab that changes windows leaves its group
 // without a tabs.onUpdated event, while the tabs of a group that moves stay in it.
 const tabGroupIds = new Map();
+// Group ID -> its details, as Firefox reported them last. Without the closing animation, a group is gone when Firefox tells
+// that its last tab closed.
+const knownGroups = new Map();
+
+function noteGroup(group) {
+  knownGroups.delete(group.id);
+  knownGroups.set(group.id, group);
+  if (knownGroups.size > CLOSED_GROUP_LIMIT) knownGroups.delete(knownGroups.keys().next().value);
+}
+
+browser.tabGroups.onCreated.addListener(noteGroup);
+browser.tabGroups.onUpdated.addListener(noteGroup);
+void browser.tabGroups
+  .query({})
+  .then(groups => {
+    for (const group of groups) if (!knownGroups.has(group.id)) noteGroup(group);
+  })
+  .catch(() => {});
+
 // IDs of the groups that are gone because their last tab closed. The user ungrouped the others.
 const closedGroupIds = new Set();
 
@@ -255,9 +274,7 @@ function rememberClosedTab(tabId, id, isWindowClosing) {
   const asked = browser.tabGroups.get(groupId).catch(() => null);
   void serialize(async () => {
     const note = (await groupNotes()).get(groupId);
-    const group = await asked;
-    // Without the closing animation, Firefox has no group any more after its last tab, and only the record of its other
-    // closed tabs tells what it was.
+    const group = (await asked) ?? knownGroups.get(groupId);
     const earlier = (await closedGroups()).find(item => item.group.id === groupId)?.group;
     const details = group ? groupRecord(group, note) : earlier && {...earlier, note: note ?? ""};
     if (details) await rememberClosedGroups([details], [{id, groupId}], !closedGroupIds.has(groupId));

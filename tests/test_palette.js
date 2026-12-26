@@ -4689,3 +4689,44 @@ test("a name for parking is offered again, and goes away once the window is park
   assert.equal(h.sent("context.park")[0].name, "Trip to Rome");
   assert.deepEqual(session, {});
 });
+
+test("a second Enter does not save a draft that nobody has seen again (#460)", async () => {
+  for (const [start, method] of [
+    ["startTabName(tabs[0])", "tab.name.set"],
+    ["startRename(contexts[0])", "context.rename"],
+    ["startNote(tabs[0])", "tab.note.set"],
+  ]) {
+    const isNote = method === "tab.note.set";
+    const session = {};
+    const open = async () => {
+      const h = await palette({session, isFirefox: true});
+      h.run(start);
+      await settle();
+      return h;
+    };
+    const press = async (h, timeStamp) => {
+      const event = {key: "Enter", ctrlKey: isNote, timeStamp, preventDefault() {}, stopPropagation() {}};
+      event.preventDefault = () => {
+        event.defaultPrevented = true;
+      };
+      if (isNote) noteField(h).onkeydown(event);
+      else h.search.onkeydown(event);
+      await settle();
+      return h.sent(method).length;
+    };
+    const first = await open();
+    if (isNote) typeNote(first, "Given up");
+    else first.type("Given up");
+    const h = await open();
+    assert.equal(await press(h, 150), 0, start);
+    assert.equal(await press(h, 600), 1, `${start}: once it can have been seen`);
+    assert.deepEqual(session, {}, start);
+
+    const again = await open();
+    if (isNote) typeNote(again, "Given up");
+    else again.type("Given up");
+    const clicked = await open();
+    (isNote ? noteField(clicked) : clicked.search).onpointerdown();
+    assert.equal(await press(clicked, 150), 1, `${start}: after a click in the field`);
+  }
+});

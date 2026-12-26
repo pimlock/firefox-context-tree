@@ -2496,8 +2496,10 @@ function renderPreview() {
     const line = element("p", "draft");
     line.id = "draft";
     editor.oninput = editDraft(editor, line, step.draft);
+    const guard = editor.onkeydown;
     editor.onkeydown = event => {
-      if (event.isComposing) return;
+      guard(event);
+      if (event.isComposing || event.defaultPrevented) return;
       if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
         event.preventDefault();
         commitNote(editor.value);
@@ -2672,6 +2674,7 @@ function caretAtEnd() {
   return search.selectionStart === search.value.length && search.selectionEnd === search.value.length;
 }
 
+search.onpointerdown = () => step?.draft?.seen();
 search.onkeydown = event => {
   if (event.isComposing) return;
   // Holding Enter must not also confirm what the first press opened.
@@ -2689,6 +2692,7 @@ search.onkeydown = event => {
     moveHighlight(active + (event.key === "PageDown" ? 5 : -5));
   } else if (event.key === "Enter") {
     event.preventDefault();
+    if (step?.draft?.isTooEarly(event)) return;
     if (step?.type === "rename") return commitRename();
     if (step?.type === "tab-name") return commitTabName();
     if (!item || busy || unseen) return;

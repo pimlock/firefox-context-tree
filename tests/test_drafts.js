@@ -11,7 +11,7 @@ const DAY = 24 * 60 * 60 * 1000;
 
 async function page(session = {}) {
   let onChanged;
-  const state = {now: 1000, session};
+  const state = {now: 1000, clock: 5000, session};
   const context = vm.createContext({
     setTimeout: (run, ms) => {
       state.timer = {run, ms};
@@ -20,6 +20,7 @@ async function page(session = {}) {
       state.timer = null;
     },
     Date: {now: () => state.now},
+    performance: {now: () => state.clock},
     browser: {
       storage: {
         onChanged: {addListener: listener => (onChanged = listener)},
@@ -131,6 +132,32 @@ test("saving other text keeps a draft that was offered and not used", async () =
   draft.typed("Theirs, edited");
   await draft.saving(async () => {});
   assert.equal(open("note:tab:a", "Theirs, edited").offered, "Mine");
+});
+
+test("an Enter is too early until the draft can have been seen", async () => {
+  const {open, state} = await page();
+  const enter = (extra = {}) => ({timeStamp: state.clock, ...extra});
+  const typed = open("name:tab:a", "", "Page");
+  typed.typed("Mine");
+  assert.equal(typed.isTooEarly(enter()), false, "typed just now");
+  const reopen = (saved = "") => open("name:tab:a", saved, saved || "Page");
+  let draft = reopen();
+  assert.equal(draft.isTooEarly(enter()), true);
+  state.clock += 599;
+  assert.equal(draft.isTooEarly(enter()), true);
+  state.clock += 1;
+  assert.equal(draft.isTooEarly(enter()), false);
+  assert.equal(draft.isTooEarly(enter({repeat: true})), true, "still held down");
+  draft = reopen();
+  draft.seen();
+  assert.equal(draft.isTooEarly(enter()), false, "after a click");
+  draft = reopen();
+  draft.typed("Mine too");
+  assert.equal(draft.isTooEarly(enter()), false, "after typing");
+  draft = reopen("Theirs");
+  assert.equal(draft.isTooEarly(enter()), false, "the field shows the saved name");
+  draft.use();
+  assert.equal(draft.isTooEarly(enter()), true, "the second half of an Enter on Use it");
 });
 
 test("a draft that was saved elsewhere meanwhile is not offered", async () => {

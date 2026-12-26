@@ -2,7 +2,8 @@
 
 // The line below a field that says that its text is not saved, or offers a draft. The palette and the sidebar share it.
 
-// Shows the text of `draft` in `input`, and what is typed there becomes the draft. `changed` runs after a button of the
+// Shows the text of `draft` in `input`, and what is typed there becomes the draft. An Enter that comes too early does
+// nothing. `changed` runs after a button of the
 // line changed the text.
 function editDraft(input, line, draft, changed = () => {}) {
   const show = () => showDraftLine(line, draft, refill);
@@ -13,6 +14,12 @@ function editDraft(input, line, draft, changed = () => {}) {
     input.focus();
   };
   input.value = draft.text;
+  input.onkeydown = event => {
+    if (event.key !== "Enter" || event.isComposing || !draft.isTooEarly(event)) return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  input.onpointerdown = () => draft.seen();
   show();
   return () => {
     draft.typed(input.value);

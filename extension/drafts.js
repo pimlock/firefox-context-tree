@@ -6,6 +6,9 @@
 
 const DRAFT_PREFIX = "draft:";
 const DRAFT_MS = 24 * 60 * 60 * 1000;
+// A second Enter within this time of the first, which opened a field, can come from someone who has not seen the draft
+// in it yet.
+const DRAFT_UNSEEN_MS = 600;
 
 const Drafts = {
   // key -> {text, saved: what was saved when the text was typed, at}. A copy, so that a step can open at once.
@@ -56,6 +59,12 @@ const Drafts = {
     browser.storage.session.set({[DRAFT_PREFIX + key]: item}).catch(() => {});
   },
 
+  // For a deleted context, which nothing brings back.
+  forgetContext({id, tabs}) {
+    for (const step of ["name", "note", "archive"]) this.remove(`${step}:context:${id}`);
+    for (const tab of tabs) for (const step of ["name", "note"]) this.remove(`${step}:tab:${tab.id}`);
+  },
+
   remove(key) {
     if (this.items.delete(key)) browser.storage.session.remove(DRAFT_PREFIX + key).catch(() => {});
   },
@@ -71,6 +80,8 @@ function openDraft(key, saved, shown = saved) {
     Drafts.remove(key);
     found = undefined;
   }
+  let shownAt = performance.now();
+  let isSeen = false;
   return {
     // What the field shows now. A draft is in it, unless something else was saved since the draft was typed.
     text: found?.saved === saved ? found.text : shown,
@@ -82,7 +93,15 @@ function openDraft(key, saved, shown = saved) {
     get isUnsaved() {
       return this.restored && this.text.trim() !== shown.trim();
     },
+    // Whether this Enter comes before the user can have seen the draft, so that it must not save it.
+    isTooEarly({timeStamp, repeat}) {
+      return this.isUnsaved && !isSeen && (repeat === true || timeStamp < shownAt + DRAFT_UNSEEN_MS);
+    },
+    seen() {
+      isSeen = true;
+    },
     typed(text) {
+      isSeen = true;
       this.text = text;
       if (!isSame(text)) Drafts.put(key, {text, saved, at: Date.now()});
       else if (this.offered !== null) Drafts.put(key, found);
@@ -93,6 +112,8 @@ function openDraft(key, saved, shown = saved) {
       this.offered = null;
       this.restored = true;
       this.typed(text);
+      shownAt = performance.now();
+      isSeen = false;
     },
     discard() {
       if (this.offered === null) this.text = shown;

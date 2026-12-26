@@ -362,6 +362,7 @@ function showGroupDialog({tabs, group}) {
   groupDraft = group ? openDraft(`name:group:${group.id}`, group.title) : null;
   $("group-draft").hidden = true;
   $("group-name").value = "";
+  $("group-name").onkeydown = null;
   $("group-name").oninput = groupDraft && editDraft($("group-name"), $("group-draft"), groupDraft);
   $("group-status").textContent = "";
   $("group-dialog").showModal();
@@ -3087,10 +3088,13 @@ for (const event of [
   browser.tabs.onAttached,
   browser.tabs.onDetached,
   browser.windows.onRemoved,
-  browser.storage.onChanged,
 ]) {
   event.addListener(scheduleRender);
 }
+// storage.session has only drafts, which change with every typed letter.
+browser.storage.onChanged.addListener((_changes, area) => {
+  if (area !== "session") scheduleRender();
+});
 // Events from other windows cannot change this window's tree.
 browser.tabs.onCreated.addListener(tab => {
   if (tab.windowId === windowId) scheduleRender();

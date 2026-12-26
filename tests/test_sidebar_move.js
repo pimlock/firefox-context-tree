@@ -125,6 +125,7 @@ function sidebar({platform = "Linux", session = {}} = {}) {
     window: {addEventListener() {}},
     setInterval() {},
     BroadcastChannel: class {},
+    performance: {now: () => 0},
     getComputedStyle: () => ({}),
     navigator: {platform},
     setTimeout() {},
@@ -576,4 +577,40 @@ test("a note saved in the sidebar leaves no draft, and one that could not be sav
   await run("saveNote()");
   await settle();
   assert.deepEqual(session, {});
+});
+
+test("a second Enter in the sidebar does not save a draft that nobody has seen again (#460)", async () => {
+  const session = {};
+  const tab = '{id: "t1", title: "Page", note: "Old"}';
+  for (const [open, field] of [
+    [`editTabName(${tab})`, "tab-name"],
+    ['showGroupDialog({group: {id: 7, title: "Work"}})', "group-name"],
+    ['windowId = 1; savedContextId = "here"; savedContextName = "Here"; setRenaming(true)', "name"],
+    [`editNote(${tab})`, "tab-note"],
+    ['savedContextId = "here"; savedContextNote = ""; showArchiveDialog()', "archive-note"],
+  ]) {
+    const {run, get} = sidebar({session});
+    run(`performance = {now: () => 1000}; ${open}`);
+    get(field).value = "Given up";
+    get(field).oninput();
+    // Whether the form gets the key.
+    const press = timeStamp => {
+      const event = {key: "Enter", ctrlKey: true, timeStamp, prevented: false, stopped: false};
+      event.preventDefault = () => {
+        event.prevented = true;
+      };
+      event.stopPropagation = () => {
+        event.stopped = true;
+      };
+      get(field).onkeydown(event);
+      return !event.prevented && !event.stopped;
+    };
+    assert.equal(press(1100), true, `${field}: typed just now`);
+    run(open);
+    assert.equal(get(field).value, "Given up");
+    assert.equal(press(1150), false, field);
+    assert.equal(press(1600), true, field);
+    get(field).onpointerdown();
+    assert.equal(press(1150), true, `${field}: after a click`);
+  }
 });

@@ -80,6 +80,7 @@
       ],
       "javascript": {
         "globals": [
+          "Drafts",
           "ADDRESS_POLL_MS",
           "browser",
           "ACTION_ACCESS_KEY",

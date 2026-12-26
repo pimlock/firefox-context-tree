@@ -82,6 +82,32 @@ try {
       await closed();
     });
   }
+  await step("two quick Enters on Rename tab… do not save the name that was given up", async () => {
+    const nameShown = async () =>
+      (await desktop.ui()).some(item => item.role === "tree item" && /Given up/.test(item.name));
+    await openPalette("F2");
+    await desktop.type("Given up");
+    await desktop.key("Escape");
+    await closed();
+    await openPalette();
+    await desktop.type("rename tab");
+    await sleep(700);
+    await desktop.key("Return", "Return");
+    await sleep(500);
+    await expectLine(true);
+    if (await nameShown()) throw new Error("the palette saved it");
+    await desktop.key("Escape");
+    await closed();
+    await desktop.click({on: "Search this window", role: "entry"});
+    await desktop.key("Down", "End", "F2", "Return");
+    await sleep(500);
+    await expectLine(true);
+    if (await nameShown()) throw new Error("the sidebar saved it");
+    await sleep(700);
+    await desktop.key("Return");
+    await sleep(700);
+    if (!(await nameShown())) throw new Error("a later Enter did not save it");
+  });
   const clickPage = () => desktop.click({x: 500, y: 760});
   await step("a tab that opens while typing a note, and that tab's own note is empty", async () => {
     await openPalette("ctrl+i");
